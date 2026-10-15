@@ -1,0 +1,8 @@
+Running as unit: openplan-saved-map-review-probe-20261015-02.service; invocation ID: c04bca2968934586a40678c92eaf9ff4
+(node:3692188) ExperimentalWarning: stripTypeScriptTypes is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+          Finished with result: success
+Main processes terminated with: code=exited, status=0/SUCCESS
+               Service runtime: 158ms
+             CPU time consumed: 141ms
+                   Memory peak: 32M (swap: 0B)
