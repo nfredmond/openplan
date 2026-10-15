@@ -1,0 +1,45 @@
+--- retained-v6/app_binding_v1.py
++++ memory/app_binding_v1.py
+@@ -14 +14 @@
+-APP_HEAD = '49e3fa2004c1336ffa36c134a8f21bcc2d72d327'
++APP_HEAD = '72b119cc99980889d05a9599a6d1b7e428389eee'
+@@ -18 +18 @@
+-ROOT = Path('/home/nathaniel/.local/state/openplan/project-portfolio-skip-preview-20261015-v6')
++ROOT = Path('/dev/shm/openplan-pr330-preview-20261015')
+@@ -20 +20 @@
+-SOURCE_REPO = Path('/home/nathaniel/.t3/worktrees/openplan/t3-9eeec4ad')
++SOURCE_REPO = Path('/home/nathaniel/.t3/worktrees/openplan/t3-d8a9134b')
+@@ -26,4 +26,4 @@
+-HOST = '127.74.19.11'
+-API = 'http://' + HOST + ':29949'
+-WEB = 'http://' + HOST + ':3586'
+-HELPERS = {'helper.py': '0d58b5523890386d0758abe311dbe50d6fcbcea4661f4e31646fa5060b6e1bf9', 'policy.py': 'e5e04b367ea0ac150bed38cea021ceb74b3e49f2de5df216a10d1b14efab8535'}
++HOST = '127.74.19.13'
++API = 'http://' + HOST + ':29952'
++WEB = 'http://' + HOST + ':3587'
++HELPERS = {'helper.py': '9bcecc1b62f0e14b9e65df64517337db3bd7305a2e31f4f086f90eb15958a828', 'policy.py': 'f2d37cb1ec1a865ad20989ffab6914041b95ff9ec1b7655d6db4d968d50f21b6'}
+@@ -104 +104 @@
+-    expected = {'app_binding_v1.py', 'app-env-private.json', 'app-v1.env', 'migrations.json', 'dependency-binding.json', 'upgrade-expectations.json', 'attest_start_v1.py'}
++    expected = {'app_binding_v1.py', 'app-env-private.json', 'app-v1.env', 'migrations.json', 'dependency-binding.json', 'upgrade-expectations.json', 'attest_start_v1.py', 'memory_storage.py'}
+@@ -182,0 +183 @@
++    require(command(['/usr/bin/git','-C',str(CANDIDATE),'rev-parse','HEAD:openplan']).decode().strip() == 'c89e9ec4eeddfc973641e8683df7bc9d38113838', 'app-tree')
+@@ -206 +207 @@
+-    require(period > 0 and 0 < quota <= 2*period, 'cgroup-cpu-bound')
++    require(period > 0 and 0 < quota <= period//2, 'cgroup-cpu-bound')
+@@ -220 +221,3 @@
+-    return {'availableMemory': available, 'freeDisk': free}
++    import memory_storage
++    total = memory_storage.observe_capacity()
++    return {'availableMemory': available, 'freeDisk': free, 'memoryStorage': total}
+@@ -249 +252 @@
+-            '--tmpfs', '/run', '--bind', str(CANDIDATE), str(CANDIDATE),
++            '--tmpfs', '/run', '--dir', '/dev/shm', '--bind', str(ROOT), str(ROOT), '--bind', str(CANDIDATE), str(CANDIDATE),
+@@ -256 +259 @@
+-        [] if phase == 'build' else ['--', '--hostname', HOST, '--port', '3586'])
++        [] if phase == 'build' else ['--', '--hostname', HOST, '--port', '3587'])
+@@ -331,0 +335,2 @@
++    import memory_storage
++    memory_storage.startup_archive()
+@@ -334 +339 @@
+-        probe.bind((HOST, 3586))
++        probe.bind((HOST, 3587))

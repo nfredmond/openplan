@@ -1,0 +1,83 @@
+{
+  "preparedOnly": true,
+  "executionBlocked": true,
+  "sourceBinding": "pre-correction",
+  "head": "72b119cc99980889d05a9599a6d1b7e428389eee",
+  "appTree": "c89e9ec4eeddfc973641e8683df7bc9d38113838",
+  "v6Entries": 23651,
+  "v6Preserved": true,
+  "v6Differences": [],
+  "v6BeforeSHA256": "424e05756ff9ff653b50f1e50b5d2f6fef329893ca8f8584c1ff9d3f90c9046a",
+  "v6AfterSHA256": "424e05756ff9ff653b50f1e50b5d2f6fef329893ca8f8584c1ff9d3f90c9046a",
+  "memoryRootExists": false,
+  "candidateCreated": false,
+  "capacity": {
+    "rootfsFree": 2071207936,
+    "memoryFree": 16675794944,
+    "availableMemory": 16653176832,
+    "durableRequired": 4597625316,
+    "mount": {
+      "filesystems": [
+        {
+          "target": "/dev/shm",
+          "fstype": "tmpfs",
+          "options": "rw,nosuid,nodev,inode64,usrquota"
+        }
+      ]
+    },
+    "durableAdmitted": false
+  },
+  "draftHashMismatches": [
+    "memory_storage.py"
+  ],
+  "finalOperatingSealAccepted": false,
+  "pythonParsed": [
+    "memory_storage.py",
+    "preparation_audit.py",
+    "prepare_packet.py",
+    "verify_context.py",
+    "verify_preparation.py",
+    "templates/app_binding_v1.py",
+    "templates/attest_start_v1.py",
+    "templates/helper.py",
+    "templates/observer.py",
+    "templates/observer_transport.py",
+    "templates/policy.py"
+  ],
+  "shellSyntax": [
+    {
+      "path": "templates/run_stage.sh",
+      "exit": 0
+    },
+    {
+      "path": "parent_recipe.sh",
+      "exit": 0
+    }
+  ],
+  "parentGateExit": 2,
+  "healthManifestSameAsV6": {
+    "src/app/api/health/route.ts": {
+      "sameBytes": true,
+      "sha256": "d9e42a2ca04795334020528a866eb937126933dbcb5b83fbb65fd00d4938e4b1"
+    },
+    "src/lib/ops/migration-manifest.ts": {
+      "sameBytes": true,
+      "sha256": "1128e4efaaa8b5da5208c934e4b674b1f0c68d08a24710e7f2d49b6cb9a00954"
+    },
+    "next.config.ts": {
+      "sameBytes": true,
+      "sha256": "81a7824ebbd0d67ed00b3ab821f7dd9a3ff8b7bbbdc0b641312576da5d7f1d85"
+    }
+  },
+  "knownValueLeaks": [],
+  "databaseObservations": 0,
+  "applicationBuilds": 0,
+  "applicationServices": 0,
+  "browserSessions": 0,
+  "blindCategories": [
+    "no database/helper/process preservation acquisition",
+    "no actual tmpfs application/native-addon execution or archive recovery",
+    "known-value scan cannot exclude unknown secrets",
+    "no final corrected source binding or seal acceptance"
+  ]
+}

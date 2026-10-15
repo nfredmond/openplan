@@ -1,0 +1,11 @@
+{
+  "preparedOnly": true,
+  "harmless": "survived",
+  "wrongTree": "app-tree refusal",
+  "removedGuard": "wrong tree accepted; refusal assertion detects missing guard",
+  "templateUnchanged": true,
+  "blindCategories": [
+    "Git result, dependencies, migration and app values are stand-ins",
+    "not a real candidate checkout or application acceptance"
+  ]
+}

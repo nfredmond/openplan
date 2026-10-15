@@ -1,0 +1,17 @@
+{
+  "preparedOnly": true,
+  "actualStandIn": true,
+  "actualApplication": false,
+  "harmless": "survived",
+  "mountOrderingFault": "early memory bind: mkdir Read-only file system",
+  "npmPath": "actual stand-in child matches retained derivation",
+  "CPU50Fault": "named refusal; old permissive predicate accepts the fault",
+  "restored": true,
+  "privateFixture": "/home/nathaniel/.local/state/openplan/pr330-memory-preview-20261015/fixtures/context-466b2064983b40839ba055aa22adad00",
+  "outputSHA256": "668d77b09d01040b4a851a5d656cd02145823058bf05eba7a93afaf76b2466c1",
+  "blindCategories": [
+    "source bind uses a disk-backed private fixture inside a new namespace",
+    "does not execute a real host tmpfs candidate or prove native addon loading",
+    "no build, application startup, listener, database or browser"
+  ]
+}

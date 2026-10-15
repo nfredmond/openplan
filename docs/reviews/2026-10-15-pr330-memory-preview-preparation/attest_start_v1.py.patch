@@ -1,0 +1,17 @@
+--- retained-v6/attest_start_v1.py
++++ memory/attest_start_v1.py
+@@ -10,3 +10,3 @@
+-NEW_ROOT = Path('/home/nathaniel/.local/state/openplan/project-portfolio-skip-preview-20261015-v6')
+-V3 = Path('/home/nathaniel/.local/state/openplan/project-portfolio-skip-preview-20261015-v6')
+-BINDING_SHA = '780528a021a5b314d67c1ef2a31060e62798782a322c0e88d9fc217d61a20ccf'
++NEW_ROOT = Path('/dev/shm/openplan-pr330-preview-20261015')
++V3 = Path('/dev/shm/openplan-pr330-preview-20261015')
++BINDING_SHA = 'db438d5c289cacfb20cd9fbcf250ff396c9827619f8d0fb5e2c4d532cfeddfe7'
+@@ -48 +48 @@
+-UNIT = 'openplan-portfolio-skip-preview-49e3fa200-v6-web.service'
++UNIT = 'openplan-pr330-memory-72b119cc9-web.service'
+@@ -73,2 +73,2 @@
+-    rows=a.command(['/usr/bin/ss','-H','-ltnp','sport = :3586']).decode().splitlines()
+-    a.require(len(rows)==1 and rows[0].split()[3]==a.HOST+':3586', 'attest-listener')
++    rows=a.command(['/usr/bin/ss','-H','-ltnp','sport = :3587']).decode().splitlines()
++    a.require(len(rows)==1 and rows[0].split()[3]==a.HOST+':3587', 'attest-listener')

@@ -1,0 +1,157 @@
+{
+  "preparedOnly": true,
+  "controls": [
+    {
+      "case": "harmless-comment",
+      "result": "survived",
+      "guardCount": 23
+    },
+    {
+      "case": "archive-actual-capacity",
+      "fault": "guard removed",
+      "result": "intended assertion failure"
+    },
+    {
+      "case": "archive-candidate-drift",
+      "fault": "guard removed",
+      "result": "intended assertion failure"
+    },
+    {
+      "case": "archive-census",
+      "fault": "guard removed",
+      "result": "intended assertion failure"
+    },
+    {
+      "case": "archive-content",
+      "fault": "guard removed",
+      "result": "intended assertion failure"
+    },
+    {
+      "case": "archive-destination",
+      "fault": "guard removed",
+      "result": "intended assertion failure"
+    },
+    {
+      "case": "archive-hash",
+      "fault": "guard removed",
+      "result": "intended assertion failure"
+    },
+    {
+      "case": "archive-identity",
+      "fault": "guard removed",
+      "result": "intended assertion failure"
+    },
+    {
+      "case": "archive-link",
+      "fault": "guard removed",
+      "result": "intended assertion failure"
+    },
+    {
+      "case": "archive-member",
+      "fault": "guard removed",
+      "result": "intended assertion failure"
+    },
+    {
+      "case": "archive-member-kind",
+      "fault": "guard removed",
+      "result": "intended assertion failure"
+    },
+    {
+      "case": "archive-outcome",
+      "fault": "guard removed",
+      "result": "intended assertion failure"
+    },
+    {
+      "case": "archive-private",
+      "fault": "guard removed",
+      "result": "intended assertion failure"
+    },
+    {
+      "case": "archive-root",
+      "fault": "guard removed",
+      "result": "intended assertion failure"
+    },
+    {
+      "case": "archive-source-race",
+      "fault": "guard removed",
+      "result": "intended assertion failure"
+    },
+    {
+      "case": "archive-special-file",
+      "fault": "guard removed",
+      "result": "intended assertion failure"
+    },
+    {
+      "case": "archive-success-required",
+      "fault": "guard removed",
+      "result": "intended assertion failure"
+    },
+    {
+      "case": "durable-archive-budget",
+      "fault": "guard removed",
+      "result": "intended assertion failure"
+    },
+    {
+      "case": "memory-execution",
+      "fault": "guard removed",
+      "result": "intended assertion failure"
+    },
+    {
+      "case": "memory-mount",
+      "fault": "guard removed",
+      "result": "intended assertion failure"
+    },
+    {
+      "case": "memory-mount-census",
+      "fault": "guard removed",
+      "result": "intended assertion failure"
+    },
+    {
+      "case": "memory-mount-flags",
+      "fault": "guard removed",
+      "result": "intended assertion failure"
+    },
+    {
+      "case": "memory-total-budget",
+      "fault": "guard removed",
+      "result": "intended assertion failure"
+    },
+    {
+      "case": "original-headroom-floor",
+      "fault": "guard removed",
+      "result": "intended assertion failure"
+    },
+    {
+      "case": "failed-stand-in-output",
+      "result": "archived and content compared"
+    },
+    {
+      "case": "write-once",
+      "result": "exclusive intent refuses overwrite"
+    }
+  ],
+  "sourceSHA256": "672a9d8bc5406436dac8aaaff7da618fe5b30715085339738401649f28bdd25c",
+  "exactRestoration": true,
+  "resourcesBefore": {
+    "memory.max": "536870912",
+    "memory.swap.max": "0",
+    "memory.swap.current": "0",
+    "cpu.max": "50000 100000",
+    "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\nsock_throttled 0",
+    "memory.peak": "9863168"
+  },
+  "resourcesAfter": {
+    "memory.max": "536870912",
+    "memory.swap.max": "0",
+    "memory.swap.current": "0",
+    "cpu.max": "50000 100000",
+    "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\nsock_throttled 0",
+    "memory.peak": "18964480"
+  },
+  "blindCategories": [
+    "synthetic capacity inputs",
+    "no real tmpfs candidate or application output",
+    "no database/service/browser operation",
+    "archive readback does not test recovery or installation"
+  ]
+}
