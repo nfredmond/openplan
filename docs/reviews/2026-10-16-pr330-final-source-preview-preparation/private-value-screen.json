@@ -1,0 +1,65 @@
+{
+  "nonpublicValuesAbsent": true,
+  "literalScanHadPreexistingIdentifierCollisions": true,
+  "publicFilesScreened": 33,
+  "credentialFieldsScreened": 13,
+  "reviewedCodeCollisions": [
+    {
+      "file": "templates/policy.py",
+      "fieldName": "rest.PGRST_DB_URI.password",
+      "length": 8,
+      "unchangedReviewedCodeContexts": true
+    },
+    {
+      "file": "templates/policy.py",
+      "fieldName": "auth.GOTRUE_DB_DATABASE_URL.password",
+      "length": 8,
+      "unchangedReviewedCodeContexts": true
+    },
+    {
+      "file": "templates/policy.py",
+      "fieldName": "storage.DATABASE_URL.password",
+      "length": 8,
+      "unchangedReviewedCodeContexts": true
+    },
+    {
+      "file": "templates/app_binding_v1.py",
+      "fieldName": "rest.PGRST_DB_URI.password",
+      "length": 8,
+      "unchangedReviewedCodeContexts": true
+    },
+    {
+      "file": "templates/app_binding_v1.py",
+      "fieldName": "auth.GOTRUE_DB_DATABASE_URL.password",
+      "length": 8,
+      "unchangedReviewedCodeContexts": true
+    },
+    {
+      "file": "templates/app_binding_v1.py",
+      "fieldName": "storage.DATABASE_URL.password",
+      "length": 8,
+      "unchangedReviewedCodeContexts": true
+    },
+    {
+      "file": "templates/helper.py",
+      "fieldName": "rest.PGRST_DB_URI.password",
+      "length": 8,
+      "unchangedReviewedCodeContexts": true
+    },
+    {
+      "file": "templates/helper.py",
+      "fieldName": "auth.GOTRUE_DB_DATABASE_URL.password",
+      "length": 8,
+      "unchangedReviewedCodeContexts": true
+    },
+    {
+      "file": "templates/helper.py",
+      "fieldName": "storage.DATABASE_URL.password",
+      "length": 8,
+      "unchangedReviewedCodeContexts": true
+    }
+  ],
+  "rawIncidentHistoryRead": false,
+  "rawValuesPrinted": false,
+  "boundary": "Exact literal scan has public SQL-identifier collisions; all such code contexts match reviewed R2. No new credential context or nonpublic value appears."
+}

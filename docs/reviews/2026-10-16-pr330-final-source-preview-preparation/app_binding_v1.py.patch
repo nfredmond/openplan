@@ -1,0 +1,59 @@
+--- reviewed-r2/app_binding_v1.py
++++ final-source/app_binding_v1.py
+@@ -13,22 +13,22 @@
+ import sys
+ import time
+ 
+-APP_HEAD = 'f0cbeddff5ae3fc37e0dd8b91c02601429d977a6'
++APP_HEAD = '607ee0895a79457181eda1d2ebbda1de4f2a4d40'
+ HELPER_HEAD = APP_HEAD
+ RECOVERY_PRODUCER = APP_HEAD
+ SOURCE_ANCHOR = '82fda3004c8dd5d3f1e26eb179e11d1da159eb79a33253a636de37ef68213547'
+-ROOT = Path('/dev/shm/openplan-pr330-preview-20261015')
++ROOT = Path('/dev/shm/openplan-pr330-final-source-preview-20261016')
+ FROZEN = Path('/home/nathaniel/.local/state/openplan/gtfs-managed-ingestion-proof-20261009/project-geography-preview-final-20261015')
+-SOURCE_REPO = Path('/home/nathaniel/.t3/worktrees/openplan/t3-d8a9134b')
++SOURCE_REPO = Path('/home/nathaniel/.t3/worktrees/openplan/t3-439a9ccf')
+ DEPS_REPO = Path('/home/nathaniel/.t3/worktrees/openplan/t3-0f743997/openplan')
+ DEPS = DEPS_REPO / 'node_modules'
+ CANDIDATE = ROOT / 'candidate'
+ APP = CANDIDATE / 'openplan'
+ RUN = ROOT / 'execution'
+-HOST = '127.74.19.13'
+-API = 'http://' + HOST + ':29952'
+-WEB = 'http://' + HOST + ':3587'
+-HELPERS = {'helper.py': '7a65cfff843c03a9837b85d7bea128c2e4b46db843f657542ed8c0b8351c89d3', 'policy.py': 'e73d914bed7c6a9b72f5c6c23e29641308051467c31abd7359b069b167186091'}
++HOST = '127.74.19.14'
++API = 'http://' + HOST + ':29953'
++WEB = 'http://' + HOST + ':3588'
++HELPERS = {'helper.py': '675825911ad6a361e8d1917da3946894a207f4bebe61136c498824e756e441e6', 'policy.py': 'bc0ae32d2fd5b5994a8fecd7650fc2f04addf234130c7779ea30ff197cfe594b'}
+ GiB = 1024**3
+ 
+ 
+@@ -183,7 +183,7 @@
+     require(CANDIDATE.resolve() == CANDIDATE and APP.resolve() == APP and CANDIDATE.is_dir(), 'app-root')
+     head = command(['/usr/bin/git', '-C', str(CANDIDATE), 'rev-parse', 'HEAD']).decode().strip()
+     require(head == APP_HEAD, 'app-head')
+-    require(command(['/usr/bin/git','-C',str(CANDIDATE),'rev-parse','HEAD:openplan']).decode().strip() == 'a13c491da3ad3ba5b237ca5fa8802b236c4ef27b', 'app-tree')
++    require(command(['/usr/bin/git','-C',str(CANDIDATE),'rev-parse','HEAD:openplan']).decode().strip() == 'bed283ab0c937ead65378a2e9d26c177ceee6938', 'app-tree')
+     require(not command(['/usr/bin/git', '-C', str(CANDIDATE), 'status', '--porcelain', '--untracked-files=all']).strip(), 'app-dirty')
+     private_file(APP/'.env.local')
+     require((APP/'.env.local').read_bytes() == (ROOT/'app-v1.env').read_bytes(), 'app-env-file')
+@@ -260,7 +260,7 @@
+     if phase == 'build':
+         args += ['--unshare-net']
+     return args + ['/usr/bin/npm', 'run', phase if phase == 'build' else 'start'] + (
+-        [] if phase == 'build' else ['--', '--hostname', HOST, '--port', '3587'])
++        [] if phase == 'build' else ['--', '--hostname', HOST, '--port', '3588'])
+ 
+ 
+ def execution_dirs():
+@@ -340,7 +340,7 @@
+     admitted_archive = memory_storage.startup_archive()
+     # The API is already occupied by the verified gateway. Probe only the web port.
+     with socket.socket() as probe:
+-        probe.bind((HOST, 3587))
++        probe.bind((HOST, 3588))
+     write_once(RUN/'start-intent.json', {'app': app, 'active': active, 'resources': resources,
+         'buildResultSha256': sha(RUN/'build-result.json'), 'buildId': report['buildId'],
+         'environmentSha256': sha(APP/'.env.local'), 'argv': confined_argv('start'), 'admittedArchive': admitted_archive})
