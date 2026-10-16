@@ -1,0 +1,46 @@
+{
+  "admissionPublished": false,
+  "nativeDispatch": false,
+  "privateManifest": {
+    "entries": 7,
+    "path": "review-private-pins.json",
+    "sha256": "bdba34ad34505a89e7e6ac35878b4238b7861f164c7a4c0846bc22a481c590fa"
+  },
+  "privateRoot": "/home/nathaniel/.local/state/openplan/a0-r5-observe-admission-independent-20261016",
+  "proposalSHA256": "9d0d1b6d582df52646645df80c4d8595ba4b2e850cd472449510271732dfdf07",
+  "public": {
+    "REVIEW.md": {
+      "bytes": 15986,
+      "kind": "file",
+      "mode": "0o600",
+      "sha256": "d47ba1272938c29d0d2226d83b6bb38459b2023ba7d336ea8ce5758c34e23012",
+      "uid": 1000
+    },
+    "checks.json": {
+      "bytes": 4245,
+      "kind": "file",
+      "mode": "0o600",
+      "sha256": "f226a1c735d7d984c4ff08eb878bab8b2ad629300ae3fece5b89c8ad32db0175",
+      "uid": 1000
+    },
+    "source-pins.json": {
+      "bytes": 11336,
+      "kind": "file",
+      "mode": "0o600",
+      "sha256": "161c6b8d1ade74dc4429edc88277bce20d6c510de19d207f6da30016e90d0f50",
+      "uid": 1000
+    }
+  },
+  "reportSHA256": "d47ba1272938c29d0d2226d83b6bb38459b2023ba7d336ea8ce5758c34e23012",
+  "runtimeCandidate": "1b21ef6dbc3c9a75872ad6d36e6b7d369c6fda9a",
+  "selectedPrivateEvidence": {
+    "after.json": "286cefadb6d7fd144cc9afabc3d812f8585f1a730ee660cd8693539104f3420c",
+    "before.json": "286cefadb6d7fd144cc9afabc3d812f8585f1a730ee660cd8693539104f3420c",
+    "finish_metadata.py": "7eb01b71dd9f5b84a66cbbb7b482b98164277c1eec69f8c0b48174e2d781afde",
+    "git-pins.json": "58230e645bb5f55fd5256de385c8ad4d269603b5c0a7727a6452465c109d8a6f",
+    "inspect_metadata.py": "8d9402596a2fa0180331177ab04f7806193a32ec73777e586f23fae2faec9af5",
+    "metadata-result.json": "1467911c36fa1d7b3d08892de7410b33a15825836d62f2e38efae48fceb678f8",
+    "preservation.json": "bc1dc273f2d0959ef62aa948ba76ddc4dec018349c180f0df2d891512eae1461"
+  },
+  "sourceReviewCommit": "133e1957e188382fbf57df10ca6590e2d41aa52c"
+}

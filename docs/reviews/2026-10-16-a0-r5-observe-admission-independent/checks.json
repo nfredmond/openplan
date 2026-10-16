@@ -1,0 +1,126 @@
+{
+  "blindCategories": [
+    "no current cluster/target/socket/manager observation",
+    "no native SQL/cast/PID/OID/RLS/rollback/restoration acceptance",
+    "no process cancellation or physical durability proof",
+    "retained differences only; no hostile same-user protection",
+    "no provider/CLI/route/UI/installation/release/human/scientific acceptance"
+  ],
+  "compilerFlockTaken": false,
+  "counts": {
+    "bindings": 5,
+    "candidate": {
+      "private": 17376,
+      "public": 33,
+      "selected": 20
+    },
+    "candidateGitFiles": 34,
+    "independentReview": {
+      "private": 1232,
+      "public": 3,
+      "selected": 16
+    },
+    "precedingHelpers": 7,
+    "reviewGitFiles": 4,
+    "runtime": 9,
+    "source": 652
+  },
+  "direction": {
+    "evidenceRoot": "/home/nathaniel/.local/state/openplan/a0-case-temp-oid-r5-independent-20261016",
+    "freshRun": false,
+    "jsonSHA256": "dd5cd2cd2e646237e2a915cc14d274738d5c4dcef755a9d15926e3d0ed69dd89",
+    "retainedSameCandidateExit": 0,
+    "stdoutSHA256": "2d21f390f2609c705836afd80f7e9059cb7633f9b87fe51c3e19eed02579d912"
+  },
+  "disposition": "scoped-no-P1-P2-finding",
+  "identities": {
+    "applicationSourceApp": "d577a9cd955018b3253f42b3d9af2a96a9a10b53",
+    "applicationSourceWorker": "228ce912b1cf63dba408445422dc6e2b690d91f4",
+    "authorHead": "1b21ef6dbc3c9a75872ad6d36e6b7d369c6fda9a",
+    "candidateApp": "d577a9cd955018b3253f42b3d9af2a96a9a10b53",
+    "candidateWorker": "228ce912b1cf63dba408445422dc6e2b690d91f4",
+    "trackedAppWorkerDiff": []
+  },
+  "metadataDifferences": [],
+  "preservation": {
+    "afterSHA256": "286cefadb6d7fd144cc9afabc3d812f8585f1a730ee660cd8693539104f3420c",
+    "at": "2026-10-16T20:15:26.703481+00:00",
+    "beforeSHA256": "286cefadb6d7fd144cc9afabc3d812f8585f1a730ee660cd8693539104f3420c",
+    "differences": [],
+    "inventories": {
+      "/home/nathaniel/.local/state/openplan/a0-case-temp-oid-r5-independent-20261016": 1519,
+      "/home/nathaniel/.local/state/openplan/a0-r5-observe-admission-proposal-20261016": 3,
+      "/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-20261016-r5": 21951,
+      "/home/nathaniel/.t3/worktrees/openplan/t3-285bd6e9/docs/reviews/2026-10-16-a0-case-temp-oid-r5-independent": 5,
+      "/home/nathaniel/.t3/worktrees/openplan/t3-ac91cc52/docs/reviews/2026-10-16-a0-case-temp-oid-correction": 37
+    },
+    "realStagePathsAbsent": {
+      "/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-20261016-r5/admissions": true,
+      "/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-20261016-r5/stages": true
+    }
+  },
+  "publication": {
+    "allSuccessorsHeld": true,
+    "conditions": [
+      "consume exact final review and all sealed inputs",
+      "fresh exclusive real admissions/stages/unit/compiler-window check",
+      "exclusive durable private publication of exact proposal only",
+      "journal bounded unique outer command/environment/identity/streams/exit",
+      "one dispatch; permanent fence on failure or unknown acknowledgement",
+      "require actual observed+complete+manager-terminal; root review before any new admission"
+    ],
+    "onlySelector": "observe",
+    "performed": false,
+    "rootDecisionRequired": true
+  },
+  "r3HistoricalFailure": {
+    "receiptsAbsent": {
+      "complete.json": true,
+      "manager-terminal.json": true,
+      "observed.json": true
+    },
+    "request007": {
+      "bytes": 289,
+      "kind": "file",
+      "mode": "0o600",
+      "sha256": "98037722bca388ec99cc548a35841057e5db13629b0126120a398d936121b908",
+      "uid": 1000
+    },
+    "requestExits": {
+      "request-001": 0,
+      "request-002": 0,
+      "request-003": 0,
+      "request-004": 0,
+      "request-005": 0,
+      "request-006": 0,
+      "request-007": 0
+    }
+  },
+  "scope": "source/metadata only; one ROOT-PROPOSED observe",
+  "separateManagerRequests": 1,
+  "subjectDispatched": false,
+  "subjectImported": false,
+  "successfulChildFootprintFromSource": {
+    "Git": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "catalogSQL": [
+      7,
+      10,
+      12
+    ],
+    "dockerInspect": [
+      6,
+      8,
+      9,
+      11
+    ],
+    "total": 12
+  },
+  "testWindowRequested": false,
+  "testsRun": false
+}
