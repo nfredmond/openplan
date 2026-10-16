@@ -1,0 +1,16 @@
+{
+  "preparationOnly": true,
+  "readbackHarmless": "SURVIVED",
+  "wrongPacketDetected": "packet-copy",
+  "readbackRestored": true,
+  "capacityHarmless": "SURVIVED",
+  "threshold": 13950710308,
+  "oneByteShortRefused": "memory-total-budget",
+  "disabledGuardDetected": "missing-refusal:memory-total-budget",
+  "capacityRestored": true,
+  "nativeSubjectStages": 0,
+  "blindCategories": [
+    "packet stand-in has no runtime state",
+    "capacity arithmetic does not admit host memory or test cgroups"
+  ]
+}

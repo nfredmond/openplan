@@ -1,0 +1,10 @@
+{
+  "preparationOnly": true,
+  "r2IndependentEvidencePinsMatched": 7,
+  "runtimeSealsStillMatch": 42,
+  "runtimeAdmissionJournalAbsent": true,
+  "subjectExecutionEmpty": true,
+  "noSubjectStages": true,
+  "privateScriptsMode0600": true,
+  "reportNoEmDash": true
+}

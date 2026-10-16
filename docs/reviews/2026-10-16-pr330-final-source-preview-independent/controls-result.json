@@ -1,0 +1,98 @@
+{
+  "preparationOnly": true,
+  "runtimeSeals": 42,
+  "internalHashEdges": 43,
+  "controls": [
+    {
+      "subject": "policy-target-prefix",
+      "sha256": "bc0ae32d2fd5b5994a8fecd7650fc2f04addf234130c7779ea30ff197cfe594b",
+      "harmless": "SURVIVED",
+      "fault": "target:valid",
+      "faultDetected": true,
+      "restored": true,
+      "scope": "pure consumer, no native CLI"
+    },
+    {
+      "subject": "policy-source-head",
+      "sha256": "bc0ae32d2fd5b5994a8fecd7650fc2f04addf234130c7779ea30ff197cfe594b",
+      "harmless": "SURVIVED",
+      "fault": "missing-refusal:configuration:appHead",
+      "faultDetected": true,
+      "restored": true,
+      "scope": "pure consumer, no native CLI"
+    },
+    {
+      "subject": "app-head-predicate",
+      "sha256": "a2240c842209fe7cdcb2bb3b9bf834fcec208951eabb64bfaed63d0fe970e9a1",
+      "harmless": "SURVIVED",
+      "fault": "missing-refusal:app-head",
+      "faultDetected": true,
+      "restored": true,
+      "scope": "pure consumer, no native CLI"
+    },
+    {
+      "subject": "app-tree-predicate",
+      "sha256": "a2240c842209fe7cdcb2bb3b9bf834fcec208951eabb64bfaed63d0fe970e9a1",
+      "harmless": "SURVIVED",
+      "fault": "missing-refusal:app-tree",
+      "faultDetected": true,
+      "restored": true,
+      "scope": "pure consumer, no native CLI"
+    },
+    {
+      "subject": "upgrade-target-consumer",
+      "sha256": "675825911ad6a361e8d1917da3946894a207f4bebe61136c498824e756e441e6",
+      "harmless": "SURVIVED",
+      "fault": "upgrade-target-binding",
+      "faultDetected": true,
+      "restored": true,
+      "scope": "pure consumer, no native CLI"
+    },
+    {
+      "subject": "capacity-final-source-bytes",
+      "sha256": "67ad168d39fd446baaa7238ef0f110a4803423ecbcff99f2629377547193cf32",
+      "harmless": "SURVIVED",
+      "fault": "capacity-source-bytes",
+      "faultDetected": true,
+      "restored": true,
+      "scope": "pure consumer, no native CLI"
+    }
+  ],
+  "sourceFiles": 17445,
+  "sourceBytes": 528937508,
+  "capacity": {
+    "memAvailable": 13018210304,
+    "normalUserDiskAvailable": 500128014336,
+    "tmpfsAvailable": 14080544768,
+    "durableRequired": 4598339686,
+    "memoryRequiredBeforeAllocation": 13950710308,
+    "freshParentAdmissionRequired": true,
+    "previewAdmitted": false,
+    "observation": "memory-total-budget"
+  },
+  "nativeCalls": 0,
+  "operatingStages": 0,
+  "additionalInlineHashEdges": 5,
+  "addressSpaceLimitBytes": 1073741824,
+  "effectFenceHarmlessSurvived": true,
+  "effectFenceNativeEventRefused": true,
+  "protectedSourceAnchorMatched": true,
+  "configuredSourceBytesMatched": true,
+  "retainedInputReferencesMatched": 6,
+  "unchangedPrivateValuesMatched": true,
+  "workingRootAbsent": true,
+  "admissionAbsent": true,
+  "journalAbsent": true,
+  "executionEmpty": true,
+  "realAdmissionReaderRefusedMissingFile": true,
+  "parentShellEntrypointExecuted": false,
+  "maximumResidentKiB": 51460,
+  "blindCategories": [
+    "native database and Docker state",
+    "source checkout and dependency installation",
+    "actual build, namespace, manager and resource behavior",
+    "listener and HTTP readiness",
+    "browser, artifact usability and missing-column transport",
+    "hosted, practitioner and release acceptance"
+  ]
+}
