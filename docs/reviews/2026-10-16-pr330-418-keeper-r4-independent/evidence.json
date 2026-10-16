@@ -1,0 +1,936 @@
+{
+  "P1": 0,
+  "P2": 0,
+  "appTree": "bed283ab0c937ead65378a2e9d26c177ceee6938",
+  "authorReceiptComparison": {
+    "directoryAndFileModesExact": true,
+    "finalSetComparison": {
+      "exact": true,
+      "excludedOnly": "/home/nathaniel/.local/state/openplan/pr330-418-bootstrap-20261016-r4/custody-final.json",
+      "files": 2554,
+      "retainedNestedManifestPaths": [
+        "inputs/preceding/r3/custody-final.json"
+      ]
+    },
+    "firstListedEntriesHashModeComparison": {
+      "entries": 2554,
+      "matched": true,
+      "record": "metadata-inspection.json"
+    },
+    "initialReaderFailure": {
+      "classification": "REVIEW_METADATA_COMPARATOR_FAILURE",
+      "initialSetMissing": [
+        "inputs/preceding/r3/custody-final.json"
+      ],
+      "record": "metadata-comparison-failure.json",
+      "subjectChanged": false
+    },
+    "jobs": [
+      {
+        "exit": 0,
+        "job": "audit-01",
+        "receiptSha256": "e01be8c99ec2e4ada8483304a157bf7d4000b5db97b4d4851e30154e39c94c7e",
+        "testTerminal": {
+          "exit": 0,
+          "pid": 3697541,
+          "runtimeExecuted": false,
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutSha256": "70d9ced23083f4820b6ad9ccb2485e2eeaaee5f9d16b71ded76dbdc98564c0ea",
+          "unit": "openplan-pr330-bootstrap-r4-pure-20261016-audit-01"
+        }
+      },
+      {
+        "exit": 1,
+        "job": "controls-01",
+        "receiptSha256": "ec494d688aa8d97cfcc5676b3aa12a33f78e65f43de93bebc538f695e47f6a35",
+        "testTerminal": {
+          "exit": 1,
+          "pid": 3657411,
+          "runtimeExecuted": false,
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutSha256": "163e9c3c4a0d8c548c9d10029581eb60be444e3056b3dbbcffc6dae37177b697",
+          "unit": "openplan-pr330-bootstrap-r4-pure-20261016-controls-01"
+        }
+      },
+      {
+        "exit": 0,
+        "job": "controls-02",
+        "receiptSha256": "78e97b8e944a63f4caa69d2ff410ae9060050e26266c14dd2fee44312143ed3d",
+        "testTerminal": {
+          "exit": 0,
+          "pid": 3689465,
+          "runtimeExecuted": false,
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutSha256": "997cee7b8e01d5c66768a5216e44709ed56ce1eacf7ceeea0b6d4f44dac9b756",
+          "unit": "openplan-pr330-bootstrap-r4-pure-20261016-controls-02"
+        }
+      },
+      {
+        "exit": 0,
+        "job": "prepare-01",
+        "receiptSha256": "528d0bb19d345be631d0bed118a9186368d03b13bdf9ee42592fd1d0dac7d692",
+        "testTerminal": {
+          "exit": 0,
+          "pid": 3693895,
+          "runtimeExecuted": false,
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutSha256": "5f0e422f6e06c2afa8c66d5ad341b740931923aead0f0ef2bc4a5725450cbf7e",
+          "unit": "openplan-pr330-bootstrap-r4-pure-20261016-prepare-01"
+        }
+      }
+    ],
+    "noTestFlockOrUnitRerun": true,
+    "rootAuthorizedMetadataOnlyCorrection": true
+  },
+  "baselineCommit": "b259d73e56d22d4935ef2789874cf69901786b33",
+  "blinds": [
+    "Selected constructor failures only; no disk/reap/cleanup failure or repeated interruption acceptance",
+    "No SIGKILL/host-loss acceptance",
+    "No native SQL parsing/serialization/execution, installed roles/settings/grants/history/ownership or initialized seed acceptance",
+    "No backend cancellation, transaction outcome, actual client/backend counts or image-startup/parity acceptance",
+    "No Auth/Storage/CLI binary parity or independent clean-install acceptance",
+    "No API/report/workbook/PDF/browser/desktop/390px/hosted/protected-target-current-state/recovery/scientific/human acceptance"
+  ],
+  "candidateCommit": "5aa27d3068621de88ec5a35d68ddbae84930484d",
+  "constructorObservations": {
+    "drain-removed": {
+      "case": "drain-removed",
+      "destinationsClosed": true,
+      "events": [
+        {
+          "argvSha256": "0f19625c8c97bc4a10ef097adcc22dadf009395162d2f1c4c76952081d201142",
+          "at": 1792181891.6997414,
+          "event": "keeper-connect-intent",
+          "stage": "storage-migrations"
+        },
+        {
+          "at": 1792181891.736236,
+          "event": "keeper-client-id-returned",
+          "pid": 8,
+          "stage": "storage-migrations"
+        },
+        {
+          "at": 1792181891.742717,
+          "backendCancellationProved": false,
+          "classification": "startup-failure",
+          "errorType": "OSError",
+          "event": "keeper-startup-terminal-failure",
+          "exit": 7,
+          "externalRequestOutcome": "UNKNOWN",
+          "pid": 8,
+          "reaped": true,
+          "replayAllowed": false,
+          "signal": null,
+          "stage": "storage-migrations",
+          "startupPhase": "postspawn-setup",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "transactionOutcomeProved": false
+        }
+      ],
+      "exit": 7,
+      "mode": "exited",
+      "originalExceptionPreserved": true,
+      "pid": 8,
+      "pipesClosed": false,
+      "reaped": true,
+      "registration": false,
+      "selectorClosed": false,
+      "slots": 0,
+      "stderr": "",
+      "stdinWrites": [],
+      "stdout": "",
+      "syncedDestinations": true
+    },
+    "exited7": {
+      "case": "exited7",
+      "destinationsClosed": true,
+      "events": [
+        {
+          "argvSha256": "19c281dc3ac607ad2471e6bc5db13c850cc3ededef580e86db28d0fc8302818d",
+          "at": 1792181891.4663754,
+          "event": "keeper-connect-intent",
+          "stage": "storage-migrations"
+        },
+        {
+          "at": 1792181891.5028465,
+          "event": "keeper-client-id-returned",
+          "pid": 4,
+          "stage": "storage-migrations"
+        },
+        {
+          "at": 1792181891.5185852,
+          "backendCancellationProved": false,
+          "classification": "startup-failure",
+          "errorType": "OSError",
+          "event": "keeper-startup-terminal-failure",
+          "exit": 7,
+          "externalRequestOutcome": "UNKNOWN",
+          "pid": 4,
+          "reaped": true,
+          "replayAllowed": false,
+          "signal": null,
+          "stage": "storage-migrations",
+          "startupPhase": "postspawn-setup",
+          "stderrSha256": "533e4b45ca7abc14c717bc9dba38d362a11edd8eecc05fdc97867c322743eee0",
+          "stdoutSha256": "173c5f94f6205a30fa5cfef5ce9c60e89b4c382fa3cbd08b2ba6893e00eaa203",
+          "transactionOutcomeProved": false
+        }
+      ],
+      "exit": 7,
+      "mode": "exited",
+      "originalExceptionPreserved": true,
+      "pid": 4,
+      "pipesClosed": true,
+      "reaped": true,
+      "registration": false,
+      "selectorClosed": false,
+      "slots": 0,
+      "stderr": "R4 independent stderr\n",
+      "stdinWrites": [],
+      "stdout": "R4 independent stdout\n",
+      "syncedDestinations": true
+    },
+    "harmless": {
+      "case": "harmless",
+      "destinationsClosed": true,
+      "events": [
+        {
+          "argvSha256": "1c42f8ed426fc563c797cf3205bf88c721869d97b13ade1d87845681dacbda93",
+          "at": 1792181891.3927257,
+          "event": "keeper-connect-intent",
+          "stage": "storage-migrations"
+        },
+        {
+          "at": 1792181891.4293675,
+          "event": "keeper-client-id-returned",
+          "pid": 3,
+          "stage": "storage-migrations"
+        },
+        {
+          "at": 1792181891.4449458,
+          "backendCancellationProved": false,
+          "classification": "startup-failure",
+          "errorType": "OSError",
+          "event": "keeper-startup-terminal-failure",
+          "exit": 7,
+          "externalRequestOutcome": "UNKNOWN",
+          "pid": 3,
+          "reaped": true,
+          "replayAllowed": false,
+          "signal": null,
+          "stage": "storage-migrations",
+          "startupPhase": "postspawn-setup",
+          "stderrSha256": "533e4b45ca7abc14c717bc9dba38d362a11edd8eecc05fdc97867c322743eee0",
+          "stdoutSha256": "173c5f94f6205a30fa5cfef5ce9c60e89b4c382fa3cbd08b2ba6893e00eaa203",
+          "transactionOutcomeProved": false
+        }
+      ],
+      "exit": 7,
+      "mode": "exited",
+      "originalExceptionPreserved": true,
+      "pid": 3,
+      "pipesClosed": true,
+      "reaped": true,
+      "registration": false,
+      "selectorClosed": false,
+      "slots": 0,
+      "stderr": "R4 independent stderr\n",
+      "stdinWrites": [],
+      "stdout": "R4 independent stdout\n",
+      "syncedDestinations": true
+    },
+    "hash-corrupted": {
+      "case": "hash-corrupted",
+      "destinationsClosed": true,
+      "events": [
+        {
+          "argvSha256": "09923c7aa21095e844bd54ce7c5723ca01f1e04b60876562749bf9a6ecf8304b",
+          "at": 1792181891.76397,
+          "event": "keeper-connect-intent",
+          "stage": "storage-migrations"
+        },
+        {
+          "at": 1792181891.8003213,
+          "event": "keeper-client-id-returned",
+          "pid": 9,
+          "stage": "storage-migrations"
+        },
+        {
+          "at": 1792181891.8158367,
+          "backendCancellationProved": false,
+          "classification": "startup-failure",
+          "errorType": "OSError",
+          "event": "keeper-startup-terminal-failure",
+          "exit": 7,
+          "externalRequestOutcome": "UNKNOWN",
+          "pid": 9,
+          "reaped": true,
+          "replayAllowed": false,
+          "signal": null,
+          "stage": "storage-migrations",
+          "startupPhase": "postspawn-setup",
+          "stderrSha256": "533e4b45ca7abc14c717bc9dba38d362a11edd8eecc05fdc97867c322743eee0",
+          "stdoutSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "transactionOutcomeProved": false
+        }
+      ],
+      "exit": 7,
+      "mode": "exited",
+      "originalExceptionPreserved": true,
+      "pid": 9,
+      "pipesClosed": true,
+      "reaped": true,
+      "registration": false,
+      "selectorClosed": false,
+      "slots": 0,
+      "stderr": "R4 independent stderr\n",
+      "stdinWrites": [],
+      "stdout": "R4 independent stdout\n",
+      "syncedDestinations": true
+    },
+    "no-pid": {
+      "case": "no-pid",
+      "destinationsClosed": true,
+      "events": [
+        {
+          "argvSha256": "e4baeff6e7dc0a715d3c6271fbff3b859cb36f8dd3fe72c3d2fd9c32c8ed61ad",
+          "at": 1792181891.66741,
+          "event": "keeper-connect-intent",
+          "stage": "storage-migrations"
+        },
+        {
+          "at": 1792181891.6732972,
+          "backendCancellationProved": false,
+          "classification": "startup-failure",
+          "errorType": "FileNotFoundError",
+          "event": "keeper-startup-terminal-failure",
+          "exit": null,
+          "externalRequestOutcome": "UNKNOWN",
+          "pid": null,
+          "reaped": false,
+          "replayAllowed": false,
+          "signal": null,
+          "stage": "storage-migrations",
+          "startupPhase": "no-pid",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "transactionOutcomeProved": false
+        }
+      ],
+      "mode": "no-pid",
+      "originalExceptionPreserved": true,
+      "registration": false,
+      "selectorClosed": false,
+      "slots": 0,
+      "stderr": "",
+      "stdinWrites": [],
+      "stdout": "",
+      "syncedDestinations": true
+    },
+    "partial-registration": {
+      "case": "partial-registration",
+      "destinationsClosed": true,
+      "events": [
+        {
+          "argvSha256": "050a950e7c05f9ba731669d6420854bf378911b888501ce7d9e061e9c5cdd779",
+          "at": 1792181891.608264,
+          "event": "keeper-connect-intent",
+          "stage": "storage-migrations"
+        },
+        {
+          "at": 1792181891.6286273,
+          "event": "keeper-client-id-returned",
+          "pid": 6,
+          "stage": "storage-migrations"
+        },
+        {
+          "at": 1792181891.645424,
+          "backendCancellationProved": false,
+          "classification": "startup-failure",
+          "errorType": "OSError",
+          "event": "keeper-startup-terminal-failure",
+          "exit": -15,
+          "externalRequestOutcome": "UNKNOWN",
+          "pid": 6,
+          "reaped": true,
+          "replayAllowed": false,
+          "signal": 15,
+          "stage": "storage-migrations",
+          "startupPhase": "postspawn-setup",
+          "stderrSha256": "533e4b45ca7abc14c717bc9dba38d362a11edd8eecc05fdc97867c322743eee0",
+          "stdoutSha256": "173c5f94f6205a30fa5cfef5ce9c60e89b4c382fa3cbd08b2ba6893e00eaa203",
+          "transactionOutcomeProved": false
+        }
+      ],
+      "exit": -15,
+      "mode": "running",
+      "originalExceptionPreserved": true,
+      "pid": 6,
+      "pipesClosed": true,
+      "reaped": true,
+      "registration": true,
+      "selectorClosed": true,
+      "slots": 0,
+      "stderr": "R4 independent stderr\n",
+      "stdinWrites": [],
+      "stdout": "R4 independent stdout\n",
+      "syncedDestinations": true
+    },
+    "restored": {
+      "case": "restored",
+      "destinationsClosed": true,
+      "events": [
+        {
+          "argvSha256": "cb7b964f52aaa704948a7808b4549428a8d365d91e779fe0c9951ec2632b853b",
+          "at": 1792181891.9103653,
+          "event": "keeper-connect-intent",
+          "stage": "storage-migrations"
+        },
+        {
+          "at": 1792181891.9466445,
+          "event": "keeper-client-id-returned",
+          "pid": 11,
+          "stage": "storage-migrations"
+        },
+        {
+          "at": 1792181891.9623463,
+          "backendCancellationProved": false,
+          "classification": "startup-failure",
+          "errorType": "OSError",
+          "event": "keeper-startup-terminal-failure",
+          "exit": 7,
+          "externalRequestOutcome": "UNKNOWN",
+          "pid": 11,
+          "reaped": true,
+          "replayAllowed": false,
+          "signal": null,
+          "stage": "storage-migrations",
+          "startupPhase": "postspawn-setup",
+          "stderrSha256": "533e4b45ca7abc14c717bc9dba38d362a11edd8eecc05fdc97867c322743eee0",
+          "stdoutSha256": "173c5f94f6205a30fa5cfef5ce9c60e89b4c382fa3cbd08b2ba6893e00eaa203",
+          "transactionOutcomeProved": false
+        }
+      ],
+      "exit": 7,
+      "mode": "exited",
+      "originalExceptionPreserved": true,
+      "pid": 11,
+      "pipesClosed": true,
+      "reaped": true,
+      "registration": false,
+      "selectorClosed": false,
+      "slots": 0,
+      "stderr": "R4 independent stderr\n",
+      "stdinWrites": [],
+      "stdout": "R4 independent stdout\n",
+      "syncedDestinations": true
+    },
+    "running": {
+      "case": "running",
+      "destinationsClosed": true,
+      "events": [
+        {
+          "argvSha256": "cc201488c44e7e6d4f3cbcc086ae3c3d7107fad2f18d59313574c5cc3b28471e",
+          "at": 1792181891.5445,
+          "event": "keeper-connect-intent",
+          "stage": "storage-migrations"
+        },
+        {
+          "at": 1792181891.5656502,
+          "event": "keeper-client-id-returned",
+          "pid": 5,
+          "stage": "storage-migrations"
+        },
+        {
+          "at": 1792181891.5816069,
+          "backendCancellationProved": false,
+          "classification": "startup-failure",
+          "errorType": "OSError",
+          "event": "keeper-startup-terminal-failure",
+          "exit": -15,
+          "externalRequestOutcome": "UNKNOWN",
+          "pid": 5,
+          "reaped": true,
+          "replayAllowed": false,
+          "signal": 15,
+          "stage": "storage-migrations",
+          "startupPhase": "postspawn-setup",
+          "stderrSha256": "533e4b45ca7abc14c717bc9dba38d362a11edd8eecc05fdc97867c322743eee0",
+          "stdoutSha256": "173c5f94f6205a30fa5cfef5ce9c60e89b4c382fa3cbd08b2ba6893e00eaa203",
+          "transactionOutcomeProved": false
+        }
+      ],
+      "exit": -15,
+      "mode": "running",
+      "originalExceptionPreserved": true,
+      "pid": 5,
+      "pipesClosed": true,
+      "reaped": true,
+      "registration": false,
+      "selectorClosed": false,
+      "slots": 0,
+      "stderr": "R4 independent stderr\n",
+      "stdinWrites": [],
+      "stdout": "R4 independent stdout\n",
+      "syncedDestinations": true
+    },
+    "terminal-removed": {
+      "case": "terminal-removed",
+      "destinationsClosed": true,
+      "events": [
+        {
+          "argvSha256": "135a963a3ab836d9bf950359cf86bdaeab7e8fb983ca2c5eaba21a2e64850bcd",
+          "at": 1792181891.8370624,
+          "event": "keeper-connect-intent",
+          "stage": "storage-migrations"
+        },
+        {
+          "at": 1792181891.8734431,
+          "event": "keeper-client-id-returned",
+          "pid": 10,
+          "stage": "storage-migrations"
+        },
+        {
+          "at": 1792181891.889154,
+          "backendCancellationProved": false,
+          "classification": "startup-failure",
+          "errorType": "OSError",
+          "event": "removed-terminal",
+          "exit": 7,
+          "externalRequestOutcome": "UNKNOWN",
+          "pid": 10,
+          "reaped": true,
+          "replayAllowed": false,
+          "signal": null,
+          "stage": "storage-migrations",
+          "startupPhase": "postspawn-setup",
+          "stderrSha256": "533e4b45ca7abc14c717bc9dba38d362a11edd8eecc05fdc97867c322743eee0",
+          "stdoutSha256": "173c5f94f6205a30fa5cfef5ce9c60e89b4c382fa3cbd08b2ba6893e00eaa203",
+          "transactionOutcomeProved": false
+        }
+      ],
+      "exit": 7,
+      "mode": "exited",
+      "originalExceptionPreserved": true,
+      "pid": 10,
+      "pipesClosed": true,
+      "reaped": true,
+      "registration": false,
+      "selectorClosed": false,
+      "slots": 0,
+      "stderr": "R4 independent stderr\n",
+      "stdinWrites": [],
+      "stdout": "R4 independent stdout\n",
+      "syncedDestinations": true
+    }
+  },
+  "correctedFinding": "R3-P2-01",
+  "direction": {
+    "exit": 0,
+    "stderrSha256": "f68445367cddf2dc482988cce2c102768990039ee4d491468a145718612a4640",
+    "stdoutSha256": "2d21f390f2609c705836afd80f7e9059cb7633f9b87fe51c3e19eed02579d912"
+  },
+  "independentControls": {
+    "blind": "Selected local constructor failures only. No native SQL/backend, cleanup failure, disk failure, host loss or SIGKILL acceptance.",
+    "directionExit": 0,
+    "nativeAdmission": false,
+    "nativeOperation": false,
+    "results": [
+      {
+        "case": "harmless",
+        "result": "SURVIVED"
+      },
+      {
+        "case": "exited7",
+        "result": "MATCH"
+      },
+      {
+        "case": "running",
+        "result": "MATCH"
+      },
+      {
+        "case": "partial-registration",
+        "result": "MATCH"
+      },
+      {
+        "case": "no-pid",
+        "result": "MATCH"
+      },
+      {
+        "case": "drain-removed",
+        "reason": "diagnostic lost: stdout",
+        "result": "NAMED_ASSERTION_FAILURE"
+      },
+      {
+        "case": "hash-corrupted",
+        "reason": "hash differs: stdout",
+        "result": "NAMED_ASSERTION_FAILURE"
+      },
+      {
+        "case": "terminal-removed",
+        "reason": "terminal missing",
+        "result": "NAMED_ASSERTION_FAILURE"
+      },
+      {
+        "case": "restored",
+        "result": "MATCH",
+        "sourceSha256": "06b1f14035400d05bb1408bf68bc539a600fb10a9a6a32b603b991081df5d22b"
+      }
+    ]
+  },
+  "latest": "20261017000015",
+  "metadataCorrection": {
+    "excludedOnly": "root/'custody-final.json'",
+    "finalSetComparison": {
+      "exact": true,
+      "excludedOnly": "/home/nathaniel/.local/state/openplan/pr330-418-bootstrap-20261016-r4/custody-final.json",
+      "files": 2554,
+      "retainedNestedManifestPaths": [
+        "inputs/preceding/r3/custody-final.json"
+      ]
+    },
+    "firstListedComparison": {
+      "entries": 2554,
+      "matched": true,
+      "record": "metadata-inspection.json"
+    },
+    "nestedRetained": [
+      "inputs/preceding/r3/custody-final.json"
+    ],
+    "noSubjectBytesOrModesChange": true,
+    "noTestFlockUnitRerun": true,
+    "rootAuthorized": true
+  },
+  "metadataReaderFailure": {
+    "classification": "REVIEW_METADATA_COMPARATOR_FAILURE",
+    "disposition": "root authorization requested before corrected metadata-only comparison",
+    "failedExpression": "actual={str(p.relative_to(root)) for p in root.rglob('*') if p.is_file() and p.name!='custody-final.json'}; assert actual==set(files)",
+    "mutationKill": false,
+    "nativeOperation": false,
+    "observedError": "Traceback (most recent call last): File \"<stdin>\", line 14, in <module>; AssertionError",
+    "plannedCorrection": "exclude only p == root/'custody-final.json'",
+    "reason": "post-unit inventory set assertion failed; comparator excludes every basename custody-final.json, including nested retained provenance",
+    "subjectChanged": false,
+    "testUnitAffected": false
+  },
+  "migrationCount": 418,
+  "nativeAdmission": false,
+  "nativeOperation": false,
+  "nestedDelegation": false,
+  "privateCustody": {
+    "file": "review-private-custody.json",
+    "files": 481,
+    "modes": "directories0700/files0600",
+    "root": "/home/nathaniel/.local/state/openplan/pr330-418-keeper-r4-independent-20261016",
+    "sha256": "60a45331eff8fc00d82dc442fc92c1c6aa11f43bdecae061c5592e73bca9e292"
+  },
+  "reviewBase": "05dd3e8da4a4572437f06e771b0a2477873e681f",
+  "reviewBranch": "t3/pr330-418-keeper-r4-independent-review",
+  "reviewScripts": {
+    "inspect_metadata.py": "5d2d73cd442148aa5cf1cf968835a151e0ddef71a2e4d6beb26f32e6000643dc",
+    "review_job.py": "9afbcd5f2a44ea2db0d4073601c8219ca77d569dc5185193f313b00738f5d81d",
+    "review_manager.py": "43c9253571f74a6a8f7c0fd6e80b059267ff92c7786d1c80cb476f0a769803ed"
+  },
+  "runtimeInventory": false,
+  "schema": "openplan.418-keeper-r4-independent-review.v1",
+  "sourceCommit": "607ee0895a79457181eda1d2ebbda1de4f2a4d40",
+  "sourceInspection": {
+    "absentRuntimeFiles": [
+      "admission.json",
+      "plan.json",
+      "postgres.env",
+      "postgrest.env",
+      "connection.json",
+      "pgpass",
+      "runs"
+    ],
+    "appTree": "bed283ab0c937ead65378a2e9d26c177ceee6938",
+    "authorControls": {
+      "continuityASTExact": true,
+      "copied": 113,
+      "count": 135,
+      "counts": {
+        "MATCH": 24,
+        "NAMED_ASSERTION_FAILURE": 31,
+        "REFUSED": 73,
+        "SURVIVED": 7
+      },
+      "failedCampaignRemainsFailed": true,
+      "failedReason": "'types.SimpleNamespace' object has no attribute 'PIPE'",
+      "failedSha256": "05306342aa9a4bdc771dd7ccc324581e99a6d22b1007419560df7529fe391fed",
+      "failedType": "AttributeError",
+      "finalSha256": "9858800cba4a9112935cf2565236a64a78e109a7a58d54f343f328be60c4e2c7",
+      "new": 18,
+      "reused": 117,
+      "sourceSnapshots": {
+        "fake_keeper_child.py": {
+          "before": "c83ff85131fefcc2995d320b542353be635887025de210c6ca6154af474b2f39",
+          "changed": false,
+          "current": "c83ff85131fefcc2995d320b542353be635887025de210c6ca6154af474b2f39"
+        },
+        "parent_recipe.sh": {
+          "before": "b1a647b6688631dba3a24c07cd4a14c37252adbf36b25abf1eda8c8e89f7847a",
+          "changed": false,
+          "current": "b1a647b6688631dba3a24c07cd4a14c37252adbf36b25abf1eda8c8e89f7847a"
+        },
+        "pure_manager.py": {
+          "before": "4bba12c8be791df63d0273c3fc744b67a3f47d08364fef10d1eac07d1fea6bbf",
+          "changed": true,
+          "current": "92a4c54249bb28dd0268d1ada15d95ae094ab00721bbe2c3202b21e2bdb35bc3"
+        },
+        "r4_audit.py": {
+          "before": "e99ba5f310fdc22318394be22429e398c170f073ee15dfa71e4f5eb49c4d6a47",
+          "changed": false,
+          "current": "e99ba5f310fdc22318394be22429e398c170f073ee15dfa71e4f5eb49c4d6a47"
+        },
+        "r4_checks.py": {
+          "before": "d7d681de2487e673df1c1a56b1a15377b8ece41e79bcf1723ebc83144ceea394",
+          "changed": false,
+          "current": "d7d681de2487e673df1c1a56b1a15377b8ece41e79bcf1723ebc83144ceea394"
+        },
+        "r4_controller.py": {
+          "before": "abe74aac0dae546a79bb15eabc50784d323f184432348bb9fd4ba243405933a2",
+          "changed": false,
+          "current": "abe74aac0dae546a79bb15eabc50784d323f184432348bb9fd4ba243405933a2"
+        },
+        "r4_core.py": {
+          "before": "4b0a236ae37bea976339012f70d3541c0ced38b29723769b45ebf3d04591d9e9",
+          "changed": false,
+          "current": "4b0a236ae37bea976339012f70d3541c0ced38b29723769b45ebf3d04591d9e9"
+        },
+        "r4_keeper_checks.py": {
+          "before": "400773bd898f2c7fb7261bb707c5a86780a33242b7ea35f4e359f97e292f55de",
+          "changed": true,
+          "current": "c606a8d47e5134f8aa8f3b2b67b95412a98f4ee4f6827a8549e795bb275771ea"
+        },
+        "r4_prepare.py": {
+          "before": "75bbf7dbc775d70b7a73e75eed10e18ccd0893638489135e184b2401092f67b0",
+          "changed": false,
+          "current": "75bbf7dbc775d70b7a73e75eed10e18ccd0893638489135e184b2401092f67b0"
+        },
+        "r4_round3_checks.py": {
+          "before": "143550e4e765b48ea262841035587c914e09e5a8f8b98bad719ec036207a1227",
+          "changed": false,
+          "current": "143550e4e765b48ea262841035587c914e09e5a8f8b98bad719ec036207a1227"
+        },
+        "r4_services.py": {
+          "before": "06b1f14035400d05bb1408bf68bc539a600fb10a9a6a32b603b991081df5d22b",
+          "changed": false,
+          "current": "06b1f14035400d05bb1408bf68bc539a600fb10a9a6a32b603b991081df5d22b"
+        },
+        "r4_sources.py": {
+          "before": "ed01fc8ab300792dae43b9bc26c63a03b64eb8c7fb8a9c6f9cf94c15d4772fd2",
+          "changed": false,
+          "current": "ed01fc8ab300792dae43b9bc26c63a03b64eb8c7fb8a9c6f9cf94c15d4772fd2"
+        },
+        "test_unit.py": {
+          "before": "f035f486b17fff8951a348c956c894f0cf0939db7870db8733f8d8f24a547cc4",
+          "changed": false,
+          "current": "f035f486b17fff8951a348c956c894f0cf0939db7870db8733f8d8f24a547cc4"
+        },
+        "transport_probe.py": {
+          "before": "67980109484f2d4ed635946b1b70a6b52906b1e52e5af19d0740c25c89c6d971",
+          "changed": false,
+          "current": "67980109484f2d4ed635946b1b70a6b52906b1e52e5af19d0740c25c89c6d971"
+        }
+      }
+    },
+    "candidate": "5aa27d3068621de88ec5a35d68ddbae84930484d",
+    "inputs": {
+      "added": [
+        "inputs/preceding/r3/README.md",
+        "inputs/preceding/r3/REPORT.md",
+        "inputs/preceding/r3/SHA256SUMS",
+        "inputs/preceding/r3/custody-final.json",
+        "inputs/preceding/r3/evidence.json",
+        "inputs/preceding/r3/fake_keeper_child.py",
+        "inputs/preceding/r3/parent_recipe.sh",
+        "inputs/preceding/r3/private-manifest.json",
+        "inputs/preceding/r3/private-source-bindings.json",
+        "inputs/preceding/r3/pure_manager.py",
+        "inputs/preceding/r3/r3_audit.py",
+        "inputs/preceding/r3/r3_checks.py",
+        "inputs/preceding/r3/r3_controller.py",
+        "inputs/preceding/r3/r3_core.py",
+        "inputs/preceding/r3/r3_prepare.py",
+        "inputs/preceding/r3/r3_round3_checks.py",
+        "inputs/preceding/r3/r3_services.py",
+        "inputs/preceding/r3/r3_sources.py",
+        "inputs/preceding/r3/test_unit.py",
+        "inputs/preceding/r3/transport_probe.py",
+        "inputs/preceding/review-r3/REPORT.md",
+        "inputs/preceding/review-r3/SHA256SUMS",
+        "inputs/preceding/review-r3/evidence.json",
+        "inputs/preceding/review-r3/keeper-replay.json",
+        "inputs/preceding/review-r3/review-private-custody.json",
+        "inputs/preceding/review-r3/review_job.py",
+        "inputs/preceding/review-r3/review_manager.py"
+      ],
+      "changed": [],
+      "count": 1835,
+      "manifestSha256": "edb1981cf9dfde95254c53a7d606f27f636564600981285ce625a9c1f59ea905",
+      "packetFiles": 15,
+      "removed": [],
+      "semanticBindingsUnchanged": true,
+      "unchangedR3": 1808
+    },
+    "ordinaryKeeperAndRunUnchanged": true,
+    "precedingReviewCustody": {
+      "entries": 605,
+      "sha256": "0d2027fd1bd919477388bb128b40df8909e6d5c8910c594a43004c45356b3925"
+    },
+    "precedingReviewPublic": {
+      "commit": "32479caa211cf49140d5bbb136568bb10a2ace40",
+      "files": 4,
+      "pins": {
+        "REPORT.md": "284eb837d973ebd3667c6b40c08eddc391f17a40f64f4a637514bee6b76967a8",
+        "evidence.json": "e20c53bd521d08934b5123b1ef9fdd724ddfde6b7c1c52bd8318a907e73e3eef",
+        "review_job.py": "08a32b1f082beda74576afd9f91a265bcb4a38068ade79e292c92a497f41c82c",
+        "review_manager.py": "168fc2536463460b0cee32221f1fdc8fbe19b3b2c54c65d77e243eee6599fb0c"
+      },
+      "sealSha256": "20092c583b0e687ef84ca38d2dba9b52312c83ef73d56ca9fb1014e1c90a1215"
+    },
+    "privateCustody": {
+      "entries": 2554,
+      "sha256": "d9292403cc4817e7a414d4f1ab4bbfe79b7fe60db60b0e50adfa4f950a8cc6cc"
+    },
+    "public": {
+      "commit": "5aa27d3068621de88ec5a35d68ddbae84930484d",
+      "files": 18,
+      "pins": {
+        "README.md": "528fc68f2a07a3d1f04e170c8bd7f44899d09147900c37a93d34f7abe6775e30",
+        "REPORT.md": "9007c17f5b32008f01920f4651bd7ea122ad3c2f66c51bc739e930ed69b41f7b",
+        "evidence.json": "99aea0843491b4cd2601932660f117bf4a412bff60aaf2361cfdfc7618d9c125",
+        "fake_keeper_child.py": "c83ff85131fefcc2995d320b542353be635887025de210c6ca6154af474b2f39",
+        "parent_recipe.sh": "b1a647b6688631dba3a24c07cd4a14c37252adbf36b25abf1eda8c8e89f7847a",
+        "pure_manager.py": "92a4c54249bb28dd0268d1ada15d95ae094ab00721bbe2c3202b21e2bdb35bc3",
+        "r4_audit.py": "e99ba5f310fdc22318394be22429e398c170f073ee15dfa71e4f5eb49c4d6a47",
+        "r4_checks.py": "d7d681de2487e673df1c1a56b1a15377b8ece41e79bcf1723ebc83144ceea394",
+        "r4_controller.py": "abe74aac0dae546a79bb15eabc50784d323f184432348bb9fd4ba243405933a2",
+        "r4_core.py": "4b0a236ae37bea976339012f70d3541c0ced38b29723769b45ebf3d04591d9e9",
+        "r4_keeper_checks.py": "c606a8d47e5134f8aa8f3b2b67b95412a98f4ee4f6827a8549e795bb275771ea",
+        "r4_prepare.py": "75bbf7dbc775d70b7a73e75eed10e18ccd0893638489135e184b2401092f67b0",
+        "r4_resume.py": "14e4e6a9d8c15b74e54fead78d52be65d41358c2694cfe9702043233476b59b4",
+        "r4_round3_checks.py": "143550e4e765b48ea262841035587c914e09e5a8f8b98bad719ec036207a1227",
+        "r4_services.py": "06b1f14035400d05bb1408bf68bc539a600fb10a9a6a32b603b991081df5d22b",
+        "r4_sources.py": "ed01fc8ab300792dae43b9bc26c63a03b64eb8c7fb8a9c6f9cf94c15d4772fd2",
+        "test_unit.py": "f035f486b17fff8951a348c956c894f0cf0939db7870db8733f8d8f24a547cc4",
+        "transport_probe.py": "67980109484f2d4ed635946b1b70a6b52906b1e52e5af19d0740c25c89c6d971"
+      },
+      "sealSha256": "4f8be8c102becca000bd2518df8d68642f0523ecc01f75aa6a23da4fe1c8153d"
+    },
+    "sourceDiffs": {
+      "fake_keeper_child.py": "",
+      "parent_recipe.sh": "",
+      "pure_manager.py": "--- normalized R3\n+++ R4\n@@ -68,7 +68,7 @@\n     actions = {\n       'direction':(['/usr/bin/npm','run','product:direction:check'],REPO/'openplan'),\n       'prepare':(['/usr/bin/python3','-B',str(PACKET/'r4_prepare.py')],ROOT),\n-      'controls':(['/usr/bin/python3','-B',str(PACKET/'r4_checks.py')],ROOT),\n+      'controls':(['/usr/bin/python3','-B',str(PACKET/'r4_resume.py')],ROOT),\n       'audit':(['/usr/bin/python3','-B',str(PACKET/'r4_audit.py')],ROOT),\n       'probe':(['/usr/bin/python3','-B',str(PACKET/'transport_probe.py')],ROOT),\n     }\n",
+      "r4_audit.py": "",
+      "r4_checks.py": "--- normalized R3\n+++ R4\n@@ -265,8 +265,18 @@\n         assert old_count == 42,'preceding control protocol count differs'\n         from r4_round3_checks import run as round3\n         round3(root,profile,files,RESULTS,expect_failure,rejected)\n+        copied_r3_count=len(RESULTS)\n+        assert copied_r3_count==113,'preceding R3 protocol count differs'\n+        from r4_keeper_checks import run as keeper_startup\n+        keeper_startup(root,RESULTS,expect_failure,profile,files)\n+        direction=subprocess.run(['/usr/bin/npm','run','product:direction:check'],cwd=core.REPO/'openplan',\n+          capture_output=True,timeout=30)\n+        core.write(root/'direction.stdout',direction.stdout);core.write(root/'direction.stderr',direction.stderr)\n+        assert direction.returncode==0,'nested direction check failed'\n+        RESULTS.append({'control':'actual nested offline direction check','result':'MATCH',\n+          'stdoutSha256':core.sha(direction.stdout),'stderrSha256':core.sha(direction.stderr)})\n         assert originals=={p.name:core.sha(p.read_bytes()) for p in core.PACKET.glob('*.py')}\n-        record={'controls':RESULTS,'precedingControlCount':old_count,'runtimeExecuted':False,'nativeAcceptance':False,\n+        record={'controls':RESULTS,'precedingControlCount':old_count,'copiedR3ControlCount':copied_r3_count,'runtimeExecuted':False,'nativeAcceptance':False,\n           'blinds':['native SQL syntax/execution and settings','histories, ownership and commit/rollback',\n                     'Docker image/startup/kernel target behavior','Auth/Storage/CLI binary parity and clean install',\n                     'HTTP r2 route/artifact acceptance','hosted/protected/browser/recovery/scientific/human acceptance']}\n",
+      "r4_controller.py": "",
+      "r4_core.py": "",
+      "r4_prepare.py": "",
+      "r4_round3_checks.py": "",
+      "r4_services.py": "--- normalized R3\n+++ R4\n@@ -161,6 +161,7 @@\n         write(run.root/'keeper.argv.json',canonical(argv))\n         run.event('keeper-connect-intent',argvSha256=sha(canonical(argv)))\n         self.process = None\n+        self.selector = None\n         reserved=False\n         try:\n             run.reserve_native();reserved=True\n@@ -170,15 +171,40 @@\n             self.selector = selectors.DefaultSelector()\n             for pipe,sink in zip([self.process.stdout,self.process.stderr],self.streams):\n                 self.selector.register(pipe,selectors.EVENT_READ,sink)\n-        except BaseException:\n-            if self.process is not None and self.process.poll() is None:\n-                os.killpg(self.process.pid,signal.SIGTERM)\n-                try:self.process.wait(timeout=3)\n-                except subprocess.TimeoutExpired:os.killpg(self.process.pid,signal.SIGKILL);self.process.wait()\n+        except BaseException as error:\n+            if self.process is not None:\n+                if self.process.poll() is None:\n+                    try:os.killpg(self.process.pid,signal.SIGTERM)\n+                    except ProcessLookupError:pass\n+                    try:self.process.wait(timeout=3)\n+                    except subprocess.TimeoutExpired:\n+                        try:os.killpg(self.process.pid,signal.SIGKILL)\n+                        except ProcessLookupError:pass\n+                self.process.wait()\n+                # Construction failed before request dispatch. Drain the owned\n+                # client's available terminal diagnostics, including an already\n+                # exited client's buffered pipes. No follow-on SQL is sent.\n+                for pipe,sink in zip([self.process.stdout,self.process.stderr],self.streams):\n+                    if pipe is not None and not pipe.closed:\n+                        os.set_blocking(pipe.fileno(),False)\n+                        while True:\n+                            try:chunk=os.read(pipe.fileno(),65536)\n+                            except BlockingIOError:break\n+                            if not chunk:break\n+                            sink.write(chunk)\n+                        pipe.close()\n+                self.process.stdin.close()\n+            if self.selector is not None:self.selector.close()\n             for stream in self.streams:stream.flush();os.fsync(stream.fileno());stream.close()\n             if reserved:run.release_native()\n+            code=None if self.process is None else self.process.returncode\n             run.event('keeper-startup-terminal-failure',pid=None if self.process is None else self.process.pid,\n-                      exit=None if self.process is None else self.process.returncode)\n+                      exit=code,signal=-code if code is not None and code<0 else None,\n+                      reaped=self.process is not None,classification='startup-failure',errorType=type(error).__name__,\n+                      startupPhase='no-pid' if self.process is None else 'postspawn-setup',\n+                      stdoutSha256=sha(self.out.read_bytes()),stderrSha256=sha(self.err.read_bytes()),\n+                      externalRequestOutcome='UNKNOWN',replayAllowed=False,\n+                      backendCancellationProved=False,transactionOutcomeProved=False)\n             raise\n         self.pending = b''\n \n",
+      "r4_sources.py": "--- normalized R3\n+++ R4\n@@ -25,6 +25,11 @@\n R2_COMMIT = '82aac7c1b7ccb80759c52ab682a75fbadcad1f71'\n REVIEW_COMMIT = 'a36e939f4007883ac7fb2664f3b5d0e6db826458'\n REVIEW = Path('/home/nathaniel/.t3/worktrees/openplan/t3-b3cfffd0/docs/reviews/2026-10-16-pr330-418-bootstrap-amendment-independent')\n+R3 = PRIVATE.parent/'pr330-418-bootstrap-20261016-r3'\n+R3_COMMIT = 'a9e1c56efecd20be69c105f7c6309acaf2a16728'\n+REVIEW3_COMMIT = '32479caa211cf49140d5bbb136568bb10a2ace40'\n+REVIEW3 = Path('/home/nathaniel/.t3/worktrees/openplan/t3-eaa5d242/docs/reviews/2026-10-16-pr330-418-bootstrap-r3-independent')\n+REVIEW3_PRIVATE = PRIVATE.parent/'pr330-418-bootstrap-r3-independent-20261016'\n \n \n def preceding_sources():\n@@ -32,7 +37,9 @@\n     result = {}\n     for label,directory,commit in [\n       ('r2',REPO/'docs/reviews/2026-10-16-pr330-418-bootstrap-source-amendment',R2_COMMIT),\n-      ('review-r2',REVIEW,REVIEW_COMMIT)]:\n+      ('review-r2',REVIEW,REVIEW_COMMIT),\n+      ('r3',REPO/'docs/reviews/2026-10-16-pr330-418-bootstrap-oid-timeout-corrections',R3_COMMIT),\n+      ('review-r3',REVIEW3,REVIEW3_COMMIT)]:\n         seal = (directory/'SHA256SUMS').read_bytes()\n         prefix = 'docs/reviews/'+directory.name+'/'\n         expected = subprocess.check_output(['/usr/bin/git','-C',str(REPO),'show',commit+':'+prefix+'SHA256SUMS'])\n@@ -67,6 +74,25 @@\n         path=R2/name\n         preservation[name]={'sha256':sha(path.read_bytes()),'mode':path.stat().st_mode & 0o777}\n     result['r2/preservation.json']=canonical(preservation)\n+    for root,label,manifest_name,digest in [\n+      (R3,'r3','custody-final.json','b50ba8827900e1fe58c6a35759a276d96146e8284a8ae484f07cda3175c625b9'),\n+      (REVIEW3_PRIVATE,'review-r3','review-private-custody.json','0d2027fd1bd919477388bb128b40df8909e6d5c8910c594a43004c45356b3925')]:\n+        raw=(root/manifest_name).read_bytes()\n+        require(sha(raw)==digest,'preceding R3 custody manifest differs')\n+        result[label+'/'+manifest_name]=raw\n+    for name,digest in [\n+      ('manifest.json','281e38a2e665e324ced60f6b10254e7ab8efd7151b4eb575570745a8192f1d3f'),\n+      ('source-bindings.json','ff678f13f3c4557b2b201c0fb16ecadf518d0e7d1bed222fc5461c6f94541ab7')]:\n+        raw=(R3/name).read_bytes();require(sha(raw)==digest,'preceding R3 input seal differs')\n+        result['r3/private-'+name]=raw\n+    manifest=json.loads(result['r3/private-manifest.json'])\n+    for name,digest in manifest['files'].items():\n+        path=R3/name\n+        require(not path.is_symlink() and path.stat().st_mode & 0o777==0o600 and sha(path.read_bytes())==digest,\n+                'preceding R3 input differs: '+name)\n+    replay=(REVIEW3_PRIVATE/'evidence/keeper-replay.json').read_bytes()\n+    require(json.loads(replay)==json.loads(result['review-r3/evidence.json'])['keeperReplay'],'preceding keeper replay differs')\n+    result['review-r3/keeper-replay.json']=replay\n     return result\n \n \n@@ -241,6 +267,8 @@\n       'construction':'declared-custom-psql-reference-fixture','collectorCommits':[POP_COMMIT,RUNNER_COMMIT],\n       'round3':{'predecessorCommit':R2_COMMIT,'reviewCommit':REVIEW_COMMIT,\n                 'reviewDisposition':'REVISE_BEFORE_NATIVE_ADMISSION','newReviewRequired':True},\n+      'round4':{'predecessorCommit':R3_COMMIT,'reviewCommit':REVIEW3_COMMIT,\n+                'reviewDisposition':'REVISE_BEFORE_NATIVE_ADMISSION','newReviewRequired':True},\n       'pgImage':PG_IMAGE,'pgFiles':image_files,'pgCommand':pg['image']['command'],'pgEntrypoint':pg['image']['entrypoint'],\n       'absentPGPaths':['/etc/migrations','/etc/postgresql.schema.sql'],\n       'auth':auth,'storage':storage,'storageImage':storage_manifest['image']['id'],\n",
+      "test_unit.py": "",
+      "transport_probe.py": ""
+    }
+  },
+  "testUnit": {
+    "RuntimeMaxSec": 150,
+    "durationSeconds": 2.715,
+    "hostAndOldRootsKernelReadOnly": true,
+    "intent": {
+      "at": 1792181891.2081454,
+      "cgroup": "/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice/openplan-pr330-keeper-r4-independent-20261016-review-01.service",
+      "command": [
+        "/usr/bin/bwrap",
+        "--die-with-parent",
+        "--new-session",
+        "--unshare-net",
+        "--unshare-pid",
+        "--unshare-ipc",
+        "--unshare-uts",
+        "--ro-bind",
+        "/",
+        "/",
+        "--bind",
+        "/home/nathaniel/.local/state/openplan/pr330-418-keeper-r4-independent-20261016",
+        "/home/nathaniel/.local/state/openplan/pr330-418-keeper-r4-independent-20261016",
+        "--dev",
+        "/dev",
+        "--proc",
+        "/proc",
+        "--clearenv",
+        "--setenv",
+        "PATH",
+        "/usr/bin:/bin",
+        "--setenv",
+        "HOME",
+        "/home/nathaniel/.local/state/openplan/pr330-418-keeper-r4-independent-20261016/home",
+        "--setenv",
+        "TMPDIR",
+        "/home/nathaniel/.local/state/openplan/pr330-418-keeper-r4-independent-20261016/tmp",
+        "--setenv",
+        "PYTHONDONTWRITEBYTECODE",
+        "1",
+        "--setenv",
+        "NPM_CONFIG_USERCONFIG",
+        "/home/nathaniel/.local/state/openplan/pr330-418-keeper-r4-independent-20261016/empty-user-npmrc",
+        "--setenv",
+        "NPM_CONFIG_GLOBALCONFIG",
+        "/home/nathaniel/.local/state/openplan/pr330-418-keeper-r4-independent-20261016/empty-global-npmrc",
+        "--setenv",
+        "NPM_CONFIG_CACHE",
+        "/home/nathaniel/.local/state/openplan/pr330-418-keeper-r4-independent-20261016/npm-cache",
+        "--chdir",
+        "/home/nathaniel/.local/state/openplan/pr330-418-keeper-r4-independent-20261016",
+        "/usr/bin/python3",
+        "-B",
+        "/home/nathaniel/.local/state/openplan/pr330-418-keeper-r4-independent-20261016/review_job.py"
+      ],
+      "limits": {
+        "cpu.max": "50000 100000",
+        "memory.max": "1073741824",
+        "memory.swap.max": "0",
+        "pids.max": "128"
+      },
+      "nativeOperation": false
+    },
+    "lockReleased": true,
+    "managerTimeoutSeconds": 120,
+    "networkUnshared": true,
+    "noDonor": true,
+    "oneNonblockingLockAcquisition": true,
+    "oneUnit": true,
+    "privateEnvironment": true,
+    "pythonBytecodeDisabled": true,
+    "rootNotifiedTerminalAndRelease": true,
+    "rootWindowMaximumSeconds": 480,
+    "systemdProperties": {
+      "CPUQuota": "50%",
+      "CPUQuotaPeriodSec": "100ms",
+      "MemoryMax": 1073741824,
+      "MemorySwapMax": 0,
+      "TasksMax": 128
+    },
+    "terminal": {
+      "at": 1792181893.923592,
+      "cgroup": {
+        "cpu.max": "50000 100000",
+        "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\nsock_throttled 0",
+        "memory.max": "1073741824",
+        "memory.peak": "176930816",
+        "memory.swap.max": "0",
+        "pids.max": "128"
+      },
+      "exit": 0,
+      "nativeOperation": false,
+      "pid": 3786041,
+      "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdoutSha256": "da6e47d3e3a3aeff5b68cca6e07661062b724e1e746cbe31943cd2dd8ab16cc2"
+    },
+    "unit": "openplan-pr330-keeper-r4-independent-20261016-review-01"
+  },
+  "verdict": "SCOPED_SOURCE_CONTROL_APPROVAL_NO_NATIVE_ADMISSION"
+}
