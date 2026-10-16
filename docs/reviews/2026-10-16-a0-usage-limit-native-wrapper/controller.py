@@ -19,9 +19,9 @@ import journal as j
 import policy as p
 
 HERE = Path(__file__).resolve().parent
-ROOT = Path('/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-20261016-r3')
+ROOT = Path('/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-20261016-r4')
 BINDINGS = ROOT/'bindings'
-REPO = Path('/home/nathaniel/.t3/worktrees/openplan/t3-a858767e')
+REPO = Path('/home/nathaniel/.local/state/openplan/a0-native-oid-correction-20261016')
 LOCK = Path('/home/nathaniel/.local/state/openplan/compiler-repair-checks-20261015.lock')
 DUMP = Path('/home/nathaniel/.local/state/openplan/gtfs-managed-ingestion-proof-20261009/project-geography-preview-final-20261015/source-private.dump')
 DUMP_SHA = '181caa01d5ebe66b50da9dcba1242b225e75cfdc8bd0fe03e3c4a9ae86e4d398'
@@ -121,7 +121,7 @@ def launch(stage):
         'packageSHA256':j.sha(BINDINGS/'package-pins.json'),'planSHA256':j.sha(ROOT/'plan.json')})
     manager=j.begin(path,'manager',{'stage':stage,'kind':'manager request namespace; no child completion implied'})
     transport = j.Transport(manager)
-    argv = ['/usr/bin/systemd-run','--user','--wait','--pipe','--unit=openplan-a0-limit-r3-'+stage.lower(),
+    argv = ['/usr/bin/systemd-run','--user','--wait','--pipe','--unit=openplan-a0-limit-r4-'+stage.lower(),
         '-p','MemoryMax=1G','-p','MemorySwapMax=0','-p','CPUQuota=50%','-p','UMask=0077',
         '/usr/bin/python3','-B',str(HERE/'controller.py'),'--run',stage]
     transport.run(argv,timeout=480,manager=True)
@@ -174,7 +174,7 @@ class Controller:
         return self.t.run(self.argv(database),(self.identity_guard(database)+text).encode(),timeout=90).decode().strip()
 
     def native(self, catalog=False):
-        value=json.loads(self.sql("SELECT json_build_object('database',current_database(),'oid',(SELECT oid FROM pg_database WHERE datname=current_database()),'systemIdentifier',(SELECT system_identifier::pg_catalog.text FROM pg_control_system()),'sessionRole',session_user,'currentRole',current_user,'adminSuperuser',(SELECT rolsuper FROM pg_roles WHERE rolname=session_user),'postgresSuperuser',(SELECT rolsuper FROM pg_roles WHERE rolname='postgres'),'serviceBypassRLS',(SELECT rolbypassrls FROM pg_roles WHERE rolname='service_role'),'pid',pg_backend_pid(),'applicationName',current_setting('application_name'));",catalog=catalog))
+        value=json.loads(self.sql("SELECT json_build_object('database',current_database(),'oid',(SELECT oid::pg_catalog.int8 FROM pg_database WHERE datname=current_database()),'systemIdentifier',(SELECT system_identifier::pg_catalog.text FROM pg_control_system()),'sessionRole',session_user,'currentRole',current_user,'adminSuperuser',(SELECT rolsuper FROM pg_roles WHERE rolname=session_user),'postgresSuperuser',(SELECT rolsuper FROM pg_roles WHERE rolname='postgres'),'serviceBypassRLS',(SELECT rolbypassrls FROM pg_roles WHERE rolname='service_role'),'pid',pg_backend_pid(),'applicationName',current_setting('application_name'));",catalog=catalog))
         p.native(value,'postgres' if catalog else self.db,
                  self.observation['native']['systemIdentifier'] if self.observation else None,
                  self.target['oid'] if self.target and not catalog else None)
