@@ -1,0 +1,37 @@
+{
+  "public": {
+    "REVIEW.md": {
+      "bytes": 11731,
+      "sha256": "8c64007b2b758777c48261f2a7ba929ca360bbc01854fb8083f33c333e56c626"
+    },
+    "checks.json": {
+      "bytes": 5273,
+      "sha256": "4bd41adf31a4b7185c07847eda15de62b3a3c4a29cfa29befe836be94222e0d1"
+    },
+    "source-pins.json": {
+      "bytes": 11466,
+      "sha256": "757139597845b876e90fb9e86144a713c5238b62243a706035d7803e0406082e"
+    }
+  },
+  "privateRoot": "/home/nathaniel/.local/state/openplan/a0-native-wrapper-r3-independent-20261016",
+  "privateManifest": {
+    "path": "private-inventory.json",
+    "entries": 2574,
+    "sha256": "54e097bfd61bf832af61da778972bc92cca20111f77c54329456466696bab852"
+  },
+  "selectedPrivateEvidence": {
+    "verify-result.json": "71ab4e04dc341759a41d5526f382d2d379a3770f62f8fe8adf6d0a96634277b8",
+    "controls-trial-01/result.json": "82db06b27c2320f5ff3e5224408c3bebb7d64009a6eca7d28337c1eaf00015f6",
+    "uid-campaign/result.json": "31116c4418375fb406ddb4d201e40fc3bf8ff7400621038a2c4e086d48e6a055",
+    "manager-failure/result.json": "29b93ef0c41968aa933b4f7ec56e1d8a27a9ea1cf3512c5b7cce19da798ca21f",
+    "runner-named-controls/result.json": "f415c2c985c3e1b06b7d70ff935ceb929141c8f36d624bf17e8b48bcbe409452",
+    "protected-before.json": "8c36800e54c88df250dafddeefa7cdd1e12408e6d513a48200bd8857803908ca",
+    "protected-after.json": "8c36800e54c88df250dafddeefa7cdd1e12408e6d513a48200bd8857803908ca",
+    "protected-final.json": "8c36800e54c88df250dafddeefa7cdd1e12408e6d513a48200bd8857803908ca",
+    "finalize-result.json": "d552202ec01bb193b988d49d4af45b61da053e44c55cd87b8e96806b22ae0ede",
+    "read-path-errors.txt": "57e50368823798bbe7780be525e686faa9c39d0e0d6b826905ad0fcda063239e",
+    "bounded.py": "f2f6f1e37dc0b02a019f7c7d1762b496070b04b721bcd1c5700b46ee3473fee3",
+    "launch-test.sh": "dd24b785a2df9495dc15f71820ec6e12e4a33ffad960dd31318dbaae88a214d4"
+  },
+  "boundary": "Scoped source review only. No subject native transport or admission. Artifact serialization is not a test."
+}

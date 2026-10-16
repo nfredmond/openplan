@@ -1,0 +1,202 @@
+{
+  "/home/nathaniel/.t3/worktrees/openplan/t3-73218528/AGENTS.md": {
+    "bytes": 15766,
+    "sha256": "dbdf9a39ee662e2b32833970067d306c9fb74c3fde1b6f31402960501e3159a6"
+  },
+  "/home/nathaniel/.t3/worktrees/openplan/t3-73218528/docs/product/V1_PRODUCT_CONTRACT.md": {
+    "bytes": 22959,
+    "sha256": "304094a6bf6d8813a0f31b905d4959bfa11defb9a22275d4963ea4fede7356be"
+  },
+  "/home/nathaniel/.t3/worktrees/openplan/t3-73218528/docs/ROADMAP.md": {
+    "bytes": 17049,
+    "sha256": "fb84929939dc76376445bcbe68d7d2b06c6fe419e4e2b53004a262b707e6fa63"
+  },
+  "/home/nathaniel/.t3/worktrees/openplan/t3-73218528/docs/product/US_PLANNING_CAPABILITY_MATRIX.md": {
+    "bytes": 41302,
+    "sha256": "adff647cacbd6ce12b4ca51bf2f5e25ba3da95a22f3dd831ae2b3e6552843105"
+  },
+  "/home/nathaniel/.t3/worktrees/openplan/t3-73218528/docs/ops/KNOWN_ISSUES.md": {
+    "bytes": 120384,
+    "sha256": "995823d3f38236b164ebce55f77be047fe81b1c1484ce15a75be4ec09cdde05f"
+  },
+  "/home/nathaniel/.t3/worktrees/openplan/t3-73218528/docs/ARCHITECTURE.md": {
+    "bytes": 31233,
+    "sha256": "f050b327f919cc86311e82995dd5666c6affee482ad4fe705e124997a60d41bf"
+  },
+  "/home/nathaniel/.t3/worktrees/openplan/t3-73218528/docs/reviews/product-direction/2026-10-06-integration-review.md": {
+    "bytes": 7260,
+    "sha256": "9934058a60139e3e917becdb4c468fa750b15fce154676a9d3fce37d850e428c"
+  },
+  "/home/nathaniel/.t3/worktrees/openplan/t3-73218528/docs/reviews/2026-10-16-a0-reviewed-combined/STATUS.md": {
+    "bytes": 2584,
+    "sha256": "db71c7ae71e6da42114683c93f96d0602f2fe1fb797fd1ffad148dbfed1eb0fe"
+  },
+  "/home/nathaniel/.t3/worktrees/openplan/t3-73218528/docs/reviews/2026-10-16-a0-native-wrapper-corrections/STATUS.md": {
+    "bytes": 10007,
+    "sha256": "1c5d1adfddffd9a5d49aa699dbcc0a2be1de4f5e2339a3717fdf15687b468a22"
+  },
+  "/home/nathaniel/.t3/worktrees/openplan/t3-cc95851f/docs/reviews/2026-10-16-a0-native-wrapper-r2-independent/REVIEW.md": {
+    "bytes": 13690,
+    "sha256": "15b87d2da1523102fedfcf097ec27b7b68a528171eb629591866c444e03c916c"
+  },
+  "/home/nathaniel/.t3/worktrees/openplan/t3-cbdab587/docs/reviews/2026-10-16-a0-usage-limit-native-wrapper-independent/REVIEW.md": {
+    "bytes": 12248,
+    "sha256": "5618c06a15780145593add11b024a0e5e2aa0cf520e727b53b2062c6006bb919"
+  },
+  "/home/nathaniel/.t3/worktrees/openplan/t3-73218528/docs/reviews/2026-10-16-a0-usage-limit-native-wrapper/package-pins.json": {
+    "bytes": 1343,
+    "sha256": "a863bcdd07279ce5ff0a2593d39592f0caac53f1ea499e3d01a0ac0fd95f7e28"
+  },
+  "/home/nathaniel/.t3/worktrees/openplan/t3-73218528/docs/reviews/2026-10-16-a0-usage-limit-native-wrapper/admission.example.json": {
+    "bytes": 1040,
+    "sha256": "130c3a9a49fde87cb65a43689623fe76d6de2283bcf7e7e4547ce40e826f9aaa"
+  },
+  "/home/nathaniel/.t3/worktrees/openplan/t3-73218528/docs/reviews/2026-10-16-a0-usage-limit-native-wrapper/checks.json": {
+    "bytes": 3090,
+    "sha256": "985c979a8493b15b76671e3d4e1a7a3a8b3cd829415bdf93a44524cf20afaea8"
+  },
+  "/home/nathaniel/.t3/worktrees/openplan/t3-73218528/docs/reviews/2026-10-16-a0-usage-limit-native-wrapper/controller.py": {
+    "bytes": 30855,
+    "sha256": "7b00f0c67c78a4bcab02b013fea396fabe28b21018c47ecc03bbeb728674afea"
+  },
+  "/home/nathaniel/.t3/worktrees/openplan/t3-73218528/docs/reviews/2026-10-16-a0-usage-limit-native-wrapper/pure_controls.py": {
+    "bytes": 18148,
+    "sha256": "3e6a337a18b0304acbc5fe77221efbed92925a9f0788c16c16303feec58f437c"
+  },
+  "/home/nathaniel/.t3/worktrees/openplan/t3-73218528/docs/reviews/2026-10-16-a0-usage-limit-native-wrapper/preceding-helper-pins.json": {
+    "bytes": 1648,
+    "sha256": "fee5abc4381212e0125f1400d91601f87f7bfdbcdfaac93489348bd91fd8b057"
+  },
+  "/home/nathaniel/.t3/worktrees/openplan/t3-73218528/docs/reviews/2026-10-16-a0-usage-limit-native-wrapper/journal.py": {
+    "bytes": 4331,
+    "sha256": "8a133c526070cdd70543a2c7cb1f6fff23c295b1d7214fee928d53eb1607a61e"
+  },
+  "/home/nathaniel/.t3/worktrees/openplan/t3-73218528/docs/reviews/2026-10-16-a0-usage-limit-native-wrapper/controls.json": {
+    "bytes": 18177,
+    "sha256": "6dbdb5dfcd45c7214420fb60911a448f24e03aae8a1491b8a3ef5597cba8c8a1"
+  },
+  "/home/nathaniel/.t3/worktrees/openplan/t3-73218528/docs/reviews/2026-10-16-a0-usage-limit-native-wrapper/fixture.py": {
+    "bytes": 7731,
+    "sha256": "c6259f3a51679e75aab940262f0f42e25c8d3b4d456881d85e1141653c610289"
+  },
+  "/home/nathaniel/.t3/worktrees/openplan/t3-73218528/docs/reviews/2026-10-16-a0-usage-limit-native-wrapper/policy.py": {
+    "bytes": 6126,
+    "sha256": "825aa4c501eb625eaa657bd987fc974b8980a9fbbd423ba6ce25012c927b7af6"
+  },
+  "/home/nathaniel/.t3/worktrees/openplan/t3-73218528/docs/reviews/2026-10-16-a0-usage-limit-native-wrapper/cases.py": {
+    "bytes": 12821,
+    "sha256": "d75049fd4a2cb6b92bf447e1292c1ffdb864c5aab3478a77f11ecd4c354bbbf9"
+  },
+  "/home/nathaniel/.t3/worktrees/openplan/t3-73218528/docs/reviews/2026-10-16-a0-usage-limit-native-wrapper/inventory.json": {
+    "bytes": 3695,
+    "sha256": "73837d71a1e4824cf004765059b98192049054f1d8bcc3abd0dc39e42b1b2519"
+  },
+  "/home/nathaniel/.t3/worktrees/openplan/t3-73218528/docs/reviews/2026-10-16-a0-usage-limit-native-wrapper/controls-trial-03.json": {
+    "bytes": 18225,
+    "sha256": "9c421f20a1a6f8d40ac5faebd829a807272ceebc243b2f7ce50e17771ed848aa"
+  },
+  "/home/nathaniel/.t3/worktrees/openplan/t3-73218528/docs/reviews/2026-10-16-a0-usage-limit-native-wrapper/evidence-pins.json": {
+    "bytes": 205790,
+    "sha256": "1608f9f1a913d24b3bd08e9bbb37ff96fca358ab7c6065f6e8d2e897cec4641b"
+  },
+  "/home/nathaniel/.t3/worktrees/openplan/t3-73218528/docs/reviews/2026-10-16-a0-usage-limit-native-wrapper/proposed-target.json": {
+    "bytes": 253,
+    "sha256": "83f12f7e67b6e84abae1d6b6008159f3744d7d775be9fc6e533a96628d3b01ee"
+  },
+  "/home/nathaniel/.t3/worktrees/openplan/t3-73218528/docs/reviews/2026-10-16-a0-usage-limit-native-wrapper/source-pins.json": {
+    "bytes": 69672,
+    "sha256": "77478c2bc94ff7b2b5d788b9e68e6f37d412626f773fc5bc5cce80645638d9f6"
+  },
+  "/home/nathaniel/.t3/worktrees/openplan/t3-73218528/docs/reviews/2026-10-16-a0-usage-limit-native-wrapper/run_stage.sh": {
+    "bytes": 199,
+    "sha256": "f8d028579cc85b9128923ba03101ee7b47f9197fc381efd3d603a34d1f9e0c67"
+  },
+  "/home/nathaniel/.t3/worktrees/openplan/t3-73218528/docs/reviews/2026-10-16-a0-usage-limit-native-wrapper/controls-trial-04.json": {
+    "bytes": 18225,
+    "sha256": "9c421f20a1a6f8d40ac5faebd829a807272ceebc243b2f7ce50e17771ed848aa"
+  },
+  "/home/nathaniel/.t3/worktrees/openplan/t3-73218528/docs/reviews/2026-10-16-a0-usage-limit-native-wrapper/STATUS.md": {
+    "bytes": 13527,
+    "sha256": "f85d97271a8ffaf52f39d86510dae2a26273b05d3013c946f682991401ab08b5"
+  },
+  "/home/nathaniel/.t3/worktrees/openplan/t3-73218528/docs/reviews/2026-10-16-a0-usage-limit-native-wrapper/prepared-sql-pins.json": {
+    "bytes": 9185,
+    "sha256": "a991275cf041643d8467072b5c899e022194aed6c9979b21254c6b7450f1bdf0"
+  },
+  "/home/nathaniel/.t3/worktrees/openplan/t3-73218528/docs/reviews/2026-10-16-a0-usage-limit-native-wrapper/sql/shadows.sql": {
+    "bytes": 489,
+    "sha256": "a6f239b4e172e40c613d4d624c6ff8cbfb701005b7f33330f401a9141337be14"
+  },
+  "/home/nathaniel/.t3/worktrees/openplan/t3-73218528/docs/reviews/2026-10-16-a0-usage-limit-native-wrapper/sql/assertions.sql": {
+    "bytes": 794,
+    "sha256": "5df8ae78027e030a97cd259c5dc3f4ffcb72cb7cd28f707c4e9b5d8a78e80eef"
+  },
+  "/home/nathaniel/.t3/worktrees/openplan/t3-73218528/docs/reviews/2026-10-16-a0-usage-limit-native-wrapper/sql/post_rollback.sql": {
+    "bytes": 654,
+    "sha256": "bf2611abdfb29ca54e45114f246c24d5952a893f8d5ee78db26f9572b165ff50"
+  },
+  "/home/nathaniel/.t3/worktrees/openplan/t3-73218528/docs/reviews/2026-10-16-a0-native-wrapper-bus-correction/package-pins.json": {
+    "bytes": 1548,
+    "sha256": "5f714981a7186862938348a762f2ea94277c80baf40ef283eec3eef590ff1101"
+  },
+  "/home/nathaniel/.t3/worktrees/openplan/t3-73218528/docs/reviews/2026-10-16-a0-native-wrapper-bus-correction/admission.example.json": {
+    "bytes": 1011,
+    "sha256": "65b1ea503178e2dfd609a521593c657c1ddcd141319f951bf4bdbffb33e5a022"
+  },
+  "/home/nathaniel/.t3/worktrees/openplan/t3-73218528/docs/reviews/2026-10-16-a0-native-wrapper-bus-correction/checks.json": {
+    "bytes": 5790,
+    "sha256": "2fd6185047d60e06c81a0abec5b7f36f1b6ede9f77267de528ec2cf7ea94c220"
+  },
+  "/home/nathaniel/.t3/worktrees/openplan/t3-73218528/docs/reviews/2026-10-16-a0-native-wrapper-bus-correction/preceding-helper-pins.json": {
+    "bytes": 1648,
+    "sha256": "fee5abc4381212e0125f1400d91601f87f7bfdbcdfaac93489348bd91fd8b057"
+  },
+  "/home/nathaniel/.t3/worktrees/openplan/t3-73218528/docs/reviews/2026-10-16-a0-native-wrapper-bus-correction/prepare.py": {
+    "bytes": 5921,
+    "sha256": "50e21385fc382c43f0527b3168c439910c297fbf86095145c9332beb6c35a86c"
+  },
+  "/home/nathaniel/.t3/worktrees/openplan/t3-73218528/docs/reviews/2026-10-16-a0-native-wrapper-bus-correction/controls.json": {
+    "bytes": 42056,
+    "sha256": "43fb15cafdee7471a7d07bc87daaba404b5fd22dc955469657adbdf596b9a002"
+  },
+  "/home/nathaniel/.t3/worktrees/openplan/t3-73218528/docs/reviews/2026-10-16-a0-native-wrapper-bus-correction/inventory.json": {
+    "bytes": 3482,
+    "sha256": "0f60410e76ab075d6647258c3d5143762d198b6939dacb2c490a8b703a6692d8"
+  },
+  "/home/nathaniel/.t3/worktrees/openplan/t3-73218528/docs/reviews/2026-10-16-a0-native-wrapper-bus-correction/evidence-pins.json": {
+    "bytes": 8894,
+    "sha256": "3be18e23b929b4f5f8b4fd1e394bd5988b9c132e8abcccda124694d20fad73a4"
+  },
+  "/home/nathaniel/.t3/worktrees/openplan/t3-73218528/docs/reviews/2026-10-16-a0-native-wrapper-bus-correction/proposed-target.json": {
+    "bytes": 169,
+    "sha256": "cd0b0469fd835a1ce43002a081ee84992ccdf0bbff05dd5b9c3cda4d67ad10a1"
+  },
+  "/home/nathaniel/.t3/worktrees/openplan/t3-73218528/docs/reviews/2026-10-16-a0-native-wrapper-bus-correction/source-pins.json": {
+    "bytes": 77829,
+    "sha256": "21da54971c84815e569d9ef4a5cf118295f900abd964abc5ce468eef0f30c623"
+  },
+  "/home/nathaniel/.t3/worktrees/openplan/t3-73218528/docs/reviews/2026-10-16-a0-native-wrapper-bus-correction/run_controls.py": {
+    "bytes": 23680,
+    "sha256": "dc416c1522ac8828d2dd24644956f896b3ae299b1403e436bdb8a5247445dbff"
+  },
+  "/home/nathaniel/.t3/worktrees/openplan/t3-73218528/docs/reviews/2026-10-16-a0-native-wrapper-bus-correction/preservation.json": {
+    "bytes": 700,
+    "sha256": "01086f13d9dcfc0f4b8d3a2a55aa17309ee881cf5cabfb506787e17910dc537f"
+  },
+  "/home/nathaniel/.t3/worktrees/openplan/t3-73218528/docs/reviews/2026-10-16-a0-native-wrapper-bus-correction/run_private.py": {
+    "bytes": 2411,
+    "sha256": "82a8707d0cd43acb18f1b1dbeb2ff76d206e74f96c079c1e2d03e8020a4b73ee"
+  },
+  "/home/nathaniel/.t3/worktrees/openplan/t3-73218528/docs/reviews/2026-10-16-a0-native-wrapper-bus-correction/STATUS.md": {
+    "bytes": 10386,
+    "sha256": "f7ba4e233d576d29984aaea5ee7bc0b9168ee0fcc6e3e22fb222d8d1dc84c7c7"
+  },
+  "/home/nathaniel/.t3/worktrees/openplan/t3-73218528/docs/reviews/2026-10-16-a0-native-wrapper-bus-correction/final_checks.py": {
+    "bytes": 7182,
+    "sha256": "498235558de8bcbb0de345f480b77474fb5954d1c39bc857503075053b565cc8"
+  },
+  "/home/nathaniel/.t3/worktrees/openplan/t3-73218528/docs/reviews/2026-10-16-a0-native-wrapper-bus-correction/prepared-sql-pins.json": {
+    "bytes": 8319,
+    "sha256": "8fa969a80745c182b2bdb6855074bc7aa1454f6e2b6a66bc680e0bfe05a35b92"
+  }
+}

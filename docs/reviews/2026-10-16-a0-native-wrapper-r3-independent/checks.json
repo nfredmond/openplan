@@ -1,0 +1,197 @@
+{
+  "pins": {
+    "r3": {
+      "public": 15,
+      "private": 4746,
+      "selectedPrivate": 61
+    },
+    "r2": {
+      "public": 13,
+      "private": 3416,
+      "selectedPrivate": 12
+    },
+    "r2review": {
+      "public": 2,
+      "private": 2253,
+      "selectedPrivate": 26
+    }
+  },
+  "pinControls": [
+    {
+      "trial": "baseline",
+      "outcome": "PASS"
+    },
+    {
+      "trial": "harmless-mtime",
+      "outcome": "SURVIVED"
+    },
+    {
+      "trial": "bytes",
+      "outcome": "KILLED"
+    },
+    {
+      "trial": "mode",
+      "outcome": "KILLED"
+    },
+    {
+      "trial": "symlink",
+      "outcome": "KILLED"
+    },
+    {
+      "trial": "restored",
+      "outcome": "PASS"
+    }
+  ],
+  "sourcePins": 506,
+  "runtimeFiles": 9,
+  "bindingFiles": 5,
+  "precedingHelpers": 7,
+  "rebuiltSQL": 56,
+  "refusal": "MISSING_ROOT_ADMISSION:observe",
+  "subjectPopenCalls": 0,
+  "nativeStagesExecuted": 0,
+  "inventory": {
+    "stages": 70,
+    "cases": 50,
+    "mutations": 5,
+    "races": 8
+  },
+  "planSHA256": "8f3981e60f45e169aff751a7307105df28d0e5610d69475f834872e44917a1c0",
+  "packageSHA256": "5f714981a7186862938348a762f2ea94277c80baf40ef283eec3eef590ff1101",
+  "SQL18SHA256": "655e625878b3e62f332a7f17d6e126879813cc2bf881ca745593978d8eed6559",
+  "runnerGuardControls": [
+    {
+      "trial": "baseline",
+      "outcome": "PASS",
+      "scope": "pure guard extraction; no unbounded runner execution"
+    },
+    {
+      "trial": "harmless",
+      "outcome": "SURVIVED",
+      "scope": "pure guard extraction; no unbounded runner execution"
+    },
+    {
+      "trial": "guard-removed",
+      "outcome": "KILLED",
+      "scope": "pure guard extraction; no unbounded runner execution"
+    },
+    {
+      "trial": "restored",
+      "outcome": "PASS",
+      "scope": "pure guard extraction; no unbounded runner execution"
+    }
+  ],
+  "boundedCandidateGuard": "three missing values refused",
+  "preservation": {
+    "original": 1393,
+    "r2": 4386,
+    "review": 2831,
+    "r3": 5994,
+    "subject": 25,
+    "response": 17
+  },
+  "candidate": "53e17b03b48e07a564346487adb55aadd93c2632",
+  "reviewScope": "PREPARATION/SOURCE only",
+  "disposition": "Scoped source approval; P2-R2-1 addressed; no new P1/P2 established",
+  "composition": {
+    "trials": 24,
+    "harmlessSurvivors": 4,
+    "namedFaults": 18,
+    "restoration": "exact bytes and modes"
+  },
+  "uid": {
+    "trials": 6,
+    "harmlessSurvivors": 1,
+    "namedFaults": 3,
+    "testUIDs": [
+      0,
+      1000,
+      4242,
+      65534
+    ],
+    "realIdentityChanged": false
+  },
+  "runnerNamedControls": [
+    {
+      "trial": "baseline",
+      "outcome": "PASS",
+      "assertion": null
+    },
+    {
+      "trial": "harmless",
+      "outcome": "SURVIVED",
+      "assertion": null
+    },
+    {
+      "trial": "guard-removed",
+      "outcome": "KILLED",
+      "assertion": "bounded-runner-refusal-missing"
+    },
+    {
+      "trial": "restored",
+      "outcome": "PASS",
+      "assertion": null
+    }
+  ],
+  "preservationFinal": {
+    "original": 1393,
+    "r2": 4386,
+    "review": 2831,
+    "r3": 5994,
+    "subject": 25,
+    "response": 17
+  },
+  "installedOfflineReferenceBytesMatched": true,
+  "direction": {
+    "newRun": false,
+    "reason": "This review is restricted to bounded private Python; dated prior direction receipts remain unchanged."
+  },
+  "blind": [
+    "Inert Popen/native observations cannot establish real manager/bus/Git/Docker/PG/socket/role/systemID/OID/provider behavior.",
+    "UID inputs are fake derivation checks; no ownership, login or socket observation.",
+    "Finite provider/type source audit is not complete schema/PG compilation or production function entry.",
+    "Retained-byte comparison cannot prove all transient effects, power-loss durability or hostile local-owner resistance.",
+    "Synthetic SQL/RLS/concurrency preparation is not route/browser/provider/install/scientific/human acceptance."
+  ],
+  "harness": {
+    "memoryBytes": 1073741824,
+    "swapBytes": 0,
+    "cpuPercent": 50,
+    "runtimeMaxSeconds": 300,
+    "lock": "/home/nathaniel/.local/state/openplan/compiler-repair-checks-20261015.lock",
+    "units": [
+      {
+        "unit": "openplan-a0-r3-independent-composition-20261016.service",
+        "exitCode": 0,
+        "peakMemory": "56.9M",
+        "swap": "0B",
+        "actualParentReceipt": "composition-parent.json",
+        "managerTerminal": "composition-manager.stderr.log"
+      },
+      {
+        "unit": "openplan-a0-r3-independent-verify-20261016.service",
+        "exitCode": 0,
+        "peakMemory": "97.5M",
+        "swap": "0B",
+        "actualParentReceipt": "verify-parent.json",
+        "managerTerminal": "verify-manager.stderr.log"
+      },
+      {
+        "unit": "openplan-a0-r3-independent-uid_checks-20261016.service",
+        "exitCode": 0,
+        "peakMemory": "21.5M",
+        "swap": "0B",
+        "actualParentReceipt": "uid_checks-parent.json",
+        "managerTerminal": "uid_checks-manager.stderr.log"
+      },
+      {
+        "unit": "openplan-a0-r3-independent-finalize-20261016.service",
+        "exitCode": 0,
+        "peakMemory": "89.7M",
+        "swap": "0B",
+        "actualParentReceipt": "finalize-parent.json",
+        "managerTerminal": "finalize-manager.stderr.log"
+      }
+    ]
+  }
+}
