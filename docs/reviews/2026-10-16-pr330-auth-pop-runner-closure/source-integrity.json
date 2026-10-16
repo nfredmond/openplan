@@ -1,0 +1,197 @@
+{
+  "popCommit": "fbb24cf549d29625b23e88c4d7f4a4ab0e95e44d",
+  "tree": "cd854f1c2285e52807cc231d248a88298b8ff382",
+  "treeObjectsReconstructed": 42,
+  "sources": [
+    {
+      "path": "clause.go",
+      "url": "https://raw.githubusercontent.com/gobuffalo/pop/fbb24cf549d29625b23e88c4d7f4a4ab0e95e44d/clause.go",
+      "bytes": 894,
+      "gitBlob": "01606cf165d89a2c4201dd4217c8469b75742e57",
+      "sha256": "9902b468aad76162a71f2cba4705c0f1aaed4dc16966c8cf3b2a4ecf898e6bad"
+    },
+    {
+      "path": "connection.go",
+      "url": "https://raw.githubusercontent.com/gobuffalo/pop/fbb24cf549d29625b23e88c4d7f4a4ab0e95e44d/connection.go",
+      "bytes": 8627,
+      "gitBlob": "a1fd0771993e4c1285a0203a6e56b9e99ffd8454",
+      "sha256": "f0db0a072084713058ab7d176d36ed150b1149820c8f31b9471d5a73598c1737"
+    },
+    {
+      "path": "connection_details.go",
+      "url": "https://raw.githubusercontent.com/gobuffalo/pop/fbb24cf549d29625b23e88c4d7f4a4ab0e95e44d/connection_details.go",
+      "bytes": 7124,
+      "gitBlob": "60f5142186736742b739e8c0ca09aa3b6a7c3c29",
+      "sha256": "7a325b06d96888d3933d1205ada5add714b4ceaf9ce6a76963f6d32575a775a1"
+    },
+    {
+      "path": "connection_instrumented.go",
+      "url": "https://raw.githubusercontent.com/gobuffalo/pop/fbb24cf549d29625b23e88c4d7f4a4ab0e95e44d/connection_instrumented.go",
+      "bytes": 2802,
+      "gitBlob": "e38eee7bb428588ea6d6ca211e1d93c5eb665c0b",
+      "sha256": "d6cc8247e3a8e755cbf7812446b4cdd9f22bedeb621190764b1e9b05b4f9758c"
+    },
+    {
+      "path": "db.go",
+      "url": "https://raw.githubusercontent.com/gobuffalo/pop/fbb24cf549d29625b23e88c4d7f4a4ab0e95e44d/db.go",
+      "bytes": 523,
+      "gitBlob": "e2079c22b6f7ca10e7a04f3e4cd59eeb4b59efde",
+      "sha256": "5e6472391a0d5ce62e76cd4be97728707a9e0a83018713254c9c40f2ecba2bb8"
+    },
+    {
+      "path": "dialect.go",
+      "url": "https://raw.githubusercontent.com/gobuffalo/pop/fbb24cf549d29625b23e88c4d7f4a4ab0e95e44d/dialect.go",
+      "bytes": 999,
+      "gitBlob": "013ab92a4ac065ff69deb7c11df9fd2a2307ca36",
+      "sha256": "c637148a0208cf07254c11f20ef9690fb4874f02c798153200ff81ff4a618321"
+    },
+    {
+      "path": "dialect_common.go",
+      "url": "https://raw.githubusercontent.com/gobuffalo/pop/fbb24cf549d29625b23e88c4d7f4a4ab0e95e44d/dialect_common.go",
+      "bytes": 5763,
+      "gitBlob": "50cb1caa9d854c321564359eec730ad39920cbe4",
+      "sha256": "2993ac5eb3e7d27a9642e7b870c204369ace81d10b2bcbc6dc042191646859a2"
+    },
+    {
+      "path": "dialect_postgresql.go",
+      "url": "https://raw.githubusercontent.com/gobuffalo/pop/fbb24cf549d29625b23e88c4d7f4a4ab0e95e44d/dialect_postgresql.go",
+      "bytes": 7668,
+      "gitBlob": "25fcdcdaf45006c34a09f6d7e424c9fb3c44852a",
+      "sha256": "aa543b569a54f016b3df67b5299b4bcb18a87377da3b49bbe0ab6c1f21e02cad"
+    },
+    {
+      "path": "executors.go",
+      "url": "https://raw.githubusercontent.com/gobuffalo/pop/fbb24cf549d29625b23e88c4d7f4a4ab0e95e44d/executors.go",
+      "bytes": 13068,
+      "gitBlob": "501593ab13c1b99d4e941e010720a7c6593ba294",
+      "sha256": "8609d84e1b4bc528edab6dd556ff99dcc7445b0ae36c862dfe4fbd0d29ac8e80"
+    },
+    {
+      "path": "finders.go",
+      "url": "https://raw.githubusercontent.com/gobuffalo/pop/fbb24cf549d29625b23e88c4d7f4a4ab0e95e44d/finders.go",
+      "bytes": 10837,
+      "gitBlob": "d59cc9e8506963741bdd27953d330b141a7296ce",
+      "sha256": "7070f87a235c1312d879c7a6e46182204067e3d08335f0feab698a5ee1c35e0d"
+    },
+    {
+      "path": "go.mod",
+      "url": "https://raw.githubusercontent.com/gobuffalo/pop/fbb24cf549d29625b23e88c4d7f4a4ab0e95e44d/go.mod",
+      "bytes": 828,
+      "gitBlob": "bcdfe51f6f4d2b90809656fd0ebd19f73b534010",
+      "sha256": "e5da0b56bfceee5e0ea2f6966b6c2e74114cab641ba66bb26bb0aad1ca2f722a"
+    },
+    {
+      "path": "go.sum",
+      "url": "https://raw.githubusercontent.com/gobuffalo/pop/fbb24cf549d29625b23e88c4d7f4a4ab0e95e44d/go.sum",
+      "bytes": 28454,
+      "gitBlob": "771e506dc7eabe806612e98d45893da54a9c1894",
+      "sha256": "07cca4a0d560759c974e64aec99be0edc9555a6995694c906e29597c73ec10ca"
+    },
+    {
+      "path": "match.go",
+      "url": "https://raw.githubusercontent.com/gobuffalo/pop/fbb24cf549d29625b23e88c4d7f4a4ab0e95e44d/match.go",
+      "bytes": 951,
+      "gitBlob": "37a459404c9996f03d1aa9f05ac31cbbd1ea7ea5",
+      "sha256": "84abae988953a0c507bfa2bbcbd02cf27d33fdeaada74785034bfbea4bd3d2f9"
+    },
+    {
+      "path": "match_test.go",
+      "url": "https://raw.githubusercontent.com/gobuffalo/pop/fbb24cf549d29625b23e88c4d7f4a4ab0e95e44d/match_test.go",
+      "bytes": 2081,
+      "gitBlob": "0f1591f1dbdfb444a69ed139e2c179e18dd02671",
+      "sha256": "cee4cfa70c4bfa34ed139c9e4caf87495d035bf0010ff3727259dde5b2d6a03a"
+    },
+    {
+      "path": "migration_box.go",
+      "url": "https://raw.githubusercontent.com/gobuffalo/pop/fbb24cf549d29625b23e88c4d7f4a4ab0e95e44d/migration_box.go",
+      "bytes": 2413,
+      "gitBlob": "76c8ee3131c3aac88e07d4dd1397299397c148bb",
+      "sha256": "a8f6a6d185a3bd37b7660c1d3865d4e1332cec7d9c06289a2469d7f818eaca0f"
+    },
+    {
+      "path": "migration_box_test.go",
+      "url": "https://raw.githubusercontent.com/gobuffalo/pop/fbb24cf549d29625b23e88c4d7f4a4ab0e95e44d/migration_box_test.go",
+      "bytes": 1794,
+      "gitBlob": "bd041eefdecac9cc596622a08ee0b96426dc9fdf",
+      "sha256": "89307605d60022cc30d305b3c72881c159e8e55b1f70907df756baa21ddcae37"
+    },
+    {
+      "path": "migration_content.go",
+      "url": "https://raw.githubusercontent.com/gobuffalo/pop/fbb24cf549d29625b23e88c4d7f4a4ab0e95e44d/migration_content.go",
+      "bytes": 884,
+      "gitBlob": "e879fb777be0c559e15ad81c0259def4f04f08cc",
+      "sha256": "a35f2a980d90463d83deab202a3e9de0fafea7dc4f38ec13e9bdf7582fd1b32c"
+    },
+    {
+      "path": "migration_info.go",
+      "url": "https://raw.githubusercontent.com/gobuffalo/pop/fbb24cf549d29625b23e88c4d7f4a4ab0e95e44d/migration_info.go",
+      "bytes": 1731,
+      "gitBlob": "0fa26b1492ea754cdc55f1284107f6748b4cfe19",
+      "sha256": "0d5ba402ef4819521d53a5701e73c21f13c17f5d839b931a4092c4d7d03f4ff1"
+    },
+    {
+      "path": "migration_info_test.go",
+      "url": "https://raw.githubusercontent.com/gobuffalo/pop/fbb24cf549d29625b23e88c4d7f4a4ab0e95e44d/migration_info_test.go",
+      "bytes": 1207,
+      "gitBlob": "fd86c64b07477ae9e21c745a7120bc490f4de1ac",
+      "sha256": "0972921b38c435f3037c2671c69f8ef4e356d85e781856aafb861064768c622c"
+    },
+    {
+      "path": "migrator.go",
+      "url": "https://raw.githubusercontent.com/gobuffalo/pop/fbb24cf549d29625b23e88c4d7f4a4ab0e95e44d/migrator.go",
+      "bytes": 7809,
+      "gitBlob": "c0831791f66783573ad6bac4d2d66b3eacebd553",
+      "sha256": "5d7fab5a66e7fa6638e284e7a1da8cffd22098d2fc9293a7f082f63a33741dd4"
+    },
+    {
+      "path": "model.go",
+      "url": "https://raw.githubusercontent.com/gobuffalo/pop/fbb24cf549d29625b23e88c4d7f4a4ab0e95e44d/model.go",
+      "bytes": 6381,
+      "gitBlob": "7b03d78f4d115d824d74b0bacadc4908487ff8b8",
+      "sha256": "b50e016ac8ff618cbf75b398d6c310cbf0e501007d472d59be8e67e5b0171f1d"
+    },
+    {
+      "path": "pop.go",
+      "url": "https://raw.githubusercontent.com/gobuffalo/pop/fbb24cf549d29625b23e88c4d7f4a4ab0e95e44d/pop.go",
+      "bytes": 2304,
+      "gitBlob": "3cfeef05f4a3f2021ce48ead50f3394dae209f05",
+      "sha256": "a68b5a7f1e451d5d19beeb3ed692e7b62ea44c4f42e7a3f852ab23d204de6a2f"
+    },
+    {
+      "path": "query.go",
+      "url": "https://raw.githubusercontent.com/gobuffalo/pop/fbb24cf549d29625b23e88c4d7f4a4ab0e95e44d/query.go",
+      "bytes": 6778,
+      "gitBlob": "6df38d54846e2c4951aeaebc7510d563a8c666d7",
+      "sha256": "6f8401f83d981316092af3262b1f63a0a6995736b4e75970598be805d856edf4"
+    },
+    {
+      "path": "schema_migrations.go",
+      "url": "https://raw.githubusercontent.com/gobuffalo/pop/fbb24cf549d29625b23e88c4d7f4a4ab0e95e44d/schema_migrations.go",
+      "bytes": 723,
+      "gitBlob": "548b2bd993f79456edab3d507f8d956eb17e4b9a",
+      "sha256": "d7d10bfcedcd4ce53e8e71e38471d0fcecfc6432a125c41ea6bc84bbb94207ca"
+    },
+    {
+      "path": "sql_builder.go",
+      "url": "https://raw.githubusercontent.com/gobuffalo/pop/fbb24cf549d29625b23e88c4d7f4a4ab0e95e44d/sql_builder.go",
+      "bytes": 6521,
+      "gitBlob": "966964bae9d9504309c0511e3ee3565936984f2f",
+      "sha256": "7f51f9df467129bb54ccac31da78aa8a3a96676f2ae383756f06d67ea6783df2"
+    },
+    {
+      "path": "store.go",
+      "url": "https://raw.githubusercontent.com/gobuffalo/pop/fbb24cf549d29625b23e88c4d7f4a4ab0e95e44d/store.go",
+      "bytes": 2122,
+      "gitBlob": "39c554ed0325b1ae4d62807de0c7f781c09a38c5",
+      "sha256": "dd75585563183a663f311c455d2f43b5117ef3650f2a1ba2048eeb40a9d44409"
+    },
+    {
+      "path": "tx.go",
+      "url": "https://raw.githubusercontent.com/gobuffalo/pop/fbb24cf549d29625b23e88c4d7f4a4ab0e95e44d/tx.go",
+      "bytes": 1259,
+      "gitBlob": "c34bbdb2409d104b705bd34b829cdb3d7d2e13b6",
+      "sha256": "cf40e8786aa668b19361d63dffa2547983dd453d5a7a2a42f934e17cd2e731fd"
+    }
+  ],
+  "authDerivationRecheckedWithCurrentSource": true
+}

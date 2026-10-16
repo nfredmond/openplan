@@ -1,0 +1,56 @@
+{
+  "baseCommit": "b83123e2e565a479ea5c2e51e18d095f19ad1b41",
+  "newOwnedPublic": "docs/reviews/2026-10-16-pr330-auth-pop-runner-closure",
+  "newOwnedPrivate": "/home/nathaniel/.local/state/openplan/pr330-auth-pop-runner-closure-20261016",
+  "popCommit": "fbb24cf549d29625b23e88c4d7f4a4ab0e95e44d",
+  "popTree": "cd854f1c2285e52807cc231d248a88298b8ff382",
+  "http": {
+    "successfulGets": 35,
+    "bytes": 580861,
+    "maximumMeasuredSeconds": 0.652,
+    "errors": []
+  },
+  "cgroup": {
+    "memory.max": "1073741824",
+    "memory.swap.max": "0",
+    "memory.peak": "49717248",
+    "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\nsock_throttled 0",
+    "cpu.max": "50000 100000",
+    "cgroup.procs": ""
+  },
+  "privateManifestSha256": "7e82bccec2e6c865034b5276ab8d00e0aa26194255071b8cc3aed28d8e65122e",
+  "privateManifestEntries": 455,
+  "privateFiles": 322,
+  "privateModes": "directories0700/files0600",
+  "preservation": {
+    "entriesCompared": 4152,
+    "filesCompared": 3360,
+    "allPrecedingHashesModesUnchanged": true,
+    "controls": [
+      {
+        "mutation": "harmless-comment",
+        "result": "SURVIVED"
+      },
+      {
+        "mutation": "changed-bytes",
+        "result": "KILLED",
+        "namedFailure": "preceding custody guard"
+      },
+      {
+        "mutation": "changed-mode",
+        "result": "KILLED",
+        "namedFailure": "preceding custody guard"
+      }
+    ],
+    "removedGuardExposesChangedFixture": true,
+    "restoration": "original fixture bytes/mode and checker restored",
+    "blindCategory": "Custody hashes/modes do not establish semantic source completeness, database state, or runtime acceptance."
+  },
+  "knownCredentialShapeScreen": {
+    "files": 19,
+    "findings": [],
+    "blindCategory": "Pattern screening cannot prove absence of every possible secret. Public inputs are source metadata, hashes, source-only derivation and sanitized control reports."
+  },
+  "nativeAcceptance": "none",
+  "noControllerProfileAdmissionChange": true
+}

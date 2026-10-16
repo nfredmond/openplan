@@ -1,0 +1,61 @@
+{
+  "controls": [
+    {
+      "name": "harmless-comment",
+      "result": "SURVIVED",
+      "namedFault": null,
+      "restoredSha256": "16faceab99008f46413915162f72b5e146c9fc5cee674e0bf2fc0268810e4a10",
+      "restoredChecks": "pass"
+    },
+    {
+      "name": "foreign-repository",
+      "result": "KILLED",
+      "namedFault": "allowed foreign",
+      "restoredSha256": "16faceab99008f46413915162f72b5e146c9fc5cee674e0bf2fc0268810e4a10",
+      "restoredChecks": "pass"
+    },
+    {
+      "name": "url-identity",
+      "result": "KILLED",
+      "namedFault": "allowed userinfo",
+      "restoredSha256": "16faceab99008f46413915162f72b5e146c9fc5cee674e0bf2fc0268810e4a10",
+      "restoredChecks": "pass"
+    },
+    {
+      "name": "body-bound",
+      "result": "KILLED",
+      "namedFault": "oversize body accepted",
+      "restoredSha256": "16faceab99008f46413915162f72b5e146c9fc5cee674e0bf2fc0268810e4a10",
+      "restoredChecks": "pass"
+    },
+    {
+      "name": "deadline",
+      "result": "KILLED",
+      "namedFault": "expired deadline accepted",
+      "restoredSha256": "16faceab99008f46413915162f72b5e146c9fc5cee674e0bf2fc0268810e4a10",
+      "restoredChecks": "pass"
+    },
+    {
+      "name": "path-traversal",
+      "result": "KILLED",
+      "namedFault": "unsafe path accepted ../out.go",
+      "restoredSha256": "16faceab99008f46413915162f72b5e146c9fc5cee674e0bf2fc0268810e4a10",
+      "restoredChecks": "pass"
+    },
+    {
+      "name": "extension",
+      "result": "KILLED",
+      "namedFault": "unsafe path accepted internal/key.txt",
+      "restoredSha256": "16faceab99008f46413915162f72b5e146c9fc5cee674e0bf2fc0268810e4a10",
+      "restoredChecks": "pass"
+    },
+    {
+      "name": "blob-integrity",
+      "result": "KILLED",
+      "namedFault": "wrong Git blob accepted",
+      "restoredSha256": "16faceab99008f46413915162f72b5e146c9fc5cee674e0bf2fc0268810e4a10",
+      "restoredChecks": "pass"
+    }
+  ],
+  "blindCategory": "Pure synthetic parser checks do not establish remote authenticity, network behavior, SQL correctness, transaction behavior, or runtime acceptance."
+}

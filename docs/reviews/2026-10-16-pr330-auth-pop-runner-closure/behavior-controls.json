@@ -1,0 +1,40 @@
+{
+  "results": [
+    {
+      "mutation": "harmless-comment",
+      "result": "SURVIVED",
+      "namedFailure": null,
+      "restoration": "finite derivation checks pass",
+      "restoredSha256": "68d532e71cdabd6d45f0c6309cabda16472b866062cc4ac2b810c9aa9469bed0"
+    },
+    {
+      "mutation": "wrong-namespace",
+      "result": "KILLED",
+      "namedFailure": "Namespace output differs from auth",
+      "restoration": "finite derivation checks pass",
+      "restoredSha256": "68d532e71cdabd6d45f0c6309cabda16472b866062cc4ac2b810c9aa9469bed0"
+    },
+    {
+      "mutation": "normalize-zero",
+      "result": "KILLED",
+      "namedFailure": "00 is not preserved",
+      "restoration": "finite derivation checks pass",
+      "restoredSha256": "68d532e71cdabd6d45f0c6309cabda16472b866062cc4ac2b810c9aa9469bed0"
+    },
+    {
+      "mutation": "numeric-order",
+      "result": "KILLED",
+      "namedFailure": "version order became numeric",
+      "restoration": "finite derivation checks pass",
+      "restoredSha256": "68d532e71cdabd6d45f0c6309cabda16472b866062cc4ac2b810c9aa9469bed0"
+    },
+    {
+      "mutation": "drop-legacy",
+      "result": "KILLED",
+      "namedFailure": "expected initial version lost",
+      "restoration": "finite derivation checks pass",
+      "restoredSha256": "68d532e71cdabd6d45f0c6309cabda16472b866062cc4ac2b810c9aa9469bed0"
+    }
+  ],
+  "blindCategory": "Finite Python derivation controls do not execute Go template/index semantics or database history."
+}

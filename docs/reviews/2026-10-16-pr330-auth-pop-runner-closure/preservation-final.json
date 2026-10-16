@@ -1,0 +1,24 @@
+{
+  "entriesCompared": 4152,
+  "filesCompared": 3360,
+  "allPrecedingHashesModesUnchanged": true,
+  "controls": [
+    {
+      "mutation": "harmless-comment",
+      "result": "SURVIVED"
+    },
+    {
+      "mutation": "changed-bytes",
+      "result": "KILLED",
+      "namedFailure": "preceding custody guard"
+    },
+    {
+      "mutation": "changed-mode",
+      "result": "KILLED",
+      "namedFailure": "preceding custody guard"
+    }
+  ],
+  "removedGuardExposesChangedFixture": true,
+  "restoration": "original fixture bytes/mode and checker restored",
+  "blindCategory": "Custody hashes/modes do not establish semantic source completeness, database state, or runtime acceptance."
+}

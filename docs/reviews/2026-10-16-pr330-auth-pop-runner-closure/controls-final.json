@@ -1,0 +1,229 @@
+{
+  "results": [
+    {
+      "subject": "collect.py",
+      "mutation": "harmless-comment",
+      "result": "SURVIVED",
+      "namedFailure": null,
+      "restoration": "checks pass",
+      "restoredSha256": "f233a1506fbdbd27f21cffca28141734430241f1980931701bb900a8a4555bae"
+    },
+    {
+      "subject": "collect.py",
+      "mutation": "source-allowlist-guard",
+      "result": "KILLED",
+      "namedFailure": "allowed foreign",
+      "restoration": "checks pass",
+      "restoredSha256": "f233a1506fbdbd27f21cffca28141734430241f1980931701bb900a8a4555bae"
+    },
+    {
+      "subject": "collect.py",
+      "mutation": "HTTPS-identity-guard",
+      "result": "KILLED",
+      "namedFailure": "allowed userinfo",
+      "restoration": "checks pass",
+      "restoredSha256": "f233a1506fbdbd27f21cffca28141734430241f1980931701bb900a8a4555bae"
+    },
+    {
+      "subject": "collect.py",
+      "mutation": "source-size-guard",
+      "result": "KILLED",
+      "namedFailure": "oversize body accepted",
+      "restoration": "checks pass",
+      "restoredSha256": "f233a1506fbdbd27f21cffca28141734430241f1980931701bb900a8a4555bae"
+    },
+    {
+      "subject": "collect.py",
+      "mutation": "source-deadline-guard",
+      "result": "KILLED",
+      "namedFailure": "expired deadline accepted",
+      "restoration": "checks pass",
+      "restoredSha256": "f233a1506fbdbd27f21cffca28141734430241f1980931701bb900a8a4555bae"
+    },
+    {
+      "subject": "collect.py",
+      "mutation": "source-path-guard",
+      "result": "KILLED",
+      "namedFailure": "unsafe path accepted ../out.go",
+      "restoration": "checks pass",
+      "restoredSha256": "f233a1506fbdbd27f21cffca28141734430241f1980931701bb900a8a4555bae"
+    },
+    {
+      "subject": "collect.py",
+      "mutation": "source-extension-guard",
+      "result": "KILLED",
+      "namedFailure": "unsafe path accepted internal/key.txt",
+      "restoration": "checks pass",
+      "restoredSha256": "f233a1506fbdbd27f21cffca28141734430241f1980931701bb900a8a4555bae"
+    },
+    {
+      "subject": "collect.py",
+      "mutation": "Git-blob-guard",
+      "result": "KILLED",
+      "namedFailure": "wrong Git blob accepted",
+      "restoration": "checks pass",
+      "restoredSha256": "f233a1506fbdbd27f21cffca28141734430241f1980931701bb900a8a4555bae"
+    },
+    {
+      "subject": "collect.py",
+      "mutation": "receipt-path-guard",
+      "result": "KILLED",
+      "namedFailure": "accepted receipt path guard",
+      "restoration": "checks pass",
+      "restoredSha256": "f233a1506fbdbd27f21cffca28141734430241f1980931701bb900a8a4555bae"
+    },
+    {
+      "subject": "collect.py",
+      "mutation": "source-total-guard",
+      "result": "KILLED",
+      "namedFailure": "accepted source total guard",
+      "restoration": "checks pass",
+      "restoredSha256": "f233a1506fbdbd27f21cffca28141734430241f1980931701bb900a8a4555bae"
+    },
+    {
+      "subject": "collect.py",
+      "mutation": "source-wall-deadline-guard",
+      "result": "KILLED",
+      "namedFailure": "accepted source wall deadline guard",
+      "restoration": "checks pass",
+      "restoredSha256": "f233a1506fbdbd27f21cffca28141734430241f1980931701bb900a8a4555bae"
+    },
+    {
+      "subject": "closure.py",
+      "mutation": "harmless-comment",
+      "result": "SURVIVED",
+      "namedFailure": null,
+      "restoration": "checks pass",
+      "restoredSha256": "f06553327988da59d60ded26da8faf92787e3d0e0f75ba1fd2279ce598f1816f"
+    },
+    {
+      "subject": "closure.py",
+      "mutation": "archive-size-guard",
+      "result": "KILLED",
+      "namedFailure": "accepted archive size guard",
+      "restoration": "checks pass",
+      "restoredSha256": "f06553327988da59d60ded26da8faf92787e3d0e0f75ba1fd2279ce598f1816f"
+    },
+    {
+      "subject": "closure.py",
+      "mutation": "archive-path-guard",
+      "result": "KILLED",
+      "namedFailure": "accepted archive path guard",
+      "restoration": "checks pass",
+      "restoredSha256": "f06553327988da59d60ded26da8faf92787e3d0e0f75ba1fd2279ce598f1816f"
+    },
+    {
+      "subject": "closure.py",
+      "mutation": "archive-duplicate-guard",
+      "result": "KILLED",
+      "namedFailure": "accepted archive duplicate guard",
+      "restoration": "checks pass",
+      "restoredSha256": "f06553327988da59d60ded26da8faf92787e3d0e0f75ba1fd2279ce598f1816f"
+    },
+    {
+      "subject": "closure.py",
+      "mutation": "archive-type-guard",
+      "result": "KILLED",
+      "namedFailure": "accepted archive type guard",
+      "restoration": "checks pass",
+      "restoredSha256": "f06553327988da59d60ded26da8faf92787e3d0e0f75ba1fd2279ce598f1816f"
+    },
+    {
+      "subject": "closure.py",
+      "mutation": "archive-expansion-guard",
+      "result": "KILLED",
+      "namedFailure": "accepted archive expansion guard",
+      "restoration": "checks pass",
+      "restoredSha256": "f06553327988da59d60ded26da8faf92787e3d0e0f75ba1fd2279ce598f1816f"
+    },
+    {
+      "subject": "closure.py",
+      "mutation": "module-checksum-guard",
+      "result": "KILLED",
+      "namedFailure": "accepted module checksum guard",
+      "restoration": "checks pass",
+      "restoredSha256": "f06553327988da59d60ded26da8faf92787e3d0e0f75ba1fd2279ce598f1816f"
+    },
+    {
+      "subject": "closure.py",
+      "mutation": "go_mod-checksum-guard",
+      "result": "KILLED",
+      "namedFailure": "accepted go.mod checksum guard",
+      "restoration": "checks pass",
+      "restoredSha256": "f06553327988da59d60ded26da8faf92787e3d0e0f75ba1fd2279ce598f1816f"
+    },
+    {
+      "subject": "closure.py",
+      "mutation": "module-Git-source-parity-guard",
+      "result": "KILLED",
+      "namedFailure": "accepted module Git source parity guard",
+      "restoration": "checks pass",
+      "restoredSha256": "f06553327988da59d60ded26da8faf92787e3d0e0f75ba1fd2279ce598f1816f"
+    },
+    {
+      "subject": "derive_auth.py",
+      "mutation": "harmless-comment",
+      "result": "SURVIVED",
+      "namedFailure": null,
+      "restoration": "checks pass",
+      "restoredSha256": "68d532e71cdabd6d45f0c6309cabda16472b866062cc4ac2b810c9aa9469bed0"
+    },
+    {
+      "subject": "derive_auth.py",
+      "mutation": "unsupported-template-action-guard",
+      "result": "KILLED",
+      "namedFailure": "accepted unsupported template action guard",
+      "restoration": "checks pass",
+      "restoredSha256": "68d532e71cdabd6d45f0c6309cabda16472b866062cc4ac2b810c9aa9469bed0"
+    },
+    {
+      "subject": "derive_auth.py",
+      "mutation": "migration-filename-guard",
+      "result": "KILLED",
+      "namedFailure": "lost named refusal migration filename guard; got AttributeError",
+      "restoration": "checks pass",
+      "restoredSha256": "68d532e71cdabd6d45f0c6309cabda16472b866062cc4ac2b810c9aa9469bed0"
+    },
+    {
+      "subject": "derive_auth.py",
+      "mutation": "finite-Auth-dialect-guard",
+      "result": "KILLED",
+      "namedFailure": "accepted finite Auth dialect guard",
+      "restoration": "checks pass",
+      "restoredSha256": "68d532e71cdabd6d45f0c6309cabda16472b866062cc4ac2b810c9aa9469bed0"
+    },
+    {
+      "subject": "derive_auth.py",
+      "mutation": "PG-seed-block-guard",
+      "result": "KILLED",
+      "namedFailure": "lost named refusal PG seed block guard; got AttributeError",
+      "restoration": "checks pass",
+      "restoredSha256": "68d532e71cdabd6d45f0c6309cabda16472b866062cc4ac2b810c9aa9469bed0"
+    },
+    {
+      "subject": "derive_auth.py",
+      "mutation": "PG-seed-set-guard",
+      "result": "KILLED",
+      "namedFailure": "accepted PG seed set guard",
+      "restoration": "checks pass",
+      "restoredSha256": "68d532e71cdabd6d45f0c6309cabda16472b866062cc4ac2b810c9aa9469bed0"
+    },
+    {
+      "subject": "derive_auth.py",
+      "mutation": "duplicate-migration-version-guard",
+      "result": "KILLED",
+      "namedFailure": "accepted duplicate migration version guard",
+      "restoration": "checks pass",
+      "restoredSha256": "68d532e71cdabd6d45f0c6309cabda16472b866062cc4ac2b810c9aa9469bed0"
+    },
+    {
+      "subject": "derive_auth.py",
+      "mutation": "source-SHA-guard",
+      "result": "KILLED",
+      "namedFailure": "accepted source SHA guard",
+      "restoration": "checks pass",
+      "restoredSha256": "68d532e71cdabd6d45f0c6309cabda16472b866062cc4ac2b810c9aa9469bed0"
+    }
+  ],
+  "blindCategory": "Synthetic Python controls do not execute Go templates, SQL, database rollback, source binaries, services, network fault injection, or a reproducible binary build."
+}

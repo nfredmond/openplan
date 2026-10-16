@@ -1,0 +1,17 @@
+{
+  "results": [
+    {
+      "mutation": "harmless-comment",
+      "result": "SURVIVED",
+      "namedFailure": null,
+      "restoration": "fake blocked read interrupted"
+    },
+    {
+      "mutation": "alarm-not-armed",
+      "result": "KILLED",
+      "namedFailure": "collector did not interrupt fake blocked read",
+      "restoration": "fake blocked read interrupted"
+    }
+  ],
+  "blindCategory": "Fake response proves the Python alarm is armed; it does not test Internet stalls, DNS/TLS, or platform-native processes."
+}
