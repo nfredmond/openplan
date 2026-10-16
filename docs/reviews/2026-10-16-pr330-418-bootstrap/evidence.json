@@ -1,0 +1,534 @@
+{
+  "additionalStaticBindingSha256": "81218553fde25c247badbe5607b929da9a58f4a92eeb231dc41081390e13c651",
+  "admissionSupplied": false,
+  "appTree": "bed283ab0c937ead65378a2e9d26c177ceee6938",
+  "assignedParent": "0e8bdfd7ffe0bc3cb3339df684570c7413a92c14",
+  "baselineCommit": "b259d73e56d22d4935ef2789874cf69901786b33",
+  "blinds": [
+    "native SQL syntax, semantics and transactional behavior",
+    "Docker/image/bootstrap execution",
+    "runtime role/ownership/platform versions",
+    "credential login/JWT verification",
+    "PostgREST binary/transport",
+    "route imports and artifacts",
+    "Auth/Storage services",
+    "protected target current state",
+    "browser/hosted/recovery/scientific/human acceptance"
+  ],
+  "credentialsGenerated": false,
+  "entryRefusal": {
+    "check": "real controller entry without admission",
+    "claim": "pre-dispatch refusal only",
+    "exit": 1,
+    "runtimeStageDirectoryCreated": false,
+    "stderrSha256": "584252a42d5ab27ff7ef7bd6d77dd93e003e2884c9d43db6c3312a8a4d336a2e",
+    "stdoutSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "failedTrials": [
+    {
+      "codeHashes": {
+        "check_pure.py": "835dd650f221e09c19cc1f3f4f4ed856872ad5cc0e09869e872acd4de9f73c1a",
+        "common.py": "e4679a58e5f319faeea38e80d7a53eecd8f5b436ab17ec9543a723de25034d0f",
+        "controller.py": "5a0171a79c45424490338bf2adcf8ea74f7450229d345ab5ddaa0a60487db649",
+        "prepare.py": "5f8b562c93d32766126a2935e8911c02a8318bd16428777d4e23bd284044e4ef"
+      },
+      "correctionReceiptSha256": "f07f1031391984bf81bb12b767a4733fcf6fc8dc2fba550e79cdbed0268c20a4",
+      "failureReceiptSha256": "b6713f0bd0e8295dfa1998ebb50b51624befdaae3d77e91ecf3af6a96c4f3518",
+      "manifestSha256": "5514d993fa2db8a0aea567e62373a5ab26809ecc6f59d7a6f719d7896e5396bc",
+      "reason": "intermediate static capture directory 0775; required 0700",
+      "retained": true,
+      "runtimeExecuted": false,
+      "trial": "failed-preparation-01"
+    }
+  ],
+  "harnessOperatingDependency": null,
+  "latest": "20261017000015",
+  "latestControls": [
+    {
+      "control": "harmless admission comment",
+      "result": "SURVIVED"
+    },
+    {
+      "control": "schema",
+      "reason": "admission schema differs",
+      "result": "REFUSED"
+    },
+    {
+      "control": "authorization",
+      "reason": "parent runtime authorization absent",
+      "result": "REFUSED"
+    },
+    {
+      "control": "wrong stage",
+      "reason": "one explicit stage required",
+      "result": "REFUSED"
+    },
+    {
+      "control": "expired",
+      "reason": "admission expiration outside 30 minutes",
+      "result": "REFUSED"
+    },
+    {
+      "control": "long admission",
+      "reason": "admission expiration outside 30 minutes",
+      "result": "REFUSED"
+    },
+    {
+      "control": "manifest drift",
+      "reason": "input seal differs",
+      "result": "REFUSED"
+    },
+    {
+      "control": "plan drift",
+      "reason": "input seal differs",
+      "result": "REFUSED"
+    },
+    {
+      "control": "review absent",
+      "reason": "independent review absent",
+      "result": "REFUSED"
+    },
+    {
+      "control": "memory/swap cap",
+      "reason": "resource admission differs",
+      "result": "REFUSED"
+    },
+    {
+      "control": "runner cap",
+      "reason": "runner boundary absent",
+      "result": "REFUSED"
+    },
+    {
+      "control": "exclusion review",
+      "reason": "target exclusion review absent",
+      "result": "REFUSED"
+    },
+    {
+      "control": "OID exclusions",
+      "reason": "protected OID exclusions incomplete",
+      "result": "REFUSED"
+    },
+    {
+      "control": "protected container",
+      "reason": "protected cluster exclusion absent",
+      "result": "REFUSED"
+    },
+    {
+      "control": "old services",
+      "reason": "protected service exclusions incomplete",
+      "result": "REFUSED"
+    },
+    {
+      "control": "fresh inventory hash",
+      "reason": "admission digest absent: freshInventorySha256",
+      "result": "REFUSED"
+    },
+    {
+      "control": "source hash",
+      "reason": "admission digest absent: sourceProfileSha256",
+      "result": "REFUSED"
+    },
+    {
+      "control": "prior receipt",
+      "reason": "admission digest absent: expectedPriorReceiptSha256",
+      "result": "REFUSED"
+    },
+    {
+      "control": "nonce",
+      "reason": "admission digest absent: nonce",
+      "result": "REFUSED"
+    },
+    {
+      "control": "app tree",
+      "reason": "source binding differs",
+      "result": "REFUSED"
+    },
+    {
+      "control": "target owned database prefix differs",
+      "reason": "owned database prefix differs",
+      "result": "REFUSED"
+    },
+    {
+      "control": "target unique resource name differs: network",
+      "reason": "unique resource name differs: network",
+      "result": "REFUSED"
+    },
+    {
+      "control": "target unique resource name differs: postgres",
+      "reason": "unique resource name differs: postgres",
+      "result": "REFUSED"
+    },
+    {
+      "control": "target unique resource name differs: postgrest",
+      "reason": "unique resource name differs: postgrest",
+      "result": "REFUSED"
+    },
+    {
+      "control": "target fresh port invalid",
+      "reason": "fresh port invalid",
+      "result": "REFUSED"
+    },
+    {
+      "control": "target listener collision",
+      "reason": "listener collision",
+      "result": "REFUSED"
+    },
+    {
+      "control": "target old helper port refused",
+      "reason": "old helper port refused",
+      "result": "REFUSED"
+    },
+    {
+      "control": "source source profile absent",
+      "reason": "source profile absent",
+      "result": "REFUSED"
+    },
+    {
+      "control": "source source profile image differs",
+      "reason": "source profile image differs",
+      "result": "REFUSED"
+    },
+    {
+      "control": "source incomplete official source tree",
+      "reason": "incomplete official source tree",
+      "result": "REFUSED"
+    },
+    {
+      "control": "source Auth/Storage bootstrap ingredients missing",
+      "reason": "Auth/Storage bootstrap ingredients missing",
+      "result": "REFUSED"
+    },
+    {
+      "control": "source postgres demotion source missing",
+      "reason": "postgres demotion source missing",
+      "result": "REFUSED"
+    },
+    {
+      "control": "source application role must be postgres",
+      "reason": "application role must be postgres",
+      "result": "REFUSED"
+    },
+    {
+      "control": "source inventory role differs",
+      "reason": "inventory role differs",
+      "result": "REFUSED"
+    },
+    {
+      "control": "source official runner/history/entrypoint source references missing",
+      "reason": "official runner/history/entrypoint source references missing",
+      "result": "REFUSED"
+    },
+    {
+      "control": "source platform version pins missing",
+      "reason": "platform version pins missing",
+      "result": "REFUSED"
+    },
+    {
+      "control": "source default entrypoint bootstrap is unproved",
+      "reason": "default entrypoint bootstrap is unproved",
+      "result": "REFUSED"
+    },
+    {
+      "control": "source reviewed data directory differs",
+      "reason": "reviewed data directory differs",
+      "result": "REFUSED"
+    },
+    {
+      "control": "source official default command differs",
+      "reason": "official default command differs",
+      "result": "REFUSED"
+    },
+    {
+      "control": "source official entrypoint differs",
+      "reason": "official entrypoint differs",
+      "result": "REFUSED"
+    },
+    {
+      "control": "source official history DDL source absent",
+      "reason": "official history DDL source absent",
+      "result": "REFUSED"
+    },
+    {
+      "control": "source static source hashes absent",
+      "reason": "static source hashes absent",
+      "result": "REFUSED"
+    },
+    {
+      "control": "source unsealed official source reference",
+      "reason": "unsealed official source reference",
+      "result": "REFUSED"
+    },
+    {
+      "control": "source fresh image source comparison absent",
+      "reason": "fresh image source comparison absent",
+      "result": "REFUSED"
+    },
+    {
+      "control": "source fresh image mode comparison absent",
+      "reason": "fresh image mode comparison absent",
+      "result": "REFUSED"
+    },
+    {
+      "control": "source invalid image source path",
+      "reason": "invalid image source path",
+      "result": "REFUSED"
+    },
+    {
+      "control": "separate create/start, image pins, caps and loopback commands",
+      "result": "MATCH"
+    },
+    {
+      "control": "container ('Id',)",
+      "reason": "container identity differs/protected",
+      "result": "REFUSED"
+    },
+    {
+      "control": "container ('Name',)",
+      "reason": "container name differs",
+      "result": "REFUSED"
+    },
+    {
+      "control": "container ('Image',)",
+      "reason": "container image differs",
+      "result": "REFUSED"
+    },
+    {
+      "control": "container ('HostConfig', 'Memory')",
+      "reason": "container caps differ",
+      "result": "REFUSED"
+    },
+    {
+      "control": "container ('HostConfig', 'MemorySwap')",
+      "reason": "container caps differ",
+      "result": "REFUSED"
+    },
+    {
+      "control": "container ('HostConfig', 'NanoCpus')",
+      "reason": "container caps differ",
+      "result": "REFUSED"
+    },
+    {
+      "control": "container ('HostConfig', 'PidsLimit')",
+      "reason": "container caps differ",
+      "result": "REFUSED"
+    },
+    {
+      "control": "container ('HostConfig', 'PortBindings')",
+      "reason": "container listener differs",
+      "result": "REFUSED"
+    },
+    {
+      "control": "container ('HostConfig', 'Privileged')",
+      "reason": "container isolation differs",
+      "result": "REFUSED"
+    },
+    {
+      "control": "container ('Labels',)",
+      "reason": "container ownership label differs",
+      "result": "REFUSED"
+    },
+    {
+      "control": "container ('Networks',)",
+      "reason": "exclusive network identity differs",
+      "result": "REFUSED"
+    },
+    {
+      "control": "container ('Mounts',)",
+      "reason": "owned data mount differs",
+      "result": "REFUSED"
+    },
+    {
+      "control": "container ('Cmd',)",
+      "reason": "official entrypoint/command differs",
+      "result": "REFUSED"
+    },
+    {
+      "control": "container ('Running',)",
+      "reason": "container running state differs",
+      "result": "REFUSED"
+    },
+    {
+      "control": "unpaired transaction",
+      "reason": "unreviewed top-level transaction command",
+      "result": "REFUSED"
+    },
+    {
+      "control": "concurrent index",
+      "reason": "nontransactional migration needs review",
+      "result": "REFUSED"
+    },
+    {
+      "control": "unclosed literal",
+      "reason": "unterminated SQL quote/comment",
+      "result": "REFUSED"
+    },
+    {
+      "control": "psql command",
+      "reason": "psql metacommand in application input",
+      "result": "REFUSED"
+    },
+    {
+      "control": "invented installed history",
+      "reason": "official empty history source contains non-DDL operation",
+      "result": "REFUSED"
+    },
+    {
+      "control": "nonliteral projection",
+      "reason": "candidate projection is not a literal column list",
+      "result": "REFUSED"
+    },
+    {
+      "blind": "generated SQL text only; no native semantics or r2 harness acceptance",
+      "control": "independent preflight generation",
+      "result": "MATCH"
+    },
+    {
+      "control": "all exact 418 SQL inputs generated without execution",
+      "migrationSetSha256": "54ca51c1ebb3857eeab5a041de63cad7b4eb2fa2314343947c1689f0a979defd",
+      "outerTransactionCount": 29,
+      "result": "MATCH"
+    },
+    {
+      "bindingSha256": "76c936717943feec83cd6fc97746c5be9d0e150e71aebf33bd914bc1f32c61c9",
+      "control": "60 source hashes; missing service schema remains visible",
+      "result": "MATCH"
+    },
+    {
+      "control": "harmless source comment",
+      "result": "SURVIVED"
+    },
+    {
+      "control": "removed authorization guard",
+      "observedFailure": "('mutated authorization', 'admission expiration outside 30 minutes', 'parent runtime authorization absent')",
+      "result": "NAMED_PROBE_FAILS"
+    },
+    {
+      "control": "removed memory/swap guard",
+      "observedFailure": "guard survived: mutated caps",
+      "result": "NAMED_PROBE_FAILS"
+    },
+    {
+      "control": "application runner changed to superuser",
+      "observedFailure": "application runner must be postgres",
+      "result": "NAMED_PROBE_FAILS"
+    },
+    {
+      "control": "original source bytes unchanged after in-memory mutations",
+      "hashes": {
+        "common.py": "ac14dceed4b05fe03b0d266522b54e112d25f8581cbacba8e58d8c02f7976732",
+        "controller.py": "5a0171a79c45424490338bf2adcf8ea74f7450229d345ab5ddaa0a60487db649",
+        "prepare.py": "f67a68d57cf27a2389068331d48ae435fd057e383e57ab92756a1cc5a6bc3101"
+      },
+      "result": "MATCH"
+    },
+    {
+      "control": "nonzero client stops",
+      "reason": "command failed; no replay: failed-child",
+      "result": "REFUSED"
+    },
+    {
+      "control": "failed stage replay",
+      "result": "REFUSED"
+    },
+    {
+      "blind": "local subprocess instrument only, no Docker or DB acknowledgement",
+      "control": "stream capture, exit, no replay, lost ACK",
+      "result": "MATCH"
+    },
+    {
+      "control": "stream custody fault and exact restoration",
+      "result": "MATCH",
+      "streamSha256": "3766a3f7248e816922bace3cf4b996b66e96bcfb8ea875b3b723076feaeb698b"
+    },
+    {
+      "control": "intermediate 0755 directory",
+      "reason": "private directory permissions differ",
+      "result": "REFUSED"
+    },
+    {
+      "control": "nested 0700 creation, harmless repeat and mode restoration",
+      "result": "MATCH"
+    }
+  ],
+  "manifestSha256": "79050cca00112dbc2a684da38626a08281b878abeb9ae0154a62e1d46c15fa46",
+  "migrationCount": 418,
+  "migrationExecutionPlanSha256": "83f11acef51e7eead4c61e8976393d84b0ce195397182eae02aed282ca0f2a34",
+  "migrationManifestSha256": "ff6e88b5e62e2d6d4713a5e8cea1554b55fe1c8200b9cc3309c521d4c8c2cd9d",
+  "missingSources": {
+    "image": "sha256:ca7871b587ca2c401ac0f325df6249c9aa0d25647ded34631158efc51176767f",
+    "noRuntimeAcceptance": true,
+    "pathsNeeded": [
+      "/usr/local/bin/docker-entrypoint.sh (resolved executable and symlink metadata)",
+      "/etc/migrations/** or proven symlink to captured /docker-entrypoint-initdb.d",
+      "/etc/postgresql.schema.sql (or recorded absence)",
+      "/etc/postgresql/postgresql.conf and pg_hba.conf templates and their includes",
+      "cached official Auth and Storage service migration inputs, runner code, execution order and image/version bindings",
+      "cached Supabase CLI source: app migration runner role and schema_migrations DDL/recording"
+    ],
+    "status": "BLOCKED_STATIC_PREREQUISITES"
+  },
+  "packetFiles": {
+    "README.md": "7662da7d22d960575c2fdf279e1a264370d490e1746c9877b37814f89c7ef5e0",
+    "check_pure.py": "83a0658f5002bbcdb847fbb26aa71a97a80479a2ff7020f6cc4dfd0ec85aae03",
+    "common.py": "ac14dceed4b05fe03b0d266522b54e112d25f8581cbacba8e58d8c02f7976732",
+    "controller.py": "5a0171a79c45424490338bf2adcf8ea74f7450229d345ab5ddaa0a60487db649",
+    "parent_recipe.sh": "dd919692e8d8dd5bf7430703208d3e17ea60ce39c00fb47766ea924877a2c7fe",
+    "prepare.py": "f67a68d57cf27a2389068331d48ae435fd057e383e57ab92756a1cc5a6bc3101"
+  },
+  "preparedFileCount": 913,
+  "runtimeExecuted": false,
+  "sourceCommit": "607ee0895a79457181eda1d2ebbda1de4f2a4d40",
+  "status": "PREPARATION_ONLY_RUNTIME_BLOCKED",
+  "trials": [
+    {
+      "counts": {
+        "MATCH": 5,
+        "NAMED_PROBE_FAILS": 3,
+        "REFUSED": 63,
+        "SURVIVED": 1
+      },
+      "sha256": "425f6aefd051c31f94a32b91b7323a33fc9eaf67e2d19980f188164d80a4f709",
+      "trial": "trial-01"
+    },
+    {
+      "counts": {
+        "MATCH": 5,
+        "NAMED_PROBE_FAILS": 3,
+        "REFUSED": 64,
+        "SURVIVED": 2
+      },
+      "sha256": "098129125d50c10de76b01eee914ea6aac8b5b6f5cadc136cb999d08549099a0",
+      "trial": "trial-02"
+    },
+    {
+      "counts": {
+        "MATCH": 7,
+        "NAMED_PROBE_FAILS": 3,
+        "REFUSED": 66,
+        "SURVIVED": 2
+      },
+      "sha256": "5be95153cfc389e2e32125ec4543b59816ca9db03b06e55b7fbddbcf6132f679",
+      "trial": "trial-03"
+    },
+    {
+      "counts": {
+        "MATCH": 7,
+        "NAMED_PROBE_FAILS": 3,
+        "REFUSED": 67,
+        "SURVIVED": 2
+      },
+      "sha256": "aa12f6620894be9d64b8e9ba3394d174ae5fed1559ca6f46a6c1c6b0ebed7c2b",
+      "trial": "trial-04"
+    },
+    {
+      "counts": {
+        "MATCH": 8,
+        "NAMED_PROBE_FAILS": 3,
+        "REFUSED": 68,
+        "SURVIVED": 2
+      },
+      "sha256": "7797921630a308701776016c6842aed6fa2bea13eeb8151c9b18eb05bc3018c4",
+      "trial": "trial-05"
+    }
+  ]
+}
