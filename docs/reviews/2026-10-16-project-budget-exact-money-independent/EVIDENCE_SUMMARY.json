@@ -1,0 +1,150 @@
+{
+  "subjectCommit": "360420ac42f34d2514bec91a0cd796804a8bd78f",
+  "subjectApplicationTree": "98535591a5a5916e0ffaef4125196366d3816410",
+  "disposition": "changes_requested",
+  "findings": [
+    {
+      "id": "P2-1",
+      "priority": "P2",
+      "title": "Tiny exponent strings escape formatter as BigInt size RangeError",
+      "primarySource": "openplan/src/lib/money/optional-amount.ts:43",
+      "runtimeSource": "openplan/src/lib/money/format.ts:117",
+      "repro": "formatMoney(\"1e-9007199254740991\", { precision: \"cents\" })",
+      "candidateResult": "RangeError: Maximum BigInt size exceeded",
+      "oldResult": "$0.00",
+      "executionOwner": "root",
+      "reviewExecutionRepeated": false,
+      "otherScalePaths": "source inference only"
+    }
+  ],
+  "sourcePinCount": 9,
+  "authorPrivateTopLevelPinCount": 126,
+  "originalArithmeticPrivatePinCount": 113,
+  "rootScalePrivateManifestPinCount": 19,
+  "allAuditedPinsMatch": true,
+  "authorSelectedTests": {
+    "count": 175,
+    "files": 8,
+    "newReviewRerun": false,
+    "fullApplicationCompile": false
+  },
+  "mutationEvidence": {
+    "distinctFaultsAcrossSequence": 24,
+    "finalCampaignFaults": 7,
+    "all24RerunExactFinalSource": false,
+    "earlierFailuresRetained": true
+  },
+  "newDirectionCheck": {
+    "exitCode": 0,
+    "secondsService": 2.711,
+    "actualResources": {
+      "memory.max": "1073741824",
+      "memory.swap.max": "0",
+      "cpu.max": "50000 100000",
+      "memory.peak": "84885504",
+      "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\nsock_throttled 0"
+    },
+    "overlayOmissionsAffectChangedPathReminder": true,
+    "priorSetupFailureRetained": true,
+    "compilerWindowReleased": true
+  },
+  "reviewBranchBase": "05dd3e8da4a4572437f06e771b0a2477873e681f",
+  "reviewApplicationTree": "1e0b6522002b2485d37086790808c0217ff77cfe",
+  "privateRoot": "/home/nathaniel/.local/state/openplan/project-budget-exact-money-independent-20261016",
+  "acceptance": {
+    "nativeSQL": false,
+    "nativeJSONRPC": false,
+    "RLSACL": false,
+    "snapshotConcurrency": false,
+    "browserDesktop390": false,
+    "browserIntl": false,
+    "exports": false,
+    "practitionerFinance": false,
+    "scientific": false,
+    "hosted": false,
+    "M11": false,
+    "v1": false,
+    "integration": false,
+    "push": false,
+    "PR": false
+  },
+  "privateAuditPins": {
+    "arithmetic-receipt-audit.json": {
+      "sha256": "7528fab351d8490b411dc6f48cb51859cbdfaa8f53e2a975d3674940009d41ba",
+      "bytes": 3488
+    },
+    "binding.json": {
+      "sha256": "cca98caa91152b95b1b9556607d055d517f634110b9a36c5944fd58140ccebd1",
+      "bytes": 485
+    },
+    "direction-intent.json": {
+      "sha256": "a936e3833de12acb00ad018572995163073dd23bb1360165cb497d0d5f56256c",
+      "bytes": 458
+    },
+    "direction-parent-terminal.json": {
+      "sha256": "d0855f12c7495325076dddb13637d7ebec9e1188032388088204aec5b50d313f",
+      "bytes": 271
+    },
+    "direction-recorder.py": {
+      "sha256": "a67c9769e07873a100e52f9d26e24105c23f46ed2ac47fe6a74f0bf4e26778bb",
+      "bytes": 1337
+    },
+    "direction-result.json": {
+      "sha256": "0e99f54a1d8d76fc487c2081fc4f6cf78c2ea55ba4db2591a51edb0f046e6221",
+      "bytes": 1892
+    },
+    "direction-unit-failure.json": {
+      "sha256": "12ed66e19ecc8f5121739ff0246f38255fa887bc6d0a8381280fc73b67cf99c1",
+      "bytes": 394
+    },
+    "direction.log": {
+      "sha256": "b4310410a327bd3836960a6a801b7d38cbbe08ffab012acc19f9a5a1e5986be1",
+      "bytes": 1095
+    },
+    "direction2-admission.json": {
+      "sha256": "8aa0efa343766904fb7351d7b134cae97a8ad43b81eb073f42e32ab5b6e0f93e",
+      "bytes": 239
+    },
+    "formatter-consumer-paths.txt": {
+      "sha256": "38d598b88729a43c7f88760352eb8b8df5754e26d463388bd975460920c98fdb",
+      "bytes": 3368
+    },
+    "global-npmrc": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "host-net.txt": {
+      "sha256": "faa2d2822eaf7944616d9d45da25314cd09b54d6cffed4ffa4d2ad80a6315d29",
+      "bytes": 16
+    },
+    "mutation-receipt-audit.json": {
+      "sha256": "86a0b4f9f56efd0dba73cf33f384f1613f187b0b2e1aad4161eb35165a4aa576",
+      "bytes": 13312
+    },
+    "pin-audit.json": {
+      "sha256": "95c1f66b5c81fa81678e936b2896a34aaa57702779aca6b7b12971d14185cb96",
+      "bytes": 33582
+    },
+    "root-scale-receipt-audit.json": {
+      "sha256": "8674c61dbf981c8d8f59fdaa807599be1bbf8fc8f7ea1cff52093f703762df0c",
+      "bytes": 5498
+    },
+    "run-direction.sh": {
+      "sha256": "7b089d52b95743ef00ea50e7c966b3a3aed9806d5232d37ff68d1ca8b743d6f2",
+      "bytes": 1229
+    },
+    "run-direction2.sh": {
+      "sha256": "d9c4cac3b50e63f3ccd6b9a670882b1ccb45de10db6e1ae03d5d764a067ad63f",
+      "bytes": 1230
+    },
+    "user-npmrc": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    }
+  },
+  "reportHashes": {
+    "REPORT.md": "5ec697e59e1bb0d85fc4f21a41575fb478b4026e2abcc35b7660bbe2ab85ff20",
+    "VALIDATION.md": "62a8ce6b57927eea3b40e71a41aeb0ea63bbfcc871183b15109511d6b377ac10",
+    "SOURCE_SEALS.json": "41222e8081830ce2a4bfbea0333a39961b3422908794092c93c0a11fe827befe"
+  }
+}
