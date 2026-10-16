@@ -1,0 +1,137 @@
+{
+  "extended": {
+    "oldIdentitySQLRebuilds": 56,
+    "unchangedRuntimeFiles": [
+      "cases.py",
+      "fixture.py",
+      "journal.py",
+      "policy.py",
+      "run_stage.sh",
+      "sql/assertions.sql",
+      "sql/post_rollback.sql",
+      "sql/shadows.sql"
+    ],
+    "planChanges": "database, fixture UUIDs and synthetic token digest only",
+    "r3FailedRequestsRetained": 7,
+    "diagnosticPrivatePins": 18,
+    "oidTrials": 9,
+    "uidTrials": 6,
+    "diagnosticWrapperAcceptance": false,
+    "diagnosticReportSHA256": "05290735f0d89b386a0458b9c6db0e349b1178f7d7fb777a964287b4cda6d8e1"
+  },
+  "pins": {
+    "r2": {
+      "public": 13,
+      "private": 3416,
+      "selectedPrivate": 12
+    },
+    "r3": {
+      "public": 15,
+      "private": 4746,
+      "selectedPrivate": 61
+    },
+    "review": {
+      "public": 3,
+      "private": 2574,
+      "selectedPrivate": 12
+    }
+  },
+  "syntaxFiles": 13,
+  "limits": {
+    "memory.max": "1073741824",
+    "memory.swap.max": "0",
+    "cpu.max": "50000 100000"
+  },
+  "runnerControls": [
+    {
+      "trial": "baseline",
+      "outcome": "PASS"
+    },
+    {
+      "trial": "harmless",
+      "outcome": "SURVIVED"
+    },
+    {
+      "trial": "guard-omitted",
+      "outcome": "KILLED"
+    },
+    {
+      "trial": "restored",
+      "outcome": "PASS"
+    }
+  ],
+  "preservation": {
+    "original": {
+      "entries": 1393,
+      "beforeSHA256": "1b7b0a697a7ee1e141a8c02519ed890da5fa5206e78dd7dd70d506d193e38b6f",
+      "afterSHA256": "1b7b0a697a7ee1e141a8c02519ed890da5fa5206e78dd7dd70d506d193e38b6f",
+      "exact": true
+    },
+    "r2": {
+      "entries": 4386,
+      "beforeSHA256": "2138e6d6ed664c31c621b5b07c627b39dfb7450190ec106f95f8a064e840c4b4",
+      "afterSHA256": "2138e6d6ed664c31c621b5b07c627b39dfb7450190ec106f95f8a064e840c4b4",
+      "exact": true
+    },
+    "r3": {
+      "entries": 6059,
+      "beforeSHA256": "46fb69f031d88791bae1eb88651e70f1a9451cf950d0e0e80a45630aebc16167",
+      "afterSHA256": "46fb69f031d88791bae1eb88651e70f1a9451cf950d0e0e80a45630aebc16167",
+      "exact": true
+    },
+    "original-review": {
+      "entries": 486,
+      "beforeSHA256": "e533eaedf5153578a7a9f8416a5be9e550d96ce232d04cac6396edb25df0a0aa",
+      "afterSHA256": "e533eaedf5153578a7a9f8416a5be9e550d96ce232d04cac6396edb25df0a0aa",
+      "exact": true
+    },
+    "r2-review": {
+      "entries": 2831,
+      "beforeSHA256": "015c58e08a3bba6fa88a2695de17bf025425ee0f30cbf41311b90ad48d4a2721",
+      "afterSHA256": "015c58e08a3bba6fa88a2695de17bf025425ee0f30cbf41311b90ad48d4a2721",
+      "exact": true
+    },
+    "r3-review": {
+      "entries": 3256,
+      "beforeSHA256": "2b4a8adb2bbf000df09080682e428d4e2e15abf46992165f20824a3030d8bfaa",
+      "afterSHA256": "2b4a8adb2bbf000df09080682e428d4e2e15abf46992165f20824a3030d8bfaa",
+      "exact": true
+    },
+    "r3-failure": {
+      "entries": 62,
+      "beforeSHA256": "96b0d9e1ebf39179965ea3ff925866eabde66325363222d7be2bb0c7039f5049",
+      "afterSHA256": "96b0d9e1ebf39179965ea3ff925866eabde66325363222d7be2bb0c7039f5049",
+      "exact": true
+    },
+    "parent-failure": {
+      "entries": 6,
+      "beforeSHA256": "c6cdb95c3690584a8b590955777513fe25372ff60ac87a4bcd040a3ba4269e84",
+      "afterSHA256": "c6cdb95c3690584a8b590955777513fe25372ff60ac87a4bcd040a3ba4269e84",
+      "exact": true
+    },
+    "native-diagnostic": {
+      "entries": 19,
+      "beforeSHA256": "df5ee21b5e904e055b47d2e00630930be555f63cb85e312618a9af55a623c973",
+      "afterSHA256": "df5ee21b5e904e055b47d2e00630930be555f63cb85e312618a9af55a623c973",
+      "exact": true
+    },
+    "root-diagnostic-report": {
+      "entries": 4,
+      "beforeSHA256": "0e9bc182b5a03f5cc6398afe836f666085e4ca9ffa8973b4cc120f7591e946af",
+      "afterSHA256": "0e9bc182b5a03f5cc6398afe836f666085e4ca9ffa8973b4cc120f7591e946af",
+      "exact": true
+    }
+  },
+  "rebuiltSQL": 56,
+  "composedTrials": 24,
+  "packageSHA256": "cf0502533a04c14ecf0a78312929b436f5279060624f767788f105b21ab6824e",
+  "planSHA256": "f61f45e3d89eea3e4b1e7bcbdad4eab0a085659d2c5362f0ca8b919577f6e0f5",
+  "appTree": "d577a9cd955018b3253f42b3d9af2a96a9a10b53",
+  "connectorTree": "228ce912b1cf63dba408445422dc6e2b690d91f4",
+  "SQL18SHA256": "655e625878b3e62f332a7f17d6e126879813cc2bf881ca745593978d8eed6559",
+  "refusal": "MISSING_ROOT_ADMISSION:observe",
+  "subjectTransportCalls": 0,
+  "nativeStagesExecuted": 0,
+  "databaseAllocated": false,
+  "freshIndependentReview": "REQUIRED"
+}

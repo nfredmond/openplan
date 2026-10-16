@@ -21,7 +21,7 @@ import policy as p
 HERE = Path(__file__).resolve().parent
 ROOT = Path('/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-20261016-r4')
 BINDINGS = ROOT/'bindings'
-REPO = Path('/home/nathaniel/.local/state/openplan/a0-native-oid-correction-20261016')
+REPO = Path('/home/nathaniel/.t3/worktrees/openplan/t3-ac91cc52')
 LOCK = Path('/home/nathaniel/.local/state/openplan/compiler-repair-checks-20261015.lock')
 DUMP = Path('/home/nathaniel/.local/state/openplan/gtfs-managed-ingestion-proof-20261009/project-geography-preview-final-20261015/source-private.dump')
 DUMP_SHA = '181caa01d5ebe66b50da9dcba1242b225e75cfdc8bd0fe03e3c4a9ae86e4d398'

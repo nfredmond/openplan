@@ -1,0 +1,113 @@
+{
+  "privateRoot": "/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-20261016-r4",
+  "privateManifest": {
+    "path": "preparation-private-pins.json",
+    "sha256": "c24b575ffaf6354e6f1b2e9565c0c3302bd6a346fbcb7c08417087508511b58c",
+    "entries": 3604
+  },
+  "public": {
+    "PARENT_RECIPE.md": {
+      "sha256": "43c3124316fc200d5fe7f83b7b7f21e2877983f4365f96606779804c7681667f",
+      "bytes": 3939
+    },
+    "STATUS.md": {
+      "sha256": "b24d676dcb6782f49d2ec4d267b8c677ead63019f17fa70f2ae62d72f0c83b12",
+      "bytes": 12702
+    },
+    "admission.example.json": {
+      "sha256": "54b922271c24886f2c34d8ccd71b401fc306ec1c42247af76658883301294d76",
+      "bytes": 1011
+    },
+    "checks.json": {
+      "sha256": "0415d5df312d9b5693160c3e5dd2a25a71e8e9fc200159954a5351200691876d",
+      "bytes": 4422
+    },
+    "controls.json": {
+      "sha256": "7ee790e41e3cdb1c04821bb674532e4de4b7429eb305eb2ea9b23839bb4492f9",
+      "bytes": 64536
+    },
+    "final_checks.py": {
+      "sha256": "b217f98749e3bbf08118ce66a281ba46e5cc639417f38e93c76a52a1bfef05ce",
+      "bytes": 11999
+    },
+    "inventory.json": {
+      "sha256": "0f60410e76ab075d6647258c3d5143762d198b6939dacb2c490a8b703a6692d8",
+      "bytes": 3482
+    },
+    "launch_test.py": {
+      "sha256": "baeeb711db5d60d6c2afe845f8a9e7b8969d03892e22bf7068ba176f525282fa",
+      "bytes": 1757
+    },
+    "oid_controls.py": {
+      "sha256": "e9218881df555cba6e01611546de357996574305f6cc64586103bdab6411ab54",
+      "bytes": 10144
+    },
+    "package-pins.json": {
+      "sha256": "cf0502533a04c14ecf0a78312929b436f5279060624f767788f105b21ab6824e",
+      "bytes": 1618
+    },
+    "preceding-helper-pins.json": {
+      "sha256": "fee5abc4381212e0125f1400d91601f87f7bfdbcdfaac93489348bd91fd8b057",
+      "bytes": 1648
+    },
+    "prepare.py": {
+      "sha256": "3e0d0c4b62edd73869f33bf674c76b04b201409a95930a75bcfb357346c35814",
+      "bytes": 8157
+    },
+    "prepared-sql-pins.json": {
+      "sha256": "3d1b23195c663c9bc2de7bb20bf30d6f3a71c3ffe765110b2ffbc2f7af96d095",
+      "bytes": 8319
+    },
+    "preservation.json": {
+      "sha256": "4213a867d211d959c655658cc7a65df25e0f3999df22a964174ca617202e0b18",
+      "bytes": 2370
+    },
+    "proposed-target.json": {
+      "sha256": "db584e009017b5554561c6ea4823e793ad0c6c5a42db0c66237c46f27bd2a3a3",
+      "bytes": 169
+    },
+    "run_controls.py": {
+      "sha256": "dc416c1522ac8828d2dd24644956f896b3ae299b1403e436bdb8a5247445dbff",
+      "bytes": 23680
+    },
+    "run_private.py": {
+      "sha256": "cff9763ae52ba88eae4ca882e26c36495749afea88b9bab3e6cc8292de90e08e",
+      "bytes": 2862
+    },
+    "seal.py": {
+      "sha256": "1112086981d900ebc4a59e3186a973d28fff27dd90a9992a431898dd11dee026",
+      "bytes": 3912
+    },
+    "source-pins.json": {
+      "sha256": "3dea3566702c8eebe9483ffcbe9e0f346052c780efbc43cf3a39dd2809054ea2",
+      "bytes": 95901
+    },
+    "uid_checks.py": {
+      "sha256": "65140cf488a695cbdb7f5429cefb831550362dd398486d93f6eecf996aeb014b",
+      "bytes": 5596
+    }
+  },
+  "selectedPrivateEvidence": {
+    "plan.json": "f61f45e3d89eea3e4b1e7bcbdad4eab0a085659d2c5362f0ca8b919577f6e0f5",
+    "bindings/package-pins.json": "cf0502533a04c14ecf0a78312929b436f5279060624f767788f105b21ab6824e",
+    "bindings/source-pins.json": "3dea3566702c8eebe9483ffcbe9e0f346052c780efbc43cf3a39dd2809054ea2",
+    "prepared-sql/pins.json": "3d1b23195c663c9bc2de7bb20bf30d6f3a71c3ffe765110b2ffbc2f7af96d095",
+    "controls-trial-01/result.json": "aed1ab90526f868fa60a2e01da6a8451245eef6421bbefdd74ebed31f49d39c0",
+    "oid-controls-trial-01/result.json": "a1109ccc4e9a3672980b5dabf37864d9aed72704df319caa42faddd3e942c4c7",
+    "uid-campaign/result.json": "31116c4418375fb406ddb4d201e40fc3bf8ff7400621038a2c4e086d48e6a055",
+    "manager-failure/result.json": "29b93ef0c41968aa933b4f7ec56e1d8a27a9ea1cf3512c5b7cce19da798ca21f",
+    "final-trial-01/result.json": "0415d5df312d9b5693160c3e5dd2a25a71e8e9fc200159954a5351200691876d",
+    "direction-exit.json": "4baa0604571c0c49f732335fbf15397c1a4fd1def4614c8ae8209b6a192383f8",
+    "prepare-exit.json": "25731e08e6bd981f58458a24d331b28e70f08b81c349cd87b63a9049f1c48c86",
+    "controls-exit.json": "629cab55c5bf0715e8ccf32145ef6f24b0d0283d241b268aeda85972789bc454",
+    "oid-exit.json": "a73b94140ae13a5f03cc05f4241668118decf82d8396a04f1670e0308975f86d",
+    "uid-exit.json": "57256479b4f1c592e536bc66e0dbd2fea8705a8bf78a334f693afc0068e95d59",
+    "final-exit.json": "3936fe11db5de04615ffe33a0edaf00f3a150bd62c47518407d81c4382de5d30"
+  },
+  "runtimePackageSHA256": "cf0502533a04c14ecf0a78312929b436f5279060624f767788f105b21ab6824e",
+  "planSHA256": "f61f45e3d89eea3e4b1e7bcbdad4eab0a085659d2c5362f0ca8b919577f6e0f5",
+  "sourceSeedCommit": "9c9c755b7c5b0ed7af94c950b3a7fd602583a993",
+  "reviewPrerequisite": "NEW independent exact-candidate review required",
+  "nativeStagesAdmitted": 0,
+  "wrapperAcceptance": false
+}
