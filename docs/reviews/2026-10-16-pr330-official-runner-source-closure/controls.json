@@ -1,0 +1,138 @@
+{
+  "observations": [
+    {
+      "name": "harmless collector comment",
+      "outcome": "SURVIVED"
+    },
+    {
+      "name": "HTTP scheme",
+      "outcome": "named fault",
+      "reason": "public HTTPS URL required"
+    },
+    {
+      "name": "nonofficial host",
+      "outcome": "named fault",
+      "reason": "source URL outside allowlist"
+    },
+    {
+      "name": "nonSupabase repository",
+      "outcome": "named fault",
+      "reason": "source URL outside allowlist"
+    },
+    {
+      "name": "environment path",
+      "outcome": "named fault",
+      "reason": "source URL outside allowlist"
+    },
+    {
+      "name": "URL userinfo",
+      "outcome": "named fault",
+      "reason": "public HTTPS URL required"
+    },
+    {
+      "name": "HTTP byte cap",
+      "outcome": "named fault",
+      "reason": "ValueError: source byte bound"
+    },
+    {
+      "name": "HTTP declared cap",
+      "outcome": "named fault",
+      "reason": "ValueError: declared source size bound"
+    },
+    {
+      "name": "HTTP fixture restoration",
+      "outcome": "pass"
+    },
+    {
+      "name": "output traversal",
+      "outcome": "named fault",
+      "reason": "receipt name outside own root"
+    },
+    {
+      "name": "official repository guard removed",
+      "outcome": "KILLED",
+      "reason": "outside repository accepted when guard removed"
+    },
+    {
+      "name": "HTTP body guard removed",
+      "outcome": "KILLED",
+      "reason": "fifth byte retained when cap guard removed"
+    },
+    {
+      "name": "CPU capacity predicate fault and restoration",
+      "outcome": "named fault",
+      "reason": "unlimited CPU is rejected by the exact parsed predicate"
+    },
+    {
+      "name": "unselected ancestor replacement resurrected source",
+      "outcome": "KILLED"
+    },
+    {
+      "name": "whiteout resurrected lower file",
+      "outcome": "KILLED"
+    },
+    {
+      "name": "opaque directory resurrected lower file",
+      "outcome": "KILLED"
+    },
+    {
+      "name": "missing buildinfo",
+      "outcome": "named fault",
+      "reason": "inline Go buildinfo absent"
+    },
+    {
+      "name": "oversized varstring",
+      "outcome": "named fault",
+      "reason": "buildinfo varint bound"
+    },
+    {
+      "name": "short varstring",
+      "outcome": "named fault",
+      "reason": "buildinfo string bound"
+    },
+    {
+      "name": "official source byte change",
+      "outcome": "named fault",
+      "reason": "official Git blob bytes differ"
+    },
+    {
+      "name": "parent history lexer compatibility",
+      "outcome": "pass",
+      "reason": "four DDL statements accepted; mixed session SET refused for non-DDL reason"
+    },
+    {
+      "name": "harmless official source comment",
+      "outcome": "SURVIVED"
+    },
+    {
+      "name": "missing DDL constant",
+      "outcome": "named fault",
+      "reason": "official history constant absent"
+    },
+    {
+      "name": "duplicate DDL constant",
+      "outcome": "named fault",
+      "reason": "duplicate official constant"
+    },
+    {
+      "name": "blob-integrity guard removed",
+      "outcome": "KILLED",
+      "reason": "altered bytes accepted when guard removed"
+    },
+    {
+      "name": "original source and fixture bytes restored",
+      "outcome": "pass"
+    }
+  ],
+  "hashes": {
+    "public_get": "771175be0249889c584c3d5406aa16f393af619a8e9d3e14c863d32931bff0dc",
+    "cached_specific": "8b6dae6164186dacdc46a01f74a0118bb9f3fb6b688f8ac4ab9c9e59739310bc",
+    "derive": "01b719dcefcebac28c4b2a20aefe9d2085d8a2a071dedff41974218f7afea7b4"
+  },
+  "blindCategories": [
+    "synthetic GET responses are not TLS/server authenticity tests",
+    "static import edges do not execute JS, dependencies, native addons, sockets or workers",
+    "Go build metadata and embedded SQL presence are not a reproducible binary build",
+    "DDL extraction does not parse or execute SQL"
+  ]
+}

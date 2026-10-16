@@ -1,0 +1,1352 @@
+{
+  "applicationGraphClosed": true,
+  "entireThirdPartyImplementationAudited": false,
+  "entrypoint": "/app/dist/scripts/migrate-call.js",
+  "externalRequests": {
+    "@aws-sdk/client-ecs": [
+      "dist/internal/cluster/ecs.js"
+    ],
+    "@aws-sdk/client-s3": [
+      "dist/storage/backend/s3/adapter.js",
+      "dist/storage/backend/s3/backup.js"
+    ],
+    "@aws-sdk/lib-storage": [
+      "dist/storage/backend/s3/adapter.js"
+    ],
+    "@aws-sdk/s3-request-presigner": [
+      "dist/storage/backend/s3/adapter.js"
+    ],
+    "@isaacs/ttlcache": [
+      "dist/internal/cache/ttl.js"
+    ],
+    "@kubernetes/client-node": [
+      "dist/internal/cluster/eks.js"
+    ],
+    "@opentelemetry/api": [
+      "dist/internal/monitoring/metrics.js",
+      "dist/internal/streams/monitor.js"
+    ],
+    "@smithy/node-http-handler": [
+      "dist/storage/backend/s3/adapter.js"
+    ],
+    "agentkeepalive": [
+      "dist/internal/http/agent.js"
+    ],
+    "async-retry": [
+      "dist/internal/database/pg-connection.js"
+    ],
+    "aws-sigv4-sign": [
+      "dist/storage/protocols/iceberg/catalog/rest-catalog-client.js"
+    ],
+    "crypto": [
+      "dist/internal/auth/crypto.js",
+      "dist/storage/uploader.js",
+      "dist/storage/backend/file.js",
+      "dist/internal/sharding/strategy/catalog.js"
+    ],
+    "dotenv": [
+      "dist/scripts/migrate-call.js",
+      "dist/config.js"
+    ],
+    "fast-decode-uri-component": [
+      "dist/internal/database/ssl.js"
+    ],
+    "fast-json-stringify": [
+      "dist/internal/monitoring/logger.js"
+    ],
+    "fast-querystring": [
+      "dist/internal/monitoring/logger.js"
+    ],
+    "fs-xattr": [
+      "dist/storage/backend/file.js"
+    ],
+    "jose": [
+      "dist/config.js",
+      "dist/internal/auth/jwt.js"
+    ],
+    "json-bigint": [
+      "dist/storage/protocols/iceberg/catalog/rest-catalog-client.js"
+    ],
+    "lru-cache": [
+      "dist/internal/monitoring/counter/batch-observable-counter.js",
+      "dist/internal/cache/lru.js"
+    ],
+    "node:crypto": [
+      "dist/internal/auth/jwt.js",
+      "dist/storage/protocols/s3/credentials/manager.js",
+      "dist/storage/object.js",
+      "dist/storage/database/pg.js",
+      "dist/internal/streams/hash-stream.js",
+      "dist/storage/protocols/iceberg/pg.js"
+    ],
+    "node:events": [
+      "dist/internal/pubsub/postgres.js",
+      "dist/internal/cluster/cluster.js",
+      "dist/internal/queue/database.js"
+    ],
+    "node:fs": [
+      "dist/internal/streams/hash-stream.js",
+      "dist/storage/backend/file.js"
+    ],
+    "node:fs/promises": [
+      "dist/internal/streams/hash-stream.js",
+      "dist/storage/backend/file.js",
+      "dist/internal/fs.js"
+    ],
+    "node:net": [
+      "dist/internal/database/ssl.js"
+    ],
+    "node:os": [
+      "dist/internal/streams/hash-stream.js"
+    ],
+    "node:path": [
+      "dist/internal/monitoring/logger.js",
+      "dist/internal/streams/hash-stream.js",
+      "dist/internal/fs.js"
+    ],
+    "node:stream": [
+      "dist/internal/streams/stream-speed.js",
+      "dist/internal/streams/byte-counter.js",
+      "dist/internal/streams/hash-stream.js"
+    ],
+    "node:stream/consumers": [
+      "dist/storage/renderer/image.js"
+    ],
+    "node:stream/promises": [
+      "dist/internal/streams/hash-stream.js"
+    ],
+    "path": [
+      "dist/storage/backend/secure-path.js",
+      "dist/storage/backend/file.js"
+    ],
+    "pg": [
+      "dist/internal/database/migrations/migrate.js",
+      "dist/internal/database/pg-connection.js",
+      "dist/internal/database/tls-session-resumption.js",
+      "dist/internal/database/multitenant-pg.js",
+      "dist/storage/database/pg.js",
+      "dist/storage/database/errors.js",
+      "dist/internal/errors/database-error.js",
+      "dist/internal/queue/database.js",
+      "dist/internal/sharding/pg.js",
+      "dist/storage/protocols/iceberg/pg.js"
+    ],
+    "pg-boss": [
+      "dist/internal/queue/queue.js"
+    ],
+    "pg-listen": [
+      "dist/internal/pubsub/postgres.js"
+    ],
+    "pg/lib/connection": [
+      "dist/internal/database/pg-connection.js"
+    ],
+    "pino": [
+      "dist/internal/monitoring/logger.js"
+    ],
+    "postgres-migrations": [
+      "dist/internal/database/migrations/migrate.js",
+      "dist/internal/database/migrations/files.js"
+    ],
+    "postgres-migrations/dist/run-migration": [
+      "dist/internal/database/migrations/migrate.js"
+    ],
+    "postgres-migrations/dist/validation": [
+      "dist/internal/database/migrations/migrate.js"
+    ],
+    "safe-stable-stringify": [
+      "dist/internal/errors/codes.js"
+    ],
+    "sql-template-strings": [
+      "dist/internal/database/migrations/migrate.js"
+    ],
+    "stream": [
+      "dist/storage/renderer/renderer.js",
+      "dist/storage/renderer/image.js",
+      "dist/storage/uploader.js",
+      "dist/storage/backend/file.js"
+    ],
+    "tls": [
+      "dist/internal/database/ssl.js"
+    ],
+    "undici": [
+      "dist/storage/renderer/image.js",
+      "dist/storage/events/lifecycle/webhook.js"
+    ],
+    "util": [
+      "dist/storage/backend/file.js"
+    ]
+  },
+  "factoryEnvPathMetadataOnly": {
+    "app/.env": {
+      "exists": false
+    },
+    "app/.env.local": {
+      "exists": false
+    },
+    "app/.env.production": {
+      "exists": false
+    }
+  },
+  "knownImportEffects": [
+    "Pino stdout transport worker",
+    "unreferenced cache-purge timers",
+    "metric registrations",
+    "configuration loading and optional local JWT signing"
+  ],
+  "localGraph": {
+    "dist/config.js": [
+      "dotenv",
+      "jose"
+    ],
+    "dist/internal/auth/crypto.js": [
+      "crypto",
+      "../../config"
+    ],
+    "dist/internal/auth/index.js": [
+      "./crypto",
+      "./jwt",
+      "./crypto",
+      "./jwt"
+    ],
+    "dist/internal/auth/jwks/channels.js": [],
+    "dist/internal/auth/jwks/index.js": [
+      "./manager",
+      "./store",
+      "./store-pg",
+      "./manager",
+      "./store",
+      "./store-pg"
+    ],
+    "dist/internal/auth/jwks/manager.js": [
+      "./..",
+      "../../cache",
+      "../../concurrency",
+      "../../pubsub",
+      "./channels"
+    ],
+    "dist/internal/auth/jwks/store-pg.js": [
+      "../../../config",
+      "../../monitoring"
+    ],
+    "dist/internal/auth/jwks/store.js": [],
+    "dist/internal/auth/jwt.js": [
+      "node:crypto",
+      "../cache",
+      "../errors",
+      "jose",
+      "../../config"
+    ],
+    "dist/internal/cache/adapter.js": [],
+    "dist/internal/cache/index.js": [
+      "./adapter",
+      "./lru",
+      "./names",
+      "./size",
+      "./ttl",
+      "./adapter",
+      "./lru",
+      "./names",
+      "./size",
+      "./ttl"
+    ],
+    "dist/internal/cache/lru.js": [
+      "lru-cache",
+      "./monitoring"
+    ],
+    "dist/internal/cache/monitoring.js": [
+      "../monitoring/metrics"
+    ],
+    "dist/internal/cache/names.js": [],
+    "dist/internal/cache/size.js": [],
+    "dist/internal/cache/ttl.js": [
+      "@isaacs/ttlcache",
+      "./monitoring"
+    ],
+    "dist/internal/cluster/cluster.js": [
+      "node:events",
+      "./ecs",
+      "./eks",
+      "../monitoring"
+    ],
+    "dist/internal/cluster/ecs.js": [
+      "@aws-sdk/client-ecs"
+    ],
+    "dist/internal/cluster/eks.js": [
+      "@kubernetes/client-node"
+    ],
+    "dist/internal/cluster/index.js": [
+      "./cluster",
+      "./cluster"
+    ],
+    "dist/internal/concurrency/async-abort-controller.js": [],
+    "dist/internal/concurrency/index.js": [
+      "./async-abort-controller",
+      "./limit-concurrency",
+      "./merge-async-itertor",
+      "./single-flight",
+      "./wait",
+      "./async-abort-controller",
+      "./limit-concurrency",
+      "./merge-async-itertor",
+      "./single-flight",
+      "./wait"
+    ],
+    "dist/internal/concurrency/limit-concurrency.js": [],
+    "dist/internal/concurrency/merge-async-itertor.js": [],
+    "dist/internal/concurrency/single-flight.js": [],
+    "dist/internal/concurrency/wait.js": [],
+    "dist/internal/database/client.js": [
+      "../cluster",
+      "../errors",
+      "../http/x-forwarded-host",
+      "../../config",
+      "./pg-connection",
+      "./tenant"
+    ],
+    "dist/internal/database/index.js": [
+      "./client",
+      "./migration-admin-store-pg",
+      "./multitenant-pg",
+      "./pg-connection",
+      "./pubsub",
+      "./sql",
+      "./tenant",
+      "./tenant-store-pg",
+      "./client",
+      "./migration-admin-store-pg",
+      "./multitenant-pg",
+      "./pg-connection",
+      "./pubsub",
+      "./sql",
+      "./tenant",
+      "./tenant-store-pg"
+    ],
+    "dist/internal/database/migration-admin-store-pg.js": [
+      "./sql"
+    ],
+    "dist/internal/database/migrations/files.js": [
+      "../../errors",
+      "postgres-migrations",
+      "../../../config"
+    ],
+    "dist/internal/database/migrations/guards.js": [
+      "./types"
+    ],
+    "dist/internal/database/migrations/index.js": [
+      "./files",
+      "./guards",
+      "./migrate",
+      "./types",
+      "./files",
+      "./guards",
+      "./migrate",
+      "./types"
+    ],
+    "dist/internal/database/migrations/migrate.js": [
+      "../../errors",
+      "../../../storage/events",
+      "pg",
+      "postgres-migrations",
+      "postgres-migrations/dist/run-migration",
+      "postgres-migrations/dist/validation",
+      "sql-template-strings",
+      "../../../config",
+      "../../monitoring",
+      "../multitenant-pg",
+      "../pool",
+      "../ssl",
+      "../tenant",
+      "../tenant-store-pg",
+      "../vector-store-url",
+      "./files",
+      "./progressive",
+      "./transformers",
+      "./types",
+      "../vector-store-url"
+    ],
+    "dist/internal/database/migrations/progressive.js": [
+      "./migrate",
+      "../../errors",
+      "../../../storage/events",
+      "../../../config",
+      "../../monitoring",
+      "../tenant"
+    ],
+    "dist/internal/database/migrations/transformers/disable-concurrent-index-transformer.js": [],
+    "dist/internal/database/migrations/transformers/index.js": [
+      "./disable-concurrent-index-transformer",
+      "./transformer",
+      "./disable-concurrent-index-transformer",
+      "./transformer"
+    ],
+    "dist/internal/database/migrations/transformers/transformer.js": [],
+    "dist/internal/database/migrations/types.js": [],
+    "dist/internal/database/multitenant-pg.js": [
+      "../monitoring",
+      "pg",
+      "../../config",
+      "./pg-connection"
+    ],
+    "dist/internal/database/pg-connection.js": [
+      "../errors",
+      "../monitoring",
+      "async-retry",
+      "pg",
+      "pg/lib/connection",
+      "../../config",
+      "./pool",
+      "./ssl",
+      "./tls-session-resumption"
+    ],
+    "dist/internal/database/pool.js": [
+      "../cache",
+      "../monitoring",
+      "../monitoring/metrics",
+      "../../config"
+    ],
+    "dist/internal/database/pubsub.js": [
+      "../../config",
+      "../monitoring",
+      "../pubsub"
+    ],
+    "dist/internal/database/sql.js": [],
+    "dist/internal/database/ssl.js": [
+      "node:net",
+      "fast-decode-uri-component",
+      "tls"
+    ],
+    "dist/internal/database/tenant-store-pg.js": [
+      "../../config",
+      "./sql"
+    ],
+    "dist/internal/database/tenant.js": [
+      "../cache",
+      "./migrations/files",
+      "../errors",
+      "../monitoring",
+      "../../storage/protocols/s3/credentials",
+      "../../config",
+      "../auth",
+      "../auth/jwks",
+      "../concurrency",
+      "../pubsub",
+      "./migrations/types",
+      "./multitenant-pg",
+      "./pg-connection",
+      "./tenant-store-pg"
+    ],
+    "dist/internal/database/tls-session-resumption.js": [
+      "../monitoring/metrics",
+      "pg"
+    ],
+    "dist/internal/database/vector-store-url.js": [],
+    "dist/internal/errors/codes.js": [
+      "../../storage/protocols/iceberg/catalog/errors",
+      "safe-stable-stringify",
+      "./storage-error"
+    ],
+    "dist/internal/errors/database-error.js": [
+      "pg",
+      "./storage-error"
+    ],
+    "dist/internal/errors/index.js": [
+      "./codes",
+      "./render",
+      "./renderable",
+      "./storage-error",
+      "./codes",
+      "./render",
+      "./renderable",
+      "./storage-error"
+    ],
+    "dist/internal/errors/render.js": [
+      "./storage-error"
+    ],
+    "dist/internal/errors/renderable.js": [],
+    "dist/internal/errors/storage-error.js": [
+      "./codes"
+    ],
+    "dist/internal/fs.js": [
+      "node:fs/promises",
+      "node:path"
+    ],
+    "dist/internal/hashing/index.js": [
+      "./string-to-int",
+      "./string-to-int"
+    ],
+    "dist/internal/hashing/string-to-int.js": [],
+    "dist/internal/http/agent.js": [
+      "../monitoring/metrics",
+      "agentkeepalive",
+      "../../config"
+    ],
+    "dist/internal/http/header.js": [],
+    "dist/internal/http/index.js": [
+      "./agent",
+      "./header",
+      "./x-forwarded-host",
+      "./agent",
+      "./header",
+      "./x-forwarded-host"
+    ],
+    "dist/internal/http/x-forwarded-host.js": [
+      "../../config"
+    ],
+    "dist/internal/monitoring/counter/batch-observable-counter.js": [
+      "lru-cache"
+    ],
+    "dist/internal/monitoring/counter/index.js": [
+      "./batch-observable-counter",
+      "./batch-observable-counter"
+    ],
+    "dist/internal/monitoring/index.js": [
+      "./logger",
+      "./request-context",
+      "./logger",
+      "./request-context"
+    ],
+    "dist/internal/monitoring/logger.js": [
+      "node:path",
+      "../errors",
+      "fast-json-stringify",
+      "fast-querystring",
+      "pino",
+      "../../config"
+    ],
+    "dist/internal/monitoring/metric-limits.js": [],
+    "dist/internal/monitoring/metrics.js": [
+      "@opentelemetry/api",
+      "./counter",
+      "./metric-limits"
+    ],
+    "dist/internal/monitoring/request-context.js": [],
+    "dist/internal/pubsub/adapter.js": [],
+    "dist/internal/pubsub/guards.js": [],
+    "dist/internal/pubsub/index.js": [
+      "./adapter",
+      "./guards",
+      "./postgres",
+      "./adapter",
+      "./guards",
+      "./postgres"
+    ],
+    "dist/internal/pubsub/postgres.js": [
+      "node:events",
+      "../errors",
+      "../monitoring",
+      "pg-listen"
+    ],
+    "dist/internal/queue/constants.js": [],
+    "dist/internal/queue/database.js": [
+      "node:events",
+      "../errors",
+      "pg",
+      "../database/sql"
+    ],
+    "dist/internal/queue/event.js": [
+      "../database",
+      "../errors",
+      "../monitoring",
+      "../monitoring/metrics",
+      "./database",
+      "../../config",
+      "./constants",
+      "./queue"
+    ],
+    "dist/internal/queue/index.js": [
+      "./constants",
+      "./event",
+      "./queue",
+      "./constants",
+      "./event",
+      "./queue"
+    ],
+    "dist/internal/queue/queue.js": [
+      "../concurrency",
+      "../errors",
+      "./database",
+      "pg-boss",
+      "../../config",
+      "../monitoring",
+      "../monitoring/metrics"
+    ],
+    "dist/internal/sharding/errors.js": [],
+    "dist/internal/sharding/index.js": [
+      "./pg",
+      "./sharder",
+      "./store",
+      "./strategy/bucket-scoped-single-shard",
+      "./strategy/catalog",
+      "./strategy/single-shard",
+      "./pg",
+      "./sharder",
+      "./store",
+      "./strategy/bucket-scoped-single-shard",
+      "./strategy/catalog",
+      "./strategy/single-shard"
+    ],
+    "dist/internal/sharding/pg.js": [
+      "../hashing",
+      "../monitoring",
+      "pg",
+      "../database/pg-connection",
+      "./store"
+    ],
+    "dist/internal/sharding/sharder.js": [],
+    "dist/internal/sharding/store.js": [],
+    "dist/internal/sharding/strategy/bucket-scoped-single-shard.js": [],
+    "dist/internal/sharding/strategy/catalog.js": [
+      "../../errors",
+      "../errors",
+      "crypto",
+      "../store"
+    ],
+    "dist/internal/sharding/strategy/single-shard.js": [],
+    "dist/internal/streams/byte-counter.js": [
+      "node:stream"
+    ],
+    "dist/internal/streams/hash-stream.js": [
+      "node:crypto",
+      "node:fs",
+      "node:fs/promises",
+      "node:os",
+      "node:path",
+      "node:stream",
+      "node:stream/promises"
+    ],
+    "dist/internal/streams/index.js": [
+      "./byte-counter",
+      "./hash-stream",
+      "./monitor",
+      "./stream-speed",
+      "./byte-counter",
+      "./hash-stream",
+      "./monitor",
+      "./stream-speed"
+    ],
+    "dist/internal/streams/monitor.js": [
+      "@opentelemetry/api",
+      "./byte-counter",
+      "./stream-speed"
+    ],
+    "dist/internal/streams/stream-speed.js": [
+      "node:stream"
+    ],
+    "dist/scripts/migrate-call.js": [
+      "dotenv",
+      "../internal/database/migrations",
+      "../config"
+    ],
+    "dist/storage/backend/adapter.js": [
+      "../../config"
+    ],
+    "dist/storage/backend/file.js": [
+      "node:fs",
+      "node:fs/promises",
+      "../../internal/errors",
+      "../../internal/fs",
+      "crypto",
+      "fs-xattr",
+      "path",
+      "stream",
+      "util",
+      "../../config",
+      "../range",
+      "./adapter",
+      "./secure-path"
+    ],
+    "dist/storage/backend/index.js": [
+      "../../config",
+      "./file",
+      "./s3/adapter",
+      "./adapter",
+      "./file",
+      "./s3",
+      "./secure-path",
+      "./adapter",
+      "./file",
+      "./s3",
+      "./secure-path"
+    ],
+    "dist/storage/backend/s3/adapter.js": [
+      "@aws-sdk/client-s3",
+      "@aws-sdk/lib-storage",
+      "@aws-sdk/s3-request-presigner",
+      "../../../internal/errors",
+      "../../../internal/http",
+      "../../../internal/streams",
+      "@smithy/node-http-handler",
+      "./backup",
+      "../../limits",
+      "../../../config",
+      "../adapter"
+    ],
+    "dist/storage/backend/s3/backup.js": [
+      "@aws-sdk/client-s3"
+    ],
+    "dist/storage/backend/s3/index.js": [
+      "./adapter",
+      "./adapter"
+    ],
+    "dist/storage/backend/secure-path.js": [
+      "../../internal/errors",
+      "path"
+    ],
+    "dist/storage/database/adapter.js": [],
+    "dist/storage/database/errors.js": [
+      "../../internal/errors",
+      "../../internal/errors/database-error",
+      "pg"
+    ],
+    "dist/storage/database/index.js": [
+      "./adapter",
+      "./errors",
+      "./pg",
+      "./adapter",
+      "./errors",
+      "./pg"
+    ],
+    "dist/storage/database/pg.js": [
+      "node:crypto",
+      "../../internal/database",
+      "../../internal/database/migrations",
+      "../../internal/errors",
+      "../../internal/hashing",
+      "../../internal/monitoring",
+      "../../internal/monitoring/metrics",
+      "pg",
+      "../../config",
+      "../limits",
+      "./errors"
+    ],
+    "dist/storage/events/base-event.js": [
+      "../../internal/database",
+      "../../internal/http",
+      "../../internal/monitoring",
+      "../../internal/queue",
+      "../locator",
+      "../../config",
+      "../backend",
+      "../database",
+      "../storage"
+    ],
+    "dist/storage/events/iceberg/delete-iceberg-resources.js": [
+      "../../../internal/database",
+      "../../../internal/errors",
+      "../../../internal/monitoring",
+      "../../../internal/sharding",
+      "../../protocols/iceberg/catalog",
+      "../../protocols/iceberg/catalog/errors",
+      "../../protocols/iceberg/pg",
+      "../../../config",
+      "../base-event"
+    ],
+    "dist/storage/events/iceberg/reconcile-catalog.js": [
+      "../../protocols/iceberg/catalog",
+      "../../../config",
+      "../base-event"
+    ],
+    "dist/storage/events/index.js": [
+      "./base-event",
+      "./jwks/jwks-create-signing-secret",
+      "./jwks/jwks-roll-url-signing-key",
+      "./lifecycle/bucket-created",
+      "./lifecycle/bucket-deleted",
+      "./lifecycle/object-created",
+      "./lifecycle/object-removed",
+      "./lifecycle/object-updated",
+      "./lifecycle/webhook",
+      "./migrations/reset-migrations",
+      "./migrations/run-migrations",
+      "./objects/backup-object",
+      "./objects/object-admin-delete",
+      "./objects/object-admin-delete-all-before",
+      "./pgboss/move-jobs",
+      "./workers",
+      "./base-event",
+      "./jwks/jwks-create-signing-secret",
+      "./jwks/jwks-roll-url-signing-key",
+      "./lifecycle/bucket-created",
+      "./lifecycle/bucket-deleted",
+      "./lifecycle/object-created",
+      "./lifecycle/object-removed",
+      "./lifecycle/object-updated",
+      "./lifecycle/webhook",
+      "./migrations/reset-migrations",
+      "./migrations/run-migrations",
+      "./objects/backup-object",
+      "./objects/object-admin-delete",
+      "./objects/object-admin-delete-all-before",
+      "./pgboss/move-jobs",
+      "./workers"
+    ],
+    "dist/storage/events/jwks/jwks-create-signing-secret.js": [
+      "../../../internal/database",
+      "../../../internal/monitoring",
+      "../base-event"
+    ],
+    "dist/storage/events/jwks/jwks-roll-url-signing-key.js": [
+      "../../../internal/database",
+      "../../../internal/monitoring",
+      "../base-event"
+    ],
+    "dist/storage/events/lifecycle/bucket-created.js": [
+      "../../../internal/database",
+      "../../../internal/sharding",
+      "../../protocols/iceberg/catalog",
+      "../../protocols/iceberg/pg",
+      "../../../config",
+      "../base-event"
+    ],
+    "dist/storage/events/lifecycle/bucket-deleted.js": [
+      "../../../internal/database",
+      "../../../internal/errors",
+      "../../../internal/monitoring",
+      "../iceberg/delete-iceberg-resources",
+      "../../protocols/iceberg/pg",
+      "../../../config",
+      "../base-event"
+    ],
+    "dist/storage/events/lifecycle/object-created.js": [
+      "../base-event"
+    ],
+    "dist/storage/events/lifecycle/object-removed.js": [
+      "../base-event"
+    ],
+    "dist/storage/events/lifecycle/object-updated.js": [
+      "../base-event"
+    ],
+    "dist/storage/events/lifecycle/webhook.js": [
+      "../../../internal/database",
+      "../../../internal/monitoring",
+      "undici",
+      "../../../config",
+      "../base-event"
+    ],
+    "dist/storage/events/migrations/reset-migrations.js": [
+      "../../../internal/database",
+      "../../../internal/database/migrations",
+      "../../../internal/monitoring",
+      "../base-event",
+      "./run-migrations"
+    ],
+    "dist/storage/events/migrations/run-migrations.js": [
+      "../../../internal/database",
+      "../../../internal/database/migrations",
+      "../../../internal/errors",
+      "../../../internal/monitoring",
+      "../base-event"
+    ],
+    "dist/storage/events/objects/backup-object.js": [
+      "../../../internal/monitoring",
+      "../../backend",
+      "../../../config",
+      "../base-event"
+    ],
+    "dist/storage/events/objects/object-admin-delete-all-before.js": [
+      "../../../internal/monitoring",
+      "../../backend",
+      "../../../config",
+      "../../limits",
+      "../base-event",
+      "../lifecycle/object-removed"
+    ],
+    "dist/storage/events/objects/object-admin-delete.js": [
+      "../../../internal/monitoring",
+      "../../../config",
+      "../../backend",
+      "../base-event"
+    ],
+    "dist/storage/events/pgboss/move-jobs.js": [
+      "../../../internal/database",
+      "../../../internal/monitoring",
+      "../../../internal/queue",
+      "../base-event"
+    ],
+    "dist/storage/events/upgrades/base-event.js": [
+      "../../../internal/database",
+      "../../../internal/hashing",
+      "../../../internal/monitoring",
+      "./..",
+      "../../../config"
+    ],
+    "dist/storage/events/upgrades/sync-catalog-ids.js": [
+      "../../../internal/database",
+      "../../../internal/database/migrations",
+      "../../../internal/monitoring",
+      "../../../config",
+      "./base-event"
+    ],
+    "dist/storage/events/workers.js": [
+      "../../internal/queue",
+      "./iceberg/delete-iceberg-resources",
+      "./iceberg/reconcile-catalog",
+      "./jwks/jwks-create-signing-secret",
+      "./jwks/jwks-roll-url-signing-key",
+      "./lifecycle/webhook",
+      "./migrations/reset-migrations",
+      "./migrations/run-migrations",
+      "./objects/backup-object",
+      "./objects/object-admin-delete",
+      "./objects/object-admin-delete-all-before",
+      "./pgboss/move-jobs",
+      "./upgrades/sync-catalog-ids"
+    ],
+    "dist/storage/limits.js": [
+      "../internal/errors",
+      "../config",
+      "../internal/database/tenant"
+    ],
+    "dist/storage/locator.js": [
+      "./backend"
+    ],
+    "dist/storage/object.js": [
+      "node:crypto",
+      "../internal/auth",
+      "../internal/database",
+      "../internal/errors",
+      "./events",
+      "./limits",
+      "./uploader"
+    ],
+    "dist/storage/protocols/iceberg/catalog/errors.js": [],
+    "dist/storage/protocols/iceberg/catalog/index.js": [
+      "./rest-catalog-client",
+      "../../../../config",
+      "./reconciler",
+      "./rest-catalog-client",
+      "./tenant-catalog",
+      "./reconciler",
+      "./rest-catalog-client",
+      "./tenant-catalog"
+    ],
+    "dist/storage/protocols/iceberg/catalog/reconciler.js": [
+      "../../../../internal/database",
+      "../../../../internal/monitoring",
+      "../../../../internal/sharding"
+    ],
+    "dist/storage/protocols/iceberg/catalog/rest-catalog-client.js": [
+      "../../../../internal/errors",
+      "aws-sigv4-sign",
+      "json-bigint",
+      "./errors"
+    ],
+    "dist/storage/protocols/iceberg/catalog/tenant-catalog.js": [
+      "../../../../internal/errors",
+      "../../../limits",
+      "./errors",
+      "./rest-catalog-client"
+    ],
+    "dist/storage/protocols/iceberg/pg.js": [
+      "node:crypto",
+      "../../../internal/database",
+      "../../../internal/errors",
+      "../../../internal/hashing",
+      "../../../internal/monitoring",
+      "../../database",
+      "pg"
+    ],
+    "dist/storage/protocols/s3/credentials/index.js": [
+      "./manager",
+      "./store-pg",
+      "./manager",
+      "./store-pg"
+    ],
+    "dist/storage/protocols/s3/credentials/manager.js": [
+      "node:crypto",
+      "../../../../internal/auth",
+      "../../../../internal/cache",
+      "../../../../internal/concurrency",
+      "../../../../internal/errors",
+      "../../../../internal/pubsub",
+      "../../../../config"
+    ],
+    "dist/storage/protocols/s3/credentials/store-pg.js": [
+      "../../../../config"
+    ],
+    "dist/storage/range.js": [
+      "../internal/errors"
+    ],
+    "dist/storage/renderer/asset.js": [
+      "./renderer"
+    ],
+    "dist/storage/renderer/head.js": [
+      "../../internal/errors",
+      "./image",
+      "./renderer"
+    ],
+    "dist/storage/renderer/image.js": [
+      "node:stream/consumers",
+      "../../internal/errors",
+      "../../internal/monitoring",
+      "stream",
+      "undici",
+      "../../config",
+      "./renderer"
+    ],
+    "dist/storage/renderer/index.js": [
+      "./asset",
+      "./head",
+      "./image",
+      "./renderer",
+      "./asset",
+      "./head",
+      "./image",
+      "./renderer"
+    ],
+    "dist/storage/renderer/info.js": [
+      "./image",
+      "./head"
+    ],
+    "dist/storage/renderer/renderer.js": [
+      "../validators/x-robots-tag",
+      "stream",
+      "../../config"
+    ],
+    "dist/storage/storage.js": [
+      "../internal/database",
+      "../internal/database/migrations",
+      "../internal/errors",
+      "../internal/monitoring",
+      "./events",
+      "./renderer/info",
+      "../config",
+      "./events",
+      "./limits",
+      "./object",
+      "./renderer"
+    ],
+    "dist/storage/uploader.js": [
+      "../internal/errors",
+      "../internal/monitoring",
+      "../internal/monitoring/metrics",
+      "crypto",
+      "stream",
+      "../config",
+      "./events",
+      "./limits",
+      "./validators/x-robots-tag"
+    ],
+    "dist/storage/validators/x-robots-tag.js": [
+      "../../internal/errors"
+    ]
+  },
+  "localModules": 145,
+  "moduleSha256": {
+    "dist/config.js": "f635c886cbbac635ffe1f6220e15f25a3c5f452c77206734511591dff2932e3e",
+    "dist/internal/auth/crypto.js": "a7614156b5b64ba29e159bf43fbe8b20f232669a8fb9101faeea6a8d7910a031",
+    "dist/internal/auth/index.js": "503c347fd2ec6a3df3ee0d30a1be5f8c769e6d1aa80a8f1f84d88f2a1c95c440",
+    "dist/internal/auth/jwks/channels.js": "f77e1c38302305c7650ebf9fa2238e774337a93d6bb31e17e420d0ddb92f384c",
+    "dist/internal/auth/jwks/index.js": "8d77ecc9bc08fdfd9d9bebb66defa7d54a4e304bcafa69e9d71f794e3837efd4",
+    "dist/internal/auth/jwks/manager.js": "f50a26d951f907da9be11be08cb04ec488b640e2be86e30b1605a6607f59ed8f",
+    "dist/internal/auth/jwks/store-pg.js": "837790b2757d1616c0a080861be2db0f5a14d5152b6acc347bb8280298598bfd",
+    "dist/internal/auth/jwks/store.js": "0f6de578a0c202018311bec7b5b379636cf546ef2cad3ace784311a8ede9d704",
+    "dist/internal/auth/jwt.js": "ab767f47451f0cc57e5f17f5302f66d160de6fc3284dd41f0c6cc5454f2dfd7d",
+    "dist/internal/cache/adapter.js": "cdfc1a9107d96c376795899589168c73a49c2062f914fb3dbff7cd5b88b406f4",
+    "dist/internal/cache/index.js": "e8490e7b688675e8b812d2a21336b92dd8df179303941e1b8860775045d77e51",
+    "dist/internal/cache/lru.js": "037303d3fc27e9113e8b8dc7f6b2bf70ef2bb541de9721eb245a29c88a967880",
+    "dist/internal/cache/monitoring.js": "e143ee2c0b8277bb1eedd3b251a318cfc1d8ed6b6ed1a27e3b2ff28ae415b79e",
+    "dist/internal/cache/names.js": "8aa0511275bb696c33ee9c8c049a530b0afc20e8012e52e1678ea8f26c031f10",
+    "dist/internal/cache/size.js": "be496c5f97972ea188d8e6d933b7f211930060ed9e13b1ba3fa15c818df5b7f0",
+    "dist/internal/cache/ttl.js": "8e977f77086d8d43f4b176d0b1ea665bebe892d86719273dbd9eddb85982f483",
+    "dist/internal/cluster/cluster.js": "6e737f50b12abf7630a3e416f259db80660aba818e82567a2e0ff89b831a6189",
+    "dist/internal/cluster/ecs.js": "a47aea3985bc6e5e0dc5e6a6cf0811e52338323ea501517743ffa695a77dd929",
+    "dist/internal/cluster/eks.js": "858465a9533ebb4024f2fbb976be9f81dc3a27bb550d9f8f13addfc7b1c3c138",
+    "dist/internal/cluster/index.js": "c54c318dac6a7694e61bd279b5179dd97ad29e16707c8c52548332b3787f1f2d",
+    "dist/internal/concurrency/async-abort-controller.js": "cacd107f444af089d9a6f96ea5333868ab49c8e7284d81f1c4deeeca0546e9f3",
+    "dist/internal/concurrency/index.js": "5aea0e64a7a781120bdc28b07eca85c224c5fe9356c567af99c9dbe79b32fcbb",
+    "dist/internal/concurrency/limit-concurrency.js": "603f3091e0966709b66346ca6fb02c536e9867b0e9abb4f8085829a565620e2b",
+    "dist/internal/concurrency/merge-async-itertor.js": "e47a995a4d99f63cfeaac49c8e48e386001c7e3e17faf4c4468bbb3f1af82089",
+    "dist/internal/concurrency/single-flight.js": "cc66f4ea1bbfd89c448f55b7701c5f0c23e52d21658a4d3b4b6d939357504b3b",
+    "dist/internal/concurrency/wait.js": "7376a50048129b903c929ebb66bd05cd8e0fa8161a2213ba8d27223c12bb4d68",
+    "dist/internal/database/client.js": "ee605304e2909d63ce60d1a2efdbe8c5b04d02fdc325fbd564aede060b6b1b6a",
+    "dist/internal/database/index.js": "14198f3deb5ab4d3535e8a2fb7e0c8de077b404401dc7730d1e3fea365b0246b",
+    "dist/internal/database/migration-admin-store-pg.js": "c074659821ee9759789a97e67a6a0338c7dbce4d7b0a62f8fcdd0474dc66e9e3",
+    "dist/internal/database/migrations/files.js": "5bec0d85ae712e6ea503527f827e07f33a4db0aa352c969c09b025ec4644b41e",
+    "dist/internal/database/migrations/guards.js": "6cde7a41430e40971a1f0cd3889effe2ec7ede636cea895aad5151dffd86d50b",
+    "dist/internal/database/migrations/index.js": "82f0d06ed3445e52e2990ce8afd1ce0aa217379ad9c2a248a27e68807f69d873",
+    "dist/internal/database/migrations/migrate.js": "3ff73358ad6947e7a72e44cd1e5bcf6401fae535085f139545ca378d04338189",
+    "dist/internal/database/migrations/progressive.js": "5aef86adad0fa1bca803e411a20614dea1b44200ec5682f150fa2c97c0eb218f",
+    "dist/internal/database/migrations/transformers/disable-concurrent-index-transformer.js": "b7a3c6481cc220cd0ca7e2a21d27fa565bc359ab7b32471a7c4103dc8bd924a3",
+    "dist/internal/database/migrations/transformers/index.js": "2c0d0f764550a018a20b34bf2910bfb3a21bddef1834046b20e1b72903a0c417",
+    "dist/internal/database/migrations/transformers/transformer.js": "c6053ae2816ef07104cf97fee10f40d5f7a75a369a383ec54db2fcc795ee90ae",
+    "dist/internal/database/migrations/types.js": "d88d2da6cec47759b479b220d2c685a45180d72d06c4082672c30cc6db8240a8",
+    "dist/internal/database/multitenant-pg.js": "539b7b576ec53cea41f3b2236a6ad75644c318492ae72bd1f9e0b8ff9cefe544",
+    "dist/internal/database/pg-connection.js": "cd26fcc555baa3d031ab9f12759776f3067a36410e53ace8b468ba7ef4ce8ba4",
+    "dist/internal/database/pool.js": "0fbd492bd8adfe167c29f30693fadb8633eb7f69ea9d04b03a7279fd590ed659",
+    "dist/internal/database/pubsub.js": "25dbedc2f12b29881885a00e247b753f7e8ffb13b7ae10934781b5e168a37d00",
+    "dist/internal/database/sql.js": "638f4575eb858cc07210260605a1aeab650bb4b40afd40100568f68d54855d91",
+    "dist/internal/database/ssl.js": "eca1ba2bc17e5a5a6f8e3a7e0c4fcfb3380ff1918db2c12206c49231aa469fd8",
+    "dist/internal/database/tenant-store-pg.js": "6b9f3106fbb7be2a64cf430d2b706daf66fa4a2ce370fdf466581fb52fc8536c",
+    "dist/internal/database/tenant.js": "a13d7257d3e2bf45f91e43a9009b233548ccd30e9209420327a77a21d460748d",
+    "dist/internal/database/tls-session-resumption.js": "ca2f26d8c61d28904a10b945e8c3bf6279728b7c94463e3f11dd9773633ff384",
+    "dist/internal/database/vector-store-url.js": "ae37aefac3a35807e9cc4fde127f6209e8ebbd15fb81f1bd58e711a453908ec3",
+    "dist/internal/errors/codes.js": "dff98c13ea28a717e49b275c2fb8797fb038a0e1b0cb96c4476c6bd4bb65ab91",
+    "dist/internal/errors/database-error.js": "33ee0512a5448b2924cfe770d0370ed7790f160434ea6564960acc79a803c7f1",
+    "dist/internal/errors/index.js": "d76733f6a87a84ccc8e75357a1b36b3dee1ef1fcdda7086010290f1b82ad323c",
+    "dist/internal/errors/render.js": "559f3dc0fe5fc1e5f384fc80716147954688a680d4c11c75fc5e11f5774909b9",
+    "dist/internal/errors/renderable.js": "5ae8592fca87359edce2f8de3334f9c9af2aabb93ac996268c7b7fb7c3e59f9e",
+    "dist/internal/errors/storage-error.js": "9de8594b6e5c413776962e165f8eed28ee779893125c11d948db65fbf4f6c333",
+    "dist/internal/fs.js": "51f3d47fddf756b0356ae72ebe07efec514d7440a00076d1255e185ce434f50d",
+    "dist/internal/hashing/index.js": "e3f108fe76da6d59993d33a5e921b0d9a1d3d280974c9f1b7097e6e775ab7b7c",
+    "dist/internal/hashing/string-to-int.js": "608f76b3aca24e7e17395e5dd0b8857919a60f82e90813057b967b41b0f3d630",
+    "dist/internal/http/agent.js": "c23ed60979fddec67aa7aae54868057255d8a48cec3a8c4ad1a5d918d0fb7e36",
+    "dist/internal/http/header.js": "bf9cc69ebb336459e2874b739ef0e9a35260c29ea796068b3493c560625f3371",
+    "dist/internal/http/index.js": "980eced135bad99f42c2a39598613cc47cd08103025d826c69c5cdbd5d452fcc",
+    "dist/internal/http/x-forwarded-host.js": "01915db914e55c31e0cee267f4353889c1d11d29833d4b523c0f9623815430ab",
+    "dist/internal/monitoring/counter/batch-observable-counter.js": "96df89f9a1b3085837aae878e625eb8037a35a3d1aa22b37245528b8a1be2b1a",
+    "dist/internal/monitoring/counter/index.js": "e5452ae627679dcc95c2a99452e2a8f257f30417a9cb6a47b694944987cc5578",
+    "dist/internal/monitoring/index.js": "4f0ba0a3fb4c6c828ef285bc5479998785fb7af89e05c2af0751e740c3cd6f86",
+    "dist/internal/monitoring/logger.js": "4bfc10a7db1fdfdb03a63838046a2b8b0544b1e9c63723fa2de3f52a1b3313d0",
+    "dist/internal/monitoring/metric-limits.js": "aa52f78406d692b4587200234665439183b931c93e8cd847883574b5312d8869",
+    "dist/internal/monitoring/metrics.js": "d72a2089b68deee1af9fc9693513d9ab93a652c3b20a05f8baeb3014a19ca1c1",
+    "dist/internal/monitoring/request-context.js": "03e0cdb4d6d7d8b0f5e640222815c55392d136df670c146c96dd3b29643eb60c",
+    "dist/internal/pubsub/adapter.js": "7e10c9df868a3025635613191e832cdd91ddad6ae5852cee1f2873dfa9d981ca",
+    "dist/internal/pubsub/guards.js": "336e2e5e3af00bc6ce8504a455f97c83929fe36d9bf389f3be01c92ed5fe6ce6",
+    "dist/internal/pubsub/index.js": "821b2dda6cf8b5177054ee00e0fcba6e8c53a1de36d41789f5a75d804b630f9a",
+    "dist/internal/pubsub/postgres.js": "8326694528e73a83856be7ee05d6f8cc2df57cc08354b9e726458d6c25fcfe3a",
+    "dist/internal/queue/constants.js": "c72d04872ef179562f236b8891532c2ad1fcf694b633cceaf288380c7fba55e5",
+    "dist/internal/queue/database.js": "9e93998ed868abf8e46c522a77f8bbc751152eb402c49816fdf9838c6ad900a9",
+    "dist/internal/queue/event.js": "80658e913529954067d65636684141e51cf3aa6e29bbb6639a6355efa217c502",
+    "dist/internal/queue/index.js": "c4fd3884543709f38ffafc6107c9c2b0beee160b38341f5096a10a2a43e341ef",
+    "dist/internal/queue/queue.js": "8b225d7f9a390fd706b382f7ee48caf02803a4a309460f4cc2c0a284d6c7dfe8",
+    "dist/internal/sharding/errors.js": "9d8d6cce7b67d73e077d04286928d08fe505fceb82a71c9c31e958831abc6c34",
+    "dist/internal/sharding/index.js": "0f9706043be732fb0631bb67cb7bee5e70f1785f212773c0b428929fb925c919",
+    "dist/internal/sharding/pg.js": "475b7dd84cdfbfe399e54f73c44627a6b311dfa6da1bc062b87bfaaa92bf3424",
+    "dist/internal/sharding/sharder.js": "c4931dbc8214512c305b0158e6af3e1a7f10abb6b1d0473ce51106de7abcb70f",
+    "dist/internal/sharding/store.js": "281af03368bd2d5c87c7c95b06913f762657ae7cbf21167506f357696824fd7f",
+    "dist/internal/sharding/strategy/bucket-scoped-single-shard.js": "b863f256dc138650ae1b6552231d2eb6dcf53cfdd53ee55c558fb281edafc173",
+    "dist/internal/sharding/strategy/catalog.js": "2e35d2b57081c80db23563c0f14053665deae2f3bbd7a9f4917683805ca98a3f",
+    "dist/internal/sharding/strategy/single-shard.js": "48e7a369716c47e268acb93e633cec558337ed427ca63dadd0186d63bb4f839b",
+    "dist/internal/streams/byte-counter.js": "bea2c4fd2d63571d17a518ecbcd0ecabda80c17cfb296cb97b2cd147147407fc",
+    "dist/internal/streams/hash-stream.js": "d61e63a7d8639264c74f9a1f979584643d7c414a1d3582964688cb5aa0cc2a3b",
+    "dist/internal/streams/index.js": "2a51cd7f4424a20a1c9f7f72444523d77893a41794a5d9531de7b65d3e81ab16",
+    "dist/internal/streams/monitor.js": "3a7edadc9a5359c0e9ccbfc843d71d5f2622efd4918951ec0467baeb16a72cfe",
+    "dist/internal/streams/stream-speed.js": "68305f831af897ad40600cdd3d67dd6cd7dea7b3ba078c046107ae1128ef22fc",
+    "dist/scripts/migrate-call.js": "59bc11e561eedd00e478403eacc33297792874c9ffb0265fd57ab766ca4c4940",
+    "dist/storage/backend/adapter.js": "7d11ed2a7b7cd7fcc1964c56e466c2347e8d1780d798176651ea95434860df5a",
+    "dist/storage/backend/file.js": "086415403da7e7e75d1c92e70e9ca1fb3ae6ee35058c6cf59acad1d93b5d54f8",
+    "dist/storage/backend/index.js": "5b819e653fea89588ec9debbaa8892f2073f5a8f764053f40f8ff9491a2edd9b",
+    "dist/storage/backend/s3/adapter.js": "7b6bf7b51988bd49499369ece5ffe6b7427a6be109747c9c3cd98fd5d75753dc",
+    "dist/storage/backend/s3/backup.js": "28cec520bf217dd2e32525e01054ecd7206a8696723148142426e38dcd815e88",
+    "dist/storage/backend/s3/index.js": "af4ebc4d6d4c59907dd6c0d12647797360f68fc7929c2a413252515854e00c5d",
+    "dist/storage/backend/secure-path.js": "406542894b0528dd9235e47de85df9084b0580655aeb141675cdd4d77a4d2cae",
+    "dist/storage/database/adapter.js": "7e10c9df868a3025635613191e832cdd91ddad6ae5852cee1f2873dfa9d981ca",
+    "dist/storage/database/errors.js": "41cfaab84612b768f1d2bb37de4af6eced37e48437e7365876b0afc8878f33c8",
+    "dist/storage/database/index.js": "8bf792bafe439d36741886a101594e1b65ac09be4605a375f0b51ffcf159e5b8",
+    "dist/storage/database/pg.js": "4eb9a129e2d859d932f3b73cabb66a55daf06ecac03fdb6f41f2fcf0f37424b9",
+    "dist/storage/events/base-event.js": "c93ced2e87bc71873f3a1536a1910bfffb9f9e4d8c91a639166752869ba9a21c",
+    "dist/storage/events/iceberg/delete-iceberg-resources.js": "af0a69aff907e51ff2031705e5f3c0c3c410c18c88701d3695fee7eea0e0087e",
+    "dist/storage/events/iceberg/reconcile-catalog.js": "d22e266f3ea2b8e24e9f922c1d0340bdcf2d53d9976e9768c95813db9ad2e1b8",
+    "dist/storage/events/index.js": "fa9e4a39ead46884c82a3c848c11e9c04bd78365afdaeddf32df532e7f1405c5",
+    "dist/storage/events/jwks/jwks-create-signing-secret.js": "4a3fd4b8ea3173e92d7a1f98fdaec13da64bbf8b7eb65f1a824d598611ae772b",
+    "dist/storage/events/jwks/jwks-roll-url-signing-key.js": "34546b85c40182b8ad5c09042ff6a9ca741bd47d27f23d68471663ca518a6380",
+    "dist/storage/events/lifecycle/bucket-created.js": "43a2c723a126ec60d9a72b95e9b377301f72be343a1af5e0b82e526835ce528c",
+    "dist/storage/events/lifecycle/bucket-deleted.js": "8c646479fa29fd01debe39b7608eda054b3a3b54bf646be6a2ecd608ccca66f0",
+    "dist/storage/events/lifecycle/object-created.js": "368e96ead42f3d1678eb4e4f7f19db3b9e2a8a065876dd0408920d177122710c",
+    "dist/storage/events/lifecycle/object-removed.js": "e93d6db0364342298691c15a97a6fb49aae140646688f38425bf20bb936bf00a",
+    "dist/storage/events/lifecycle/object-updated.js": "9f373523df2efcba90eecaea12e5ea6b96f65e5957e8fad5125b71b180d21949",
+    "dist/storage/events/lifecycle/webhook.js": "3de8f63afe40868b5713f207a3bcdd12701586f25d7164da60fc36f8a8a9533c",
+    "dist/storage/events/migrations/reset-migrations.js": "4c72e9e39f2ef6b35769701491ff4877bef0c739d13e7b330fa2a997cc196acb",
+    "dist/storage/events/migrations/run-migrations.js": "f4d4677f8641838abab9612f086e049a0e25209b139d11de8f686c6a1fb01482",
+    "dist/storage/events/objects/backup-object.js": "94dd5d4b05eb84cd865b9b972c96fd5e2b03afb084d2c3179014b22288f70d34",
+    "dist/storage/events/objects/object-admin-delete-all-before.js": "8c791d3f27bb2fd70b30232a11b81718ae9ead501c171b32e631407f2b7a84eb",
+    "dist/storage/events/objects/object-admin-delete.js": "ccf0ac277cea142ff64a18d2faa5d891ac25b6979a92266c79a949fe542270e3",
+    "dist/storage/events/pgboss/move-jobs.js": "60255a3bafd437717e8c8f37e13e0465393a87264c5745c13079ae3ff5fea4bc",
+    "dist/storage/events/upgrades/base-event.js": "63f4b4dc7752add63c781a69261bc6088e00f26f5ad25999371f53ed4a899877",
+    "dist/storage/events/upgrades/sync-catalog-ids.js": "16b140cfe622bcd78fea9d4af43e9d83df210190e4480c3904a4913c64d2c86e",
+    "dist/storage/events/workers.js": "e3a8ae041f2f721b453daa4191308d118f610eec852f28336a4ff9f14cb85268",
+    "dist/storage/limits.js": "4167075eef83bb63e9c6be6b34dc511d0992df59a2df75fad48c87603be4ab71",
+    "dist/storage/locator.js": "da85cbb4a6d84442d0deec4cbfc53de7fbdff8490a1f2c84b9058e71acc9f851",
+    "dist/storage/object.js": "54dd2c05b69079b96bf008857717315bb076e123fec33ac44b3fb862c302d7cc",
+    "dist/storage/protocols/iceberg/catalog/errors.js": "c3f63cc6243a2961a5b8cbeaa904b025b1298dd613758856cd901bd9d0a4283e",
+    "dist/storage/protocols/iceberg/catalog/index.js": "dcc547df14f68db5d21f941ba89a9c8943fc3596f793a1d0b937729eae62c47f",
+    "dist/storage/protocols/iceberg/catalog/reconciler.js": "8f0362cc1bfb8ad39ecaa0945b8ea0efb48bcac31100e8ff1d77d41163a6cb24",
+    "dist/storage/protocols/iceberg/catalog/rest-catalog-client.js": "40088b804a339efed32d0a41c936c96449e1ee02bfe89b449c4329b922b5cddc",
+    "dist/storage/protocols/iceberg/catalog/tenant-catalog.js": "5a5c7ae34c16ba28c01bfad8f639a547bc795d920cfc0121ef2fbf4c9b617d47",
+    "dist/storage/protocols/iceberg/pg.js": "63eb71e17f7dd1a71445191cf2ab23f60b43bdd79b9795f2c7a51c78437a7e53",
+    "dist/storage/protocols/s3/credentials/index.js": "876281a6ab200f4cd6b3b747744f4f3c11102c735359b2a3c78232c46739a0e2",
+    "dist/storage/protocols/s3/credentials/manager.js": "3ec0fc52dd3c9bef2c0a33c4222c6c169f0cdf4b9c3365d4b23db55327bede27",
+    "dist/storage/protocols/s3/credentials/store-pg.js": "eed0e808a7f1890a20553c623fde256b222802ecf229482539bd0c259a19fb47",
+    "dist/storage/range.js": "e73908336d47b0e85fe800dbc1385e11bdcb97e6ff0328073cd3471e35058b1f",
+    "dist/storage/renderer/asset.js": "9fd14c713872adcee6f568e6be386432c69a91dfe8960217824fbb1a135424b5",
+    "dist/storage/renderer/head.js": "71021993b18623e613b56dc43f3025ff599f4790066d32c66ebd06511c77370f",
+    "dist/storage/renderer/image.js": "c76b2612117924caaf9e8d859e21f1e4a0a897c9117dec359f5a262a21f18fdb",
+    "dist/storage/renderer/index.js": "5bd87fae95e06ee1ed8645c3758052dddaef9ee1b11754925132fe8cc82e3e87",
+    "dist/storage/renderer/info.js": "3dd5f9accfbbf11e14514813e35453130f0ee4ed8a30fb1a3562d98179abe8ee",
+    "dist/storage/renderer/renderer.js": "09fffa213c91c1dfc40c372262ac4aae0e7541eeca7715c4571908f72f596e2b",
+    "dist/storage/storage.js": "f8e73139fa341692062ab03521979e3ff7f1bf78bb4d79e3279ba803fbb62132",
+    "dist/storage/uploader.js": "2f4e7145ed0931d2002b9b8f947835bcf26063429be27a2bcba38b50a0b40d0c",
+    "dist/storage/validators/x-robots-tag.js": "09b9b4dbc44f0da6009c323ce82c81b6d71dced32b508bde8700ba36742ab6b7"
+  },
+  "notCalledByApplicationEntrypoint": [
+    "HTTP start/server",
+    "Queue.start",
+    "PubSub.start",
+    "Cluster.init",
+    "OTEL bootstrap"
+  ],
+  "packageIdentities": {
+    "@aws-sdk/client-ecs": {
+      "main": "./dist-cjs/index.js",
+      "type": null,
+      "version": "3.1041.0"
+    },
+    "@aws-sdk/client-s3": {
+      "main": "./dist-cjs/index.js",
+      "type": null,
+      "version": "3.1023.0"
+    },
+    "@aws-sdk/lib-storage": {
+      "main": "./dist-cjs/index.js",
+      "type": null,
+      "version": "3.1023.0"
+    },
+    "@aws-sdk/s3-request-presigner": {
+      "main": "./dist-cjs/index.js",
+      "type": null,
+      "version": "3.1024.0"
+    },
+    "@isaacs/ttlcache": {
+      "main": "index.js",
+      "type": null,
+      "version": "1.4.1"
+    },
+    "@kubernetes/client-node": {
+      "main": "dist/index.js",
+      "type": "module",
+      "version": "1.3.0"
+    },
+    "@opentelemetry/api": {
+      "main": "build/src/index.js",
+      "type": null,
+      "version": "1.9.1"
+    },
+    "@smithy/node-http-handler": {
+      "main": "./dist-cjs/index.js",
+      "type": null,
+      "version": "2.3.1"
+    },
+    "agentkeepalive": {
+      "main": "index.js",
+      "type": null,
+      "version": "4.6.0"
+    },
+    "async-retry": {
+      "main": "./lib/index.js",
+      "type": null,
+      "version": "1.3.3"
+    },
+    "aws-sigv4-sign": {
+      "main": "./dist/index.cjs",
+      "type": "module",
+      "version": "1.2.1"
+    },
+    "dotenv": {
+      "main": "lib/main.js",
+      "type": null,
+      "version": "16.0.0"
+    },
+    "fast-decode-uri-component": {
+      "main": "index.js",
+      "type": null,
+      "version": "1.0.1"
+    },
+    "fast-json-stringify": {
+      "main": "index.js",
+      "type": "commonjs",
+      "version": "6.3.0"
+    },
+    "fast-querystring": {
+      "main": "./lib/index.js",
+      "type": null,
+      "version": "1.1.2"
+    },
+    "fs-xattr": {
+      "main": null,
+      "type": null,
+      "version": "0.3.1"
+    },
+    "jose": {
+      "main": "./dist/webapi/index.js",
+      "type": "module",
+      "version": "6.2.3"
+    },
+    "json-bigint": {
+      "main": "index.js",
+      "type": null,
+      "version": "1.0.0"
+    },
+    "lru-cache": {
+      "main": "./dist/commonjs/index.min.js",
+      "type": "module",
+      "version": "11.2.7"
+    },
+    "pg": {
+      "main": "./lib",
+      "type": null,
+      "version": "8.16.3"
+    },
+    "pg-boss": {
+      "main": "./src/index.js",
+      "type": null,
+      "version": "10.3.2"
+    },
+    "pg-listen": {
+      "main": "./index.js",
+      "type": null,
+      "version": "1.7.0"
+    },
+    "pg-pool": {
+      "main": "index.js",
+      "type": null,
+      "version": "3.10.1"
+    },
+    "pino": {
+      "main": "pino.js",
+      "type": "commonjs",
+      "version": "10.3.1"
+    },
+    "postgres-migrations": {
+      "main": "dist/index.js",
+      "type": null,
+      "version": "5.3.0"
+    },
+    "safe-stable-stringify": {
+      "main": "index.js",
+      "type": null,
+      "version": "2.3.1"
+    },
+    "sql-template-strings": {
+      "main": "index.js",
+      "type": null,
+      "version": "2.2.2"
+    },
+    "thread-stream": {
+      "main": "index.js",
+      "type": null,
+      "version": "4.0.0"
+    },
+    "undici": {
+      "main": "index.js",
+      "type": null,
+      "version": "7.28.0"
+    }
+  },
+  "runtimeExecuted": false,
+  "startupCriticalPaths": [
+    "app/dist/scripts/migrate-call.js",
+    "app/dist/config.js",
+    "app/dist/internal/monitoring/logger.js",
+    "app/dist/internal/cache/lru.js",
+    "app/dist/internal/database/tenant.js",
+    "app/dist/internal/pubsub/postgres.js",
+    "app/dist/internal/database/pubsub.js",
+    "app/dist/internal/database/migrations/migrate.js",
+    "app/node_modules/pino/lib/transport.js",
+    "app/node_modules/thread-stream/index.js",
+    "app/node_modules/pg-listen/dist/index.js",
+    "app/node_modules/dotenv/lib/main.js"
+  ],
+  "workingDirectory": "/app"
+}

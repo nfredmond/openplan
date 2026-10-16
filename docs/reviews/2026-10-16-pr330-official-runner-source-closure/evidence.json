@@ -1,0 +1,159 @@
+{
+  "checkoutStartedClean": true,
+  "controls": {
+    "blindCategories": [
+      "synthetic GET responses are not TLS/server authenticity tests",
+      "static import edges do not execute JS, dependencies, native addons, sockets or workers",
+      "Go build metadata and embedded SQL presence are not a reproducible binary build",
+      "DDL extraction does not parse or execute SQL"
+    ],
+    "observations": 26,
+    "outcomes": {
+      "KILLED": 6,
+      "SURVIVED": 2,
+      "named fault": 15,
+      "pass": 3
+    },
+    "restoration": true,
+    "trial": "controls-06"
+  },
+  "derivedHistory": {
+    "emptyDdlStatements": 4,
+    "parentDdlLexerAccepted": true,
+    "parentMixedSETRefused": true,
+    "privateFile": "official-history.sql",
+    "separateSetupFile": "official-history-session.sql",
+    "sha256": "7a6860c66954ef75efb5281f13193a650af0c7433466a7317f1850c059c0fde7",
+    "sqlExecuted": false
+  },
+  "failedTrialsPreserved": [
+    {
+      "failure": "Python class-local url assignment NameError; synthetic only",
+      "trial": "controls-01"
+    },
+    {
+      "failure": "parent lexer strips trailing newline; raw equality assertion failed; fixed to normalized boundary comparison",
+      "trial": "controls-05"
+    }
+  ],
+  "fetchPerformed": false,
+  "nativeOperatingAcceptance": false,
+  "nativeR2ParentSuppliedOnly": {
+    "executed": false,
+    "manifest": "e1d18eaa10189d2dc5f89705626df171977f7faa77949d73e6bd1d7b9bc75724",
+    "reReviewed": false,
+    "sourceApproval": "b46bf186881b79a97da5ce46b764b66c68b57f2f"
+  },
+  "notDone": [
+    "Auth Pop implementation review",
+    "complete third-party/native-addon audit",
+    "bootstrap controller amendment",
+    "source-profile truth flags",
+    "runtime admission",
+    "SQL/database/container/service execution",
+    "Auth/CLI/Storage binary execution",
+    "registry pull/package install",
+    "application build/full suite",
+    "provider/account/cloud writes",
+    "browser/push/PR/release",
+    "nested delegation"
+  ],
+  "officialCommits": {
+    "auth": {
+      "binaryExecuted": false,
+      "binaryRetained": false,
+      "binaryVcsRevision": null,
+      "cachedBinaryVersionSymbol": "v2.192.0",
+      "commit": "5acfdea63bc033b79cfb0ebb08a1d4696d942aac",
+      "githubSignatureVerified": true,
+      "rawSqlParity": 70,
+      "tag": "v2.192.0"
+    },
+    "cli": {
+      "binaryExecuted": false,
+      "commit": "6d4c19870ed213ba7f682f117d0345c8a40bfa94",
+      "githubSignatureVerified": true,
+      "modifiedLocalBinaryParityClaimed": false,
+      "tree": "6c4aae548dfff68fb1e824e92efc7705e5818cf1"
+    }
+  },
+  "oldPacketPreservation": {
+    "directoriesUnchanged": true,
+    "filesCompared": 2632,
+    "hashModeMismatches": 0,
+    "receiptSha256": "42536ecdb52d0d9b5e4cf476f1cf2598f97684efed9caeb87c65cb81b7ffb5f9"
+  },
+  "ownedPrivate": "/home/nathaniel/.local/state/openplan/pr330-official-runner-source-closure-20261016",
+  "ownedPublic": "docs/reviews/2026-10-16-pr330-official-runner-source-closure",
+  "privateFilesSealed": 639,
+  "privateManifestSha256": "52b0a7878c3877b8e52c9f8d52a9acb8ee362eb66b4f99bc70ee064cf5234e8b",
+  "privateModes": {
+    "directory": "0700",
+    "file": "0600",
+    "mismatches": 0
+  },
+  "publicFiles": {
+    "AMENDMENT.md": "d80e5de922bf2f4eecb68dbddff5a21e5f178a171b1ffb6a8ccaee97740ab287",
+    "README.md": "600220b331394787cf24b498449ef0a5bc8640088370d554b5891fe3fa25c774",
+    "REPORT.md": "bbe49680f9e73b6d5d2bc738051c03c80e0f7a54e4a0f9174727b102c3e4bec8",
+    "auth-parity.json": "74a92d1f4557884c5bb4be70b0bb6053079d69f701abd1c7f720042250528169",
+    "cached-sources.json": "db3dc8818b87a6f9d103c87889759560daed930fe462f00b3e3ffcdad69987da",
+    "cached_specific.py": "8b6dae6164186dacdc46a01f74a0118bb9f3fb6b688f8ac4ab9c9e59739310bc",
+    "check_controls.py": "2669b7d13907fa87d78e0124e897fbc375b9e9b5d27b9510f9231bb0f5b87e80",
+    "controls.json": "d353f613c67115db5be5fa0b31d9edfdaa0411aa9e482be30065d7bc185ca04b",
+    "derive.py": "01b719dcefcebac28c4b2a20aefe9d2085d8a2a071dedff41974218f7afea7b4",
+    "official-sources.json": "37e141648bdbbf4687b931617f39a3a460a8c871a2d412c10ca5aa76c4eaed86",
+    "public_get.py": "771175be0249889c584c3d5406aa16f393af619a8e9d3e14c863d32931bff0dc",
+    "storage-imports.json": "07abccfa25df959c40fe90dce828b173c002991a003bb3ae115df9a7142dc046"
+  },
+  "publicGETs": {
+    "authorizationHeaders": false,
+    "count": 106,
+    "perResponseMaxBytes": 2097152,
+    "sourceRawFilesGitBlobVerified": 100,
+    "statusCounts": {
+      "200": 105,
+      "404": 1
+    },
+    "successfulBodyBytes": 1621214,
+    "timeoutSeconds": 20
+  },
+  "remainingFactualPrerequisite": {
+    "authority": "current public repository allowlist is Supabase-owned only",
+    "boundedExactDependencyGETQuestionPending": true,
+    "checksum": "h1:eUDBaZcb0gYrmFnKwpuTEUA7t5ZHqNfvS4POqJYXDZY=",
+    "dependency": "github.com/gobuffalo/pop/v6 v6.1.1",
+    "needed": "matching renderer/template, order/version/history/transaction implementation source",
+    "silenceTreatedAsApproval": false,
+    "supabaseForkTagAttemptStatus": 404
+  },
+  "runnerBoundary": {
+    "cpuMax": "50000 100000",
+    "dockerDaemonIncluded": false,
+    "events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\nsock_throttled 0\n",
+    "memoryMaxBytes": 1073741824,
+    "peakBytes": 170487808,
+    "remainingPids": [],
+    "swapMaxBytes": 0
+  },
+  "schema": "openplan.official-runner-source-closure.v1",
+  "scope": "implementation/source collection only",
+  "sourceBase": "949752b66561ecefdcb64255f6954a96a6f3a3ce",
+  "storageClosure": {
+    "allThirdPartyImplementationAudited": false,
+    "directExternalNonbuiltinRequests": 30,
+    "directExternalPackages": 27,
+    "factoryAppEnvVariantsAbsent": true,
+    "knownTimers": "unreferenced cache purge",
+    "knownWorker": "Pino stdout transport through thread-stream",
+    "localModules": 145,
+    "localRelativeImportsUnresolved": 0,
+    "nativeWorkerSocketTelemetryAcceptance": false,
+    "readableCapturedSourceFilesByTrial": {
+      "storage-closure-01": 333,
+      "storage-entrypoints-01": 6,
+      "storage-factory-boundary-01": 2
+    },
+    "sourceStatementTimeoutHours": 12
+  }
+}
