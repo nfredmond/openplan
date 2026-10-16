@@ -1,0 +1,335 @@
+{
+  "campaign": {
+    "baseline": 1,
+    "exactIntendedAssertionOutcomes": 16,
+    "genericExitAccepted": false,
+    "harmlessAnnotation": 1,
+    "inheritedCampaignRerun": false,
+    "restoredBaseline": 1,
+    "sourceFaults": 13
+  },
+  "claim": "Selected inert source consumers only; all native identities and native receipts supplied, not actual. No capture or OBSERVE grant.",
+  "exclusive": false,
+  "inputs": {
+    "controls.py": {
+      "bytes": 16120,
+      "mode": 384,
+      "sha256": "1d7ec72e4ceba4bda7141d9a36c2ec0d58380048c98fdf92c41cd5209a0f4424",
+      "uid": 1000
+    },
+    "in-unit.sh": {
+      "bytes": 684,
+      "mode": 384,
+      "sha256": "f280d9c07f07cb583d8c25fa6277730d6f26d43b0e96a7b87f930f58d4320934",
+      "uid": 1000
+    },
+    "mutations.json": {
+      "bytes": 5219,
+      "mode": 384,
+      "sha256": "53be020bb45a0f7dc273cbdb554e3f7370e28ab0e9c723a5f16ce21328a51b9b",
+      "uid": 1000
+    },
+    "run-pure-window.sh": {
+      "bytes": 946,
+      "mode": 384,
+      "sha256": "68df4b9d7a5159db453affbad0abcebd890f26e1549c53514a35ea40c10bc157",
+      "uid": 1000
+    },
+    "sources/build_observe_proposal.py": {
+      "bytes": 5528,
+      "mode": 384,
+      "sha256": "225d8aee6f730726b726b72f7f8bc00ed45cbd93c9944e483c330178823a843d",
+      "uid": 1000
+    },
+    "sources/capture_catalog.py": {
+      "bytes": 8863,
+      "mode": 384,
+      "sha256": "d526d6f5e9e1f7d5970def79c005c7f9294affb8ddd931591ab4a8d7b6a47cbf",
+      "uid": 1000
+    },
+    "sources/catalog-capture-request.json": {
+      "bytes": 6327,
+      "mode": 384,
+      "sha256": "c4bcc4882f50543da4fec0f542ad730069c76b606a75ddff462e72d5d8e5a4e6",
+      "uid": 1000
+    },
+    "sources/catalog-capture.sql": {
+      "bytes": 2114,
+      "mode": 384,
+      "sha256": "26dd06196571158f56e7e17843137108aed202dfe186b879754939cc29999651",
+      "uid": 1000
+    },
+    "sources/observe-bindings.required.json": {
+      "bytes": 1482,
+      "mode": 384,
+      "sha256": "26de2a4d05051c1f90306ea1be5e5a40d905ef8749e9015b9c46bf25798d9674",
+      "uid": 1000
+    },
+    "sources/observe-input.json": {
+      "bytes": 131,
+      "mode": 384,
+      "sha256": "a6c2b256cc9a08416621a2de79cfa490fd2ded4572455f33a931e54917a08c9e",
+      "uid": 1000
+    },
+    "sources/run-capture-window.sh": {
+      "bytes": 1060,
+      "mode": 384,
+      "sha256": "ed59087c8f9eb7f3dd61e76cad73a7ffe8ce3a8c10b54b560c8d81068f5553e1",
+      "uid": 1000
+    },
+    "subject/plan.json": {
+      "bytes": 54746,
+      "mode": 384,
+      "sha256": "ee0cc8e1413414a961d9a757fd4d6fed2403ed96696d3e410ed6fd43328d812a",
+      "uid": 1000
+    },
+    "subject/runtime/controller.py": {
+      "bytes": 23660,
+      "mode": 384,
+      "sha256": "d19ac7a2840aecde45f6623b744c48c183f8ed7d2c4beb25153ca162285caf60",
+      "uid": 1000
+    },
+    "subject/runtime/journal.py": {
+      "bytes": 6172,
+      "mode": 384,
+      "sha256": "4309e4d05c5d86f44ab0832fe4932681a54e00cd5070b7da2827fb8118d0201c",
+      "uid": 1000
+    },
+    "subject/runtime/policy.py": {
+      "bytes": 5369,
+      "mode": 384,
+      "sha256": "142f4bf84a88631aac1e96e4d9c0801e92fa8133fb9212b41cd4e6059377e597",
+      "uid": 1000
+    },
+    "subject/runtime/sql.py": {
+      "bytes": 17422,
+      "mode": 384,
+      "sha256": "d2bd48d5f3583e064a0160b6a6c1988f8261d33ef28f7da5377d5151349a13e3",
+      "uid": 1000
+    },
+    "subject/source-pins.json": {
+      "bytes": 117112,
+      "mode": 384,
+      "sha256": "c56b2cf133c792260c449a6dc228ea0c0cf4c4b44a80299923db81f8c41cbe20",
+      "uid": 1000
+    },
+    "window_runner.py": {
+      "bytes": 5543,
+      "mode": 384,
+      "sha256": "f90793413570eee8330c80ee19a42ec74cb61ba50a5a85616e06fdba0903bd8a",
+      "uid": 1000
+    },
+    "work/build_observe_proposal.py": {
+      "bytes": 5528,
+      "mode": 384,
+      "sha256": "225d8aee6f730726b726b72f7f8bc00ed45cbd93c9944e483c330178823a843d",
+      "uid": 1000
+    },
+    "work/capture_catalog.py": {
+      "bytes": 8863,
+      "mode": 384,
+      "sha256": "d526d6f5e9e1f7d5970def79c005c7f9294affb8ddd931591ab4a8d7b6a47cbf",
+      "uid": 1000
+    }
+  },
+  "lock": {
+    "mode": "one nonblocking exclusive acquisition; no retry",
+    "path": "/home/nathaniel/.local/state/openplan/compiler-repair-checks-20261015.lock"
+  },
+  "managerArgv": [
+    "/usr/bin/systemd-run",
+    "--user",
+    "--wait",
+    "--pipe",
+    "--unit=openplan-budget-catalog-controls-20261016",
+    "-p",
+    "RuntimeMaxSec=120",
+    "-p",
+    "MemoryMax=512M",
+    "-p",
+    "MemorySwapMax=0",
+    "-p",
+    "CPUQuota=50%",
+    "-p",
+    "TasksMax=64",
+    "-p",
+    "UMask=0077",
+    "/bin/bash",
+    "/home/nathaniel/.local/state/openplan/budget-catalog-capture-controls-20261016/in-unit.sh"
+  ],
+  "nativeOperationGranted": false,
+  "outerArgv": [
+    "/bin/bash",
+    "/home/nathaniel/.local/state/openplan/budget-catalog-capture-controls-20261016/run-pure-window.sh"
+  ],
+  "outerCustody": "Parent durably reserves exact grant/request/argv/input intent before dispatch; retain actual returned tool/session/process IDs, bounded streams, manager and wrapper terminal separately. No automatic next operation.",
+  "preserved": {
+    "/home/nathaniel/.local/state/openplan/budget-native-observe-preparation-20261016/MANIFEST.json": {
+      "bytes": 10232,
+      "mode": 384,
+      "sha256": "8b52424d7663f08f9ec744a905405685e24a7a6d6d50288636c697e583dc0531",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-observe-preparation-20261016/build_observe_proposal.py": {
+      "bytes": 5528,
+      "mode": 384,
+      "sha256": "225d8aee6f730726b726b72f7f8bc00ed45cbd93c9944e483c330178823a843d",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-observe-preparation-20261016/capture_catalog.py": {
+      "bytes": 8863,
+      "mode": 384,
+      "sha256": "d526d6f5e9e1f7d5970def79c005c7f9294affb8ddd931591ab4a8d7b6a47cbf",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-observe-preparation-20261016/catalog-capture-request.json": {
+      "bytes": 6327,
+      "mode": 384,
+      "sha256": "c4bcc4882f50543da4fec0f542ad730069c76b606a75ddff462e72d5d8e5a4e6",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-observe-preparation-20261016/catalog-capture.sql": {
+      "bytes": 2114,
+      "mode": 384,
+      "sha256": "26dd06196571158f56e7e17843137108aed202dfe186b879754939cc29999651",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-observe-preparation-20261016/observe-bindings.required.json": {
+      "bytes": 1482,
+      "mode": 384,
+      "sha256": "26de2a4d05051c1f90306ea1be5e5a40d905ef8749e9015b9c46bf25798d9674",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-observe-preparation-20261016/observe-input.json": {
+      "bytes": 131,
+      "mode": 384,
+      "sha256": "a6c2b256cc9a08416621a2de79cfa490fd2ded4572455f33a931e54917a08c9e",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-observe-preparation-20261016/run-capture-window.sh": {
+      "bytes": 1060,
+      "mode": 384,
+      "sha256": "ed59087c8f9eb7f3dd61e76cad73a7ffe8ce3a8c10b54b560c8d81068f5553e1",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-e4106cfb/docs/reviews/2026-10-16-budget-native-observe-preparation/MANIFEST.json": {
+      "bytes": 10232,
+      "mode": 384,
+      "sha256": "8b52424d7663f08f9ec744a905405685e24a7a6d6d50288636c697e583dc0531",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-e4106cfb/docs/reviews/2026-10-16-budget-native-observe-preparation/PARENT_RECIPE.md": {
+      "bytes": 8142,
+      "mode": 436,
+      "sha256": "6b826fcaf165c037825934a285c039340a0be3fdee5c2be83051e7822cc4dd4b",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-e4106cfb/docs/reviews/2026-10-16-budget-native-observe-preparation/SOURCE_LIMITS.md": {
+      "bytes": 3866,
+      "mode": 436,
+      "sha256": "87ca6a03dcaca939cd0b1c9d3a2e09acee9ced6308e7387f7425a8f67f10e047",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-e4106cfb/docs/reviews/2026-10-16-budget-native-observe-preparation/STATUS.md": {
+      "bytes": 2168,
+      "mode": 436,
+      "sha256": "5449a14a6915ce892e92e1ff0bd513603eed41a7a8803dd4e65e48322aae0e2e",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-e4106cfb/docs/reviews/2026-10-16-budget-native-observe-preparation/build_observe_proposal.py": {
+      "bytes": 5528,
+      "mode": 436,
+      "sha256": "225d8aee6f730726b726b72f7f8bc00ed45cbd93c9944e483c330178823a843d",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-e4106cfb/docs/reviews/2026-10-16-budget-native-observe-preparation/capture_catalog.py": {
+      "bytes": 8863,
+      "mode": 436,
+      "sha256": "d526d6f5e9e1f7d5970def79c005c7f9294affb8ddd931591ab4a8d7b6a47cbf",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-e4106cfb/docs/reviews/2026-10-16-budget-native-observe-preparation/catalog-capture-request.json": {
+      "bytes": 6327,
+      "mode": 436,
+      "sha256": "c4bcc4882f50543da4fec0f542ad730069c76b606a75ddff462e72d5d8e5a4e6",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-e4106cfb/docs/reviews/2026-10-16-budget-native-observe-preparation/catalog-capture.sql": {
+      "bytes": 2114,
+      "mode": 436,
+      "sha256": "26dd06196571158f56e7e17843137108aed202dfe186b879754939cc29999651",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-e4106cfb/docs/reviews/2026-10-16-budget-native-observe-preparation/observe-bindings.required.json": {
+      "bytes": 1482,
+      "mode": 436,
+      "sha256": "26de2a4d05051c1f90306ea1be5e5a40d905ef8749e9015b9c46bf25798d9674",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-e4106cfb/docs/reviews/2026-10-16-budget-native-observe-preparation/observe-input.json": {
+      "bytes": 131,
+      "mode": 436,
+      "sha256": "a6c2b256cc9a08416621a2de79cfa490fd2ded4572455f33a931e54917a08c9e",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-e4106cfb/docs/reviews/2026-10-16-budget-native-observe-preparation/run-capture-window.sh": {
+      "bytes": 1060,
+      "mode": 436,
+      "sha256": "ed59087c8f9eb7f3dd61e76cad73a7ffe8ce3a8c10b54b560c8d81068f5553e1",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-fab3cf74/docs/reviews/2026-10-16-project-budget-native-target-controller/runtime/controller.py": {
+      "bytes": 23660,
+      "mode": 436,
+      "sha256": "d19ac7a2840aecde45f6623b744c48c183f8ed7d2c4beb25153ca162285caf60",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-fab3cf74/docs/reviews/2026-10-16-project-budget-native-target-controller/runtime/journal.py": {
+      "bytes": 6172,
+      "mode": 436,
+      "sha256": "4309e4d05c5d86f44ab0832fe4932681a54e00cd5070b7da2827fb8118d0201c",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-fab3cf74/docs/reviews/2026-10-16-project-budget-native-target-controller/runtime/policy.py": {
+      "bytes": 5369,
+      "mode": 436,
+      "sha256": "142f4bf84a88631aac1e96e4d9c0801e92fa8133fb9212b41cd4e6059377e597",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-fab3cf74/docs/reviews/2026-10-16-project-budget-native-target-controller/runtime/sql.py": {
+      "bytes": 17422,
+      "mode": 436,
+      "sha256": "d2bd48d5f3583e064a0160b6a6c1988f8261d33ef28f7da5377d5151349a13e3",
+      "uid": 1000
+    }
+  },
+  "pureOperationGranted": false,
+  "resources": {
+    "cpuPercent": 50,
+    "memoryMaxBytes": 536870912,
+    "memorySwapMaxBytes": 0,
+    "outerDeadlineSeconds": 145,
+    "outerEachStreamMaxBytes": 1048576,
+    "runtimeMaxSeconds": 120,
+    "tasksMax": 64
+  },
+  "sandbox": {
+    "assignedRepo": "explicit RO",
+    "deviceBinds": [
+      "/dev/null"
+    ],
+    "donor": "NONE",
+    "hostRoot": "RO",
+    "network": "unshared",
+    "newPrivate": "RW",
+    "originalPrivate": "explicit RO",
+    "pythonFlags": [
+      "-B"
+    ]
+  },
+  "schema": 1,
+  "sourceCommit": "27f7182ab7e5b554fc63fd7721c7f231d269725b",
+  "stage": "focused-inert-catalog-controls",
+  "status": "PREPARED_NOT_GRANTED",
+  "unitName": "openplan-budget-catalog-controls-20261016"
+}

@@ -1,0 +1,186 @@
+[
+  {
+    "file": "capture_catalog.py",
+    "name": "capture-request-hash",
+    "new": "    # Targeted omission of exact request-to-grant binding.",
+    "old": "    p.same(sha(ROOT/'catalog-capture-request.json'), grant.get('requestSHA256'), 'exact-parent-grant')",
+    "tests": [
+      {
+        "kind": "capture",
+        "mode": "request",
+        "reason": "capture-request-refusal"
+      }
+    ]
+  },
+  {
+    "file": "capture_catalog.py",
+    "name": "capture-grant-fields",
+    "new": "        pass  # Targeted omission of fixed grant fields.",
+    "old": "        p.same(value, grant.get(key), 'parent-grant-'+key)",
+    "tests": [
+      {
+        "kind": "capture",
+        "mode": "grant",
+        "reason": "capture-grant-refusal"
+      }
+    ]
+  },
+  {
+    "file": "capture_catalog.py",
+    "name": "capture-current-time",
+    "new": "and True  # Targeted omission of current-time comparison.",
+    "old": "and grant['notBefore'] <= now < grant['notAfter']",
+    "tests": [
+      {
+        "kind": "capture",
+        "mode": "time",
+        "reason": "capture-time-refusal"
+      }
+    ]
+  },
+  {
+    "file": "capture_catalog.py",
+    "name": "capture-input-pin",
+    "new": "        # Targeted omission of input SHA comparison.",
+    "old": "        p.same(pin['sha256'], sha(path), 'capture-input-sha:'+name)",
+    "tests": [
+      {
+        "kind": "capture",
+        "mode": "pin",
+        "reason": "capture-pin-refusal"
+      }
+    ]
+  },
+  {
+    "file": "capture_catalog.py",
+    "name": "capture-resource-reader",
+    "new": "    # Targeted omission of supplied resource validation.",
+    "old": "    p.resource(row)",
+    "tests": [
+      {
+        "kind": "capture",
+        "mode": "resource",
+        "reason": "capture-resource-refusal"
+      }
+    ]
+  },
+  {
+    "file": "capture_catalog.py",
+    "name": "capture-read-only-envelope",
+    "new": "        # Targeted omission of returned read-only validation.",
+    "old": "        p.same('on', row['readOnly'], 'actual-read-only')",
+    "tests": [
+      {
+        "kind": "capture",
+        "mode": "readonly",
+        "reason": "capture-read-only-refusal"
+      }
+    ]
+  },
+  {
+    "file": "capture_catalog.py",
+    "name": "capture-one-envelope",
+    "new": "        # Targeted omission of single-envelope validation.",
+    "old": "        p.same(1, len(rows), 'capture-single-envelope')",
+    "tests": [
+      {
+        "kind": "capture",
+        "mode": "envelope",
+        "reason": "capture-envelope-refusal"
+      }
+    ]
+  },
+  {
+    "file": "capture_catalog.py",
+    "name": "capture-scope-fields",
+    "new": "True",
+    "old": "set(scope) == {'databases', 'roles', 'memberships', 'globalSettings'}",
+    "tests": [
+      {
+        "kind": "capture",
+        "mode": "scope",
+        "reason": "capture-scope-refusal"
+      }
+    ]
+  },
+  {
+    "file": "build_observe_proposal.py",
+    "name": "proposal-terminal-invocation",
+    "new": "        # Targeted omission of manager/outer invocation correlation.",
+    "old": "        p.same(capture['invocation'], receipt.get('invocation'), 'capture-parent-invocation')",
+    "tests": [
+      {
+        "kind": "proposal",
+        "mode": "manager",
+        "reason": "proposal-manager-correlation-refusal"
+      },
+      {
+        "kind": "proposal",
+        "mode": "outer",
+        "reason": "proposal-outer-correlation-refusal"
+      }
+    ]
+  },
+  {
+    "file": "build_observe_proposal.py",
+    "name": "proposal-concrete-file-hash",
+    "new": "        # Targeted omission of actual file hash comparison.",
+    "old": "        p.same(bindings[key], sha(path), 'actual-file-'+key)",
+    "tests": [
+      {
+        "kind": "proposal",
+        "mode": "managerhash",
+        "reason": "proposal-manager-hash-refusal"
+      },
+      {
+        "kind": "proposal",
+        "mode": "outerhash",
+        "reason": "proposal-outer-hash-refusal"
+      }
+    ]
+  },
+  {
+    "file": "build_observe_proposal.py",
+    "name": "proposal-nonauthority-flags",
+    "new": "            if key not in ('exclusive', 'nativeOperationGranted'):\n                p.same(expected, row.get(key), 'observe-proposal-record-'+key)",
+    "old": "            p.same(expected, row.get(key), 'observe-proposal-record-'+key)",
+    "tests": [
+      {
+        "kind": "proposal",
+        "mode": "nativeflag",
+        "reason": "proposal-native-flag-refusal"
+      },
+      {
+        "kind": "proposal",
+        "mode": "exclusiveflag",
+        "reason": "proposal-exclusive-flag-refusal"
+      }
+    ]
+  },
+  {
+    "file": "capture_catalog.py",
+    "name": "query-read-only-omission",
+    "new": "BEGIN ISOLATION LEVEL REPEATABLE READ;",
+    "old": "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;",
+    "tests": [
+      {
+        "kind": "capture",
+        "mode": "ok",
+        "reason": "query-read-only-intent"
+      }
+    ]
+  },
+  {
+    "file": "capture_catalog.py",
+    "name": "query-foreign-database",
+    "new": "'-p', '5432', '-w', '-U', 'supabase_admin', '-d', 'SUPPLIED_FOREIGN_DATABASE',",
+    "old": "'-p', '5432', '-w', '-U', 'supabase_admin', '-d', 'postgres',",
+    "tests": [
+      {
+        "kind": "capture",
+        "mode": "ok",
+        "reason": "capture-maintenance-argv"
+      }
+    ]
+  }
+]

@@ -1,0 +1,59 @@
+{
+  "base": "27f7182ab7e5b554fc63fd7721c7f231d269725b",
+  "manifestSelf": "Excluded; local checkpoint binds manifest bytes.",
+  "metadataOnly": {
+    "inputFiles": 20,
+    "lockManagerNative": false,
+    "preservedFiles": 23,
+    "subjectImportCompileTests": false,
+    "uniqueAnchors": 13
+  },
+  "packetFiles": {
+    "README.md": {
+      "bytes": 6369,
+      "mode": 436,
+      "sha256": "e14f47bc49ebbd945700c455d04fee0c70e42bc1d639bc1eda66e7e077510636",
+      "uid": 1000
+    },
+    "controls.py": {
+      "bytes": 16120,
+      "mode": 436,
+      "sha256": "1d7ec72e4ceba4bda7141d9a36c2ec0d58380048c98fdf92c41cd5209a0f4424",
+      "uid": 1000
+    },
+    "in-unit.sh": {
+      "bytes": 684,
+      "mode": 436,
+      "sha256": "f280d9c07f07cb583d8c25fa6277730d6f26d43b0e96a7b87f930f58d4320934",
+      "uid": 1000
+    },
+    "mutations.json": {
+      "bytes": 5219,
+      "mode": 384,
+      "sha256": "53be020bb45a0f7dc273cbdb554e3f7370e28ab0e9c723a5f16ce21328a51b9b",
+      "uid": 1000
+    },
+    "pure-window-request.json": {
+      "bytes": 12307,
+      "mode": 436,
+      "sha256": "bb5f83b8f2e99521e266ca6693fd611393f2a0b092f8ecbee325e4895902993f",
+      "uid": 1000
+    },
+    "run-pure-window.sh": {
+      "bytes": 946,
+      "mode": 436,
+      "sha256": "68df4b9d7a5159db453affbad0abcebd890f26e1549c53514a35ea40c10bc157",
+      "uid": 1000
+    },
+    "window_runner.py": {
+      "bytes": 5543,
+      "mode": 436,
+      "sha256": "f90793413570eee8330c80ee19a42ec74cb61ba50a5a85616e06fdba0903bd8a",
+      "uid": 1000
+    }
+  },
+  "privateRoot": "/home/nathaniel/.local/state/openplan/budget-catalog-capture-controls-20261016",
+  "requestSHA256": "bb5f83b8f2e99521e266ca6693fd611393f2a0b092f8ecbee325e4895902993f",
+  "schema": 1,
+  "status": "PREPARED_UNEXECUTED_AWAIT_ROOT_PURE_GRANT"
+}
