@@ -1,0 +1,72 @@
+{
+  "claim": "Review artifacts and selected retained metadata only. No admission or native execution.",
+  "files": {
+    "/home/nathaniel/.local/state/openplan/a0-map-apply17-admission-independent-20261016/absence-before.json": {
+      "bytes": 835,
+      "mode": 384,
+      "sha256": "274f9d35a5b73ae2bc267e50f69da658ca84eaae7d4ceff9b182da969db58ef1"
+    },
+    "/home/nathaniel/.local/state/openplan/a0-map-apply17-admission-independent-20261016/collect_metadata.py": {
+      "bytes": 8402,
+      "mode": 436,
+      "sha256": "3758fe1cb10243fe397dd5ae374f001b7392340c772f9ca1b3ddb9defb882db7"
+    },
+    "/home/nathaniel/.local/state/openplan/a0-map-apply17-admission-independent-20261016/comparisons.json": {
+      "bytes": 839238,
+      "mode": 384,
+      "sha256": "b249cf1425e47eee325f61ca73acec043b86de655abf9989ef691f9a7c42c156"
+    },
+    "/home/nathaniel/.local/state/openplan/a0-map-apply17-admission-independent-20261016/git-identity.json": {
+      "bytes": 1024,
+      "mode": 384,
+      "sha256": "c4cff0e4092b3c0d4623ffd146a1b118303a15310459bc14903fca46519ff4f0"
+    },
+    "/home/nathaniel/.local/state/openplan/a0-map-apply17-admission-independent-20261016/input-custody-after.json": {
+      "bytes": 572954,
+      "mode": 384,
+      "sha256": "dc7e80a08bf7b459ee33e9fbf8a447eac27e82b99278b946a8b38c6e20100e57"
+    },
+    "/home/nathaniel/.local/state/openplan/a0-map-apply17-admission-independent-20261016/input-pins-before.json": {
+      "bytes": 542436,
+      "mode": 384,
+      "sha256": "2ad202708003a96d5274cee13df53c27b230cbc6a2a527c7c6e1416421d7a48b"
+    },
+    "/home/nathaniel/.local/state/openplan/a0-map-apply17-admission-independent-20261016/metadata-summary.json": {
+      "bytes": 1620,
+      "mode": 384,
+      "sha256": "b9f1409cf8a68b046ed773aafaaa53445db52ad78f67ac076cdec094120faf80"
+    },
+    "/home/nathaniel/.local/state/openplan/a0-map-apply17-admission-independent-20261016/proposal-delta.json": {
+      "bytes": 1129,
+      "mode": 384,
+      "sha256": "ff018c684a287baa18e054a5795ec263350b5f56bad024121a0be7567d68c181"
+    },
+    "/home/nathaniel/.local/state/openplan/a0-map-apply17-admission-independent-20261016/public-seal-shape.json": {
+      "bytes": 217,
+      "mode": 384,
+      "sha256": "8a734d305bbc121d20f6543a36f8f2c04324c538fe628b359a322e66428581ff"
+    },
+    "/home/nathaniel/.local/state/openplan/a0-map-apply17-admission-independent-20261016/retained-request-summary.json": {
+      "bytes": 16611,
+      "mode": 384,
+      "sha256": "1f0d27d8c989405c5dec1810b60830e534e6a44e04308d16d84475771b3d39da"
+    },
+    "/home/nathaniel/.local/state/openplan/a0-map-apply17-admission-independent-20261016/supplemental-metadata.json": {
+      "bytes": 10349,
+      "mode": 384,
+      "sha256": "ca8b58f5204137d1ae1e010a45f1d523ff4cf5c8f7f2f827622496b3d2169fcd"
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-88422a45/docs/reviews/2026-10-16-a0-map-apply17-admission-independent/REPORT.md": {
+      "bytes": 19291,
+      "sha256": "7a16820d41b2af65ee678fcc9743d1b6ad493a51d4dc40335f3cad644f5a084f"
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-88422a45/docs/reviews/2026-10-16-a0-map-apply17-admission-independent/VALIDATION.md": {
+      "bytes": 6345,
+      "sha256": "30f005e3f0c9c3bc40b4e6dfffd4e4a407cd1da269ddd962b37aee699d3f85c2"
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-88422a45/docs/reviews/2026-10-16-a0-map-apply17-admission-independent/source-pins.json": {
+      "bytes": 572036,
+      "sha256": "ef356c17b9b95a55e8b8aeee8a7e7ae23e1efa6ede40bd4202ecbd327f59761b"
+    }
+  }
+}
