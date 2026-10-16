@@ -1,0 +1,1252 @@
+{
+  "admissionPresent": false,
+  "audit": {
+    "admissionPresent": false,
+    "controlCount": 113,
+    "counts": {
+      "MATCH": 17,
+      "NAMED_ASSERTION_FAILURE": 17,
+      "REFUSED": 73,
+      "SURVIVED": 6
+    },
+    "latestControlsSha256": "580c968f74573988a4687e93af21bafea3ecf7ba45588f3bcc6780d13a7b6f55",
+    "manifestSha256": "281e38a2e665e324ced60f6b10254e7ab8efd7151b4eb575570745a8192f1d3f",
+    "nativeAcceptance": false,
+    "packetFiles": {
+      "fake_keeper_child.py": "c83ff85131fefcc2995d320b542353be635887025de210c6ca6154af474b2f39",
+      "parent_recipe.sh": "f75e00f134ee4a7cf2820819a03701925de94b7d05ca274497a444e8edefa339",
+      "pure_manager.py": "9598bed08526eb43ddb5dee0191708d7e1f1dea47079b20aff1008046cf81e2e",
+      "r3_audit.py": "cf141425e2b141192ece5a8c7365892af3bf6a16885c75033bfa5a099bc7c439",
+      "r3_checks.py": "834782fcbac3b58734c8ccc82bcb94d6bb7f0540d68eb6af7f832b47037a3159",
+      "r3_controller.py": "86e842c461348947284ffca3cd597a17980469848a5cecea6bf0ae1859ec0330",
+      "r3_core.py": "fa2fefea2ba9e883db1e0123d8841db6590e64aeb871184ef440ec24e3a2c7ec",
+      "r3_prepare.py": "de051686e6b711c0832907ab5599a6bb2c4db355569ac5923638245a1217d57f",
+      "r3_round3_checks.py": "c2d01fe7eef646d6308421f8462aa9a9850618d125fcaab6b611c051d75397c8",
+      "r3_services.py": "99ad78c8409c0dee6a02fb51900abbca7f508789372e7083a40953b4ca244321",
+      "r3_sources.py": "2b90c20516bb6ba22ee4c2287954b94ccaa1b3c0f859828a8016cf500d973faf",
+      "test_unit.py": "aa93bbeb81c1271dd1c5d7017f5617a4f34d98702e68f799817ada9681e2f5b1",
+      "transport_probe.py": "12be04e2b1c77cd70d5585a7953f0dedafc7d7cf86309a1f8a52e13287492155"
+    },
+    "preservedOriginalInputs": 913,
+    "privateModes": "directories0700/files0600",
+    "runtimeExecuted": false,
+    "sealedInputs": 1808,
+    "sourceBindingsSha256": "ff678f13f3c4557b2b201c0fb16ecadf518d0e7d1bed222fc5461c6f94541ab7"
+  },
+  "auditSha256": "16aa1fd53c8a632dff11e15c2e219721a3efc6543e883fe01e15d0b4fb19a212",
+  "blindCategories": [
+    "native SQL syntax/execution and settings",
+    "histories, ownership and commit/rollback",
+    "Docker image/startup/kernel target behavior",
+    "Auth/Storage/CLI binary parity and clean install",
+    "HTTP r2 route/artifact acceptance",
+    "hosted/protected/browser/recovery/scientific/human acceptance"
+  ],
+  "candidateParent": "82aac7c1b7ccb80759c52ab682a75fbadcad1f71",
+  "controls": {
+    "blinds": [
+      "native SQL syntax/execution and settings",
+      "histories, ownership and commit/rollback",
+      "Docker image/startup/kernel target behavior",
+      "Auth/Storage/CLI binary parity and clean install",
+      "HTTP r2 route/artifact acceptance",
+      "hosted/protected/browser/recovery/scientific/human acceptance"
+    ],
+    "controls": [
+      {
+        "control": "harmless binding annotation",
+        "result": "SURVIVED"
+      },
+      {
+        "control": "completeness flag completeOfficialTree",
+        "reason": "completeness boolean is not a source seal",
+        "result": "REFUSED"
+      },
+      {
+        "control": "completeness flag authStorageIncluded",
+        "reason": "completeness boolean is not a source seal",
+        "result": "REFUSED"
+      },
+      {
+        "control": "completeness flag defaultEntrypointBootstrapsAll",
+        "reason": "completeness boolean is not a source seal",
+        "result": "REFUSED"
+      },
+      {
+        "control": "HTTP r1 or wrong r2",
+        "reason": "corrected HTTP r2 binding differs",
+        "result": "REFUSED"
+      },
+      {
+        "control": "wrong fixture claim",
+        "reason": "custom reference fixture declaration absent",
+        "result": "REFUSED"
+      },
+      {
+        "control": "dropped source seal",
+        "reason": "mechanical source hash set differs",
+        "result": "REFUSED"
+      },
+      {
+        "control": "missing Auth source",
+        "reason": "service source count differs",
+        "result": "REFUSED"
+      },
+      {
+        "control": "harmless implementation comment",
+        "result": "SURVIVED"
+      },
+      {
+        "control": "wrong Namespace implementation",
+        "failure": "rendered Auth hash differs",
+        "result": "NAMED_ASSERTION_FAILURE"
+      },
+      {
+        "control": "original marker used before ignore",
+        "failure": "ignore must precede transaction marker",
+        "result": "NAMED_ASSERTION_FAILURE"
+      },
+      {
+        "control": "removed completeness-bool refusal",
+        "failure": "named fault survived: mutant completeness",
+        "result": "NAMED_ASSERTION_FAILURE"
+      },
+      {
+        "control": "integer zero loses exact Auth version",
+        "reason": "Auth versions must remain strings",
+        "result": "REFUSED"
+      },
+      {
+        "control": "string zero normalization",
+        "reason": "Auth seven seeds or allowed exact versions differ",
+        "result": "REFUSED"
+      },
+      {
+        "control": "lost PG seed",
+        "reason": "Auth seven seeds or allowed exact versions differ",
+        "result": "REFUSED"
+      },
+      {
+        "control": "premature conditional77",
+        "reason": "conditional Auth77 native success absent",
+        "result": "REFUSED"
+      },
+      {
+        "control": "max-version shortcut is not all rows",
+        "reason": "Auth seven seeds or allowed exact versions differ",
+        "result": "REFUSED"
+      },
+      {
+        "control": "Storage hash refresh forbidden",
+        "reason": "Storage hash/name differs; refresh refused",
+        "result": "REFUSED"
+      },
+      {
+        "control": "Storage numeric order",
+        "reason": "Storage history must be an exact current prefix",
+        "result": "REFUSED"
+      },
+      {
+        "control": "Storage history hole",
+        "reason": "Storage history must be an exact current prefix",
+        "result": "REFUSED"
+      },
+      {
+        "control": "premature Storage61",
+        "reason": "Storage61 native success absent",
+        "result": "REFUSED"
+      },
+      {
+        "blind": "text only; native table/role/settings remain unproved",
+        "control": "SQL shape/role/GUC generation",
+        "result": "MATCH"
+      },
+      {
+        "control": "synthetic admission schema",
+        "reason": "admission schema differs",
+        "result": "REFUSED"
+      },
+      {
+        "control": "synthetic admission customDifferencesReviewed",
+        "reason": "custom differences review absent",
+        "result": "REFUSED"
+      },
+      {
+        "control": "synthetic admission construction",
+        "reason": "custom differences review absent",
+        "result": "REFUSED"
+      },
+      {
+        "control": "synthetic admission parentAuthorized",
+        "reason": "parent runtime authorization absent",
+        "result": "REFUSED"
+      },
+      {
+        "control": "synthetic admission stage",
+        "reason": "one explicit stage required",
+        "result": "REFUSED"
+      },
+      {
+        "control": "synthetic admission sourceBindingsSha256",
+        "reason": "admission digest absent: sourceBindingsSha256",
+        "result": "REFUSED"
+      },
+      {
+        "control": "separate service stages precede platform/template",
+        "result": "MATCH"
+      },
+      {
+        "control": "Auth psql total budget",
+        "reason": "native client process/connection budget exceeded",
+        "result": "REFUSED"
+      },
+      {
+        "control": "Storage concurrent client budget",
+        "reason": "native client process/connection budget exceeded",
+        "result": "REFUSED"
+      },
+      {
+        "control": "SET ROLE did not apply required search_path",
+        "reason": "native service role/settings receipt differs",
+        "result": "REFUSED"
+      },
+      {
+        "blind": "synthetic argv/receipt instrument only",
+        "control": "whole -c body, per-file transaction and service role checks",
+        "result": "MATCH"
+      },
+      {
+        "control": "keeper lost ACK stops",
+        "reason": "keeper failure/lost ACK; no replay",
+        "result": "REFUSED"
+      },
+      {
+        "child": {
+          "auth": 70,
+          "cgroup": "0::/user.slice/user-1000.slice/user@1000.service/app.slice/openplan-pr330-bootstrap-r3-pure-20261016-controls-06.service",
+          "controller": "/home/nathaniel/.t3/worktrees/openplan/t3-e52fa824/docs/reviews/2026-10-16-pr330-418-bootstrap-oid-timeout-corrections/r3_controller.py",
+          "core": "/home/nathaniel/.t3/worktrees/openplan/t3-e52fa824/docs/reviews/2026-10-16-pr330-418-bootstrap-oid-timeout-corrections/r3_core.py",
+          "cwd": "/home/nathaniel/.local/state/openplan/pr330-418-bootstrap-20261016-r3",
+          "kernelPacketRO": true,
+          "kernelRootRO": true,
+          "loadedCommon": false,
+          "name": "bootstrap418_r3_transport",
+          "runtimeExecuted": false,
+          "script": "/home/nathaniel/.t3/worktrees/openplan/t3-e52fa824/docs/reviews/2026-10-16-pr330-418-bootstrap-oid-timeout-corrections/transport_probe.py",
+          "sourceInputs": 1808,
+          "storage": 61
+        },
+        "control": "actual manager transport and child namespace composition",
+        "result": "MATCH"
+      },
+      {
+        "control": "actual transport harmless child comment",
+        "result": "SURVIVED"
+      },
+      {
+        "control": "actual transport wrong child namespace",
+        "failure": "manager child loaded wrong module namespace",
+        "result": "NAMED_ASSERTION_FAILURE"
+      },
+      {
+        "control": "actual child bytes and namespace restored",
+        "result": "MATCH",
+        "sha256": "c9aaf04e187ff86d89b84fccb2214ae427068a54bba7a8cb09ebd310d236fd50"
+      },
+      {
+        "control": "inherited transport wrong writable root",
+        "reason": "inherited pure child requires only owned RW working root",
+        "result": "REFUSED"
+      },
+      {
+        "control": "inherited transport unconfined host",
+        "reason": "inherited pure child requires kernel RO host and packet",
+        "result": "REFUSED"
+      },
+      {
+        "control": "removed inherited kernel RO guard",
+        "failure": "named fault survived: mutant inherited RO",
+        "result": "NAMED_ASSERTION_FAILURE"
+      },
+      {
+        "control": "exact original implementation bytes after in-memory mutations",
+        "hashes": {
+          "fake_keeper_child.py": "c83ff85131fefcc2995d320b542353be635887025de210c6ca6154af474b2f39",
+          "pure_manager.py": "9598bed08526eb43ddb5dee0191708d7e1f1dea47079b20aff1008046cf81e2e",
+          "r3_audit.py": "cf141425e2b141192ece5a8c7365892af3bf6a16885c75033bfa5a099bc7c439",
+          "r3_checks.py": "834782fcbac3b58734c8ccc82bcb94d6bb7f0540d68eb6af7f832b47037a3159",
+          "r3_controller.py": "86e842c461348947284ffca3cd597a17980469848a5cecea6bf0ae1859ec0330",
+          "r3_core.py": "fa2fefea2ba9e883db1e0123d8841db6590e64aeb871184ef440ec24e3a2c7ec",
+          "r3_prepare.py": "de051686e6b711c0832907ab5599a6bb2c4db355569ac5923638245a1217d57f",
+          "r3_round3_checks.py": "c2d01fe7eef646d6308421f8462aa9a9850618d125fcaab6b611c051d75397c8",
+          "r3_services.py": "99ad78c8409c0dee6a02fb51900abbca7f508789372e7083a40953b4ca244321",
+          "r3_sources.py": "2b90c20516bb6ba22ee4c2287954b94ccaa1b3c0f859828a8016cf500d973faf",
+          "test_unit.py": "aa93bbeb81c1271dd1c5d7017f5617a4f34d98702e68f799817ada9681e2f5b1",
+          "transport_probe.py": "12be04e2b1c77cd70d5585a7953f0dedafc7d7cf86309a1f8a52e13287492155"
+        },
+        "result": "MATCH"
+      },
+      {
+        "control": "round3 harmless actual emitter comment",
+        "result": "SURVIVED"
+      },
+      {
+        "control": "actual emitted initialized-pg loses numeric cast",
+        "failure": "uncast emitted identity: initialized-pg",
+        "result": "NAMED_ASSERTION_FAILURE"
+      },
+      {
+        "control": "actual emitted platform loses numeric cast",
+        "failure": "uncast emitted identity: platform",
+        "result": "NAMED_ASSERTION_FAILURE"
+      },
+      {
+        "control": "actual emitted preflight loses numeric cast",
+        "failure": "uncast emitted identity: preflight",
+        "result": "NAMED_ASSERTION_FAILURE"
+      },
+      {
+        "control": "postgres-initial-check OID '5'",
+        "reason": "initialized PG target differs",
+        "result": "REFUSED"
+      },
+      {
+        "control": "postgres-initial-check OID 0",
+        "reason": "initialized PG target differs",
+        "result": "REFUSED"
+      },
+      {
+        "control": "postgres-initial-check OID -1",
+        "reason": "initialized PG target differs",
+        "result": "REFUSED"
+      },
+      {
+        "control": "postgres-initial-check OID True",
+        "reason": "initialized PG target differs",
+        "result": "REFUSED"
+      },
+      {
+        "control": "postgres-initial-check OID 6056500",
+        "reason": "initialized PG target differs",
+        "result": "REFUSED"
+      },
+      {
+        "control": "postgres-initial-check template1 '1'",
+        "reason": "initialized template1 identity differs",
+        "result": "REFUSED"
+      },
+      {
+        "control": "postgres-initial-check template1 0",
+        "reason": "initialized template1 identity differs",
+        "result": "REFUSED"
+      },
+      {
+        "control": "postgres-initial-check template1 True",
+        "reason": "initialized template1 identity differs",
+        "result": "REFUSED"
+      },
+      {
+        "control": "postgres-initial-check template1 6056500",
+        "reason": "initialized template1 identity differs",
+        "result": "REFUSED"
+      },
+      {
+        "control": "postgres-initial-check wrong current database",
+        "reason": "initialized PG target differs",
+        "result": "REFUSED"
+      },
+      {
+        "control": "platform-check OID '5'",
+        "reason": "bootstrap identity differs",
+        "result": "REFUSED"
+      },
+      {
+        "control": "platform-check OID 0",
+        "reason": "bootstrap identity differs",
+        "result": "REFUSED"
+      },
+      {
+        "control": "platform-check OID -1",
+        "reason": "bootstrap identity differs",
+        "result": "REFUSED"
+      },
+      {
+        "control": "platform-check OID True",
+        "reason": "bootstrap identity differs",
+        "result": "REFUSED"
+      },
+      {
+        "control": "platform-check OID 6056500",
+        "reason": "bootstrap identity differs",
+        "result": "REFUSED"
+      },
+      {
+        "control": "platform-check template1 '1'",
+        "reason": "platform template1 identity differs",
+        "result": "REFUSED"
+      },
+      {
+        "control": "platform-check template1 0",
+        "reason": "platform template1 identity differs",
+        "result": "REFUSED"
+      },
+      {
+        "control": "platform-check template1 True",
+        "reason": "platform template1 identity differs",
+        "result": "REFUSED"
+      },
+      {
+        "control": "platform-check template1 6056500",
+        "reason": "platform template1 identity differs",
+        "result": "REFUSED"
+      },
+      {
+        "control": "platform-check wrong current database",
+        "reason": "bootstrap identity differs",
+        "result": "REFUSED"
+      },
+      {
+        "control": "removed positive current OID",
+        "failure": "named fault survived: mutant identity guard",
+        "result": "NAMED_ASSERTION_FAILURE"
+      },
+      {
+        "control": "removed strict current OID type",
+        "failure": "named fault survived: mutant identity guard",
+        "result": "NAMED_ASSERTION_FAILURE"
+      },
+      {
+        "control": "removed strict template1 guard",
+        "failure": "named fault survived: mutant identity guard",
+        "result": "NAMED_ASSERTION_FAILURE"
+      },
+      {
+        "control": "database-create oid '12345'",
+        "reason": "new database identity differs",
+        "result": "REFUSED"
+      },
+      {
+        "control": "database-create oid 0",
+        "reason": "new database identity differs",
+        "result": "REFUSED"
+      },
+      {
+        "control": "database-create oid 6056500",
+        "reason": "new database identity differs",
+        "result": "REFUSED"
+      },
+      {
+        "control": "database-create database 'source417'",
+        "reason": "new database identity differs",
+        "result": "REFUSED"
+      },
+      {
+        "control": "database-create systemIdentifier 'wrong'",
+        "reason": "new database identity differs",
+        "result": "REFUSED"
+      },
+      {
+        "blind": "synthetic JSON supplied at SQL boundary; no PostgreSQL serialization/execution",
+        "calls": [
+          {
+            "name": "initialized-pg",
+            "sqlSha256": "51c11a56675fe8fc5132f661767e63a49ac69abf96cb079e2135cbfda328d4dd",
+            "stage": "postgres-initial-check"
+          },
+          {
+            "name": "initialized-pg",
+            "sqlSha256": "51c11a56675fe8fc5132f661767e63a49ac69abf96cb079e2135cbfda328d4dd",
+            "stage": "postgres-initial-check"
+          },
+          {
+            "name": "initialized-pg",
+            "sqlSha256": "51c11a56675fe8fc5132f661767e63a49ac69abf96cb079e2135cbfda328d4dd",
+            "stage": "postgres-initial-check"
+          },
+          {
+            "name": "initialized-pg",
+            "sqlSha256": "51c11a56675fe8fc5132f661767e63a49ac69abf96cb079e2135cbfda328d4dd",
+            "stage": "postgres-initial-check"
+          },
+          {
+            "name": "initialized-pg",
+            "sqlSha256": "51c11a56675fe8fc5132f661767e63a49ac69abf96cb079e2135cbfda328d4dd",
+            "stage": "postgres-initial-check"
+          },
+          {
+            "name": "initialized-pg",
+            "sqlSha256": "51c11a56675fe8fc5132f661767e63a49ac69abf96cb079e2135cbfda328d4dd",
+            "stage": "postgres-initial-check"
+          },
+          {
+            "name": "initialized-pg",
+            "sqlSha256": "51c11a56675fe8fc5132f661767e63a49ac69abf96cb079e2135cbfda328d4dd",
+            "stage": "postgres-initial-check"
+          },
+          {
+            "name": "initialized-pg",
+            "sqlSha256": "51c11a56675fe8fc5132f661767e63a49ac69abf96cb079e2135cbfda328d4dd",
+            "stage": "postgres-initial-check"
+          },
+          {
+            "name": "initialized-pg",
+            "sqlSha256": "51c11a56675fe8fc5132f661767e63a49ac69abf96cb079e2135cbfda328d4dd",
+            "stage": "postgres-initial-check"
+          },
+          {
+            "name": "initialized-pg",
+            "sqlSha256": "51c11a56675fe8fc5132f661767e63a49ac69abf96cb079e2135cbfda328d4dd",
+            "stage": "postgres-initial-check"
+          },
+          {
+            "name": "initialized-pg",
+            "sqlSha256": "51c11a56675fe8fc5132f661767e63a49ac69abf96cb079e2135cbfda328d4dd",
+            "stage": "postgres-initial-check"
+          },
+          {
+            "name": "initialized-pg",
+            "sqlSha256": "51c11a56675fe8fc5132f661767e63a49ac69abf96cb079e2135cbfda328d4dd",
+            "stage": "postgres-initial-check"
+          },
+          {
+            "name": "platform",
+            "sqlSha256": "9eadaab69dbe27b152235d34159b3894b726c5bf46da1b4909f02b428f0beb40",
+            "stage": "platform-check"
+          },
+          {
+            "name": "platform",
+            "sqlSha256": "9eadaab69dbe27b152235d34159b3894b726c5bf46da1b4909f02b428f0beb40",
+            "stage": "platform-check"
+          },
+          {
+            "name": "platform",
+            "sqlSha256": "9eadaab69dbe27b152235d34159b3894b726c5bf46da1b4909f02b428f0beb40",
+            "stage": "platform-check"
+          },
+          {
+            "name": "platform",
+            "sqlSha256": "9eadaab69dbe27b152235d34159b3894b726c5bf46da1b4909f02b428f0beb40",
+            "stage": "platform-check"
+          },
+          {
+            "name": "platform",
+            "sqlSha256": "9eadaab69dbe27b152235d34159b3894b726c5bf46da1b4909f02b428f0beb40",
+            "stage": "platform-check"
+          },
+          {
+            "name": "platform",
+            "sqlSha256": "9eadaab69dbe27b152235d34159b3894b726c5bf46da1b4909f02b428f0beb40",
+            "stage": "platform-check"
+          },
+          {
+            "name": "platform",
+            "sqlSha256": "9eadaab69dbe27b152235d34159b3894b726c5bf46da1b4909f02b428f0beb40",
+            "stage": "platform-check"
+          },
+          {
+            "name": "platform",
+            "sqlSha256": "9eadaab69dbe27b152235d34159b3894b726c5bf46da1b4909f02b428f0beb40",
+            "stage": "platform-check"
+          },
+          {
+            "name": "platform",
+            "sqlSha256": "9eadaab69dbe27b152235d34159b3894b726c5bf46da1b4909f02b428f0beb40",
+            "stage": "platform-check"
+          },
+          {
+            "name": "platform",
+            "sqlSha256": "9eadaab69dbe27b152235d34159b3894b726c5bf46da1b4909f02b428f0beb40",
+            "stage": "platform-check"
+          },
+          {
+            "name": "platform",
+            "sqlSha256": "9eadaab69dbe27b152235d34159b3894b726c5bf46da1b4909f02b428f0beb40",
+            "stage": "platform-check"
+          },
+          {
+            "name": "platform",
+            "sqlSha256": "9eadaab69dbe27b152235d34159b3894b726c5bf46da1b4909f02b428f0beb40",
+            "stage": "platform-check"
+          },
+          {
+            "name": "initialized-pg",
+            "sqlSha256": "51c11a56675fe8fc5132f661767e63a49ac69abf96cb079e2135cbfda328d4dd",
+            "stage": "postgres-initial-check"
+          },
+          {
+            "name": "initialized-pg",
+            "sqlSha256": "51c11a56675fe8fc5132f661767e63a49ac69abf96cb079e2135cbfda328d4dd",
+            "stage": "postgres-initial-check"
+          },
+          {
+            "name": "platform",
+            "sqlSha256": "9eadaab69dbe27b152235d34159b3894b726c5bf46da1b4909f02b428f0beb40",
+            "stage": "platform-check"
+          },
+          {
+            "name": "create-fresh-application",
+            "sqlSha256": "19e4d59c6c407790ae01fac62d0853420c3310b2cbb9aebcd3862a1f1dde31e8",
+            "stage": "database-create"
+          },
+          {
+            "name": "new-database-identity",
+            "sqlSha256": "9eadaab69dbe27b152235d34159b3894b726c5bf46da1b4909f02b428f0beb40",
+            "stage": "database-create"
+          },
+          {
+            "name": "create-fresh-application",
+            "sqlSha256": "19e4d59c6c407790ae01fac62d0853420c3310b2cbb9aebcd3862a1f1dde31e8",
+            "stage": "database-create"
+          },
+          {
+            "name": "new-database-identity",
+            "sqlSha256": "9eadaab69dbe27b152235d34159b3894b726c5bf46da1b4909f02b428f0beb40",
+            "stage": "database-create"
+          },
+          {
+            "name": "create-fresh-application",
+            "sqlSha256": "19e4d59c6c407790ae01fac62d0853420c3310b2cbb9aebcd3862a1f1dde31e8",
+            "stage": "database-create"
+          },
+          {
+            "name": "new-database-identity",
+            "sqlSha256": "9eadaab69dbe27b152235d34159b3894b726c5bf46da1b4909f02b428f0beb40",
+            "stage": "database-create"
+          },
+          {
+            "name": "create-fresh-application",
+            "sqlSha256": "19e4d59c6c407790ae01fac62d0853420c3310b2cbb9aebcd3862a1f1dde31e8",
+            "stage": "database-create"
+          },
+          {
+            "name": "new-database-identity",
+            "sqlSha256": "9eadaab69dbe27b152235d34159b3894b726c5bf46da1b4909f02b428f0beb40",
+            "stage": "database-create"
+          },
+          {
+            "name": "create-fresh-application",
+            "sqlSha256": "19e4d59c6c407790ae01fac62d0853420c3310b2cbb9aebcd3862a1f1dde31e8",
+            "stage": "database-create"
+          },
+          {
+            "name": "new-database-identity",
+            "sqlSha256": "9eadaab69dbe27b152235d34159b3894b726c5bf46da1b4909f02b428f0beb40",
+            "stage": "database-create"
+          },
+          {
+            "name": "create-fresh-application",
+            "sqlSha256": "19e4d59c6c407790ae01fac62d0853420c3310b2cbb9aebcd3862a1f1dde31e8",
+            "stage": "database-create"
+          },
+          {
+            "name": "new-database-identity",
+            "sqlSha256": "9eadaab69dbe27b152235d34159b3894b726c5bf46da1b4909f02b428f0beb40",
+            "stage": "database-create"
+          },
+          {
+            "name": "418-preflight",
+            "sqlSha256": "62a4231745b31ff60b947a9a5e25e4c88cc8dddaa74cbde1c8b10e4f5973e602",
+            "stage": "baseline-check"
+          },
+          {
+            "name": "complete-platform-inventory",
+            "sqlSha256": "6d1412617439d2d6ce396a95353628356b462765645e1e187efb4db96594a556",
+            "stage": "baseline-check"
+          },
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {}
+        ],
+        "control": "actual stage emission consumption and strict OID restoration",
+        "result": "MATCH"
+      },
+      {
+        "control": "Run.sql postgres OID '5'",
+        "reason": "protected OID refused",
+        "result": "REFUSED"
+      },
+      {
+        "control": "Run.sql postgres OID 0",
+        "reason": "protected OID refused",
+        "result": "REFUSED"
+      },
+      {
+        "control": "Run.sql postgres OID -1",
+        "reason": "protected OID refused",
+        "result": "REFUSED"
+      },
+      {
+        "control": "Run.sql postgres OID True",
+        "reason": "protected OID refused",
+        "result": "REFUSED"
+      },
+      {
+        "control": "Run.sql postgres OID 6056500",
+        "reason": "protected OID refused before SQL",
+        "result": "REFUSED"
+      },
+      {
+        "control": "Run.sql template1 OID '1'",
+        "reason": "protected OID refused",
+        "result": "REFUSED"
+      },
+      {
+        "control": "Run.sql template1 OID 0",
+        "reason": "protected OID refused",
+        "result": "REFUSED"
+      },
+      {
+        "control": "Run.sql template1 OID -1",
+        "reason": "protected OID refused",
+        "result": "REFUSED"
+      },
+      {
+        "control": "Run.sql template1 OID True",
+        "reason": "protected OID refused",
+        "result": "REFUSED"
+      },
+      {
+        "control": "Run.sql template1 OID 6056500",
+        "reason": "protected OID refused",
+        "result": "REFUSED"
+      },
+      {
+        "control": "Run.sql openplan_pr330_pending_schema_aaaaaaaaaaaaaaaaaaaaaaaa OID '12345'",
+        "reason": "protected OID refused",
+        "result": "REFUSED"
+      },
+      {
+        "control": "Run.sql openplan_pr330_pending_schema_aaaaaaaaaaaaaaaaaaaaaaaa OID 0",
+        "reason": "protected OID refused",
+        "result": "REFUSED"
+      },
+      {
+        "control": "Run.sql openplan_pr330_pending_schema_aaaaaaaaaaaaaaaaaaaaaaaa OID -1",
+        "reason": "protected OID refused",
+        "result": "REFUSED"
+      },
+      {
+        "control": "Run.sql openplan_pr330_pending_schema_aaaaaaaaaaaaaaaaaaaaaaaa OID True",
+        "reason": "protected OID refused",
+        "result": "REFUSED"
+      },
+      {
+        "control": "Run.sql openplan_pr330_pending_schema_aaaaaaaaaaaaaaaaaaaaaaaa OID 6056500",
+        "reason": "protected OID refused",
+        "result": "REFUSED"
+      },
+      {
+        "control": "Run.sql postgres/template1/application strict OIDs restored",
+        "result": "MATCH"
+      },
+      {
+        "control": "actual 0.2s owned-child timeout durable exit/hash/PID with UNKNOWN outcome",
+        "result": "MATCH",
+        "terminal": {
+          "at": 1792179729.0785055,
+          "backendCancellationProved": false,
+          "classification": "timeout",
+          "errorType": "TimeoutExpired",
+          "event": "client-exceptional-terminal",
+          "exit": -15,
+          "externalRequestOutcome": "UNKNOWN",
+          "name": "owned-child",
+          "pid": 72,
+          "reaped": true,
+          "replayAllowed": false,
+          "signal": 15,
+          "stage": "inert-pure-control",
+          "stderrSha256": "866a5c36801c723fcd1f155ceb343ad743f764bfec926e1440be5814a6b91ea0",
+          "stdoutSha256": "706e77e9d3a867b7ffb87aee2ee301e5f392e6e6c24b27f71e3a107d06dfe39b",
+          "transactionOutcomeProved": false
+        }
+      },
+      {
+        "control": "actual child harmless annotation",
+        "result": "SURVIVED"
+      },
+      {
+        "control": "actual owned child startup custody",
+        "result": "MATCH",
+        "terminal": {
+          "at": 1792179729.3481886,
+          "backendCancellationProved": false,
+          "classification": "startup-failure",
+          "errorType": "FileNotFoundError",
+          "event": "client-exceptional-terminal",
+          "exit": null,
+          "externalRequestOutcome": "UNKNOWN",
+          "name": "owned-child",
+          "pid": null,
+          "reaped": false,
+          "replayAllowed": false,
+          "signal": null,
+          "stage": "inert-pure-control",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "transactionOutcomeProved": false
+        }
+      },
+      {
+        "control": "actual owned child nonzero custody",
+        "result": "MATCH",
+        "terminal": {
+          "at": 1792179729.395669,
+          "backendCancellationProved": false,
+          "classification": "normal-nonzero",
+          "event": "command-returned",
+          "exit": 7,
+          "externalRequestOutcome": "UNKNOWN",
+          "name": "owned-child",
+          "pid": 75,
+          "reaped": true,
+          "replayAllowed": false,
+          "signal": null,
+          "stage": "inert-pure-control",
+          "stderrSha256": "65f7e0737f89ae1cfb763b46f6963e5b353d1df9356a733e100e576543db11ce",
+          "stdoutSha256": "be86312ec8b2f6507fbf44bf5617e2537ed2af44a2ad8d05654ea28703040548",
+          "transactionOutcomeProved": false
+        }
+      },
+      {
+        "control": "actual owned child success custody",
+        "result": "MATCH",
+        "terminal": {
+          "at": 1792179729.4331589,
+          "backendCancellationProved": false,
+          "classification": "success",
+          "event": "command-returned",
+          "exit": 0,
+          "externalRequestOutcome": "UNASSESSED",
+          "name": "owned-child",
+          "pid": 76,
+          "reaped": true,
+          "replayAllowed": false,
+          "signal": null,
+          "stage": "inert-pure-control",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutSha256": "c4e244aab5205203aaee91d75b63332b47b92c047dfa112acd6e7390176b1d90",
+          "transactionOutcomeProved": false
+        }
+      },
+      {
+        "control": "actual owned child interruption custody",
+        "result": "MATCH",
+        "terminal": {
+          "at": 1792179729.473254,
+          "backendCancellationProved": false,
+          "classification": "interruption",
+          "errorType": "KeyboardInterrupt",
+          "event": "client-exceptional-terminal",
+          "exit": -15,
+          "externalRequestOutcome": "UNKNOWN",
+          "name": "owned-child",
+          "pid": 77,
+          "reaped": true,
+          "replayAllowed": false,
+          "signal": 15,
+          "stage": "inert-pure-control",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutSha256": "1e41df9b9a8385fe452f63b98fe12300f0554d47b9b1d313bb3455f4ea501047",
+          "transactionOutcomeProved": false
+        }
+      },
+      {
+        "control": "actual owned child postspawn startup failure custody",
+        "result": "MATCH",
+        "terminal": {
+          "at": 1792179729.5139444,
+          "backendCancellationProved": false,
+          "classification": "startup-failure",
+          "errorType": "OSError",
+          "event": "client-exceptional-terminal",
+          "exit": -15,
+          "externalRequestOutcome": "UNKNOWN",
+          "name": "owned-child",
+          "pid": 78,
+          "reaped": true,
+          "replayAllowed": false,
+          "signal": 15,
+          "stage": "inert-pure-control",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "transactionOutcomeProved": false
+        }
+      },
+      {
+        "control": "custody source fault missing-terminal",
+        "failure": "terminal custody missing",
+        "result": "NAMED_ASSERTION_FAILURE"
+      },
+      {
+        "control": "custody source fault wrong-hash",
+        "failure": "terminal output hash differs",
+        "result": "NAMED_ASSERTION_FAILURE"
+      },
+      {
+        "control": "custody source fault wrong-pid",
+        "failure": "terminal PID custody differs",
+        "result": "NAMED_ASSERTION_FAILURE"
+      },
+      {
+        "control": "custody source fault wrong-classification",
+        "failure": "terminal classification differs",
+        "result": "NAMED_ASSERTION_FAILURE"
+      },
+      {
+        "control": "exact command source restored after custody faults",
+        "result": "MATCH",
+        "sha256": "86e842c461348947284ffca3cd597a17980469848a5cecea6bf0ae1859ec0330"
+      },
+      {
+        "backendCancellationProved": false,
+        "control": "actual keeper lost ACK terminal hash/PID custody with no further request",
+        "externalRequestOutcome": "UNKNOWN",
+        "result": "MATCH",
+        "terminal": {
+          "at": 1792179730.7696824,
+          "event": "keeper-terminal",
+          "exit": 7,
+          "pid": 84,
+          "stage": "storage-migrations",
+          "stderrSha256": "ca1fff182b43fce0921758cda17f29c225c7b1a84f12ab5d60895e32460f8cbb",
+          "stdoutSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "transactionOutcomeProved": false
+      },
+      {
+        "control": "actual TEST cgroup limits harmless annotation",
+        "limits": {
+          "cpu.max": "50000 100000",
+          "memory.max": "1073741824",
+          "memory.swap.max": "0",
+          "pids.max": "128"
+        },
+        "result": "SURVIVED"
+      },
+      {
+        "control": "unowned TEST unit refuses",
+        "reason": "requires owned bounded TEST unit",
+        "result": "REFUSED"
+      },
+      {
+        "control": "TEST limit memory.max",
+        "reason": "pure cgroup limit differs: memory.max",
+        "result": "REFUSED"
+      },
+      {
+        "control": "TEST limit memory.swap.max",
+        "reason": "pure cgroup limit differs: memory.swap.max",
+        "result": "REFUSED"
+      },
+      {
+        "control": "TEST limit cpu.max",
+        "reason": "pure cgroup limit differs: cpu.max",
+        "result": "REFUSED"
+      },
+      {
+        "control": "TEST limit pids.max",
+        "reason": "pure cgroup limit differs: pids.max",
+        "result": "REFUSED"
+      },
+      {
+        "control": "removed owned TEST unit guard",
+        "failure": "named fault survived: mutant TEST unit",
+        "result": "NAMED_ASSERTION_FAILURE"
+      },
+      {
+        "control": "removed TEST limit guard",
+        "failure": "named fault survived: mutant TEST limit",
+        "result": "NAMED_ASSERTION_FAILURE"
+      },
+      {
+        "control": "exact TEST manager limits restored",
+        "result": "MATCH",
+        "sha256": "9598bed08526eb43ddb5dee0191708d7e1f1dea47079b20aff1008046cf81e2e"
+      }
+    ],
+    "nativeAcceptance": false,
+    "precedingControlCount": 42,
+    "runtimeExecuted": false
+  },
+  "corrections": [
+    "R2-P2-01",
+    "R2-P2-02"
+  ],
+  "failedTrials": {
+    "controlFailures": [],
+    "earlierFailuresPreservedInR2": true,
+    "ownedModeCorrection": {
+      "discovery": "pre-audit owned preparation scan",
+      "entries": [
+        {
+          "newMode": 384,
+          "oldMode": 436,
+          "path": "pre-control-source-hashes.json"
+        }
+      ],
+      "priorRootsTouched": false
+    },
+    "preDispatchFlockRefusals": [
+      "controls-01",
+      "controls-02",
+      "controls-03",
+      "controls-04",
+      "controls-05",
+      "direction-01",
+      "direction-02"
+    ],
+    "publicFormatAttempt": {
+      "attempt": "public no-index whitespace inspection",
+      "correction": "accept difference status0/1 only when stdout and stderr contain no whitespace diagnostics",
+      "exit": 1,
+      "mutationKill": false,
+      "packetFiles": {
+        "fake_keeper_child.py": "c83ff85131fefcc2995d320b542353be635887025de210c6ca6154af474b2f39",
+        "parent_recipe.sh": "f75e00f134ee4a7cf2820819a03701925de94b7d05ca274497a444e8edefa339",
+        "pure_manager.py": "9598bed08526eb43ddb5dee0191708d7e1f1dea47079b20aff1008046cf81e2e",
+        "r3_audit.py": "cf141425e2b141192ece5a8c7365892af3bf6a16885c75033bfa5a099bc7c439",
+        "r3_checks.py": "834782fcbac3b58734c8ccc82bcb94d6bb7f0540d68eb6af7f832b47037a3159",
+        "r3_controller.py": "86e842c461348947284ffca3cd597a17980469848a5cecea6bf0ae1859ec0330",
+        "r3_core.py": "fa2fefea2ba9e883db1e0123d8841db6590e64aeb871184ef440ec24e3a2c7ec",
+        "r3_prepare.py": "de051686e6b711c0832907ab5599a6bb2c4db355569ac5923638245a1217d57f",
+        "r3_round3_checks.py": "c2d01fe7eef646d6308421f8462aa9a9850618d125fcaab6b611c051d75397c8",
+        "r3_services.py": "99ad78c8409c0dee6a02fb51900abbca7f508789372e7083a40953b4ca244321",
+        "r3_sources.py": "2b90c20516bb6ba22ee4c2287954b94ccaa1b3c0f859828a8016cf500d973faf",
+        "test_unit.py": "aa93bbeb81c1271dd1c5d7017f5617a4f34d98702e68f799817ada9681e2f5b1",
+        "transport_probe.py": "12be04e2b1c77cd70d5585a7953f0dedafc7d7cf86309a1f8a52e13287492155"
+      },
+      "reason": "git diff --no-index implies difference exit1 even with no check diagnostics",
+      "sourceChanged": false,
+      "stderr": "",
+      "stdout": ""
+    }
+  },
+  "inputDelta": {
+    "changed": [
+      {
+        "current": "51c11a56675fe8fc5132f661767e63a49ac69abf96cb079e2135cbfda328d4dd",
+        "path": "inputs/sql/initialized-pg.sql",
+        "prior": "3535d7680ce1419a7e3d6b99cac71d8406f50cdcf388bde588574d0b3dbdd302"
+      },
+      {
+        "current": "9eadaab69dbe27b152235d34159b3894b726c5bf46da1b4909f02b428f0beb40",
+        "path": "inputs/sql/platform.sql",
+        "prior": "72ea4e7e8415a355457d5212548bdba953e35e210e0027f92846893a122129cf"
+      },
+      {
+        "current": "62a4231745b31ff60b947a9a5e25e4c88cc8dddaa74cbde1c8b10e4f5973e602",
+        "path": "inputs/sql/preflight.sql",
+        "prior": "8c8ac8bad811bacd31d3bea2afc11bfd8afe9e33ce9a2127e8cf8f26394c3090"
+      }
+    ],
+    "new": [
+      "inputs/candidate/report-route.ts",
+      "inputs/preceding/r2/README.md",
+      "inputs/preceding/r2/REPORT.md",
+      "inputs/preceding/r2/SHA256SUMS",
+      "inputs/preceding/r2/evidence.json",
+      "inputs/preceding/r2/fake_keeper_child.py",
+      "inputs/preceding/r2/parent_recipe.sh",
+      "inputs/preceding/r2/preservation.json",
+      "inputs/preceding/r2/private-manifest.json",
+      "inputs/preceding/r2/private-source-bindings.json",
+      "inputs/preceding/r2/pure_manager.py",
+      "inputs/preceding/r2/r2_audit.py",
+      "inputs/preceding/r2/r2_checks.py",
+      "inputs/preceding/r2/r2_controller.py",
+      "inputs/preceding/r2/r2_core.py",
+      "inputs/preceding/r2/r2_prepare.py",
+      "inputs/preceding/r2/r2_services.py",
+      "inputs/preceding/r2/r2_sources.py",
+      "inputs/preceding/r2/transport_probe.py",
+      "inputs/preceding/review-r2/REPORT.md",
+      "inputs/preceding/review-r2/SHA256SUMS",
+      "inputs/preceding/review-r2/evidence.json"
+    ],
+    "removed": []
+  },
+  "nativeAcceptance": false,
+  "preservedR2ProofFiles": 3753,
+  "preservedR2ProofInventorySha256": "a5eef12981ca39608569f11cce3823f46b4be9dc3000026d5b0859bc9a82eac5",
+  "privateCustody": {
+    "file": "custody-final.json",
+    "fileCount": 2460,
+    "modes": "directories0700/files0600",
+    "precedingProvisionalManifestPreserved": true,
+    "sha256": "b50ba8827900e1fe58c6a35759a276d96146e8284a8ae484f07cda3175c625b9"
+  },
+  "privateRoot": "/home/nathaniel/.local/state/openplan/pr330-418-bootstrap-20261016-r3",
+  "reviewCommit": "a36e939f4007883ac7fb2664f3b5d0e6db826458",
+  "reviewDisposition": "REVISE_BEFORE_NATIVE_ADMISSION",
+  "runtimeExecuted": false,
+  "schema": "openplan.418-bootstrap-round3-preparation-evidence.v1",
+  "testJobs": [
+    {
+      "job": "audit-01",
+      "result": {
+        "argvSha256": "ffe8da52f436db3251d69105916e4c56256e9069700e156ad2c6eb7c8046f86c",
+        "cgroup": {
+          "cpu.max": "50000 100000",
+          "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\nsock_throttled 0",
+          "memory.max": "1073741824",
+          "memory.peak": "21655552",
+          "memory.swap.max": "0",
+          "pids.max": "128"
+        },
+        "exit": 0,
+        "operation": "audit",
+        "runtimeExecuted": false,
+        "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdoutSha256": "339a982848f22c7c556f734b277f42c07de80d44b2efc658342d2c316c3a4f36"
+      },
+      "terminalFile": "pure-jobs/audit-01/receipt.json",
+      "terminalSha256": "aade99b54d034954a7c97115d89a7cc13db8ccc58d33c7a40614b31932c32363"
+    },
+    {
+      "job": "controls-01",
+      "result": {
+        "dispatched": false,
+        "reason": "shared compiler flock busy",
+        "retryPerformed": false
+      },
+      "terminalFile": "pure-jobs/controls-01/terminal-refusal.json",
+      "terminalSha256": "a186587a6b375e5df49f446d310f6446d3e846de761a93f2a2384d781b8e9147"
+    },
+    {
+      "job": "controls-02",
+      "result": {
+        "dispatched": false,
+        "reason": "shared compiler flock busy",
+        "retryPerformed": false
+      },
+      "terminalFile": "pure-jobs/controls-02/terminal-refusal.json",
+      "terminalSha256": "a186587a6b375e5df49f446d310f6446d3e846de761a93f2a2384d781b8e9147"
+    },
+    {
+      "job": "controls-03",
+      "result": {
+        "dispatched": false,
+        "reason": "shared compiler flock busy",
+        "retryPerformed": false
+      },
+      "terminalFile": "pure-jobs/controls-03/terminal-refusal.json",
+      "terminalSha256": "a186587a6b375e5df49f446d310f6446d3e846de761a93f2a2384d781b8e9147"
+    },
+    {
+      "job": "controls-04",
+      "result": {
+        "dispatched": false,
+        "reason": "shared compiler flock busy",
+        "retryPerformed": false
+      },
+      "terminalFile": "pure-jobs/controls-04/terminal-refusal.json",
+      "terminalSha256": "a186587a6b375e5df49f446d310f6446d3e846de761a93f2a2384d781b8e9147"
+    },
+    {
+      "job": "controls-05",
+      "result": {
+        "dispatched": false,
+        "reason": "shared compiler flock busy",
+        "retryPerformed": false
+      },
+      "terminalFile": "pure-jobs/controls-05/terminal-refusal.json",
+      "terminalSha256": "a186587a6b375e5df49f446d310f6446d3e846de761a93f2a2384d781b8e9147"
+    },
+    {
+      "job": "controls-06",
+      "result": {
+        "argvSha256": "90a3226f27ea939bca00fe6f57e8f6c6e93cb4d75f91abf015cfc8910907d2d2",
+        "cgroup": {
+          "cpu.max": "50000 100000",
+          "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\nsock_throttled 0",
+          "memory.max": "1073741824",
+          "memory.peak": "108118016",
+          "memory.swap.max": "0",
+          "pids.max": "128"
+        },
+        "exit": 0,
+        "operation": "controls",
+        "runtimeExecuted": false,
+        "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdoutSha256": "6abc171435a0ce16c562126adb4d0c50b21697a87508430795e8496888391c55"
+      },
+      "terminalFile": "pure-jobs/controls-06/receipt.json",
+      "terminalSha256": "d365762d9d95ba9d1032a5971b53eb266d5d557f95cfc1fd71b0cf70f9622a43"
+    },
+    {
+      "job": "direction-01",
+      "result": {
+        "dispatched": false,
+        "reason": "shared compiler flock busy",
+        "retryPerformed": false
+      },
+      "terminalFile": "pure-jobs/direction-01/terminal-refusal.json",
+      "terminalSha256": "a186587a6b375e5df49f446d310f6446d3e846de761a93f2a2384d781b8e9147"
+    },
+    {
+      "job": "direction-02",
+      "result": {
+        "dispatched": false,
+        "reason": "shared compiler flock busy",
+        "retryPerformed": false
+      },
+      "terminalFile": "pure-jobs/direction-02/terminal-refusal.json",
+      "terminalSha256": "a186587a6b375e5df49f446d310f6446d3e846de761a93f2a2384d781b8e9147"
+    },
+    {
+      "job": "direction-03",
+      "result": {
+        "argvSha256": "b965ea891a3757d7a07e0f7b7c0b9f61f2f32757580662bedb2104513a967899",
+        "cgroup": {
+          "cpu.max": "50000 100000",
+          "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\nsock_throttled 0",
+          "memory.max": "1073741824",
+          "memory.peak": "150933504",
+          "memory.swap.max": "0",
+          "pids.max": "128"
+        },
+        "exit": 0,
+        "operation": "direction",
+        "runtimeExecuted": false,
+        "stderrSha256": "f68445367cddf2dc482988cce2c102768990039ee4d491468a145718612a4640",
+        "stdoutSha256": "2d21f390f2609c705836afd80f7e9059cb7633f9b87fe51c3e19eed02579d912"
+      },
+      "terminalFile": "pure-jobs/direction-03/receipt.json",
+      "terminalSha256": "c6e2edf167930510729b70d2cec48e71d045e52f66589e13183debbef465f2a7"
+    },
+    {
+      "job": "prepare-01",
+      "result": {
+        "argvSha256": "b7a94da1e2de90a5dc8f65791bcaf9f4f855d57277e70700beee96ca09d3c204",
+        "cgroup": {
+          "cpu.max": "50000 100000",
+          "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\nsock_throttled 0",
+          "memory.max": "1073741824",
+          "memory.peak": "70856704",
+          "memory.swap.max": "0",
+          "pids.max": "128"
+        },
+        "exit": 0,
+        "operation": "prepare",
+        "runtimeExecuted": false,
+        "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdoutSha256": "bbf0757f88259802d3d8ea200da985b7f5e9627fbe56817512714360ceb60b3a"
+      },
+      "terminalFile": "pure-jobs/prepare-01/receipt.json",
+      "terminalSha256": "13477b9e2445789a26ca51c3f247256a581d4f48fd5c325e6dd8e6fcbddcbfd5"
+    }
+  ]
+}
