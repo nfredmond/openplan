@@ -1,0 +1,619 @@
+{
+  "admissionWritten": false,
+  "audit": {
+    "admissionPresent": false,
+    "controlCount": 42,
+    "counts": {
+      "MATCH": 6,
+      "NAMED_ASSERTION_FAILURE": 5,
+      "REFUSED": 28,
+      "SURVIVED": 3
+    },
+    "latestControlsSha256": "a37da97d0ca5c2a23ba801f750c15d1b65e671a5db2401cc5a4b28296f02226e",
+    "manifestSha256": "fbca7c5adc4781857e187f6b21ce4540f051c9a0ca1e2d64351e1386acfd2958",
+    "nativeAcceptance": false,
+    "packetFiles": {
+      "fake_keeper_child.py": "c83ff85131fefcc2995d320b542353be635887025de210c6ca6154af474b2f39",
+      "parent_recipe.sh": "2467e32fd4efc7e4f9e3ec93142d082fad641d036eb2c7976ad4335f4aefdf2e",
+      "pure_manager.py": "cb4d5c3a66e295a97960a9f9effc1600ef1ade600a7b376fb6e12b4253ccad7e",
+      "r2_audit.py": "7d386aecf1833d2082f972fad03c8cdde72a7059f51ecb63ac7599197f56697f",
+      "r2_checks.py": "533b975658717111f357aba4519d5202d5c129f7dc970d14d32acf2023e6f539",
+      "r2_controller.py": "996d53aadd77e64e7b31783667c41c6df01564c88f33caab910cf65f99e37896",
+      "r2_core.py": "db1df100368a0ba81d42660729f441669dec0974ed4effb61a97b60b7a173cc1",
+      "r2_prepare.py": "853e53f50e03f5fe9e808cea8bd96d4d1210b860b716cd3bb4cdb358a432c98a",
+      "r2_services.py": "64967054ac1a20f60f8222fbdf83d5ef5f73d750dbe633aecd9515140f4d2cf0",
+      "r2_sources.py": "40d649b2c70147cd8affc8559f6f3c65ae3d2125003b44080a9ced5b2c88cc81",
+      "transport_probe.py": "d959d3b936cade9f8d6439844b140826756cec342defffd5ef8293328330082a"
+    },
+    "preservedOriginalInputs": 913,
+    "privateModes": "directories0700/files0600",
+    "runtimeExecuted": false,
+    "sealedInputs": 1786,
+    "sourceBindingsSha256": "4372845dd78f72009f2adb9d6dc7e0e269ed7a07a95a8ae8a6628311cab5b81b"
+  },
+  "construction": "declared-custom-psql-reference-fixture",
+  "controls": {
+    "blinds": [
+      "native SQL syntax/execution and settings",
+      "histories, ownership and commit/rollback",
+      "Docker image/startup/kernel target behavior",
+      "Auth/Storage/CLI binary parity and clean install",
+      "HTTP r2 route/artifact acceptance",
+      "hosted/protected/browser/recovery/scientific/human acceptance"
+    ],
+    "controls": [
+      {
+        "control": "harmless binding annotation",
+        "result": "SURVIVED"
+      },
+      {
+        "control": "completeness flag completeOfficialTree",
+        "reason": "completeness boolean is not a source seal",
+        "result": "REFUSED"
+      },
+      {
+        "control": "completeness flag authStorageIncluded",
+        "reason": "completeness boolean is not a source seal",
+        "result": "REFUSED"
+      },
+      {
+        "control": "completeness flag defaultEntrypointBootstrapsAll",
+        "reason": "completeness boolean is not a source seal",
+        "result": "REFUSED"
+      },
+      {
+        "control": "HTTP r1 or wrong r2",
+        "reason": "corrected HTTP r2 binding differs",
+        "result": "REFUSED"
+      },
+      {
+        "control": "wrong fixture claim",
+        "reason": "custom reference fixture declaration absent",
+        "result": "REFUSED"
+      },
+      {
+        "control": "dropped source seal",
+        "reason": "mechanical source hash set differs",
+        "result": "REFUSED"
+      },
+      {
+        "control": "missing Auth source",
+        "reason": "service source count differs",
+        "result": "REFUSED"
+      },
+      {
+        "control": "harmless implementation comment",
+        "result": "SURVIVED"
+      },
+      {
+        "control": "wrong Namespace implementation",
+        "failure": "rendered Auth hash differs",
+        "result": "NAMED_ASSERTION_FAILURE"
+      },
+      {
+        "control": "original marker used before ignore",
+        "failure": "ignore must precede transaction marker",
+        "result": "NAMED_ASSERTION_FAILURE"
+      },
+      {
+        "control": "removed completeness-bool refusal",
+        "failure": "named fault survived: mutant completeness",
+        "result": "NAMED_ASSERTION_FAILURE"
+      },
+      {
+        "control": "integer zero loses exact Auth version",
+        "reason": "Auth versions must remain strings",
+        "result": "REFUSED"
+      },
+      {
+        "control": "string zero normalization",
+        "reason": "Auth seven seeds or allowed exact versions differ",
+        "result": "REFUSED"
+      },
+      {
+        "control": "lost PG seed",
+        "reason": "Auth seven seeds or allowed exact versions differ",
+        "result": "REFUSED"
+      },
+      {
+        "control": "premature conditional77",
+        "reason": "conditional Auth77 native success absent",
+        "result": "REFUSED"
+      },
+      {
+        "control": "max-version shortcut is not all rows",
+        "reason": "Auth seven seeds or allowed exact versions differ",
+        "result": "REFUSED"
+      },
+      {
+        "control": "Storage hash refresh forbidden",
+        "reason": "Storage hash/name differs; refresh refused",
+        "result": "REFUSED"
+      },
+      {
+        "control": "Storage numeric order",
+        "reason": "Storage history must be an exact current prefix",
+        "result": "REFUSED"
+      },
+      {
+        "control": "Storage history hole",
+        "reason": "Storage history must be an exact current prefix",
+        "result": "REFUSED"
+      },
+      {
+        "control": "premature Storage61",
+        "reason": "Storage61 native success absent",
+        "result": "REFUSED"
+      },
+      {
+        "blind": "text only; native table/role/settings remain unproved",
+        "control": "SQL shape/role/GUC generation",
+        "result": "MATCH"
+      },
+      {
+        "control": "synthetic admission schema",
+        "reason": "admission schema differs",
+        "result": "REFUSED"
+      },
+      {
+        "control": "synthetic admission customDifferencesReviewed",
+        "reason": "custom differences review absent",
+        "result": "REFUSED"
+      },
+      {
+        "control": "synthetic admission construction",
+        "reason": "custom differences review absent",
+        "result": "REFUSED"
+      },
+      {
+        "control": "synthetic admission parentAuthorized",
+        "reason": "parent runtime authorization absent",
+        "result": "REFUSED"
+      },
+      {
+        "control": "synthetic admission stage",
+        "reason": "one explicit stage required",
+        "result": "REFUSED"
+      },
+      {
+        "control": "synthetic admission sourceBindingsSha256",
+        "reason": "admission digest absent: sourceBindingsSha256",
+        "result": "REFUSED"
+      },
+      {
+        "control": "separate service stages precede platform/template",
+        "result": "MATCH"
+      },
+      {
+        "control": "Auth psql total budget",
+        "reason": "native client process/connection budget exceeded",
+        "result": "REFUSED"
+      },
+      {
+        "control": "Storage concurrent client budget",
+        "reason": "native client process/connection budget exceeded",
+        "result": "REFUSED"
+      },
+      {
+        "control": "SET ROLE did not apply required search_path",
+        "reason": "native service role/settings receipt differs",
+        "result": "REFUSED"
+      },
+      {
+        "blind": "synthetic argv/receipt instrument only",
+        "control": "whole -c body, per-file transaction and service role checks",
+        "result": "MATCH"
+      },
+      {
+        "control": "keeper lost ACK stops",
+        "reason": "keeper failure/lost ACK; no replay",
+        "result": "REFUSED"
+      },
+      {
+        "child": {
+          "auth": 70,
+          "cgroup": "0::/user.slice/user-1000.slice/user@1000.service/app.slice/openplan-pr330-bootstrap-r2-pure-20261016",
+          "controller": "/home/nathaniel/.t3/worktrees/openplan/t3-e52fa824/docs/reviews/2026-10-16-pr330-418-bootstrap-source-amendment/r2_controller.py",
+          "core": "/home/nathaniel/.t3/worktrees/openplan/t3-e52fa824/docs/reviews/2026-10-16-pr330-418-bootstrap-source-amendment/r2_core.py",
+          "cwd": "/home/nathaniel/.local/state/openplan/pr330-418-bootstrap-20261016-r2",
+          "kernelPacketRO": true,
+          "kernelRootRO": true,
+          "loadedCommon": false,
+          "name": "bootstrap418_r2_transport",
+          "runtimeExecuted": false,
+          "script": "/home/nathaniel/.t3/worktrees/openplan/t3-e52fa824/docs/reviews/2026-10-16-pr330-418-bootstrap-source-amendment/transport_probe.py",
+          "sourceInputs": 1786,
+          "storage": 61
+        },
+        "control": "actual manager transport and child namespace composition",
+        "result": "MATCH"
+      },
+      {
+        "control": "actual transport harmless child comment",
+        "result": "SURVIVED"
+      },
+      {
+        "control": "actual transport wrong child namespace",
+        "failure": "manager child loaded wrong module namespace",
+        "result": "NAMED_ASSERTION_FAILURE"
+      },
+      {
+        "control": "actual child bytes and namespace restored",
+        "result": "MATCH",
+        "sha256": "60beff8b215f03a9d714276643417ecaca514a41aa598ee1a792caf55e670141"
+      },
+      {
+        "control": "inherited transport wrong writable root",
+        "reason": "inherited pure child requires only owned RW working root",
+        "result": "REFUSED"
+      },
+      {
+        "control": "inherited transport unconfined host",
+        "reason": "inherited pure child requires kernel RO host and packet",
+        "result": "REFUSED"
+      },
+      {
+        "control": "removed inherited kernel RO guard",
+        "failure": "named fault survived: mutant inherited RO",
+        "result": "NAMED_ASSERTION_FAILURE"
+      },
+      {
+        "control": "exact original implementation bytes after in-memory mutations",
+        "hashes": {
+          "fake_keeper_child.py": "c83ff85131fefcc2995d320b542353be635887025de210c6ca6154af474b2f39",
+          "pure_manager.py": "cb4d5c3a66e295a97960a9f9effc1600ef1ade600a7b376fb6e12b4253ccad7e",
+          "r2_audit.py": "7d386aecf1833d2082f972fad03c8cdde72a7059f51ecb63ac7599197f56697f",
+          "r2_checks.py": "533b975658717111f357aba4519d5202d5c129f7dc970d14d32acf2023e6f539",
+          "r2_controller.py": "996d53aadd77e64e7b31783667c41c6df01564c88f33caab910cf65f99e37896",
+          "r2_core.py": "db1df100368a0ba81d42660729f441669dec0974ed4effb61a97b60b7a173cc1",
+          "r2_prepare.py": "853e53f50e03f5fe9e808cea8bd96d4d1210b860b716cd3bb4cdb358a432c98a",
+          "r2_services.py": "64967054ac1a20f60f8222fbdf83d5ef5f73d750dbe633aecd9515140f4d2cf0",
+          "r2_sources.py": "40d649b2c70147cd8affc8559f6f3c65ae3d2125003b44080a9ced5b2c88cc81",
+          "transport_probe.py": "d959d3b936cade9f8d6439844b140826756cec342defffd5ef8293328330082a"
+        },
+        "result": "MATCH"
+      }
+    ],
+    "nativeAcceptance": false,
+    "runtimeExecuted": false
+  },
+  "customDifferences": {
+    "Acceptance": "reference fixture only; no Auth/Storage/CLI binary parity or independently installed clean-install acceptance",
+    "Auth": "initialized native varchar255 history only, fully qualified history, exact string skips, finite Namespace substitution, unreadable/empty refusal, admin session SET ROLE plus explicit auth search_path/120s statement/3s lock/16MB work_mem",
+    "CLI": "four exact sourced DDL literals; whole original file as one history element; SET LOCAL ROLE postgres; explicit public/extensions search_path; 3s lock, not official split/trimmed arrays and 4s lock",
+    "Storage": "original SQL via whole -c, source ignore replacement before transaction marker, original SHA1(filename+SQL), no refresh or install roles, heap prerequisite, numeric current prefix only, separate lock-holder connection, at most two connections, no Node logger worker/timers, 12h native statement timeout retained, external150s per-file client bound"
+  },
+  "failedControlTrials": [
+    {
+      "reason": "bwrap: No permissions to create a new namespace, likely because the kernel does not allow non-privileged user namespaces. See <https://deb.li/bubblewrap> or <file:///usr/share/doc/bubblewrap/README.Debian.gz>.\n",
+      "sha256": "9b5763306c404661e49b41ce4fcd5af64954c106207e52f67e1ac1878a57b2d4",
+      "trial": "trial-01"
+    }
+  ],
+  "failedSealCandidates": [
+    {
+      "directory": "/home/nathaniel/.local/state/openplan/pr330-418-bootstrap-20261016-r2/failed-seal-01",
+      "failure": {
+        "check": "git diff --cached --check",
+        "exit": 2,
+        "failure": "r2_prepare.py:288: new blank line at EOF",
+        "oldManifestSha256": "68e7d7809661646134ca9d931ca56c6a77893a226c8b0b8d2c696f3ad10d1b0c",
+        "runtimeExecuted": false
+      },
+      "priorManifestSha256": "68e7d7809661646134ca9d931ca56c6a77893a226c8b0b8d2c696f3ad10d1b0c",
+      "sourceBindingsUnchangedAfterFormatting": true
+    }
+  ],
+  "httpR2": {
+    "approval": "b46bf186881b79a97da5ce46b764b66c68b57f2f",
+    "manifestSha256": "e1d18eaa10189d2dc5f89705626df171977f7faa77949d73e6bd1d7b9bc75724"
+  },
+  "modulePins": {
+    "archiveBytes": 289142,
+    "archiveRetained": false,
+    "archiveSha256": "9a8fc91ff3947e5a1ba4e2aa89765584528bd8bf0dd7068783ad53f5db905363",
+    "fileCount": 274,
+    "goModH1": "h1:1n7jAmI1i7fxuXPZjZb0VBPQDbksRtCoFnrDV5IsvaI=",
+    "moduleH1": "h1:eUDBaZcb0gYrmFnKwpuTEUA7t5ZHqNfvS4POqJYXDZY=",
+    "uncompressedBytes": 596133
+  },
+  "pureJobs": [
+    {
+      "cgroup": {
+        "cpu.max": "50000 100000",
+        "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\nsock_throttled 0",
+        "memory.max": "1073741824",
+        "memory.peak": "163954688",
+        "memory.swap.max": "0",
+        "pids.max": "128"
+      },
+      "exit": 0,
+      "files": {
+        "child-identity.json": "d69bc4121953cb13885e395cbb7aac1a1120cce262f8c17c83ede3c654f0a2a5",
+        "intent.json": "5d3e915023d75fd9939303c80fe20e37ddf8e6c3a29288382877fd217bf2e4ae",
+        "receipt.json": "ff2d106c1a344bb7ab5903a61723ef86c1dad801d4a7976b5967bd878d2d6658",
+        "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout": "b1e640d52c84e916ab2d416a04e6da632fb6471010a64511469e263b87cc3e55"
+      },
+      "job": "audit-01"
+    },
+    {
+      "cgroup": {
+        "cpu.max": "50000 100000",
+        "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\nsock_throttled 0",
+        "memory.max": "1073741824",
+        "memory.peak": "163954688",
+        "memory.swap.max": "0",
+        "pids.max": "128"
+      },
+      "exit": 0,
+      "files": {
+        "child-identity.json": "b0040df97cceb36517b437c60ace74c7c9f9280ceb8c1621400f33c869f10f7d",
+        "intent.json": "5d3e915023d75fd9939303c80fe20e37ddf8e6c3a29288382877fd217bf2e4ae",
+        "receipt.json": "f77a5b73a7b5a943ce2fa38f42579f17a7c7edfc4b9715fb5a0f1d936257b449",
+        "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout": "fed8bd14de5ae53eefdfd27afeb2f52be0d5d3259eac1516547f21fb5db95a34"
+      },
+      "job": "audit-02"
+    },
+    {
+      "cgroup": {
+        "cpu.max": "50000 100000",
+        "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\nsock_throttled 0",
+        "memory.max": "1073741824",
+        "memory.peak": "163954688",
+        "memory.swap.max": "0",
+        "pids.max": "128"
+      },
+      "exit": 1,
+      "files": {
+        "child-identity.json": "0baad4e8a6f48b74ae10cbece830b9546fabe68d8b98518c9dcfa84eef8806ce",
+        "intent.json": "420fc0b082598191f8390bb147b2d306e71d25cf4af872b7cf3c0ae43a5a7d5c",
+        "receipt.json": "405ed81d028b124ff5dfbaee8e99b4d2ae4166bf4fda7be5e8e44564ee8047e7",
+        "stderr": "9b050df6204bf388da3b17aed4f54715d2e3ae55942e18faa8ae246b5d58770c",
+        "stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "job": "controls-01"
+    },
+    {
+      "cgroup": {
+        "cpu.max": "50000 100000",
+        "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\nsock_throttled 0",
+        "memory.max": "1073741824",
+        "memory.peak": "163954688",
+        "memory.swap.max": "0",
+        "pids.max": "128"
+      },
+      "exit": 0,
+      "files": {
+        "child-identity.json": "723143abc0e267fe2c4ab108324a50d0953ece36fc53e803d0cacc45ab1412a7",
+        "intent.json": "420fc0b082598191f8390bb147b2d306e71d25cf4af872b7cf3c0ae43a5a7d5c",
+        "receipt.json": "e6b8f69ad8b5e5876a4333910960c5fc0732a79ef8153e6eb6aa16250e47e593",
+        "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout": "5bad6a6725f02a6e1135c54269463e81568c943c4097d51075ab1572cf0d4ef8"
+      },
+      "job": "controls-02"
+    },
+    {
+      "dispatched": false,
+      "files": {
+        "intent.json": "420fc0b082598191f8390bb147b2d306e71d25cf4af872b7cf3c0ae43a5a7d5c",
+        "terminal-refusal.json": "ebd267774ee9d60cacade79c1f3f3eb2b9fb411f2c33d054f38e6a7cc450577c"
+      },
+      "job": "controls-03",
+      "reason": "shared compiler flock busy",
+      "retryPerformed": false
+    },
+    {
+      "cgroup": {
+        "cpu.max": "50000 100000",
+        "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\nsock_throttled 0",
+        "memory.max": "1073741824",
+        "memory.peak": "163954688",
+        "memory.swap.max": "0",
+        "pids.max": "128"
+      },
+      "exit": 0,
+      "files": {
+        "child-identity.json": "61f61b19abb71f33fae9189ab82cad97bce6bdf860d76b5a2266e6aa84494ab8",
+        "intent.json": "3aeeaf27321ce82c867ea0f624106435fea3ff7d21504e25f942c56c718a7191",
+        "receipt.json": "fca67b1719be779f583ac25f9862d373e59a323eba54fb4428ab0e43087c5733",
+        "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout": "1c715da5af115fb42cdbdb7a5a26e6c56120aeb2f1b035d65f213c284eb45c10"
+      },
+      "job": "controls-04"
+    },
+    {
+      "cgroup": {
+        "cpu.max": "50000 100000",
+        "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\nsock_throttled 0",
+        "memory.max": "1073741824",
+        "memory.peak": "163954688",
+        "memory.swap.max": "0",
+        "pids.max": "128"
+      },
+      "exit": 0,
+      "files": {
+        "child-identity.json": "a3d823c4fcd9d5ccb8a97c3362680a9aa20fe7f6cac619a621f76192a02bcf36",
+        "intent.json": "3aeeaf27321ce82c867ea0f624106435fea3ff7d21504e25f942c56c718a7191",
+        "receipt.json": "d53839303d3a2c23156f05311953996786c010adf228c256c1c7495bd0497ac2",
+        "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout": "c56dff6e47a93fd890b21ad9d76c95e104167ffbe5aa8713afada469a6cc6c4b"
+      },
+      "job": "controls-05"
+    },
+    {
+      "cgroup": {
+        "cpu.max": "50000 100000",
+        "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\nsock_throttled 0",
+        "memory.max": "1073741824",
+        "memory.peak": "163954688",
+        "memory.swap.max": "0",
+        "pids.max": "128"
+      },
+      "exit": 0,
+      "files": {
+        "child-identity.json": "e3d81a9c92258d17665923e899193e6b09a3ae42a9f13c779627af1c21351809",
+        "intent.json": "3aeeaf27321ce82c867ea0f624106435fea3ff7d21504e25f942c56c718a7191",
+        "receipt.json": "20c1fb04e5b0045e6f918a2ec79a5139cc9344c74ca7acc760386462eb3beef3",
+        "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout": "7db311bc44fe02ad30054423943d63956c4a1115194d7e93ca4184ead1dde3c3"
+      },
+      "job": "controls-06"
+    },
+    {
+      "cgroup": {
+        "cpu.max": "50000 100000",
+        "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\nsock_throttled 0",
+        "memory.max": "1073741824",
+        "memory.peak": "21594112",
+        "memory.swap.max": "0",
+        "pids.max": "128"
+      },
+      "exit": 1,
+      "files": {
+        "child-identity.json": "82743f37afe96d079be041ce1e2b1c3138d23e9d06d180d2bcce758cdf472606",
+        "intent.json": "6b7854492019bc29e7b68d91b09d136a02345e84b4d76a3aa7d25a7122e7d498",
+        "receipt.json": "6a9ce36cff98e4980fc6e1b5c4b1e13a6060d9f58876a3e1741e51af88ef09e1",
+        "stderr": "250e369d730a46c4d41df37449a5c58c169b4b1d2ab546951a8bed0285805a95",
+        "stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "job": "direction-01"
+    },
+    {
+      "cgroup": {
+        "cpu.max": "50000 100000",
+        "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\nsock_throttled 0",
+        "memory.max": "1073741824",
+        "memory.peak": "163954688",
+        "memory.swap.max": "0",
+        "pids.max": "128"
+      },
+      "exit": 0,
+      "files": {
+        "child-identity.json": "88ead5f34b1fe50c16c6585cd46e0336e87741fa39b744852fbf089bb4a703d7",
+        "intent.json": "27ed5eab1a161ecbfa8b2bcc9fb47ed1867a66fbffc138616ae6639a91735ae7",
+        "receipt.json": "37f23323e24c621634ebf96c927c5b32446f8e9ec0fd5d47c25a491d2f2c9efd",
+        "stderr": "f68445367cddf2dc482988cce2c102768990039ee4d491468a145718612a4640",
+        "stdout": "2d21f390f2609c705836afd80f7e9059cb7633f9b87fe51c3e19eed02579d912"
+      },
+      "job": "direction-02"
+    },
+    {
+      "dispatched": false,
+      "files": {
+        "intent.json": "e8acb514f088f98aa7e42094428deb3588bea073755c1a2060aeff02e307a043",
+        "terminal-refusal.json": "a186587a6b375e5df49f446d310f6446d3e846de761a93f2a2384d781b8e9147"
+      },
+      "job": "prepare-01",
+      "reason": "shared compiler flock busy",
+      "retryPerformed": false
+    },
+    {
+      "cgroup": {
+        "cpu.max": "50000 100000",
+        "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\nsock_throttled 0",
+        "memory.max": "1073741824",
+        "memory.peak": "163954688",
+        "memory.swap.max": "0",
+        "pids.max": "128"
+      },
+      "exit": 0,
+      "files": {
+        "child-identity.json": "436936616da7a0f2218cff0f0de48709fe2a1aada6765eaac4649c752ed39ef2",
+        "intent.json": "e8acb514f088f98aa7e42094428deb3588bea073755c1a2060aeff02e307a043",
+        "receipt.json": "fd003d8e42fddde3746e8d0c3b5e9bafe96cd8c3b621b142355e0df4b81c7fb9",
+        "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout": "df33a181a1ee94469196f6e49483d909be5fd60be51fe723e6e838208c5acc3f"
+      },
+      "job": "prepare-02"
+    },
+    {
+      "cgroup": {
+        "cpu.max": "50000 100000",
+        "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\nsock_throttled 0",
+        "memory.max": "1073741824",
+        "memory.peak": "163954688",
+        "memory.swap.max": "0",
+        "pids.max": "128"
+      },
+      "exit": 0,
+      "files": {
+        "child-identity.json": "a1f743fe08cafc1e194f5f1765db85d45654b69f9ecdb222ec2d6d9f203e864b",
+        "intent.json": "e8acb514f088f98aa7e42094428deb3588bea073755c1a2060aeff02e307a043",
+        "receipt.json": "a847ed59017a6ad27074418fe43bf019142e134dec9066b6a1f98bf915440bcb",
+        "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout": "704681b8b5f5f49057df3cf4e600e2095b2c79ef67f1bc37a02f47ba429a0834"
+      },
+      "job": "prepare-03"
+    },
+    {
+      "cgroup": {
+        "cpu.max": "50000 100000",
+        "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\nsock_throttled 0",
+        "memory.max": "1073741824",
+        "memory.peak": "163954688",
+        "memory.swap.max": "0",
+        "pids.max": "128"
+      },
+      "exit": 1,
+      "files": {
+        "child-identity.json": "5a342cec5dc8f527539c1444b01311761965ce79c7309695faed607cf4d328df",
+        "intent.json": "fcf7dbb03d71cf3a2230016452c4b0483341f911ee71efdf7adfafd0b73936cf",
+        "receipt.json": "132362fba3c1c0619a125e53e5a1a6043829c5f5ff57ffe47332dda43672a7c7",
+        "stderr": "b1471ac01427fd0a2fa82a08ace21f17e9fc25c3ce14088c7952a70642952c72",
+        "stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "job": "probe-01"
+    },
+    {
+      "dispatched": false,
+      "files": {
+        "intent.json": "fcf7dbb03d71cf3a2230016452c4b0483341f911ee71efdf7adfafd0b73936cf"
+      },
+      "job": "probe-02",
+      "status": "retained initial pre-dispatch lock refusal without terminal file"
+    },
+    {
+      "dispatched": false,
+      "files": {
+        "intent.json": "fcf7dbb03d71cf3a2230016452c4b0483341f911ee71efdf7adfafd0b73936cf",
+        "terminal-refusal.json": "ebd267774ee9d60cacade79c1f3f3eb2b9fb411f2c33d054f38e6a7cc450577c"
+      },
+      "job": "probe-03",
+      "reason": "shared compiler flock busy",
+      "retryPerformed": false
+    },
+    {
+      "dispatched": false,
+      "files": {
+        "intent.json": "fcf7dbb03d71cf3a2230016452c4b0483341f911ee71efdf7adfafd0b73936cf",
+        "terminal-refusal.json": "ebd267774ee9d60cacade79c1f3f3eb2b9fb411f2c33d054f38e6a7cc450577c"
+      },
+      "job": "probe-04",
+      "reason": "shared compiler flock busy",
+      "retryPerformed": false
+    }
+  ],
+  "runtimeExecuted": false,
+  "sourceCollectors": [
+    "ef02c2ee87b8860cd59287d6957c673d2aecd642",
+    "b83123e2e565a479ea5c2e51e18d095f19ad1b41"
+  ],
+  "sourceCounts": {
+    "allInputs": 1786,
+    "authOriginal": 70,
+    "authRendered": 70,
+    "pgSources": 84,
+    "popSources": 27,
+    "storageGraphFiles": 483,
+    "storageMigrations": 61
+  },
+  "status": "PREPARATION_ONLY_CUSTOM_PSQL_REFERENCE_REVIEW_REQUIRED",
+  "uncommittedIsolationReference": {
+    "acceptedDependency": false,
+    "imported": false,
+    "path": "/home/nathaniel/.t3/worktrees/openplan/t3-e04f0f77/docs/reviews/2026-10-16-a0-codex154-schema/isolation.py",
+    "sha256": "fc1236a1bad9dfb2d5583582a4d8fe1b0fad2330b2e2c0f829cf3debb86ab041"
+  }
+}
