@@ -48,9 +48,14 @@ class Transport:
         self.root = root
         self.index = 0
 
-    def start(self, argv, data=None):
+    def start(self, argv, data=None, *, manager=False):
+        environment = {'PATH': '/usr/bin:/bin', 'HOME': '/home/nathaniel', 'LANG': 'C.UTF-8'}
+        if manager:
+            # Local user-manager location only. Never inherit bus/config/auth values.
+            environment['XDG_RUNTIME_DIR'] = '/run/user/'+str(os.getuid())
         self.index += 1
         path = begin(self.root, f'request-{self.index:03}', {'argv': argv,
+            'environment': environment,
             'inputSHA256': hashlib.sha256(data).hexdigest() if data is not None else None,
             'retry': 'forbidden; interrupted intent remains reserved'})
         if data is not None:
@@ -62,7 +67,7 @@ class Transport:
         # Fixed environment. No passwords, DSN, inherited provider or Docker host.
         try:
             proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=out, stderr=err,
-                env={'PATH': '/usr/bin:/bin', 'HOME': '/home/nathaniel', 'LANG': 'C.UTF-8'})
+                env=environment)
             record(path/'returned-process.json', {'pid': proc.pid})
             return proc, path, out, err
         except BaseException as error:
@@ -91,8 +96,8 @@ class Transport:
             'stderrSHA256': sha(path/'stderr.bin')})
         return code, (path/'stdout.bin').read_bytes()
 
-    def run(self, argv, data=b'', timeout=90, input_file=None):
-        h = self.start(argv, data if input_file is None else None)
+    def run(self, argv, data=b'', timeout=90, input_file=None, *, manager=False):
+        h = self.start(argv, data if input_file is None else None, manager=manager)
         proc = h[0]
         try:
             if input_file:

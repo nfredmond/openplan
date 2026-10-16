@@ -1,0 +1,20 @@
+{
+  "original": {
+    "entries": 1393,
+    "beforeSHA256": "1b7b0a697a7ee1e141a8c02519ed890da5fa5206e78dd7dd70d506d193e38b6f",
+    "afterSHA256": "1b7b0a697a7ee1e141a8c02519ed890da5fa5206e78dd7dd70d506d193e38b6f",
+    "exact": true
+  },
+  "r2": {
+    "entries": 4386,
+    "beforeSHA256": "2138e6d6ed664c31c621b5b07c627b39dfb7450190ec106f95f8a064e840c4b4",
+    "afterSHA256": "2138e6d6ed664c31c621b5b07c627b39dfb7450190ec106f95f8a064e840c4b4",
+    "exact": true
+  },
+  "review": {
+    "entries": 2831,
+    "beforeSHA256": "015c58e08a3bba6fa88a2695de17bf025425ee0f30cbf41311b90ad48d4a2721",
+    "afterSHA256": "015c58e08a3bba6fa88a2695de17bf025425ee0f30cbf41311b90ad48d4a2721",
+    "exact": true
+  }
+}

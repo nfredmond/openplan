@@ -1,0 +1,138 @@
+{
+  "public": {
+    "STATUS.md": {
+      "bytes": 10386,
+      "sha256": "f7ba4e233d576d29984aaea5ee7bc0b9168ee0fcc6e3e22fb222d8d1dc84c7c7"
+    },
+    "admission.example.json": {
+      "bytes": 1011,
+      "sha256": "65b1ea503178e2dfd609a521593c657c1ddcd141319f951bf4bdbffb33e5a022"
+    },
+    "checks.json": {
+      "bytes": 5790,
+      "sha256": "2fd6185047d60e06c81a0abec5b7f36f1b6ede9f77267de528ec2cf7ea94c220"
+    },
+    "controls.json": {
+      "bytes": 42056,
+      "sha256": "43fb15cafdee7471a7d07bc87daaba404b5fd22dc955469657adbdf596b9a002"
+    },
+    "final_checks.py": {
+      "bytes": 7182,
+      "sha256": "498235558de8bcbb0de345f480b77474fb5954d1c39bc857503075053b565cc8"
+    },
+    "inventory.json": {
+      "bytes": 3482,
+      "sha256": "0f60410e76ab075d6647258c3d5143762d198b6939dacb2c490a8b703a6692d8"
+    },
+    "package-pins.json": {
+      "bytes": 1548,
+      "sha256": "5f714981a7186862938348a762f2ea94277c80baf40ef283eec3eef590ff1101"
+    },
+    "preceding-helper-pins.json": {
+      "bytes": 1648,
+      "sha256": "fee5abc4381212e0125f1400d91601f87f7bfdbcdfaac93489348bd91fd8b057"
+    },
+    "prepare.py": {
+      "bytes": 5921,
+      "sha256": "50e21385fc382c43f0527b3168c439910c297fbf86095145c9332beb6c35a86c"
+    },
+    "prepared-sql-pins.json": {
+      "bytes": 8319,
+      "sha256": "8fa969a80745c182b2bdb6855074bc7aa1454f6e2b6a66bc680e0bfe05a35b92"
+    },
+    "preservation.json": {
+      "bytes": 700,
+      "sha256": "01086f13d9dcfc0f4b8d3a2a55aa17309ee881cf5cabfb506787e17910dc537f"
+    },
+    "proposed-target.json": {
+      "bytes": 169,
+      "sha256": "cd0b0469fd835a1ce43002a081ee84992ccdf0bbff05dd5b9c3cda4d67ad10a1"
+    },
+    "run_controls.py": {
+      "bytes": 23680,
+      "sha256": "dc416c1522ac8828d2dd24644956f896b3ae299b1403e436bdb8a5247445dbff"
+    },
+    "run_private.py": {
+      "bytes": 2411,
+      "sha256": "82a8707d0cd43acb18f1b1dbeb2ff76d206e74f96c079c1e2d03e8020a4b73ee"
+    },
+    "source-pins.json": {
+      "bytes": 77829,
+      "sha256": "21da54971c84815e569d9ef4a5cf118295f900abd964abc5ce468eef0f30c623"
+    }
+  },
+  "runtimeSource": {
+    "controller.py": "7b00f0c67c78a4bcab02b013fea396fabe28b21018c47ecc03bbeb728674afea",
+    "journal.py": "8a133c526070cdd70543a2c7cb1f6fff23c295b1d7214fee928d53eb1607a61e"
+  },
+  "privateRoot": "/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-20261016-r3",
+  "privateManifest": {
+    "path": "private-inventory.json",
+    "entries": 4746,
+    "sha256": "fe1111aa9ed11a9c64d3a008a4590bd9e2b844586e3d0939ae24f6f0fcd62108"
+  },
+  "selectedPrivateEvidence": {
+    "preparation-start.json": "0cef67cb9d54edfca52b2b94f729d3b07ca7f40592abfce92ac041fc291e0412",
+    "protected-roots.json": "b4a89ce5c659c08cc5d86873b137a8f60b3adb53812a18e5a418e02dec63f078",
+    "original-before.json": "1b7b0a697a7ee1e141a8c02519ed890da5fa5206e78dd7dd70d506d193e38b6f",
+    "original-after-trial02.json": "1b7b0a697a7ee1e141a8c02519ed890da5fa5206e78dd7dd70d506d193e38b6f",
+    "r2-before.json": "2138e6d6ed664c31c621b5b07c627b39dfb7450190ec106f95f8a064e840c4b4",
+    "r2-after-trial02.json": "2138e6d6ed664c31c621b5b07c627b39dfb7450190ec106f95f8a064e840c4b4",
+    "review-before.json": "015c58e08a3bba6fa88a2695de17bf025425ee0f30cbf41311b90ad48d4a2721",
+    "review-after-trial02.json": "015c58e08a3bba6fa88a2695de17bf025425ee0f30cbf41311b90ad48d4a2721",
+    "plan.json": "8f3981e60f45e169aff751a7307105df28d0e5610d69475f834872e44917a1c0",
+    "plan-draft-before-notice.json": "a682680dedaea0db98b290f65d1b426781b8cec59ef4b2c4c635f13283be15f7",
+    "bindings/package-pins.json": "5f714981a7186862938348a762f2ea94277c80baf40ef283eec3eef590ff1101",
+    "prepared-sql/pins.json": "8fa969a80745c182b2bdb6855074bc7aa1454f6e2b6a66bc680e0bfe05a35b92",
+    "controls-trial-01/result.json": "b1bea4517c19ade3e183d3947a97d1ed3238b46abe70313f16a8c790ff43f350",
+    "controls-trial-02/result.json": "43fb15cafdee7471a7d07bc87daaba404b5fd22dc955469657adbdf596b9a002",
+    "final-trial02/result.json": "84ed21f30e52387d678a7a5e5d5bff3758f276ab05a2404e4f1608543bcaaef2",
+    "final-trial02/runner-controls.json": "49d51ba77da58f93853eecbf3b29916bc5ee2959f1b79ee05ee6a9a6746940cb",
+    "controls-trial02-parent.json": "7247ff4178eb7f59522e647737201c074a346eb4ca1681ab6f33c01fffcfd126",
+    "final-trial02-parent.json": "281c2391933d9906b553ec05533b3a8e7870c4c0106104303a6ec1448d7291e2",
+    "harness-prepare/intent.json": "066e272e323f5913a8b1a2f154724cc24f6f06e45c7b2a4b8255ffaa1f335d8d",
+    "harness-prepare/returned-process.json": "0964cb510baa6867645f6aa10b7b516298ee67fe5a30eec8a6672cf12472b0db",
+    "harness-prepare/stdout.bin": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "harness-prepare/stderr.bin": "ca1d867bdbef4fa3a17a6f513730129cabe1337333cfbe0668c61914eb756445",
+    "harness-prepare/exit.json": "b33802433ff2d1edc3d35cdf70c496132d642a1e39e8a9949d540addc4320490",
+    "harness-controls/intent.json": "8063b3c81b642d460533edd7f6d7a27fb52fdff9984cb94b8e6907104d4b1cc0",
+    "harness-controls/returned-process.json": "356170baafccb8d60bf977246a87ffa9a4013f76364ef78f6d05ccd389411280",
+    "harness-controls/stdout.bin": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "harness-controls/stderr.bin": "a2e761232e327fb3557d0d1f9adfa90838848183545c6485471e6b271a855393",
+    "harness-controls/exit.json": "b6c0b90635146ce36ae9e5d46685ac572e0bf81fa2751a29e1cae25eb770ae20",
+    "harness-final/intent.json": "8fb942c398cfe54561a81f0c0b449a7193d46af8ee73069d1fadf3192478bc02",
+    "harness-final/returned-process.json": "b6fb13491bccc2478f4fe61daba31870d7db16784221e99bd2f4682e613af047",
+    "harness-final/stdout.bin": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "harness-final/stderr.bin": "1bff26ab832e8dd98df6ce8d56430037423a867b4cb96b34a83dc6cf53f2fa47",
+    "harness-final/exit.json": "fa140c1bd0c3b13c7fa38d7c2485d3bc7c7267160a70725ccdfd623ba9358b30",
+    "harness-controls2/intent.json": "951fce458f7a921520d275f27001168aaad6a86b163bc4e44a3b794fd8cbe7bc",
+    "harness-controls2/returned-process.json": "84cb6f6004a7df31a14f999e9b9ab767314dc9d95fd7f84d8b0f6260aeb5c070",
+    "harness-controls2/stdout.bin": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "harness-controls2/stderr.bin": "de6a2c350a442e469a081ec9082c6ea133576a91d8a222875ce775642f1fdfd2",
+    "harness-controls2/exit.json": "26d068aaa5aae3723a71fadc77723f5f845fb5206636b0e40d39d03e2f51b149",
+    "harness-final2/intent.json": "099a2254591ade4096e83ae42ddb55d6f2e987779bc052a14fbe0fc333a9712f",
+    "harness-final2/returned-process.json": "3fb4c6fdb5c15673afd11610f2412f64efe91187e955a089eff2879bc5667879",
+    "harness-final2/stdout.bin": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "harness-final2/stderr.bin": "df3233fbbea0abafe069492be201272622be4e67e256c27ba0fd5bc0cc9c9059",
+    "harness-final2/exit.json": "f000b0e5ef55e29a3660d23e0fc1009effd845ef2d9f68af76de3200b7dc4081",
+    "prepare-parent.json": "a5f5402e7e792f3982dd093b3c663fee079b26be8864d62c09befa630809bf66",
+    "prepare-exit.json": "ccdf1fe3d8ccf6901e0a0d8f400cc0654cbb5c9ab31a8d507a768c70818882d4",
+    "prepare.stdout.log": "fd5abed5940233e2bbf84d559c84ebf3c3ceffcf09f8fc890d611c6fd62b7d13",
+    "prepare.stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "controls-parent.json": "7979b7394dc6bd70eb91182f275e412e06cc50eb36439babc8f0c668bec063cd",
+    "controls-exit.json": "629cab55c5bf0715e8ccf32145ef6f24b0d0283d241b268aeda85972789bc454",
+    "controls.stdout.log": "659faa9a5b056a2045731968aef35eb83ad74b2c71c43aa83bc0c2aaa1f24a62",
+    "controls.stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "final-parent.json": "282c5fcfa7884c55457cc5d6a3805a19e4d8679be1808e25fe08f3d51520b365",
+    "final-exit.json": "904ef28567341ded7e6ea8e3cc1b8f7d42a00e1730a7ffd20b4a84a0573d1109",
+    "final.stdout.log": "9e6a9f12c9ab9c9ecdfb99fc756ce4d2d7d5e9ec53c1148be923cfa106999029",
+    "final.stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "controls-trial02-exit.json": "629cab55c5bf0715e8ccf32145ef6f24b0d0283d241b268aeda85972789bc454",
+    "controls-trial02.stdout.log": "659faa9a5b056a2045731968aef35eb83ad74b2c71c43aa83bc0c2aaa1f24a62",
+    "controls-trial02.stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "final-trial02-exit.json": "904ef28567341ded7e6ea8e3cc1b8f7d42a00e1730a7ffd20b4a84a0573d1109",
+    "final-trial02.stdout.log": "9e6a9f12c9ab9c9ecdfb99fc756ce4d2d7d5e9ec53c1148be923cfa106999029",
+    "final-trial02.stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "boundary": "Source/inert correction only. Fresh independent review before root admission. Harness manager contact only for explicitly authorized bounded private Python TEST units."
+}

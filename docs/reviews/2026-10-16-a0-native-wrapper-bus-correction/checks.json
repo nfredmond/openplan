@@ -1,0 +1,167 @@
+{
+  "pins": {
+    "r2": {
+      "public": 13,
+      "private": 3416,
+      "selectedPrivate": 12
+    },
+    "review": {
+      "public": 2,
+      "private": 2253,
+      "selectedPrivate": 26
+    }
+  },
+  "syntaxFiles": 10,
+  "limits": {
+    "memory.max": "1073741824",
+    "memory.swap.max": "0",
+    "cpu.max": "50000 100000"
+  },
+  "runnerControls": [
+    {
+      "trial": "baseline",
+      "outcome": "PASS"
+    },
+    {
+      "trial": "harmless",
+      "outcome": "SURVIVED"
+    },
+    {
+      "trial": "guard-omitted",
+      "outcome": "KILLED"
+    },
+    {
+      "trial": "restored",
+      "outcome": "PASS"
+    }
+  ],
+  "preservation": {
+    "original": {
+      "entries": 1393,
+      "beforeSHA256": "1b7b0a697a7ee1e141a8c02519ed890da5fa5206e78dd7dd70d506d193e38b6f",
+      "afterSHA256": "1b7b0a697a7ee1e141a8c02519ed890da5fa5206e78dd7dd70d506d193e38b6f",
+      "exact": true
+    },
+    "r2": {
+      "entries": 4386,
+      "beforeSHA256": "2138e6d6ed664c31c621b5b07c627b39dfb7450190ec106f95f8a064e840c4b4",
+      "afterSHA256": "2138e6d6ed664c31c621b5b07c627b39dfb7450190ec106f95f8a064e840c4b4",
+      "exact": true
+    },
+    "review": {
+      "entries": 2831,
+      "beforeSHA256": "015c58e08a3bba6fa88a2695de17bf025425ee0f30cbf41311b90ad48d4a2721",
+      "afterSHA256": "015c58e08a3bba6fa88a2695de17bf025425ee0f30cbf41311b90ad48d4a2721",
+      "exact": true
+    }
+  },
+  "rebuiltSQL": 56,
+  "composedTrials": 24,
+  "packageSHA256": "5f714981a7186862938348a762f2ea94277c80baf40ef283eec3eef590ff1101",
+  "planSHA256": "8f3981e60f45e169aff751a7307105df28d0e5610d69475f834872e44917a1c0",
+  "appTree": "d577a9cd955018b3253f42b3d9af2a96a9a10b53",
+  "connectorTree": "228ce912b1cf63dba408445422dc6e2b690d91f4",
+  "SQL18SHA256": "655e625878b3e62f332a7f17d6e126879813cc2bf881ca745593978d8eed6559",
+  "refusal": "MISSING_ROOT_ADMISSION:observe",
+  "subjectTransportCalls": 0,
+  "nativeStagesExecuted": 0,
+  "databaseAllocated": false,
+  "freshIndependentReview": "REQUIRED",
+  "wrapperBaseCommit": "3c79ca18f344adcceaaca61c20ec367feb94b513",
+  "findingsReviewCommit": "857453290c6c490beede5f328079243e0fb091fd",
+  "sourceCommit": "f8a571bb0a18b8b6501870acb5ef1e760d487e1c",
+  "sourcePins": 506,
+  "campaign": {
+    "trials": 24,
+    "harmlessSurvivors": 4,
+    "namedFaults": 18,
+    "baselineAndRestored": true,
+    "bytesAndModesRestored": true,
+    "campaign": "controls-trial-02",
+    "priorCampaign": {
+      "name": "controls-trial-01",
+      "trials": 24,
+      "exitCode": 0,
+      "retained": true
+    },
+    "mutatedInputsRetainedBeforeExecution": true
+  },
+  "harness": {
+    "authorization": "Root follow-up expressly allows only NEW bounded private Python TEST units through the user manager. Subject wrapper manager calls remain intercepted.",
+    "memoryBytes": 1073741824,
+    "swapBytes": 0,
+    "cpuPercent": 50,
+    "runtimeMaxSeconds": 300,
+    "subprocessTimeoutSeconds": 330,
+    "lock": "/home/nathaniel/.local/state/openplan/compiler-repair-checks-20261015.lock",
+    "units": [
+      {
+        "purpose": "prepare",
+        "unit": "openplan-a0-native-wrapper-r3-prepare.service",
+        "exitCode": 0,
+        "peakMemory": "28.7M",
+        "swap": "0B",
+        "identity": "Exclusive harness intent, returned manager CLI PID, unit name, streams and terminal hashes retained."
+      },
+      {
+        "purpose": "controls",
+        "unit": "openplan-a0-native-wrapper-r3-controls.service",
+        "exitCode": 0,
+        "peakMemory": "57.4M",
+        "swap": "0B",
+        "identity": "Exclusive harness intent, returned manager CLI PID, unit name, streams and terminal hashes retained."
+      },
+      {
+        "purpose": "final",
+        "unit": "openplan-a0-native-wrapper-r3-final.service",
+        "exitCode": 0,
+        "peakMemory": "39M",
+        "swap": "0B",
+        "identity": "Exclusive harness intent, returned manager CLI PID, unit name, streams and terminal hashes retained."
+      },
+      {
+        "purpose": "controls2",
+        "unit": "openplan-a0-native-wrapper-r3-controls2.service",
+        "exitCode": 0,
+        "peakMemory": "56.4M",
+        "swap": "0B",
+        "invocationID": "70995bbea5fe43f5bc17f1ea758e216b"
+      },
+      {
+        "purpose": "final2",
+        "unit": "openplan-a0-native-wrapper-r3-final2.service",
+        "exitCode": 0,
+        "peakMemory": "34.1M",
+        "swap": "0B",
+        "invocationID": "86318d7f46c84e59a713c1c015b53d38"
+      }
+    ],
+    "finalInvocationID": "86318d7f46c84e59a713c1c015b53d38",
+    "identityLimit": "Prepare CLI prints invocation ID. Controls CLI omits it; controls records unit/PID only. Final captures INVOCATION_ID in the unit."
+  },
+  "direction": {
+    "newExecution": false,
+    "priorR2ExitCode": 0,
+    "priorEvidenceRetained": true,
+    "reason": "This follow-up limits checks to private Python. R2 notifier/audit/fund=false and private-cache direction evidence stays unchanged."
+  },
+  "inventory": {
+    "stages": 70,
+    "ordinaryCases": 50,
+    "nativeMutations": 5,
+    "concurrencyCases": 8,
+    "preparedSQL": 56
+  },
+  "changedExistingFiles": [
+    "controller.py",
+    "journal.py"
+  ],
+  "blind": [
+    "No real subject manager/bus connection or authenticated session.",
+    "Environment capture does not establish runtime directory ownership/socket availability/bus authentication/manager operation.",
+    "Popen and native-observation boundaries are replaced; no actual Git/native DB/OID/system/role/provider observation.",
+    "Finite provider INSERT audit is not the complete schema or PostgreSQL parser.",
+    "Caller qualification source checks do not establish native compilation, grants, temp shadow resolution or actual production entry.",
+    "Byte/mode custody does not prove power-loss durability or constrain a hostile local owner."
+  ]
+}

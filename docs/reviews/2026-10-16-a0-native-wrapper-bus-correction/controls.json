@@ -1,0 +1,1116 @@
+{
+  "rows": [
+    {
+      "trial": "baseline",
+      "outcome": "PASS",
+      "exitCode": 0,
+      "assertion": null,
+      "restoredSHA256": {
+        "controller.py": {
+          "sha256": "7b00f0c67c78a4bcab02b013fea396fabe28b21018c47ecc03bbeb728674afea",
+          "mode": "0o600"
+        },
+        "cases.py": {
+          "sha256": "d75049fd4a2cb6b92bf447e1292c1ffdb864c5aab3478a77f11ecd4c354bbbf9",
+          "mode": "0o600"
+        },
+        "fixture.py": {
+          "sha256": "c6259f3a51679e75aab940262f0f42e25c8d3b4d456881d85e1141653c610289",
+          "mode": "0o600"
+        },
+        "journal.py": {
+          "sha256": "8a133c526070cdd70543a2c7cb1f6fff23c295b1d7214fee928d53eb1607a61e",
+          "mode": "0o600"
+        },
+        "policy.py": {
+          "sha256": "825aa4c501eb625eaa657bd987fc974b8980a9fbbd423ba6ce25012c927b7af6",
+          "mode": "0o600"
+        },
+        "run_stage.sh": {
+          "sha256": "f8d028579cc85b9128923ba03101ee7b47f9197fc381efd3d603a34d1f9e0c67",
+          "mode": "0o600"
+        },
+        "sql/assertions.sql": {
+          "sha256": "5df8ae78027e030a97cd259c5dc3f4ffcb72cb7cd28f707c4e9b5d8a78e80eef",
+          "mode": "0o600"
+        },
+        "sql/post_rollback.sql": {
+          "sha256": "bf2611abdfb29ca54e45114f246c24d5952a893f8d5ee78db26f9572b165ff50",
+          "mode": "0o600"
+        },
+        "sql/shadows.sql": {
+          "sha256": "a6f239b4e172e40c613d4d624c6ff8cbfb701005b7f33330f401a9141337be14",
+          "mode": "0o600"
+        }
+      },
+      "stdoutSHA256": "57555acba44417f9dcdca809d7a6782a63315f24ad106bd37e5e8860f0292402",
+      "stderrSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "trial": "harmless-journal",
+      "outcome": "SURVIVED",
+      "exitCode": 0,
+      "assertion": null,
+      "restoredSHA256": {
+        "controller.py": {
+          "sha256": "7b00f0c67c78a4bcab02b013fea396fabe28b21018c47ecc03bbeb728674afea",
+          "mode": "0o600"
+        },
+        "cases.py": {
+          "sha256": "d75049fd4a2cb6b92bf447e1292c1ffdb864c5aab3478a77f11ecd4c354bbbf9",
+          "mode": "0o600"
+        },
+        "fixture.py": {
+          "sha256": "c6259f3a51679e75aab940262f0f42e25c8d3b4d456881d85e1141653c610289",
+          "mode": "0o600"
+        },
+        "journal.py": {
+          "sha256": "8a133c526070cdd70543a2c7cb1f6fff23c295b1d7214fee928d53eb1607a61e",
+          "mode": "0o600"
+        },
+        "policy.py": {
+          "sha256": "825aa4c501eb625eaa657bd987fc974b8980a9fbbd423ba6ce25012c927b7af6",
+          "mode": "0o600"
+        },
+        "run_stage.sh": {
+          "sha256": "f8d028579cc85b9128923ba03101ee7b47f9197fc381efd3d603a34d1f9e0c67",
+          "mode": "0o600"
+        },
+        "sql/assertions.sql": {
+          "sha256": "5df8ae78027e030a97cd259c5dc3f4ffcb72cb7cd28f707c4e9b5d8a78e80eef",
+          "mode": "0o600"
+        },
+        "sql/post_rollback.sql": {
+          "sha256": "bf2611abdfb29ca54e45114f246c24d5952a893f8d5ee78db26f9572b165ff50",
+          "mode": "0o600"
+        },
+        "sql/shadows.sql": {
+          "sha256": "a6f239b4e172e40c613d4d624c6ff8cbfb701005b7f33330f401a9141337be14",
+          "mode": "0o600"
+        }
+      },
+      "stdoutSHA256": "57555acba44417f9dcdca809d7a6782a63315f24ad106bd37e5e8860f0292402",
+      "stderrSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "trial": "harmless-controller",
+      "outcome": "SURVIVED",
+      "exitCode": 0,
+      "assertion": null,
+      "restoredSHA256": {
+        "controller.py": {
+          "sha256": "7b00f0c67c78a4bcab02b013fea396fabe28b21018c47ecc03bbeb728674afea",
+          "mode": "0o600"
+        },
+        "cases.py": {
+          "sha256": "d75049fd4a2cb6b92bf447e1292c1ffdb864c5aab3478a77f11ecd4c354bbbf9",
+          "mode": "0o600"
+        },
+        "fixture.py": {
+          "sha256": "c6259f3a51679e75aab940262f0f42e25c8d3b4d456881d85e1141653c610289",
+          "mode": "0o600"
+        },
+        "journal.py": {
+          "sha256": "8a133c526070cdd70543a2c7cb1f6fff23c295b1d7214fee928d53eb1607a61e",
+          "mode": "0o600"
+        },
+        "policy.py": {
+          "sha256": "825aa4c501eb625eaa657bd987fc974b8980a9fbbd423ba6ce25012c927b7af6",
+          "mode": "0o600"
+        },
+        "run_stage.sh": {
+          "sha256": "f8d028579cc85b9128923ba03101ee7b47f9197fc381efd3d603a34d1f9e0c67",
+          "mode": "0o600"
+        },
+        "sql/assertions.sql": {
+          "sha256": "5df8ae78027e030a97cd259c5dc3f4ffcb72cb7cd28f707c4e9b5d8a78e80eef",
+          "mode": "0o600"
+        },
+        "sql/post_rollback.sql": {
+          "sha256": "bf2611abdfb29ca54e45114f246c24d5952a893f8d5ee78db26f9572b165ff50",
+          "mode": "0o600"
+        },
+        "sql/shadows.sql": {
+          "sha256": "a6f239b4e172e40c613d4d624c6ff8cbfb701005b7f33330f401a9141337be14",
+          "mode": "0o600"
+        }
+      },
+      "stdoutSHA256": "57555acba44417f9dcdca809d7a6782a63315f24ad106bd37e5e8860f0292402",
+      "stderrSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "trial": "harmless-fixture",
+      "outcome": "SURVIVED",
+      "exitCode": 0,
+      "assertion": null,
+      "restoredSHA256": {
+        "controller.py": {
+          "sha256": "7b00f0c67c78a4bcab02b013fea396fabe28b21018c47ecc03bbeb728674afea",
+          "mode": "0o600"
+        },
+        "cases.py": {
+          "sha256": "d75049fd4a2cb6b92bf447e1292c1ffdb864c5aab3478a77f11ecd4c354bbbf9",
+          "mode": "0o600"
+        },
+        "fixture.py": {
+          "sha256": "c6259f3a51679e75aab940262f0f42e25c8d3b4d456881d85e1141653c610289",
+          "mode": "0o600"
+        },
+        "journal.py": {
+          "sha256": "8a133c526070cdd70543a2c7cb1f6fff23c295b1d7214fee928d53eb1607a61e",
+          "mode": "0o600"
+        },
+        "policy.py": {
+          "sha256": "825aa4c501eb625eaa657bd987fc974b8980a9fbbd423ba6ce25012c927b7af6",
+          "mode": "0o600"
+        },
+        "run_stage.sh": {
+          "sha256": "f8d028579cc85b9128923ba03101ee7b47f9197fc381efd3d603a34d1f9e0c67",
+          "mode": "0o600"
+        },
+        "sql/assertions.sql": {
+          "sha256": "5df8ae78027e030a97cd259c5dc3f4ffcb72cb7cd28f707c4e9b5d8a78e80eef",
+          "mode": "0o600"
+        },
+        "sql/post_rollback.sql": {
+          "sha256": "bf2611abdfb29ca54e45114f246c24d5952a893f8d5ee78db26f9572b165ff50",
+          "mode": "0o600"
+        },
+        "sql/shadows.sql": {
+          "sha256": "a6f239b4e172e40c613d4d624c6ff8cbfb701005b7f33330f401a9141337be14",
+          "mode": "0o600"
+        }
+      },
+      "stdoutSHA256": "57555acba44417f9dcdca809d7a6782a63315f24ad106bd37e5e8860f0292402",
+      "stderrSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "trial": "harmless-caller",
+      "outcome": "SURVIVED",
+      "exitCode": 0,
+      "assertion": null,
+      "restoredSHA256": {
+        "controller.py": {
+          "sha256": "7b00f0c67c78a4bcab02b013fea396fabe28b21018c47ecc03bbeb728674afea",
+          "mode": "0o600"
+        },
+        "cases.py": {
+          "sha256": "d75049fd4a2cb6b92bf447e1292c1ffdb864c5aab3478a77f11ecd4c354bbbf9",
+          "mode": "0o600"
+        },
+        "fixture.py": {
+          "sha256": "c6259f3a51679e75aab940262f0f42e25c8d3b4d456881d85e1141653c610289",
+          "mode": "0o600"
+        },
+        "journal.py": {
+          "sha256": "8a133c526070cdd70543a2c7cb1f6fff23c295b1d7214fee928d53eb1607a61e",
+          "mode": "0o600"
+        },
+        "policy.py": {
+          "sha256": "825aa4c501eb625eaa657bd987fc974b8980a9fbbd423ba6ce25012c927b7af6",
+          "mode": "0o600"
+        },
+        "run_stage.sh": {
+          "sha256": "f8d028579cc85b9128923ba03101ee7b47f9197fc381efd3d603a34d1f9e0c67",
+          "mode": "0o600"
+        },
+        "sql/assertions.sql": {
+          "sha256": "5df8ae78027e030a97cd259c5dc3f4ffcb72cb7cd28f707c4e9b5d8a78e80eef",
+          "mode": "0o600"
+        },
+        "sql/post_rollback.sql": {
+          "sha256": "bf2611abdfb29ca54e45114f246c24d5952a893f8d5ee78db26f9572b165ff50",
+          "mode": "0o600"
+        },
+        "sql/shadows.sql": {
+          "sha256": "a6f239b4e172e40c613d4d624c6ff8cbfb701005b7f33330f401a9141337be14",
+          "mode": "0o600"
+        }
+      },
+      "stdoutSHA256": "57555acba44417f9dcdca809d7a6782a63315f24ad106bd37e5e8860f0292402",
+      "stderrSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "trial": "missing-bus-location",
+      "outcome": "KILLED",
+      "exitCode": 1,
+      "assertion": "manager-user-bus-location-missing",
+      "restoredSHA256": {
+        "controller.py": {
+          "sha256": "7b00f0c67c78a4bcab02b013fea396fabe28b21018c47ecc03bbeb728674afea",
+          "mode": "0o600"
+        },
+        "cases.py": {
+          "sha256": "d75049fd4a2cb6b92bf447e1292c1ffdb864c5aab3478a77f11ecd4c354bbbf9",
+          "mode": "0o600"
+        },
+        "fixture.py": {
+          "sha256": "c6259f3a51679e75aab940262f0f42e25c8d3b4d456881d85e1141653c610289",
+          "mode": "0o600"
+        },
+        "journal.py": {
+          "sha256": "8a133c526070cdd70543a2c7cb1f6fff23c295b1d7214fee928d53eb1607a61e",
+          "mode": "0o600"
+        },
+        "policy.py": {
+          "sha256": "825aa4c501eb625eaa657bd987fc974b8980a9fbbd423ba6ce25012c927b7af6",
+          "mode": "0o600"
+        },
+        "run_stage.sh": {
+          "sha256": "f8d028579cc85b9128923ba03101ee7b47f9197fc381efd3d603a34d1f9e0c67",
+          "mode": "0o600"
+        },
+        "sql/assertions.sql": {
+          "sha256": "5df8ae78027e030a97cd259c5dc3f4ffcb72cb7cd28f707c4e9b5d8a78e80eef",
+          "mode": "0o600"
+        },
+        "sql/post_rollback.sql": {
+          "sha256": "bf2611abdfb29ca54e45114f246c24d5952a893f8d5ee78db26f9572b165ff50",
+          "mode": "0o600"
+        },
+        "sql/shadows.sql": {
+          "sha256": "a6f239b4e172e40c613d4d624c6ff8cbfb701005b7f33330f401a9141337be14",
+          "mode": "0o600"
+        }
+      },
+      "stdoutSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderrSHA256": "2c27fd41089872282e3c64524c4268a2a623e166a706e71096eddd37af0b1f29"
+    },
+    {
+      "trial": "manager-location-not-selected",
+      "outcome": "KILLED",
+      "exitCode": 1,
+      "assertion": "manager-user-bus-location-missing",
+      "restoredSHA256": {
+        "controller.py": {
+          "sha256": "7b00f0c67c78a4bcab02b013fea396fabe28b21018c47ecc03bbeb728674afea",
+          "mode": "0o600"
+        },
+        "cases.py": {
+          "sha256": "d75049fd4a2cb6b92bf447e1292c1ffdb864c5aab3478a77f11ecd4c354bbbf9",
+          "mode": "0o600"
+        },
+        "fixture.py": {
+          "sha256": "c6259f3a51679e75aab940262f0f42e25c8d3b4d456881d85e1141653c610289",
+          "mode": "0o600"
+        },
+        "journal.py": {
+          "sha256": "8a133c526070cdd70543a2c7cb1f6fff23c295b1d7214fee928d53eb1607a61e",
+          "mode": "0o600"
+        },
+        "policy.py": {
+          "sha256": "825aa4c501eb625eaa657bd987fc974b8980a9fbbd423ba6ce25012c927b7af6",
+          "mode": "0o600"
+        },
+        "run_stage.sh": {
+          "sha256": "f8d028579cc85b9128923ba03101ee7b47f9197fc381efd3d603a34d1f9e0c67",
+          "mode": "0o600"
+        },
+        "sql/assertions.sql": {
+          "sha256": "5df8ae78027e030a97cd259c5dc3f4ffcb72cb7cd28f707c4e9b5d8a78e80eef",
+          "mode": "0o600"
+        },
+        "sql/post_rollback.sql": {
+          "sha256": "bf2611abdfb29ca54e45114f246c24d5952a893f8d5ee78db26f9572b165ff50",
+          "mode": "0o600"
+        },
+        "sql/shadows.sql": {
+          "sha256": "a6f239b4e172e40c613d4d624c6ff8cbfb701005b7f33330f401a9141337be14",
+          "mode": "0o600"
+        }
+      },
+      "stdoutSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderrSHA256": "3af3e82aa8383ea23751407a1801e49dfc4ee4a097d1f87e7154e09760e5e0c8"
+    },
+    {
+      "trial": "wrong-user-location",
+      "outcome": "KILLED",
+      "exitCode": 1,
+      "assertion": "manager-user-bus-location-missing",
+      "restoredSHA256": {
+        "controller.py": {
+          "sha256": "7b00f0c67c78a4bcab02b013fea396fabe28b21018c47ecc03bbeb728674afea",
+          "mode": "0o600"
+        },
+        "cases.py": {
+          "sha256": "d75049fd4a2cb6b92bf447e1292c1ffdb864c5aab3478a77f11ecd4c354bbbf9",
+          "mode": "0o600"
+        },
+        "fixture.py": {
+          "sha256": "c6259f3a51679e75aab940262f0f42e25c8d3b4d456881d85e1141653c610289",
+          "mode": "0o600"
+        },
+        "journal.py": {
+          "sha256": "8a133c526070cdd70543a2c7cb1f6fff23c295b1d7214fee928d53eb1607a61e",
+          "mode": "0o600"
+        },
+        "policy.py": {
+          "sha256": "825aa4c501eb625eaa657bd987fc974b8980a9fbbd423ba6ce25012c927b7af6",
+          "mode": "0o600"
+        },
+        "run_stage.sh": {
+          "sha256": "f8d028579cc85b9128923ba03101ee7b47f9197fc381efd3d603a34d1f9e0c67",
+          "mode": "0o600"
+        },
+        "sql/assertions.sql": {
+          "sha256": "5df8ae78027e030a97cd259c5dc3f4ffcb72cb7cd28f707c4e9b5d8a78e80eef",
+          "mode": "0o600"
+        },
+        "sql/post_rollback.sql": {
+          "sha256": "bf2611abdfb29ca54e45114f246c24d5952a893f8d5ee78db26f9572b165ff50",
+          "mode": "0o600"
+        },
+        "sql/shadows.sql": {
+          "sha256": "a6f239b4e172e40c613d4d624c6ff8cbfb701005b7f33330f401a9141337be14",
+          "mode": "0o600"
+        }
+      },
+      "stdoutSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderrSHA256": "7383338d5f25f5ea592c9e2e4f4cfcb59aad97584284516ae76f1f910101ebd2"
+    },
+    {
+      "trial": "manager-extra-auth",
+      "outcome": "KILLED",
+      "exitCode": 1,
+      "assertion": "manager-environment-not-exclusive",
+      "restoredSHA256": {
+        "controller.py": {
+          "sha256": "7b00f0c67c78a4bcab02b013fea396fabe28b21018c47ecc03bbeb728674afea",
+          "mode": "0o600"
+        },
+        "cases.py": {
+          "sha256": "d75049fd4a2cb6b92bf447e1292c1ffdb864c5aab3478a77f11ecd4c354bbbf9",
+          "mode": "0o600"
+        },
+        "fixture.py": {
+          "sha256": "c6259f3a51679e75aab940262f0f42e25c8d3b4d456881d85e1141653c610289",
+          "mode": "0o600"
+        },
+        "journal.py": {
+          "sha256": "8a133c526070cdd70543a2c7cb1f6fff23c295b1d7214fee928d53eb1607a61e",
+          "mode": "0o600"
+        },
+        "policy.py": {
+          "sha256": "825aa4c501eb625eaa657bd987fc974b8980a9fbbd423ba6ce25012c927b7af6",
+          "mode": "0o600"
+        },
+        "run_stage.sh": {
+          "sha256": "f8d028579cc85b9128923ba03101ee7b47f9197fc381efd3d603a34d1f9e0c67",
+          "mode": "0o600"
+        },
+        "sql/assertions.sql": {
+          "sha256": "5df8ae78027e030a97cd259c5dc3f4ffcb72cb7cd28f707c4e9b5d8a78e80eef",
+          "mode": "0o600"
+        },
+        "sql/post_rollback.sql": {
+          "sha256": "bf2611abdfb29ca54e45114f246c24d5952a893f8d5ee78db26f9572b165ff50",
+          "mode": "0o600"
+        },
+        "sql/shadows.sql": {
+          "sha256": "a6f239b4e172e40c613d4d624c6ff8cbfb701005b7f33330f401a9141337be14",
+          "mode": "0o600"
+        }
+      },
+      "stdoutSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderrSHA256": "cb2f73256ad75eb1f0dc3348dae134ab11210a2ce17715528723b52d9d9ea493"
+    },
+    {
+      "trial": "ordinary-location-leak",
+      "outcome": "KILLED",
+      "exitCode": 1,
+      "assertion": "ordinary-environment-not-exclusive",
+      "restoredSHA256": {
+        "controller.py": {
+          "sha256": "7b00f0c67c78a4bcab02b013fea396fabe28b21018c47ecc03bbeb728674afea",
+          "mode": "0o600"
+        },
+        "cases.py": {
+          "sha256": "d75049fd4a2cb6b92bf447e1292c1ffdb864c5aab3478a77f11ecd4c354bbbf9",
+          "mode": "0o600"
+        },
+        "fixture.py": {
+          "sha256": "c6259f3a51679e75aab940262f0f42e25c8d3b4d456881d85e1141653c610289",
+          "mode": "0o600"
+        },
+        "journal.py": {
+          "sha256": "8a133c526070cdd70543a2c7cb1f6fff23c295b1d7214fee928d53eb1607a61e",
+          "mode": "0o600"
+        },
+        "policy.py": {
+          "sha256": "825aa4c501eb625eaa657bd987fc974b8980a9fbbd423ba6ce25012c927b7af6",
+          "mode": "0o600"
+        },
+        "run_stage.sh": {
+          "sha256": "f8d028579cc85b9128923ba03101ee7b47f9197fc381efd3d603a34d1f9e0c67",
+          "mode": "0o600"
+        },
+        "sql/assertions.sql": {
+          "sha256": "5df8ae78027e030a97cd259c5dc3f4ffcb72cb7cd28f707c4e9b5d8a78e80eef",
+          "mode": "0o600"
+        },
+        "sql/post_rollback.sql": {
+          "sha256": "bf2611abdfb29ca54e45114f246c24d5952a893f8d5ee78db26f9572b165ff50",
+          "mode": "0o600"
+        },
+        "sql/shadows.sql": {
+          "sha256": "a6f239b4e172e40c613d4d624c6ff8cbfb701005b7f33330f401a9141337be14",
+          "mode": "0o600"
+        }
+      },
+      "stdoutSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderrSHA256": "846f0c0cce52e0e570b4a9d36cb12e08fb3c2f582face9f5d077bf7f1d39801c"
+    },
+    {
+      "trial": "inherited-environment",
+      "outcome": "KILLED",
+      "exitCode": 1,
+      "assertion": "manager-environment-intent-mismatch",
+      "restoredSHA256": {
+        "controller.py": {
+          "sha256": "7b00f0c67c78a4bcab02b013fea396fabe28b21018c47ecc03bbeb728674afea",
+          "mode": "0o600"
+        },
+        "cases.py": {
+          "sha256": "d75049fd4a2cb6b92bf447e1292c1ffdb864c5aab3478a77f11ecd4c354bbbf9",
+          "mode": "0o600"
+        },
+        "fixture.py": {
+          "sha256": "c6259f3a51679e75aab940262f0f42e25c8d3b4d456881d85e1141653c610289",
+          "mode": "0o600"
+        },
+        "journal.py": {
+          "sha256": "8a133c526070cdd70543a2c7cb1f6fff23c295b1d7214fee928d53eb1607a61e",
+          "mode": "0o600"
+        },
+        "policy.py": {
+          "sha256": "825aa4c501eb625eaa657bd987fc974b8980a9fbbd423ba6ce25012c927b7af6",
+          "mode": "0o600"
+        },
+        "run_stage.sh": {
+          "sha256": "f8d028579cc85b9128923ba03101ee7b47f9197fc381efd3d603a34d1f9e0c67",
+          "mode": "0o600"
+        },
+        "sql/assertions.sql": {
+          "sha256": "5df8ae78027e030a97cd259c5dc3f4ffcb72cb7cd28f707c4e9b5d8a78e80eef",
+          "mode": "0o600"
+        },
+        "sql/post_rollback.sql": {
+          "sha256": "bf2611abdfb29ca54e45114f246c24d5952a893f8d5ee78db26f9572b165ff50",
+          "mode": "0o600"
+        },
+        "sql/shadows.sql": {
+          "sha256": "a6f239b4e172e40c613d4d624c6ff8cbfb701005b7f33330f401a9141337be14",
+          "mode": "0o600"
+        }
+      },
+      "stdoutSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderrSHA256": "2929facabaad1397aa9b1fae8754a3e929055c30866ec22d1bb9cebe0e547c89"
+    },
+    {
+      "trial": "environment-not-journaled",
+      "outcome": "KILLED",
+      "exitCode": 1,
+      "assertion": "manager-environment-intent-mismatch",
+      "restoredSHA256": {
+        "controller.py": {
+          "sha256": "7b00f0c67c78a4bcab02b013fea396fabe28b21018c47ecc03bbeb728674afea",
+          "mode": "0o600"
+        },
+        "cases.py": {
+          "sha256": "d75049fd4a2cb6b92bf447e1292c1ffdb864c5aab3478a77f11ecd4c354bbbf9",
+          "mode": "0o600"
+        },
+        "fixture.py": {
+          "sha256": "c6259f3a51679e75aab940262f0f42e25c8d3b4d456881d85e1141653c610289",
+          "mode": "0o600"
+        },
+        "journal.py": {
+          "sha256": "8a133c526070cdd70543a2c7cb1f6fff23c295b1d7214fee928d53eb1607a61e",
+          "mode": "0o600"
+        },
+        "policy.py": {
+          "sha256": "825aa4c501eb625eaa657bd987fc974b8980a9fbbd423ba6ce25012c927b7af6",
+          "mode": "0o600"
+        },
+        "run_stage.sh": {
+          "sha256": "f8d028579cc85b9128923ba03101ee7b47f9197fc381efd3d603a34d1f9e0c67",
+          "mode": "0o600"
+        },
+        "sql/assertions.sql": {
+          "sha256": "5df8ae78027e030a97cd259c5dc3f4ffcb72cb7cd28f707c4e9b5d8a78e80eef",
+          "mode": "0o600"
+        },
+        "sql/post_rollback.sql": {
+          "sha256": "bf2611abdfb29ca54e45114f246c24d5952a893f8d5ee78db26f9572b165ff50",
+          "mode": "0o600"
+        },
+        "sql/shadows.sql": {
+          "sha256": "a6f239b4e172e40c613d4d624c6ff8cbfb701005b7f33330f401a9141337be14",
+          "mode": "0o600"
+        }
+      },
+      "stdoutSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderrSHA256": "ab0ea775743b566c85b31dbdac4c65063dc17b6645d1b432a7efafb4eae3d617"
+    },
+    {
+      "trial": "binding-hash",
+      "outcome": "KILLED",
+      "exitCode": 1,
+      "assertion": "Binding hash refusal missing",
+      "restoredSHA256": {
+        "controller.py": {
+          "sha256": "7b00f0c67c78a4bcab02b013fea396fabe28b21018c47ecc03bbeb728674afea",
+          "mode": "0o600"
+        },
+        "cases.py": {
+          "sha256": "d75049fd4a2cb6b92bf447e1292c1ffdb864c5aab3478a77f11ecd4c354bbbf9",
+          "mode": "0o600"
+        },
+        "fixture.py": {
+          "sha256": "c6259f3a51679e75aab940262f0f42e25c8d3b4d456881d85e1141653c610289",
+          "mode": "0o600"
+        },
+        "journal.py": {
+          "sha256": "8a133c526070cdd70543a2c7cb1f6fff23c295b1d7214fee928d53eb1607a61e",
+          "mode": "0o600"
+        },
+        "policy.py": {
+          "sha256": "825aa4c501eb625eaa657bd987fc974b8980a9fbbd423ba6ce25012c927b7af6",
+          "mode": "0o600"
+        },
+        "run_stage.sh": {
+          "sha256": "f8d028579cc85b9128923ba03101ee7b47f9197fc381efd3d603a34d1f9e0c67",
+          "mode": "0o600"
+        },
+        "sql/assertions.sql": {
+          "sha256": "5df8ae78027e030a97cd259c5dc3f4ffcb72cb7cd28f707c4e9b5d8a78e80eef",
+          "mode": "0o600"
+        },
+        "sql/post_rollback.sql": {
+          "sha256": "bf2611abdfb29ca54e45114f246c24d5952a893f8d5ee78db26f9572b165ff50",
+          "mode": "0o600"
+        },
+        "sql/shadows.sql": {
+          "sha256": "a6f239b4e172e40c613d4d624c6ff8cbfb701005b7f33330f401a9141337be14",
+          "mode": "0o600"
+        }
+      },
+      "stdoutSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderrSHA256": "8c5c347f279fc406341d833fce730ba4eefe1a5277249af3da04fbae92da078d"
+    },
+    {
+      "trial": "binding-symlink",
+      "outcome": "KILLED",
+      "exitCode": 1,
+      "assertion": "Binding symlink refusal missing",
+      "restoredSHA256": {
+        "controller.py": {
+          "sha256": "7b00f0c67c78a4bcab02b013fea396fabe28b21018c47ecc03bbeb728674afea",
+          "mode": "0o600"
+        },
+        "cases.py": {
+          "sha256": "d75049fd4a2cb6b92bf447e1292c1ffdb864c5aab3478a77f11ecd4c354bbbf9",
+          "mode": "0o600"
+        },
+        "fixture.py": {
+          "sha256": "c6259f3a51679e75aab940262f0f42e25c8d3b4d456881d85e1141653c610289",
+          "mode": "0o600"
+        },
+        "journal.py": {
+          "sha256": "8a133c526070cdd70543a2c7cb1f6fff23c295b1d7214fee928d53eb1607a61e",
+          "mode": "0o600"
+        },
+        "policy.py": {
+          "sha256": "825aa4c501eb625eaa657bd987fc974b8980a9fbbd423ba6ce25012c927b7af6",
+          "mode": "0o600"
+        },
+        "run_stage.sh": {
+          "sha256": "f8d028579cc85b9128923ba03101ee7b47f9197fc381efd3d603a34d1f9e0c67",
+          "mode": "0o600"
+        },
+        "sql/assertions.sql": {
+          "sha256": "5df8ae78027e030a97cd259c5dc3f4ffcb72cb7cd28f707c4e9b5d8a78e80eef",
+          "mode": "0o600"
+        },
+        "sql/post_rollback.sql": {
+          "sha256": "bf2611abdfb29ca54e45114f246c24d5952a893f8d5ee78db26f9572b165ff50",
+          "mode": "0o600"
+        },
+        "sql/shadows.sql": {
+          "sha256": "a6f239b4e172e40c613d4d624c6ff8cbfb701005b7f33330f401a9141337be14",
+          "mode": "0o600"
+        }
+      },
+      "stdoutSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderrSHA256": "71ee57d837d869ad5b99ee6a9854c2f3489e9ebd8387bc3e941a0e1626ba8b7a"
+    },
+    {
+      "trial": "child-namespace",
+      "outcome": "KILLED",
+      "exitCode": 1,
+      "assertion": "P2-1 composed manager/child request namespace collided",
+      "restoredSHA256": {
+        "controller.py": {
+          "sha256": "7b00f0c67c78a4bcab02b013fea396fabe28b21018c47ecc03bbeb728674afea",
+          "mode": "0o600"
+        },
+        "cases.py": {
+          "sha256": "d75049fd4a2cb6b92bf447e1292c1ffdb864c5aab3478a77f11ecd4c354bbbf9",
+          "mode": "0o600"
+        },
+        "fixture.py": {
+          "sha256": "c6259f3a51679e75aab940262f0f42e25c8d3b4d456881d85e1141653c610289",
+          "mode": "0o600"
+        },
+        "journal.py": {
+          "sha256": "8a133c526070cdd70543a2c7cb1f6fff23c295b1d7214fee928d53eb1607a61e",
+          "mode": "0o600"
+        },
+        "policy.py": {
+          "sha256": "825aa4c501eb625eaa657bd987fc974b8980a9fbbd423ba6ce25012c927b7af6",
+          "mode": "0o600"
+        },
+        "run_stage.sh": {
+          "sha256": "f8d028579cc85b9128923ba03101ee7b47f9197fc381efd3d603a34d1f9e0c67",
+          "mode": "0o600"
+        },
+        "sql/assertions.sql": {
+          "sha256": "5df8ae78027e030a97cd259c5dc3f4ffcb72cb7cd28f707c4e9b5d8a78e80eef",
+          "mode": "0o600"
+        },
+        "sql/post_rollback.sql": {
+          "sha256": "bf2611abdfb29ca54e45114f246c24d5952a893f8d5ee78db26f9572b165ff50",
+          "mode": "0o600"
+        },
+        "sql/shadows.sql": {
+          "sha256": "a6f239b4e172e40c613d4d624c6ff8cbfb701005b7f33330f401a9141337be14",
+          "mode": "0o600"
+        }
+      },
+      "stdoutSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderrSHA256": "d31bab3ae91a645e5d54c3a03080df74e174ecdcf69eb5a61f9f3ae7e672bb7e"
+    },
+    {
+      "trial": "manager-ack",
+      "outcome": "KILLED",
+      "exitCode": 1,
+      "assertion": "P2-1 manager ACK missing",
+      "restoredSHA256": {
+        "controller.py": {
+          "sha256": "7b00f0c67c78a4bcab02b013fea396fabe28b21018c47ecc03bbeb728674afea",
+          "mode": "0o600"
+        },
+        "cases.py": {
+          "sha256": "d75049fd4a2cb6b92bf447e1292c1ffdb864c5aab3478a77f11ecd4c354bbbf9",
+          "mode": "0o600"
+        },
+        "fixture.py": {
+          "sha256": "c6259f3a51679e75aab940262f0f42e25c8d3b4d456881d85e1141653c610289",
+          "mode": "0o600"
+        },
+        "journal.py": {
+          "sha256": "8a133c526070cdd70543a2c7cb1f6fff23c295b1d7214fee928d53eb1607a61e",
+          "mode": "0o600"
+        },
+        "policy.py": {
+          "sha256": "825aa4c501eb625eaa657bd987fc974b8980a9fbbd423ba6ce25012c927b7af6",
+          "mode": "0o600"
+        },
+        "run_stage.sh": {
+          "sha256": "f8d028579cc85b9128923ba03101ee7b47f9197fc381efd3d603a34d1f9e0c67",
+          "mode": "0o600"
+        },
+        "sql/assertions.sql": {
+          "sha256": "5df8ae78027e030a97cd259c5dc3f4ffcb72cb7cd28f707c4e9b5d8a78e80eef",
+          "mode": "0o600"
+        },
+        "sql/post_rollback.sql": {
+          "sha256": "bf2611abdfb29ca54e45114f246c24d5952a893f8d5ee78db26f9572b165ff50",
+          "mode": "0o600"
+        },
+        "sql/shadows.sql": {
+          "sha256": "a6f239b4e172e40c613d4d624c6ff8cbfb701005b7f33330f401a9141337be14",
+          "mode": "0o600"
+        }
+      },
+      "stdoutSHA256": "2e4ceddfefd2997741946ca9ed7af5bfd0e944dc1a3800ca37c0d15dd4b58972",
+      "stderrSHA256": "ef85d7fce9e636a3e31bf8b633523f7eb02574c5c924cbfe5d808f98f9d8b257"
+    },
+    {
+      "trial": "provider-tuple",
+      "outcome": "KILLED",
+      "exitCode": 1,
+      "assertion": "P2-2 provider connection tuple differs",
+      "restoredSHA256": {
+        "controller.py": {
+          "sha256": "7b00f0c67c78a4bcab02b013fea396fabe28b21018c47ecc03bbeb728674afea",
+          "mode": "0o600"
+        },
+        "cases.py": {
+          "sha256": "d75049fd4a2cb6b92bf447e1292c1ffdb864c5aab3478a77f11ecd4c354bbbf9",
+          "mode": "0o600"
+        },
+        "fixture.py": {
+          "sha256": "c6259f3a51679e75aab940262f0f42e25c8d3b4d456881d85e1141653c610289",
+          "mode": "0o600"
+        },
+        "journal.py": {
+          "sha256": "8a133c526070cdd70543a2c7cb1f6fff23c295b1d7214fee928d53eb1607a61e",
+          "mode": "0o600"
+        },
+        "policy.py": {
+          "sha256": "825aa4c501eb625eaa657bd987fc974b8980a9fbbd423ba6ce25012c927b7af6",
+          "mode": "0o600"
+        },
+        "run_stage.sh": {
+          "sha256": "f8d028579cc85b9128923ba03101ee7b47f9197fc381efd3d603a34d1f9e0c67",
+          "mode": "0o600"
+        },
+        "sql/assertions.sql": {
+          "sha256": "5df8ae78027e030a97cd259c5dc3f4ffcb72cb7cd28f707c4e9b5d8a78e80eef",
+          "mode": "0o600"
+        },
+        "sql/post_rollback.sql": {
+          "sha256": "bf2611abdfb29ca54e45114f246c24d5952a893f8d5ee78db26f9572b165ff50",
+          "mode": "0o600"
+        },
+        "sql/shadows.sql": {
+          "sha256": "a6f239b4e172e40c613d4d624c6ff8cbfb701005b7f33330f401a9141337be14",
+          "mode": "0o600"
+        }
+      },
+      "stdoutSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderrSHA256": "cb18576ce187fdca79305f6e64e5c6bc9098e154bcc4d687d545c65b14d12421"
+    },
+    {
+      "trial": "claude-model",
+      "outcome": "KILLED",
+      "exitCode": 1,
+      "assertion": "P2-2 provider model violates retained constraint",
+      "restoredSHA256": {
+        "controller.py": {
+          "sha256": "7b00f0c67c78a4bcab02b013fea396fabe28b21018c47ecc03bbeb728674afea",
+          "mode": "0o600"
+        },
+        "cases.py": {
+          "sha256": "d75049fd4a2cb6b92bf447e1292c1ffdb864c5aab3478a77f11ecd4c354bbbf9",
+          "mode": "0o600"
+        },
+        "fixture.py": {
+          "sha256": "c6259f3a51679e75aab940262f0f42e25c8d3b4d456881d85e1141653c610289",
+          "mode": "0o600"
+        },
+        "journal.py": {
+          "sha256": "8a133c526070cdd70543a2c7cb1f6fff23c295b1d7214fee928d53eb1607a61e",
+          "mode": "0o600"
+        },
+        "policy.py": {
+          "sha256": "825aa4c501eb625eaa657bd987fc974b8980a9fbbd423ba6ce25012c927b7af6",
+          "mode": "0o600"
+        },
+        "run_stage.sh": {
+          "sha256": "f8d028579cc85b9128923ba03101ee7b47f9197fc381efd3d603a34d1f9e0c67",
+          "mode": "0o600"
+        },
+        "sql/assertions.sql": {
+          "sha256": "5df8ae78027e030a97cd259c5dc3f4ffcb72cb7cd28f707c4e9b5d8a78e80eef",
+          "mode": "0o600"
+        },
+        "sql/post_rollback.sql": {
+          "sha256": "bf2611abdfb29ca54e45114f246c24d5952a893f8d5ee78db26f9572b165ff50",
+          "mode": "0o600"
+        },
+        "sql/shadows.sql": {
+          "sha256": "a6f239b4e172e40c613d4d624c6ff8cbfb701005b7f33330f401a9141337be14",
+          "mode": "0o600"
+        }
+      },
+      "stdoutSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderrSHA256": "e3577aa22ff03851a8692707b416ee241760d6d290dba5524f321ac558169e73"
+    },
+    {
+      "trial": "claude-mode",
+      "outcome": "KILLED",
+      "exitCode": 1,
+      "assertion": "P2-2 connection auth mode differs from retained schema",
+      "restoredSHA256": {
+        "controller.py": {
+          "sha256": "7b00f0c67c78a4bcab02b013fea396fabe28b21018c47ecc03bbeb728674afea",
+          "mode": "0o600"
+        },
+        "cases.py": {
+          "sha256": "d75049fd4a2cb6b92bf447e1292c1ffdb864c5aab3478a77f11ecd4c354bbbf9",
+          "mode": "0o600"
+        },
+        "fixture.py": {
+          "sha256": "c6259f3a51679e75aab940262f0f42e25c8d3b4d456881d85e1141653c610289",
+          "mode": "0o600"
+        },
+        "journal.py": {
+          "sha256": "8a133c526070cdd70543a2c7cb1f6fff23c295b1d7214fee928d53eb1607a61e",
+          "mode": "0o600"
+        },
+        "policy.py": {
+          "sha256": "825aa4c501eb625eaa657bd987fc974b8980a9fbbd423ba6ce25012c927b7af6",
+          "mode": "0o600"
+        },
+        "run_stage.sh": {
+          "sha256": "f8d028579cc85b9128923ba03101ee7b47f9197fc381efd3d603a34d1f9e0c67",
+          "mode": "0o600"
+        },
+        "sql/assertions.sql": {
+          "sha256": "5df8ae78027e030a97cd259c5dc3f4ffcb72cb7cd28f707c4e9b5d8a78e80eef",
+          "mode": "0o600"
+        },
+        "sql/post_rollback.sql": {
+          "sha256": "bf2611abdfb29ca54e45114f246c24d5952a893f8d5ee78db26f9572b165ff50",
+          "mode": "0o600"
+        },
+        "sql/shadows.sql": {
+          "sha256": "a6f239b4e172e40c613d4d624c6ff8cbfb701005b7f33330f401a9141337be14",
+          "mode": "0o600"
+        }
+      },
+      "stdoutSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderrSHA256": "dfe05a268d9cca59d196d8a2f7241687aaef5817898e5a057fd2d61994ef3a08"
+    },
+    {
+      "trial": "provider-caller-token",
+      "outcome": "KILLED",
+      "exitCode": 1,
+      "assertion": "P2-2 finish caller token differs",
+      "restoredSHA256": {
+        "controller.py": {
+          "sha256": "7b00f0c67c78a4bcab02b013fea396fabe28b21018c47ecc03bbeb728674afea",
+          "mode": "0o600"
+        },
+        "cases.py": {
+          "sha256": "d75049fd4a2cb6b92bf447e1292c1ffdb864c5aab3478a77f11ecd4c354bbbf9",
+          "mode": "0o600"
+        },
+        "fixture.py": {
+          "sha256": "c6259f3a51679e75aab940262f0f42e25c8d3b4d456881d85e1141653c610289",
+          "mode": "0o600"
+        },
+        "journal.py": {
+          "sha256": "8a133c526070cdd70543a2c7cb1f6fff23c295b1d7214fee928d53eb1607a61e",
+          "mode": "0o600"
+        },
+        "policy.py": {
+          "sha256": "825aa4c501eb625eaa657bd987fc974b8980a9fbbd423ba6ce25012c927b7af6",
+          "mode": "0o600"
+        },
+        "run_stage.sh": {
+          "sha256": "f8d028579cc85b9128923ba03101ee7b47f9197fc381efd3d603a34d1f9e0c67",
+          "mode": "0o600"
+        },
+        "sql/assertions.sql": {
+          "sha256": "5df8ae78027e030a97cd259c5dc3f4ffcb72cb7cd28f707c4e9b5d8a78e80eef",
+          "mode": "0o600"
+        },
+        "sql/post_rollback.sql": {
+          "sha256": "bf2611abdfb29ca54e45114f246c24d5952a893f8d5ee78db26f9572b165ff50",
+          "mode": "0o600"
+        },
+        "sql/shadows.sql": {
+          "sha256": "a6f239b4e172e40c613d4d624c6ff8cbfb701005b7f33330f401a9141337be14",
+          "mode": "0o600"
+        }
+      },
+      "stdoutSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderrSHA256": "384ebcb0d54664153c6f0c2e51e9b4fc1ea4f63f9a0ced2b28f28d40017675d8"
+    },
+    {
+      "trial": "caller-jsonb",
+      "outcome": "KILLED",
+      "exitCode": 1,
+      "assertion": "P2-3 unqualified caller cast jsonb",
+      "restoredSHA256": {
+        "controller.py": {
+          "sha256": "7b00f0c67c78a4bcab02b013fea396fabe28b21018c47ecc03bbeb728674afea",
+          "mode": "0o600"
+        },
+        "cases.py": {
+          "sha256": "d75049fd4a2cb6b92bf447e1292c1ffdb864c5aab3478a77f11ecd4c354bbbf9",
+          "mode": "0o600"
+        },
+        "fixture.py": {
+          "sha256": "c6259f3a51679e75aab940262f0f42e25c8d3b4d456881d85e1141653c610289",
+          "mode": "0o600"
+        },
+        "journal.py": {
+          "sha256": "8a133c526070cdd70543a2c7cb1f6fff23c295b1d7214fee928d53eb1607a61e",
+          "mode": "0o600"
+        },
+        "policy.py": {
+          "sha256": "825aa4c501eb625eaa657bd987fc974b8980a9fbbd423ba6ce25012c927b7af6",
+          "mode": "0o600"
+        },
+        "run_stage.sh": {
+          "sha256": "f8d028579cc85b9128923ba03101ee7b47f9197fc381efd3d603a34d1f9e0c67",
+          "mode": "0o600"
+        },
+        "sql/assertions.sql": {
+          "sha256": "5df8ae78027e030a97cd259c5dc3f4ffcb72cb7cd28f707c4e9b5d8a78e80eef",
+          "mode": "0o600"
+        },
+        "sql/post_rollback.sql": {
+          "sha256": "bf2611abdfb29ca54e45114f246c24d5952a893f8d5ee78db26f9572b165ff50",
+          "mode": "0o600"
+        },
+        "sql/shadows.sql": {
+          "sha256": "a6f239b4e172e40c613d4d624c6ff8cbfb701005b7f33330f401a9141337be14",
+          "mode": "0o600"
+        }
+      },
+      "stdoutSHA256": "2e4ceddfefd2997741946ca9ed7af5bfd0e944dc1a3800ca37c0d15dd4b58972",
+      "stderrSHA256": "d7e4ebae0c8c44946dab79d473807b7995afd4814bb33c6cee924c077f3d4643"
+    },
+    {
+      "trial": "caller-variable",
+      "outcome": "KILLED",
+      "exitCode": 1,
+      "assertion": "P2-3 unqualified caller declaration",
+      "restoredSHA256": {
+        "controller.py": {
+          "sha256": "7b00f0c67c78a4bcab02b013fea396fabe28b21018c47ecc03bbeb728674afea",
+          "mode": "0o600"
+        },
+        "cases.py": {
+          "sha256": "d75049fd4a2cb6b92bf447e1292c1ffdb864c5aab3478a77f11ecd4c354bbbf9",
+          "mode": "0o600"
+        },
+        "fixture.py": {
+          "sha256": "c6259f3a51679e75aab940262f0f42e25c8d3b4d456881d85e1141653c610289",
+          "mode": "0o600"
+        },
+        "journal.py": {
+          "sha256": "8a133c526070cdd70543a2c7cb1f6fff23c295b1d7214fee928d53eb1607a61e",
+          "mode": "0o600"
+        },
+        "policy.py": {
+          "sha256": "825aa4c501eb625eaa657bd987fc974b8980a9fbbd423ba6ce25012c927b7af6",
+          "mode": "0o600"
+        },
+        "run_stage.sh": {
+          "sha256": "f8d028579cc85b9128923ba03101ee7b47f9197fc381efd3d603a34d1f9e0c67",
+          "mode": "0o600"
+        },
+        "sql/assertions.sql": {
+          "sha256": "5df8ae78027e030a97cd259c5dc3f4ffcb72cb7cd28f707c4e9b5d8a78e80eef",
+          "mode": "0o600"
+        },
+        "sql/post_rollback.sql": {
+          "sha256": "bf2611abdfb29ca54e45114f246c24d5952a893f8d5ee78db26f9572b165ff50",
+          "mode": "0o600"
+        },
+        "sql/shadows.sql": {
+          "sha256": "a6f239b4e172e40c613d4d624c6ff8cbfb701005b7f33330f401a9141337be14",
+          "mode": "0o600"
+        }
+      },
+      "stdoutSHA256": "2e4ceddfefd2997741946ca9ed7af5bfd0e944dc1a3800ca37c0d15dd4b58972",
+      "stderrSHA256": "88c3c4a7dca738621a31d5dd519b3c4b651994963baa9f0ba399a7043258a872"
+    },
+    {
+      "trial": "caller-signature",
+      "outcome": "KILLED",
+      "exitCode": 1,
+      "assertion": "P2-3 signature types unqualified",
+      "restoredSHA256": {
+        "controller.py": {
+          "sha256": "7b00f0c67c78a4bcab02b013fea396fabe28b21018c47ecc03bbeb728674afea",
+          "mode": "0o600"
+        },
+        "cases.py": {
+          "sha256": "d75049fd4a2cb6b92bf447e1292c1ffdb864c5aab3478a77f11ecd4c354bbbf9",
+          "mode": "0o600"
+        },
+        "fixture.py": {
+          "sha256": "c6259f3a51679e75aab940262f0f42e25c8d3b4d456881d85e1141653c610289",
+          "mode": "0o600"
+        },
+        "journal.py": {
+          "sha256": "8a133c526070cdd70543a2c7cb1f6fff23c295b1d7214fee928d53eb1607a61e",
+          "mode": "0o600"
+        },
+        "policy.py": {
+          "sha256": "825aa4c501eb625eaa657bd987fc974b8980a9fbbd423ba6ce25012c927b7af6",
+          "mode": "0o600"
+        },
+        "run_stage.sh": {
+          "sha256": "f8d028579cc85b9128923ba03101ee7b47f9197fc381efd3d603a34d1f9e0c67",
+          "mode": "0o600"
+        },
+        "sql/assertions.sql": {
+          "sha256": "5df8ae78027e030a97cd259c5dc3f4ffcb72cb7cd28f707c4e9b5d8a78e80eef",
+          "mode": "0o600"
+        },
+        "sql/post_rollback.sql": {
+          "sha256": "bf2611abdfb29ca54e45114f246c24d5952a893f8d5ee78db26f9572b165ff50",
+          "mode": "0o600"
+        },
+        "sql/shadows.sql": {
+          "sha256": "a6f239b4e172e40c613d4d624c6ff8cbfb701005b7f33330f401a9141337be14",
+          "mode": "0o600"
+        }
+      },
+      "stdoutSHA256": "2e4ceddfefd2997741946ca9ed7af5bfd0e944dc1a3800ca37c0d15dd4b58972",
+      "stderrSHA256": "2e03cbfdd77a9b8f9e463c2faf78a481666b5b1c1e26661d87e5667e211d7fbd"
+    },
+    {
+      "trial": "restored",
+      "outcome": "PASS",
+      "exitCode": 0,
+      "assertion": null,
+      "restoredSHA256": {
+        "controller.py": {
+          "sha256": "7b00f0c67c78a4bcab02b013fea396fabe28b21018c47ecc03bbeb728674afea",
+          "mode": "0o600"
+        },
+        "cases.py": {
+          "sha256": "d75049fd4a2cb6b92bf447e1292c1ffdb864c5aab3478a77f11ecd4c354bbbf9",
+          "mode": "0o600"
+        },
+        "fixture.py": {
+          "sha256": "c6259f3a51679e75aab940262f0f42e25c8d3b4d456881d85e1141653c610289",
+          "mode": "0o600"
+        },
+        "journal.py": {
+          "sha256": "8a133c526070cdd70543a2c7cb1f6fff23c295b1d7214fee928d53eb1607a61e",
+          "mode": "0o600"
+        },
+        "policy.py": {
+          "sha256": "825aa4c501eb625eaa657bd987fc974b8980a9fbbd423ba6ce25012c927b7af6",
+          "mode": "0o600"
+        },
+        "run_stage.sh": {
+          "sha256": "f8d028579cc85b9128923ba03101ee7b47f9197fc381efd3d603a34d1f9e0c67",
+          "mode": "0o600"
+        },
+        "sql/assertions.sql": {
+          "sha256": "5df8ae78027e030a97cd259c5dc3f4ffcb72cb7cd28f707c4e9b5d8a78e80eef",
+          "mode": "0o600"
+        },
+        "sql/post_rollback.sql": {
+          "sha256": "bf2611abdfb29ca54e45114f246c24d5952a893f8d5ee78db26f9572b165ff50",
+          "mode": "0o600"
+        },
+        "sql/shadows.sql": {
+          "sha256": "a6f239b4e172e40c613d4d624c6ff8cbfb701005b7f33330f401a9141337be14",
+          "mode": "0o600"
+        }
+      },
+      "stdoutSHA256": "57555acba44417f9dcdca809d7a6782a63315f24ad106bd37e5e8860f0292402",
+      "stderrSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "nativeTransports": 0,
+  "nativeSQLParsed": false,
+  "blind": [
+    "Environment capture cannot establish runtime directory ownership, socket availability, bus authentication, manager behavior or installed process success. No bus/socket/manager is contacted.",
+    "Inert Popen boundary is not systemd, Docker, Git or PostgreSQL execution.",
+    "Finite generated INSERT audit covers the named provider FK/mode/model/caller fields, not all retained schema or PostgreSQL semantics.",
+    "Catalog-qualified caller source is not proof of native compilation or production function reach."
+  ]
+}

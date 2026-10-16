@@ -1,0 +1,23 @@
+{
+  "files": {
+    "controller.py": "7b00f0c67c78a4bcab02b013fea396fabe28b21018c47ecc03bbeb728674afea",
+    "cases.py": "d75049fd4a2cb6b92bf447e1292c1ffdb864c5aab3478a77f11ecd4c354bbbf9",
+    "fixture.py": "c6259f3a51679e75aab940262f0f42e25c8d3b4d456881d85e1141653c610289",
+    "journal.py": "8a133c526070cdd70543a2c7cb1f6fff23c295b1d7214fee928d53eb1607a61e",
+    "policy.py": "825aa4c501eb625eaa657bd987fc974b8980a9fbbd423ba6ce25012c927b7af6",
+    "run_stage.sh": "f8d028579cc85b9128923ba03101ee7b47f9197fc381efd3d603a34d1f9e0c67",
+    "sql/assertions.sql": "5df8ae78027e030a97cd259c5dc3f4ffcb72cb7cd28f707c4e9b5d8a78e80eef",
+    "sql/post_rollback.sql": "bf2611abdfb29ca54e45114f246c24d5952a893f8d5ee78db26f9572b165ff50",
+    "sql/shadows.sql": "a6f239b4e172e40c613d4d624c6ff8cbfb701005b7f33330f401a9141337be14"
+  },
+  "bindings": {
+    "admission.example.json": "65b1ea503178e2dfd609a521593c657c1ddcd141319f951bf4bdbffb33e5a022",
+    "inventory.json": "0f60410e76ab075d6647258c3d5143762d198b6939dacb2c490a8b703a6692d8",
+    "preceding-helper-pins.json": "fee5abc4381212e0125f1400d91601f87f7bfdbcdfaac93489348bd91fd8b057",
+    "proposed-target.json": "cd0b0469fd835a1ce43002a081ee84992ccdf0bbff05dd5b9c3cda4d67ad10a1",
+    "source-pins.json": "21da54971c84815e569d9ef4a5cf118295f900abd964abc5ce468eef0f30c623"
+  },
+  "wrapperBaseCommit": "3c79ca18f344adcceaaca61c20ec367feb94b513",
+  "findingsReviewCommit": "857453290c6c490beede5f328079243e0fb091fd",
+  "newAdmissionReview": "MISSING: obtain NEW independent review of the corrected candidate"
+}
