@@ -1,0 +1,79 @@
+{
+  "wrapperBaseCommit": "d20e58787072ca05b7414c26fe16355f20056d49",
+  "findingsReviewCommit": "332925ed4c9763300d846101293f60a6e0156448",
+  "sourceCommit": "f8a571bb0a18b8b6501870acb5ef1e760d487e1c",
+  "appTree": "d577a9cd955018b3253f42b3d9af2a96a9a10b53",
+  "connectorTree": "228ce912b1cf63dba408445422dc6e2b690d91f4",
+  "SQL18SHA256": "655e625878b3e62f332a7f17d6e126879813cc2bf881ca745593978d8eed6559",
+  "packageSHA256": "17f133d3aab079fd4186614e6e4f1d6415be91c1be384d29ffd7669b8583dc5a",
+  "planSHA256": "0a765b262f89a7b207c03cc8596b3b7a2135c6ed93001b32c001468a3018a34f",
+  "finalPure": {
+    "campaign": "controls-trial-03",
+    "trials": 16,
+    "harmlessSurvivors": 3,
+    "intendedAssertionFailures": 11,
+    "baselineAndRestoredPass": true,
+    "peakMemory": "44.4M",
+    "swap": "0B",
+    "nativeTransports": 0,
+    "exitCode": 0
+  },
+  "priorTrials": [
+    {
+      "campaign": "controls-trial-01",
+      "exitCode": 1,
+      "category": "Inert baseline output formatting; no fault kill",
+      "retained": true
+    },
+    {
+      "campaign": "controls-trial-02",
+      "exitCode": 0,
+      "trials": 14,
+      "harmlessSurvivors": 3,
+      "intendedAssertionFailures": 9,
+      "retained": true
+    }
+  ],
+  "direction": {
+    "command": "npm --prefix openplan run product:direction:check",
+    "exitCode": 0,
+    "npm_config_update_notifier": false,
+    "npm_config_audit": false,
+    "npm_config_fund": false,
+    "npmCache": "/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-20261016-r2/npm-cache",
+    "npmLogs": "/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-20261016-r2/npm-logs",
+    "reviewRemindersRetained": true,
+    "peakMemory": "135.3M",
+    "swap": "0B"
+  },
+  "resourceRequest": {
+    "memoryBytes": 1073741824,
+    "swapBytes": 0,
+    "cpuPercent": 50,
+    "serialLock": "/home/nathaniel/.local/state/openplan/compiler-repair-checks-20261015.lock"
+  },
+  "refusal": {
+    "message": "MISSING_ROOT_ADMISSION:observe",
+    "exitCode": 1,
+    "beforeNativeTransport": true
+  },
+  "inventory": {
+    "stages": 70,
+    "ordinaryCases": 50,
+    "nativeMutations": 5,
+    "concurrencyCases": 8,
+    "newSQLArtifacts": 56
+  },
+  "nativeSQLParsed": false,
+  "nativeStagesExecuted": 0,
+  "databaseAllocated": false,
+  "newIndependentReview": "REQUIRED before root admission",
+  "existingWrapperSourceFilesChanged": [
+    "controller.py",
+    "fixture.py",
+    "cases.py",
+    "policy.py",
+    "sql/assertions.sql",
+    "sql/post_rollback.sql"
+  ]
+}

@@ -13,8 +13,8 @@ NETWORK_ID = 'a095943e3f3c26f3c41fb1df0054bf455c210eafc17a5f650e48e35b2bd2b154'
 SOURCE = 'f8a571bb0a18b8b6501870acb5ef1e760d487e1c'
 TREE = 'd577a9cd955018b3253f42b3d9af2a96a9a10b53'
 PATH = 'search_path=pg_catalog, public, pg_temp'
-FINISH = 'public.finish_assistant_provider_turn(uuid,uuid,uuid,uuid,text,jsonb,jsonb,text)'
-VALIDATOR = 'public.valid_assistant_native_limit_receipt(jsonb,public.assistant_provider_turns)'
+FINISH = 'public.finish_assistant_provider_turn(pg_catalog.uuid,pg_catalog.uuid,pg_catalog.uuid,pg_catalog.uuid,pg_catalog.text,pg_catalog.jsonb,pg_catalog.jsonb,pg_catalog.text)'
+VALIDATOR = 'public.valid_assistant_native_limit_receipt(pg_catalog.jsonb,public.assistant_provider_turns)'
 
 
 def require(value, reason):

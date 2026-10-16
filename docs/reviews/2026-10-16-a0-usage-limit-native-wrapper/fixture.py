@@ -8,7 +8,27 @@ def literal(value):
 
 
 def jsql(value):
-    return literal(json.dumps(value, sort_keys=True, separators=(',', ':')))+'::jsonb'
+    return literal(json.dumps(value, sort_keys=True, separators=(',', ':')))+'::pg_catalog.jsonb'
+
+
+def provider_plan(plan, provider):
+    """Select new owned identities whose native connection tuple matches its turn."""
+    import copy
+    selected=copy.deepcopy(plan)
+    for field in ['connection','request','turn','attempt']:
+        selected['fixture'][field]=plan['fixture'][provider+field.capitalize()]
+    selected['tokenHash']=hashlib.sha256((plan['tokenHash']+provider).encode()).hexdigest()
+    selected['model']='claude-owned' if provider=='claude' else 'owned-model'
+    selected['authMode']='claude_subscription' if provider=='claude' else 'opencode_api'
+    return selected
+
+
+def provider_seed(plan, provider):
+    selected=provider_plan(plan,provider); ids=selected['fixture']
+    canonical=json.dumps(packet(ids),sort_keys=True,separators=(',', ':'))
+    connection=f"INSERT INTO public.assistant_provider_connections(id,user_id,workspace_id,project_id,device_label,token_hash,expected_auth_mode,provider) VALUES({literal(ids['connection'])},{literal(ids['actor'])},{literal(ids['workspace'])},{literal(ids['project'])},'Owned provider refusal',{literal(selected['tokenHash'])},{literal(selected['authMode'])},{literal(provider)});"
+    turn=f"INSERT INTO public.assistant_provider_turns(id,request_id,user_id,workspace_id,project_id,connection_id,provider,model_id,auth_mode,question,packet,packet_canonical,packet_hash,request_hash,state,attempt_id,started_at,lease_expires_at) VALUES({literal(ids['turn'])},{literal(ids['request'])},{literal(ids['actor'])},{literal(ids['workspace'])},{literal(ids['project'])},{literal(ids['connection'])},{literal(provider)},{literal(selected['model'])},{literal(selected['authMode'])},'Owned provider refusal',{literal(canonical)}::pg_catalog.jsonb,{literal(canonical)},{literal(hashlib.sha256(canonical.encode()).hexdigest())},{literal(hashlib.sha256(('owned '+provider+' request').encode()).hexdigest())},'running',{literal(ids['attempt'])},clock_timestamp(),clock_timestamp()+interval '60 minutes');"
+    return connection+'\n'+turn
 
 
 def packet(ids, project='project', workspace='workspace'):
@@ -31,19 +51,21 @@ def seed(plan):
         token = plan['tokenHash'] if co == 'connection' else hashlib.sha256((plan['tokenHash']+'other').encode()).hexdigest()
         q.append(f"INSERT INTO public.assistant_provider_connections(id,user_id,workspace_id,project_id,device_label,token_hash,expected_auth_mode) VALUES({literal(ids[co])},{literal(ids[actor])},{literal(ids[ws])},{literal(ids[pr])},'Owned proof',{literal(token)},'chatgpt');")
     canonical = json.dumps(packet(ids), sort_keys=True, separators=(',', ':'))
-    q.append(f"INSERT INTO public.assistant_provider_turns(id,request_id,user_id,workspace_id,project_id,connection_id,provider,model_id,auth_mode,question,packet,packet_canonical,packet_hash,request_hash,state,attempt_id,started_at,lease_expires_at) VALUES({literal(ids['turn'])},{literal(ids['request'])},{literal(ids['actor'])},{literal(ids['workspace'])},{literal(ids['project'])},{literal(ids['connection'])},'codex','owned-model','chatgpt','Owned fixture question',{literal(canonical)}::jsonb,{literal(canonical)},{literal(hashlib.sha256(canonical.encode()).hexdigest())},{literal(hashlib.sha256(b'owned request').hexdigest())},'running',{literal(ids['attempt'])},clock_timestamp(),clock_timestamp()+interval '60 minutes');")
+    q.append(f"INSERT INTO public.assistant_provider_turns(id,request_id,user_id,workspace_id,project_id,connection_id,provider,model_id,auth_mode,question,packet,packet_canonical,packet_hash,request_hash,state,attempt_id,started_at,lease_expires_at) VALUES({literal(ids['turn'])},{literal(ids['request'])},{literal(ids['actor'])},{literal(ids['workspace'])},{literal(ids['project'])},{literal(ids['connection'])},'codex','owned-model','chatgpt','Owned fixture question',{literal(canonical)}::pg_catalog.jsonb,{literal(canonical)},{literal(hashlib.sha256(canonical.encode()).hexdigest())},{literal(hashlib.sha256(b'owned request').hexdigest())},'running',{literal(ids['attempt'])},clock_timestamp(),clock_timestamp()+interval '60 minutes');")
+    for provider in ['claude','opencode']:
+        q.append(provider_seed(plan,provider))
     # A saved no-key API revision has no endpoint service or secret. It is never dispatched.
     config = json.dumps({'label':'Owned inert API fixture','protocol':'openai_chat_completions',
         'endpoint':'http://127.0.0.1:9/','modelIds':['owned-model'],'structuredOutput':True,
         'authMode':'none','timeoutSeconds':1}, sort_keys=True, separators=(',', ':'))
     q.append(f"SELECT public.save_workspace_provider_api_revision({literal(ids['actor'])},{literal(ids['workspace'])},{literal(ids['apiConnection'])},{literal(ids['apiRevision'])},NULL,{literal(config)},NULL) IS NOT NULL;")
-    q.append(f"INSERT INTO public.assistant_provider_turns(id,request_id,user_id,workspace_id,project_id,provider,model_id,auth_mode,question,packet,packet_canonical,packet_hash,request_hash,state,attempt_id,started_at,lease_expires_at,api_connection_id,api_revision_id,api_configuration_canonical,api_configuration_hash,api_charge_ack) VALUES({literal(ids['apiTurn'])},{literal(ids['apiRequest'])},{literal(ids['actor'])},{literal(ids['workspace'])},{literal(ids['project'])},'api_connection','owned-model','connection_no_key','Owned inert API fixture',{literal(canonical)}::jsonb,{literal(canonical)},{literal(hashlib.sha256(canonical.encode()).hexdigest())},{literal(hashlib.sha256(b'owned api request').hexdigest())},'running',{literal(ids['apiAttempt'])},clock_timestamp(),clock_timestamp()+interval '60 minutes',{literal(ids['apiConnection'])},{literal(ids['apiRevision'])},{literal(config)},{literal(hashlib.sha256(config.encode()).hexdigest())},true);")
+    q.append(f"INSERT INTO public.assistant_provider_turns(id,request_id,user_id,workspace_id,project_id,provider,model_id,auth_mode,question,packet,packet_canonical,packet_hash,request_hash,state,attempt_id,started_at,lease_expires_at,api_connection_id,api_revision_id,api_configuration_canonical,api_configuration_hash,api_charge_ack) VALUES({literal(ids['apiTurn'])},{literal(ids['apiRequest'])},{literal(ids['actor'])},{literal(ids['workspace'])},{literal(ids['project'])},'api_connection','owned-model','connection_no_key','Owned inert API fixture',{literal(canonical)}::pg_catalog.jsonb,{literal(canonical)},{literal(hashlib.sha256(canonical.encode()).hexdigest())},{literal(hashlib.sha256(b'owned api request').hexdigest())},'running',{literal(ids['apiAttempt'])},clock_timestamp(),clock_timestamp()+interval '60 minutes',{literal(ids['apiConnection'])},{literal(ids['apiRevision'])},{literal(config)},{literal(hashlib.sha256(config.encode()).hexdigest())},true);")
     return '\n'.join(q)
 
 
 def receipt(plan):
     i = plan['fixture']
-    return {'schemaVersion':2, 'outcome':'limited', 'provider':'codex','model':'owned-model','authMode':'chatgpt',
+    return {'schemaVersion':2, 'outcome':'limited', 'provider':'codex','model':plan.get('model','owned-model'),'authMode':plan.get('authMode','chatgpt'),
         'userId':i['actor'],'requestId':i['request'],'workspaceId':i['workspace'],'projectId':i['project'],
         'connectionId':i['connection'],'turnId':i['turn'],'attemptId':i['attempt'],
         'packetHash':hashlib.sha256(json.dumps(packet(i), sort_keys=True, separators=(',', ':')).encode()).hexdigest(),

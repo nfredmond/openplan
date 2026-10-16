@@ -1,0 +1,315 @@
+{
+  "rows": [
+    {
+      "trial": "baseline",
+      "outcome": "PASS",
+      "exitCode": 0,
+      "assertion": null,
+      "restoredSHA256": {
+        "controller.py": "bf1733b4efc6ba809d87692a4bf5bd2334862a05e48755262b7f5a69d9ec0536",
+        "cases.py": "d75049fd4a2cb6b92bf447e1292c1ffdb864c5aab3478a77f11ecd4c354bbbf9",
+        "fixture.py": "c6259f3a51679e75aab940262f0f42e25c8d3b4d456881d85e1141653c610289",
+        "journal.py": "8ccceee9b16731ed7b18a1bd4a812b52fad664003f5520e6ea9188107ad2df5b",
+        "policy.py": "825aa4c501eb625eaa657bd987fc974b8980a9fbbd423ba6ce25012c927b7af6",
+        "run_stage.sh": "f8d028579cc85b9128923ba03101ee7b47f9197fc381efd3d603a34d1f9e0c67",
+        "sql/assertions.sql": "5df8ae78027e030a97cd259c5dc3f4ffcb72cb7cd28f707c4e9b5d8a78e80eef",
+        "sql/post_rollback.sql": "bf2611abdfb29ca54e45114f246c24d5952a893f8d5ee78db26f9572b165ff50",
+        "sql/shadows.sql": "a6f239b4e172e40c613d4d624c6ff8cbfb701005b7f33330f401a9141337be14"
+      },
+      "stdoutSHA256": "804c27160c7dd198abd56f591f81a61e2ad61567ec7a7ef719cda327ae405284",
+      "stderrSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "trial": "harmless-controller",
+      "outcome": "SURVIVED",
+      "exitCode": 0,
+      "assertion": null,
+      "restoredSHA256": {
+        "controller.py": "bf1733b4efc6ba809d87692a4bf5bd2334862a05e48755262b7f5a69d9ec0536",
+        "cases.py": "d75049fd4a2cb6b92bf447e1292c1ffdb864c5aab3478a77f11ecd4c354bbbf9",
+        "fixture.py": "c6259f3a51679e75aab940262f0f42e25c8d3b4d456881d85e1141653c610289",
+        "journal.py": "8ccceee9b16731ed7b18a1bd4a812b52fad664003f5520e6ea9188107ad2df5b",
+        "policy.py": "825aa4c501eb625eaa657bd987fc974b8980a9fbbd423ba6ce25012c927b7af6",
+        "run_stage.sh": "f8d028579cc85b9128923ba03101ee7b47f9197fc381efd3d603a34d1f9e0c67",
+        "sql/assertions.sql": "5df8ae78027e030a97cd259c5dc3f4ffcb72cb7cd28f707c4e9b5d8a78e80eef",
+        "sql/post_rollback.sql": "bf2611abdfb29ca54e45114f246c24d5952a893f8d5ee78db26f9572b165ff50",
+        "sql/shadows.sql": "a6f239b4e172e40c613d4d624c6ff8cbfb701005b7f33330f401a9141337be14"
+      },
+      "stdoutSHA256": "804c27160c7dd198abd56f591f81a61e2ad61567ec7a7ef719cda327ae405284",
+      "stderrSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "trial": "harmless-fixture",
+      "outcome": "SURVIVED",
+      "exitCode": 0,
+      "assertion": null,
+      "restoredSHA256": {
+        "controller.py": "bf1733b4efc6ba809d87692a4bf5bd2334862a05e48755262b7f5a69d9ec0536",
+        "cases.py": "d75049fd4a2cb6b92bf447e1292c1ffdb864c5aab3478a77f11ecd4c354bbbf9",
+        "fixture.py": "c6259f3a51679e75aab940262f0f42e25c8d3b4d456881d85e1141653c610289",
+        "journal.py": "8ccceee9b16731ed7b18a1bd4a812b52fad664003f5520e6ea9188107ad2df5b",
+        "policy.py": "825aa4c501eb625eaa657bd987fc974b8980a9fbbd423ba6ce25012c927b7af6",
+        "run_stage.sh": "f8d028579cc85b9128923ba03101ee7b47f9197fc381efd3d603a34d1f9e0c67",
+        "sql/assertions.sql": "5df8ae78027e030a97cd259c5dc3f4ffcb72cb7cd28f707c4e9b5d8a78e80eef",
+        "sql/post_rollback.sql": "bf2611abdfb29ca54e45114f246c24d5952a893f8d5ee78db26f9572b165ff50",
+        "sql/shadows.sql": "a6f239b4e172e40c613d4d624c6ff8cbfb701005b7f33330f401a9141337be14"
+      },
+      "stdoutSHA256": "804c27160c7dd198abd56f591f81a61e2ad61567ec7a7ef719cda327ae405284",
+      "stderrSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "trial": "harmless-caller",
+      "outcome": "SURVIVED",
+      "exitCode": 0,
+      "assertion": null,
+      "restoredSHA256": {
+        "controller.py": "bf1733b4efc6ba809d87692a4bf5bd2334862a05e48755262b7f5a69d9ec0536",
+        "cases.py": "d75049fd4a2cb6b92bf447e1292c1ffdb864c5aab3478a77f11ecd4c354bbbf9",
+        "fixture.py": "c6259f3a51679e75aab940262f0f42e25c8d3b4d456881d85e1141653c610289",
+        "journal.py": "8ccceee9b16731ed7b18a1bd4a812b52fad664003f5520e6ea9188107ad2df5b",
+        "policy.py": "825aa4c501eb625eaa657bd987fc974b8980a9fbbd423ba6ce25012c927b7af6",
+        "run_stage.sh": "f8d028579cc85b9128923ba03101ee7b47f9197fc381efd3d603a34d1f9e0c67",
+        "sql/assertions.sql": "5df8ae78027e030a97cd259c5dc3f4ffcb72cb7cd28f707c4e9b5d8a78e80eef",
+        "sql/post_rollback.sql": "bf2611abdfb29ca54e45114f246c24d5952a893f8d5ee78db26f9572b165ff50",
+        "sql/shadows.sql": "a6f239b4e172e40c613d4d624c6ff8cbfb701005b7f33330f401a9141337be14"
+      },
+      "stdoutSHA256": "804c27160c7dd198abd56f591f81a61e2ad61567ec7a7ef719cda327ae405284",
+      "stderrSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "trial": "binding-hash",
+      "outcome": "KILLED",
+      "exitCode": 1,
+      "assertion": "Binding hash refusal missing",
+      "restoredSHA256": {
+        "controller.py": "bf1733b4efc6ba809d87692a4bf5bd2334862a05e48755262b7f5a69d9ec0536",
+        "cases.py": "d75049fd4a2cb6b92bf447e1292c1ffdb864c5aab3478a77f11ecd4c354bbbf9",
+        "fixture.py": "c6259f3a51679e75aab940262f0f42e25c8d3b4d456881d85e1141653c610289",
+        "journal.py": "8ccceee9b16731ed7b18a1bd4a812b52fad664003f5520e6ea9188107ad2df5b",
+        "policy.py": "825aa4c501eb625eaa657bd987fc974b8980a9fbbd423ba6ce25012c927b7af6",
+        "run_stage.sh": "f8d028579cc85b9128923ba03101ee7b47f9197fc381efd3d603a34d1f9e0c67",
+        "sql/assertions.sql": "5df8ae78027e030a97cd259c5dc3f4ffcb72cb7cd28f707c4e9b5d8a78e80eef",
+        "sql/post_rollback.sql": "bf2611abdfb29ca54e45114f246c24d5952a893f8d5ee78db26f9572b165ff50",
+        "sql/shadows.sql": "a6f239b4e172e40c613d4d624c6ff8cbfb701005b7f33330f401a9141337be14"
+      },
+      "stdoutSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderrSHA256": "b4ff9500f7e9f096eff9c4259661ff91d364a1f48787e9681c25df8c41e741dc"
+    },
+    {
+      "trial": "binding-symlink",
+      "outcome": "KILLED",
+      "exitCode": 1,
+      "assertion": "Binding symlink refusal missing",
+      "restoredSHA256": {
+        "controller.py": "bf1733b4efc6ba809d87692a4bf5bd2334862a05e48755262b7f5a69d9ec0536",
+        "cases.py": "d75049fd4a2cb6b92bf447e1292c1ffdb864c5aab3478a77f11ecd4c354bbbf9",
+        "fixture.py": "c6259f3a51679e75aab940262f0f42e25c8d3b4d456881d85e1141653c610289",
+        "journal.py": "8ccceee9b16731ed7b18a1bd4a812b52fad664003f5520e6ea9188107ad2df5b",
+        "policy.py": "825aa4c501eb625eaa657bd987fc974b8980a9fbbd423ba6ce25012c927b7af6",
+        "run_stage.sh": "f8d028579cc85b9128923ba03101ee7b47f9197fc381efd3d603a34d1f9e0c67",
+        "sql/assertions.sql": "5df8ae78027e030a97cd259c5dc3f4ffcb72cb7cd28f707c4e9b5d8a78e80eef",
+        "sql/post_rollback.sql": "bf2611abdfb29ca54e45114f246c24d5952a893f8d5ee78db26f9572b165ff50",
+        "sql/shadows.sql": "a6f239b4e172e40c613d4d624c6ff8cbfb701005b7f33330f401a9141337be14"
+      },
+      "stdoutSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderrSHA256": "3df9c0b2814c48426fea38f09e190bd7f9ddca8781d5e62e7709b58b95844237"
+    },
+    {
+      "trial": "child-namespace",
+      "outcome": "KILLED",
+      "exitCode": 1,
+      "assertion": "P2-1 composed manager/child request namespace collided",
+      "restoredSHA256": {
+        "controller.py": "bf1733b4efc6ba809d87692a4bf5bd2334862a05e48755262b7f5a69d9ec0536",
+        "cases.py": "d75049fd4a2cb6b92bf447e1292c1ffdb864c5aab3478a77f11ecd4c354bbbf9",
+        "fixture.py": "c6259f3a51679e75aab940262f0f42e25c8d3b4d456881d85e1141653c610289",
+        "journal.py": "8ccceee9b16731ed7b18a1bd4a812b52fad664003f5520e6ea9188107ad2df5b",
+        "policy.py": "825aa4c501eb625eaa657bd987fc974b8980a9fbbd423ba6ce25012c927b7af6",
+        "run_stage.sh": "f8d028579cc85b9128923ba03101ee7b47f9197fc381efd3d603a34d1f9e0c67",
+        "sql/assertions.sql": "5df8ae78027e030a97cd259c5dc3f4ffcb72cb7cd28f707c4e9b5d8a78e80eef",
+        "sql/post_rollback.sql": "bf2611abdfb29ca54e45114f246c24d5952a893f8d5ee78db26f9572b165ff50",
+        "sql/shadows.sql": "a6f239b4e172e40c613d4d624c6ff8cbfb701005b7f33330f401a9141337be14"
+      },
+      "stdoutSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderrSHA256": "e27dd74e58de57e4987f1c448bb106b7aab0effd32865e62e5344ff223dac14a"
+    },
+    {
+      "trial": "manager-ack",
+      "outcome": "KILLED",
+      "exitCode": 1,
+      "assertion": "P2-1 manager ACK missing",
+      "restoredSHA256": {
+        "controller.py": "bf1733b4efc6ba809d87692a4bf5bd2334862a05e48755262b7f5a69d9ec0536",
+        "cases.py": "d75049fd4a2cb6b92bf447e1292c1ffdb864c5aab3478a77f11ecd4c354bbbf9",
+        "fixture.py": "c6259f3a51679e75aab940262f0f42e25c8d3b4d456881d85e1141653c610289",
+        "journal.py": "8ccceee9b16731ed7b18a1bd4a812b52fad664003f5520e6ea9188107ad2df5b",
+        "policy.py": "825aa4c501eb625eaa657bd987fc974b8980a9fbbd423ba6ce25012c927b7af6",
+        "run_stage.sh": "f8d028579cc85b9128923ba03101ee7b47f9197fc381efd3d603a34d1f9e0c67",
+        "sql/assertions.sql": "5df8ae78027e030a97cd259c5dc3f4ffcb72cb7cd28f707c4e9b5d8a78e80eef",
+        "sql/post_rollback.sql": "bf2611abdfb29ca54e45114f246c24d5952a893f8d5ee78db26f9572b165ff50",
+        "sql/shadows.sql": "a6f239b4e172e40c613d4d624c6ff8cbfb701005b7f33330f401a9141337be14"
+      },
+      "stdoutSHA256": "2e4ceddfefd2997741946ca9ed7af5bfd0e944dc1a3800ca37c0d15dd4b58972",
+      "stderrSHA256": "06254865273d9d49843e812d298df69b455a2f5a8c172c67d3431ef6a5a69441"
+    },
+    {
+      "trial": "provider-tuple",
+      "outcome": "KILLED",
+      "exitCode": 1,
+      "assertion": "P2-2 provider connection tuple differs",
+      "restoredSHA256": {
+        "controller.py": "bf1733b4efc6ba809d87692a4bf5bd2334862a05e48755262b7f5a69d9ec0536",
+        "cases.py": "d75049fd4a2cb6b92bf447e1292c1ffdb864c5aab3478a77f11ecd4c354bbbf9",
+        "fixture.py": "c6259f3a51679e75aab940262f0f42e25c8d3b4d456881d85e1141653c610289",
+        "journal.py": "8ccceee9b16731ed7b18a1bd4a812b52fad664003f5520e6ea9188107ad2df5b",
+        "policy.py": "825aa4c501eb625eaa657bd987fc974b8980a9fbbd423ba6ce25012c927b7af6",
+        "run_stage.sh": "f8d028579cc85b9128923ba03101ee7b47f9197fc381efd3d603a34d1f9e0c67",
+        "sql/assertions.sql": "5df8ae78027e030a97cd259c5dc3f4ffcb72cb7cd28f707c4e9b5d8a78e80eef",
+        "sql/post_rollback.sql": "bf2611abdfb29ca54e45114f246c24d5952a893f8d5ee78db26f9572b165ff50",
+        "sql/shadows.sql": "a6f239b4e172e40c613d4d624c6ff8cbfb701005b7f33330f401a9141337be14"
+      },
+      "stdoutSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderrSHA256": "b6e9bacb2fb6bd182decf263a4fd9c44b5f652fa3d2b0ad2a4a2e7e69e9fa01e"
+    },
+    {
+      "trial": "claude-model",
+      "outcome": "KILLED",
+      "exitCode": 1,
+      "assertion": "P2-2 provider model violates retained constraint",
+      "restoredSHA256": {
+        "controller.py": "bf1733b4efc6ba809d87692a4bf5bd2334862a05e48755262b7f5a69d9ec0536",
+        "cases.py": "d75049fd4a2cb6b92bf447e1292c1ffdb864c5aab3478a77f11ecd4c354bbbf9",
+        "fixture.py": "c6259f3a51679e75aab940262f0f42e25c8d3b4d456881d85e1141653c610289",
+        "journal.py": "8ccceee9b16731ed7b18a1bd4a812b52fad664003f5520e6ea9188107ad2df5b",
+        "policy.py": "825aa4c501eb625eaa657bd987fc974b8980a9fbbd423ba6ce25012c927b7af6",
+        "run_stage.sh": "f8d028579cc85b9128923ba03101ee7b47f9197fc381efd3d603a34d1f9e0c67",
+        "sql/assertions.sql": "5df8ae78027e030a97cd259c5dc3f4ffcb72cb7cd28f707c4e9b5d8a78e80eef",
+        "sql/post_rollback.sql": "bf2611abdfb29ca54e45114f246c24d5952a893f8d5ee78db26f9572b165ff50",
+        "sql/shadows.sql": "a6f239b4e172e40c613d4d624c6ff8cbfb701005b7f33330f401a9141337be14"
+      },
+      "stdoutSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderrSHA256": "be34d1933ddaa56ecb86d2ce658588335ab1249e18dd96e5cfa9e16ff3290e4a"
+    },
+    {
+      "trial": "claude-mode",
+      "outcome": "KILLED",
+      "exitCode": 1,
+      "assertion": "P2-2 connection auth mode differs from retained schema",
+      "restoredSHA256": {
+        "controller.py": "bf1733b4efc6ba809d87692a4bf5bd2334862a05e48755262b7f5a69d9ec0536",
+        "cases.py": "d75049fd4a2cb6b92bf447e1292c1ffdb864c5aab3478a77f11ecd4c354bbbf9",
+        "fixture.py": "c6259f3a51679e75aab940262f0f42e25c8d3b4d456881d85e1141653c610289",
+        "journal.py": "8ccceee9b16731ed7b18a1bd4a812b52fad664003f5520e6ea9188107ad2df5b",
+        "policy.py": "825aa4c501eb625eaa657bd987fc974b8980a9fbbd423ba6ce25012c927b7af6",
+        "run_stage.sh": "f8d028579cc85b9128923ba03101ee7b47f9197fc381efd3d603a34d1f9e0c67",
+        "sql/assertions.sql": "5df8ae78027e030a97cd259c5dc3f4ffcb72cb7cd28f707c4e9b5d8a78e80eef",
+        "sql/post_rollback.sql": "bf2611abdfb29ca54e45114f246c24d5952a893f8d5ee78db26f9572b165ff50",
+        "sql/shadows.sql": "a6f239b4e172e40c613d4d624c6ff8cbfb701005b7f33330f401a9141337be14"
+      },
+      "stdoutSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderrSHA256": "aeecc322499a812c6fb6377be68c02be543b1e5b42a5c4a499843291a9256729"
+    },
+    {
+      "trial": "provider-caller-token",
+      "outcome": "KILLED",
+      "exitCode": 1,
+      "assertion": "P2-2 finish caller token differs",
+      "restoredSHA256": {
+        "controller.py": "bf1733b4efc6ba809d87692a4bf5bd2334862a05e48755262b7f5a69d9ec0536",
+        "cases.py": "d75049fd4a2cb6b92bf447e1292c1ffdb864c5aab3478a77f11ecd4c354bbbf9",
+        "fixture.py": "c6259f3a51679e75aab940262f0f42e25c8d3b4d456881d85e1141653c610289",
+        "journal.py": "8ccceee9b16731ed7b18a1bd4a812b52fad664003f5520e6ea9188107ad2df5b",
+        "policy.py": "825aa4c501eb625eaa657bd987fc974b8980a9fbbd423ba6ce25012c927b7af6",
+        "run_stage.sh": "f8d028579cc85b9128923ba03101ee7b47f9197fc381efd3d603a34d1f9e0c67",
+        "sql/assertions.sql": "5df8ae78027e030a97cd259c5dc3f4ffcb72cb7cd28f707c4e9b5d8a78e80eef",
+        "sql/post_rollback.sql": "bf2611abdfb29ca54e45114f246c24d5952a893f8d5ee78db26f9572b165ff50",
+        "sql/shadows.sql": "a6f239b4e172e40c613d4d624c6ff8cbfb701005b7f33330f401a9141337be14"
+      },
+      "stdoutSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderrSHA256": "564f9addbfab81e51b7b28cec02c6009bfef4177662a093a59da1d92a56e64df"
+    },
+    {
+      "trial": "caller-jsonb",
+      "outcome": "KILLED",
+      "exitCode": 1,
+      "assertion": "P2-3 unqualified caller cast jsonb",
+      "restoredSHA256": {
+        "controller.py": "bf1733b4efc6ba809d87692a4bf5bd2334862a05e48755262b7f5a69d9ec0536",
+        "cases.py": "d75049fd4a2cb6b92bf447e1292c1ffdb864c5aab3478a77f11ecd4c354bbbf9",
+        "fixture.py": "c6259f3a51679e75aab940262f0f42e25c8d3b4d456881d85e1141653c610289",
+        "journal.py": "8ccceee9b16731ed7b18a1bd4a812b52fad664003f5520e6ea9188107ad2df5b",
+        "policy.py": "825aa4c501eb625eaa657bd987fc974b8980a9fbbd423ba6ce25012c927b7af6",
+        "run_stage.sh": "f8d028579cc85b9128923ba03101ee7b47f9197fc381efd3d603a34d1f9e0c67",
+        "sql/assertions.sql": "5df8ae78027e030a97cd259c5dc3f4ffcb72cb7cd28f707c4e9b5d8a78e80eef",
+        "sql/post_rollback.sql": "bf2611abdfb29ca54e45114f246c24d5952a893f8d5ee78db26f9572b165ff50",
+        "sql/shadows.sql": "a6f239b4e172e40c613d4d624c6ff8cbfb701005b7f33330f401a9141337be14"
+      },
+      "stdoutSHA256": "2e4ceddfefd2997741946ca9ed7af5bfd0e944dc1a3800ca37c0d15dd4b58972",
+      "stderrSHA256": "cba39a2815bf9685a88ffdb0d527156d81c165e480ef23a5277f47bd1386c482"
+    },
+    {
+      "trial": "caller-variable",
+      "outcome": "KILLED",
+      "exitCode": 1,
+      "assertion": "P2-3 unqualified caller declaration",
+      "restoredSHA256": {
+        "controller.py": "bf1733b4efc6ba809d87692a4bf5bd2334862a05e48755262b7f5a69d9ec0536",
+        "cases.py": "d75049fd4a2cb6b92bf447e1292c1ffdb864c5aab3478a77f11ecd4c354bbbf9",
+        "fixture.py": "c6259f3a51679e75aab940262f0f42e25c8d3b4d456881d85e1141653c610289",
+        "journal.py": "8ccceee9b16731ed7b18a1bd4a812b52fad664003f5520e6ea9188107ad2df5b",
+        "policy.py": "825aa4c501eb625eaa657bd987fc974b8980a9fbbd423ba6ce25012c927b7af6",
+        "run_stage.sh": "f8d028579cc85b9128923ba03101ee7b47f9197fc381efd3d603a34d1f9e0c67",
+        "sql/assertions.sql": "5df8ae78027e030a97cd259c5dc3f4ffcb72cb7cd28f707c4e9b5d8a78e80eef",
+        "sql/post_rollback.sql": "bf2611abdfb29ca54e45114f246c24d5952a893f8d5ee78db26f9572b165ff50",
+        "sql/shadows.sql": "a6f239b4e172e40c613d4d624c6ff8cbfb701005b7f33330f401a9141337be14"
+      },
+      "stdoutSHA256": "2e4ceddfefd2997741946ca9ed7af5bfd0e944dc1a3800ca37c0d15dd4b58972",
+      "stderrSHA256": "ac86ca56d63feeaea89c4a0d873ccf7835f6332522d0a09d0dbcfec567706f6e"
+    },
+    {
+      "trial": "caller-signature",
+      "outcome": "KILLED",
+      "exitCode": 1,
+      "assertion": "P2-3 signature types unqualified",
+      "restoredSHA256": {
+        "controller.py": "bf1733b4efc6ba809d87692a4bf5bd2334862a05e48755262b7f5a69d9ec0536",
+        "cases.py": "d75049fd4a2cb6b92bf447e1292c1ffdb864c5aab3478a77f11ecd4c354bbbf9",
+        "fixture.py": "c6259f3a51679e75aab940262f0f42e25c8d3b4d456881d85e1141653c610289",
+        "journal.py": "8ccceee9b16731ed7b18a1bd4a812b52fad664003f5520e6ea9188107ad2df5b",
+        "policy.py": "825aa4c501eb625eaa657bd987fc974b8980a9fbbd423ba6ce25012c927b7af6",
+        "run_stage.sh": "f8d028579cc85b9128923ba03101ee7b47f9197fc381efd3d603a34d1f9e0c67",
+        "sql/assertions.sql": "5df8ae78027e030a97cd259c5dc3f4ffcb72cb7cd28f707c4e9b5d8a78e80eef",
+        "sql/post_rollback.sql": "bf2611abdfb29ca54e45114f246c24d5952a893f8d5ee78db26f9572b165ff50",
+        "sql/shadows.sql": "a6f239b4e172e40c613d4d624c6ff8cbfb701005b7f33330f401a9141337be14"
+      },
+      "stdoutSHA256": "2e4ceddfefd2997741946ca9ed7af5bfd0e944dc1a3800ca37c0d15dd4b58972",
+      "stderrSHA256": "6a3186e55a52043ec64ffeaca54356579cc7e4547eb6b44f5a23d6cc9f9327a2"
+    },
+    {
+      "trial": "restored",
+      "outcome": "PASS",
+      "exitCode": 0,
+      "assertion": null,
+      "restoredSHA256": {
+        "controller.py": "bf1733b4efc6ba809d87692a4bf5bd2334862a05e48755262b7f5a69d9ec0536",
+        "cases.py": "d75049fd4a2cb6b92bf447e1292c1ffdb864c5aab3478a77f11ecd4c354bbbf9",
+        "fixture.py": "c6259f3a51679e75aab940262f0f42e25c8d3b4d456881d85e1141653c610289",
+        "journal.py": "8ccceee9b16731ed7b18a1bd4a812b52fad664003f5520e6ea9188107ad2df5b",
+        "policy.py": "825aa4c501eb625eaa657bd987fc974b8980a9fbbd423ba6ce25012c927b7af6",
+        "run_stage.sh": "f8d028579cc85b9128923ba03101ee7b47f9197fc381efd3d603a34d1f9e0c67",
+        "sql/assertions.sql": "5df8ae78027e030a97cd259c5dc3f4ffcb72cb7cd28f707c4e9b5d8a78e80eef",
+        "sql/post_rollback.sql": "bf2611abdfb29ca54e45114f246c24d5952a893f8d5ee78db26f9572b165ff50",
+        "sql/shadows.sql": "a6f239b4e172e40c613d4d624c6ff8cbfb701005b7f33330f401a9141337be14"
+      },
+      "stdoutSHA256": "804c27160c7dd198abd56f591f81a61e2ad61567ec7a7ef719cda327ae405284",
+      "stderrSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "nativeTransports": 0,
+  "nativeSQLParsed": false,
+  "blind": [
+    "Inert Popen boundary is not systemd, Docker, Git or PostgreSQL execution.",
+    "Finite generated INSERT audit covers the named provider FK/mode/model/caller fields, not all retained schema or PostgreSQL semantics.",
+    "Catalog-qualified caller source is not proof of native compilation or production function reach."
+  ]
+}

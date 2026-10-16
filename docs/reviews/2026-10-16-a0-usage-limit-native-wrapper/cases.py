@@ -1,7 +1,7 @@
 """Finite SQL case builders. Every call owns a rollback transaction."""
 import copy
 import json
-from fixture import literal as L, jsql as J, receipt, finish, packet
+from fixture import literal as L, jsql as J, receipt, finish, packet, provider_plan
 import policy as p
 
 SCOPE = ['userId','workspaceId','projectId','connectionId','requestId','turnId','attemptId','packetHash','model','authMode']
@@ -26,7 +26,7 @@ def expect(expression, state, label):
 def configuration():
     q = []
     for name, definer, volatility in [(p.FINISH, True, 'v'), (p.VALIDATOR, False, 'i')]:
-        q.append(assert_true(f"(SELECT proconfig @> ARRAY['search_path=pg_catalog, public, pg_temp'] AND prosecdef={str(definer).lower()} AND provolatile='{volatility}' AND pg_get_userbyid(proowner)='postgres' FROM pg_proc WHERE oid={L(name)}::regprocedure)", 'installed-config-'+name))
+        q.append(assert_true(f"(SELECT proconfig @> ARRAY['search_path=pg_catalog, public, pg_temp'] AND prosecdef={str(definer).lower()} AND provolatile='{volatility}' AND pg_get_userbyid(proowner)='postgres' FROM pg_proc WHERE oid={L(name)}::pg_catalog.regprocedure)", 'installed-config-'+name))
         q.append(assert_true(f"has_function_privilege('service_role',{L(name)},'EXECUTE') AND NOT has_function_privilege('anon',{L(name)},'EXECUTE') AND NOT has_function_privilege('authenticated',{L(name)},'EXECUTE')", 'installed-grants-'+name))
     for role in ['anon','authenticated']:
         q.append("DO $deny$ BEGIN EXECUTE 'SET LOCAL ROLE "+role+"'; BEGIN PERFORM public.valid_assistant_native_limit_receipt(NULL::pg_catalog.jsonb,NULL::public.assistant_provider_turns); RAISE EXCEPTION 'a0-role-validator-accepted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END; BEGIN PERFORM public.finish_assistant_provider_turn(NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL); RAISE EXCEPTION 'a0-role-finish-accepted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END; EXECUTE 'RESET ROLE'; END $deny$;")
@@ -40,7 +40,7 @@ def mutation_sql(name, sql18):
         fn = p.FINISH if name == 'finish-path' else p.VALIDATOR
         return 'ALTER FUNCTION '+fn+' SET search_path=pg_catalog,public;'
     if name == 'validator-accept-all':
-        return "CREATE OR REPLACE FUNCTION public.valid_assistant_native_limit_receipt(receipt jsonb,job public.assistant_provider_turns) RETURNS boolean LANGUAGE plpgsql IMMUTABLE SET search_path=pg_catalog,public,pg_temp AS $$ BEGIN RETURN true; END $$;"
+        return "CREATE OR REPLACE FUNCTION public.valid_assistant_native_limit_receipt(receipt pg_catalog.jsonb,job public.assistant_provider_turns) RETURNS pg_catalog.bool LANGUAGE plpgsql IMMUTABLE SET search_path=pg_catalog,public,pg_temp AS $$ BEGIN RETURN true; END $$;"
     if name == 'finish-drop-receipt':
         old = 'provider_receipt=p_provider_receipt,'
         p.require(sql18.count(old) == 2, 'native-mutation-anchor')
@@ -106,16 +106,19 @@ def body(name, plan):
         return expect(finish(plan,result=J({'answer':'not null'})),'22023',name)
     if name == 'arbitrary-failure':
         return expect(finish(plan,code="'native_other_failure'"),'22023',name)
-    if name in ['claude-refusal','opencode-refusal','anthropic-refusal']:
-        provider, auth = {'claude-refusal':('claude','claude_subscription'),'opencode-refusal':('opencode','opencode_api'),'anthropic-refusal':('anthropic','workspace_api_key')}[name]
-        q = f"UPDATE public.assistant_provider_turns SET provider={L(provider)},auth_mode={L(auth)}"+(",connection_id=NULL" if provider=='anthropic' else '')+f" WHERE id={turn};\n"
-        call = finish(plan,actor=L(i['actor']),connection='NULL',token='NULL') if provider=='anthropic' else limited
-        return q+assert_true('NOT '+validator(r),name)+expect(call,'22023',name)
+    if name in ['claude-refusal','opencode-refusal']:
+        selected=provider_plan(plan,name.split('-')[0])
+        owned_turn=L(selected['fixture']['turn'])
+        refusal='public.valid_assistant_native_limit_receipt('+J(receipt(selected))+f', (SELECT t FROM public.assistant_provider_turns t WHERE id={owned_turn}))'
+        return assert_true('NOT '+refusal,name)+expect(finish(selected),'22023',name)
+    if name=='anthropic-refusal':
+        q=f"UPDATE public.assistant_provider_turns SET provider='anthropic',auth_mode='workspace_api_key',connection_id=NULL WHERE id={turn};\n"
+        return q+assert_true('NOT '+validator(r),name)+expect(finish(plan,actor=L(i['actor']),connection='NULL',token='NULL'),'22023',name)
     if name == 'reader-wrong-actor':
         return expect(f"public.read_assistant_provider_turn_for_user({turn},{L(i['otherActor'])})",'42501',name)
     if name in ['rls-owner','rls-other-actor']:
         actor=i['actor'] if name=='rls-owner' else i['otherActor']
-        return "SELECT set_config('request.jwt.claim.sub',"+L(actor)+",true); SET LOCAL ROLE authenticated;\n"+assert_true('auth.uid()='+L(actor)+'::uuid','actual-auth-uid')+assert_true(f'(SELECT count(*) FROM public.assistant_provider_turns WHERE id={turn})='+('1' if name=='rls-owner' else '0'),name)
+        return "SELECT set_config('request.jwt.claim.sub',"+L(actor)+",true); SET LOCAL ROLE authenticated;\n"+assert_true('auth.uid()='+L(actor)+'::pg_catalog.uuid','actual-auth-uid')+assert_true(f'(SELECT count(*) FROM public.assistant_provider_turns WHERE id={turn})='+('1' if name=='rls-owner' else '0'),name)
     if name=='rls-anon-refusal':
         return "DO $anon$ BEGIN EXECUTE 'SET LOCAL ROLE anon'; BEGIN PERFORM 1 FROM public.assistant_provider_turns WHERE id="+turn+"; RAISE EXCEPTION 'a0-anon-table-read-accepted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END; EXECUTE 'RESET ROLE'; END $anon$;"
     if name.startswith('v1-'):
@@ -136,8 +139,8 @@ def body(name, plan):
     if name.startswith('api-'):
         # The fixture's immutable API snapshot supplies exact saved identities.
         call="public.finish_assistant_provider_turn(j.id,j.attempt_id,j.user_id,NULL,NULL,res,rep,fail)"
-        setup=f"DECLARE j public.assistant_provider_turns; res jsonb; rep jsonb; fail text; saved jsonb; BEGIN SELECT * INTO STRICT j FROM public.assistant_provider_turns WHERE id={L(i['apiTurn'])}; "
-        setup+="res:=jsonb_build_object('answer','Owned API answer','citations',jsonb_build_array(j.packet->'source'),'proposal',NULL); rep:=jsonb_build_object('schemaVersion',1,'provider','api_connection','model',j.model_id,'authMode',j.auth_mode,'turnId',j.id,'attemptId',j.attempt_id,'connectionId',j.api_connection_id,'revisionId',j.api_revision_id,'configurationHash',j.api_configuration_hash,'packetHash',j.packet_hash,'endpoint',j.api_configuration_canonical::jsonb->>'endpoint','protocol',j.api_configuration_canonical::jsonb->>'protocol'); "
+        setup=f"DECLARE j public.assistant_provider_turns; res pg_catalog.jsonb; rep pg_catalog.jsonb; fail pg_catalog.text; saved pg_catalog.jsonb; BEGIN SELECT * INTO STRICT j FROM public.assistant_provider_turns WHERE id={L(i['apiTurn'])}; "
+        setup+="res:=jsonb_build_object('answer','Owned API answer','citations',jsonb_build_array(j.packet->'source'),'proposal',NULL); rep:=jsonb_build_object('schemaVersion',1,'provider','api_connection','model',j.model_id,'authMode',j.auth_mode,'turnId',j.id,'attemptId',j.attempt_id,'connectionId',j.api_connection_id,'revisionId',j.api_revision_id,'configurationHash',j.api_configuration_hash,'packetHash',j.packet_hash,'endpoint',j.api_configuration_canonical::pg_catalog.jsonb->>'endpoint','protocol',j.api_configuration_canonical::pg_catalog.jsonb->>'protocol'); "
         if name=='api-v2-refusal':
             setup+='res:=NULL; rep:='+J(r)+"; fail:='native_usage_limit'; BEGIN PERFORM "+call+"; RAISE EXCEPTION 'a0-api-v2-accepted'; EXCEPTION WHEN SQLSTATE '22023' THEN NULL; END;"
         elif name=='api-ambiguous':

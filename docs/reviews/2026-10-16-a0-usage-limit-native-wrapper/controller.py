@@ -19,7 +19,8 @@ import journal as j
 import policy as p
 
 HERE = Path(__file__).resolve().parent
-ROOT = Path('/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-20261016')
+ROOT = Path('/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-20261016-r2')
+BINDINGS = ROOT/'bindings'
 REPO = Path('/home/nathaniel/.t3/worktrees/openplan/t3-a858767e')
 LOCK = Path('/home/nathaniel/.local/state/openplan/compiler-repair-checks-20261015.lock')
 DUMP = Path('/home/nathaniel/.local/state/openplan/gtfs-managed-ingestion-proof-20261009/project-geography-preview-final-20261015/source-private.dump')
@@ -44,22 +45,26 @@ def private(path, directory=False):
 
 
 def sources():
-    pins = read(HERE/'source-pins.json')
+    pins = read(BINDINGS/'source-pins.json')
     for name, expected in pins['files'].items():
         path = REPO/name
         p.require(not path.is_symlink(), 'source-symlink')
         p.same(expected, j.sha(path), 'source-pin:'+name)
-    for name, expected in read(HERE/'preceding-helper-pins.json').items():
+    for name, expected in read(BINDINGS/'preceding-helper-pins.json').items():
         path=Path(name)
         p.require(path.is_file() and not path.is_symlink(),'preceding-helper-regular')
         p.same(expected['bytes'],path.stat().st_size,'preceding-helper-bytes')
         p.same(expected['sha256'],j.sha(path),'preceding-helper-sha')
-    package = read(HERE/'package-pins.json')
-    for name, expected in package.items():
+    package = read(BINDINGS/'package-pins.json')
+    for name, expected in package['files'].items():
         path = HERE/name
         p.require(not path.is_symlink(), 'package-symlink')
         p.same(expected, j.sha(path), 'package-pin:'+name)
-    return j.sha(HERE/'package-pins.json')
+    for name, expected in package['bindings'].items():
+        path=BINDINGS/name
+        p.require(not path.is_symlink(), 'binding-symlink')
+        p.same(expected,j.sha(path),'binding-pin:'+name)
+    return j.sha(BINDINGS/'package-pins.json')
 
 
 def predecessor(stage):
@@ -113,9 +118,10 @@ def launch(stage):
         stages.mkdir(mode=0o700); j.sync(ROOT)
     private(stages, True)
     path = j.begin(stages,stage,{'stage':stage,'admissionSHA256':j.sha(ROOT/'admissions'/(stage+'.json')),
-        'packageSHA256':j.sha(HERE/'package-pins.json'),'planSHA256':j.sha(ROOT/'plan.json')})
-    transport = j.Transport(path)
-    argv = ['/usr/bin/systemd-run','--user','--wait','--pipe','--unit=openplan-a0-limit-'+stage.lower(),
+        'packageSHA256':j.sha(BINDINGS/'package-pins.json'),'planSHA256':j.sha(ROOT/'plan.json')})
+    manager=j.begin(path,'manager',{'stage':stage,'kind':'manager request namespace; no child completion implied'})
+    transport = j.Transport(manager)
+    argv = ['/usr/bin/systemd-run','--user','--wait','--pipe','--unit=openplan-a0-limit-r2-'+stage.lower(),
         '-p','MemoryMax=1G','-p','MemorySwapMax=0','-p','CPUQuota=50%','-p','UMask=0077',
         '/usr/bin/python3','-B',str(HERE/'controller.py'),'--run',stage]
     transport.run(argv,timeout=480)
@@ -128,7 +134,7 @@ class Controller:
     def __init__(self, stage, plan, admission):
         self.stage=stage; self.plan=plan; self.admission=admission
         self.path=ROOT/'stages'/stage
-        self.t=j.Transport(self.path)
+        self.t=j.Transport(self.path/'controller')
         self.db=plan['database']; self.observation=None
         if stage != 'observe':
             self.observation=read(ROOT/'stages/observe/observed.json')
@@ -157,7 +163,7 @@ class Controller:
         system = self.observation['native']['systemIdentifier'] if self.observation else None
         checks=["current_database()<>"+f.literal(database),"session_user<>'supabase_admin'", "current_user<>'supabase_admin'"]
         if system:
-            checks.append('(SELECT system_identifier::text FROM pg_control_system())<>'+f.literal(system))
+            checks.append('(SELECT system_identifier::pg_catalog.text FROM pg_control_system())<>'+f.literal(system))
         if self.target and database==self.db:
             checks.append('(SELECT oid FROM pg_database WHERE datname=current_database())<>'+str(self.target['oid']))
         return "SET application_name='a0-limit-wrapper'; SET statement_timeout='15s'; SET lock_timeout='3s'; SET idle_in_transaction_session_timeout='20s'; DO $identity$ BEGIN IF "+' OR '.join(checks)+" THEN RAISE EXCEPTION 'native-same-backend-identity'; END IF; END $identity$;\n"
@@ -168,39 +174,39 @@ class Controller:
         return self.t.run(self.argv(database),(self.identity_guard(database)+text).encode(),timeout=90).decode().strip()
 
     def native(self, catalog=False):
-        value=json.loads(self.sql("SELECT json_build_object('database',current_database(),'oid',(SELECT oid FROM pg_database WHERE datname=current_database()),'systemIdentifier',(SELECT system_identifier::text FROM pg_control_system()),'sessionRole',session_user,'currentRole',current_user,'adminSuperuser',(SELECT rolsuper FROM pg_roles WHERE rolname=session_user),'postgresSuperuser',(SELECT rolsuper FROM pg_roles WHERE rolname='postgres'),'serviceBypassRLS',(SELECT rolbypassrls FROM pg_roles WHERE rolname='service_role'),'pid',pg_backend_pid(),'applicationName',current_setting('application_name'));",catalog=catalog))
+        value=json.loads(self.sql("SELECT json_build_object('database',current_database(),'oid',(SELECT oid FROM pg_database WHERE datname=current_database()),'systemIdentifier',(SELECT system_identifier::pg_catalog.text FROM pg_control_system()),'sessionRole',session_user,'currentRole',current_user,'adminSuperuser',(SELECT rolsuper FROM pg_roles WHERE rolname=session_user),'postgresSuperuser',(SELECT rolsuper FROM pg_roles WHERE rolname='postgres'),'serviceBypassRLS',(SELECT rolbypassrls FROM pg_roles WHERE rolname='service_role'),'pid',pg_backend_pid(),'applicationName',current_setting('application_name'));",catalog=catalog))
         p.native(value,'postgres' if catalog else self.db,
                  self.observation['native']['systemIdentifier'] if self.observation else None,
                  self.target['oid'] if self.target and not catalog else None)
         return value
 
     def original_scope(self):
-        value=json.loads(self.sql("SELECT json_build_object('databases',(SELECT json_agg(json_build_object('name',datname,'oid',oid,'owner',datdba,'acl',datacl,'config',(SELECT json_agg(to_jsonb(s)) FROM pg_db_role_setting s WHERE s.setdatabase=d.oid)) ORDER BY datname) FROM pg_database d WHERE datname<>"+f.literal(self.db)+"),'roles',(SELECT md5(string_agg(md5(to_jsonb(r)::text),'' ORDER BY oid)) FROM pg_authid r),'memberships',(SELECT md5(coalesce(string_agg(md5(to_jsonb(m)::text),'' ORDER BY roleid,member,grantor),'')) FROM pg_auth_members m),'globalSettings',(SELECT md5(coalesce(string_agg(md5(to_jsonb(s)::text),'' ORDER BY setrole),'')) FROM pg_db_role_setting s WHERE setdatabase=0));",catalog=True))
+        value=json.loads(self.sql("SELECT json_build_object('databases',(SELECT json_agg(json_build_object('name',datname,'oid',oid,'owner',datdba,'acl',datacl,'config',(SELECT json_agg(to_jsonb(s)) FROM pg_db_role_setting s WHERE s.setdatabase=d.oid)) ORDER BY datname) FROM pg_database d WHERE datname<>"+f.literal(self.db)+"),'roles',(SELECT md5(string_agg(md5(to_jsonb(r)::pg_catalog.text),'' ORDER BY oid)) FROM pg_authid r),'memberships',(SELECT md5(coalesce(string_agg(md5(to_jsonb(m)::pg_catalog.text),'' ORDER BY roleid,member,grantor),'')) FROM pg_auth_members m),'globalSettings',(SELECT md5(coalesce(string_agg(md5(to_jsonb(s)::pg_catalog.text),'' ORDER BY setrole),'')) FROM pg_db_role_setting s WHERE setdatabase=0));",catalog=True))
         if self.observation:
             p.unchanged(self.observation['originalScope'],value)
         return value
 
     def history(self):
-        value=json.loads(self.sql("SELECT json_build_object('versions',json_agg(version ORDER BY version),'count',count(*),'latest',max(version),'digest',md5(coalesce(string_agg(md5(to_jsonb(h)::text),'' ORDER BY md5(to_jsonb(h)::text)),''))) FROM supabase_migrations.schema_migrations h;"))
+        value=json.loads(self.sql("SELECT json_build_object('versions',json_agg(version ORDER BY version),'count',count(*),'latest',max(version),'digest',md5(coalesce(string_agg(md5(to_jsonb(h)::pg_catalog.text),'' ORDER BY md5(to_jsonb(h)::pg_catalog.text)),''))) FROM supabase_migrations.schema_migrations h;"))
         return value
 
     def definitions(self):
         names=[p.FINISH,p.VALIDATOR]
         # Include actual definitions, owners, full proconfig and expanded ACL.
-        text="SELECT json_object_agg(oid::regprocedure::text,json_build_object('sha256',encode(extensions.digest(convert_to(pg_get_functiondef(oid),'UTF8'),'sha256'),'hex'),'definition',pg_get_functiondef(oid),'owner',pg_get_userbyid(proowner),'definer',prosecdef,'volatility',provolatile,'config',proconfig,'acl',(SELECT json_agg(json_build_object('grantor',grantor,'grantee',grantee,'privilege',privilege_type,'grantable',is_grantable) ORDER BY grantor,grantee,privilege_type) FROM aclexplode(coalesce(proacl,acldefault('f',proowner)))))) FROM pg_proc WHERE oid IN ("+','.join('to_regprocedure('+f.literal(x)+')' for x in names)+");"
+        text="SELECT json_object_agg(oid::pg_catalog.regprocedure::pg_catalog.text,json_build_object('sha256',encode(extensions.digest(convert_to(pg_get_functiondef(oid),'UTF8'),'sha256'),'hex'),'definition',pg_get_functiondef(oid),'owner',pg_get_userbyid(proowner),'definer',prosecdef,'volatility',provolatile,'config',proconfig,'acl',(SELECT json_agg(json_build_object('grantor',grantor,'grantee',grantee,'privilege',privilege_type,'grantable',is_grantable) ORDER BY grantor,grantee,privilege_type) FROM aclexplode(coalesce(proacl,acldefault('f',proowner)))))) FROM pg_proc WHERE oid IN ("+','.join('to_regprocedure('+f.literal(x)+')' for x in names)+");"
         return json.loads(self.sql(text))
 
     def snapshot(self):
         # Hash all restored ordinary tables and sequences. No row bodies leave PG.
         text="""BEGIN ISOLATION LEVEL REPEATABLE READ;
-CREATE TEMP TABLE a0_snapshot(label text, value jsonb) ON COMMIT DROP;
-DO $snapshot$ DECLARE t record; value jsonb; BEGIN
+CREATE TEMP TABLE a0_snapshot(label pg_catalog.text, value pg_catalog.jsonb) ON COMMIT DROP;
+DO $snapshot$ DECLARE t pg_catalog.record; value pg_catalog.jsonb; BEGIN
  FOR t IN SELECT n.nspname,c.relname,c.relkind FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE c.relkind IN ('r','p','S') AND n.nspname NOT LIKE 'pg_%' AND n.nspname<>'information_schema' LOOP
   IF t.relkind='S' THEN EXECUTE format('SELECT to_jsonb(s) FROM %I.%I s',t.nspname,t.relname) INTO value;
-  ELSE EXECUTE format('SELECT jsonb_build_object(''count'',count(*),''digest'',md5(coalesce(string_agg(md5(to_jsonb(t)::text),'''' ORDER BY md5(to_jsonb(t)::text)),''''))) FROM ONLY %I.%I t',t.nspname,t.relname) INTO value; END IF;
+  ELSE EXECUTE format('SELECT jsonb_build_object(''count'',count(*),''digest'',md5(coalesce(string_agg(md5(to_jsonb(t)::pg_catalog.text),'''' ORDER BY md5(to_jsonb(t)::pg_catalog.text)),''''))) FROM ONLY %I.%I t',t.nspname,t.relname) INTO value; END IF;
   INSERT INTO pg_temp.a0_snapshot VALUES(t.nspname||'.'||t.relname,value);
  END LOOP; END $snapshot$;
-INSERT INTO pg_temp.a0_snapshot SELECT '__pg_sequences__',to_jsonb(md5(coalesce(string_agg(md5(to_jsonb(t)::text),'' ORDER BY md5(to_jsonb(t)::text)),''))) FROM pg_sequences t;
+INSERT INTO pg_temp.a0_snapshot SELECT '__pg_sequences__',to_jsonb(md5(coalesce(string_agg(md5(to_jsonb(t)::pg_catalog.text),'' ORDER BY md5(to_jsonb(t)::pg_catalog.text)),''))) FROM pg_sequences t;
 SELECT json_object_agg(label,value ORDER BY label) FROM pg_temp.a0_snapshot;
 ROLLBACK;"""
         return json.loads(self.sql(text))
@@ -263,8 +269,8 @@ ROLLBACK;"""
         text='BEGIN; '+BOUNDS+' SET LOCAL ROLE postgres;\n'
         text+="DO $role$ BEGIN IF current_user<>'postgres' OR (SELECT rolsuper FROM pg_roles WHERE rolname=current_user) THEN RAISE EXCEPTION 'migration-role'; END IF; END $role$;\n"
         text+='LOCK TABLE supabase_migrations.schema_migrations IN EXCLUSIVE MODE;\n'
-        text+="DO $history$ BEGIN IF (SELECT md5(coalesce(string_agg(md5(to_jsonb(h)::text),'' ORDER BY md5(to_jsonb(h)::text)),'')) FROM supabase_migrations.schema_migrations h)<>"+f.literal(h['digest'])+" THEN RAISE EXCEPTION 'migration-history-race'; END IF; END $history$;\n"
-        text+=sql+'\nINSERT INTO supabase_migrations.schema_migrations(version,name,statements) VALUES('+f.literal('202610170000'+str(number))+','+f.literal(name)+',ARRAY['+f.literal(sql)+']::text[]); COMMIT;'
+        text+="DO $history$ BEGIN IF (SELECT md5(coalesce(string_agg(md5(to_jsonb(h)::pg_catalog.text),'' ORDER BY md5(to_jsonb(h)::pg_catalog.text)),'')) FROM supabase_migrations.schema_migrations h)<>"+f.literal(h['digest'])+" THEN RAISE EXCEPTION 'migration-history-race'; END IF; END $history$;\n"
+        text+=sql+'\nINSERT INTO supabase_migrations.schema_migrations(version,name,statements) VALUES('+f.literal('202610170000'+str(number))+','+f.literal(name)+',ARRAY['+f.literal(sql)+']::pg_catalog.text[]); COMMIT;'
         self.sql(text)
         after_h=self.history(); p.history(after_h,expected+['202610170000'+str(number)])
         after=self.snapshot()
@@ -313,12 +319,12 @@ ROLLBACK;"""
             if not expected_failure:
                 raise
             # Count only the named assertion, never an arbitrary PG error.
-            log=(self.path/f'request-{self.t.index:03}'/'stderr.bin').read_text()
+            log=(self.t.root/f'request-{self.t.index:03}'/'stderr.bin').read_text()
             labels={'finish-path':'a0-assert:installed-config-', 'validator-path':'a0-assert:installed-config-',
                     'validator-accept-all':'a0-assert:scope-userId','finish-drop-receipt':'a0-assert:retained-limited'}
             p.require(labels[mutation] in log,'native-control-wrong-failure')
         finally:
-            stream=(self.path/f'request-{self.t.index:03}'/'stdout.bin').read_text()
+            stream=(self.t.root/f'request-{self.t.index:03}'/'stdout.bin').read_text()
             fields={k:v for line in stream.splitlines() if line.startswith('{') for k,v in json.loads(line).items()}
             p.require(type(fields.get('caseBackend')) is int and type(fields.get('caseTempSchema')) is int,'case-native-session-custody')
             gone=json.loads(self.sql("SELECT json_build_object('backendGone',NOT EXISTS(SELECT 1 FROM pg_stat_activity WHERE pid="+str(fields['caseBackend'])+"),'relationsGone',NOT EXISTS(SELECT 1 FROM pg_class WHERE relnamespace="+str(fields['caseTempSchema'])+"),'typesGone',NOT EXISTS(SELECT 1 FROM pg_type WHERE typnamespace="+str(fields['caseTempSchema'])+"));"))

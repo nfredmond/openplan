@@ -1,0 +1,16 @@
+{
+  "originalPrivateRoot": "/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-20261016",
+  "entries": 1393,
+  "originalEvidenceEntries": 1052,
+  "beforeCanonicalSHA256": "e41871449158011aa4a2b6b38c77ae41cccdeaf97641714f354c7cb1aced420b",
+  "afterCanonicalSHA256": "e41871449158011aa4a2b6b38c77ae41cccdeaf97641714f354c7cb1aced420b",
+  "sameBytesLengthsModesAndEntries": true,
+  "beforeSnapshotSHA256": "a08a0112b385b0cdf082ce5557b2dfd9fe89a5d172ee8a3cbfaeb29dde87954a",
+  "afterSnapshotSHA256": "1b7b0a697a7ee1e141a8c02519ed890da5fa5206e78dd7dd70d506d193e38b6f",
+  "original56SQLArtifactsUnchanged": true,
+  "originalPackageSHA256": "a863bcdd07279ce5ff0a2593d39592f0caac53f1ea499e3d01a0ac0fd95f7e28",
+  "originalNativeAdmissionsAbsent": true,
+  "originalNativeStagesAbsent": true,
+  "r2NativeAdmissionsAbsent": true,
+  "r2NativeStagesAbsent": true
+}

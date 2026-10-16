@@ -1,0 +1,77 @@
+{
+  "public": {
+    "STATUS.md": {
+      "bytes": 10007,
+      "sha256": "1c5d1adfddffd9a5d49aa699dbcc0a2be1de4f5e2339a3717fdf15687b468a22"
+    },
+    "admission.example.json": {
+      "bytes": 1011,
+      "sha256": "103aa7af6eea5bc38d05326936b99185f17c1c5ed9ecf59bbae8f83ff1f8a99e"
+    },
+    "checks.json": {
+      "bytes": 2509,
+      "sha256": "2237b943bbdcb659c2b7820f7035a6e6b8173977bfcaf365350d667835e4dcc9"
+    },
+    "controls.json": {
+      "bytes": 19489,
+      "sha256": "edac0698c27d07aeaebdb79b199ad17c486da75f42c2dfbc055c20229cc4a092"
+    },
+    "inventory.json": {
+      "bytes": 3482,
+      "sha256": "0f60410e76ab075d6647258c3d5143762d198b6939dacb2c490a8b703a6692d8"
+    },
+    "package-pins.json": {
+      "bytes": 1548,
+      "sha256": "17f133d3aab079fd4186614e6e4f1d6415be91c1be384d29ffd7669b8583dc5a"
+    },
+    "preceding-helper-pins.json": {
+      "bytes": 1648,
+      "sha256": "fee5abc4381212e0125f1400d91601f87f7bfdbcdfaac93489348bd91fd8b057"
+    },
+    "prepare.py": {
+      "bytes": 5833,
+      "sha256": "f75cf64a84a34889537953c88d5302ab11543fcf00029f25deeaf31ab2a754e1"
+    },
+    "prepared-sql-pins.json": {
+      "bytes": 8319,
+      "sha256": "e4b335eacb26d3bd0cceb821a3e6533b4362784deb7ff8d0443667fae6f1c8dd"
+    },
+    "preservation.json": {
+      "bytes": 867,
+      "sha256": "d7acccbd698713a406485284df5f72b5593583bf2abe369e3cdcdd4e3fd81b90"
+    },
+    "proposed-target.json": {
+      "bytes": 169,
+      "sha256": "4c6dcc81dbb42b370d8b28c41fabf5583284a4293a871583dfbfc15b541da6db"
+    },
+    "run_controls.py": {
+      "bytes": 20129,
+      "sha256": "b4694853534a2281d17d1a1b65f4413579a461fc5ebeaa75312d87b2b664e1ab"
+    },
+    "source-pins.json": {
+      "bytes": 72430,
+      "sha256": "268798b148f0e24bdb6f5adfe277b90aad8ae62699e84ab60d3f585217e17110"
+    }
+  },
+  "privateRoot": "/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-20261016-r2",
+  "privateManifest": {
+    "path": "private-inventory.json",
+    "entries": 3416,
+    "sha256": "05e91fe53cf97f35b08c1e43d027befd254ae36915e630ab971d7a02f7a8ad09"
+  },
+  "selectedPrivateEvidence": {
+    "pure-trial-01.log": "64a3d5cf81154146b22edb854e47e73842586fb48038574e94bc8e69a2d25786",
+    "pure-trial-02.log": "1c1d8115601689efc3e1cad77ed0f9a3002f5616412f8ea88746af7ef08c1426",
+    "pure-trial-03.log": "41802a2e59db18904c6ab6635d6cae2840f4e25746da714e5ea8e79c71860959",
+    "direction.log": "5f492ae9c51981addb011d317e3939868e0040fc53076c8c29c9247aca18a470",
+    "refusal.log": "3590b8840fa528e37f93c1a984edd83bbd26ca9e023b408ecf39f54893ceff27",
+    "review-evidence-read.json": "213ffd3b21d9675a6613bc31b3776c6d4f1c7fc859d73e3fef6487b7ec962430",
+    "old-private-before.json": "a08a0112b385b0cdf082ce5557b2dfd9fe89a5d172ee8a3cbfaeb29dde87954a",
+    "old-private-after.json": "1b7b0a697a7ee1e141a8c02519ed890da5fa5206e78dd7dd70d506d193e38b6f",
+    "controls-trial-03/result.json": "edac0698c27d07aeaebdb79b199ad17c486da75f42c2dfbc055c20229cc4a092",
+    "bindings/package-pins.json": "17f133d3aab079fd4186614e6e4f1d6415be91c1be384d29ffd7669b8583dc5a",
+    "plan.json": "0a765b262f89a7b207c03cc8596b3b7a2135c6ed93001b32c001468a3018a34f",
+    "prepared-sql/pins.json": "e4b335eacb26d3bd0cceb821a3e6533b4362784deb7ff8d0443667fae6f1c8dd"
+  },
+  "boundary": "Byte/mode custody and bounded inert/source controls only; no native acceptance."
+}
