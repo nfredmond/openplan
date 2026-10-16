@@ -1,0 +1,500 @@
+{
+  "candidate": "1b21ef6dbc3c9a75872ad6d36e6b7d369c6fda9a",
+  "verdict": "SCOPED_SOURCE_APPROVAL",
+  "newP1": [],
+  "newP2": [],
+  "resolved": "P2-R4-1 at source/inert boundaries only",
+  "applicationTree": "d577a9cd955018b3253f42b3d9af2a96a9a10b53",
+  "connectorTree": "228ce912b1cf63dba408445422dc6e2b690d91f4",
+  "sourceInspection": {
+    "candidate": "1b21ef6dbc3c9a75872ad6d36e6b7d369c6fda9a",
+    "candidateWorkingFiles": 34,
+    "applicationTree": "d577a9cd955018b3253f42b3d9af2a96a9a10b53",
+    "connectorTree": "228ce912b1cf63dba408445422dc6e2b690d91f4",
+    "sourcePins": 652,
+    "runtimeFiles": 9,
+    "bindingFiles": 5,
+    "preparedSqlFiles": 56,
+    "manifestChecks": [
+      {
+        "directory": "/home/nathaniel/.t3/worktrees/openplan/t3-ac91cc52/docs/reviews/2026-10-16-a0-case-temp-oid-correction",
+        "root": "/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-20261016-r5",
+        "counts": {
+          "public": 33,
+          "private": 17376,
+          "selected": 20
+        },
+        "manifestSHA256": "3fce9ddbef5aa5f8ab3acbd009efbd532747303d9475df6c7b58e2f644a76e74"
+      },
+      {
+        "directory": "/home/nathaniel/.t3/worktrees/openplan/t3-ac91cc52/docs/reviews/2026-10-16-a0-native-oid-correction-preparation",
+        "root": "/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-20261016-r4",
+        "counts": {
+          "public": 20,
+          "private": 3604,
+          "selected": 15
+        },
+        "manifestSHA256": "c24b575ffaf6354e6f1b2e9565c0c3302bd6a346fbcb7c08417087508511b58c"
+      },
+      {
+        "reviewCommit": "332925ed4c9763300d846101293f60a6e0156448",
+        "private": 365,
+        "selected": 11
+      },
+      {
+        "reviewCommit": "857453290c6c490beede5f328079243e0fb091fd",
+        "private": 2253,
+        "selected": 26
+      },
+      {
+        "reviewCommit": "7468c58b8c84c860dbaf3a484d7c7e274a480e48",
+        "private": 2574,
+        "selected": 12
+      },
+      {
+        "reviewCommit": "6c12e7efc7c5682d551f6d845c55a7ce23f4f4f8",
+        "private": 7910,
+        "selected": 18
+      }
+    ],
+    "protectedInventories": [
+      {
+        "label": "authorPreparation",
+        "entries": 22,
+        "retainedBeforeAfterEqual": true,
+        "currentMatches": true
+      },
+      {
+        "label": "authorRuntime",
+        "entries": 25,
+        "retainedBeforeAfterEqual": true,
+        "currentMatches": true
+      },
+      {
+        "label": "native-diagnostic",
+        "entries": 19,
+        "retainedBeforeAfterEqual": true,
+        "currentMatches": true
+      },
+      {
+        "label": "original",
+        "entries": 1393,
+        "retainedBeforeAfterEqual": true,
+        "currentMatches": true
+      },
+      {
+        "label": "original-review",
+        "entries": 486,
+        "retainedBeforeAfterEqual": true,
+        "currentMatches": true
+      },
+      {
+        "label": "parent-failure",
+        "entries": 6,
+        "retainedBeforeAfterEqual": true,
+        "currentMatches": true
+      },
+      {
+        "label": "r2",
+        "entries": 4386,
+        "retainedBeforeAfterEqual": true,
+        "currentMatches": true
+      },
+      {
+        "label": "r2-review",
+        "entries": 2831,
+        "retainedBeforeAfterEqual": true,
+        "currentMatches": true
+      },
+      {
+        "label": "r3",
+        "entries": 6059,
+        "retainedBeforeAfterEqual": true,
+        "currentMatches": true
+      },
+      {
+        "label": "r3-failure",
+        "entries": 62,
+        "retainedBeforeAfterEqual": true,
+        "currentMatches": true
+      },
+      {
+        "label": "r3-review",
+        "entries": 3256,
+        "retainedBeforeAfterEqual": true,
+        "currentMatches": true
+      },
+      {
+        "label": "r4",
+        "entries": 4700,
+        "retainedBeforeAfterEqual": true,
+        "currentMatches": true
+      },
+      {
+        "label": "reviewRuntime",
+        "entries": 25,
+        "retainedBeforeAfterEqual": true,
+        "currentMatches": true
+      },
+      {
+        "label": "root-diagnostic-report",
+        "entries": 4,
+        "retainedBeforeAfterEqual": true,
+        "currentMatches": true
+      },
+      {
+        "label": "r4-review",
+        "entries": 10141,
+        "retainedBeforeAfterEqual": true,
+        "currentMatches": true
+      },
+      {
+        "label": "r4-review-report",
+        "entries": 5,
+        "retainedBeforeAfterEqual": true,
+        "currentMatches": true
+      }
+    ],
+    "r5AdmissionsAbsent": true,
+    "r5StagesAbsent": true
+  },
+  "metadataClassification": {
+    "classification": "First metadata reader compared mode spellings literally. All listed differences are equivalent octal modes; original record retained. No original file changed. No test rerun.",
+    "equivalentModeSpellings": 365,
+    "unresolvedMismatches": [],
+    "additionalManifests": [
+      {
+        "name": "2026-10-16-a0-native-wrapper-corrections",
+        "public": 13,
+        "private": 3416,
+        "selected": 12,
+        "mismatches": []
+      },
+      {
+        "name": "2026-10-16-a0-native-wrapper-bus-correction",
+        "public": 15,
+        "private": 4746,
+        "selected": 61,
+        "mismatches": []
+      }
+    ],
+    "diagnosticPins": 18,
+    "diagnosticMismatches": [],
+    "diagnosticReportSHA256": "05290735f0d89b386a0458b9c6db0e349b1178f7d7fb777a964287b4cda6d8e1",
+    "r3Request007": {
+      "bytes": 289,
+      "sha256": "98037722bca388ec99cc548a35841057e5db13629b0126120a398d936121b908"
+    },
+    "r3TerminalReceipts": {
+      "observed.json": false,
+      "complete.json": false,
+      "manager-terminal.json": false
+    },
+    "caseAggregateRows": 18
+  },
+  "direction": {
+    "exitCode": 0,
+    "stdoutSHA256": "2d21f390f2609c705836afd80f7e9059cb7633f9b87fe51c3e19eed02579d912",
+    "stderrSHA256": "f68445367cddf2dc482988cce2c102768990039ee4d491468a145718612a4640",
+    "cwd": "/home/nathaniel/.t3/worktrees/openplan/t3-ac91cc52/openplan"
+  },
+  "testParent": {
+    "limits": {
+      "memory.max": "1073741824",
+      "memory.swap.max": "0",
+      "cpu.max": "50000 100000"
+    },
+    "cgroup": "0::/user.slice/user-1000.slice/user@1000.service/app.slice/openplan-a0-r5-independent-TEST-focused-20261016.service\n",
+    "invocationID": "005dde37a1ae4b5ebd4c414e60db1acb",
+    "networkNamespace": "net:[4026533038]",
+    "readOnlyEROFS": [
+      "/home/nathaniel/.t3/worktrees/openplan/t3-ac91cc52/AGENTS.md",
+      "/home/nathaniel/.t3/worktrees/openplan/t3-ac91cc52/docs/reviews/2026-10-16-a0-case-temp-oid-correction/STATUS.md",
+      "/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-20261016-r5/plan.json"
+    ],
+    "lock": "single nonblocking acquired",
+    "boundsCounterfactual": "harmless survived; max rejected"
+  },
+  "testUnit": {
+    "exitCode": 0,
+    "elapsedSeconds": 8.336464221938513,
+    "stdoutSHA256": "968d97dfeb06fb04131e24c9b830e8b713cf88742c3ff165a0e291d54aa81e8e",
+    "stderrSHA256": "ebeeecf118791f7a35c2d59ac45d00178b0aeaf545a54d57615eb52b13ce6e8b"
+  },
+  "focusedCaseControls": {
+    "rows": [
+      {
+        "trial": "baseline",
+        "scenario": "ordinary-zero",
+        "error": null,
+        "queries": [
+          "native",
+          "scope",
+          "definitions",
+          "snapshot",
+          "case",
+          "absence",
+          "snapshot",
+          "definitions",
+          "scope"
+        ],
+        "sqlRequests": 9,
+        "PopenCalls": 18,
+        "caseReceipt": true,
+        "nativeOperations": 0,
+        "evidence": "synthetic replies through inert Popen; no native pg_my_temp_schema observation",
+        "outcome": "PASS"
+      },
+      {
+        "trial": "baseline",
+        "scenario": "shadow-positive",
+        "error": null,
+        "queries": [
+          "native",
+          "scope",
+          "definitions",
+          "snapshot",
+          "case",
+          "absence",
+          "snapshot",
+          "definitions",
+          "scope"
+        ],
+        "sqlRequests": 9,
+        "PopenCalls": 18,
+        "caseReceipt": true,
+        "nativeOperations": 0,
+        "evidence": "synthetic replies through inert Popen; no native pg_my_temp_schema observation",
+        "outcome": "PASS"
+      },
+      {
+        "trial": "baseline",
+        "scenario": "expected-failure",
+        "error": null,
+        "queries": [
+          "native",
+          "scope",
+          "definitions",
+          "snapshot",
+          "case",
+          "absence",
+          "snapshot",
+          "definitions",
+          "scope"
+        ],
+        "sqlRequests": 9,
+        "PopenCalls": 18,
+        "caseReceipt": true,
+        "nativeOperations": 0,
+        "evidence": "synthetic replies through inert Popen; no native pg_my_temp_schema observation",
+        "outcome": "PASS"
+      },
+      {
+        "trial": "harmless",
+        "scenario": "ordinary-zero",
+        "error": null,
+        "queries": [
+          "native",
+          "scope",
+          "definitions",
+          "snapshot",
+          "case",
+          "absence",
+          "snapshot",
+          "definitions",
+          "scope"
+        ],
+        "sqlRequests": 9,
+        "PopenCalls": 18,
+        "caseReceipt": true,
+        "nativeOperations": 0,
+        "evidence": "synthetic replies through inert Popen; no native pg_my_temp_schema observation",
+        "outcome": "SURVIVED"
+      },
+      {
+        "trial": "harmless",
+        "scenario": "shadow-positive",
+        "error": null,
+        "queries": [
+          "native",
+          "scope",
+          "definitions",
+          "snapshot",
+          "case",
+          "absence",
+          "snapshot",
+          "definitions",
+          "scope"
+        ],
+        "sqlRequests": 9,
+        "PopenCalls": 18,
+        "caseReceipt": true,
+        "nativeOperations": 0,
+        "evidence": "synthetic replies through inert Popen; no native pg_my_temp_schema observation",
+        "outcome": "SURVIVED"
+      },
+      {
+        "trial": "harmless",
+        "scenario": "expected-failure",
+        "error": null,
+        "queries": [
+          "native",
+          "scope",
+          "definitions",
+          "snapshot",
+          "case",
+          "absence",
+          "snapshot",
+          "definitions",
+          "scope"
+        ],
+        "sqlRequests": 9,
+        "PopenCalls": 18,
+        "caseReceipt": true,
+        "nativeOperations": 0,
+        "evidence": "synthetic replies through inert Popen; no native pg_my_temp_schema observation",
+        "outcome": "SURVIVED"
+      },
+      {
+        "trial": "cast-removed",
+        "scenario": "ordinary-zero",
+        "error": "case-native-session-custody",
+        "queries": [
+          "native",
+          "scope",
+          "definitions",
+          "snapshot",
+          "case"
+        ],
+        "sqlRequests": 5,
+        "PopenCalls": 10,
+        "caseReceipt": false,
+        "nativeOperations": 0,
+        "evidence": "synthetic replies through inert Popen; no native pg_my_temp_schema observation",
+        "outcome": "NAMED_FAILURE"
+      },
+      {
+        "trial": "cast-removed",
+        "scenario": "shadow-positive",
+        "error": "case-native-session-custody",
+        "queries": [
+          "native",
+          "scope",
+          "definitions",
+          "snapshot",
+          "case"
+        ],
+        "sqlRequests": 5,
+        "PopenCalls": 10,
+        "caseReceipt": false,
+        "nativeOperations": 0,
+        "evidence": "synthetic replies through inert Popen; no native pg_my_temp_schema observation",
+        "outcome": "NAMED_FAILURE"
+      },
+      {
+        "trial": "cast-removed",
+        "scenario": "expected-failure",
+        "error": "case-native-session-custody",
+        "queries": [
+          "native",
+          "scope",
+          "definitions",
+          "snapshot",
+          "case"
+        ],
+        "sqlRequests": 5,
+        "PopenCalls": 10,
+        "caseReceipt": false,
+        "nativeOperations": 0,
+        "evidence": "synthetic replies through inert Popen; no native pg_my_temp_schema observation",
+        "outcome": "NAMED_FAILURE"
+      },
+      {
+        "trial": "restored",
+        "scenario": "ordinary-zero",
+        "error": null,
+        "queries": [
+          "native",
+          "scope",
+          "definitions",
+          "snapshot",
+          "case",
+          "absence",
+          "snapshot",
+          "definitions",
+          "scope"
+        ],
+        "sqlRequests": 9,
+        "PopenCalls": 18,
+        "caseReceipt": true,
+        "nativeOperations": 0,
+        "evidence": "synthetic replies through inert Popen; no native pg_my_temp_schema observation",
+        "outcome": "PASS"
+      },
+      {
+        "trial": "restored",
+        "scenario": "shadow-positive",
+        "error": null,
+        "queries": [
+          "native",
+          "scope",
+          "definitions",
+          "snapshot",
+          "case",
+          "absence",
+          "snapshot",
+          "definitions",
+          "scope"
+        ],
+        "sqlRequests": 9,
+        "PopenCalls": 18,
+        "caseReceipt": true,
+        "nativeOperations": 0,
+        "evidence": "synthetic replies through inert Popen; no native pg_my_temp_schema observation",
+        "outcome": "PASS"
+      },
+      {
+        "trial": "restored",
+        "scenario": "expected-failure",
+        "error": null,
+        "queries": [
+          "native",
+          "scope",
+          "definitions",
+          "snapshot",
+          "case",
+          "absence",
+          "snapshot",
+          "definitions",
+          "scope"
+        ],
+        "sqlRequests": 9,
+        "PopenCalls": 18,
+        "caseReceipt": true,
+        "nativeOperations": 0,
+        "evidence": "synthetic replies through inert Popen; no native pg_my_temp_schema observation",
+        "outcome": "PASS"
+      }
+    ],
+    "onlyPopenInert": true,
+    "source": "exact authored probe inspected and reused, independent reduced campaign",
+    "blind": "Synthetic conversion chosen from emitted SQL; no SQL parser, native temporary identity, rollback, manager or restoration acceptance."
+  },
+  "restoration": {
+    "sha256": "90f8d55b22134c54c3a61eb99b7c57805bc4f71da382d1e3f63afb91b5522ee5",
+    "expectedSHA256": "90f8d55b22134c54c3a61eb99b7c57805bc4f71da382d1e3f63afb91b5522ee5",
+    "mode": "0o600",
+    "exact": true
+  },
+  "reviewTestsRerun": false,
+  "newNativeAdmission": false,
+  "nativeWrapperAcceptance": false,
+  "reportedReset": "structural branch; generic Codex causal reset unknown",
+  "recordingConsent": false,
+  "blindCategories": [
+    "Synthetic Popen replies do not prove SQL parsing, actual casts, native schema/PID identity, privileges, RLS, concurrency or restoration.",
+    "Reduced campaign reuses exact authored probe; not an independently authored oracle.",
+    "Manifests record retained bytes, modes and entries, not all transient effects or hostile-owner/power-loss protection.",
+    "No route/reader/browser/installed-client/independent-install/human/scientific/T1/T15/v1 acceptance."
+  ]
+}

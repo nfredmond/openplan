@@ -1,0 +1,46 @@
+{
+  "privateRoot": "/home/nathaniel/.local/state/openplan/a0-case-temp-oid-r5-independent-20261016",
+  "privateManifest": {
+    "path": "review-private-pins.json",
+    "entries": 1232,
+    "sha256": "f5a034bfad1b3b442f75d8cc729ed9802a4c3e64cec4f1eb2929a9e1ce14cc1b"
+  },
+  "public": {
+    "REVIEW.md": {
+      "bytes": 15148,
+      "sha256": "3b4bc006137f360fb6065306eddeca7d5135d891e2bcd72b5d8c621f1de99287"
+    },
+    "checks.json": {
+      "bytes": 14989,
+      "sha256": "33a4cf3b01d242e8ef6260fdf07d5ad2409ef6d2e584743e6a9f5d47ee812f1e"
+    },
+    "source-pins.json": {
+      "bytes": 6115,
+      "sha256": "43d4880a9571d3f2cdffd65617992fad7075a338454ea051bbb65196ead75825"
+    }
+  },
+  "selectedPrivateEvidence": {
+    "unit-intent.json": "6c56558e0a236b2ce68cd3548d282c44f1cd0ad693fe55d3807312c6a1748f3b",
+    "returned-process.json": "d1248755a48068f39077fb90cdf96dd928512718aa4cb0edc7bb37ab7429c692",
+    "unit-exit.json": "617221447ddedba2f4186b79b3c86903f9f83aa4f282a528638ee163293bfa44",
+    "unit.stdout": "968d97dfeb06fb04131e24c9b830e8b713cf88742c3ff165a0e291d54aa81e8e",
+    "unit.stderr": "ebeeecf118791f7a35c2d59ac45d00178b0aeaf545a54d57615eb52b13ce6e8b",
+    "parent.json": "6b9353f1c3d19b53ad6f389b337aa0eabe5ef8038e75fa5823c12606b4f80cd8",
+    "direction.json": "dd5cd2cd2e646237e2a915cc14d274738d5c4dcef755a9d15926e3d0ed69dd89",
+    "direction.stdout": "2d21f390f2609c705836afd80f7e9059cb7633f9b87fe51c3e19eed02579d912",
+    "direction.stderr": "f68445367cddf2dc482988cce2c102768990039ee4d491468a145718612a4640",
+    "focused-results.json": "359ed68340911ec62d8aceadec566951a1057ff0eaae5e2d5d9df287719fe8d7",
+    "restoration.json": "133e3671c2c1cb78c8e335bc2179d090d08102a801f1682848a54b7c3294264e",
+    "seal-inspection.json": "ea85392c87e23a2ae0c3213d8ecf2750b25e838c7b4beb58e24f3a896cf14f89",
+    "seal-classification.json": "b03352594c0b9ffd61066e19cf5c82d2b87492c6901bba10e7faf493cac6b265",
+    "metadata-reader-failure.json": "029cf72079e3fe3fcbfc7a088472bba1d66f8b7f6eecfaeac103f36ba9ba7496",
+    "run_focused.py": "13f84d69e49ee7a915f8f7a90f8c3bdc5388f66bbbf91b8a3e0a709d65e24f5f",
+    "launch.py": "3ce9c93e649fe639b15080a2fe9df1dcf4b0ec9dfe5e207b53fe8d418fc0217f"
+  },
+  "candidate": "1b21ef6dbc3c9a75872ad6d36e6b7d369c6fda9a",
+  "applicationTree": "d577a9cd955018b3253f42b3d9af2a96a9a10b53",
+  "connectorTree": "228ce912b1cf63dba408445422dc6e2b690d91f4",
+  "nativeAdmission": false,
+  "scope": "source/preparation only",
+  "reportSHA256": "3b4bc006137f360fb6065306eddeca7d5135d891e2bcd72b5d8c621f1de99287"
+}
