@@ -1,0 +1,47 @@
+{
+  "public": {
+    "REVIEW.md": {
+      "bytes": 13690,
+      "sha256": "15b87d2da1523102fedfcf097ec27b7b68a528171eb629591866c444e03c916c"
+    },
+    "checks.json": {
+      "bytes": 8449,
+      "sha256": "ec526084d03d9e9fd1f2baa38e62f9d37dfa86b88cfedc2b4b118aaa90d19189"
+    }
+  },
+  "privateRoot": "/home/nathaniel/.local/state/openplan/a0-native-wrapper-r2-independent-20261016",
+  "privateManifest": {
+    "path": "private-inventory.json",
+    "entries": 2253,
+    "sha256": "a683d7fcc53d821679dfe3beb7ed5d391daf9376ffd664bac8ada38899103f6b"
+  },
+  "selectedPrivateEvidence": {
+    "inspect.py": "2a506cc429c5933d4ff512ad2197bf89a4ba4efa4f630d1de443e8ddc7612c3e",
+    "inspection.json": "248d2f6c116e06f537cf51bffddc4d5a9c2c7bd7b1f0900754f6216cc30ec6cf",
+    "inspection.log": "3c67192446ba515ecef73e822083dc77ecbb1e988e54f3b8659b537f456755e2",
+    "reproduction.log": "a229eb0498f63f0335665740a290ffddc5bf1afe7c0afcbf8568c2ec487f3107",
+    "reproduction-driver/prepare.py": "b86adc8ff9ee9f3fb33b3c3054ac91801043bf87ba8b728732b3175223ce4495",
+    "reproduction-driver/run_controls.py": "a5565788fadad07a31f93942c5b4270e8866d11627c018510e62f9c2bb553c25",
+    "reproduction-driver/private/controls-trial-01/result.json": "44fbd7b404e783043a7f63db66092112e7f4d2102475eae5a76a45ad8e81d4a3",
+    "environment_controls.py": "2679e261c756823b79ec6b45e6af3f63999c390698812d92469611f3272bc955",
+    "environment.log": "1d861b5ab5d84e311d8216bd50189d991ebb05fa3970505f6c643b7958817686",
+    "environment-controls/result.json": "8b52136cf82a0b18274b4fb9b8beb762d9c239c7ab0d70ae6dfebc07caf3704a",
+    "environment-controls/subject-baseline/stderr.log": "681c8bcc50d6e2fa069786dd6335e437c223fb639733e4b47932276f7a3e9dd4",
+    "environment-controls/subject-baseline/state/success/process-env-001.json": "d32ce125678615b17d5c9bc5a053cb20bcd1b70c09be5d8690aa108f855382b5",
+    "environment-controls/missing-bus-location/stderr.log": "681c8bcc50d6e2fa069786dd6335e437c223fb639733e4b47932276f7a3e9dd4",
+    "final_checks.py": "f1a7c5a867d1bd55e4f3f66240bc1a0a5281a93924f56984c2fd25e92aa7c75c",
+    "final_checks.log": "d3c004d306349267c06b78f0c72fd5105976a020c2abeb749525b346c7adb41b",
+    "original-private-after.json": "38e0b9de817f645c4bec37c0d4a3e58baecccb040f5718dc069a72c7385a0bed",
+    "final_checks_trial02.py": "2de7f5dc56f8140f98adaf7e54152962dd05f0873ee464f3da62e3f503eb5664",
+    "final_checks_trial02.log": "dd69b024ce27bda4ad828f6e3d1cd3392247e999a836ce1dd225e467549a4b6b",
+    "final-trial02/preservation.json": "e79c081156a573cb833eb2ccf2832cff20f472a9e012366e00b30084e5223b4c",
+    "final-trial02/refusal.json": "8a72774b6961ab406c36eaf2c58cb59f2590bc6ee7246c301b3321022fc207a4",
+    "final-trial02/inventory-controls.json": "d310bdc5e39f6823f47715acba5a66ba4b77e44a611be747535b91d218d7a556",
+    "final-trial02/manager-reference.json": "c1bae9c5171090df1a4d24189ead0549295f8304047c69c74231774e3d15dfa0",
+    "manager-library.json": "c3d9aa5042c6ae59a844108a694fc413050205c8f08db502ba032f828ba3c8cf",
+    "manager-user-disassembly.txt": "0be5adc422a6dc7a416a0878602a4f07d670c2395847dd99f89037a9ceb40713",
+    "direction.log": "826f7e4abc264da9327e8f2be8065d4e2e754b260569cf7be94f11b3aa48d816",
+    "retained-correction-failures-read.json": "81e7b579c5f48f222c3d877b658e81fdc7177078824800da6641a7b609ea3535"
+  },
+  "boundary": "Source/inert evidence only. New P2 manager environment finding; no native admission or acceptance."
+}

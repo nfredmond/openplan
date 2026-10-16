@@ -1,0 +1,256 @@
+{
+  "reviewedCommit": "3c79ca18f344adcceaaca61c20ec367feb94b513",
+  "originalCommit": "d20e58787072ca05b7414c26fe16355f20056d49",
+  "priorReviewCommit": "332925ed4c9763300d846101293f60a6e0156448",
+  "sourceCommit": "f8a571bb0a18b8b6501870acb5ef1e760d487e1c",
+  "appTree": "d577a9cd955018b3253f42b3d9af2a96a9a10b53",
+  "connectorTree": "228ce912b1cf63dba408445422dc6e2b690d91f4",
+  "initialReviewHEAD": "05dd3e8da4a4572437f06e771b0a2477873e681f",
+  "localAdvance": "ancestry check then fast-forward only; no other checkout changes",
+  "disposition": "PREPARATION ONLY; one new P2, no P1 established; prior three source defects addressed within stated bounds",
+  "findings": [
+    {
+      "id": "P2-R2-1",
+      "subject": "Sanitized manager environment omits user-bus location",
+      "nativeFailureObserved": false
+    }
+  ],
+  "pins": {
+    "counts": {
+      "originalPublicAtOriginalCommit": 22,
+      "originalPrivatePins": 1052,
+      "r2PublicPins": 13,
+      "r2PrivatePins": 3416,
+      "r2SelectedPrivatePins": 12,
+      "sourcePins": 477,
+      "packageFiles": 9,
+      "packageBindings": 5,
+      "precedingHelperPins": 7,
+      "preparedSQL": 56,
+      "stages": 70,
+      "cases": 50,
+      "mutations": 5,
+      "races": 8,
+      "rebuiltSQL": 56,
+      "originalPrivateEntries": 1393
+    },
+    "packageSHA256": "17f133d3aab079fd4186614e6e4f1d6415be91c1be384d29ffd7669b8583dc5a",
+    "planSHA256": "0a765b262f89a7b207c03cc8596b3b7a2135c6ed93001b32c001468a3018a34f",
+    "SQL18SHA256": "655e625878b3e62f332a7f17d6e126879813cc2bf881ca745593978d8eed6559",
+    "nativeExecuted": false
+  },
+  "correctionCampaign": {
+    "trials": 16,
+    "harmlessSurvivors": 3,
+    "namedFaults": 11,
+    "baselineAndRestoredPass": true,
+    "rows": [
+      {
+        "trial": "baseline",
+        "outcome": "PASS",
+        "exitCode": 0,
+        "assertion": null
+      },
+      {
+        "trial": "harmless-controller",
+        "outcome": "SURVIVED",
+        "exitCode": 0,
+        "assertion": null
+      },
+      {
+        "trial": "harmless-fixture",
+        "outcome": "SURVIVED",
+        "exitCode": 0,
+        "assertion": null
+      },
+      {
+        "trial": "harmless-caller",
+        "outcome": "SURVIVED",
+        "exitCode": 0,
+        "assertion": null
+      },
+      {
+        "trial": "binding-hash",
+        "outcome": "KILLED",
+        "exitCode": 1,
+        "assertion": "Binding hash refusal missing"
+      },
+      {
+        "trial": "binding-symlink",
+        "outcome": "KILLED",
+        "exitCode": 1,
+        "assertion": "Binding symlink refusal missing"
+      },
+      {
+        "trial": "child-namespace",
+        "outcome": "KILLED",
+        "exitCode": 1,
+        "assertion": "P2-1 composed manager/child request namespace collided"
+      },
+      {
+        "trial": "manager-ack",
+        "outcome": "KILLED",
+        "exitCode": 1,
+        "assertion": "P2-1 manager ACK missing"
+      },
+      {
+        "trial": "provider-tuple",
+        "outcome": "KILLED",
+        "exitCode": 1,
+        "assertion": "P2-2 provider connection tuple differs"
+      },
+      {
+        "trial": "claude-model",
+        "outcome": "KILLED",
+        "exitCode": 1,
+        "assertion": "P2-2 provider model violates retained constraint"
+      },
+      {
+        "trial": "claude-mode",
+        "outcome": "KILLED",
+        "exitCode": 1,
+        "assertion": "P2-2 connection auth mode differs from retained schema"
+      },
+      {
+        "trial": "provider-caller-token",
+        "outcome": "KILLED",
+        "exitCode": 1,
+        "assertion": "P2-2 finish caller token differs"
+      },
+      {
+        "trial": "caller-jsonb",
+        "outcome": "KILLED",
+        "exitCode": 1,
+        "assertion": "P2-3 unqualified caller cast jsonb"
+      },
+      {
+        "trial": "caller-variable",
+        "outcome": "KILLED",
+        "exitCode": 1,
+        "assertion": "P2-3 unqualified caller declaration"
+      },
+      {
+        "trial": "caller-signature",
+        "outcome": "KILLED",
+        "exitCode": 1,
+        "assertion": "P2-3 signature types unqualified"
+      },
+      {
+        "trial": "restored",
+        "outcome": "PASS",
+        "exitCode": 0,
+        "assertion": null
+      }
+    ],
+    "memoryPeak": "44.7M",
+    "swap": "0B"
+  },
+  "newEnvironmentCampaign": {
+    "trials": 5,
+    "subjectBaselineExit": 1,
+    "privateRepairBaselineExit": 0,
+    "harmlessSurvivor": true,
+    "targetedAssertion": "manager-user-bus-location-missing",
+    "restoredExit": 0,
+    "allCopiedSubjectsRestore": true,
+    "memoryPeak": "34.4M",
+    "swap": "0B",
+    "nativeManagerContacted": false
+  },
+  "direction": {
+    "exitCode": 0,
+    "npm_config_update_notifier": false,
+    "npm_config_audit": false,
+    "npm_config_fund": false,
+    "cache": "/home/nathaniel/.local/state/openplan/a0-native-wrapper-r2-independent-20261016/npm-cache",
+    "logs": "/home/nathaniel/.local/state/openplan/a0-native-wrapper-r2-independent-20261016/npm-logs",
+    "remindersRetained": true,
+    "memoryPeak": "78.4M",
+    "swap": "0B"
+  },
+  "resources": {
+    "memoryBytes": 1073741824,
+    "swapBytes": 0,
+    "cpuPercent": 50,
+    "serialFlock": "/home/nathaniel/.local/state/openplan/compiler-repair-checks-20261015.lock",
+    "boundedTimeouts": true
+  },
+  "preservation": {
+    "original-private": {
+      "entries": 1393,
+      "unchangedBytesModesEntries": true,
+      "beforeSHA256": "a08a0112b385b0cdf082ce5557b2dfd9fe89a5d172ee8a3cbfaeb29dde87954a",
+      "afterSHA256": "a08a0112b385b0cdf082ce5557b2dfd9fe89a5d172ee8a3cbfaeb29dde87954a"
+    },
+    "r2-private": {
+      "entries": 4386,
+      "unchangedBytesModesEntries": true,
+      "beforeSHA256": "5c6f63dd374bfaf0838af509ec0207d011ab93b107c4cdc5d090d4234a6efcd4",
+      "afterSHA256": "5c6f63dd374bfaf0838af509ec0207d011ab93b107c4cdc5d090d4234a6efcd4"
+    },
+    "source-wrapper": {
+      "entries": 25,
+      "unchangedBytesModesEntries": true,
+      "beforeSHA256": "5b24dad9996fbe6093252927d674b6badf706aab43e3b646acc1f9c8359e975d",
+      "afterSHA256": "5b24dad9996fbe6093252927d674b6badf706aab43e3b646acc1f9c8359e975d"
+    },
+    "source-corrections": {
+      "entries": 15,
+      "unchangedBytesModesEntries": true,
+      "beforeSHA256": "b495126f4b672d89ee853a1626855b09f4404c76d95ddb6b6db669a04801a890",
+      "afterSHA256": "b495126f4b672d89ee853a1626855b09f4404c76d95ddb6b6db669a04801a890"
+    },
+    "prior-review-private": {
+      "entries": 486,
+      "unchangedBytesModesEntries": true,
+      "beforeSHA256": "30e7a186642d77df85a11d41c9f9eb43c60e324f37abea744ed3b0c1934130e4",
+      "afterSHA256": "30e7a186642d77df85a11d41c9f9eb43c60e324f37abea744ed3b0c1934130e4"
+    }
+  },
+  "refusal": {
+    "code": "MISSING_ROOT_ADMISSION:observe",
+    "subprocesses": 0,
+    "realRootAdmissionsPresent": false,
+    "realRootStagesPresent": false
+  },
+  "reviewDriverFailure": {
+    "log": "final_checks.log",
+    "category": "Missing inventory return writes null snapshot; no candidate failure or kill",
+    "retained": true,
+    "correctedLog": "final_checks_trial02.log",
+    "correctedExitCode": 0,
+    "correctedMemoryPeak": "47.6M",
+    "correctedSwap": "0B",
+    "inventoryControls": {
+      "harmlessMtimeSurvived": true,
+      "targetedAssertion": "inventory-owned-bytes-changed",
+      "restorationExact": true
+    }
+  },
+  "retainedCorrectionLogsRead": 31,
+  "nativeSQLParsed": false,
+  "nativeStagesAdmitted": 0,
+  "nativeStagesExecuted": 0,
+  "liveAuthenticationReached": false,
+  "databaseAllocated": false,
+  "blindCategories": [
+    "Inert Popen boundary is not systemd, Docker, Git or PostgreSQL execution.",
+    "Finite generated INSERT audit covers the named provider FK/mode/model/caller fields, not all retained schema or PostgreSQL semantics.",
+    "Catalog-qualified caller source is not proof of native compilation or production function reach.",
+    "Transport environment capture and installed binary/manual inspection do not execute the native manager.",
+    "Hash/mode custody cannot see every transient effect or physical power-loss durability.",
+    "Local-claim RLS source is not real JWT authentication.",
+    "Finite rolled-back ordering source is not committed-race acceptance."
+  ],
+  "excludedOperations": [
+    "DB/SQL/native transport",
+    "Docker",
+    "network/provider/account",
+    "browser",
+    "application service/build",
+    "install",
+    "full suite",
+    "push/PR/integration merge/release",
+    "nested delegation"
+  ]
+}
