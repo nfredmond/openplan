@@ -1,0 +1,306 @@
+{
+  "appTree": "bed283ab0c937ead65378a2e9d26c177ceee6938",
+  "baselineCommit": "b259d73e56d22d4935ef2789874cf69901786b33",
+  "blinds": [
+    "SQL validity and genuine complete installed 418 bootstrap",
+    "actual native PostgREST errors and fallback/failed narrowed read",
+    "Vitest and route imports",
+    "native route mutation kills",
+    "artifact/report/action-audit persistence",
+    "native ACL restoration",
+    "real Auth and object Storage",
+    "browser desktop and 390px/PDF",
+    "hosted operation and installation recovery",
+    "scientific accuracy and human acceptance"
+  ],
+  "candidate": "1206b4021da5e4d2a6d6710afada340f873492ec",
+  "checks": {
+    "adapter": {
+      "brokenPrefix": "FAILED_FOR_PREFIX_ASSERTION",
+      "harmless": "SURVIVED",
+      "restored": "MATCH"
+    },
+    "additionalIndependentCases": [
+      {
+        "calls": 4,
+        "name": "constructor/from/schema/rpc parity",
+        "result": "MATCH"
+      },
+      {
+        "attempts": 1,
+        "dispatches": 1,
+        "fenced": true,
+        "name": "schema-read"
+      },
+      {
+        "attempts": 1,
+        "dispatches": 1,
+        "fenced": true,
+        "name": "rpc-get"
+      },
+      {
+        "attempts": 1,
+        "dispatches": 1,
+        "fenced": true,
+        "name": "head-read"
+      },
+      {
+        "dispatches": 2,
+        "fenced": true,
+        "name": "concurrent response after failure"
+      },
+      {
+        "fenced": true,
+        "name": "narrow success in other phase"
+      },
+      {
+        "fenced": true,
+        "name": "wrong-status"
+      },
+      {
+        "fenced": true,
+        "name": "wrong-message"
+      },
+      {
+        "fenced": true,
+        "name": "duplicate-id"
+      }
+    ],
+    "additionalMutationControls": {
+      "controls": [
+        {
+          "name": "harmless",
+          "verdict": "SURVIVED"
+        },
+        {
+          "assertion": "constructor must preserve genuine query and RPC transport options",
+          "name": "headers-dropped",
+          "verdict": "NAMED_ASSERTION_FAILED"
+        }
+      ],
+      "protectedPacketsUnchanged": true,
+      "restored": true
+    },
+    "admissionGeneratorOutcomes": 18,
+    "historicalPins": {
+      "checkoutAppTree": "bed283ab0c937ead65378a2e9d26c177ceee6938",
+      "legacyCodePinsAtHistoricalCandidate": 8,
+      "legacyPrivateOutputPins": 12,
+      "networkCalls": 0,
+      "priorIndependentDependencyPins": 5,
+      "priorIndependentPrivatePins": 5,
+      "priorRejectionAndEvidenceUnchanged": true,
+      "protectedPacketsUnchanged": true,
+      "sqlExecuted": false,
+      "sqlRegeneration": "three exact byte matches only"
+    },
+    "initialExtraControlsLockRefusal": {
+      "checksStarted": false,
+      "exit": 75,
+      "mutationKill": false
+    },
+    "pins": {
+      "appTree": "bed283ab0c937ead65378a2e9d26c177ceee6938",
+      "counts": {
+        "baselineMigrations": 418,
+        "correctionFiles": 3,
+        "dependencyPackages": 6,
+        "dependencySourceBindings": 5,
+        "files": 8,
+        "packetFiles": 10,
+        "precedingSourceBindings": 16,
+        "priorInputs": 11,
+        "privateEvidence": 12
+      },
+      "manifestSha256": "e1d18eaa10189d2dc5f89705626df171977f7faa77949d73e6bd1d7b9bc75724",
+      "oldEntries": 36,
+      "oldInventorySha256": "e849a4f74f27717a2b40d4206cf569e50b88b322fb3a40bf2c17c8f43a330901",
+      "pinOracle": {
+        "drift": "source pin mismatch",
+        "harmless": "SURVIVED",
+        "restored": "MATCH"
+      }
+    },
+    "sdkControls": [
+      {
+        "name": "harmless-observer",
+        "verdict": "SURVIVED"
+      },
+      {
+        "name": "harmless-sdk",
+        "verdict": "SURVIVED"
+      },
+      {
+        "assertion": "SDK must invoke the observer once",
+        "name": "sdk-retry-enabled",
+        "secondaryObserverRefusal": true,
+        "verdict": "NAMED_ASSERTION_FAILED"
+      },
+      {
+        "assertion": "network failure must latch",
+        "name": "network-latch-disabled",
+        "secondaryObserverRefusal": false,
+        "verdict": "NAMED_ASSERTION_FAILED"
+      },
+      {
+        "assertion": "statusless trace must fail acceptance",
+        "name": "statusless-filter-disabled",
+        "secondaryObserverRefusal": false,
+        "verdict": "NAMED_ASSERTION_FAILED"
+      },
+      {
+        "assertion": "retry request header must refuse",
+        "name": "request-retry-header-disabled",
+        "secondaryObserverRefusal": false,
+        "verdict": "NAMED_ASSERTION_FAILED"
+      },
+      {
+        "assertion": "retry response header must refuse",
+        "name": "response-retry-header-disabled",
+        "secondaryObserverRefusal": false,
+        "verdict": "NAMED_ASSERTION_FAILED"
+      },
+      {
+        "assertion": "wrong-project must be unexpected",
+        "name": "project-scope-disabled",
+        "secondaryObserverRefusal": false,
+        "verdict": "NAMED_ASSERTION_FAILED"
+      },
+      {
+        "assertion": "failure must fence the synthetic sink",
+        "name": "sink-fence-disabled",
+        "secondaryObserverRefusal": false,
+        "verdict": "NAMED_ASSERTION_FAILED"
+      }
+    ],
+    "sdkObservations": 292
+  },
+  "codePins": {
+    "check-adapter.mjs": "f2cdb6c0269a02af2fbdf89e215175f210cacba46e34500fdb705e39baf39d7f",
+    "check_prepared.py": "9ffbee8ffd516e023f358eb869e5187a3278c1a9288bf964fd02e05b830651ad",
+    "controller.py": "725a0a6fb11f039bf6e2903a871e80b67be0216c0346fc28ec470934400cd89e",
+    "native-route.test.ts": "9a28b3eac9dfef26d7bd767183cdb5776309d7b0461be59dd3c370221a183376",
+    "parent_recipe.sh": "993464f5c31941b589cde1c46a7cdcc37898d60249d202268d74b721ff96e48c",
+    "prepare.py": "720ea8828025dd588ce0e22216467e6130b2b7236bd0800e12387c615c1f2f4f",
+    "sdk-client.mjs": "4df2ec8f71f1517b243dc26e0a7090eea89e464207ab45ec067b8d55da730b60",
+    "transport-adapter.mjs": "172197d436e9b1d60e777df70c3e8b38d1bab22038b3ede35949a062e798bc63",
+    "transport-observer.mjs": "89ae5c3002d96b01cadd0385a2f3ac42cdc9651064f4b058125d225c6411a362",
+    "vitest.config.mts": "a35904d6ca207e7306dedca26d764d0835dc707560d1292d1dd282c6013e51c8"
+  },
+  "correctionCodePins": {
+    "check-sdk.mjs": "bcd34b87094b01f118c83e115e3a41a00f75ab3eca725e79be6326639b245a4c",
+    "run_checks.py": "01733bc96afbb77f701bfecd86aa1eb28994a36df135249dd8fcf0d4b63faad9",
+    "seal.py": "bc7bc9b965c90a213dabd8f94dc6037efa5a459030ebe698406db8015f98bc57"
+  },
+  "dependencyPackagePins": {
+    "@supabase/postgrest-js": "84026425ce9d99c99e4615152036cd49b46b228f510850b4e563547435b20060",
+    "@supabase/supabase-js": "11d42f0c4a030fe450aeb9e3dd0085afff5c46ae9d071f25cdd8d0923bd852c4",
+    "next": "6da8fc4823b66b8f2906d150002618e3f3e0d2446ebf3823b2a2f7efe73a46a4",
+    "vite": "e5ed0f85215f871fe22a48987dcd77fcfbe14064a53c0c9f7f48186a6b7e2cf0",
+    "vitest": "a28126d97bcaf567da5bed69443b7f3bcd9a7a8c38c8b66e554686b6bb2c10e0",
+    "zod": "c630bd10b52dcf71c112a2bf78dbf2734b9db58d62de663b8d86c2ec2c8cda2e"
+  },
+  "findings": [],
+  "latestMigration": "20261017000015",
+  "limits": {
+    "buildWholeQAPushMergeReleaseNestedDelegation": false,
+    "databaseDockerProviderAccountBrowserCloudOperations": false,
+    "donorWritten": false,
+    "nativeRuntimeExecuted": false,
+    "networkCalls": 0,
+    "protectedPacketsUnchanged": true,
+    "runtimeAdmissionBlock": "Official bootstrap missing sources remain separately owned; root native stages remain unexecuted",
+    "runtimeAdmissionGranted": false,
+    "servicesStarted": false,
+    "sourceApprovalGranted": true,
+    "sqlExecuted": false,
+    "vitestRouteImported": false
+  },
+  "manifestSha256": "e1d18eaa10189d2dc5f89705626df171977f7faa77949d73e6bd1d7b9bc75724",
+  "parent": "375b3fe029373ebc7af5a47eaa060ac49db95788",
+  "preparedInputPins": {
+    "baseline418-migrations.tsv": "ff6e88b5e62e2d6d4713a5e8cea1554b55fe1c8200b9cc3309c521d4c8c2cd9d",
+    "candidate/original.ts": "c468c208925e1322762988b1f24f2513625459d8c8b57687fe4ddf23dab6e192",
+    "candidate/route.ts": "c468c208925e1322762988b1f24f2513625459d8c8b57687fe4ddf23dab6e192",
+    "fixture.json": "3e34c2d3819a350d5f0b86d258577ca30f86885deb3e121db963a1dfbee07f22",
+    "old-private-before.json": "e849a4f74f27717a2b40d4206cf569e50b88b322fb3a40bf2c17c8f43a330901",
+    "sql/fixtures.sql": "a8a7cafa1ed8795af1f64b7f16bf7c0eab68df72e14726d28c416dbb94617d4c",
+    "sql/preflight.sql": "8c41fab9bed5f8437eecfa8451ffa156b6ac9e45b8d939d0972bf31ec5314bfa",
+    "sql/snapshot.sql": "e530923727e728ea3d537857a0d185ad0995f6da002414b78ebbcc5aa7edd1ea"
+  },
+  "priorP2Resolution": {
+    "http503ExternalDispatches": 1,
+    "id": "P2-1",
+    "laterWritesSinkAndAcceptanceFenced": true,
+    "rejectedReadExternalDispatches": 1,
+    "rejectedReadObserverAttemptsBeforeDeliberateLaterWrite": 1,
+    "retryEnabledMutant": {
+      "externalDispatches": 1,
+      "independentReplayBypass": false,
+      "nativeMutationKill": false,
+      "observerAttempts": 2,
+      "secondaryFence": true
+    },
+    "status": "RESOLVED_IN_PREPARED_SOURCE",
+    "statuslessAssertion": "Unaccepted transport outcome, including statusless failure"
+  },
+  "privateEvidencePins": {
+    "adapter.private.log": "7b3fd2d8d3754a4c4d5d29467f6fde0dc9514e931363ba24c9d4325a838efa8a",
+    "adapter.receipt.json": "399cde0cd2339e00af8037ce60c66ac6904fcf3655ec47ba6c358f0d6464ebce",
+    "extra-controls.json": "6e1e1aa916e7cf642e34671e6b23d5368cfef1dec791bf4b416ebabf230c27a0",
+    "extra-harmless.private.log": "409c3808d851f6ea626b07a490483c9e8a059418aa551795877a0b6ad3a03078",
+    "extra-harmless.receipt.json": "4c7ffcb44ce1dbb609860059cb9c55dcc65aef6b9a03ecb10b9208ff1184b785",
+    "extra-headers-dropped.private.log": "9a63a623acee01b7d58ee6b22c76b48211dc124787d641666a10771bd0e7f5e9",
+    "extra-headers-dropped.receipt.json": "0acdf0404ed1a87c2761c0df868f143fe4d8fdfc56ec8b39c7d82d6eb89b3805",
+    "extra-restored-harmless.private.log": "409c3808d851f6ea626b07a490483c9e8a059418aa551795877a0b6ad3a03078",
+    "extra-restored-harmless.receipt.json": "ad41a0014bdafa603d96a73cd2b04c36ab0251269ff5138c6347d8ad5c694308",
+    "extra-restored-headers-dropped.private.log": "409c3808d851f6ea626b07a490483c9e8a059418aa551795877a0b6ad3a03078",
+    "extra-restored-headers-dropped.receipt.json": "445a267ab8d3691c47747baa6d867583de3e97acc8252c5a7a0034b094536e6e",
+    "extra-results.json": "1105f03dae2fe5482d218ceeb46838d229a9f3036d6f2d97af1a4e730d2a9721",
+    "extra.mjs": "1f5cbe8fa3ea9cca9489ead42f85ada8e637ab1c03db06e529cf8afa57506b47",
+    "extra.private.log": "409c3808d851f6ea626b07a490483c9e8a059418aa551795877a0b6ad3a03078",
+    "extra.receipt.json": "015c6c61cdc8cfff9f95acb0c451f7e052796f5080fc91481f0328015002e915",
+    "extra_controls.py": "11a07dda6e1328609a6c4cce9787fddc296ccecf0e5bc216c71257b2c24b41b6",
+    "history.json": "d42b29cf1b4c6057d2372d60251a977e6ea14db37c818a1febb83e47e47fb3bf",
+    "history.py": "7e34ad3ef8f8f57322a411cc3f05bade927e83b0d5e0e0a53f2d559a65d8fcd8",
+    "pins.json": "81048e7bc4fdb96797924b792857b99875de3baae41662b59535da385443ac40",
+    "protected-after.json": "dfdab7ea388a5899c31bbe548b0708f51291844d278df8ba11ceff3fc462bb76",
+    "protected-before.json": "dfdab7ea388a5899c31bbe548b0708f51291844d278df8ba11ceff3fc462bb76",
+    "pure.private.log": "db70b4dbf8e3c7dae047c7ac111d3ad1ec4d9c21b4e53e1c11a3eb55b8b80ee6",
+    "pure.receipt.json": "68232d92a761e89a5f9d6aad8111581e540d6a0c3c6988e14de40685e8efd169",
+    "relocations.json": "589eab46e4c8f696f59f460ac934a9559a91efc6c8028c79724c58c6ec23a6bd",
+    "result.json": "aa2f8de78e194010f62d879860c19f0190456e58f39efe175d6590cb894f4ddf",
+    "review.py": "675e4ba7ee1869453f68e6d6dc72eb94c80a6141c046936136d6fe73cd06b210",
+    "run_extra.py": "f00dbe1b874ec9b3a029cb0c0a3fb1efbf874b9b80f2c01bc8086b7d2ecc4fff",
+    "sdk.private.log": "cb4e599bfa242e602c85fa37e87fcba3aa872a3bdcd0a11588580351523872a0",
+    "sdk.receipt.json": "193ecf27088e4e591c81b980f47b05504a25d4aeecc4f0f9dd34cd84a1c46de9",
+    "subject-private/checks/adapter/adapter-controls.json": "8b0e998f6d9b63a43cda927c05647261ac9a00823f17ee84c813ee8c9a63494f",
+    "subject-private/checks/extra-harmless/extra-results.json": "1105f03dae2fe5482d218ceeb46838d229a9f3036d6f2d97af1a4e730d2a9721",
+    "subject-private/checks/extra-restored-headers-dropped/extra-results.json": "1105f03dae2fe5482d218ceeb46838d229a9f3036d6f2d97af1a4e730d2a9721",
+    "subject-private/checks/sdk/sdk-controls.json": "a6c607457bfb0935b5ff3537a0d0468360ac23e97815fb114aa8d5129a00d40c",
+    "subject-private/pure-controls-01.json": "3d176f05b94434254cf3467c380f7195c7515738efeffe72b8ad3d7a5a1ec165"
+  },
+  "privatePreparedRoot": "/home/nathaniel/.local/state/openplan/pr330-pending-schema-native-harness-20261016-r2",
+  "privateReviewRoot": "/home/nathaniel/.local/state/openplan/pr330-pending-schema-no-replay-independent-20261016-r2",
+  "reportSha256": "7ea34a28f4788b2bee530638e46f33535bb686cce89395d1add7a37001e69f23",
+  "resourceBoundary": {
+    "applicationCompilerInvoked": false,
+    "childrenAddressSpaceBytes": 1073741824,
+    "cleanChildEnvironment": true,
+    "nodeCompileCacheDisabled": true,
+    "nodeJitless": true,
+    "nodeOldSpaceMiB": 128,
+    "privateCacheHomeTempBeforeChild": true,
+    "serial": true,
+    "sharedCompilerFlock": true
+  },
+  "sdkSourcePins": {
+    "@supabase/postgrest-js/dist/index.mjs": "afda25f52b6722f40f70f845fa1569b0b978c23d3e92eb9e453327751b78c00e",
+    "@supabase/postgrest-js/src/PostgrestBuilder.ts": "ab0e96ce5f138c2bbc52e9b882b51e9267bf4f4d46efb530305d9e270a9f053f",
+    "@supabase/postgrest-js/src/PostgrestClient.ts": "8bba0a983da611be09a7c136ad138b1240950a49a60f43825b380035f16bb594",
+    "@supabase/supabase-js/dist/index.mjs": "265765df0ffc6fa0f1280ef8e907e49ef535a70f43d31d1a1dc75cb87f2d321c",
+    "@supabase/supabase-js/src/SupabaseClient.ts": "9d562b698670235c1977ad094238060e49a31107c2474068a0c50be9a6084041"
+  },
+  "sourceCommit": "607ee0895a79457181eda1d2ebbda1de4f2a4d40",
+  "status": "SOURCE_PURE_REVIEW_ACCEPTED_NATIVE_UNEXECUTED"
+}
