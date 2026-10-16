@@ -1,0 +1,605 @@
+{
+  "baselineCases": 59,
+  "blind": "Pure observations and inert journal transport only. No native identity authenticity, SQL parsing, RLS, concurrency, route, UI, provider, fsync power-loss or hostile-local-owner proof.",
+  "controls": [
+    {
+      "cases": 59,
+      "mutation": "harmless-comment",
+      "outcome": "SURVIVED"
+    },
+    {
+      "mutation": "omit-admission-appTree",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-admission-cpuPercent",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-admission-memoryBytes",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-admission-packageSHA256",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-admission-planSHA256",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-admission-predecessorSHA256",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-admission-review",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-admission-sourceCommit",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-admission-stage",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-admission-swapBytes",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-case-result",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-command-container",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-command-create",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-command-restore",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-command-sql",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-container-Id",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-container-Image",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-container-Name",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-container-NetworkID",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-container-Paused",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-container-Project",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-container-Restarting",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-container-Running",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-definition-acl-finish",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-definition-config-finish",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-definition-owner-finish",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-definition-security-finish",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-definition-set",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-definition-sha-finish",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-definition-volatility-finish",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-history-count",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-history-latest",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-history-versions",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-native-admin",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-native-application",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-native-current",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-native-database",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-native-oid",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-native-oid-pin",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-native-pid",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-native-postgres",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-native-service",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-native-session",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-native-system",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-native-system-pin",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-predecessor-completion",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-predecessor-stage",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-private-mode",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-private-owner",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-private-symlink",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-race-distinct-sessions",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-race-production-blocker",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-resource-cpu",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-resource-memory",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-resource-swap",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-rollback-state",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-target-name",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    },
+    {
+      "mutation": "omit-target-protected",
+      "outcome": "KILLED",
+      "restoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d"
+    }
+  ],
+  "harmlessSurvivors": 2,
+  "journal": {
+    "dispatches": 2,
+    "exclusiveRetryRefused": true,
+    "nativeTransports": 0,
+    "overwriteRefused": true
+  },
+  "journalMutations": [
+    {
+      "mutation": "harmless-journal-comment",
+      "outcome": "SURVIVED",
+      "restoredSHA256": "8ccceee9b16731ed7b18a1bd4a812b52fad664003f5520e6ea9188107ad2df5b"
+    },
+    {
+      "mutation": "exclusive-record",
+      "originalJournalSHA256": "8ccceee9b16731ed7b18a1bd4a812b52fad664003f5520e6ea9188107ad2df5b",
+      "outcome": "KILLED",
+      "restoredSHA256": "8ccceee9b16731ed7b18a1bd4a812b52fad664003f5520e6ea9188107ad2df5b"
+    },
+    {
+      "mutation": "partial-intent-fence",
+      "originalJournalSHA256": "8ccceee9b16731ed7b18a1bd4a812b52fad664003f5520e6ea9188107ad2df5b",
+      "outcome": "KILLED",
+      "restoredSHA256": "8ccceee9b16731ed7b18a1bd4a812b52fad664003f5520e6ea9188107ad2df5b"
+    },
+    {
+      "mutation": "intent-file-fsync",
+      "originalJournalSHA256": "8ccceee9b16731ed7b18a1bd4a812b52fad664003f5520e6ea9188107ad2df5b",
+      "outcome": "KILLED",
+      "restoredSHA256": "8ccceee9b16731ed7b18a1bd4a812b52fad664003f5520e6ea9188107ad2df5b"
+    },
+    {
+      "mutation": "reservation-directory-fsync",
+      "originalJournalSHA256": "8ccceee9b16731ed7b18a1bd4a812b52fad664003f5520e6ea9188107ad2df5b",
+      "outcome": "KILLED",
+      "restoredSHA256": "8ccceee9b16731ed7b18a1bd4a812b52fad664003f5520e6ea9188107ad2df5b"
+    },
+    {
+      "mutation": "stdout-fsync",
+      "originalJournalSHA256": "8ccceee9b16731ed7b18a1bd4a812b52fad664003f5520e6ea9188107ad2df5b",
+      "outcome": "KILLED",
+      "restoredSHA256": "8ccceee9b16731ed7b18a1bd4a812b52fad664003f5520e6ea9188107ad2df5b"
+    },
+    {
+      "mutation": "stderr-fsync",
+      "originalJournalSHA256": "8ccceee9b16731ed7b18a1bd4a812b52fad664003f5520e6ea9188107ad2df5b",
+      "outcome": "KILLED",
+      "restoredSHA256": "8ccceee9b16731ed7b18a1bd4a812b52fad664003f5520e6ea9188107ad2df5b"
+    },
+    {
+      "mutation": "returned-identity",
+      "originalJournalSHA256": "8ccceee9b16731ed7b18a1bd4a812b52fad664003f5520e6ea9188107ad2df5b",
+      "outcome": "KILLED",
+      "restoredSHA256": "8ccceee9b16731ed7b18a1bd4a812b52fad664003f5520e6ea9188107ad2df5b"
+    },
+    {
+      "mutation": "nonzero-exit",
+      "originalJournalSHA256": "8ccceee9b16731ed7b18a1bd4a812b52fad664003f5520e6ea9188107ad2df5b",
+      "outcome": "KILLED",
+      "restoredSHA256": "8ccceee9b16731ed7b18a1bd4a812b52fad664003f5520e6ea9188107ad2df5b"
+    }
+  ],
+  "missingAdmissionBeforeTransport": true,
+  "refusals": [
+    {
+      "case": "target-name",
+      "refusal": "target-name"
+    },
+    {
+      "case": "target-protected",
+      "refusal": "target-protected"
+    },
+    {
+      "case": "container-Id",
+      "refusal": "container-Id"
+    },
+    {
+      "case": "container-Image",
+      "refusal": "container-Image"
+    },
+    {
+      "case": "container-Name",
+      "refusal": "container-Name"
+    },
+    {
+      "case": "container-Project",
+      "refusal": "container-Project"
+    },
+    {
+      "case": "container-NetworkID",
+      "refusal": "container-NetworkID"
+    },
+    {
+      "case": "container-Running",
+      "refusal": "container-Running"
+    },
+    {
+      "case": "container-Paused",
+      "refusal": "container-Paused"
+    },
+    {
+      "case": "container-Restarting",
+      "refusal": "container-Restarting"
+    },
+    {
+      "case": "native-database",
+      "refusal": "native-database"
+    },
+    {
+      "case": "native-sessionRole",
+      "refusal": "native-session"
+    },
+    {
+      "case": "native-currentRole",
+      "refusal": "native-current"
+    },
+    {
+      "case": "native-adminSuperuser",
+      "refusal": "native-admin"
+    },
+    {
+      "case": "native-postgresSuperuser",
+      "refusal": "native-postgres"
+    },
+    {
+      "case": "native-serviceBypassRLS",
+      "refusal": "native-service"
+    },
+    {
+      "case": "native-oid",
+      "refusal": "native-oid"
+    },
+    {
+      "case": "native-systemIdentifier",
+      "refusal": "native-system"
+    },
+    {
+      "case": "native-pid",
+      "refusal": "native-pid"
+    },
+    {
+      "case": "native-applicationName",
+      "refusal": "native-application"
+    },
+    {
+      "case": "system-pin",
+      "refusal": "native-system-pin"
+    },
+    {
+      "case": "oid-pin",
+      "refusal": "native-oid-pin"
+    },
+    {
+      "case": "history-versions",
+      "refusal": "history-versions"
+    },
+    {
+      "case": "history-count",
+      "refusal": "history-count"
+    },
+    {
+      "case": "history-latest",
+      "refusal": "history-latest"
+    },
+    {
+      "case": "definition-set",
+      "refusal": "definition-set"
+    },
+    {
+      "case": "definition-sha256",
+      "refusal": "definition-sha-finish"
+    },
+    {
+      "case": "definition-owner",
+      "refusal": "definition-owner-finish"
+    },
+    {
+      "case": "definition-definer",
+      "refusal": "definition-security-finish"
+    },
+    {
+      "case": "definition-volatility",
+      "refusal": "definition-volatility-finish"
+    },
+    {
+      "case": "definition-config",
+      "refusal": "definition-config-finish"
+    },
+    {
+      "case": "definition-acl",
+      "refusal": "definition-acl-finish"
+    },
+    {
+      "case": "admission-stage",
+      "refusal": "admission-stage"
+    },
+    {
+      "case": "admission-packageSHA256",
+      "refusal": "admission-packageSHA256"
+    },
+    {
+      "case": "admission-planSHA256",
+      "refusal": "admission-planSHA256"
+    },
+    {
+      "case": "admission-predecessorSHA256",
+      "refusal": "admission-predecessorSHA256"
+    },
+    {
+      "case": "admission-sourceCommit",
+      "refusal": "admission-sourceCommit"
+    },
+    {
+      "case": "admission-appTree",
+      "refusal": "admission-appTree"
+    },
+    {
+      "case": "admission-memoryBytes",
+      "refusal": "admission-memoryBytes"
+    },
+    {
+      "case": "admission-swapBytes",
+      "refusal": "admission-swapBytes"
+    },
+    {
+      "case": "admission-cpuPercent",
+      "refusal": "admission-cpuPercent"
+    },
+    {
+      "case": "admission-independentReviewSHA256",
+      "refusal": "admission-review"
+    },
+    {
+      "case": "predecessor-stage",
+      "refusal": "predecessor-stage"
+    },
+    {
+      "case": "predecessor-status",
+      "refusal": "predecessor-completion"
+    },
+    {
+      "case": "resource-memoryMax",
+      "refusal": "resource-memory"
+    },
+    {
+      "case": "resource-swapMax",
+      "refusal": "resource-swap"
+    },
+    {
+      "case": "resource-cpuMax",
+      "refusal": "resource-cpu"
+    },
+    {
+      "case": "private-symlink",
+      "refusal": "private-symlink"
+    },
+    {
+      "case": "private-mode",
+      "refusal": "private-mode"
+    },
+    {
+      "case": "private-owned",
+      "refusal": "private-owner"
+    },
+    {
+      "case": "directory-private",
+      "refusal": "private-mode"
+    },
+    {
+      "case": "case-result",
+      "refusal": "case-result"
+    },
+    {
+      "case": "session-distinct",
+      "refusal": "race-distinct-sessions"
+    },
+    {
+      "case": "production-blocker",
+      "refusal": "race-production-blocker"
+    },
+    {
+      "case": "rollback",
+      "refusal": "rollback-state"
+    },
+    {
+      "case": "command-container",
+      "refusal": "command-container"
+    },
+    {
+      "case": "command-sql",
+      "refusal": "command-sql"
+    },
+    {
+      "case": "command-restore",
+      "refusal": "command-restore"
+    },
+    {
+      "case": "command-create",
+      "refusal": "command-create"
+    }
+  ],
+  "restoredCases": 59,
+  "sourceRestoredSHA256": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d",
+  "targetedGuardMutations": 58
+}

@@ -1,0 +1,17 @@
+{
+  "admission.example.json": "130c3a9a49fde87cb65a43689623fe76d6de2283bcf7e7e4547ce40e826f9aaa",
+  "cases.py": "c1fc2bd2c3e6f851ae599e59eee7f8f00a9d063b13b45a2957b3be9dd44d4632",
+  "controller.py": "4cfb05acb93136180df27623eb8dfacc07f70b91dc119b5afd00a059a724f58d",
+  "fixture.py": "66f8d51456a633e8562873b5a8c99f00d59724138d907652e52abd8841943873",
+  "inventory.json": "73837d71a1e4824cf004765059b98192049054f1d8bcc3abd0dc39e42b1b2519",
+  "journal.py": "8ccceee9b16731ed7b18a1bd4a812b52fad664003f5520e6ea9188107ad2df5b",
+  "policy.py": "03ff15343aceda3d6d63722efe8f71d097b90ad024de61f7fd432052ceabd06d",
+  "preceding-helper-pins.json": "fee5abc4381212e0125f1400d91601f87f7bfdbcdfaac93489348bd91fd8b057",
+  "proposed-target.json": "83f12f7e67b6e84abae1d6b6008159f3744d7d775be9fc6e533a96628d3b01ee",
+  "pure_controls.py": "3e6a337a18b0304acbc5fe77221efbed92925a9f0788c16c16303feec58f437c",
+  "run_stage.sh": "f8d028579cc85b9128923ba03101ee7b47f9197fc381efd3d603a34d1f9e0c67",
+  "source-pins.json": "77478c2bc94ff7b2b5d788b9e68e6f37d412626f773fc5bc5cce80645638d9f6",
+  "sql/assertions.sql": "5c97b1df1a7469796f59721d8e6ccbaa5deb4604c791f5de425d58c79f2efc0e",
+  "sql/post_rollback.sql": "064febc2426e9fb7496a27fd272c9585ce459b44fa6d843cf4070b999adbcfe3",
+  "sql/shadows.sql": "a6f239b4e172e40c613d4d624c6ff8cbfb701005b7f33330f401a9141337be14"
+}

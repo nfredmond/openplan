@@ -1,0 +1,81 @@
+{
+  "sourceCommit": "f8a571bb0a18b8b6501870acb5ef1e760d487e1c",
+  "appTree": "d577a9cd955018b3253f42b3d9af2a96a9a10b53",
+  "packageSHA256": "a863bcdd07279ce5ff0a2593d39592f0caac53f1ea499e3d01a0ac0fd95f7e28",
+  "privateRoot": "/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-20261016",
+  "nativeStagesExecuted": 0,
+  "databaseAllocated": false,
+  "nativeSQLParsed": false,
+  "scope": "New wrapper review directory and new private state only",
+  "resourceRequest": {
+    "memoryBytes": 1073741824,
+    "swapBytes": 0,
+    "cpuPercent": 50,
+    "lock": "/home/nathaniel/.local/state/openplan/compiler-repair-checks-20261015.lock"
+  },
+  "pureTrials": [
+    {
+      "trial": 1,
+      "exitCode": 1,
+      "log": "/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-20261016/pure-trial-01.log",
+      "logSHA256": "3cbc25b470b9b17ff714422d481aa97e593f62dfe02088ec4c8dae0061aa563b"
+    },
+    {
+      "trial": 2,
+      "exitCode": 0,
+      "log": "/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-20261016/pure-trial-02.log",
+      "logSHA256": "d40d2bda976a20de17f6f0ffcde2e94225937184e8fec09ad4d595fc541d2a65"
+    },
+    {
+      "trial": 3,
+      "exitCode": 0,
+      "log": "/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-20261016/pure-trial-03.log",
+      "logSHA256": "ac3b624f6ac688f6c4874db4f295d5d4ed77e42bce7ddb26d475fe909b7cfd53"
+    },
+    {
+      "trial": 4,
+      "exitCode": 0,
+      "log": "/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-20261016/pure-trial-04.log",
+      "logSHA256": "94a94de37d4c7c5dc04ea61a7338811e73239f1bad8adfe7f19454bb71a8760b"
+    }
+  ],
+  "finalPure": {
+    "baseline": 59,
+    "restored": 59,
+    "harmlessSurvivors": 2,
+    "targetedPolicyFailures": 58,
+    "targetedJournalFailures": 8,
+    "peakMemory": "15.3M",
+    "swap": "0B",
+    "nativeTransports": 0,
+    "evidence": "controls-trial-04.json"
+  },
+  "direction": {
+    "command": "npm --prefix openplan run product:direction:check",
+    "exitCode": 0,
+    "peakMemory": "99M",
+    "reviewRemindersRetained": true,
+    "log": "/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-20261016/direction-check.log",
+    "logSHA256": "223f83404d9a5d29623de6c06df26801938af09355d25006dd46f9473ecdedfb"
+  },
+  "refusal": {
+    "exitCode": 1,
+    "message": "MISSING_ROOT_ADMISSION:observe",
+    "beforeNativeTransport": true,
+    "logSHA256": "3590b8840fa528e37f93c1a984edd83bbd26ca9e023b408ecf39f54893ceff27"
+  },
+  "checks": {
+    "pythonCompilation": true,
+    "shellSyntax": true,
+    "publicPrivateExecutableSealsMatch": true,
+    "realAdmissionsAbsent": true,
+    "realNativeStagesAbsent": true
+  },
+  "blindCategories": [
+    "Pure guard inputs are authored observations, not native identity evidence.",
+    "SQL builders compile as Python, not as PostgreSQL.",
+    "Inert journal transport does not prove process or power-loss durability.",
+    "No native route-to-DB, actual login, UI, provider, clean install or recovery acceptance."
+  ],
+  "applicationWorkerSQLModified": false
+}

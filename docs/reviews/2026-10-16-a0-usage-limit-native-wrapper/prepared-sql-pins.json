@@ -1,0 +1,233 @@
+{
+  "privateRoot": "/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-20261016",
+  "planSHA256": "63a801944821d4e85e9120717011a92f8faaa23eb3ebc289c88621d9ec5dbc84",
+  "files": {
+    "prepared-sql/fixture.sql": {
+      "bytes": 5890,
+      "sha256": "d1214ed7b7b4013125c73f9318472be9f7971687dfa22003b8d420fd461258f8"
+    },
+    "prepared-sql/case-configuration.sql": {
+      "bytes": 4464,
+      "sha256": "5b8a6092e9fc573dc46b2b5d8c6f789f550df4ee23395212fa58fa0507d67e95"
+    },
+    "prepared-sql/case-shadow.sql": {
+      "bytes": 5879,
+      "sha256": "67ca461d7cca666bfabb56a4055f710f44e8fb4656fb89f3ea90358e279ae965"
+    },
+    "prepared-sql/case-limited.sql": {
+      "bytes": 4371,
+      "sha256": "0367e1cb82d12c9163a1feb0d5a25b383b87488ba39064e240eb202d338c0cfb"
+    },
+    "prepared-sql/case-reported-reset.sql": {
+      "bytes": 4440,
+      "sha256": "79d9f3e0d12684f4755419cf0e8ad357853129316da3a1df67a6b5cb8fe09d7d"
+    },
+    "prepared-sql/case-exact-replay.sql": {
+      "bytes": 5389,
+      "sha256": "d5b7b746ec228b746b21eee1966dc9b905e14165e6b9d693b8525e958eee03c5"
+    },
+    "prepared-sql/case-changed-replay.sql": {
+      "bytes": 6420,
+      "sha256": "1186c8509e347f24c5c0ea52192c3c43345286d3343cf13d1ff90717273057c8"
+    },
+    "prepared-sql/case-wrong-token.sql": {
+      "bytes": 2606,
+      "sha256": "e7928ae8995055f3321ed87d4f701786a63263402b92801616b5598142a9b4aa"
+    },
+    "prepared-sql/case-cross-connection.sql": {
+      "bytes": 2611,
+      "sha256": "94727ec02d626311d61035bd03511223181111d4a96b7c6d5319dcdde8505a93"
+    },
+    "prepared-sql/case-ambiguous-actor.sql": {
+      "bytes": 2646,
+      "sha256": "999cd325cf2857b1cf1190cc0ecc817271c278046acc2702b2e6517c5003aeab"
+    },
+    "prepared-sql/case-revoked.sql": {
+      "bytes": 2729,
+      "sha256": "fe33bb7b4029cff92018aeb3f4eda9e2dac6c3bd4b3ed3dc3cb5ec517641f0af"
+    },
+    "prepared-sql/case-expired-connection.sql": {
+      "bytes": 2804,
+      "sha256": "3222d4361cdcc1ec37e5315014957fb1e0306c7c60d57b37b428b41ca1004416"
+    },
+    "prepared-sql/case-membership-removed.sql": {
+      "bytes": 2760,
+      "sha256": "2ef137bf661bb32fd9a43e446eb618ed641b5cb7a619bac7caf5e73e8b4b01c4"
+    },
+    "prepared-sql/case-project-moved.sql": {
+      "bytes": 2736,
+      "sha256": "1e128f5a6047f087f4193eaaf26a4e089f9350ca2402eae79febfa927cd63e8e"
+    },
+    "prepared-sql/case-stale-attempt.sql": {
+      "bytes": 2608,
+      "sha256": "98c3896dc2f0e862e468c9c83b7d57927f6bea6fcf4bd593ee93dd3f9b770603"
+    },
+    "prepared-sql/case-expired-lease.sql": {
+      "bytes": 2919,
+      "sha256": "8860fab157f1bd365d8cdba4595840795f3a5e308c344827a992ca04ea736fd3"
+    },
+    "prepared-sql/case-cancelled.sql": {
+      "bytes": 2729,
+      "sha256": "f37d962ebe848b703619428a85c651b4959a6ce8102a76270d3b8a7e35967402"
+    },
+    "prepared-sql/case-answer-with-failure.sql": {
+      "bytes": 2642,
+      "sha256": "0dc46fbd230475d40ac47686250ff61c9c328e87ae4026e2b6450696f7175544"
+    },
+    "prepared-sql/case-arbitrary-failure.sql": {
+      "bytes": 2614,
+      "sha256": "09437530ca16601bacad9fc8d279b01b18fe7f794b863e04c13208b4057e2185"
+    },
+    "prepared-sql/case-invalid-version.sql": {
+      "bytes": 3496,
+      "sha256": "10460c33412e2a769c9ba1f83d6158c129bebae5795c958d4e1d42ba9f9f503b"
+    },
+    "prepared-sql/case-extra-private-field.sql": {
+      "bytes": 3542,
+      "sha256": "0da75bd1154b6ca4fa2442e93e55b14dc399ca7ba7e7524bbcaadb0d6f490066"
+    },
+    "prepared-sql/case-invalid-reset.sql": {
+      "bytes": 3542,
+      "sha256": "ce1a07a82d3312f02391c939ed25e818975519b82239c0dfac609efe45ae4c06"
+    },
+    "prepared-sql/case-invalid-reset-source.sql": {
+      "bytes": 3540,
+      "sha256": "ed47610a1aa3d4e9a69ea79a46bfc54ddd2915d711ebc7127866e60acc9d0bad"
+    },
+    "prepared-sql/case-invalid-native-id.sql": {
+      "bytes": 3488,
+      "sha256": "0edff3da5cb05df7bb41f103a84171cf06d34e12a626bb748c4142837d83eddd"
+    },
+    "prepared-sql/case-claude-refusal.sql": {
+      "bytes": 3635,
+      "sha256": "7f1aa327f81306f43055752556fa1e1644a65bb7282442b87728ba40f7447a40"
+    },
+    "prepared-sql/case-opencode-refusal.sql": {
+      "bytes": 3634,
+      "sha256": "0fd193ce887a71f3dfbdc940c8795f3241e30ed3d324009b9ee97397d4fcc4f2"
+    },
+    "prepared-sql/case-anthropic-refusal.sql": {
+      "bytes": 3597,
+      "sha256": "632f2341e2edb823ecf69e44b9245b4b716280189d42bc84e03feb455410dc3e"
+    },
+    "prepared-sql/case-v1-success.sql": {
+      "bytes": 3253,
+      "sha256": "a4820b5c8ab5153f6fad37c90191d806bc186eb38dea855f30bdf65175135641"
+    },
+    "prepared-sql/case-v1-proposal.sql": {
+      "bytes": 3872,
+      "sha256": "b1165b2cb7532a40aab8bb048c94a73cf889b07667f20976f9cb9c0f5b6d0fc6"
+    },
+    "prepared-sql/case-v1-bad-proposal.sql": {
+      "bytes": 2399,
+      "sha256": "bf03bf6f2f267cc0575f922db79d8da5a24f4efd69ec21eea7227f87d5bc4428"
+    },
+    "prepared-sql/case-v1-changed-replay.sql": {
+      "bytes": 3868,
+      "sha256": "66cce456b2931afc898e2c92a980feefb88c8d5609e7c6b6dfc6d62c32596074"
+    },
+    "prepared-sql/case-api-success.sql": {
+      "bytes": 2662,
+      "sha256": "b88fd8233f4974e49fc155cf187d82814a48c95f5325b077e594e79f374173b2"
+    },
+    "prepared-sql/case-api-exact-replay.sql": {
+      "bytes": 2662,
+      "sha256": "b88fd8233f4974e49fc155cf187d82814a48c95f5325b077e594e79f374173b2"
+    },
+    "prepared-sql/case-api-changed-replay.sql": {
+      "bytes": 2901,
+      "sha256": "f700d6a9871b0497af8e828e24810e746afb87b01d41d1469272361e1efdaf6a"
+    },
+    "prepared-sql/case-api-v2-refusal.sql": {
+      "bytes": 3272,
+      "sha256": "386bb526eab92a1ebbaa586c925030e0caf425da5202cdce9e25f5957b7ac061"
+    },
+    "prepared-sql/case-api-failure.sql": {
+      "bytes": 2708,
+      "sha256": "49dabef9a2cb900fffe03a523caadff0560c9f85dafdf8cfcb38114bb167fd08"
+    },
+    "prepared-sql/case-api-ambiguous.sql": {
+      "bytes": 2639,
+      "sha256": "c7d1237160d63c927932d2586037d0c3ed5b5127e8608b0d6d6246892454a7ad"
+    },
+    "prepared-sql/case-reader-wrong-actor.sql": {
+      "bytes": 1784,
+      "sha256": "83a77664b82c0cc1bb19f99edc6f88ac4aa047963a8ecb62078f3b4e3bdc8c4b"
+    },
+    "prepared-sql/case-rls-owner.sql": {
+      "bytes": 1954,
+      "sha256": "cf75a99ec6792489aafbda87ab72c2de8c3591f527cc31290ee571181171d13e"
+    },
+    "prepared-sql/case-rls-other-actor.sql": {
+      "bytes": 1960,
+      "sha256": "7d67ca06111e4e4f061b91a22c4fe52c26b0e6bc8f51e9090015dec5119be716"
+    },
+    "prepared-sql/case-rls-anon-refusal.sql": {
+      "bytes": 1872,
+      "sha256": "8242c38132d454c8e2d440f00a872357518d2473c8ce373b7e2a891f0db4e431"
+    },
+    "prepared-sql/case-scope-userId.sql": {
+      "bytes": 3438,
+      "sha256": "286dba99bdfa8e8d2b7885a3ebbab96827b0992a412c79e44f4dbd3fc42247a0"
+    },
+    "prepared-sql/case-scope-workspaceId.sql": {
+      "bytes": 3448,
+      "sha256": "c934b3e2dc136e190d6308f0812d034fc56da6786a5e796c7e501c24ce84a371"
+    },
+    "prepared-sql/case-scope-projectId.sql": {
+      "bytes": 3444,
+      "sha256": "3aa53b6ad3f9dd8d14d1c5722c4422e625f5d70d43ace4b9a6a4bd074eed5828"
+    },
+    "prepared-sql/case-scope-connectionId.sql": {
+      "bytes": 3450,
+      "sha256": "ddc095132cb8d3861e4d3b78990be598ad18911525f04b307f7b3f6269ee1cea"
+    },
+    "prepared-sql/case-scope-requestId.sql": {
+      "bytes": 3444,
+      "sha256": "2b2a1e3386b8d218da24d5bb27a078ec326bb36e7838058d1c592207dcfcee41"
+    },
+    "prepared-sql/case-scope-turnId.sql": {
+      "bytes": 3438,
+      "sha256": "ef42b0e843b1c592313f35d40769e07ebf5228ee0b6cc3fc86090f98d307eab0"
+    },
+    "prepared-sql/case-scope-attemptId.sql": {
+      "bytes": 3444,
+      "sha256": "2384ec1df64f5ed0f276147dbf76ae47a596a7b5de6da0a4eefdf9c03beb282b"
+    },
+    "prepared-sql/case-scope-packetHash.sql": {
+      "bytes": 3390,
+      "sha256": "0e97c739cda49c874bf9af46d8bbc5852d908d91178bd4272e69afc4e67afc97"
+    },
+    "prepared-sql/case-scope-model.sql": {
+      "bytes": 3486,
+      "sha256": "587ef8fc0f2c2ce9ea13111c524b8643000a5bea478ca6f274c62af5e69a145d"
+    },
+    "prepared-sql/case-scope-authMode.sql": {
+      "bytes": 3500,
+      "sha256": "8f005a4b229c0e8f7fd7c1c314511395e05fae698fed27a77c975281297275fa"
+    },
+    "prepared-sql/mutation-harmless.sql": {
+      "bytes": 393,
+      "sha256": "d7cdbaedc03228bdc38bec61eecbf4140fc6b7f7cb1da199288d151f5021f717"
+    },
+    "prepared-sql/mutation-finish-path.sql": {
+      "bytes": 488,
+      "sha256": "e6adc3d0b2ac36bd4072970356b5288a87459889b83dcdd4b8ca10b92e961a58"
+    },
+    "prepared-sql/mutation-validator-path.sql": {
+      "bytes": 490,
+      "sha256": "f22dd3a938f41666d29218cf87fb93b7087e0c7bd8dc82470982dfdfdb760311"
+    },
+    "prepared-sql/mutation-validator-accept-all.sql": {
+      "bytes": 597,
+      "sha256": "d0601a9bab002113501b160a8f6788b9bddca0006eea5f784937fea6fa553c4f"
+    },
+    "prepared-sql/mutation-finish-drop-receipt.sql": {
+      "bytes": 7304,
+      "sha256": "37a4c00a6cb089505144e2e59c2e6a53fb1f67bb8fcb826c0fa416c24960c419"
+    }
+  },
+  "executed": false,
+  "parsedByPostgres": false,
+  "authority": "Staged controller generates and journals actual admitted input. These files are review artifacts, not admission."
+}
