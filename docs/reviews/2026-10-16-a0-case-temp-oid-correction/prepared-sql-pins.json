@@ -1,0 +1,232 @@
+{
+  "files": {
+    "fixture.sql": {
+      "bytes": 9569,
+      "sha256": "47fa2da4ee2a1530fed3d8bc41939a78c1a1fc48d987075525bd9da0ac95091b"
+    },
+    "case-configuration.sql": {
+      "bytes": 5211,
+      "sha256": "5ba0c2e0368d01213f5895a35ac0066af89f9a9ed14433275a3c0c7b82c2b442"
+    },
+    "case-shadow.sql": {
+      "bytes": 6054,
+      "sha256": "6e55ce00e88698d54c4bde7756886adb68151e80a456e4a012792cf77e7595c8"
+    },
+    "case-limited.sql": {
+      "bytes": 4535,
+      "sha256": "61c796e1271357bb1c3179e5c96a0eea6c9cdb01578131035ef0d73a9a08b2da"
+    },
+    "case-reported-reset.sql": {
+      "bytes": 4604,
+      "sha256": "0f7df61637ecb466be30cf15195ed1df2aa0ebdeedc87eebf1a52b1cbe259ad9"
+    },
+    "case-exact-replay.sql": {
+      "bytes": 5564,
+      "sha256": "30a35977ad1c3ffc14951dea955047eb0a0674fe4b0367c7059d265013800006"
+    },
+    "case-changed-replay.sql": {
+      "bytes": 6606,
+      "sha256": "f8b9567e4f8e7dcc3d0f94703a85fdc9de2f12f1aae7a2c3ae2513aec617ee75"
+    },
+    "case-wrong-token.sql": {
+      "bytes": 2748,
+      "sha256": "6e148a1adf879ed79782aab99dd2eeb3fd398a49f20f4fb0a60b7ce1e9179cc5"
+    },
+    "case-cross-connection.sql": {
+      "bytes": 2753,
+      "sha256": "ee07a4ca8aa7d6917e866f9f5d085fb2f9679f96045f33944ceb5c07cd5ee74a"
+    },
+    "case-ambiguous-actor.sql": {
+      "bytes": 2788,
+      "sha256": "6f3eb177541014480171f096652cc1c0e7bdc3cc0452d65e8e219ee6fa33e9ff"
+    },
+    "case-revoked.sql": {
+      "bytes": 2871,
+      "sha256": "0a36d29be5f5c8b86869bb064de8ddf00568023b878d054dc9c7c7a60a08b257"
+    },
+    "case-expired-connection.sql": {
+      "bytes": 2946,
+      "sha256": "f4e18845f51c1d85728682277373d4445402c379fe3418938ce010d27af530b7"
+    },
+    "case-membership-removed.sql": {
+      "bytes": 2902,
+      "sha256": "637829d894c54ffb0baeebdc93a95dd6fc0ec255700f0979c8bfe62b863815ea"
+    },
+    "case-project-moved.sql": {
+      "bytes": 2878,
+      "sha256": "4ea3077ac610084310076ec64cc3da8564576c2041de22eae895502059079821"
+    },
+    "case-stale-attempt.sql": {
+      "bytes": 2750,
+      "sha256": "0251eef1ffbc9f01f7bc859614b9fc8253ececbefe0c1eb4bfc2eb26ea90f423"
+    },
+    "case-expired-lease.sql": {
+      "bytes": 3061,
+      "sha256": "02a237a08079fe2462b244a19180f9a92a433542d9d5121c4960c856ab5c9b9b"
+    },
+    "case-cancelled.sql": {
+      "bytes": 2871,
+      "sha256": "c01081b954504ba6c657da0c232b4e5d8b67c18ad5749883ff1eaecad5cf0221"
+    },
+    "case-answer-with-failure.sql": {
+      "bytes": 2795,
+      "sha256": "34bffea32d1acbe44fb1a98dc245e467cfa6e3fa934fe142a51d08c51be8b7d2"
+    },
+    "case-arbitrary-failure.sql": {
+      "bytes": 2756,
+      "sha256": "827c53d057b5caea0c2c30e6dc4174f0b74aaf021d17e8303dae1bf88b6bd026"
+    },
+    "case-invalid-version.sql": {
+      "bytes": 3649,
+      "sha256": "5c6c1bdff2e7e66314f8df7742389fed64f97aeb10fd52ca9345cc77498b098f"
+    },
+    "case-extra-private-field.sql": {
+      "bytes": 3695,
+      "sha256": "57e84d4d1617ad98049c19d9853918952ff3c9e1840886b7b14219cd2be178d1"
+    },
+    "case-invalid-reset.sql": {
+      "bytes": 3695,
+      "sha256": "7f50133c026a68d93c7d1b197abc713da2dfd6bd07eb29c77becf48eb7b60b30"
+    },
+    "case-invalid-reset-source.sql": {
+      "bytes": 3693,
+      "sha256": "66d6e34c6ee30f2676a4765347b841381b308130861371940637caa566112b61"
+    },
+    "case-invalid-native-id.sql": {
+      "bytes": 3641,
+      "sha256": "a66b628ed0819e2b589087c7d85b180e35dc5537e9c4f23a23f3256e602fb9f8"
+    },
+    "case-claude-refusal.sql": {
+      "bytes": 3672,
+      "sha256": "bde0b1b2208f42720dcdc7f07718c41669f2a32536d69efe37a8b0f7d5a05a8f"
+    },
+    "case-opencode-refusal.sql": {
+      "bytes": 3660,
+      "sha256": "b22ece20d47cca2eb394c609d7b359145bc09554dcb430adc64353d9bfec5f7b"
+    },
+    "case-anthropic-refusal.sql": {
+      "bytes": 3750,
+      "sha256": "188778017f605f53f5780c2714a16816778c07416af55b7b9a120739b9561337"
+    },
+    "case-v1-success.sql": {
+      "bytes": 3450,
+      "sha256": "247035202f2914ac81a7ab5d9d3df81d97940db67ef4cf35c6b305b445b800c1"
+    },
+    "case-v1-proposal.sql": {
+      "bytes": 4069,
+      "sha256": "3fa3c52592dc1a94ba02901e04fd49704f1dad4655e0780166c2eb6fa1f089c0"
+    },
+    "case-v1-bad-proposal.sql": {
+      "bytes": 2552,
+      "sha256": "2fe854b58b0dc7662a3a7ba78e59dce708d737c5b9ac4b017ed45e7e7eb2e8a7"
+    },
+    "case-v1-changed-replay.sql": {
+      "bytes": 4087,
+      "sha256": "fd85d862357b94b567532e47d46fe10eab1995fe5438102bacf7a31bd69fba30"
+    },
+    "case-api-success.sql": {
+      "bytes": 2859,
+      "sha256": "e979af8757429ab76f96f4e97ebfd8752c86dc4e2a58f70f1f9613e6c5335c59"
+    },
+    "case-api-exact-replay.sql": {
+      "bytes": 2859,
+      "sha256": "e979af8757429ab76f96f4e97ebfd8752c86dc4e2a58f70f1f9613e6c5335c59"
+    },
+    "case-api-changed-replay.sql": {
+      "bytes": 3098,
+      "sha256": "08d321a9fe75fcf4930f21902d63420417fdea08d8f42c6f0c16b475a190725e"
+    },
+    "case-api-v2-refusal.sql": {
+      "bytes": 3480,
+      "sha256": "05cde4ee376a4689afedb6864c2b6f9bb83fe6c5d3c36dc88e5fb7301c45b5ac"
+    },
+    "case-api-failure.sql": {
+      "bytes": 2905,
+      "sha256": "a435987e25eb101426f3e79c73513b8e13171a2f46f77ba8d2e9ec0040697302"
+    },
+    "case-api-ambiguous.sql": {
+      "bytes": 2836,
+      "sha256": "c722054d2c62cb5bda427e41a2cbd0b35e081de40a3c9177c2020c86e196e8b2"
+    },
+    "case-reader-wrong-actor.sql": {
+      "bytes": 1915,
+      "sha256": "9887da703d03eaacd92303a8815d2275273aa69f9a713b49f3830e9e269422e8"
+    },
+    "case-rls-owner.sql": {
+      "bytes": 2096,
+      "sha256": "f350d26c41505b262d2ebbe9e6c89755f756db970a2e8a3d893fa3a36105faf5"
+    },
+    "case-rls-other-actor.sql": {
+      "bytes": 2102,
+      "sha256": "6ea97bb16e72ac285864c6a91c29218ff54d319e3954c3bd6d0cb71a0476e64d"
+    },
+    "case-rls-anon-refusal.sql": {
+      "bytes": 2003,
+      "sha256": "bbb8d7127e01e984b7f29a2520fd725c9de0de2675ffc893dd6551d26fd8006d"
+    },
+    "case-scope-userId.sql": {
+      "bytes": 3591,
+      "sha256": "52ea5b37139be67e265a0f81704e69f7854475dce912fbec6925139083d3eebe"
+    },
+    "case-scope-workspaceId.sql": {
+      "bytes": 3601,
+      "sha256": "4acc6c2821dfa3cf10f893de949e8eb8103aebf2578d002e6d4a9a0cc911bcb8"
+    },
+    "case-scope-projectId.sql": {
+      "bytes": 3597,
+      "sha256": "c6939434ee9cde09592c5faeb5201f1a4200519ff0549ba9b8a767ef3f0dfe6e"
+    },
+    "case-scope-connectionId.sql": {
+      "bytes": 3603,
+      "sha256": "dccb3f3217c60d6e2dfe9d91dd9509e0a2af8eb1618cd219babb89beea0575b8"
+    },
+    "case-scope-requestId.sql": {
+      "bytes": 3597,
+      "sha256": "e6b6f3977708ae1b650c25af1e98628a9c6a9f2436ad36af514a3de42945e783"
+    },
+    "case-scope-turnId.sql": {
+      "bytes": 3591,
+      "sha256": "a398c347dd6765b20c82971b8397225a2a458f29c700e78770cc18a66ed63677"
+    },
+    "case-scope-attemptId.sql": {
+      "bytes": 3597,
+      "sha256": "22c89994370732ff55672b6c95685a6640c52119c12ff533b5f59eab8d17d879"
+    },
+    "case-scope-packetHash.sql": {
+      "bytes": 3543,
+      "sha256": "f19d9c1a21681a7e920ac54fb628df49ba7adc0c25a9758889d7ccfe0afe4675"
+    },
+    "case-scope-model.sql": {
+      "bytes": 3639,
+      "sha256": "253a93472c3942998b3726897595f570fc5c4fcb589298f0d115c01f511e283a"
+    },
+    "case-scope-authMode.sql": {
+      "bytes": 3653,
+      "sha256": "e2911ac411203d57ce1852da53ca354ed4af8768018f279bf6407dc2859c762b"
+    },
+    "mutation-harmless.sql": {
+      "bytes": 360,
+      "sha256": "7085574aea56fa585496f97c5f69df095643d561bd669508215bf5f58e277bca"
+    },
+    "mutation-finish-path.sql": {
+      "bytes": 543,
+      "sha256": "f8ddb922f3715a5746e630d5221c5c1c631f167ae1a4533dc4a5d6ce330be7a5"
+    },
+    "mutation-validator-path.sql": {
+      "bytes": 468,
+      "sha256": "216c34d3e99b0136b89e1f418cb13700bf48eb80a8d6a9863ab3cdd8eb3bd398"
+    },
+    "mutation-validator-accept-all.sql": {
+      "bytes": 583,
+      "sha256": "8a443ac1881389ff73773e486cc0b9d4cc36866191c99624c4dec3c4469e781d"
+    },
+    "mutation-finish-drop-receipt.sql": {
+      "bytes": 7271,
+      "sha256": "75171cb90b1f5c95e58fb21c85ef18173b7938a4207b682fdd0f557d741fec4d"
+    }
+  },
+  "planSHA256": "2a2b4ede1913f2f8fa6a5dde9afe97af926651653fb68704b158ba611ffec19a",
+  "parsedByPostgres": false,
+  "executed": false,
+  "authority": "Controller builds actual admitted inputs; artifacts grant no admission."
+}

@@ -1,0 +1,320 @@
+{
+  "units": {
+    "prepare": {
+      "terminal": {
+        "exitCode": 0,
+        "stdoutSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderrSHA256": "57257426c25e452136885065d3722efa261f11fa09cfa244dacdda9816ed1bf7"
+      },
+      "parent": {
+        "limits": {
+          "memory.max": "1073741824",
+          "memory.swap.max": "0",
+          "cpu.max": "50000 100000"
+        },
+        "serialLock": "/home/nathaniel/.local/state/openplan/compiler-repair-checks-20261015.lock",
+        "subjectManagerContact": false,
+        "script": "prepare.py",
+        "invocationID": "88350e7a3170467aa328e5911b3bc13f",
+        "cgroup": "0::/user.slice/user-1000.slice/user@1000.service/app.slice/openplan-a0-r5-preparation-TEST-prepare-20261016.service",
+        "networkNamespace": "net:[4026534103]",
+        "isolation": [
+          {
+            "path": "/home/nathaniel/.t3/worktrees/openplan/t3-ac91cc52/docs/reviews/2026-10-16-a0-native-oid-correction-preparation/STATUS.md",
+            "writeOpen": "EROFS"
+          },
+          {
+            "path": "/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-20261016/plan.json",
+            "writeOpen": "EROFS"
+          },
+          {
+            "path": "/home/nathaniel/.t3/worktrees/openplan/t3-3b7ffe1a/docs/reviews/2026-10-16-a0-native-oid-r4-independent/REVIEW.md",
+            "writeOpen": "EROFS"
+          },
+          {
+            "path": "/home/nathaniel/.t3/worktrees/openplan/t3-ac91cc52/AGENTS.md",
+            "writeOpen": "EROFS"
+          }
+        ]
+      },
+      "unitStreamSHA256": "57257426c25e452136885065d3722efa261f11fa09cfa244dacdda9816ed1bf7"
+    },
+    "direction": {
+      "terminal": {
+        "exitCode": 0,
+        "stdoutSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderrSHA256": "d4192999ab159da6f053bc206020a9dbbf1094fa6ff096281f1037e901491ca3"
+      },
+      "parent": {
+        "limits": {
+          "memory.max": "1073741824",
+          "memory.swap.max": "0",
+          "cpu.max": "50000 100000"
+        },
+        "serialLock": "/home/nathaniel/.local/state/openplan/compiler-repair-checks-20261015.lock",
+        "subjectManagerContact": false,
+        "script": null,
+        "invocationID": "bd1357f33cfd4ea2ba4d1ed9794d7295",
+        "cgroup": "0::/user.slice/user-1000.slice/user@1000.service/app.slice/openplan-a0-r5-preparation-TEST-direction-20261016.service",
+        "networkNamespace": "net:[4026534103]",
+        "isolation": [
+          {
+            "path": "/home/nathaniel/.t3/worktrees/openplan/t3-ac91cc52/docs/reviews/2026-10-16-a0-native-oid-correction-preparation/STATUS.md",
+            "writeOpen": "EROFS"
+          },
+          {
+            "path": "/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-20261016/plan.json",
+            "writeOpen": "EROFS"
+          },
+          {
+            "path": "/home/nathaniel/.t3/worktrees/openplan/t3-3b7ffe1a/docs/reviews/2026-10-16-a0-native-oid-r4-independent/REVIEW.md",
+            "writeOpen": "EROFS"
+          },
+          {
+            "path": "/home/nathaniel/.t3/worktrees/openplan/t3-ac91cc52/AGENTS.md",
+            "writeOpen": "EROFS"
+          }
+        ]
+      },
+      "unitStreamSHA256": "d4192999ab159da6f053bc206020a9dbbf1094fa6ff096281f1037e901491ca3"
+    },
+    "case": {
+      "terminal": {
+        "exitCode": 1,
+        "stdoutSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderrSHA256": "c5174555032ff2038039c9874e32272e69c04f681b3d298f82b0cd7fb422d2e8"
+      },
+      "parent": {
+        "limits": {
+          "memory.max": "1073741824",
+          "memory.swap.max": "0",
+          "cpu.max": "50000 100000"
+        },
+        "serialLock": "/home/nathaniel/.local/state/openplan/compiler-repair-checks-20261015.lock",
+        "subjectManagerContact": false,
+        "script": "case_controls.py",
+        "invocationID": "88167ce09b2641d8abcadfb207c3e1d0",
+        "cgroup": "0::/user.slice/user-1000.slice/user@1000.service/app.slice/openplan-a0-r5-preparation-TEST-case-20261016.service",
+        "networkNamespace": "net:[4026534103]",
+        "isolation": [
+          {
+            "path": "/home/nathaniel/.t3/worktrees/openplan/t3-ac91cc52/docs/reviews/2026-10-16-a0-native-oid-correction-preparation/STATUS.md",
+            "writeOpen": "EROFS"
+          },
+          {
+            "path": "/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-20261016/plan.json",
+            "writeOpen": "EROFS"
+          },
+          {
+            "path": "/home/nathaniel/.t3/worktrees/openplan/t3-3b7ffe1a/docs/reviews/2026-10-16-a0-native-oid-r4-independent/REVIEW.md",
+            "writeOpen": "EROFS"
+          },
+          {
+            "path": "/home/nathaniel/.t3/worktrees/openplan/t3-ac91cc52/AGENTS.md",
+            "writeOpen": "EROFS"
+          }
+        ]
+      },
+      "unitStreamSHA256": "c5174555032ff2038039c9874e32272e69c04f681b3d298f82b0cd7fb422d2e8"
+    },
+    "case02": {
+      "terminal": {
+        "exitCode": 0,
+        "stdoutSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderrSHA256": "1bd5bf2caa67453925aac710feea052d23583249990e3c8d94689feec6af1f7b"
+      },
+      "parent": {
+        "limits": {
+          "memory.max": "1073741824",
+          "memory.swap.max": "0",
+          "cpu.max": "50000 100000"
+        },
+        "serialLock": "/home/nathaniel/.local/state/openplan/compiler-repair-checks-20261015.lock",
+        "subjectManagerContact": false,
+        "script": "case_controls.py",
+        "invocationID": "ea7442928d1c49ba9b44fac7dc34d47a",
+        "cgroup": "0::/user.slice/user-1000.slice/user@1000.service/app.slice/openplan-a0-r5-preparation-TEST-case02-20261016.service",
+        "networkNamespace": "net:[4026534103]",
+        "isolation": [
+          {
+            "path": "/home/nathaniel/.t3/worktrees/openplan/t3-ac91cc52/docs/reviews/2026-10-16-a0-native-oid-correction-preparation/STATUS.md",
+            "writeOpen": "EROFS"
+          },
+          {
+            "path": "/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-20261016/plan.json",
+            "writeOpen": "EROFS"
+          },
+          {
+            "path": "/home/nathaniel/.t3/worktrees/openplan/t3-3b7ffe1a/docs/reviews/2026-10-16-a0-native-oid-r4-independent/REVIEW.md",
+            "writeOpen": "EROFS"
+          },
+          {
+            "path": "/home/nathaniel/.t3/worktrees/openplan/t3-ac91cc52/AGENTS.md",
+            "writeOpen": "EROFS"
+          }
+        ]
+      },
+      "unitStreamSHA256": "1bd5bf2caa67453925aac710feea052d23583249990e3c8d94689feec6af1f7b"
+    },
+    "controls": {
+      "terminal": {
+        "exitCode": 0,
+        "stdoutSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderrSHA256": "6ea4bc1a3e8174ae989cea59900352b51e8ec79545eb46d8b9b542d4d0f73db3"
+      },
+      "parent": {
+        "limits": {
+          "memory.max": "1073741824",
+          "memory.swap.max": "0",
+          "cpu.max": "50000 100000"
+        },
+        "serialLock": "/home/nathaniel/.local/state/openplan/compiler-repair-checks-20261015.lock",
+        "subjectManagerContact": false,
+        "script": "run_controls.py",
+        "invocationID": "4a296acd3f7944a5a0235a7be937270a",
+        "cgroup": "0::/user.slice/user-1000.slice/user@1000.service/app.slice/openplan-a0-r5-preparation-TEST-controls-20261016.service",
+        "networkNamespace": "net:[4026534103]",
+        "isolation": [
+          {
+            "path": "/home/nathaniel/.t3/worktrees/openplan/t3-ac91cc52/docs/reviews/2026-10-16-a0-native-oid-correction-preparation/STATUS.md",
+            "writeOpen": "EROFS"
+          },
+          {
+            "path": "/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-20261016/plan.json",
+            "writeOpen": "EROFS"
+          },
+          {
+            "path": "/home/nathaniel/.t3/worktrees/openplan/t3-3b7ffe1a/docs/reviews/2026-10-16-a0-native-oid-r4-independent/REVIEW.md",
+            "writeOpen": "EROFS"
+          },
+          {
+            "path": "/home/nathaniel/.t3/worktrees/openplan/t3-ac91cc52/AGENTS.md",
+            "writeOpen": "EROFS"
+          }
+        ]
+      },
+      "unitStreamSHA256": "6ea4bc1a3e8174ae989cea59900352b51e8ec79545eb46d8b9b542d4d0f73db3"
+    },
+    "oid": {
+      "terminal": {
+        "exitCode": 0,
+        "stdoutSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderrSHA256": "f96e88848b1fa36e493d818a18c2c292b7cae63a9318af34a700ad343be54e23"
+      },
+      "parent": {
+        "limits": {
+          "memory.max": "1073741824",
+          "memory.swap.max": "0",
+          "cpu.max": "50000 100000"
+        },
+        "serialLock": "/home/nathaniel/.local/state/openplan/compiler-repair-checks-20261015.lock",
+        "subjectManagerContact": false,
+        "script": "oid_controls.py",
+        "invocationID": "fd371d1c17db4d5cbc90e59d8f8a836f",
+        "cgroup": "0::/user.slice/user-1000.slice/user@1000.service/app.slice/openplan-a0-r5-preparation-TEST-oid-20261016.service",
+        "networkNamespace": "net:[4026534103]",
+        "isolation": [
+          {
+            "path": "/home/nathaniel/.t3/worktrees/openplan/t3-ac91cc52/docs/reviews/2026-10-16-a0-native-oid-correction-preparation/STATUS.md",
+            "writeOpen": "EROFS"
+          },
+          {
+            "path": "/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-20261016/plan.json",
+            "writeOpen": "EROFS"
+          },
+          {
+            "path": "/home/nathaniel/.t3/worktrees/openplan/t3-3b7ffe1a/docs/reviews/2026-10-16-a0-native-oid-r4-independent/REVIEW.md",
+            "writeOpen": "EROFS"
+          },
+          {
+            "path": "/home/nathaniel/.t3/worktrees/openplan/t3-ac91cc52/AGENTS.md",
+            "writeOpen": "EROFS"
+          }
+        ]
+      },
+      "unitStreamSHA256": "f96e88848b1fa36e493d818a18c2c292b7cae63a9318af34a700ad343be54e23"
+    },
+    "uid": {
+      "terminal": {
+        "exitCode": 0,
+        "stdoutSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderrSHA256": "48ae930e1cdf0cef297e4fc8bd41d3947b2f80c3e675daec6e67f7e43a77c28d"
+      },
+      "parent": {
+        "limits": {
+          "memory.max": "1073741824",
+          "memory.swap.max": "0",
+          "cpu.max": "50000 100000"
+        },
+        "serialLock": "/home/nathaniel/.local/state/openplan/compiler-repair-checks-20261015.lock",
+        "subjectManagerContact": false,
+        "script": "uid_checks.py",
+        "invocationID": "64cc6ee385f2417aa0b2800142b2362c",
+        "cgroup": "0::/user.slice/user-1000.slice/user@1000.service/app.slice/openplan-a0-r5-preparation-TEST-uid-20261016.service",
+        "networkNamespace": "net:[4026534103]",
+        "isolation": [
+          {
+            "path": "/home/nathaniel/.t3/worktrees/openplan/t3-ac91cc52/docs/reviews/2026-10-16-a0-native-oid-correction-preparation/STATUS.md",
+            "writeOpen": "EROFS"
+          },
+          {
+            "path": "/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-20261016/plan.json",
+            "writeOpen": "EROFS"
+          },
+          {
+            "path": "/home/nathaniel/.t3/worktrees/openplan/t3-3b7ffe1a/docs/reviews/2026-10-16-a0-native-oid-r4-independent/REVIEW.md",
+            "writeOpen": "EROFS"
+          },
+          {
+            "path": "/home/nathaniel/.t3/worktrees/openplan/t3-ac91cc52/AGENTS.md",
+            "writeOpen": "EROFS"
+          }
+        ]
+      },
+      "unitStreamSHA256": "48ae930e1cdf0cef297e4fc8bd41d3947b2f80c3e675daec6e67f7e43a77c28d"
+    },
+    "final": {
+      "terminal": {
+        "exitCode": 0,
+        "stdoutSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderrSHA256": "06a9bbc16c83223e67f2f0dea9038cfd0167324c82f175409d1033e5b00cab2d"
+      },
+      "parent": {
+        "limits": {
+          "memory.max": "1073741824",
+          "memory.swap.max": "0",
+          "cpu.max": "50000 100000"
+        },
+        "serialLock": "/home/nathaniel/.local/state/openplan/compiler-repair-checks-20261015.lock",
+        "subjectManagerContact": false,
+        "script": "final_checks.py",
+        "invocationID": "aed08b9b04f24c1aa1e65d7da0912928",
+        "cgroup": "0::/user.slice/user-1000.slice/user@1000.service/app.slice/openplan-a0-r5-preparation-TEST-final-20261016.service",
+        "networkNamespace": "net:[4026534103]",
+        "isolation": [
+          {
+            "path": "/home/nathaniel/.t3/worktrees/openplan/t3-ac91cc52/docs/reviews/2026-10-16-a0-native-oid-correction-preparation/STATUS.md",
+            "writeOpen": "EROFS"
+          },
+          {
+            "path": "/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-20261016/plan.json",
+            "writeOpen": "EROFS"
+          },
+          {
+            "path": "/home/nathaniel/.t3/worktrees/openplan/t3-3b7ffe1a/docs/reviews/2026-10-16-a0-native-oid-r4-independent/REVIEW.md",
+            "writeOpen": "EROFS"
+          },
+          {
+            "path": "/home/nathaniel/.t3/worktrees/openplan/t3-ac91cc52/AGENTS.md",
+            "writeOpen": "EROFS"
+          }
+        ]
+      },
+      "unitStreamSHA256": "06a9bbc16c83223e67f2f0dea9038cfd0167324c82f175409d1033e5b00cab2d"
+    }
+  },
+  "successfulUnits": 7,
+  "retainedFailedUnits": 1,
+  "flockReleased": "All R5 units terminal. Root confirms no compiler-lock holder and transfers next window to Money.",
+  "furtherLockTakingChecks": false
+}
