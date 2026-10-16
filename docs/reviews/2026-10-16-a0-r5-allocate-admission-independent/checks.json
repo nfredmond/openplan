@@ -1,0 +1,117 @@
+{
+  "actualObserve": {
+    "childAndManagerExitCodes": "all zero",
+    "childRequests": 12,
+    "completionSHA256": "716ffd49c825e30154781fd8dc9692a804482b5f18f3fc600259d4ab7334698f",
+    "inspectionIssues": [],
+    "managerRequests": 1,
+    "managerTerminalSHA256": "5b31fdfea607e975715b1cf63969ead77cb8fa0baff53b4ae9672d63492cf7a5",
+    "nativeReadsAgreeExceptPID": true,
+    "observedSHA256": "411dec3ec7121c759aece1dbc5fbc72d39e453a1ebd099d263d7f286a910128d",
+    "originalDatabaseCatalogIdentities": 614,
+    "originalDatabaseContentsRehashed": false,
+    "outerExit": 0,
+    "outerInvocation": "22ab6f83ab1d4c23971d22bd17d9ae78"
+  },
+  "admissionPublished": false,
+  "blindCategories": [
+    "retained hashes do not detect every transient change or hostile same-user modification",
+    "static source review does not execute PostgreSQL, validate locale support or prove future creation/target identity",
+    "completed observe is not target availability, allocation or protected database content preservation",
+    "no provider, reader/UI, installed-client, independent-installation/recovery, human/scientific or release acceptance"
+  ],
+  "compilerWindowRequestedOrTaken": false,
+  "counts": {
+    "actualObservePins": 95,
+    "candidateGitFiles": 34,
+    "packageBindings": 5,
+    "precedingHelpers": 7,
+    "runtime": 9,
+    "source": 652
+  },
+  "currentTargetAvailability": "unknown; actual in-stage absence guard must pass before creation",
+  "disposition": "scoped no P1/P2; conditional source approval for root consideration only",
+  "metadataErrors": [],
+  "nativeExecution": false,
+  "operatingAcceptance": false,
+  "ownership": [
+    "docs/reviews/2026-10-16-a0-r5-allocate-admission-independent",
+    "/home/nathaniel/.local/state/openplan/a0-r5-allocate-admission-independent-20261016"
+  ],
+  "preservation": {
+    "allocateAbsence": {
+      "/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-20261016-r5/admissions/allocate.json": {
+        "kind": "absent"
+      },
+      "/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-20261016-r5/stages/allocate": {
+        "kind": "absent"
+      }
+    },
+    "baselineTreeEntries": 184,
+    "changes": [
+      {
+        "after": {
+          "bytes": 508,
+          "gid": 1000,
+          "kind": "file",
+          "mode": "0o600",
+          "sha256": "10c732928589578ff1e4bf66b0a90b307a9628874d66fd78adaa2904024fde80",
+          "uid": 1000
+        },
+        "before": null,
+        "group": "trees",
+        "path": "/home/nathaniel/.local/state/openplan/a0-r5-allocate-admission-proposal-20261016/parent-runner-preparation.json"
+      }
+    ],
+    "finalReadback": "after02.json and final-preservation.json",
+    "finalTreeEntries": 185,
+    "oldR3ComparisonIssues": [],
+    "oldR3Entries": 62,
+    "oldR3InventoryMatches": true,
+    "selectedFiles": 812,
+    "unexpectedChanges": []
+  },
+  "proposalFieldMatches": {
+    "appTree": true,
+    "cpuPercent": true,
+    "functionPins": true,
+    "independentReviewSHA256": true,
+    "memoryBytes": true,
+    "observedSHA256": true,
+    "packageSHA256": true,
+    "planSHA256": true,
+    "predecessorSHA256": true,
+    "priorFunctionPins": true,
+    "sourceCommit": true,
+    "stage": true,
+    "swapBytes": true,
+    "systemIdentifier": true
+  },
+  "proposalSHA256": "a11610478409b5905342fcb973eb79aa62d27f02d8008804da787322e99c52ab",
+  "pureCampaignRepeated": false,
+  "retrievalErrors": [
+    "nonexistent product-direction README",
+    "MILESTONES requested at docs root before locating docs/product",
+    "direction stdout requested with nonexistent .log suffix"
+  ],
+  "reviewPins": {
+    "observeReviewPrivateManifestEntries": 7,
+    "observeReviewPublic": 3,
+    "observeReviewSelectedPrivate": 7,
+    "sourceReviewBroadPrivateCampaignRepeated": false,
+    "sourceReviewPublic": 3,
+    "sourceReviewSelectedPrivate": 16
+  },
+  "reviewSealTrial01": {
+    "bytesUnchanged": true,
+    "historicalProofPermissionsChanged": false,
+    "newFilesNormalizedFrom0664To0600": 4,
+    "record": "seal-permission-normalization.json",
+    "result": "owned metadata mode refusal"
+  },
+  "rootOuterRunnerReviewed": false,
+  "runtimeCandidate": "1b21ef6dbc3c9a75872ad6d36e6b7d369c6fda9a",
+  "subjectImported": false,
+  "testsOrGuardsChanged": false,
+  "testsRun": false
+}

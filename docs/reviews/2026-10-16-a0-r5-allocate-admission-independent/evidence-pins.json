@@ -1,0 +1,40 @@
+{
+  "admissionPublished": false,
+  "conditionalOnly": true,
+  "nativeDispatch": false,
+  "privateManifest": {
+    "entries": 18,
+    "path": "review-private-pins.json",
+    "sha256": "64dfaacf1831d3ae009c3b0ae498905226369340150c34148b275446bb8713d6"
+  },
+  "privateRoot": "/home/nathaniel/.local/state/openplan/a0-r5-allocate-admission-independent-20261016",
+  "proposalSHA256": "a11610478409b5905342fcb973eb79aa62d27f02d8008804da787322e99c52ab",
+  "public": {
+    "REVIEW.md": {
+      "bytes": 17911,
+      "gid": 1000,
+      "kind": "file",
+      "mode": "0o600",
+      "sha256": "5279ba12cc32a79092fe23d3182a0e49451de8e294983598fb25c684616855ae",
+      "uid": 1000
+    },
+    "checks.json": {
+      "bytes": 4307,
+      "gid": 1000,
+      "kind": "file",
+      "mode": "0o600",
+      "sha256": "2d2b6045c32db32101d4662188b5615aabbbbdce19bcde75cbecd65238f62073",
+      "uid": 1000
+    },
+    "source-pins.json": {
+      "bytes": 7294,
+      "gid": 1000,
+      "kind": "file",
+      "mode": "0o600",
+      "sha256": "8cc66392b2162a22a7ae42aacbcbffe845f5ec0654c7eda416b5b804af81a4bc",
+      "uid": 1000
+    }
+  },
+  "reportSHA256": "5279ba12cc32a79092fe23d3182a0e49451de8e294983598fb25c684616855ae",
+  "runtimeCandidate": "1b21ef6dbc3c9a75872ad6d36e6b7d369c6fda9a"
+}
