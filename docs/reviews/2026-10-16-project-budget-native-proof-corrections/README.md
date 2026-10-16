@@ -50,3 +50,9 @@ browser, native CLI, allocation, push, PR, main or release operation runs. The
 single systemd/flock/bwrap unit is the expressly admitted pure resource controller.
 Only named mount flags are observed; inherited submount writability is unassessed.
 No host-wide write-isolation claim is made. No automatic next operation is queued.
+
+EOF_METADATA.json records a separately authorized public-only EOF correction
+after original R2 commit bc70cfa8. The failed cached diff check remains retained.
+Final public reader bytes differ from the private tested hash by one redundant
+newline; ASTs match exactly without executing source. TEXT01 retains its tested
+hash and claim tier. The final follow-up commit and both hashes form the handoff.

@@ -156,20 +156,20 @@
       "bytes": 3969
     },
     "VALIDATION.md": {
-      "sha256": "a163a08c5a43280637a5864c278c662435b1cdf916abc39c1ea3648ba3bd92ac",
-      "bytes": 5014
+      "sha256": "ed9f86794910a7bf285267669600409bebfb3fe52803899ba40309620b339c97",
+      "bytes": 5882
     },
     "verify_text.py": {
-      "sha256": "26c899a676d597b6cf8a952101c3df925d6265ce2ab5cb745b72da7f910b78e0",
-      "bytes": 18993
+      "sha256": "91c7463be3d1cbfb8aa66bd3e3ec5e84510726cc75b7075c9f56749bc280a6bc",
+      "bytes": 18992
     },
     "MVCC_LIFECYCLE.md": {
       "sha256": "a2449267ab52fc251eed92f594b91e6c5ca9e997c413b2020ca3b8c2840d92c6",
       "bytes": 4159
     },
     "README.md": {
-      "sha256": "2b40a0ead2fee7d40b2d5db644a43c68664abbb0ac455bb3711ce64d01466c5e",
-      "bytes": 3427
+      "sha256": "a88558f44fa0418e3eb2ae5f08256f1aa5f23033b04063b85fb9ef1518e7f373",
+      "bytes": 3828
     },
     "controls.py": {
       "sha256": "02aa709e533920bf826d54f85187ff0cf2984bf1cf0a84d58e73ebf374214869",
@@ -187,13 +187,17 @@
       "sha256": "88e7a21491ed0e39d4e1d56b34bd568da1f4be329cdf4a8480614ff4852fa1aa",
       "bytes": 16275
     },
+    "EOF_METADATA.json": {
+      "sha256": "3aee8b3991496d254e6d91d6c21e69df459e1b9b166a9b66e9ebe1d572e4b853",
+      "bytes": 1888
+    },
     "source-pins.json": {
       "sha256": "cb10bd78a97c1bdbc5eba95c7999c0d140bc2a8634f05ba6ac048a8d99482843",
       "bytes": 2960
     },
     "REPORT.md": {
-      "sha256": "3a677db641bfcd66d601a2824dda29523141016bec79637704ed492fc63a427f",
-      "bytes": 5846
+      "sha256": "e4225120c3ab8572d89b7146a91ff37c3627145b5b6e2b932b77996e5d7c4618",
+      "bytes": 7184
     },
     "receipts.template.json": {
       "sha256": "306934639d3279251e7e3de4479db1d618eadda14c2d21960d4a146a1adc41ea",
@@ -230,5 +234,17 @@
     "tasks": 32,
     "oneNonblockingFlockReleased": true,
     "mountScope": "named root RO/private RW only; inherited submount writability unassessed"
+  },
+  "metadataEOFCorrection": {
+    "receipt": "EOF_METADATA.json",
+    "originalR2Commit": "bc70cfa8f031021ab8661c34003793f0820bd964",
+    "testedReaderSha256": "26c899a676d597b6cf8a952101c3df925d6265ce2ab5cb745b72da7f910b78e0",
+    "finalPublicReaderSha256": "91c7463be3d1cbfb8aa66bd3e3ec5e84510726cc75b7075c9f56749bc280a6bc",
+    "exactBytesMatch": false,
+    "ASTMatchWithoutAttributes": true,
+    "privateArtifactsChanged": false,
+    "testRerun": false,
+    "correctedDiffCheckExit": 0,
+    "privateSealsPreserved": true
   }
 }

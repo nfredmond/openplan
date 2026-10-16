@@ -67,7 +67,8 @@ readback. They do not mutate or execute SQL19. Each prior text/oracle fault's
 working SQL/JSON restores in finally. The final ordinary baseline completes;
 outer finally reads back exact working bytes and unchanged private subject
 hashes. Both restoration booleans are true. No unexpected failure, retry, missing
-assertion or unrelated-error kill occurs. No source changes follow TEXT01.
+assertion or unrelated-error kill occurs. No executable statements change after TEXT01. The later authorized public-only
+EOF correction is the byte-identity exception described below.
 
 ## Blind categories
 
@@ -85,3 +86,15 @@ Direction, types/lint/full suite/build, actual loader/application/browser, edito
 writes, artifacts and practitioners remain outside this pure check. Root's joined
 source checks and original 15-case synthetic diagnostic retain their own dates,
 identities and limits. Fresh independent review of final R2 precedes native use.
+
+## Metadata failure and authorized EOF-only exception
+
+The original cached diff check exits2 for verify_text.py:302, new blank line at
+EOF. The commit proceeds despite that result, an acknowledged implementation
+error. Root authorizes a separate follow-up, preserving original bc70cfa8 and
+the raw failed diagnostic. The public reader loses exactly one final newline;
+private tested bytes and artifacts stay unchanged. EOF_METADATA.json records
+before/tested/final hashes, byte lengths, the one-line diff and exact AST-dump
+equality without attributes. This metadata comparison imports/executes no reader
+or generator code. TEXT01 remains tied to its original tested reader hash.
+The corrected diff check runs once. No new test or native acceptance follows.

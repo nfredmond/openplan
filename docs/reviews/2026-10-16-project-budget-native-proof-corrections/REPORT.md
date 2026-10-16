@@ -93,3 +93,24 @@ representative fixture; its separate recovery obligation remains unchanged.
 No SQL, Docker, socket/HTTP, application, provider/account, browser, native CLI,
 allocation, push, PR, main or release action runs. No financial, practitioner,
 scientific, M11 or v1 acceptance follows. No automatic next operation is queued.
+
+## EOF-only metadata follow-up preserves the tested artifact
+
+Original R2 commit bc70cfa8f031021ab8661c34003793f0820bd964 follows a failed
+cached diff check, exit2, for a redundant final blank line in verify_text.py.
+The implementation owner incorrectly continued to commit after that result.
+Root authorizes this separate follow-up, without amending or erasing bc70cfa8.
+EOF_METADATA.json retains the exact failed diagnostic and one-line removal diff.
+
+Only the public reader loses one redundant terminal newline byte. Private TEXT01
+reader and every private artifact remain unchanged. The test claim stays tied to
+reader SHA256 26c899a676d597b6cf8a952101c3df925d6265ce2ab5cb745b72da7f910b78e0.
+The final public hash differs and is recorded in EOF_METADATA.json and evidence.json.
+This is an explicit byte-identity exception to the earlier bc70 source readback.
+Stdlib ast.parse/ast.dump without attributes produces exactly matching ASTs. No
+executable statement changes, and neither source is imported or executed for that
+comparison. No test, generator, dependency, flock, manager or native rerun follows.
+
+The follow-up commit containing this report records the final source/seals. Both
+commit IDs are returned in the handoff. Fresh independent review must inspect
+these final bytes and the explicit EOF exception before native use.
