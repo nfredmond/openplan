@@ -31,7 +31,7 @@ The unit reports 244 ms runtime and zero swap.
 Private inputs, process identities, streams, exits and results remain at
 `/home/nathaniel/.local/state/openplan/a0-native-oid-readonly-diagnostic-20261016`.
 Its current files use mode 0600 within a 0700 directory. The parent's final
-unit-exit metadata initially used mode 0644. The publication pin check refused
+unit-exit metadata initially used mode 0664. The publication pin check refused
 that mode. A new normalization record preserves its preceding mode and byte
 hash; the parent changes only this new owned file to 0600. The failed check
 remains in tool activity, and the native diagnostic does not run again.
