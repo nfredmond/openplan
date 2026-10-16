@@ -1,0 +1,75 @@
+{
+  "adapterCheck": {
+    "disabledPrefix": "FAILED_FOR_PREFIX_ASSERTION",
+    "exit": 0,
+    "firstInvocation": {
+      "classified": "nonblocking lock admission unavailable",
+      "exit": 1,
+      "receiptCreated": false
+    },
+    "harmless": "SURVIVED",
+    "nativeFallbackMutationKill": false,
+    "networkCalls": 0
+  },
+  "admissionAbsentRefusalExit": 1,
+  "appTree": "bed283ab0c937ead65378a2e9d26c177ceee6938",
+  "baselineCommit": "b259d73e56d22d4935ef2789874cf69901786b33",
+  "baselineMigrations": 418,
+  "blinds": [
+    "SQL execution and actual 418 bootstrap",
+    "Vitest imports and actual route execution",
+    "real PostgREST error and RLS/ACL behavior",
+    "native fallback mutation kill and finally restoration",
+    "real Auth and Storage",
+    "browser/PDF/390px/hosted/whole-installation/human acceptance"
+  ],
+  "compilerOrBuildExecuted": false,
+  "databaseOperations": false,
+  "firstPureCheck": {
+    "cause": "sorted fixture JSON changed report/key order",
+    "exit": 1,
+    "mutationKill": false,
+    "retained": true,
+    "subject": "deterministic SQL regeneration"
+  },
+  "latestMigration": "20261017000015",
+  "latestPureCheckExit": 0,
+  "nestedDelegation": false,
+  "privateOutputs": {
+    "adapter-controls.json": "8b0e998f6d9b63a43cda927c05647261ac9a00823f17ee84c813ee8c9a63494f",
+    "admission-refusal-check.json": "3bf2f4270f6057501eff00ef3f7ecbc96fed79ac44335f569bb7517a9ab04504",
+    "manifest.json": "12b5e1bee09fa3b01ad78d7ac281e76d07e91689247f533d41321e6e09797931",
+    "preparation-failure-01.json": "6e08f5f8a3a8c1ce376a44b78d1266cc97ee635f160ed9f6f88383de34b17d7c",
+    "pure-controls-01.json": "da10f77194b042fe8c6d95d17f7162baa97c33c523c82e8799f299ca9949bce9",
+    "pure-controls-02.json": "da10f77194b042fe8c6d95d17f7162baa97c33c523c82e8799f299ca9949bce9",
+    "pure-controls-03.json": "da10f77194b042fe8c6d95d17f7162baa97c33c523c82e8799f299ca9949bce9",
+    "pure-controls-04.json": "da10f77194b042fe8c6d95d17f7162baa97c33c523c82e8799f299ca9949bce9",
+    "pure-controls.json": "da10f77194b042fe8c6d95d17f7162baa97c33c523c82e8799f299ca9949bce9",
+    "sql/fixtures.sql": "a8e3071c18ccdc888d41ef648ada1b10984f0fe86ab15636cb0d0cdddf8e8fa0",
+    "sql/preflight.sql": "8c41fab9bed5f8437eecfa8451ffa156b6ac9e45b8d939d0972bf31ec5314bfa",
+    "sql/snapshot.sql": "acbc9eca841cc9db8aeb95d728ea3b8ff50eefe28d1a856c8c5dc999bc1ae7db"
+  },
+  "productDirectionCheck": {
+    "exit": 0,
+    "releaseOrRuntimeAcceptance": false,
+    "remindersRetained": true
+  },
+  "pureCheckOutcomeCount": 14,
+  "runtimeExecuted": false,
+  "runtimeInputCode": {
+    "check-adapter.mjs": "4127e7a4a2b3d911225e891e705868d114821d4f0838a74be663a681ba371c0b",
+    "check_prepared.py": "91579f28665f1a427c617ebfa94492f142f5a96a1ca1617ad7821cc1cdb580ea",
+    "controller.py": "04b1830e1e9dc51b5f97d493d51023c53897dca7cb2f0b9838ef046decf215b1",
+    "native-route.test.ts": "7eb9fa75fb002e0fd380787d87b1fb37ed6cf1aa47c7ddd2676ee48127396ad5",
+    "parent_recipe.sh": "234e9bc7886179cf91f9a138e1e7bb5ab80850b780e8df40713a5b8dca90e719",
+    "prepare.py": "bdf6cbb5b024aafc7c1beb75223d7ba47a3af48d447e69a9dc4a8e76562424de",
+    "transport-adapter.mjs": "172197d436e9b1d60e777df70c3e8b38d1bab22038b3ede35949a062e798bc63",
+    "vitest.config.mts": "a35904d6ca207e7306dedca26d764d0835dc707560d1292d1dd282c6013e51c8"
+  },
+  "runtimeStageDirectories": 0,
+  "servicesStarted": false,
+  "sourceCommit": "607ee0895a79457181eda1d2ebbda1de4f2a4d40",
+  "sourceMutantsExecutedAgainstRuntime": false,
+  "status": "PREPARED_RUNTIME_UNPROVED",
+  "vitestExecuted": false
+}
