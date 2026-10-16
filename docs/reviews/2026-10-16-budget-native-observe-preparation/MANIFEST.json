@@ -1,0 +1,221 @@
+{
+  "assignedBranch": "t3/budget-native-observe-preparation",
+  "assignedWorktree": "/home/nathaniel/.t3/worktrees/openplan/t3-e4106cfb",
+  "base": "95f46dc506b85e83bcbf84146f6cf8dafa4c5a65",
+  "files": {
+    "PARENT_RECIPE.md": {
+      "bytes": 8142,
+      "mode": "0o664",
+      "path": "docs/reviews/2026-10-16-budget-native-observe-preparation/PARENT_RECIPE.md",
+      "sha256": "6b826fcaf165c037825934a285c039340a0be3fdee5c2be83051e7822cc4dd4b"
+    },
+    "SOURCE_LIMITS.md": {
+      "bytes": 3866,
+      "mode": "0o664",
+      "path": "docs/reviews/2026-10-16-budget-native-observe-preparation/SOURCE_LIMITS.md",
+      "sha256": "87ca6a03dcaca939cd0b1c9d3a2e09acee9ced6308e7387f7425a8f67f10e047"
+    },
+    "STATUS.md": {
+      "bytes": 2168,
+      "mode": "0o664",
+      "path": "docs/reviews/2026-10-16-budget-native-observe-preparation/STATUS.md",
+      "sha256": "5449a14a6915ce892e92e1ff0bd513603eed41a7a8803dd4e65e48322aae0e2e"
+    },
+    "build_observe_proposal.py": {
+      "bytes": 5528,
+      "mode": "0o664",
+      "path": "docs/reviews/2026-10-16-budget-native-observe-preparation/build_observe_proposal.py",
+      "sha256": "225d8aee6f730726b726b72f7f8bc00ed45cbd93c9944e483c330178823a843d"
+    },
+    "capture_catalog.py": {
+      "bytes": 8863,
+      "mode": "0o664",
+      "path": "docs/reviews/2026-10-16-budget-native-observe-preparation/capture_catalog.py",
+      "sha256": "d526d6f5e9e1f7d5970def79c005c7f9294affb8ddd931591ab4a8d7b6a47cbf"
+    },
+    "catalog-capture-request.json": {
+      "bytes": 6327,
+      "mode": "0o664",
+      "path": "docs/reviews/2026-10-16-budget-native-observe-preparation/catalog-capture-request.json",
+      "sha256": "c4bcc4882f50543da4fec0f542ad730069c76b606a75ddff462e72d5d8e5a4e6"
+    },
+    "catalog-capture.sql": {
+      "bytes": 2114,
+      "mode": "0o664",
+      "path": "docs/reviews/2026-10-16-budget-native-observe-preparation/catalog-capture.sql",
+      "sha256": "26dd06196571158f56e7e17843137108aed202dfe186b879754939cc29999651"
+    },
+    "observe-bindings.required.json": {
+      "bytes": 1482,
+      "mode": "0o664",
+      "path": "docs/reviews/2026-10-16-budget-native-observe-preparation/observe-bindings.required.json",
+      "sha256": "26de2a4d05051c1f90306ea1be5e5a40d905ef8749e9015b9c46bf25798d9674"
+    },
+    "observe-input.json": {
+      "bytes": 131,
+      "mode": "0o664",
+      "path": "docs/reviews/2026-10-16-budget-native-observe-preparation/observe-input.json",
+      "sha256": "a6c2b256cc9a08416621a2de79cfa490fd2ded4572455f33a931e54917a08c9e"
+    },
+    "run-capture-window.sh": {
+      "bytes": 1060,
+      "mode": "0o664",
+      "path": "docs/reviews/2026-10-16-budget-native-observe-preparation/run-capture-window.sh",
+      "sha256": "ed59087c8f9eb7f3dd61e76cad73a7ffe8ce3a8c10b54b560c8d81068f5553e1"
+    }
+  },
+  "independentReview": "7d9875a25ea513fadc231fd402bb82caaf0d87da",
+  "metadataResponse": "91fbccd5e52abad57713843d7477c8e4772bd749",
+  "privateCopies": {
+    "build_observe_proposal.py": {
+      "bytes": 5528,
+      "mode": "0o600",
+      "path": "/home/nathaniel/.local/state/openplan/budget-native-observe-preparation-20261016/build_observe_proposal.py",
+      "sha256": "225d8aee6f730726b726b72f7f8bc00ed45cbd93c9944e483c330178823a843d"
+    },
+    "capture_catalog.py": {
+      "bytes": 8863,
+      "mode": "0o600",
+      "path": "/home/nathaniel/.local/state/openplan/budget-native-observe-preparation-20261016/capture_catalog.py",
+      "sha256": "d526d6f5e9e1f7d5970def79c005c7f9294affb8ddd931591ab4a8d7b6a47cbf"
+    },
+    "catalog-capture-request.json": {
+      "bytes": 6327,
+      "mode": "0o600",
+      "path": "/home/nathaniel/.local/state/openplan/budget-native-observe-preparation-20261016/catalog-capture-request.json",
+      "sha256": "c4bcc4882f50543da4fec0f542ad730069c76b606a75ddff462e72d5d8e5a4e6"
+    },
+    "catalog-capture.sql": {
+      "bytes": 2114,
+      "mode": "0o600",
+      "path": "/home/nathaniel/.local/state/openplan/budget-native-observe-preparation-20261016/catalog-capture.sql",
+      "sha256": "26dd06196571158f56e7e17843137108aed202dfe186b879754939cc29999651"
+    },
+    "observe-bindings.required.json": {
+      "bytes": 1482,
+      "mode": "0o600",
+      "path": "/home/nathaniel/.local/state/openplan/budget-native-observe-preparation-20261016/observe-bindings.required.json",
+      "sha256": "26de2a4d05051c1f90306ea1be5e5a40d905ef8749e9015b9c46bf25798d9674"
+    },
+    "observe-input.json": {
+      "bytes": 131,
+      "mode": "0o600",
+      "path": "/home/nathaniel/.local/state/openplan/budget-native-observe-preparation-20261016/observe-input.json",
+      "sha256": "a6c2b256cc9a08416621a2de79cfa490fd2ded4572455f33a931e54917a08c9e"
+    },
+    "run-capture-window.sh": {
+      "bytes": 1060,
+      "mode": "0o600",
+      "path": "/home/nathaniel/.local/state/openplan/budget-native-observe-preparation-20261016/run-capture-window.sh",
+      "sha256": "ed59087c8f9eb7f3dd61e76cad73a7ffe8ce3a8c10b54b560c8d81068f5553e1"
+    }
+  },
+  "references": [
+    {
+      "bytes": 2415,
+      "mode": "0o664",
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-fab3cf74/docs/reviews/2026-10-16-project-budget-native-target-controller/STATUS.md",
+      "sha256": "ff0bb45186e4c1b987e9ce5f14a7ece65c5c5abf6c941b24adc980ca868eb6eb"
+    },
+    {
+      "bytes": 9915,
+      "mode": "0o664",
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-fab3cf74/docs/reviews/2026-10-16-project-budget-native-target-controller/DESIGN.md",
+      "sha256": "9ddbc19ef275c9713006ecb0d96f719e834ed545150b5c7bfad95cdd3dbc3f71"
+    },
+    {
+      "bytes": 2416,
+      "mode": "0o664",
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-fab3cf74/docs/reviews/2026-10-16-project-budget-native-target-controller/REVIEW.md",
+      "sha256": "8ef04471ceaa522d8af5c5751a35aa7ed13044be479183423f1e61823d82f178"
+    },
+    {
+      "bytes": 8998,
+      "mode": "0o664",
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-fab3cf74/docs/reviews/2026-10-16-project-budget-native-target-controller/PARENT_RECIPE.md",
+      "sha256": "01447c9244c3af0a4c3f4ca21f76fd97c0f683fafe34845a92cc453d9d168694"
+    },
+    {
+      "bytes": 9038,
+      "mode": "0o664",
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-fab3cf74/docs/reviews/2026-10-16-project-budget-native-target-controller/VALIDATION.md",
+      "sha256": "b57db0179656d231803201617bd62b96ef814224e6655a97e984a9260c36f627"
+    },
+    {
+      "bytes": 1925,
+      "mode": "0o664",
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-fab3cf74/docs/reviews/2026-10-16-project-budget-native-target-controller/PREP_1_RESPONSE.md",
+      "sha256": "111666ceebcb70c0b5f4ae650efdfde97bb85e0903dd35923689f4127b720864"
+    },
+    {
+      "bytes": 54746,
+      "mode": "0o600",
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-fab3cf74/docs/reviews/2026-10-16-project-budget-native-target-controller/plan.json",
+      "sha256": "ee0cc8e1413414a961d9a757fd4d6fed2403ed96696d3e410ed6fd43328d812a"
+    },
+    {
+      "bytes": 117112,
+      "mode": "0o600",
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-fab3cf74/docs/reviews/2026-10-16-project-budget-native-target-controller/source-pins.json",
+      "sha256": "c56b2cf133c792260c449a6dc228ea0c0cf4c4b44a80299923db81f8c41cbe20"
+    },
+    {
+      "bytes": 1161,
+      "mode": "0o600",
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-fab3cf74/docs/reviews/2026-10-16-project-budget-native-target-controller/profiles/observe.json",
+      "sha256": "f3bf717e8b5d41a32ad04797d0ccf0510e048b2a43e6299142e4da3c419e6e9b"
+    },
+    {
+      "bytes": 972,
+      "mode": "0o600",
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-fab3cf74/docs/reviews/2026-10-16-project-budget-native-target-controller/admission.example.json",
+      "sha256": "a99956b1936c7367f9354319125d3ad687829dbf7679099720192e48594f2bae"
+    },
+    {
+      "bytes": 23660,
+      "mode": "0o664",
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-fab3cf74/docs/reviews/2026-10-16-project-budget-native-target-controller/runtime/controller.py",
+      "sha256": "d19ac7a2840aecde45f6623b744c48c183f8ed7d2c4beb25153ca162285caf60"
+    },
+    {
+      "bytes": 6172,
+      "mode": "0o664",
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-fab3cf74/docs/reviews/2026-10-16-project-budget-native-target-controller/runtime/journal.py",
+      "sha256": "4309e4d05c5d86f44ab0832fe4932681a54e00cd5070b7da2827fb8118d0201c"
+    },
+    {
+      "bytes": 5369,
+      "mode": "0o664",
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-fab3cf74/docs/reviews/2026-10-16-project-budget-native-target-controller/runtime/policy.py",
+      "sha256": "142f4bf84a88631aac1e96e4d9c0801e92fa8133fb9212b41cd4e6059377e597"
+    },
+    {
+      "bytes": 17422,
+      "mode": "0o664",
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-fab3cf74/docs/reviews/2026-10-16-project-budget-native-target-controller/runtime/sql.py",
+      "sha256": "d2bd48d5f3583e064a0160b6a6c1988f8261d33ef28f7da5377d5151349a13e3"
+    },
+    {
+      "bytes": 13459,
+      "mode": "0o664",
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-fab3cf74/docs/reviews/2026-10-16-project-budget-native-target-controller/evidence/trial01/granted-request-20526.json",
+      "sha256": "20526f8b4e4343791d71a3f72133e964a170fd4489b1f47750492fdf3cddb4c9"
+    },
+    {
+      "bytes": 10760,
+      "mode": "0o664",
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-fab3cf74/docs/reviews/2026-10-16-project-budget-native-target-controller/evidence/trial01/window-request.json",
+      "sha256": "d4a1079b2b20770b3aeb509375efd3cafd9fa911faab7f52fcb76f2289126f26"
+    },
+    {
+      "bytes": 16508,
+      "mode": "0o664",
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-90d20f48/docs/reviews/2026-10-16-budget-target-controller-independent/REPORT.md",
+      "sha256": "dc1f49a9a6dea4696708afa61f39727d9696b8a54e8dc840943373fe2ed95472"
+    }
+  ],
+  "reviewedSubject": "fcf21c6861cd4a9478defa29cb8cc6292ddd02a5",
+  "schema": 1,
+  "status": "SOURCE_PREPARATION_ONLY_UNEXECUTED",
+  "validation": "File/Git metadata only. No subject import/compile/test/native execution. MANIFEST excludes itself; Git checkpoint binds its bytes."
+}

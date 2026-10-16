@@ -1,0 +1,166 @@
+{
+  "claim": "Actual catalog/system/role-OID/original-scope capture only. No target availability or native admission.",
+  "controllerSubject": "fcf21c6861cd4a9478defa29cb8cc6292ddd02a5",
+  "dispatch": "Parent existing outer journal reserves fresh intent and records exact request/grant/argv/inputs before calling outerArgv. Retain actual returned exec/session IDs and stdout/stderr bounds. No native preflight outside grant.",
+  "errorPolicy": "Any partial intent, native stderr, unexpected outer stderr, nonzero/unknown exit, timeout, late output, overflow, identity mismatch, settings refusal or missing custody fences attempt. Descriptor closure does not prove backend death. No replay or automatic successor.",
+  "exclusion": {
+    "oneAcquisition": "nonblocking exclusive; retain through manager return and fixed manager show; no retry",
+    "path": "/home/nathaniel/.local/state/openplan/compiler-repair-checks-20261015.lock"
+  },
+  "exclusive": false,
+  "fixedHostTransportEnvironment": {
+    "HOME": "/home/nathaniel",
+    "LANG": "C.UTF-8",
+    "PATH": "/usr/bin:/bin"
+  },
+  "forbidden": [
+    "target allocation",
+    "restore",
+    "migration",
+    "role/grant/config writes",
+    "protected database connections",
+    "archive/source419 data read",
+    "retry",
+    "recovery",
+    "automatic OBSERVE"
+  ],
+  "independentReviewCommit": "7d9875a25ea513fadc231fd402bb82caaf0d87da",
+  "inputs": {
+    "build_observe_proposal.py": {
+      "bytes": 5528,
+      "sha256": "225d8aee6f730726b726b72f7f8bc00ed45cbd93c9944e483c330178823a843d"
+    },
+    "capture_catalog.py": {
+      "bytes": 8863,
+      "sha256": "d526d6f5e9e1f7d5970def79c005c7f9294affb8ddd931591ab4a8d7b6a47cbf"
+    },
+    "catalog-capture.sql": {
+      "bytes": 2114,
+      "sha256": "26dd06196571158f56e7e17843137108aed202dfe186b879754939cc29999651"
+    },
+    "observe-bindings.required.json": {
+      "bytes": 1482,
+      "sha256": "26de2a4d05051c1f90306ea1be5e5a40d905ef8749e9015b9c46bf25798d9674"
+    },
+    "observe-input.json": {
+      "bytes": 131,
+      "sha256": "a6c2b256cc9a08416621a2de79cfa490fd2ded4572455f33a931e54917a08c9e"
+    },
+    "run-capture-window.sh": {
+      "bytes": 1060,
+      "sha256": "ed59087c8f9eb7f3dd61e76cad73a7ffe8ce3a8c10b54b560c8d81068f5553e1"
+    }
+  },
+  "managerArgv": [
+    "/usr/bin/systemd-run",
+    "--user",
+    "--wait",
+    "--pipe",
+    "--unit=openplan-budget-catalog-capture-20261016",
+    "-p",
+    "RuntimeMaxSec=90",
+    "-p",
+    "MemoryMax=512M",
+    "-p",
+    "MemorySwapMax=0",
+    "-p",
+    "CPUQuota=50%",
+    "-p",
+    "TasksMax=64",
+    "-p",
+    "UMask=0077",
+    "/usr/bin/python3",
+    "-B",
+    "/home/nathaniel/.local/state/openplan/budget-native-observe-preparation-20261016/capture_catalog.py",
+    "--capture-once"
+  ],
+  "managerTerminalArgv": [
+    "/usr/bin/systemctl",
+    "--user",
+    "show",
+    "openplan-budget-catalog-capture-20261016.service",
+    "--no-pager",
+    "--property=Id,InvocationID,Result,ExecMainCode,ExecMainStatus,ActiveState,SubState,MemoryPeak,MemorySwapPeak,CPUUsageNSec,RuntimeMaxUSec,MemoryMax,MemorySwapMax,CPUQuotaPerSecUSec,TasksMax"
+  ],
+  "metadataResponseCommit": "91fbccd5e52abad57713843d7477c8e4772bd749",
+  "nativeArgv": [
+    [
+      "/usr/bin/docker",
+      "inspect",
+      "--format",
+      "{\"Id\":{{json .Id}},\"Image\":{{json .Image}},\"Name\":{{json .Name}},\"Project\":{{json (index .Config.Labels \"com.supabase.cli.project\")}},\"NetworkID\":{{json (index .NetworkSettings.Networks \"supabase_network_openplan-restore-target-2026091050\" ).NetworkID}},\"Running\":{{json .State.Running}},\"Paused\":{{json .State.Paused}},\"Restarting\":{{json .State.Restarting}}}",
+      "a4181e334bb0da63e213aaea5966d163e24faab58ddb3e6122665b3c41042cce"
+    ],
+    [
+      "/usr/bin/docker",
+      "exec",
+      "-i",
+      "a4181e334bb0da63e213aaea5966d163e24faab58ddb3e6122665b3c41042cce",
+      "/usr/bin/env",
+      "-i",
+      "PATH=/usr/bin:/bin",
+      "LANG=C.UTF-8",
+      "HOME=/nonexistent",
+      "PGPASSFILE=/dev/null",
+      "PGSERVICEFILE=/dev/null",
+      "PGCONNECT_TIMEOUT=5",
+      "psql",
+      "-XqAt",
+      "-h",
+      "/var/run/postgresql",
+      "-p",
+      "5432",
+      "-w",
+      "-U",
+      "supabase_admin",
+      "-d",
+      "postgres",
+      "-v",
+      "ON_ERROR_STOP=1"
+    ],
+    [
+      "/usr/bin/docker",
+      "inspect",
+      "--format",
+      "{\"Id\":{{json .Id}},\"Image\":{{json .Image}},\"Name\":{{json .Name}},\"Project\":{{json (index .Config.Labels \"com.supabase.cli.project\")}},\"NetworkID\":{{json (index .NetworkSettings.Networks \"supabase_network_openplan-restore-target-2026091050\" ).NetworkID}},\"Running\":{{json .State.Running}},\"Paused\":{{json .State.Paused}},\"Restarting\":{{json .State.Restarting}}}",
+      "a4181e334bb0da63e213aaea5966d163e24faab58ddb3e6122665b3c41042cce"
+    ]
+  ],
+  "nativeOperationGranted": false,
+  "outerArgv": [
+    "/bin/bash",
+    "/home/nathaniel/.local/state/openplan/budget-native-observe-preparation-20261016/run-capture-window.sh"
+  ],
+  "outputRoot": "/home/nathaniel/.local/state/openplan/budget-native-observe-preparation-20261016/capture-attempt",
+  "preconditions": [
+    "Root direct inspection of exact runner/query/request/pins",
+    "Fresh parent capture grant and exclusive native/catalog/role/settings window",
+    "No capture-attempt namespace already exists",
+    "Actual manager and outer terminal receipts retained separately; no success inferred from child complete alone"
+  ],
+  "resources": {
+    "cpuPercent": 50,
+    "existingPGContainerResources": "NOT_CAPPED_BY_CAPTURE_UNIT; parent must separately account for capacity",
+    "memoryMaxBytes": 536870912,
+    "memorySwapMaxBytes": 0,
+    "runtimeMaxSeconds": 90,
+    "tasksMax": 64
+  },
+  "schema": 1,
+  "sourcePreparationBase": "95f46dc506b85e83bcbf84146f6cf8dafa4c5a65",
+  "stage": "catalog-capture",
+  "status": "PREPARED_NOT_GRANTED",
+  "transport": {
+    "idleTransactionTimeoutSeconds": 10,
+    "inspectEachStreamByteLimit": 65536,
+    "inspectTimeoutSeconds": 10,
+    "lockTimeoutSeconds": 3,
+    "outerStderrByteLimit": 65536,
+    "outerStdoutByteLimit": 1048576,
+    "outerTimeoutSeconds": 115,
+    "queryEachStreamByteLimit": 1048576,
+    "queryTimeoutSeconds": 30,
+    "statementTimeoutSeconds": 15
+  },
+  "unitName": "openplan-budget-catalog-capture-20261016"
+}

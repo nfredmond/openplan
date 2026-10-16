@@ -1,0 +1,30 @@
+{
+  "captureCompleteSHA256": "[MISSING: actual file SHA-256 after parent capture or preparation]",
+  "captureManagerTerminalSHA256": "[MISSING: actual file SHA-256 after parent capture or preparation]",
+  "captureOuterTerminalSHA256": "[MISSING: actual file SHA-256 after parent capture or preparation]",
+  "catalogSHA256": "[MISSING: actual file SHA-256 after parent capture or preparation]",
+  "independentReviewCommit": "7d9875a25ea513fadc231fd402bb82caaf0d87da",
+  "inputSHA256": "[MISSING: actual file SHA-256 after parent capture or preparation]",
+  "metadataResponseCommit": "91fbccd5e52abad57713843d7477c8e4772bd749",
+  "missingActualFields": [
+    "systemIdentifier",
+    "oid",
+    "sessionOid",
+    "currentOid",
+    "postgresOid",
+    "originalScope",
+    "captureInvocation",
+    "managerTerminal",
+    "outerTerminal",
+    "observeReview",
+    "observeWindow",
+    "observePublication"
+  ],
+  "packageSHA256": "[MISSING: actual file SHA-256 after parent capture or preparation]",
+  "planSHA256": "[MISSING: actual file SHA-256 after parent capture or preparation]",
+  "publicationSHA256": "[MISSING: actual file SHA-256 after parent capture or preparation]",
+  "reviewSHA256": "[MISSING: actual file SHA-256 after parent capture or preparation]",
+  "scopeSHA256": "[MISSING: actual file SHA-256 after parent capture or preparation]",
+  "status": "MISSING_ACTUALS_NOT_AUTHORITY",
+  "windowSHA256": "[MISSING: actual file SHA-256 after parent capture or preparation]"
+}
