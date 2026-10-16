@@ -1,0 +1,172 @@
+{
+  "status": "SOURCE_METADATA_ONLY",
+  "frozen": {
+    "path": "/home/nathaniel/.local/state/openplan/project-budget-reviewed-isolation-20261016",
+    "head": "825b34a549fbd424d4148815cfa6bdb7c23f2f5c",
+    "appTree": "f520e01ef084e78f1bde90cbe4d6941facd2dae2",
+    "statusPorcelain": "",
+    "files": {
+      "AGENTS.md": {
+        "sha256": "dbdf9a39ee662e2b32833970067d306c9fb74c3fde1b6f31402960501e3159a6",
+        "bytes": 15766
+      },
+      "openplan/src/lib/projects/budget-queries.ts": {
+        "sha256": "30c5133a27cfb723c9ea1fdbe45cf6a19a5fb9c156d0804565105ba14b9b63ab",
+        "bytes": 12241
+      },
+      "openplan/src/lib/projects/budget.ts": {
+        "sha256": "7b0f37e64f4a55a5d2d2e92d0a317ab0df9ab5c4e386257b8cc9db191fe6c873",
+        "bytes": 13459
+      },
+      "openplan/src/lib/supabase/pending-schema.ts": {
+        "sha256": "26d930545ccce66c33d7c01b251cfd2565f5d7d98dc906878ac4a7b343b6cfae",
+        "bytes": 5109
+      },
+      "openplan/supabase/migrations/20261017000019_project_budget_complete_inputs.sql": {
+        "sha256": "ed2784b2b1623eb34340480d84dc72e5ce8d226c70532a5062495a1565df181d",
+        "bytes": 6046
+      },
+      "openplan/supabase/migrations/20260727000012_deliverable_budgets_and_spend.sql": {
+        "sha256": "c7cda26d6c16b5a426ea16eac96c558257678e34ee32e6cc2bca8744f64430fc",
+        "bytes": 5783
+      },
+      "openplan/supabase/migrations/20260727000010_receivable_invoicing.sql": {
+        "sha256": "d007c5dc5cdd54a81f605990bdfec72b57242527966c2a6f574d227340ba20f3",
+        "bytes": 14224
+      },
+      "openplan/supabase/migrations/20260313000012_project_subrecords.sql": {
+        "sha256": "35ad792c0daf5d0cce5cad25b9929554dc6b51f186c35ccf93d672ad002ef01e",
+        "bytes": 8496
+      },
+      "openplan/supabase/migrations/20260313000011_projects_module.sql": {
+        "sha256": "92655e20c29a14b072536074154473abcd5dc6393953e8d9eeada16b4d7b1389",
+        "bytes": 2556
+      },
+      "openplan/supabase/migrations/20260219000002_workspace_schema.sql": {
+        "sha256": "9bd09e12685b0fdf9ebf2a5fc0691d447037acbb4e5915e387500eccadbdba5f",
+        "bytes": 2822
+      },
+      "openplan/supabase/migrations/20260316000024_fix_workspace_members_rls_recursion.sql": {
+        "sha256": "805ccef79b1d8aec3095c1763b254ec3187e468e01c640065a7ed7b2ab725a1b",
+        "bytes": 179
+      },
+      "openplan/supabase/migrations/20260811000006_project_record_assignees.sql": {
+        "sha256": "bc6a39c9e843cd51e7d1a7a6d08bf2259fba7d8885d246e9ade8344f22e27ebe",
+        "bytes": 4979
+      },
+      "docs/reviews/2026-10-16-project-budget-stated-budget-independent/REPORT.md": {
+        "sha256": "d57ab504161515d92fb4ccf260b6d0eca09993e7f7f67e39dd5a7398b78c2c74",
+        "bytes": 9463
+      },
+      "docs/reviews/2026-10-16-project-budget-complete-inputs/REPORT.md": {
+        "sha256": "fd1de2c86f151a3f88160088f08636ed65b0debb50f6d09a17f09c5661c33c57",
+        "bytes": 11867
+      },
+      "docs/reviews/2026-10-16-project-budget-complete-inputs/NATIVE_PREPARATION.md": {
+        "sha256": "0c17207b83234175ad6b32ebbaeae086a85eab556ca461b8c97f45878ad5658e",
+        "bytes": 6225
+      },
+      "docs/reviews/2026-10-16-project-budget-complete-inputs-corrections/REPORT.md": {
+        "sha256": "83aca8fc7750ffe4c3f8b32f8a37edc50edbcba9830945de07a14fd1abca91cf",
+        "bytes": 10430
+      },
+      "docs/reviews/2026-10-15-project-jurisdiction-native/native_proof.py": {
+        "sha256": "4f48445c0c69d0bb3ef52a3ea2101ad22de2d8a0210ff8800f043c789bc6d8ea",
+        "bytes": 48488
+      },
+      "docs/reviews/2026-10-15-project-jurisdiction-native/transport_proof.py": {
+        "sha256": "78a5af9bc65de7da05007a44cd26ee6fab4419267f04707df14f67fcdad61c33",
+        "bytes": 9912
+      },
+      "docs/reviews/2026-10-14-aerial-immutable-custody/isolated_storage_owned.py": {
+        "sha256": "bfa1ff3fddc243bcbf310b10563659436a48b75801760405c933b25e4e47e806",
+        "bytes": 4091
+      },
+      "openplan/scripts/ops/full_restore.py": {
+        "sha256": "01272f9f8b92e1064f7a8851058ff2ec86a02b4f11fd5778486aa83888158754",
+        "bytes": 18513
+      }
+    }
+  },
+  "money": {
+    "path": "/home/nathaniel/.t3/worktrees/openplan/t3-dd644852",
+    "head": "7cc519c584a9c585db4a35266c84f5b083bcace0",
+    "appTree": "9c6185b267e3f14e8e2a4689137059659750f67a",
+    "independentApproval": "PENDING_AT_PREPARATION",
+    "files": {
+      "openplan/src/lib/money/optional-amount.ts": {
+        "sha256": "c957ffc9f7c74da749c17c59af46f8f99461e68f1a57445c4ca655d71256d77a",
+        "bytes": 8122
+      },
+      "openplan/src/lib/money/format.ts": {
+        "sha256": "9bb8c64c90778f47fd417c0b1e3852353e0e7d11ac2a08b122c17abaf7cf0389",
+        "bytes": 9874
+      },
+      "openplan/src/test/project-budget-exact-money.test.tsx": {
+        "sha256": "8a03caaf97f9a958a6402930053c7f412ae78b64c315b9d31d8feb21a5756d91",
+        "bytes": 11578
+      },
+      "docs/reviews/2026-10-16-project-budget-exact-money-correction/REPORT.md": {
+        "sha256": "5eb4dd19ec69c7000d72f6753cf9971f781a0dfb8cd85b2b108e8cd23d3d960e",
+        "bytes": 9546
+      },
+      "docs/reviews/2026-10-16-project-money-decimal-scale-correction/REPORT.md": {
+        "sha256": "3e5b42bd30bafb4158c39f1187204f658db94d448f97b931ea609941258d10e1",
+        "bytes": 7206
+      }
+    }
+  },
+  "combinedAppTree": null,
+  "historicalReports": {
+    "1dd66a5edc1c64ebda67537e7bc3e08b535ffa94:docs/reviews/2026-10-16-project-budget-complete-inputs-independent/NATIVE_REVIEW.md": {
+      "sha256": "80c39f91a38a38a5d195b2109179c927913fb8bed9ef27871a2b8459b5c644db",
+      "bytes": 5144
+    },
+    "e5f69c366ac2645fb2ddf88ffd69a64744db75d7:docs/reviews/2026-10-16-project-budget-corrections-independent/NATIVE_REVIEW.md": {
+      "sha256": "c18f160656ac03905f7371b6468ff619531925b4538387ebf29d21f7b5462b9a",
+      "bytes": 5106
+    }
+  },
+  "reviewIdentity": {
+    "commit": "75bf571d590de8f1bd57d67f601a86a788043501",
+    "frozenReportMatchesReview": true
+  },
+  "statedPatch": {
+    "commit": "4577951995969d002a8c89c56268cf34872a332c",
+    "isAncestor": true
+  },
+  "authorities": {
+    "AGENTS.md": {
+      "sha256": "c4df01b5984d57adc3d30dcf32f61c1a1e0e661343c8cfe76e797f76a013457b",
+      "bytes": 11297
+    },
+    "docs/product/V1_PRODUCT_CONTRACT.md": {
+      "sha256": "732eafe7f237c97d6a451b9233d4a5274e32b9ba21dce49dace173aebc3e3818",
+      "bytes": 22648
+    },
+    "docs/ROADMAP.md": {
+      "sha256": "58450e80affa231335d5399f6e0a4b144fdeb02571c8276f3c131922ea21b78c",
+      "bytes": 202672
+    },
+    "docs/product/US_PLANNING_CAPABILITY_MATRIX.md": {
+      "sha256": "adff647cacbd6ce12b4ca51bf2f5e25ba3da95a22f3dd831ae2b3e6552843105",
+      "bytes": 41302
+    },
+    "docs/reviews/product-direction/2026-10-06-integration-review.md": {
+      "sha256": "9934058a60139e3e917becdb4c468fa750b15fce154676a9d3fce37d850e428c",
+      "bytes": 7260
+    },
+    "docs/ops/KNOWN_ISSUES.md": {
+      "sha256": "2bd59f980e34d59abea2cf5b1639061c2ec60ed537ce842db6f34b26c162594a",
+      "bytes": 104808
+    },
+    "docs/ARCHITECTURE.md": {
+      "sha256": "31e5432a8cb5d95901baa6ebde2491ddf25723268c898912b0b8a8ccfaaf6217",
+      "bytes": 30026
+    },
+    "docs/product/CORE_REQUIREMENTS_LEDGER.md": {
+      "sha256": "87f78e603545a7d9013e001a235b08f42d9da4824e42e98deaccf3535e74adf0",
+      "bytes": 78965
+    }
+  }
+}

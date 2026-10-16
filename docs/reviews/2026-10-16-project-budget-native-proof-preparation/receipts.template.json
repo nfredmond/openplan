@@ -1,0 +1,58 @@
+{
+  "status": "PREPARED_NOT_EXECUTED",
+  "automaticNextOperation": false,
+  "admission": {
+    "owner": null,
+    "stage": null,
+    "deadline": null,
+    "newExclusiveDatabase": null,
+    "clusterIdentity": null,
+    "predecessorHistorySha256": null,
+    "orderedMigrationHashes": null,
+    "roleBuilderHash": null,
+    "fixtureRoleUUIDManifest": null,
+    "helperOwner": null,
+    "helperImage": null,
+    "helperReturnedIdentity": null,
+    "loopbackEndpoint": null,
+    "resourceLimits": null,
+    "credentialPrivateReference": null
+  },
+  "source": {
+    "sql19Sha256": "ed2784b2b1623eb34340480d84dc72e5ce8d226c70532a5062495a1565df181d",
+    "loaderSha256": "30c5133a27cfb723c9ea1fdbe45cf6a19a5fb9c156d0804565105ba14b9b63ab",
+    "combinedAppTree": null
+  },
+  "result": {
+    "transactionIntent": null,
+    "transactionId": null,
+    "commitAcknowledgement": null,
+    "independentCommittedReadback": null,
+    "catalogBefore": null,
+    "catalogAfter": null,
+    "functionDefinitionBytesSha256": null,
+    "functionOwnerConfigACL": null,
+    "tableColumnSelect": null,
+    "roles": null,
+    "fixtureRowsBeforeAfter": null,
+    "nativeRawJSONPath": null,
+    "nativeRawJSONBytes": null,
+    "nativeRawJSONSha256": null,
+    "actualSupabaseParsedResult": null,
+    "jsonParseReadback": null,
+    "productionLoaderReadback": null,
+    "literalCentComparison": null,
+    "caseFailure": null,
+    "restorationFinally": null,
+    "managerTerminal": null,
+    "lockRelease": null
+  },
+  "boundaries": {
+    "representativeUpgrade": "NOT_EXECUTED",
+    "representativeRestore": "NOT_EXECUTED_REQUIRES_SEPARATE_NEW_TARGET",
+    "fullInstallationRecovery": "SEPARATE_NOT_A_PREREQUISITE",
+    "editableAPIJourney": "LATER",
+    "desktop390Artifacts": "LATER",
+    "practitionerScientificV1": "NOT_ACCEPTED"
+  }
+}
