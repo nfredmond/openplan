@@ -1,0 +1,14 @@
+{
+  "/home/nathaniel/.t3/worktrees/openplan/t3-3b7ffe1a/AGENTS.md": "dbdf9a39ee662e2b32833970067d306c9fb74c3fde1b6f31402960501e3159a6",
+  "/home/nathaniel/.t3/worktrees/openplan/t3-3b7ffe1a/docs/ARCHITECTURE.md": "f050b327f919cc86311e82995dd5666c6affee482ad4fe705e124997a60d41bf",
+  "/home/nathaniel/.t3/worktrees/openplan/t3-3b7ffe1a/docs/ROADMAP.md": "fb84929939dc76376445bcbe68d7d2b06c6fe419e4e2b53004a262b707e6fa63",
+  "/home/nathaniel/.t3/worktrees/openplan/t3-3b7ffe1a/docs/ops/KNOWN_ISSUES.md": "995823d3f38236b164ebce55f77be047fe81b1c1484ce15a75be4ec09cdde05f",
+  "/home/nathaniel/.t3/worktrees/openplan/t3-3b7ffe1a/docs/product/MILESTONES.md": "0f88f25810777d226d2f953689cf92070d41b8054f5553ee212d4c9db1e38fc4",
+  "/home/nathaniel/.t3/worktrees/openplan/t3-3b7ffe1a/docs/product/US_PLANNING_CAPABILITY_MATRIX.md": "adff647cacbd6ce12b4ca51bf2f5e25ba3da95a22f3dd831ae2b3e6552843105",
+  "/home/nathaniel/.t3/worktrees/openplan/t3-3b7ffe1a/docs/product/V1_PRODUCT_CONTRACT.md": "304094a6bf6d8813a0f31b905d4959bfa11defb9a22275d4963ea4fede7356be",
+  "/home/nathaniel/.t3/worktrees/openplan/t3-3b7ffe1a/docs/reviews/product-direction/2026-10-06-integration-review.md": "9934058a60139e3e917becdb4c468fa750b15fce154676a9d3fce37d850e428c",
+  "/home/nathaniel/.t3/worktrees/openplan/t3-ac91cc52/docs/reviews/2026-10-16-a0-native-oid-correction-preparation/evidence-pins.json": "5b3a65db1b765f0063c675b73ef48820a3a2dbdb783d49bfd21d417fb195428c",
+  "/home/nathaniel/.t3/worktrees/openplan/t3-ac91cc52/docs/reviews/2026-10-16-a0-usage-limit-native-wrapper/controller.py": "d0b0995b2d5033fe2745c029612a779063840fc41113d304425425ad061f9f39",
+  "/home/nathaniel/.t3/worktrees/openplan/t3-ac91cc52/docs/reviews/2026-10-16-a0-usage-limit-native-wrapper/journal.py": "8a133c526070cdd70543a2c7cb1f6fff23c295b1d7214fee928d53eb1607a61e",
+  "/home/nathaniel/.t3/worktrees/openplan/t3-ac91cc52/docs/reviews/2026-10-16-a0-usage-limit-native-wrapper/policy.py": "825aa4c501eb625eaa657bd987fc974b8980a9fbbd423ba6ce25012c927b7af6"
+}

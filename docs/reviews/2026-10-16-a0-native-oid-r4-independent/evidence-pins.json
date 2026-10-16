@@ -1,0 +1,45 @@
+{
+  "admissionsCreated": 0,
+  "candidate": "e71352b8c4d8befcb5ec370ce6130db4e76879c5",
+  "privateManifest": {
+    "entries": 7910,
+    "path": "review-private-pins.json",
+    "sha256": "412e1e3839443ea6ead93b63bbe55e95c0c53d845c06846b5fab4e7df0fdbcdf"
+  },
+  "privateRoot": "/home/nathaniel/.local/state/openplan/a0-native-oid-r4-independent-20261016",
+  "public": {
+    "REVIEW.md": {
+      "bytes": 13937,
+      "sha256": "4e1268da23011df31c5e6616b2212207246a90e204ddfc4da51be1c8c1e7ad2c"
+    },
+    "checks.json": {
+      "bytes": 27985,
+      "sha256": "64b2422577dec0f8eacac2678c5a85118d76e3ffd99ab119bb49975a8918fa30"
+    },
+    "source-pins.json": {
+      "bytes": 2013,
+      "sha256": "25c64bc8fa25ee6273a9fe294abf9c6b014f33717c80435ccbe0bd0ba20b1159"
+    }
+  },
+  "selectedPrivateEvidence": {
+    "audit-result.json": "425e7fa1b32c6d5f1549e3a4eff114bbecec78e00d396997d80f987e083a7c66",
+    "audit.py": "bef156dfce17c5223914692297edafc5f88ae440082f6466606b12944d146f2a",
+    "campaign/manager-failure/result.json": "29b93ef0c41968aa933b4f7ec56e1d8a27a9ea1cf3512c5b7cce19da798ca21f",
+    "campaign/oid-controls-trial-01/result.json": "5d05afa48211d546592a94aaa42271538493388286eb305258ece91513d11e25",
+    "campaign/uid-campaign/result.json": "31116c4418375fb406ddb4d201e40fc3bf8ff7400621038a2c4e086d48e6a055",
+    "campaign02/controls-trial-01/result.json": "6086ca6216b50c9542339654c6c4cdb3e94717e713a9be19770c5b4b6b017404",
+    "case-temp-oid-caseoid04/result.json": "630ee484c09fb6a48785ea6c7343bd21103808576ba1c7d95f40f40e87a63b87",
+    "custody-result.json": "c846ab83941a0a5b2ae20d4ece09503f4e643ee6864b019e13bbdcf5f55d1fd7",
+    "custody.py": "58d5a70a124174d82d3c48ed537d141cd47e78f862880664d9f460ced1de477b",
+    "final-result.json": "4ac766f3d7dfd7201e8628edb63666ae7db2f63bd953b6f80344a47fbef2655e",
+    "protected-after.json": "1edd79328db40a286d3ca5b07a2ad7bb384f1eb4911994ab8477423aaa59bdb4",
+    "protected-before.json": "1edd79328db40a286d3ca5b07a2ad7bb384f1eb4911994ab8477423aaa59bdb4",
+    "protected-final.json": "1edd79328db40a286d3ca5b07a2ad7bb384f1eb4911994ab8477423aaa59bdb4",
+    "recompose.py": "7675bcaba174399fbff188835e112472e05929e8a9456198175a79daefc1c3f5",
+    "run_test.py": "c2b68bc6fe8954ea506acfa9f9322d907147bfe8e068da940e9b4811a3c5bf2d",
+    "seal.py": "4ebb36273d8936569ecd12dc06516c777154285e1ddbb25aad09d68e885d18c0",
+    "verify-result.json": "15d5f5bb75fab49c53b775bd6f69f185be4c531258fc5a5d7b99d2cb6fc325a7",
+    "verify.py": "9ea7acb8b5cbc418f244259c6c4e0fb6139625c1704a39117eb9b7b4659e9b26"
+  },
+  "subjectNativeOperations": 0
+}

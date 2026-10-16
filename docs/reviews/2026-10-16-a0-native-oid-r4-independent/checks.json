@@ -1,0 +1,869 @@
+{
+  "admissionsCreated": 0,
+  "audit": {
+    "authorProtectedSnapshots": {
+      "native-diagnostic": 19,
+      "original": 1393,
+      "original-review": 486,
+      "parent-failure": 6,
+      "r2": 4386,
+      "r2-review": 2831,
+      "r3": 6059,
+      "r3-failure": 62,
+      "r3-review": 3256,
+      "root-diagnostic-report": 4
+    },
+    "copiedCampaigns": {
+      "composition": {
+        "outcomes": {
+          "KILLED": 18,
+          "PASS": 2,
+          "SURVIVED": 4
+        },
+        "rows": [
+          {
+            "outcome": "PASS",
+            "trial": "baseline"
+          },
+          {
+            "outcome": "SURVIVED",
+            "trial": "harmless-journal"
+          },
+          {
+            "outcome": "SURVIVED",
+            "trial": "harmless-controller"
+          },
+          {
+            "outcome": "SURVIVED",
+            "trial": "harmless-fixture"
+          },
+          {
+            "outcome": "SURVIVED",
+            "trial": "harmless-caller"
+          },
+          {
+            "outcome": "KILLED",
+            "trial": "missing-bus-location"
+          },
+          {
+            "outcome": "KILLED",
+            "trial": "manager-location-not-selected"
+          },
+          {
+            "outcome": "KILLED",
+            "trial": "wrong-user-location"
+          },
+          {
+            "outcome": "KILLED",
+            "trial": "manager-extra-auth"
+          },
+          {
+            "outcome": "KILLED",
+            "trial": "ordinary-location-leak"
+          },
+          {
+            "outcome": "KILLED",
+            "trial": "inherited-environment"
+          },
+          {
+            "outcome": "KILLED",
+            "trial": "environment-not-journaled"
+          },
+          {
+            "outcome": "KILLED",
+            "trial": "binding-hash"
+          },
+          {
+            "outcome": "KILLED",
+            "trial": "binding-symlink"
+          },
+          {
+            "outcome": "KILLED",
+            "trial": "child-namespace"
+          },
+          {
+            "outcome": "KILLED",
+            "trial": "manager-ack"
+          },
+          {
+            "outcome": "KILLED",
+            "trial": "provider-tuple"
+          },
+          {
+            "outcome": "KILLED",
+            "trial": "claude-model"
+          },
+          {
+            "outcome": "KILLED",
+            "trial": "claude-mode"
+          },
+          {
+            "outcome": "KILLED",
+            "trial": "provider-caller-token"
+          },
+          {
+            "outcome": "KILLED",
+            "trial": "caller-jsonb"
+          },
+          {
+            "outcome": "KILLED",
+            "trial": "caller-variable"
+          },
+          {
+            "outcome": "KILLED",
+            "trial": "caller-signature"
+          },
+          {
+            "outcome": "PASS",
+            "trial": "restored"
+          }
+        ],
+        "trials": 24
+      },
+      "oid": {
+        "outcomes": {
+          "KILLED": 5,
+          "PASS": 2,
+          "SURVIVED": 2
+        },
+        "rows": [
+          {
+            "outcome": "PASS",
+            "trial": "baseline"
+          },
+          {
+            "outcome": "SURVIVED",
+            "trial": "harmless-controller"
+          },
+          {
+            "outcome": "SURVIVED",
+            "trial": "harmless-policy"
+          },
+          {
+            "outcome": "KILLED",
+            "trial": "remove-query-cast"
+          },
+          {
+            "outcome": "KILLED",
+            "trial": "coerce-string"
+          },
+          {
+            "outcome": "KILLED",
+            "trial": "accept-boolean"
+          },
+          {
+            "outcome": "KILLED",
+            "trial": "accept-zero"
+          },
+          {
+            "outcome": "KILLED",
+            "trial": "omit-oid-pin"
+          },
+          {
+            "outcome": "PASS",
+            "trial": "restored"
+          }
+        ],
+        "trials": 9
+      },
+      "uid": {
+        "outcomes": {
+          "KILLED": 3,
+          "PASS": 2,
+          "SURVIVED": 1
+        },
+        "rows": [
+          {
+            "outcome": "PASS",
+            "trial": "baseline"
+          },
+          {
+            "outcome": "SURVIVED",
+            "trial": "harmless"
+          },
+          {
+            "outcome": "KILLED",
+            "trial": "effective-uid"
+          },
+          {
+            "outcome": "KILLED",
+            "trial": "hardcoded-uid"
+          },
+          {
+            "outcome": "KILLED",
+            "trial": "positional-selector"
+          },
+          {
+            "outcome": "PASS",
+            "trial": "restored"
+          }
+        ],
+        "trials": 6
+      }
+    },
+    "historicalControls": {
+      "pure-controls-trial-02/result.json": {
+        "baselineCases": 59,
+        "harmlessSurvivors": 2,
+        "lostAcknowledgementStageRetryRefused": null,
+        "missingAdmissionBeforeTransport": true,
+        "restoredCases": 59,
+        "targetedGuardMutations": 58
+      },
+      "pure-controls-trial-03/result.json": {
+        "baselineCases": 59,
+        "harmlessSurvivors": 2,
+        "lostAcknowledgementStageRetryRefused": true,
+        "missingAdmissionBeforeTransport": true,
+        "restoredCases": 59,
+        "targetedGuardMutations": 58
+      },
+      "pure-controls-trial-04/result.json": {
+        "baselineCases": 59,
+        "harmlessSurvivors": 2,
+        "lostAcknowledgementStageRetryRefused": true,
+        "missingAdmissionBeforeTransport": true,
+        "restoredCases": 59,
+        "targetedGuardMutations": 58
+      },
+      "r2/controls-trial-02/result.json": {
+        "rows": 14,
+        "sha256": "b694251a4b70c083deeccb254d3074d285955116ca085e89600e65008cf3f559"
+      },
+      "r2/controls-trial-03/result.json": {
+        "rows": 16,
+        "sha256": "edac0698c27d07aeaebdb79b199ad17c486da75f42c2dfbc055c20229cc4a092"
+      },
+      "r3/controls-trial-01/result.json": {
+        "rows": 24,
+        "sha256": "b1bea4517c19ade3e183d3947a97d1ed3238b46abe70313f16a8c790ff43f350"
+      },
+      "r3/controls-trial-02/result.json": {
+        "rows": 24,
+        "sha256": "43fb15cafdee7471a7d07bc87daaba404b5fd22dc955469657adbdf596b9a002"
+      }
+    },
+    "historicalFailureRecords": 231,
+    "nativeOperations": 0,
+    "oldReviews": {
+      "2026-10-16-a0-native-wrapper-r2-independent": {
+        "private": 2253,
+        "public": 2,
+        "selected": 26
+      },
+      "2026-10-16-a0-usage-limit-native-wrapper-independent": {
+        "private": 365,
+        "public": 2,
+        "selected": 11
+      }
+    },
+    "originalPrivate": 1052,
+    "originalPublic": 22,
+    "precedingHelpers": {
+      "/home/nathaniel/.local/state/openplan/pr330-final-source-preview-20261016/templates/helper.py": {
+        "bytes": 37762,
+        "sha256": "675825911ad6a361e8d1917da3946894a207f4bebe61136c498824e756e441e6"
+      },
+      "/home/nathaniel/.local/state/openplan/pr330-final-source-preview-20261016/templates/journal.py": {
+        "bytes": 6115,
+        "sha256": "8371e40bb282d49dc2b72bb6ffd2953f2efd77c0a442730fb894545071eab955"
+      },
+      "/home/nathaniel/.local/state/openplan/pr330-final-source-preview-20261016/templates/policy.py": {
+        "bytes": 11385,
+        "sha256": "bc0ae32d2fd5b5994a8fecd7650fc2f04addf234130c7779ea30ff197cfe594b"
+      },
+      "/home/nathaniel/.local/state/openplan/pr330-final-source-preview-20261016/templates/protected-databases.json": {
+        "bytes": 353,
+        "sha256": "adcfb1ca89e60fa29c11ea07ee488247a6795fc63fe91d82534990cfca8c9954"
+      },
+      "/home/nathaniel/.local/state/openplan/pr330-final-source-preview-20261016/templates/run_stage.sh": {
+        "bytes": 3399,
+        "sha256": "40f19693f7428da10036e62e92e2fbb4b70463e00e76988a9c5a253cd83367f0"
+      },
+      "/home/nathaniel/.local/state/openplan/pr330-final-source-preview-20261016/templates/source-binding-private.json": {
+        "bytes": 63224,
+        "sha256": "830556658900e5cf65645114a8643663951a689d0ac98c6d86fee4f2b8b4f084"
+      },
+      "/home/nathaniel/.local/state/openplan/pr330-final-source-preview-20261016/templates/upgrade-expectations.json": {
+        "bytes": 38605,
+        "sha256": "de05023d891fe804161d089fc57adaba3b5d29cd0dd3defdca5718682e94b9f8"
+      }
+    }
+  },
+  "blind": "Source, inert transport and retained byte/mode custody; no native case acceptance.",
+  "candidate": "e71352b8c4d8befcb5ec370ce6130db4e76879c5",
+  "caseOID": {
+    "blind": "Inert Popen supplies synthetic replies. No native parsing, cast, function execution, temporary-schema observation or restoration is established. Differential is private review evidence, not a candidate fix.",
+    "finding": "P2-R4-1",
+    "nativeOperations": 0,
+    "rows": [
+      {
+        "details": {
+          "caseReceipt": false,
+          "error": "case-native-session-custody",
+          "inertPopenCalls": 10,
+          "nativeOperations": 0,
+          "postCaseAbsenceReadbackReached": false,
+          "responseEvidence": "synthetic OID string based on captured r3 and separate recorded diagnostic, not a native pg_my_temp_schema observation",
+          "sqlRequests": 5
+        },
+        "outcome": "PASS",
+        "trial": "candidate"
+      },
+      {
+        "details": {
+          "caseReceipt": false,
+          "error": "case-native-session-custody",
+          "inertPopenCalls": 10,
+          "nativeOperations": 0,
+          "postCaseAbsenceReadbackReached": false,
+          "responseEvidence": "synthetic OID string based on captured r3 and separate recorded diagnostic, not a native pg_my_temp_schema observation",
+          "sqlRequests": 5
+        },
+        "outcome": "SURVIVED",
+        "trial": "candidate-harmless"
+      },
+      {
+        "details": {
+          "caseReceipt": true,
+          "error": null,
+          "inertPopenCalls": 18,
+          "nativeOperations": 0,
+          "postCaseAbsenceReadbackReached": true,
+          "responseEvidence": "synthetic OID string based on captured r3 and separate recorded diagnostic, not a native pg_my_temp_schema observation",
+          "sqlRequests": 9
+        },
+        "outcome": "PASS",
+        "trial": "authored-numeric-output"
+      },
+      {
+        "details": {
+          "caseReceipt": true,
+          "error": null,
+          "inertPopenCalls": 18,
+          "nativeOperations": 0,
+          "postCaseAbsenceReadbackReached": true,
+          "responseEvidence": "synthetic OID string based on captured r3 and separate recorded diagnostic, not a native pg_my_temp_schema observation",
+          "sqlRequests": 9
+        },
+        "outcome": "PASS",
+        "trial": "private-differential"
+      },
+      {
+        "details": {
+          "caseReceipt": true,
+          "error": null,
+          "inertPopenCalls": 18,
+          "nativeOperations": 0,
+          "postCaseAbsenceReadbackReached": true,
+          "responseEvidence": "synthetic OID string based on captured r3 and separate recorded diagnostic, not a native pg_my_temp_schema observation",
+          "sqlRequests": 9
+        },
+        "outcome": "SURVIVED",
+        "trial": "differential-harmless"
+      },
+      {
+        "assertion": "case-temp-oid-readback-not-reached",
+        "details": {
+          "caseReceipt": false,
+          "error": "case-native-session-custody",
+          "inertPopenCalls": 10,
+          "nativeOperations": 0,
+          "postCaseAbsenceReadbackReached": false,
+          "responseEvidence": "synthetic OID string based on captured r3 and separate recorded diagnostic, not a native pg_my_temp_schema observation",
+          "sqlRequests": 5
+        },
+        "outcome": "KILLED",
+        "trial": "cast-removed"
+      },
+      {
+        "details": {
+          "caseReceipt": true,
+          "error": null,
+          "inertPopenCalls": 18,
+          "nativeOperations": 0,
+          "postCaseAbsenceReadbackReached": true,
+          "responseEvidence": "synthetic OID string based on captured r3 and separate recorded diagnostic, not a native pg_my_temp_schema observation",
+          "sqlRequests": 9
+        },
+        "outcome": "PASS",
+        "trial": "restored-differential"
+      }
+    ]
+  },
+  "custody": {
+    "admissionsCreated": 0,
+    "caseTrials": 7,
+    "compositionTrials": 24,
+    "exact": true,
+    "nativeOperations": 0,
+    "protected": {
+      "authorPreparation": 22,
+      "authorRuntime": 25,
+      "native-diagnostic": 19,
+      "original": 1393,
+      "original-review": 486,
+      "parent-failure": 6,
+      "r2": 4386,
+      "r2-review": 2831,
+      "r3": 6059,
+      "r3-failure": 62,
+      "r3-review": 3256,
+      "r4": 4700,
+      "reviewRuntime": 25,
+      "root-diagnostic-report": 4
+    }
+  },
+  "finalControls": {
+    "exact": true,
+    "inventoryControls": [
+      {
+        "outcome": "SURVIVED",
+        "trial": "harmless-mtime"
+      },
+      {
+        "assertion": "review-inventory-mismatch",
+        "outcome": "KILLED",
+        "trial": "byte"
+      },
+      {
+        "assertion": "review-inventory-mismatch",
+        "outcome": "KILLED",
+        "trial": "mode"
+      },
+      {
+        "assertion": "review-inventory-symlink",
+        "outcome": "KILLED",
+        "trial": "symlink"
+      }
+    ],
+    "manifestControls": [
+      {
+        "outcome": "SURVIVED",
+        "trial": "harmless-mtime"
+      },
+      {
+        "assertion": "owned.txt",
+        "outcome": "KILLED",
+        "trial": "public-bytes"
+      },
+      {
+        "assertion": "owned.txt",
+        "outcome": "KILLED",
+        "trial": "private-bytes"
+      },
+      {
+        "assertion": "owned.txt",
+        "outcome": "KILLED",
+        "trial": "private-mode-bytes"
+      }
+    ],
+    "nativeOperations": 0,
+    "newNativeAdmission": false,
+    "protected": {
+      "authorPreparation": 22,
+      "authorRuntime": 25,
+      "native-diagnostic": 19,
+      "original": 1393,
+      "original-review": 486,
+      "parent-failure": 6,
+      "r2": 4386,
+      "r2-review": 2831,
+      "r3": 6059,
+      "r3-failure": 62,
+      "r3-review": 3256,
+      "r4": 4700,
+      "reviewRuntime": 25,
+      "root-diagnostic-report": 4
+    },
+    "runnerControls": [
+      {
+        "outcome": "PASS",
+        "trial": "baseline"
+      },
+      {
+        "outcome": "SURVIVED",
+        "trial": "harmless"
+      },
+      {
+        "assertion": "review-bounded-runner-refusal-missing",
+        "outcome": "KILLED",
+        "trial": "guard-omitted"
+      },
+      {
+        "outcome": "PASS",
+        "trial": "restored"
+      }
+    ]
+  },
+  "finding": "P2-R4-1",
+  "retainedFailedTestUnits": [
+    "audit",
+    "caseoid",
+    "verify"
+  ],
+  "subjectNativeOperations": 0,
+  "successfulTestUnits": 12,
+  "testUnits": {
+    "audit": {
+      "exitCode": 1,
+      "intentSHA256": "52deabbcda67befc94dbea9a074b79c019a0a65dca6868958bbf7fdf03b3d1da",
+      "resources": {
+        "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/openplan-a0-oid-r4-independent-TEST-audit-20261016.service",
+        "invocationID": "c4d5647b05134a4ca4d80e103a47148b",
+        "networkNamespace": "net:[4026534109]",
+        "values": {
+          "cpu.max": "50000 100000",
+          "memory.max": "1073741824",
+          "memory.swap.max": "0"
+        }
+      },
+      "returnedProcess": {
+        "pid": 3272727
+      },
+      "streams": {
+        "stderr.log": "f2861ab3ea2d4f8e2b364cbd5435d397fde959f1e0696138a88693b0386abcce",
+        "stdout.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "audit02": {
+      "exitCode": 0,
+      "intentSHA256": "8f4ef94cb6c59a9adefc43b91b9df57642557002a113209f0287954ececc882e",
+      "resources": {
+        "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/openplan-a0-oid-r4-independent-TEST-audit02-20261016.service",
+        "invocationID": "cda91223f69d44caa124f96234787aba",
+        "networkNamespace": "net:[4026541516]",
+        "values": {
+          "cpu.max": "50000 100000",
+          "memory.max": "1073741824",
+          "memory.swap.max": "0"
+        }
+      },
+      "returnedProcess": {
+        "pid": 3280744
+      },
+      "streams": {
+        "stderr.log": "92a6d637bdf973500064c4d0361937116f357e36bb1d75874c0708eaad1c728c",
+        "stdout.log": "04874c027f201376c794d6f9fe6432ee334454bd66e348baf0aefdbc382c9ba8"
+      }
+    },
+    "caseoid": {
+      "exitCode": 1,
+      "intentSHA256": "34ffb73be0e183bb11c9583eee39765769edea4e1dde54ff37b85896a9603ee3",
+      "resources": {
+        "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/openplan-a0-oid-r4-independent-TEST-caseoid-20261016.service",
+        "invocationID": "a2dec7d0bf714a88971329255bfe86cf",
+        "networkNamespace": "net:[4026534103]",
+        "values": {
+          "cpu.max": "50000 100000",
+          "memory.max": "1073741824",
+          "memory.swap.max": "0"
+        }
+      },
+      "returnedProcess": {
+        "pid": 3244055
+      },
+      "streams": {
+        "stderr.log": "e748535482caccb3e64f39c358f4d9aea4b51365287abc329d5432dc45685506",
+        "stdout.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "caseoid02": {
+      "exitCode": 0,
+      "intentSHA256": "ae56c767dac95263410cfb3bf92c6203c6afe70771227b94b43acffe7b55bec4",
+      "resources": {
+        "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/openplan-a0-oid-r4-independent-TEST-caseoid02-20261016.service",
+        "invocationID": "7a3db8f5da3f46d4955387571d879de1",
+        "networkNamespace": "net:[4026534103]",
+        "values": {
+          "cpu.max": "50000 100000",
+          "memory.max": "1073741824",
+          "memory.swap.max": "0"
+        }
+      },
+      "returnedProcess": {
+        "pid": 3247870
+      },
+      "streams": {
+        "stderr.log": "310e2304490d5d08346a663095462cd4b00bd0fe44522e6bc0ea4ecd9143b89e",
+        "stdout.log": "8e5a7a83f92b16704bbe3dda5e9173db6548cc1932b35d11253f37b9ef7a0beb"
+      }
+    },
+    "caseoid03": {
+      "exitCode": 0,
+      "intentSHA256": "722fc87facc6bd3281e7f356cda270c8d38fecfdcabe0846e68572af74c887e7",
+      "resources": {
+        "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/openplan-a0-oid-r4-independent-TEST-caseoid03-20261016.service",
+        "invocationID": "a8b3716a61b44ff5a1074c8f19a3d893",
+        "networkNamespace": "net:[4026534103]",
+        "values": {
+          "cpu.max": "50000 100000",
+          "memory.max": "1073741824",
+          "memory.swap.max": "0"
+        }
+      },
+      "returnedProcess": {
+        "pid": 3260208
+      },
+      "streams": {
+        "stderr.log": "a78aa86dcc4ca105ad9a6d6df5033a5f16ec8b122dd399c84adb7848d66176ff",
+        "stdout.log": "8e5a7a83f92b16704bbe3dda5e9173db6548cc1932b35d11253f37b9ef7a0beb"
+      }
+    },
+    "caseoid04": {
+      "exitCode": 0,
+      "intentSHA256": "2cb05e9ce47177df892a9a50d115ed1ced6a9a4b2f6386a84ae66bbab14833ce",
+      "resources": {
+        "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/openplan-a0-oid-r4-independent-TEST-caseoid04-20261016.service",
+        "invocationID": "45f0050380f546f49ac1fb13321b0680",
+        "networkNamespace": "net:[4026534104]",
+        "values": {
+          "cpu.max": "50000 100000",
+          "memory.max": "1073741824",
+          "memory.swap.max": "0"
+        }
+      },
+      "returnedProcess": {
+        "pid": 3300256
+      },
+      "streams": {
+        "stderr.log": "8e5c70c2ea080ae644cb60c2792e2b4f0a62fc74f9fb20796ec805a5e2c328ba",
+        "stdout.log": "8e5a7a83f92b16704bbe3dda5e9173db6548cc1932b35d11253f37b9ef7a0beb"
+      }
+    },
+    "composition": {
+      "exitCode": 0,
+      "intentSHA256": "a4754f70214d42f526de1e4f63194aa94b7f9fd6f9fc17eca567f7dc7d2193ec",
+      "resources": {
+        "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/openplan-a0-oid-r4-independent-TEST-composition-20261016.service",
+        "invocationID": "2ab3087379cc4ae196903342eea045d3",
+        "networkNamespace": "net:[4026534103]",
+        "values": {
+          "cpu.max": "50000 100000",
+          "memory.max": "1073741824",
+          "memory.swap.max": "0"
+        }
+      },
+      "returnedProcess": {
+        "pid": 3249959
+      },
+      "streams": {
+        "stderr.log": "7c68b37dab81205121c7f9723be7aac12b919a19b04d77b23e3ae3843ad188fa",
+        "stdout.log": "659faa9a5b056a2045731968aef35eb83ad74b2c71c43aa83bc0c2aaa1f24a62"
+      }
+    },
+    "composition02": {
+      "exitCode": 0,
+      "intentSHA256": "31c50bb49b0b76859c3577b26c859fbcd24736d954315522db123717597f9ad8",
+      "resources": {
+        "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/openplan-a0-oid-r4-independent-TEST-composition02-20261016.service",
+        "invocationID": "e92021237b984ca896b4cfc57ce14aeb",
+        "networkNamespace": "net:[4026541516]",
+        "values": {
+          "cpu.max": "50000 100000",
+          "memory.max": "1073741824",
+          "memory.swap.max": "0"
+        }
+      },
+      "returnedProcess": {
+        "pid": 3290093
+      },
+      "streams": {
+        "stderr.log": "6ff37400da1fffa21b170b9e7f5bccf4b499d80b92f7548e0238dbac3d515746",
+        "stdout.log": "659faa9a5b056a2045731968aef35eb83ad74b2c71c43aa83bc0c2aaa1f24a62"
+      }
+    },
+    "custody": {
+      "exitCode": 0,
+      "intentSHA256": "e7d773ef397cc6f60fe65179dd9361e8c575d9d902f226cb34f7828322314cee",
+      "resources": {
+        "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/openplan-a0-oid-r4-independent-TEST-custody-20261016.service",
+        "invocationID": "66a034de882e4c1cadf9dff7ae45492c",
+        "networkNamespace": "net:[4026534104]",
+        "values": {
+          "cpu.max": "50000 100000",
+          "memory.max": "1073741824",
+          "memory.swap.max": "0"
+        }
+      },
+      "returnedProcess": {
+        "pid": 3307888
+      },
+      "streams": {
+        "stderr.log": "9dd8f94a803d32eb41064fb20783a1ab37eadd4912423c84b74eb2aefa2cc52e",
+        "stdout.log": "47bcb3c4bd4abeab442272c228b1bf9f750439b90b7fff9185aea532320d2011"
+      }
+    },
+    "direction": {
+      "exitCode": 0,
+      "intentSHA256": "2d7d861276721ea858591f943a52e7ead31ee3c2ce675259db93e17b9d32573e",
+      "resources": {
+        "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/openplan-a0-oid-r4-independent-TEST-direction-20261016.service",
+        "invocationID": "3f4fcb94571f4b65a5f59dea65e74c52",
+        "networkNamespace": "net:[4026534103]",
+        "values": {
+          "cpu.max": "50000 100000",
+          "memory.max": "1073741824",
+          "memory.swap.max": "0"
+        }
+      },
+      "returnedProcess": {
+        "pid": 3235721
+      },
+      "streams": {
+        "stderr.log": "c90c090af97f9aa3a9482c3750250c6c21e0abce702cec8615ff675f57e14a1d",
+        "stdout.log": "2d21f390f2609c705836afd80f7e9059cb7633f9b87fe51c3e19eed02579d912"
+      }
+    },
+    "final": {
+      "exitCode": 0,
+      "intentSHA256": "9a77c8e31efcd51884cd1cc668488ca5aa603b44409359cf38ae311fcdcf7d1d",
+      "resources": {
+        "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/openplan-a0-oid-r4-independent-TEST-final-20261016.service",
+        "invocationID": "f892390e0f52462395710b7c72e3c58f",
+        "networkNamespace": "net:[4026541516]",
+        "values": {
+          "cpu.max": "50000 100000",
+          "memory.max": "1073741824",
+          "memory.swap.max": "0"
+        }
+      },
+      "returnedProcess": {
+        "pid": 3295267
+      },
+      "streams": {
+        "stderr.log": "68d2177a015054ef63add2e653393a7e8a6cbcda6165a07255ede9fd3912422c",
+        "stdout.log": "dcdc2375c6a50e1aaab5e22bf38008e2d41e2a62b0b5abb3bc422dab58e077f6"
+      }
+    },
+    "oid": {
+      "exitCode": 0,
+      "intentSHA256": "a744c5b892153d36fd6a4b046b62774a094e65b869e23a19fbdd26d6f5a980d2",
+      "resources": {
+        "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/openplan-a0-oid-r4-independent-TEST-oid-20261016.service",
+        "invocationID": "d398aa3eba7048bb92ab2a4a1863fdc7",
+        "networkNamespace": "net:[4026534103]",
+        "values": {
+          "cpu.max": "50000 100000",
+          "memory.max": "1073741824",
+          "memory.swap.max": "0"
+        }
+      },
+      "returnedProcess": {
+        "pid": 3255140
+      },
+      "streams": {
+        "stderr.log": "933426dba1c0326009de2433f41032074ecfff636bf581082065a077d4480884",
+        "stdout.log": "397a2fedca5b741aa885ef93998b6ec7446e9bd930e2897a2641f64cd16f590c"
+      }
+    },
+    "uid": {
+      "exitCode": 0,
+      "intentSHA256": "21d263de343190e94fc3289c914e7d599526783e7b3af39446f27afcb233671d",
+      "resources": {
+        "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/openplan-a0-oid-r4-independent-TEST-uid-20261016.service",
+        "invocationID": "93ed09fe658442e9b5d2bd611de5a614",
+        "networkNamespace": "net:[4026534109]",
+        "values": {
+          "cpu.max": "50000 100000",
+          "memory.max": "1073741824",
+          "memory.swap.max": "0"
+        }
+      },
+      "returnedProcess": {
+        "pid": 3256224
+      },
+      "streams": {
+        "stderr.log": "b937453b4603aa557540b530ed66ed82492106ca4bab05e196a9bfea6c9a4410",
+        "stdout.log": "de4c151d96ec3d0b1af684ed24d5e6170c4ea5419bc6957e7ee29563bfb6a717"
+      }
+    },
+    "verify": {
+      "exitCode": 1,
+      "intentSHA256": "bf4db92aebc574fc5e7903c5393f2ca40f9690efc9154481feb14a682ddffdfc",
+      "resources": {
+        "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/openplan-a0-oid-r4-independent-TEST-verify-20261016.service",
+        "invocationID": "508a9e0cd5d747c3848dd5221f9066d7",
+        "networkNamespace": "net:[4026534103]",
+        "values": {
+          "cpu.max": "50000 100000",
+          "memory.max": "1073741824",
+          "memory.swap.max": "0"
+        }
+      },
+      "returnedProcess": {
+        "pid": 3238013
+      },
+      "streams": {
+        "stderr.log": "904b8695d0c1f4408197114036c9792ad82a9ee8e7be1348db520d10350e1109",
+        "stdout.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "verify02": {
+      "exitCode": 0,
+      "intentSHA256": "98998ceee5553f157a1181b190714e0f794e389e535c4e636bfcee5b86388fe8",
+      "resources": {
+        "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/openplan-a0-oid-r4-independent-TEST-verify02-20261016.service",
+        "invocationID": "ee06259dbae24782888b0237b55c9614",
+        "networkNamespace": "net:[4026534103]",
+        "values": {
+          "cpu.max": "50000 100000",
+          "memory.max": "1073741824",
+          "memory.swap.max": "0"
+        }
+      },
+      "returnedProcess": {
+        "pid": 3240562
+      },
+      "streams": {
+        "stderr.log": "2de394a14da390263126fdbfddd2867c6a30ff117fde25b575d279a3074922f0",
+        "stdout.log": "d9c54cc1ec956a302c56ff39d0335afe731b29b5826c5f622cddb204ecf9c3f4"
+      }
+    }
+  },
+  "verdict": "PREPARATION ONLY; one P2 source finding",
+  "verify": {
+    "cases": 50,
+    "diagnosticPins": 18,
+    "isolation": {
+      "host": "EROFS before write",
+      "oldProof": "EROFS before write"
+    },
+    "migrationPins": 421,
+    "nativeMutations": 5,
+    "noAdmission": "MISSING_ROOT_ADMISSION:observe",
+    "pins": {
+      "2026-10-16-a0-native-oid-correction-preparation": {
+        "private": 3604,
+        "public": 20,
+        "selected": 15
+      },
+      "2026-10-16-a0-native-wrapper-bus-correction": {
+        "private": 4746,
+        "public": 15,
+        "selected": 61
+      },
+      "2026-10-16-a0-native-wrapper-corrections": {
+        "private": 3416,
+        "public": 13,
+        "selected": 12
+      },
+      "2026-10-16-a0-native-wrapper-r3-independent": {
+        "private": 2574,
+        "public": 3,
+        "selected": 12
+      }
+    },
+    "protectedRoots": 14,
+    "races": 8,
+    "rebuilds": {
+      "r3-identities": 56,
+      "r4": 56
+    },
+    "runtimeFiles": 9,
+    "sourcePins": 598,
+    "stages": 70,
+    "subjectDispatches": 0,
+    "syntaxFiles": 14
+  }
+}
