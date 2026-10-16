@@ -1,0 +1,98 @@
+{
+  "privateRoot": "/home/nathaniel/.local/state/openplan/a0-native-oid-readonly-diagnostic-20261016",
+  "nativeDiagnosticOnly": true,
+  "wrapperStageAcceptance": false,
+  "privatePins": {
+    "container-observation-exit.json": {
+      "sha256": "b2da30292e782fe1f295ce48482752260eb3201f6287bd56d86da62d098d9329",
+      "bytes": 194,
+      "mode": "0o600"
+    },
+    "container-observation-input.bin": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "mode": "0o600"
+    },
+    "container-observation-intent.json": {
+      "sha256": "52513579bdf57ba6205d0f700d1497bce1a7e908d185ebdb06a6e0a0f3d7ca79",
+      "bytes": 678,
+      "mode": "0o600"
+    },
+    "container-observation-returned-process.json": {
+      "sha256": "c3142e39502b70244ce6edc2f06b4503804f0aae650a8ffbddaf8764c1f9e8a7",
+      "bytes": 21,
+      "mode": "0o600"
+    },
+    "container-observation-stderr.bin": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "mode": "0o600"
+    },
+    "container-observation-stdout.bin": {
+      "sha256": "193db746c1354a8b56ea0fe8f7727c16dfc746041be0aad8c0cb6b2aa3a35e74",
+      "bytes": 486,
+      "mode": "0o600"
+    },
+    "diagnostic.py": {
+      "sha256": "ed0eb059d3d688f4a151a1cd48e47fd9eddb48508390ed9295442abef1b80c8d",
+      "bytes": 5141,
+      "mode": "0o600"
+    },
+    "permission-normalization.json": {
+      "sha256": "547dcac31343d793532d4d51acd43b2359fe58466541ea73898ed968a1e400cc",
+      "bytes": 494,
+      "mode": "0o600"
+    },
+    "readonly-cast-query-exit.json": {
+      "sha256": "839244daa3e6a80b001e209318c246fc25e7616a12b94e3846fd0842ec81726b",
+      "bytes": 194,
+      "mode": "0o600"
+    },
+    "readonly-cast-query-input.bin": {
+      "sha256": "dc2df4e47d6a736bc9f129aa7659d2ee26763fac341c360e8d89678930e4a290",
+      "bytes": 1363,
+      "mode": "0o600"
+    },
+    "readonly-cast-query-intent.json": {
+      "sha256": "5fa7bbbc69cfd6c9a4fa46ec7c4124cbae393e1ce46c9779dcb44d995b97f2a6",
+      "bytes": 424,
+      "mode": "0o600"
+    },
+    "readonly-cast-query-returned-process.json": {
+      "sha256": "fc01b92b24c473588c2988253e0be27e2f28e5b8b253229091c02c9a5ca2d873",
+      "bytes": 21,
+      "mode": "0o600"
+    },
+    "readonly-cast-query-stderr.bin": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "mode": "0o600"
+    },
+    "readonly-cast-query-stdout.bin": {
+      "sha256": "c9877d0198b2739940e8b9fbd0a71e8ec2b0b6271d1ffb77a9df7a6b9a745f59",
+      "bytes": 396,
+      "mode": "0o600"
+    },
+    "result.json": {
+      "sha256": "485f9a1272fd7720c416934baeb827ec5e6cc740a556c7c89f51c4b2996d2866",
+      "bytes": 864,
+      "mode": "0o600"
+    },
+    "unit-exit.json": {
+      "sha256": "135ebd2c33d9816d75b335a6aaadafe45cfd817ea1d18ed9cbca6d89a74b65bb",
+      "bytes": 380,
+      "mode": "0o600"
+    },
+    "unit-intent.json": {
+      "sha256": "c989d3addb0ad98203a400dded84f07063a89a214aaf625f65bd43855520eb7b",
+      "bytes": 406,
+      "mode": "0o600"
+    },
+    "unit-stream.log": {
+      "sha256": "55d741cddf5188870c2f88bf2c7d5fc8f005d60588f9aa73ce9127106ebba79c",
+      "bytes": 503,
+      "mode": "0o600"
+    }
+  },
+  "reportSHA256": "e0e1aa9ff9b5555cfd0af964ac1d0151db509229a57067f58eeb5b7f6125d6bf"
+}
