@@ -1,0 +1,297 @@
+{
+  "appTree": "3e85cdc3916a81260bebc96c86ced4fd2c76b168",
+  "finalFourMigrations": [
+    {
+      "ordinal": 419,
+      "path": "openplan/supabase/migrations/20261017000016_project_jurisdiction_context.sql",
+      "sha256": "1384e6a2767827c2b756d978bd6e76f6fea364e4e1263e953c0358364341267f"
+    },
+    {
+      "ordinal": 420,
+      "path": "openplan/supabase/migrations/20261017000017_portfolio_skip_invalid_classifications.sql",
+      "sha256": "b129f80e37aa9be71069683acd42df3fb6fdb94078ed0458f20b6e9c5155a41b"
+    },
+    {
+      "ordinal": 421,
+      "path": "openplan/supabase/migrations/20261017000018_assistant_usage_limit_receipts.sql",
+      "sha256": "655e625878b3e62f332a7f17d6e126879813cc2bf881ca745593978d8eed6559"
+    },
+    {
+      "ordinal": 422,
+      "path": "openplan/supabase/migrations/20261017000019_project_budget_complete_inputs.sql",
+      "sha256": "ed2784b2b1623eb34340480d84dc72e5ce8d226c70532a5062495a1565df181d"
+    }
+  ],
+  "gitTreeMetadataEncoding": "raw git ls-tree -r -l -z <sourceHead>, no normalization",
+  "gitTreeMetadataSHA256": "ded76994c9d17c5a82df75441971f0e5a29c2ccd9b8446dedb9be8a7bdc0397b",
+  "migrationSourceCanonicalEncoding": "sorted paths; SHA256(source bytes) + two spaces + repository path + LF; no installed history claim",
+  "migrationSourceCanonicalSHA256": "c00627c03d6f17188367ce01ca5cd2285b7526d8b33bbd59db4534aaaa37d28b",
+  "migrationSourceCount": 422,
+  "mismatches": [],
+  "rootTree": "e1f04a95f9da4b3fdf312ad1e3269b9710d33e10",
+  "selectedFiles": {
+    "openplan/next.config.ts": {
+      "bytes": 8276,
+      "frozenSourceMatchesGit": true,
+      "gitBlob": "5845a54aae46a5d7384a9acb3b6d1699c4271f16",
+      "sha256": "81a7824ebbd0d67ed00b3ab821f7dd9a3ff8b7bbbdc0b641312576da5d7f1d85",
+      "workingMatchesGit": true
+    },
+    "openplan/package-lock.json": {
+      "bytes": 603270,
+      "frozenSourceMatchesGit": true,
+      "gitBlob": "8d4da9bde123262752925e8b73fc6bc4d292fb15",
+      "sha256": "e93237b82fea6899fe67c18e2e4e0ed2d6f66a295cea420cab7c05ec61535420",
+      "workingMatchesGit": true
+    },
+    "openplan/package.json": {
+      "bytes": 13767,
+      "frozenSourceMatchesGit": true,
+      "gitBlob": "5d057fb537d5a0fe0cef75ad2b146817a4544863",
+      "sha256": "a857e933382f3a990db3bcb036f579af8b9c044cb6b77509ae4daf71ed498e71",
+      "workingMatchesGit": true
+    },
+    "openplan/src/app/(app)/invoicing/_components/receivables-lane.tsx": {
+      "bytes": 29319,
+      "frozenSourceMatchesGit": true,
+      "gitBlob": "405c7aac1934e1b62de62e1d9dfbba97c3942019",
+      "sha256": "b7bf3b0a2a05cfc8c50e3ac1e704505bf08cbd069ba7163b06a21843066af4fb",
+      "workingMatchesGit": true
+    },
+    "openplan/src/app/(app)/projects/[projectId]/_components/_helpers.ts": {
+      "bytes": 5315,
+      "frozenSourceMatchesGit": true,
+      "gitBlob": "caf6a64c9732b1edb1a1174a091402c82dc590d0",
+      "sha256": "cb51bc6fcffee42095c1d79a1543dc540894b09b2ae7628bbdc9c5050d94600a",
+      "workingMatchesGit": true
+    },
+    "openplan/src/app/(app)/projects/[projectId]/_components/project-budget-panel.tsx": {
+      "bytes": 9188,
+      "frozenSourceMatchesGit": true,
+      "gitBlob": "3101b6cd3b49790efe5fe89fe865076d762c7c08",
+      "sha256": "1997717ca45a52a687ddaed395ab274902212eaae5608c405295cbd4b6b086d4",
+      "workingMatchesGit": true
+    },
+    "openplan/src/app/(app)/projects/[projectId]/_components/project-delivery-board.tsx": {
+      "bytes": 38136,
+      "frozenSourceMatchesGit": true,
+      "gitBlob": "ca4238978b68a3366f918ace3616659b4dd4cf8b",
+      "sha256": "9345fd7aa98c5e569aa8c4ea3e6bd0a4cfc5ceaf72a05c3d1b7272d1b1449d6d",
+      "workingMatchesGit": true
+    },
+    "openplan/src/app/(app)/projects/[projectId]/page.tsx": {
+      "bytes": 75733,
+      "frozenSourceMatchesGit": true,
+      "gitBlob": "3d7bf624da8399e6fd2fec33d4aadc0e92cac315",
+      "sha256": "2d3cb3b451c96926a0ffab5aabe387294b462fbd7c0631b2b6903b81c11efbf5",
+      "workingMatchesGit": true
+    },
+    "openplan/src/app/api/health/route.ts": {
+      "bytes": 2521,
+      "frozenSourceMatchesGit": true,
+      "gitBlob": "139d03408d653e59d5ef7ccaac25b3a47ea6ea35",
+      "sha256": "d9e42a2ca04795334020528a866eb937126933dbcb5b83fbb65fd00d4938e4b1",
+      "workingMatchesGit": true
+    },
+    "openplan/src/app/api/invoicing/client-invoices/route.ts": {
+      "bytes": 27344,
+      "frozenSourceMatchesGit": true,
+      "gitBlob": "ab98c2c46fcb1d18a1b94c1af0776c7e9bd3bdd5",
+      "sha256": "f7b1a47afade4cf86d90cd3fc61dfe02bc1c55e709c38fc1ddaee699a8f3ae82",
+      "workingMatchesGit": true
+    },
+    "openplan/src/components/invoicing/client-invoice-composer.tsx": {
+      "bytes": 33635,
+      "frozenSourceMatchesGit": true,
+      "gitBlob": "47a726680dff9f16c9f7e98386e1785a93ed3834",
+      "sha256": "e6bd694ccb829f1aecde6c75e3e86fb822e3749a306af678d7bd955bd4370ebc",
+      "workingMatchesGit": true
+    },
+    "openplan/src/components/invoicing/engagement-nte-bar.tsx": {
+      "bytes": 1493,
+      "frozenSourceMatchesGit": true,
+      "gitBlob": "98397792000cc29e183b543903c8a17c0bf45a65",
+      "sha256": "a994d9efb05a54712429c93613cccc66c59967a12bc0d9a58e031de7b8102207",
+      "workingMatchesGit": true
+    },
+    "openplan/src/lib/invoicing/contracts/reconciliation.ts": {
+      "bytes": 9373,
+      "frozenSourceMatchesGit": true,
+      "gitBlob": "2eb679b54cb34fbb87d0c4e864339daef0460345",
+      "sha256": "186db87350720cd455aabbcc840987079b5879f216a5a913ebc191f3de018718",
+      "workingMatchesGit": true
+    },
+    "openplan/src/lib/invoicing/invoice-currency.ts": {
+      "bytes": 1478,
+      "frozenSourceMatchesGit": true,
+      "gitBlob": "e07efb768410574c6514d1a59c846c6842198640",
+      "sha256": "b4269ae9a003d949d0cb93802734d40edd16e244d99f047d596554dfed113968",
+      "workingMatchesGit": true
+    },
+    "openplan/src/lib/invoicing/invoice-pdf.ts": {
+      "bytes": 11753,
+      "frozenSourceMatchesGit": true,
+      "gitBlob": "3482af541d5bc10635fc61e875d8d245bac2376b",
+      "sha256": "6200374910fd0a9bdc83301d07dad1510ae207a809eacbf13bfb625f8b8747bf",
+      "workingMatchesGit": true
+    },
+    "openplan/src/lib/invoicing/invoice-records.ts": {
+      "bytes": 22605,
+      "frozenSourceMatchesGit": true,
+      "gitBlob": "4d73b0ea671ae12db2ab6e6e56f10f601f0fb55f",
+      "sha256": "83b672fa2602872f8c864abba6f8b1f44c839c7f413d455bc162c38fc22c08d8",
+      "workingMatchesGit": true
+    },
+    "openplan/src/lib/invoicing/receivables.ts": {
+      "bytes": 14967,
+      "frozenSourceMatchesGit": true,
+      "gitBlob": "db45d8ade60e7a2318898bb2b885489542d15fc2",
+      "sha256": "d3145a93f7a9e294775841ca472cf7d88695870fac926dc607ee8eb8e72d7cd5",
+      "workingMatchesGit": true
+    },
+    "openplan/src/lib/money/format.ts": {
+      "bytes": 9874,
+      "frozenSourceMatchesGit": true,
+      "gitBlob": "42bc79c38bebe8d4af85f290ce2826fa041600b1",
+      "sha256": "9bb8c64c90778f47fd417c0b1e3852353e0e7d11ac2a08b122c17abaf7cf0389",
+      "workingMatchesGit": true
+    },
+    "openplan/src/lib/money/optional-amount.ts": {
+      "bytes": 8122,
+      "frozenSourceMatchesGit": true,
+      "gitBlob": "0befc39e6729e8d0d86f653e87b08a70ab01b6c3",
+      "sha256": "c957ffc9f7c74da749c17c59af46f8f99461e68f1a57445c4ca655d71256d77a",
+      "workingMatchesGit": true
+    },
+    "openplan/src/lib/ops/migration-manifest.ts": {
+      "bytes": 2366,
+      "frozenSourceMatchesGit": true,
+      "gitBlob": "7f0846e8db27fb0e1e80287f13b91275465b37e8",
+      "sha256": "1128e4efaaa8b5da5208c934e4b674b1f0c68d08a24710e7f2d49b6cb9a00954",
+      "workingMatchesGit": true
+    },
+    "openplan/src/lib/project-evidence-bundles/bytes.ts": {
+      "bytes": 18453,
+      "frozenSourceMatchesGit": true,
+      "gitBlob": "31cf373a8f604cc90638df815ce196d4eefc173f",
+      "sha256": "f6b67f5d15a8e29b5bae14561305260a96566b5e9ccaeca074d7ffae0c3d25ea",
+      "workingMatchesGit": true
+    },
+    "openplan/src/lib/projects/budget-queries.ts": {
+      "bytes": 14138,
+      "frozenSourceMatchesGit": true,
+      "gitBlob": "3a340dda80de7885d08eea8a6c2463c4b675c365",
+      "sha256": "c763dfe4041b9f6390f93b2329312a539a2d13796a74719d84f9630413bf9743",
+      "workingMatchesGit": true
+    },
+    "openplan/src/lib/projects/budget.ts": {
+      "bytes": 13375,
+      "frozenSourceMatchesGit": true,
+      "gitBlob": "4bdb8bbbb26b5d755932aa1aca85627a4bc2f080",
+      "sha256": "fb3ccc6f106f68aaabc8292fac1143d365a39560470816d4415a366ae5554347",
+      "workingMatchesGit": true
+    },
+    "openplan/src/lib/projects/portfolio.ts": {
+      "bytes": 13741,
+      "frozenSourceMatchesGit": true,
+      "gitBlob": "7bf7bca28aa4a3e55a0e6ecb4bbfe018c927ed46",
+      "sha256": "26aa2faee092e4959a4936eb8f177a74e48ffd67820d974f723473a4971ed96c",
+      "workingMatchesGit": true
+    },
+    "openplan/src/lib/runtime/app-version.ts": {
+      "bytes": 3359,
+      "frozenSourceMatchesGit": true,
+      "gitBlob": "a321a516f1261b009ed648d00622cef4c9da8ae1",
+      "sha256": "c11775f33effc4e66672fbf8898b846e541c2ac66d7596f81d57798fa33199ae",
+      "workingMatchesGit": true
+    },
+    "openplan/src/lib/supabase/pending-schema.ts": {
+      "bytes": 5109,
+      "frozenSourceMatchesGit": true,
+      "gitBlob": "0aa1e17054daf4bf90e02240147c5cff19b53891",
+      "sha256": "26d930545ccce66c33d7c01b251cfd2565f5d7d98dc906878ac4a7b343b6cfae",
+      "workingMatchesGit": true
+    },
+    "openplan/src/lib/time/workspace-calendar.ts": {
+      "bytes": 13241,
+      "frozenSourceMatchesGit": true,
+      "gitBlob": "e02da554acac60aeab9b4ee163ee1455e8b946cb",
+      "sha256": "da6793ab7fe2fb0bae1ef36707542fa533d1146478b8ebc36a941c3b2a2d1fdf",
+      "workingMatchesGit": true
+    },
+    "openplan/src/lib/work/deadlines.ts": {
+      "bytes": 10641,
+      "frozenSourceMatchesGit": true,
+      "gitBlob": "51113c338261f3869150d9a8d41a838bdfd10fc8",
+      "sha256": "01ac1a36552f199c1ed3e9dbea0e129cf12c0168e64cc31a4f80c6e7d5463ce0",
+      "workingMatchesGit": true
+    },
+    "openplan/src/test/client-invoice-composer.test.tsx": {
+      "bytes": 11968,
+      "frozenSourceMatchesGit": true,
+      "gitBlob": "6f28754680b1a6da317be861e4f4fee351bd540b",
+      "sha256": "9a4823477e6340f098db1783d6c84e118523709483b3e10dffb9e08485447b61",
+      "workingMatchesGit": true
+    },
+    "openplan/src/test/client-invoice-pdf.test.ts": {
+      "bytes": 16215,
+      "frozenSourceMatchesGit": true,
+      "gitBlob": "f93df77a60ab3701b0f8709f59bc52a1e68925dd",
+      "sha256": "260ce2888bd77a0c3c75f904ad943c521730e9b85262a396e4c259021db329d4",
+      "workingMatchesGit": true
+    },
+    "openplan/src/test/engagement-billed-exact-money.test.tsx": {
+      "bytes": 7672,
+      "frozenSourceMatchesGit": true,
+      "gitBlob": "69df66f4878c0ce635b51831849e4a3a26c8a74c",
+      "sha256": "55c7e90ad41dc9636d082b1882c0386e241e931a50a58d84542124615c20ca5d",
+      "workingMatchesGit": true
+    },
+    "openplan/src/test/receivable-invoicing-routes.test.ts": {
+      "bytes": 52193,
+      "frozenSourceMatchesGit": true,
+      "gitBlob": "e937b322354138d40b5243f983d31f474c84b6a1",
+      "sha256": "099bab665e3b1c14e52a0d319235a97a6174a316ec19b061fbf3ec8f9c3c00e6",
+      "workingMatchesGit": true
+    },
+    "openplan/supabase/migrations/20261017000016_project_jurisdiction_context.sql": {
+      "bytes": 5380,
+      "frozenSourceMatchesGit": true,
+      "gitBlob": "f9f37bbddee2304c722f93c059a395d31afd73ff",
+      "sha256": "1384e6a2767827c2b756d978bd6e76f6fea364e4e1263e953c0358364341267f",
+      "workingMatchesGit": true
+    },
+    "openplan/supabase/migrations/20261017000017_portfolio_skip_invalid_classifications.sql": {
+      "bytes": 15938,
+      "frozenSourceMatchesGit": true,
+      "gitBlob": "63017f66cc311ce56712d99b0d3c8aab5eda1555",
+      "sha256": "b129f80e37aa9be71069683acd42df3fb6fdb94078ed0458f20b6e9c5155a41b",
+      "workingMatchesGit": true
+    },
+    "openplan/supabase/migrations/20261017000018_assistant_usage_limit_receipts.sql": {
+      "bytes": 9284,
+      "frozenSourceMatchesGit": true,
+      "gitBlob": "b3f02bdb19f2c2e29e4dcda3bf4b8ec3d8e51bd9",
+      "sha256": "655e625878b3e62f332a7f17d6e126879813cc2bf881ca745593978d8eed6559",
+      "workingMatchesGit": true
+    },
+    "openplan/supabase/migrations/20261017000019_project_budget_complete_inputs.sql": {
+      "bytes": 6046,
+      "frozenSourceMatchesGit": true,
+      "gitBlob": "5b9f4d5dd856638995c771ea60d5c4686c341fe4",
+      "sha256": "ed2784b2b1623eb34340480d84dc72e5ce8d226c70532a5062495a1565df181d",
+      "workingMatchesGit": true
+    },
+    "openplan/tsconfig.json": {
+      "bytes": 735,
+      "frozenSourceMatchesGit": true,
+      "gitBlob": "4236e8a2b4e8a4f04ced0e77c3c986a6e1ba994e",
+      "sha256": "cb3404493257250c77d7145c9825ed31f79246b640eb30a59b8069d39091bf29",
+      "workingMatchesGit": true
+    }
+  },
+  "sourceHead": "dca2e647b0810a4dc0215defc9bd9ea63aee6e34",
+  "trackedBlobBytes": 531394234,
+  "trackedEntryCount": 17717,
+  "trackedSkillLink": "../.claude/skills"
+}

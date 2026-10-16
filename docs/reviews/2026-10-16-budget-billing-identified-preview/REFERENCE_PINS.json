@@ -1,0 +1,260 @@
+{
+  "boundary": "Selected source/metadata only. No recursive proof-root inventory, config/credential copy, original dump read, runtime import or operating acceptance.",
+  "evolvingTargetControllerWorkingBytes": {
+    "/home/nathaniel/.t3/worktrees/openplan/t3-fab3cf74/docs/reviews/2026-10-16-project-budget-native-target-controller/HISTORY_CORRECTION.md": {
+      "bytes": 4399,
+      "mode": "0o664",
+      "sha256": "c38d618e06ebfacfa98362325eec3f1ec53165ab389616939ce6404b95f12cd7"
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-fab3cf74/docs/reviews/2026-10-16-project-budget-native-target-controller/PARENT_RECIPE.md": {
+      "bytes": 9192,
+      "mode": "0o664",
+      "sha256": "1387f96f40139ab49ac360e5ab3d3e0fac1712c07a97411d81333b4163f12e96"
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-fab3cf74/docs/reviews/2026-10-16-project-budget-native-target-controller/STATUS.md": {
+      "bytes": 2849,
+      "mode": "0o664",
+      "sha256": "51f27fbdaf76c37c0f5f3d844eb222938534606a4ce6619468ae673b343a8b7c"
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-fab3cf74/docs/reviews/2026-10-16-project-budget-native-target-controller/runtime/policy.py": {
+      "bytes": 5369,
+      "mode": "0o664",
+      "sha256": "142f4bf84a88631aac1e96e4d9c0801e92fa8133fb9212b41cd4e6059377e597"
+    }
+  },
+  "laterDocumentationCheckpoint": {
+    "appTree": "3e85cdc3916a81260bebc96c86ced4fd2c76b168",
+    "boundBuildHeadRemains": "dca2e647b0810a4dc0215defc9bd9ea63aee6e34",
+    "references": {
+      "docs/reviews/2026-10-16-budget-billing-joined-verification/CHECKS.json": {
+        "bytes": 20987,
+        "gitBlob": "4d46d953b435a5c82f667de25748d1d7aa1c8337",
+        "sha256": "f7e2ae808a21d95263e2209b37f66cf448cfd469cfcc601b9d056e60af8c595a",
+        "sourceCommit": "95f46dc506b85e83bcbf84146f6cf8dafa4c5a65"
+      },
+      "docs/reviews/2026-10-16-budget-billing-joined-verification/STATUS.md": {
+        "bytes": 2895,
+        "gitBlob": "d61b5140f829bec1eeab874a5263918ebc190a7c",
+        "sha256": "2f7f069d68b32156298454860fd1eb895084e052e64cd45f986d2790f818350c",
+        "sourceCommit": "95f46dc506b85e83bcbf84146f6cf8dafa4c5a65"
+      }
+    },
+    "sourceCommit": "95f46dc506b85e83bcbf84146f6cf8dafa4c5a65"
+  },
+  "repository": {
+    ".claude/skills/openplan-browser/SKILL.md": {
+      "bytes": 4499,
+      "mode": "0o664",
+      "sha256": "084fcf1d5afb499ad5951cb36c1898b83127f5d9726a6648581961563c879e75"
+    },
+    "AGENTS.md": {
+      "bytes": 15766,
+      "mode": "0o664",
+      "sha256": "dbdf9a39ee662e2b32833970067d306c9fb74c3fde1b6f31402960501e3159a6"
+    },
+    "docs/ARCHITECTURE.md": {
+      "bytes": 31233,
+      "mode": "0o664",
+      "sha256": "f050b327f919cc86311e82995dd5666c6affee482ad4fe705e124997a60d41bf"
+    },
+    "docs/ROADMAP.md": {
+      "bytes": 17049,
+      "mode": "0o664",
+      "sha256": "fb84929939dc76376445bcbe68d7d2b06c6fe419e4e2b53004a262b707e6fa63"
+    },
+    "docs/ops/KNOWN_ISSUES.md": {
+      "bytes": 120384,
+      "mode": "0o664",
+      "sha256": "995823d3f38236b164ebce55f77be047fe81b1c1484ce15a75be4ec09cdde05f"
+    },
+    "docs/product/CORE_REQUIREMENTS_LEDGER.md": {
+      "bytes": 99862,
+      "mode": "0o664",
+      "sha256": "8126f9489cffd5798e67d7bd59f772f4ace5fc1cdc501f8fcce72bd66cd7e024"
+    },
+    "docs/product/MILESTONES.md": {
+      "bytes": 170271,
+      "mode": "0o664",
+      "sha256": "0f88f25810777d226d2f953689cf92070d41b8054f5553ee212d4c9db1e38fc4"
+    },
+    "docs/product/US_PLANNING_CAPABILITY_MATRIX.md": {
+      "bytes": 41302,
+      "mode": "0o664",
+      "sha256": "adff647cacbd6ce12b4ca51bf2f5e25ba3da95a22f3dd831ae2b3e6552843105"
+    },
+    "docs/product/V1_PRODUCT_CONTRACT.md": {
+      "bytes": 22959,
+      "mode": "0o664",
+      "sha256": "304094a6bf6d8813a0f31b905d4959bfa11defb9a22275d4963ea4fede7356be"
+    },
+    "docs/reviews/2026-10-15-current-project-preview-app-binding-v3/PARENT_RECIPE.md": {
+      "bytes": 4611,
+      "mode": "0o664",
+      "sha256": "4b8558bef34f20761a567e6fc0853dbc2eb5d5a51e1f755ba0d5e4abf685bc2b"
+    },
+    "docs/reviews/2026-10-15-current-project-preview-app-binding-v3/templates/app_binding_v1.py": {
+      "bytes": 20998,
+      "mode": "0o664",
+      "sha256": "c195d3be5eb3bcafb016f8794bf77e704d940bbf878bd725a874d85559c58329"
+    },
+    "docs/reviews/2026-10-15-current-project-preview-host-attestation-independent-round4/REVIEW.md": {
+      "bytes": 12851,
+      "mode": "0o664",
+      "sha256": "6cdb760af4114c17aefbaa5c4132bb70994bf31c4b4c24c8d6ad2f3c15512b9e"
+    },
+    "docs/reviews/2026-10-15-current-project-preview-host-attestation-v2/README.md": {
+      "bytes": 12274,
+      "mode": "0o664",
+      "sha256": "203824f5c4bc0ad9400f8d1e2b59ff930bfdbcfc7b37dfaf94b10fa2ed59fe3b"
+    },
+    "docs/reviews/2026-10-15-current-project-preview-host-attestation-v2/attest_start_v2.py": {
+      "bytes": 7168,
+      "mode": "0o664",
+      "sha256": "c9439e729583c4312c2c8b2d5e96e6981fb81d485f8a7a639f9956f1c28e3002"
+    },
+    "docs/reviews/2026-10-15-current-project-preview-host-attestation-v2/run_attest_host.sh": {
+      "bytes": 5125,
+      "mode": "0o664",
+      "sha256": "9a6ebbb0c8a6a095d16ba9277181966c16e4693937e99f23b14231ddc1414d5c"
+    },
+    "docs/reviews/2026-10-15-pr330-memory-preview-build-observation/REPORT.md": {
+      "bytes": 11671,
+      "mode": "0o664",
+      "sha256": "d98ccf5beb4f77571a767aab4480d3429dc7ce76892ac8d39a7263ff4a16c539"
+    },
+    "docs/reviews/2026-10-15-pr330-memory-preview-final-binding-r2/PARENT_RECIPE.md": {
+      "bytes": 10027,
+      "mode": "0o664",
+      "sha256": "ec2d8f81063fe03cd0ec09adedcb2f74b0f88784d6391bae24e5b36a82093bcd"
+    },
+    "docs/reviews/2026-10-15-pr330-memory-preview-final-binding-r2/journal.py": {
+      "bytes": 6112,
+      "mode": "0o664",
+      "sha256": "adf829de05178a0198259332f79ce78413802704b5c9b3fb3d34226ed2a686cb"
+    },
+    "docs/reviews/2026-10-15-pr330-memory-preview-final-binding-r2/memory_storage.py": {
+      "bytes": 8185,
+      "mode": "0o664",
+      "sha256": "3394539b5468dfbf866ee1b53a3df23a0e25ad33a6b43d52bb6d9d6f10f825fb"
+    },
+    "docs/reviews/2026-10-15-pr330-memory-preview-final-binding-r2/source_binding.py": {
+      "bytes": 1526,
+      "mode": "0o664",
+      "sha256": "c1fb64a1013f66d146930c0f231cdcc760ac0354b70b2a5210dce6f2772fdfb7"
+    },
+    "docs/reviews/2026-10-15-pr330-memory-preview-final-independent-review-r2/REPORT.md": {
+      "bytes": 14410,
+      "mode": "0o664",
+      "sha256": "80651056df2cd53f9827da99ef5107c06451bd72b9a14b0e6b90e3160db09673"
+    },
+    "docs/reviews/2026-10-16-engagement-billed-exact-independent/REPORT.md": {
+      "bytes": 19619,
+      "mode": "0o664",
+      "sha256": "185a8de66555ee1a015871316c3cd806d0e6a8d6721b8c8de98a39c65bd471c1"
+    },
+    "docs/reviews/2026-10-16-engagement-billed-exact-money-correction/REPORT.md": {
+      "bytes": 15759,
+      "mode": "0o664",
+      "sha256": "1365993095623363dd2bed554b40c0f075a85ce39255027136814ac2b2036323"
+    },
+    "docs/reviews/2026-10-16-engagement-currency-label-correction/REPORT.md": {
+      "bytes": 21132,
+      "mode": "0o664",
+      "sha256": "dbdade468c6738923181d24b2cb2efae30b663419edb6985f9c489c3172e248e"
+    },
+    "docs/reviews/2026-10-16-engagement-currency-label-independent/REPORT.md": {
+      "bytes": 15723,
+      "mode": "0o664",
+      "sha256": "0f896ce600cbe8de4cbdb760513d775818a29c674ae8f4393c6afaa8b76f2175"
+    },
+    "docs/reviews/2026-10-16-pr330-disk-build-capacity-refusal/REPORT.md": {
+      "bytes": 2930,
+      "mode": "0o664",
+      "sha256": "facfab39379fddbeec2546beb26c58adcf851b1d041c408a99dbc24650ee1e89"
+    },
+    "docs/reviews/2026-10-16-project-budget-caller-builder-independent/REPORT.md": {
+      "bytes": 13970,
+      "mode": "0o664",
+      "sha256": "b8a309eaea1f80b4b86a88eb06704688fb19d35b8e223ddda3e465ef26554de8"
+    },
+    "docs/reviews/2026-10-16-project-budget-complete-inputs-corrections/REPORT.md": {
+      "bytes": 10430,
+      "mode": "0o664",
+      "sha256": "83aca8fc7750ffe4c3f8b32f8a37edc50edbcba9830945de07a14fd1abca91cf"
+    },
+    "docs/reviews/2026-10-16-project-budget-exact-money-correction/REPORT.md": {
+      "bytes": 9546,
+      "mode": "0o664",
+      "sha256": "5eb4dd19ec69c7000d72f6753cf9971f781a0dfb8cd85b2b108e8cd23d3d960e"
+    },
+    "docs/reviews/2026-10-16-project-budget-native-r2-independent/REPORT.md": {
+      "bytes": 17407,
+      "mode": "0o664",
+      "sha256": "532f92643a4bc72fd9a40398d219ad431f32c17e3afe4864dad32aea04ea79e9"
+    },
+    "docs/reviews/2026-10-16-project-budget-source-classification-independent/REVIEW.md": {
+      "bytes": 8954,
+      "mode": "0o664",
+      "sha256": "168b966dce7eae589f42eb30cd1b2b61ab83e361260b63eabfb3c8bacfbad18a"
+    },
+    "docs/reviews/2026-10-16-project-budget-stated-budget-independent/REPORT.md": {
+      "bytes": 9463,
+      "mode": "0o664",
+      "sha256": "d57ab504161515d92fb4ccf260b6d0eca09993e7f7f67e39dd5a7398b78c2c74"
+    },
+    "docs/reviews/2026-10-16-project-money-decimal-scale-independent/REPORT.md": {
+      "bytes": 8482,
+      "mode": "0o664",
+      "sha256": "ee56d3ee2af1db6b9d9b7f939edf1f5302b5232f05ce388b915fd858fdebf5fb"
+    },
+    "docs/reviews/product-direction/2026-10-06-integration-review.md": {
+      "bytes": 7260,
+      "mode": "0o664",
+      "sha256": "9934058a60139e3e917becdb4c468fa750b15fce154676a9d3fce37d850e428c"
+    }
+  },
+  "selectedHistoricalPrivateCodeOnly": {
+    "/home/nathaniel/.local/state/openplan/pr330-final-source-preview-20261016/packet.json": {
+      "bytes": 70993,
+      "mode": "0o600",
+      "sha256": "bd5d60d4514c3d4a52b362d11a0b4d0e084bde450e292764d75dc03be8191ebe"
+    },
+    "/home/nathaniel/.local/state/openplan/pr330-final-source-preview-20261016/parent_recipe.sh": {
+      "bytes": 4057,
+      "mode": "0o600",
+      "sha256": "d48d700d1726ee0d03294e9cc34264640d6f5c95cdbf651a40ba45cd6f3e37db"
+    },
+    "/home/nathaniel/.local/state/openplan/pr330-final-source-preview-20261016/templates/app_binding_v1.py": {
+      "bytes": 20292,
+      "mode": "0o600",
+      "sha256": "a2240c842209fe7cdcb2bb3b9bf834fcec208951eabb64bfaed63d0fe970e9a1"
+    },
+    "/home/nathaniel/.local/state/openplan/pr330-final-source-preview-20261016/templates/attest_start_v1.py": {
+      "bytes": 7080,
+      "mode": "0o600",
+      "sha256": "4d9e200483e1886ceb06a3ed2d49d3e885435e7b3d11741c1faf0da24ddbcfc4"
+    },
+    "/home/nathaniel/.local/state/openplan/pr330-final-source-preview-20261016/templates/journal.py": {
+      "bytes": 6115,
+      "mode": "0o600",
+      "sha256": "8371e40bb282d49dc2b72bb6ffd2953f2efd77c0a442730fb894545071eab955"
+    },
+    "/home/nathaniel/.local/state/openplan/pr330-final-source-preview-20261016/templates/memory_storage.py": {
+      "bytes": 8201,
+      "mode": "0o600",
+      "sha256": "67ad168d39fd446baaa7238ef0f110a4803423ecbcff99f2629377547193cf32"
+    },
+    "/home/nathaniel/.local/state/openplan/pr330-final-source-preview-20261016/templates/source_binding.py": {
+      "bytes": 1526,
+      "mode": "0o600",
+      "sha256": "c1fb64a1013f66d146930c0f231cdcc760ac0354b70b2a5210dce6f2772fdfb7"
+    },
+    "/home/nathaniel/.local/state/openplan/pr330-final-source-preview-20261016/templates/storage_stage.py": {
+      "bytes": 4822,
+      "mode": "0o600",
+      "sha256": "33de78424d1449c320899d1e93300f46716b8da4371cd5a2b1da3595f12d73b8"
+    }
+  },
+  "sourceHead": "dca2e647b0810a4dc0215defc9bd9ea63aee6e34",
+  "targetControllerSnapshotHead": "3f3639f54243f40dfe7ff093dbb7f4e982a18cbc"
+}

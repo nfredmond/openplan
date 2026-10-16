@@ -1,0 +1,156 @@
+{
+  "schema": 1,
+  "status": "PREPARATION_ONLY_UNEXECUTED",
+  "executionBlocked": true,
+  "runtimeGrant": null,
+  "operatingStages": 0,
+  "parentThread": "1401bb6a-70e4-42eb-a1f1-98045485f8cc",
+  "model": "gpt-6.1-sol",
+  "reasoning": "high",
+  "nestedAgents": 0,
+  "buildSource": {
+    "sourceHead": "dca2e647b0810a4dc0215defc9bd9ea63aee6e34",
+    "rootTree": "e1f04a95f9da4b3fdf312ad1e3269b9710d33e10",
+    "appTree": "3e85cdc3916a81260bebc96c86ced4fd2c76b168",
+    "trackedEntryCount": 17717,
+    "trackedBlobBytes": 531394234,
+    "gitTreeMetadataSHA256": "ded76994c9d17c5a82df75441971f0e5a29c2ccd9b8446dedb9be8a7bdc0397b",
+    "migrationSourceCount": 422,
+    "migrationSourceCanonicalSHA256": "c00627c03d6f17188367ce01ca5cd2285b7526d8b33bbd59db4534aaaa37d28b",
+    "finalFourMigrations": [
+      {
+        "ordinal": 419,
+        "path": "openplan/supabase/migrations/20261017000016_project_jurisdiction_context.sql",
+        "sha256": "1384e6a2767827c2b756d978bd6e76f6fea364e4e1263e953c0358364341267f"
+      },
+      {
+        "ordinal": 420,
+        "path": "openplan/supabase/migrations/20261017000017_portfolio_skip_invalid_classifications.sql",
+        "sha256": "b129f80e37aa9be71069683acd42df3fb6fdb94078ed0458f20b6e9c5155a41b"
+      },
+      {
+        "ordinal": 421,
+        "path": "openplan/supabase/migrations/20261017000018_assistant_usage_limit_receipts.sql",
+        "sha256": "655e625878b3e62f332a7f17d6e126879813cc2bf881ca745593978d8eed6559"
+      },
+      {
+        "ordinal": 422,
+        "path": "openplan/supabase/migrations/20261017000019_project_budget_complete_inputs.sql",
+        "sha256": "ed2784b2b1623eb34340480d84dc72e5ce8d226c70532a5062495a1565df181d"
+      }
+    ]
+  },
+  "sourcePinFileSHA256": "4c3105d096f51cb69bc8398e943086f98b3a5c548c8c499615ec9e24b1c80863",
+  "referencePinFileSHA256": "9ae92d03bb5ecd35b4a92c952a165e780be5c6591e1b47af4dd47a7da66fc45e",
+  "laterDocumentationCheckpoint": {
+    "head": "95f46dc506b85e83bcbf84146f6cf8dafa4c5a65",
+    "sameAppTree": true,
+    "buildHeadSubstituted": false,
+    "role": "Saved joined-check evidence only; remote push parent-reported"
+  },
+  "reviewedApplication": {
+    "monetary": "89237c0c13c85995d52fbcf1c6ee59c389bacf1b",
+    "currencyResponse": "2b39558916f9748b5bfcfb65eab4cacd4518aaa8",
+    "independentSourceReview": "9876a9787af6bb49c5c97444a9e70c87b13ac8a8"
+  },
+  "savedChecks": {
+    "origin": {
+      "docs/reviews/2026-10-16-budget-billing-joined-verification/CHECKS.json": {
+        "bytes": 20987,
+        "gitBlob": "4d46d953b435a5c82f667de25748d1d7aa1c8337",
+        "sha256": "f7e2ae808a21d95263e2209b37f66cf448cfd469cfcc601b9d056e60af8c595a",
+        "sourceCommit": "95f46dc506b85e83bcbf84146f6cf8dafa4c5a65"
+      },
+      "docs/reviews/2026-10-16-budget-billing-joined-verification/STATUS.md": {
+        "bytes": 2895,
+        "gitBlob": "d61b5140f829bec1eeab874a5263918ebc190a7c",
+        "sha256": "2f7f069d68b32156298454860fd1eb895084e052e64cd45f986d2790f818350c",
+        "sourceCommit": "95f46dc506b85e83bcbf84146f6cf8dafa4c5a65"
+      }
+    },
+    "executedByThisLane": false,
+    "selectedTests": 420,
+    "selectedFiles": 19,
+    "directionExit": 0,
+    "originalJoinedUnitExit": 1,
+    "originalFailure": "Scoped Node512MiB heap exhaustion, not kernel OOM; prior tests remain accepted",
+    "fullConfiguredTscExit": 0,
+    "compilerSeconds": 198.94,
+    "wholeCheckSeconds": 214.1857565380633,
+    "fullUnitMemoryPeakBytes": 5705949184,
+    "fullUnitMemoryMaxBytes": 7516192768,
+    "lintExit": 0,
+    "source39UnchangedAndClean": "Saved parent receipt",
+    "nextEnvExists": false,
+    "nextGeneratedTypesExist": false,
+    "nextBuildAcceptance": null
+  },
+  "budgetPrerequisites": {
+    "targetProposal": "openplan_budget_native_9c47bd610f2a49e8a35c706d",
+    "status": "UNALLOCATED_NOT_AVAILABLE_UNADMITTED",
+    "allocationReceipt": null,
+    "actualClusterIdentity": null,
+    "actualDatabaseOid": null,
+    "actualInstalledHistory422": null,
+    "ordinaryAuthReceipt": null,
+    "helperCustodyReceipt": null,
+    "safeConfigurationReceipt": null,
+    "fixtureR2": "0e8b59d59523cdae67451e18df8965b333d684d3",
+    "fixtureConditionalReview": "2822ed35e5770243b8465702e942dd7c10115d76",
+    "callerBuilder": "700fc2b08dd70f0cfb99a022592481a0bb52176e",
+    "callerConditionalReview": "66f526c6d353a928b34d365eec58693f44161b34",
+    "controllerPure02": "Parent reports granted, awaiting actual terminal; not this lane grant",
+    "rejectA0TargetOid": 6227945
+  },
+  "runtimeInputs": {
+    "controllerFinalByteReview": null,
+    "newAttemptRoot": null,
+    "sourceMaterializationReceipt": null,
+    "actualSourceByteInventory": null,
+    "donor": "/home/nathaniel/.t3/worktrees/openplan/t3-0f743997/openplan/node_modules",
+    "freshDependencyBinding": null,
+    "toolBindings": null,
+    "ports": null,
+    "units": null,
+    "environmentSHA256": null,
+    "storageMode": null,
+    "freshCapacityAdmission": null,
+    "protectedBaselineReceipt": null,
+    "oneStageParentGrant": null
+  },
+  "resourcePolicy": {
+    "status": "Historical policy retained; future admission absent",
+    "buildMemoryMaxBytes": 10737418240,
+    "buildNodeHeapMiB": 6144,
+    "startMemoryMaxBytes": 536870912,
+    "startNodeHeapMiB": 320,
+    "swapMaxBytes": 0,
+    "cpuPercent": 50,
+    "tasksMax": 64,
+    "proposedControllerBuildMaxSeconds": 2400,
+    "retainedNpmBuildTimeoutSeconds": 1800,
+    "proposedStartReadinessMaxSeconds": 90,
+    "proposedWebLifetimeMaxSeconds": 900,
+    "policySelection": "Root must review new storage mode and applicable reserves without weakening frozen guards"
+  },
+  "resultInputs": {
+    "acceptedBuildReceipt": null,
+    "actualBuildId": null,
+    "actualBuildInventoryDigest": null,
+    "acceptedArchiveManifest": null,
+    "startIntent": null,
+    "listenerAttestation": null,
+    "desktop390ConsoleJourney": null,
+    "deliveredArtifactReadback": null,
+    "postJourneyPreservation": null
+  },
+  "originalDump": {
+    "bytes": 16232305,
+    "sha256": "181caa01d5ebe66b50da9dcba1242b225e75cfdc8bd0fe03e3c4a9ae86e4d398",
+    "openedOrParsed": false
+  },
+  "frozen607": "PERMANENTLY_FENCED_NO_RETRY_NO_REBIND",
+  "newRuntimeGuard": false,
+  "controlsExecuted": false,
+  "interpretation": "Declarative requirements only. Null or missing input means stop, not provisioning authority. Source checks, health and metadata do not establish build/listener/browser/artifact/native finance/M11/V1 acceptance."
+}
