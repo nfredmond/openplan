@@ -1,0 +1,14 @@
+{
+  "actualToolInitialSHA256": "39ae06865c7a22bc84c615aad8b05a4ec60da9c3878e44d9835a11a45eeff735",
+  "actualToolTerminalSHA256": "b01b5f1c12c7c2b831b363852d96ca9368fb81059b3f35140c08348d0a81e1fe",
+  "initialToolChunkId": "7339e8",
+  "invocation": "b2da1ff8533b48bca0c105fed81f7fa1",
+  "lockRelease": "wrapper returned; held FD9 closes. No reacquisition or lock inventory query.",
+  "parentReceiptSHA256": "133fa711c9d1fb47a428db92cf363b391fc06ee7e58443f16e332bf31b8cdf24",
+  "parentTransportPID": 1758036,
+  "returncode": 0,
+  "returnedWrapperPID": 1758037,
+  "sessionId": 71215,
+  "status": "terminal-success",
+  "terminalToolChunkId": "431db1"
+}

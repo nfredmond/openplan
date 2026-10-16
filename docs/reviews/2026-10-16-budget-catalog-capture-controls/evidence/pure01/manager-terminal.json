@@ -1,0 +1,18 @@
+{
+  "custodyDisposition": "Preserve partial post-terminal manager metadata; no further manager call or retry. Root decides any later admission.",
+  "evidence": "actual systemd-run --wait stderr plus actual wrapper terminal",
+  "execMainCode": "exited",
+  "execMainStatus": 0,
+  "invocation": "b2da1ff8533b48bca0c105fed81f7fa1",
+  "postShowInvocation": "",
+  "postShowProperties": "UNBOUND_DEFAULTS_NOT_ACTUAL_UNIT_LIMITS",
+  "reportedCPUMilliseconds": 444,
+  "reportedMemoryPeak": "22.9M manager-rounded",
+  "reportedRuntimeSeconds": 3.772,
+  "reportedSwap": "0B",
+  "result": "success",
+  "status": "manager-wait-reported-success-post-show-unbound",
+  "stderrSHA256": "e60cdd5fc05feaf3ce82f005c01da7e608be3408ddf2f0779ef1bc1803e19058",
+  "stdoutSHA256": "80d028615b116dde1d1df7fe4fd3b62f48b73c9bf53d016ccbac20c6dfe76350",
+  "unitName": "openplan-budget-catalog-controls-20261016"
+}

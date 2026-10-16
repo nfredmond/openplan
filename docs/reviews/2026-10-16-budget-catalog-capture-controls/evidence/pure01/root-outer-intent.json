@@ -1,0 +1,14 @@
+{
+  "rootAuthority": "one exactpurewindow",
+  "requestSHA256": "bb5f83b8f2e99521e266ca6693fd611393f2a0b092f8ecbee325e4895902993f",
+  "grantSHA256": "f737bfdb505494a0a643d990328895ab3e08a76421816fb1375bef071f998ce8",
+  "argv": [
+    "/bin/bash",
+    "/home/nathaniel/.local/state/openplan/budget-catalog-capture-controls-20261016/run-pure-window.sh"
+  ],
+  "parentTransportBound": "Child exactmanager wrapper; root grant mandates145s parent/1MiB eachstream; saveactualreturnedtool/session identifiers.",
+  "actualA0Apply17Parent": 36055,
+  "A0ParentExit": 0,
+  "all29ControllerOneManagerExitsZero": true,
+  "nativeWindowReleased": true
+}

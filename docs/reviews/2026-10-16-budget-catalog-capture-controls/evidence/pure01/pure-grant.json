@@ -1,0 +1,11 @@
+{
+  "requestSHA256": "bb5f83b8f2e99521e266ca6693fd611393f2a0b092f8ecbee325e4895902993f",
+  "pureOperationGranted": true,
+  "nativeOperationGranted": false,
+  "exclusive": true,
+  "unitName": "openplan-budget-catalog-controls-20261016",
+  "uid": 1000,
+  "notBefore": 1792193319,
+  "notAfter": 1792193619,
+  "scope": "ONE exact <=120s512MiB0swapCPU50Tasks64 NB pure unit; source consumer/mutation controls only. Native identities supplied; no native capture/SQL/Docker/manager subject contacts. Stop unexpected failure, preserve partial/finally bytes and modes. No automatic retry or successor."
+}

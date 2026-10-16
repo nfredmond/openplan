@@ -1,0 +1,11 @@
+{
+  "generatedNon0600Files": {
+    "host-netns.txt": "0o664"
+  },
+  "managerPostShowUnbound": true,
+  "nativeCaptureExecuted": false,
+  "protectedMetadataExact": true,
+  "retry": false,
+  "sourceInputsExact": true,
+  "successorGranted": false
+}

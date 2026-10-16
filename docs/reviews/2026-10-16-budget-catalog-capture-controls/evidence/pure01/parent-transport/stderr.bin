@@ -1,0 +1,6 @@
+Running as unit: openplan-budget-catalog-controls-20261016.service; invocation ID: b2da1ff8533b48bca0c105fed81f7fa1
+          Finished with result: success
+Main processes terminated with: code=exited, status=0/SUCCESS
+               Service runtime: 3.772s
+             CPU time consumed: 444ms
+                   Memory peak: 22.9M (swap: 0B)
