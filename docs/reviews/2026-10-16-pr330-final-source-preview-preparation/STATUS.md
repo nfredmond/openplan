@@ -123,6 +123,10 @@ remain private. Node's read-only direction check then uses `--jitless` with a
 preparation reads only; the future webpack/runtime limits remain unchanged.
 The packet is generated once after those read failures, while templates remain
 empty. No operating request fails or retries here.
+The first repository whitespace check flags blank context lines inside generated
+patch artifacts. The shell still creates local checkpoint `fc44510df`. A later
+documentation-only correction uses zero-context diffs and repeats the whitespace
+check. It changes no runtime template, packet or private runtime checksum list.
 
 ## Disk capacity improves; memory still requires admission
 

@@ -1,15 +1,9 @@
 --- reviewed-r2/observer_transport.py
 +++ final-source/observer_transport.py
-@@ -8,9 +8,9 @@
- import sys
- import journal as j
- 
+@@ -11,3 +11,3 @@
 -ROOT=Path('/dev/shm/openplan-pr330-preview-20261015')
 -OBSERVER_SHA='869ff3c3d30198fd06b17303a9eb1c319e0a8518783cfc15a1e66039d44ac2ca'
 -UNIT='openplan-pr330-memory-r2-preserved-web-observer'
 +ROOT=Path('/dev/shm/openplan-pr330-final-source-preview-20261016')
 +OBSERVER_SHA='6bfd39b3f8a23773531d3f32c5c9020443943a72f27d643f66df76aaedfdb17e'
 +UNIT='openplan-pr330-final-preserved-web-observer'
- ENV={'PATH':'/usr/bin:/bin','HOME':str(ROOT/'observer-home'),'XDG_RUNTIME_DIR':'/run/user/1000',
-     'DBUS_SESSION_BUS_ADDRESS':'unix:path=/run/user/1000/bus','PYTHONDONTWRITEBYTECODE':'1'}
- 

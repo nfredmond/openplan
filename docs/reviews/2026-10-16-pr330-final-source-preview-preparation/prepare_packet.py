@@ -204,7 +204,7 @@ def main():
             ast.parse(text) if name.endswith('.py') else None
             put(HERE/'templates'/name, text)
             put(HERE/(name+'.patch'), ''.join(difflib.unified_diff(originals[name].decode().splitlines(True),
-                text.splitlines(True), fromfile='reviewed-r2/'+name, tofile='final-source/'+name)))
+                text.splitlines(True), fromfile='reviewed-r2/'+name, tofile='final-source/'+name, n=0)))
     print(json.dumps({'preparedOnly': True, 'runtimeFiles': len(sealed), 'sourceFiles': source['fileCount'],
                       'sourceBytes': source['trackedBytes'], 'migrations': len(migrations), 'operatingStages': 0}))
 

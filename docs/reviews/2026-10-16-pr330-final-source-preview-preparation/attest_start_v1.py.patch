@@ -1,35 +1,17 @@
 --- reviewed-r2/attest_start_v1.py
 +++ final-source/attest_start_v1.py
-@@ -7,9 +7,9 @@
- import sys
- import urllib.request
- 
+@@ -10,3 +10,3 @@
 -NEW_ROOT = Path('/dev/shm/openplan-pr330-preview-20261015')
 -V3 = Path('/dev/shm/openplan-pr330-preview-20261015')
 -BINDING_SHA = '438a1e00dee836e6e4c089dc6a3ac6b0a3d8a070cc22d8e100d62eb4fce6a5f7'
 +NEW_ROOT = Path('/dev/shm/openplan-pr330-final-source-preview-20261016')
 +V3 = Path('/dev/shm/openplan-pr330-final-source-preview-20261016')
 +BINDING_SHA = 'a2240c842209fe7cdcb2bb3b9bf834fcec208951eabb64bfaed63d0fe970e9a1'
- if hashlib.sha256((V3/'app_binding_v1.py').read_bytes()).hexdigest() != BINDING_SHA:
-     raise ValueError('attest-binding-sha')
- sys.path.insert(0, str(V3))
-@@ -45,7 +45,7 @@
-     return ':'.join(entries)
- 
- 
+@@ -48 +48 @@
 -UNIT = 'openplan-pr330-memory-f0cbeddff-r2-web.service'
 +UNIT = 'openplan-pr330-final-607ee0895-web.service'
- 
- 
- def attest():
-@@ -70,8 +70,8 @@
-               int(properties['MainPID'])>0 and properties['ControlGroup'].startswith('/user.slice/') and
-               properties['ControlGroup'].endswith('/'+UNIT), 'attest-unit')
-     # Require one exact listening socket and its actual process, never a port-only claim.
+@@ -73,2 +73,2 @@
 -    rows=a.command(['/usr/bin/ss','-H','-ltnp','sport = :3587']).decode().splitlines()
 -    a.require(len(rows)==1 and rows[0].split()[3]==a.HOST+':3587', 'attest-listener')
 +    rows=a.command(['/usr/bin/ss','-H','-ltnp','sport = :3588']).decode().splitlines()
 +    a.require(len(rows)==1 and rows[0].split()[3]==a.HOST+':3588', 'attest-listener')
-     pids=set(re.findall(r'pid=([0-9]+)',rows[0]))
-     a.require(len(pids)==1, 'attest-listener-pid')
-     pid=next(iter(pids));proc=Path('/proc')/pid

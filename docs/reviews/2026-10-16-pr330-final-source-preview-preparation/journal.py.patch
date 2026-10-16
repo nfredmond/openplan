@@ -1,15 +1,9 @@
 --- reviewed-r2/journal.py
 +++ final-source/journal.py
-@@ -7,9 +7,9 @@
- import subprocess
- import sys
- 
+@@ -10,3 +10,3 @@
 -DURABLE=Path('/home/nathaniel/.local/state/openplan/pr330-memory-preview-20261015-r2')
 -HEAD='f0cbeddff5ae3fc37e0dd8b91c02601429d977a6'
 -TREE='a13c491da3ad3ba5b237ca5fa8802b236c4ef27b'
 +DURABLE=Path('/home/nathaniel/.local/state/openplan/pr330-final-source-preview-20261016')
 +HEAD='607ee0895a79457181eda1d2ebbda1de4f2a4d40'
 +TREE='bed283ab0c937ead65378a2e9d26c177ceee6938'
- 
- 
- def require(value, reason):

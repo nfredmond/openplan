@@ -1,47 +1,17 @@
 --- reviewed-r2/helper.py
 +++ final-source/helper.py
-@@ -132,7 +132,7 @@
- 
- def free_ports():
-     # A bind probe does not create a listening service. No SO_REUSEADDR bypass.
+@@ -135 +135 @@
 -    for port in [29952,3587]:
 +    for port in [29953,3588]:
-         with socket.socket() as sock:sock.bind((p.HOST,port))
- 
- 
-@@ -254,7 +254,7 @@
-     return dict(id=receipt['id'],name='/'+receipt['name'],image=p.IMAGES[kind],
-         labels={**(image['Config'].get('Labels') or {}),**receipt['labels']},network=[p.NETWORK_ID],networkNames=[p.NETWORK],memory=p.LIMIT,swap=p.LIMIT,
-         cpus=500000000,pids=128,environment=p.digest(defaults),mounts=mounts,
+@@ -257 +257 @@
 -        bindings={'8000/tcp':[{'HostIp':p.HOST,'HostPort':'29952'}]} if kind=='gateway' else {},
 +        bindings={'8000/tcp':[{'HostIp':p.HOST,'HostPort':'29953'}]} if kind=='gateway' else {},
-         database=receipt['database'],running=True,privileged=False,networkMode=p.NETWORK,
-         extraHosts=None,capAdd=None,pidMode='',binds=None,readOnlyRoot=False)
- 
-@@ -304,7 +304,7 @@
-         args=['docker','create','--pull','never','--name',plan['names'][kind],'--network',p.NETWORK,
-             '--memory',str(p.LIMIT),'--memory-swap',str(p.LIMIT),'--cpus','0.5','--pids-limit','128','--env-file',str(envfile)]
-         for key,value in labels.items():args+=['--label',key+'='+value]
+@@ -307 +307 @@
 -        if kind=='gateway':args+=['--publish',p.HOST+':29952:8000']
 +        if kind=='gateway':args+=['--publish',p.HOST+':29953:8000']
-         if kind=='storage':args+=['--mount','type=bind,source='+str(OUT/'storage-objects')+',target=/mnt']
-         if kind=='gateway':
-             # Kong's image user must read its bind-mounted config. The host parent
-@@ -333,7 +333,7 @@
- FROZEN = Path('/home/nathaniel/.local/state/openplan/gtfs-managed-ingestion-proof-20261009/project-geography-preview-final-20261015')
- DUMP_SHA = '181caa01d5ebe66b50da9dcba1242b225e75cfdc8bd0fe03e3c4a9ae86e4d398'
- MIG_SHA = 'b129f80e37aa9be71069683acd42df3fb6fdb94078ed0458f20b6e9c5155a41b'
+@@ -336 +336 @@
 -TARGET = 'openplan_pr330_preview_f4bcf47d580ec1ee8570fca2'
 +TARGET = 'openplan_pr330_final_90e91b0476b3933d87c45da1'
- FUNCTION = 'public.commit_project_portfolio_import_v2(uuid,uuid,uuid,uuid,text,text,text,jsonb,jsonb)'
- 
- 
-@@ -454,7 +454,7 @@
-     # Imported app/attestor mains intentionally have no user-bus environment.
-     # Only this fixed transport crosses to the host user manager. It accepts no command.
-     transport=OUT/'observer_transport.py'
+@@ -457 +457 @@
 -    p.exact({'regular':True,'mode':0o600,'sha256':'47a28bc718f5bb258cf5d6b741973080c4b6d10d1269100f28b3356a78ccb1ee'},
 +    p.exact({'regular':True,'mode':0o600,'sha256':'9ddac1d10bc10da3b42b6003cd25e8f1f14851736ca099820b1ef8ce7cccf188'},
-         {'regular':transport.is_file() and not transport.is_symlink(),'mode':transport.stat().st_mode&0o777,
-          'sha256':sha(transport)},'old-web-transport-seal')
-     nonce=secrets.token_hex(32)

@@ -1,11 +1,5 @@
 --- reviewed-r2/observer.py
 +++ final-source/observer.py
-@@ -7,7 +7,7 @@
- import subprocess
- import sys
- 
+@@ -10 +10 @@
 -ROOT=Path('/dev/shm/openplan-pr330-preview-20261015')
 +ROOT=Path('/dev/shm/openplan-pr330-final-source-preview-20261016')
- UID=1000
- UNIT='openplan-current-project-preview-app-21510042e-v3-web.service'
- INVOCATION='34615ba06b554482b0f79c90fe999a61'

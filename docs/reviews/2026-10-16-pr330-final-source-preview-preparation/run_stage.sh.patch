@@ -1,52 +1,26 @@
 --- reviewed-r2/run_stage.sh
 +++ final-source/run_stage.sh
-@@ -2,8 +2,8 @@
- # Parent only. Trusted controllers run in host context; npm uses the inner wrapper.
- set -eu
- umask 077
+@@ -5,2 +5,2 @@
 -ROOT=/dev/shm/openplan-pr330-preview-20261015
 -DURABLE=/home/nathaniel/.local/state/openplan/pr330-memory-preview-20261015-r2
 +ROOT=/dev/shm/openplan-pr330-final-source-preview-20261016
 +DURABLE=/home/nathaniel/.local/state/openplan/pr330-final-source-preview-20261016
- [ "$#" -eq 1 ] || exit 2
- /usr/bin/sha256sum --check --strict "$ROOT/operation-files.sha256" >/dev/null
- stage=$1
-@@ -21,23 +21,23 @@
- /usr/bin/python3 -B "$ROOT/journal.py" claim "request-$stage"
- /bin/mkdir -m 700 "$ROOT/execution/request-$stage"
- if [ "$stage" = start ]; then
+@@ -24 +24 @@
 -  exec /usr/bin/python3 -B "$ROOT/journal.py" execute "unit-$stage" -- /usr/bin/systemd-run --user --unit=openplan-pr330-memory-f0cbeddff-r2-web \
 +  exec /usr/bin/python3 -B "$ROOT/journal.py" execute "unit-$stage" -- /usr/bin/systemd-run --user --unit=openplan-pr330-final-607ee0895-web \
-     -p MemoryMax="$memory" -p MemorySwapMax=0 -p CPUQuota=50% -p UMask=0077 \
+@@ -26,3 +26,3 @@
 -    -p StandardOutput=append:/home/nathaniel/.local/state/openplan/pr330-memory-preview-20261015-r2/journal/unit-start/web-stdout.bin \
 -    -p StandardError=append:/home/nathaniel/.local/state/openplan/pr330-memory-preview-20261015-r2/journal/unit-start/web-stderr.bin \
 -    -p "ExecStopPost=/usr/bin/python3 -B /home/nathaniel/.local/state/openplan/pr330-memory-preview-20261015-r2/templates/journal.py stopped-web" \
 +    -p StandardOutput=append:/home/nathaniel/.local/state/openplan/pr330-final-source-preview-20261016/journal/unit-start/web-stdout.bin \
 +    -p StandardError=append:/home/nathaniel/.local/state/openplan/pr330-final-source-preview-20261016/journal/unit-start/web-stderr.bin \
 +    -p "ExecStopPost=/usr/bin/python3 -B /home/nathaniel/.local/state/openplan/pr330-final-source-preview-20261016/templates/journal.py stopped-web" \
-     /usr/bin/env -i PATH=/usr/bin:/bin HOME="$ROOT/home" PYTHONDONTWRITEBYTECODE=1 \
-     /usr/bin/python3 -B "$ROOT/$controller" "$stage"
- fi
- if [ "$stage" = attest ]; then
-   # No enclosing bwrap user namespace. The strict observer needs host /proc access.
+@@ -34 +34 @@
 -  exec /usr/bin/python3 -B "$ROOT/journal.py" execute "unit-$stage" -- /usr/bin/systemd-run --user --wait --pipe --unit=openplan-pr330-memory-f0cbeddff-r2-attest \
 +  exec /usr/bin/python3 -B "$ROOT/journal.py" execute "unit-$stage" -- /usr/bin/systemd-run --user --wait --pipe --unit=openplan-pr330-final-607ee0895-attest \
-     -p MemoryMax="$memory" -p MemorySwapMax=0 -p CPUQuota=50% -p UMask=0077 \
-     /usr/bin/env -i PATH=/usr/bin:/bin HOME="$ROOT/home" PYTHONDONTWRITEBYTECODE=1 \
-     /usr/bin/python3 -B "$ROOT/$controller"
- fi
- if [ "$stage" = active-check ] || [ "$stage" = checkout ]; then
+@@ -40 +40 @@
 -  exec /usr/bin/python3 -B "$ROOT/journal.py" execute "unit-$stage" -- /usr/bin/systemd-run --user --wait --pipe --unit="openplan-pr330-memory-f0cbeddff-r2-$stage" \
 +  exec /usr/bin/python3 -B "$ROOT/journal.py" execute "unit-$stage" -- /usr/bin/systemd-run --user --wait --pipe --unit="openplan-pr330-final-607ee0895-$stage" \
-     -p MemoryMax="$memory" -p MemorySwapMax=0 -p CPUQuota=50% -p UMask=0077 \
-     /usr/bin/bwrap --die-with-parent --ro-bind / / --dev /dev --proc /proc --dir /dev/shm \
-     --bind "$ROOT" "$ROOT" --bind "$DURABLE/journal" "$DURABLE/journal" \
-@@ -45,7 +45,7 @@
-     /usr/bin/env -i PATH=/usr/bin:/bin HOME="$ROOT/home" PYTHONDONTWRITEBYTECODE=1 \
-     /usr/bin/python3 -B "$ROOT/$controller" "$stage"
- fi
+@@ -48 +48 @@
 -exec /usr/bin/python3 -B "$ROOT/journal.py" execute "unit-$stage" -- /usr/bin/systemd-run --user --wait --pipe --unit="openplan-pr330-memory-f0cbeddff-r2-$stage" \
 +exec /usr/bin/python3 -B "$ROOT/journal.py" execute "unit-$stage" -- /usr/bin/systemd-run --user --wait --pipe --unit="openplan-pr330-final-607ee0895-$stage" \
-   -p MemoryMax="$memory" -p MemorySwapMax=0 -p CPUQuota=50% -p UMask=0077 \
-   /usr/bin/env -i PATH=/usr/bin:/bin HOME="$ROOT/home" PYTHONDONTWRITEBYTECODE=1 \
-   /usr/bin/python3 -B "$ROOT/$controller" "$stage"

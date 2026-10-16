@@ -1,17 +1,9 @@
 --- reviewed-r2/policy.py
 +++ final-source/policy.py
-@@ -4,18 +4,18 @@
- import re
- from urllib.parse import unquote, urlsplit
- 
+@@ -7 +7 @@
 -HEAD = 'f0cbeddff5ae3fc37e0dd8b91c02601429d977a6'
 +HEAD = '607ee0895a79457181eda1d2ebbda1de4f2a4d40'
- DB_ID = 'a4181e334bb0da63e213aaea5966d163e24faab58ddb3e6122665b3c41042cce'
- DB_NAME = 'supabase_db_openplan-restore-target-2026091050'
- DB_IMAGE = 'sha256:ca7871b587ca2c401ac0f325df6249c9aa0d25647ded34631158efc51176767f'
- SOURCE = 'openplan_jurisdiction_native_3d281df106064b8cbb9e0c82_up'
- NETWORK = 'supabase_network_openplan-restore-target-2026091050'
- NETWORK_ID = 'a095943e3f3c26f3c41fb1df0054bf455c210eafc17a5f650e48e35b2bd2b154'
+@@ -14,5 +14,5 @@
 -HOST = '127.74.19.13'
 -API = 'http://' + HOST + ':29952'
 -WEB = 'http://' + HOST + ':3587'
@@ -22,15 +14,6 @@
 +WEB = 'http://' + HOST + ':3588'
 +PURPOSE = 'pr330-final-source-preview-20261016'
 +ROOT = '/dev/shm/openplan-pr330-final-source-preview-20261016'
- CONFIG_SOURCE = '/home/nathaniel/.local/state/openplan/project-map-integration-20261015/openplan/.env.local'
- OPTIONAL_KEYS = frozenset(['CENSUS_API_KEY', 'NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN', 'OPENPLAN_INTEGRATION_KEY_SECRET'])
- SOURCE_ANCHOR = '82fda3004c8dd5d3f1e26eb179e11d1da159eb79a33253a636de37ef68213547'
-@@ -66,7 +66,7 @@
- 
- 
- def target_name(value):
+@@ -69 +69 @@
 -    exact({'valid': True}, {'valid': isinstance(value, str) and re.fullmatch(r'openplan_pr330_preview_[0-9a-f]{24}', value) is not None}, 'target')
 +    exact({'valid': True}, {'valid': isinstance(value, str) and re.fullmatch(r'openplan_pr330_final_[0-9a-f]{24}', value) is not None}, 'target')
- 
- 
- def database(info):

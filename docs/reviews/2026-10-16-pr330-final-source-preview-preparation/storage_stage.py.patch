@@ -1,11 +1,5 @@
 --- reviewed-r2/storage_stage.py
 +++ final-source/storage_stage.py
-@@ -57,7 +57,7 @@
- def archive():
-     admission()
-     for suffix in ['build','web']:
+@@ -60 +60 @@
 -        unit='openplan-pr330-memory-f0cbeddff-r2-'+suffix+'.service'
 +        unit='openplan-pr330-final-607ee0895-'+suffix+'.service'
-         result=subprocess.run(['/usr/bin/systemctl','--user','show',unit,'--property=ActiveState','--value'],
-             env={'PATH':'/usr/bin:/bin','HOME':str(j.DURABLE/'home'),'XDG_RUNTIME_DIR':'/run/user/1000',
-                  'DBUS_SESSION_BUS_ADDRESS':'unix:path=/run/user/1000/bus'},capture_output=True,timeout=5)
