@@ -1,0 +1,9 @@
+{
+  "sourceSHA256": "03c003aee2cfaf0dfd63dd944ca8ac93d46c7c1d11368d07eecc59c568c16a45",
+  "adapterSHA256": "ea8c60235db07b442435b6e4fa83cc2bf9ec0c56924a38075ff51e6b7e40fe06",
+  "changes": [
+    "HERE output directory",
+    "DURABLE copied input and synthetic fixture directory"
+  ],
+  "subjectTemplateBytesUnchanged": true
+}

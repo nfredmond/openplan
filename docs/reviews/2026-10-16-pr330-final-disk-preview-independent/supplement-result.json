@@ -1,0 +1,44 @@
+{
+  "trials": [
+    {
+      "name": "graph-consistent-comment",
+      "result": "SURVIVED"
+    },
+    {
+      "name": "graph-stale-dictionary",
+      "refusal": "graph-hash-edge"
+    },
+    {
+      "name": "graph-stale-inline",
+      "refusal": "graph-inline-edge"
+    },
+    {
+      "name": "composition-comment",
+      "result": "SURVIVED"
+    },
+    {
+      "name": "writable-controller-root",
+      "refusal": "npm-seals-before-writes"
+    }
+  ],
+  "stagedBytesCases": [
+    0,
+    1,
+    528937508,
+    4287033892,
+    5360775716,
+    21474836480
+  ],
+  "memoryRequiredEveryPhase": 12884901888,
+  "initialCombinedDiskBytes": 8885373578,
+  "exactThresholdAndOneByteBelowChecked": true,
+  "actualPureArgvEnvironmentBudgetFunctions": true,
+  "resourceMetadataRefusals": [
+    "cgroup-memory",
+    "cgroup-peak",
+    "cgroup-cpu-bound"
+  ],
+  "restoredPrivateCopies": true,
+  "kernelEvidence": false,
+  "operatingStages": 0
+}

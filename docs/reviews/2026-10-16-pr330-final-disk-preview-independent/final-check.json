@@ -1,0 +1,78 @@
+{
+  "sourceCommit": "dd02eeec2f03417932f3a185d0da25b3cbfa836c",
+  "stagePredecessors": {
+    "allocate": [],
+    "preflight": [
+      "journal/allocate-working-root/result.json"
+    ],
+    "restore": [
+      "receipts/preflight-ready.json"
+    ],
+    "upgrade": [
+      "receipts/clone-ready.json"
+    ],
+    "services": [
+      "receipts/upgrade-ready.json"
+    ],
+    "active-check": [
+      "receipts/service-receipts-private.json"
+    ],
+    "checkout": [
+      "receipts/service-receipts-private.json"
+    ],
+    "build": [
+      "receipts/execution/checkout-ready.json"
+    ],
+    "archive": [
+      "journal/unit-build/intent.json"
+    ],
+    "start": [
+      "build-record/archive-ready.json",
+      "receipts/execution/build-result.json"
+    ],
+    "attest": [
+      "receipts/execution/start-intent.json"
+    ],
+    "post-journey": [
+      "receipts/runtime-start-attestation.json",
+      "receipts/protected-runtime-before.json"
+    ]
+  },
+  "shellSyntax": true,
+  "planCommentSurvived": true,
+  "planFaults": [
+    "allocation-capacity-composed",
+    "stage-boundary-order"
+  ],
+  "actualAdmissionFileAbsentRefusal": true,
+  "reviewUnitResources": {
+    "memory.max": "1073741824",
+    "memory.swap.max": "0",
+    "memory.swap.current": "0",
+    "memory.peak": "15249408",
+    "cpu.max": "50000 100000",
+    "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\nsock_throttled 0"
+  },
+  "resourceMetadataCommentSurvived": true,
+  "resourceMetadataFaults": [
+    "pure-unit-memory",
+    "pure-unit-cpu"
+  ],
+  "failedOwnSpecimenRetainedAndRestored": [
+    "binding-private.json",
+    "memory_storage.py"
+  ],
+  "runtimeSealsMatched": 42,
+  "old70EntriesMatched": true,
+  "workingAdmissionJournalAbsent": true,
+  "driverSHA256": "20fe928aaa4beb63bd5cf72298e067dfcf10d99a56217cedee3afb52821ccf16",
+  "reviewDriverSHA256": "c284b74a316fed3885043b6eb692488d22ec4370755f8f57e4f2175941bc63d3",
+  "networkDeviation": {
+    "source": "npm update notifier during required direction check",
+    "request": "GET https://registry.npmjs.org/npm",
+    "status": 200,
+    "observedFetchMilliseconds": 486,
+    "authorized": false
+  },
+  "operatingStages": 0
+}

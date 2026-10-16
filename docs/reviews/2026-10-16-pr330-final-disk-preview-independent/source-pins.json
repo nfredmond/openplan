@@ -1,0 +1,59 @@
+{
+  "subjectCommit": "dd02eeec2f03417932f3a185d0da25b3cbfa836c",
+  "subjectPublicFiles": {
+    "STATUS.md": "27cdd4fa6c23d639eef9985ee2a4e9d312efaf9c87c0a7a78314f1dc1e2faa6d",
+    "app_binding_v1.py.patch": "cc81ac52d3a4aeb22770813da799d912a1dfc692dd6c4fff3cb1c642452246a7",
+    "attest_start_v1.py.patch": "90a5394ac46f0eee8deea48612d9e07888fb69cf351050ffc0d6388435a85a9b",
+    "check_controls.py": "03c003aee2cfaf0dfd63dd944ca8ac93d46c7c1d11368d07eecc59c568c16a45",
+    "controls-02.json": "85bead1393fa4d5be57e08f68c2b60c26f97319af284509e509e2a8096cc3f8e",
+    "controls.json": "598c611ce4ccfadf4cca3f6a47420f0c32f11087611a8b70d78ff6d343906718",
+    "disk_capacity_block.py": "ac160cefd9780c9ea90b9089020ea8114bf7f0e5659fe4a96e0598b5112026eb",
+    "helper.py.patch": "453931c194c43cdb82e0fcc6e8654737f8903219dbfff376d0e2bc293634c309",
+    "journal.py.patch": "a26f6d8235196534e0a5507777fd791e5c6b3b3ad1eaa9dd7cc32af2725d9a9c",
+    "memory_storage.py.patch": "140aa2393d71c355bf8ce6761279bc652a0958fabbcc98744341521499c4b6ae",
+    "observer.py.patch": "da25ec233d9888909ef24f6c19e03e313abb4ce7ea7c3a078b674a49d5e4b9ab",
+    "observer_transport.py.patch": "2069b346047f96b0d8bffd0822b4d7c31fc6986281a7b6b009df82d71111f22a",
+    "packet.json": "38a998520f1fb22955ea778ac2452a166a3fe830acec392c3494dee2d23c4682",
+    "parent_recipe.sh": "fc6ee683dda1f9f3e516ab391012f9a9ef8f7a0963ad0128d445b495c5bacd09",
+    "policy.py.patch": "9922783ed8e8c7c2910bc7be1218d3b417ad0755a6956cd750cf5ec9677340cc",
+    "prepare.py": "6984ca3d7b2d55b27357fff52af0403825449d65122a3ef9e86753b9667b5454",
+    "provenance.json": "101f786c48996e6216896b9c82c2ae1397e676920687c0ecd0c5ae5cdb3a80cf",
+    "run_stage.sh.patch": "8554b0e3ba40d94d1ce57c769d01b6bafd0dd477a973ea4bedfa39998319038c",
+    "storage_stage.py.patch": "247069a9dc2723f93b47b00546c8a36bbb8a98696578e7bba24259187f3b0f5a",
+    "templates/app_binding_v1.py": "77c7beb886926438189bf2cc5a89fb77870fc21dc5db8b6b5534d39bb27e9747",
+    "templates/attest_start_v1.py": "aaf89e335aa8c705b3a5f930115efa6ffa21e64f86c2690130f21be99e71a761",
+    "templates/helper.py": "2176b1d33ec42f3c8f65bcb295daf16c0703fd0e930b06133f3a9ad32240fcd6",
+    "templates/journal.py": "9255be45a25b24d22f1e2cc46596a9aad08deb43ba277a9ed22fc819b6274bef",
+    "templates/memory_storage.py": "24bd85b523604913da249467a62f5fb5a469cf4aaeb444e5662460e418260ca8",
+    "templates/observer.py": "047bc38eb6cf4389f7d20fbe1600a58561296b3669ac7fecf3357b875f96323d",
+    "templates/observer_transport.py": "f0911dbe78ee36e97e9495d5a86e56b9c381f5a24cabfce790ddf0341b4ff0cd",
+    "templates/policy.py": "4eceb4374cffa81ca6ef7ba073113a544acc049067c13aec88c4bc628b90e3c1",
+    "templates/run_stage.sh": "9a4e6170eb0b9f465c1cd8f06878a944203f2041af12ee2bfd266cbe52a8ba47",
+    "templates/storage_stage.py": "125f381f45ebf98e06e86d16d505100563791a28b762c789b941b8e5ce91ca2e",
+    "verification.json": "045e64c11fcf89e87015e3402d31c6c5a38cfc4388b81e440e86655623a9e5da"
+  },
+  "independentDrivers": {
+    "review_checks.py": "c284b74a316fed3885043b6eb692488d22ec4370755f8f57e4f2175941bc63d3",
+    "final_checks.py": "20fe928aaa4beb63bd5cf72298e067dfcf10d99a56217cedee3afb52821ccf16"
+  },
+  "privateReviewRecords": {
+    "checks-01.log": "afa823a5110971561b72e63b53037c47c00ac22cc6751ed9daac55e50a70089b",
+    "checks-02.log": "d95050660589eaf1f134f794b98c42cfd402ca1377e87a32c766a0d7c0d879bb",
+    "checks-03.log": "a4749632f744fe9855644cef85dcacfee54882b7bca7db1987239539f514a1d1",
+    "checks-04.log": "f68f712c7cbdf4cacbf69425ecd5c3349e3a531df76c22d1b38ae35b24eda756",
+    "direction-01.log": "570b48b6a3272f32b685a49f79fab14b98037baf281a14f541e17732d70165fc",
+    "final-01.log": "a6841ad2f27b70f0874b96250c20248145926e829c2b701001b17d3426e1b83d",
+    "local-ff.log": "7b8e8561abe94abc916fdb9995239bee8bda94f7f4d2e7e1f10d5c539827c39c"
+  },
+  "retainedPrivateNpmLogs": {
+    "cache/_logs/2026-10-16T17_59_36_146Z-debug-0.log": "5e63080cbc8dafab5222d9908d90b92d2321e632703794ad06673f2cd3c2321b"
+  },
+  "privateAdapterSHA256": "ea8c60235db07b442435b6e4fa83cc2bf9ec0c56924a38075ff51e6b7e40fe06",
+  "ownPrivateRoot": "/home/nathaniel/.local/state/openplan/pr330-final-disk-preview-independent-20261016",
+  "sourceFindings": {
+    "P1": 0,
+    "P2": 0
+  },
+  "networkFree": false,
+  "operatingStages": 0
+}
