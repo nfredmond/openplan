@@ -1,0 +1,55 @@
+{
+  "candidate": "ae3f4c72d5d4e17f3aa9970a0cef2d8f9afd7dd1",
+  "direction_exit": 0,
+  "baseline": {
+    "exit": 0,
+    "passed": 238,
+    "failed": 0,
+    "files": 8
+  },
+  "independent_boundary": {
+    "passed": 20,
+    "failed": 1,
+    "failing_case": "invalid stated budget retains otherwise readable deliverables"
+  },
+  "page_probe_corrected": {
+    "passed": 5,
+    "failed": 1,
+    "failing_case": "independent invalid stated amount"
+  },
+  "round1_boundary_replay_passed": 7,
+  "harmless_controls": 2,
+  "independent_targeted_faults": 6,
+  "private_diagnostic_loader": {
+    "passed": 28,
+    "failed": 0
+  },
+  "private_diagnostic_page": {
+    "passed": 6,
+    "failed": 0
+  },
+  "restored_loader": {
+    "passed": 27,
+    "failed": 1
+  },
+  "restored_page": {
+    "passed": 5,
+    "failed": 1
+  },
+  "author_distinct_fault_labels_audited": 37,
+  "historical_files_preserved": 3093,
+  "original_author_private_files_preserved": 208,
+  "donor_observed_files_unchanged": 1,
+  "source_paths_sealed": 21,
+  "source_new_findings": {
+    "P1": 0,
+    "P2": 1
+  },
+  "root_inherited_arithmetic_mismatches": {
+    "beyond_safe_cent_totals": 2,
+    "within_safe_cent_totals": 4
+  },
+  "native_executed": false,
+  "browser_executed": false,
+  "financial_acceptance": false
+}
