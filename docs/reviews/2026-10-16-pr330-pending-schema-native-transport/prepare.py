@@ -10,7 +10,7 @@ import uuid
 
 PACKET = Path(__file__).resolve().parent
 REPO = PACKET.parents[2]
-PRIVATE = Path('/home/nathaniel/.local/state/openplan/pr330-pending-schema-native-harness-20261016')
+PRIVATE = Path('/home/nathaniel/.local/state/openplan/pr330-pending-schema-native-harness-20261016-r2')
 PREVIOUS = PRIVATE.parent / 'pr330-pending-schema-preparation-20261016'
 SOURCE = '607ee0895a79457181eda1d2ebbda1de4f2a4d40'
 APP_TREE = 'bed283ab0c937ead65378a2e9d26c177ceee6938'
@@ -185,10 +185,14 @@ def prepare():
         data = (PREVIOUS/entry['privateCopy']).read_bytes()
         assert sha(data) == entry['sha256'] and len(data) == entry['bytes']
         prior[entry['privateCopy']] = sha(data)
-    PRIVATE.mkdir(mode=0o700)  # exclusive creation prevents silent regeneration/replay
+    # The r2 private cache and prior-packet inventory may precede generation.
+    # No generated fixture, runtime stage, receipt or manifest may be overwritten.
+    PRIVATE.mkdir(mode=0o700,exist_ok=True)
+    assert not (PRIVATE/'manifest.json').exists() and not (PRIVATE/'fixture.json').exists()
+    assert {p.name for p in PRIVATE.iterdir()} <= {'home','tmp','cache','checks','old-private-before.json'}
     os.chmod(PRIVATE, 0o700)
     for name in ['sql','candidate','runs','home','tmp','cache']:
-        (PRIVATE/name).mkdir(mode=0o700)
+        (PRIVATE/name).mkdir(mode=0o700,exist_ok=name in ['home','tmp','cache'])
     fixture = {key:str(uuid.uuid4()) for key in ['actor','workspace','project']}
     fixture.update(reports={case:str(uuid.uuid4()) for case in CASES},
                    geometry={'type':'Polygon','coordinates':[[[-1,1],[-0.98,1],[-0.98,1.02],[-1,1.02],[-1,1]]]})
@@ -202,17 +206,27 @@ def prepare():
     write(PRIVATE/'candidate/original.ts', source)
     write(PRIVATE/'baseline418-migrations.tsv', (PREVIOUS/'baseline418-migrations.tsv').read_bytes())
     # No automatic migration runner: the parent's reviewed platform runner owns roles/history.
-    manifest = {'sourceCommit':SOURCE,'appTree':APP_TREE,'baselineCommit':BASE,'pgImage':PG_IMAGE,
+    manifest = {'schema':'openplan.pending-schema-native-preparation.v2',
+                'sourceCommit':SOURCE,'appTree':APP_TREE,'baselineCommit':BASE,'pgImage':PG_IMAGE,
                 'projection':projection,'priorInputs':prior,'runtimeExecuted':False,
                 'bootstrapReceiptRequired':True,'files':{}}
-    for path in sorted(PRIVATE.rglob('*')):
-        if path.is_file(): manifest['files'][str(path.relative_to(PRIVATE))] = sha(path.read_bytes())
+    for name in ['fixture.json','sql/fixtures.sql','sql/snapshot.sql','sql/preflight.sql',
+                 'candidate/route.ts','candidate/original.ts','baseline418-migrations.tsv','old-private-before.json']:
+        path = PRIVATE/name
+        if path.is_file(): manifest['files'][name] = sha(path.read_bytes())
     for path in sorted(PACKET.glob('*')):
         if path.is_file() and path.suffix in ['.py','.ts','.mts','.mjs','.sh']:
             manifest.setdefault('packetFiles',{})[path.name] = sha(path.read_bytes())
+    correction = PACKET.parent/'2026-10-16-pr330-pending-schema-no-replay-correction'
+    manifest['correctionFiles'] = {p.name:sha(p.read_bytes()) for p in sorted(correction.iterdir())
+      if p.is_file() and p.suffix in ['.py','.mjs','.sh']}
     donor = Path('/home/nathaniel/.t3/worktrees/openplan/t3-0f743997/openplan/node_modules')
     manifest['dependencyBindings'] = {name:sha((donor/name/'package.json').read_bytes())
       for name in ['vitest','vite','next','@supabase/supabase-js','@supabase/postgrest-js','zod']}
+    manifest['dependencySourceBindings'] = {name:sha((donor/name).read_bytes()) for name in [
+      '@supabase/supabase-js/dist/index.mjs','@supabase/supabase-js/src/SupabaseClient.ts',
+      '@supabase/postgrest-js/dist/index.mjs','@supabase/postgrest-js/src/PostgrestClient.ts',
+      '@supabase/postgrest-js/src/PostgrestBuilder.ts']}
     write(PRIVATE/'manifest.json',json_bytes(manifest))
     print(json.dumps({'prepared':True,'manifestSha256':sha((PRIVATE/'manifest.json').read_bytes()),'migrationCount':len(rows),'runtimeExecuted':False}))
 

@@ -35,6 +35,8 @@ await check(standaloneRequest);
 const report = { scope:'pure Request adapter only',runtimeExecuted:false,networkCalls:0,
   harmless:'SURVIVED',disabledAdapter:'FAILED_FOR_PREFIX_ASSERTION',restored:'MATCH',
   sourceSha256:createHash('sha256').update(source).digest('hex') };
-const output = '/home/nathaniel/.local/state/openplan/pr330-pending-schema-native-harness-20261016/adapter-controls.json';
+const privateRoot = '/home/nathaniel/.local/state/openplan/pr330-pending-schema-native-harness-20261016-r2';
+assert(process.env.NATIVE_CHECK_OUTPUT?.startsWith(privateRoot+'/checks/'),'private check output must be configured');
+const output = process.env.NATIVE_CHECK_OUTPUT+'/adapter-controls.json';
 writeFileSync(output,JSON.stringify(report,null,2)+'\n',{mode:0o600,flag:'wx'});
 process.stdout.write(JSON.stringify({output:'adapter-controls.json',sha256:createHash('sha256').update(JSON.stringify(report,null,2)+'\n').digest('hex'),networkCalls:0})+'\n');

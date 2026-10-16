@@ -1,5 +1,11 @@
 # Prepared route harness, runtime unproved
 
+The [r2 no-replay correction contract](../2026-10-16-pr330-pending-schema-no-replay-correction/README.md)
+supersedes execution instructions below. The remaining text retains the original
+r1 preparation record. Independent review rejects r1 for P2-1; its evidence and
+private root remain historical, without admission. Use only the new r2 root and
+v2 admission after a fresh independent review.
+
 This packet adds executable preparation for the PR330 missing jurisdiction column
 fallback. It changes no application files. It performs no database, Docker,
 service, browser, hosted, provider, installation or network operation during

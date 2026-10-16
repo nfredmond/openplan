@@ -3,10 +3,10 @@ import { appendFileSync, closeSync, fsyncSync, openSync, readFileSync, writeFile
 import path from 'node:path';
 import { expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
-import { createClient as supabaseClient } from '@supabase/supabase-js';
+import { NoReplaySupabaseClient } from './sdk-client.mjs';
 import { canonicalizeActionPayload } from '@/lib/runtime/action-metadata';
 import { jurisdictionReadinessRegistrySha256 } from '@/lib/jurisdiction-readiness/custody';
-import { standaloneRequest } from './transport-adapter.mjs';
+import { createTransportObserver } from './transport-observer.mjs';
 
 // Server-only is a Next packaging marker. No business module is replaced.
 vi.mock('server-only', () => ({}));
@@ -25,11 +25,8 @@ const stage = process.env.NATIVE_STAGE!;
 const fixture = JSON.parse(readFileSync(path.join(privateRoot, 'fixture.json'), 'utf8'));
 const config = JSON.parse(readFileSync(path.join(privateRoot, 'connection.json'), 'utf8'));
 const manifest = JSON.parse(readFileSync(path.join(privateRoot, 'manifest.json'), 'utf8'));
-const traces: Trace[] = [];
 const sink: Array<{ path: string; bytes: Buffer; bucket: string }> = [];
 let phase = 'inspection';
-let sequence = 0;
-let transportBlocked = false;
 const nativeFetch = globalThis.fetch;
 const sha = (data: string | Buffer) => createHash('sha256').update(data).digest('hex');
 function save(name: string, data: unknown) {
@@ -42,39 +39,16 @@ function journal(event: Json) {
   try { fsyncSync(fd); } finally { closeSync(fd); }
 }
 
-// This wrapper observes native fetch results. It never manufactures a DB response.
-async function realFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-  if (transportBlocked) throw new Error('Earlier native mutator failed; no further dispatch admitted');
-  const request = new Request(input, init);
-  const url = new URL(request.url);
-  const body = await request.clone().text();
-  // Standalone PostgREST has no Supabase gateway prefix. Preserve query/body/headers.
-  const wireRequest = standaloneRequest(request,config.supabaseUrl);
-  const entry: Trace = { sequence: ++sequence, method: request.method, path: url.pathname,
-    wirePath: new URL(wireRequest.url).pathname, query: url.search, requestSha256: sha(body) };
-  traces.push(entry);
-  const mutating = !['GET', 'HEAD', 'OPTIONS'].includes(request.method);
-  journal({ event: mutating ? 'x-intent' : 'read-intent', ...entry });
-  try {
-    const response = await nativeFetch(wireRequest, { signal: AbortSignal.timeout(15000), redirect: 'error' });
-    const raw = await response.clone().text();
-    entry.status = response.status;
-    entry.responseSha256 = sha(raw);
-    try { entry.response = raw ? JSON.parse(raw) : null; } catch { entry.response = raw; }
-    journal({ event: 'returned', ...entry });
-    // RPCs may be read-only but still require durable dispatch and acknowledgement.
-    if (mutating && !response.ok) throw new Error(`Native mutator refused: ${entry.sequence}/${response.status}`);
-    return response;
-  } catch (error) {
-    if (mutating) transportBlocked = true;
-    entry.failure = error instanceof Error ? error.name : 'unknown';
-    journal({ event: 'failed-no-replay', sequence: entry.sequence, failure: entry.failure });
-    throw error;
-  }
-}
+// This exact observer module also runs in the no-network SDK controls.
+const observer = createTransportObserver({
+  supabaseUrl:config.supabaseUrl,nativeFetch,journal,getPhase:() => phase,
+  stage,projectId:fixture.project,projection:manifest.projection,
+});
+const traces: Trace[] = observer.traces;
+const realFetch = observer.fetch;
 
 function makeClient(token: string, actor: boolean) {
-  const client = supabaseClient(config.supabaseUrl, config.anonKey, {
+  const client = new NoReplaySupabaseClient(config.supabaseUrl, config.anonKey, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     global: { headers: { Authorization: `Bearer ${token}` }, fetch: realFetch },
   });
@@ -89,6 +63,7 @@ function makeClient(token: string, actor: boolean) {
   // Object sink only. .from() and .rpc() on both clients stay native.
   Object.defineProperty(client, 'storage', { value: { from: (bucket: string) => ({
     upload: async (objectPath: string, bytes: Buffer, options: { contentType: string; upsert: boolean }) => {
+      observer.assertCanWrite();
       expect(bucket).toBe('report-artifacts');
       expect(options).toEqual({ contentType: 'text/html', upsert: false });
       expect(objectPath).toMatch(new RegExp(`^${fixture.workspace}/${fixture.reports[stage]}/[a-f0-9-]+\\.html$`));
@@ -173,7 +148,7 @@ it('runs the pinned POST against real PostgREST with disclosed identity and obje
     }), { params: Promise.resolve({ reportId }) });
     const payload = await response.json();
     const routeTrace = traces.slice(routeStart);
-    expect(transportBlocked, 'No native write/RPC failure may be softened by the route').toBe(false);
+    observer.assertNoUnexpectedFailure();
     save('route-response.json', { status: response.status, payload });
     const projects = routeTrace.filter(t => t.path === '/rest/v1/projects');
     expect(projects.length).toBe(['disabled','unrelated','permission'].includes(stage) ? 1 : 2);
@@ -202,6 +177,7 @@ it('runs the pinned POST against real PostgREST with disclosed identity and obje
       expect(sink).toEqual([]);
       expect(report.data).toEqual(before.data);
       expect(routeTrace.filter(t => ['POST','PATCH','DELETE','PUT'].includes(t.method))).toEqual([]);
+      observer.assertRefusal();
       result = { verdict: stage === 'disabled' ? 'targeted_behavior_failure' : 'refusal_observed', stage,
         status: response.status, projectReads:projects, artifactCount:0, sinkCount:0,
         failedAssertion:stage === 'disabled' ? 'expected route status 200' : null };
@@ -213,7 +189,8 @@ it('runs the pinned POST against real PostgREST with disclosed identity and obje
       return;
     }
     nativeMissing(projects[0], 'jurisdiction_context');
-    expect(routeTrace.filter(t => (t.status ?? 0) >= 400)).toEqual([projects[0]]);
+    observer.assertAccepted();
+    expect(routeTrace.filter(t => t.failure || !Number.isInteger(t.status) || (t.status ?? 0) >= 400)).toEqual([projects[0]]);
     expect(projects[1].status).toBe(200);
     expect(columns(new URLSearchParams(projects[1].query).get('select'))).toEqual(expectedColumns);
     const rawProject = projects[1].response;
@@ -262,6 +239,7 @@ it('runs the pinned POST against real PostgREST with disclosed identity and obje
     expect(routeTrace.filter(t => t.path === '/rest/v1/report_artifacts' && t.method === 'POST')).toHaveLength(1);
     expect(routeTrace.filter(t => t.path === '/rest/v1/reports' && t.method === 'PATCH')).toHaveLength(1);
     expect(routeTrace.some(t => t.path === '/rest/v1/rpc/workspace_storage_bytes' && t.status === 200)).toBe(true);
+    observer.assertAccepted();
     result = { verdict:'observed',stage,status:200,pending,htmlSha256:sha(html),artifactId:artifact.id,
       generatedAt:artifact.generated_at,projectRevision:project.updated_at,projectReads:projects,
       syntheticAuth:true,syntheticObjectSink:true };

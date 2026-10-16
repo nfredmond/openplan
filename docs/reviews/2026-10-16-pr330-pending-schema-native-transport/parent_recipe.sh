@@ -1,5 +1,5 @@
 #!/bin/sh
-# Parent-only entry. No admission is supplied with this preparation.
+# Parent-only r2 entry. Requires v2 admission in the new r2 private root.
 set -eu
 umask 077
 [ "$#" -eq 2 ] || exit 2

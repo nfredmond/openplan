@@ -65,3 +65,19 @@ module import, actual PostgREST errors, runtime mutation kills, artifact persist
 and native ACL recovery remain unproved. Real Auth, real Storage, browser,
 390px, raster/PDF, hosted operation, whole-installation recovery, scientific
 validation and human acceptance remain outside this proof.
+
+## Superseding P2-1 correction candidate
+
+The preceding sections retain the original 0e8 preparation record. Independent
+review `375b3fe029373ebc7af5a47eaa060ac49db95788` rejects that candidate because
+the installed SDK repeats failed reads and the original success filter misses
+statusless failures. That review result remains unchanged.
+
+The [r2 correction](../2026-10-16-pr330-pending-schema-no-replay-correction/README.md)
+adds a genuine SDK constructor adapter with retry disabled, a shared observer
+that fences every unexpected failure, scoped intentional-error classification,
+and no-network checks against those exact subjects. Its private root is
+`/home/nathaniel/.local/state/openplan/pr330-pending-schema-native-harness-20261016-r2`.
+It supplies new seals and v2 admission requirements. The original private packet
+and tracked r1 evidence remain historical and unchanged. The correction still
+requires a new independent review and parent-owned native execution.

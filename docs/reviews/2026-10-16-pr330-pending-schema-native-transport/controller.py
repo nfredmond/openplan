@@ -33,13 +33,15 @@ def private_json(path):
 
 def validate(admission, config, manifest, manifest_sha, now=None):
     now = time.time() if now is None else now
-    require(admission.get('schema') == 'openplan.pending-schema-native-admission.v1', 'Admission schema differs')
+    require(admission.get('schema') == 'openplan.pending-schema-native-admission.v2', 'Admission schema differs')
     require(admission.get('parentAuthorized') is True, 'Parent runtime authorization missing')
     require(admission.get('expiresEpoch',0) > now, 'Admission expired')
     require(admission.get('manifestSha256') == manifest_sha, 'Manifest seal differs')
     require(admission.get('sourceCommit') == SOURCE and admission.get('appTree') == APP_TREE, 'Candidate binding differs')
     require(admission.get('baselineCommit') == BASE, 'Baseline binding differs')
     require(re.fullmatch(r'[0-9a-f]{40}',admission.get('independentReviewCommit','')) is not None, 'Independent review receipt missing')
+    require(admission['independentReviewCommit'] not in ['375b3fe029373ebc7af5a47eaa060ac49db95788',
+      '0e8bdfd7ffe0bc3cb3339df684570c7413a92c14'],'Failed or self-reviewed r1 candidate cannot admit r2')
     target = admission.get('target',{})
     require(re.fullmatch(r'[0-9a-f]{64}',target.get('pgContainerId','')) is not None, 'New PostgreSQL identity missing')
     require(target.get('pgContainerId') != PROTECTED, 'Protected cluster refused')
@@ -247,9 +249,14 @@ def execute(stage, admission_sha):
         require(sha((PRIVATE/name).read_bytes()) == digest,'Private prepared input drift: '+name)
     for name,digest in manifest['packetFiles'].items():
         require(sha((PACKET/name).read_bytes()) == digest,'Packet input drift: '+name)
+    correction = PACKET.parent/'2026-10-16-pr330-pending-schema-no-replay-correction'
+    for name,digest in manifest['correctionFiles'].items():
+        require(sha((correction/name).read_bytes()) == digest,'Correction check source drift: '+name)
     donor = Path('/home/nathaniel/.t3/worktrees/openplan/t3-0f743997/openplan/node_modules')
     for name,digest in manifest['dependencyBindings'].items():
         require(sha((donor/name/'package.json').read_bytes()) == digest,'Donor dependency identity drift')
+    for name,digest in manifest['dependencySourceBindings'].items():
+        require(sha((donor/name).read_bytes()) == digest,'Donor dependency source drift')
     for name in ['receipt','platformInventory','staticSources']:
         file = PRIVATE/('bootstrap-'+name+'.json')
         private_json(file)

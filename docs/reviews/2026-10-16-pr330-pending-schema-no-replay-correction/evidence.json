@@ -1,0 +1,134 @@
+{
+  "admissionPresent": false,
+  "appTree": "bed283ab0c937ead65378a2e9d26c177ceee6938",
+  "baselineCommit": "b259d73e56d22d4935ef2789874cf69901786b33",
+  "blinds": [
+    "fresh independent source review",
+    "genuine installed 418 bootstrap",
+    "SQL validity/execution",
+    "Vitest/route imports",
+    "native PostgREST errors/fallback/failed narrowed read",
+    "native route mutation kills",
+    "native ACL restoration",
+    "actual artifact/report persistence",
+    "real Auth/Storage/browser/390px/PDF/hosted",
+    "whole installation/scientific/human acceptance"
+  ],
+  "compilerBuildFullSuite": false,
+  "correctionCodePins": {
+    "check-sdk.mjs": "bcd34b87094b01f118c83e115e3a41a00f75ab3eca725e79be6326639b245a4c",
+    "run_checks.py": "01733bc96afbb77f701bfecd86aa1eb28994a36df135249dd8fcf0d4b63faad9",
+    "seal.py": "bc7bc9b965c90a213dabd8f94dc6037efa5a459030ebe698406db8015f98bc57"
+  },
+  "dependencySourcePins": {
+    "@supabase/postgrest-js/dist/index.mjs": "afda25f52b6722f40f70f845fa1569b0b978c23d3e92eb9e453327751b78c00e",
+    "@supabase/postgrest-js/src/PostgrestBuilder.ts": "ab0e96ce5f138c2bbc52e9b882b51e9267bf4f4d46efb530305d9e270a9f053f",
+    "@supabase/postgrest-js/src/PostgrestClient.ts": "8bba0a983da611be09a7c136ad138b1240950a49a60f43825b380035f16bb594",
+    "@supabase/supabase-js/dist/index.mjs": "265765df0ffc6fa0f1280ef8e907e49ef535a70f43d31d1a1dc75cb87f2d321c",
+    "@supabase/supabase-js/src/SupabaseClient.ts": "9d562b698670235c1977ad094238060e49a31107c2474068a0c50be9a6084041"
+  },
+  "finding": "P2-1",
+  "independentRejection": "375b3fe029373ebc7af5a47eaa060ac49db95788",
+  "manifestSha256": "e1d18eaa10189d2dc5f89705626df171977f7faa77949d73e6bd1d7b9bc75724",
+  "nestedDelegation": false,
+  "networkCalls": 0,
+  "oldAdmissionAbsent": true,
+  "oldPrivateEntriesUnchanged": 36,
+  "oldPrivateInventorySha256": "e849a4f74f27717a2b40d4206cf569e50b88b322fb3a40bf2c17c8f43a330901",
+  "oldStageCount": 0,
+  "privateEvidence": {
+    "checks/adapter-01.private.receipt.json": "bf2f7a471280e596679a15a892d7711d483d91fafb8e195d72bf501c2217f836",
+    "checks/adapter-02.private.receipt.json": "00351fc39d09b7f4668df18e4f7032502cac74d22c6ebb1167a6d9b29f581572",
+    "checks/adapter-02/adapter-controls.json": "8b0e998f6d9b63a43cda927c05647261ac9a00823f17ee84c813ee8c9a63494f",
+    "checks/prepare-01.private.receipt.json": "6e3347fc819db25568b1e8ffceb4345010f543ca23f54f9c2e92819c5062414f",
+    "checks/pure-01.private.receipt.json": "f1d160e0f21e8d130282e883c7bc02b72e645eefbef1554ca708d44c160793db",
+    "checks/pure-02.private.receipt.json": "e337407d7b81f55b0c485a8d500bdce02b10a73a07c319e7b9b18f81e8502534",
+    "checks/sdk-01.private.receipt.json": "dc2d90126ced84bdc1916e9b4de2e51e24e8433c9245016332cdb2e331f4f7f5",
+    "checks/sdk-02.private.receipt.json": "304e7ee1c27c68360ecbffc46cb21af9aa14152036ed203a6bcbb274d9b383ac",
+    "checks/sdk-02/sdk-controls.json": "a6c607457bfb0935b5ff3537a0d0468360ac23e97815fb114aa8d5129a00d40c",
+    "old-private-after.json": "e849a4f74f27717a2b40d4206cf569e50b88b322fb3a40bf2c17c8f43a330901",
+    "old-private-before.json": "e849a4f74f27717a2b40d4206cf569e50b88b322fb3a40bf2c17c8f43a330901",
+    "pure-controls-02.json": "3d176f05b94434254cf3467c380f7195c7515738efeffe72b8ad3d7a5a1ec165"
+  },
+  "privateRoot": "/home/nathaniel/.local/state/openplan/pr330-pending-schema-native-harness-20261016-r2",
+  "rejectedCandidate": "0e8bdfd7ffe0bc3cb3339df684570c7413a92c14",
+  "routeOrVitestImport": false,
+  "runtimeCodePins": {
+    "check-adapter.mjs": "f2cdb6c0269a02af2fbdf89e215175f210cacba46e34500fdb705e39baf39d7f",
+    "check_prepared.py": "9ffbee8ffd516e023f358eb869e5187a3278c1a9288bf964fd02e05b830651ad",
+    "controller.py": "725a0a6fb11f039bf6e2903a871e80b67be0216c0346fc28ec470934400cd89e",
+    "native-route.test.ts": "9a28b3eac9dfef26d7bd767183cdb5776309d7b0461be59dd3c370221a183376",
+    "parent_recipe.sh": "993464f5c31941b589cde1c46a7cdcc37898d60249d202268d74b721ff96e48c",
+    "prepare.py": "720ea8828025dd588ce0e22216467e6130b2b7236bd0800e12387c615c1f2f4f",
+    "sdk-client.mjs": "4df2ec8f71f1517b243dc26e0a7090eea89e464207ab45ec067b8d55da730b60",
+    "transport-adapter.mjs": "172197d436e9b1d60e777df70c3e8b38d1bab22038b3ede35949a062e798bc63",
+    "transport-observer.mjs": "89ae5c3002d96b01cadd0385a2f3ac42cdc9651064f4b058125d225c6411a362",
+    "vitest.config.mts": "a35904d6ca207e7306dedca26d764d0835dc707560d1292d1dd282c6013e51c8"
+  },
+  "runtimeExecuted": false,
+  "sdkControls": {
+    "baselineDispatches": 1,
+    "controlOutcomes": [
+      {
+        "assertion": null,
+        "name": "harmless-observer",
+        "verdict": "SURVIVED"
+      },
+      {
+        "assertion": null,
+        "name": "harmless-sdk",
+        "verdict": "SURVIVED"
+      },
+      {
+        "assertion": "SDK must invoke the observer once",
+        "name": "sdk-retry-enabled",
+        "verdict": "NAMED_ASSERTION_FAILED"
+      },
+      {
+        "assertion": "network failure must latch",
+        "name": "network-latch-disabled",
+        "verdict": "NAMED_ASSERTION_FAILED"
+      },
+      {
+        "assertion": "statusless trace must fail acceptance",
+        "name": "statusless-filter-disabled",
+        "verdict": "NAMED_ASSERTION_FAILED"
+      },
+      {
+        "assertion": "retry request header must refuse",
+        "name": "request-retry-header-disabled",
+        "verdict": "NAMED_ASSERTION_FAILED"
+      },
+      {
+        "assertion": "retry response header must refuse",
+        "name": "response-retry-header-disabled",
+        "verdict": "NAMED_ASSERTION_FAILED"
+      },
+      {
+        "assertion": "wrong-project must be unexpected",
+        "name": "project-scope-disabled",
+        "verdict": "NAMED_ASSERTION_FAILED"
+      },
+      {
+        "assertion": "failure must fence the synthetic sink",
+        "name": "sink-fence-disabled",
+        "verdict": "NAMED_ASSERTION_FAILED"
+      }
+    ],
+    "harmlessSurvivors": 2,
+    "http503Dispatches": 1,
+    "namedFaultFailures": 7,
+    "rejectedReadDispatches": 1,
+    "restoration": "finally plus restored full checks",
+    "sdkRetryMutant": {
+      "externalDispatches": 1,
+      "independentReplayBypass": false,
+      "observerAttempts": 2,
+      "secondaryObserverRefusal": true
+    }
+  },
+  "sourceCommit": "607ee0895a79457181eda1d2ebbda1de4f2a4d40",
+  "sqlExecuted": false,
+  "stageCount": 0,
+  "status": "CORRECTED_SOURCE_CANDIDATE_REQUIRES_NEW_INDEPENDENT_REVIEW"
+}

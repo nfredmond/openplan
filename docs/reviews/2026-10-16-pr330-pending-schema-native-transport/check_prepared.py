@@ -11,7 +11,7 @@ from prepare import APP_TREE, BASE, PACKET, PG_IMAGE, PRIVATE, SOURCE, fixture_s
 def main():
     findings = []
     digest = '1'*64
-    admission = {'schema':'openplan.pending-schema-native-admission.v1','parentAuthorized':True,
+    admission = {'schema':'openplan.pending-schema-native-admission.v2','parentAuthorized':True,
       'expiresEpoch':200,'manifestSha256':digest,'sourceCommit':SOURCE,'appTree':APP_TREE,
       'baselineCommit':BASE,'independentReviewCommit':'2'*40,
       'target':{'pgContainerId':'3'*64,'pgrstContainerId':'4'*64,'pgImage':PG_IMAGE,
@@ -34,6 +34,7 @@ def main():
     findings.append({'control':'harmless admission comment','verdict':'SURVIVED'})
     faults = [
       ('authorization absent',('parentAuthorized',),False,'Parent runtime authorization missing'),
+      ('r1 admission',('schema',),'openplan.pending-schema-native-admission.v1','Admission schema differs'),
       ('expired',('expiresEpoch',),99,'Admission expired'),
       ('wrong app',('appTree',),'0'*40,'Candidate binding differs'),
       ('protected cluster',('target','pgContainerId'),PROTECTED,'Protected cluster refused'),
@@ -43,6 +44,7 @@ def main():
       ('copied protected data',('bootstrap','copiedProtectedData'),True,'Protected data copying refused'),
       ('419 downgrade',('bootstrap','ran419Or420'),True,'419/420 downgrade refused'),
       ('memory cap absent',('capacity',),{},'Capacity admission differs'),
+      ('failed review',('independentReviewCommit',),'375b3fe029373ebc7af5a47eaa060ac49db95788','Failed or self-reviewed r1 candidate cannot admit r2'),
     ]
     for name,keys,value,reason in faults:
         broken = copy.deepcopy(admission)
@@ -71,6 +73,26 @@ def main():
     namespace['validate'](broken,config,manifest,digest,now=100)
     findings.append({'control':'removed protected cluster guard','verdict':'DETECTED_GUARD_SURVIVOR',
       'meaning':'the protected-cluster rejection check fails with this guard removed'})
+    for label,line,keys,value,reason in [
+      ('r2 schema',"require(admission.get('schema') == 'openplan.pending-schema-native-admission.v2', 'Admission schema differs')",
+       ['schema'],'openplan.pending-schema-native-admission.v1','Admission schema differs'),
+      ('failed r1 review',"require(admission['independentReviewCommit'] not in ['375b3fe029373ebc7af5a47eaa060ac49db95788',\n      '0e8bdfd7ffe0bc3cb3339df684570c7413a92c14'],'Failed or self-reviewed r1 candidate cannot admit r2')",
+       ['independentReviewCommit'],'375b3fe029373ebc7af5a47eaa060ac49db95788','Failed or self-reviewed r1 candidate cannot admit r2'),
+    ]:
+        changed = original.replace(line,'pass # pure fault: guard removed')
+        assert changed != original,label
+        namespace = {'__name__':'pure_guard_mutant'}
+        broken = copy.deepcopy(admission)
+        broken[keys[0]] = value
+        try:
+            exec(compile(changed,'<pure-guard-mutant>','exec'),namespace)
+            namespace['validate'](broken,config,manifest,digest,now=100)
+            findings.append({'control':'removed '+label+' guard','verdict':'DETECTED_GUARD_SURVIVOR','expectedRejection':reason})
+        finally:
+            try: validate(broken,config,manifest,digest,now=100)
+            except RuntimeError as error: assert str(error) == reason
+            else: raise AssertionError('Restored '+label+' guard failed')
+            assert (PACKET/'controller.py').read_text() == original
     fixture = json.loads((PRIVATE/'fixture.json').read_text())
     sql = fixture_sql(fixture)
     assert sql == (PRIVATE/'sql/fixtures.sql').read_text()
