@@ -1,0 +1,49 @@
+{
+  "candidate": "d20e58787072ca05b7414c26fe16355f20056d49",
+  "base": "f8a571bb0a18b8b6501870acb5ef1e760d487e1c",
+  "appTree": "d577a9cd955018b3253f42b3d9af2a96a9a10b53",
+  "connectorTree": "228ce912b1cf63dba408445422dc6e2b690d91f4",
+  "disposition": "PREPARATION ONLY; three P2 findings; fresh review required before native admission",
+  "findings": [
+    "P2-1 shared parent/child request namespace",
+    "P2-2 provider-refusal setup violates retained schema",
+    "P2-3 unqualified caller JSONB cast in temporary-type shadow case"
+  ],
+  "directionExit": 0,
+  "baselineCases": 59,
+  "restoredCases": 59,
+  "harmlessSurvivors": 2,
+  "policyKills": 58,
+  "journalKills": 8,
+  "pins": {
+    "counts": {
+      "public": 22,
+      "private": 1052,
+      "preparedSQL": 56,
+      "source": 463,
+      "package": 15,
+      "precedingHelpers": 7,
+      "rebuiltSQLBodies": 56
+    },
+    "planSHA256": "63a801944821d4e85e9120717011a92f8faaa23eb3ebc289c88621d9ec5dbc84",
+    "packageSHA256": "a863bcdd07279ce5ff0a2593d39592f0caac53f1ea499e3d01a0ac0fd95f7e28",
+    "readRetainedFailures": 68,
+    "realAdmissionsAbsent": true,
+    "realStagesAbsent": true,
+    "nativeStagesExecuted": 0,
+    "SQLParsed": false,
+    "nativeTransport": false
+  },
+  "restoration": {
+    "policyRestored": true,
+    "journalRestored": true,
+    "executableCopiesExact": true,
+    "nativeAdmissionsAbsent": true,
+    "nativeStagesAbsent": true
+  },
+  "nativeStagesExecuted": 0,
+  "nativeSQLParsed": false,
+  "databaseAllocated": false,
+  "nativeAcceptance": "entirely unexecuted",
+  "privateRoot": "/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-independent-20261016"
+}

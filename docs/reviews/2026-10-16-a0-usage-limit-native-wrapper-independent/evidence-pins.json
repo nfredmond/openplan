@@ -1,0 +1,33 @@
+{
+  "candidate": "d20e58787072ca05b7414c26fe16355f20056d49",
+  "public": {
+    "REVIEW.md": {
+      "bytes": 12248,
+      "sha256": "5618c06a15780145593add11b024a0e5e2aa0cf520e727b53b2062c6006bb919"
+    },
+    "checks.json": {
+      "bytes": 1664,
+      "sha256": "3fafb9c1ae7425088a412b5565decf99246ac1e37441b277d16f1f2f1cefc6be"
+    }
+  },
+  "privateRoot": "/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-independent-20261016",
+  "privateManifest": {
+    "path": "private-inventory.json",
+    "entries": 365,
+    "sha256": "59b3fed58ef3beff7eb61e7af4b6fc0ba3da936ccd276c99e0fbe4d3ab77e672"
+  },
+  "selectedPrivateEvidence": {
+    "run_pure.py": "8bea80c7fb1f27996280e276929cc452e529de5a8ca4eaa43636749276be5a9d",
+    "pure.log": "2e2fd498e17b60bc9b45b8baa6e64e9200f8d45c67457d4fc9672b913d218684",
+    "pure-state/pure-controls-trial-01/result.json": "9c421f20a1a6f8d40ac5faebd829a807272ceebc243b2f7ce50e17771ed848aa",
+    "reproduce_seams.py": "2350f6a669b5199c555ee4fd9562dbfbdabc8dd480c51ad5cf71444ce853ba49",
+    "seams.log": "1930ba66cb4a22bd708857a1be1d4e976770bf7d2af4d0b98a51ddb4771a93e4",
+    "seams.json": "806dcd5c730301e8bcd8e93e4fa9d5c5f0228991dad718415a40956824673eb5",
+    "shadow-review.json": "cd5c4c6af7571d572de23a5d0d10b5e594634d9aba468222e53e5e25412fbca9",
+    "verify_pins.py": "10d9c108553c523da1103cd720343df8689d1586cfabb386a859f24959fb7654",
+    "pin-verification.json": "a2ea96d8f713ae6ae8873469e8bd1408436580ead9c578e989d2f633917f1750",
+    "final-restoration.json": "d13f79ac45e941a7fbd38fdf119b05d934cb9c8b31252ccabd5febd4f30c3385",
+    "direction.log": "9f43da5b24546d9ddbccc7a0414f3b3f1e55e041f79d956cf2b8d68499d12866"
+  },
+  "boundary": "Exact bytes and bounded pure controls; no native acceptance."
+}
