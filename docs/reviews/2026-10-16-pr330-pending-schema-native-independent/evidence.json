@@ -1,0 +1,125 @@
+{
+  "appTree": "bed283ab0c937ead65378a2e9d26c177ceee6938",
+  "baselineCommit": "b259d73e56d22d4935ef2789874cf69901786b33",
+  "blinds": [
+    "runtime bootstrap",
+    "SQL validity",
+    "Vitest/route imports",
+    "native errors",
+    "ACL recovery",
+    "Auth/Storage",
+    "browser",
+    "hosted",
+    "whole installation",
+    "failed narrowed-read native control",
+    "native runtime mutations and source/ACL restoration",
+    "desktop and 390px",
+    "raster/PDF",
+    "scientific and human acceptance"
+  ],
+  "candidate": "0e8bdfd7ffe0bc3cb3339df684570c7413a92c14",
+  "checks": {
+    "baselineMigrationPins": 418,
+    "dependencyPackagePins": 6,
+    "pinOracle": {
+      "brokenBytes": "source pin mismatch",
+      "harmless": "SURVIVED",
+      "restored": "MATCH"
+    },
+    "precedingSourceBindings": 16,
+    "preparedManifestEdges": 26,
+    "retainedPrivateOutputPins": 12,
+    "retrySpecimen": {
+      "503Calls": 2,
+      "baselineCalls": 1,
+      "failedReadCalls": 2,
+      "harmless": "SURVIVED",
+      "restoredCalls": 1
+    },
+    "runtimeStageDirectories": 0,
+    "sqlRegeneration": "exact bytes only",
+    "trackedRuntimeCodePins": 8
+  },
+  "dependencies": {
+    "@supabase/postgrest-js": "2.110.7",
+    "@supabase/supabase-js": "2.110.7",
+    "next": "16.3.8",
+    "vite": "7.3.6",
+    "vitest": "4.1.11",
+    "zod": "4.4.3"
+  },
+  "dependencySourcePins": {
+    "@supabase/postgrest-js/dist/index.mjs": "afda25f52b6722f40f70f845fa1569b0b978c23d3e92eb9e453327751b78c00e",
+    "@supabase/postgrest-js/src/PostgrestBuilder.ts": "ab0e96ce5f138c2bbc52e9b882b51e9267bf4f4d46efb530305d9e270a9f053f",
+    "@supabase/postgrest-js/src/types/common/common.ts": "b83315a6e0b6bd4887cff0807114d3afa437ce4ef7614a92297c095e3e80691b",
+    "@supabase/supabase-js/dist/index.mjs": "265765df0ffc6fa0f1280ef8e907e49ef535a70f43d31d1a1dc75cb87f2d321c",
+    "@supabase/supabase-js/src/SupabaseClient.ts": "9d562b698670235c1977ad094238060e49a31107c2474068a0c50be9a6084041"
+  },
+  "findings": [
+    {
+      "builderError": null,
+      "httpFailureFilterCount": 0,
+      "id": "P2-1",
+      "line": 68,
+      "observedNetworkFailureDispatches": 2,
+      "path": "docs/reviews/2026-10-16-pr330-pending-schema-native-transport/native-route.test.ts",
+      "priority": "P2",
+      "proof": "pure pinned SDK plus extracted observer, no route import or network",
+      "relatedLines": [
+        76,
+        216
+      ],
+      "title": "Failed reads replay automatically and can escape the failure assertion"
+    }
+  ],
+  "firstFailure": {
+    "cause": "Node jitless disables the WebAssembly parser used by stripTypeScriptTypes",
+    "error": "ERR_WEBASSEMBLY_NOT_SUPPORTED: WebAssembly is not supported in this environment, but is required for TypeScript",
+    "exit": 1,
+    "mutationKill": false,
+    "networkCalls": 0,
+    "response": "Remove only the two explicit TypeScript annotations from the extracted observer instead of invoking a parser",
+    "scope": "pure specimen setup only"
+  },
+  "limits": {
+    "buildOrFullSuite": false,
+    "databaseOperations": false,
+    "dockerOperations": false,
+    "fetchOrPush": false,
+    "localReportCommitOnly": true,
+    "nestedDelegation": false,
+    "networkCalls": 0,
+    "preparationSourceReviewOnly": true,
+    "rootWrites": false,
+    "servicesStarted": false,
+    "sourceApprovalGranted": false,
+    "vitestRouteImport": false
+  },
+  "packetCodePins": {
+    "check-adapter.mjs": "4127e7a4a2b3d911225e891e705868d114821d4f0838a74be663a681ba371c0b",
+    "check_prepared.py": "91579f28665f1a427c617ebfa94492f142f5a96a1ca1617ad7821cc1cdb580ea",
+    "controller.py": "04b1830e1e9dc51b5f97d493d51023c53897dca7cb2f0b9838ef046decf215b1",
+    "native-route.test.ts": "7eb9fa75fb002e0fd380787d87b1fb37ed6cf1aa47c7ddd2676ee48127396ad5",
+    "parent_recipe.sh": "234e9bc7886179cf91f9a138e1e7bb5ab80850b780e8df40713a5b8dca90e719",
+    "prepare.py": "bdf6cbb5b024aafc7c1beb75223d7ba47a3af48d447e69a9dc4a8e76562424de",
+    "transport-adapter.mjs": "172197d436e9b1d60e777df70c3e8b38d1bab22038b3ede35949a062e798bc63",
+    "vitest.config.mts": "a35904d6ca207e7306dedca26d764d0835dc707560d1292d1dd282c6013e51c8"
+  },
+  "parentState": "607/appbed frozen; PR330 watch and 420-versus-418 promotion hold unchanged",
+  "privateReviewPins": {
+    "inspect_pins.py": "edfb0fe8435d7979c5484061345c6091f8b14d6e2a9d80dc49080d31df4468ed",
+    "inspection.json": "721a472c06eddf6cb4af87a0b3efc3151732bccd41725b1e3582a8bd5c6bd285",
+    "retry-specimen.json": "eb228642e5b9c48e9461150081c2eb57c45bf7dfd750230a2bc57f7d86a3908f",
+    "retry-specimen.mjs": "4cb265b8a4e1fa2cb514175ad3752b6ec72a43369d5e8002b040f5a0ff3b7d2b",
+    "specimen-first-failure.json": "a60045b2cdeed54f5e14ae2cdb519e08670bf8a9a19d31ba8e27bdf687b09329"
+  },
+  "resourceBoundary": {
+    "addressSpaceBytes": 1073741824,
+    "cacheHomeTemp": "owned private review root",
+    "nodeJitless": true,
+    "nodeOldSpaceMiB": 128,
+    "serialization": "existing compiler-repair-checks-20261015.lock, nonblocking"
+  },
+  "sourceCommit": "607ee0895a79457181eda1d2ebbda1de4f2a4d40",
+  "status": "CHANGES_REQUESTED_P2"
+}
