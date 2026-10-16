@@ -1,0 +1,56 @@
+{
+  "actualCaptureAuthorityFiles": [
+    "capture-review.md",
+    "capture-window.json",
+    "capture-grant.json"
+  ],
+  "captureOuterArgv": [
+    "/bin/bash",
+    "/home/nathaniel/.local/state/openplan/budget-native-observe-preparation-20261016/run-capture-window.sh"
+  ],
+  "captureRequestSHA256": "c4bcc4882f50543da4fec0f542ad730069c76b606a75ddff462e72d5d8e5a4e6",
+  "captureWrapperSHA256": "ed59087c8f9eb7f3dd61e76cad73a7ffe8ce3a8c10b54b560c8d81068f5553e1",
+  "collectorArgv": [
+    "/usr/bin/python3",
+    "-B",
+    "/home/nathaniel/.local/state/openplan/budget-catalog-outer-transport-20261016/collector.py",
+    "--collect-once"
+  ],
+  "collectorAuthorityFile": "/home/nathaniel/.local/state/openplan/budget-catalog-outer-transport-20261016/collector-authorization.json",
+  "collectorSHA256": "05bc862604ebc65bf52ae5f58565cf30f765080d8df5bc14b142ba481d8066cc",
+  "deadlineSeconds": 115,
+  "lockMode": "UNCHANGED_ONE_NONBLOCKING_EXCLUSIVE",
+  "nativeOperationGranted": false,
+  "origin": "New standalone source derived from visible successful inline pure parent command. No retained standalone source existed. Not yet executed.",
+  "postShow": "Retain raw only; no identity/limit binding or extra manager query.",
+  "runtimePins": {
+    "controller.py": {
+      "bytes": 23660,
+      "mode": 436,
+      "sha256": "d19ac7a2840aecde45f6623b744c48c183f8ed7d2c4beb25153ca162285caf60",
+      "uid": 1000
+    },
+    "journal.py": {
+      "bytes": 6172,
+      "mode": 436,
+      "sha256": "4309e4d05c5d86f44ab0832fe4932681a54e00cd5070b7da2827fb8118d0201c",
+      "uid": 1000
+    },
+    "policy.py": {
+      "bytes": 5369,
+      "mode": 436,
+      "sha256": "142f4bf84a88631aac1e96e4d9c0801e92fa8133fb9212b41cd4e6059377e597",
+      "uid": 1000
+    },
+    "sql.py": {
+      "bytes": 17422,
+      "mode": 436,
+      "sha256": "d2bd48d5f3583e064a0160b6a6c1988f8261d33ef28f7da5377d5151349a13e3",
+      "uid": 1000
+    }
+  },
+  "schema": 1,
+  "status": "SOURCE_PREPARATION_ONLY_NOT_AUTHORITY",
+  "stderrLimit": 65536,
+  "stdoutLimit": 1048576
+}

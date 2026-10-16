@@ -1,0 +1,6 @@
+Running as unit: openplan-budget-outer-transport-pure-20261016.service; invocation ID: bd53b8e23d0c44f09386464d8ec4c126
+          Finished with result: success
+Main processes terminated with: code=exited, status=0/SUCCESS
+               Service runtime: 1.998s
+             CPU time consumed: 251ms
+                   Memory peak: 21.4M (swap: 0B)

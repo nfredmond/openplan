@@ -1,0 +1,14 @@
+{
+  "initialToolChunkId": "beaf4e",
+  "initialToolSHA256": "b73f745241ae7c468484a6daf7049e5317b78cbb716dc7a7e364fddf6b4b88fd",
+  "invocation": "bd53b8e23d0c44f09386464d8ec4c126",
+  "lockRelease": "wrapper terminal closes its held FD9; no reacquisition or extra inventory query",
+  "parentPID": 2007919,
+  "returncode": 0,
+  "sessionId": 76100,
+  "status": "terminal-success",
+  "terminalToolChunkId": "23e517",
+  "terminalToolSHA256": "30e02751c151434a705c968d5d58745279ee3febdeb9fe3439402918086f9153",
+  "transportTerminalSHA256": "b6978d0b0bafea6ae915cdcd9e38146f599df19e9a2091bcbb471bb0207b63d0",
+  "wrapperPID": 2007923
+}

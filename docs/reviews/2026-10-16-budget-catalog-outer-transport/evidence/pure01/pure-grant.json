@@ -1,0 +1,46 @@
+{
+  "requestSHA256": "2d2b02565ee8347463d49fb59b4367fd5ef96e70a406d33ad191440bb34325ef",
+  "pureOperationGranted": true,
+  "nativeOperationGranted": false,
+  "exclusive": true,
+  "uid": 1000,
+  "unitName": "openplan-budget-outer-transport-pure-20261016",
+  "notBefore": 1792194715,
+  "notAfter": 1792195137,
+  "outerArgv": [
+    "/bin/bash",
+    "/home/nathaniel/.local/state/openplan/budget-catalog-outer-transport-20261016/run-pure-window.sh"
+  ],
+  "managerArgv": [
+    "/usr/bin/systemd-run",
+    "--user",
+    "--wait",
+    "--pipe",
+    "--unit=openplan-budget-outer-transport-pure-20261016",
+    "-p",
+    "RuntimeMaxSec=120",
+    "-p",
+    "MemoryMax=512M",
+    "-p",
+    "MemorySwapMax=0",
+    "-p",
+    "CPUQuota=50%",
+    "-p",
+    "TasksMax=64",
+    "-p",
+    "UMask=0077",
+    "/bin/bash",
+    "/home/nathaniel/.local/state/openplan/budget-catalog-outer-transport-20261016/in-unit.sh"
+  ],
+  "resources": {
+    "cpuPercent": 50,
+    "memoryMaxBytes": 536870912,
+    "memorySwapMaxBytes": 0,
+    "outerDeadlineSeconds": 145,
+    "outerEachStreamLimit": 1048576,
+    "runtimeMaxSeconds": 120,
+    "tasksMax": 64
+  },
+  "oneAttempt": true,
+  "scope": "Collector supplied Popen/FD/clock only; fourfaultfiveassertions plusbaselineharmlessrestoration. No capture import/native/collectorauthorization/admission/successor. Stopunexpectedfailurewithoutretry."
+}

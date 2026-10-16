@@ -1,0 +1,50 @@
+[
+  {
+    "name": "stream-overflow",
+    "new": "                    if counts[label] > bound:\n                        counts[label] = bound  # Wrong: suppress overflow and observed prefix.",
+    "old": "                    if counts[label] > bound:\n                        raise RuntimeError('collector-overflow:'+label)",
+    "tests": [
+      {
+        "mode": "stdout-overflow",
+        "reason": "stdout-overflow-refused"
+      },
+      {
+        "mode": "stderr-overflow",
+        "reason": "stderr-overflow-refused"
+      }
+    ]
+  },
+  {
+    "name": "deadline-elapsed",
+    "new": "    left = DEADLINE  # Wrong: discard elapsed time.",
+    "old": "    left = DEADLINE-(time.monotonic()-start)",
+    "tests": [
+      {
+        "mode": "timeout",
+        "reason": "timeout-refused"
+      }
+    ]
+  },
+  {
+    "name": "nonzero-refusal",
+    "new": "    need(terminal['failure'] is None, 'collector-transport-refused')",
+    "old": "    need(terminal['returncode'] == 0 and terminal['failure'] is None, 'collector-transport-refused')",
+    "tests": [
+      {
+        "mode": "nonzero",
+        "reason": "nonzero-refused"
+      }
+    ]
+  },
+  {
+    "name": "capture-manager-correlation",
+    "new": "        # Wrong: omit actual capture-to-manager invocation match.",
+    "old": "        need(row.get('invocation') == invocation, 'capture-manager-invocation')",
+    "tests": [
+      {
+        "mode": "correlation",
+        "reason": "terminal-correlation-refused"
+      }
+    ]
+  }
+]

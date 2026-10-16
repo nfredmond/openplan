@@ -1,0 +1,17 @@
+{
+  "backendDeath": "UNASSESSED",
+  "extraManagerQuery": false,
+  "invocation": "bd53b8e23d0c44f09386464d8ec4c126",
+  "mainCode": "exited",
+  "mainStatus": 0,
+  "postShow": "RAW_UNBOUND_DEFAULTS; no actual invocation or limits derived",
+  "rawShowStreamSHA256": "a3747faaba2c6f85505268d2a194b337a5264be6e12f8a5fcb1d1a9a9db50cd5",
+  "rawWaitStreamSHA256": "e3ff39dd9752a51e5247ea3c58cc175ed9ba26fa9600af484254276ff3d8ec4f",
+  "reportedCPUMilliseconds": 251,
+  "reportedMemoryPeak": "21.4M manager-rounded",
+  "reportedRuntimeSeconds": 1.998,
+  "reportedSwap": "0B",
+  "result": "success",
+  "status": "manager-wait-reported-success-post-show-unbound",
+  "unitName": "openplan-budget-outer-transport-pure-20261016"
+}

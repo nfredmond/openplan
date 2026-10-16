@@ -1,0 +1,23 @@
+{
+  "requestSHA256": "2d2b02565ee8347463d49fb59b4367fd5ef96e70a406d33ad191440bb34325ef",
+  "grantSHA256": "3c9bb6b0f1f509521d5b4baf96e4e358f3f4cacfff8bb3ee5f0f4aad710d8cca",
+  "outerArgv": [
+    "/bin/bash",
+    "/home/nathaniel/.local/state/openplan/budget-catalog-outer-transport-20261016/run-pure-window.sh"
+  ],
+  "parentBounds": {
+    "seconds": 145,
+    "eachStreamBytes": 1048576
+  },
+  "memSampleBytes": 13112832000,
+  "rootAuthority": "One purewindowONLY; original globally shared lockfilemodeEXCLUSIVE -n -x",
+  "runtimeForbidden": [
+    "actualcatalogcapture",
+    "OBSERVE",
+    "nativeSQL18",
+    "nativeSQL20",
+    "provider",
+    "browser",
+    "successor"
+  ]
+}

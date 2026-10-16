@@ -1,0 +1,67 @@
+{
+  "base": "553dbc9768e77fcd0e62f8d9977ed6d297f852fa",
+  "manifestSelf": "Excluded. No local commit until applicable checks.",
+  "metadataOnly": true,
+  "namedAssertions": 5,
+  "packetFiles": {
+    "REPORT.md": {
+      "bytes": 7573,
+      "mode": 436,
+      "sha256": "bd7c819e79bee2fe2131cfbfaaf165cb7294ce0647270af53a2542be882bbee9",
+      "uid": 1000
+    },
+    "collector-plan.json": {
+      "bytes": 2038,
+      "mode": 384,
+      "sha256": "25f18f09def992ed2272c9180ace26ee723a82cc5578299b815cb05548199fca",
+      "uid": 1000
+    },
+    "collector.py": {
+      "bytes": 11991,
+      "mode": 436,
+      "sha256": "05bc862604ebc65bf52ae5f58565cf30f765080d8df5bc14b142ba481d8066cc",
+      "uid": 1000
+    },
+    "controls.py": {
+      "bytes": 10957,
+      "mode": 436,
+      "sha256": "86127c2118e46d9cc9886a2a2bf011fef0e1dfee90d2f1fa6a1c4f88afa1f127",
+      "uid": 1000
+    },
+    "in-unit.sh": {
+      "bytes": 783,
+      "mode": 436,
+      "sha256": "6038ab7ff2243c01df5c5dd46ebf4d97d56aff9c249f9579bb7c678ca1702f7c",
+      "uid": 1000
+    },
+    "mutations.json": {
+      "bytes": 1491,
+      "mode": 384,
+      "sha256": "65ac7317a7f1e0c91e4bdd47e60f64eaa77f18b359bf781e3b6a86e89ccf8556",
+      "uid": 1000
+    },
+    "pure-window-request.json": {
+      "bytes": 14499,
+      "mode": 384,
+      "sha256": "2d2b02565ee8347463d49fb59b4367fd5ef96e70a406d33ad191440bb34325ef",
+      "uid": 1000
+    },
+    "pure_runner.py": {
+      "bytes": 4841,
+      "mode": 436,
+      "sha256": "555ddbe2ec4e0642fe6f03acfc36ea824364e83df6d34b66ca2588711f3111aa",
+      "uid": 1000
+    },
+    "run-pure-window.sh": {
+      "bytes": 960,
+      "mode": 436,
+      "sha256": "dda7b94f0f6b823aa4c5ee35b6fa529b3d5395227fdadae7c3bd97724dea2def",
+      "uid": 1000
+    }
+  },
+  "privateRoot": "/home/nathaniel/.local/state/openplan/budget-catalog-outer-transport-20261016",
+  "requestSHA256": "2d2b02565ee8347463d49fb59b4367fd5ef96e70a406d33ad191440bb34325ef",
+  "schema": 1,
+  "sourceFaults": 4,
+  "status": "SOURCE_FIRST_UNCOMMITTED_UNEXECUTED"
+}
