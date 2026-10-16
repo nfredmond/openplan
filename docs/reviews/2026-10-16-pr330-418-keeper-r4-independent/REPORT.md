@@ -125,7 +125,7 @@ terminal records. These receipts establish pure preparation, not fixture
 operation. No plan, admission, connection, passfile, credential env file or
 runtime runs directory exists in the author private root.
 
-## A review metadata-reader mistake is preserved separately
+## Two review metadata-reader mistakes are preserved separately
 
 The first comparison above checks every one of the 2,554 listed entries by hash
 and mode. A later optional comparison of the complete file set fails because
@@ -140,6 +140,19 @@ only the metadata correction. The corrected reader excludes exactly
 matches all 2,554 files; directory/file modes also match. Evidence distinguishes
 the first listed-entry comparison from this final set comparison. No subject
 bytes/modes change, and no TEST, flock or unit reruns.
+
+The initial clean review commit is
+`4b64c76d8d3eb906b1454666c3049355ebc6a243`. A post-commit checksum command
+then runs from the repository root, although SHA256SUMS lists report-directory
+relative paths. It compares the unrelated root README and cannot open the five
+other relative files. This wrong-cwd output is not an actual seal mismatch or
+source failure. The earlier report-directory checksum check matched all six
+entries. Root authorizes retaining the exact command/raw error, one corrected
+report-directory checksum invocation, additive evidence and a docs-only followup
+commit. The original clean commit remains history. `reader-errors.json` records
+both reader errors and the metadata-only disposition. The private custody
+supplement binds the added error record without rewriting the initial manifest.
+No subject, TEST, flock, unit or runtime operation follows this correction.
 
 ## The custom fixture and operating limits remain unchanged
 

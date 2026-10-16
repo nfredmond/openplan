@@ -1,0 +1,48 @@
+{
+  "initialReaderCorrection": {
+    "exact": true,
+    "excludedOnly": "/home/nathaniel/.local/state/openplan/pr330-418-bootstrap-20261016-r4/custody-final.json",
+    "files": 2554,
+    "retainedNestedManifestPaths": [
+      "inputs/preceding/r3/custody-final.json"
+    ]
+  },
+  "initialReaderError": {
+    "classification": "REVIEW_METADATA_COMPARATOR_FAILURE",
+    "disposition": "root authorization requested before corrected metadata-only comparison",
+    "failedExpression": "actual={str(p.relative_to(root)) for p in root.rglob('*') if p.is_file() and p.name!='custody-final.json'}; assert actual==set(files)",
+    "mutationKill": false,
+    "nativeOperation": false,
+    "observedError": "Traceback (most recent call last): File \"<stdin>\", line 14, in <module>; AssertionError",
+    "plannedCorrection": "exclude only p == root/'custody-final.json'",
+    "reason": "post-unit inventory set assertion failed; comparator excludes every basename custody-final.json, including nested retained provenance",
+    "subjectChanged": false,
+    "testUnitAffected": false
+  },
+  "noTestFlockUnitRuntimeRerun": true,
+  "originalPrivateCustodyUnchanged": {
+    "file": "review-private-custody.json",
+    "listedFiles": 481,
+    "sha256": "60a45331eff8fc00d82dc442fc92c1c6aa11f43bdecae061c5592e73bca9e292"
+  },
+  "postcommitReaderError": {
+    "actualSealMismatch": false,
+    "classification": "REVIEW_METADATA_WRONG_CWD",
+    "command": "sha256sum -c docs/reviews/2026-10-16-pr330-418-keeper-r4-independent/SHA256SUMS",
+    "cwd": "/home/nathaniel/.t3/worktrees/openplan/t3-fd803750",
+    "earlierReportDirectoryCheck": "all six entries OK before initial clean commit",
+    "exit": 1,
+    "mutationKill": false,
+    "originalCleanCommit": "4b64c76d8d3eb906b1454666c3049355ebc6a243",
+    "rawError": "README.md: FAILED\nsha256sum: REPORT.md: No such file or directory\nREPORT.md: FAILED open or read\nsha256sum: evidence.json: No such file or directory\nevidence.json: FAILED open or read\nsha256sum: inspect_metadata.py: No such file or directory\ninspect_metadata.py: FAILED open or read\nsha256sum: review_job.py: No such file or directory\nreview_job.py: FAILED open or read\nsha256sum: review_manager.py: No such file or directory\nreview_manager.py: FAILED open or read\nsha256sum: WARNING: 1 computed checksum did NOT match\nsha256sum: WARNING: 5 listed files could not be read\n",
+    "rootAuthorizedCorrection": "one checksum invocation from report directory after additive evidence and resealing; docs-only followup commit; no tests/flock/unit/runtime",
+    "sourceFailure": false,
+    "subjectBytesOrModesChanged": false,
+    "testUnitAffected": false
+  },
+  "privateAddedFile": {
+    "file": "wrong-cwd-checksum-error.json",
+    "mode": 384,
+    "sha256": "2edd4b62f6985c67d69282d02565ac1430f33efef384b4b4878c18394b099252"
+  }
+}

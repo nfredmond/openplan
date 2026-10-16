@@ -625,6 +625,23 @@
     "root": "/home/nathaniel/.local/state/openplan/pr330-418-keeper-r4-independent-20261016",
     "sha256": "60a45331eff8fc00d82dc442fc92c1c6aa11f43bdecae061c5592e73bca9e292"
   },
+  "privateCustodySupplement": {
+    "files": {
+      "wrong-cwd-checksum-error.json": {
+        "bytes": 1302,
+        "mode": 384,
+        "sha256": "2edd4b62f6985c67d69282d02565ac1430f33efef384b4b4878c18394b099252"
+      }
+    },
+    "originalManifestSha256": "60a45331eff8fc00d82dc442fc92c1c6aa11f43bdecae061c5592e73bca9e292",
+    "originalManifestUnchanged": true
+  },
+  "readerErrorSupplement": {
+    "bothErrorsRetained": true,
+    "file": "reader-errors.json",
+    "originalCleanCommitPreserved": "4b64c76d8d3eb906b1454666c3049355ebc6a243",
+    "sha256": "3237bd72cfd4f985920ff269db5896317b47a70eec23631852fff97154b4f710"
+  },
   "reviewBase": "05dd3e8da4a4572437f06e771b0a2477873e681f",
   "reviewBranch": "t3/pr330-418-keeper-r4-independent-review",
   "reviewScripts": {

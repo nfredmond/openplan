@@ -7,7 +7,9 @@ reviewed source/inert-control boundary. No native or operating admission follows
 Read REPORT.md for the scoped verdict and exclusions. Evidence separates the
 author's 117 reused and 18 new observations, the preserved failed campaign,
 nine independent constructor observations, and a corrected metadata-reader
-mistake. One explicitly granted TEST unit exits zero and releases its flock.
+mistake. An additive reader-errors.json also retains a later wrong-cwd checksum
+invocation. Neither reader error changes subject evidence. One explicitly granted
+TEST unit exits zero and releases its flock.
 No inherited campaign reruns.
 
 Private evidence is under
