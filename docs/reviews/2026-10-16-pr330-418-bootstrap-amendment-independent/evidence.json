@@ -1,0 +1,207 @@
+{
+  "P1": 0,
+  "P2": 2,
+  "candidateCommit": "82aac7c1b7ccb80759c52ab682a75fbadcad1f71",
+  "copiedControls": {
+    "blind": "No native SQL, images, tables, roles, seeds, transactions, ACK, cancellation or HTTP acceptance",
+    "count": 42,
+    "counts": {
+      "MATCH": 6,
+      "NAMED_ASSERTION_FAILURE": 5,
+      "REFUSED": 28,
+      "SURVIVED": 3
+    },
+    "pathAdaptations": {
+      "pure_manager.py": {
+        "adaptedSha256": "62b726e5fa7722f6107b610116944a6ae6185b1cba071947aad752b09717334f",
+        "originalSha256": "cb4d5c3a66e295a97960a9f9effc1600ef1ade600a7b376fb6e12b4253ccad7e"
+      },
+      "r2_core.py": {
+        "adaptedSha256": "71530344d4292c961f59ed791e432f929c40d8b937fe4cac658b539fb287be36",
+        "originalSha256": "db1df100368a0ba81d42660729f441669dec0974ed4effb61a97b60b7a173cc1"
+      }
+    },
+    "sha256": "57f47866b669e31875920182a98c425c980823e2f93f935abca4a115e9e46c4c"
+  },
+  "findings": [
+    {
+      "id": "R2-P2-01",
+      "priority": "P2",
+      "replay": "evidence/oid-replay.json",
+      "source": "r2_controller.py:312; r2_prepare.py:178-180",
+      "title": "Raw OID JSON conflicts with integer identity guards"
+    },
+    {
+      "id": "R2-P2-02",
+      "priority": "P2",
+      "replay": "evidence/timeout-replay.json",
+      "source": "r2_controller.py:184-198",
+      "title": "Exceptional client path omits known terminal exit"
+    }
+  ],
+  "nativeAcceptance": false,
+  "nativeAdmission": false,
+  "privateEvidence": {
+    "files": 483,
+    "manifest": "review-private-manifest.json",
+    "root": "/home/nathaniel/.local/state/openplan/pr330-418-bootstrap-amendment-independent-20261016",
+    "sha256": "4fec5fc978793898105920a6d6fc1882158010488d3e37693e99d244eb518d8d"
+  },
+  "privateModeCorrection": {
+    "ownedEntriesCorrected": 27,
+    "priorRootsTouched": false,
+    "record": "evidence/private-mode-correction.json"
+  },
+  "replays": {
+    "oid-replay.json": {
+      "SQL": "raw oid expressions, no cast in initialized-pg.sql and platform.sql",
+      "blind": "serialization shape supplied from the user observation; no PostgreSQL executed",
+      "harmless": "SURVIVED",
+      "restored": true,
+      "results": [
+        {
+          "accepted": true,
+          "oidType": "int"
+        },
+        {
+          "accepted": true,
+          "oidType": "int"
+        },
+        {
+          "accepted": false,
+          "reason": "initialized PG target differs"
+        },
+        {
+          "accepted": true,
+          "oidType": "int"
+        }
+      ],
+      "singleChangedField": "oid: integer 5 -> string 5"
+    },
+    "timeout-replay.json": {
+      "blind": "owned inert Python timeout, no SQL/Docker/backend cancellation",
+      "harmless": "SURVIVED",
+      "outcomes": [
+        {
+          "actualOwnedChildExit": -15,
+          "case": "baseline",
+          "journalEvents": [
+            "read-intent",
+            "client-pid-returned",
+            "lost-ack-or-client-failure-no-replay"
+          ],
+          "terminalExitPersisted": false
+        },
+        {
+          "actualOwnedChildExit": -15,
+          "case": "harmless",
+          "journalEvents": [
+            "read-intent",
+            "client-pid-returned",
+            "lost-ack-or-client-failure-no-replay"
+          ],
+          "terminalExitPersisted": false
+        }
+      ],
+      "restored": true
+    }
+  },
+  "runtimeExecuted": false,
+  "sourceAudit": {
+    "authorControlTrials": [
+      {
+        "count": 37,
+        "sha256": "2176cf960a54d46ac0b9e00a040b782c9764f1f949ff8d8bf0932acbcdecfd52",
+        "trial": "trial-02"
+      },
+      {
+        "count": 40,
+        "sha256": "1d713d04f053b215061f7fa8d4dde5c1aa478dcb334c22239fcc7f39e92f8469",
+        "trial": "trial-03"
+      },
+      {
+        "count": 42,
+        "sha256": "33a42a4a1e8f9cf2d151e35e4ad06c279d726aa43abd8e0aa7e58f3a690a114d",
+        "trial": "trial-04"
+      },
+      {
+        "count": 42,
+        "sha256": "a37da97d0ca5c2a23ba801f750c15d1b65e671a5db2401cc5a4b28296f02226e",
+        "trial": "trial-05"
+      }
+    ],
+    "candidateCommit": "82aac7c1b7ccb80759c52ab682a75fbadcad1f71",
+    "collectors": [
+      {
+        "commit": "b83123e2e565a479ea5c2e51e18d095f19ad1b41",
+        "files": 11,
+        "packet": "2026-10-16-pr330-418-official-static-source-completion",
+        "sealSha256": "23c881149745d67a378eeafa9c9b8044771b194c3e7c9284b336683637f523e2"
+      },
+      {
+        "commit": "b83123e2e565a479ea5c2e51e18d095f19ad1b41",
+        "files": 13,
+        "packet": "2026-10-16-pr330-official-runner-source-closure",
+        "sealSha256": "07d11b0adb66c3802fc1ecdf11623b118999b8499b92eb14029003a00f935989"
+      },
+      {
+        "commit": "ef02c2ee87b8860cd59287d6957c673d2aecd642",
+        "files": 20,
+        "packet": "2026-10-16-pr330-auth-pop-runner-closure",
+        "sealSha256": "62efff0960b6c6a13dc2fce4f30f3111dc95b328475bbf0cf6100e1a43b03b61"
+      }
+    ],
+    "manifestSha256": "fbca7c5adc4781857e187f6b21ce4540f051c9a0ca1e2d64351e1386acfd2958",
+    "nativeInputsPresent": false,
+    "preservedOriginalFailureControls": 12,
+    "preservedOriginalInputs": 913,
+    "publicFiles": 14,
+    "publicSealSha256": "fad254539422abd2dd723e4dd8b0465a4d3b939ba85654ac08174defff56dd64",
+    "rederivedInputs": 1786,
+    "runtimeExecuted": false,
+    "sealedInputs": 1786,
+    "sourceBindingsSha256": "4372845dd78f72009f2adb9d6dc7e0e269ed7a07a95a8ae8a6628311cab5b81b"
+  },
+  "testUnits": {
+    "metricsSource": "systemd-run terminal result; swap0B each",
+    "noSubjectUnitOrService": true,
+    "sharedFlock": "/home/nathaniel/.local/state/openplan/compiler-repair-checks-20261015.lock",
+    "unitLimits": {
+      "CPUQuota": "50%",
+      "MemoryMax": 1073741824,
+      "MemorySwapMax": 0,
+      "TasksMax": 128
+    },
+    "units": [
+      {
+        "RuntimeMaxSec": 120,
+        "elapsed": "2.559s",
+        "exit": 0,
+        "memoryPeak": "106.9M",
+        "name": "openplan-pr330-418-independent-direction-20261016"
+      },
+      {
+        "RuntimeMaxSec": 180,
+        "elapsed": "6.915s",
+        "exit": 0,
+        "memoryPeak": "58M",
+        "name": "openplan-pr330-418-independent-test-20261016"
+      },
+      {
+        "RuntimeMaxSec": 120,
+        "elapsed": "663ms",
+        "exit": 0,
+        "memoryPeak": "18.2M",
+        "name": "openplan-pr330-418-independent-replay-20261016"
+      },
+      {
+        "RuntimeMaxSec": 120,
+        "elapsed": "1.838s",
+        "exit": 0,
+        "memoryPeak": "32.6M",
+        "name": "openplan-pr330-418-independent-audit-20261016"
+      }
+    ]
+  },
+  "verdict": "REVISE_BEFORE_NATIVE_ADMISSION"
+}
