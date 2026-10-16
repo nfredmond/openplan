@@ -1,0 +1,185 @@
+{
+  "admissionWritten": false,
+  "assignedBranch": "t3/pr330-official-static-source-completion",
+  "blindCategories": [
+    "synthetic parser controls do not prove Docker export authenticity",
+    "no native operating, SQL, service, or installation acceptance",
+    "member budget uses a scaled threshold; cgroup fault controls exercise the parsed predicate in private files, not allocation or Docker daemon memory",
+    "no registry signature or remote tag verification; local image digest and byte provenance only",
+    "static sources do not prove actual history/role/startup state",
+    "chosen cached Auth/Storage tags are not verified against a protected installation"
+  ],
+  "controllerCodeChanged": false,
+  "coverage": {
+    "authExpectedInstalledVersionSet": false,
+    "authRunnerSource": false,
+    "authSqlInputs": true,
+    "officialCliHistoryDDLAndRunnerSource": false,
+    "pgDefaultEntrypointAndConfig": true,
+    "pgDefaultSourcesMatchPrior60": true,
+    "storageNumericOrderAndHistoryDDL": true,
+    "storageRunnerAndLibrarySource": true,
+    "storageRuntimeImportClosure": false,
+    "upstreamRegistrySignatureOrTagVerification": false
+  },
+  "developmentFailures": [
+    {
+      "error": "SyntaxError: unclosed parenthesis",
+      "imageStreamStarted": false,
+      "trial": "before pg-01"
+    },
+    {
+      "error": "TypeError: Path.open does not accept opener",
+      "imageStreamStarted": false,
+      "trial": "pg-01"
+    },
+    {
+      "correction": "gzip-aware parser, raw blob and decompressed diffID hashes",
+      "error": "UnicodeDecodeError on small gzip layer classified as JSON",
+      "trial": "pg-02"
+    },
+    {
+      "correction": "bind manifest-based image identity through OCI graph",
+      "error": "config/image digest mismatch",
+      "trial": "pg-03"
+    },
+    {
+      "correction": "named missing-layer refusal before dereference",
+      "error": "KeyError: absent/layer.tar",
+      "trial": "controls-02"
+    },
+    {
+      "correction": "retain all member metadata; targeted mutation and refreshed captures",
+      "error": "unselected ancestor replacement could preserve lower selected descendants",
+      "trial": "final parser review"
+    },
+    {
+      "correction": "record original mode/hash and correct to 0600; preserve failed seal receipt",
+      "error": "metadata-only source-audit.json at 0664",
+      "trial": "first final seal"
+    }
+  ],
+  "fetchPerformed": false,
+  "finalCaptures": {
+    "auth": {
+      "captureSha256": "0a809c3f0edf3b785860b7f7bbdf508a8a24d59bbae21fe0b6050b272e08485e",
+      "files": 70,
+      "trial": "auth-03"
+    },
+    "pg": {
+      "captureSha256": "b87f5dfc1926be4ae77c2125082c1f1893d95f960ab8faf12ac7f375793b071c",
+      "files": 84,
+      "trial": "pg-06"
+    },
+    "storage": {
+      "captureSha256": "92ea2f10773f0020a3a1cba7ebe188b85e8ad2e036334b370b04f2d05fe0ec52",
+      "files": 167,
+      "trial": "storage-04"
+    }
+  },
+  "initialCleanCommit": "05dd3e8da4a4572437f06e771b0a2477873e681f",
+  "localFastForwardBase": "f8249237a718220cea9fcb3da0cd92de4f886583",
+  "missing": [
+    "matching official Auth runner/template/history/config source",
+    "official CLI history DDL and runner role/transaction source",
+    "reviewed Storage migration-only import/configuration closure"
+  ],
+  "nativeOperatingAcceptance": false,
+  "operationsNotPerformed": [
+    "container create/start/run/build/pull/inspect",
+    "service startup",
+    "SQL/database/network/provider/account/browser operations",
+    "credentials generation or protected config/env/history reads",
+    "controller amendment",
+    "full tests/build/push/PR/release",
+    "nested delegation"
+  ],
+  "parserControls": {
+    "collectorSha256": "b0b5bba1db0a2bd5c6c153c42b081c04f1badfe12dc2a9bf3e2bec2d95916d9e",
+    "observations": 42,
+    "outcomes": {
+      "KILLED": 17,
+      "SURVIVED": 1,
+      "expected refusal": 22,
+      "pass": 2
+    },
+    "privateTrial": "controls-11",
+    "sourceAndStreamRestored": true
+  },
+  "preservedTrials": [
+    "auth-01",
+    "auth-02",
+    "auth-03",
+    "controls-01",
+    "controls-02",
+    "controls-03",
+    "controls-04",
+    "controls-05",
+    "controls-07",
+    "controls-09",
+    "controls-11",
+    "loader-controls",
+    "pg-01",
+    "pg-02",
+    "pg-03",
+    "pg-04",
+    "pg-05",
+    "pg-06",
+    "storage-01",
+    "storage-02",
+    "storage-03",
+    "storage-04"
+  ],
+  "privateArtifactFilesSealed": 2619,
+  "privateManifestSha256": "57c340a7a386622869a44e4feee4219ff9540825e73d74d7ceb729e84fd3d1a9",
+  "privateModes": {
+    "correctedOriginalModes": "0664 metadata-only files, enclosing root remained 0700",
+    "directories": "0700",
+    "files": "0600",
+    "finalMismatches": 0,
+    "intermediateCorrections": [
+      "mode-correction.json",
+      "final-seal-mode-correction.json"
+    ]
+  },
+  "privateRoot": "/home/nathaniel/.local/state/openplan/pr330-418-official-static-source-completion-20261016",
+  "publicFiles": {
+    "AMENDMENT.md": "0632ac9afa5b526dedb4b6c1965dae366a8054942470efa3fbbc3edef82545d9",
+    "README.md": "21f4bdc48c1c305458e4af2952324b47db9525e010d52ea72f10ad3c89acfdf7",
+    "REPORT.md": "1791133667248b67b981fa02ee2ed2832af50eea74cc8974e81d0a6b861d1173",
+    "check_controls.py": "4ff8b4a3db3c6a25850bcc2e4de8e6b2fb3c0b769d6537d2157ee664532fc29b",
+    "cli-limit.json": "79a97d9975dbc81f1842bfb3e355c39d6adf94b3426008ff816427f49d8293b1",
+    "collect.py": "b0b5bba1db0a2bd5c6c153c42b081c04f1badfe12dc2a9bf3e2bec2d95916d9e",
+    "controls.json": "ea9c768a456ce3dc923bb7891b7b273538065f0d1e9d07d522585622a73d9167",
+    "loader-controls.json": "2e96a7fcabcf73cfe366db4304c97d688acee77f5d9fd0a9ceb43919f666c7a2",
+    "source-manifest.json": "725ced3d33d348b0cb47eec99e2248495636b815f204a60d43cfb7c76a530c1f",
+    "storage-order.json": "06137739dcd039570becb8e3a4a0efd75a922c288d23a3b4311ce2338a3720a4"
+  },
+  "retainedSourceParity": {
+    "bytesModesHashesEqual": true,
+    "count": 60,
+    "newContainerOrStartupAcceptance": false,
+    "parentBindingSha256": "76c936717943feec83cd6fc97746c5be9d0e150e71aebf33bd914bc1f32c61c9"
+  },
+  "runnerBoundary": {
+    "cgroup": "/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice/app-t3code.slice/app-t3code-agents.slice/app-t3code-agents-5c20cce6687d.slice/openplan-official-static-20261016",
+    "dockerDaemonIncluded": false,
+    "events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\nsock_throttled 0\n",
+    "memoryMaxBytes": 1073741824,
+    "memorySwapMaxBytes": 0,
+    "peakBytes": 137814016,
+    "remainingPids": []
+  },
+  "schema": "openplan.pr330-official-static-source-preparation.v1",
+  "sourceBytes": 756885,
+  "sourceFilesRehashed": 321,
+  "sourceProfileWritten": false,
+  "storageLoader": {
+    "artifact": "storage-order.json",
+    "controls": "loader-controls.json",
+    "historyValueType": "integer",
+    "method": "Node require of loadMigrationFiles on static tenant SQL only; no SQL execution",
+    "orderedEntries": 61,
+    "source": "storage-04/sources/app/node_modules/postgres-migrations/dist/files-loader.js"
+  }
+}

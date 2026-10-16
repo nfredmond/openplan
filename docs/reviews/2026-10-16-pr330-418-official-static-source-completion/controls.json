@@ -1,0 +1,219 @@
+{
+  "blindCategories": [
+    "synthetic parser controls do not prove Docker export authenticity",
+    "no native operating, SQL, service, or installation acceptance",
+    "member budget uses a scaled threshold; cgroup fault controls exercise the parsed predicate in private files, not allocation or Docker daemon memory",
+    "no registry signature or remote tag verification; local image digest and byte provenance only"
+  ],
+  "collectorSha256": "b0b5bba1db0a2bd5c6c153c42b081c04f1badfe12dc2a9bf3e2bec2d95916d9e",
+  "observations": [
+    {
+      "name": "synthetic layered baseline",
+      "outcome": "pass"
+    },
+    {
+      "name": "inspect-id",
+      "outcome": "expected refusal",
+      "reason": "image ID mismatch"
+    },
+    {
+      "name": "blob-digest",
+      "outcome": "expected refusal",
+      "reason": "blob digest mismatch"
+    },
+    {
+      "name": "manifest-count",
+      "outcome": "expected refusal",
+      "reason": "expected single image manifest"
+    },
+    {
+      "name": "manifest-config",
+      "outcome": "expected refusal",
+      "reason": "image manifest/config mismatch"
+    },
+    {
+      "name": "manifest-layer",
+      "outcome": "expected refusal",
+      "reason": "image manifest/layer mismatch"
+    },
+    {
+      "name": "inspect-diff",
+      "outcome": "expected refusal",
+      "reason": "inspect/config diffID mismatch"
+    },
+    {
+      "name": "layer-diff",
+      "outcome": "expected refusal",
+      "reason": "layer diffID mismatch"
+    },
+    {
+      "name": "missing-layer",
+      "outcome": "expected refusal",
+      "reason": "missing manifest layer"
+    },
+    {
+      "name": "unbound-image",
+      "outcome": "expected refusal",
+      "reason": "unbound image identity"
+    },
+    {
+      "name": "ambiguous-platform",
+      "outcome": "expected refusal",
+      "reason": "ambiguous platform manifest"
+    },
+    {
+      "name": "json-bound",
+      "outcome": "expected refusal",
+      "reason": "JSON metadata bound"
+    },
+    {
+      "name": "harmless source comment",
+      "outcome": "SURVIVED"
+    },
+    {
+      "name": "image ID mismatch guard removed",
+      "outcome": "KILLED",
+      "reason": "named refusal no longer observed: AssertionError"
+    },
+    {
+      "name": "expected single image manifest guard removed",
+      "outcome": "KILLED",
+      "reason": "named refusal no longer observed: IndexError"
+    },
+    {
+      "name": "image manifest/config mismatch guard removed",
+      "outcome": "KILLED",
+      "reason": "named refusal no longer observed: AssertionError"
+    },
+    {
+      "name": "image manifest/layer mismatch guard removed",
+      "outcome": "KILLED",
+      "reason": "named refusal no longer observed: AssertionError"
+    },
+    {
+      "name": "inspect/config diffID mismatch guard removed",
+      "outcome": "KILLED",
+      "reason": "named refusal no longer observed: AssertionError"
+    },
+    {
+      "name": "layer diffID mismatch guard removed",
+      "outcome": "KILLED",
+      "reason": "named refusal no longer observed: AssertionError"
+    },
+    {
+      "name": "missing manifest layer guard removed",
+      "outcome": "KILLED",
+      "reason": "named refusal no longer observed: KeyError"
+    },
+    {
+      "name": "unbound image identity guard removed",
+      "outcome": "KILLED",
+      "reason": "named refusal no longer observed: AssertionError"
+    },
+    {
+      "name": "ambiguous platform manifest guard removed",
+      "outcome": "KILLED",
+      "reason": "named refusal no longer observed: AssertionError"
+    },
+    {
+      "name": "JSON metadata bound guard removed",
+      "outcome": "KILLED",
+      "reason": "named refusal no longer observed: AssertionError"
+    },
+    {
+      "name": "whiteout deletion removed",
+      "outcome": "KILLED",
+      "reason": "whiteout resurrected lower file"
+    },
+    {
+      "name": "opaque deletion removed",
+      "outcome": "KILLED",
+      "reason": "opaque directory resurrected lower file"
+    },
+    {
+      "name": "symlink resolution removed",
+      "outcome": "KILLED",
+      "reason": "symlink target resolution changed"
+    },
+    {
+      "name": "row-file allowlist bypassed",
+      "outcome": "KILLED",
+      "reason": "database row file selected"
+    },
+    {
+      "name": "ancestor metadata discarded",
+      "outcome": "KILLED",
+      "reason": "unselected ancestor replacement resurrected source"
+    },
+    {
+      "name": "blob checksum guard removed",
+      "outcome": "KILLED",
+      "reason": "missing manifest layer"
+    },
+    {
+      "name": "absolute member path",
+      "outcome": "expected refusal",
+      "reason": "unsafe archive path"
+    },
+    {
+      "name": "parent traversal member",
+      "outcome": "expected refusal",
+      "reason": "unsafe archive path"
+    },
+    {
+      "name": "escaping image link",
+      "outcome": "expected refusal",
+      "reason": "link escapes image root"
+    },
+    {
+      "name": "cyclic image link",
+      "outcome": "expected refusal",
+      "reason": "image symlink cycle"
+    },
+    {
+      "name": "unknown source kind",
+      "outcome": "expected refusal",
+      "reason": "unknown source kind"
+    },
+    {
+      "name": "oversized source",
+      "outcome": "expected refusal",
+      "reason": "source file bound: etc/postgresql/a.conf"
+    },
+    {
+      "name": "layer source budget",
+      "outcome": "expected refusal",
+      "reason": "layer source byte bound"
+    },
+    {
+      "name": "archive source budget",
+      "outcome": "expected refusal",
+      "reason": "archive source byte bound"
+    },
+    {
+      "name": "layer member budget at scaled boundary",
+      "outcome": "expected refusal",
+      "reason": "layer member bound"
+    },
+    {
+      "name": "truncated source stream",
+      "outcome": "expected refusal",
+      "reason": "unexpected end of data"
+    },
+    {
+      "name": "exclusive receipt refuses overwrite",
+      "outcome": "expected refusal"
+    },
+    {
+      "name": "cgroup predicate fault and restoration",
+      "outcome": "KILLED",
+      "reason": "exact parsed CLI predicate refuses unlimited memory and nonzero swap; removing swap term loses refusal"
+    },
+    {
+      "name": "source and stream restoration",
+      "outcome": "pass",
+      "sourceSha256": "b0b5bba1db0a2bd5c6c153c42b081c04f1badfe12dc2a9bf3e2bec2d95916d9e"
+    }
+  ],
+  "schema": "openplan.official-static-parser-controls.v1"
+}

@@ -1,0 +1,3302 @@
+{
+  "images": {
+    "auth": {
+      "captureSha256": "0a809c3f0edf3b785860b7f7bbdf508a8a24d59bbae21fe0b6050b272e08485e",
+      "cgroup": {
+        "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\nsock_throttled 0",
+        "memory.max": "1073741824",
+        "memory.peak": "98267136",
+        "memory.swap.max": "0"
+      },
+      "collectorSha256": "b0b5bba1db0a2bd5c6c153c42b081c04f1badfe12dc2a9bf3e2bec2d95916d9e",
+      "configWhitelist": {
+        "defaults": {
+          "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+        },
+        "diffIds": [
+          "sha256:34884abbe92863fce933ed7c39c0e045631af0ed86d5cc0dfbdf9fdca426ce3c",
+          "sha256:48d256cc735b9d21d040eacb3c8f44b76aeaf242394047358021da7f0123847e",
+          "sha256:28d0ea90ab7c5050ae54287ea36c8217d3705cf24048d3ce32c5261054db5cd4",
+          "sha256:77fb20d54bb11c36d776b864faab36a6c72b2c6e1a6a16862980992692cc8d9b",
+          "sha256:b4a7e1c4bfb6b3f26296550d1a2d312598a5637b05ba4efdc2cda15f92392ab9",
+          "sha256:bbe6f2fc1d36147cbf33adbd730cc7a3d53a5f756efc5f3bc99c2c881015ffca"
+        ],
+        "labels": {}
+      },
+      "files": {
+        "usr/local/etc/auth/migrations/00_init_auth_schema.up.sql": {
+          "bytes": 3771,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "4c3ab2565f2836d8fa0a54fd9d153facaee0c4c6258fa0a794c93446ddc10f71",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20210710035447_alter_users.up.sql": {
+          "bytes": 772,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "b87f889d4839b7e092f186ad244f3f5294ab5c0f50ef2feb40cab1307be8c9cd",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20210722035447_adds_confirmed_at.up.sql": {
+          "bytes": 212,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "32499502e5d57594d2373e6f00d7b436a9b275c85b889680913f00d6ebc3ae73",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20210730183235_add_email_change_confirmed.up.sql": {
+          "bytes": 666,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "88da41a1dbae8077a26a4811c4d80b925162e5423c803467d3bff78407b4d995",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20210909172000_create_identities_table.up.sql": {
+          "bytes": 623,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "4c2d6a94d34d34f98f1fa83537a0068f4813e49a19cfc2fd4e9199e5a941cc84",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20210927181326_add_refresh_token_parent.up.sql": {
+          "bytes": 1096,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "73fb1d320fb85e231e322d0da6184adcda838c755a2b3f1e0894c249a59ba4e3",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20211122151130_create_user_id_idx.up.sql": {
+          "bytes": 161,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "0fbc4d8b62329aa444ea5820eef86e32a57a709964a2c65bc0463083b7130b02",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20211124214934_update_auth_functions.up.sql": {
+          "bytes": 823,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "abf8d29849e04db2b6a84ea9c8c58daafdabdd3e3520051efb9ec362f4679992",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20211202183645_update_auth_uid.up.sql": {
+          "bytes": 311,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "a70a3afa97c67fbb31aacbea496da0d01b9a809dc4b861f3187cb7e3ba5fda2d",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20220114185221_update_user_idx.up.sql": {
+          "bytes": 241,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "89eb7cb7f44efcbf48ed854faca0347dea80cebff1693a8dc532d581729de0cd",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20220114185340_add_banned_until.up.sql": {
+          "bytes": 136,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "8aea70090fdeeafc4bbf206a799551e3f7bce0e6749d8c7cc8033e983e750e38",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20220224000811_update_auth_functions.up.sql": {
+          "bytes": 895,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "5b72022d73e64a8e474d2122ac42f299bb7ce4d59755cdcc78e72abfe5d47dc0",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20220323170000_add_user_reauthentication.up.sql": {
+          "bytes": 272,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "5fb66f473dd37e7141c5165254a6706cae3d2cab3632b92fb0f8f7cb58f7655d",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20220429102000_add_unique_idx.up.sql": {
+          "bytes": 1420,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "4f9ce72459f72a601c4901eed0d4f5b9e9731c31f8d643736a118739c29538ee",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20220531120530_add_auth_jwt_function.up.sql": {
+          "bytes": 644,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "91d2d5e47f19e65a63ec411f6cbb18755ec1792cb4249694dc261ef59cc78a10",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20220614074223_add_ip_address_to_audit_log.postgres.up.sql": {
+          "bytes": 163,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "0e2cbe2fc509b97f27803c04e723215c3944a7f84c043dd8f7cd7118c199a5dc",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20220811173540_add_sessions_table.up.sql": {
+          "bytes": 1109,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "840c19639d972143bc3fc05a16e77da45c076edcba229c94b019a2db1f0eb192",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20221003041349_add_mfa_schema.up.sql": {
+          "bytes": 2825,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "c8c52b388e13c77062d54036884b1e2e1716a6712ea1f1d0cdd07de5451cb605",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20221003041400_add_aal_and_factor_id_to_sessions.up.sql": {
+          "bytes": 263,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "3ed43e2a1392b28d4295265199265b2d9be22d005c597367db5613f95b304ab1",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20221011041400_add_mfa_indexes.up.sql": {
+          "bytes": 728,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "32ab5cd482674c98fd5926e7c0995fc216d2cc2b1ff77554b6c45b4bd758dd6f",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20221020193600_add_sessions_user_id_index.up.sql": {
+          "bytes": 105,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "7b33e11e8092ea07d2f4e899558b46e0a5573f0c43a56532f1f640c2c7eb7802",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20221021073300_add_refresh_tokens_session_id_revoked_index.up.sql": {
+          "bytes": 139,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "63887b7bd3045561c4930575d4fa324fc9090630193989a9736dd84328d1ec55",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20221021082433_add_saml.up.sql": {
+          "bytes": 4474,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "af0bbfdb64dd32f512712f45b44e0dce4e9af8ce7874e01c3a804f95eeb3a387",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20221027105023_add_identities_user_id_idx.up.sql": {
+          "bytes": 120,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "1e7c07b825b2ee8bdfe8fee06588525b97f3771efc6c365c7057c0f7abfbd30a",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20221114143122_add_session_not_after_column.up.sql": {
+          "bytes": 304,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "7bf30a94308028f0c8140166e9a6f3d77356daa1147e5740a27cc983e39b854c",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20221114143410_remove_parent_foreign_key_refresh_tokens.up.sql": {
+          "bytes": 111,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "5e804d7c82e0e6dca6f72e2350951e87714f6890fe63c2388dcbfa9aea687f2f",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20221125140132_backfill_email_identity.up.sql": {
+          "bytes": 683,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "60cfea2750a2c79c0d69bb3a08edee0efb830c12212cac0ffdb5d44937c2839d",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20221208132122_backfill_email_last_sign_in_at.up.sql": {
+          "bytes": 364,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "c8487fa68eac6f0b4133f1a3fec950b3d8f9782a6c4be52e3b3155646b2a70bf",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20221215195500_modify_users_email_unique_index.up.sql": {
+          "bytes": 1256,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "0a2cdcd4101a418ec7b482800327fc90238b498db01a657dbbeefdba8b8f3866",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20221215195800_add_identities_email_column.up.sql": {
+          "bytes": 943,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "3ddff50750549b790eecbeac2194966ca98354564f4fba537cda70d96b575d39",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20221215195900_remove_sso_sessions.up.sql": {
+          "bytes": 141,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "f79ad2aaaa4f748836595a9ef10b3df0234e53032c339f0c74e3181271af1801",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20230116124310_alter_phone_type.up.sql": {
+          "bytes": 719,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "4f01441b120a5c06a1bd844fcdb77094ee428987418f4c3b68bcbd36b3e6d345",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20230116124412_add_deleted_at.up.sql": {
+          "bytes": 148,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "144a735e50373686e04d0cd3d46b997262162dda14965870342f65cd0b5a7845",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20230131181311_backfill_invite_identities.up.sql": {
+          "bytes": 622,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "f88443609f6d15d3d1bff00e69a6c7a455fa331cb30747c8448d5e219729a2df",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20230322519590_add_flow_state_table.up.sql": {
+          "bytes": 971,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "cc19edd9bf9dc333381a5843c440a28cca3f492eba3ed77f0bc052df371d15f6",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20230402418590_add_authentication_method_to_flow_state_table.up.sql": {
+          "bytes": 399,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "8f10e836a25f85ccdac620c36f871effc84e7d6020bd38fd002ddd119847fd84",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20230411005111_remove_duplicate_idx.up.sql": {
+          "bytes": 79,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "cc1b7b8a172693abafa64d0273240fa8181fdf5dde565e15b94adb38ec40c2e9",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20230508135423_add_cleanup_indexes.up.sql": {
+          "bytes": 566,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "89d4747491836d2bc33cc340029624d88ed9cf7e32574c3a9fbbe2431a27b5c8",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20230523124323_add_mfa_challenge_cleanup_index.up.sql": {
+          "bytes": 172,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "af534c2184d12d00bef8fbd8b593f5a4c8b3297854bd205fb4e3bcdba9d6ca56",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20230818113222_add_flow_state_to_relay_state.up.sql": {
+          "bytes": 198,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "cc6587385b84deba61c31e0749eb8064f9cdf5aa6db5239713fa31966de4f2dd",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20230914180801_add_mfa_factors_user_id_idx.up.sql": {
+          "bytes": 109,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "844c575a40f9609987638bb29716deaaad3b9c1c1e8c399204d870018f867684",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20231027141322_add_session_refresh_columns.up.sql": {
+          "bytes": 213,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "d4aa51107599c755003464121d4c0d99e617543bfee9a816fd76df0b399aafe0",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20231114161723_add_sessions_tag.up.sql": {
+          "bytes": 101,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "e32711d98cd7c3f5920ca2a79df9c597433dac1b7e8b56df7b0becb96319d147",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20231117164230_add_id_pkey_identities.up.sql": {
+          "bytes": 1002,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "8822b2807b672d38b212618193efdb6fc2cf787e564a495940c1a8844155d7b0",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20240115144230_remove_ip_address_from_saml_relay_state.up.sql": {
+          "bytes": 317,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "9e104ca8b63695f6427ff057b5b7801ef7e4cc3baf32d4289e61b0015128d651",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20240214120130_add_is_anonymous_column.up.sql": {
+          "bytes": 273,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "e36f403a8aad16ccbcc44e1d4198cf21451a906b45ceaedb74bfcd28e79caf21",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20240306115329_add_issued_at_to_flow_state.up.sql": {
+          "bytes": 138,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "bf1f44b3cb07768436f31c74baabfd2f39c738609aff8b21cfa5a432abcc8a99",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20240314092811_add_saml_name_id_format.up.sql": {
+          "bytes": 130,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "282677b538df87612bef2780d25b08508980648e3e33e6a90f8602d35d4e96bf",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20240427152123_add_one_time_tokens_table.up.sql": {
+          "bytes": 1683,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "bfc4d6e779ce15c0e9170d1ab149b431108f2085a5aa4663d4288158348f3693",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20240612123726_enable_rls_update_grants.up.sql": {
+          "bytes": 3148,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "4339a09e7c90d7a46d2527097bc47c382300d72faaec901a8792319bd9a28f10",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20240729123726_add_mfa_phone_config.up.sql": {
+          "bytes": 498,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "b273758317267b6b4d126489ba93550c8d0e0584e52c08b3cc101de6fe1b857c",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20240802193726_add_mfa_factors_column_last_challenged_at.up.sql": {
+          "bytes": 134,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "0e5aa195cf80e377cdca00b4e01e2c82769c03dc9ffb487dce8891944bc014dd",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20240806073726_drop_uniqueness_constraint_on_phone.up.sql": {
+          "bytes": 910,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "41b86596488620d17e513354fa9ffda041214d9014dc34e46f68d42019d1c2ee",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20241009103726_add_web_authn.up.sql": {
+          "bytes": 345,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "4efc5df9a393ce28ef639f1523a1dbc018066daddca7fb58d2bf02214e532bd0",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20250717082212_add_disabled_to_sso_providers.up.sql": {
+          "bytes": 317,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "4b3b6073f80799f41370cbba6706a1ea8770803746f7662ee0f82e72740af4bb",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20250731150234_add_oauth_clients_table.up.sql": {
+          "bytes": 1446,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "33651d28b6ea6aa1cd84b5d50cdf8181cfb9fb314b76670554bef58dbf69c168",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20250804100000_add_oauth_authorizations_consents.up.sql": {
+          "bytes": 4279,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "64b4730434c00864a069404a636bc2281c3920fab451517b138e6f6f056d986f",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20250901200500_add_oauth_client_type.up.sql": {
+          "bytes": 702,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "e986446884eb9b5b0f26dd667385a31da8291f8748a543669cd960c405835d1b",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20250903112500_remove_oauth_client_id_column.up.sql": {
+          "bytes": 549,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "fb2df11538de2c165560c3b6bdae3d4da543a3ac136f8a0e6dc4fbd56d223c30",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20250904133000_add_oauth_client_id_to_session.up.sql": {
+          "bytes": 567,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "3c4b49f787b54d4e09b48b4500226b59edc73e3f60826538e9e3552db9542faf",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20250925093508_add_last_webauthn_challenge_data.up.sql": {
+          "bytes": 391,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "0d1df54678aadbd03777c82e3d9e4a917717d806e884a6c69f3c0206c1963017",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20251007112900_add_session_refresh_token_columns.up.sql": {
+          "bytes": 583,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "030486cbfbd1b3cc95f029eb45d33270c22706fe33249a04240dccffc656ce2e",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20251104100000_add_nonce_to_oauth_authorizations.up.sql": {
+          "bytes": 341,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "830c36f9e0fd02a278e361be02fb1121ff472f3f3514f108b55ff3bc52ed122d",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20251111201300_add_scopes_to_sessions.up.sql": {
+          "bytes": 509,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "ed17a54ec423ca409b384e26805ec7e10b346a22573f5729f9580126b9715271",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20251201000000_add_oauth_client_states_table.up.sql": {
+          "bytes": 619,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "c0d1ef106dfc6b6aaf7d2ef3a7f0f723fb5b416d3e7ca5c2bc2f69e998ec8547",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20260115000000_add_flow_state_oauth_context.up.sql": {
+          "bytes": 913,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "d32bfb5fd5add82dbb72b8b4007aee6ba75950392399ea659cea295328e3d01d",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20260121000000_add_token_endpoint_auth_method.up.sql": {
+          "bytes": 1008,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "835b50dd682d8f5ffdadedf178d4d77ddf2b03597743f7c07df48389bc61dacf",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20260219120000_add_custom_oauth_providers.up.sql": {
+          "bytes": 5240,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "94deeedce0822faac2c6f36c00591da9c2b8ad9530ba7b51ad75c083e9c77deb",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20260302000000_add_passkeys.up.sql": {
+          "bytes": 2201,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "b86a89a447ea91d77fe452b3c0584783f533a0cb7e23f85e62fb1ea12c23031e",
+          "type": "0"
+        },
+        "usr/local/etc/auth/migrations/20260625000000_add_custom_claims_allowlist.up.sql": {
+          "bytes": 398,
+          "layer": 4,
+          "link": "",
+          "mode": 420,
+          "sha256": "6fe5c9be092ce6d4c577d137b58b04d00dbbfa71462636d8d6f7b91b1ca440f2",
+          "type": "0"
+        }
+      },
+      "image": {
+        "architecture": "amd64",
+        "command": [
+          "auth"
+        ],
+        "digests": [
+          "public.ecr.aws/supabase/gotrue@sha256:b252efb680be37d4a8bf77c210cf0439c19b63a4b51929233a65dd101d25bdab"
+        ],
+        "entrypoint": null,
+        "id": "sha256:b252efb680be37d4a8bf77c210cf0439c19b63a4b51929233a65dd101d25bdab",
+        "layers": [
+          "sha256:34884abbe92863fce933ed7c39c0e045631af0ed86d5cc0dfbdf9fdca426ce3c",
+          "sha256:48d256cc735b9d21d040eacb3c8f44b76aeaf242394047358021da7f0123847e",
+          "sha256:28d0ea90ab7c5050ae54287ea36c8217d3705cf24048d3ce32c5261054db5cd4",
+          "sha256:77fb20d54bb11c36d776b864faab36a6c72b2c6e1a6a16862980992692cc8d9b",
+          "sha256:b4a7e1c4bfb6b3f26296550d1a2d312598a5637b05ba4efdc2cda15f92392ab9",
+          "sha256:bbe6f2fc1d36147cbf33adbd730cc7a3d53a5f756efc5f3bc99c2c881015ffca"
+        ],
+        "tags": [
+          "public.ecr.aws/supabase/gotrue:v2.192.0"
+        ]
+      },
+      "layers": [
+        {
+          "archivePath": "blobs/sha256/55afa1ecc21d2bb5e5045f32dafee56272ffd89860bac26f6c32123439af26a4",
+          "bytes": 3846391,
+          "diffId": "sha256:34884abbe92863fce933ed7c39c0e045631af0ed86d5cc0dfbdf9fdca426ce3c",
+          "index": 0,
+          "members": 515,
+          "sha256": "55afa1ecc21d2bb5e5045f32dafee56272ffd89860bac26f6c32123439af26a4",
+          "whiteouts": []
+        },
+        {
+          "archivePath": "blobs/sha256/565df2d910df4b3bdf460c1b649831707ec8e10c5f5ca4a56a8d68a34f917480",
+          "bytes": 941,
+          "diffId": "sha256:48d256cc735b9d21d040eacb3c8f44b76aeaf242394047358021da7f0123847e",
+          "index": 1,
+          "members": 9,
+          "sha256": "565df2d910df4b3bdf460c1b649831707ec8e10c5f5ca4a56a8d68a34f917480",
+          "whiteouts": []
+        },
+        {
+          "archivePath": "blobs/sha256/dc286a8aa1971aba0a28c1142eb1d51bb040d438bed4e2b199b2554f85a7f969",
+          "bytes": 245057,
+          "diffId": "sha256:28d0ea90ab7c5050ae54287ea36c8217d3705cf24048d3ce32c5261054db5cd4",
+          "index": 2,
+          "members": 390,
+          "sha256": "dc286a8aa1971aba0a28c1142eb1d51bb040d438bed4e2b199b2554f85a7f969",
+          "whiteouts": []
+        },
+        {
+          "archivePath": "blobs/sha256/79ee4066848ccde78b2494478f9ecca5f235eaee3f46487e2cc1fbf4c4fe6713",
+          "bytes": 24478130,
+          "diffId": "sha256:77fb20d54bb11c36d776b864faab36a6c72b2c6e1a6a16862980992692cc8d9b",
+          "index": 3,
+          "members": 4,
+          "sha256": "79ee4066848ccde78b2494478f9ecca5f235eaee3f46487e2cc1fbf4c4fe6713",
+          "whiteouts": []
+        },
+        {
+          "archivePath": "blobs/sha256/4b1c10f5635f49947297753abe21fb8856c292460032fa7cba5331a844bbf836",
+          "bytes": 13575,
+          "diffId": "sha256:b4a7e1c4bfb6b3f26296550d1a2d312598a5637b05ba4efdc2cda15f92392ab9",
+          "index": 4,
+          "members": 75,
+          "sha256": "4b1c10f5635f49947297753abe21fb8856c292460032fa7cba5331a844bbf836",
+          "whiteouts": []
+        },
+        {
+          "archivePath": "blobs/sha256/03bc85a5a5ef8508c068dae31b70ba4d1fc67f19b97ff28eca6504083d1bc837",
+          "bytes": 169,
+          "diffId": "sha256:bbe6f2fc1d36147cbf33adbd730cc7a3d53a5f756efc5f3bc99c2c881015ffca",
+          "index": 5,
+          "members": 4,
+          "sha256": "03bc85a5a5ef8508c068dae31b70ba4d1fc67f19b97ff28eca6504083d1bc837",
+          "whiteouts": []
+        }
+      ],
+      "resolutions": {},
+      "trial": "auth-03"
+    },
+    "pg": {
+      "captureSha256": "b87f5dfc1926be4ae77c2125082c1f1893d95f960ab8faf12ac7f375793b071c",
+      "cgroup": {
+        "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\nsock_throttled 0",
+        "memory.max": "1073741824",
+        "memory.peak": "98267136",
+        "memory.swap.max": "0"
+      },
+      "collectorSha256": "b0b5bba1db0a2bd5c6c153c42b081c04f1badfe12dc2a9bf3e2bec2d95916d9e",
+      "configWhitelist": {
+        "defaults": {
+          "PATH": "/nix/var/nix/profiles/default/bin:/usr/lib/postgresql/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+          "PGDATA": "/var/lib/postgresql/data"
+        },
+        "diffIds": [
+          "sha256:31ad4a471c6852bfec14d757cc75a566c82a9769f12c3918cf6bf52cc0eeb3d0",
+          "sha256:e0909d3c5e76c5c735db855287ed9fa8850cd1e2c571d0e72afcb52ce9ac7a98",
+          "sha256:a3841969cad32abcdabafc9fca3d885a56cb2b7590d221946e12801337a3a21b",
+          "sha256:0e4f5c9f64d66ab7932ceec686cb28eb11064ddcbc450d15ee5bec1663d13d0b",
+          "sha256:9c85f435ea2c975ba9b3cd0b1ee7f9338f0a2f9632ec3661f9d1cf0fe6e6eb00",
+          "sha256:7b57218a9072654a55d2ab045f36d993f0f5bfc67836b69358031a8bc8168721",
+          "sha256:a99ffa64990cc6ae3ee94f2531f6d52407e5ccb8064b92eb91e82712b547a4da",
+          "sha256:2261d4e5d61e8a0297d9a8973f004306608fcc481a1b21325afc01200d099d38",
+          "sha256:454f66349e3cc869c5ea9b857a8988e64aae4816576db306995fce5e9dbb8bc3",
+          "sha256:b686af363f39cb3fa39db7449886b49450aaad86b2629212c06d0a8211a65107",
+          "sha256:9bdc019c9add00c10bcd352ccd5de84271f053a2db3169c96cf9725e8f28229b",
+          "sha256:76d99692e2c154d7ef648d641341f08e357026aca535e855fc04a9e398e4dfa6",
+          "sha256:daa99edaf92afe4feb1b82af7ca92a10d342e54295e613b987b6461974f229a8",
+          "sha256:d9fa872972608ce998cb9e844ba53de080145a27ae646ab1186b8e53b71e4e7d",
+          "sha256:7084533c06d282575f6cb23311ec66d754f8ba6204bf4abd69bddc1dfd52354e",
+          "sha256:555d67d5d6957b605cd31935804f44e2d2956e7ad2c1a22e34d96fa8c0201e98",
+          "sha256:a82ae9842d99bbc59fdca8832bf5d25b9f5349d8b15afaab8f727d20d2f8d7a9",
+          "sha256:f56a00b9fc3567b00c384804879e60945368468e71a278b769f2d60e62be1e6c",
+          "sha256:d0d1cafefeedb59c49bded2090e3f4f778c17cf3771ae34f2b29bdc9b811f9cc",
+          "sha256:ecd7ab3fc86208e0ba18b731be787a7ffc94c3545861612aefef3f4398d3bad8",
+          "sha256:ac909aa02bf59039f1c0dd4dfd340a0fa87cdff7804fb5124755ab785628a2a1",
+          "sha256:7412b1b9f6cccdd6eb5d91caca052f14b582cd93849f85cc0def489a6fb421d6",
+          "sha256:a1928fe24717c59d19b193df27bc57eeefece73380ab882b4f6808cea71bd56d",
+          "sha256:17f34e420f72d2372669247f75a7b2d6aa8295cb0a9cdae20a6000eaee6e2830",
+          "sha256:9661066d9a6af3f87653e1f9dc725c6706013b92fa97c3b44e2a0bf35bf69950",
+          "sha256:e466971058480fcf719e17e3768278be9c8b57050d348a23096194902d3fdc34",
+          "sha256:942a59febe819ec6b072cc7fd14b5984af08a75abb4bf59194ec4e5abd24ab1b",
+          "sha256:49050749efdcefd749934394fbeb2bbd4ef717fafc6b3e072389421abb8cbea7",
+          "sha256:d0c11a19d2b25f763061f6171e7c6aef6480291be303f059cc0bcf4bca1e1c10"
+        ],
+        "labels": {}
+      },
+      "files": {
+        "docker-entrypoint-initdb.d/init-scripts/00-schema.sql": {
+          "bytes": 632,
+          "layer": 25,
+          "link": "",
+          "mode": 420,
+          "sha256": "494270a846feefa9a9e1462496b1bb707e617341a12344cbe9f3d2e8d8a0aac8",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/init-scripts/00000000000000-initial-schema.sql": {
+          "bytes": 2761,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "84588fff60ff3cadcd361c820fe502052f4c5fd5aa273740e0690c5ee59ec813",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/init-scripts/00000000000001-auth-schema.sql": {
+          "bytes": 4547,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "65a4a55ba3248716eb4946a8677be41c94bc90eafaa22c0eb95b09908f96fa4f",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/init-scripts/00000000000002-storage-schema.sql": {
+          "bytes": 912,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "1071677a0f0a57e35dc7cb62aeae4fd5417b2e9b7e58be5fd212749dff357f02",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/init-scripts/00000000000003-post-setup.sql": {
+          "bytes": 4782,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "f38552008ac577b3e65fbcab784a612b72d079f6695871c84b045a1a921f7096",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/init-scripts/README.md": {
+          "bytes": 323,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "9f9d3306727cca8561912551bc98d78042e0dae2c74f89601e113317cbb87522",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrate.sh": {
+          "bytes": 2941,
+          "layer": 24,
+          "link": "",
+          "mode": 493,
+          "sha256": "eb6a57848a73dfbc3b8e40edbadcc7a933f1099ac62cef8c138a18115655b745",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrations/00-extension.sql": {
+          "bytes": 114,
+          "layer": 26,
+          "link": "",
+          "mode": 420,
+          "sha256": "a12e0eb4192d188e0dc5058e888ec981c1fd619d5542235d5b692ea0a1d751b2",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrations/10000000000000_demote-postgres.sql": {
+          "bytes": 930,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "581edb76cba2aaf848585be462d07bff7182aa6c638f9365f08dd0c1fb1142ab",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrations/20211115181400_update-auth-permissions.sql": {
+          "bytes": 1249,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "bbaa44bc707538e6c67ae8c71a386c41e136cd30fcde563db39c9d0fbde9bdcb",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrations/20211118015519_create-realtime-schema.sql": {
+          "bytes": 122,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "1d6cd4858a0fa50bf910bfd6c11a3436941a5fecdc4bdc02b9b067e8e0b7f566",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrations/20211122051245_update-realtime-permissions.sql": {
+          "bytes": 335,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "9fd431e8f1a3fc0f2e1e427d4f526562c1fe8627e12302974215373885b5254b",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrations/20211124212715_update-auth-owner.sql": {
+          "bytes": 701,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "9698f481ad9cb159df6cefd5cc4b94f4b9db0eda475317aaa057b1e9a54409e0",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrations/20211130151719_update-realtime-permissions.sql": {
+          "bytes": 426,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "6b5d190c93b35a2f804703ed7872946b51fded3272bed0ef9a6585187b0dc2b4",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrations/20220118070449_enable-safeupdate-postgrest.sql": {
+          "bytes": 102,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "2bffffbf1e5a677ef8c8cbba9afc5a66bc77113ee9b2e2b4d2a56629a381cea4",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrations/20220126121436_finer-postgrest-triggers.sql": {
+          "bytes": 1897,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "85dc26173d7254490d0c20389bc7e3ac7f7752b872c99bb714167cb01b231312",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrations/20220224211803_fix-postgrest-supautils.sql": {
+          "bytes": 393,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "744ed5c5ae1527c6c73ad4214c11d903eafdc5803eb69183b3b3325b7a65c5bc",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrations/20220317095840_pg_graphql.sql": {
+          "bytes": 5613,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "31f5b997cba8d74936203a78613b5bda9b51e339c6c14f80c203440f82e95cf9",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrations/20220321174452_fix-postgrest-alter-type-event-trigger.sql": {
+          "bytes": 1911,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "674bfe11a9cb828c55ca7c9e00d4f4edcbcb0003d956d8866c9563810e7f0f0e",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrations/20220322085208_gotrue-session-limit.sql": {
+          "bytes": 112,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "ab2f834addee3115c96edddda927ef9f5d8641c3939d2be82b8ce1e890cf4921",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrations/20220404205710_pg_graphql-on-by-default.sql": {
+          "bytes": 4993,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "02ef3e3e6c03032a6ccb828ef1e1b297d9b34ad1947a673756c3c95dd86a01d1",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrations/20220609081115_grant-supabase-auth-admin-and-supabase-storage-admin-to-postgres.sql": {
+          "bytes": 403,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "ff540703d411416925a21553bead344a9cebdec4cb0e53fb93f99973874f1e59",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrations/20220613123923_pg_graphql-pg-dump-perms.sql": {
+          "bytes": 2712,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "ab244687d0123859d9d9c6a79b34897e8cdd8f1698bdccd1bef7f7e0ced82334",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrations/20220713082019_pg_cron-pg_net-temp-perms-fix.sql": {
+          "bytes": 2993,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "143d6e664f2f508f76964fbaaa018c6ee262464c8c7a881201ae56e025787c94",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrations/20221028101028_set_authenticator_timeout.sql": {
+          "bytes": 87,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "393dd66aee71a99d3956c6c6655e3c010afe9bd3f9a819b03746850ba70f9680",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrations/20221103090837_revoke_admin.sql": {
+          "bytes": 74,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "8fff945cd6f11ab68b2f300c64d43a38ef69d61987aaf596a1d00bfa225234e8",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrations/20221207154255_create_pgsodium_and_vault.sql": {
+          "bytes": 1996,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "cb8877c69b6913153776b865093e85768053daed283dec6835fdac728978d76c",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrations/20230201083204_grant_auth_roles_to_postgres.sql": {
+          "bytes": 85,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "b06d2bdfe4d60e9e2183c2296511a4b83d97cebb71cb2d714cd863081990857e",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrations/20230224042246_grant_extensions_perms_for_postgres.sql": {
+          "bytes": 594,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "9e1e777fb8317dcccdb88ead19201a5670c890fa69dfc51c8d7b369229c3ca8d",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrations/20230306081037_grant_pg_monitor_to_postgres.sql": {
+          "bytes": 62,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "5d80fb49faaf96712ecb23896a36a03122ca352b5046ab8480fee914a054cdec",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrations/20230327032006_grant_auth_roles_to_supabase_storage_admin.sql": {
+          "bytes": 98,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "9f8985b3676ff2c3709b3193736e17fcfd20264953eba7dcbc94056ea26bac0e",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrations/20230529180330_alter_api_roles_for_inherit.sql": {
+          "bytes": 279,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "e78a67f8e6ae847765a80898824d404ab370daa3d6f6dbf61ea6d9e0a69144f3",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrations/20231013070755_grant_authenticator_to_supabase_storage_admin.sql": {
+          "bytes": 148,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "48d9feb2734125f79eb67bd0522fee9ad3916888172c7023a84241260687620f",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrations/20231017062225_grant_pg_graphql_permissions_for_custom_roles.sql": {
+          "bytes": 2967,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "1833af7170c97bc444cfe9f823be73d3ff3f9b18e47c2ee1181ff33a1fbbb673",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrations/20231020085357_revoke_writes_on_cron_job_from_postgres.sql": {
+          "bytes": 1781,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "6c37208218a84c3ab40e5e0369b86d31a6ddc56fbfe95c03800776b3fa9ce4b7",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrations/20231130133139_set_lock_timeout_to_authenticator_role.sql": {
+          "bytes": 82,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "5d2cc80fdb26cbda32d8398bf8486cccc4e2f6b911b5719f146d0167551f6a00",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrations/20240124080435_alter_lo_export_lo_import_owner.sql": {
+          "bytes": 231,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "1060763d9f69d39c5027c632aa634b3b8d9d021dd7150f6efdbe1d9d7679e655",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrations/20240606060239_grant_predefined_roles_to_postgres.sql": {
+          "bytes": 86,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "11b87064890ffe3f3d14336b712c310966d09458c5eef7203e7251cc9156f59e",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrations/20241031003909_create_orioledb.sql": {
+          "bytes": 300,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "119405b66ee3c57cb81849e0cb20423ca059d9f54a4ef8607313ff4db48c8082",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrations/20241215003910_backfill_pgmq_metadata.sql": {
+          "bytes": 2746,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "4220830feda72a98a2ec804a6ef9250507ca22cd4ccf4f17a0036c4d771e6adf",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrations/20250205060043_disable_log_statement_on_internal_roles.sql": {
+          "bytes": 200,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "720d2ecb3ae5d43eb8d0e071fa489dec472d54ff27e4fa46f8d17c8070cbb13f",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrations/20250205144616_move_orioledb_to_extensions_schema.sql": {
+          "bytes": 690,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "9ea55607791aa8c8b55982cee9f006129149e3f4e10bd320bfedcbeb945e5230",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrations/20250218031949_pgsodium_mask_role.sql": {
+          "bytes": 683,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "24cf783d3c039d90a67225eef1fbfe688fda8b3fd88610bea59abc6590db3382",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrations/20250220051611_pg_net_perms_fix.sql": {
+          "bytes": 3133,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "7e700959a7583b857a5738c71777682e509f4414272390f20ac5d86f999ae6c1",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrations/20250312095419_pgbouncer_ownership.sql": {
+          "bytes": 164,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "fd95765def92461de68b550eb65587babd9944cee142cac0bec4df3c277adec8",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrations/20250402065937_alter_internal_event_triggers_owner_to_supabase_admin.sql": {
+          "bytes": 302,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "1197d727fb7a8ddf8a61c992ff5698d81a5e908e677cc3a4d835b079aeacb8f1",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrations/20250402093753_grant_subscription_to_postgres_16_and_above.sql": {
+          "bytes": 247,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "8232eb5b1d0d9e0e45dd58d18083f3dd03f0bd792cfa16ee0ec5e05ae2cb2a97",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrations/20250417190610_update_pgbouncer_get_auth.sql": {
+          "bytes": 630,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "c7a26bdcb8b48941bbe5ead7c347a06b9261f7a461abeeea0bfe129f20625745",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrations/20250421084701_revoke_admin_roles_from_postgres.sql": {
+          "bytes": 794,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "77679a5c54d2baccc445d79d3b66429181d37937c1c05627742d205e580441f6",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrations/20250605172253_grant_with_admin_to_postgres_16_and_above.sql": {
+          "bytes": 340,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "1daa645828b02f85325a563c6a0b3d81e15e729fa3de442c8cdf9e43c174acf8",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrations/20250623125453_tmp_grant_storage_tables_to_postgres_with_grant_option.sql": {
+          "bytes": 559,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "1289f81f7111147fc334fa44ec00c31c871f5ba325c16cc205646ff07507cf04",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrations/20250709135250_grant_storage_schema_to_postgres_with_grant_option.sql": {
+          "bytes": 196,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "b0b7091cb8bddfb3c9c6794f3b2a70ecf3b51b1827d79bdbc4f34d4331937641",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrations/20250710151649_supabase_read_only_user_default_transaction_read_only.sql": {
+          "bytes": 106,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "7d2d0e770b5198f5bbc571210a1afaf03ed6421d3cfeee85c694832f2582dc19",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrations/20251001204436_predefined_role_grants.sql": {
+          "bytes": 331,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "46b35cd58c43d73d58242a3dfeb8a8c31b0a4981a7a609b043361dd304cfe886",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrations/20251105172723_grant_pg_reload_conf_to_postgres.sql": {
+          "bytes": 117,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "d46bb05f79fc895f0a50b8a42e8507136c367bb67c03d7080ae7fd21680abc38",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrations/20251121132723_correct_search_path_pgbouncer.sql": {
+          "bytes": 707,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "27293b64d94e42e3d4f2410c914c38a059f9df7bc5e287cf76c055e3bf822119",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrations/20260211120934_supabase_privileged_role.sql": {
+          "bytes": 258,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "ebbb7a055ecf767568d6e9035f32f93397922e43ecabd0c588593ec3f8c5974f",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrations/20260413000000_fix-authenticator-session-preload-libraries.sql": {
+          "bytes": 339,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "eee2f692ec9b1b9fea425b616761d5f6369b9c70148e58eaa186d3638d6efcbe",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrations/20260421000000_pg_graphql-off-by-default.sql": {
+          "bytes": 68,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "17e120888bec3a4131959e39012c2a68b0eb0206805f4aa624cca8d9b6c1fb0b",
+          "type": "0"
+        },
+        "docker-entrypoint-initdb.d/migrations/20260421000001_rescope_pg_graphql_access_trigger.sql": {
+          "bytes": 1726,
+          "layer": 24,
+          "link": "",
+          "mode": 420,
+          "sha256": "c9c3986d040d8f2545c5faf97ce57804408bf2465105cb8c7c6a6dcea8ec6535",
+          "type": "0"
+        },
+        "etc/postgresql-custom/conf.d/auto_explain.conf": {
+          "bytes": 36,
+          "layer": 13,
+          "link": "",
+          "mode": 420,
+          "sha256": "e935ea7f9e0ef48878eaff3ac261488b587a7079c11103b9cbab555e26dae2d0",
+          "type": "0"
+        },
+        "etc/postgresql-custom/conf.d/custom_overrides.conf": {
+          "bytes": 0,
+          "layer": 13,
+          "link": "",
+          "mode": 420,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "type": "0"
+        },
+        "etc/postgresql-custom/conf.d/generated_optimizations.conf": {
+          "bytes": 0,
+          "layer": 13,
+          "link": "",
+          "mode": 420,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "type": "0"
+        },
+        "etc/postgresql-custom/conf.d/pg_cron.conf": {
+          "bytes": 32,
+          "layer": 13,
+          "link": "",
+          "mode": 420,
+          "sha256": "273180cbdb9ee3e492b53fe939c073ba5810d92304fa98c9b834de275f5820a1",
+          "type": "0"
+        },
+        "etc/postgresql-custom/conf.d/pg_net.conf": {
+          "bytes": 29,
+          "layer": 13,
+          "link": "",
+          "mode": 420,
+          "sha256": "410e5fe9de7ac7d9522969991d1431a972fcb3e1c0e3fbd9e597ba38acc0d77b",
+          "type": "0"
+        },
+        "etc/postgresql-custom/extension-custom-scripts/before-create.sql": {
+          "bytes": 2617,
+          "layer": 16,
+          "link": "",
+          "mode": 420,
+          "sha256": "786b866e0c9d0921d2006e60af0e8f61ae1d40d780bfb010fdb069f24c124d84",
+          "type": "0"
+        },
+        "etc/postgresql-custom/extension-custom-scripts/dblink/after-create.sql": {
+          "bytes": 380,
+          "layer": 16,
+          "link": "",
+          "mode": 420,
+          "sha256": "1833f3658f1759c70da8e001abe47062e6917e37ff4e4b393a88fa89d67ced60",
+          "type": "0"
+        },
+        "etc/postgresql-custom/extension-custom-scripts/pg_cron/after-create.sql": {
+          "bytes": 683,
+          "layer": 16,
+          "link": "",
+          "mode": 420,
+          "sha256": "dc7901b468699c6b1bca1e26059b3306261953a504c46737b3fd1fa7fb58c415",
+          "type": "0"
+        },
+        "etc/postgresql-custom/extension-custom-scripts/pg_repack/after-create.sql": {
+          "bytes": 247,
+          "layer": 16,
+          "link": "",
+          "mode": 420,
+          "sha256": "76ef452c4c0e1b50dec6b62172f4f021282950b81a09082865cadf2669214a33",
+          "type": "0"
+        },
+        "etc/postgresql-custom/extension-custom-scripts/pg_tle/after-create.sql": {
+          "bytes": 31,
+          "layer": 16,
+          "link": "",
+          "mode": 420,
+          "sha256": "b1a25ca2a5641a8283131b1b7b10f23ca19926801bd61ae92f978631c8dfec0c",
+          "type": "0"
+        },
+        "etc/postgresql-custom/extension-custom-scripts/pgmq/after-create.sql": {
+          "bytes": 5096,
+          "layer": 16,
+          "link": "",
+          "mode": 420,
+          "sha256": "9cb90d1995f2753f176a47227619c13baa3ab1ffb82a7b692825d68462ce4926",
+          "type": "0"
+        },
+        "etc/postgresql-custom/extension-custom-scripts/pgsodium/after-create.sql": {
+          "bytes": 752,
+          "layer": 16,
+          "link": "",
+          "mode": 420,
+          "sha256": "978152f7a93d0eab0abf3cf654ed8b4d28a702352d2a60719ccf3475475cf651",
+          "type": "0"
+        },
+        "etc/postgresql-custom/extension-custom-scripts/pgsodium/before-create.sql": {
+          "bytes": 204,
+          "layer": 16,
+          "link": "",
+          "mode": 420,
+          "sha256": "4692a2a606b3ef378b91fb200bd62fa4cd39d66fb7184bb3ab641c0866faff87",
+          "type": "0"
+        },
+        "etc/postgresql-custom/extension-custom-scripts/postgis_tiger_geocoder/after-create.sql": {
+          "bytes": 924,
+          "layer": 16,
+          "link": "",
+          "mode": 420,
+          "sha256": "ed9b18bc428c6996e021303352666237b0795ae903d898736daf74bc49c8358f",
+          "type": "0"
+        },
+        "etc/postgresql-custom/extension-custom-scripts/postgres_fdw/after-create.sql": {
+          "bytes": 80,
+          "layer": 16,
+          "link": "",
+          "mode": 420,
+          "sha256": "85818625e2169c62be624f214fb480619c724df079ad29d038b7f02e3132ea9f",
+          "type": "0"
+        },
+        "etc/postgresql-custom/extension-custom-scripts/supabase_vault/after-create.sql": {
+          "bytes": 1042,
+          "layer": 16,
+          "link": "",
+          "mode": 420,
+          "sha256": "b8d07b1f1da8ede7737ef86bfd66d0a2758e4c9ae69abfca543198cc3459507d",
+          "type": "0"
+        },
+        "etc/postgresql-custom/read-replica.conf": {
+          "bytes": 218,
+          "layer": 19,
+          "link": "",
+          "mode": 420,
+          "sha256": "fc6032dc3b63baabde3ceaa31a3288d0b5e8dadfc09b9e623eb2daa57d395120",
+          "type": "0"
+        },
+        "etc/postgresql-custom/supautils.conf": {
+          "bytes": 4947,
+          "layer": 23,
+          "link": "",
+          "mode": 420,
+          "sha256": "41f43f218711d1ba9bc081033e258c95909ad72e8bb7899daeabfeabe383b9c8",
+          "type": "0"
+        },
+        "etc/postgresql-custom/wal-g.conf": {
+          "bytes": 463,
+          "layer": 18,
+          "link": "",
+          "mode": 420,
+          "sha256": "b991d795d99f63c958c5ecabbbf70dcaac66a0ce34a07ef341dd4ba02590dc92",
+          "type": "0"
+        },
+        "etc/postgresql/logging.conf": {
+          "bytes": 159,
+          "layer": 14,
+          "link": "",
+          "mode": 420,
+          "sha256": "13234da982ee3033d4141e860621cdff1035a18fd687f2725ef4d4e0f50ecf5a",
+          "type": "0"
+        },
+        "etc/postgresql/pg_hba.conf": {
+          "bytes": 4558,
+          "layer": 11,
+          "link": "",
+          "mode": 493,
+          "sha256": "a925911753f4975548eb4079177441c886aa22b6dd69f2b0cff98f779fb0b66a",
+          "type": "0"
+        },
+        "etc/postgresql/pg_ident.conf": {
+          "bytes": 1883,
+          "layer": 12,
+          "link": "",
+          "mode": 493,
+          "sha256": "479445a89591d0ed50a39d204f8bb4a6b87649bc7e46f62fe5d96cad5f674e96",
+          "type": "0"
+        },
+        "etc/postgresql/postgresql.conf": {
+          "bytes": 28278,
+          "layer": 23,
+          "link": "",
+          "mode": 420,
+          "sha256": "09dad2996693b60c88b8afa3af4a2d88ab3876bfa8f88ba2d27b2c5e36316d7a",
+          "type": "0"
+        },
+        "usr/local/bin/docker-entrypoint.sh": {
+          "bytes": 14040,
+          "layer": 27,
+          "link": "",
+          "mode": 493,
+          "sha256": "1a6ff568c79cb847cffc4172b22a1f501cef05001b0b09751f48323683fb64a2",
+          "type": "0"
+        }
+      },
+      "image": {
+        "architecture": "amd64",
+        "command": [
+          "postgres",
+          "-D",
+          "/etc/postgresql"
+        ],
+        "digests": [
+          "public.ecr.aws/supabase/postgres@sha256:ca7871b587ca2c401ac0f325df6249c9aa0d25647ded34631158efc51176767f"
+        ],
+        "entrypoint": [
+          "docker-entrypoint.sh"
+        ],
+        "id": "sha256:ca7871b587ca2c401ac0f325df6249c9aa0d25647ded34631158efc51176767f",
+        "layers": [
+          "sha256:31ad4a471c6852bfec14d757cc75a566c82a9769f12c3918cf6bf52cc0eeb3d0",
+          "sha256:e0909d3c5e76c5c735db855287ed9fa8850cd1e2c571d0e72afcb52ce9ac7a98",
+          "sha256:a3841969cad32abcdabafc9fca3d885a56cb2b7590d221946e12801337a3a21b",
+          "sha256:0e4f5c9f64d66ab7932ceec686cb28eb11064ddcbc450d15ee5bec1663d13d0b",
+          "sha256:9c85f435ea2c975ba9b3cd0b1ee7f9338f0a2f9632ec3661f9d1cf0fe6e6eb00",
+          "sha256:7b57218a9072654a55d2ab045f36d993f0f5bfc67836b69358031a8bc8168721",
+          "sha256:a99ffa64990cc6ae3ee94f2531f6d52407e5ccb8064b92eb91e82712b547a4da",
+          "sha256:2261d4e5d61e8a0297d9a8973f004306608fcc481a1b21325afc01200d099d38",
+          "sha256:454f66349e3cc869c5ea9b857a8988e64aae4816576db306995fce5e9dbb8bc3",
+          "sha256:b686af363f39cb3fa39db7449886b49450aaad86b2629212c06d0a8211a65107",
+          "sha256:9bdc019c9add00c10bcd352ccd5de84271f053a2db3169c96cf9725e8f28229b",
+          "sha256:76d99692e2c154d7ef648d641341f08e357026aca535e855fc04a9e398e4dfa6",
+          "sha256:daa99edaf92afe4feb1b82af7ca92a10d342e54295e613b987b6461974f229a8",
+          "sha256:d9fa872972608ce998cb9e844ba53de080145a27ae646ab1186b8e53b71e4e7d",
+          "sha256:7084533c06d282575f6cb23311ec66d754f8ba6204bf4abd69bddc1dfd52354e",
+          "sha256:555d67d5d6957b605cd31935804f44e2d2956e7ad2c1a22e34d96fa8c0201e98",
+          "sha256:a82ae9842d99bbc59fdca8832bf5d25b9f5349d8b15afaab8f727d20d2f8d7a9",
+          "sha256:f56a00b9fc3567b00c384804879e60945368468e71a278b769f2d60e62be1e6c",
+          "sha256:d0d1cafefeedb59c49bded2090e3f4f778c17cf3771ae34f2b29bdc9b811f9cc",
+          "sha256:ecd7ab3fc86208e0ba18b731be787a7ffc94c3545861612aefef3f4398d3bad8",
+          "sha256:ac909aa02bf59039f1c0dd4dfd340a0fa87cdff7804fb5124755ab785628a2a1",
+          "sha256:7412b1b9f6cccdd6eb5d91caca052f14b582cd93849f85cc0def489a6fb421d6",
+          "sha256:a1928fe24717c59d19b193df27bc57eeefece73380ab882b4f6808cea71bd56d",
+          "sha256:17f34e420f72d2372669247f75a7b2d6aa8295cb0a9cdae20a6000eaee6e2830",
+          "sha256:9661066d9a6af3f87653e1f9dc725c6706013b92fa97c3b44e2a0bf35bf69950",
+          "sha256:e466971058480fcf719e17e3768278be9c8b57050d348a23096194902d3fdc34",
+          "sha256:942a59febe819ec6b072cc7fd14b5984af08a75abb4bf59194ec4e5abd24ab1b",
+          "sha256:49050749efdcefd749934394fbeb2bbd4ef717fafc6b3e072389421abb8cbea7",
+          "sha256:d0c11a19d2b25f763061f6171e7c6aef6480291be303f059cc0bcf4bca1e1c10"
+        ],
+        "tags": [
+          "public.ecr.aws/supabase/postgres:17.6.1.156"
+        ]
+      },
+      "layers": [
+        {
+          "archivePath": "blobs/sha256/e6f31ffc071e5560b82a8685fba8214954e5721e3e49269d00958316edbe89fe",
+          "bytes": 3844421,
+          "diffId": "sha256:31ad4a471c6852bfec14d757cc75a566c82a9769f12c3918cf6bf52cc0eeb3d0",
+          "index": 0,
+          "members": 515,
+          "sha256": "e6f31ffc071e5560b82a8685fba8214954e5721e3e49269d00958316edbe89fe",
+          "whiteouts": []
+        },
+        {
+          "archivePath": "blobs/sha256/451b996d6b8e0232e16bf54d9e279c439a774289dcfcb8b979177ce173656311",
+          "bytes": 4385099,
+          "diffId": "sha256:e0909d3c5e76c5c735db855287ed9fa8850cd1e2c571d0e72afcb52ce9ac7a98",
+          "index": 1,
+          "members": 957,
+          "sha256": "451b996d6b8e0232e16bf54d9e279c439a774289dcfcb8b979177ce173656311",
+          "whiteouts": []
+        },
+        {
+          "archivePath": "blobs/sha256/3300501122e7c1c860b3176312ebd87ca18e03707cfafda2864c57380009db63",
+          "bytes": 1025,
+          "diffId": "sha256:a3841969cad32abcdabafc9fca3d885a56cb2b7590d221946e12801337a3a21b",
+          "index": 2,
+          "members": 12,
+          "sha256": "3300501122e7c1c860b3176312ebd87ca18e03707cfafda2864c57380009db63",
+          "whiteouts": []
+        },
+        {
+          "archivePath": "blobs/sha256/1ef2fd49c1fa0ab30d869341e8302e6e37423a882bde171244fef86ab45292fc",
+          "bytes": 360610614,
+          "diffId": "sha256:0e4f5c9f64d66ab7932ceec686cb28eb11064ddcbc450d15ee5bec1663d13d0b",
+          "index": 3,
+          "members": 32037,
+          "sha256": "1ef2fd49c1fa0ab30d869341e8302e6e37423a882bde171244fef86ab45292fc",
+          "whiteouts": []
+        },
+        {
+          "archivePath": "blobs/sha256/38856ad58107a42585d68735c1069328b582daa0c0ba1d52537ff33fadeec9fe",
+          "bytes": 77891,
+          "diffId": "sha256:9c85f435ea2c975ba9b3cd0b1ee7f9338f0a2f9632ec3661f9d1cf0fe6e6eb00",
+          "index": 4,
+          "members": 22,
+          "sha256": "38856ad58107a42585d68735c1069328b582daa0c0ba1d52537ff33fadeec9fe",
+          "whiteouts": []
+        },
+        {
+          "archivePath": "blobs/sha256/c70b3f2497c9777e2207878efe1361851624c07a524fa05a08bc630728038b20",
+          "bytes": 814071,
+          "diffId": "sha256:7b57218a9072654a55d2ab045f36d993f0f5bfc67836b69358031a8bc8168721",
+          "index": 5,
+          "members": 4,
+          "sha256": "c70b3f2497c9777e2207878efe1361851624c07a524fa05a08bc630728038b20",
+          "whiteouts": []
+        },
+        {
+          "archivePath": "blobs/sha256/e892ae0b89e9ae0f4be2a450e6a09cffda10795c32841a3916745fbfe5e58bbf",
+          "bytes": 297,
+          "diffId": "sha256:a99ffa64990cc6ae3ee94f2531f6d52407e5ccb8064b92eb91e82712b547a4da",
+          "index": 6,
+          "members": 14,
+          "sha256": "e892ae0b89e9ae0f4be2a450e6a09cffda10795c32841a3916745fbfe5e58bbf",
+          "whiteouts": []
+        },
+        {
+          "archivePath": "blobs/sha256/bdf13269e3227472cb555f3408da99c8e1a83ad9f80d82b563aa9cb44ea32a91",
+          "bytes": 3211,
+          "diffId": "sha256:2261d4e5d61e8a0297d9a8973f004306608fcc481a1b21325afc01200d099d38",
+          "index": 7,
+          "members": 161,
+          "sha256": "bdf13269e3227472cb555f3408da99c8e1a83ad9f80d82b563aa9cb44ea32a91",
+          "whiteouts": []
+        },
+        {
+          "archivePath": "blobs/sha256/570326f122acffc8467263f1199f06907e9b037a4a7de02b87321146b68c827f",
+          "bytes": 1031,
+          "diffId": "sha256:454f66349e3cc869c5ea9b857a8988e64aae4816576db306995fce5e9dbb8bc3",
+          "index": 8,
+          "members": 46,
+          "sha256": "570326f122acffc8467263f1199f06907e9b037a4a7de02b87321146b68c827f",
+          "whiteouts": []
+        },
+        {
+          "archivePath": "blobs/sha256/8ee1ddc9aae3c468614309055700efe1d6700303514fd74765af2aef4be7f6a9",
+          "bytes": 2369,
+          "diffId": "sha256:b686af363f39cb3fa39db7449886b49450aaad86b2629212c06d0a8211a65107",
+          "index": 9,
+          "members": 118,
+          "sha256": "8ee1ddc9aae3c468614309055700efe1d6700303514fd74765af2aef4be7f6a9",
+          "whiteouts": []
+        },
+        {
+          "archivePath": "blobs/sha256/7000370169ca335a98fbe80d2d97670df6b7b45ccd7842e4d1628115e4bc4d42",
+          "bytes": 8536,
+          "diffId": "sha256:9bdc019c9add00c10bcd352ccd5de84271f053a2db3169c96cf9725e8f28229b",
+          "index": 10,
+          "members": 3,
+          "sha256": "7000370169ca335a98fbe80d2d97670df6b7b45ccd7842e4d1628115e4bc4d42",
+          "whiteouts": []
+        },
+        {
+          "archivePath": "blobs/sha256/6a1357a98d40776e68a3b25304d9513200ac679e457067c91c8880f4abb36522",
+          "bytes": 1994,
+          "diffId": "sha256:76d99692e2c154d7ef648d641341f08e357026aca535e855fc04a9e398e4dfa6",
+          "index": 11,
+          "members": 3,
+          "sha256": "6a1357a98d40776e68a3b25304d9513200ac679e457067c91c8880f4abb36522",
+          "whiteouts": []
+        },
+        {
+          "archivePath": "blobs/sha256/bcfbc50ddd0d426d41a26fce684de1572b0d3fd19853c152b5c664ef3998fda8",
+          "bytes": 1015,
+          "diffId": "sha256:daa99edaf92afe4feb1b82af7ca92a10d342e54295e613b987b6461974f229a8",
+          "index": 12,
+          "members": 3,
+          "sha256": "bcfbc50ddd0d426d41a26fce684de1572b0d3fd19853c152b5c664ef3998fda8",
+          "whiteouts": []
+        },
+        {
+          "archivePath": "blobs/sha256/f17bfe2b6e2599dbb7baf2e8fcfaa9cf6350921b60e26fab1507bbf317dc2215",
+          "bytes": 355,
+          "diffId": "sha256:d9fa872972608ce998cb9e844ba53de080145a27ae646ab1186b8e53b71e4e7d",
+          "index": 13,
+          "members": 8,
+          "sha256": "f17bfe2b6e2599dbb7baf2e8fcfaa9cf6350921b60e26fab1507bbf317dc2215",
+          "whiteouts": []
+        },
+        {
+          "archivePath": "blobs/sha256/60acf2d8acb858b9739fcf94a028a53d9b9b034f63e4cde63bb40ee9d8fcabd3",
+          "bytes": 277,
+          "diffId": "sha256:7084533c06d282575f6cb23311ec66d754f8ba6204bf4abd69bddc1dfd52354e",
+          "index": 14,
+          "members": 3,
+          "sha256": "60acf2d8acb858b9739fcf94a028a53d9b9b034f63e4cde63bb40ee9d8fcabd3",
+          "whiteouts": []
+        },
+        {
+          "archivePath": "blobs/sha256/8eb0950a3cb9af2d1f61a50516f99156c2040c0677701f984f110a0d46adf66f",
+          "bytes": 1594,
+          "diffId": "sha256:555d67d5d6957b605cd31935804f44e2d2956e7ad2c1a22e34d96fa8c0201e98",
+          "index": 15,
+          "members": 3,
+          "sha256": "8eb0950a3cb9af2d1f61a50516f99156c2040c0677701f984f110a0d46adf66f",
+          "whiteouts": []
+        },
+        {
+          "archivePath": "blobs/sha256/8e2195939013d22cc235b3a25f14313a587898337b91963c7ec444945afabb15",
+          "bytes": 3853,
+          "diffId": "sha256:a82ae9842d99bbc59fdca8832bf5d25b9f5349d8b15afaab8f727d20d2f8d7a9",
+          "index": 16,
+          "members": 23,
+          "sha256": "8e2195939013d22cc235b3a25f14313a587898337b91963c7ec444945afabb15",
+          "whiteouts": []
+        },
+        {
+          "archivePath": "blobs/sha256/912db062febbf0a37014568d6be838861516497d2a9a922b2fba87d164cf9b80",
+          "bytes": 360,
+          "diffId": "sha256:f56a00b9fc3567b00c384804879e60945368468e71a278b769f2d60e62be1e6c",
+          "index": 17,
+          "members": 5,
+          "sha256": "912db062febbf0a37014568d6be838861516497d2a9a922b2fba87d164cf9b80",
+          "whiteouts": []
+        },
+        {
+          "archivePath": "blobs/sha256/0047923c14d3068e81a6b7b35052f851b729d6487fda5ed4ad630d5990de035f",
+          "bytes": 390,
+          "diffId": "sha256:d0d1cafefeedb59c49bded2090e3f4f778c17cf3771ae34f2b29bdc9b811f9cc",
+          "index": 18,
+          "members": 3,
+          "sha256": "0047923c14d3068e81a6b7b35052f851b729d6487fda5ed4ad630d5990de035f",
+          "whiteouts": []
+        },
+        {
+          "archivePath": "blobs/sha256/286b4329c6ad6f7a2f3dadee38b911bd2cc26f7a1e81f86f0c2464de107c82b2",
+          "bytes": 336,
+          "diffId": "sha256:ecd7ab3fc86208e0ba18b731be787a7ffc94c3545861612aefef3f4398d3bad8",
+          "index": 19,
+          "members": 3,
+          "sha256": "286b4329c6ad6f7a2f3dadee38b911bd2cc26f7a1e81f86f0c2464de107c82b2",
+          "whiteouts": []
+        },
+        {
+          "archivePath": "blobs/sha256/d4b7a6ef4be9c1caa7d7fce5e883b8d2f5bf6724fc3f31aed248a7cedeac9c80",
+          "bytes": 397,
+          "diffId": "sha256:ac909aa02bf59039f1c0dd4dfd340a0fa87cdff7804fb5124755ab785628a2a1",
+          "index": 20,
+          "members": 3,
+          "sha256": "d4b7a6ef4be9c1caa7d7fce5e883b8d2f5bf6724fc3f31aed248a7cedeac9c80",
+          "whiteouts": []
+        },
+        {
+          "archivePath": "blobs/sha256/52dff7b7d54d16f8b29a87f9c8335cd0a6e76b56c30d6b94e1964a69879590c9",
+          "bytes": 633,
+          "diffId": "sha256:7412b1b9f6cccdd6eb5d91caca052f14b582cd93849f85cc0def489a6fb421d6",
+          "index": 21,
+          "members": 2,
+          "sha256": "52dff7b7d54d16f8b29a87f9c8335cd0a6e76b56c30d6b94e1964a69879590c9",
+          "whiteouts": []
+        },
+        {
+          "archivePath": "blobs/sha256/f4eaf2e2d7833e302a7b1904e9a903fd67957f5469bf5edf278ef059d5665225",
+          "bytes": 8576,
+          "diffId": "sha256:a1928fe24717c59d19b193df27bc57eeefece73380ab882b4f6808cea71bd56d",
+          "index": 22,
+          "members": 3,
+          "sha256": "f4eaf2e2d7833e302a7b1904e9a903fd67957f5469bf5edf278ef059d5665225",
+          "whiteouts": []
+        },
+        {
+          "archivePath": "blobs/sha256/8eb756a50eeae44cf4b551786516f26fb314e26712d9a5492c936fd3f0fc603e",
+          "bytes": 9848,
+          "diffId": "sha256:17f34e420f72d2372669247f75a7b2d6aa8295cb0a9cdae20a6000eaee6e2830",
+          "index": 23,
+          "members": 5,
+          "sha256": "8eb756a50eeae44cf4b551786516f26fb314e26712d9a5492c936fd3f0fc603e",
+          "whiteouts": []
+        },
+        {
+          "archivePath": "blobs/sha256/c6f47933cd7da4d3d03708b7e03818ebe353ff3be0109b2c8ab68283f2f7a043",
+          "bytes": 13542,
+          "diffId": "sha256:9661066d9a6af3f87653e1f9dc725c6706013b92fa97c3b44e2a0bf35bf69950",
+          "index": 24,
+          "members": 61,
+          "sha256": "c6f47933cd7da4d3d03708b7e03818ebe353ff3be0109b2c8ab68283f2f7a043",
+          "whiteouts": []
+        },
+        {
+          "archivePath": "blobs/sha256/f70bc3127944c1d7ddc55e5fcd717c8f4fe63860e5e4353b518a0a70ad92acbc",
+          "bytes": 523,
+          "diffId": "sha256:e466971058480fcf719e17e3768278be9c8b57050d348a23096194902d3fdc34",
+          "index": 25,
+          "members": 3,
+          "sha256": "f70bc3127944c1d7ddc55e5fcd717c8f4fe63860e5e4353b518a0a70ad92acbc",
+          "whiteouts": []
+        },
+        {
+          "archivePath": "blobs/sha256/f248584e540e8185e5fdb5cbb75c059267116855dae76372769af70f444632d8",
+          "bytes": 272,
+          "diffId": "sha256:942a59febe819ec6b072cc7fd14b5984af08a75abb4bf59194ec4e5abd24ab1b",
+          "index": 26,
+          "members": 3,
+          "sha256": "f248584e540e8185e5fdb5cbb75c059267116855dae76372769af70f444632d8",
+          "whiteouts": []
+        },
+        {
+          "archivePath": "blobs/sha256/1a3bc501ea0e202fec5edc81e4bf3faa0676c39ae9e5909b7b05253c1fc71510",
+          "bytes": 5283,
+          "diffId": "sha256:49050749efdcefd749934394fbeb2bbd4ef717fafc6b3e072389421abb8cbea7",
+          "index": 27,
+          "members": 4,
+          "sha256": "1a3bc501ea0e202fec5edc81e4bf3faa0676c39ae9e5909b7b05253c1fc71510",
+          "whiteouts": []
+        },
+        {
+          "archivePath": "blobs/sha256/f984fd14b34df8923039381c7989fc5f4a1f86eca7c882c96fa1dadc5d0a05be",
+          "bytes": 316,
+          "diffId": "sha256:d0c11a19d2b25f763061f6171e7c6aef6480291be303f059cc0bcf4bca1e1c10",
+          "index": 28,
+          "members": 7,
+          "sha256": "f984fd14b34df8923039381c7989fc5f4a1f86eca7c882c96fa1dadc5d0a05be",
+          "whiteouts": []
+        }
+      ],
+      "resolutions": {
+        "etc/migrations": {
+          "chain": [],
+          "exists": false,
+          "requested": "etc/migrations",
+          "resolved": "etc/migrations"
+        },
+        "etc/postgresql.schema.sql": {
+          "chain": [],
+          "exists": false,
+          "requested": "etc/postgresql.schema.sql",
+          "resolved": "etc/postgresql.schema.sql"
+        },
+        "etc/postgresql/pg_hba.conf": {
+          "chain": [],
+          "exists": true,
+          "requested": "etc/postgresql/pg_hba.conf",
+          "resolved": "etc/postgresql/pg_hba.conf"
+        },
+        "etc/postgresql/postgresql.conf": {
+          "chain": [],
+          "exists": true,
+          "requested": "etc/postgresql/postgresql.conf",
+          "resolved": "etc/postgresql/postgresql.conf"
+        },
+        "usr/local/bin/docker-entrypoint.sh": {
+          "chain": [],
+          "exists": true,
+          "requested": "usr/local/bin/docker-entrypoint.sh",
+          "resolved": "usr/local/bin/docker-entrypoint.sh"
+        },
+        "var/lib/postgresql/data": {
+          "chain": [],
+          "exists": true,
+          "requested": "var/lib/postgresql/data",
+          "resolved": "var/lib/postgresql/data"
+        }
+      },
+      "trial": "pg-06"
+    },
+    "storage": {
+      "captureSha256": "92ea2f10773f0020a3a1cba7ebe188b85e8ad2e036334b370b04f2d05fe0ec52",
+      "cgroup": {
+        "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\nsock_throttled 0",
+        "memory.max": "1073741824",
+        "memory.peak": "137814016",
+        "memory.swap.max": "0"
+      },
+      "collectorSha256": "b0b5bba1db0a2bd5c6c153c42b081c04f1badfe12dc2a9bf3e2bec2d95916d9e",
+      "configWhitelist": {
+        "defaults": {
+          "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+        },
+        "diffIds": [
+          "sha256:31ad4a471c6852bfec14d757cc75a566c82a9769f12c3918cf6bf52cc0eeb3d0",
+          "sha256:dc92897b8f79f2f6820a0f6a9da9fa7a585fc4d23e8281897182dfc47bb21b06",
+          "sha256:b9d89e45ac894b6871726a0f9a0e301f7c6e9030a080c55cec4a19d47597854e",
+          "sha256:850cb46c010c71770c94c642211be93ea36abe1984271cd668507b290ba935a8",
+          "sha256:99afe41282e0d69ee2942bea8a9ffc2d215cdbe06448bac0d9bf989f6be0a8bb",
+          "sha256:5e7059b47f92cb6e23dc60ff36cbaeb66489c25e3abc97d02e34ddf8ce7d73c8",
+          "sha256:b180f5224312ea3ceb8ab4e48a8f7754b339080dd514f7e6926bbde6dab6a9b6",
+          "sha256:bae1f3d2be4410697ac79c9b512f2c9a8872b7087ee5995cc639fd24e4c7f407",
+          "sha256:486586018a8e2a1483383502b55177a481e15bf91423bb6a8254e3c950087fb3",
+          "sha256:f6d044f94417b857e71672f698cdf42fcb86571b9fd488f890ce20925e6e48d1",
+          "sha256:2af9a0adb1b04a5eccca2687e3d9048fa802d2350ab258612fb1783578fea759",
+          "sha256:e38d5b78958617187d30084c0bf863cf2c5074ce761a6420a3fa8ba5c95e393b",
+          "sha256:3b9580c945df92cae4a64694b374f1c21731a93f16c4a5f77ef06b74bd917ff3"
+        ],
+        "labels": {}
+      },
+      "files": {
+        "app/dist/config.js": {
+          "bytes": 22790,
+          "layer": 11,
+          "link": "",
+          "mode": 420,
+          "sha256": "f635c886cbbac635ffe1f6220e15f25a3c5f452c77206734511591dff2932e3e",
+          "type": "0"
+        },
+        "app/dist/config.js.map": {
+          "bytes": 39090,
+          "layer": 11,
+          "link": "",
+          "mode": 420,
+          "sha256": "b876978bf5ffefd0a5e2b6c5e212cd414b2cd2b13689dbfeec30a08815b3912a",
+          "type": "0"
+        },
+        "app/dist/internal/database/migrations/files.js": {
+          "bytes": 2544,
+          "layer": 11,
+          "link": "",
+          "mode": 420,
+          "sha256": "5bec0d85ae712e6ea503527f827e07f33a4db0aa352c969c09b025ec4644b41e",
+          "type": "0"
+        },
+        "app/dist/internal/database/migrations/files.js.map": {
+          "bytes": 2328,
+          "layer": 11,
+          "link": "",
+          "mode": 420,
+          "sha256": "b45d34bb9d1ee7c0950552ec9d39db6bd43607768ac6880ff252bfa69eeb862a",
+          "type": "0"
+        },
+        "app/dist/internal/database/migrations/files.test.js": {
+          "bytes": 4078,
+          "layer": 11,
+          "link": "",
+          "mode": 420,
+          "sha256": "5c982b5365b2deeabcd596f11a4087b5ec2f5ed92174921e1dfd488a303bf12d",
+          "type": "0"
+        },
+        "app/dist/internal/database/migrations/files.test.js.map": {
+          "bytes": 5053,
+          "layer": 11,
+          "link": "",
+          "mode": 420,
+          "sha256": "60a3580e8830f6eccd4809fcc1f5b6cabf6656ce95f2ee3824d6ffe9330982fe",
+          "type": "0"
+        },
+        "app/dist/internal/database/migrations/guards.js": {
+          "bytes": 1279,
+          "layer": 11,
+          "link": "",
+          "mode": 420,
+          "sha256": "6cde7a41430e40971a1f0cd3889effe2ec7ede636cea895aad5151dffd86d50b",
+          "type": "0"
+        },
+        "app/dist/internal/database/migrations/guards.js.map": {
+          "bytes": 521,
+          "layer": 11,
+          "link": "",
+          "mode": 420,
+          "sha256": "6f9995552594bf085178d72bb13b163b12fc0839ae8a794115580ebf3a88aded",
+          "type": "0"
+        },
+        "app/dist/internal/database/migrations/index.js": {
+          "bytes": 1399,
+          "layer": 11,
+          "link": "",
+          "mode": 420,
+          "sha256": "82f0d06ed3445e52e2990ce8afd1ce0aa217379ad9c2a248a27e68807f69d873",
+          "type": "0"
+        },
+        "app/dist/internal/database/migrations/index.js.map": {
+          "bytes": 346,
+          "layer": 11,
+          "link": "",
+          "mode": 420,
+          "sha256": "390e089d459ede58daba6b7470f441cc7b9100440b50a8f2f93ea90c3c767edc",
+          "type": "0"
+        },
+        "app/dist/internal/database/migrations/migrate.js": {
+          "bytes": 31574,
+          "layer": 11,
+          "link": "",
+          "mode": 420,
+          "sha256": "3ff73358ad6947e7a72e44cd1e5bcf6401fae535085f139545ca378d04338189",
+          "type": "0"
+        },
+        "app/dist/internal/database/migrations/migrate.js.map": {
+          "bytes": 51623,
+          "layer": 11,
+          "link": "",
+          "mode": 420,
+          "sha256": "cd51f62f5e2d9f5b32b85ac79984a1314d47027d8c978deff58bb688db491754",
+          "type": "0"
+        },
+        "app/dist/internal/database/migrations/migrate.test.js": {
+          "bytes": 12580,
+          "layer": 11,
+          "link": "",
+          "mode": 420,
+          "sha256": "5ffe8b26347dd2d1024e606e381b5803a52012a6f0b70b9b2b1a961ae899220c",
+          "type": "0"
+        },
+        "app/dist/internal/database/migrations/migrate.test.js.map": {
+          "bytes": 21370,
+          "layer": 11,
+          "link": "",
+          "mode": 420,
+          "sha256": "ab04f41b3b52d8852032999371beadce009ef672488dc81df8428f898babc84c",
+          "type": "0"
+        },
+        "app/dist/internal/database/migrations/progressive.js": {
+          "bytes": 8041,
+          "layer": 11,
+          "link": "",
+          "mode": 420,
+          "sha256": "5aef86adad0fa1bca803e411a20614dea1b44200ec5682f150fa2c97c0eb218f",
+          "type": "0"
+        },
+        "app/dist/internal/database/migrations/progressive.js.map": {
+          "bytes": 11662,
+          "layer": 11,
+          "link": "",
+          "mode": 420,
+          "sha256": "21a95bc671f7bf7d3fafb3f245720660687270949120c35980b569bd2a0ae501",
+          "type": "0"
+        },
+        "app/dist/internal/database/migrations/progressive.test.js": {
+          "bytes": 11695,
+          "layer": 11,
+          "link": "",
+          "mode": 420,
+          "sha256": "eb811e6fd7823ab9ed2e8a656f67934c3b1294f3d936f85703e43db1e194e9f3",
+          "type": "0"
+        },
+        "app/dist/internal/database/migrations/progressive.test.js.map": {
+          "bytes": 20613,
+          "layer": 11,
+          "link": "",
+          "mode": 420,
+          "sha256": "a654e0bf04deb53c1fcae37d77fe0dc44023699edb5bafc2bb2ee0c9dc5075fd",
+          "type": "0"
+        },
+        "app/dist/internal/database/migrations/transformers/disable-concurrent-index-transformer.js": {
+          "bytes": 1978,
+          "layer": 11,
+          "link": "",
+          "mode": 420,
+          "sha256": "b7a3c6481cc220cd0ca7e2a21d27fa565bc359ab7b32471a7c4103dc8bd924a3",
+          "type": "0"
+        },
+        "app/dist/internal/database/migrations/transformers/disable-concurrent-index-transformer.js.map": {
+          "bytes": 1539,
+          "layer": 11,
+          "link": "",
+          "mode": 420,
+          "sha256": "5dc1e31e2361f388daf976ee17f0510b094e19fbb1f84b16cc90517639bb76c2",
+          "type": "0"
+        },
+        "app/dist/internal/database/migrations/transformers/disable-concurrent-index-transformer.test.js": {
+          "bytes": 3585,
+          "layer": 11,
+          "link": "",
+          "mode": 420,
+          "sha256": "935bcf23aeec3e97fde87b7bfba70125e9e6e7ca3a15637f34d76af99a833ba1",
+          "type": "0"
+        },
+        "app/dist/internal/database/migrations/transformers/disable-concurrent-index-transformer.test.js.map": {
+          "bytes": 5626,
+          "layer": 11,
+          "link": "",
+          "mode": 420,
+          "sha256": "ea085e2b3d7832dcd798ec44c054e5544703dafe07f4b5ca6c8aac6946f5cc16",
+          "type": "0"
+        },
+        "app/dist/internal/database/migrations/transformers/index.js": {
+          "bytes": 1289,
+          "layer": 11,
+          "link": "",
+          "mode": 420,
+          "sha256": "2c0d0f764550a018a20b34bf2910bfb3a21bddef1834046b20e1b72903a0c417",
+          "type": "0"
+        },
+        "app/dist/internal/database/migrations/transformers/index.js.map": {
+          "bytes": 312,
+          "layer": 11,
+          "link": "",
+          "mode": 420,
+          "sha256": "b52a365124c27ae5f6c595b374df574b8f5c0836f87e1419db12026afcfe92e5",
+          "type": "0"
+        },
+        "app/dist/internal/database/migrations/transformers/transformer.js": {
+          "bytes": 793,
+          "layer": 11,
+          "link": "",
+          "mode": 420,
+          "sha256": "c6053ae2816ef07104cf97fee10f40d5f7a75a369a383ec54db2fcc795ee90ae",
+          "type": "0"
+        },
+        "app/dist/internal/database/migrations/transformers/transformer.js.map": {
+          "bytes": 344,
+          "layer": 11,
+          "link": "",
+          "mode": 420,
+          "sha256": "edcdcf5faec318c216c998983f712327f4329bc8e92186fd813a7bff8c62195f",
+          "type": "0"
+        },
+        "app/dist/internal/database/migrations/types.js": {
+          "bytes": 3159,
+          "layer": 11,
+          "link": "",
+          "mode": 420,
+          "sha256": "d88d2da6cec47759b479b220d2c685a45180d72d06c4082672c30cc6db8240a8",
+          "type": "0"
+        },
+        "app/dist/internal/database/migrations/types.js.map": {
+          "bytes": 3473,
+          "layer": 11,
+          "link": "",
+          "mode": 420,
+          "sha256": "386fc4dc480a3a7b1fe3f146b12868eee7aace70a9137d48b480d0462b146254",
+          "type": "0"
+        },
+        "app/dist/internal/database/migrations/vector-store-migrations.test.js": {
+          "bytes": 7456,
+          "layer": 11,
+          "link": "",
+          "mode": 420,
+          "sha256": "126c79fae1898fa401342ca9e79519c198800b14aa0b2282b042093d2ac61570",
+          "type": "0"
+        },
+        "app/dist/internal/database/migrations/vector-store-migrations.test.js.map": {
+          "bytes": 11926,
+          "layer": 11,
+          "link": "",
+          "mode": 420,
+          "sha256": "e938e97f6061b487eac36354ca23e1df87bd315bdf4e415b083257daa8faf8b1",
+          "type": "0"
+        },
+        "app/dist/internal/database/pool.js": {
+          "bytes": 7439,
+          "layer": 11,
+          "link": "",
+          "mode": 420,
+          "sha256": "0fbd492bd8adfe167c29f30693fadb8633eb7f69ea9d04b03a7279fd590ed659",
+          "type": "0"
+        },
+        "app/dist/internal/database/pool.js.map": {
+          "bytes": 12662,
+          "layer": 11,
+          "link": "",
+          "mode": 420,
+          "sha256": "ab5989f005983c56f148af296277e40f32f4ee34c2f4e1616711a4639b3c537b",
+          "type": "0"
+        },
+        "app/dist/scripts/migrate-call.js": {
+          "bytes": 1642,
+          "layer": 11,
+          "link": "",
+          "mode": 420,
+          "sha256": "59bc11e561eedd00e478403eacc33297792874c9ffb0265fd57ab766ca4c4940",
+          "type": "0"
+        },
+        "app/dist/scripts/migrate-call.js.map": {
+          "bytes": 710,
+          "layer": 11,
+          "link": "",
+          "mode": 420,
+          "sha256": "2f9e6a753e5b7862b3c33d01c95185c79050bcca5557cfddba18f59bab26b2dd",
+          "type": "0"
+        },
+        "app/dist/start/server.js": {
+          "bytes": 8505,
+          "layer": 11,
+          "link": "",
+          "mode": 420,
+          "sha256": "68140cbf0aa92af1bdfeb74cf483927a34eac098292216c52c1de274240b8322",
+          "type": "0"
+        },
+        "app/dist/start/server.js.map": {
+          "bytes": 11594,
+          "layer": 11,
+          "link": "",
+          "mode": 420,
+          "sha256": "e82ae5583e3b9f2d216bedd2101849d64513f8e86f0dc7d41edb0deb1b9f7774",
+          "type": "0"
+        },
+        "app/dist/start/shutdown.js": {
+          "bytes": 4776,
+          "layer": 11,
+          "link": "",
+          "mode": 420,
+          "sha256": "cf83929aa482f9b3e4730f9024f04bcb57173267d9987a4bc763b4d15af68bfa",
+          "type": "0"
+        },
+        "app/dist/start/shutdown.js.map": {
+          "bytes": 6211,
+          "layer": 11,
+          "link": "",
+          "mode": 420,
+          "sha256": "88e6907dcf54f3ae26b2ecae9f950ed47bf507c277f4cb1487aafc1dd027fe69",
+          "type": "0"
+        },
+        "app/dist/start/shutdown.test.js": {
+          "bytes": 5267,
+          "layer": 11,
+          "link": "",
+          "mode": 420,
+          "sha256": "9a86599cf4961a1c7f5f013b3571ffb22a183985f7208410561d139e8d12b911",
+          "type": "0"
+        },
+        "app/dist/start/shutdown.test.js.map": {
+          "bytes": 6606,
+          "layer": 11,
+          "link": "",
+          "mode": 420,
+          "sha256": "7c1e67ef0e5b1b4f919442d40f45b66c58f601a61de885fb86dd8a358b503b77",
+          "type": "0"
+        },
+        "app/dist/start/worker.js": {
+          "bytes": 4233,
+          "layer": 11,
+          "link": "",
+          "mode": 420,
+          "sha256": "a74930f9bc59fb87d8127bfdefd50cc936df4ebc65ff72809de789db394a5fce",
+          "type": "0"
+        },
+        "app/dist/start/worker.js.map": {
+          "bytes": 3944,
+          "layer": 11,
+          "link": "",
+          "mode": 420,
+          "sha256": "30b50b9ffbb1b798c6e09cfcd0a933e25a882a5cacf7932dac52b00b6035f3a9",
+          "type": "0"
+        },
+        "app/migrations/multitenant/0001-initialmigration.sql": {
+          "bytes": 175,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "6b3336e239f612158913c82c691d9bc6f60088f9327c22bc102cf3666e96da5f",
+          "type": "0"
+        },
+        "app/migrations/multitenant/0002-add-file-size-limit-column.sql": {
+          "bytes": 81,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "1f0be1ff693eb5ea1483a0c0bf02ea49909ab1ea889eff879ebb4611fa59a080",
+          "type": "0"
+        },
+        "app/migrations/multitenant/0003-add-notify-trigger.sql": {
+          "bytes": 345,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "c35513170ca177de5656d630acfa808bd1c63912b10921becbc773284f398b03",
+          "type": "0"
+        },
+        "app/migrations/multitenant/0004-add-feature-image-transformation-column.sql": {
+          "bytes": 92,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "78e34179455841e7f3013286a850b4b75b028bf7e08dadaa2eab271b4234f69c",
+          "type": "0"
+        },
+        "app/migrations/multitenant/0005-add-db-pool-options.sql": {
+          "bytes": 161,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "7ac50138ef12771e2694a96d35e9038d2bba776585014a8bf345cea2cdb8baf4",
+          "type": "0"
+        },
+        "app/migrations/multitenant/0006-add-jwks-column.sql": {
+          "bytes": 70,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "1ab0aef82b114d06124054fc991959220ea3d096bef68db0ed348c77251e5fe2",
+          "type": "0"
+        },
+        "app/migrations/multitenant/0007-tenants-add-created-at-migrations-version.sql": {
+          "bytes": 450,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "56e91b7dad34d94eee9d6196afbe473f9d45b27ecf3a6933c14b5f87a1fc6e55",
+          "type": "0"
+        },
+        "app/migrations/multitenant/0008-tenants-s3-credentials.sql": {
+          "bytes": 1444,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "f2a835502bed3955ab6556704bee92e95442e1ea468ec66bddf89c2fdc4a5470",
+          "type": "0"
+        },
+        "app/migrations/multitenant/0009-add-scope-token-column-to-tenants-s3.sql": {
+          "bytes": 83,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "7325f18e178f1679896ae7e77aacc0933d19119c94dbfc1c332cf2c3c8070d25",
+          "type": "0"
+        },
+        "app/migrations/multitenant/0010-delete-cache-cache-notifier-on-delete.sql": {
+          "bytes": 340,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "44405f26abe6c94f4ac7618e6ba20a0625dd0eda0a7c3c0bd4afe0f51e730673",
+          "type": "0"
+        },
+        "app/migrations/multitenant/0011-tracing-mode-column.sql": {
+          "bytes": 76,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "d24730dc94081b580b201bb66f7584c155552d1d880e4062a87a6e97d94ab748",
+          "type": "0"
+        },
+        "app/migrations/multitenant/0012-image-transformation-limits.sql": {
+          "bytes": 78,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "72b3ff8bea0e884df2dc54ce040d4d9a9e070933b59d217ad5bddb53023ce69e",
+          "type": "0"
+        },
+        "app/migrations/multitenant/0013-s3-protocol-toggle.sql": {
+          "bytes": 95,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "9aa18559b715f56e5a2bc6740df58e98c9ca062e65e8ec336754cb2ef74f0301",
+          "type": "0"
+        },
+        "app/migrations/multitenant/0014-disable-tenants-events.sql": {
+          "bytes": 72,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "b349867fe1a554f893285714bf46e4959c0b66939f451e685a60903d53903ffd",
+          "type": "0"
+        },
+        "app/migrations/multitenant/0015-purge-cache-feature.sql": {
+          "bytes": 82,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "ec0f529f8dedc022d6693b33f1708f484345bbbe14376bb16c161e8a4a45d666",
+          "type": "0"
+        },
+        "app/migrations/multitenant/0016-tenants-jwks.sql": {
+          "bytes": 1613,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "4f8c8b226e2985fd4a0754bdc59aa629851d477bd11eea31f8016d8dbd9eedb4",
+          "type": "0"
+        },
+        "app/migrations/multitenant/0017-pool-mode.sql": {
+          "bytes": 74,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "f74afb8cc4741a13b41c0b5456f13db2d28b72d9d3526e58391de32b5776d42e",
+          "type": "0"
+        },
+        "app/migrations/multitenant/0018-tenants-s3-credentials-fix-notify-key.sql": {
+          "bytes": 545,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "a06a2a26bbffe41c731429eb6589d1be642b67955a40f6313db4be696e0431f2",
+          "type": "0"
+        },
+        "app/migrations/multitenant/0019-iceberg-catalog-resources.sql": {
+          "bytes": 1769,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "2aed71dc820104723e879c5b0a07782a2a91815d839db660800744cbfa3ead3a",
+          "type": "0"
+        },
+        "app/migrations/multitenant/0020-vector-buckets-feature.sql": {
+          "bytes": 309,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "ff5d0da5ac2db85cb2579358a858a73c101111f2d8f461caf7cebe71086d4bb3",
+          "type": "0"
+        },
+        "app/migrations/multitenant/0021-sharding-resources.sql": {
+          "bytes": 2712,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "5fb3d00f7ffdb43a9a04ebc1d6c11b292870c214f49f17eaf223b3157527f6dd",
+          "type": "0"
+        },
+        "app/migrations/multitenant/0022-iceberg-catalog-sharding.sql": {
+          "bytes": 1688,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "4ce1d54332e07559f93522a630995d0c27547e02430ae7ad9e479ec6e8394365",
+          "type": "0"
+        },
+        "app/migrations/multitenant/0023-iceberg-catalog-id.sql": {
+          "bytes": 3130,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "dece7ab21962bf5940625070ef1cb8e65bbd59146b02972548679d1125ba9588",
+          "type": "0"
+        },
+        "app/migrations/multitenant/0024-fixed-exactly-once-queue-index.sql": {
+          "bytes": 6870,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "914b246d2c477a7e91cbe7f011ebaec24163833801e400317394c3edb2f74921",
+          "type": "0"
+        },
+        "app/migrations/multitenant/0025-upgrade-from-event.sql": {
+          "bytes": 173,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "a744956551b5904f053ccccb07f632af8ca7e65f9869513cea40c0dd870bf277",
+          "type": "0"
+        },
+        "app/migrations/multitenant/0026-improve-shard-reservation-partial-index.sql": {
+          "bytes": 403,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "ac88cb4e882f068d732807f17cefa7f611177cc72cc1c10e115360e5972fa6d4",
+          "type": "0"
+        },
+        "app/migrations/multitenant/0027-delete-objects-limit.sql": {
+          "bytes": 76,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "2969a371f35ef8fbf2bbe3d1b4132344e9a6f289cd615fe0edf82f0aa536d81a",
+          "type": "0"
+        },
+        "app/migrations/multitenant/0028-drop-pool-mode.sql": {
+          "bytes": 62,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "42197ba15c01b4d512ce8aeee7ffb513d07092e8558b3e0c40cbbf4c057637f5",
+          "type": "0"
+        },
+        "app/migrations/tenant/0001-initialmigration.sql": {
+          "bytes": 8,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "822ae07d4783158bc1912bb623e5107cc9002d519e1143a9c200ed6ee18b6d0f",
+          "type": "0"
+        },
+        "app/migrations/tenant/00010-search-files-search-function.sql": {
+          "bytes": 2099,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "41d2b264437766b360ad421c4b1b80e5bb34c1503779408eefe5827238b2a098",
+          "type": "0"
+        },
+        "app/migrations/tenant/0002-storage-schema.sql": {
+          "bytes": 6658,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "19562682ff1b77cda9ba096671b873e7e226b10f0b0564bd4823e6c1754393b6",
+          "type": "0"
+        },
+        "app/migrations/tenant/0003-pathtoken-column.sql": {
+          "bytes": 1019,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "db57ad79bd7ecf1ea6a8099b38bf376886d6b2181ba65b9e9c0556ed245dea8b",
+          "type": "0"
+        },
+        "app/migrations/tenant/0004-add-migrations-rls.sql": {
+          "bytes": 57,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "05b32aad858e4644202e6ac43413cfee30e61d7e9ad51c42b082cfb21235c7bd",
+          "type": "0"
+        },
+        "app/migrations/tenant/0005-add-size-functions.sql": {
+          "bytes": 367,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "ce7f8b2e360f49df2a0f7d8ed0fd4bc63c6907f2890e84cfc377d9050118fb06",
+          "type": "0"
+        },
+        "app/migrations/tenant/0006-change-column-name-in-get-size.sql": {
+          "bytes": 376,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "d4acac148b3a952336a9f739cdbdee22a573bca5cda247a8272beacd0b6a1aa0",
+          "type": "0"
+        },
+        "app/migrations/tenant/0007-add-rls-to-buckets.sql": {
+          "bytes": 54,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "c87aa8ea3c6509171728880538cc26e7233896a8f927af3bc5b351a1706610e3",
+          "type": "0"
+        },
+        "app/migrations/tenant/0008-add-public-to-buckets.sql": {
+          "bytes": 84,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "1d881092aea62e83493f1a9c4cb4f101f3035a08d62be84a7e7970ee0c6f0f48",
+          "type": "0"
+        },
+        "app/migrations/tenant/0009-fix-search-function.sql": {
+          "bytes": 855,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "841c3ee6ed4885bc59f55db8d6eec293c6188a670d049737552c03a0ba714dc9",
+          "type": "0"
+        },
+        "app/migrations/tenant/0011-add-trigger-to-auto-update-updated_at-column.sql": {
+          "bytes": 355,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "922302d623209192a5a85c6bdd0bf21b64cc3bded6e1d048c66d98c7dfdd83eb",
+          "type": "0"
+        },
+        "app/migrations/tenant/0012-add-automatic-avif-detection-flag.sql": {
+          "bytes": 92,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "55ba2318864bfc0cc1f4db871d0874c70d445fa8f2b12e4543960403bd88ee9a",
+          "type": "0"
+        },
+        "app/migrations/tenant/0013-add-bucket-custom-limits.sql": {
+          "bytes": 180,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "07d0b1e8299b70eeeda0841969772aecdbd0788eda9dbada7806afdc8ed9d06e",
+          "type": "0"
+        },
+        "app/migrations/tenant/0014-use-bytes-for-max-size.sql": {
+          "bytes": 567,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "9e34ab4fc380e1cdd4748bcac368cd628c247962bdd58f8311a44f1b29e918ec",
+          "type": "0"
+        },
+        "app/migrations/tenant/0015-add-can-insert-object-function.sql": {
+          "bytes": 415,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "572c4c802fce193ed5d63eba166922b5469d863d1eae460dd06cdcb1594bab9a",
+          "type": "0"
+        },
+        "app/migrations/tenant/0016-add-version.sql": {
+          "bytes": 80,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "a4c7a068bb3212a015879859f3c7b8e1ed92998a671fbf3a9bdfd827cf5e0e67",
+          "type": "0"
+        },
+        "app/migrations/tenant/0017-drop-owner-foreign-key.sql": {
+          "bytes": 77,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "00edfd4aefba445959c977fd1a510bd7900dcf9679bbc24615d43ad9768dd0da",
+          "type": "0"
+        },
+        "app/migrations/tenant/0018-add_owner_id_column_deprecate_owner.sql": {
+          "bytes": 418,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "c895bce18e7900b793a61a8bac57e02d18a51ac3683ddcf6e169919164025c8f",
+          "type": "0"
+        },
+        "app/migrations/tenant/0019-alter-default-value-objects-id.sql": {
+          "bytes": 74,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "97345b8589da8fc5af940ffc6675b8616d21431f7e8bc5a9287d861e8b51e526",
+          "type": "0"
+        },
+        "app/migrations/tenant/0020-list-objects-with-delimiter.sql": {
+          "bytes": 1859,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "aaab6b1331cd5a0a9172982dfc7c4951a4e7a2b5b063417c4ab8d67d0ff1d0fe",
+          "type": "0"
+        },
+        "app/migrations/tenant/0021-s3-multipart-uploads.sql": {
+          "bytes": 3921,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "d8f5094ea9696065da7764479ff5cee29a8575404a05f31342495f98d1685319",
+          "type": "0"
+        },
+        "app/migrations/tenant/0022-s3-multipart-uploads-big-ints.sql": {
+          "bytes": 161,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "700352759f3d889c23046b7bba351138d6e10bd8791768c504f68c7ffd98d8f4",
+          "type": "0"
+        },
+        "app/migrations/tenant/0023-optimize-search-function.sql": {
+          "bytes": 2051,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "d7ac7494c872ebecb7fa23f28519e4d39f12a078589bea279baec3c1b5b2625e",
+          "type": "0"
+        },
+        "app/migrations/tenant/0024-operation-function.sql": {
+          "bytes": 163,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "698fe461ed74e3aad76cbde00cfaad164d8e42ee3a09b3ae78206383131e4be7",
+          "type": "0"
+        },
+        "app/migrations/tenant/0025-custom-metadata.sql": {
+          "bytes": 170,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "76fd2bf4d248c2fb0de10d37e0053416cb0ff4527eceed7e517768895a8eb78e",
+          "type": "0"
+        },
+        "app/migrations/tenant/0026-objects-prefixes.sql": {
+          "bytes": 5364,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "7bc1859424c6a3365652c0a515029a74611db34e9c4c15815dc9184e630ce3c0",
+          "type": "0"
+        },
+        "app/migrations/tenant/0027-search-v2.sql": {
+          "bytes": 1642,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "94f974e15beb7cd31a488b5ba7b93e77cba814a886906d3ac31a288b4274e95a",
+          "type": "0"
+        },
+        "app/migrations/tenant/0028-object-bucket-name-sorting.sql": {
+          "bytes": 206,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "489fb03c0f0ab5a840159862293be426509551d01e3116d4d8d344ac346a8cde",
+          "type": "0"
+        },
+        "app/migrations/tenant/0029-create-prefixes.sql": {
+          "bytes": 3621,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "f4322a848c2594de79f5d23138c4f4535fe6c42c470d1f36c1ddf7d1908e0472",
+          "type": "0"
+        },
+        "app/migrations/tenant/0030-update-object-levels.sql": {
+          "bytes": 3448,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "9db4e414c38eeafb74f064e01041b830ac65381335b6a924c6bbadb0c2d6ce68",
+          "type": "0"
+        },
+        "app/migrations/tenant/0031-objects-level-index.sql": {
+          "bytes": 219,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "1774c6f25b4f901dc9658a4ada698e5044baef436d65bbeccba39f3ec39f371a",
+          "type": "0"
+        },
+        "app/migrations/tenant/0032-backward-compatible-index-on-objects.sql": {
+          "bytes": 227,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "4dce2ff86cf07dcb246ab26d2126d46b91a209aa6a9a8bdb8c7d94e3b6836a70",
+          "type": "0"
+        },
+        "app/migrations/tenant/0033-backward-compatible-index-on-prefixes.sql": {
+          "bytes": 246,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "911a2e28d8a6b4556b19067902f0d98db40e9609f052484de614a81c824637be",
+          "type": "0"
+        },
+        "app/migrations/tenant/0034-optimize-search-function-v1.sql": {
+          "bytes": 5388,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "c96dac7648248e7be31ad6e62a84810564f8e22d331013e541e111e62adeab44",
+          "type": "0"
+        },
+        "app/migrations/tenant/0035-add-insert-trigger-prefixes.sql": {
+          "bytes": 339,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "ae70ba3d823686797d98577d47a6439fbbc68ed7d3faf2b6877805b1ad9b0079",
+          "type": "0"
+        },
+        "app/migrations/tenant/0036-optimise-existing-functions.sql": {
+          "bytes": 4165,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "07cdc57294abdec92dc795963f819ee821a81b966be86d87033a7d425f5cfeb8",
+          "type": "0"
+        },
+        "app/migrations/tenant/0037-add-bucket-name-length-trigger.sql": {
+          "bytes": 541,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "87302c6579e5d6fca31e665ba1496471e2b9b61bc76dd95979ec57d1fa1bf58f",
+          "type": "0"
+        },
+        "app/migrations/tenant/0038-iceberg-catalog-flag-on-buckets.sql": {
+          "bytes": 3712,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "1990ef579540844e013580a03bf87ea5d37c37686dcad11e81503d8e443805b9",
+          "type": "0"
+        },
+        "app/migrations/tenant/0039-add-search-v2-sort-support.sql": {
+          "bytes": 3241,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "2291cbc6a9b993f13b199bea3466c2ba7d9355ff71c20ecb8d705b063a899cfd",
+          "type": "0"
+        },
+        "app/migrations/tenant/0040-fix-prefix-race-conditions-optimized.sql": {
+          "bytes": 9039,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "41f89116ea7e5613ebf7d8dde5901615c61b51193651b6c74638136eb7efc18e",
+          "type": "0"
+        },
+        "app/migrations/tenant/0041-add-object-level-update-trigger.sql": {
+          "bytes": 2549,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "38660947af9046b085c4f118ef618bb89ebc4b60ab1fec2095326bc023f09c6f",
+          "type": "0"
+        },
+        "app/migrations/tenant/0042-rollback-prefix-triggers.sql": {
+          "bytes": 1329,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "24679c76007dc978f323e197f71f83e2b6733814c348c4b6d60e4db06163f89f",
+          "type": "0"
+        },
+        "app/migrations/tenant/0043-fix-object-level.sql": {
+          "bytes": 444,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "e5544d66aa7142d51dfe9cfc9eaf5008bc91eb8e59ea603e8f2d6e99a82ce800",
+          "type": "0"
+        },
+        "app/migrations/tenant/0044-vector-bucket-type.sql": {
+          "bytes": 354,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "a6d094603db7e2c7403b7af40356cbf8559842566d9fbdd78befa7c152633d3f",
+          "type": "0"
+        },
+        "app/migrations/tenant/0045-vector-buckets.sql": {
+          "bytes": 1896,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "e0c697bd27b5362d0cca5140b195253f1e683aa1975f67261d43988fc2b89b44",
+          "type": "0"
+        },
+        "app/migrations/tenant/0046-buckets-objects-grants.sql": {
+          "bytes": 659,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "17cb1614d8028d3a17b234ca50e0677f2c0d094706f9e16e9a3d25ba74b4ac2c",
+          "type": "0"
+        },
+        "app/migrations/tenant/0047-iceberg-table-metadata.sql": {
+          "bytes": 559,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "0d13ec23e5e11b9a5d916129e6d40cf1b043a742f49147fd507f5b7b8e2945cf",
+          "type": "0"
+        },
+        "app/migrations/tenant/0048-iceberg-catalog-ids.sql": {
+          "bytes": 4873,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "e4f553f2a6751fe16956d18ec1b0e3aeac6b0d320c8aa00778c19dca7920bb8a",
+          "type": "0"
+        },
+        "app/migrations/tenant/0049-buckets-objects-grants-postgres.sql": {
+          "bytes": 178,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "6491c61da34e9d37b06b9a48849cec131720b363ba10aed47d4c6e7caa25a136",
+          "type": "0"
+        },
+        "app/migrations/tenant/0050-search-v2-optimised.sql": {
+          "bytes": 31917,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "669dc711aad19b0208449279725868dcf0a2ebb9fd784e21709fe04346f254ee",
+          "type": "0"
+        },
+        "app/migrations/tenant/0051-index-backward-compatible-search.sql": {
+          "bytes": 325,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "986b49c9afd56b26cc988340ea8232cd97010db8633187a80420297985abf91b",
+          "type": "0"
+        },
+        "app/migrations/tenant/0052-drop-not-used-indexes-and-functions.sql": {
+          "bytes": 2682,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "430124dff4889f43c2104dcad14d2516ac0ddb5fc6280d81536b5e8f6954960a",
+          "type": "0"
+        },
+        "app/migrations/tenant/0053-drop-index-lower-name.sql": {
+          "bytes": 100,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "05c90c28b853c0d4eab3ace7a71f001a50acb40b21643ecb759e593bf5b79aa7",
+          "type": "0"
+        },
+        "app/migrations/tenant/0054-drop-index-object-level.sql": {
+          "bytes": 106,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "6fe0a0cf45cc1b55a8eec3224dc78c38c0ba68436a6760ea6230771668e3e14d",
+          "type": "0"
+        },
+        "app/migrations/tenant/0055-prevent-direct-deletes.sql": {
+          "bytes": 1033,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "ec334dd0d3533b6ea53de3ed5fef2160fedb786a4555881d8f7bf6b84ee4d30d",
+          "type": "0"
+        },
+        "app/migrations/tenant/0056-fix-optimized-search-function.sql": {
+          "bytes": 12080,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "ea67346e94fbd5098568aa20c95425da27d3ab60c7a02d1f036e3df47cd887c3",
+          "type": "0"
+        },
+        "app/migrations/tenant/0057-s3-multipart-uploads-metadata.sql": {
+          "bytes": 86,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "46005bc435e5ec8fc5a55a73cfae7ead29d63a7cfd3e0a2fce922fe6939f8482",
+          "type": "0"
+        },
+        "app/migrations/tenant/0058-operation-ergonomics.sql": {
+          "bytes": 1691,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "ccf8810a70bf78f3fff0f8601596dba221197fb81d572cd8119bea164771382a",
+          "type": "0"
+        },
+        "app/migrations/tenant/0059-drop-unused-functions.sql": {
+          "bytes": 405,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "499f0d892dcfd4b791a7e84300fd14132424a84047df1eb7848896bace224816",
+          "type": "0"
+        },
+        "app/migrations/tenant/0060-optimize-existing-functions-again.sql": {
+          "bytes": 1349,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "afa17616e4b842690f51227d5890f1ef7d00f8f8e7035eb6173ec7793e53a3a6",
+          "type": "0"
+        },
+        "app/migrations/vector_store/0001-init.sql": {
+          "bytes": 1405,
+          "layer": 9,
+          "link": "",
+          "mode": 420,
+          "sha256": "c50ffbd60c4f876b419ec48dbf6436a68d67e1c1ae6895c985ba5d59f6a34e03",
+          "type": "0"
+        },
+        "app/node_modules/postgres-migrations/CHANGELOG.md": {
+          "bytes": 924,
+          "layer": 10,
+          "link": "",
+          "mode": 420,
+          "sha256": "142b2358520089eced0c800f5e73a68e5258ef714fd7f7a8eb5937f13021b7a5",
+          "type": "0"
+        },
+        "app/node_modules/postgres-migrations/README.md": {
+          "bytes": 10268,
+          "layer": 10,
+          "link": "",
+          "mode": 420,
+          "sha256": "975504e3f0b4fee72eadad449f79b19f554a67614713afc3b3e9d9d27c094053",
+          "type": "0"
+        },
+        "app/node_modules/postgres-migrations/dist/bin/validate.d.ts": {
+          "bytes": 31,
+          "layer": 10,
+          "link": "",
+          "mode": 420,
+          "sha256": "43e818adf60173644896298637f47b01d5819b17eda46eaa32d0c7d64724d012",
+          "type": "0"
+        },
+        "app/node_modules/postgres-migrations/dist/bin/validate.js": {
+          "bytes": 469,
+          "layer": 10,
+          "link": "",
+          "mode": 493,
+          "sha256": "f8c646211e2442b9cefc15cc1bf5b995d652698914267d4f01fac7e28d451307",
+          "type": "0"
+        },
+        "app/node_modules/postgres-migrations/dist/create.d.ts": {
+          "bytes": 372,
+          "layer": 10,
+          "link": "",
+          "mode": 420,
+          "sha256": "538b937efb52a2ba57fecb0f9db527f8cfd8bcf0f4405c136229ed0f54640fbd",
+          "type": "0"
+        },
+        "app/node_modules/postgres-migrations/dist/create.js": {
+          "bytes": 2138,
+          "layer": 10,
+          "link": "",
+          "mode": 420,
+          "sha256": "b25e1a4654489f9ec94c73e3b3c16684b4f4271a144abfad2b5fa2faadc66d98",
+          "type": "0"
+        },
+        "app/node_modules/postgres-migrations/dist/file-name-parser.d.ts": {
+          "bytes": 188,
+          "layer": 10,
+          "link": "",
+          "mode": 420,
+          "sha256": "092f72611ad8361c74215cdd93b40da2ef1f6cdd4ae0e90592585c7f809c6c88",
+          "type": "0"
+        },
+        "app/node_modules/postgres-migrations/dist/file-name-parser.js": {
+          "bytes": 861,
+          "layer": 10,
+          "link": "",
+          "mode": 420,
+          "sha256": "5a6539e3ea9d3109144ac1b3941517215230a7ea5517e804aa9938328c15801e",
+          "type": "0"
+        },
+        "app/node_modules/postgres-migrations/dist/files-loader.d.ts": {
+          "bytes": 385,
+          "layer": 10,
+          "link": "",
+          "mode": 420,
+          "sha256": "1828e383f7a21d3d7dd9b6081c329ca505f63ba8791fbc80ef0787a57c5c7bb4",
+          "type": "0"
+        },
+        "app/node_modules/postgres-migrations/dist/files-loader.js": {
+          "bytes": 1517,
+          "layer": 10,
+          "link": "",
+          "mode": 420,
+          "sha256": "e6d13806de83c67912a187bc9170cd1feffaaea4a6785ae2f43b816885341ebb",
+          "type": "0"
+        },
+        "app/node_modules/postgres-migrations/dist/index.d.ts": {
+          "bytes": 237,
+          "layer": 10,
+          "link": "",
+          "mode": 420,
+          "sha256": "989b780a6f9101e05961e14ad2c37abbd1f677b557a291285f49f82eae362759",
+          "type": "0"
+        },
+        "app/node_modules/postgres-migrations/dist/index.js": {
+          "bytes": 824,
+          "layer": 10,
+          "link": "",
+          "mode": 420,
+          "sha256": "64c2b87821649a5c3799289150a918f90e01e387d4a953f64ada8c99836b9986",
+          "type": "0"
+        },
+        "app/node_modules/postgres-migrations/dist/load-sql-from-js.d.ts": {
+          "bytes": 66,
+          "layer": 10,
+          "link": "",
+          "mode": 420,
+          "sha256": "483bc44216ae94dd2fe2f8f025526f5dbbd41da5cbd78f3904d8e73e22c10be3",
+          "type": "0"
+        },
+        "app/node_modules/postgres-migrations/dist/load-sql-from-js.js": {
+          "bytes": 732,
+          "layer": 10,
+          "link": "",
+          "mode": 420,
+          "sha256": "f8f3a7a9ea3dcf63cb41eadb6d87f149567c53425e670c0250fa63b201bfabb6",
+          "type": "0"
+        },
+        "app/node_modules/postgres-migrations/dist/migrate.d.ts": {
+          "bytes": 576,
+          "layer": 10,
+          "link": "",
+          "mode": 420,
+          "sha256": "af0e825c1eb660b4fc3a202bc836e2947e3bf5be59ad3a50e6d6ce72aa8abce2",
+          "type": "0"
+        },
+        "app/node_modules/postgres-migrations/dist/migrate.js": {
+          "bytes": 5903,
+          "layer": 10,
+          "link": "",
+          "mode": 420,
+          "sha256": "6a84a40ae709d59d444cb17cfca9f206b373f74dfe9040c4f935aee173bcd37d",
+          "type": "0"
+        },
+        "app/node_modules/postgres-migrations/dist/migration-file.d.ts": {
+          "bytes": 189,
+          "layer": 10,
+          "link": "",
+          "mode": 420,
+          "sha256": "74fffef268db6203346526cdcade3262adc28bcc193f9cf9d14b3b66ac2c6e87",
+          "type": "0"
+        },
+        "app/node_modules/postgres-migrations/dist/migration-file.js": {
+          "bytes": 1594,
+          "layer": 10,
+          "link": "",
+          "mode": 420,
+          "sha256": "09d01c23bd5ad26b6e8a9d931875eee99880caae87470b3e304d6207f677bcee",
+          "type": "0"
+        },
+        "app/node_modules/postgres-migrations/dist/migrations/0_create-migrations-table.sql": {
+          "bytes": 303,
+          "layer": 10,
+          "link": "",
+          "mode": 420,
+          "sha256": "874271c2e76a8bc214feddb6a3f72256720d845fc29548979283b4978ba69c69",
+          "type": "0"
+        },
+        "app/node_modules/postgres-migrations/dist/run-migration.d.ts": {
+          "bytes": 210,
+          "layer": 10,
+          "link": "",
+          "mode": 420,
+          "sha256": "5a3367fbfe25bbf3e56bd9fd74d3df33b4b006e6441c5a95936a3d1561efe946",
+          "type": "0"
+        },
+        "app/node_modules/postgres-migrations/dist/run-migration.js": {
+          "bytes": 1679,
+          "layer": 10,
+          "link": "",
+          "mode": 420,
+          "sha256": "eccaa4bc69ad9262a781591dd52a949e2d4597f414678c9474912d08418fb5bd",
+          "type": "0"
+        },
+        "app/node_modules/postgres-migrations/dist/types.d.ts": {
+          "bytes": 1739,
+          "layer": 10,
+          "link": "",
+          "mode": 420,
+          "sha256": "d3194df683017d2832a3ba7bf86f5716b266c9e05382d4c5f8f462d3eb34f2cd",
+          "type": "0"
+        },
+        "app/node_modules/postgres-migrations/dist/types.js": {
+          "bytes": 190,
+          "layer": 10,
+          "link": "",
+          "mode": 420,
+          "sha256": "5613b3dafefe0605613a62ed943964bcbf8f4b575f8faa201176c76b5d7a6a07",
+          "type": "0"
+        },
+        "app/node_modules/postgres-migrations/dist/validation.d.ts": {
+          "bytes": 347,
+          "layer": 10,
+          "link": "",
+          "mode": 420,
+          "sha256": "467c18a7619a172905134708b7c5019ce1ce572f13ffa479a2adecfa09f4fccd",
+          "type": "0"
+        },
+        "app/node_modules/postgres-migrations/dist/validation.js": {
+          "bytes": 1384,
+          "layer": 10,
+          "link": "",
+          "mode": 420,
+          "sha256": "0bb4de18ac3bdafafe54f19930b30dd9e0cc81a959cda3df15160433d263bba1",
+          "type": "0"
+        },
+        "app/node_modules/postgres-migrations/dist/with-connection.d.ts": {
+          "bytes": 208,
+          "layer": 10,
+          "link": "",
+          "mode": 420,
+          "sha256": "d3d2cf4dc53f1da2c9fabecdc88dcda0b07e1e089306756327cc729259850ee0",
+          "type": "0"
+        },
+        "app/node_modules/postgres-migrations/dist/with-connection.js": {
+          "bytes": 1073,
+          "layer": 10,
+          "link": "",
+          "mode": 420,
+          "sha256": "8424003b905f688815ad88e70755e43655077864bf45b78c183cb0eee6025871",
+          "type": "0"
+        },
+        "app/node_modules/postgres-migrations/dist/with-lock.d.ts": {
+          "bytes": 188,
+          "layer": 10,
+          "link": "",
+          "mode": 420,
+          "sha256": "1c178d60cc264ee456956176ecda0f344e526648664d145f6d6c7edad3fba131",
+          "type": "0"
+        },
+        "app/node_modules/postgres-migrations/dist/with-lock.js": {
+          "bytes": 1525,
+          "layer": 10,
+          "link": "",
+          "mode": 420,
+          "sha256": "2f33895477ac5b191f91c7e963b2d178cb5c6ccf9004fa1b5acf2e7c20ad3ccb",
+          "type": "0"
+        },
+        "app/node_modules/postgres-migrations/package.json": {
+          "bytes": 2340,
+          "layer": 10,
+          "link": "",
+          "mode": 420,
+          "sha256": "07b78f445a596d750e19441f9a80b0de5d2853b3c9f09d539fa555938a2a35d7",
+          "type": "0"
+        },
+        "app/node_modules/postgres-migrations/tsconfig-base.json": {
+          "bytes": 375,
+          "layer": 10,
+          "link": "",
+          "mode": 420,
+          "sha256": "909af11f4e5eaa46c7dfb92e1911c5ece783057adf67b548dca976a041ebb0c8",
+          "type": "0"
+        },
+        "app/node_modules/postgres-migrations/tsconfig-build.json": {
+          "bytes": 161,
+          "layer": 10,
+          "link": "",
+          "mode": 420,
+          "sha256": "1a1e307cac0df9751c0b9904f5c7bd7348bab41a212723b365fb06c2711c5db1",
+          "type": "0"
+        },
+        "app/node_modules/postgres-migrations/tsconfig.json": {
+          "bytes": 69,
+          "layer": 10,
+          "link": "",
+          "mode": 420,
+          "sha256": "11ab7a7958e2160457e5a4f579828300ae57a6657a311bf124dbff71104add1c",
+          "type": "0"
+        },
+        "app/node_modules/postgres-migrations/tslint.json": {
+          "bytes": 1096,
+          "layer": 10,
+          "link": "",
+          "mode": 420,
+          "sha256": "9613d6a281c8831a1569650f5ea9a14359770995a88a81a0be8ec3dcb4a1db62",
+          "type": "0"
+        },
+        "app/package.json": {
+          "bytes": 9517,
+          "layer": 6,
+          "link": "",
+          "mode": 420,
+          "sha256": "e2b1203291074d1816440a399be78290f7ce4312c6ba64a29c590b4aa8d3bacd",
+          "type": "0"
+        },
+        "usr/local/bin/docker-entrypoint.sh": {
+          "bytes": 388,
+          "layer": 3,
+          "link": "",
+          "mode": 493,
+          "sha256": "a15ac9589c04baf9da95b08e0e79b5cf1d75ab8dc64e06a5e68e4ceb0ad7c8ea",
+          "type": "0"
+        }
+      },
+      "image": {
+        "architecture": "amd64",
+        "command": [
+          "node",
+          "dist/start/server.js"
+        ],
+        "digests": [
+          "public.ecr.aws/supabase/storage-api@sha256:1dbe962d9862ef12e20357f9d7ba5431989c1daf4a556d6cb20ee4efd1c57320"
+        ],
+        "entrypoint": [
+          "docker-entrypoint.sh"
+        ],
+        "id": "sha256:1dbe962d9862ef12e20357f9d7ba5431989c1daf4a556d6cb20ee4efd1c57320",
+        "layers": [
+          "sha256:31ad4a471c6852bfec14d757cc75a566c82a9769f12c3918cf6bf52cc0eeb3d0",
+          "sha256:dc92897b8f79f2f6820a0f6a9da9fa7a585fc4d23e8281897182dfc47bb21b06",
+          "sha256:b9d89e45ac894b6871726a0f9a0e301f7c6e9030a080c55cec4a19d47597854e",
+          "sha256:850cb46c010c71770c94c642211be93ea36abe1984271cd668507b290ba935a8",
+          "sha256:99afe41282e0d69ee2942bea8a9ffc2d215cdbe06448bac0d9bf989f6be0a8bb",
+          "sha256:5e7059b47f92cb6e23dc60ff36cbaeb66489c25e3abc97d02e34ddf8ce7d73c8",
+          "sha256:b180f5224312ea3ceb8ab4e48a8f7754b339080dd514f7e6926bbde6dab6a9b6",
+          "sha256:bae1f3d2be4410697ac79c9b512f2c9a8872b7087ee5995cc639fd24e4c7f407",
+          "sha256:486586018a8e2a1483383502b55177a481e15bf91423bb6a8254e3c950087fb3",
+          "sha256:f6d044f94417b857e71672f698cdf42fcb86571b9fd488f890ce20925e6e48d1",
+          "sha256:2af9a0adb1b04a5eccca2687e3d9048fa802d2350ab258612fb1783578fea759",
+          "sha256:e38d5b78958617187d30084c0bf863cf2c5074ce761a6420a3fa8ba5c95e393b",
+          "sha256:3b9580c945df92cae4a64694b374f1c21731a93f16c4a5f77ef06b74bd917ff3"
+        ],
+        "tags": [
+          "public.ecr.aws/supabase/storage-api:v1.62.5"
+        ]
+      },
+      "layers": [
+        {
+          "archivePath": "blobs/sha256/e6f31ffc071e5560b82a8685fba8214954e5721e3e49269d00958316edbe89fe",
+          "bytes": 3844421,
+          "diffId": "sha256:31ad4a471c6852bfec14d757cc75a566c82a9769f12c3918cf6bf52cc0eeb3d0",
+          "index": 0,
+          "members": 515,
+          "sha256": "e6f31ffc071e5560b82a8685fba8214954e5721e3e49269d00958316edbe89fe",
+          "whiteouts": []
+        },
+        {
+          "archivePath": "blobs/sha256/16733d1099a5b74e6ff90b804b26a32278eac8d85aba6ce9f3086b680d4877ab",
+          "bytes": 52524782,
+          "diffId": "sha256:dc92897b8f79f2f6820a0f6a9da9fa7a585fc4d23e8281897182dfc47bb21b06",
+          "index": 1,
+          "members": 2973,
+          "sha256": "16733d1099a5b74e6ff90b804b26a32278eac8d85aba6ce9f3086b680d4877ab",
+          "whiteouts": []
+        },
+        {
+          "archivePath": "blobs/sha256/09ddda476dbab876ddae73faeb224b1d74933f7c3316603e99d913be4d00b5bc",
+          "bytes": 1262091,
+          "diffId": "sha256:b9d89e45ac894b6871726a0f9a0e301f7c6e9030a080c55cec4a19d47597854e",
+          "index": 2,
+          "members": 36,
+          "sha256": "09ddda476dbab876ddae73faeb224b1d74933f7c3316603e99d913be4d00b5bc",
+          "whiteouts": []
+        },
+        {
+          "archivePath": "blobs/sha256/0d8aa8e026f16655746ceb6a4f70952cdbe652454e0dbef6f5f1a9ace7119635",
+          "bytes": 444,
+          "diffId": "sha256:850cb46c010c71770c94c642211be93ea36abe1984271cd668507b290ba935a8",
+          "index": 3,
+          "members": 4,
+          "sha256": "0d8aa8e026f16655746ceb6a4f70952cdbe652454e0dbef6f5f1a9ace7119635",
+          "whiteouts": []
+        },
+        {
+          "archivePath": "blobs/sha256/d2f04496a183c64e79553e59e277e451562983d39fa899b8e9bbbd1ae005cdd4",
+          "bytes": 111192223,
+          "diffId": "sha256:99afe41282e0d69ee2942bea8a9ffc2d215cdbe06448bac0d9bf989f6be0a8bb",
+          "index": 4,
+          "members": 3689,
+          "sha256": "d2f04496a183c64e79553e59e277e451562983d39fa899b8e9bbbd1ae005cdd4",
+          "whiteouts": []
+        },
+        {
+          "archivePath": "blobs/sha256/52cd27cac02e2830bfcf84bec7c4653f25eba2c5dd184aa91d9613886d148785",
+          "bytes": 91,
+          "diffId": "sha256:5e7059b47f92cb6e23dc60ff36cbaeb66489c25e3abc97d02e34ddf8ce7d73c8",
+          "index": 5,
+          "members": 1,
+          "sha256": "52cd27cac02e2830bfcf84bec7c4653f25eba2c5dd184aa91d9613886d148785",
+          "whiteouts": []
+        },
+        {
+          "archivePath": "blobs/sha256/b6d85ef1ea2784eabe4325d65037b52333a9a67837d1b498fa15b216f02444fa",
+          "bytes": 213913,
+          "diffId": "sha256:b180f5224312ea3ceb8ab4e48a8f7754b339080dd514f7e6926bbde6dab6a9b6",
+          "index": 6,
+          "members": 3,
+          "sha256": "b6d85ef1ea2784eabe4325d65037b52333a9a67837d1b498fa15b216f02444fa",
+          "whiteouts": []
+        },
+        {
+          "archivePath": "blobs/sha256/a7537cf4b694e0832f83a59c50cd4a2761535482a0e6ad7b13346fcb4d901de8",
+          "bytes": 658,
+          "diffId": "sha256:bae1f3d2be4410697ac79c9b512f2c9a8872b7087ee5995cc639fd24e4c7f407",
+          "index": 7,
+          "members": 3,
+          "sha256": "a7537cf4b694e0832f83a59c50cd4a2761535482a0e6ad7b13346fcb4d901de8",
+          "whiteouts": []
+        },
+        {
+          "archivePath": "blobs/sha256/e5723cc41bafb654567ba98a94992460bc26b8fe5fa6e388521e1a6c7b5e7c27",
+          "bytes": 12846009,
+          "diffId": "sha256:486586018a8e2a1483383502b55177a481e15bf91423bb6a8254e3c950087fb3",
+          "index": 8,
+          "members": 2923,
+          "sha256": "e5723cc41bafb654567ba98a94992460bc26b8fe5fa6e388521e1a6c7b5e7c27",
+          "whiteouts": [
+            "usr/local/lib/node_modules/npm/.wh..npmrc",
+            "usr/local/lib/node_modules/npm/docs/content/commands/.wh.npm-approve-scripts.md",
+            "usr/local/lib/node_modules/npm/docs/content/commands/.wh.npm-deny-scripts.md",
+            "usr/local/lib/node_modules/npm/docs/content/commands/.wh.npm-stage.md",
+            "usr/local/lib/node_modules/npm/docs/output/commands/.wh.npm-approve-scripts.html",
+            "usr/local/lib/node_modules/npm/docs/output/commands/.wh.npm-deny-scripts.html",
+            "usr/local/lib/node_modules/npm/docs/output/commands/.wh.npm-stage.html",
+            "usr/local/lib/node_modules/npm/lib/commands/.wh.approve-scripts.js",
+            "usr/local/lib/node_modules/npm/lib/commands/.wh.deny-scripts.js",
+            "usr/local/lib/node_modules/npm/lib/commands/.wh.stage",
+            "usr/local/lib/node_modules/npm/lib/utils/.wh.allow-scripts-cmd.js",
+            "usr/local/lib/node_modules/npm/lib/utils/.wh.allow-scripts-writer.js",
+            "usr/local/lib/node_modules/npm/lib/utils/.wh.check-allow-scripts.js",
+            "usr/local/lib/node_modules/npm/lib/utils/.wh.key-values.js",
+            "usr/local/lib/node_modules/npm/lib/utils/.wh.resolve-allow-scripts.js",
+            "usr/local/lib/node_modules/npm/lib/utils/.wh.strict-allow-scripts-preflight.js",
+            "usr/local/lib/node_modules/npm/lib/utils/.wh.validate-uuid.js",
+            "usr/local/lib/node_modules/npm/lib/utils/.wh.warn-workspace-allow-scripts.js",
+            "usr/local/lib/node_modules/npm/man/man1/.wh.npm-approve-scripts.1",
+            "usr/local/lib/node_modules/npm/man/man1/.wh.npm-deny-scripts.1",
+            "usr/local/lib/node_modules/npm/man/man1/.wh.npm-stage.1",
+            "usr/local/lib/node_modules/npm/node_modules/@npmcli/arborist/lib/.wh.install-scripts.js",
+            "usr/local/lib/node_modules/npm/node_modules/@npmcli/arborist/lib/.wh.script-allowed.js",
+            "usr/local/lib/node_modules/npm/node_modules/@npmcli/config/lib/.wh.parse-allow-scripts-list.js",
+            "usr/local/lib/node_modules/npm/node_modules/lru-cache/dist/commonjs/.wh.browser",
+            "usr/local/lib/node_modules/npm/node_modules/lru-cache/dist/commonjs/.wh.diagnostics-channel.js",
+            "usr/local/lib/node_modules/npm/node_modules/lru-cache/dist/commonjs/.wh.node",
+            "usr/local/lib/node_modules/npm/node_modules/lru-cache/dist/commonjs/.wh.perf.js",
+            "usr/local/lib/node_modules/npm/node_modules/lru-cache/dist/esm/.wh.browser",
+            "usr/local/lib/node_modules/npm/node_modules/lru-cache/dist/esm/.wh.diagnostics-channel.js",
+            "usr/local/lib/node_modules/npm/node_modules/lru-cache/dist/esm/.wh.node",
+            "usr/local/lib/node_modules/npm/node_modules/lru-cache/dist/esm/.wh.perf.js",
+            "usr/local/lib/node_modules/npm/node_modules/minipass-flush/.wh.LICENSE.md",
+            "usr/local/lib/node_modules/npm/node_modules/semver/functions/.wh.truncate.js",
+            "usr/local/lib/node_modules/npm/node_modules/.wh.undici"
+          ]
+        },
+        {
+          "archivePath": "blobs/sha256/55468a10f7b3a8a18a183d4e96ac6edb6b065916f7845e427c701843414d0999",
+          "bytes": 28822,
+          "diffId": "sha256:f6d044f94417b857e71672f698cdf42fcb86571b9fd488f890ce20925e6e48d1",
+          "index": 9,
+          "members": 94,
+          "sha256": "55468a10f7b3a8a18a183d4e96ac6edb6b065916f7845e427c701843414d0999",
+          "whiteouts": []
+        },
+        {
+          "archivePath": "blobs/sha256/e958952de594b8f097529996f6de3d4c27c96c79e7881e313b7e4c3fd44e4a1d",
+          "bytes": 59655637,
+          "diffId": "sha256:2af9a0adb1b04a5eccca2687e3d9048fa802d2350ab258612fb1783578fea759",
+          "index": 10,
+          "members": 88233,
+          "sha256": "e958952de594b8f097529996f6de3d4c27c96c79e7881e313b7e4c3fd44e4a1d",
+          "whiteouts": []
+        },
+        {
+          "archivePath": "blobs/sha256/f41c2ed3946ef6d9bac1602c8e8474cdaed0400ff04634fdfacbe206954a5f6c",
+          "bytes": 1450181,
+          "diffId": "sha256:e38d5b78958617187d30084c0bf863cf2c5074ce761a6420a3fa8ba5c95e393b",
+          "index": 11,
+          "members": 1070,
+          "sha256": "f41c2ed3946ef6d9bac1602c8e8474cdaed0400ff04634fdfacbe206954a5f6c",
+          "whiteouts": []
+        },
+        {
+          "archivePath": "blobs/sha256/cc2ec52924e2a96d4220b5ca10b479cea82b977a0637aaa33e3d655e0f25478c",
+          "bytes": 490,
+          "diffId": "sha256:3b9580c945df92cae4a64694b374f1c21731a93f16c4a5f77ef06b74bd917ff3",
+          "index": 12,
+          "members": 2,
+          "sha256": "cc2ec52924e2a96d4220b5ca10b479cea82b977a0637aaa33e3d655e0f25478c",
+          "whiteouts": []
+        }
+      ],
+      "resolutions": {},
+      "trial": "storage-04"
+    }
+  },
+  "schema": "openplan.cached-official-static-source-manifest.v1"
+}

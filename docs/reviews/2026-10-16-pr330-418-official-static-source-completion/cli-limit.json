@@ -1,0 +1,12 @@
+{
+  "binaryPath": "/home/nathaniel/.local/share/supabase/supabase-go",
+  "sha256": "d10d8059b90d9fd68a69cb808b88dd3fe9f57ec458ffefc79a83083b3e810616",
+  "module": "mod\tgithub.com/supabase/cli\t(devel)\t",
+  "buildWhitelist": [
+    "build\tvcs.modified=true",
+    "build\tvcs.revision=6d4c19870ed213ba7f682f117d0345c8a40bfa94",
+    "build\tvcs.time=2026-07-07T06:20:59Z"
+  ],
+  "officialSourceRecovered": false,
+  "reason": "Compiled local binary has vcs.modified=true and no recovered runner source; literals do not establish source boundaries, DDL sequence or role."
+}

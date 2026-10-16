@@ -1,0 +1,23 @@
+{
+  "type": "pure cached official loader controls, no SQL execution",
+  "baseline": {
+    "exit": 0,
+    "stdout": "0,1,2"
+  },
+  "harmlessComment": {
+    "exit": 0,
+    "stdout": "0,1,2",
+    "outcome": "SURVIVED"
+  },
+  "missingId2": {
+    "exit": 7,
+    "stderr": "Found a non-consecutive migration ID on file: '0003-two.sql'\n",
+    "outcome": "expected named fault"
+  },
+  "restoration": {
+    "exit": 0,
+    "stdout": "0,1,2",
+    "originalBytesRestored": true
+  },
+  "sourceLoaderSha256": "e6d13806de83c67912a187bc9170cd1feffaaea4a6785ae2f43b816885341ebb"
+}
