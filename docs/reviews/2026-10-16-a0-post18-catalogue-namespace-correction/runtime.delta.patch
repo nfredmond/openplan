@@ -1,0 +1,234 @@
+--- original2cbb/runtime/catalogue.py
++++ NEW/runtime/catalogue.py
+@@ -17,7 +17,7 @@
+ MANAGER_SHA='37da148fc3be1230c95a31be4a62517c05d69c3084dfad1df81caf879139b00c'
+ ADMISSION_SHA='720717f0801cee7aa54fb94e8fca20ad24c576a12df0b50f7cf024b2fc6222db'
+ SCOPE_SHA='450162489323f8e76e68614e7411001098892984e38d265ae6f2ed2e03bc7371'
+-SCOPE_QUERY_SHA='1b79b1fc412f3c8c6736a36d682f3079f6c528d3fba122e1393b87c27d37f4d7'
++SCOPE_QUERY_SHA='9e48b2c25b85c313681d3e93df470a9e7840f2b7bcf931686a714595a2d4eb23'
+ STAGE=p.PREDECESSOR/'stages/apply18'
+ 
+ 
+@@ -107,7 +107,7 @@
+         "'exact',"+p.EXACT_SQL,"'functions',"+p.functions_sql(expected['definitions']),"'scope',"+scope_expr]
+     if include_catalogue:
+         fields += ["'catalogue',"+p.catalogue_sql(expected['definitions']),"'absence',"+absence_sql(plan)]
+-    return ('SELECT json_build_object('+','.join(fields)+');\nROLLBACK;\n').encode()
++    return ('SELECT pg_catalog.json_build_object('+','.join(fields)+');\nROLLBACK;\n').encode()
+ 
+ 
+ def absence_sql(plan):
+@@ -118,14 +118,14 @@
+     checks=[]
+     def check(label,relation,predicate):
+         checks.append("SELECT "+p.hextext(label)+" AS label,NOT EXISTS(SELECT 1 FROM "+relation+' WHERE '+predicate+') AS absent')
+-    check('actors','auth.users','id IN ('+','.join(p.hextext(i[k])+'::uuid' for k in ['actor','otherActor'])+') OR lower(email) IN ('+','.join(p.hextext(i[k]+'@example.invalid') for k in ['actor','otherActor'])+')')
++    check('actors','auth.users','id IN ('+','.join(p.hextext(i[k])+'::pg_catalog.uuid' for k in ['actor','otherActor'])+') OR pg_catalog.lower(email) IN ('+','.join(p.hextext(i[k]+'@example.invalid') for k in ['actor','otherActor'])+')')
+     slugs=['a0-'+i['workspace']]+[i[k]+'-'+i[k][:8] for k in ['actor','otherActor']]
+-    check('workspaces','public.workspaces','id='+p.hextext(i['workspace'])+'::uuid OR slug IN ('+','.join(p.hextext(x) for x in slugs)+')')
+-    check('project','public.projects','id='+p.hextext(i['project'])+'::uuid')
+-    check('connection','public.assistant_provider_connections','id='+p.hextext(i['connection'])+'::uuid OR token_hash='+p.hextext(h))
+-    check('turn','public.assistant_provider_turns','id='+p.hextext(i['turn'])+'::uuid OR (user_id='+p.hextext(i['actor'])+'::uuid AND request_id='+p.hextext(i['request'])+'::uuid)')
+-    check('member','public.workspace_members','workspace_id='+p.hextext(i['workspace'])+'::uuid AND user_id='+p.hextext(i['actor'])+'::uuid')
+-    return '(SELECT json_object_agg(label,absent) FROM ('+' UNION ALL '.join(checks)+') requested_absence)'
++    check('workspaces','public.workspaces','id='+p.hextext(i['workspace'])+'::pg_catalog.uuid OR slug IN ('+','.join(p.hextext(x) for x in slugs)+')')
++    check('project','public.projects','id='+p.hextext(i['project'])+'::pg_catalog.uuid')
++    check('connection','public.assistant_provider_connections','id='+p.hextext(i['connection'])+'::pg_catalog.uuid OR token_hash='+p.hextext(h))
++    check('turn','public.assistant_provider_turns','id='+p.hextext(i['turn'])+'::pg_catalog.uuid OR (user_id='+p.hextext(i['actor'])+'::pg_catalog.uuid AND request_id='+p.hextext(i['request'])+'::pg_catalog.uuid)')
++    check('member','public.workspace_members','workspace_id='+p.hextext(i['workspace'])+'::pg_catalog.uuid AND user_id='+p.hextext(i['actor'])+'::pg_catalog.uuid')
++    return '(SELECT pg_catalog.json_object_agg(label,absent) FROM ('+' UNION ALL '.join(checks)+') requested_absence)'
+ 
+ 
+ def validate(value,expected,include_catalogue):
+--- original2cbb/runtime/catalogue_policy.py
++++ NEW/runtime/catalogue_policy.py
+@@ -5,7 +5,7 @@
+ import re
+ from pathlib import Path
+ 
+-ROOT=Path('/home/nathaniel/.local/state/openplan/a0-post18-fixture-preparation-20261016')
++ROOT=Path('/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016')
+ SOURCE='f8a571bb0a18b8b6501870acb5ef1e760d487e1c'
+ APP='d577a9cd955018b3253f42b3d9af2a96a9a10b53'
+ CONNECTOR='228ce912b1cf63dba408445422dc6e2b690d91f4'
+@@ -15,14 +15,14 @@
+ TARGET='openplan_a0_limit_c730358675ac8bb47ac15fdd'
+ OID=6227945
+ SYSTEM='7683856985084612646'
+-UNIT='openplan-a0-post18-catalogue-20261016'
++UNIT='openplan-a0-post18-catalogue-namespace-20261016'
+ RUNTIME=180
+ STDOUT_MAX=8388608
+ STDERR_MAX=65536
+ INPUT_MAX=2097152
+ ABSENT_ROOT='/nonexistent'
+-PASSFILE=ABSENT_ROOT+'/openplan-a0-post18-catalogue-20261016.pgpass'
+-SERVICEFILE=ABSENT_ROOT+'/openplan-a0-post18-catalogue-20261016.pg_service.conf'
++PASSFILE=ABSENT_ROOT+'/openplan-a0-post18-catalogue-namespace-20261016.pgpass'
++SERVICEFILE=ABSENT_ROOT+'/openplan-a0-post18-catalogue-namespace-20261016.pg_service.conf'
+ HOST_ENV={'PATH':'/usr/bin:/bin','HOME':ABSENT_ROOT,'LANG':'C.UTF-8'}
+ CONTAINER='a4181e334bb0da63e213aaea5966d163e24faab58ddb3e6122665b3c41042cce'
+ PREFIX=['/usr/bin/docker','exec','-i',CONTAINER]
+@@ -158,7 +158,7 @@
+ 
+ def identity(value):
+     expected={'database':TARGET,'oid':OID,'systemIdentifier':SYSTEM,'sessionRole':'supabase_admin','currentRole':'supabase_admin',
+-        'adminSuperuser':True,'postgresSuperuser':False,'scs':'on','clientEncoding':'UTF8','serverEncoding':'UTF8','readOnly':'on'}
++        'adminSuperuser':True,'postgresSuperuser':False,'scs':'on','clientEncoding':'UTF8','serverEncoding':'UTF8','readOnly':'on','namespaceReady':True}
+     same(set(expected)|{'pid','sessionOid','currentOid','postgresOid','version'},set(value),'native-fields')
+     for key,wanted in expected.items():same(wanted,value.get(key),'native-'+key)
+     for key in ['pid','sessionOid','currentOid','postgresOid']:positive(value[key],'native-positive-'+key)
+@@ -201,45 +201,45 @@
+         require(label.count('.')==1,'map-source-label-ambiguity');schema,name=label.split('.')
+         table=qualified(schema,name)
+         if set(reference[label])=={'count','digest'}:
+-            value="pg_catalog.jsonb_build_object('count',count(*),'digest',md5(coalesce(string_agg(md5(to_jsonb(t)::pg_catalog.text),'' ORDER BY md5(to_jsonb(t)::pg_catalog.text)),'')))"
++            value="pg_catalog.jsonb_build_object('count',pg_catalog.count(*),'digest',pg_catalog.md5(coalesce(pg_catalog.string_agg(pg_catalog.md5(pg_catalog.to_jsonb(t)::pg_catalog.text),'' ORDER BY pg_catalog.md5(pg_catalog.to_jsonb(t)::pg_catalog.text)),'')))"
+             pieces.append('SELECT '+hextext(label)+' AS label,'+value+' AS value FROM ONLY '+table+' t')
+         else:
+             pieces.append('SELECT '+hextext(label)+" AS label,pg_catalog.jsonb_build_object('last_value',s.last_value,'log_cnt',s.log_cnt,'is_called',s.is_called) AS value FROM "+table+' s')
+-    pieces.append("SELECT '__pg_sequences__' AS label,to_jsonb(md5(coalesce(string_agg(md5(to_jsonb(t)::pg_catalog.text),'' ORDER BY md5(to_jsonb(t)::pg_catalog.text)),''))) AS value FROM pg_catalog.pg_sequences t")
+-    return '(SELECT json_object_agg(label,value ORDER BY label) FROM ('+' UNION ALL '.join(pieces)+') snapshot)'
+-
+-
+-INVENTORY_SQL="""(SELECT coalesce(json_agg(json_build_object('oid',c.oid::pg_catalog.int8,'schema',n.nspname,'name',c.relname,'kind',c.relkind) ORDER BY n.nspname,c.relname),'[]'::json) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE c.relkind IN ('r','p','S') AND n.nspname NOT LIKE 'pg_%' AND n.nspname<>'information_schema')"""
+-HISTORY_SQL="""(SELECT json_build_object('versions',json_agg(version ORDER BY version),'count',count(*),'latest',max(version),'digest',md5(coalesce(string_agg(md5(to_jsonb(h)::pg_catalog.text),'' ORDER BY md5(to_jsonb(h)::pg_catalog.text)),''))) FROM supabase_migrations.schema_migrations h)"""
+-EXACT_SQL="""(SELECT json_build_object('priorDigest',(SELECT md5(coalesce(string_agg(md5(to_jsonb(p)::pg_catalog.text),'' ORDER BY md5(to_jsonb(p)::pg_catalog.text)),'')) FROM supabase_migrations.schema_migrations p WHERE version<>'20261017000018'),'rows',coalesce(json_agg(json_build_object('version',version,'name',name,'cardinality',cardinality(statements),'statements',statements,'dimensions',array_ndims(statements),'lowerBound',array_lower(statements,1),'upperBound',array_upper(statements,1),'byteLength',octet_length(convert_to(statements[1],'UTF8')),'utf8hex',encode(convert_to(statements[1],'UTF8'),'hex'),'sha256',encode(sha256(convert_to(statements[1],'UTF8')),'hex'))),'[]'::json)) FROM supabase_migrations.schema_migrations WHERE version='20261017000018')"""
+-FUNCTION_VALUE="""json_build_object('body',p.prosrc,'language',(SELECT lanname FROM pg_catalog.pg_language WHERE oid=p.prolang),'result',pg_get_function_result(p.oid),'sha256',encode(sha256(convert_to(pg_get_functiondef(p.oid),'UTF8')),'hex'),'definition',pg_get_functiondef(p.oid),'owner',pg_get_userbyid(p.proowner),'definer',p.prosecdef,'volatility',p.provolatile,'config',p.proconfig,'acl',(SELECT json_agg(json_build_object('grantor',grantor,'grantee',grantee,'privilege',privilege_type,'grantable',is_grantable) ORDER BY grantor,grantee,privilege_type) FROM pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner)))))"""
+-IDENTITY_SQL="""SELECT json_build_object('database',current_database(),'oid',(SELECT oid::pg_catalog.int8 FROM pg_catalog.pg_database WHERE datname=current_database()),'systemIdentifier',(SELECT system_identifier::text FROM pg_catalog.pg_control_system()),'sessionRole',session_user,'currentRole',current_user,'sessionOid',(SELECT oid::pg_catalog.int8 FROM pg_catalog.pg_roles WHERE rolname=session_user),'currentOid',(SELECT oid::pg_catalog.int8 FROM pg_catalog.pg_roles WHERE rolname=current_user),'postgresOid',(SELECT oid::pg_catalog.int8 FROM pg_catalog.pg_roles WHERE rolname='postgres'),'adminSuperuser',(SELECT rolsuper FROM pg_catalog.pg_roles WHERE rolname=session_user),'postgresSuperuser',(SELECT rolsuper FROM pg_catalog.pg_roles WHERE rolname='postgres'),'pid',pg_backend_pid(),'scs',current_setting('standard_conforming_strings'),'clientEncoding',current_setting('client_encoding'),'serverEncoding',current_setting('server_encoding'),'readOnly',current_setting('transaction_read_only'),'version',current_setting('server_version_num'));\n"""
+-PRELUDE="BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;\nSET LOCAL statement_timeout='15s';\nSET LOCAL lock_timeout='3s';\nSET LOCAL idle_in_transaction_session_timeout='20s';\nSET LOCAL work_mem='16MB';\nSET LOCAL client_encoding='UTF8';\n"+IDENTITY_SQL
++    pieces.append("SELECT '__pg_sequences__' AS label,pg_catalog.to_jsonb(pg_catalog.md5(coalesce(pg_catalog.string_agg(pg_catalog.md5(pg_catalog.to_jsonb(t)::pg_catalog.text),'' ORDER BY pg_catalog.md5(pg_catalog.to_jsonb(t)::pg_catalog.text)),''))) AS value FROM pg_catalog.pg_sequences t")
++    return '(SELECT pg_catalog.json_object_agg(label,value ORDER BY label) FROM ('+' UNION ALL '.join(pieces)+') snapshot)'
++
++
++INVENTORY_SQL="""(SELECT coalesce(pg_catalog.json_agg(pg_catalog.json_build_object('oid',c.oid::pg_catalog.int8,'schema',n.nspname,'name',c.relname,'kind',c.relkind) ORDER BY n.nspname,c.relname),'[]'::pg_catalog.json) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE c.relkind IN ('r','p','S') AND n.nspname NOT LIKE 'pg_%' AND n.nspname<>'information_schema')"""
++HISTORY_SQL="""(SELECT pg_catalog.json_build_object('versions',pg_catalog.json_agg(version ORDER BY version),'count',pg_catalog.count(*),'latest',pg_catalog.max(version),'digest',pg_catalog.md5(coalesce(pg_catalog.string_agg(pg_catalog.md5(pg_catalog.to_jsonb(h)::pg_catalog.text),'' ORDER BY pg_catalog.md5(pg_catalog.to_jsonb(h)::pg_catalog.text)),''))) FROM supabase_migrations.schema_migrations h)"""
++EXACT_SQL="""(SELECT pg_catalog.json_build_object('priorDigest',(SELECT pg_catalog.md5(coalesce(pg_catalog.string_agg(pg_catalog.md5(pg_catalog.to_jsonb(p)::pg_catalog.text),'' ORDER BY pg_catalog.md5(pg_catalog.to_jsonb(p)::pg_catalog.text)),'')) FROM supabase_migrations.schema_migrations p WHERE version<>'20261017000018'),'rows',coalesce(pg_catalog.json_agg(pg_catalog.json_build_object('version',version,'name',name,'cardinality',pg_catalog.cardinality(statements),'statements',statements,'dimensions',pg_catalog.array_ndims(statements),'lowerBound',pg_catalog.array_lower(statements,1),'upperBound',pg_catalog.array_upper(statements,1),'byteLength',pg_catalog.octet_length(pg_catalog.convert_to(statements[1],'UTF8')),'utf8hex',pg_catalog.encode(pg_catalog.convert_to(statements[1],'UTF8'),'hex'),'sha256',pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(statements[1],'UTF8')),'hex'))),'[]'::pg_catalog.json)) FROM supabase_migrations.schema_migrations WHERE version='20261017000018')"""
++FUNCTION_VALUE="""pg_catalog.json_build_object('body',p.prosrc,'language',(SELECT lanname FROM pg_catalog.pg_language WHERE oid=p.prolang),'result',pg_catalog.pg_get_function_result(p.oid),'sha256',pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.pg_get_functiondef(p.oid),'UTF8')),'hex'),'definition',pg_catalog.pg_get_functiondef(p.oid),'owner',pg_catalog.pg_get_userbyid(p.proowner),'definer',p.prosecdef,'volatility',p.provolatile,'config',p.proconfig,'acl',(SELECT pg_catalog.json_agg(pg_catalog.json_build_object('grantor',grantor,'grantee',grantee,'privilege',privilege_type,'grantable',is_grantable) ORDER BY grantor,grantee,privilege_type) FROM pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner)))))"""
++IDENTITY_SQL="""SELECT pg_catalog.json_build_object('database',pg_catalog.current_database(),'oid',(SELECT oid::pg_catalog.int8 FROM pg_catalog.pg_database WHERE datname=pg_catalog.current_database()),'systemIdentifier',(SELECT system_identifier::pg_catalog.text FROM pg_catalog.pg_control_system()),'sessionRole',session_user,'currentRole',current_user,'sessionOid',(SELECT oid::pg_catalog.int8 FROM pg_catalog.pg_roles WHERE rolname=session_user),'currentOid',(SELECT oid::pg_catalog.int8 FROM pg_catalog.pg_roles WHERE rolname=current_user),'postgresOid',(SELECT oid::pg_catalog.int8 FROM pg_catalog.pg_roles WHERE rolname='postgres'),'adminSuperuser',(SELECT rolsuper FROM pg_catalog.pg_roles WHERE rolname=session_user),'postgresSuperuser',(SELECT rolsuper FROM pg_catalog.pg_roles WHERE rolname='postgres'),'pid',pg_catalog.pg_backend_pid(),'scs',pg_catalog.current_setting('standard_conforming_strings'),'clientEncoding',pg_catalog.current_setting('client_encoding'),'serverEncoding',pg_catalog.current_setting('server_encoding'),'readOnly',pg_catalog.current_setting('transaction_read_only'),'version',pg_catalog.current_setting('server_version_num'),'namespaceReady',pg_catalog.current_setting('search_path') OPERATOR(pg_catalog.=) 'pg_catalog, public, pg_temp' AND (pg_catalog.current_schemas(false))[1:2] OPERATOR(pg_catalog.=) ARRAY['pg_catalog','public']::pg_catalog.name[]);\n"""
++PRELUDE="BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;\nSET LOCAL search_path TO pg_catalog, public, pg_temp;\nSET LOCAL statement_timeout='15s';\nSET LOCAL lock_timeout='3s';\nSET LOCAL idle_in_transaction_session_timeout='20s';\nSET LOCAL work_mem='16MB';\nSET LOCAL client_encoding='UTF8';\n"+IDENTITY_SQL
+ 
+ 
+ def catalogue_ctes():
+     roots=','.join('('+hextext(x)+')' for x in ROOTS)
+     roles=','.join('('+hextext(x)+')' for x in ROLES)
+     return """WITH RECURSIVE root_names(name) AS (VALUES """+roots+"""),
+- targets AS (SELECT name,to_regclass(name)::oid AS oid FROM root_names),
++ targets AS (SELECT name,pg_catalog.to_regclass(name)::pg_catalog.oid AS oid FROM root_names),
+  rels(oid) AS (SELECT oid FROM targets WHERE oid IS NOT NULL UNION SELECT c.confrelid FROM pg_catalog.pg_constraint c JOIN rels r ON r.oid=c.conrelid WHERE c.contype='f' AND c.confrelid<>0),
+  object_roots(classid,objid) AS (
+- SELECT 'pg_catalog.pg_trigger'::regclass,oid FROM pg_catalog.pg_trigger WHERE tgrelid IN (SELECT oid FROM rels)
+- UNION SELECT 'pg_catalog.pg_constraint'::regclass,oid FROM pg_catalog.pg_constraint WHERE conrelid IN (SELECT oid FROM rels)
+- UNION SELECT 'pg_catalog.pg_attrdef'::regclass,oid FROM pg_catalog.pg_attrdef WHERE adrelid IN (SELECT oid FROM rels)
+- UNION SELECT 'pg_catalog.pg_policy'::regclass,oid FROM pg_catalog.pg_policy WHERE polrelid IN (SELECT oid FROM rels)
+- UNION SELECT 'pg_catalog.pg_rewrite'::regclass,oid FROM pg_catalog.pg_rewrite WHERE ev_class IN (SELECT oid FROM rels)),
++ SELECT 'pg_catalog.pg_trigger'::pg_catalog.regclass,oid FROM pg_catalog.pg_trigger WHERE tgrelid IN (SELECT oid FROM rels)
++ UNION SELECT 'pg_catalog.pg_constraint'::pg_catalog.regclass,oid FROM pg_catalog.pg_constraint WHERE conrelid IN (SELECT oid FROM rels)
++ UNION SELECT 'pg_catalog.pg_attrdef'::pg_catalog.regclass,oid FROM pg_catalog.pg_attrdef WHERE adrelid IN (SELECT oid FROM rels)
++ UNION SELECT 'pg_catalog.pg_policy'::pg_catalog.regclass,oid FROM pg_catalog.pg_policy WHERE polrelid IN (SELECT oid FROM rels)
++ UNION SELECT 'pg_catalog.pg_rewrite'::pg_catalog.regclass,oid FROM pg_catalog.pg_rewrite WHERE ev_class IN (SELECT oid FROM rels)),
+  fn_roots(oid) AS (SELECT tgfoid FROM pg_catalog.pg_trigger WHERE tgrelid IN (SELECT oid FROM rels)
+- UNION SELECT d.refobjid FROM pg_catalog.pg_depend d JOIN object_roots o ON o.classid=d.classid AND o.objid=d.objid WHERE d.refclassid='pg_catalog.pg_proc'::regclass
+- UNION SELECT to_regprocedure('auth.uid()')::oid
+- UNION SELECT to_regprocedure('auth.jwt()')::oid WHERE to_regprocedure('auth.jwt()') IS NOT NULL),
+- funcs(oid) AS (SELECT oid FROM fn_roots WHERE oid IS NOT NULL UNION SELECT d.refobjid FROM pg_catalog.pg_depend d JOIN funcs f ON d.classid='pg_catalog.pg_proc'::regclass AND d.objid=f.oid WHERE d.refclassid='pg_catalog.pg_proc'::regclass),
++ UNION SELECT d.refobjid FROM pg_catalog.pg_depend d JOIN object_roots o ON o.classid=d.classid AND o.objid=d.objid WHERE d.refclassid='pg_catalog.pg_proc'::pg_catalog.regclass
++ UNION SELECT pg_catalog.to_regprocedure('auth.uid()')::pg_catalog.oid
++ UNION SELECT pg_catalog.to_regprocedure('auth.jwt()')::pg_catalog.oid WHERE pg_catalog.to_regprocedure('auth.jwt()') IS NOT NULL),
++ funcs(oid) AS (SELECT oid FROM fn_roots WHERE oid IS NOT NULL UNION SELECT d.refobjid FROM pg_catalog.pg_depend d JOIN funcs f ON d.classid='pg_catalog.pg_proc'::pg_catalog.regclass AND d.objid=f.oid WHERE d.refclassid='pg_catalog.pg_proc'::pg_catalog.regclass),
+  role_names(name) AS (VALUES """+roles+"""),
+- role_roots(oid) AS (SELECT to_regrole(name)::oid FROM role_names
++ role_roots(oid) AS (SELECT pg_catalog.to_regrole(name)::pg_catalog.oid FROM role_names
+  UNION SELECT relowner FROM pg_catalog.pg_class WHERE oid IN (SELECT oid FROM rels)
+  UNION SELECT proowner FROM pg_catalog.pg_proc WHERE oid IN (SELECT oid FROM funcs)
+  UNION SELECT nspowner FROM pg_catalog.pg_namespace WHERE oid IN (SELECT relnamespace FROM pg_catalog.pg_class WHERE oid IN (SELECT oid FROM rels))
+- UNION SELECT unnest(polroles) FROM pg_catalog.pg_policy WHERE polrelid IN (SELECT oid FROM rels)
++ UNION SELECT pg_catalog.unnest(polroles) FROM pg_catalog.pg_policy WHERE polrelid IN (SELECT oid FROM rels)
+  UNION SELECT a.grantee FROM pg_catalog.pg_attribute c CROSS JOIN LATERAL pg_catalog.aclexplode(c.attacl) a WHERE c.attrelid IN (SELECT oid FROM rels)
+  UNION SELECT a.grantor FROM pg_catalog.pg_attribute c CROSS JOIN LATERAL pg_catalog.aclexplode(c.attacl) a WHERE c.attrelid IN (SELECT oid FROM rels)
+  UNION SELECT a.grantee FROM pg_catalog.pg_class c CROSS JOIN LATERAL pg_catalog.aclexplode(coalesce(c.relacl,pg_catalog.acldefault('r',c.relowner))) a WHERE c.oid IN (SELECT oid FROM rels)
+@@ -262,51 +262,51 @@
+         rules.append('('+','.join(['pg_catalog.to_regprocedure('+hextext(signature)+')::pg_catalog.oid',
+             hextext(digest(row['body'].encode('UTF8'))),hextext(row['sha256']),
+             hextext(json.dumps(row['config'],ensure_ascii=True,separators=(',',':')))+'::pg_catalog.jsonb'])+')')
+-    return 'EXISTS (SELECT 1 FROM (VALUES '+','.join(rules)+') reviewed(oid,body_sha,definition_sha,config) WHERE reviewed.oid='+alias+".oid AND pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to("+alias+".prosrc,'UTF8')),'hex')=reviewed.body_sha AND CASE WHEN "+alias+".prokind IN ('f','p','w') THEN pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.pg_get_functiondef("+alias+".oid),'UTF8')),'hex') END=reviewed.definition_sha AND coalesce(to_jsonb("+alias+".proconfig),'null'::jsonb) IS NOT DISTINCT FROM reviewed.config)"
++    return 'EXISTS (SELECT 1 FROM (VALUES '+','.join(rules)+') reviewed(oid,body_sha,definition_sha,config) WHERE reviewed.oid='+alias+".oid AND pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to("+alias+".prosrc,'UTF8')),'hex')=reviewed.body_sha AND CASE WHEN "+alias+".prokind IN ('f','p','w') THEN pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.pg_get_functiondef("+alias+".oid),'UTF8')),'hex') END=reviewed.definition_sha AND coalesce(pg_catalog.to_jsonb("+alias+".proconfig),'null'::pg_catalog.jsonb) IS NOT DISTINCT FROM reviewed.config)"
+ 
+ 
+ def function_metadata(alias):
+-    return "json_build_object('oid',"+alias+".oid::int8,'identity',"+alias+".oid::regprocedure::text,'bodyBytes',octet_length(convert_to("+alias+".prosrc,'UTF8')),'bodySHA256',encode(sha256(convert_to("+alias+".prosrc,'UTF8')),'hex'),'definitionBytes',CASE WHEN "+alias+".prokind IN ('f','p','w') THEN octet_length(convert_to(pg_get_functiondef("+alias+".oid),'UTF8')) END,'definitionSHA256',CASE WHEN "+alias+".prokind IN ('f','p','w') THEN encode(sha256(convert_to(pg_get_functiondef("+alias+".oid),'UTF8')),'hex') END,'configCount',coalesce(cardinality("+alias+".proconfig),0),'configBytes',octet_length(convert_to(coalesce(to_jsonb("+alias+".proconfig)::text,'null'),'UTF8')),'configSHA256',encode(sha256(convert_to(coalesce(to_jsonb("+alias+".proconfig)::text,'null'),'UTF8')),'hex'))"
++    return "pg_catalog.json_build_object('oid',"+alias+".oid::pg_catalog.int8,'identity',"+alias+".oid::pg_catalog.regprocedure::pg_catalog.text,'bodyBytes',pg_catalog.octet_length(pg_catalog.convert_to("+alias+".prosrc,'UTF8')),'bodySHA256',pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to("+alias+".prosrc,'UTF8')),'hex'),'definitionBytes',CASE WHEN "+alias+".prokind IN ('f','p','w') THEN pg_catalog.octet_length(pg_catalog.convert_to(pg_catalog.pg_get_functiondef("+alias+".oid),'UTF8')) END,'definitionSHA256',CASE WHEN "+alias+".prokind IN ('f','p','w') THEN pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.pg_get_functiondef("+alias+".oid),'UTF8')),'hex') END,'configCount',coalesce(pg_catalog.cardinality("+alias+".proconfig),0),'configBytes',pg_catalog.octet_length(pg_catalog.convert_to(coalesce(pg_catalog.to_jsonb("+alias+".proconfig)::pg_catalog.text,'null'),'UTF8')),'configSHA256',pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(coalesce(pg_catalog.to_jsonb("+alias+".proconfig)::pg_catalog.text,'null'),'UTF8')),'hex'))"
+ 
+ 
+ def functions_sql(expected):
+     reviewed=definition_predicate('p',expected)
+     value=FUNCTION_VALUE
+-    return '(SELECT json_object_agg(p.oid::regprocedure::text,CASE WHEN '+reviewed+' THEN '+value+' ELSE '+function_metadata('p')+' END) FROM pg_catalog.pg_proc p WHERE p.oid IN (pg_catalog.to_regprocedure('+hextext(FINISH)+'),pg_catalog.to_regprocedure('+hextext(VALIDATOR)+')))'
++    return '(SELECT pg_catalog.json_object_agg(p.oid::pg_catalog.regprocedure::pg_catalog.text,CASE WHEN '+reviewed+' THEN '+value+' ELSE '+function_metadata('p')+' END) FROM pg_catalog.pg_proc p WHERE p.oid IN (pg_catalog.to_regprocedure('+hextext(FINISH)+'),pg_catalog.to_regprocedure('+hextext(VALIDATOR)+')))'
+ 
+ 
+ def function_projection(expected):
+     reviewed=definition_predicate('p',expected)
+-    return "SELECT p.oid::int8,p.pronamespace::int8,p.proname,p.proowner::int8,p.prolang::int8,p.prokind,p.prosecdef,p.provolatile,p.proisstrict,p.proleakproof,p.proparallel,p.prorettype::int8,p.proretset,p.proacl,(SELECT json_agg(to_jsonb(x)) FROM pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) x) AS expanded_acl,p.oid::regprocedure::text AS identity,"+function_metadata('p')+" AS fingerprints,"+reviewed+" AS reviewed,CASE WHEN "+reviewed+" THEN json_build_object('body',p.prosrc,'definition',pg_get_functiondef(p.oid),'config',p.proconfig) ELSE NULL END AS definition_data FROM pg_catalog.pg_proc p WHERE p.oid IN (SELECT oid FROM funcs) ORDER BY p.oid"
++    return "SELECT p.oid::pg_catalog.int8,p.pronamespace::pg_catalog.int8,p.proname,p.proowner::pg_catalog.int8,p.prolang::pg_catalog.int8,p.prokind,p.prosecdef,p.provolatile,p.proisstrict,p.proleakproof,p.proparallel,p.prorettype::pg_catalog.int8,p.proretset,p.proacl,(SELECT pg_catalog.json_agg(pg_catalog.to_jsonb(x)) FROM pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) x) AS expanded_acl,p.oid::pg_catalog.regprocedure::pg_catalog.text AS identity,"+function_metadata('p')+" AS fingerprints,"+reviewed+" AS reviewed,CASE WHEN "+reviewed+" THEN pg_catalog.json_build_object('body',p.prosrc,'definition',pg_catalog.pg_get_functiondef(p.oid),'config',p.proconfig) ELSE NULL END AS definition_data FROM pg_catalog.pg_proc p WHERE p.oid IN (SELECT oid FROM funcs) ORDER BY p.oid"
+ 
+ 
+ def sections(expected=None):
+     # Definitions are captured data. No returned definition is ever SQL input.
+     return {
+-      'roots':(6,'SELECT name,oid::int8 FROM targets ORDER BY name'),
+-      'relations':(32,"SELECT c.oid::int8,n.nspname,c.relname,n.nspowner::int8,c.relowner::int8,c.relkind,c.relpersistence,c.relrowsecurity,c.relforcerowsecurity,c.relacl,pg_get_expr(c.relpartbound,c.oid) AS partition_bound,CASE WHEN c.relkind='p' THEN pg_get_partkeydef(c.oid) END AS partition_key,(SELECT json_agg(to_jsonb(x)) FROM pg_catalog.aclexplode(coalesce(c.relacl,pg_catalog.acldefault('r',c.relowner))) x) AS expanded_acl FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE c.oid IN (SELECT oid FROM rels) ORDER BY c.oid"),
+-      'columns':(8192,"SELECT a.attrelid::int8,a.attnum,a.attname,a.atttypid::int8,a.atttypmod,a.attcollation::int8,a.attnotnull,a.attidentity,a.attgenerated,a.attisdropped,a.attacl,format_type(a.atttypid,a.atttypmod) AS formatted_type,(SELECT json_agg(to_jsonb(x)) FROM pg_catalog.aclexplode(a.attacl) x) AS expanded_acl FROM pg_catalog.pg_attribute a WHERE a.attrelid IN (SELECT oid FROM rels) AND a.attnum>0 ORDER BY a.attrelid,a.attnum"),
+-      'defaults':(8192,"SELECT d.oid::int8,d.adrelid::int8,d.adnum,pg_get_expr(d.adbin,d.adrelid) AS expression,octet_length(convert_to(pg_get_expr(d.adbin,d.adrelid),'UTF8'))>8192 AS expression_oversize FROM pg_catalog.pg_attrdef d WHERE d.adrelid IN (SELECT oid FROM rels) ORDER BY d.oid"),
+-      'constraints':(256,"SELECT c.oid::int8,c.conname,c.contype,c.conrelid::int8,c.confrelid::int8,c.conkey,c.confkey,c.condeferrable,c.condeferred,c.convalidated,c.connoinherit,c.conparentid::int8,pg_get_constraintdef(c.oid,true) AS definition,octet_length(convert_to(pg_get_constraintdef(c.oid,true),'UTF8'))>8192 AS expression_oversize FROM pg_catalog.pg_constraint c WHERE c.conrelid IN (SELECT oid FROM rels) ORDER BY c.oid"),
+-      'indexes':(256,"SELECT i.indexrelid::int8,i.indrelid::int8,i.indkey,i.indisunique,i.indnullsnotdistinct,i.indisprimary,i.indisexclusion,i.indimmediate,i.indisvalid,i.indisready,pg_get_indexdef(i.indexrelid) AS definition,pg_get_expr(i.indexprs,i.indrelid) AS expression,pg_get_expr(i.indpred,i.indrelid) AS predicate FROM pg_catalog.pg_index i WHERE i.indrelid IN (SELECT oid FROM rels) ORDER BY i.indexrelid"),
+-      'triggers':(128,"SELECT t.oid::int8,t.tgname,t.tgrelid::int8,t.tgfoid::int8,t.tgenabled,t.tgisinternal,t.tgconstraint::int8,t.tgconstrrelid::int8,t.tgparentid::int8,pg_get_triggerdef(t.oid,true) AS definition,octet_length(convert_to(pg_get_triggerdef(t.oid,true),'UTF8'))>8192 AS expression_oversize FROM pg_catalog.pg_trigger t WHERE t.tgrelid IN (SELECT oid FROM rels) ORDER BY t.oid"),
+-      'policies':(128,"SELECT p.oid::int8,p.polname,p.polrelid::int8,p.polpermissive,p.polcmd,p.polroles,pg_get_expr(p.polqual,p.polrelid) AS using_expression,pg_get_expr(p.polwithcheck,p.polrelid) AS check_expression FROM pg_catalog.pg_policy p WHERE p.polrelid IN (SELECT oid FROM rels) ORDER BY p.oid"),
+-      'rewrites':(128,"SELECT r.oid::int8,r.rulename,r.ev_class::int8,r.ev_type,r.ev_enabled,r.is_instead,pg_get_ruledef(r.oid,true) AS definition FROM pg_catalog.pg_rewrite r WHERE r.ev_class IN (SELECT oid FROM rels) ORDER BY r.oid"),
+-      'inheritance':(128,'SELECT inhrelid::int8,inhparent::int8,inhseqno,inhdetachpending FROM pg_catalog.pg_inherits WHERE inhrelid IN (SELECT oid FROM rels) OR inhparent IN (SELECT oid FROM rels) ORDER BY inhrelid,inhseqno'),
+-      'role_names':(5,'SELECT name,to_regrole(name)::int8 AS oid FROM role_names ORDER BY name'),
+-      'roles':(128,'SELECT oid::int8,rolname,rolsuper,rolbypassrls,rolinherit,rolcanlogin FROM pg_catalog.pg_roles WHERE oid IN (SELECT oid FROM roles) ORDER BY oid'),
+-      'memberships':(128,'SELECT roleid::int8,member::int8,grantor::int8,admin_option,inherit_option,set_option FROM pg_catalog.pg_auth_members WHERE roleid IN (SELECT oid FROM roles) AND member IN (SELECT oid FROM roles) ORDER BY roleid,member,grantor'),
+-      'rights':(768,"SELECT r.oid::int8 AS role_oid,c.oid::int8 AS table_oid,c.relowner::int8,r.rolsuper,r.rolbypassrls,has_schema_privilege(r.oid,n.oid,'USAGE') AS schema_usage,has_schema_privilege(r.oid,n.oid,'CREATE') AS schema_create,has_table_privilege(r.oid,c.oid,'SELECT') AS table_select,has_table_privilege(r.oid,c.oid,'INSERT') AS table_insert,(SELECT json_agg(json_build_object('attnum',a.attnum,'select',has_column_privilege(r.oid,c.oid,a.attnum,'SELECT'),'insert',has_column_privilege(r.oid,c.oid,a.attnum,'INSERT')) ORDER BY a.attnum) FROM pg_catalog.pg_attribute a WHERE a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped) AS column_rights FROM pg_catalog.pg_roles r CROSS JOIN targets t JOIN pg_catalog.pg_class c ON c.oid=t.oid JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE r.oid IN (SELECT oid FROM roles) AND r.oid>0 ORDER BY r.oid,c.oid"),
+-      'function_rights':(8192,"SELECT r.oid::int8 AS role_oid,f.oid::int8 AS function_oid,has_function_privilege(r.oid,f.oid,'EXECUTE') AS execute,has_schema_privilege(r.oid,f.pronamespace,'USAGE') AS schema_usage FROM pg_catalog.pg_roles r CROSS JOIN pg_catalog.pg_proc f WHERE r.oid IN (SELECT oid FROM roles) AND r.oid>0 AND f.oid IN (SELECT oid FROM funcs) ORDER BY r.oid,f.oid"),
+-      'default_acl':(128,"SELECT d.oid::int8,d.defaclrole::int8,d.defaclnamespace::int8,d.defaclobjtype,d.defaclacl,(SELECT json_agg(to_jsonb(x)) FROM pg_catalog.aclexplode(d.defaclacl) x) AS expanded_acl FROM pg_catalog.pg_default_acl d WHERE d.defaclrole IN (SELECT oid FROM roles) AND (d.defaclnamespace=0 OR d.defaclnamespace IN (SELECT relnamespace FROM pg_catalog.pg_class WHERE oid IN (SELECT oid FROM rels))) ORDER BY d.oid"),
++      'roots':(6,'SELECT name,oid::pg_catalog.int8 FROM targets ORDER BY name'),
++      'relations':(32,"SELECT c.oid::pg_catalog.int8,n.nspname,c.relname,n.nspowner::pg_catalog.int8,c.relowner::pg_catalog.int8,c.relkind,c.relpersistence,c.relrowsecurity,c.relforcerowsecurity,c.relacl,pg_catalog.pg_get_expr(c.relpartbound,c.oid) AS partition_bound,CASE WHEN c.relkind='p' THEN pg_catalog.pg_get_partkeydef(c.oid) END AS partition_key,(SELECT pg_catalog.json_agg(pg_catalog.to_jsonb(x)) FROM pg_catalog.aclexplode(coalesce(c.relacl,pg_catalog.acldefault('r',c.relowner))) x) AS expanded_acl FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE c.oid IN (SELECT oid FROM rels) ORDER BY c.oid"),
++      'columns':(8192,"SELECT a.attrelid::pg_catalog.int8,a.attnum,a.attname,a.atttypid::pg_catalog.int8,a.atttypmod,a.attcollation::pg_catalog.int8,a.attnotnull,a.attidentity,a.attgenerated,a.attisdropped,a.attacl,pg_catalog.format_type(a.atttypid,a.atttypmod) AS formatted_type,(SELECT pg_catalog.json_agg(pg_catalog.to_jsonb(x)) FROM pg_catalog.aclexplode(a.attacl) x) AS expanded_acl FROM pg_catalog.pg_attribute a WHERE a.attrelid IN (SELECT oid FROM rels) AND a.attnum>0 ORDER BY a.attrelid,a.attnum"),
++      'defaults':(8192,"SELECT d.oid::pg_catalog.int8,d.adrelid::pg_catalog.int8,d.adnum,pg_catalog.pg_get_expr(d.adbin,d.adrelid) AS expression,pg_catalog.octet_length(pg_catalog.convert_to(pg_catalog.pg_get_expr(d.adbin,d.adrelid),'UTF8'))>8192 AS expression_oversize FROM pg_catalog.pg_attrdef d WHERE d.adrelid IN (SELECT oid FROM rels) ORDER BY d.oid"),
++      'constraints':(256,"SELECT c.oid::pg_catalog.int8,c.conname,c.contype,c.conrelid::pg_catalog.int8,c.confrelid::pg_catalog.int8,c.conkey,c.confkey,c.condeferrable,c.condeferred,c.convalidated,c.connoinherit,c.conparentid::pg_catalog.int8,pg_catalog.pg_get_constraintdef(c.oid,true) AS definition,pg_catalog.octet_length(pg_catalog.convert_to(pg_catalog.pg_get_constraintdef(c.oid,true),'UTF8'))>8192 AS expression_oversize FROM pg_catalog.pg_constraint c WHERE c.conrelid IN (SELECT oid FROM rels) ORDER BY c.oid"),
++      'indexes':(256,"SELECT i.indexrelid::pg_catalog.int8,i.indrelid::pg_catalog.int8,i.indkey,i.indisunique,i.indnullsnotdistinct,i.indisprimary,i.indisexclusion,i.indimmediate,i.indisvalid,i.indisready,pg_catalog.pg_get_indexdef(i.indexrelid) AS definition,pg_catalog.pg_get_expr(i.indexprs,i.indrelid) AS expression,pg_catalog.pg_get_expr(i.indpred,i.indrelid) AS predicate FROM pg_catalog.pg_index i WHERE i.indrelid IN (SELECT oid FROM rels) ORDER BY i.indexrelid"),
++      'triggers':(128,"SELECT t.oid::pg_catalog.int8,t.tgname,t.tgrelid::pg_catalog.int8,t.tgfoid::pg_catalog.int8,t.tgenabled,t.tgisinternal,t.tgconstraint::pg_catalog.int8,t.tgconstrrelid::pg_catalog.int8,t.tgparentid::pg_catalog.int8,pg_catalog.pg_get_triggerdef(t.oid,true) AS definition,pg_catalog.octet_length(pg_catalog.convert_to(pg_catalog.pg_get_triggerdef(t.oid,true),'UTF8'))>8192 AS expression_oversize FROM pg_catalog.pg_trigger t WHERE t.tgrelid IN (SELECT oid FROM rels) ORDER BY t.oid"),
++      'policies':(128,"SELECT p.oid::pg_catalog.int8,p.polname,p.polrelid::pg_catalog.int8,p.polpermissive,p.polcmd,p.polroles,pg_catalog.pg_get_expr(p.polqual,p.polrelid) AS using_expression,pg_catalog.pg_get_expr(p.polwithcheck,p.polrelid) AS check_expression FROM pg_catalog.pg_policy p WHERE p.polrelid IN (SELECT oid FROM rels) ORDER BY p.oid"),
++      'rewrites':(128,"SELECT r.oid::pg_catalog.int8,r.rulename,r.ev_class::pg_catalog.int8,r.ev_type,r.ev_enabled,r.is_instead,pg_catalog.pg_get_ruledef(r.oid,true) AS definition FROM pg_catalog.pg_rewrite r WHERE r.ev_class IN (SELECT oid FROM rels) ORDER BY r.oid"),
++      'inheritance':(128,'SELECT inhrelid::pg_catalog.int8,inhparent::pg_catalog.int8,inhseqno,inhdetachpending FROM pg_catalog.pg_inherits WHERE inhrelid IN (SELECT oid FROM rels) OR inhparent IN (SELECT oid FROM rels) ORDER BY inhrelid,inhseqno'),
++      'role_names':(5,'SELECT name,pg_catalog.to_regrole(name)::pg_catalog.int8 AS oid FROM role_names ORDER BY name'),
++      'roles':(128,'SELECT oid::pg_catalog.int8,rolname,rolsuper,rolbypassrls,rolinherit,rolcanlogin FROM pg_catalog.pg_roles WHERE oid IN (SELECT oid FROM roles) ORDER BY oid'),
++      'memberships':(128,'SELECT roleid::pg_catalog.int8,member::pg_catalog.int8,grantor::pg_catalog.int8,admin_option,inherit_option,set_option FROM pg_catalog.pg_auth_members WHERE roleid IN (SELECT oid FROM roles) AND member IN (SELECT oid FROM roles) ORDER BY roleid,member,grantor'),
++      'rights':(768,"SELECT r.oid::pg_catalog.int8 AS role_oid,c.oid::pg_catalog.int8 AS table_oid,c.relowner::pg_catalog.int8,r.rolsuper,r.rolbypassrls,pg_catalog.has_schema_privilege(r.oid,n.oid,'USAGE') AS schema_usage,pg_catalog.has_schema_privilege(r.oid,n.oid,'CREATE') AS schema_create,pg_catalog.has_table_privilege(r.oid,c.oid,'SELECT') AS table_select,pg_catalog.has_table_privilege(r.oid,c.oid,'INSERT') AS table_insert,(SELECT pg_catalog.json_agg(pg_catalog.json_build_object('attnum',a.attnum,'select',pg_catalog.has_column_privilege(r.oid,c.oid,a.attnum,'SELECT'),'insert',pg_catalog.has_column_privilege(r.oid,c.oid,a.attnum,'INSERT')) ORDER BY a.attnum) FROM pg_catalog.pg_attribute a WHERE a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped) AS column_rights FROM pg_catalog.pg_roles r CROSS JOIN targets t JOIN pg_catalog.pg_class c ON c.oid=t.oid JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE r.oid IN (SELECT oid FROM roles) AND r.oid>0 ORDER BY r.oid,c.oid"),
++      'function_rights':(8192,"SELECT r.oid::pg_catalog.int8 AS role_oid,f.oid::pg_catalog.int8 AS function_oid,pg_catalog.has_function_privilege(r.oid,f.oid,'EXECUTE') AS execute,pg_catalog.has_schema_privilege(r.oid,f.pronamespace,'USAGE') AS schema_usage FROM pg_catalog.pg_roles r CROSS JOIN pg_catalog.pg_proc f WHERE r.oid IN (SELECT oid FROM roles) AND r.oid>0 AND f.oid IN (SELECT oid FROM funcs) ORDER BY r.oid,f.oid"),
++      'default_acl':(128,"SELECT d.oid::pg_catalog.int8,d.defaclrole::pg_catalog.int8,d.defaclnamespace::pg_catalog.int8,d.defaclobjtype,d.defaclacl,(SELECT pg_catalog.json_agg(pg_catalog.to_jsonb(x)) FROM pg_catalog.aclexplode(d.defaclacl) x) AS expanded_acl FROM pg_catalog.pg_default_acl d WHERE d.defaclrole IN (SELECT oid FROM roles) AND (d.defaclnamespace=0 OR d.defaclnamespace IN (SELECT relnamespace FROM pg_catalog.pg_class WHERE oid IN (SELECT oid FROM rels))) ORDER BY d.oid"),
+       'functions':(64,function_projection(expected)),
+-      'dependencies':(8192,"SELECT d.classid::int8,d.objid::int8,d.objsubid,d.refclassid::int8,d.refobjid::int8,d.refobjsubid,d.deptype FROM pg_catalog.pg_depend d WHERE (d.classid,d.objid) IN (SELECT classid,objid FROM object_roots UNION SELECT 'pg_catalog.pg_proc'::regclass,oid FROM funcs UNION SELECT 'pg_catalog.pg_class'::regclass,oid FROM rels) ORDER BY d.classid,d.objid,d.objsubid,d.refclassid,d.refobjid,d.refobjsubid"),
+-      'types':(512,"SELECT t.oid::int8,t.typnamespace::int8,t.typname,t.typowner::int8,t.typtype,t.typbasetype::int8,t.typtypmod,t.typcollation::int8,t.typnotnull,t.typdefault,t.typacl,t.typrelid::int8,t.typelem::int8 FROM pg_catalog.pg_type t WHERE t.oid IN (SELECT atttypid FROM pg_catalog.pg_attribute WHERE attrelid IN (SELECT oid FROM rels) AND attnum>0 UNION SELECT prorettype FROM pg_catalog.pg_proc WHERE oid IN (SELECT oid FROM funcs)) ORDER BY t.oid"),
+-      'extensions':(128,"SELECT e.oid::int8,e.extname,e.extversion,e.extowner::int8,e.extnamespace::int8 FROM pg_catalog.pg_extension e WHERE e.oid IN (SELECT refobjid FROM pg_catalog.pg_depend WHERE refclassid='pg_catalog.pg_extension'::regclass AND (classid,objid) IN (SELECT 'pg_catalog.pg_proc'::regclass,oid FROM funcs UNION SELECT 'pg_catalog.pg_type'::regclass,atttypid FROM pg_catalog.pg_attribute WHERE attrelid IN (SELECT oid FROM rels))) ORDER BY e.oid")}
++      'dependencies':(8192,"SELECT d.classid::pg_catalog.int8,d.objid::pg_catalog.int8,d.objsubid,d.refclassid::pg_catalog.int8,d.refobjid::pg_catalog.int8,d.refobjsubid,d.deptype FROM pg_catalog.pg_depend d WHERE (d.classid,d.objid) IN (SELECT classid,objid FROM object_roots UNION SELECT 'pg_catalog.pg_proc'::pg_catalog.regclass,oid FROM funcs UNION SELECT 'pg_catalog.pg_class'::pg_catalog.regclass,oid FROM rels) ORDER BY d.classid,d.objid,d.objsubid,d.refclassid,d.refobjid,d.refobjsubid"),
++      'types':(512,"SELECT t.oid::pg_catalog.int8,t.typnamespace::pg_catalog.int8,t.typname,t.typowner::pg_catalog.int8,t.typtype,t.typbasetype::pg_catalog.int8,t.typtypmod,t.typcollation::pg_catalog.int8,t.typnotnull,t.typdefault,t.typacl,t.typrelid::pg_catalog.int8,t.typelem::pg_catalog.int8 FROM pg_catalog.pg_type t WHERE t.oid IN (SELECT atttypid FROM pg_catalog.pg_attribute WHERE attrelid IN (SELECT oid FROM rels) AND attnum>0 UNION SELECT prorettype FROM pg_catalog.pg_proc WHERE oid IN (SELECT oid FROM funcs)) ORDER BY t.oid"),
++      'extensions':(128,"SELECT e.oid::pg_catalog.int8,e.extname,e.extversion,e.extowner::pg_catalog.int8,e.extnamespace::pg_catalog.int8 FROM pg_catalog.pg_extension e WHERE e.oid IN (SELECT refobjid FROM pg_catalog.pg_depend WHERE refclassid='pg_catalog.pg_extension'::pg_catalog.regclass AND (classid,objid) IN (SELECT 'pg_catalog.pg_proc'::pg_catalog.regclass,oid FROM funcs UNION SELECT 'pg_catalog.pg_type'::pg_catalog.regclass,atttypid FROM pg_catalog.pg_attribute WHERE attrelid IN (SELECT oid FROM rels))) ORDER BY e.oid")}
+ 
+ 
+ def section_sql(limit,query):
+-    return "SELECT jsonb_build_object('count',(SELECT count(*) FROM q),'limit',"+str(limit)+",'rows',coalesce((SELECT jsonb_agg(CASE WHEN octet_length(convert_to(v::text,'UTF8'))<=32768 THEN v ELSE jsonb_build_object('oversize',true) END) FROM (SELECT to_jsonb(q) AS v FROM q LIMIT "+str(limit+1)+") x),'[]'::jsonb)) FROM (SELECT 1) sentinel"
++    return "SELECT pg_catalog.jsonb_build_object('count',(SELECT pg_catalog.count(*) FROM q),'limit',"+str(limit)+",'rows',coalesce((SELECT pg_catalog.jsonb_agg(CASE WHEN pg_catalog.octet_length(pg_catalog.convert_to(v::pg_catalog.text,'UTF8'))<=32768 THEN v ELSE pg_catalog.jsonb_build_object('oversize',true) END) FROM (SELECT pg_catalog.to_jsonb(q) AS v FROM q LIMIT "+str(limit+1)+") x),'[]'::pg_catalog.jsonb)) FROM (SELECT 1) sentinel"
+ 
+ 
+ def catalogue_sql(expected):
+@@ -314,7 +314,7 @@
+     fields=[]
+     for name,(limit,query) in sections(expected).items():
+         fields += [hextext(name),'(WITH q AS ('+query+') '+section_sql(limit,query)+')']
+-    return '('+catalogue_ctes()+'SELECT jsonb_build_object('+','.join(fields)+'))'
++    return '('+catalogue_ctes()+'SELECT pg_catalog.jsonb_build_object('+','.join(fields)+'))'
+ 
+ 
+ def validate_catalogue(value,reference,inventory_rows,definitions):

@@ -1,0 +1,242 @@
+{
+  "actualWindow": {
+    "focusedNamedKills": 9,
+    "invocation": "13b36fe4edc4440086df10be9a0bdcbc",
+    "nativeDispatches": 0,
+    "outerExit": 0,
+    "readerControls": 6,
+    "stepExits": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "unit": "openplan-a0-post18-catalogue-namespace-TEST-01-20261016"
+  },
+  "limits": {
+    "fixtureLaunchable": false,
+    "nativeAdmission": false,
+    "nativeRenderingParity": "UNPROVED",
+    "pgParserOrWireProof": false,
+    "priorPhysicalKindOrOIDEquivalence": "UNPROVED",
+    "sourceClosureComplete": false
+  },
+  "parent": "2cbb19d6cb35c56bb9fac2292092d79ae028478f",
+  "privateCustodyManifest": {
+    "bytes": 161303,
+    "gid": 1000,
+    "mode": 384,
+    "sha256": "bbea0faea7d5569c93e1a85af7bd1a6242ea3fa9caeec5a559619d8f5420b811",
+    "uid": 1000
+  },
+  "privateRoot": "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016",
+  "publicFilesBeforeThisIndex": {
+    "docs/reviews/2026-10-16-a0-post18-catalogue-namespace-correction/CONTROL_PLAN.md": {
+      "bytes": 3852,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "9544bcfceeacf70bc2a77e1ce19563a8fd4ec484ddab07e7089a86c106750973",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-post18-catalogue-namespace-correction/PARENT_RECIPE.md": {
+      "bytes": 2250,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "e2aece719ad927b6273efec072c8b12b835a0a7799eae1abbe5028f54958131e",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-post18-catalogue-namespace-correction/REPORT.md": {
+      "bytes": 9271,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "2f4ec23b89fd9b3a570714e3567ce652d5d744488be140ac5e339f85f5493f6f",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-post18-catalogue-namespace-correction/SOURCE_DELTA.md": {
+      "bytes": 5624,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "6b28c050086f923329796dfc0d021bd73e7b5cf06bde9e1bc0e4863c10c6cad5",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-post18-catalogue-namespace-correction/STATUS.md": {
+      "bytes": 1766,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "0c32c5a87d048d7506fea8d1bc38f17b59c70dbff2e95fab71f6e635280633d2",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-post18-catalogue-namespace-correction/VALIDATION.md": {
+      "bytes": 3781,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "4c9dc6d3324a84c043c5339be65dc6b5f0a0a00e07999bdf26bf80e2cff864e7",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-post18-catalogue-namespace-correction/controls.py": {
+      "bytes": 18187,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "55f1ed2695c7c21a7a0aebf79195be4ba66d1c209daa5109a79837a5eaee70b3",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-post18-catalogue-namespace-correction/final_checks.py": {
+      "bytes": 3887,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "c3eb905b157ea32704ec98da235b503a42e188458be4e44bc60ce5ea49a39f67",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-post18-catalogue-namespace-correction/prepare.py": {
+      "bytes": 3356,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "aae83f73773a7c3f830a5c0b69f701d8eb2d4c33d9f76f4bb7f5290e496a4835",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-post18-catalogue-namespace-correction/runtime.delta.patch": {
+      "bytes": 41602,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "740330f8198c92bcd9843c75ed8f88fbba2c8f0cc7649a59206b2d529f28ac7d",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-post18-catalogue-namespace-correction/runtime/catalogue.py": {
+      "bytes": 12518,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "25f9f298af04459374ecd5d58060387b54569d360c9462a23fc736c7c902414e",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-post18-catalogue-namespace-correction/runtime/catalogue_policy.py": {
+      "bytes": 42935,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "7f7dc11e84cdc29d32a45ecf7086439dff45c2a0efdafa924fee193b08218fde",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-post18-catalogue-namespace-correction/runtime/catalogue_transport.py": {
+      "bytes": 13302,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "5eda399672d026f31bcb5ca7d6178676b1b6e8940b5f538409e043a7e4c8fe0a",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-post18-catalogue-namespace-correction/window.py": {
+      "bytes": 8438,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "212bb44bd5fc932c226e92de7b78db35395e9e51445170ea5c736f5b95e3a497",
+      "uid": 1000
+    }
+  },
+  "review": "Fresh independent final source review and separate operation review/root admission remain required.",
+  "schema": 1,
+  "selectedReceipts": {
+    "final-checks.json": {
+      "bytes": 1099,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "8ba069c37d2ac577be8f8b436c2ad33560ba743e10ffc101a62fdc5ec36c44ba",
+      "uid": 1000
+    },
+    "namespace-controls/results.json": {
+      "bytes": 1802,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "68f4a71cf3bf6629da9817bff4d90cac20bd03b07fe3a4b715251376501653cd",
+      "uid": 1000
+    },
+    "preparation-seal.json": {
+      "bytes": 1129,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "f327d0f811661ec19534ac71526ae145b5afe6888059c52a5ac13698eb019b3e",
+      "uid": 1000
+    },
+    "prepared-window-pins.json": {
+      "bytes": 87625,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "521b373bec2a31e3dc03a6acc1aa4231990d7b1672a6b1f05439b910c1043a01",
+      "uid": 1000
+    },
+    "pure-window-request.json": {
+      "bytes": 2049,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "59e8d06dd20533de8bd5914b0268cf8bd2f7159925135e34870d9f75f39dab9b",
+      "uid": 1000
+    },
+    "pure-window-terminal.json": {
+      "bytes": 997,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "61d7fa2880369d183f0f80642076aeed538ee5ac32a948fdd054e93c86a92682",
+      "uid": 1000
+    },
+    "root-pure-window-grant.json": {
+      "bytes": 1241,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "a7784f4292bf027883469836f389027c16b92ea7143ee224c2d126c8cab754d7",
+      "uid": 1000
+    },
+    "source-reader-error-01.json": {
+      "bytes": 280,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "8b4de1dd9c1354e988b52002c71cf2de288459d206b2eccc0c2fb2e9d38b973f",
+      "uid": 1000
+    },
+    "source-reader-error-02.json": {
+      "bytes": 419,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "f680473eef4d6114b6ec54587947a4166f5f47ed53606cc2e5939cc791251c01",
+      "uid": 1000
+    },
+    "test-readonly-probes.json": {
+      "bytes": 327,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "5754e181c43e4a047f8ca470c401340247f76d13c06061667bd118ac41a1d6fa",
+      "uid": 1000
+    },
+    "test-resources.json": {
+      "bytes": 145572,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "b528b32a5d565c7ad90b3bcad38462683a537815de2fbcc991ceb1862ccabb5a",
+      "uid": 1000
+    },
+    "test-unit-01/exit.json": {
+      "bytes": 322,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "82f7d967a4e36785f2874f2911f7708dda99678bb606af8659aa328de408349b",
+      "uid": 1000
+    },
+    "test-unit-01/intent.json": {
+      "bytes": 5414,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "f48039d2d0c436a5582f94b165152d3cddedca5404f9452144186a81cbc9934c",
+      "uid": 1000
+    },
+    "test-unit-01/returned-process.json": {
+      "bytes": 21,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "31f131c2f6dc841c2261c3bd5e998a305d34c5b21a8f31adb69241471b6a090a",
+      "uid": 1000
+    },
+    "test-unit-01/stderr.bin": {
+      "bytes": 360,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "961af651c6e97b9f19e252c426a355523c1cf4458c6e07eb7afec084610f9df5",
+      "uid": 1000
+    }
+  }
+}
