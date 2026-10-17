@@ -1,0 +1,141 @@
+{
+  "authorApplicationTree": "3e85cdc3916a81260bebc96c86ced4fd2c76b168",
+  "baseAuthorCommit": "3de7cb51d1c9f1667aea922cb6554bf3bd4c6ab6",
+  "branch": "t3/a0-migration-history-literal-correction",
+  "dispatchAuthorized": false,
+  "fixtureLaunchable": false,
+  "freshIndependentOperationReview": null,
+  "freshRootRiskDecisionSHA256": null,
+  "freshRootRiskEvidenceSHA256": null,
+  "nativeOperationGranted": false,
+  "nextOwner": "ROOT",
+  "noExecutableSourceCopies": true,
+  "noLocalCommit": true,
+  "noRuntimeOrTestOrImport": true,
+  "notAfter": null,
+  "notBefore": null,
+  "old86PublicAnd4817PrivateExact": true,
+  "parentSourceReviewCommit": "f265799f59adcad90a7c05f9ce4fe43b40d66444",
+  "privateFilesExcludingLaterSealReceipt": {
+    "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-proposal-20261017/DRAFT_FIXED_ARRAYS_01.json": {
+      "bytes": 12327,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "20c0b01c65a0f8b87587a2ba686983266f3544d6d2e3b04a9f571cceb183806a",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-proposal-20261017/DRAFT_METADATA_SUPERSESSION.json": {
+      "bytes": 801,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "433b0a5b61a8f51f59260138696baca7b4ce0e53bd6fea8727a94d155548b385",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-proposal-20261017/FINAL_STATIC_HANDOFF_AUDIT.json": {
+      "bytes": 35360,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "dc3f9924168521ca1b9f1ab557c2e08ff4d5dc48ca9d59562304cc872ebcf2ab",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-proposal-20261017/READ_AND_BINDING.json": {
+      "bytes": 5859,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e559c0522cc2928c8196e7e267810306947f6d211848b2fb787b0a75fdd4b0d4",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-proposal-20261017/STATIC_SOURCE_BINDING_AUDIT.json": {
+      "bytes": 472460,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "759acd6d97c7ebfe6c7d680468d736ecf83393ab6413844e37527a36143e9ba7",
+      "uid": 1000
+    }
+  },
+  "publicFilesExcludingThisSeal": {
+    "docs/reviews/2026-10-17-a0-multiset-native-operation-proposal/AUTHORITY_CONTRACT.md": {
+      "bytes": 8893,
+      "gid": 1000,
+      "gitBlobSHA1DerivedNotCommitted": "d3dcdda5f6aa49d63b4fec20e93c93c59351e23a",
+      "mode": 436,
+      "sha256": "6ca325ddf1e7f715977e897ba75ac26cc764d46411c0b5bfcccc7d7b8e4127ac",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-multiset-native-operation-proposal/FIXED_ARRAYS.json": {
+      "bytes": 12422,
+      "gid": 1000,
+      "gitBlobSHA1DerivedNotCommitted": "f56229226301e40d38d57f6a6a2741564bfbdeb3",
+      "mode": 420,
+      "sha256": "e4e2a575ce4c0d7c8258f11c056e67d25450374c68bf53f6ef068c0c040150c1",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-multiset-native-operation-proposal/OPERATION_FILE_ALLOWLIST.json": {
+      "bytes": 52695,
+      "gid": 1000,
+      "gitBlobSHA1DerivedNotCommitted": "672cdefb65234d39c0c500882cd5373f2fbda621",
+      "mode": 420,
+      "sha256": "ff6c75bbace32643f6c76aeb25f10b9ad24a4237214c76c75174757fac1ca276",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-multiset-native-operation-proposal/PARENT_RECIPE.md": {
+      "bytes": 11350,
+      "gid": 1000,
+      "gitBlobSHA1DerivedNotCommitted": "3c2c1288feb51c8a398c2fbf5bf354d997822ffb",
+      "mode": 436,
+      "sha256": "7b074d8a0029acbe5382a04604027bb305ee257b17b9b38bf702791cbfe7194b",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-multiset-native-operation-proposal/PRIOR_REVIEW_BRIEF_READONLY.md": {
+      "bytes": 12110,
+      "gid": 1000,
+      "gitBlobSHA1DerivedNotCommitted": "581ad6db6861ee163b3a49eaafadb4af96637562",
+      "mode": 420,
+      "sha256": "7ea628ce7629ae6e420d94372c00c3fc9bc3a586262fa64c12fac8a8fb60d8b1",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-multiset-native-operation-proposal/PROPOSED_REQUEST.json": {
+      "bytes": 5079,
+      "gid": 1000,
+      "gitBlobSHA1DerivedNotCommitted": "b20ea845f2d5f9f65fccd6e1f8a1abd6e246ae06",
+      "mode": 420,
+      "sha256": "2e00388d99ad4c05b28b3a0706782bd2d0d5fbd5953a6e8730e158f43097e352",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-multiset-native-operation-proposal/REPORT.md": {
+      "bytes": 20795,
+      "gid": 1000,
+      "gitBlobSHA1DerivedNotCommitted": "7c3a1288d262930fe3364a2ba2f631401c73b835",
+      "mode": 436,
+      "sha256": "956eeaffb72c6f8dc73cb2adef614d376a48f8e1d50b8edc5d3a9ef9ac375d22",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-multiset-native-operation-proposal/SOURCE_EVIDENCE_PINS.json": {
+      "bytes": 64665,
+      "gid": 1000,
+      "gitBlobSHA1DerivedNotCommitted": "b5777fa6f7a991133361a158e5d89155e082d7f8",
+      "mode": 420,
+      "sha256": "0a049c92faeacb6974f633f4a4044e081e8e878c9fed65e3a956b91e3685cd3f",
+      "uid": 1000
+    }
+  },
+  "publicationAuthorized": false,
+  "pureWindowRequested": false,
+  "remainingRisk": [
+    "Old native AFTER and backend death unassessed",
+    "Repeated read cost and database/container work outside manager memory cap",
+    "Actual SQL grammar/planner/rendering and unassessed target concurrency",
+    "No complete installed source/permissions/ACL closure",
+    "No arbitrary FS durability or blocking-I/O deadline guarantee",
+    "Canonical ASCII record expansion may refuse within-bound UTF8 wire"
+  ],
+  "schema": "FROZEN_SOURCE_ONLY_NATIVE_OPERATION_PROPOSAL_HANDOFF_V1",
+  "selfReferencePolicy": "Public seal excludes itself. A new private HANDOFF_RECEIPT.json binds this seal and all eight payload files. No runtime publication.",
+  "sourceClosureComplete": false,
+  "sourceReviewSplitDisposition": "Parent f265 acceptance is separately ROOT-approved and hash-bound via future preflight/risk/operation-review. Runtime SUBJECT/source-review.md stays exact222d. Runtime exact33 ledger and23-field intent are not widened; runtime does not directly parse f265 verdict. NEW operation review must assess this disclosed authority procedure.",
+  "sourceReviewedParentCommit": "3de7cb51d1c9f1667aea922cb6554bf3bd4c6ab6",
+  "status": "HELD_FOR_ROOT_FULL_READ_AND_NEW_INDEPENDENT_OPERATION_REVIEW",
+  "subjectSourceCommit": "310bfb2cc617fdc210f52cc9b1e6d1c3e3f2e205",
+  "subjectSourceReviewCommit": "222d7c7894a15052190b4a8dc98991e0b1f3fe6e",
+  "successorGranted": false
+}

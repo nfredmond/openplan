@@ -1,0 +1,124 @@
+{
+  "actualIdentity": {
+    "controlGroup": null,
+    "controllerPID": null,
+    "invocation": null,
+    "managerClientPID": null,
+    "parentPID": null,
+    "resourceReceipt": null,
+    "uid": null
+  },
+  "authorApplication": "3e85cdc3916a81260bebc96c86ced4fd2c76b168",
+  "authoritySafety": "This distinct schema is not a native admission, root intent, source ledger, risk decision, preflight or grant. Copying it to an expected runtime path does not satisfy those schemas.",
+  "claimOnParentSuccess": "WAIT_AND_CONTROLLER_CUSTODY_ONLY",
+  "completionInvocationJoin": "TRANSITIVE_SEVEN_REQUEST_CUSTODY_NOT_DIRECT_FIELD",
+  "dispatchAuthorized": false,
+  "fixedArraysReference": "FIXED_ARRAYS.json",
+  "fixtureLaunchable": false,
+  "freshAdmissionSHA256": null,
+  "freshRootIntentSHA256": null,
+  "limits": {
+    "authorityRecordBytes": 1048576,
+    "captureRecordBytes": 8388608,
+    "childAcceptedStderrBytes": 0,
+    "childAggregateStderrBytes": 65536,
+    "childAggregateStdoutBytes": 8388608,
+    "collectorDeadlineSeconds": 205,
+    "cpuPercent": 50,
+    "custodyDeadlineSeconds": 205,
+    "inputBytes": 2097152,
+    "managerRuntimeSeconds": 180,
+    "memoryBytes": 536870912,
+    "parentStderrBytes": 65536,
+    "parentStdoutBytes": 1048576,
+    "swapBytes": 0,
+    "tasksMax": 64,
+    "toolBudgetSeconds": 220
+  },
+  "literalParentRoot": "/home/nathaniel/.local/state/openplan/a0-multiset-parent-correlation-correction-20261016",
+  "literalSubjectRoot": "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016",
+  "nativeAcceptance": "UNASSESSED_ROOT_RAW_AUDIT_REQUIRED",
+  "nativeOperationGranted": false,
+  "notAfter": null,
+  "notBefore": null,
+  "operationFileContractReference": "OPERATION_FILE_ALLOWLIST.json",
+  "originalBinding": {
+    "app": "d577a9cd955018b3253f42b3d9af2a96a9a10b53",
+    "connector": "228ce912b1cf63dba408445422dc6e2b690d91f4",
+    "migrationCount": 421,
+    "oid": 6227945,
+    "source": "f8a571bb0a18b8b6501870acb5ef1e760d487e1c",
+    "systemIdentifier": "7683856985084612646",
+    "target": "openplan_a0_limit_c730358675ac8bb47ac15fdd"
+  },
+  "parentArgv": [
+    "/usr/bin/python3",
+    "-B",
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-multiset-parent-correlation-correction/outer.py",
+    "--record-once"
+  ],
+  "postFailureRisk": {
+    "freshRootRiskDecisionSHA256": null,
+    "freshRootRiskEvidenceSHA256": null,
+    "oldAttempts": [
+      {
+        "attempt": "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016/catalogue-attempt",
+        "backendDeath": "UNASSESSED",
+        "completeAbsent": true,
+        "fence": "FENCED_NO_REPLAY",
+        "finalAfter": "UNASSESSED",
+        "missingRequests": [
+          "request-006",
+          "request-007"
+        ],
+        "parent": "UNKNOWN_STOP_ROOT_DECISION"
+      },
+      {
+        "attempt": "/home/nathaniel/.local/state/openplan/a0-catalogue-trigger-completeness-correction-20261016/catalogue-attempt",
+        "backendDeath": "UNASSESSED",
+        "completeAbsent": true,
+        "fence": "FENCED_NO_REPLAY",
+        "finalAfter": "UNASSESSED",
+        "missingRequests": [
+          "request-006",
+          "request-007"
+        ],
+        "parent": "UNKNOWN_STOP_ROOT_DECISION"
+      }
+    ],
+    "readOnlyContinuationAccepted": null,
+    "saved94ProvesNativeRiskAcceptance": false,
+    "status": "UNRESOLVED_ROOT_FRESH_POSTFAILURE_RISK_REQUIRED",
+    "unitAbsenceProvesOldBackendDeath": false
+  },
+  "proposalRoot": "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-proposal-20261017",
+  "publicationAuthorized": false,
+  "pureWindowRequested": false,
+  "requiredPreflightStatus": "HELD_NONE_EXECUTED",
+  "retry": "FORBIDDEN",
+  "rootPreflightAt": null,
+  "schema": "DISABLED_SOURCE_ONLY_A0_MULTISET_NATIVE_OPERATION_PROPOSAL_V1",
+  "sourceClosureComplete": false,
+  "sourceEvidencePinsReference": "SOURCE_EVIDENCE_PINS.json",
+  "sourceReviewJoins": {
+    "futureIndependentOperationReviewCommit": null,
+    "futureIndependentOperationReviewSHA256": null,
+    "futureIndependentOperationReviewVerdict": null,
+    "parent": {
+      "reportSHA256": "7722b820a5adf00f137ef9309274fc203870e2b552bcafeaa876855913595188",
+      "reviewCommit": "f265799f59adcad90a7c05f9ce4fe43b40d66444",
+      "subjectCommit": "3de7cb51d1c9f1667aea922cb6554bf3bd4c6ab6",
+      "validationSHA256": "da108484908416a281130da3b7cd4f7c6657d86c6568de584c0291563fb001a9"
+    },
+    "rootParentDispositionSHA256": "7c7b775ad2924dec65c767e0543e9a6eeefbdfba1fae5b1b50406df190abd24d",
+    "subject": {
+      "commit": "222d7c7894a15052190b4a8dc98991e0b1f3fe6e",
+      "reportSHA256": "07c48ac38c866357cc24d2448ada87eaea489a8411906bd6af66ff4630c86a57",
+      "subject": "310bfb2cc617fdc210f52cc9b1e6d1c3e3f2e205",
+      "validationSHA256": "0a3d3a4e680da48ca594c860a72eaecab04ca99c7766add1070670583b14c728"
+    }
+  },
+  "status": "PREPARED_HELD_FOR_NEW_INDEPENDENT_OPERATION_REVIEW",
+  "successorGranted": false,
+  "unit": "openplan-a0-catalogue-dependency-multiset-20261016"
+}

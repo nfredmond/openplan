@@ -1,0 +1,344 @@
+{
+  "cleanupHardDeadline": "UNPROVED_BLOCKING_FILESYSTEM_IO",
+  "completionInvocationJoin": "TRANSITIVE_SEVEN_REQUEST_CUSTODY_NOT_DIRECT_FIELD",
+  "constructorMethod": "Seven arrays copied from pinned fixed-contract JSON DATA; manager literal transcribed from pinned custody.py text. No source syntax parser/evaluation/import.",
+  "execute": false,
+  "fixedSevenRequests": [
+    {
+      "argv": [
+        "/usr/bin/systemctl",
+        "--user",
+        "show",
+        "openplan-a0-catalogue-dependency-multiset-20261016.service",
+        "--no-pager",
+        "--property=Id,InvocationID,MainPID,ControlGroup,ActiveState,SubState,RuntimeMaxUSec,MemoryMax,MemorySwapMax,CPUQuotaPerSecUSec,TasksMax"
+      ],
+      "inputPin": {
+        "bytes": 0,
+        "gid": 1000,
+        "mode": 384,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "uid": 1000
+      },
+      "inputSource": "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/dependency-controls/restored/capture/request-001/input.bin",
+      "purpose": "manager-self",
+      "request": 1,
+      "streamByteLimit": 16384,
+      "timeout": 5
+    },
+    {
+      "argv": [
+        "/usr/bin/docker",
+        "inspect",
+        "--format",
+        "{\"Id\":{{json .Id}},\"Image\":{{json .Image}},\"Name\":{{json .Name}},\"Project\":{{json (index .Config.Labels \"com.supabase.cli.project\")}},\"NetworkID\":{{json (index .NetworkSettings.Networks \"supabase_network_openplan-restore-target-2026091050\").NetworkID}},\"Running\":{{json .State.Running}},\"Paused\":{{json .State.Paused}},\"Restarting\":{{json .State.Restarting}}}",
+        "a4181e334bb0da63e213aaea5966d163e24faab58ddb3e6122665b3c41042cce"
+      ],
+      "inputPin": {
+        "bytes": 0,
+        "gid": 1000,
+        "mode": 384,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "uid": 1000
+      },
+      "inputSource": "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/dependency-controls/restored/capture/request-002/input.bin",
+      "purpose": "native",
+      "request": 2,
+      "streamByteLimit": 65536,
+      "timeout": 10
+    },
+    {
+      "argv": [
+        "/usr/bin/docker",
+        "exec",
+        "-i",
+        "a4181e334bb0da63e213aaea5966d163e24faab58ddb3e6122665b3c41042cce",
+        "/usr/bin/env",
+        "-i",
+        "PATH=/usr/bin:/bin",
+        "LANG=C.UTF-8",
+        "/usr/bin/find",
+        "-P",
+        "/",
+        "-mindepth",
+        "1",
+        "-maxdepth",
+        "1",
+        "-name",
+        "nonexistent",
+        "-print"
+      ],
+      "inputPin": {
+        "bytes": 0,
+        "gid": 1000,
+        "mode": 384,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "uid": 1000
+      },
+      "inputSource": "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/dependency-controls/restored/capture/request-003/input.bin",
+      "purpose": "native",
+      "request": 3,
+      "streamByteLimit": 4096,
+      "timeout": 5
+    },
+    {
+      "argv": [
+        "/usr/bin/docker",
+        "exec",
+        "-i",
+        "a4181e334bb0da63e213aaea5966d163e24faab58ddb3e6122665b3c41042cce",
+        "/usr/bin/env",
+        "-i",
+        "PATH=/usr/bin:/bin",
+        "LANG=C.UTF-8",
+        "HOME=/nonexistent",
+        "PGPASSFILE=/nonexistent/openplan-a0-catalogue-dependency-multiset-20261016.pgpass",
+        "PGSERVICEFILE=/nonexistent/openplan-a0-catalogue-dependency-multiset-20261016.pg_service.conf",
+        "PGCONNECT_TIMEOUT=5",
+        "psql",
+        "-XqAt",
+        "-h",
+        "/var/run/postgresql",
+        "-p",
+        "5432",
+        "-w",
+        "-U",
+        "supabase_admin",
+        "-d",
+        "openplan_a0_limit_c730358675ac8bb47ac15fdd",
+        "-v",
+        "ON_ERROR_STOP=1"
+      ],
+      "dependentPin": {
+        "bytes": 177996,
+        "gid": 1000,
+        "mode": 384,
+        "sha256": "d0880d2d570785d92415b94fc155464b5b064d2c7b7d9783fb9b68c7121540af",
+        "uid": 1000
+      },
+      "dependentSource": "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/dependency-controls/restored/capture/request-004/dependent.sql",
+      "inputPin": {
+        "bytes": 1654,
+        "gid": 1000,
+        "mode": 384,
+        "sha256": "7cdedd57bd5d1abb5b7c1dc2770c24e5a0e79bd96025df3188c6fcd2d4e0ba54",
+        "uid": 1000
+      },
+      "inputSource": "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/dependency-controls/restored/capture/request-004/input.bin",
+      "purpose": "native",
+      "request": 4,
+      "streamByteLimit": 8388608,
+      "timeout": 45
+    },
+    {
+      "argv": [
+        "/usr/bin/docker",
+        "exec",
+        "-i",
+        "a4181e334bb0da63e213aaea5966d163e24faab58ddb3e6122665b3c41042cce",
+        "/usr/bin/env",
+        "-i",
+        "PATH=/usr/bin:/bin",
+        "LANG=C.UTF-8",
+        "HOME=/nonexistent",
+        "PGPASSFILE=/nonexistent/openplan-a0-catalogue-dependency-multiset-20261016.pgpass",
+        "PGSERVICEFILE=/nonexistent/openplan-a0-catalogue-dependency-multiset-20261016.pg_service.conf",
+        "PGCONNECT_TIMEOUT=5",
+        "psql",
+        "-XqAt",
+        "-h",
+        "/var/run/postgresql",
+        "-p",
+        "5432",
+        "-w",
+        "-U",
+        "supabase_admin",
+        "-d",
+        "openplan_a0_limit_c730358675ac8bb47ac15fdd",
+        "-v",
+        "ON_ERROR_STOP=1"
+      ],
+      "dependentPin": {
+        "bytes": 214685,
+        "gid": 1000,
+        "mode": 384,
+        "sha256": "8696d62a6847098d33a9fa60f20578716e432d4775677d7845a80a4f7ea407cf",
+        "uid": 1000
+      },
+      "dependentSource": "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/dependency-controls/restored/capture/request-005/dependent.sql",
+      "inputPin": {
+        "bytes": 1654,
+        "gid": 1000,
+        "mode": 384,
+        "sha256": "7cdedd57bd5d1abb5b7c1dc2770c24e5a0e79bd96025df3188c6fcd2d4e0ba54",
+        "uid": 1000
+      },
+      "inputSource": "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/dependency-controls/restored/capture/request-005/input.bin",
+      "purpose": "native",
+      "request": 5,
+      "streamByteLimit": 8388608,
+      "timeout": 45
+    },
+    {
+      "argv": [
+        "/usr/bin/docker",
+        "exec",
+        "-i",
+        "a4181e334bb0da63e213aaea5966d163e24faab58ddb3e6122665b3c41042cce",
+        "/usr/bin/env",
+        "-i",
+        "PATH=/usr/bin:/bin",
+        "LANG=C.UTF-8",
+        "HOME=/nonexistent",
+        "PGPASSFILE=/nonexistent/openplan-a0-catalogue-dependency-multiset-20261016.pgpass",
+        "PGSERVICEFILE=/nonexistent/openplan-a0-catalogue-dependency-multiset-20261016.pg_service.conf",
+        "PGCONNECT_TIMEOUT=5",
+        "psql",
+        "-XqAt",
+        "-h",
+        "/var/run/postgresql",
+        "-p",
+        "5432",
+        "-w",
+        "-U",
+        "supabase_admin",
+        "-d",
+        "openplan_a0_limit_c730358675ac8bb47ac15fdd",
+        "-v",
+        "ON_ERROR_STOP=1"
+      ],
+      "dependentPin": {
+        "bytes": 177996,
+        "gid": 1000,
+        "mode": 384,
+        "sha256": "d0880d2d570785d92415b94fc155464b5b064d2c7b7d9783fb9b68c7121540af",
+        "uid": 1000
+      },
+      "dependentSource": "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/dependency-controls/restored/capture/request-006/dependent.sql",
+      "inputPin": {
+        "bytes": 1654,
+        "gid": 1000,
+        "mode": 384,
+        "sha256": "7cdedd57bd5d1abb5b7c1dc2770c24e5a0e79bd96025df3188c6fcd2d4e0ba54",
+        "uid": 1000
+      },
+      "inputSource": "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/dependency-controls/restored/capture/request-006/input.bin",
+      "purpose": "native",
+      "request": 6,
+      "streamByteLimit": 8388608,
+      "timeout": 45
+    },
+    {
+      "argv": [
+        "/usr/bin/docker",
+        "inspect",
+        "--format",
+        "{\"Id\":{{json .Id}},\"Image\":{{json .Image}},\"Name\":{{json .Name}},\"Project\":{{json (index .Config.Labels \"com.supabase.cli.project\")}},\"NetworkID\":{{json (index .NetworkSettings.Networks \"supabase_network_openplan-restore-target-2026091050\").NetworkID}},\"Running\":{{json .State.Running}},\"Paused\":{{json .State.Paused}},\"Restarting\":{{json .State.Restarting}}}",
+        "a4181e334bb0da63e213aaea5966d163e24faab58ddb3e6122665b3c41042cce"
+      ],
+      "inputPin": {
+        "bytes": 0,
+        "gid": 1000,
+        "mode": 384,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "uid": 1000
+      },
+      "inputSource": "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/dependency-controls/restored/capture/request-007/input.bin",
+      "purpose": "native",
+      "request": 7,
+      "streamByteLimit": 65536,
+      "timeout": 10
+    }
+  ],
+  "inputTier": "SOURCE_CONSTRUCTION_FROM_ACCEPTED_PURE_FINAL_RESTORED_NOT_NATIVE_RESPONSE_BASELINE",
+  "limits": {
+    "authorityRecordBytes": 1048576,
+    "captureRecordBytes": 8388608,
+    "childAcceptedStderrBytes": 0,
+    "childAggregateStderrBytes": 65536,
+    "childAggregateStdoutBytes": 8388608,
+    "collectorDeadlineSeconds": 205,
+    "cpuPercent": 50,
+    "custodyDeadlineSeconds": 205,
+    "inputBytes": 2097152,
+    "managerRuntimeSeconds": 180,
+    "memoryBytes": 536870912,
+    "parentStderrBytes": 65536,
+    "parentStdoutBytes": 1048576,
+    "swapBytes": 0,
+    "tasksMax": 64,
+    "toolBudgetSeconds": 220
+  },
+  "managerArgv": [
+    "/usr/bin/systemd-run",
+    "--user",
+    "--wait",
+    "--pipe",
+    "--collect",
+    "--unit=openplan-a0-catalogue-dependency-multiset-20261016",
+    "-p",
+    "RuntimeMaxSec=180",
+    "-p",
+    "MemoryMax=512M",
+    "-p",
+    "MemorySwapMax=0",
+    "-p",
+    "CPUQuota=50%",
+    "-p",
+    "TasksMax=64",
+    "-p",
+    "UMask=0077",
+    "/bin/sh",
+    "-c",
+    "exec /usr/bin/env -i PATH=/usr/bin:/bin HOME=/nonexistent LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1 INVOCATION_ID=\"$INVOCATION_ID\" /usr/bin/python3 -B /home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/runtime/catalogue.py --capture-once"
+  ],
+  "managerClientEnvironment": {
+    "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/1000/bus",
+    "HOME": "/home/nathaniel",
+    "LANG": "C.UTF-8",
+    "PATH": "/usr/bin:/bin",
+    "XDG_RUNTIME_DIR": "/run/user/1000"
+  },
+  "managerEntryInvocation": "Actual systemd INVOCATION_ID supplied at runtime; null in proposal, never synthetic TEST INV",
+  "managerEntryShellText": "exec /usr/bin/env -i PATH=/usr/bin:/bin HOME=/nonexistent LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1 INVOCATION_ID=\"$INVOCATION_ID\" /usr/bin/python3 -B /home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/runtime/catalogue.py --capture-once",
+  "nativeAcceptance": "UNASSESSED_ROOT_RAW_AUDIT_REQUIRED",
+  "noAdditionalRuntimeManagerUnitAboveParent": true,
+  "noPostShow": true,
+  "parentArgv": [
+    "/usr/bin/python3",
+    "-B",
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-multiset-parent-correlation-correction/outer.py",
+    "--record-once"
+  ],
+  "parentGuardStatusOnSuccess": "WAIT_AND_CONTROLLER_CUSTODY_ONLY",
+  "parentProposedEnvironment": {
+    "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/1000/bus",
+    "HOME": "/home/nathaniel",
+    "LANG": "C.UTF-8",
+    "PATH": "/usr/bin:/bin",
+    "XDG_RUNTIME_DIR": "/run/user/1000"
+  },
+  "preludeBytes": 1654,
+  "proposedUID": 1000,
+  "request001Environment": {
+    "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/1000/bus",
+    "HOME": "/home/nathaniel",
+    "LANG": "C.UTF-8",
+    "PATH": "/usr/bin:/bin",
+    "XDG_RUNTIME_DIR": "/run/user/1000"
+  },
+  "retry": "FORBIDDEN",
+  "rootFreshActualUIDVerification": null,
+  "rootPreflightManagerObservations": "HELD_SEPARATE_ROOT_AUTHORIZATION_NOT_EXTRA_STAGE_CHILDREN",
+  "schema": "DISABLED_A0_MULTISET_FIXED_ARRAYS_SOURCE_ONLY_V1",
+  "subjectHostEnvironment": {
+    "HOME": "/nonexistent",
+    "LANG": "C.UTF-8",
+    "PATH": "/usr/bin:/bin"
+  },
+  "threeDependentSourceBytes": [
+    177996,
+    214685,
+    177996
+  ]
+}
