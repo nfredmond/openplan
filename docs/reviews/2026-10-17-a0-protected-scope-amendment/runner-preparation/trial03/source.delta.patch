@@ -1,0 +1,29 @@
+--- frozen02/window.py
++++ trial03/window.py
+@@ -18,15 +18,15 @@
+ PACKET = HERE.parents[1]
+ CONTROL = PACKET/'control-source'
+ PRIVATE = Path('/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017')
+-ROOT = PRIVATE/'runner-preparation/trial02'
+-HOST_TEST = ROOT/'test-02'
++ROOT = PRIVATE/'runner-preparation/trial03'
++HOST_TEST = ROOT/'test-03'
+ LOGICAL_TEST = PRIVATE/'control-tests/TEST-01'
+ HOST_ATTEMPT = HOST_TEST/'wrapper-attempt'
+ INNER_ATTEMPT = LOGICAL_TEST/'wrapper-attempt'
+ SCRATCH = LOGICAL_TEST/'scratch'
+ ATTEMPT = INNER_ATTEMPT if '--inner' in sys.argv else HOST_ATTEMPT
+ LOCK = PRIVATE.parent/'compiler-repair-checks-20261015.lock'
+-UNIT = 'openplan-a0-protected-scope-amendment-TEST-02-20261017'
++UNIT = 'openplan-a0-protected-scope-amendment-TEST-03-20261017'
+ CAPS = {'memory.max':'536870912','memory.swap.max':'0','cpu.max':'50000 100000','pids.max':'64'}
+ STREAMS = {'stdout':1048576,'stderr':65536}
+ PARENT_SECONDS = 195
+--- frozen02/prepare.py
++++ trial03/prepare.py
+@@ -66,3 +66,5 @@
+             'sourceBytesAndModeUnchanged':not issues,'native':False,
+             'actualFilesystemFailureCoverageProved':False,'wholeWrapperFailureCoverageProved':False}))
+     window.propagate(primary,trace,issues)
++    window.module(window.HERE/'argument_limit_controls.py',
++        'a0_scope_argument_limit_controls',config).run(config,window)

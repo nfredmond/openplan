@@ -1,0 +1,341 @@
+{
+  "HEAD": "76b4178b36abfacbd60bae7be19ab6218a5069ad",
+  "actualControls": 0,
+  "authorAppTree": "3e85cdc3916a81260bebc96c86ced4fd2c76b168",
+  "branch": "t3/a0-migration-history-literal-correction",
+  "fixtureLaunchable": false,
+  "frozenOriginalSubjectAndEvidence": {
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/catalogue-bindings.json": {
+      "bytes": 117970,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "baa9a13966d2d7f8d466550e6970a4ab6b09f02658d4a82c3d9fb893194bfc42",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runtime/catalogue.py": {
+      "bytes": 40150,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "c8069cffd2d2fef9a4f88b37c67bba5d26fbc2703dd3dda8a898bc7c49ad1712",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runtime/catalogue_policy.py": {
+      "bytes": 54136,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "78443e24f37fe48cc4141f39de7458d3a9125e3d76b2d68c23087f3e31d532d0",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runtime/catalogue_transport.py": {
+      "bytes": 13302,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "5eda399672d026f31bcb5ca7d6178676b1b6e8940b5f538409e043a7e4c8fe0a",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/scope-amendment-record.json": {
+      "bytes": 17760,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "baa3c0895d6a6170728c9042538be91d316f38880b961dbf11100cee6af715a6",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/source-preparation/FIRST_SOURCE_HANDOFF_RECEIPT.json": {
+      "bytes": 5124,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "6d86fdffbf0d51b3feedbe44052881559a9214095efb465d27040f46acb7ee0d",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/source-preparation/READ_FIRST_SOURCE_BASELINE.json": {
+      "bytes": 18931,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "204d6a56ac7b7111677f50fa636c6ccb1dc2ddd092406f241b51b392f02ca991",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/source-preparation/SOURCE_STATIC_AUDIT.json": {
+      "bytes": 12619,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "733a81d20a037fb583f4e454a850068eda635be4350b7d2e39b4e488534e0fd7",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/source-preparation/STATIC_READER_ERROR01.json": {
+      "bytes": 843,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "f01f244538fd0f659b321695474028723bb490972bce8c00903ae84ce2befe06",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/source-preparation/STATIC_READER_ERROR02.json": {
+      "bytes": 708,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "04d58cc3e46182b09dcac136ecf316c47b2dcdd91c3e82800c99d003ba04f99d",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/source-preparation/draft01/catalogue.source.txt": {
+      "bytes": 40028,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e90f73e5934d91cbd7ab519585de1b55585cec3f3b6f6f74fbc21672d384686a",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-subject-source-review-04/ROOT_METADATA_READER_ERRORS.json": {
+      "bytes": 665,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "4f5c1cea5a63e27f22a78fd0259ef97cda93ff6136b312e684aff07610a5393a",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-subject-source-review-04/ROOT_SUBJECT_SOURCE_AUDIT.json": {
+      "bytes": 1118,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "9413e077ab320e34c52663547cc2e2514f12f9aefc90dddcee8638dbba7cea66",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/CONTROL_DESIGN.md": {
+      "bytes": 10455,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "720282ee42fcf5caa89340c7351b8df4ba9235c64ba4407e1edfacfba21a3108",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/HANDOFF.json": {
+      "bytes": 3652,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "90ae03922799cdd729816f2d4e5717819916ac4f83051beef382a5127bec9667",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/SOURCE_DELTA.md": {
+      "bytes": 13982,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "ffc4b1214a08568423482a497dc6ac17aad89ab17bba5fcf05848671b1a34d37",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/SOURCE_PINS.json": {
+      "bytes": 85855,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "b43fe84536ee7446ed05f2d987c591954f2d822b7e988afbf9756220252564ec",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/catalogue-bindings.json": {
+      "bytes": 117970,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "baa9a13966d2d7f8d466550e6970a4ab6b09f02658d4a82c3d9fb893194bfc42",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/runtime.delta.patch": {
+      "bytes": 31545,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "f792a718ccfcd18d67979214eacd882acb9286ce526d4ca5e9dcf2f541bbbd04",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/runtime/catalogue.py": {
+      "bytes": 40150,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "c8069cffd2d2fef9a4f88b37c67bba5d26fbc2703dd3dda8a898bc7c49ad1712",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/runtime/catalogue_policy.py": {
+      "bytes": 54136,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "78443e24f37fe48cc4141f39de7458d3a9125e3d76b2d68c23087f3e31d532d0",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/runtime/catalogue_transport.py": {
+      "bytes": 13302,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "5eda399672d026f31bcb5ca7d6178676b1b6e8940b5f538409e043a7e4c8fe0a",
+      "uid": 1000
+    }
+  },
+  "historicalControlDraft": {
+    "pin": {
+      "bytes": 10499,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "349047cc17422851acd303742ff5075daf2e45e70432e050501b24ff606ebc75",
+      "uid": 1000
+    },
+    "publicInitialHandoff": {
+      "bytes": 4362,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "36d0eb62a4230a4af243c41bba667df3d1e61d6afb375639fe1c0f044c92f61a",
+      "uid": 1000
+    },
+    "publicInitialPins": {
+      "bytes": 11609,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "0bc9b93fb9a0f27e8edd28405fbad9c899c49aca5c87e4100d2dff6c0feb1282",
+      "uid": 1000
+    },
+    "snapshotManifest": "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/control-source-preparation/control-source-draft01/SNAPSHOT.json"
+  },
+  "operatingAuthority": false,
+  "payloads": {
+    "ADAPTER_CONTRACT.md": {
+      "bytes": 4091,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "938997c1cd550353b533f65c4c71bbe07cae0d180ab7572bbd2e1f4fda13e758",
+      "uid": 1000
+    },
+    "CASE_PLAN.json": {
+      "bytes": 4537,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "37c37f1ff05ab9690911995c6004a9ac20f388cbb6e27c58087cc4d703bd4eca",
+      "uid": 1000
+    },
+    "CONTROL_PREPARATION.md": {
+      "bytes": 8719,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "b954699a7a6115a4968108c2cb4c66416dcec90e8d1fe44a2758fe34c4d46933",
+      "uid": 1000
+    },
+    "FD_CLEANUP_MAP.md": {
+      "bytes": 3780,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "33189821429df5a46348311866be95ee6543b214f7978859286d7c989092c3e5",
+      "uid": 1000
+    },
+    "SOURCE_AMENDMENT.md": {
+      "bytes": 1663,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "4b06c759ee9f84b9d8202b01ef0586e5d1642d2504549fc30dbd3e0e1e068201",
+      "uid": 1000
+    },
+    "SOURCE_INPUTS.json": {
+      "bytes": 461763,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "ddd75bddc5519182745597cb5f5d2ca23b37840c4cbcecd105bba289c71d09bd",
+      "uid": 1000
+    },
+    "STATIC_OUTCOME_MAP.json": {
+      "bytes": 3645,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "d3f2a0ecce6861ce103cc9a7db5ac6d58aca6bbbe9685bcef29c2461a3b7580c",
+      "uid": 1000
+    },
+    "control_entry.py": {
+      "bytes": 3825,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "2c1f06c0c8774213dd779da4b1693388b446903c79df55d38a287b125ca91ce0",
+      "uid": 1000
+    },
+    "controls-traceback-timing.delta.patch": {
+      "bytes": 1990,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "e87fd4be93b50943dba825420968297a73ecd117e60d1b7c8fb20fd9aee916c3",
+      "uid": 1000
+    },
+    "controls.py": {
+      "bytes": 26257,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "dff037723fab43fbbf6a806a34bafb413a9cc54e5ddef993393fa2f0d3ec7b2b",
+      "uid": 1000
+    },
+    "inert_fixture.py": {
+      "bytes": 8232,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "4a8bfced44f860a85036c24b9c026759e09c3c19ff8ca718834df519e1027721",
+      "uid": 1000
+    },
+    "inert_io.py": {
+      "bytes": 8761,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "5ef5d3ec79589fab358a0c0a5faaaaacc30c37cc7a92205d3fc8981363430981",
+      "uid": 1000
+    },
+    "pipe_surface.py": {
+      "bytes": 7687,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "72adf888aa79d8626d0af379f4ff9e984eeb255b3c0c26570af58b0e945a5f1d",
+      "uid": 1000
+    },
+    "readers.py": {
+      "bytes": 648,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "807965933171c49d62c5ebecbfb5865ce0a777672cfdc2156d6c54104c344b07",
+      "uid": 1000
+    }
+  },
+  "privateSourcePreparation": {
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/control-source-preparation/CONTROL_SOURCE_STATIC_AUDIT.json": {
+      "bytes": 2046,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "221beecf7d7bd43ee6b489c6e43a5097dc6c9ce29d8922ef94d954d52a771e08",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/control-source-preparation/FROZEN_SUBJECT_BEFORE_CONTROLS.json": {
+      "bytes": 6870,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "77ef4d3413264512ccaf93ceb6ff9f3886c2a65da7af271a37c34afb364eb391",
+      "uid": 1000
+    }
+  },
+  "readOnlyManifest": {
+    "bytes": 45121599,
+    "files": 1513,
+    "path": "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/control-source/SOURCE_INPUTS.json",
+    "pin": {
+      "bytes": 461763,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "ddd75bddc5519182745597cb5f5d2ca23b37840c4cbcecd105bba289c71d09bd",
+      "uid": 1000
+    }
+  },
+  "runnerPrepared": false,
+  "sourceClosureComplete": false,
+  "sourceInverseTextOnly": {
+    "caseFixturesAssertionsReadersPathsUnchanged": true,
+    "diagnosticTimingOnly": true
+  },
+  "sourceSyntaxParsed": false,
+  "subjectOrControlImports": 0,
+  "tier": "CONTROL_SOURCE_02_PREPARATION_ONLY_NOT_ACCEPTANCE",
+  "uncommittedGitBlobSHA1": {
+    "ADAPTER_CONTRACT.md": "af8c1133e1c0fca1ee036e49acd08af0ef23beab",
+    "CASE_PLAN.json": "c97602acebad56d7f2c3c12a1fed1ad651c03d6b",
+    "CONTROL_PREPARATION.md": "de95a459b8cf7765c1865cb1eb59ab5e8a443838",
+    "FD_CLEANUP_MAP.md": "9a36ebd62727370d9a08ea02ff64977124c54daf",
+    "SOURCE_AMENDMENT.md": "ce8df40c969c4798dd7ac8f1727f259f7750ed9d",
+    "SOURCE_INPUTS.json": "e308fe22bf94fd8a8ab3156891454e7933b59570",
+    "STATIC_OUTCOME_MAP.json": "6ea5afab43fdd2f3f56e6e723ff80dd1778848c5",
+    "control_entry.py": "c67f18a69f3be967dd7c541382683835557fe88f",
+    "controls-traceback-timing.delta.patch": "db8a833731d3ea506d11407e0bfe7d74c5e535e6",
+    "controls.py": "9cfc60b3a8e20402a1cc9a3c4f969bde901a919d",
+    "inert_fixture.py": "b60d4a2ae73e584ea6656aa34cf099d27841713a",
+    "inert_io.py": "498ef52cc8fe28c77083a1194902b12de8b55540",
+    "pipe_surface.py": "582297546f924ea23b56a9e9b4a9353744d51027",
+    "readers.py": "df83ae4a2315f921b15a984b7157bcdfc7cb231c"
+  }
+}

@@ -1,0 +1,250 @@
+{
+  "argumentCapsule": {
+    "ROOTSeparateSavedDataReadRequired": true,
+    "actualWindowNeedRequired": true,
+    "expectedCalls": [
+      2,
+      2,
+      1,
+      2
+    ],
+    "finalChecksDoesNotReadReceipt": true,
+    "realParserOrConstructionOrKernelProof": false,
+    "receipt": "argument-limit-controls.json",
+    "sourceAnchor": "need(len(argv)-1<=9000,'wrapper-bwrap-cumulative-argument-limit')",
+    "thresholdAndReasonOnly": true
+  },
+  "argv": {
+    "ROBindOperations": 2826,
+    "extraFDs": 0,
+    "headroom": 316,
+    "includingProgram": 8685,
+    "limit": 9000,
+    "parserCount": 8684
+  },
+  "attemptAbsent": true,
+  "authorApp": "3e85cdc3916a81260bebc96c86ced4fd2c76b168",
+  "canonicalRequestAbsent": true,
+  "canonicalRequestPublicationRequiredFromExactProposedBytes": true,
+  "capsulePlan": {
+    "bytes": 3612,
+    "gid": 1000,
+    "mode": 384,
+    "sha256": "25251d3b484739a1604b558789d42ab16a7a84585fe2108202e7b203307d26c8",
+    "uid": 1000
+  },
+  "cleanupSeconds": 2,
+  "commitCreated": false,
+  "config": {
+    "bytes": 1240565,
+    "gid": 1000,
+    "mode": 384,
+    "sha256": "a939bb1fdaed6ba119cd981001083f8a23075f7c425d2aeef532e438da77983e",
+    "uid": 1000
+  },
+  "contextAndNativeFencesUnchanged": true,
+  "disabledGrantSchema": {
+    "bytes": 1306,
+    "gid": 1000,
+    "mode": 384,
+    "sha256": "fa17979b82c80cbb2f8c4432cd5de39e487bebaa4f083e0e6ea18de7bc4b0c14",
+    "uid": 1000
+  },
+  "epochs": null,
+  "evidencePins": {
+    "bytes": 7518,
+    "gid": 1000,
+    "mode": 420,
+    "sha256": "bd138a7e804c144ae2b66636c35cceaf925baa7ae6edf0685c68ae6b1dbe3f3d",
+    "uid": 1000
+  },
+  "exact425OmissionsAndAccepted405ModesRetained": true,
+  "failed01": "PERMANENT_HARNESS_SETUP_FAILURE1_ZERO22_OBSERVATIONS",
+  "fixedLogicalScratch": "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/control-tests/TEST-01/scratch",
+  "fixtureLaunchable": false,
+  "footprint": {
+    "dataBytes": 45121599,
+    "dynamicRO": 4,
+    "hostTools": 2,
+    "links": 32,
+    "mountedRegularInputs": 2820,
+    "namedDataFiles": 1513,
+    "newSourceMetadataFiles": 7,
+    "original2775Retained": true,
+    "preservedDescriptors": 153,
+    "runtimeBytes": 93261249,
+    "runtimeRegularFiles": 1247,
+    "trial02OrderedPrefixFiles": 2813
+  },
+  "grantAbsent": true,
+  "head": "76b4178b36abfacbd60bae7be19ab6218a5069ad",
+  "innerArgv": [
+    "/usr/bin/python3",
+    "-I",
+    "-B",
+    "-S",
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/trial03/window.py",
+    "--inner",
+    "a939bb1fdaed6ba119cd981001083f8a23075f7c425d2aeef532e438da77983e"
+  ],
+  "limits": {
+    "cpuPercent": 50,
+    "memoryBytes": 536870912,
+    "runtimeSeconds": 180,
+    "swapBytes": 0,
+    "tasksMax": 64
+  },
+  "managerArgv": [
+    "/usr/bin/systemd-run",
+    "--user",
+    "--wait",
+    "--pipe",
+    "--collect",
+    "--unit=openplan-a0-protected-scope-amendment-TEST-03-20261017",
+    "-p",
+    "RuntimeMaxSec=180",
+    "-p",
+    "MemoryMax=512M",
+    "-p",
+    "MemorySwapMax=0",
+    "-p",
+    "CPUQuota=50%",
+    "-p",
+    "TasksMax=64",
+    "-p",
+    "UMask=0077",
+    "-p",
+    "TimeoutStopSec=1",
+    "/usr/bin/python3",
+    "-I",
+    "-B",
+    "-S",
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/trial03/window.py",
+    "--sandbox",
+    "a939bb1fdaed6ba119cd981001083f8a23075f7c425d2aeef532e438da77983e"
+  ],
+  "metadataReadback": {
+    "bytes": 955,
+    "gid": 1000,
+    "mode": 384,
+    "sha256": "6d1263f2f7d775f233699fa3e6474a04f26d90166daaca6e2fd9f09ea3d4f1ff",
+    "uid": 1000
+  },
+  "nativeAuthorityGranted": false,
+  "newPhysicalHostTest": "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/test-03",
+  "nextGate": "ROOT frozen source/metadata reread,then a separate exact finite grant. No author dispatch or successor.",
+  "observationCounts": {
+    "allUnexecuted": true,
+    "newCapsuleGuardCalls": 7,
+    "originalReaders": 6,
+    "originalSubject": 18,
+    "originalWrapper": 4,
+    "originalWrapperGuardCalls": 14,
+    "separateArgumentCapsule": 4,
+    "subjectConstructions": 12,
+    "suppliedPopen": 36,
+    "total": 26
+  },
+  "oldTrial02": "UNEXECUTED_SOURCE_ONLY_NOT_FAILED",
+  "onePageContext": {
+    "path": "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/trial03/HANDOFF.md",
+    "pin": {
+      "bytes": 4695,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "98aff5fd5d1e5fe691d971bace2d292a74797cb51f7189290020f1848d7d66c7",
+      "uid": 1000
+    }
+  },
+  "outerArgv": [
+    "/usr/bin/python3",
+    "-I",
+    "-B",
+    "-S",
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/trial03/window.py",
+    "--outer",
+    "a939bb1fdaed6ba119cd981001083f8a23075f7c425d2aeef532e438da77983e"
+  ],
+  "parentSeconds": 195,
+  "preparedPins": {
+    "bytes": 807288,
+    "gid": 1000,
+    "mode": 384,
+    "sha256": "f4ab2503af35771dd099b60e6d58aea47dc444c651c2e7504cc01c694ae78cbd",
+    "uid": 1000
+  },
+  "privateRoot": "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03",
+  "proposedRequest": {
+    "bytes": 4569,
+    "gid": 1000,
+    "mode": 384,
+    "sha256": "97b20368c10f13753ab1200f82bd31f43f356098580f46e27bdbad64415de03e",
+    "uid": 1000
+  },
+  "publicRoot": "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/trial03",
+  "remainingLimits": [
+    "Capsule does not prove production wiring,bwrap parser,sandbox,kernel",
+    "ROOT must independently recount full8685 construction and read new4 receipt",
+    "Owner/access/UID-map/mode/ABI/resource/mount cost remain unproved",
+    "BlockingIO,durability,hardFSquota and hostwide confinement not proved",
+    "All native AFTER/backend-death/fences remain unchanged"
+  ],
+  "runtimeGranted": false,
+  "runtimeSources": {
+    "argument_limit_controls.py": {
+      "bytes": 4215,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "e40e669374e4a0f88d27d137a72adb3d057d05c636cf9e70023451627369af61",
+      "uid": 1000
+    },
+    "final_checks.py": {
+      "bytes": 19930,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "007a1843e0de006fdf2152b57ca0a4fe2d63afe81817378c6e9e51028ba94489",
+      "uid": 1000
+    },
+    "prepare.py": {
+      "bytes": 4034,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "41ce1072ff87a129be9493e04cea42833e7bb2ab08420cf80aae430745507e10",
+      "uid": 1000
+    },
+    "window.py": {
+      "bytes": 31985,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "088755ad94a1eb373b100837d87111a3edfde572a81cabf169a7a218e3f07bdf",
+      "uid": 1000
+    }
+  },
+  "sourceClosureComplete": false,
+  "sourceInverse": {
+    "bytes": 2089,
+    "gid": 1000,
+    "mode": 384,
+    "sha256": "26e4a897cb4e984a47faa82fa79159c3d9c2d6e431edc981cfbb53ccf0dcb11b",
+    "uid": 1000
+  },
+  "staticPreflight": {
+    "bytes": 240747,
+    "gid": 1000,
+    "mode": 384,
+    "sha256": "d1c8f2bee59b85879a0205715048b38a57afcf74447134dd71ff2f84b40fdfd4",
+    "uid": 1000
+  },
+  "steps": [
+    "prepare(original4+separateCapsule4)",
+    "frozen18",
+    "final_checks(original)"
+  ],
+  "streams": {
+    "stderr": 65536,
+    "stdout": 1048576
+  },
+  "tier": "FROZEN_TRIAL03_SOURCE_PREPARATION_HANDOFF_ALL26_UNEXECUTED",
+  "toolSeconds": 205,
+  "unit": "openplan-a0-protected-scope-amendment-TEST-03-20261017"
+}

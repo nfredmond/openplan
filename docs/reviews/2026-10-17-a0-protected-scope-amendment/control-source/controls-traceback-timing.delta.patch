@@ -1,0 +1,32 @@
+--- unexecuted-control-draft01/controls.py
++++ current-control-source/controls.py
+@@ -320,6 +320,7 @@
+ def run_case(scratch, config, base, case, bad_record, deadline):
+     folder = scratch/case['id']; mkdir(folder)
+     owner = Ownership(); modules = {}; saved_class = None; primary = None
++    primary_text = None
+     surface = None; observer_events = []; issues = []; joined = []
+     saved_modules = {name:sys.modules.get(name,MISSING) for name in NAMES}
+     saved_path = list(sys.path); old_umask = os.umask(0o077)
+@@ -345,6 +346,11 @@
+         completed_outputs(source_root,surface,case)
+     except BaseException as error:
+         primary = (error,error.__traceback__)
++        try:
++            primary_text = ''.join(traceback.format_exception(type(error),error,error.__traceback__))
++        except BaseException as formatting_error:
++            issues.append({'phase':'primary-traceback-format','type':type(formatting_error).__name__,
++                           'message':str(formatting_error)})
+     finally:
+         if modules and saved_class is not None: modules['catalogue_transport'].Transport = saved_class
+         if surface is not None: issues.extend(surface.cleanup())
+@@ -392,8 +398,7 @@
+                 issues.append({'phase':'independent-custody','type':type(error).__name__,'message':str(error)})
+         report = {'id':case['id'], 'expected':case['expected'],
+             'actual':None if primary is None else type(primary[0]).__name__+':'+str(primary[0]),
+-            'primaryTraceback':None if primary is None else ''.join(traceback.format_exception(*
+-                (type(primary[0]),primary[0],primary[1]))),
++            'primaryTraceback':primary_text,
+             'cleanupIssues':issues,'constructorObservations':observer_events,'jsonObservations':facade.events,
+             'fakePopen':[] if surface is None else surface.calls,'requestCustody':joined,
+             'ownedFDEvents':owner.events,'sourceRestored':setup_complete and not issues,

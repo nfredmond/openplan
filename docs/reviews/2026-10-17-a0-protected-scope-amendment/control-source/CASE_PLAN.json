@@ -1,0 +1,185 @@
+{
+  "counts": {
+    "fakePopen": 36,
+    "intactRefusals": 4,
+    "logicalChangedBoundaries": 4,
+    "namedVariants": 5,
+    "native": 0,
+    "readers": 6,
+    "subjectConstructions": 12,
+    "topLevel": 18,
+    "validFullSevenSurvivors": 3
+  },
+  "noGrant": true,
+  "noRunner": true,
+  "observations": [
+    {
+      "expected": null,
+      "expectedFakeRequests": 7,
+      "id": "harmlessFIRST",
+      "mutation": "comment",
+      "ordinal": 1,
+      "record": "original",
+      "staticOutcome": "full-seven",
+      "wrongScope": false
+    },
+    {
+      "expected": null,
+      "expectedFakeRequests": 7,
+      "id": "baseline",
+      "mutation": null,
+      "ordinal": 2,
+      "record": "original",
+      "staticOutcome": "full-seven",
+      "wrongScope": false
+    },
+    {
+      "expected": "ValueError:scope-amendment-record-hash-before-json",
+      "expectedFakeRequests": 0,
+      "id": "intact-bad-record",
+      "mutation": null,
+      "ordinal": 3,
+      "record": "bad",
+      "staticOutcome": "hash-before-json",
+      "wrongScope": false
+    },
+    {
+      "expected": "ValueError:scope-amendment-complete-typed-record",
+      "expectedFakeRequests": 0,
+      "id": "intact-version-bool",
+      "mutation": null,
+      "ordinal": 4,
+      "record": "version-bool",
+      "staticOutcome": "full-typed-before-transport",
+      "wrongScope": false
+    },
+    {
+      "expected": "ValueError:scope-amendment-complete-typed-record",
+      "expectedFakeRequests": 0,
+      "id": "intact-event-true",
+      "mutation": null,
+      "ordinal": 5,
+      "record": "event-true",
+      "staticOutcome": "full-typed-before-transport",
+      "wrongScope": false
+    },
+    {
+      "expected": "ValueError:amended-protected-scope",
+      "expectedFakeRequests": 4,
+      "id": "intact-old-live-scope",
+      "mutation": null,
+      "ordinal": 6,
+      "record": "original",
+      "staticOutcome": "first-capture-terminal",
+      "wrongScope": true
+    },
+    {
+      "expected": "AssertionError:scope-prerequisite-before-transport",
+      "expectedFakeRequests": 0,
+      "id": "T1",
+      "mutation": [
+        "call"
+      ],
+      "ordinal": 7,
+      "record": "bad",
+      "staticOutcome": "constructor-before-popen",
+      "wrongScope": false
+    },
+    {
+      "expected": "AssertionError:scope-record-unhashed-decode",
+      "expectedFakeRequests": 0,
+      "id": "T2",
+      "mutation": [
+        "hash",
+        "descriptor"
+      ],
+      "ordinal": 8,
+      "record": "bad",
+      "staticOutcome": "actual-parser-first",
+      "wrongScope": false
+    },
+    {
+      "expected": "AssertionError:scope-complete-record-mismatch-accepted",
+      "expectedFakeRequests": 0,
+      "id": "T3",
+      "mutation": [
+        "typed"
+      ],
+      "ordinal": 9,
+      "record": "version-bool",
+      "staticOutcome": "constructor-before-popen",
+      "wrongScope": false
+    },
+    {
+      "expected": "AssertionError:scope-wrong-live-value-accepted",
+      "expectedFakeRequests": 7,
+      "id": "T4",
+      "mutation": [
+        "live"
+      ],
+      "ordinal": 10,
+      "record": "original",
+      "staticOutcome": "full-output-oracle",
+      "wrongScope": true
+    },
+    {
+      "expected": "AssertionError:scope-valid-amendment-rejected",
+      "expectedFakeRequests": 4,
+      "id": "T5",
+      "mutation": [
+        "live"
+      ],
+      "ordinal": 11,
+      "record": "original",
+      "staticOutcome": "exact-ValueError-cause",
+      "wrongScope": false
+    },
+    {
+      "expected": null,
+      "expectedFakeRequests": 7,
+      "id": "restored",
+      "mutation": null,
+      "ordinal": 12,
+      "record": "original",
+      "staticOutcome": "full-seven",
+      "wrongScope": false
+    },
+    {
+      "expectedFakeRequests": 0,
+      "id": "reader-exact",
+      "ordinal": 13,
+      "readerAcceptance": true
+    },
+    {
+      "expectedFakeRequests": 0,
+      "id": "reader-harmless",
+      "ordinal": 14,
+      "readerAcceptance": false
+    },
+    {
+      "expectedFakeRequests": 0,
+      "id": "reader-wrong-reason",
+      "ordinal": 15,
+      "readerAcceptance": false
+    },
+    {
+      "expectedFakeRequests": 0,
+      "id": "reader-suffix",
+      "ordinal": 16,
+      "readerAcceptance": false
+    },
+    {
+      "expectedFakeRequests": 0,
+      "id": "reader-value-error",
+      "ordinal": 17,
+      "readerAcceptance": false
+    },
+    {
+      "expectedFakeRequests": 0,
+      "id": "reader-json-error",
+      "ordinal": 18,
+      "readerAcceptance": false
+    }
+  ],
+  "tier": "SOURCE_ONLY_UNEXECUTED_SELECTION"
+}

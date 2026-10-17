@@ -1,0 +1,44 @@
+{
+  "actualGrant": false,
+  "actualRuntime": false,
+  "actualTestTree": false,
+  "aliases": 32,
+  "config": {
+    "bytes": 1157277,
+    "gid": 1000,
+    "mode": 384,
+    "sha256": "97887054c9d1eea77883a4248703693c00cd4a9416b26107e939fcf86c2aa221",
+    "uid": 1000
+  },
+  "directories": 432,
+  "futureDynamicRO": 4,
+  "hostTools": 2,
+  "inputs": 2775,
+  "largestRuntimeFile": [
+    13517596,
+    "/usr/lib/python3.14/config-3.14-x86_64-linux-gnu/libpython3.14.a"
+  ],
+  "mountedRegularBytes": 139202072,
+  "prepared": {
+    "bytes": 768704,
+    "gid": 1000,
+    "mode": 384,
+    "sha256": "a40b21eaf1d7ffebf9d234b97aeeaa11d8a90f41860825973cd4db206e6bbca8",
+    "uid": 1000
+  },
+  "preserved": 80,
+  "request": {
+    "bytes": 3242,
+    "gid": 1000,
+    "mode": 384,
+    "sha256": "0fb9ada6bc40ab5b48f157300af806b47f565158c4f2d9ddca26557f1d88265f",
+    "uid": 1000
+  },
+  "runtimeFiles": 1247,
+  "tier": "SOURCE_METADATA_ONLY_NO_NAMESPACE_RUN",
+  "userOwnedData": 1513,
+  "userOwnedIDs": {
+    "gid": 1000,
+    "uid": 1000
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "HEAD": "76b4178b36abfacbd60bae7be19ab6218a5069ad",
+  "afterAndBackendDeath": "UNASSESSED",
+  "allThreeNativeFailuresPermanent": true,
+  "app": "3e85cdc3916a81260bebc96c86ced4fd2c76b168",
+  "fixtureLaunchable": false,
+  "newRequestEpochAuthorityOrCommit": false,
+  "payloads": {
+    "DATA_PINS.json": {
+      "bytes": 64535,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "d8acd1d743a854261901b58d9f4dede8d2f16afb4fd60ae6c9422e8411dcbd31",
+      "uid": 1000
+    },
+    "DESIGN.md": {
+      "bytes": 14562,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "1d9a4356e50d724ec9f466ffad840a879bd393cb51d608db037658d3ad29f350",
+      "uid": 1000
+    },
+    "FOOTPRINT_AND_BINDINGS.md": {
+      "bytes": 15323,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "8efed5d320a7a0522e4da10efee01f0657aef7ba7b142477e1608e8cab68db80",
+      "uid": 1000
+    }
+  },
+  "privateRoot": "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-proposal-20261017/scope-amendment-design-20261017",
+  "proposedFutureArtifacts": {
+    "metadataRecords": 2,
+    "newParentLedgerSlots": 62,
+    "newSubjectExternalDescriptors": 377,
+    "sourceContractFiles": 7
+  },
+  "publicRoot": "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-multiset-native-operation-proposal/scope-amendment-design-20261017",
+  "requiresSeparateRootDispositionBeforeImplementation": true,
+  "runtimeHeld": true,
+  "sourceClosureComplete": false,
+  "sourceImplementationAuthored": false,
+  "sourceOrOracleChangedNow": false,
+  "stage": "FIRST_WRITTEN_AMENDMENT_DESIGN_HANDOFF_HOLD",
+  "subjectSourceReviewAndParentSourceReviewAndOperatingReviewStillRequired": true
+}

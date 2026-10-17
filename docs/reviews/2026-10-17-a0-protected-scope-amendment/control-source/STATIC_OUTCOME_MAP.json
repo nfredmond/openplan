@@ -1,0 +1,90 @@
+{
+  "anchors": {
+    "call": {
+      "count": 1,
+      "line": 308,
+      "literal": "    amended_scope=derive_scope_amendment(bindings)"
+    },
+    "descriptor": {
+      "count": 1,
+      "line": 106,
+      "literal": "    same(AMENDMENT_RECORD_PIN,{'bytes':len(record_raw),'sha256':p.digest(record_raw),'mode':info.st_mode&0o777,'uid':info.st_uid,'gid':info.st_gid},'record-descriptor')"
+    },
+    "hash": {
+      "count": 1,
+      "line": 105,
+      "literal": "    p.same(AMENDMENT_RECORD_PIN['sha256'],p.digest(record_raw),'scope-amendment-record-hash-before-json')"
+    },
+    "live": {
+      "count": 1,
+      "line": 376,
+      "literal": "    p.same(expected['scopeSHA256'],value['scope'],'amended-protected-scope')"
+    },
+    "typed": {
+      "count": 1,
+      "line": 270,
+      "literal": "    p.equal(derived,record,'scope-amendment-complete-typed-record')"
+    }
+  },
+  "artifactBoundIsQuota": false,
+  "artifactObservedBound": 67108864,
+  "dominance": {
+    "event-true": "intact-only full typed record refusal",
+    "generic-exception": "never named kill",
+    "version-bool": "full typed record comparison, not shallow version equality",
+    "wire-record-corruption": "hash before parse; no separate semantic/parser guard claim"
+  },
+  "futureDeadlineSeconds": 160,
+  "readOnlyBytes": 45121599,
+  "readOnlyDescriptorCount": 1513,
+  "runtimeExecuted": false,
+  "sharedBadRecord": {
+    "bytes": 17760,
+    "change": "one LF at byte1 becomes TAB; original record is never written",
+    "sha256": "1af7da4ce28a8f0f02b829bad814c57d5ed413a2bf0908162bb76e5303ac9a81",
+    "strictJSONDataModel": true
+  },
+  "sharedBoundary": {
+    "T2": "two overlapping hash comparisons removed together",
+    "T4/T5": "one live anchor, two variants"
+  },
+  "sourceImportsExecuted": false,
+  "sourceSyntaxParsed": false,
+  "tier": "TEXT_INSPECTION_NOT_EXECUTED_OR_SYNTAX_PARSED",
+  "traces": {
+    "T1": [
+      "actual ready and unchanged original authority checks",
+      "replace one derive call by original SCOPE_SHA",
+      "bad record remains unread by skipped routine",
+      "attempt begin is scratch only",
+      "actual class constructor observer raises before actual class invocation/Popen"
+    ],
+    "T2": [
+      "actual ready and unchanged authority pins",
+      "paired hash/descriptor removals only",
+      "strict json.loads delegates actual parser on same within-bound shared bad bytes",
+      "JSON observer detects changed SHA and raises before record validation or Transport"
+    ],
+    "T3": [
+      "real approved record hash and actual strict parser pass",
+      "only returned version becomes bool; fourteen keys/304 leaves remain",
+      "unchanged derivation computes full candidate from 26 pinned inputs",
+      "removed p.equal loses type-sensitive full-record comparison",
+      "constructor observer raises before real class invocation/Popen"
+    ],
+    "T4": [
+      "unchanged derivation and full typed record pass",
+      "actual manager ACK, inspect, find, first capture finish with source terminals",
+      "removed live check admits original450162 in all three supplied captures",
+      "seven request/output custody and all other expectations pass",
+      "independent completed-output oracle raises exact named acceptance assertion"
+    ],
+    "T5": [
+      "unchanged derivation and full typed record pass",
+      "four source requests finish and retain terminal0",
+      "valid live820335 differs from mutant old SCOPE_SHA",
+      "source failure receipt records actual ValueError",
+      "control maps only exact ValueError:amended-protected-scope to named AssertionError with original cause"
+    ]
+  }
+}

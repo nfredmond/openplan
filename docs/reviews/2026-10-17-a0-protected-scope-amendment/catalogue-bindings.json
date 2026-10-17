@@ -1,0 +1,2753 @@
+{
+  "correction": {
+    "afterAndBackendDeath": "UNASSESSED",
+    "allThreeFailedNativeAttempts": "EXTERNAL_PERMANENT_FENCED_NO_REPLAY_UNKNOWN",
+    "currentComponentCapture": false,
+    "delta": "Fixed26-input old-scope-plus-one-accepted-allocation derivation, hash-before-decode baa3 record and full typed304-leaf match before transport; same SQL and all retained non-scope oracles. Policy only mechanical ROOT/unit/absent pass/service; transport unchanged.",
+    "eventAttribution": false,
+    "fixtureLaunchable": false,
+    "newRoot": "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017",
+    "newUnit": "openplan-a0-catalogue-protected-scope-amendment-20261017",
+    "originalBindings": {
+      "bytes": 109016,
+      "gid": 1000,
+      "mode": 384,
+      "path": "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/catalogue-bindings.json",
+      "sha256": "c5864c04c3a062b71f85655f357040c4d20acd4843a7044793a37e4ba86fd430",
+      "uid": 1000
+    },
+    "previousCorrection": {
+      "bothFailedNativeAttempts": "EXTERNAL_FENCED_NO_REPLAY",
+      "delta": "dedicated counted dependency multiset protocol plus mechanical ROOT/unit/credential names; controller and transport unchanged",
+      "fixtureLaunchable": false,
+      "newRoot": "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016",
+      "newUnit": "openplan-a0-catalogue-dependency-multiset-20261016",
+      "originalBindings": {
+        "path": "/home/nathaniel/.local/state/openplan/a0-catalogue-trigger-completeness-correction-20261016/catalogue-bindings.json",
+        "sha256": "bbf19782a650267aafd0c87e21cafb561593cbcb38f3a3399732534b1ab1b7cf"
+      },
+      "sourceClosureComplete": false
+    },
+    "record": {
+      "bytes": 17760,
+      "gid": 1000,
+      "mode": 384,
+      "path": "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/scope-amendment-record.json",
+      "sha256": "baa3c0895d6a6170728c9042538be91d316f38880b961dbf11100cee6af715a6",
+      "uid": 1000
+    },
+    "sourceClosureComplete": false,
+    "status": "SOURCE_PREPARED_HELD_NO_RUNTIME_OR_OPERATING_AUTHORITY"
+  },
+  "external": {
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/scope-amendment-record.json": {
+      "bytes": 17760,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "baa3c0895d6a6170728c9042538be91d316f38880b961dbf11100cee6af715a6",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-trigger-overflow-preparation-20261016/assessment-seal.json": {
+      "bytes": 3278,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "0102da5a87326165892dabae5577c622d6b5511acecba107215a1dc833a7832b",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-trigger-overflow-preparation-20261016/assignment.json": {
+      "bytes": 673,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "ffe9e900c2d2c8495009d8d8d30659c1fce74c4f8dc7f9bb426e6029dc9955b2",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-trigger-overflow-preparation-20261016/proposed-bounds.json": {
+      "bytes": 1447,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "2502bb1b1e8c41aa556cac9f8e062742998e9a3164173a73ba0a4085b56b0e3f",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-trigger-overflow-preparation-20261016/reader-notes.json": {
+      "bytes": 459,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e11e33af14f5737b16997122c6ed52e22d6b7b0fd4d170b39f637fd96aaa80ec",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-trigger-overflow-preparation-20261016/saved-data-readback.json": {
+      "bytes": 3918,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "c33812aa52f83de1462928347d216cae572f42fd35fee579a006c2571e314447",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-trigger-overflow-preparation-20261016/source-and-data-pins.json": {
+      "bytes": 21484,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "26a57b46a1f750ccfa0dab151f0cdfdcd4e693abe80bc5ec32fbb2c110d9eea0",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-map-apply17-root-decision-20261016/actual-post-map.json": {
+      "bytes": 44914,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "b63c569f70e77dc6f01ff206967f69af1c17de9c3b9271b10fabed74228b73e7",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-assessment-source-review-01/SOURCE_DISPOSITION_01.json": {
+      "bytes": 2349,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "2ef8b4859f9490ea8ccd5fc6d83f8536280167617ddb3bd6dbe2f0a5fb669e99",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-namespace-catalogue-operation-proposal-20261016/catalogue-parent-attempt/failure.json": {
+      "bytes": 162,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "7e691f5d2f3fcf37660c2084c65aea600e6e18cd13d1dd49c2f1656927c68a86",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-namespace-catalogue-operation-proposal-20261016/catalogue-parent-attempt/intent.json": {
+      "bytes": 1775,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "bea5e54d6d82f70bad19a4c8136cc3cf820999c9d5b9a2191921ce7857f954c5",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-namespace-catalogue-operation-proposal-20261016/catalogue-parent-attempt/returned-process.json": {
+      "bytes": 73,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "9cca8a6d3acd1e556ac09e31240fdb76619d0409ee119ef1156a8929454d00df",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-namespace-catalogue-operation-proposal-20261016/catalogue-parent-attempt/stderr.bin": {
+      "bytes": 407,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "b0dd1e93650a36cb8d2a6b9835caa3f3c253de824d8cac3f03a9b5f6113dd570",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-namespace-catalogue-operation-proposal-20261016/catalogue-parent-attempt/stdout.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-namespace-catalogue-operation-proposal-20261016/catalogue-parent-attempt/terminal-custody.json": {
+      "bytes": 124,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "d618389c4ccf729fc26f93c4d7e4fabe627c06b3e4196e7f87798cb12f1e770b",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-namespace-catalogue-operation-proposal-20261016/catalogue-parent-attempt/terminal.json": {
+      "bytes": 487,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "076a89f3133bdeaf25dc37dfbe7b88219d74e2142c44cfd444538d94d4291747",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-namespace-catalogue-operation-proposal-20261016/operation-source-pins.json": {
+      "bytes": 94867,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "8d7be9ebcc61394891dc387899f8e06780dc8e971a33bfa249e7e6d818de5108",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-namespace-catalogue-operation-proposal-20261016/root-operation-intent.json": {
+      "bytes": 1680,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "594c7440b97a22151a3bc5da5eb9812804e99360d0af0137140e8e4c24bbddb4",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-namespace-catalogue-operation-proposal-20261016/root-preflight.json": {
+      "bytes": 882,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "b2be08b73afd2c7955cc4aa263d38fee5d257a29236493d4d7f9f9f0e4793943",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-namespace-catalogue-root-decision-20261016/failed-data-audit.json": {
+      "bytes": 2567,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "e437ae133d6ad1148d2c894a55466c2e5c7dcddf2cf2f5206839977cc019d67e",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-namespace-catalogue-root-decision-20261016/failed-data-audit.py": {
+      "bytes": 2435,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "bfa8eea38f515b5fdc2161db133bfda4aa564f085f366edf8f1fb18e1d43e8a8",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-namespace-catalogue-root-decision-20261016/metadata-reader-error-01.json": {
+      "bytes": 339,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "6292732b6891604bf35b6e5c694d14d43550d94e989bcb493a20d7b29b4181f3",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-namespace-catalogue-root-decision-20261016/metadata.json": {
+      "bytes": 434248,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "64fc8354e705607870647b8c49e36c7d9e8f5efd31c7f5f843d3656566799cd4",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-namespace-catalogue-root-decision-20261016/parent-01/returned-process.json": {
+      "bytes": 73,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "4a3d9da35faccf50ac7a2b004c72ec61805662376eb7754fcbab34f540cf4868",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-namespace-catalogue-root-decision-20261016/parent-01/root-intent-before-popen.json": {
+      "bytes": 691,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "295d8d1c15e602b2fc5d9f9845719ae5fe6bb37cae820a065843bdce291d5125",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-namespace-catalogue-root-decision-20261016/parent-01/stderr.bin": {
+      "bytes": 64,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "7a0236e98e378510222cba3c86a6a48acf48bd0b972c970b1eadd0d178b49748",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-namespace-catalogue-root-decision-20261016/parent-01/stdout.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-namespace-catalogue-root-decision-20261016/parent-01/terminal.json": {
+      "bytes": 485,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "b2d1acc3a86f761cc546cb40c71ea0fbbeefb92461ca5051c6d84f15fe8fc0a2",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-namespace-catalogue-root-decision-20261016/publication-receipt.json": {
+      "bytes": 1160,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "a447c81203abfd3be98cc4ceb5e9f4509533c021c2dbae412f2c394860a57752",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-namespace-catalogue-root-decision-20261016/risk-acceptance.json": {
+      "bytes": 1511,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "94fd8e2ea3df8d3d8978067ff2dd348a82c344cd9e3652db6fa93fe8856228ea",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/admissions/apply18.json": {
+      "bytes": 213036,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "720717f0801cee7aa54fb94e8fca20ad24c576a12df0b50f7cf024b2fc6222db",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/bindings/continued-predecessor.json": {
+      "bytes": 62995,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e5425e21b35c8c57faebebb771929a99c1600f0c21fa9f362c86ab0fef0018d5",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/bindings/expected-post-functions.json": {
+      "bytes": 9919,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "188ebcfcdd14dfd0aa68deaafc5a4af834fc32c5e675f7c44a9d08a981fa8608",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/bindings/external-predecessor.json": {
+      "bytes": 126449,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "ef4bd64e74f670c4eb8fa805b7d7bf1fc2f5720df2c1aaab9110612d98654b03",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/bindings/package-pins.json": {
+      "bytes": 1832,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "dcec759dced617d0e629923dcabda617901df34fe7e178a58c9654308d70f889",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/bindings/source-pins.json": {
+      "bytes": 201496,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "b374b14a2b2fa10eb694fbb8d9de887bdd6879fbe68d20f1af717ceadd20d7ec",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/plan.json": {
+      "bytes": 61975,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "f8b8a36f4439703964cd5d66d9e6408d37bc984215c6c07a5909a728af7db4e5",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/complete.json": {
+      "bytes": 251,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "deb28617e0003958c5ec169f9fac998bc27a580000fe5b727f3b3d708f866fe3",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-001/exit.json": {
+      "bytes": 194,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "a27e42d91f276f1a5ee867839b238bc4f4d8a8efa2e60b04da3948f17601619e",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-001/input.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-001/intent.json": {
+      "bytes": 458,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "ef20f7c8c77d0f31215e8853a2eed20d70905fe06de200941ddfedfee12b7c22",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-001/returned-process.json": {
+      "bytes": 21,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "a1231e8dd66f1c4cdc6f1ab0d926eaacd97271f91ff668a6cc6ba1f08e2647e0",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-001/stderr.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-001/stdout.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-002/exit.json": {
+      "bytes": 194,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "fbfb3fa77257fa0fe91eb5befccf89217055cd3ed7fcc656f4d97dab5be26360",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-002/input.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-002/intent.json": {
+      "bytes": 397,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "d9541362645210e4aebc83e07e94404b49d605e6c6d685026a89fe2978dce4eb",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-002/returned-process.json": {
+      "bytes": 21,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "8e80604ff599a4d5259227ac7a5374543c0bddf2e8359423e17b7e3f006482bd",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-002/stderr.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-002/stdout.bin": {
+      "bytes": 41,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "41b6f2b425d8203703839f2b16e3f5ccae7fd16e551c14e327eaf80d9055eeae",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-003/exit.json": {
+      "bytes": 194,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "6c532e0934573b61a7573704f32c703ddeeae7d8b5c9d55f6c1c7fb47a02bbfc",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-003/input.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-003/intent.json": {
+      "bytes": 420,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "dbf4b264df3776bd3347fb6619cf5464eeaaddf59f69a691b210f0e979dcc269",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-003/returned-process.json": {
+      "bytes": 21,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "c4ffe2938c915677ba18fe6f37debb49f16085e0236004b3174bd027ead743d3",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-003/stderr.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-003/stdout.bin": {
+      "bytes": 41,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "9fd8fadafa6d5aed88e15adebbdcf427917dd426322b67fa0119de58328ff75e",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-004/exit.json": {
+      "bytes": 194,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "6c532e0934573b61a7573704f32c703ddeeae7d8b5c9d55f6c1c7fb47a02bbfc",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-004/input.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-004/intent.json": {
+      "bytes": 456,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "cd4c161090375f796204fbc2847ab3cc09df718b38e1bc0cb1cd9b4743e6a2ea",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-004/returned-process.json": {
+      "bytes": 21,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "69f42a03b49b09808abd7d49b766816445321aa7bfbf681977e15f38f489a96c",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-004/stderr.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-004/stdout.bin": {
+      "bytes": 41,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "9fd8fadafa6d5aed88e15adebbdcf427917dd426322b67fa0119de58328ff75e",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-005/exit.json": {
+      "bytes": 194,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "a27e42d91f276f1a5ee867839b238bc4f4d8a8efa2e60b04da3948f17601619e",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-005/input.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-005/intent.json": {
+      "bytes": 463,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "425e053b923130bc3f4154639a09ea0c3bbaf7952a12d30f2b361fed84ce7224",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-005/returned-process.json": {
+      "bytes": 21,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "b4b868773375a9221fa7240ff3c573e659022acc7a6bd94ef42dd914aad498bf",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-005/stderr.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-005/stdout.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-006/exit.json": {
+      "bytes": 194,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "68ead16b967ac6eb06282b5cf030ca296e1580dfdfe8c095c927dcc937f94997",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-006/input.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-006/intent.json": {
+      "bytes": 827,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "94533e6f6a60cf85f638953fc265d3f8b75d5a0c2bd5e824be24cce90678177e",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-006/returned-process.json": {
+      "bytes": 21,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "381b8b8583e8840eda1893a075d4d2b380c2d1ef22eda4599d8a90f7903e9d76",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-006/stderr.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-006/stdout.bin": {
+      "bytes": 486,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "193db746c1354a8b56ea0fe8f7727c16dfc746041be0aad8c0cb6b2aa3a35e74",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-007/exit.json": {
+      "bytes": 194,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "da3311d92408423c9d23820d57222996fc0a9e0883214d1bed02acccf2ee9e65",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-007/input.bin": {
+      "bytes": 1032,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "21c2cb7f049e85f1bcc902b5677d5ed3df5f12cfd74a3680f6961c5e5c792702",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-007/intent.json": {
+      "bytes": 573,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "66148eabcb9b1a95259bf0c2728bcecbe072a4b27fa5fad2ef1905899afcd6d9",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-007/returned-process.json": {
+      "bytes": 21,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "4f7dd66b37b05ea98fa057dc4336b38a772c14dca609ed0ff2eec4095c89c33d",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-007/stderr.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-007/stdout.bin": {
+      "bytes": 287,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "7385c2b30788d00f3fe64bc84cc0ae5bf82e933cf53a0478e2d097131ade0205",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-008/exit.json": {
+      "bytes": 194,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "68ead16b967ac6eb06282b5cf030ca296e1580dfdfe8c095c927dcc937f94997",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-008/input.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-008/intent.json": {
+      "bytes": 827,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "94533e6f6a60cf85f638953fc265d3f8b75d5a0c2bd5e824be24cce90678177e",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-008/returned-process.json": {
+      "bytes": 21,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "21ad8ea1d4e3db89f4333f12f56816a0bc086308b46ab836e285393048c4e3de",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-008/stderr.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-008/stdout.bin": {
+      "bytes": 486,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "193db746c1354a8b56ea0fe8f7727c16dfc746041be0aad8c0cb6b2aa3a35e74",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-009/exit.json": {
+      "bytes": 194,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "2a0b991b0c8697664ece008c8afcd214f555a54df08ad7816ee5bd2d4b903f20",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-009/input.bin": {
+      "bytes": 1141,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "03a44ff25addd09953bc94fc00894b17e7f81f6a5dae2165548bf5a017712a6d",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-009/intent.json": {
+      "bytes": 607,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "716f458f033438517dc3063635cee89a55c38de913b43071a3ee4af173ebb591",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-009/returned-process.json": {
+      "bytes": 21,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "955fab08cee67d80d1d8ada425befa5f284ecdf7d80dadb63006392f07f88ebb",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-009/stderr.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-009/stdout.bin": {
+      "bytes": 327,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "654c3bf6a8086540210364df8976ecb234dc49c3968620b66d67f8d375121b73",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-010/exit.json": {
+      "bytes": 194,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "68ead16b967ac6eb06282b5cf030ca296e1580dfdfe8c095c927dcc937f94997",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-010/input.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-010/intent.json": {
+      "bytes": 827,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "94533e6f6a60cf85f638953fc265d3f8b75d5a0c2bd5e824be24cce90678177e",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-010/returned-process.json": {
+      "bytes": 21,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "42a85368d717368a0a2242d989548db6d2bc102519a7e5ccea6331fee7f88bc3",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-010/stderr.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-010/stdout.bin": {
+      "bytes": 486,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "193db746c1354a8b56ea0fe8f7727c16dfc746041be0aad8c0cb6b2aa3a35e74",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-011/exit.json": {
+      "bytes": 194,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "069f42650d2b65e8f861c842ee4e5a858218ea28918312ba913924faa3c7a7cb",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-011/input.bin": {
+      "bytes": 1152,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "98e8946f654ebb28744a7bcc9f616d83d941763c90a175084c593ff75a1e5295",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-011/intent.json": {
+      "bytes": 573,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "c351248c0ee0d496d57abf0e13f2c4aebbaeeca1c3309572bd6039bab6f4f2b3",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-011/returned-process.json": {
+      "bytes": 21,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "7e1ed267da55c6e363cae12a1739eeab505ffede508d5e3ce7678769455824d2",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-011/stderr.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-011/stdout.bin": {
+      "bytes": 85048,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e2915fb33d95ead898968356773c47e78157ab3b8333d32d7f9223c31e086ba6",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-012/exit.json": {
+      "bytes": 194,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "68ead16b967ac6eb06282b5cf030ca296e1580dfdfe8c095c927dcc937f94997",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-012/input.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-012/intent.json": {
+      "bytes": 827,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "94533e6f6a60cf85f638953fc265d3f8b75d5a0c2bd5e824be24cce90678177e",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-012/returned-process.json": {
+      "bytes": 21,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "9e70f4d92c0ed0c3dc32c7c4e4087684852f3e1599eea51d7795801824afd82e",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-012/stderr.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-012/stdout.bin": {
+      "bytes": 486,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "193db746c1354a8b56ea0fe8f7727c16dfc746041be0aad8c0cb6b2aa3a35e74",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-013/exit.json": {
+      "bytes": 194,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "dbc730186d2001f557a6f6187332950676d1689e3e036ce91345da8b0b3198ed",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-013/input.bin": {
+      "bytes": 818,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "39bbde385fa14d94f3140a7e1e596e7832d200e66705772f1c05b4d48bb19b3a",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-013/intent.json": {
+      "bytes": 607,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "bd702e923ff5bfba7ee4cd9e6f6e2814e1159c6a164ecc24475067c5a606fa03",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-013/returned-process.json": {
+      "bytes": 21,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "aa17cc9be0130b3a494da905a018f0eff6f54ea8b0d097eca77ee05b2ce33355",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-013/stderr.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-013/stdout.bin": {
+      "bytes": 7667,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e01c02275cb45c3daf30ce2cf4a2ecf6d35fc2b05f32f6337e3aaca3dd7f3677",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-014/exit.json": {
+      "bytes": 194,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "68ead16b967ac6eb06282b5cf030ca296e1580dfdfe8c095c927dcc937f94997",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-014/input.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-014/intent.json": {
+      "bytes": 827,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "94533e6f6a60cf85f638953fc265d3f8b75d5a0c2bd5e824be24cce90678177e",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-014/returned-process.json": {
+      "bytes": 21,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "8acd2e20b95ef59a9e4e5b64e6d0bfb4ec956929480e09e1a982cd2a33c6a855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-014/stderr.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-014/stdout.bin": {
+      "bytes": 486,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "193db746c1354a8b56ea0fe8f7727c16dfc746041be0aad8c0cb6b2aa3a35e74",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-015/exit.json": {
+      "bytes": 194,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "4559999a9b7679e8abb311e7b333d8eef194d1f63f7a94c30604aee0b0be9d7a",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-015/input.bin": {
+      "bytes": 1421,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "8a61240789b3a88dc844a65298235d36a2a6689bba2821962faeaa58071e6853",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-015/intent.json": {
+      "bytes": 607,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "07c9c656e04f3a094f407da6f72964b9a6ac8d49723bcdd002f5c94a31149bc1",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-015/returned-process.json": {
+      "bytes": 21,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "b2ff7ef31dc86cb332d60e6f9a798003c358886b8eec7d3f8c877a95b1573c99",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-015/stderr.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-015/stdout.bin": {
+      "bytes": 7012,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "de913e6241b722e07d13dd164b296602c45f70402d1fcdd24abd47e0a9f35343",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-016/exit.json": {
+      "bytes": 194,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "68ead16b967ac6eb06282b5cf030ca296e1580dfdfe8c095c927dcc937f94997",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-016/input.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-016/intent.json": {
+      "bytes": 827,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "94533e6f6a60cf85f638953fc265d3f8b75d5a0c2bd5e824be24cce90678177e",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-016/returned-process.json": {
+      "bytes": 21,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "a6a4f3563d26ad424b62beb5d85b1189c1eaf531c09927a12fbddbde517621f9",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-016/stderr.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-016/stdout.bin": {
+      "bytes": 486,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "193db746c1354a8b56ea0fe8f7727c16dfc746041be0aad8c0cb6b2aa3a35e74",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-017/exit.json": {
+      "bytes": 194,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "b7a3b9b0a4618b7ca8316d49e4e0f27efe8651b4c1bdd3a4936f32630873a595",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-017/input.bin": {
+      "bytes": 1801,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "edf4dbad578720ba5a54c8b8b7803a06fcb6032d802ac321c768321c52b71fa1",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-017/intent.json": {
+      "bytes": 607,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "c094627d72f209f42c49d03fea08a919cf4319b86ac14f02cc4ad2e24a197643",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-017/returned-process.json": {
+      "bytes": 21,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "67777d5370a39b2036d5a93edb885cb221f211e455e357d36e095384300a3dee",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-017/stderr.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-017/stdout.bin": {
+      "bytes": 36485,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "af07e643b91881210d59f8be36ebac9d798bbf6d5e695ade5596d6268683af65",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-018/exit.json": {
+      "bytes": 194,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "68ead16b967ac6eb06282b5cf030ca296e1580dfdfe8c095c927dcc937f94997",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-018/input.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-018/intent.json": {
+      "bytes": 827,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "94533e6f6a60cf85f638953fc265d3f8b75d5a0c2bd5e824be24cce90678177e",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-018/returned-process.json": {
+      "bytes": 21,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e1b74d089771921a0425e362c90dd041aea9975e0491c970c2c8e4810d8cbc6b",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-018/stderr.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-018/stdout.bin": {
+      "bytes": 486,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "193db746c1354a8b56ea0fe8f7727c16dfc746041be0aad8c0cb6b2aa3a35e74",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-019/exit.json": {
+      "bytes": 194,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "5334c6910d4e47972265adb0b9ea1e8b7d1e8f0fa904c040c6aab0eedeeb1f95",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-019/input.bin": {
+      "bytes": 1519,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "6cdf9856275eb828f621eaf4016d97a9c5f63bb68b8b725c90863c149ac86530",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-019/intent.json": {
+      "bytes": 607,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "3c696b76c5b43b44419847b91b5e616b17c636d288e87065d140419967bb62fc",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-019/ready.json": {
+      "bytes": 335,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "6709c59e381e93324b3832e61c3ffc182cb67b6b61d19ef3c7a644f81880bbf3",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-019/ready.stdout": {
+      "bytes": 322,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "4f36a92d622a1f8c842cecb6d15476c63376c94763f7662b2c55ec39d7962031",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-019/returned-process.json": {
+      "bytes": 21,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "0ec6423d44f64027cbba1a84ebbfa639312f0ca5a17acf70a4be7047d231f850",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-019/send-body-intent.json": {
+      "bytes": 223,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "70c3340548c3867ac72b9843edfb8052501ad8a61310260308a6b70e5c639571",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-019/send-body.sql": {
+      "bytes": 28600,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "107c864ca244f4146ad266680f8b1b00d476e290c2a9794a3c6e18f8fb429c11",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-019/stderr.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-019/stdout.bin": {
+      "bytes": 322,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "4f36a92d622a1f8c842cecb6d15476c63376c94763f7662b2c55ec39d7962031",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-020/exit.json": {
+      "bytes": 194,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "68ead16b967ac6eb06282b5cf030ca296e1580dfdfe8c095c927dcc937f94997",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-020/input.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-020/intent.json": {
+      "bytes": 827,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "94533e6f6a60cf85f638953fc265d3f8b75d5a0c2bd5e824be24cce90678177e",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-020/returned-process.json": {
+      "bytes": 21,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "29425fd18f8b463f4927dc1f25410d4c3cc0b95452f958223857b27f8c39b018",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-020/stderr.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-020/stdout.bin": {
+      "bytes": 486,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "193db746c1354a8b56ea0fe8f7727c16dfc746041be0aad8c0cb6b2aa3a35e74",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-021/exit.json": {
+      "bytes": 194,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "d9edf86379724954ef2bb1b5bfb3bfc0d60ae4b156f8a327222d2bb56d738fc5",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-021/input.bin": {
+      "bytes": 1473,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "89d3b10eccd4c263fa6a00b26195bc989b8281c32fb0873f455990ba52e7255a",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-021/intent.json": {
+      "bytes": 607,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "5a13c601cec548c59a06b55a60df19b8d266dee35db8f120fda85a6f6ceec9a2",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-021/returned-process.json": {
+      "bytes": 21,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e1e741c9fefafb4ce96ce9719e18c6606d9a9536e4332993668604c2963e910d",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-021/stderr.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-021/stdout.bin": {
+      "bytes": 28320,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "2ce79b150df0f2497b71856a4c8a0cee58f3d8ed95e22ed6035ee491d2e76fee",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-022/exit.json": {
+      "bytes": 194,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "68ead16b967ac6eb06282b5cf030ca296e1580dfdfe8c095c927dcc937f94997",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-022/input.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-022/intent.json": {
+      "bytes": 827,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "94533e6f6a60cf85f638953fc265d3f8b75d5a0c2bd5e824be24cce90678177e",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-022/returned-process.json": {
+      "bytes": 21,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "af0234269d839916406a6ea4188300be782eb371ee8a48ca6daa58eedd5681b7",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-022/stderr.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-022/stdout.bin": {
+      "bytes": 486,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "193db746c1354a8b56ea0fe8f7727c16dfc746041be0aad8c0cb6b2aa3a35e74",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-023/exit.json": {
+      "bytes": 194,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "65b686984006801e73ff231fe6642df73026f7c86f4dfa7d0dc9b02a944e005f",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-023/input.bin": {
+      "bytes": 818,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "39bbde385fa14d94f3140a7e1e596e7832d200e66705772f1c05b4d48bb19b3a",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-023/intent.json": {
+      "bytes": 607,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "bd702e923ff5bfba7ee4cd9e6f6e2814e1159c6a164ecc24475067c5a606fa03",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-023/returned-process.json": {
+      "bytes": 21,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "bf0ff4db435a880dd44a18f2d04b606970fc0383057afab8e53ced6eb7f25336",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-023/stderr.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-023/stdout.bin": {
+      "bytes": 7685,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "f02e02aedbebff8ca1370f3b12097707abee24c71e8055bbdd56e1f230a28484",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-024/exit.json": {
+      "bytes": 194,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "68ead16b967ac6eb06282b5cf030ca296e1580dfdfe8c095c927dcc937f94997",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-024/input.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-024/intent.json": {
+      "bytes": 827,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "94533e6f6a60cf85f638953fc265d3f8b75d5a0c2bd5e824be24cce90678177e",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-024/returned-process.json": {
+      "bytes": 21,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "ecc638ba3ff88400b057b762e2dd05ba66ce93cefb80c6e04ed6d27f33d22c10",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-024/stderr.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-024/stdout.bin": {
+      "bytes": 486,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "193db746c1354a8b56ea0fe8f7727c16dfc746041be0aad8c0cb6b2aa3a35e74",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-025/exit.json": {
+      "bytes": 194,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "b127c82b0ff10f6a28459128526e01618ef04a04e4da2ee03041b9fc378f258a",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-025/input.bin": {
+      "bytes": 1801,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "edf4dbad578720ba5a54c8b8b7803a06fcb6032d802ac321c768321c52b71fa1",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-025/intent.json": {
+      "bytes": 607,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "c094627d72f209f42c49d03fea08a919cf4319b86ac14f02cc4ad2e24a197643",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-025/returned-process.json": {
+      "bytes": 21,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "aef228e7b317b955eaeaf9bd2526e7749d544c71724018f1625e6d3f098bb8f1",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-025/stderr.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-025/stdout.bin": {
+      "bytes": 36485,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "2298b93c21f645780879875df6fd2d9a089e0465afba61b1500163794ffa0ffc",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-026/exit.json": {
+      "bytes": 194,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "68ead16b967ac6eb06282b5cf030ca296e1580dfdfe8c095c927dcc937f94997",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-026/input.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-026/intent.json": {
+      "bytes": 827,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "94533e6f6a60cf85f638953fc265d3f8b75d5a0c2bd5e824be24cce90678177e",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-026/returned-process.json": {
+      "bytes": 21,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "b65f1204f680ecf5220b6ca0606d0af3424777d32a4287cc58ab9c8c0152e442",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-026/stderr.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-026/stdout.bin": {
+      "bytes": 486,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "193db746c1354a8b56ea0fe8f7727c16dfc746041be0aad8c0cb6b2aa3a35e74",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-027/exit.json": {
+      "bytes": 194,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "36e6f5a30c68b1f3326b11ac849697ceb49cc39ea6ebf0ed1c7c1cc956f3c8ad",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-027/input.bin": {
+      "bytes": 1535,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "fd9b1cad9cfeec97df38a80dc3c3e5dac27aa42892011d118267ee67a99237ea",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-027/intent.json": {
+      "bytes": 607,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "eea9fa0632e5e95478cab5fb708d23a2e6eb6ecefba3d8eb1f97febbd911fb01",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-027/returned-process.json": {
+      "bytes": 21,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "291ef38b48b55f7c1724fad3f254a11a8038327bb6537e7ca39419739177d7e5",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-027/stderr.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-027/stdout.bin": {
+      "bytes": 18046,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "ce436b0c64e2328e2c3d36c536a2480a58870a37762f6cb87f9d3dea15595748",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-028/exit.json": {
+      "bytes": 194,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "68ead16b967ac6eb06282b5cf030ca296e1580dfdfe8c095c927dcc937f94997",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-028/input.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-028/intent.json": {
+      "bytes": 827,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "94533e6f6a60cf85f638953fc265d3f8b75d5a0c2bd5e824be24cce90678177e",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-028/returned-process.json": {
+      "bytes": 21,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "2881fda4615ac474f5899866f269515a184e4a209f4e23b73e3527b714094de3",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-028/stderr.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-028/stdout.bin": {
+      "bytes": 486,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "193db746c1354a8b56ea0fe8f7727c16dfc746041be0aad8c0cb6b2aa3a35e74",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-029/exit.json": {
+      "bytes": 194,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "069f42650d2b65e8f861c842ee4e5a858218ea28918312ba913924faa3c7a7cb",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-029/input.bin": {
+      "bytes": 1152,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "98e8946f654ebb28744a7bcc9f616d83d941763c90a175084c593ff75a1e5295",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-029/intent.json": {
+      "bytes": 573,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "c351248c0ee0d496d57abf0e13f2c4aebbaeeca1c3309572bd6039bab6f4f2b3",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-029/returned-process.json": {
+      "bytes": 21,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "abc6a46933c3ac07b7909bc6d84180e8c00e7b6496705c3ab45fe3ef707957a5",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-029/stderr.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-029/stdout.bin": {
+      "bytes": 85048,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e2915fb33d95ead898968356773c47e78157ab3b8333d32d7f9223c31e086ba6",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/definitions.json": {
+      "bytes": 18320,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "58ad19c09a454e9bf8628d05a10805390dc0ae290250afab1a6af0f29b2932ba",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/exact-history.json": {
+      "bytes": 28404,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "d77cc5a2384ee0fc1d63abab79451a27098e6c4feca5eea806c6e0a0211b440b",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/history.json": {
+      "bytes": 9379,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "500decb275d3e9b1c6bcb2d9cd843d45910eca1367588fc13838dc3cc9f7f9c7",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/intent.json": {
+      "bytes": 285,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "abd2784556c525bb3d943f2abbf24b4b43da0e94cbefef1e1fbca09632e4f044",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/manager-terminal.json": {
+      "bytes": 49,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "37da148fc3be1230c95a31be4a62517c05d69c3084dfad1df81caf879139b00c",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/manager/request-001/exit.json": {
+      "bytes": 194,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "13599fc67a88c10a79f271123b64ee4d68295d960ed5a5488aaac5cd866e2bba",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/manager/request-001/input.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/manager/request-001/intent.json": {
+      "bytes": 775,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "5e7ad5c3cbe5ad9300eb05cec07a1d6345d5b77bf057acbea2d6b5e93e8c9242",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/manager/request-001/returned-process.json": {
+      "bytes": 21,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e289c3dd956d325516d277c48033a454b84b6a70a47e4146dc5b58ed6231d910",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/manager/request-001/stderr.bin": {
+      "bytes": 283,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "c650e097d3f3f08d0eff7ac7b095ce9ee48324cf28001c45c5e8690591395470",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/manager/request-001/stdout.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/predecessor-map.json": {
+      "bytes": 44660,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "c9f7ad7e3c951c397e1d6c3b8c0a5539c7fbd09c0f3cf4795321ea90afeaba21",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-parent-operation-20261016/apply18/exit.json": {
+      "bytes": 1313,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "d3bdfb1d4cbb86ace9c47bb5fd3af53c4e4362a4748f29e7053ec90d7dcbdec9",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-parent-operation-20261016/apply18/intent.json": {
+      "bytes": 859,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "6a8b90196801f3371df673d2f6861f8867cfd80f75dca61114c4ec84cc22b3de",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-parent-operation-20261016/apply18/unit-identity.json": {
+      "bytes": 1100,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "fbfa6ffe7e31cb4a3fb7bde540edb21493d381ae75e97c27cb3e3f14992b9c7d",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-parent-operation-20261016/apply18/unit-stream.log": {
+      "bytes": 419,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "819f5bbf284413c62dba6120b63c7969bf494ffe9cef27ec39ef2a1b30910993",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-root-decision-20261016/actual-admission.json": {
+      "bytes": 213036,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "720717f0801cee7aa54fb94e8fca20ad24c576a12df0b50f7cf024b2fc6222db",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-root-decision-20261016/actual-post18-map.json": {
+      "bytes": 44876,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "5cbab573022aacd137848e6149bd2804a4e44fa1ad3ee3eba1b7f2d1d27411e8",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-root-decision-20261016/actual-request-readback.json": {
+      "bytes": 14399,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "0874a6750885a98d5b346612ffd4d27309928929bee7ae771671bd2e321f707d",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-root-decision-20261016/author-routing-error.json": {
+      "bytes": 477,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "0b609385f20dda9c9c23f2baa3fe6afa9e360b0dd0cb75f8aee2a54d11434fd7",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-root-decision-20261016/owned-inner-unit-journal-read/intent.json": {
+      "bytes": 673,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "4382a0b0fd8813252fb2183990ab680cf3fb021955b9a838ce44e2e4f286d80b",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-root-decision-20261016/owned-inner-unit-journal-read/stderr.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-root-decision-20261016/owned-inner-unit-journal-read/stdout.bin": {
+      "bytes": 628,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "ed49f1c9ccd7a05d048a4d8dee0e2b6558632fad14558fd85745ff88f26846a1",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-root-decision-20261016/owned-inner-unit-journal-read/terminal.json": {
+      "bytes": 276,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "d8e62d2a0f560bd009ab94e23960a519a9038c8c8eaa010fba9e981a4f4ed805",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-root-decision-20261016/publication-intent.json": {
+      "bytes": 969,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "d5fc21c40ad07a01d0d2be223991af6dbca9421b10b35bb717a5005163201877",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-root-decision-20261016/publication-receipt.json": {
+      "bytes": 306,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "2d6b9d87861107c0919bfed6368df09018fed7613c11c5ec576790352b1770c5",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-root-decision-20261016/retained-audit-result.json": {
+      "bytes": 54993,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "9cf510784a241c47c744686a5d0833d3d5ba4f8c2ad435ff5b64cb7147a74cfc",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016/catalogue-admission.json": {
+      "bytes": 1177,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "246776d5a174a3dde3faac281f3d096fa1b5b89f5d76ac0257ef60719e1f2e2f",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016/catalogue-attempt/failure.json": {
+      "bytes": 70,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "5e7acaccf986ad4a2b740db001bc29fb40b2b50e4f392ac4d086e4fd19169d23",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016/catalogue-attempt/intent.json": {
+      "bytes": 127,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "f98ce304b72f53277a338966bb0d5cab202f33c7a48927459c67c6ba77bb8020",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016/catalogue-attempt/manager-ack.json": {
+      "bytes": 1369,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "7f964fecae2a1a95a02b0728fbbcb027868f423787546a6b9600830cba98bbf1",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016/catalogue-attempt/request-001/input.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016/catalogue-attempt/request-001/intent.json": {
+      "bytes": 645,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "0387238fe762e575e3a2fcc82ac04762740e100eb8b3ed6768e240f7d93f6d71",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016/catalogue-attempt/request-001/returned-process.json": {
+      "bytes": 46,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "8e183f5c36862377224ca7b4645c385306f3934b22afd6395ebc5dbeaac2c614",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016/catalogue-attempt/request-001/stderr.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016/catalogue-attempt/request-001/stdout.bin": {
+      "bytes": 375,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "c8474676ddf2368c4cc686b2560f740d5c1699458d98bffb0456fad2398aafce",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016/catalogue-attempt/request-001/terminal.json": {
+      "bytes": 415,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "1d481cd34318cbdd642a896f948877f0374fb253f6c59a98c22d9f26f709bce6",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016/catalogue-attempt/request-002/input.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016/catalogue-attempt/request-002/intent.json": {
+      "bytes": 786,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "575c3a9cf12a26d7388e7dba32adb5c76c3dba09f715666e392127f095ddd033",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016/catalogue-attempt/request-002/returned-process.json": {
+      "bytes": 46,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "2611edff8a88e67a739cfe4d2a42216f4bfb55f742cc5fee258d6593d7ddd069",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016/catalogue-attempt/request-002/stderr.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016/catalogue-attempt/request-002/stdout.bin": {
+      "bytes": 388,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "1e7f1f3f99e8f71a6a058a177ba7b056160f1b6d9abc7adce265c2e80e5dfea0",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016/catalogue-attempt/request-002/terminal.json": {
+      "bytes": 416,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "d70743527d01a4ff7db5b71c18f52534646fb2972b194d8aeafa724b396aae15",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016/catalogue-attempt/request-003/input.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016/catalogue-attempt/request-003/intent.json": {
+      "bytes": 537,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "186fc9e89b91b1b3bec7045890461e6922165ac3cee6420ebd380081563175ae",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016/catalogue-attempt/request-003/returned-process.json": {
+      "bytes": 46,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "3dc0b9b2b9c67b434d94e031436ab03ee619013bb9397e5c38a62e2afe08ff6a",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016/catalogue-attempt/request-003/stderr.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016/catalogue-attempt/request-003/stdout.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016/catalogue-attempt/request-003/terminal.json": {
+      "bytes": 411,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "3906ba1f5202e7100437b69688d96367043dc372a3871ae6292018919f55ffe3",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016/catalogue-attempt/request-004/dependent-intent.json": {
+      "bytes": 162,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "cf18201072b4235f628ce6ac25c4dbb96ece5c9a0b713f67f6acbed6059d2a53",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016/catalogue-attempt/request-004/dependent.sql": {
+      "bytes": 177996,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "d0880d2d570785d92415b94fc155464b5b064d2c7b7d9783fb9b68c7121540af",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016/catalogue-attempt/request-004/input.bin": {
+      "bytes": 1654,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "7cdedd57bd5d1abb5b7c1dc2770c24e5a0e79bd96025df3188c6fcd2d4e0ba54",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016/catalogue-attempt/request-004/intent.json": {
+      "bytes": 823,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e5ac41b2bd06941c8b164f05ec00777cef6c977b07eb7e35e8fc2c745efa60ea",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016/catalogue-attempt/request-004/ready.json": {
+      "bytes": 405,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "a30f1ede9669806b4604c0c0f0a4f8a9414ce0e36b94e1069eb0b255fd6e642a",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016/catalogue-attempt/request-004/ready.stdout": {
+      "bytes": 455,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "1bf6603959f4c79dc78f26d204d3189330aa1421df934c9d8feb7c6bdec0b3c8",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016/catalogue-attempt/request-004/returned-process.json": {
+      "bytes": 46,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "f3b346661ea3e6f853dcfe68d7ecbcee6adb580652aa0932e600c5bc8bd05a6c",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016/catalogue-attempt/request-004/stderr.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016/catalogue-attempt/request-004/stdout.bin": {
+      "bytes": 125638,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "18b18604706811b025e322aac18358be3e928fb33763ca61bba81dda2308d621",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016/catalogue-attempt/request-004/terminal.json": {
+      "bytes": 419,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "0ab67db0c68b93101a10d577903976e680cb417bc1ef82dcb8855142112d0198",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016/catalogue-attempt/request-005/dependent-intent.json": {
+      "bytes": 162,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "76509683e413a9d50e3313c7311f3444fe330e5be79bf6153bd4eae72f7640cf",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016/catalogue-attempt/request-005/dependent.sql": {
+      "bytes": 210161,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "afe86d07dec3ed2e426b5e2d52201b1a9d406519bd2b05c7e4eb05ae776a6902",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016/catalogue-attempt/request-005/input.bin": {
+      "bytes": 1654,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "7cdedd57bd5d1abb5b7c1dc2770c24e5a0e79bd96025df3188c6fcd2d4e0ba54",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016/catalogue-attempt/request-005/intent.json": {
+      "bytes": 823,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e5ac41b2bd06941c8b164f05ec00777cef6c977b07eb7e35e8fc2c745efa60ea",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016/catalogue-attempt/request-005/ready.json": {
+      "bytes": 405,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "7b60c79ba1d47a5b4aa038094e937873484a439e9c17ccc2d20d7fae8c688433",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016/catalogue-attempt/request-005/ready.stdout": {
+      "bytes": 455,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "c4fc5a35d59a31e3b373855985184f3d14ef3aef029c6072b7a2bb19edb8d397",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016/catalogue-attempt/request-005/returned-process.json": {
+      "bytes": 46,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "3c7e1c5033d0946184c7b8080779d4b61105622ca15caabdc794f28704991b5c",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016/catalogue-attempt/request-005/stderr.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016/catalogue-attempt/request-005/stdout.bin": {
+      "bytes": 1034554,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "f09d24458054a885d220bad1c81dc7a0a49dc8dcc98c67511c5d52aa71909da4",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016/catalogue-attempt/request-005/terminal.json": {
+      "bytes": 420,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "ebe8c91ad50f54ba0e8daadd61579e7b397fe884f9a12b2c2277e1be2d8c18da",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016/catalogue-bindings.json": {
+      "bytes": 83199,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "6791d73b405563f1917761decd509b6995f11f1991a50e2db4180c159aaa5b0c",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016/operation-review.md": {
+      "bytes": 25881,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "38d379dd4c56d29f17b14365c0cc12849915e06bf0d46d75fed939426d46a008",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016/protected-scope-query-design.json": {
+      "bytes": 2349,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "f5f5f9f4e1b35e9ef5b85e40edde6ca64990a32a3adbb858e7ed1baaa1ab9cf8",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016/runtime/catalogue.py": {
+      "bytes": 12518,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "25f9f298af04459374ecd5d58060387b54569d360c9462a23fc736c7c902414e",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016/runtime/catalogue_policy.py": {
+      "bytes": 42935,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "7f7dc11e84cdc29d32a45ecf7086439dff45c2a0efdafa924fee193b08218fde",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016/runtime/catalogue_transport.py": {
+      "bytes": 13302,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "5eda399672d026f31bcb5ca7d6178676b1b6e8940b5f538409e043a7e4c8fe0a",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-root-pure-decision-20261016/source-review-root-readback.json": {
+      "bytes": 684,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "e51464589f8fc4afb9c60f12912f190437ff1293ab4f405914a0b921e178e97e",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-fixture-preparation-20261016/catalogue-bindings.json": {
+      "bytes": 70278,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "f8c6346123dd02bee6289bf610b669739c3ca350099d53208f6d0b11f9af5646",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-fixture-preparation-20261016/execution-summary.json": {
+      "bytes": 5331,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "7324476ec0b12d6ec557dc608f34031409419b8998abe714447a03778e072176",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-fixture-preparation-20261016/final-checks.json": {
+      "bytes": 1074,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "da5bf31f16739ccd8d4f00c9b0e287f811a7e3d53ad5cd903ff43c1bb14ae1a8",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-fixture-preparation-20261016/local-commit.json": {
+      "bytes": 3901,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "d72e956ebc358721e958504251b324cae7bc7091f48c7e971ae08c8908429886",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-fixture-preparation-20261016/original-source18.sql": {
+      "bytes": 9284,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "655e625878b3e62f332a7f17d6e126879813cc2bf881ca745593978d8eed6559",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-fixture-preparation-20261016/private-manifest.json": {
+      "bytes": 558324,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "0923c4697c64282ca26c19724ccccdde1e898528e31e0066145447ff9dd0cb04",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-fixture-preparation-20261016/protected-scope-query-design.json": {
+      "bytes": 1864,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e33d8811e2c8f17c8719ca2de2e083efb327cbc4840302a5a59e314b77d43a27",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-fixture-preparation-20261016/pure-controls/results.json": {
+      "bytes": 4755,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "55ed69ee86199338769bbda607d3327102a70869ac3ecedbf8518d1a24d3b207",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-fixture-preparation-20261016/pure-window-terminal.json": {
+      "bytes": 997,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "57e6e6126369d77112e130ac375da313c778b6fa8671a757716aeb514d01b952",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-fixture-preparation-20261016/reports/operation-REPORT.md": {
+      "bytes": 24760,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "a43bcf539f2f12cf65e70043fafd74e65a4d7beb942e9787becce7354cb5bffc",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-fixture-preparation-20261016/reports/operation-VALIDATION.md": {
+      "bytes": 9744,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "03a82ab832ad7ba5bf27373f13345170681bfe2b66927a05d6a8a85f3a74e581",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-fixture-preparation-20261016/reports/source-REPORT.md": {
+      "bytes": 22164,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "ee856805b2a288c00d9bdf249057174964b22ffa27cbcfcc62655f2074ceb75c",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-fixture-preparation-20261016/reports/source-VALIDATION.md": {
+      "bytes": 8922,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "78d84634e48c01df088911e2623d47f70b2ebfb19b30df472a5076992925c5ef",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-fixture-preparation-20261016/runtime-pins.json": {
+      "bytes": 811,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "074b6416449acea50dd528694fe953bb21777baf9811bf734aa59ef6703b989f",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-fixture-preparation-20261016/runtime/catalogue.py": {
+      "bytes": 12386,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "d0ee7b02132cd8aebc0970d1a8624244c17a5913765d8d85ae3bbed234ce48c0",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-fixture-preparation-20261016/runtime/catalogue_policy.py": {
+      "bytes": 39993,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "bdf651b88ce4c048be745d106fc67b087099b56c4ffcd39eb8c4aa398f53ec42",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-fixture-preparation-20261016/runtime/catalogue_transport.py": {
+      "bytes": 13302,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "5eda399672d026f31bcb5ca7d6178676b1b6e8940b5f538409e043a7e4c8fe0a",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-fixture-preparation-20261016/seal-tail.json": {
+      "bytes": 603,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "edad29e410846db3dfb0530231ce9c13de3fee3388860a05e99626c965775eed",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-fixture-preparation-20261016/sealed-package-pins.json": {
+      "bytes": 5145,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "43db522a2a73542a03a9502679ec8d04f975ac14605d629d508348c865ce406b",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-fixture-preparation-20261016/test-unit-01/exit.json": {
+      "bytes": 324,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "aafc58f86a2a7f5228d5c14e0df2282b55ead5d33530fdc4a6617340eb0bd20f",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-fixture-preparation-20261016/test-unit-01/stderr.bin": {
+      "bytes": 351,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "74bb59e8cd2806d6111fd1fefe17f9509ae1e3029906a589fcb28df2fa4b86d5",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-predecessor-map-correction-20261016/stages/apply17/history.json": {
+      "bytes": 9357,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "520246f3b2679b64191b70b31a484410c52550416dca88a0d6935b48b9c9783f",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-trigger-protocol-root-selection-20261016/decision.json": {
+      "bytes": 2369,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "0b46a731e45f561b7325a26e8e48b02e2c04c01e5688b57255cf0a979db329c1",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-20261016-r6/stages/observe/observed.json": {
+      "bytes": 116802,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "7a34265a6df548c051d8b7ea58eeb86eac4d8469067d55449f257d39ea3b86d8",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-allocation-root-decision-20261016/ACCEPTANCE.json": {
+      "bytes": 1400,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "c58b677eb4043a4b8969dbc5187a9e176b84be70e0447065738b6695ccd3b897",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-allocation-root-decision-20261016/NATIVE_AUDIT.json": {
+      "bytes": 7551,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "7231f7fed96e9202b83f3c905f8416a6a12280a99aa318e2f9236564bad2d20b",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-allocation-root-decision-20261016/NATIVE_PROOF_MANIFEST.json": {
+      "bytes": 41437,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "6ed4e8dd64a1a0956d6facab1b874fb71cfa0fae244e6bb94729c9925aa70079",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-010/input.bin": {
+      "bytes": 151641,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "ca2e2f70ac17c044a01ec2483e1fe61ced6c5350c7892800019786bc3f2640c6",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-010/intent.json": {
+      "bytes": 764,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "df05d329300ce71835fc54a01bfbc14bac3821f19b69611e0eeab2e5c832153f",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-010/returned-process.json": {
+      "bytes": 45,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "d8c57d0cb2436751d5bfc0db15ac8b40da80e9ac951025f7e40feb78d8c6b3fc",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-010/stderr.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-010/stdout.bin": {
+      "bytes": 151115,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "bc86317c3fbfc12bfa9ad2ec12556b62f10cc2dde3da04074cfe40d17e8525ff",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-010/terminal.json": {
+      "bytes": 421,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "f87609bfadb248fd1d6fd1c52fec30cad822e58d572984a9e351a833ea4d98cd",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-012/input.bin": {
+      "bytes": 5052,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "18a5162fa1394a4c71c124da599afbd75134c79929c5a86329f063e73f5f39a3",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-012/intent.json": {
+      "bytes": 803,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "5085c5250c3c280e8449c20dffb8f034902d13de4b00f99d111d8e511573d767",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-012/returned-process.json": {
+      "bytes": 45,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "ca7e307dfa8e9c717dbffdf162a8eb076a6f1ac49aff424c24e1113d76254972",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-012/stderr.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-012/stdout.bin": {
+      "bytes": 2149,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "a2bf65254c682522b09a4796d0b78b18e33aac82fbb7d13da2cd29e5406a2a1a",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-012/terminal.json": {
+      "bytes": 416,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "27f68e2406f0108a25c3c7638835e8be904df3172fc2721a02945a33d942378c",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-014/input.bin": {
+      "bytes": 6648,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "938f78f8f0b7201e1986a41e496351f85307c0608e61dd13574c60dec7705e0e",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-014/intent.json": {
+      "bytes": 764,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "7f72ead72e24c167faea8bd19eee0a12c4878c638df17cd21bed5195cad4cf48",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-014/returned-process.json": {
+      "bytes": 45,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "5f5a5d9c8debfcbafdc4b9256529039a2ee3d319e805c16c41e5cdfa274c00e7",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-014/stderr.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-014/stdout.bin": {
+      "bytes": 150786,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "c6952474a9d9b6f3d567fcd4bab53934e6fd899bade78a127098198e10876b4b",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-014/terminal.json": {
+      "bytes": 421,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "41c333b8fc7e9f708f3fb9855d3f19e13fb10bd5cc60ecccf70b03105217ee67",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-123d0d54/docs/reviews/2026-10-16-a0-post18-catalogue-source-independent/EVIDENCE_PINS.json": {
+      "bytes": 11718,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "f1b1c039bdc735a48bdfbb7d92094331c6bd8201b70dd37134bf75e71a442cb5",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-123d0d54/docs/reviews/2026-10-16-a0-post18-catalogue-source-independent/REPORT.md": {
+      "bytes": 13345,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "466530e2f7e8244f9864256986635bdac4c41cf880e9f3e53ee7e50d011b57ac",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-catalogue-trigger-overflow-preparation/ASSESSMENT.md": {
+      "bytes": 9304,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "9be2631ec07e14b811f5a9714daa296b0a363ffa5269fe4983d610672ac28bb1",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-catalogue-trigger-overflow-preparation/CONTROL_PLAN.md": {
+      "bytes": 5327,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "9ef900038ead3352c6d1a6d158cb6708128b8a87fa9508372fd9f8d3fe60e45b",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-catalogue-trigger-overflow-preparation/EVIDENCE_PINS.json": {
+      "bytes": 2241,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "2e3cf7abbaa9a865c12cf9706c02f6c391e20f309586e5bf63a9497ca9418238",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-catalogue-trigger-overflow-preparation/PROTOCOL_OPTIONS.md": {
+      "bytes": 8544,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "a2b69ff74ccfc51d4338c7d1c8d8bf6281c02f68cb5b8031cedd510985ba2d27",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-catalogue-trigger-overflow-preparation/STATUS.md": {
+      "bytes": 2792,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "156223efa1e39d5ba2796b0e86c7d795395e47345f0fc5b0faaec3e3cea88e8a",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-namespace-catalogue-operation-proposal/outer.py": {
+      "bytes": 10071,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "ecbca7feade1dbb3170bd7233edd3888211333ba25703550a9a682ffdc024715",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-native18-continuation/REPORT.md": {
+      "bytes": 13837,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "b015c4c9d368d63626ccb497b275015bb971a7abfdb081eb62fc456cbe0c0751",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-native18-continuation/VALIDATION.md": {
+      "bytes": 4749,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "0e8e96e44b34e7f2ea3e04f4905851f208d64967e25b5ef28c9be08e5cac2e1e",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-native18-continuation/runtime/cases.py": {
+      "bytes": 12821,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "d75049fd4a2cb6b92bf447e1292c1ffdb864c5aab3478a77f11ecd4c354bbbf9",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-native18-continuation/runtime/controller.py": {
+      "bytes": 34304,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "385165f93c1ed28c732139d0ed82958df1bb20c463624d80b2b16dc08614ca9c",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-native18-continuation/runtime/fixture.py": {
+      "bytes": 7731,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "c6259f3a51679e75aab940262f0f42e25c8d3b4d456881d85e1141653c610289",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-native18-continuation/runtime/sql/assertions.sql": {
+      "bytes": 794,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "5df8ae78027e030a97cd259c5dc3f4ffcb72cb7cd28f707c4e9b5d8a78e80eef",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-native18-continuation/runtime/sql/post_rollback.sql": {
+      "bytes": 654,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "bf2611abdfb29ca54e45114f246c24d5952a893f8d5ee78db26f9572b165ff50",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-native18-continuation/runtime/sql/shadows.sql": {
+      "bytes": 489,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "a6f239b4e172e40c613d4d624c6ff8cbfb701005b7f33330f401a9141337be14",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-post18-fixture-preparation/CATALOGUE_DESIGN.md": {
+      "bytes": 10114,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "2a1bf68f9eb3f8b59bb4234819c869b973c96514779d65cc89383b4b3f6fb66e",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-post18-fixture-preparation/CATALOGUE_QUERY_DESIGN.md": {
+      "bytes": 12417,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "e2937b158d91f08eeb5c95852c772e5f2e15a517dd0b2ef600d409a579592aec",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-post18-fixture-preparation/CHECKPOINT_PINS.json": {
+      "bytes": 1147,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "eb83f662b67374998ee0fa21719a5b7c75ae92f909abf241153e9993f157373a",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-post18-fixture-preparation/CONTROL_PLAN.md": {
+      "bytes": 4016,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "5c016094edb4d8f3880ce3a972bd5600d50276d963b33d8fe52b11bf4df9aad6",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-post18-fixture-preparation/FOOTPRINT.md": {
+      "bytes": 6161,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "de6a889cb46cda2aba2c19409c773869e429eecce002defb16639cfcbc606c20",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-post18-fixture-preparation/PARENT_RECIPE.md": {
+      "bytes": 2748,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "deee52b3249c47858bfcb24a610d6ce2e629602079c90a6ecbdc36397e47633f",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-post18-fixture-preparation/PREPARATION_STATUS.md": {
+      "bytes": 1361,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "abf139ac819e17638c3e3291237397e5313373d1e11892782231e6a1195f3fac",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-post18-fixture-preparation/REPORT.md": {
+      "bytes": 9491,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "6dc8664796f57822879da01eb48822bfafab39da16ea4d7b7cd8eb101f9bbbfa",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-post18-fixture-preparation/SOURCE_DELTA.md": {
+      "bytes": 3433,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "e5c1b6266cb3c57b4d3d38dffce850cda5a9c354601d3caf97292930f13c956e",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-post18-fixture-preparation/SOURCE_DISPOSITION.md": {
+      "bytes": 6623,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "0f907e857b71f56172edaa44d602a8eba62d253f79b0b338eee4423f4bccd6ec",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-post18-fixture-preparation/STATUS.md": {
+      "bytes": 2702,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "d0409526504c2619e53266b046b27708f85a56df8a0e930a7c157d54002fd1d6",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-post18-fixture-preparation/VALIDATION.md": {
+      "bytes": 8974,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "328b2aa5482b349e2910838b2f41066386c8e63e6e47e640372141087f76178c",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-post18-fixture-preparation/controls.py": {
+      "bytes": 31642,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "1fe5df8dc69e0928599661fbefae1450ede2849263391069e7bdbf3c14b4ae77",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-post18-fixture-preparation/final_checks.py": {
+      "bytes": 4274,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "89bdb32364d65bc1915e45a79f8ccb4beaa7b9cfaee14665b8963f9f4288350c",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-post18-fixture-preparation/prepare.py": {
+      "bytes": 4249,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "b118fd6e5d72bd92ef2d2bdda45703a4b3648b4ae93f715fbcceb1dcc39dd0a8",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-post18-fixture-preparation/prerequisites.json": {
+      "bytes": 3910,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "d2fa15eff29efc4e33ecaee1bf3e29af848c3d5792726556388157d30c751ce9",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-post18-fixture-preparation/runtime/catalogue.py": {
+      "bytes": 12386,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "d0ee7b02132cd8aebc0970d1a8624244c17a5913765d8d85ae3bbed234ce48c0",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-post18-fixture-preparation/runtime/catalogue_policy.py": {
+      "bytes": 39993,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "bdf651b88ce4c048be745d106fc67b087099b56c4ffcd39eb8c4aa398f53ec42",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-post18-fixture-preparation/runtime/catalogue_transport.py": {
+      "bytes": 13302,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "5eda399672d026f31bcb5ca7d6178676b1b6e8940b5f538409e043a7e4c8fe0a",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-post18-fixture-preparation/source-closure-ledger.json": {
+      "bytes": 4749,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "7e37743f8b945458e6d03ca5b44fb6617b22a4433f2562506ebca857931604fa",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-post18-fixture-preparation/source-evidence-pins.json": {
+      "bytes": 15302,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "61e11c1dd72340b78cc90a4ad6338fec04af98bdf69ec7e9bf8eb17e935fcfd1",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-post18-fixture-preparation/window.py": {
+      "bytes": 8148,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "23f5252b283239abbb232f5f44c5d4d1d7c1da8b36935852a81cbe03fee01b6c",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-e4c37fcd/docs/reviews/2026-10-16-a0-namespace-catalogue-operation-independent/EVIDENCE_PINS.json": {
+      "bytes": 15361,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "0b4b5c36a10548d2e6bcf9fa081a7893bc5163f5abd8a1c8bd4d98552213075a",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-e4c37fcd/docs/reviews/2026-10-16-a0-namespace-catalogue-operation-independent/REPORT.md": {
+      "bytes": 25881,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "38d379dd4c56d29f17b14365c0cc12849915e06bf0d46d75fed939426d46a008",
+      "uid": 1000
+    }
+  },
+  "fixtureLaunchable": false,
+  "frozenDesign": {
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-post18-fixture-preparation/CATALOGUE_DESIGN.md": {
+      "bytes": 10114,
+      "sha256": "2a1bf68f9eb3f8b59bb4234819c869b973c96514779d65cc89383b4b3f6fb66e"
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-post18-fixture-preparation/CATALOGUE_QUERY_DESIGN.md": {
+      "bytes": 12417,
+      "sha256": "e2937b158d91f08eeb5c95852c772e5f2e15a517dd0b2ef600d409a579592aec"
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-post18-fixture-preparation/FOOTPRINT.md": {
+      "bytes": 6161,
+      "sha256": "de6a889cb46cda2aba2c19409c773869e429eecce002defb16639cfcbc606c20"
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-post18-fixture-preparation/SOURCE_DELTA.md": {
+      "bytes": 3433,
+      "sha256": "e5c1b6266cb3c57b4d3d38dffce850cda5a9c354601d3caf97292930f13c956e"
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-post18-fixture-preparation/STATUS.md": {
+      "bytes": 2702,
+      "sha256": "d0409526504c2619e53266b046b27708f85a56df8a0e930a7c157d54002fd1d6"
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-post18-fixture-preparation/prerequisites.json": {
+      "bytes": 3910,
+      "sha256": "d2fa15eff29efc4e33ecaee1bf3e29af848c3d5792726556388157d30c751ce9"
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-post18-fixture-preparation/source-evidence-pins.json": {
+      "bytes": 15302,
+      "sha256": "61e11c1dd72340b78cc90a4ad6338fec04af98bdf69ec7e9bf8eb17e935fcfd1"
+    }
+  },
+  "notice": "Original actual18 and R6/map17 remain external executions. No new stage identity is assigned to them. This source-prepared binding is held; no source/operation review publication or actual admission accompanies it. The source record is an expectation, not native/current/event/serializer proof.",
+  "originalSourceSQL18": "/home/nathaniel/.t3/worktrees/openplan/t3-ac91cc52/openplan/supabase/migrations/20261017000018_assistant_usage_limit_receipts.sql",
+  "priorCorrection": {
+    "delta": "bounded complete trigger wire protocol only plus mechanical root/unit/scope-reference",
+    "fixtureLaunchable": false,
+    "newRoot": "/home/nathaniel/.local/state/openplan/a0-catalogue-trigger-completeness-correction-20261016",
+    "newUnit": "openplan-a0-catalogue-trigger-completeness-20261016",
+    "originalBindings": {
+      "bytes": 83199,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "6791d73b405563f1917761decd509b6995f11f1991a50e2db4180c159aaa5b0c",
+      "uid": 1000
+    },
+    "originalFailedAttempt": "EXTERNAL_FENCED_NO_REPLAY",
+    "rootSelection": {
+      "bytes": 2369,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "0b46a731e45f561b7325a26e8e48b02e2c04c01e5688b57255cf0a979db329c1",
+      "uid": 1000
+    },
+    "sourceClosureComplete": false
+  },
+  "runtime": {
+    "catalogue.py": "c8069cffd2d2fef9a4f88b37c67bba5d26fbc2703dd3dda8a898bc7c49ad1712",
+    "catalogue_policy.py": "78443e24f37fe48cc4141f39de7458d3a9125e3d76b2d68c23087f3e31d532d0",
+    "catalogue_transport.py": "5eda399672d026f31bcb5ca7d6178676b1b6e8940b5f538409e043a7e4c8fe0a"
+  },
+  "schema": 1,
+  "scopeQueryPin": {
+    "bytes": 2349,
+    "gid": 1000,
+    "mode": 384,
+    "sha256": "f5f5f9f4e1b35e9ef5b85e40edde6ca64990a32a3adbb858e7ed1baaa1ab9cf8",
+    "uid": 1000
+  },
+  "sourceClosureComplete": false,
+  "sourceSQL18": "/home/nathaniel/.local/state/openplan/a0-post18-fixture-preparation-20261016/original-source18.sql"
+}

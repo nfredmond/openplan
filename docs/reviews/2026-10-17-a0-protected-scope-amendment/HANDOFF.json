@@ -1,0 +1,120 @@
+{
+  "HEAD": "76b4178b36abfacbd60bae7be19ab6218a5069ad",
+  "afterBackendDeath": "UNASSESSED",
+  "allThreeNativeFailuresPermanent": true,
+  "authorApp": "3e85cdc3916a81260bebc96c86ced4fd2c76b168",
+  "bindings": {
+    "bytes": 117970,
+    "gid": 1000,
+    "mode": 384,
+    "sha256": "baa9a13966d2d7f8d466550e6970a4ab6b09f02658d4a82c3d9fb893194bfc42",
+    "uid": 1000
+  },
+  "controlDesign": {
+    "T2RequiresPairedOverlappingGuardFault": true,
+    "T4T5ShareOneLiveScopeAnchor": true,
+    "constructorAndJSONInterposersNeedSeparateRootDisposition": true,
+    "logicalBoundaries": 4,
+    "proposedFaultVariants": 5,
+    "sourceAnchorsUniqueAsRecorded": true
+  },
+  "fixtureLaunchable": false,
+  "immutableRecord": {
+    "bytes": 17760,
+    "gid": 1000,
+    "mode": 384,
+    "sha256": "baa3c0895d6a6170728c9042538be91d316f38880b961dbf11100cee6af715a6",
+    "uid": 1000
+  },
+  "noAutomaticSuccessor": true,
+  "noControlsRunnerRequestGrantEpochAdmissionIntentAttemptOrCommit": true,
+  "noParentAuthoring": true,
+  "privateRoot": "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017",
+  "publicFiles": {
+    "CONTROL_DESIGN.md": {
+      "bytes": 10455,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "720282ee42fcf5caa89340c7351b8df4ba9235c64ba4407e1edfacfba21a3108",
+      "uid": 1000
+    },
+    "SOURCE_DELTA.md": {
+      "bytes": 13982,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "ffc4b1214a08568423482a497dc6ac17aad89ab17bba5fcf05848671b1a34d37",
+      "uid": 1000
+    },
+    "SOURCE_PINS.json": {
+      "bytes": 85855,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "b43fe84536ee7446ed05f2d987c591954f2d822b7e988afbf9756220252564ec",
+      "uid": 1000
+    },
+    "catalogue-bindings.json": {
+      "bytes": 117970,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "baa9a13966d2d7f8d466550e6970a4ab6b09f02658d4a82c3d9fb893194bfc42",
+      "uid": 1000
+    },
+    "runtime.delta.patch": {
+      "bytes": 31545,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "f792a718ccfcd18d67979214eacd882acb9286ce526d4ca5e9dcf2f541bbbd04",
+      "uid": 1000
+    },
+    "runtime/catalogue.py": {
+      "bytes": 40150,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "c8069cffd2d2fef9a4f88b37c67bba5d26fbc2703dd3dda8a898bc7c49ad1712",
+      "uid": 1000
+    },
+    "runtime/catalogue_policy.py": {
+      "bytes": 54136,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "78443e24f37fe48cc4141f39de7458d3a9125e3d76b2d68c23087f3e31d532d0",
+      "uid": 1000
+    },
+    "runtime/catalogue_transport.py": {
+      "bytes": 13302,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "5eda399672d026f31bcb5ca7d6178676b1b6e8940b5f538409e043a7e4c8fe0a",
+      "uid": 1000
+    }
+  },
+  "publicRoot": "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment",
+  "runtime": {
+    "catalogue.py": {
+      "bytes": 40150,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "c8069cffd2d2fef9a4f88b37c67bba5d26fbc2703dd3dda8a898bc7c49ad1712",
+      "uid": 1000
+    },
+    "catalogue_policy.py": {
+      "bytes": 54136,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "78443e24f37fe48cc4141f39de7458d3a9125e3d76b2d68c23087f3e31d532d0",
+      "uid": 1000
+    },
+    "catalogue_transport.py": {
+      "bytes": 13302,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "5eda399672d026f31bcb5ca7d6178676b1b6e8940b5f538409e043a7e4c8fe0a",
+      "uid": 1000
+    }
+  },
+  "schema": 1,
+  "sourceClosureComplete": false,
+  "stage": "FIRST_NEW_SUBJECT_SOURCE_HANDOFF_PENDING_ROOT_FULL_READ",
+  "staticOnly": true,
+  "syntaxImportAndRuntimeUnassessed": true
+}

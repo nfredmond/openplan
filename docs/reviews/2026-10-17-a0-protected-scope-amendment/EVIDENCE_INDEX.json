@@ -1,0 +1,762 @@
+{
+  "authorApp": "3e85cdc3916a81260bebc96c86ced4fd2c76b168",
+  "checkpointParent": "76b4178b36abfacbd60bae7be19ab6218a5069ad",
+  "finalPublicFileCount": 78,
+  "fixtureLaunchable": false,
+  "frozenOriginalPublic": {
+    "docs/reviews/2026-10-17-a0-multiset-native-operation-proposal/protected-scope-assessment-20261017/ASSESSMENT.md": {
+      "bytes": 15613,
+      "gid": 1000,
+      "gitBlobSHA1": "b258412b57ed1bf059eaef47b83f213e7c64cb36",
+      "mode": 436,
+      "sha256": "46549c99ed791a8f7738984ea41507910017037459d48d79dafa1b2b03852cf2",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-multiset-native-operation-proposal/protected-scope-assessment-20261017/EVIDENCE_PINS.json": {
+      "bytes": 42354,
+      "gid": 1000,
+      "gitBlobSHA1": "88a65e420ddc2e3ae6624164b88969a9137f33e9",
+      "mode": 420,
+      "sha256": "3dc984b24cf9c9a62bfb99a29543e8b8063657b81c46c324060ff536450e8524",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-multiset-native-operation-proposal/protected-scope-assessment-20261017/HANDOFF.json": {
+      "bytes": 2581,
+      "gid": 1000,
+      "gitBlobSHA1": "99faf531406d5b4f16a42c6dbf2f08fff4b5372a",
+      "mode": 420,
+      "sha256": "1b5b4895dff371c0c84195219766af34fcc11a1b7702ab4fe348fc0da16b04f1",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-multiset-native-operation-proposal/protected-scope-assessment-20261017/PROTOCOL_OPTIONS.md": {
+      "bytes": 7969,
+      "gid": 1000,
+      "gitBlobSHA1": "a3963257fbde15340cc1e462e309de5a726de1ad",
+      "mode": 436,
+      "sha256": "07785a208d05668eb79ffb58960d35b9ccc497ffcb2e6c0242f01145bb3cb3f9",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-multiset-native-operation-proposal/protected-scope-assessment-20261017/SOURCE_COMPARISON.md": {
+      "bytes": 9107,
+      "gid": 1000,
+      "gitBlobSHA1": "69ef3ac558b03cf97445f5c9fe79ef789212a7d4",
+      "mode": 436,
+      "sha256": "137c32c74a784c9cb6895da1d52356d50d9bf1d40c6a07b26580121745b7bbc9",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-multiset-native-operation-proposal/scope-amendment-design-20261017/DATA_PINS.json": {
+      "bytes": 64535,
+      "gid": 1000,
+      "gitBlobSHA1": "6adb45d615e1ae372d221de0ff04834d273af7ee",
+      "mode": 420,
+      "sha256": "d8acd1d743a854261901b58d9f4dede8d2f16afb4fd60ae6c9422e8411dcbd31",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-multiset-native-operation-proposal/scope-amendment-design-20261017/DESIGN.md": {
+      "bytes": 14562,
+      "gid": 1000,
+      "gitBlobSHA1": "77a234c71b1b4ad01ce11126bfe828ed47e7f76c",
+      "mode": 436,
+      "sha256": "1d9a4356e50d724ec9f466ffad840a879bd393cb51d608db037658d3ad29f350",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-multiset-native-operation-proposal/scope-amendment-design-20261017/FOOTPRINT_AND_BINDINGS.md": {
+      "bytes": 15323,
+      "gid": 1000,
+      "gitBlobSHA1": "cbfa1c664358926ef1d781e1f3805c1b923c4574",
+      "mode": 436,
+      "sha256": "8efed5d320a7a0522e4da10efee01f0657aef7ba7b142477e1608e8cab68db80",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-multiset-native-operation-proposal/scope-amendment-design-20261017/HANDOFF.json": {
+      "bytes": 1678,
+      "gid": 1000,
+      "gitBlobSHA1": "b97e324de3fb49dab19e000d244edd6b1b84da28",
+      "mode": 420,
+      "sha256": "0073999b467c3e99b8ce859a7fdd01accebbf3553b861994767ececbf0060d12",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/CONTROL_DESIGN.md": {
+      "bytes": 10455,
+      "gid": 1000,
+      "gitBlobSHA1": "ec90ce3ba92a9a3d07149c72ef66d14ebdc45172",
+      "mode": 436,
+      "sha256": "720282ee42fcf5caa89340c7351b8df4ba9235c64ba4407e1edfacfba21a3108",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/HANDOFF.json": {
+      "bytes": 3652,
+      "gid": 1000,
+      "gitBlobSHA1": "26cf3a963b01ccb482bb2a00db992f36abc35e99",
+      "mode": 420,
+      "sha256": "90ae03922799cdd729816f2d4e5717819916ac4f83051beef382a5127bec9667",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/SOURCE_DELTA.md": {
+      "bytes": 13982,
+      "gid": 1000,
+      "gitBlobSHA1": "1808bbc27a70dad256bc99a7cfe5498ccc6dcd91",
+      "mode": 436,
+      "sha256": "ffc4b1214a08568423482a497dc6ac17aad89ab17bba5fcf05848671b1a34d37",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/SOURCE_PINS.json": {
+      "bytes": 85855,
+      "gid": 1000,
+      "gitBlobSHA1": "34ffb535111041e6c3b562b8c0604cdbdd456ae4",
+      "mode": 420,
+      "sha256": "b43fe84536ee7446ed05f2d987c591954f2d822b7e988afbf9756220252564ec",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/catalogue-bindings.json": {
+      "bytes": 117970,
+      "gid": 1000,
+      "gitBlobSHA1": "757e4c6703337c4f0c80effa54411499905c0ed4",
+      "mode": 420,
+      "sha256": "baa9a13966d2d7f8d466550e6970a4ab6b09f02658d4a82c3d9fb893194bfc42",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/control-source/ADAPTER_CONTRACT.md": {
+      "bytes": 4091,
+      "gid": 1000,
+      "gitBlobSHA1": "af8c1133e1c0fca1ee036e49acd08af0ef23beab",
+      "mode": 436,
+      "sha256": "938997c1cd550353b533f65c4c71bbe07cae0d180ab7572bbd2e1f4fda13e758",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/control-source/CASE_PLAN.json": {
+      "bytes": 4537,
+      "gid": 1000,
+      "gitBlobSHA1": "c97602acebad56d7f2c3c12a1fed1ad651c03d6b",
+      "mode": 420,
+      "sha256": "37c37f1ff05ab9690911995c6004a9ac20f388cbb6e27c58087cc4d703bd4eca",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/control-source/CONTROL_PREPARATION.md": {
+      "bytes": 8719,
+      "gid": 1000,
+      "gitBlobSHA1": "de95a459b8cf7765c1865cb1eb59ab5e8a443838",
+      "mode": 436,
+      "sha256": "b954699a7a6115a4968108c2cb4c66416dcec90e8d1fe44a2758fe34c4d46933",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/control-source/CONTROL_SOURCE_HANDOFF.json": {
+      "bytes": 4362,
+      "gid": 1000,
+      "gitBlobSHA1": "42940204573ec5b43a54e3929da86a7b4fbb2334",
+      "mode": 420,
+      "sha256": "36d0eb62a4230a4af243c41bba667df3d1e61d6afb375639fe1c0f044c92f61a",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/control-source/CONTROL_SOURCE_HANDOFF_02.json": {
+      "bytes": 5005,
+      "gid": 1000,
+      "gitBlobSHA1": "ef20649b12f669047164dd2f12cce8d387e333a3",
+      "mode": 420,
+      "sha256": "1ccaa4d64e0a63ed5ec062ae699b4d2cf167f98fd0754c3e264dace48dd7a443",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/control-source/CONTROL_SOURCE_PINS.json": {
+      "bytes": 11609,
+      "gid": 1000,
+      "gitBlobSHA1": "3cfa0c709c832cbcdc121ae1d8573a6fccdecb32",
+      "mode": 420,
+      "sha256": "0bc9b93fb9a0f27e8edd28405fbad9c899c49aca5c87e4100d2dff6c0feb1282",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/control-source/CONTROL_SOURCE_PINS_02.json": {
+      "bytes": 12988,
+      "gid": 1000,
+      "gitBlobSHA1": "cd40f1a9ccfa24f482d536c3044e1adb9ad0bfa2",
+      "mode": 420,
+      "sha256": "bc1e25f315a28d48c94886691d576f9c32ae09e2b93fff232ce73c4ccf58cf19",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/control-source/FD_CLEANUP_MAP.md": {
+      "bytes": 3780,
+      "gid": 1000,
+      "gitBlobSHA1": "9a36ebd62727370d9a08ea02ff64977124c54daf",
+      "mode": 436,
+      "sha256": "33189821429df5a46348311866be95ee6543b214f7978859286d7c989092c3e5",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/control-source/SOURCE_AMENDMENT.md": {
+      "bytes": 1663,
+      "gid": 1000,
+      "gitBlobSHA1": "ce8df40c969c4798dd7ac8f1727f259f7750ed9d",
+      "mode": 436,
+      "sha256": "4b06c759ee9f84b9d8202b01ef0586e5d1642d2504549fc30dbd3e0e1e068201",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/control-source/SOURCE_INPUTS.json": {
+      "bytes": 461763,
+      "gid": 1000,
+      "gitBlobSHA1": "e308fe22bf94fd8a8ab3156891454e7933b59570",
+      "mode": 420,
+      "sha256": "ddd75bddc5519182745597cb5f5d2ca23b37840c4cbcecd105bba289c71d09bd",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/control-source/STATIC_OUTCOME_MAP.json": {
+      "bytes": 3645,
+      "gid": 1000,
+      "gitBlobSHA1": "6ea5afab43fdd2f3f56e6e723ff80dd1778848c5",
+      "mode": 420,
+      "sha256": "d3f2a0ecce6861ce103cc9a7db5ac6d58aca6bbbe9685bcef29c2461a3b7580c",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/control-source/control_entry.py": {
+      "bytes": 3825,
+      "gid": 1000,
+      "gitBlobSHA1": "c67f18a69f3be967dd7c541382683835557fe88f",
+      "mode": 436,
+      "sha256": "2c1f06c0c8774213dd779da4b1693388b446903c79df55d38a287b125ca91ce0",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/control-source/controls-traceback-timing.delta.patch": {
+      "bytes": 1990,
+      "gid": 1000,
+      "gitBlobSHA1": "db8a833731d3ea506d11407e0bfe7d74c5e535e6",
+      "mode": 420,
+      "sha256": "e87fd4be93b50943dba825420968297a73ecd117e60d1b7c8fb20fd9aee916c3",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/control-source/controls.py": {
+      "bytes": 26257,
+      "gid": 1000,
+      "gitBlobSHA1": "9cfc60b3a8e20402a1cc9a3c4f969bde901a919d",
+      "mode": 436,
+      "sha256": "dff037723fab43fbbf6a806a34bafb413a9cc54e5ddef993393fa2f0d3ec7b2b",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/control-source/inert_fixture.py": {
+      "bytes": 8232,
+      "gid": 1000,
+      "gitBlobSHA1": "b60d4a2ae73e584ea6656aa34cf099d27841713a",
+      "mode": 436,
+      "sha256": "4a8bfced44f860a85036c24b9c026759e09c3c19ff8ca718834df519e1027721",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/control-source/inert_io.py": {
+      "bytes": 8761,
+      "gid": 1000,
+      "gitBlobSHA1": "498ef52cc8fe28c77083a1194902b12de8b55540",
+      "mode": 436,
+      "sha256": "5ef5d3ec79589fab358a0c0a5faaaaacc30c37cc7a92205d3fc8981363430981",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/control-source/pipe_surface.py": {
+      "bytes": 7687,
+      "gid": 1000,
+      "gitBlobSHA1": "582297546f924ea23b56a9e9b4a9353744d51027",
+      "mode": 436,
+      "sha256": "72adf888aa79d8626d0af379f4ff9e984eeb255b3c0c26570af58b0e945a5f1d",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/control-source/readers.py": {
+      "bytes": 648,
+      "gid": 1000,
+      "gitBlobSHA1": "df83ae4a2315f921b15a984b7157bcdfc7cb231c",
+      "mode": 436,
+      "sha256": "807965933171c49d62c5ebecbfb5865ce0a777672cfdc2156d6c54104c344b07",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/CONTROL_AND_CUSTODY_PLAN.md": {
+      "bytes": 7944,
+      "gid": 1000,
+      "gitBlobSHA1": "d6236a327be77248d1f72c53c879e5837e231e5e",
+      "mode": 436,
+      "sha256": "acfcf89aed9838aaf24fa18e2c3eb4daa840c9ce294a635c656d914776c9bf9e",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/FOOTPRINT.json": {
+      "bytes": 1026,
+      "gid": 1000,
+      "gitBlobSHA1": "b6d453a2e0642bfb1000d4d58e81f9cfca4f88e9",
+      "mode": 420,
+      "sha256": "0c9adbaeb5ae0492d7a25dfdab000266f0e084b78380981727d02c0e4312e35f",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/HANDOFF.json": {
+      "bytes": 4447,
+      "gid": 1000,
+      "gitBlobSHA1": "0850d7c1c8721800ef701cdb71a6fe3cee241cb7",
+      "mode": 420,
+      "sha256": "39253b9d9b6cf6856957c446da4b6abef612c9772052d8adbae2ad96413fbde9",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/IDENTITY_AND_CONFINEMENT.md": {
+      "bytes": 7271,
+      "gid": 1000,
+      "gitBlobSHA1": "ba491d0f5bc0239e99c0fe2a6cd0d61426342cb0",
+      "mode": 436,
+      "sha256": "3058f7068bc1be7197e7a1ec9e9f3ac639e37c699bcb55d5a3310e0ded1b217d",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/LIMITS_AND_READBACK.md": {
+      "bytes": 3484,
+      "gid": 1000,
+      "gitBlobSHA1": "51361021447f3f0d92784a6899001b00ba0b984b",
+      "mode": 436,
+      "sha256": "abcd5d9548e4c8111550de0a871a084d7d03fb3b763bdc86855876534cc757c6",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/PARENT_RECIPE.md": {
+      "bytes": 6123,
+      "gid": 1000,
+      "gitBlobSHA1": "b3d70570d361cba6904472039e94b0a175bcfeb1",
+      "mode": 436,
+      "sha256": "2beec78d0851e34d59bcf45dc79d5644867c223e510887ab32b8278395373356",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/PROPOSED_REQUEST.json": {
+      "bytes": 3242,
+      "gid": 1000,
+      "gitBlobSHA1": "1202b578c279ec4a602225f2a733320925d13601",
+      "mode": 420,
+      "sha256": "0fb9ada6bc40ab5b48f157300af806b47f565158c4f2d9ddca26557f1d88265f",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/SOURCE_DELTA.md": {
+      "bytes": 7321,
+      "gid": 1000,
+      "gitBlobSHA1": "920d7683564e5d2ca9f222f1226537f19212cf6e",
+      "mode": 436,
+      "sha256": "720ee5d9a3e5712e53e14ea37a165edef6cc6f7b313c60ee7d7bcf71a1f6f5fb",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/SOURCE_PINS.json": {
+      "bytes": 10993,
+      "gid": 1000,
+      "gitBlobSHA1": "2df49b1ddeab6365d68425c29f4031f96c4b8c3b",
+      "mode": 420,
+      "sha256": "ebdfd8b3c24ac94d82cc266e4b854123c354aeec5187831c0785f9312b9f7ec2",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/STATIC_SOURCE_MAP.json": {
+      "bytes": 3881,
+      "gid": 1000,
+      "gitBlobSHA1": "abe4c22140deaba4bdcfc93442b353e82d5a1cab",
+      "mode": 420,
+      "sha256": "65b5a8970d834a4543b96390b20944b2ae13e0a8c62e7794d66f20584d738c64",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/STATUS.md": {
+      "bytes": 1389,
+      "gid": 1000,
+      "gitBlobSHA1": "18a5b366c99da7b9aed620e0b3fa3d4ecbf2b4f8",
+      "mode": 436,
+      "sha256": "b59513cffde6a1e4cf57873a32b274d91582f1f4af9220a5a553bb0c73a53026",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/argv-limit-source-assessment/ASSESSMENT.md": {
+      "bytes": 7276,
+      "gid": 1000,
+      "gitBlobSHA1": "562de33237a419c123420abc33aa0fb309d002dc",
+      "mode": 436,
+      "sha256": "927d6fe508af82453bfdc20ac68618a84aece011dfa49828b668bea494563748",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/argv-limit-source-assessment/EVIDENCE_PINS.json": {
+      "bytes": 17686,
+      "gid": 1000,
+      "gitBlobSHA1": "8b0d8bca14418a97298d85271b5cd5c1795e2abd",
+      "mode": 420,
+      "sha256": "e39575df71012323c35049f7049f6d1bbb6956666c9a567f135e3456917d67e2",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/argv-limit-source-assessment/HANDOFF.json": {
+      "bytes": 3351,
+      "gid": 1000,
+      "gitBlobSHA1": "ee0186164c5723fc4ea7dfd42dfe35a9f0577167",
+      "mode": 420,
+      "sha256": "eddacbbb59e52ead6632a8d818030fc7e4feca2f6f0a65d8fd5059e4df69985b",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/argv-limit-source-assessment/OPTIONS.md": {
+      "bytes": 5651,
+      "gid": 1000,
+      "gitBlobSHA1": "1a5e1409a25e02862eaa281212463286e0826fd2",
+      "mode": 436,
+      "sha256": "a88de64af1b2d0a50433081fe5a58046f1712525b735cfca463f2255372943cf",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/argv-limit-source-assessment/SOURCES.md": {
+      "bytes": 4685,
+      "gid": 1000,
+      "gitBlobSHA1": "ca49f266e8751f1aaf4a50d044196e74f7f1cb50",
+      "mode": 436,
+      "sha256": "61be0915f9ee8fb36e746a3f75e912c7fc88a1b2627da680d745eaaeb6be6f62",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/final_checks.py": {
+      "bytes": 19930,
+      "gid": 1000,
+      "gitBlobSHA1": "07ca591d0665151ab1c8594c76740509d574d352",
+      "mode": 436,
+      "sha256": "007a1843e0de006fdf2152b57ca0a4fe2d63afe81817378c6e9e51028ba94489",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/prepare.py": {
+      "bytes": 3904,
+      "gid": 1000,
+      "gitBlobSHA1": "f75f860e50adf2b03f5c295f238419bafc2c27c4",
+      "mode": 436,
+      "sha256": "d62584ed78dd05278bf2cbb740433b4090a6087f646b78551a5da04110b44c03",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/trial02/EVIDENCE_PINS.json": {
+      "bytes": 8165,
+      "gid": 1000,
+      "gitBlobSHA1": "2feecef1018e335e3f2b4e5fd924bf07fb8e1eb4",
+      "mode": 420,
+      "sha256": "7d29e123af429ffdc11e52d8571499c2f85f3865a5fe7e020c651585f32b2ec0",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/trial02/HANDOFF.json": {
+      "bytes": 6583,
+      "gid": 1000,
+      "gitBlobSHA1": "9748849c867540994ae377ad07547d929f6cb47b",
+      "mode": 420,
+      "sha256": "f5acb31ac606c92d085e4dcfe9ac636384e328594a00df418a1edb0e60b63b1a",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/trial02/PARENT_RECIPE.md": {
+      "bytes": 6117,
+      "gid": 1000,
+      "gitBlobSHA1": "af73c16fb0c5a75233817bb9d9ef8db6cbdeed49",
+      "mode": 436,
+      "sha256": "9a4c6e27c71a0e5b962d48e98ce7ed338571c8487f672fa67e370c5679859c91",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/trial02/PROPOSED_REQUEST.json": {
+      "bytes": 4206,
+      "gid": 1000,
+      "gitBlobSHA1": "1e2806b45b48175248dda938dc6bc372c9a21d74",
+      "mode": 420,
+      "sha256": "92eb294af4a6e8c2a8021f1f98e2d9043386f630e9ae9a44d8ca5603dca5e76c",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/trial02/SOURCE_DELTA.md": {
+      "bytes": 6529,
+      "gid": 1000,
+      "gitBlobSHA1": "d4859e705150df51dca9053f6ab847ee70d7a628",
+      "mode": 436,
+      "sha256": "16271404e163dd12424f335b730a8478f101c3ce958a582f51006265c6ac180c",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/trial02/STATIC_TRACE.md": {
+      "bytes": 5161,
+      "gid": 1000,
+      "gitBlobSHA1": "011f2886eeffd1a415f1a2eebb6543eddd0b740d",
+      "mode": 436,
+      "sha256": "efa9bddb0c1351994d81e4431f50dbe95d2464fe63dfd7eb49bd699c3325b410",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/trial02/final_checks.py": {
+      "bytes": 19930,
+      "gid": 1000,
+      "gitBlobSHA1": "07ca591d0665151ab1c8594c76740509d574d352",
+      "mode": 436,
+      "sha256": "007a1843e0de006fdf2152b57ca0a4fe2d63afe81817378c6e9e51028ba94489",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/trial02/prepare.py": {
+      "bytes": 3904,
+      "gid": 1000,
+      "gitBlobSHA1": "f75f860e50adf2b03f5c295f238419bafc2c27c4",
+      "mode": 436,
+      "sha256": "d62584ed78dd05278bf2cbb740433b4090a6087f646b78551a5da04110b44c03",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/trial02/runtime.delta.patch": {
+      "bytes": 2161,
+      "gid": 1000,
+      "gitBlobSHA1": "645ad77c0dc134622c0f885baadbdeecd78a2354",
+      "mode": 420,
+      "sha256": "886520c4b27e3747a798b22b18d106be7ec9b23d1f828f9abb0ecd989cd6c330",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/trial02/window.py": {
+      "bytes": 31985,
+      "gid": 1000,
+      "gitBlobSHA1": "fa6882c1c6abf358f0bf57aa6a176b2542c3567e",
+      "mode": 436,
+      "sha256": "5c4717bc8b3eb9a3cf54b3bd18e20aca1a1f58aa111c1f2570213f571331079d",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/trial03/EVIDENCE_PINS.json": {
+      "bytes": 7518,
+      "gid": 1000,
+      "gitBlobSHA1": "7d444933845ba0841c456e4987ae817570c1cea8",
+      "mode": 420,
+      "sha256": "bd138a7e804c144ae2b66636c35cceaf925baa7ae6edf0685c68ae6b1dbe3f3d",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/trial03/HANDOFF.json": {
+      "bytes": 7629,
+      "gid": 1000,
+      "gitBlobSHA1": "80573d1679539f5b5ba42d4351b53dc10fa0026d",
+      "mode": 420,
+      "sha256": "b1444b399c6acb0a66e56c9b00d3e09f3833cdcb9f6b893ac4ac6a634ae71fee",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/trial03/HANDOFF.md": {
+      "bytes": 4695,
+      "gid": 1000,
+      "gitBlobSHA1": "6c5fbf6067c9147d2c676f86323dc0ab57e467cc",
+      "mode": 436,
+      "sha256": "98aff5fd5d1e5fe691d971bace2d292a74797cb51f7189290020f1848d7d66c7",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/trial03/PROPOSED_REQUEST.json": {
+      "bytes": 4569,
+      "gid": 1000,
+      "gitBlobSHA1": "7cc08ea620a63d60bfc8bc4a7f749371084c91a5",
+      "mode": 420,
+      "sha256": "97b20368c10f13753ab1200f82bd31f43f356098580f46e27bdbad64415de03e",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/trial03/argument_limit_controls.py": {
+      "bytes": 4215,
+      "gid": 1000,
+      "gitBlobSHA1": "9c75cb021c9ce3a2ccb1c412df4012236e251b96",
+      "mode": 436,
+      "sha256": "e40e669374e4a0f88d27d137a72adb3d057d05c636cf9e70023451627369af61",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/trial03/final_checks.py": {
+      "bytes": 19930,
+      "gid": 1000,
+      "gitBlobSHA1": "07ca591d0665151ab1c8594c76740509d574d352",
+      "mode": 436,
+      "sha256": "007a1843e0de006fdf2152b57ca0a4fe2d63afe81817378c6e9e51028ba94489",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/trial03/prepare.py": {
+      "bytes": 4034,
+      "gid": 1000,
+      "gitBlobSHA1": "bc101e4c3800be892d652dff9fd346c5ce18be3a",
+      "mode": 436,
+      "sha256": "41ce1072ff87a129be9493e04cea42833e7bb2ab08420cf80aae430745507e10",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/trial03/source.delta.patch": {
+      "bytes": 1391,
+      "gid": 1000,
+      "gitBlobSHA1": "5bbcf9c56ef60e4188f1815757e4c0eb55106146",
+      "mode": 420,
+      "sha256": "2bc79d7d70f8ba8f1088eb2960ec89663e5d607a597d10b2d04e8dc71699a437",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/trial03/window.py": {
+      "bytes": 31985,
+      "gid": 1000,
+      "gitBlobSHA1": "b29be32f7c0d3bd0391f644168f40fbbf9ee57a8",
+      "mode": 436,
+      "sha256": "088755ad94a1eb373b100837d87111a3edfde572a81cabf169a7a218e3f07bdf",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/window.py": {
+      "bytes": 31826,
+      "gid": 1000,
+      "gitBlobSHA1": "04e67e36709d2e94bc1783a41af610c44686a2ca",
+      "mode": 436,
+      "sha256": "d494f695768d56322c23b2b2e3a7f9360d3e357dd82dc6351ab8bd80145eff3c",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/wrapper-source.delta.patch": {
+      "bytes": 55400,
+      "gid": 1000,
+      "gitBlobSHA1": "dc62150b0e41bebfa0e0151d35127a358fbabdb3",
+      "mode": 420,
+      "sha256": "dde4fd5c5228b4e2db12ff86d5a53e90fad1bdee103bbbb124fed916c6266402",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/runtime.delta.patch": {
+      "bytes": 31545,
+      "gid": 1000,
+      "gitBlobSHA1": "0eb97f5b9ac8c2556f3bdbccdbbc8693e11ed41d",
+      "mode": 420,
+      "sha256": "f792a718ccfcd18d67979214eacd882acb9286ce526d4ca5e9dcf2f541bbbd04",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/runtime/catalogue.py": {
+      "bytes": 40150,
+      "gid": 1000,
+      "gitBlobSHA1": "235ef3613668e1a5edebce979b2574d0a974aa2c",
+      "mode": 420,
+      "sha256": "c8069cffd2d2fef9a4f88b37c67bba5d26fbc2703dd3dda8a898bc7c49ad1712",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/runtime/catalogue_policy.py": {
+      "bytes": 54136,
+      "gid": 1000,
+      "gitBlobSHA1": "6f2327d4f9a590541483916a7667880ff64309f2",
+      "mode": 420,
+      "sha256": "78443e24f37fe48cc4141f39de7458d3a9125e3d76b2d68c23087f3e31d532d0",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-17-a0-protected-scope-amendment/runtime/catalogue_transport.py": {
+      "bytes": 13302,
+      "gid": 1000,
+      "gitBlobSHA1": "a91e034d05c17d15446706fa5b4cff8990e266ed",
+      "mode": 420,
+      "sha256": "5eda399672d026f31bcb5ca7d6178676b1b6e8940b5f538409e043a7e4c8fe0a",
+      "uid": 1000
+    }
+  },
+  "latePrivateSealDirectory": "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/late-checkpoint-20261017",
+  "native": false,
+  "originalPublicFileCount": 75,
+  "postSealCommitTailName": "local-commit.json",
+  "rootRecordIsImmutable": true,
+  "runtimeSourceHashes": {
+    "catalogue.py": "c8069cffd2d2fef9a4f88b37c67bba5d26fbc2703dd3dda8a898bc7c49ad1712",
+    "catalogue_policy.py": "78443e24f37fe48cc4141f39de7458d3a9125e3d76b2d68c23087f3e31d532d0",
+    "catalogue_transport.py": "5eda399672d026f31bcb5ca7d6178676b1b6e8940b5f538409e043a7e4c8fe0a"
+  },
+  "sealName": "SEALED_MANIFEST.json",
+  "selectedEvidenceInPlace": {
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/late-checkpoint-20261017/AUTHOR_METADATA_ERROR_01.json": {
+      "bytes": 452,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "6d5944e2b1bdc76c20805687c34c67f31d83e6bc4eb9b84f73acf7581f381dbb",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/late-checkpoint-20261017/GIT_CACHED_WHITESPACE_DIAGNOSTIC.txt": {
+      "bytes": 2242,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "593b2898ac0ba1ad9f329b76cfb60cb44a9bc17abef155147021017be95960ec",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/late-checkpoint-20261017/PUBLIC_BEFORE_LATE_ARTIFACTS.json": {
+      "bytes": 31135,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "f315623bbab61bdee3c2277544094f5df6aae30306c186903f0318efdbf50708",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/late-checkpoint-20261017/ROOT_RECORD_READ_PINS.json": {
+      "bytes": 3604,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "17bf173df4206d4fccfbc254edd7aa6ebdaaad8fb2db98a374a75a4fcc601ebb",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/late-checkpoint-20261017/SAVED_DATA_AUDIT.json": {
+      "bytes": 14622,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "a1aaab5366eea4d5dd821522e82f5d5f4d3182405f1896f1a68880b4ff20a02b",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/scope-amendment-record.json": {
+      "bytes": 17760,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "baa3c0895d6a6170728c9042538be91d316f38880b961dbf11100cee6af715a6",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-trial03-source-review-09/FRESH_ROOT_PREFLIGHT_09.json": {
+      "bytes": 1195,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "dc66fbd92a836d18feffc0442bfba9e5106258a5271e357454a163482f19176c",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-trial03-source-review-09/ROOT_EXACT_PURE_PUBLICATION_09.json": {
+      "bytes": 2637,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "5ec0d0c8c5dceba652a8f3fe4c878c5b4b72481d0412631487f66dd6f2f32554",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-trial03-source-review-09/ROOT_METADATA_READER_NOTE.json": {
+      "bytes": 366,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "6250fd118ade7c6016096d90ac3741bd69a0d2eeba2438a4559a07c4c5f0ce5d",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-trial03-source-review-09/ROOT_SAVED_DATA_ACCEPTANCE_09.json": {
+      "bytes": 997113,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "9616c53b7921b4c2564a1d77f2e9a2558536c2c603f17091f1a0052778a038d9",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-trial03-source-review-09/ROOT_SAVED_DATA_READER_NOTE_02.json": {
+      "bytes": 634,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "a3dcca29e9d64cc734da870255324f75ebf12a8c84eb27db5f56572a32351985",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-trial03-source-review-09/ROOT_TRIAL03_SOURCE_METADATA_AUDIT_09.json": {
+      "bytes": 1406936,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "78905cc8e1aff4d221572cbd9d19c2ebf16f908ac8c57edab6a95653d625dd2d",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-trial03-source-review-09/audit_saved.py": {
+      "bytes": 13196,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "34cf1473c789a5d69d8199287122c7af5b11a20fc990ba20a0a17edf2e2f752d",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-trial03-source-review-09/audit_saved_initial.py": {
+      "bytes": 13150,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "326b481c4de738b28c3a411929654b54ee5e36998369699f49b43c418b53bc10",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-trial03-source-review-09/audit_source.py": {
+      "bytes": 6218,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "eefec199c1539d7054113f6a143f393dc5ad1f38a3bfcd6d8e7c53178289eb04",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-trial03-source-review-09/root_metadata.py": {
+      "bytes": 3431,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "3bbfc4d4b76c8f62d0b716c373bb1e7093625f4ba7a10c42fecd5139950a8364",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/REPORT.md": {
+      "bytes": 11288,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "2c368d468846baff7fb344c59d5521aa17ffb971cc811f5a8fa1cf96205eae78",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/VALIDATION.md": {
+      "bytes": 6895,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "f4846a948654b3a4caf7d9aa310c89de9d316b844cef46cb37b87c5f97c7f5c3",
+      "uid": 1000
+    }
+  },
+  "sourceClosureComplete": false,
+  "successorAuthorized": false,
+  "tier": "LATE_SAVED_DATA_REPORT_INDEX_NOT_OPERATING_AUTHORITY",
+  "trial03AcceptanceSHA256": "9616c53b7921b4c2564a1d77f2e9a2558536c2c603f17091f1a0052778a038d9",
+  "trial03Root": "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03",
+  "whitespaceException": {
+    "allInImmutablePatchEvidence": true,
+    "count": 19,
+    "diagnosticSHA256": "593b2898ac0ba1ad9f329b76cfb60cb44a9bc17abef155147021017be95960ec",
+    "files": [
+      "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/trial02/runtime.delta.patch",
+      "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/wrapper-source.delta.patch",
+      "docs/reviews/2026-10-17-a0-protected-scope-amendment/runtime.delta.patch"
+    ]
+  }
+}

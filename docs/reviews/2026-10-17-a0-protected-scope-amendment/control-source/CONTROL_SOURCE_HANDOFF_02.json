@@ -1,0 +1,154 @@
+{
+  "HEAD": "76b4178b36abfacbd60bae7be19ab6218a5069ad",
+  "actualBaselinesAccepted": 0,
+  "actualControlsRun": 0,
+  "actualKillsAccepted": 0,
+  "authorAppTree": "3e85cdc3916a81260bebc96c86ced4fd2c76b168",
+  "checkout": "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee",
+  "controlSourceFiles": 6,
+  "diagnosticAmendment": "capture original traceback text before cleanup/restoration; selection and source guards unchanged",
+  "fixtureLaunchable": false,
+  "grantPrepared": false,
+  "intactRefusals": 4,
+  "limits": [
+    "unexecuted imports/FDs/pipes/cleanup/outcomes",
+    "decoded parser-return model is not altered wire under fixed SHA",
+    "no PG parser/native/rendering/installed permission proof",
+    "no hard artifact quota or blocking IO/deadline guarantee",
+    "all three native failures remain fenced/unknown; AFTER/backend death unassessed"
+  ],
+  "localCommit": false,
+  "logicalChangedBoundaries": 4,
+  "namedVariants": 5,
+  "nativeOperations": 0,
+  "operatingAuthority": false,
+  "originalSubjectFrozenDescriptors": 22,
+  "payloads": {
+    "ADAPTER_CONTRACT.md": {
+      "bytes": 4091,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "938997c1cd550353b533f65c4c71bbe07cae0d180ab7572bbd2e1f4fda13e758",
+      "uid": 1000
+    },
+    "CASE_PLAN.json": {
+      "bytes": 4537,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "37c37f1ff05ab9690911995c6004a9ac20f388cbb6e27c58087cc4d703bd4eca",
+      "uid": 1000
+    },
+    "CONTROL_PREPARATION.md": {
+      "bytes": 8719,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "b954699a7a6115a4968108c2cb4c66416dcec90e8d1fe44a2758fe34c4d46933",
+      "uid": 1000
+    },
+    "CONTROL_SOURCE_PINS_02.json": {
+      "bytes": 12988,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "bc1e25f315a28d48c94886691d576f9c32ae09e2b93fff232ce73c4ccf58cf19",
+      "uid": 1000
+    },
+    "FD_CLEANUP_MAP.md": {
+      "bytes": 3780,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "33189821429df5a46348311866be95ee6543b214f7978859286d7c989092c3e5",
+      "uid": 1000
+    },
+    "SOURCE_AMENDMENT.md": {
+      "bytes": 1663,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "4b06c759ee9f84b9d8202b01ef0586e5d1642d2504549fc30dbd3e0e1e068201",
+      "uid": 1000
+    },
+    "SOURCE_INPUTS.json": {
+      "bytes": 461763,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "ddd75bddc5519182745597cb5f5d2ca23b37840c4cbcecd105bba289c71d09bd",
+      "uid": 1000
+    },
+    "STATIC_OUTCOME_MAP.json": {
+      "bytes": 3645,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "d3f2a0ecce6861ce103cc9a7db5ac6d58aca6bbbe9685bcef29c2461a3b7580c",
+      "uid": 1000
+    },
+    "control_entry.py": {
+      "bytes": 3825,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "2c1f06c0c8774213dd779da4b1693388b446903c79df55d38a287b125ca91ce0",
+      "uid": 1000
+    },
+    "controls-traceback-timing.delta.patch": {
+      "bytes": 1990,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "e87fd4be93b50943dba825420968297a73ecd117e60d1b7c8fb20fd9aee916c3",
+      "uid": 1000
+    },
+    "controls.py": {
+      "bytes": 26257,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "dff037723fab43fbbf6a806a34bafb413a9cc54e5ddef993393fa2f0d3ec7b2b",
+      "uid": 1000
+    },
+    "inert_fixture.py": {
+      "bytes": 8232,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "4a8bfced44f860a85036c24b9c026759e09c3c19ff8ca718834df519e1027721",
+      "uid": 1000
+    },
+    "inert_io.py": {
+      "bytes": 8761,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "5ef5d3ec79589fab358a0c0a5faaaaacc30c37cc7a92205d3fc8981363430981",
+      "uid": 1000
+    },
+    "pipe_surface.py": {
+      "bytes": 7687,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "72adf888aa79d8626d0af379f4ff9e984eeb255b3c0c26570af58b0e945a5f1d",
+      "uid": 1000
+    },
+    "readers.py": {
+      "bytes": 648,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "807965933171c49d62c5ebecbfb5865ce0a777672cfdc2156d6c54104c344b07",
+      "uid": 1000
+    }
+  },
+  "plannedFakePopen": 36,
+  "privatePreparation": "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/control-source-preparation",
+  "public": "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/control-source",
+  "readOnlyBytes": 45121599,
+  "readOnlyDescriptors": 1513,
+  "readers": 6,
+  "remainingRootDispositions": [
+    "full exact source read including diagnostic delta",
+    "1513 named RO footprint/mount cost",
+    "separate runner preparation",
+    "later separate exact finite pure grant"
+  ],
+  "runnerPrepared": false,
+  "sourceClosureComplete": false,
+  "sourceSyntaxParsed": false,
+  "subjectConstructions": 12,
+  "subjectOrControlImported": false,
+  "supersedesControlDraft": "CONTROL_SOURCE_HANDOFF.json; exact snapshot preserved in private control-source-draft01",
+  "survivors": 3,
+  "tier": "FROZEN_FIRST_CONTROL_SOURCE_HANDOFF_02_HOLD_NO_RUNNER_OR_RUNTIME",
+  "topLevelObservations": 18
+}

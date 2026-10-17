@@ -1,0 +1,102 @@
+{
+  "actualFailedArgc": 9400,
+  "actualObservationsExecuted": 0,
+  "all425Projection": {
+    "argvCount": 8550,
+    "headroom": 451,
+    "requestedDirectoryModeDifferences": 405,
+    "sourceCount": 8549
+  },
+  "argsFileAvoidsLimit": false,
+  "authorApp": "3e85cdc3916a81260bebc96c86ced4fd2c76b168",
+  "commitCreated": false,
+  "conservativeModePreservingProjection": {
+    "maximalityClaimed": false,
+    "removedDirs": 178,
+    "sourceCount": 9043,
+    "sufficient": false
+  },
+  "exactInputCountsRetained": {
+    "dynamicRO": 4,
+    "links": 32,
+    "plannedFakePopen": 36,
+    "regularMountInputs": 2775,
+    "runtime": 1247,
+    "sourceData": 1513,
+    "subjectObservations": 18,
+    "wrapperObservations": 4
+  },
+  "first200Projection": {
+    "argvCount": 9000,
+    "headroom": 1,
+    "requestedDirectoryModeDifferences": 149,
+    "sourceCount": 8999
+  },
+  "fixtureLaunchable": false,
+  "head": "76b4178b36abfacbd60bae7be19ab6218a5069ad",
+  "metadataReadback": {
+    "bytes": 854,
+    "gid": 1000,
+    "mode": 384,
+    "sha256": "4428231cdfa6fdb7fa761f58f6c532d10cae87a33b4c68b22b0e067a78e3128a",
+    "uid": 1000
+  },
+  "nativeFencesUnchanged": true,
+  "newGrantOrAuthorityCreated": false,
+  "nextGate": "ROOT source selection/disposition only; no automatic successor or runtime",
+  "oldFailurePermanent": true,
+  "payloads": {
+    "ASSESSMENT.md": {
+      "bytes": 7276,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "927d6fe508af82453bfdc20ac68618a84aece011dfa49828b668bea494563748",
+      "uid": 1000
+    },
+    "OPTIONS.md": {
+      "bytes": 5651,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "a88de64af1b2d0a50433081fe5a58046f1712525b735cfca463f2255372943cf",
+      "uid": 1000
+    },
+    "SOURCES.md": {
+      "bytes": 4685,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "61be0915f9ee8fb36e746a3f75e912c7fc88a1b2627da680d745eaaeb6be6f62",
+      "uid": 1000
+    }
+  },
+  "privateCurrentModeAnalysis": {
+    "bytes": 259551,
+    "gid": 1000,
+    "mode": 384,
+    "sha256": "ad9b14ed1b7b363aa582750a6188b0a28695c75562a76d84adfb7f2722728851",
+    "uid": 1000
+  },
+  "privatePrimaryWitnessLedgerHistoricalModeClaimSuperseded": {
+    "bytes": 235214,
+    "gid": 1000,
+    "mode": 384,
+    "sha256": "7cebe0f75705c447e984fc80c3f98ab603e2c145b92f280f03745584d52abc49",
+    "uid": 1000
+  },
+  "privateRoot": "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/argv-limit-source-assessment",
+  "publicRoot": "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/argv-limit-source-assessment",
+  "runtimeGranted": false,
+  "sourceBoundary": "Automatic bind/symlink destination parents request0700 because SetupOp.perms is zero-filled. Explicit DIR requests0755. ROOT must dispose mode differences before choosing or preparing a correction. No sufficient equal-mode reduction established.",
+  "sourceClosureComplete": false,
+  "sourceCountExcludingProgram": 9399,
+  "sourceEvidencePins": {
+    "bytes": 17686,
+    "gid": 1000,
+    "mode": 420,
+    "sha256": "e39575df71012323c35049f7049f6d1bbb6956666c9a567f135e3456917d67e2",
+    "uid": 1000
+  },
+  "sourceFixApplied": false,
+  "sourceLimit": 9000,
+  "tier": "FROZEN_SOURCE_DATA_ARGV_LIMIT_ASSESSMENT_HOLD_ROOT_SELECTION",
+  "trial02Prepared": false
+}

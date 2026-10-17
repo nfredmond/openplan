@@ -1,0 +1,81 @@
+{
+  "FDMap": {
+    "clientFailure": "only returned manager-client group kill/wait <=2s; no unit stop/backend death claim",
+    "compiler": "one O_NOFOLLOW open/fstat/NB EX; close after custody-terminal attempt",
+    "recordReadersWriters": "bounded reads/writes, preserve primary plus independent owned-close issues",
+    "release": "post-release bookkeeping separate from custody and cannot create acceptance",
+    "seccomp": "owned memfd, full writes, inherited only for bwrap exec; close if exec fails",
+    "streams": "track each opened output immediately inside try, selector and both process pipes independently finalized"
+  },
+  "anchors": {
+    "identity": {
+      "count": 1,
+      "line": 275,
+      "literal": "need(type(uid) is int and type(gid) is int and uid==gid==1000 and same(uid_map,[[1000,1000,1]]) and same(gid_map,[[1000,1000,1]]),'wrapper-uid-gid-map')"
+    },
+    "stream": {
+      "count": 1,
+      "line": 279,
+      "literal": "need(name in STREAMS and all(type(x) is int and x>=0 for x in [observed,retained,actual]) and retained==actual and retained<=observed<=STREAMS[name],'wrapper-parent-stream-accounting')"
+    }
+  },
+  "dispatchPrimitiveCounts": {
+    "fcntl.flock(": 1,
+    "os.execve(": 1,
+    "subprocess.Popen(": 1
+  },
+  "fixtureLaunchable": false,
+  "identitySource": "explicit singleton1000->1000 UID/GID; no devpts/second map; actual checks pending",
+  "independentFinalAudit": "strict saved-DATA fields, exact labels, typed full streams/intents/model joins; no subject import",
+  "noASTCompileImport": true,
+  "nullOrder": {
+    "finalImmediatelyBeforeClearenv": true,
+    "initialBeforeUSRRootRO": true
+  },
+  "pathMap": {
+    "CONTROL": "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/control-source",
+    "HERE": "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation",
+    "PRIVATE": "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017",
+    "ROOT": "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation",
+    "entryScratch": "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/control-tests/TEST-01/scratch",
+    "hostAttempt": "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/test-01/wrapper-attempt",
+    "innerAttempt": "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/control-tests/TEST-01/wrapper-attempt",
+    "logicalTest": "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/control-tests/TEST-01",
+    "physicalTest": "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/test-01"
+  },
+  "runtime": false,
+  "sequence": [
+    "prepare:4 wrapper cases/14 guard calls",
+    "frozen18:12 constructions+6 readers/36 fake Popen",
+    "final:DATA audit only"
+  ],
+  "sourceClosureComplete": false,
+  "subjectCohortChanged": false,
+  "tier": "TEXT_AND_FILE_METADATA_ONLY_NO_CODE_PARSE_OR_EXECUTION",
+  "wrapperFaults": [
+    {
+      "calls": 4,
+      "expected": "SURVIVED",
+      "name": "harmlessFIRST",
+      "source": "comment prefix in memory"
+    },
+    {
+      "calls": 2,
+      "expected": "builtins.AssertionError:wrapper-identity-missing-refusal",
+      "name": "identity",
+      "source": "remove one identity anchor in ephemeral function globals"
+    },
+    {
+      "calls": 4,
+      "expected": "builtins.AssertionError:wrapper-stream-missing-refusal",
+      "name": "stream",
+      "source": "remove one stream anchor in ephemeral function globals"
+    },
+    {
+      "calls": 4,
+      "expected": "SURVIVED",
+      "name": "restored",
+      "source": "original definitions"
+    }
+  ]
+}

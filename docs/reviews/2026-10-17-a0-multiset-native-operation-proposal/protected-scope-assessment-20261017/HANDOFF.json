@@ -1,0 +1,63 @@
+{
+  "HEAD": "76b4178b36abfacbd60bae7be19ab6218a5069ad",
+  "authorApp": "3e85cdc3916a81260bebc96c86ced4fd2c76b168",
+  "commitCreated": false,
+  "finding": "Accepted allocation one-row insertion exactly explains saved aggregate; no observed-hash adoption, current component capture or event-log attribution. Original qualification alternatives and byte-order/rendering/collision limits retained.",
+  "fixtureLaunchable": false,
+  "insertedBytes": 131,
+  "modelBytes": 85178,
+  "modelDatabaseRows": 616,
+  "modeledAndSavedActualScopeSHA256": "8203352a0f6ac515705897681157bb2ce316545e7c755d34e88ce9a24027d4a9",
+  "nextWorkAuthorized": false,
+  "oldDatabaseRows": 615,
+  "originalScopeSHA256": "450162489323f8e76e68614e7411001098892984e38d265ae6f2ed2e03bc7371",
+  "payloads": {
+    "ASSESSMENT.md": {
+      "bytes": 15613,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "46549c99ed791a8f7738984ea41507910017037459d48d79dafa1b2b03852cf2",
+      "uid": 1000
+    },
+    "EVIDENCE_PINS.json": {
+      "bytes": 42354,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "3dc984b24cf9c9a62bfb99a29543e8b8063657b81c46c324060ff536450e8524",
+      "uid": 1000
+    },
+    "PROTOCOL_OPTIONS.md": {
+      "bytes": 7969,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "07785a208d05668eb79ffb58960d35b9ccc497ffcb2e6c0242f01145bb3cb3f9",
+      "uid": 1000
+    },
+    "SOURCE_COMPARISON.md": {
+      "bytes": 9107,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "137c32c74a784c9cb6895da1d52356d50d9bf1d40c6a07b26580121745b7bbc9",
+      "uid": 1000
+    }
+  },
+  "permanentFences": {
+    "earlierTwoNative": "5 completed children;006/007/complete absent;AFTER/backend death UNASSESSED",
+    "newestNative": "4 completed children;005/006/007/complete absent;AFTER/backend death UNASSESSED"
+  },
+  "privateRoot": "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-proposal-20261017/protected-scope-assessment-20261017",
+  "protectedSource": {
+    "app": "d577a9cd955018b3253f42b3d9af2a96a9a10b53",
+    "connector": "228ce912b1cf63dba408445422dc6e2b690d91f4",
+    "migrationCount": 421,
+    "source": "f8a571bb0a18b8b6501870acb5ef1e760d487e1c",
+    "systemIdentifier": "7683856985084612646",
+    "targetOID": 6227945
+  },
+  "publicRoot": "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-multiset-native-operation-proposal/protected-scope-assessment-20261017",
+  "retainedOracleChanged": false,
+  "runtimeHeld": true,
+  "schema": 1,
+  "sourceClosureComplete": false,
+  "stage": "FIRST_SOURCE_DATA_ENGINEERING_HANDOFF_HOLD_NO_AUTHORITY"
+}

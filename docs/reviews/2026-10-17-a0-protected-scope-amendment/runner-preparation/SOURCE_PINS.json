@@ -1,0 +1,213 @@
+{
+  "HEAD": "76b4178b36abfacbd60bae7be19ab6218a5069ad",
+  "allRehashedAsMetadata": true,
+  "authorApp": "3e85cdc3916a81260bebc96c86ced4fd2c76b168",
+  "branch": "t3/a0-migration-history-literal-correction",
+  "codeParsedOrCompiled": false,
+  "draftCopies": 14,
+  "fixtureLaunchable": false,
+  "frozenBeforeRunnerDescriptors": 61,
+  "frozenControlHandoffSHA256": "1ccaa4d64e0a63ed5ec062ae699b4d2cf167f98fd0754c3e264dace48dd7a443",
+  "frozenControlPinsSHA256": "bc1e25f315a28d48c94886691d576f9c32ae09e2b93fff232ce73c4ccf58cf19",
+  "grantExists": false,
+  "hostPreservationDescriptors": 80,
+  "inputManifest": {
+    "futureDynamicROFiles": 4,
+    "links": 32,
+    "path": "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/CONFIG.json",
+    "pin": {
+      "bytes": 1157277,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "97887054c9d1eea77883a4248703693c00cd4a9416b26107e939fcf86c2aa221",
+      "uid": 1000
+    },
+    "regularBytes": 139202072,
+    "regularInputs": 2775,
+    "retainedDataBytes": 45121599,
+    "retainedDataFiles": 1513,
+    "runtimeBytes": 93261249,
+    "runtimeFiles": 1247
+  },
+  "nativeGranted": false,
+  "newPublicGitBlobSHA1": {
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/CONTROL_AND_CUSTODY_PLAN.md": "d6236a327be77248d1f72c53c879e5837e231e5e",
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/FOOTPRINT.json": "b6d453a2e0642bfb1000d4d58e81f9cfca4f88e9",
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/IDENTITY_AND_CONFINEMENT.md": "ba491d0f5bc0239e99c0fe2a6cd0d61426342cb0",
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/LIMITS_AND_READBACK.md": "51361021447f3f0d92784a6899001b00ba0b984b",
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/PARENT_RECIPE.md": "b3d70570d361cba6904472039e94b0a175bcfeb1",
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/PROPOSED_REQUEST.json": "1202b578c279ec4a602225f2a733320925d13601",
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/SOURCE_DELTA.md": "920d7683564e5d2ca9f222f1226537f19212cf6e",
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/STATIC_SOURCE_MAP.json": "abe4c22140deaba4bdcfc93442b353e82d5a1cab",
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/STATUS.md": "18a5b366c99da7b9aed620e0b3fa3d4ecbf2b4f8",
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/final_checks.py": "07ca591d0665151ab1c8594c76740509d574d352",
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/prepare.py": "f75f860e50adf2b03f5c295f238419bafc2c27c4",
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/window.py": "04e67e36709d2e94bc1783a41af610c44686a2ca",
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/wrapper-source.delta.patch": "dc62150b0e41bebfa0e0151d35127a358fbabdb3"
+  },
+  "originalSubjectFrozenDescriptors": 22,
+  "privateMetadata": {
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/CONFIG.json": {
+      "bytes": 1157277,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "97887054c9d1eea77883a4248703693c00cd4a9416b26107e939fcf86c2aa221",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/FROZEN_BEFORE_RUNNER.json": {
+      "bytes": 19482,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "54b5fff6a45179f41c3496396336ebd3dfd8b4f0b1e15bdf6183e60055292e4c",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/GRANT_SCHEMA_DISABLED.json": {
+      "bytes": 1367,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "689ba565e75c0367b31ba6fe18079284ad3a705fd342675b1d9cd0e14d747229",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/MODEL_EXPECTATIONS.json": {
+      "bytes": 20833,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "0b9f50c5967afac2f47b68518ff4c48b98760520a69f5801914722821a73c018",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/READER_ERRORS.json": {
+      "bytes": 765,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "d8d218213eac3b78f9311fc92651e0f441172fb51b12f3ca7f8535f39bd4292e",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/REQUEST.json": {
+      "bytes": 3242,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "0fb9ada6bc40ab5b48f157300af806b47f565158c4f2d9ddca26557f1d88265f",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/RUNTIME_MANIFEST.json": {
+      "bytes": 285886,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e95527d38c9c115b72f90fc07310f16b59fddb341944cd9fc6dd724ce4795fb7",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/SOURCE_REFERENCES.json": {
+      "bytes": 2010,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "cd2a109c46568e964f8e3b40c3d1fa59202be676461b5497c76ba6ce38196341",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/prepared-window-pins.json": {
+      "bytes": 768704,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "a40b21eaf1d7ffebf9d234b97aeeaa11d8a90f41860825973cd4db206e6bbca8",
+      "uid": 1000
+    }
+  },
+  "rootSourceDispositionSHA256": "f73715b2bb99c821e349afa5a8598528577aaee19abad336abc21364470a14bd",
+  "runtimeExecuted": false,
+  "source": {
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/CONTROL_AND_CUSTODY_PLAN.md": {
+      "bytes": 7944,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "acfcf89aed9838aaf24fa18e2c3eb4daa840c9ce294a635c656d914776c9bf9e",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/FOOTPRINT.json": {
+      "bytes": 1026,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "0c9adbaeb5ae0492d7a25dfdab000266f0e084b78380981727d02c0e4312e35f",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/IDENTITY_AND_CONFINEMENT.md": {
+      "bytes": 7271,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "3058f7068bc1be7197e7a1ec9e9f3ac639e37c699bcb55d5a3310e0ded1b217d",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/LIMITS_AND_READBACK.md": {
+      "bytes": 3484,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "abcd5d9548e4c8111550de0a871a084d7d03fb3b763bdc86855876534cc757c6",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/PARENT_RECIPE.md": {
+      "bytes": 6123,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "2beec78d0851e34d59bcf45dc79d5644867c223e510887ab32b8278395373356",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/PROPOSED_REQUEST.json": {
+      "bytes": 3242,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "0fb9ada6bc40ab5b48f157300af806b47f565158c4f2d9ddca26557f1d88265f",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/SOURCE_DELTA.md": {
+      "bytes": 7321,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "720ee5d9a3e5712e53e14ea37a165edef6cc6f7b313c60ee7d7bcf71a1f6f5fb",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/STATIC_SOURCE_MAP.json": {
+      "bytes": 3881,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "65b5a8970d834a4543b96390b20944b2ae13e0a8c62e7794d66f20584d738c64",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/STATUS.md": {
+      "bytes": 1389,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "b59513cffde6a1e4cf57873a32b274d91582f1f4af9220a5a553bb0c73a53026",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/final_checks.py": {
+      "bytes": 19930,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "007a1843e0de006fdf2152b57ca0a4fe2d63afe81817378c6e9e51028ba94489",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/prepare.py": {
+      "bytes": 3904,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "d62584ed78dd05278bf2cbb740433b4090a6087f646b78551a5da04110b44c03",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/window.py": {
+      "bytes": 31826,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "d494f695768d56322c23b2b2e3a7f9360d3e357dd82dc6351ab8bd80145eff3c",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/wrapper-source.delta.patch": {
+      "bytes": 55400,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "dde4fd5c5228b4e2db12ff86d5a53e90fad1bdee103bbbb124fed916c6266402",
+      "uid": 1000
+    }
+  },
+  "sourceClosureComplete": false,
+  "subjectOrControlImported": false,
+  "testTreeExists": false,
+  "tier": "FROZEN_RUNNER_SOURCE_AND_METADATA_ONLY_NO_TEST_OR_GRANT"
+}
