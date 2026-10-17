@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "status": "TEXT_AND_METADATA_ONLY_NOT_CONTROL_RESULT",
+  "anchors": [
+    {
+      "name": "ack-same-backend",
+      "uniqueOldAnchor": true,
+      "expectedAssertionError": "refusal-not-raised:ack-backend",
+      "sourceOnly": true
+    },
+    {
+      "name": "raw-acl-zero-rights-entry",
+      "uniqueOldAnchor": true,
+      "expectedAssertionError": "refusal-not-raised:zero-acl-entry",
+      "sourceOnly": true
+    },
+    {
+      "name": "fresh-name-absence",
+      "uniqueOldAnchor": true,
+      "expectedAssertionError": "refusal-not-raised:present-name",
+      "sourceOnly": true
+    },
+    {
+      "name": "full-scope-equality",
+      "uniqueOldAnchor": true,
+      "expectedAssertionError": "refusal-not-raised:scope-change",
+      "sourceOnly": true
+    },
+    {
+      "name": "prospective-properties",
+      "uniqueOldAnchor": true,
+      "expectedAssertionError": "refusal-not-raised:property-mismatch",
+      "sourceOnly": true
+    },
+    {
+      "name": "target-payload-custody",
+      "uniqueOldAnchor": true,
+      "expectedAssertionError": "target-final-bytes-before-popen",
+      "sourceOnly": true
+    },
+    {
+      "name": "readonly-before-phase",
+      "uniqueOldAnchor": true,
+      "expectedAssertionError": "readonly-phase-intent",
+      "sourceOnly": true
+    },
+    {
+      "name": "same-backend-fresh-guard",
+      "uniqueOldAnchor": true,
+      "expectedAssertionError": "same-backend-fresh-guard-intent",
+      "sourceOnly": true
+    }
+  ],
+  "subjectImports": 0,
+  "compile": 0,
+  "controlsExecuted": 0,
+  "nativeOperations": 0,
+  "firstFailurePaths": "Documented in SOURCE_PREPARATION.md; no generic exit accepted",
+  "sourceCapsuleSHA256": "12dfc523c45072556be7ae9ef019684236bdf98b25e86b22279676e4e78ee800",
+  "requestSHA256": "62e0089237d0d2893ef67bfa5110be111728ad6c5876bf7534ced6d201bda56d",
+  "allOperatingPathsAbsent": true,
+  "instrumentation": {
+    "receiptCallBeforeControlsImport": true,
+    "actualKernelReadsExecuted": false,
+    "changedControlCampaign": false
+  }
+}

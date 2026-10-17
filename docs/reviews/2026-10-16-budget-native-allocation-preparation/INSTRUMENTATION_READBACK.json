@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "status": "KERNEL_CUSTODY_SOURCE_AMENDMENT_ONLY_UNEXECUTED",
+  "requestSHA256": "62e0089237d0d2893ef67bfa5110be111728ad6c5876bf7534ced6d201bda56d",
+  "runnerSHA256": "5b2cf9cd3df711dc21ef3ed84064615fb4c12f4f39c607904f8615dd0caf2a01",
+  "sourceCapsuleUnchangedSHA256": "12dfc523c45072556be7ae9ef019684236bdf98b25e86b22279676e4e78ee800",
+  "priorRequestSHA256": "7e9331a54435e6913c10d3ebb301b37f24fd8f444becc3eea4d905edb791b091",
+  "priorSealSHA256": "52e21fa3953907fdcf27c01e6e671338e582f6b51dc1e21ae93892f66563dd6a",
+  "snapshotManifestSHA256": "348468b8bc34fb9bac65db36902db985f7b2a3f91984318ce2a28c37d9e5abc6",
+  "preservedSnapshotFiles": 53,
+  "requestInputs": 30,
+  "preservedRecords": 688,
+  "onlyExecutableChange": "pure_runner.py",
+  "receiptBeforeAnyControlsImport": true,
+  "rawKernelReadsExecuted": false,
+  "ownedDirectories": [
+    {
+      "path": "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/home",
+      "existedBeforeAmendment": true,
+      "createdSourceOnly": false,
+      "mode": 448,
+      "uid": 1000,
+      "gid": 1000,
+      "empty": true
+    },
+    {
+      "path": "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/tmp",
+      "existedBeforeAmendment": true,
+      "createdSourceOnly": false,
+      "mode": 448,
+      "uid": 1000,
+      "gid": 1000,
+      "empty": true
+    },
+    {
+      "path": "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/cache",
+      "existedBeforeAmendment": true,
+      "createdSourceOnly": false,
+      "mode": 448,
+      "uid": 1000,
+      "gid": 1000,
+      "empty": true
+    }
+  ],
+  "allOperatingPathsAbsent": true,
+  "subjectImports": 0,
+  "compile": 0,
+  "tests": 0,
+  "controls": 0,
+  "locks": 0,
+  "manager": 0,
+  "native": 0,
+  "localCommit": false,
+  "successorGranted": false
+}

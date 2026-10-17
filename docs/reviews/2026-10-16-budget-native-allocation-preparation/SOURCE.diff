@@ -1,0 +1,1283 @@
+--- IMMUTABLE/runtime-v2/controller.py
++++ NEW/runtime-allocation-v1/controller.py
+@@ -1,5 +1,5 @@
+ #!/usr/bin/python3
+-"""One admitted finite native TARGET/HISTORY stage. Import performs no operation."""
++"""One root-admitted allocation only. Import performs no external operation."""
+ import json
+ import os
+ from pathlib import Path
+@@ -13,399 +13,222 @@
+ 
+ HERE = Path(__file__).resolve().parent
+ REPO = Path('/home/nathaniel/.t3/worktrees/openplan/t3-fab3cf74')
+-ROOT = Path('/home/nathaniel/.local/state/openplan/budget-catalog-settings-correction-20261016/runtime-v2')
+-PACKET = Path('/home/nathaniel/.t3/worktrees/openplan/t3-e4106cfb/docs/reviews/2026-10-16-budget-catalog-settings-correction')
+-ARCHIVE = Path('/home/nathaniel/.local/state/openplan/gtfs-managed-ingestion-proof-20261009/project-geography-preview-final-20261015/source-private.dump')
+ MIGRATIONS = REPO/'openplan/supabase/migrations'
++ROOT = Path('/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1')
++PACKET = Path('/home/nathaniel/.t3/worktrees/openplan/t3-e4106cfb/docs/reviews/2026-10-16-budget-native-allocation-preparation')
++OBSERVE = Path('/home/nathaniel/.local/state/openplan/budget-catalog-settings-correction-20261016/runtime-v2/stages/observe')
++DECISION = Path('/home/nathaniel/.local/state/openplan/budget-native-observe-root-decision-20261016')
++SCOPE = Path('/home/nathaniel/.local/state/openplan/budget-catalog-settings-correction-20261016/capture-v2/capture-attempt/original-scope.json')
+ 
+ 
+ def file_sha(path):
+-    import hashlib
+-    h = hashlib.sha256()
+-    with path.open('rb') as stream:
+-        for chunk in iter(lambda: stream.read(1048576), b''):
+-            h.update(chunk)
+-    return h.hexdigest()
+-
+-
+-def bounded(path, limit=16777216):
+-    j.private(path)
+-    p.require(path.stat().st_size <= limit, 'file-bound')
+-    return path.read_bytes()
++    return p.digest(path.read_bytes())
++
++
++def check_file(path, pin):
++    info = path.lstat()
++    p.require(path.is_file() and not path.is_symlink(), 'source-regular')
++    actual = {'sha256':file_sha(path),'bytes':info.st_size,'mode':info.st_mode & 0o777,
++              'uid':info.st_uid,'gid':info.st_gid}
++    for key,value in pin.items():
++        if key == 'mode' and type(value) is str:
++            value = int(value,8)
++        p.same(value, actual.get(key), 'source-pin-'+key+':'+str(path))
+ 
+ 
+ def source_seal():
+-    pins = json.loads((PACKET/'source-pins.json').read_bytes())
+-    for base, values in ((REPO, pins['source']), (PACKET, pins['runtime'])):
+-        for name, value in values.items():
+-            path = base/name
+-            p.require(path.is_file() and not path.is_symlink(), 'source-regular')
+-            p.same(value['sha256'], file_sha(path), 'source-sha:'+name)
+-            p.same(value['bytes'], path.stat().st_size, 'source-length:'+name)
+-    for name,value in pins['runtime'].items():
+-        path = HERE/Path(name).name
+-        p.require(not path.is_symlink(),'executing-template-symlink')
+-        p.same(value['sha256'],file_sha(path),'executing-template-sha')
+-    for name,value in pins['bindings'].items():
+-        p.same(value['sha256'],file_sha(PACKET/name),'binding-sha')
+-    p.same(file_sha(PACKET/'plan.json'),file_sha(ROOT/'plan.json'),'private-plan-exact-binding')
+-    # Exact git identity is also checked by a journaled fixed local read in run.
+-    return file_sha(PACKET/'source-pins.json')
++    capsule = json.loads((PACKET/'source-capsule.json').read_bytes(), object_pairs_hook=p.unique_object)
++    for name,pin in capsule['references'].items():
++        check_file(Path(name),pin)
++    donor = json.loads(Path(capsule['donorCapsule']).read_bytes())
++    for name,pin in donor['source'].items():
++        check_file(REPO/name,pin)
++    for name,pin in capsule['runtime'].items():
++        check_file(PACKET/'runtime'/name,pin)
++        check_file(HERE/name,pin)
++    for name,pin in capsule['outer'].items():
++        check_file(PACKET/name,pin)
++        check_file(ROOT.parent/name,pin)
++    for name,pin in capsule['bindings'].items():
++        check_file(PACKET/name,pin)
++        check_file(ROOT/name,pin)
++    return file_sha(PACKET/'source-capsule.json')
++
++
++def predecessor():
++    complete = j.read(OBSERVE/'complete.json')
++    terminal = j.read(OBSERVE/'manager-terminal.json')
++    observation = j.read(OBSERVE/'observation.json')
++    p.same('observe', complete.get('stage'), 'predecessor-stage')
++    p.same('complete', complete.get('status'), 'predecessor-complete')
++    p.same('terminal-success', terminal.get('status'), 'predecessor-manager-terminal')
++    p.same(complete['invocation'], terminal.get('invocation'), 'predecessor-manager-invocation')
++    p.same(True, observation.get('targetAbsent'), 'predecessor-absence-at-census')
++    p.same_scope(j.read(SCOPE), observation['originalScope'], 'predecessor-full-original-scope')
++    p.same(p.SCOPE_SHA, file_sha(SCOPE), 'original-scope-captured-sha')
++    manifest = j.read(DECISION/'native-proof-manifest.json')
++    p.same(103, manifest.get('count'), 'predecessor-proof-count')
++    p.same(103, len(manifest['files']), 'predecessor-proof-file-count')
++    for name,pin in manifest['files'].items():
++        check_file(Path(name),pin)
++    return observation
+ 
+ 
+ def ready(stage, now=None):
+-    p.same('observe', stage, 'HELD_NON_OBSERVE_STAGE')
+-    p.require(stage in p.STAGES, 'stage-name')
+-    j.private(ROOT, True)
+-    path = ROOT/'admissions'/(stage+'.json')
+-    p.require(path.is_file(), 'MISSING_ROOT_ADMISSION:'+stage)
+-    j.private(ROOT/'admissions', True)
+-    admission = j.read(path)
++    p.same('allocate', stage, 'allocation-only-stage')
++    j.private(ROOT,True)
++    package = source_seal()
+     plan = j.read(ROOT/'plan.json')
+-    parent = None
+-    if stage in p.PARENT:
+-        parent_path = ROOT/'stages'/p.PARENT[stage]/'complete.json'
+-        parent = j.read(parent_path)
+-        p.same('complete', parent.get('status'), 'predecessor-complete')
+-        p.same(p.PARENT[stage], parent.get('stage'), 'predecessor-stage')
+-        terminal = j.read(parent_path.parent/'manager-terminal.json')
+-        p.same('terminal-success', terminal.get('status'), 'predecessor-manager-terminal')
+-        p.same(parent['invocation'], terminal.get('invocation'), 'predecessor-invocation')
+-    package_sha = source_seal()
+-    p.admission(admission, stage, package_sha, file_sha(ROOT/'plan.json'),
+-                file_sha(parent_path) if parent else None, int(time.time()) if now is None else now)
+-    # These are concrete retained root records, not merely hash-shaped caller
+-    # strings. Same-user hostile forgery is outside this local mechanism.
+-    for folder,suffix,key in (('reviews','.md','reviewSHA256'),
+-                              ('publications','.json','publicationSHA256'),
+-                              ('windows','.json','windowSHA256')):
+-        record_path = ROOT/folder/(stage+suffix)
+-        j.private(record_path.parent,True)
+-        j.private(record_path)
+-        p.same(admission[key],file_sha(record_path),'actual-root-record-'+key)
+-    publication = j.read(ROOT/'publications'/(stage+'.json'))
+-    window = j.read(ROOT/'windows'/(stage+'.json'))
+-    for row in (publication,window):
+-        for key in ('stage','source','app','target','exclusive','nativeOperationGranted','notBefore','notAfter','inputSHA256'):
+-            p.same(admission[key],row.get(key),'root-publication-window-'+key)
+-    p.same(os.getuid(), admission['uid'], 'admission-local-uid')
+-    p.same(p.TARGET, plan.get('target'), 'plan-target')
+-    p.same('UNALLOCATED_NOT_AVAILABLE_UNADMITTED', plan.get('proposalStatus'), 'plan-proposal')
+-    p.same(p.SOURCE, plan.get('source'), 'plan-source')
+-    p.same(p.APP, plan.get('app'), 'plan-app')
+-    p.scope(admission.get('originalScope'))
+-    p.same(p.SCOPE_SCHEMA, plan.get('scopeSchema'), 'plan-scope-schema')
+-    p.require(type(plan.get('versions')) is list and len(plan['versions']) == 422, 'plan-source-422')
+-    pins = json.loads((PACKET/'source-pins.json').read_bytes())
+-    versions = [Path(name).name.split('_')[0] for name in sorted(pins['source'])
++    contract = j.read(ROOT/'allocation-input.contract.json')
++    p.same(p.SOURCE,plan.get('source'),'plan-source')
++    p.same(p.APP,plan.get('app'),'plan-app')
++    p.same(p.TARGET,plan.get('target'),'plan-target')
++    p.same('UNALLOCATED_NOT_AVAILABLE_UNADMITTED',plan.get('proposalStatus'),'plan-status')
++    p.same(422,len(plan['versions']),'plan-source-422')
++    donor = json.loads(Path(plan['donorCapsule']).read_bytes())
++    versions = [Path(name).name.split('_')[0] for name in sorted(donor['source'])
+                 if name.startswith('openplan/supabase/migrations/')]
+     p.same(versions,plan['versions'],'plan-exact-source-versions')
+-    p.require(set(('systemIdentifier','oid','sessionOid','currentOid','postgresOid')) <= set(admission.get('catalogIdentity',{})), 'admitted-complete-catalog-identity')
+-    if stage not in ('observe','allocate'):
+-        p.require(set(('systemIdentifier','oid','sessionOid','currentOid','postgresOid')) <= set(admission.get('targetIdentity',{})), 'admitted-complete-target-identity')
+-        allocated = j.read(ROOT/'stages/allocate/target.json')['identity']
+-        for key in ('systemIdentifier','oid','sessionOid','currentOid','postgresOid'):
+-            p.same(allocated[key],admission['targetIdentity'][key],'actual-allocation-pin-'+key)
+-    return plan, admission, parent
+-
+-
+-def resources():
+-    relative = next(line.split(':',2)[2] for line in Path('/proc/self/cgroup').read_text().splitlines() if line.startswith('0::'))
+-    root = Path('/sys/fs/cgroup')/relative.lstrip('/')
+-    value = {'memoryMax': int((root/'memory.max').read_text()),
+-             'swapMax': int((root/'memory.swap.max').read_text()),
+-             'cpuMax': (root/'cpu.max').read_text().strip(),
+-             'tasksMax': int((root/'pids.max').read_text())}
+-    p.resource(value)
+-    return value
++    p.same(file_sha(HERE/'sql.py'),contract.get('sqlSourceSHA256'),'contract-exact-sql')
++    p.same('ACTUAL_POSITIVE_CREATE_ACK_OID_ONLY',contract.get('targetOIDSlot'),'contract-typed-oid-slot')
++    parent = predecessor()
++    for folder in ('admissions','reviews','windows','publications','stages'):
++        j.private(ROOT/folder,True)
++    admission = j.read(ROOT/'admissions/allocate.json')
++    p.admission(admission,stage,package,file_sha(ROOT/'plan.json'),file_sha(OBSERVE/'complete.json'),
++                int(time.time()) if now is None else now)
++    p.same(file_sha(ROOT/'allocation-input.contract.json'), admission['inputSHA256'], 'admitted-input-contract')
++    p.same(file_sha(DECISION/'acceptance.json'),admission.get('observeAcceptanceSHA256'),'admitted-actual-observe-acceptance')
++    p.same(file_sha(DECISION/'native-proof-manifest.json'),admission.get('observeProofSHA256'),'admitted-observe-proof')
++    for folder,suffix,key in [('reviews','.md','reviewSHA256'),('windows','.json','windowSHA256'),('publications','.json','publicationSHA256')]:
++        path = ROOT/folder/('allocate'+suffix)
++        j.private(path)
++        p.same(admission[key],file_sha(path),'actual-root-record-'+key)
++    for folder in ('windows','publications'):
++        row = j.read(ROOT/folder/'allocate.json')
++        for key in ('stage','source','app','target','exclusive','nativeOperationGranted','notBefore','notAfter',
++                    'inputSHA256','packageSHA256','planSHA256','predecessorSHA256','uid','unitName'):
++            p.same(admission[key],row.get(key),'root-record-join-'+key)
++    p.same(os.getuid(),admission['uid'],'admission-local-uid')
++    p.same(p.ALLOCATE_UNIT,admission.get('unitName'),'admission-one-unit')
++    p.same(p.CATALOG,admission.get('catalogIdentity'),'admission-exact-maintenance-identity')
++    p.same(p.SCOPE_SHA,admission.get('originalScopeSHA256'),'admission-full-scope-sha')
++    p.same('PROSPECTIVE_LIBC_C_TEMPLATE0_V1',admission.get('oracle'),'admission-selected-oracle')
++    return plan,admission,parent
+ 
+ 
+ class Controller:
+-    def __init__(self, stage, plan, admission, parent, path):
+-        self.stage = stage
+-        self.plan = plan
+-        self.a = admission
+-        self.parent = parent
+-        self.path = path
++    def __init__(self,plan,admission,parent,path):
++        self.plan,self.a,self.parent,self.path = plan,admission,parent,path
+         self.t = j.Transport(path)
+-        self.catalog = admission.get('catalogIdentity', {})
+-        self.target = admission.get('targetIdentity', {})
+-        self.scope = admission.get('originalScope')
++        self.scope = j.read(SCOPE)
++        self.actual_oid = None
++        self.returned_oid = None
+ 
+     def inspect(self):
+         template = '{"Id":{{json .Id}},"Image":{{json .Image}},"Name":{{json .Name}},"Project":{{json (index .Config.Labels "com.supabase.cli.project")}},"NetworkID":{{json (index .NetworkSettings.Networks "'+p.NETWORK+'" ).NetworkID}},"Running":{{json .State.Running}},"Paused":{{json .State.Paused}},"Restarting":{{json .State.Restarting}}}'
+-        row = json.loads(self.t.run(['/usr/bin/docker','inspect','--format',template,p.CONTAINER], limit=65536))
++        row = p.envelopes(self.t.run(['/usr/bin/docker','inspect','--format',template,p.CONTAINER],limit=65536),1)[0]
+         p.container(row)
+-        return row
+-
+-    def sql(self, query, *, catalog=False, identity=True):
+-        p.require(self.stage == 'observe' and catalog and
+-                  query in (s.IDENTITY, s.SCOPE, s.CATALOG_NAMES), 'HELD_NON_CATALOG_QUERY')
++
++    def phase(self,name,payload,database,count):
++        # Store the final exact dynamic payload, hash and positive OID before Popen.
++        j.write(self.path/(name+'-input.sql'),payload)
++        j.record(self.path/(name+'-input.json'),{'phase':name,'database':database,
++            'inputSHA256':p.digest(payload),'bytes':len(payload),'targetOid':self.actual_oid,
++            'oidAuthority':'ACTUAL_VALIDATED_ACK_ONLY' if self.actual_oid is not None else 'NO_TARGET_OID',
++            'retry':'FORBIDDEN'})
+         self.inspect()
+-        database = 'postgres' if catalog else p.TARGET
+-        expected = self.catalog if catalog else self.target
+-        header = s.CATALOG_BEGIN
+-        if identity:
+-            header += s.guard(expected, database)
+-        # No arbitrary operator SQL input. Callers are fixed code paths only.
+-        raw = self.t.run(p.argv('sql', database), (header+query+';\nROLLBACK;\n').encode(), timeout=90)
+-        rows = [json.loads(line) for line in raw.splitlines() if line.strip()]
+-        p.same(1, len(rows), 'sql-output-envelope')
+-        return rows[0]
+-
+-    def native(self, catalog=False):
+-        row = self.sql(s.IDENTITY, catalog=catalog,
+-                       identity=not ((self.stage == 'observe' and catalog) or
+-                                     (self.stage == 'allocate' and not catalog and 'oid' not in self.target)))
+-        p.native(row, self.catalog if catalog else self.target, 'postgres' if catalog else p.TARGET)
+-        if self.stage != 'observe':
+-            same = self.catalog['systemIdentifier']
+-            p.same(same, row['systemIdentifier'], 'catalog-target-system')
+-        return row
+-
+-    def original_scope(self):
+-        row = self.sql(s.SCOPE, catalog=True)
+-        p.scope(row)
+-        if self.scope is not None:
+-            p.same_scope(self.scope, row, 'protected-original-scope')
+-        return row
+-
+-    def capture(self):
+-        p.require(False, 'HELD_TARGET_CAPTURE_CONFIG_ASSESSMENT')
+-        # Complete raw migration rows, complete ordinary-table and sequence map,
+-        # actual public definitions and an outer-joined wanted projection census.
+-        query = s.SNAPSHOT.replace("SELECT jsonb_build_object('snapshot',(SELECT jsonb_object_agg(label,value ORDER BY label) FROM pg_temp.budget_snapshot));", '')
+-        query += "SELECT jsonb_build_object('identity',("+s.IDENTITY+"),'history',("+s.HISTORY_ROWS+"),'historyDigest',("+s.HISTORY_DIGEST+"),'statementProof',("+s.HISTORY_STATEMENTS+"),'snapshot',(SELECT jsonb_object_agg(label,value ORDER BY label) FROM pg_temp.budget_snapshot),'definitions',("+s.DEFINITIONS+"),'wanted',("+s.wanted_sql()+"),'properties',("+s.PROPERTIES+"))"
+-        row = self.sql(query)
+-        p.native(row['identity'], self.target, p.TARGET)
+-        expected_count = {'restore419':419,'apply17':420,'apply18':421,'apply19':422}.get(self.stage)
+-        p.history(row['history'], self.plan['versions'][:expected_count])
+-        self.validate_wanted(row['wanted'])
+-        for value in row['definitions'].values():
+-            value['sha256'] = p.digest(value['definition'].encode())
+-        return row
+-
+-    @staticmethod
+-    def validate_wanted(rows):
+-        expected = {(role, table, col) for role in ('anon','authenticated','service_role','postgres')
+-                    for table, columns in s.WANTED.items() for col in columns}
+-        p.require(type(rows) is list, 'wanted-list')
+-        actual = [(r.get('role'),r.get('relation'),r.get('column')) for r in rows]
+-        p.same(len(expected), len(actual), 'wanted-count')
+-        p.same(expected, set(actual), 'wanted-complete-set')
+-        for row in rows:
+-            for field in ('roleMissing','relationMissing','attributeMissing'):
+-                p.same(False, row.get(field), 'wanted-'+field)
+-            for field in ('tableSelect','columnSelect'):
+-                p.require(type(row.get(field)) is bool, 'wanted-privilege-truth')
+-            for field in ('rawTableACL','rawColumnACL','effectiveTableACL','effectiveColumnACL'):
+-                p.require(field in row, 'wanted-acl-field')
+-        # This inventory records real effective truth. It does not admit ordinary
+-        # callers, infer EXECUTE or silently grant a denied SELECT.
+-
+-    def compare_properties(self, row):
+-        p.settings(row.get('settings'))
+-        p.same(self.a.get('expectedProperties'), row, 'actual-owner-locale-properties')
+-
+-    def definitions(self, row, field):
+-        pins = self.a.get(field)
+-        p.require(type(pins) is dict and len(pins)>0, 'MISSING_REVIEWED_DEFINITION_PINS')
+-        # Root supplies the COMPLETE public function map, including explicit
+-        # owner/config/raw and effective ACL. Empty ACL arrays remain evidence.
+-        p.same(set(row),set(pins),'definition-complete-set')
+-        for name, expected in pins.items():
+-            p.require(name in row, 'missing-definition:'+name)
+-            p.require({'definition','sha256','owner','ownerOid','language','result','definer',
+-                       'volatility','config','rawACL','effectiveACL'} <= set(row[name]), 'definition-complete-fields')
+-            p.same(expected, row[name], 'installed-definition:'+name)
+-
+-    def predecessor_state(self, state):
+-        path = ROOT/'stages'/p.PARENT[self.stage]/'state.json'
+-        previous = j.read(path)
+-        p.same(previous, state, 'actual-predecessor-state')
+-        self.definitions(state['definitions'], 'priorDefinitionPins')
+-        return previous
+-
+-    def payload(self):
+-        if self.stage == 'restore419':
+-            raw = bounded(ROOT/'stages/render419/guarded-restore.sql', 134217728)
+-        elif self.stage.startswith('apply'):
+-            number = int(self.stage[5:])
+-            entry = self.plan['migrations'][str(number)]
+-            filename = {17:'20261017000017_portfolio_skip_invalid_classifications.sql',
+-                        18:'20261017000018_assistant_usage_limit_receipts.sql',
+-                        19:'20261017000019_project_budget_complete_inputs.sql'}[number]
+-            p.same(filename,entry['filename'],'migration-fixed-profile-file')
+-            p.same(Path(filename).stem.split('_',1)[1],entry['name'],'migration-fixed-profile-name')
+-            raw_source = (MIGRATIONS/entry['filename']).read_bytes()
+-            p.same(entry['sha256'], p.digest(raw_source), 'migration-source-pin')
+-            prior = j.read(ROOT/'stages'/p.PARENT[self.stage]/'state.json')
+-            raw = s.migration(raw_source, number, entry['name'], self.target, prior['historyDigest'])
+-        else:
+-            raw = p.canonical({'stage':self.stage,'argv':p.argv(self.stage)}) if self.stage in ('allocate','render419') else p.canonical({'stage':'observe','source':p.SOURCE,'target':p.TARGET,'scopeSchema':p.SCOPE_SCHEMA})
+-        p.same(self.a['inputSHA256'], p.digest(raw), 'admitted-exact-input')
+-        return raw
+-
+-    def mutate_sql(self, payload):
+-        self.inspect()
+-        raw = self.t.run(p.argv('sql'), payload, timeout=180, limit=1048576)
+-        values = [json.loads(line) for line in raw.splitlines() if line.strip()]
+-        p.require(values and values[-1].get('commitACK') is True, 'missing-real-commit-ack')
+-        p.positive(values[-1].get('pid'), 'commit-backend-pid')
+-        p.same(False, values[-1].get('inTransaction'), 'commit-envelope')
+-        if self.stage.startswith('apply'):
+-            p.same(2, len(values), 'migration-output-unknown')
+-            p.same(values[0]['pid'], values[-1]['pid'], 'commit-same-backend')
+-            p.same('postgres', values[0]['role'], 'actual-migration-role')
+-            p.require(type(values[0]['transactionID']) is str and values[0]['transactionID'].isdigit(), 'actual-transaction-id')
+-        else:
+-            p.same(1, len(values), 'restore-output-unknown')
+-        # The post-COMMIT SELECT is issued to the very same ON_ERROR_STOP psql
+-        # backend. It is custody of a real server response, not a precommit flag.
+-        j.record(self.path/'commit-ack.json', {'returned':values,'stdoutSHA256':p.digest(raw)})
++        raw = self.t.run(p.argv('sql',database),payload,timeout=90,limit=1048576)
++        values = p.envelopes(raw,count)
++        j.record(self.path/(name+'-response.json'),{'values':values,'request':self.t.last_path.name,
++            'custody':j.request_custody(self.t.last_path),'inputSHA256':p.digest(payload)})
++        return values
++
++    def catalog_row(self,row,phase,extra=()):
++        p.fields(row,('phase','identity','profile','scope','names')+tuple(extra),'catalog-phase-fields')
++        p.same(phase,row['phase'],'catalog-phase-name')
++        p.identity(row['identity'],p.CATALOG,'postgres')
++        p.profile(row['profile'])
++        p.same_scope(self.scope,row['scope'],'protected-complete-original-scope')
++        p.names(row['names'],self.scope,after=phase=='after')
+ 
+     def run(self):
+-        p.same('observe', self.stage, 'HELD_NON_OBSERVE_RUN')
+-        # Revalidate source and actual commit/app before any native request.
+         source_seal()
+         self.t.run(['/usr/bin/git','-C',str(REPO),'merge-base','--is-ancestor',p.SOURCE,'HEAD'],limit=4096)
+         value = self.t.run(['/usr/bin/git','-C',str(REPO),'rev-parse','HEAD:openplan'],limit=4096).decode().strip()
+         p.same(p.APP,value,'actual-git-binding')
+         self.t.run(['/usr/bin/git','-C',str(REPO),'diff','--quiet','HEAD','--','openplan'],limit=4096)
+-        payload = self.payload()
+-        j.write(self.path/'stage-input.bin', payload)
+         self.inspect()
+         j.credential_absence(self.t)
+-        catalog = self.native(catalog=True)
+-        scope = self.original_scope()
+-        j.record(self.path/'before-catalog.json', {'native':catalog,'originalScope':scope})
+-        if self.stage == 'observe':
+-            p.require(type(self.a.get('catalogIdentity')) is dict, 'admitted-catalog-identity')
+-            p.native(catalog,self.a['catalogIdentity'],'postgres')
+-            names = self.sql(s.CATALOG_NAMES,catalog=True)
+-            p.require(p.TARGET not in names, 'target-already-exists')
+-            j.record(self.path/'observation.json',{'catalogIdentity':catalog,'originalScope':scope,'targetAbsent':True})
+-        elif self.stage == 'allocate':
+-            observed = j.read(ROOT/'stages/observe/observation.json')
+-            p.same_scope(observed['originalScope'],scope,'allocation-scope-predecessor')
+-            for key in ('systemIdentifier','oid','sessionOid','currentOid','postgresOid'):
+-                p.same(observed['catalogIdentity'][key], catalog[key], 'allocation-observed-identity')
+-            names = self.sql(s.CATALOG_NAMES,catalog=True)
+-            p.require(p.TARGET not in names,'allocation-existing-name')
+-            self.inspect()
+-            p.same(b'',self.t.run(p.argv('allocate'),timeout=90,limit=65536),'allocate-unknown-output')
+-            # OID does not exist before creation. Allocation admission pins the
+-            # cluster/actors, never predicts a future OID. Strict returned readback
+-            # becomes the root-reviewed target identity for the NEXT admission.
+-            self.target = {k:catalog[k] for k in ('systemIdentifier','sessionOid','currentOid','postgresOid')}
+-            native = self.native()
+-            self.target = {k:native[k] for k in ('systemIdentifier','oid','sessionOid','currentOid','postgresOid')}
+-            props = self.sql(s.PROPERTIES)
+-            expected = self.a.get('creationProperties')
+-            p.require(type(expected) is dict and set(expected)=={'owner','encoding','collate','ctype','localeProvider','icuLocale'},'allocation-property-fields')
+-            p.same(expected,{k:props[k] for k in expected},'allocation-actual-owner-locale')
+-            j.record(self.path/'target.json',{'identity':native,'properties':props})
+-        elif self.stage == 'render419':
+-            self.native()
+-            p.same({'schemas':[],'relations':0,'functions':0},self.sql(s.EMPTY),'render-empty-target')
+-            j.private(ARCHIVE)
+-            p.same(16232305,ARCHIVE.stat().st_size,'archive-bytes')
+-            p.same(p.ARCHIVE_SHA,file_sha(ARCHIVE),'archive-sha')
+-            j.record(self.path/'archive-binding.json',{'path':str(ARCHIVE),'sha256':p.ARCHIVE_SHA,'bytes':16232305})
+-            rendered = self.t.run(p.argv('render419'),input_file=ARCHIVE,timeout=120,limit=134217728)
+-            p.same(p.ARCHIVE_SHA,file_sha(ARCHIVE),'archive-after-sha')
+-            j.write(self.path/'rendered.sql',rendered)
+-            guarded = s.restore(rendered,self.target)
+-            j.write(self.path/'guarded-restore.sql',guarded)
+-            j.record(self.path/'render.json',{'renderedSHA256':p.digest(rendered),'guardedSHA256':p.digest(guarded),
+-                'nativeRestore':False,'requiresFreshRootReview':True})
+-        else:
+-            self.native()
+-            self.compare_properties(self.sql(s.PROPERTIES))
+-            if self.stage == 'restore419':
+-                p.same({'schemas':[],'relations':0,'functions':0},self.sql(s.EMPTY),'restore-empty-preflight')
+-            else:
+-                # Capture expects the *prior* version count before the mutation.
+-                number = int(self.stage[5:])
+-                saved = self.stage
+-                self.stage = 'restore419' if number==17 else 'apply'+str(number-1)
+-                try:
+-                    before = self.capture()
+-                finally:
+-                    self.stage = saved
+-                # Backend PID differs on independent observations. Everything
+-                # else, including full definitions and history, stays exact.
+-                before['identity'].pop('pid')
+-                previous = self.predecessor_state(before)
+-            self.mutate_sql(payload)
+-            after = self.capture()
+-            p.require(after['identity']['pid'] != j.read(self.path/'commit-ack.json')['returned'][-1]['pid'], 'independent-postreadback-backend')
+-            after['identity'].pop('pid')
+-            self.compare_properties(after['properties'])
+-            self.definitions(after['definitions'], 'postDefinitionPins')
+-            if self.stage == 'restore419':
+-                p.same(self.plan['baselineHistoryDigest'],after['historyDigest'],'restore419-history-digest')
+-                tables = {k:v for k,v in after['snapshot'].items() if isinstance(v,dict) and set(v)=={'count','digest'}}
+-                p.same(self.plan['baselineTables'],tables,'restore419-ordinary-table-map')
+-                p.same(self.plan['baselineSequencesCensus'],after['snapshot']['__pg_sequences__'],'restore419-sequences-census')
+-                # Explicit states are retained but have no independent donor map.
+-                j.record(self.path/'sequence-boundary.json',{'explicitStateCaptured':True,
+-                    'independentInitialLogCntIsCalledComparison':False})
+-            else:
+-                number = int(self.stage[5:])
+-                entry = self.plan['migrations'][str(number)]
+-                history = previous['history']+[{'version':'202610170000'+str(number),'name':entry['name'],
+-                    'statements':[(MIGRATIONS/entry['filename']).read_text()]}]
+-                p.same(history,after['history'],'atomic-complete-body-history-readback')
+-                proof = previous['statementProof']+[{'version':'202610170000'+str(number),
+-                    'cardinality':1,'dimensions':'[1:1]','sha256':[entry['sha256']]}]
+-                p.same(proof,after['statementProof'],'independent-history-statement-cardinality-sha')
+-                for field in ('snapshot',):
+-                    p.same({k:v for k,v in previous[field].items() if k!='supabase_migrations.schema_migrations'},
+-                           {k:v for k,v in after[field].items() if k!='supabase_migrations.schema_migrations'}, 'upgrade-existing-data-sequences')
+-            j.record(self.path/'state.json',after)
+-        p.same_scope(scope,self.original_scope(),'final-original-scope')
+-        j.record(self.path/'complete.json', {'stage':self.stage,'status':'complete','source':p.SOURCE,'app':p.APP,
+-            'invocation':self.a['invocation'],'entry':self.a['managerEntry'],
+-            'managerAckSHA256':file_sha(self.path/'manager-ack.json'),'scopeSchema':p.SCOPE_SCHEMA,
+-            'admissionSHA256':file_sha(ROOT/'admissions'/(self.stage+'.json')),
+-            'claim':'Only this native target/history stage. No ordinary caller, money, browser or full restore acceptance.'})
++        before = self.phase('before',s.before(p.CATALOG),'postgres',1)[0]
++        self.catalog_row(before,'before')
++        p.same_scope(self.parent['originalScope'],before['scope'],'allocation-observed-full-scope')
++        pre,ack = self.phase('create',s.create(p.CATALOG,before),'postgres',2)
++        candidate = ack.get('properties',{}).get('oid') if type(ack) is dict and type(ack.get('properties')) is dict else None
++        if type(candidate) is int and 0 < candidate <= 4294967295:
++            self.returned_oid = candidate  # Evidence only; never target argv authority.
++        self.actual_oid = p.acknowledgement(pre,ack,before)
++        j.record(self.path/'create-ack.json',{'oid':self.actual_oid,'before':pre,'after':ack,
++            'responseSHA256':file_sha(self.path/'create-response.json'),
++            'managerAckSHA256':file_sha(self.path/'manager-ack.json'),'retry':'FORBIDDEN'})
++        target = self.phase('target',s.target(self.actual_oid),p.TARGET,1)[0]
++        p.fields(target,('phase','identity','properties','inventory','pgCatalogOid'),'target-envelope-fields')
++        p.same('target',target['phase'],'target-phase')
++        p.identity(target['identity'],dict(p.CATALOG,oid=self.actual_oid),p.TARGET)
++        p.require(target['identity']['pid'] != ack['identity']['pid'],'independent-target-readback-backend')
++        p.properties(target['properties'],self.actual_oid,before['profile'])
++        p.same(ack['properties'],target['properties'],'ack-target-properties-exact')
++        p.inventory(target['inventory'],before['profile'],target['pgCatalogOid'])
++        after = self.phase('after',s.after(p.CATALOG),'postgres',1)[0]
++        self.catalog_row(after,'after',('properties',))
++        p.same(before['profile'],after['profile'],'final-complete-profile')
++        p.properties(after['properties'],self.actual_oid,before['profile'])
++        p.same(target['properties'],after['properties'],'target-final-properties-exact')
++        p.same(14,self.t.index,'allocation-fourteen-requests')
++        j.verify_manager_ack(self.path,p.ALLOCATE_UNIT,self.a['managerEntry'],300)
++        p.same(self.a['packageSHA256'],source_seal(),'final-source-exact')
++        j.record(self.path/'target.json',target)
++        j.record(self.path/'complete.json',{'stage':'allocate','status':'complete','source':p.SOURCE,'app':p.APP,
++            'target':p.TARGET,'targetOid':self.actual_oid,'invocation':self.a['invocation'],
++            'entry':self.a['managerEntry'],'managerAckSHA256':file_sha(self.path/'manager-ack.json'),
++            'createAckSHA256':file_sha(self.path/'create-ack.json'),'targetSHA256':file_sha(self.path/'target.json'),
++            'admissionSHA256':file_sha(ROOT/'admissions/allocate.json'),'originalScopeSHA256':p.SCOPE_SHA,
++            'claim':'Allocation and declared empty inventory only; no restore, caller or whole-installation proof.',
++            'successorGranted':False})
+ 
+ 
+ def main():
+     os.umask(0o077)
+-    p.require(len(sys.argv)==3 and sys.argv[1]=='--run', 'usage-controller-run-fixed-stage')
+-    stage = sys.argv[2]
+-    plan, admission, parent = ready(stage)
+-    # Root owns the single finite manager unit and operating exclusion. This
+-    # controller never acquires a lock, starts a manager or launches successors.
+-    limits = resources()
++    p.same(['--run','allocate'],sys.argv[1:],'fixed-allocation-entry')
++    plan,admission,parent = ready('allocate')
+     invocation = os.environ.get('INVOCATION_ID','')
+     p.require(re.fullmatch('[a-f0-9]{32}',invocation) is not None,'actual-manager-invocation')
+-    p.same(p.OBSERVE_UNIT,admission.get('unitName'),'admitted-one-unit')
++    entry = j.self_identity()
++    p.resource(entry['resources'])
++    p.same(os.getuid(),admission['uid'],'actual-entry-uid')
+     admission = dict(admission,invocation=invocation)
+-    stages = ROOT/'stages'
+-    j.private(stages,True)
+-    # Every attempt reserves this exact stage before any external request. Even
+-    # a failed source check leaves a fence. There is no adopt/drop/cleanup entry.
+-    path = j.begin(stages,stage, {'stage':stage,'admissionSHA256':file_sha(ROOT/'admissions'/(stage+'.json')),
+-        'admission':admission,'planSHA256':file_sha(ROOT/'plan.json'),'packageSHA256':source_seal(),
+-        'uid':os.getuid(),'controllerPID':os.getpid(),'resources':limits,'retry':'FORBIDDEN'})
++    path = j.begin(ROOT/'stages','allocate',{'stage':'allocate','target':p.TARGET,'admission':admission,
++        'admissionSHA256':file_sha(ROOT/'admissions/allocate.json'),'packageSHA256':source_seal(),
++        'uid':os.getuid(),'controllerPID':os.getpid(),'resources':entry['resources'],
++        'retry':'FORBIDDEN','unknownOutcome':'FENCE_NAME_AND_ANY_KNOWN_OID_NO_SUCCESSOR'})
++    controller = Controller(plan,admission,parent,path)
+     try:
+-        controller = Controller(stage,plan,admission,parent,path)
+-        entry = j.manager_ack(controller.t, path, p.OBSERVE_UNIT, admission['uid'], 300)
+-        admission['managerEntry'] = entry
+-        p.same(invocation, entry['invocation'], 'observe-manager-entry-invocation')
++        bound = j.manager_ack(controller.t,path,p.ALLOCATE_UNIT,admission['uid'],300)
++        p.same(entry,bound,'manager-entry-stable')
++        p.same(invocation,bound['invocation'],'manager-real-invocation')
++        admission['managerEntry'] = bound
+         controller.run()
+     except BaseException as error:
+-        j.record(path/'failure.json',{'errorType':type(error).__name__,
+-            'status':'FENCED_NO_REPLAY','backend':'UNKNOWN','commitACK':'inspect retained receipts'})
++        j.record(path/'failure.json',{'errorType':type(error).__name__,'status':'FENCED_NO_REPLAY',
++            'target':p.TARGET,'knownTargetOid':controller.actual_oid,'candidateReturnedOid':controller.returned_oid,
++            'candidateAuthority':False,'backendDeath':'UNASSESSED',
++            'createOutcome':'UNKNOWN_OR_REFUSED_INSPECT_RAW_RECEIPTS','successorGranted':False})
+         raise
+ 
+ 
+-if __name__=='__main__':
++if __name__ == '__main__':
+     try:
+         main()
+     except BaseException:
+-        print('REFUSED: inspect private intent/streams; no replay',file=sys.stderr)
++        print('REFUSED: preserve attempt and known name/OID; no replay',file=sys.stderr)
+         raise SystemExit(1)
+--- IMMUTABLE/runtime-v2/policy.py
++++ NEW/runtime-allocation-v1/policy.py
+@@ -1,4 +1,4 @@
+-"""Finite budget target/history rules. This is a trusted local parent boundary."""
++"""Allocation-only prospective rules. Installed state and authority require fresh root review."""
+ import hashlib
+ import json
+ import re
+@@ -11,14 +11,10 @@
+ PROJECT = 'openplan-restore-target-2026091050'
+ NETWORK = 'supabase_network_' + PROJECT
+ NETWORK_ID = 'a095943e3f3c26f3c41fb1df0054bf455c210eafc17a5f650e48e35b2bd2b154'
+-ARCHIVE_SHA = '181caa01d5ebe66b50da9dcba1242b225e75cfdc8bd0fe03e3c4a9ae86e4d398'
+-STAGES = ('observe', 'allocate', 'render419', 'restore419', 'apply17', 'apply18', 'apply19')
+-PARENT = dict(zip(STAGES[1:], STAGES))
++ALLOCATE_UNIT = 'openplan-budget-settings-allocation-v1'
+ PREFIX = ['/usr/bin/docker', 'exec', '-i', CONTAINER]
+ ENV = {'PATH': '/usr/bin:/bin', 'HOME': '/nonexistent', 'LANG': 'C.UTF-8'}
+ SCOPE_SCHEMA = 'budget-protected-catalog-v2'
+-CAPTURE_UNIT = 'openplan-budget-catalog-settings-v2-20261016'
+-OBSERVE_UNIT = 'openplan-budget-settings-v2-observe'
+ NATIVE_ENV = ['/usr/bin/env', '-i', 'PATH=/usr/bin:/bin', 'LANG=C.UTF-8',
+     'HOME=/nonexistent', 'PGPASSFILE=/nonexistent/openplan-budget-catalog-v2-20261016.pgpass',
+     'PGSERVICEFILE=/nonexistent/openplan-budget-catalog-v2-20261016.pg_service.conf',
+@@ -34,7 +30,17 @@
+ 
+ 
+ def same(expected, actual, reason):
+-    require(type(expected) is type(actual) and expected == actual, reason)
++    require(typed_equal(expected, actual), reason)
++
++
++def typed_equal(expected, actual):
++    if type(expected) is not type(actual):
++        return False
++    if type(expected) is dict:
++        return set(expected) == set(actual) and all(typed_equal(v, actual[k]) for k, v in expected.items())
++    if type(expected) is list:
++        return len(expected) == len(actual) and all(typed_equal(x, y) for x, y in zip(expected, actual))
++    return expected == actual
+ 
+ 
+ def positive(value, reason):
+@@ -76,17 +82,6 @@
+             same(expected[key], row.get(key), 'native-pin-'+key)
+ 
+ 
+-def history(rows, versions):
+-    require(type(rows) is list and len(rows) == len(versions), 'history-count')
+-    same(versions, [r.get('version') for r in rows], 'history-versions')
+-    for row in rows:
+-        same(['name', 'statements', 'version'], sorted(row), 'history-complete-fields')
+-        require(row.get('name') is None or type(row.get('name')) is str, 'history-name')
+-        require(row.get('statements') is None or
+-                (type(row.get('statements')) is list and
+-                 all(x is None or type(x) is str for x in row.get('statements'))), 'history-statements')
+-
+-
+ def resource(row):
+     for key, value in {'memoryMax': 536870912, 'swapMax': 0,
+                        'cpuMax': '50000 100000', 'tasksMax': 64}.items():
+@@ -109,7 +104,7 @@
+ 
+ 
+ def argv(kind, database=TARGET):
+-    require(kind == 'sql' and database == 'postgres', 'HELD_NON_CATALOG_COMMAND')
++    require(kind == 'sql' and database in ('postgres', TARGET), 'allocation-fixed-sql-database')
+     common = ['-h', '/var/run/postgresql', '-p', '5432', '-w', '-U', 'supabase_admin']
+     return PREFIX+NATIVE_ENV+['psql', '-XqAt']+common+['-d', database, '-v', 'ON_ERROR_STOP=1']
+ 
+@@ -164,7 +159,7 @@
+ 
+ 
+ def manager_argv(unit):
+-    require(unit in (CAPTURE_UNIT, OBSERVE_UNIT), 'manager-fixed-owned-unit')
++    require(unit == ALLOCATE_UNIT, 'manager-fixed-owned-unit')
+     return ['/usr/bin/systemctl', '--user', 'show', unit+'.service', '--no-pager',
+             '--property='+','.join(MANAGER_FIELDS)]
+ 
+@@ -236,3 +231,149 @@
+     for key, expected in {'MemoryMax':536870912, 'MemorySwapMax':0,
+                           'CPUQuotaPerSecUSec':500000, 'TasksMax':64}.items():
+         same(expected, properties.get(key), 'manager-resource-'+key)
++
++CATALOG = {'systemIdentifier': '7683856985084612646', 'oid': 5,
++           'sessionOid': 10, 'currentOid': 10, 'postgresOid': 16384}
++SCOPE_SHA = '6b662207002833fc5b9dee820cc628d0313689810d42f1f977e731a4f2435c65'
++IDENTITY_KEYS = set(('database','oid','systemIdentifier','pid','sessionRole','currentRole',
++    'sessionOid','currentOid','postgresOid','adminSuperuser','postgresSuperuser','applicationName','version'))
++PROPERTY_KEYS = set(('database','oid','owner','ownerOid','encoding','collate','ctype',
++    'localeProvider','icuLocale','icuRules','collationVersion','actualCollationVersion',
++    'tablespaceName','tablespaceOid','allowConnections','connectionLimit','isTemplate',
++    'acl','effectiveAcl','settings'))
++
++
++def fields(row, expected, reason):
++    require(type(row) is dict and set(row) == set(expected), reason)
++
++
++def oid(value, reason):
++    require(type(value) is int and 0 < value <= 4294967295, reason)
++
++
++def identity(row, expected, database):
++    fields(row, IDENTITY_KEYS, 'identity-complete-fields')
++    native(row, expected, database)
++    for key in ('oid','sessionOid','currentOid','postgresOid'):
++        oid(row[key], 'identity-oid-'+key)
++
++
++def names(row, protected, *, after=False):
++    require(type(row) is list and all(type(x) is str and bool(x) for x in row), 'catalog-names-type')
++    require(len(row) == len(set(row)), 'catalog-names-unique')
++    expected = [x['name'] for x in protected['databases']]
++    same(set(expected) | ({TARGET} if after else set()), set(row), 'catalog-exact-name-difference')
++    same(len(expected)+(1 if after else 0), len(row), 'catalog-exact-name-count')
++    if not after:
++        require(TARGET not in row, 'allocation-known-name-absent')
++
++
++def profile(row):
++    fields(row, ('creator','owner','databaseOwnerRole','tablespace','permissions','template'), 'profile-fields')
++    fields(row['creator'], ('name','oid','superuser','canLogin','createdb'), 'profile-creator-fields')
++    for key,value in {'name':'supabase_admin','oid':10,'superuser':True,'canLogin':True}.items():
++        same(value, row['creator'][key], 'profile-creator-'+key)
++    require(type(row['creator']['createdb']) is bool, 'profile-creator-createdb-type')
++    same({'name':'postgres','oid':16384,'superuser':False}, row['owner'], 'profile-owner')
++    same({'name':'pg_database_owner','oid':6171,'superuser':False,'canLogin':False},
++         row['databaseOwnerRole'], 'profile-built-in-database-owner')
++    fields(row['tablespace'], ('name','oid'), 'profile-tablespace-fields')
++    same('pg_default', row['tablespace']['name'], 'profile-tablespace-name')
++    oid(row['tablespace']['oid'], 'profile-tablespace-oid')
++    same({'canSetOwner':True,'canCreateInTablespace':True}, row['permissions'], 'profile-permissions')
++    t = row['template']
++    fields(t, (PROPERTY_KEYS-{'database','effectiveAcl'}) | {'name'}, 'profile-template-fields')
++    same('template0', t['name'], 'profile-template-name')
++    same(True, t['isTemplate'], 'profile-template-is-template')
++    same(None, t['icuRules'], 'profile-template-rules-null')
++    same(None, t['collationVersion'], 'profile-template-stored-version-null')
++    for key in ('oid','ownerOid','tablespaceOid'):
++        oid(t[key], 'profile-template-oid-'+key)
++    for key in ('owner','encoding','collate','ctype','localeProvider','tablespaceName'):
++        require(type(t[key]) is str and bool(t[key]), 'profile-template-text-'+key)
++    for key in ('icuLocale','actualCollationVersion'):
++        require(t[key] is None or type(t[key]) is str, 'profile-template-nullable-'+key)
++    require(type(t['allowConnections']) is bool and type(t['connectionLimit']) is int, 'profile-template-flags')
++    require(t['acl'] is None or (type(t['acl']) is list and all(type(x) is str for x in t['acl'])), 'profile-template-acl')
++    settings(t['settings'])
++
++
++def acl_rows(owner, schema=False):
++    pairs = [(0,'USAGE'),(owner,'CREATE'),(owner,'USAGE')] if schema else [
++        (0,'CONNECT'),(0,'TEMPORARY'),(owner,'CONNECT'),(owner,'CREATE'),(owner,'TEMPORARY')]
++    return [{'grantorOid':owner,'granteeOid':grantee,'privilege':right,'isGrantable':False}
++            for grantee,right in pairs]
++
++
++def properties(row, actual_oid, lookup):
++    oid(actual_oid, 'target-actual-positive-oid')
++    fields(row, PROPERTY_KEYS, 'target-property-fields')
++    expected = {'database':TARGET,'oid':actual_oid,'owner':'postgres','ownerOid':16384,
++        'encoding':'UTF8','collate':'C','ctype':'C','localeProvider':'c',
++        'icuLocale':None,'icuRules':None,'collationVersion':None,'actualCollationVersion':None,
++        'tablespaceName':'pg_default','tablespaceOid':lookup['tablespace']['oid'],
++        'allowConnections':True,'connectionLimit':-1,'isTemplate':False,'acl':None,
++        'effectiveAcl':acl_rows(16384),'settings':{'rows':0,'digest':'d41d8cd98f00b204e9800998ecf8427e'}}
++    same(expected, row, 'target-prospective-properties')
++
++
++def inventory(row, lookup, catalog_oid):
++    fields(row, ('schemas','relations','routines','extensions'), 'empty-inventory-fields')
++    same(0, row['relations'], 'empty-relations')
++    same(0, row['routines'], 'empty-routines')
++    require(type(row['schemas']) is list and len(row['schemas']) == 1, 'empty-only-public-schema')
++    r = row['schemas'][0]
++    fields(r, ('name','oid','owner','ownerOid','acl','aclType','aclDimensions','aclCardinality','effectiveAcl'), 'schema-fields')
++    oid(r['oid'], 'schema-actual-oid')
++    same('public', r['name'], 'schema-name')
++    same('pg_database_owner', r['owner'], 'schema-owner-name')
++    same(lookup['databaseOwnerRole']['oid'], r['ownerOid'], 'schema-owner-oid')
++    require(type(r['acl']) is list and len(r['acl']) == 2 and all(type(x) is str for x in r['acl']),
++            'schema-raw-two-nonnull-entries')
++    same('aclitem[]', r['aclType'], 'schema-acl-sql-type')
++    same('[1:2]', r['aclDimensions'], 'schema-acl-dimensions')
++    same(2, r['aclCardinality'], 'schema-acl-cardinality')
++    same(acl_rows(lookup['databaseOwnerRole']['oid'], True), r['effectiveAcl'], 'schema-exact-effective-acl')
++    oid(catalog_oid, 'target-pg-catalog-actual-oid')
++    require(type(row['extensions']) is list and len(row['extensions']) == 1, 'empty-only-plpgsql')
++    e = row['extensions'][0]
++    fields(e, ('name','oid','version','namespace','namespaceOid','owner','ownerOid','relocatable'), 'extension-fields')
++    oid(e['oid'], 'extension-actual-oid')
++    same({'name':'plpgsql','oid':e['oid'],'version':'1.0','namespace':'pg_catalog',
++          'namespaceOid':catalog_oid,'owner':'supabase_admin','ownerOid':10,'relocatable':False},
++         e, 'extension-prospective-properties')
++
++
++def unique_object(pairs):
++    result = {}
++    for key,value in pairs:
++        require(key not in result, 'envelope-duplicate-key')
++        result[key] = value
++    return result
++
++
++def envelopes(raw, count):
++    require(type(raw) is bytes, 'envelope-bytes')
++    values = [json.loads(line, object_pairs_hook=unique_object) for line in raw.splitlines() if line.strip()]
++    same(count, len(values), 'allocation-exact-envelope-count')
++    return values
++
++
++def acknowledgement(pre, ack, before):
++    fields(pre, ('phase','identity','profile','scope','names'), 'create-before-fields')
++    same('create-before', pre['phase'], 'create-before-phase')
++    identity(pre['identity'], CATALOG, 'postgres')
++    profile(pre['profile'])
++    same(before['profile'], pre['profile'], 'create-fresh-profile')
++    same_scope(before['scope'], pre['scope'], 'create-fresh-full-scope')
++    names(pre['names'], before['scope'])
++    same(before['names'], pre['names'], 'create-fresh-names')
++    fields(ack, ('phase','identity','properties'), 'create-ack-fields')
++    same('create-ack', ack['phase'], 'actual-create-ack-phase')
++    identity(ack['identity'], CATALOG, 'postgres')
++    same(pre['identity'], ack['identity'], 'create-ack-same-backend')
++    actual_oid = ack['properties'].get('oid') if type(ack['properties']) is dict else None
++    oid(actual_oid, 'actual-create-ack-positive-oid')
++    require(actual_oid not in {x['oid'] for x in before['scope']['databases']}, 'create-ack-new-oid')
++    properties(ack['properties'], actual_oid, before['profile'])
++    return actual_oid
+--- IMMUTABLE/runtime-v2/sql.py
++++ NEW/runtime-allocation-v1/sql.py
+@@ -1,17 +1,6 @@
+-"""Fixed SQL builders. The lexer only admits these pinned sources and pg_restore output."""
+-import re
+-
++"""Four fixed allocation phases. No operator SQL, restore or migration path."""
+ import policy as p
+ 
+-BOUNDS = "SET LOCAL statement_timeout='60s'; SET LOCAL lock_timeout='3s'; SET LOCAL idle_in_transaction_session_timeout='20s'; SET LOCAL work_mem='16MB';"
+-HISTORY_ROWS = "SELECT coalesce(jsonb_agg(jsonb_build_object('version',version,'name',name,'statements',statements) ORDER BY version),'[]'::jsonb) FROM supabase_migrations.schema_migrations"
+-HISTORY_DIGEST = "SELECT md5(coalesce(string_agg(md5(to_jsonb(h)::text),'' ORDER BY md5(to_jsonb(h)::text)),'')) FROM supabase_migrations.schema_migrations h"
+-HISTORY_STATEMENTS = """SELECT coalesce(jsonb_agg(jsonb_build_object('version',h.version,
+- 'cardinality',cardinality(h.statements),'dimensions',array_dims(h.statements),
+- 'sha256',(SELECT coalesce(jsonb_agg(CASE WHEN u.statement IS NULL THEN NULL ELSE
+- encode(pg_catalog.sha256(pg_catalog.convert_to(u.statement,'UTF8')),'hex') END
+- ORDER BY u.ordinality),'[]'::jsonb) FROM unnest(h.statements) WITH ORDINALITY u(statement,ordinality)))
+- ORDER BY h.version),'[]'::jsonb) FROM supabase_migrations.schema_migrations h"""
+ IDENTITY = """SELECT jsonb_build_object('database',current_database(),
+  'oid',(SELECT oid::int8 FROM pg_database WHERE datname=current_database()),
+  'systemIdentifier',(SELECT system_identifier::text FROM pg_control_system()),
+@@ -48,70 +37,11 @@
+  'roles',(SELECT md5(string_agg(md5(to_jsonb(r)::text),'' ORDER BY oid)) FROM pg_authid r),
+  'memberships',(SELECT md5(coalesce(string_agg(md5(to_jsonb(m)::text),'' ORDER BY roleid,member,grantor),'')) FROM pg_auth_members m),
+  'globalSettings',(SELECT md5(coalesce(string_agg(md5(to_jsonb(s)::text),'' ORDER BY setrole),'')) FROM pg_db_role_setting s WHERE setdatabase=0))"""
+-PROPERTIES = """SELECT jsonb_build_object('database',d.datname,'oid',d.oid::int8,
+- 'owner',pg_get_userbyid(d.datdba),'ownerOid',d.datdba::int8,'acl',d.datacl,
+- 'encoding',pg_encoding_to_char(d.encoding),'collate',d.datcollate,'ctype',d.datctype,
+- 'localeProvider',d.datlocprovider,'icuLocale',d.datlocale,'collationVersion',d.datcollversion,
+- 'settings',("""+SETTINGS_SUMMARY+"""))
+- FROM pg_database d WHERE d.datname=current_database()"""
+ CATALOG_NAMES = "SELECT coalesce(jsonb_agg(datname ORDER BY datname),'[]') FROM pg_database"
+-
+-EMPTY = """SELECT jsonb_build_object('schemas',(SELECT coalesce(jsonb_agg(nspname ORDER BY nspname),'[]') FROM pg_namespace WHERE nspname NOT LIKE 'pg_%' AND nspname NOT IN ('public','information_schema')),
+- 'relations',(SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname NOT LIKE 'pg_%' AND n.nspname<>'information_schema'),
+- 'functions',(SELECT count(*) FROM pg_proc c JOIN pg_namespace n ON n.oid=c.pronamespace WHERE n.nspname NOT LIKE 'pg_%' AND n.nspname<>'information_schema'))"""
+-EMPTY_GUARD = """DO $empty$ BEGIN IF EXISTS(SELECT 1 FROM pg_namespace WHERE nspname NOT LIKE 'pg_%' AND nspname NOT IN ('public','information_schema')) OR
+- EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname NOT LIKE 'pg_%' AND n.nspname<>'information_schema') OR
+- EXISTS(SELECT 1 FROM pg_proc c JOIN pg_namespace n ON n.oid=c.pronamespace WHERE n.nspname NOT LIKE 'pg_%' AND n.nspname<>'information_schema')
+- THEN RAISE EXCEPTION 'restore-empty-guard'; END IF; END $empty$;"""
+-SNAPSHOT = """CREATE TEMP TABLE budget_snapshot(label text PRIMARY KEY,value jsonb) ON COMMIT DROP;
+-DO $snapshot$ DECLARE t record; value jsonb; BEGIN
+- FOR t IN SELECT n.nspname,c.relname,c.relkind FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+- WHERE c.relkind IN ('r','p','S') AND n.nspname NOT LIKE 'pg_%' AND n.nspname<>'information_schema' ORDER BY n.nspname,c.relname LOOP
+-  IF t.relkind='S' THEN EXECUTE format('SELECT pg_catalog.jsonb_build_object(''last_value'',s.last_value,''log_cnt'',s.log_cnt,''is_called'',s.is_called) FROM %I.%I s',t.nspname,t.relname) INTO value;
+-  ELSE EXECUTE format('SELECT jsonb_build_object(''count'',count(*),''digest'',md5(coalesce(string_agg(md5(to_jsonb(t)::text),'''' ORDER BY md5(to_jsonb(t)::text)),''''))) FROM ONLY %I.%I t',t.nspname,t.relname) INTO value; END IF;
+-  INSERT INTO pg_temp.budget_snapshot VALUES(t.nspname||'.'||t.relname,value);
+- END LOOP; END $snapshot$;
+-INSERT INTO pg_temp.budget_snapshot SELECT '__pg_sequences__',to_jsonb(md5(coalesce(string_agg(md5(to_jsonb(t)::text),'' ORDER BY md5(to_jsonb(t)::text)),''))) FROM pg_sequences t;
+-SELECT jsonb_build_object('snapshot',(SELECT jsonb_object_agg(label,value ORDER BY label) FROM pg_temp.budget_snapshot));"""
+-DEFINITIONS = """SELECT coalesce(jsonb_object_agg(p.oid::regprocedure::text,jsonb_build_object(
+- 'definition',pg_get_functiondef(p.oid),'owner',pg_get_userbyid(p.proowner),'ownerOid',p.proowner::int8,
+- 'language',l.lanname,'result',pg_get_function_result(p.oid),'definer',p.prosecdef,'volatility',p.provolatile,
+- 'config',p.proconfig,'rawACL',p.proacl,'effectiveACL',(SELECT coalesce(jsonb_agg(jsonb_build_object(
+- 'grantor',grantor::int8,'grantee',grantee::int8,'privilege',privilege_type,'grantable',is_grantable)
+- ORDER BY grantor,grantee,privilege_type),'[]') FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner)))))), '{}'::jsonb)
+- FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace JOIN pg_language l ON l.oid=p.prolang
+- WHERE n.nspname='public' AND p.prokind IN ('f','p')"""
+-WANTED = {
+- 'projects': ['id','workspace_id','budget_amount'],
+- 'project_deliverables': ['id','project_id','title','summary','owner_label','due_date','status','created_at','updated_at','budget_amount','percent_complete','assignee_user_id'],
+- 'project_spend_entries': ['id','project_id','deliverable_id','entry_date','amount','description','vendor_label','created_at'],
+- 'client_invoices': ['id','workspace_id','project_id','status'],
+- 'client_invoice_line_items': ['id','invoice_id','deliverable_id','amount'],
+- 'workspace_members': ['workspace_id','user_id','role']}
+-
+ 
+ def literal(value):
+     p.require(type(value) is str and '\0' not in value, 'sql-literal')
+     return "'"+value.replace("'", "''")+"'"
+-
+-
+-def wanted_sql():
+-    values = ','.join('('+literal(table)+','+literal(col)+')'
+-                      for table, columns in WANTED.items() for col in columns)
+-    return """WITH wanted(relation,col) AS (VALUES """+values+"""),
+- roles(name) AS (VALUES ('anon'),('authenticated'),('service_role'),('postgres'))
+- SELECT jsonb_agg(jsonb_build_object('role',roles.name,'roleMissing',r.oid IS NULL,
+- 'relation',w.relation,'column',w.col,'relationMissing',c.oid IS NULL,'attributeMissing',a.attnum IS NULL,
+- 'owner',pg_get_userbyid(c.relowner),'rls',c.relrowsecurity,'forceRLS',c.relforcerowsecurity,
+- 'type',format_type(a.atttypid,a.atttypmod),'notNull',a.attnotnull,'rawTableACL',c.relacl,'rawColumnACL',a.attacl,
+- 'effectiveTableACL',CASE WHEN c.oid IS NULL THEN NULL ELSE (SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY grantor,grantee,privilege_type),'[]') FROM aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) x) END,
+- 'effectiveColumnACL',CASE WHEN a.attnum IS NULL THEN NULL ELSE (SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY grantor,grantee,privilege_type),'[]') FROM aclexplode(coalesce(a.attacl,'{}'::aclitem[])) x) END,
+- 'tableSelect',CASE WHEN r.oid IS NULL OR c.oid IS NULL THEN NULL ELSE has_table_privilege(r.oid,c.oid,'SELECT') END,
+- 'columnSelect',CASE WHEN r.oid IS NULL OR a.attnum IS NULL THEN NULL ELSE has_column_privilege(r.oid,c.oid,a.attnum,'SELECT') END)
+- ORDER BY roles.name,w.relation,w.col) FROM wanted w CROSS JOIN roles
+- LEFT JOIN pg_roles r ON r.rolname=roles.name
+- LEFT JOIN pg_class c ON c.relnamespace='public'::regnamespace AND c.relname=w.relation
+- LEFT JOIN pg_attribute a ON a.attrelid=c.oid AND a.attname=w.col AND a.attnum>0 AND NOT a.attisdropped"""
+ 
+ 
+ def guard(identity, database=p.TARGET):
+@@ -132,143 +62,108 @@
+     return "DO $identity$ BEGIN IF "+' OR '.join(checks)+" THEN RAISE EXCEPTION 'native-same-backend-identity'; END IF; END $identity$;\n"
+ 
+ 
+-def statements(text, *, restore=False):
+-    """Return top-level spans. Reject unknown meta commands and unfinished COPY."""
+-    spans = []
+-    i = start = 0
+-    quote = None
+-    block = 0
+-    line_comment = False
+-    dollar = None
+-    copy_data = False
+-    while i < len(text):
+-        if copy_data:
+-            end = text.find('\n', i)
+-            p.require(end != -1, 'sql-copy-unterminated')
+-            if text[i:end].rstrip('\r') == r'\.':
+-                copy_data = False
+-                start = end+1
+-            i = end+1
+-            continue
+-        c = text[i]
+-        if line_comment:
+-            line_comment = c != '\n'
+-        elif block:
+-            if text.startswith('/*', i):
+-                block += 1; i += 1
+-            elif text.startswith('*/', i):
+-                block -= 1; i += 1
+-        elif dollar:
+-            if text.startswith(dollar, i):
+-                i += len(dollar)-1; dollar = None
+-        elif quote:
+-            if c == quote:
+-                if text[i:i+2] == quote*2:
+-                    i += 1
+-                else:
+-                    quote = None
+-        elif text.startswith('--', i):
+-            line_comment = True; i += 1
+-        elif text.startswith('/*', i):
+-            block = 1; i += 1
+-        elif c in "'\"":
+-            p.require(not (c=="'" and i>0 and text[i-1] in 'eE' and
+-                          (i==1 or not (text[i-2].isalnum() or text[i-2]=='_'))),
+-                      'sql-escape-string-unreviewed')
+-            quote = c
+-        elif c == '$' and (match := re.match(r'\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$', text[i:])):
+-            dollar = match.group(); i += len(dollar)-1
+-        elif c == '\\':
+-            end = text.find('\n', i)
+-            p.require(restore and (i == 0 or text[i-1] == '\n') and end != -1 and
+-                re.fullmatch(r'\\(?:unrestrict|restrict) [A-Za-z0-9]+\r?', text[i:end]),
+-                'sql-meta-command-unreviewed')
+-            prefix = re.sub(r'/\*.*?\*/|--[^\n]*', '', text[start:i], flags=re.S).strip()
+-            p.require(not prefix, 'sql-meta-position')
+-            i = end
+-            start = i+1
+-        elif c == ';':
+-            raw = text[start:i+1]
+-            # Comments are ignored for top-level transaction-token classification.
+-            token = re.sub(r'/\*.*?\*/|--[^\n]*', ' ', raw, flags=re.S).strip()
+-            p.require(bool(token), 'sql-empty-statement')
+-            spans.append((start, i+1, token))
+-            start = i+1
+-            if restore and re.match(r'^COPY\b', token, re.I):
+-                p.require(re.search(r'\bFROM stdin;\s*$', token, re.I), 'sql-copy-form')
+-                p.require(text[start:start+1] == '\n', 'sql-copy-newline')
+-                i += 1
+-                copy_data = True
+-        i += 1
+-    p.require(not (quote or dollar or block or copy_data), 'sql-unterminated')
+-    tail = re.sub(r'/\*.*?\*/|--[^\n]*', '', text[start:], flags=re.S).strip()
+-    p.require(not tail, 'sql-tail-unreviewed')
+-    return spans
++
++def acl(expression):
++    return """SELECT coalesce(jsonb_agg(jsonb_build_object('grantorOid',x.grantor::int8,
++ 'granteeOid',x.grantee::int8,'privilege',x.privilege_type,'isGrantable',x.is_grantable)
++ ORDER BY x.grantor,x.grantee,x.privilege_type COLLATE \"C\"),'[]'::jsonb)
++ FROM aclexplode("""+expression+") x"
+ 
+ 
+-def body(raw, *, outer=False, restore=False):
+-    text = raw.decode('utf8')
+-    spans = statements(text, restore=restore)
+-    p.require(bool(spans), 'sql-no-statements')
+-    # Only exact BEGIN / COMMIT wrappers are extracted. Function BEGINs are
+-    # inside dollar quotes. SAVEPOINT/END/START/PREPARE cannot pass as body SQL.
+-    transactions = [(a,b,t) for a,b,t in spans if re.match(
+-        r'^(BEGIN|COMMIT|END|ROLLBACK|START|SAVEPOINT|RELEASE|PREPARE|ABORT)\b', t, re.I)]
+-    if outer:
+-        p.require(len(transactions) == 2 and transactions[0] == spans[0] and
+-                  transactions[1] == spans[-1] and
+-                  transactions[0][2].upper() == 'BEGIN;' and
+-                  transactions[1][2].upper() == 'COMMIT;', 'sql-outer-atomicity')
+-        a,b,_ = transactions[0]
+-        c,d,_ = transactions[1]
+-        # Keep comments and pg_restore restriction commands in place.
+-        return (text[:a]+text[a:b].replace('BEGIN;', '', 1)+text[b:c]+
+-                text[c:d].replace('COMMIT;', '', 1)+text[d:]).encode()
+-    p.same([], transactions, 'sql-body-transaction-control')
+-    return raw
++DB_BASE = """'oid',d.oid::int8,'owner',pg_get_userbyid(d.datdba),'ownerOid',d.datdba::int8,
++ 'encoding',pg_encoding_to_char(d.encoding),'collate',d.datcollate,'ctype',d.datctype,
++ 'localeProvider',d.datlocprovider::text,'icuLocale',d.datlocale,'icuRules',d.daticurules,
++ 'collationVersion',d.datcollversion,'actualCollationVersion',pg_database_collation_actual_version(d.oid),
++ 'tablespaceName',(SELECT spcname FROM pg_tablespace WHERE oid=d.dattablespace),
++ 'tablespaceOid',d.dattablespace::int8,'allowConnections',d.datallowconn,
++ 'connectionLimit',d.datconnlimit,'isTemplate',d.datistemplate,'acl',d.datacl,
++ 'settings',("""+SETTINGS_SUMMARY+")"
+ 
+ 
+-def migration(raw, number, name, identity, history_digest):
+-    p.require(number in (17,18,19), 'migration-number')
+-    p.require(re.fullmatch('[a-f0-9]{32}', history_digest), 'migration-history-digest')
+-    raw.decode('utf8')
+-    payload = body(raw, outer=number == 19)
+-    text = "BEGIN;\n"+BOUNDS+'\n'+guard(identity)
+-    text += "SET LOCAL ROLE postgres;\nDO $role$ BEGIN IF current_user<>'postgres' OR (SELECT rolsuper FROM pg_roles WHERE rolname=current_user) THEN RAISE EXCEPTION 'migration-role'; END IF; END $role$;\n"
+-    text += 'LOCK TABLE supabase_migrations.schema_migrations IN EXCLUSIVE MODE;\n'
+-    text += "DO $history$ BEGIN IF ("+HISTORY_DIGEST+") IS DISTINCT FROM "+literal(history_digest)+" THEN RAISE EXCEPTION 'migration-history-race'; END IF; END $history$;\n"
+-    text += payload.decode('utf8')+'\n'
+-    text += 'INSERT INTO supabase_migrations.schema_migrations(version,name,statements) VALUES ('
+-    # ASCII hex contains no backslashes or apostrophes. History text therefore
+-    # does not depend on either standard_conforming_strings setting. The body
+-    # still has the explicit SET and same-backend guard before its own parsing.
+-    encoded = "pg_catalog.convert_from(pg_catalog.decode('"+raw.hex()+"','hex'),'UTF8')"
+-    text += literal('202610170000'+str(number))+','+literal(name)+',ARRAY['+encoded+']::text[]);\n'
+-    text += "SELECT jsonb_build_object('transactionID',pg_current_xact_id()::text,'pid',pg_backend_pid(),'role',current_user);\nCOMMIT;\n"
+-    text += "SELECT jsonb_build_object('commitACK',true,'pid',pg_backend_pid(),'inTransaction',false);\n"
+-    return ("SET application_name='budget-target-history'; SET standard_conforming_strings=on;\n"+text).encode()
++def db_properties(name, *, template=False):
++    key = 'name' if template else 'database'
++    effective = '' if template else ", 'effectiveAcl',("+acl("coalesce(d.datacl,acldefault('d',d.datdba))")+")"
++    return "SELECT jsonb_build_object('"+key+"',d.datname,"+DB_BASE+effective+") FROM pg_database d WHERE d.datname="+literal(name)
+ 
+ 
+-def restore(raw, identity):
+-    # Rendering is a separate admitted read-only stage. Root reviews its exact
+-    # generated guarded SQL before publishing restore419's input hash.
+-    extracted = body(raw, outer=True, restore=True)
+-    # pg_restore emits zero timeout defaults. Keep the fixed finite bounds
+-    # throughout the actual restore, rather than letting that prologue undo them.
+-    text = extracted.decode()
+-    replacements = []
+-    for a,b,token in statements(text, restore=True):
+-        match = re.fullmatch(r'SET (statement_timeout|lock_timeout|idle_in_transaction_session_timeout|transaction_timeout) = 0;', token)
+-        if match:
+-            value = {'statement_timeout':'60s','lock_timeout':'3s',
+-                     'idle_in_transaction_session_timeout':'20s','transaction_timeout':'180s'}[match[1]]
+-            replacements.append((a,b,"SET LOCAL "+match[1]+"='"+value+"';"))
+-        elif re.match(r'^SET\s+(?:LOCAL\s+|SESSION\s+)?(?:statement_timeout|lock_timeout|idle_in_transaction_session_timeout|transaction_timeout)\b',token,re.I):
+-            raise ValueError('restore-timeout-form-unreviewed')
+-    for a,b,value in reversed(replacements):
+-        text = text[:a]+value+text[b:]
+-    extracted = text.encode()
+-    # Restriction commands may surround the script. They are not allowed inside
+-    # our SQL transaction; leaving them there is safe in psql restricted mode.
+-    return ("SET application_name='budget-target-history'; SET standard_conforming_strings=on;\nBEGIN;\n"+
+-        BOUNDS+'\n'+guard(identity)+EMPTY_GUARD+'\n\\o /dev/null\n').encode()+extracted+b"\n\\o\nCOMMIT;\nSELECT jsonb_build_object('commitACK',true,'pid',pg_backend_pid(),'inTransaction',false);\n"
++PROFILE = """SELECT jsonb_build_object(
++ 'creator',(SELECT jsonb_build_object('name',rolname,'oid',oid::int8,'superuser',rolsuper,
++ 'canLogin',rolcanlogin,'createdb',rolcreatedb) FROM pg_roles WHERE rolname='supabase_admin'),
++ 'owner',(SELECT jsonb_build_object('name',rolname,'oid',oid::int8,'superuser',rolsuper) FROM pg_roles WHERE rolname='postgres'),
++ 'databaseOwnerRole',(SELECT jsonb_build_object('name',rolname,'oid',oid::int8,'superuser',rolsuper,
++ 'canLogin',rolcanlogin) FROM pg_roles WHERE rolname='pg_database_owner'),
++ 'tablespace',(SELECT jsonb_build_object('name',spcname,'oid',oid::int8) FROM pg_tablespace WHERE spcname='pg_default'),
++ 'permissions',jsonb_build_object('canSetOwner',pg_has_role('supabase_admin','postgres','SET'),
++ 'canCreateInTablespace',has_tablespace_privilege('supabase_admin','pg_default','CREATE')),
++ 'template',("""+db_properties('template0',template=True)+"))"
++
++PROPERTIES = db_properties(p.TARGET)
++INVENTORY = """SELECT jsonb_build_object(
++ 'schemas',(SELECT coalesce(jsonb_agg(jsonb_build_object('name',n.nspname,'oid',n.oid::int8,
++ 'owner',pg_get_userbyid(n.nspowner),'ownerOid',n.nspowner::int8,'acl',n.nspacl,
++ 'aclType',pg_typeof(n.nspacl)::text,'aclDimensions',array_dims(n.nspacl),
++ 'aclCardinality',cardinality(n.nspacl),'effectiveAcl',("""+acl('n.nspacl')+"""))
++ ORDER BY n.nspname COLLATE "C"),'[]'::jsonb) FROM pg_namespace n
++ WHERE left(n.nspname,3)<>'pg_' AND n.nspname<>'information_schema'),
++ 'relations',(SELECT count(*)::int8 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
++ WHERE left(n.nspname,3)<>'pg_' AND n.nspname<>'information_schema'),
++ 'routines',(SELECT count(*)::int8 FROM pg_proc c JOIN pg_namespace n ON n.oid=c.pronamespace
++ WHERE left(n.nspname,3)<>'pg_' AND n.nspname<>'information_schema'),
++ 'extensions',(SELECT coalesce(jsonb_agg(jsonb_build_object('name',e.extname,'oid',e.oid::int8,
++ 'version',e.extversion,'namespace',n.nspname,'namespaceOid',n.oid::int8,
++ 'owner',pg_get_userbyid(e.extowner),'ownerOid',e.extowner::int8,'relocatable',e.extrelocatable)
++ ORDER BY e.extname COLLATE "C"),'[]'::jsonb)
++ FROM pg_extension e LEFT JOIN pg_namespace n ON n.oid=e.extnamespace))"""
++
++# This single literal is the only write command. It remains outside BEGIN/DO/functions.
++CREATE = """CREATE DATABASE openplan_budget_native_9c47bd610f2a49e8a35c706d
++ WITH OWNER postgres TEMPLATE template0 ENCODING 'UTF8' LOCALE_PROVIDER libc
++ LC_COLLATE 'C' LC_CTYPE 'C' TABLESPACE pg_default
++ ALLOW_CONNECTIONS true CONNECTION LIMIT -1 IS_TEMPLATE false;
++"""
++SESSION = """SET search_path=pg_catalog;
++SET application_name='budget-target-history';
++SET standard_conforming_strings=on;
++SET statement_timeout='60s';
++SET lock_timeout='3s';
++SET idle_in_transaction_session_timeout='10s';
++SET work_mem='16MB';
++"""
++
++
++def object_select(phase, values):
++    pairs = [literal('phase'),literal(phase)]
++    for key, query in values:
++        pairs.extend([literal(key),'('+query+')'])
++    return 'SELECT jsonb_build_object('+','.join(pairs)+');\n'
++
++
++def before(catalog):
++    return (CATALOG_BEGIN+guard(catalog,'postgres')+object_select('before', [
++        ('identity',IDENTITY),('profile',PROFILE),('scope',SCOPE),('names',CATALOG_NAMES)])+'ROLLBACK;\n').encode()
++
++
++def create(catalog, expected):
++    # Comparisons run in the same backend immediately before the one top-level CREATE.
++    checks = []
++    for key,query in [('profile',PROFILE),('scope',SCOPE),('names',CATALOG_NAMES)]:
++        encoded = p.canonical(expected[key]).decode().strip()
++        checks.append('('+query+') IS DISTINCT FROM '+literal(encoded)+'::jsonb')
++    fresh = "DO $fresh$ BEGIN IF "+' OR '.join(checks)+" THEN RAISE EXCEPTION 'allocation-fresh-precreate-profile-scope-absence'; END IF; END $fresh$;\n"
++    return (SESSION+guard(catalog,'postgres')+fresh+object_select('create-before',[
++        ('identity',IDENTITY),('profile',PROFILE),('scope',SCOPE),('names',CATALOG_NAMES)])+
++        CREATE+object_select('create-ack',[('identity',IDENTITY),('properties',PROPERTIES)])).encode()
++
++
++def target(actual_oid):
++    p.oid(actual_oid, 'target-builder-actual-positive-oid')
++    identity = dict(p.CATALOG, oid=actual_oid)
++    return (CATALOG_BEGIN+guard(identity,p.TARGET)+object_select('target',[
++        ('identity',IDENTITY),('properties',PROPERTIES),('inventory',INVENTORY),
++        ('pgCatalogOid',"SELECT oid::int8 FROM pg_namespace WHERE nspname='pg_catalog'")])+'ROLLBACK;\n').encode()
++
++
++def after(catalog):
++    return (CATALOG_BEGIN+guard(catalog,'postgres')+object_select('after',[
++        ('identity',IDENTITY),('profile',PROFILE),('scope',SCOPE),('names',CATALOG_NAMES),
++        ('properties',PROPERTIES)])+'ROLLBACK;\n').encode()
+--- IMMUTABLE/runtime-v2/journal.py
++++ NEW/runtime-allocation-v1/journal.py
+@@ -60,7 +60,7 @@
+     def run(self, argv, data=b'', *, timeout=30, limit=16777216, input_file=None, purpose='native'):
+         environment = p.ENV
+         if purpose == 'manager-self':
+-            p.require(argv in [p.manager_argv(p.CAPTURE_UNIT), p.manager_argv(p.OBSERVE_UNIT)]
++            p.require(argv in [p.manager_argv(p.ALLOCATE_UNIT)]
+                       and data == b'' and input_file is None and timeout == 5 and limit == 16384,
+                       'manager-fixed-purpose')
+             environment = p.manager_env()
+--- IMMUTABLE/observe-outer/run-observe-window.sh
++++ NEW/allocation-outer/run-allocation-window.sh
+@@ -1,19 +1,19 @@
+ #!/bin/bash
+-# SOURCE PREPARATION ONLY. Root separately admits one OBSERVE operation.
++# SOURCE PREPARATION ONLY. Root separately admits one allocation operation.
+ set -euo pipefail
+ umask 077
+ exec 9<>/home/nathaniel/.local/state/openplan/compiler-repair-checks-20261015.lock
+ /usr/bin/flock -n -x 9
+ set +e
+-/usr/bin/systemd-run --user --wait --pipe --unit=openplan-budget-settings-v2-observe \
++/usr/bin/systemd-run --user --wait --pipe --unit=openplan-budget-settings-allocation-v1 \
+  -p RuntimeMaxSec=300 -p MemoryMax=512M -p MemorySwapMax=0 \
+  -p CPUQuota=50% -p TasksMax=64 -p UMask=0077 \
+  /usr/bin/python3 -B \
+- /home/nathaniel/.local/state/openplan/budget-catalog-settings-correction-20261016/runtime-v2/controller.py \
+- --run observe
+-observe_manager_code=$?
++ /home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/controller.py \
++ --run allocate
++allocation_manager_code=$?
+ set -e
+ # Keep the same exclusive FD across the one fixed raw post-show.
+-/usr/bin/systemctl --user show openplan-budget-settings-v2-observe.service \
++/usr/bin/systemctl --user show openplan-budget-settings-allocation-v1.service \
+  --no-pager --property=Id,InvocationID,Result,ExecMainCode,ExecMainStatus,ActiveState,SubState,MemoryPeak,MemorySwapPeak,CPUUsageNSec,RuntimeMaxUSec,MemoryMax,MemorySwapMax,CPUQuotaPerSecUSec,TasksMax
+-exit "$observe_manager_code"
++exit "$allocation_manager_code"
+--- IMMUTABLE/observe-outer/parent-recorder.py
++++ NEW/allocation-outer/parent-recorder.py
+@@ -6,49 +6,13 @@
+ import runpy
+ import sys
+ 
+-ROOT = Path("/home/nathaniel/.local/state/openplan/budget-observe-outer-preparation-20261016")
+-WRAPPER = ROOT/'run-observe-window.sh'
++ROOT = Path("/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016")
++WRAPPER = ROOT/'run-allocation-window.sh'
+ RECORDER = Path('/home/nathaniel/.local/state/openplan/budget-catalog-outer-transport-20261016/collector.py')
+ RECORDER_SHA = '05bc862604ebc65bf52ae5f58565cf30f765080d8df5bc14b142ba481d8066cc'
+ ARGV = ['/bin/bash', str(WRAPPER)]
+-FILES = {
+-    "controllerSHA256": Path("/home/nathaniel/.local/state/openplan/budget-catalog-settings-correction-20261016/runtime-v2/controller.py"),
+-    "journalSHA256": Path("/home/nathaniel/.local/state/openplan/budget-catalog-settings-correction-20261016/runtime-v2/journal.py"),
+-    "policySHA256": Path("/home/nathaniel/.local/state/openplan/budget-catalog-settings-correction-20261016/runtime-v2/policy.py"),
+-    "sqlSHA256": Path("/home/nathaniel/.local/state/openplan/budget-catalog-settings-correction-20261016/runtime-v2/sql.py"),
+-    "packageSHA256": Path("/home/nathaniel/.t3/worktrees/openplan/t3-e4106cfb/docs/reviews/2026-10-16-budget-catalog-settings-correction/source-pins.json"),
+-    "planSHA256": Path("/home/nathaniel/.local/state/openplan/budget-catalog-settings-correction-20261016/runtime-v2/plan.json"),
+-    "inputSHA256": Path("/home/nathaniel/.local/state/openplan/budget-catalog-settings-correction-20261016/capture-v2/observe-input.json"),
+-    "catalogSHA256": Path("/home/nathaniel/.local/state/openplan/budget-catalog-settings-correction-20261016/capture-v2/capture-attempt/catalog.json"),
+-    "scopeSHA256": Path("/home/nathaniel/.local/state/openplan/budget-catalog-settings-correction-20261016/capture-v2/capture-attempt/original-scope.json"),
+-    "captureAckSHA256": Path("/home/nathaniel/.local/state/openplan/budget-catalog-settings-correction-20261016/capture-v2/capture-attempt/manager-ack.json"),
+-    "captureCompleteSHA256": Path("/home/nathaniel/.local/state/openplan/budget-catalog-settings-correction-20261016/capture-v2/capture-attempt/complete.json"),
+-    "captureCollectedSHA256": Path("/home/nathaniel/.local/state/openplan/budget-catalog-settings-correction-20261016/outer-v2/native-capture-parent/complete.json"),
+-    "captureManagerTerminalSHA256": Path("/home/nathaniel/.local/state/openplan/budget-catalog-settings-correction-20261016/capture-v2/capture-manager-terminal.json"),
+-    "captureOuterTerminalSHA256": Path("/home/nathaniel/.local/state/openplan/budget-catalog-settings-correction-20261016/capture-v2/capture-outer-terminal.json"),
+-    "captureAcceptanceSHA256": Path("/home/nathaniel/.local/state/openplan/budget-settings-native-capture-root-decision-20261016/acceptance.json"),
+-    "admissionSHA256": Path("/home/nathaniel/.local/state/openplan/budget-catalog-settings-correction-20261016/runtime-v2/admissions/observe.json"),
+-    "reviewSHA256": Path("/home/nathaniel/.local/state/openplan/budget-catalog-settings-correction-20261016/runtime-v2/reviews/observe.md"),
+-    "windowSHA256": Path("/home/nathaniel/.local/state/openplan/budget-catalog-settings-correction-20261016/runtime-v2/windows/observe.json"),
+-    "publicationSHA256": Path("/home/nathaniel/.local/state/openplan/budget-catalog-settings-correction-20261016/runtime-v2/publications/observe.json")
+-}
+-KNOWN = {
+-    "controllerSHA256": "328b1f84a12925345f95aa6d52996f0b1d980bd7ac84de6571f44d8eb6e6788e",
+-    "journalSHA256": "18ea275bf28c931979af1ef774ab5e40ec8aca2277308f77695a6c9883905eb6",
+-    "policySHA256": "87918149e6a20accac0fc5d7be2decbe7a75929c5ca7deb74a1f2caf4b4d2d4c",
+-    "sqlSHA256": "f9f612ed9f411f4347566b0d0d0d442049e89be0af81882f5014c1e04352df90",
+-    "packageSHA256": "b9c0e7c418df4a295f44f1374a539e6e33dbd242a210c2840dd07831a6b1a35c",
+-    "planSHA256": "d0ad2a5fc8e738d0b0f2c696199a7509009aa273c724dfc1217853459383e33d",
+-    "inputSHA256": "1a31911a7072d2c2b8684f34e68dff464118deededa31df54798b0ab0b8469ca",
+-    "catalogSHA256": "2e4ef8a7287ac532d6f546e3939d2ffbe4d1ad27ca846126585c82b4109fc2aa",
+-    "scopeSHA256": "6b662207002833fc5b9dee820cc628d0313689810d42f1f977e731a4f2435c65",
+-    "captureAckSHA256": "757422de49bbcfffc27f229fc70ee5df0b2ca1537f326eaea71b2acb4f3c73a1",
+-    "captureCompleteSHA256": "62152a732385a9499e27f0c913d55d801ae7482d3e50e22c6dc175efacf85a08",
+-    "captureCollectedSHA256": "0b999332cea61652b95055ff733fcca6fdf1fb1e1d7f7daeb34189a3f35b56f1",
+-    "captureManagerTerminalSHA256": "0dc22041b96cf4896aadc1d5041da8419caf3975bc0edce4d1875acfa760f94e",
+-    "captureOuterTerminalSHA256": "1324255e4505af526a7de912cd366bfd9c1922b60029d7c381f66d48776992d5",
+-    "captureAcceptanceSHA256": "1358666689e0346bb888d5b55631d194c737e79245258a8ab3b64b34e29bc2a7"
+-}
++FILES = {'controllerSHA256': Path('/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/controller.py'), 'journalSHA256': Path('/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/journal.py'), 'policySHA256': Path('/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/policy.py'), 'sqlSHA256': Path('/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/sql.py'), 'packageSHA256': Path('/home/nathaniel/.t3/worktrees/openplan/t3-e4106cfb/docs/reviews/2026-10-16-budget-native-allocation-preparation/source-capsule.json'), 'planSHA256': Path('/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/plan.json'), 'inputSHA256': Path('/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/allocation-input.contract.json'), 'scopeSHA256': Path('/home/nathaniel/.local/state/openplan/budget-catalog-settings-correction-20261016/capture-v2/capture-attempt/original-scope.json'), 'observeCompleteSHA256': Path('/home/nathaniel/.local/state/openplan/budget-catalog-settings-correction-20261016/runtime-v2/stages/observe/complete.json'), 'observeManagerTerminalSHA256': Path('/home/nathaniel/.local/state/openplan/budget-catalog-settings-correction-20261016/runtime-v2/stages/observe/manager-terminal.json'), 'observeAckSHA256': Path('/home/nathaniel/.local/state/openplan/budget-catalog-settings-correction-20261016/runtime-v2/stages/observe/manager-ack.json'), 'observeAcceptanceSHA256': Path('/home/nathaniel/.local/state/openplan/budget-native-observe-root-decision-20261016/acceptance.json'), 'observeProofSHA256': Path('/home/nathaniel/.local/state/openplan/budget-native-observe-root-decision-20261016/native-proof-manifest.json'), 'admissionSHA256': Path('/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/admissions/allocate.json'), 'reviewSHA256': Path('/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/reviews/allocate.md'), 'windowSHA256': Path('/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/windows/allocate.json'), 'publicationSHA256': Path('/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/publications/allocate.json')}
++KNOWN = {'scopeSHA256': '6b662207002833fc5b9dee820cc628d0313689810d42f1f977e731a4f2435c65', 'observeCompleteSHA256': 'dfeb54f9a476a952d7e7e1f662a47faecc5d7cd3b000504c4080602ce53e8ea8', 'observeManagerTerminalSHA256': '37c124019f6ac1d15abea440b1188db825878b37d829ab89f1f17df62445b63d', 'observeAckSHA256': '1b05fb1da686f886fd8e341f21ac6c9036b39b6af48883905146a1f2d81bad81', 'observeAcceptanceSHA256': 'e0d4ddca724b345873a61294386d80d3f2bb01010c4577e7ec70c9a433439f48', 'observeProofSHA256': 'ad3af10cb6b5a6a9dcf530dfb597b59eddee997dd8217cb4c5c08059d40d553c'}
+ 
+ 
+ def require(value, reason):
+@@ -71,17 +35,17 @@
+ 
+ def main():
+     os.umask(0o077)
+-    require(sys.argv[1:] == ['--record-once'], 'fixed-observe-recorder-entry')
++    require(sys.argv[1:] == ['--record-once'], 'fixed-allocation-recorder-entry')
+     require(sha(RECORDER) == RECORDER_SHA, 'exact-retained-recorder')
+-    namespace = runpy.run_path(str(RECORDER), run_name='openplan_observe_collect_definitions')
++    namespace = runpy.run_path(str(RECORDER), run_name='openplan_allocate_collect_definitions')
+     private, read, record = namespace['private'], namespace['read'], namespace['record']
+     private(ROOT, True)
+     private(Path(__file__))
+     private(WRAPPER)
+-    intent_path = ROOT/'root-observe-outer-intent.json'
++    intent_path = ROOT/'root-allocation-outer-intent.json'
+     intent = read(intent_path)
+-    expected = {'schema': 1, 'purpose': 'RECORD_ONE_ROOT_ADMITTED_OBSERVE_NO_AUTHORITY',
+-        'stage': 'observe', 'argv': ARGV, 'environment': namespace['manager_env'](),
++    expected = {'schema': 1, 'purpose': 'RECORD_ONE_ROOT_ADMITTED_ALLOCATION_NO_AUTHORITY',
++        'stage': 'allocate', 'argv': ARGV, 'environment': namespace['manager_env'](),
+         'deadlineSeconds': 335, 'stdoutLimit': 1048576, 'stderrLimit': 65536,
+         'retry': 'FORBIDDEN', 'recorderGrantsNativeAuthority': False,
+         'recorderSHA256': RECORDER_SHA, 'wrapperSHA256': sha(WRAPPER),
+@@ -94,8 +58,8 @@
+         expected[key] = actual
+     for key, value in expected.items():
+         require(type(intent.get(key)) is type(value) and intent.get(key) == value,
+-                'root-observe-intent:'+key)
+-    folder = ROOT/'native-observe-parent'
++                'root-allocation-intent:'+key)
++    folder = ROOT/'native-allocation-parent'
+     folder.mkdir(mode=0o700)
+     namespace['sync'](ROOT)
+     record(folder/'intent.json', dict(expected, rootIntentSHA256=sha(intent_path),
+@@ -110,7 +74,7 @@
+         final['rootIntentSHA256'] == read(folder/'intent.json')['rootIntentSHA256'] and
+         all(final['files'][key] == expected[key] for key in FILES))
+     record(folder/'source-final-readback.json', dict(final, sourceExact=exact))
+-    require(exact, 'observe-recorder-input-drift')
++    require(exact, 'allocation-recorder-input-drift')
+     require(terminal.get('returncode') == 0 and terminal.get('failure') is None,
+             'outer-transport-refused')
+     record(folder/'recorder-result.json', {'status': 'RECORDED_TRANSPORT_ONLY',

@@ -1,0 +1,105 @@
+{
+  "schema": 1,
+  "status": "CONTRACTS_ONLY_ALL_AUTHORITY_FILES_ABSENT",
+  "publicationEnabled": false,
+  "nativeOperationGranted": false,
+  "exclusive": false,
+  "notBefore": null,
+  "notAfter": null,
+  "futureRootPaths": {
+    "admission": "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/admissions/allocate.json",
+    "review": "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/reviews/allocate.md",
+    "window": "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/windows/allocate.json",
+    "publication": "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/publications/allocate.json",
+    "stageReservation": "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate",
+    "outerIntent": "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/root-allocation-outer-intent.json",
+    "nativeParent": "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/native-allocation-parent"
+  },
+  "requiredAdmissionFields": {
+    "schema": 2,
+    "stage": "allocate",
+    "source": "3f3639f54243f40dfe7ff093dbb7f4e982a18cbc",
+    "app": "44e638d6d79378042343bf5b18408f09ee991d57",
+    "target": "openplan_budget_native_9c47bd610f2a49e8a35c706d",
+    "packageSHA256": "12dfc523c45072556be7ae9ef019684236bdf98b25e86b22279676e4e78ee800",
+    "planSHA256": "534218a380da7d502d93f413f5ee502618ae561c07fd2783ca2f34f80c53fb75",
+    "inputSHA256": "5bd44de8683c3575ce31713cc2e5ac955137dca489bd9c778941b651bd083bf2",
+    "predecessorSHA256": "dfeb54f9a476a952d7e7e1f662a47faecc5d7cd3b000504c4080602ce53e8ea8",
+    "observeAcceptanceSHA256": "e0d4ddca724b345873a61294386d80d3f2bb01010c4577e7ec70c9a433439f48",
+    "observeProofSHA256": "ad3af10cb6b5a6a9dcf530dfb597b59eddee997dd8217cb4c5c08059d40d553c",
+    "reviewSHA256": "MISSING_FUTURE_INDEPENDENT_OPERATION_REVIEW_RECORD",
+    "publicationSHA256": "MISSING_FUTURE_ROOT_RECORD",
+    "windowSHA256": "MISSING_FUTURE_ROOT_RECORD",
+    "catalogIdentity": {
+      "systemIdentifier": "7683856985084612646",
+      "oid": 5,
+      "sessionOid": 10,
+      "currentOid": 10,
+      "postgresOid": 16384
+    },
+    "originalScopeSHA256": "6b662207002833fc5b9dee820cc628d0313689810d42f1f977e731a4f2435c65",
+    "oracle": "PROSPECTIVE_LIBC_C_TEMPLATE0_V1",
+    "unitName": "openplan-budget-settings-allocation-v1",
+    "uid": 1000,
+    "authority": "root-published-exclusive-budget-operation",
+    "exclusive": "MISSING_FUTURE_TRUE_ROOT_AUTHORITY",
+    "nativeOperationGranted": "MISSING_FUTURE_TRUE_ROOT_AUTHORITY",
+    "notBefore": "MISSING_FRESH_ROOT_INTEGER",
+    "notAfter": "MISSING_FRESH_ROOT_INTEGER_WINDOW_LE600S"
+  },
+  "windowPublicationJoins": [
+    "stage",
+    "source",
+    "app",
+    "target",
+    "exclusive",
+    "nativeOperationGranted",
+    "notBefore",
+    "notAfter",
+    "inputSHA256",
+    "packageSHA256",
+    "planSHA256",
+    "predecessorSHA256",
+    "uid",
+    "unitName"
+  ],
+  "outer": {
+    "argv": [
+      "/usr/bin/python3",
+      "-B",
+      "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/parent-recorder.py",
+      "--record-once"
+    ],
+    "wrapperArgv": [
+      "/bin/bash",
+      "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/run-allocation-window.sh"
+    ],
+    "environment": {
+      "PATH": "/usr/bin:/bin",
+      "HOME": "/home/nathaniel",
+      "LANG": "C.UTF-8",
+      "XDG_RUNTIME_DIR": "/run/user/1000",
+      "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/1000/bus"
+    },
+    "intentPurpose": "RECORD_ONE_ROOT_ADMITTED_ALLOCATION_NO_AUTHORITY",
+    "intentRequiredJoins": "Exact expected fields and all 17 FILES hashes in parent-recorder.py; actual parent PID is durably recorded before collect/Popen. Parent grants no native authority.",
+    "parentSourceSHA256": "2245e0d5a7658a0caab77bf9391c0221f717302885dd4444df52839ffdb2f39f",
+    "wrapperSHA256": "9fa5cc444a8e6ea4f5492a426784759a12842bd1bc84724e833aa1793de1a75f",
+    "recorderSHA256": "05bc862604ebc65bf52ae5f58565cf30f765080d8df5bc14b142ba481d8066cc",
+    "deadlineSeconds": 335,
+    "stdoutLimit": 1048576,
+    "stderrLimit": 65536,
+    "actualToolDeadlineSeconds": 365,
+    "actualToolPerStreamLimit": 1048576,
+    "rawManagerStderrAllowedAsCustody": true
+  },
+  "nativeGrantHere": false,
+  "rootPrerequisites": [
+    "one separate root exact finite PURE grant after full source reading",
+    "applicable inert controls then root fresh final byte review and any checkpoint disposition",
+    "NEW independent combined allocation operation review",
+    "fresh capacity, UID, input/seal/path-absence and exclusive compiler scope preflight, explicitly reviewed footprint",
+    "actual root publication/admission/window and allocation outer intent joins before any native dispatch"
+  ],
+  "noSuccessor": true
+}

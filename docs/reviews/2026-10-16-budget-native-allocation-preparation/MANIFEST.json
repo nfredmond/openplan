@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "status": "DESIGN_ONLY_HELD_FOR_ROOT_TECHNICAL_DISPOSITION",
+  "baseCommit": "59105b0ac8b87276f674ee493c13cf091ef9e410",
+  "files": {
+    "DESIGN.md": {
+      "sha256": "23c2948c8a4337838a4c11513dcaeb7fc6050e08bd7e36b5d21b9c46eff70621",
+      "bytes": 17100,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "INPUT_PINS.json": {
+      "sha256": "8bbc917bc3a948d5aa858a08d87d830e8a8b60c4caa8303229f54513a7f460af",
+      "bytes": 13537,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "SOURCE_DELTA.json": {
+      "sha256": "24ef604ed1c448608d94fcd5854986565df040ac66902eb2a384170fb897ada4",
+      "bytes": 5017,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    }
+  },
+  "privateMetadata": {
+    "metadata-reader-error-02.json": {
+      "sha256": "ad238dc22436ac4cab0c1adc50bcb7a809d46b070137b8b9495a63d2fe344e91",
+      "bytes": 500,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "metadata-reader-errors.json": {
+      "sha256": "939b6747da045cb9a787d0f211ef16cb49d16243d5d51733b01b75153497af1e",
+      "bytes": 1266,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "source-readback.json": {
+      "sha256": "9dccd999d58ef7341d972a62633fdf901aa404fe6684fe48bc087e710cd9d472",
+      "bytes": 17740,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    }
+  },
+  "sourceReferencesMatch": true,
+  "proposedOperatingPathsAbsent": [
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/admissions",
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/reviews",
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/windows",
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/publications",
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate",
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/root-allocation-outer-intent.json",
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/native-allocation-parent"
+  ],
+  "sourceAndConsumerAuthoring": false,
+  "subjectImports": 0,
+  "tests": 0,
+  "nativeOperations": 0,
+  "locks": 0,
+  "managerCalls": 0,
+  "archiveParsing": 0,
+  "grantPublished": false,
+  "windowPublished": false,
+  "localCommit": false,
+  "successorGranted": false,
+  "rootDispositionRequired": [
+    "psql top-level CREATE plus same-backend ACK instead of old createdb",
+    "complete prospective property and empty inventory oracle before CREATE",
+    "new input manifest and typed target-OID slot from actual ACK",
+    "permission/catalog additions and fixed request footprint",
+    "separate narrow inert source controls after concrete consumers"
+  ]
+}

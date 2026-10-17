@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "status": "PROSPECTIVE_ORACLE_RESPONSE_ONLY_CONSUMERS_HELD",
+  "baseCommit": "59105b0ac8b87276f674ee493c13cf091ef9e410",
+  "oracleSelection": {
+    "sha256": "c5c5bf8c11a681a95a4911cda8902d0402c7b5b1a7b8bfc39983b9557d045e7d",
+    "bytes": 16051,
+    "mode": 384,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "sourceReferences": {
+    "sha256": "54c55b6038e14dff0c4c73b8565dfa0bb695e410cb7c5650ed6486348d456623",
+    "bytes": 4594,
+    "mode": 384,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "priorManifest": {
+    "sha256": "24ba123c76c69f600393170584ea35913668209a45a2a30810b124e768de93cd",
+    "bytes": 2964,
+    "mode": 384,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "priorFilesUnchanged": true,
+  "priorSourceReceiptReferencesUnchanged": 38,
+  "proposedOperatingPathsAbsent": true,
+  "upstreamTag": "REL_17_6",
+  "installedTruthVerified": false,
+  "rootDesignChoicesAcceptedInBrief": [
+    "psql top-level CREATE plus same-backend ACK",
+    "actual positive OID typed slot only",
+    "four SQL phases/fourteen requests",
+    "separate allocation-only namespace"
+  ],
+  "sourceConditions": [
+    "template0.daticurules must be SQL NULL before CREATE",
+    "template0.datcollversion must be SQL NULL before CREATE",
+    "libc C actual/stored version NULL remains a prospective strict gate"
+  ],
+  "remainingInterpretation": "Non-null raw schema ACL retained exactly plus exact expanded rows. Zero-rights raw item/cardinality exclusion not selected; do not invent it.",
+  "consumerAuthoring": false,
+  "sqlArtifactsAuthored": 0,
+  "harnessAuthoring": false,
+  "subjectImports": 0,
+  "tests": 0,
+  "managerCalls": 0,
+  "lockAcquisitions": 0,
+  "nativeOperations": 0,
+  "commit": false,
+  "authorityPublished": false,
+  "successorGranted": false
+}

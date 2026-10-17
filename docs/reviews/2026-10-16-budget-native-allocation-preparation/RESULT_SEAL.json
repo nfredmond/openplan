@@ -1,0 +1,421 @@
+{
+  "schema": 1,
+  "status": "SEALED_ACTUAL_PURE_RESULT_NO_NATIVE_AUTHORITY",
+  "public": {
+    "DESIGN.md": {
+      "sha256": "23c2948c8a4337838a4c11513dcaeb7fc6050e08bd7e36b5d21b9c46eff70621",
+      "bytes": 17100,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "INPUT_PINS.json": {
+      "sha256": "8bbc917bc3a948d5aa858a08d87d830e8a8b60c4caa8303229f54513a7f460af",
+      "bytes": 13537,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "INSTRUMENTATION.diff": {
+      "sha256": "6257271e26537262b12d888e553d40526cca226adc848c9b21ff35f28b352ee7",
+      "bytes": 5767,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "INSTRUMENTATION.md": {
+      "sha256": "f8eb2ac35c5e5e9ce3061e9b71c74efdabaca6668421627c3fa6b11350d1526f",
+      "bytes": 3579,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "INSTRUMENTATION_READBACK.json": {
+      "sha256": "7f1be064632f7325f327792044b20063ece669b8d83e7716f7946b6527c55c14",
+      "bytes": 1871,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "MANIFEST.json": {
+      "sha256": "24ba123c76c69f600393170584ea35913668209a45a2a30810b124e768de93cd",
+      "bytes": 2964,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "ORACLE_SELECTION.md": {
+      "sha256": "c5c5bf8c11a681a95a4911cda8902d0402c7b5b1a7b8bfc39983b9557d045e7d",
+      "bytes": 16051,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "ORACLE_SELECTION_SEAL.json": {
+      "sha256": "d52f55435ce9dd9e72ed6dc37d040b32c49d25a1ec1096d1fdd26d045323b628",
+      "bytes": 1756,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "PURE_REQUEST.json": {
+      "sha256": "62e0089237d0d2893ef67bfa5110be111728ad6c5876bf7534ced6d201bda56d",
+      "bytes": 16975,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "REPORT.md": {
+      "sha256": "42fadf47765a53895b9f430eaf3f145d1b4ed370dda2958e1f73ab9ee45e96ab",
+      "bytes": 12877,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "RESULT.json": {
+      "sha256": "6500b3d910504e3155b3d34572a68d5819c9df9d81f894fdadc68fbf93d1ae8a",
+      "bytes": 9841,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "ROOT_RECORDS.contract.json": {
+      "sha256": "71fde8a764877f034987ec446893c964e63e9aa7639eac7832ec3e98cea2b1e9",
+      "bytes": 5077,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "SOURCE.diff": {
+      "sha256": "b4e64297629fc5a4897597f6d6fb7bd6c4ccc9b256874c21fae43440f671eec0",
+      "bytes": 83336,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "SOURCE_DELTA.json": {
+      "sha256": "24ef604ed1c448608d94fcd5854986565df040ac66902eb2a384170fb897ada4",
+      "bytes": 5017,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "SOURCE_PREPARATION.md": {
+      "sha256": "950d2c91f659be0d189c3c0785b8f3a6b3312dfae47820e8fe536508d1eb0e62",
+      "bytes": 16301,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "SOURCE_PREPARATION_SEAL.json": {
+      "sha256": "1b41b15e2ec5370a3c9280d3db2277511f70577aa4733b1a4653e3d63182616b",
+      "bytes": 13788,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "STATIC_INSPECTION.json": {
+      "sha256": "945e2856f6d2455966ac3e7635aa142960be4a3ca9bea273c5b99e1559b39f3e",
+      "bytes": 2030,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "SUPERSEDED_SOURCE_SNAPSHOT.json": {
+      "sha256": "348468b8bc34fb9bac65db36902db985f7b2a3f91984318ce2a28c37d9e5abc6",
+      "bytes": 12403,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "VALIDATION.md": {
+      "sha256": "b73ba72a0ed32c7baaf353e1f16a7f214fb8adcd39bf51d72f4fe43dc8f21b51",
+      "bytes": 6269,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "VALIDATION_PREPARATION.md": {
+      "sha256": "c792d51f098d987d0fb08e21376a9465bbb0a2dcff2c933a27340703596e2dd1",
+      "bytes": 3688,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "allocation-input.contract.json": {
+      "sha256": "5bd44de8683c3575ce31713cc2e5ac955137dca489bd9c778941b651bd083bf2",
+      "bytes": 2740,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "controls.py": {
+      "sha256": "8dd236698ae228af65716a8ea14974f28ffd5591495b2666bbba872b1be5aeb6",
+      "bytes": 17834,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "in-unit.sh": {
+      "sha256": "b1cbd72015f32a32ebcc5e8af6ccc6d8d2160cf6a0b723dde6bfd6174181b580",
+      "bytes": 3285,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "mutations.json": {
+      "sha256": "b59854bab5dbfe25b9fe88a30f84d385c17fd0aa6dda1f5b9fd9014d6b6b5a1c",
+      "bytes": 3351,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "parent-recorder.py": {
+      "sha256": "2245e0d5a7658a0caab77bf9391c0221f717302885dd4444df52839ffdb2f39f",
+      "bytes": 7039,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "plan.json": {
+      "sha256": "534218a380da7d502d93f413f5ee502618ae561c07fd2783ca2f34f80c53fb75",
+      "bytes": 11463,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "pure_runner.py": {
+      "sha256": "5b2cf9cd3df711dc21ef3ed84064615fb4c12f4f39c607904f8615dd0caf2a01",
+      "bytes": 6830,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "run-allocation-window.sh": {
+      "sha256": "9fa5cc444a8e6ea4f5492a426784759a12842bd1bc84724e833aa1793de1a75f",
+      "bytes": 1002,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "run-pure-window.sh": {
+      "sha256": "b676a5d24851c9176dd1f7ce4976022b5a506de2a232256637b4cd81c7c60b57",
+      "bytes": 878,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "runtime/controller.py": {
+      "sha256": "d16f35f0824252219dd9c7a78e7446b014ae59c7ce2c143041fb27b21e842069",
+      "bytes": 13528,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "runtime/journal.py": {
+      "sha256": "4ea0eae52b003c560d778e47c492ce7c74f1ab901c065abdd00c775df91207ec",
+      "bytes": 11318,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "runtime/policy.py": {
+      "sha256": "7cf22ff88def0557a30395e3aa97eb0c3d61793cd9480e49731315b1c045ded0",
+      "bytes": 19091,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "runtime/sql.py": {
+      "sha256": "9beee7f5eb6e16ec6e9a48082e056254a1a281abfc7bc775b8e18a434ecd133b",
+      "bytes": 9903,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "source-capsule.json": {
+      "sha256": "12dfc523c45072556be7ae9ef019684236bdf98b25e86b22279676e4e78ee800",
+      "bytes": 15408,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    }
+  },
+  "finalPublicFileCount": 35,
+  "resultSealSelfExcluded": true,
+  "actualResultEvidence": {
+    "/home/nathaniel/.local/state/openplan/budget-allocation-pure-root-decision-20261016/PURE_ACCEPTANCE_COUNT_NOTE.json": {
+      "sha256": "f5f018a62b286bd27a5c39b06b1b2f498a02362e1be07dbe3cb1c7bbdd75d3db",
+      "bytes": 534,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-allocation-pure-root-decision-20261016/preflight.json": {
+      "sha256": "b15797725b44950f47e7aa7bc2bdf88ef19263945a03c12273c7c443fbe34afb",
+      "bytes": 774,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-allocation-pure-root-decision-20261016/grant.json": {
+      "sha256": "320b835eadcc54502c4bf89845cd589ee090170d4a818d941142b797fc7891f6",
+      "bytes": 344,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-allocation-pure-root-decision-20261016/dispatch-once.py": {
+      "sha256": "09d03da2258e1a0798ab5bba5d8e278cf142d862c83fbf773ec218d14af90d95",
+      "bytes": 1556,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-allocation-pure-root-decision-20261016/PURE_ACCEPTANCE.json": {
+      "sha256": "56c3c0a7da635df665adfc12c7b5ce2905a539129c0d084254157f0acbbb842e",
+      "bytes": 4178,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-allocation-pure-root-decision-20261016/donor-readback.json": {
+      "sha256": "7680c7d3fa9e134dd73c447ad88e5b56b9b0fb911881c7399deaf56c6148d04d",
+      "bytes": 70,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-allocation-pure-root-decision-20261016/parent/returned-process.json": {
+      "sha256": "3cec0460c2325990e4f2b520f0c28e4cdca57d83661ac8391747fd3340931b9d",
+      "bytes": 71,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-allocation-pure-root-decision-20261016/parent/stdout.bin": {
+      "sha256": "e9a88f6d0c83e84cd744f62abe386e1872d7db36f710a1261a22389373954fa9",
+      "bytes": 329,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-allocation-pure-root-decision-20261016/parent/stderr.bin": {
+      "sha256": "29668fa46dad3d5b433472a8c91cdb0dd56f71b59547c9d6a48cc4fc9680df73",
+      "bytes": 346,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-allocation-pure-root-decision-20261016/parent/terminal.json": {
+      "sha256": "c7c14425a9aaa1bcf862a6ef31c66c20dcb392fd53769ec2c7b30bc965418d18",
+      "bytes": 488,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-allocation-pure-root-decision-20261016/parent/intent.json": {
+      "sha256": "0472e7e315a5467d1c89e735a77494fabfaa8ed4da36bae62a5fc973d9ac0e72",
+      "bytes": 922,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/pure-attempt/kernel-custody.json": {
+      "sha256": "ca6c80f01140acca10e3e416793b8617da23eef8f30def702f9bfd3749349411",
+      "bytes": 927,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/pure-attempt/mountinfo.bin": {
+      "sha256": "c6c5ea1ac5a4fbe6625c701424479ca73f590cf29416072413abd5e5012bdcf0",
+      "bytes": 144440,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/pure-attempt/process-stat.bin": {
+      "sha256": "db93e3f386f18629c7ddf007ae664954c1412f4401a87efa509ef2047e9be04a",
+      "bytes": 292,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/pure-attempt/cgroup.bin": {
+      "sha256": "44e16f735549dcaa12ea290ed9c8b52db053f13a0da898009fe05c6476a8f52f",
+      "bytes": 111,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/pure-attempt/intent.json": {
+      "sha256": "3fb2c0ff9a1c0dd77bece00dda89c1928754df6be921c507d0c30aabca108d97",
+      "bytes": 466,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/pure-attempt/complete.json": {
+      "sha256": "321d46eb0547a22d13b07c961b6d823091bbf5852b102b2a3eb0dd19993677d8",
+      "bytes": 350,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/pure-grant.json": {
+      "sha256": "320b835eadcc54502c4bf89845cd589ee090170d4a818d941142b797fc7891f6",
+      "bytes": 344,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/root-outer-intent.json": {
+      "sha256": "0472e7e315a5467d1c89e735a77494fabfaa8ed4da36bae62a5fc973d9ac0e72",
+      "bytes": 922,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/result-data-readback.json": {
+      "sha256": "c85d537e240066b4a0fba1d5a3fc2f69c9cc1493800c774e52f07918dfb6210c",
+      "bytes": 699270,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/result-transform-readback.json": {
+      "sha256": "2238f9c02bd0e25552b85068e1d90bff4f67cb2b266a0007175aabf594c5b2a0",
+      "bytes": 29459,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    }
+  },
+  "originalSourcePreparationSealUnchanged": {
+    "sha256": "1b41b15e2ec5370a3c9280d3db2277511f70577aa4733b1a4653e3d63182616b",
+    "bytes": 13788,
+    "mode": 384,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "privateSavedDataReadbacks": {
+    "result-data-readback.json": {
+      "sha256": "c85d537e240066b4a0fba1d5a3fc2f69c9cc1493800c774e52f07918dfb6210c",
+      "bytes": 699270,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "result-transform-readback.json": {
+      "sha256": "2238f9c02bd0e25552b85068e1d90bff4f67cb2b266a0007175aabf594c5b2a0",
+      "bytes": 29459,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    }
+  },
+  "noExecutableChangesAfterPass": true,
+  "nativeOperationGranted": false,
+  "successorGranted": false
+}

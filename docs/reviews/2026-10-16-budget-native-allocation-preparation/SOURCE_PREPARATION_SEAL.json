@@ -1,0 +1,459 @@
+{
+  "schema": 1,
+  "status": "SEALED_SOURCE_PREPARATION_KERNEL_CUSTODY_UNEXECUTED",
+  "baseCommit": "59105b0ac8b87276f674ee493c13cf091ef9e410",
+  "public": {
+    "DESIGN.md": {
+      "sha256": "23c2948c8a4337838a4c11513dcaeb7fc6050e08bd7e36b5d21b9c46eff70621",
+      "bytes": 17100,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "INPUT_PINS.json": {
+      "sha256": "8bbc917bc3a948d5aa858a08d87d830e8a8b60c4caa8303229f54513a7f460af",
+      "bytes": 13537,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "INSTRUMENTATION.diff": {
+      "sha256": "6257271e26537262b12d888e553d40526cca226adc848c9b21ff35f28b352ee7",
+      "bytes": 5767,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "INSTRUMENTATION.md": {
+      "sha256": "f8eb2ac35c5e5e9ce3061e9b71c74efdabaca6668421627c3fa6b11350d1526f",
+      "bytes": 3579,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "INSTRUMENTATION_READBACK.json": {
+      "sha256": "7f1be064632f7325f327792044b20063ece669b8d83e7716f7946b6527c55c14",
+      "bytes": 1871,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "MANIFEST.json": {
+      "sha256": "24ba123c76c69f600393170584ea35913668209a45a2a30810b124e768de93cd",
+      "bytes": 2964,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "ORACLE_SELECTION.md": {
+      "sha256": "c5c5bf8c11a681a95a4911cda8902d0402c7b5b1a7b8bfc39983b9557d045e7d",
+      "bytes": 16051,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "ORACLE_SELECTION_SEAL.json": {
+      "sha256": "d52f55435ce9dd9e72ed6dc37d040b32c49d25a1ec1096d1fdd26d045323b628",
+      "bytes": 1756,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "PURE_REQUEST.json": {
+      "sha256": "62e0089237d0d2893ef67bfa5110be111728ad6c5876bf7534ced6d201bda56d",
+      "bytes": 16975,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "ROOT_RECORDS.contract.json": {
+      "sha256": "71fde8a764877f034987ec446893c964e63e9aa7639eac7832ec3e98cea2b1e9",
+      "bytes": 5077,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "SOURCE.diff": {
+      "sha256": "b4e64297629fc5a4897597f6d6fb7bd6c4ccc9b256874c21fae43440f671eec0",
+      "bytes": 83336,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "SOURCE_DELTA.json": {
+      "sha256": "24ef604ed1c448608d94fcd5854986565df040ac66902eb2a384170fb897ada4",
+      "bytes": 5017,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "SOURCE_PREPARATION.md": {
+      "sha256": "950d2c91f659be0d189c3c0785b8f3a6b3312dfae47820e8fe536508d1eb0e62",
+      "bytes": 16301,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "STATIC_INSPECTION.json": {
+      "sha256": "945e2856f6d2455966ac3e7635aa142960be4a3ca9bea273c5b99e1559b39f3e",
+      "bytes": 2030,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "SUPERSEDED_SOURCE_SNAPSHOT.json": {
+      "sha256": "348468b8bc34fb9bac65db36902db985f7b2a3f91984318ce2a28c37d9e5abc6",
+      "bytes": 12403,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "VALIDATION_PREPARATION.md": {
+      "sha256": "c792d51f098d987d0fb08e21376a9465bbb0a2dcff2c933a27340703596e2dd1",
+      "bytes": 3688,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "allocation-input.contract.json": {
+      "sha256": "5bd44de8683c3575ce31713cc2e5ac955137dca489bd9c778941b651bd083bf2",
+      "bytes": 2740,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "controls.py": {
+      "sha256": "8dd236698ae228af65716a8ea14974f28ffd5591495b2666bbba872b1be5aeb6",
+      "bytes": 17834,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "in-unit.sh": {
+      "sha256": "b1cbd72015f32a32ebcc5e8af6ccc6d8d2160cf6a0b723dde6bfd6174181b580",
+      "bytes": 3285,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "mutations.json": {
+      "sha256": "b59854bab5dbfe25b9fe88a30f84d385c17fd0aa6dda1f5b9fd9014d6b6b5a1c",
+      "bytes": 3351,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "parent-recorder.py": {
+      "sha256": "2245e0d5a7658a0caab77bf9391c0221f717302885dd4444df52839ffdb2f39f",
+      "bytes": 7039,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "plan.json": {
+      "sha256": "534218a380da7d502d93f413f5ee502618ae561c07fd2783ca2f34f80c53fb75",
+      "bytes": 11463,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "pure_runner.py": {
+      "sha256": "5b2cf9cd3df711dc21ef3ed84064615fb4c12f4f39c607904f8615dd0caf2a01",
+      "bytes": 6830,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "run-allocation-window.sh": {
+      "sha256": "9fa5cc444a8e6ea4f5492a426784759a12842bd1bc84724e833aa1793de1a75f",
+      "bytes": 1002,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "run-pure-window.sh": {
+      "sha256": "b676a5d24851c9176dd1f7ce4976022b5a506de2a232256637b4cd81c7c60b57",
+      "bytes": 878,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "runtime/controller.py": {
+      "sha256": "d16f35f0824252219dd9c7a78e7446b014ae59c7ce2c143041fb27b21e842069",
+      "bytes": 13528,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "runtime/journal.py": {
+      "sha256": "4ea0eae52b003c560d778e47c492ce7c74f1ab901c065abdd00c775df91207ec",
+      "bytes": 11318,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "runtime/policy.py": {
+      "sha256": "7cf22ff88def0557a30395e3aa97eb0c3d61793cd9480e49731315b1c045ded0",
+      "bytes": 19091,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "runtime/sql.py": {
+      "sha256": "9beee7f5eb6e16ec6e9a48082e056254a1a281abfc7bc775b8e18a434ecd133b",
+      "bytes": 9903,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "source-capsule.json": {
+      "sha256": "12dfc523c45072556be7ae9ef019684236bdf98b25e86b22279676e4e78ee800",
+      "bytes": 15408,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    }
+  },
+  "private": {
+    "controls.py": {
+      "sha256": "8dd236698ae228af65716a8ea14974f28ffd5591495b2666bbba872b1be5aeb6",
+      "bytes": 17834,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "design-seal.json": {
+      "sha256": "24ba123c76c69f600393170584ea35913668209a45a2a30810b124e768de93cd",
+      "bytes": 2964,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "final-metadata-readback.json": {
+      "sha256": "386dd248ae86e767501ed266e0857b66f375ec53e518ac2bf6e24f9259436518",
+      "bytes": 1022,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "implementation-preserved.json": {
+      "sha256": "dfa889868683ea39e7dc9a33ad899f44291c43c3b258fb9806f9296d6b544dfc",
+      "bytes": 45088,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "in-unit.sh": {
+      "sha256": "b1cbd72015f32a32ebcc5e8af6ccc6d8d2160cf6a0b723dde6bfd6174181b580",
+      "bytes": 3285,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "instrumentation-metadata-readback.json": {
+      "sha256": "7f1be064632f7325f327792044b20063ece669b8d83e7716f7946b6527c55c14",
+      "bytes": 1871,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "metadata-reader-error-02.json": {
+      "sha256": "ad238dc22436ac4cab0c1adc50bcb7a809d46b070137b8b9495a63d2fe344e91",
+      "bytes": 500,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "metadata-reader-errors.json": {
+      "sha256": "939b6747da045cb9a787d0f211ef16cb49d16243d5d51733b01b75153497af1e",
+      "bytes": 1266,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "mutations.json": {
+      "sha256": "b59854bab5dbfe25b9fe88a30f84d385c17fd0aa6dda1f5b9fd9014d6b6b5a1c",
+      "bytes": 3351,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "oracle-selection-seal.json": {
+      "sha256": "d52f55435ce9dd9e72ed6dc37d040b32c49d25a1ec1096d1fdd26d045323b628",
+      "bytes": 1756,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "oracle-source-references.json": {
+      "sha256": "54c55b6038e14dff0c4c73b8565dfa0bb695e410cb7c5650ed6486348d456623",
+      "bytes": 4594,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "parent-recorder.py": {
+      "sha256": "2245e0d5a7658a0caab77bf9391c0221f717302885dd4444df52839ffdb2f39f",
+      "bytes": 7039,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "preparation-reader-error-01.json": {
+      "sha256": "1808fb4778fc87397615488a86329177edb609c0676a561a7b9f7c4883721558",
+      "bytes": 310,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "preserved-inputs.json": {
+      "sha256": "000456dddef5988bb17b39840cb5c6870cf10e9749228e80c6f27f80b579797d",
+      "bytes": 208471,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "pure-request.json": {
+      "sha256": "62e0089237d0d2893ef67bfa5110be111728ad6c5876bf7534ced6d201bda56d",
+      "bytes": 16975,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "pure_runner.py": {
+      "sha256": "5b2cf9cd3df711dc21ef3ed84064615fb4c12f4f39c607904f8615dd0caf2a01",
+      "bytes": 6830,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "run-allocation-window.sh": {
+      "sha256": "9fa5cc444a8e6ea4f5492a426784759a12842bd1bc84724e833aa1793de1a75f",
+      "bytes": 1002,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "run-pure-window.sh": {
+      "sha256": "b676a5d24851c9176dd1f7ce4976022b5a506de2a232256637b4cd81c7c60b57",
+      "bytes": 878,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "runtime-allocation-v1/allocation-input.contract.json": {
+      "sha256": "5bd44de8683c3575ce31713cc2e5ac955137dca489bd9c778941b651bd083bf2",
+      "bytes": 2740,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "runtime-allocation-v1/controller.py": {
+      "sha256": "d16f35f0824252219dd9c7a78e7446b014ae59c7ce2c143041fb27b21e842069",
+      "bytes": 13528,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "runtime-allocation-v1/journal.py": {
+      "sha256": "4ea0eae52b003c560d778e47c492ce7c74f1ab901c065abdd00c775df91207ec",
+      "bytes": 11318,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "runtime-allocation-v1/plan.json": {
+      "sha256": "534218a380da7d502d93f413f5ee502618ae561c07fd2783ca2f34f80c53fb75",
+      "bytes": 11463,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "runtime-allocation-v1/policy.py": {
+      "sha256": "7cf22ff88def0557a30395e3aa97eb0c3d61793cd9480e49731315b1c045ded0",
+      "bytes": 19091,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "runtime-allocation-v1/sql.py": {
+      "sha256": "9beee7f5eb6e16ec6e9a48082e056254a1a281abfc7bc775b8e18a434ecd133b",
+      "bytes": 9903,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "source-capsule.json": {
+      "sha256": "12dfc523c45072556be7ae9ef019684236bdf98b25e86b22279676e4e78ee800",
+      "bytes": 15408,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "source-readback.json": {
+      "sha256": "9dccd999d58ef7341d972a62633fdf901aa404fe6684fe48bc087e710cd9d472",
+      "bytes": 17740,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    }
+  },
+  "requestSHA256": "62e0089237d0d2893ef67bfa5110be111728ad6c5876bf7534ced6d201bda56d",
+  "packageSHA256": "12dfc523c45072556be7ae9ef019684236bdf98b25e86b22279676e4e78ee800",
+  "inputSHA256": "5bd44de8683c3575ce31713cc2e5ac955137dca489bd9c778941b651bd083bf2",
+  "planSHA256": "534218a380da7d502d93f413f5ee502618ae561c07fd2783ca2f34f80c53fb75",
+  "sourceBinding": {
+    "source": "3f3639f54243f40dfe7ff093dbb7f4e982a18cbc",
+    "app": "44e638d6d79378042343bf5b18408f09ee991d57",
+    "migrations": 422
+  },
+  "controls": {
+    "harmlessFirst": true,
+    "typedRefusals": 12,
+    "namedFaults": 8,
+    "status": "NOT_RUN",
+    "exactReasonReaders": "No generic nonzero accepted; literal anchors inspected only"
+  },
+  "metadata": {
+    "requestInputs": 30,
+    "preservedRecords": 688,
+    "donorSourceFiles": 435,
+    "old551AndNative103Match": true,
+    "allPrivateCopiesExact": true,
+    "allOperatingPathsAbsent": true,
+    "priorDesignOracleBytesUnchanged": true
+  },
+  "operations": {
+    "subjectImports": 0,
+    "compile": 0,
+    "tests": 0,
+    "locks": 0,
+    "managerCalls": 0,
+    "DockerSQLNative": 0,
+    "grantPublished": false,
+    "localCommit": false,
+    "successorGranted": false
+  },
+  "rootNext": "Read exact narrow instrumentation diff/current pins, then separately grant ONE pending exact pure request if approved. No grant/dispatch/commit/native authority now.",
+  "sourceAmendment": {
+    "onlyExecutable": "pure_runner.py",
+    "runnerSHA256": "5b2cf9cd3df711dc21ef3ed84064615fb4c12f4f39c607904f8615dd0caf2a01",
+    "instrumentationDiffSHA256": "6257271e26537262b12d888e553d40526cca226adc848c9b21ff35f28b352ee7",
+    "snapshotRoot": "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/superseded-source-only/pre-kernel-custody-01",
+    "snapshotManifest": {
+      "sha256": "348468b8bc34fb9bac65db36902db985f7b2a3f91984318ce2a28c37d9e5abc6",
+      "bytes": 12403,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "priorRequestSHA256": "7e9331a54435e6913c10d3ebb301b37f24fd8f444becc3eea4d905edb791b091",
+    "priorSealSHA256": "52e21fa3953907fdcf27c01e6e671338e582f6b51dc1e21ae93892f66563dd6a",
+    "snapshotFiles": 53,
+    "snapshotBytesModesUIDGIDExact": true,
+    "old688CorpusCopied": false,
+    "observedKernelMeasurements": false,
+    "rootSuppliesHostNetnsBeforeOuterPopen": true,
+    "rootComparesMountNetworkSeparately": true
+  }
+}

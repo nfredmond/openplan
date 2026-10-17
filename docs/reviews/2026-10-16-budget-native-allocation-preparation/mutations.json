@@ -1,0 +1,74 @@
+[
+  {
+    "name": "ack-same-backend",
+    "file": "policy.py",
+    "old": "    same(pre['identity'], ack['identity'], 'create-ack-same-backend')",
+    "new": "    pass  # intended broken same-backend fence",
+    "selected": "ack-backend",
+    "refusal": "create-ack-same-backend",
+    "assertion": "refusal-not-raised:ack-backend"
+  },
+  {
+    "name": "raw-acl-zero-rights-entry",
+    "file": "policy.py",
+    "old": "    require(type(r['acl']) is list and len(r['acl']) == 2 and all(type(x) is str for x in r['acl']),\n            'schema-raw-two-nonnull-entries')\n    same('aclitem[]', r['aclType'], 'schema-acl-sql-type')\n    same('[1:2]', r['aclDimensions'], 'schema-acl-dimensions')\n    same(2, r['aclCardinality'], 'schema-acl-cardinality')",
+    "new": "    same('aclitem[]', r['aclType'], 'schema-acl-sql-type')",
+    "selected": "zero-acl-entry",
+    "refusal": "schema-raw-two-nonnull-entries",
+    "assertion": "refusal-not-raised:zero-acl-entry"
+  },
+  {
+    "name": "fresh-name-absence",
+    "file": "policy.py",
+    "old": "    same(set(expected) | ({TARGET} if after else set()), set(row), 'catalog-exact-name-difference')\n    same(len(expected)+(1 if after else 0), len(row), 'catalog-exact-name-count')\n    if not after:\n        require(TARGET not in row, 'allocation-known-name-absent')",
+    "new": "    return  # intended broken exact names fence",
+    "selected": "present-name",
+    "refusal": "catalog-exact-name-difference",
+    "assertion": "refusal-not-raised:present-name"
+  },
+  {
+    "name": "full-scope-equality",
+    "file": "policy.py",
+    "old": "    scope(actual)\n    same(expected, actual, reason)",
+    "new": "    scope(actual)\n    return  # intended broken full scope comparison",
+    "selected": "scope-change",
+    "refusal": "protected-complete-original-scope",
+    "assertion": "refusal-not-raised:scope-change"
+  },
+  {
+    "name": "prospective-properties",
+    "file": "policy.py",
+    "old": "    same(expected, row, 'target-prospective-properties')",
+    "new": "    pass  # intended broken prospective property fence",
+    "selected": "property-mismatch",
+    "refusal": "target-prospective-properties",
+    "assertion": "refusal-not-raised:property-mismatch"
+  },
+  {
+    "name": "target-payload-custody",
+    "file": "controller.py",
+    "old": "'inputSHA256':p.digest(payload),'bytes':len(payload),'targetOid':self.actual_oid",
+    "new": "'inputSHA256':('0'*64 if name == 'target' else p.digest(payload)),'bytes':len(payload),'targetOid':self.actual_oid",
+    "selected": "positive",
+    "refusal": "UNUSED_POSITIVE_CASE",
+    "assertion": "target-final-bytes-before-popen"
+  },
+  {
+    "name": "readonly-before-phase",
+    "file": "sql.py",
+    "old": "return (CATALOG_BEGIN+guard(catalog,'postgres')+object_select('before',",
+    "new": "return (SESSION+guard(catalog,'postgres')+object_select('before',",
+    "selected": "positive",
+    "refusal": "UNUSED_POSITIVE_CASE",
+    "assertion": "readonly-phase-intent"
+  },
+  {
+    "name": "same-backend-fresh-guard",
+    "file": "sql.py",
+    "old": "return (SESSION+guard(catalog,'postgres')+fresh+object_select('create-before',",
+    "new": "return (SESSION+guard(catalog,'postgres')+object_select('create-before',",
+    "selected": "positive",
+    "refusal": "UNUSED_POSITIVE_CASE",
+    "assertion": "same-backend-fresh-guard-intent"
+  }
+]

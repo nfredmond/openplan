@@ -1,0 +1,380 @@
+{
+  "schema": 1,
+  "status": "PREPARED_NOT_RUN_REQUIRES_ONE_NEW_ROOT_GRANT",
+  "purpose": "INERT_ALLOCATION_SOURCE_CONTROLS_ONLY",
+  "baseCommit": "59105b0ac8b87276f674ee493c13cf091ef9e410",
+  "nativeOperationGranted": false,
+  "exclusive": false,
+  "compilerExclusiveRequested": true,
+  "publicationEnabled": false,
+  "successorGranted": false,
+  "unitName": "openplan-budget-allocation-pure-20261016-01",
+  "outerArgv": [
+    "/bin/bash",
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/run-pure-window.sh"
+  ],
+  "entryArgv": [
+    "/bin/bash",
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/in-unit.sh"
+  ],
+  "subjectArgv": [
+    "/usr/bin/python3",
+    "-B",
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/pure_runner.py",
+    "--pure-once"
+  ],
+  "limits": {
+    "RuntimeMaxSec": 120,
+    "MemoryMax": 536870912,
+    "MemorySwapMax": 0,
+    "CPUQuotaPercent": 50,
+    "TasksMax": 64,
+    "UMask": "0077"
+  },
+  "parent": {
+    "deadlineSeconds": 145,
+    "stdoutLimit": 1048576,
+    "stderrLimit": 1048576,
+    "actualParentPIDRequired": true,
+    "returnedWrapperPIDRequired": true,
+    "actualToolSessionAndStreamsRequired": true,
+    "terminalManagerAndParentRequired": true,
+    "noBackendDeathInference": true
+  },
+  "lock": {
+    "path": "/home/nathaniel/.local/state/openplan/compiler-repair-checks-20261015.lock",
+    "mode": "ONE_NONBLOCKING_EXCLUSIVE_FD9",
+    "hold": "manager --wait and one fixed postshow",
+    "command": [
+      "/usr/bin/flock",
+      "-n",
+      "-x",
+      "9"
+    ]
+  },
+  "pureGrantContract": {
+    "path": "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/pure-grant.json",
+    "schema": 1,
+    "purpose": "INERT_ALLOCATION_SOURCE_CONTROLS_ONLY",
+    "requestSHA256": "ROOT_BINDS_EXACT_REQUEST_BYTES_AFTER_FINAL_READ",
+    "unitName": "openplan-budget-allocation-pure-20261016-01",
+    "exclusive": true,
+    "nativeOperationGranted": false,
+    "uid": 1000,
+    "notBefore": "ROOT_ACTUAL_FRESH_INTEGER",
+    "notAfter": "ROOT_ACTUAL_FRESH_INTEGER_MAX600S",
+    "createdNow": false
+  },
+  "rootOuterIntentContract": {
+    "path": "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/root-outer-intent.json",
+    "requestSHA256": "ACTUAL_REQUEST_HASH",
+    "grantSHA256": "ACTUAL_NEW_PURE_GRANT_HASH",
+    "argv": [
+      "/bin/bash",
+      "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/run-pure-window.sh"
+    ],
+    "purpose": "INERT_ALLOCATION_SOURCE_CONTROLS_ONLY",
+    "nativeOperationGranted": false,
+    "actualCollectorPIDRequiredBeforePopen": true,
+    "sourceHashRequired": true,
+    "createdNow": false,
+    "hostNetworkNamespace": "ROOT_ACTUAL_READLINK_/proc/self/ns/net_BEFORE_OUTER_POPEN",
+    "hostNetworkNamespaceTiming": "Persist the actual host net:[inode] string in the durable root-outer-intent.json before its first outer Popen; no subject-supplied host inference."
+  },
+  "inputs": {
+    "/home/nathaniel/.t3/worktrees/openplan/t3-e4106cfb/docs/reviews/2026-10-16-budget-native-allocation-preparation/runtime/controller.py": {
+      "sha256": "d16f35f0824252219dd9c7a78e7446b014ae59c7ce2c143041fb27b21e842069",
+      "bytes": 13528,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-e4106cfb/docs/reviews/2026-10-16-budget-native-allocation-preparation/runtime/journal.py": {
+      "sha256": "4ea0eae52b003c560d778e47c492ce7c74f1ab901c065abdd00c775df91207ec",
+      "bytes": 11318,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-e4106cfb/docs/reviews/2026-10-16-budget-native-allocation-preparation/runtime/policy.py": {
+      "sha256": "7cf22ff88def0557a30395e3aa97eb0c3d61793cd9480e49731315b1c045ded0",
+      "bytes": 19091,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-e4106cfb/docs/reviews/2026-10-16-budget-native-allocation-preparation/runtime/sql.py": {
+      "sha256": "9beee7f5eb6e16ec6e9a48082e056254a1a281abfc7bc775b8e18a434ecd133b",
+      "bytes": 9903,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/controller.py": {
+      "sha256": "d16f35f0824252219dd9c7a78e7446b014ae59c7ce2c143041fb27b21e842069",
+      "bytes": 13528,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/journal.py": {
+      "sha256": "4ea0eae52b003c560d778e47c492ce7c74f1ab901c065abdd00c775df91207ec",
+      "bytes": 11318,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/policy.py": {
+      "sha256": "7cf22ff88def0557a30395e3aa97eb0c3d61793cd9480e49731315b1c045ded0",
+      "bytes": 19091,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/allocation-input.contract.json": {
+      "sha256": "5bd44de8683c3575ce31713cc2e5ac955137dca489bd9c778941b651bd083bf2",
+      "bytes": 2740,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/plan.json": {
+      "sha256": "534218a380da7d502d93f413f5ee502618ae561c07fd2783ca2f34f80c53fb75",
+      "bytes": 11463,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/sql.py": {
+      "sha256": "9beee7f5eb6e16ec6e9a48082e056254a1a281abfc7bc775b8e18a434ecd133b",
+      "bytes": 9903,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-e4106cfb/docs/reviews/2026-10-16-budget-native-allocation-preparation/run-allocation-window.sh": {
+      "sha256": "9fa5cc444a8e6ea4f5492a426784759a12842bd1bc84724e833aa1793de1a75f",
+      "bytes": 1002,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/run-allocation-window.sh": {
+      "sha256": "9fa5cc444a8e6ea4f5492a426784759a12842bd1bc84724e833aa1793de1a75f",
+      "bytes": 1002,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-e4106cfb/docs/reviews/2026-10-16-budget-native-allocation-preparation/parent-recorder.py": {
+      "sha256": "2245e0d5a7658a0caab77bf9391c0221f717302885dd4444df52839ffdb2f39f",
+      "bytes": 7039,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/parent-recorder.py": {
+      "sha256": "2245e0d5a7658a0caab77bf9391c0221f717302885dd4444df52839ffdb2f39f",
+      "bytes": 7039,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-e4106cfb/docs/reviews/2026-10-16-budget-native-allocation-preparation/controls.py": {
+      "sha256": "8dd236698ae228af65716a8ea14974f28ffd5591495b2666bbba872b1be5aeb6",
+      "bytes": 17834,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/controls.py": {
+      "sha256": "8dd236698ae228af65716a8ea14974f28ffd5591495b2666bbba872b1be5aeb6",
+      "bytes": 17834,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-e4106cfb/docs/reviews/2026-10-16-budget-native-allocation-preparation/mutations.json": {
+      "sha256": "b59854bab5dbfe25b9fe88a30f84d385c17fd0aa6dda1f5b9fd9014d6b6b5a1c",
+      "bytes": 3351,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/mutations.json": {
+      "sha256": "b59854bab5dbfe25b9fe88a30f84d385c17fd0aa6dda1f5b9fd9014d6b6b5a1c",
+      "bytes": 3351,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-e4106cfb/docs/reviews/2026-10-16-budget-native-allocation-preparation/pure_runner.py": {
+      "sha256": "5b2cf9cd3df711dc21ef3ed84064615fb4c12f4f39c607904f8615dd0caf2a01",
+      "bytes": 6830,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/pure_runner.py": {
+      "sha256": "5b2cf9cd3df711dc21ef3ed84064615fb4c12f4f39c607904f8615dd0caf2a01",
+      "bytes": 6830,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-e4106cfb/docs/reviews/2026-10-16-budget-native-allocation-preparation/run-pure-window.sh": {
+      "sha256": "b676a5d24851c9176dd1f7ce4976022b5a506de2a232256637b4cd81c7c60b57",
+      "bytes": 878,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/run-pure-window.sh": {
+      "sha256": "b676a5d24851c9176dd1f7ce4976022b5a506de2a232256637b4cd81c7c60b57",
+      "bytes": 878,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-e4106cfb/docs/reviews/2026-10-16-budget-native-allocation-preparation/in-unit.sh": {
+      "sha256": "b1cbd72015f32a32ebcc5e8af6ccc6d8d2160cf6a0b723dde6bfd6174181b580",
+      "bytes": 3285,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/in-unit.sh": {
+      "sha256": "b1cbd72015f32a32ebcc5e8af6ccc6d8d2160cf6a0b723dde6bfd6174181b580",
+      "bytes": 3285,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-e4106cfb/docs/reviews/2026-10-16-budget-native-allocation-preparation/plan.json": {
+      "sha256": "534218a380da7d502d93f413f5ee502618ae561c07fd2783ca2f34f80c53fb75",
+      "bytes": 11463,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-e4106cfb/docs/reviews/2026-10-16-budget-native-allocation-preparation/allocation-input.contract.json": {
+      "sha256": "5bd44de8683c3575ce31713cc2e5ac955137dca489bd9c778941b651bd083bf2",
+      "bytes": 2740,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-e4106cfb/docs/reviews/2026-10-16-budget-native-allocation-preparation/source-capsule.json": {
+      "sha256": "12dfc523c45072556be7ae9ef019684236bdf98b25e86b22279676e4e78ee800",
+      "bytes": 15408,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/source-capsule.json": {
+      "sha256": "12dfc523c45072556be7ae9ef019684236bdf98b25e86b22279676e4e78ee800",
+      "bytes": 15408,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/preserved-inputs.json": {
+      "sha256": "000456dddef5988bb17b39840cb5c6870cf10e9749228e80c6f27f80b579797d",
+      "bytes": 208471,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/implementation-preserved.json": {
+      "sha256": "dfa889868683ea39e7dc9a33ad899f44291c43c3b258fb9806f9296d6b544dfc",
+      "bytes": 45088,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    }
+  },
+  "preservationManifest": {
+    "path": "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/preserved-inputs.json",
+    "sha256": "000456dddef5988bb17b39840cb5c6870cf10e9749228e80c6f27f80b579797d",
+    "bytes": 208471,
+    "mode": 384,
+    "uid": 1000,
+    "gid": 1000,
+    "count": 688,
+    "original551": 551,
+    "nativeProof103": 103
+  },
+  "mustRemainAbsent": [
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/admissions",
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/reviews",
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/windows",
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/publications",
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages",
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/root-allocation-outer-intent.json",
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/native-allocation-parent"
+  ],
+  "pureAttemptInitiallyAbsent": "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/pure-attempt",
+  "controls": {
+    "order": [
+      "harmless deliberate annotation survivor first",
+      "baseline",
+      "12 typed exact ValueError refusals",
+      "8 new-consumer unique source faults with exact named AssertionErrors",
+      "restored baseline",
+      "finally bytes and modes restoration"
+    ],
+    "subjects": "actual NEW controller.main/ready, policy, sql builders and journal Transport",
+    "fakeOnly": [
+      "Popen with actual OS pipe FDs and supplied responses/PIDs",
+      "self_identity resources/UID/PID/INV metadata",
+      "synthetic root authority files under unique inert case paths"
+    ],
+    "predecessor": "actual sealed metadata and full donor-source reads, no inherited controller or runtime dispatch",
+    "forbidden": "ALL external process execution, native/Docker/SQL/manager/contact. No inherited campaign replay.",
+    "status": "UNEXECUTED",
+    "blind": "No installed SQL/template/CREATE/permission/locale semantics, backend death, global exclusion or native acceptance."
+  },
+  "writeExposure": {
+    "privateRootRW": "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016",
+    "sourceRuntimeFinalRO": "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1",
+    "namedOldRootsFinalRO": true,
+    "publicPacketFinalRO": "/home/nathaniel/.t3/worktrees/openplan/t3-e4106cfb/docs/reviews/2026-10-16-budget-native-allocation-preparation",
+    "workingCasesOnly": "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/pure-attempt",
+    "networkUnshared": true,
+    "deviceBind": "/dev/null only",
+    "noDonorProcess": true,
+    "pythonBytecodeDisabled": true,
+    "inheritedWritableSubmounts": "Named RO binds preserve known inputs; RO parent is not a file-capability or adversarial socket/mount sandbox. New private RW parent permits additive names; no native authority follows."
+  },
+  "failure": "Any setup/reader/subject/custody failure stops and retains partials/finally. No retry/alternate/successor.",
+  "localCommit": false,
+  "kernelCustody": {
+    "phase": "BEFORE_FIRST_CONTROLS_SUBJECT_IMPORT",
+    "fixedRawFiles": {
+      "mountinfo.bin": "/proc/self/mountinfo",
+      "cgroup.bin": "/proc/self/cgroup",
+      "process-stat.bin": "/proc/self/stat"
+    },
+    "receipt": "pure-attempt/kernel-custody.json",
+    "actualFields": [
+      "pid",
+      "uid",
+      "invocation",
+      "resources",
+      "currentNetworkNamespace via /proc/self/ns/net readlink"
+    ],
+    "rootSuppliedField": "hostNetworkNamespace from durable pre-outer-Popen root-outer-intent.json, retained separately",
+    "rawCustody": "O_EXCL0600, file fsync plus parent fsync; receipt holds exact lengths/SHA256 and root outer-intent hash",
+    "assessment": "ROOT_COMPARES_ACTUAL_MOUNTS_NETNS_SEPARATELY_NO_NEW_ACCEPTANCE_ORACLE",
+    "environmentDump": false,
+    "status": "UNEXECUTED"
+  },
+  "supersededSourceOnly": {
+    "snapshotRoot": "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/superseded-source-only/pre-kernel-custody-01",
+    "manifest": "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/superseded-source-only/pre-kernel-custody-01/snapshot-manifest.json",
+    "manifestSHA256": "348468b8bc34fb9bac65db36902db985f7b2a3f91984318ce2a28c37d9e5abc6",
+    "priorRequestSHA256": "7e9331a54435e6913c10d3ebb301b37f24fd8f444becc3eea4d905edb791b091",
+    "priorSealSHA256": "52e21fa3953907fdcf27c01e6e671338e582f6b51dc1e21ae93892f66563dd6a",
+    "runtimeDisposition": "NEVER_EXECUTED_SOURCE_ONLY"
+  }
+}

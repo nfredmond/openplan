@@ -1,0 +1,119 @@
+{
+  "schema": 1,
+  "status": "PROPOSED_MINIMAL_DELTA_REQUIRES_ROOT_TECHNICAL_DISPOSITION",
+  "baseCommit": "59105b0ac8b87276f674ee493c13cf091ef9e410",
+  "authoringPerformed": false,
+  "nativeOperationGranted": false,
+  "publicationEnabled": false,
+  "source": "3f3639f54243f40dfe7ff093dbb7f4e982a18cbc",
+  "app": "44e638d6d79378042343bf5b18408f09ee991d57",
+  "migrations": 422,
+  "target": "openplan_budget_native_9c47bd610f2a49e8a35c706d",
+  "rootProposed": "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1",
+  "immutableOldRoot": "/home/nathaniel/.local/state/openplan/budget-catalog-settings-correction-20261016/runtime-v2",
+  "expectedNewFootprint": [
+    {
+      "path": "runtime/controller.py",
+      "delta": "Short allocate-only ready/run. Cross-root actual OBSERVE predecessor joins; reserve once; manager ACK; four fixed SQL phases; CREATE ACK/actual OID; readonly target properties/empty inventory; final complete scope; no other stage."
+    },
+    {
+      "path": "runtime/policy.py",
+      "delta": "Retain exact source/app/target/container/native env/schema2/typed scope/resource/manager rules. New unit only. Fixed postgres or validated-new-target argv only. New exact creation/property/OID-slot contract. No grants, role change, repair or fallback."
+    },
+    {
+      "path": "runtime/sql.py",
+      "delta": "Retain byte-exact schema2 SCOPE/SETTINGS_SUMMARY and identity/guard portions. Four allocation-only payload builders; three RR READ ONLY envelopes; one bounded autocommit fixed CREATE with preguard/postACK. No archive/history/migration SQL."
+    },
+    {
+      "path": "runtime/journal.py",
+      "delta": "Retain fsync/O_EXCL/selector/Popen/no-kill/strict stderr/custody. Only manager purpose allowlist changes to new allocation unit. Per-request default unchanged; four SQL calls pass limit1048576, which bounds both native streams at1MiB. Outer manager stderr remains64KiB."
+    },
+    {
+      "path": "run-allocation-window.sh",
+      "delta": "Copy reviewed wrapper with only new fixed unit/controller/allocate argv. One NB EX FD9 across manager wait and fixed show; no extra query."
+    },
+    {
+      "path": "parent-recorder.py",
+      "delta": "NEW-root parameterization of exact05bc collect-only, retained335s/1MiB/64KiB; concrete allocation inputs/predecessor/root records joins; no old main/ready/correlate or generic authority."
+    },
+    {
+      "path": "plan.json + source-pins.json + allocation-input.contract.json",
+      "delta": "NEW source/package/input seal and allocation-only plan. Preserve donor422; explicit cross-root predecessor and creation/property choices. No old package/plan overwrite."
+    }
+  ],
+  "successRequests": 14,
+  "sqlPhases": [
+    "before-profile-and-scope",
+    "one-create-and-server-ack",
+    "new-target-readonly-properties-and-empty-inventory",
+    "after-profile-and-full-scope"
+  ],
+  "requestGroups": [
+    {
+      "kind": "manager-self",
+      "count": 1,
+      "timeout": 5,
+      "stdout": 16384,
+      "stderr": 16384
+    },
+    {
+      "kind": "fixed-git",
+      "count": 3,
+      "timeout": 30,
+      "stdout": 4096,
+      "stderr": 4096
+    },
+    {
+      "kind": "selective-container-inspect",
+      "count": 5,
+      "timeout": 30,
+      "stdout": 65536,
+      "stderr": 65536
+    },
+    {
+      "kind": "fixed-credential-directory-absence",
+      "count": 1,
+      "timeout": 5,
+      "stdout": 4096,
+      "stderr": 4096
+    },
+    {
+      "kind": "fixed-psql",
+      "count": 4,
+      "timeout": 90,
+      "stdout": 1048576,
+      "stderr": 1048576
+    }
+  ],
+  "limits": {
+    "unitRuntimeSeconds": 300,
+    "memoryBytes": 536870912,
+    "swapBytes": 0,
+    "cpuPercent": 50,
+    "tasks": 64,
+    "umask": "0077",
+    "outerSeconds": 335,
+    "outerStdout": 1048576,
+    "outerStderr": 65536,
+    "actualToolSeconds": 365,
+    "actualToolPerStream": 1048576
+  },
+  "newOperatingPathsNotCreated": [
+    "runtime-allocation-v1/admissions",
+    "runtime-allocation-v1/reviews",
+    "runtime-allocation-v1/windows",
+    "runtime-allocation-v1/publications",
+    "runtime-allocation-v1/stages/allocate",
+    "root-allocation-outer-intent.json",
+    "native-allocation-parent"
+  ],
+  "heldDecisions": [
+    "psql top-level CREATE plus same-backend ACK instead of old createdb",
+    "complete prospective property and empty inventory oracle before CREATE",
+    "new input manifest and typed target-OID slot from actual ACK",
+    "permission/catalog additions and fixed request footprint",
+    "separate narrow inert source controls after concrete consumers"
+  ],
+  "futureControlsOnly": "Harmless first, selected changed-consumer intended faults and exact restoration. No old corpus replay; no harness or execution request authored now.",
+  "sourceLimits": "All old runtime holds/proofs unchanged. No actual allocation/admission/time/window. Logical exclusion is not hostile-writer or globally atomic CREATE proof. Existing database server remains outside wrapper caps."
+}

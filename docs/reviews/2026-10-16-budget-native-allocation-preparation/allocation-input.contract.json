@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "status": "SOURCE_CONTRACT_NOT_AUTHORITY",
+  "stage": "allocate",
+  "source": "3f3639f54243f40dfe7ff093dbb7f4e982a18cbc",
+  "app": "44e638d6d79378042343bf5b18408f09ee991d57",
+  "target": "openplan_budget_native_9c47bd610f2a49e8a35c706d",
+  "sqlSourceSHA256": "9beee7f5eb6e16ec6e9a48082e056254a1a281abfc7bc775b8e18a434ecd133b",
+  "policySourceSHA256": "7cf22ff88def0557a30395e3aa97eb0c3d61793cd9480e49731315b1c045ded0",
+  "catalogIdentity": {
+    "systemIdentifier": "7683856985084612646",
+    "oid": 5,
+    "sessionOid": 10,
+    "currentOid": 10,
+    "postgresOid": 16384
+  },
+  "originalScopeSHA256": "6b662207002833fc5b9dee820cc628d0313689810d42f1f977e731a4f2435c65",
+  "targetOIDSlot": "ACTUAL_POSITIVE_CREATE_ACK_OID_ONLY",
+  "targetOid": null,
+  "missingOidIsAuthority": false,
+  "functions": [
+    {
+      "phase": "before",
+      "builder": "sql.before(policy.CATALOG)",
+      "database": "postgres",
+      "envelopes": 1,
+      "readOnly": true
+    },
+    {
+      "phase": "create",
+      "builder": "sql.create(policy.CATALOG,actualValidatedBeforeEnvelope)",
+      "database": "postgres",
+      "envelopes": 2,
+      "readOnly": false,
+      "soleWrite": "single fixed top-level CREATE DATABASE",
+      "actualBeforeValues": "complete prospective-validated profile, full scope and names; no operator SQL input",
+      "autocommitStdinOnly": true
+    },
+    {
+      "phase": "target",
+      "builder": "sql.target(actualValidatedPositiveACKOid)",
+      "database": "openplan_budget_native_9c47bd610f2a49e8a35c706d",
+      "envelopes": 1,
+      "readOnly": true,
+      "payloadJournaledBeforePopen": true
+    },
+    {
+      "phase": "after",
+      "builder": "sql.after(policy.CATALOG)",
+      "database": "postgres",
+      "envelopes": 1,
+      "readOnly": true
+    }
+  ],
+  "successRequests": 14,
+  "SQLTimeoutSeconds": 90,
+  "SQLStdoutByteLimit": 1048576,
+  "SQLStderrByteLimit": 1048576,
+  "strictZeroNativeStderr": true,
+  "noReplay": true,
+  "targetReadSlotRules": [
+    "exact same-backend maintenance identity for pre and post ACK",
+    "actual returned bounded positive integer OID; bool/null/missing/old protected OID refuse",
+    "prospective properties must match before target construction",
+    "durable create-response custody and create-ack hash before target builder",
+    "final target input bytes/hash stored before inspect and Popen"
+  ],
+  "privacy": "Settings full-row count plus ordered typed/dimensioned server MD5 only. No raw setconfig wire.",
+  "prospectiveTemplatePreconditions": {
+    "name": "template0",
+    "isTemplate": true,
+    "icuRules": null,
+    "collationVersion": null
+  },
+  "nativeOperationGranted": false,
+  "exclusive": false,
+  "notBefore": null,
+  "notAfter": null
+}

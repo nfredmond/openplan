@@ -1,0 +1,271 @@
+{
+  "schema": 1,
+  "status": "ACCEPTED_BOUNDED_INERT_SOURCE_CONTROLS_ONLY",
+  "requestSHA256": "62e0089237d0d2893ef67bfa5110be111728ad6c5876bf7534ced6d201bda56d",
+  "sourcePreparationSealSHA256": "1b41b15e2ec5370a3c9280d3db2277511f70577aa4733b1a4653e3d63182616b",
+  "grantSHA256": "320b835eadcc54502c4bf89845cd589ee090170d4a818d941142b797fc7891f6",
+  "sourcePackageSHA256": "12dfc523c45072556be7ae9ef019684236bdf98b25e86b22279676e4e78ee800",
+  "baseCommit": "59105b0ac8b87276f674ee493c13cf091ef9e410",
+  "worktreeApplicationTree": "3e85cdc3916a81260bebc96c86ced4fd2c76b168",
+  "donorSource": "3f3639f54243f40dfe7ff093dbb7f4e982a18cbc",
+  "donorApp": "44e638d6d79378042343bf5b18408f09ee991d57",
+  "donorMigrations": 422,
+  "publicFilesBeforeResults": 31,
+  "finalPublicFileCount": 35,
+  "addedResultFiles": [
+    "REPORT.md",
+    "VALIDATION.md",
+    "RESULT.json",
+    "RESULT_SEAL.json"
+  ],
+  "rootToolExecutionIDFromHandoff": 50884,
+  "actualParentPID": 446058,
+  "actualWrapperPID": 446061,
+  "actualEntryPID": 446065,
+  "actualINV": "5a22f77d92224d4aadfdba5adf3fc492",
+  "actualParentTerminal": {
+    "backendDeath": "UNASSESSED",
+    "classification": "terminal-zero",
+    "deadlineSeconds": 145,
+    "elapsedSeconds": 13.733413549955003,
+    "failure": null,
+    "parentPID": 446058,
+    "returncode": 0,
+    "streams": {
+      "stderr": {
+        "limit": 1048576,
+        "observedBytes": 346,
+        "retainedBytes": 346,
+        "sha256": "29668fa46dad3d5b433472a8c91cdb0dd56f71b59547c9d6a48cc4fc9680df73"
+      },
+      "stdout": {
+        "limit": 1048576,
+        "observedBytes": 329,
+        "retainedBytes": 329,
+        "sha256": "e9a88f6d0c83e84cd744f62abe386e1872d7db36f710a1261a22389373954fa9"
+      }
+    },
+    "wrapperPID": 446061
+  },
+  "controls": {
+    "harmless": "SURVIVED",
+    "baseline": "PASS",
+    "typedExactValueErrorRefusals": 12,
+    "exactNamedAssertionErrorFaults": 8,
+    "restored": "PASS",
+    "exactSourceBytesAnd0600Restoration": true,
+    "cases": 23,
+    "suppliedTransportTerminals": {
+      "0:None": 257,
+      "None:AssertionError": 1,
+      "99:None": 2
+    },
+    "savedStreamSealsMatch": 520,
+    "suppliedFailuresAreNativeIncidents": false
+  },
+  "mounts": {
+    "total": 321,
+    "totalRW": 227,
+    "explicitOwnedPrivateAndDevnullRW": 2,
+    "otherInheritedRWUnassessed": 225,
+    "namedRO": 26
+  },
+  "kernel": {
+    "receiptSHA256": "ca6c80f01140acca10e3e416793b8617da23eef8f30def702f9bfd3749349411",
+    "currentNetns": "net:[4026533038]",
+    "rootDurableHostNetns": "net:[4026531833]",
+    "actualEntryCaps": {
+      "cpuMax": "50000 100000",
+      "memoryMax": 536870912,
+      "swapMax": 0,
+      "tasksMax": 64
+    },
+    "rawReceiptsBeforeFirstControlsImport": true,
+    "hostwideConfinement": false,
+    "EROFSProbe": false
+  },
+  "manager": {
+    "actualStreamINVMatchesEntry": true,
+    "serviceSeconds": 13.7,
+    "CPUSeconds": 3.014,
+    "peak": "69M_ROUNDED_ONLY",
+    "swap": "0B",
+    "postshow": "UNLOADED_DEFAULTS_UNBOUND_NOT_CAP_AUTHORITY",
+    "exactPeakBytes": null,
+    "memoryPIDEventsCaptured": false
+  },
+  "preservationCounts": {
+    "request": 30,
+    "preserved": 688,
+    "implementation": 149,
+    "public": 30,
+    "private": 26,
+    "donor": 435,
+    "references": 45,
+    "superseded": 53
+  },
+  "rootActualPostTerminalLockRecord": {
+    "key": "103:04:133604183",
+    "rows": [],
+    "newLiveChildQuery": false
+  },
+  "realOperatingPathsAbsent": true,
+  "nativeOperationGranted": false,
+  "sourceOnlyResultAuthoring": true,
+  "controlRerunsByAuthor": 0,
+  "sourceEditsAfterPass": false,
+  "commitScope": "docs/reviews/2026-10-16-budget-native-allocation-preparation",
+  "commitHooksSigningMaintenanceDisabled": true,
+  "independentSourceReview": "ROOT_OWNS_NEW_REVIEW",
+  "operationReviewAndNativeAdmission": "SEPARATE_FUTURE_ROOT_DECISIONS",
+  "successorGranted": false,
+  "evidencePins": {
+    "/home/nathaniel/.local/state/openplan/budget-allocation-pure-root-decision-20261016/PURE_ACCEPTANCE_COUNT_NOTE.json": {
+      "sha256": "f5f018a62b286bd27a5c39b06b1b2f498a02362e1be07dbe3cb1c7bbdd75d3db",
+      "bytes": 534,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-allocation-pure-root-decision-20261016/preflight.json": {
+      "sha256": "b15797725b44950f47e7aa7bc2bdf88ef19263945a03c12273c7c443fbe34afb",
+      "bytes": 774,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-allocation-pure-root-decision-20261016/grant.json": {
+      "sha256": "320b835eadcc54502c4bf89845cd589ee090170d4a818d941142b797fc7891f6",
+      "bytes": 344,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-allocation-pure-root-decision-20261016/dispatch-once.py": {
+      "sha256": "09d03da2258e1a0798ab5bba5d8e278cf142d862c83fbf773ec218d14af90d95",
+      "bytes": 1556,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-allocation-pure-root-decision-20261016/PURE_ACCEPTANCE.json": {
+      "sha256": "56c3c0a7da635df665adfc12c7b5ce2905a539129c0d084254157f0acbbb842e",
+      "bytes": 4178,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-allocation-pure-root-decision-20261016/donor-readback.json": {
+      "sha256": "7680c7d3fa9e134dd73c447ad88e5b56b9b0fb911881c7399deaf56c6148d04d",
+      "bytes": 70,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-allocation-pure-root-decision-20261016/parent/returned-process.json": {
+      "sha256": "3cec0460c2325990e4f2b520f0c28e4cdca57d83661ac8391747fd3340931b9d",
+      "bytes": 71,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-allocation-pure-root-decision-20261016/parent/stdout.bin": {
+      "sha256": "e9a88f6d0c83e84cd744f62abe386e1872d7db36f710a1261a22389373954fa9",
+      "bytes": 329,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-allocation-pure-root-decision-20261016/parent/stderr.bin": {
+      "sha256": "29668fa46dad3d5b433472a8c91cdb0dd56f71b59547c9d6a48cc4fc9680df73",
+      "bytes": 346,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-allocation-pure-root-decision-20261016/parent/terminal.json": {
+      "sha256": "c7c14425a9aaa1bcf862a6ef31c66c20dcb392fd53769ec2c7b30bc965418d18",
+      "bytes": 488,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-allocation-pure-root-decision-20261016/parent/intent.json": {
+      "sha256": "0472e7e315a5467d1c89e735a77494fabfaa8ed4da36bae62a5fc973d9ac0e72",
+      "bytes": 922,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/pure-attempt/kernel-custody.json": {
+      "sha256": "ca6c80f01140acca10e3e416793b8617da23eef8f30def702f9bfd3749349411",
+      "bytes": 927,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/pure-attempt/mountinfo.bin": {
+      "sha256": "c6c5ea1ac5a4fbe6625c701424479ca73f590cf29416072413abd5e5012bdcf0",
+      "bytes": 144440,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/pure-attempt/process-stat.bin": {
+      "sha256": "db93e3f386f18629c7ddf007ae664954c1412f4401a87efa509ef2047e9be04a",
+      "bytes": 292,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/pure-attempt/cgroup.bin": {
+      "sha256": "44e16f735549dcaa12ea290ed9c8b52db053f13a0da898009fe05c6476a8f52f",
+      "bytes": 111,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/pure-attempt/intent.json": {
+      "sha256": "3fb2c0ff9a1c0dd77bece00dda89c1928754df6be921c507d0c30aabca108d97",
+      "bytes": 466,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/pure-attempt/complete.json": {
+      "sha256": "321d46eb0547a22d13b07c961b6d823091bbf5852b102b2a3eb0dd19993677d8",
+      "bytes": 350,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/pure-grant.json": {
+      "sha256": "320b835eadcc54502c4bf89845cd589ee090170d4a818d941142b797fc7891f6",
+      "bytes": 344,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/root-outer-intent.json": {
+      "sha256": "0472e7e315a5467d1c89e735a77494fabfaa8ed4da36bae62a5fc973d9ac0e72",
+      "bytes": 922,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/result-data-readback.json": {
+      "sha256": "c85d537e240066b4a0fba1d5a3fc2f69c9cc1493800c774e52f07918dfb6210c",
+      "bytes": 699270,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/result-transform-readback.json": {
+      "sha256": "2238f9c02bd0e25552b85068e1d90bff4f67cb2b266a0007175aabf594c5b2a0",
+      "bytes": 29459,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    }
+  }
+}

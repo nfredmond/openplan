@@ -1,0 +1,110 @@
+--- SUPERSEDED_UNEXECUTED/pure_runner.py
++++ CURRENT_UNEXECUTED/pure_runner.py
+@@ -49,6 +49,30 @@
+     return actual
+ 
+ 
++def kernel_custody(attempt, intent, invocation, caps):
++    # Retain observations for root's later mount/net comparison, not acceptance.
++    files = {}
++    for name, source in (('mountinfo.bin','/proc/self/mountinfo'),
++                         ('cgroup.bin','/proc/self/cgroup'),
++                         ('process-stat.bin','/proc/self/stat')):
++        data = Path(source).read_bytes()
++        path = attempt/name
++        fd = os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
++        with os.fdopen(fd,'wb') as stream:
++            stream.write(data);stream.flush();os.fsync(stream.fileno())
++        directory = os.open(attempt,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
++        try:os.fsync(directory)
++        finally:os.close(directory)
++        files[name] = {'source':source,'bytes':len(data),'sha256':hashlib.sha256(data).hexdigest()}
++    record(attempt/'kernel-custody.json',{'schema':1,'phase':'BEFORE_FIRST_CONTROLS_SUBJECT_IMPORT',
++        'pid':os.getpid(),'uid':os.getuid(),'invocation':invocation,'resources':caps,
++        'currentNetworkNamespace':os.readlink('/proc/self/ns/net'),
++        'rootSuppliedHostNetworkNamespace':intent['hostNetworkNamespace'],
++        'rootOuterIntentSHA256':sha(ROOT/'root-outer-intent.json'),'rawFiles':files,
++        'assessment':'OBSERVATIONS_ONLY_ROOT_COMPARES_MOUNTS_AND_NETWORK',
++        'nativeOperationGranted':False})
++
++
+ def main():
+     os.umask(0o077)
+     require(sys.argv[1:]==['--pure-once'],'pure-fixed-entry')
+@@ -79,6 +103,7 @@
+     record(attempt/'intent.json',{'requestSHA256':sha(ROOT/'pure-request.json'),'grantSHA256':sha(grant_path),
+         'rootOuterIntentSHA256':sha(ROOT/'root-outer-intent.json'),'pid':os.getpid(),'uid':os.getuid(),
+         'invocation':invocation,'resources':caps,'retry':'FORBIDDEN','nativeOperationGranted':False})
++    kernel_custody(attempt,intent,invocation,caps)
+     work=attempt/'work';work.mkdir(mode=0o700)
+     for name in ('controller.py','policy.py','sql.py','journal.py'):
+         path=work/name;fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+--- SUPERSEDED_UNEXECUTED/PURE_REQUEST.json
++++ CURRENT_UNEXECUTED/PURE_REQUEST.json
+@@ -77,7 +77,9 @@
+     "nativeOperationGranted": false,
+     "actualCollectorPIDRequiredBeforePopen": true,
+     "sourceHashRequired": true,
+-    "createdNow": false
++    "createdNow": false,
++    "hostNetworkNamespace": "ROOT_ACTUAL_READLINK_/proc/self/ns/net_BEFORE_OUTER_POPEN",
++    "hostNetworkNamespaceTiming": "Persist the actual host net:[inode] string in the durable root-outer-intent.json before its first outer Popen; no subject-supplied host inference."
+   },
+   "inputs": {
+     "/home/nathaniel/.t3/worktrees/openplan/t3-e4106cfb/docs/reviews/2026-10-16-budget-native-allocation-preparation/runtime/controller.py": {
+@@ -207,15 +209,15 @@
+       "gid": 1000
+     },
+     "/home/nathaniel/.t3/worktrees/openplan/t3-e4106cfb/docs/reviews/2026-10-16-budget-native-allocation-preparation/pure_runner.py": {
+-      "sha256": "c41a1ade5d179ea97cfaff9af73ed05be60ea6c3c7b988f8b88baa36cd7c822c",
+-      "bytes": 5391,
++      "sha256": "5b2cf9cd3df711dc21ef3ed84064615fb4c12f4f39c607904f8615dd0caf2a01",
++      "bytes": 6830,
+       "mode": 384,
+       "uid": 1000,
+       "gid": 1000
+     },
+     "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/pure_runner.py": {
+-      "sha256": "c41a1ade5d179ea97cfaff9af73ed05be60ea6c3c7b988f8b88baa36cd7c822c",
+-      "bytes": 5391,
++      "sha256": "5b2cf9cd3df711dc21ef3ed84064615fb4c12f4f39c607904f8615dd0caf2a01",
++      "bytes": 6830,
+       "mode": 384,
+       "uid": 1000,
+       "gid": 1000
+@@ -345,5 +347,34 @@
+     "inheritedWritableSubmounts": "Named RO binds preserve known inputs; RO parent is not a file-capability or adversarial socket/mount sandbox. New private RW parent permits additive names; no native authority follows."
+   },
+   "failure": "Any setup/reader/subject/custody failure stops and retains partials/finally. No retry/alternate/successor.",
+-  "localCommit": false
++  "localCommit": false,
++  "kernelCustody": {
++    "phase": "BEFORE_FIRST_CONTROLS_SUBJECT_IMPORT",
++    "fixedRawFiles": {
++      "mountinfo.bin": "/proc/self/mountinfo",
++      "cgroup.bin": "/proc/self/cgroup",
++      "process-stat.bin": "/proc/self/stat"
++    },
++    "receipt": "pure-attempt/kernel-custody.json",
++    "actualFields": [
++      "pid",
++      "uid",
++      "invocation",
++      "resources",
++      "currentNetworkNamespace via /proc/self/ns/net readlink"
++    ],
++    "rootSuppliedField": "hostNetworkNamespace from durable pre-outer-Popen root-outer-intent.json, retained separately",
++    "rawCustody": "O_EXCL0600, file fsync plus parent fsync; receipt holds exact lengths/SHA256 and root outer-intent hash",
++    "assessment": "ROOT_COMPARES_ACTUAL_MOUNTS_NETNS_SEPARATELY_NO_NEW_ACCEPTANCE_ORACLE",
++    "environmentDump": false,
++    "status": "UNEXECUTED"
++  },
++  "supersededSourceOnly": {
++    "snapshotRoot": "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/superseded-source-only/pre-kernel-custody-01",
++    "manifest": "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/superseded-source-only/pre-kernel-custody-01/snapshot-manifest.json",
++    "manifestSHA256": "348468b8bc34fb9bac65db36902db985f7b2a3f91984318ce2a28c37d9e5abc6",
++    "priorRequestSHA256": "7e9331a54435e6913c10d3ebb301b37f24fd8f444becc3eea4d905edb791b091",
++    "priorSealSHA256": "52e21fa3953907fdcf27c01e6e671338e582f6b51dc1e21ae93892f66563dd6a",
++    "runtimeDisposition": "NEVER_EXECUTED_SOURCE_ONLY"
++  }
+ }
