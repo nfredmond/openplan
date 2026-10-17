@@ -1,0 +1,21 @@
+# TEST02 resumes five unaccepted faults after a scoped oracle correction
+
+Original TEST01 remains permanently FAILED1. It is not a production defect or native finding. The old row-byte composition check searched all emitted SQL for a fragment that also appeared in19 other catalogue sections. Its selected trigger bool_and expression changed to99999, but those unrelated32768 fragments allowed the check to return no failure. Root accepts the old harmless result and15 exact named kills only. No full original campaign success is claimed.
+
+The sole composition correction replaces that short literal with the complete trigger-specific `coalesce((SELECT pg_catalog.bool_and(...<=32768) FROM trigger_rows),true) AS row_ok` expression. It occurs exactly once in the saved harmless catalogue SQL. The other seven composition literals also occur exactly once there. Every unfinished mutation anchor is unique. Assertion labels, all other composition checks, literal fixtures, reader functions and production runtime bytes stay unchanged.
+
+The new controls main resumes zero-based indices15 through19 only. It then performs one restored-source seven-request fake-Popen/real-FD capture, six exact readers and final custody checks. Final checks run the still-unaccepted wrapper harmless/resource/EROFS controls. It never calls the old harmless campaign or intact() and never runs indices0 through14. Those function definitions remain unchanged source for inspection; only the new main selects execution.
+
+The combined-prefix-provenance metadata distinguishes accepted original observations from prospective new ones. It binds the original partial failure, fixture-before hashes, saved harmless SQL and accepted15 named outcomes. Fixture hashes are reconstructed from the exact retained actual18 DATA and match the old fixture-before record. Three saved harmless captures retain their source-authority fields. Finite intact observations are inherited under root's explicit disposition and the frozen source's reached mutation loop. No missing original final results.json or per-direct-case success receipt is invented.
+
+All334 original owned regular-file descriptors are inventoried and fsynced read-only, including source/request/grant/actual streams/outcomes/restorations/modes. No old358-input corpus is copied. The original read-only inventory excludes only the newly owned trial02 subtree. Old resource observations remain original01 observations, not prospective02 proof.
+
+## A separate work root needs no production rebind
+
+Trial02 harness ROOT is the child private directory. Its three runtime copies remain byte-identical to production hashes2ef99693/a753bb77/5eda3996. Production policy ROOT and native UNIT remain the original correction binding. The controller accepts an explicit journal path, so supplied capture writes go to trial02 while authority reads keep their original exact paths. Controller scope/source/query/definition gates stay unchanged. Trial02 preparation copies catalogue-bindings.json as identical metadata bytes; it does not manufacture new actual executions or authority.
+
+The TEST02 wrapper binds the entire original private packet read-only, then overlays only its new trial02 child writable. Existing named old roots stay read-only. The compiler path, resources, EROFS-only probe, direct parent-stream limitation and final devnull bind remain the same contract. TEST02 unit/name/grant/request paths are distinct. Neither native admission nor a subject manager is authorized.
+
+No source import, compile, evaluation, test, direction, dependency, flock, manager, native SQL/catalogue/helper/Auth/provider action or local commit occurs in this preparation. Only file/Git/hash/JSON/source readers and new source/metadata writes run. All root grants, test attempts and new operating paths remain absent. Source closure and fixture flags remain false. Old failed native namespace/noReplay, failedR5/R3 and protected source fences remain intact. No hostwide confinement or native PostgreSQL proof follows.
+
+Source-only path response: trial02/window.py changes `REPO=HERE.parents[2]` to `REPO=HERE.parents[3]` for the assigned repository root; all other HERE paths resolve as intended, and no execution occurs.

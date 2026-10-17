@@ -1,0 +1,86 @@
+{
+  "baseHEAD": "219d7b04e11d06c4a66481da059529a1c7144171",
+  "compilations": 0,
+  "fixtureLaunchable": false,
+  "initialWireContractSeal": {
+    "bytes": 4296,
+    "gid": 1000,
+    "mode": 384,
+    "path": "/home/nathaniel/.local/state/openplan/a0-catalogue-trigger-completeness-correction-20261016/wire-contract-seal.json",
+    "sha256": "b3b4ea0203add86b17fb5009cb0f8bb975b89492daa44cd5bb4989c3572caa84",
+    "uid": 1000
+  },
+  "inputCount": 358,
+  "localCommits": 0,
+  "nativeCommands": 0,
+  "oldSubjectAndAssessment": "immutable external records; five prior assessment documents remain untracked at original219d HEAD",
+  "phase": "SOURCE_PREPARATION_ONLY_UNEXECUTED",
+  "prepared": {
+    "bytes": 111159,
+    "gid": 1000,
+    "mode": 384,
+    "path": "/home/nathaniel/.local/state/openplan/a0-catalogue-trigger-completeness-correction-20261016/prepared-window-pins.json",
+    "sha256": "d894c3db5f7cea8a11e7ed3212fe446cbca1bbd1ebfcbe8c8ed80ba10955d4bd",
+    "uid": 1000
+  },
+  "request": {
+    "bytes": 2338,
+    "gid": 1000,
+    "mode": 384,
+    "path": "/home/nathaniel/.local/state/openplan/a0-catalogue-trigger-completeness-correction-20261016/pure-window-request.json",
+    "sha256": "dbef7463898a9fe52eae4a0e13be37aa525f9a53dc4a00c983b8d290cb8b19b3",
+    "uid": 1000
+  },
+  "rootSelection": {
+    "bytes": 2369,
+    "gid": 1000,
+    "mode": 384,
+    "path": "/home/nathaniel/.local/state/openplan/a0-trigger-protocol-root-selection-20261016/decision.json",
+    "sha256": "0b46a731e45f561b7325a26e8e48b02e2c04c01e5688b57255cf0a979db329c1",
+    "uid": 1000
+  },
+  "runtime": {
+    "catalogue.py": {
+      "bytes": 12581,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "2ef99693ce6c464a9c3b8d85302b0559b12bbc16221050c32562e45643c56cb9",
+      "uid": 1000
+    },
+    "catalogue_policy.py": {
+      "bytes": 48291,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "a753bb7735933a6bda8b9eef532e48611e090e59e1cdd26bf0a24f54e01941da",
+      "uid": 1000
+    },
+    "catalogue_transport.py": {
+      "bytes": 13302,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "5eda399672d026f31bcb5ca7d6178676b1b6e8940b5f538409e043a7e4c8fe0a",
+      "uid": 1000
+    }
+  },
+  "runtimeDelta": {
+    "bytes": 12881,
+    "gid": 1000,
+    "mode": 384,
+    "path": "/home/nathaniel/.local/state/openplan/a0-catalogue-trigger-completeness-correction-20261016/runtime.delta.patch",
+    "sha256": "b7c37942d18e34cda626df6212b2405f36056f99d92e9c5a806dfff9eb8c7b99",
+    "uid": 1000
+  },
+  "schema": 1,
+  "sourceClosureComplete": false,
+  "sourceCount": 16,
+  "staticReadback": {
+    "bytes": 4616,
+    "gid": 1000,
+    "mode": 384,
+    "path": "/home/nathaniel/.local/state/openplan/a0-catalogue-trigger-completeness-correction-20261016/static-source-readback.json",
+    "sha256": "0df0b316ac95b48051dcbe69bc82bbcd2c4d961ccf6419aafbd14c2b24f62586",
+    "uid": 1000
+  },
+  "subjectImports": 0,
+  "tests": 0
+}

@@ -1,0 +1,162 @@
+[
+  {
+    "anchor": "require(type(entry['count']) is int and 0<=entry['count']<=2048,'trigger-count-bound')",
+    "case": "count",
+    "expected": "trigger-fault-count-ceiling",
+    "file": "catalogue_policy.py",
+    "name": "count-ceiling",
+    "replacement": "pass # supplied missing count ceiling"
+  },
+  {
+    "anchor": "require(len(raw)<=2097152,'trigger-serialized-bound')",
+    "case": "bytes",
+    "expected": "trigger-fault-section-byte-ceiling",
+    "file": "catalogue_policy.py",
+    "name": "section-byte-ceiling",
+    "replacement": "pass # supplied missing section-byte ceiling"
+  },
+  {
+    "anchor": "same(len(raw),entry['serializedUTF8Bytes'],'trigger-serialized-size')",
+    "case": "size",
+    "expected": "trigger-fault-length-metadata",
+    "file": "catalogue_policy.py",
+    "name": "length-metadata",
+    "replacement": "pass # supplied missing measured-size equality"
+  },
+  {
+    "anchor": "try:payload=loads(raw)",
+    "case": "duplicate-json",
+    "expected": "trigger-fault-duplicate-json",
+    "file": "catalogue_policy.py",
+    "name": "duplicate-json",
+    "replacement": "try:payload=json.loads(raw)"
+  },
+  {
+    "anchor": "same({'count','limit','keys','rows'},set(payload),'trigger-payload-fields')",
+    "case": "fields",
+    "expected": "trigger-fault-inner-fields",
+    "file": "catalogue_policy.py",
+    "name": "inner-fields",
+    "replacement": "pass # supplied missing inner field guard"
+  },
+  {
+    "anchor": "same(entry['count'],payload['count'],'trigger-payload-count');same(2048,payload['limit'],'trigger-payload-limit')",
+    "case": "inner-count",
+    "expected": "trigger-fault-inner-count",
+    "file": "catalogue_policy.py",
+    "name": "inner-count",
+    "replacement": "same(2048,payload['limit'],'trigger-payload-limit')"
+  },
+  {
+    "anchor": "require(len(keys)==entry['count'] and len(rows)==entry['count'],'trigger-cardinality')",
+    "case": "cardinality",
+    "expected": "trigger-fault-cardinality",
+    "file": "catalogue_policy.py",
+    "name": "cardinality",
+    "replacement": "pass # supplied missing key-row cardinality"
+  },
+  {
+    "anchor": "for key in keys:positive(key,'trigger-key-type')",
+    "case": "key-type",
+    "expected": "trigger-fault-positive-nonbool-key",
+    "file": "catalogue_policy.py",
+    "name": "positive-nonbool-key",
+    "replacement": "pass # supplied missing positive nonbool keys"
+  },
+  {
+    "anchor": "same(sorted(set(keys)),keys,'trigger-key-order-unique')",
+    "case": "key-order",
+    "expected": "trigger-fault-ordered-unique-keys",
+    "file": "catalogue_policy.py",
+    "name": "ordered-unique-keys",
+    "replacement": "pass # supplied missing key order uniqueness"
+  },
+  {
+    "anchor": "equal(keys,[row['oid'] for row in rows],'trigger-row-keys')",
+    "case": "row-keys",
+    "expected": "trigger-fault-row-key-correspondence",
+    "file": "catalogue_policy.py",
+    "name": "row-key-correspondence",
+    "replacement": "pass # supplied missing exact row keys"
+  },
+  {
+    "anchor": "require(row['tgrelid'] in relation_ids and row['tgfoid'] in function_ids,'trigger-relation-function-membership')",
+    "case": "membership",
+    "expected": "trigger-fault-relation-function-membership",
+    "file": "catalogue_policy.py",
+    "name": "relation-function-membership",
+    "replacement": "pass # supplied missing membership"
+  },
+  {
+    "anchor": "require(False,'trigger-producer-refusal')",
+    "case": "refused",
+    "expected": "trigger-fault-producer-refusal",
+    "file": "catalogue_policy.py",
+    "name": "producer-refusal",
+    "replacement": "return {'count':0,'limit':2048,'rows':[]} # supplied improper refusal acceptance"
+  },
+  {
+    "anchor": "SELECT t.oid::pg_catalog.int8 AS oid FROM pg_catalog.pg_trigger t WHERE \"\"\"+predicate+\"\"\" ORDER BY t.oid LIMIT 2049)",
+    "case": "sql",
+    "expected": "trigger-sql-key-projection",
+    "file": "catalogue_policy.py",
+    "name": "sql-key-projection",
+    "replacement": "SELECT t.oid::pg_catalog.int8 AS oid FROM pg_catalog.pg_trigger t WHERE FALSE ORDER BY t.oid LIMIT 2049)"
+  },
+  {
+    "anchor": "pg_catalog.pg_get_triggerdef(t.oid,true),'UTF8'))>8192 AS expression_oversize FROM pg_catalog.pg_trigger t WHERE t.tgrelid IN (SELECT oid FROM rels) ORDER BY t.oid",
+    "case": "sql",
+    "expected": "trigger-sql-row-projection",
+    "file": "catalogue_policy.py",
+    "name": "sql-row-projection",
+    "replacement": "pg_catalog.pg_get_triggerdef(t.oid,true),'UTF8'))>8192 AS expression_oversize FROM pg_catalog.pg_trigger t WHERE t.tgrelid IN (SELECT oid FROM rels) AND NOT t.tgisinternal ORDER BY t.oid"
+  },
+  {
+    "anchor": "CASE WHEN n<=2048 AND nk=n AND nr=n AND row_ok AND expression_ok THEN",
+    "case": "sql",
+    "expected": "trigger-sql-count-cardinality",
+    "file": "catalogue_policy.py",
+    "name": "sql-count-cardinality",
+    "replacement": "CASE WHEN n<=99999 AND row_ok AND expression_ok THEN"
+  },
+  {
+    "anchor": "pg_catalog.bool_and(pg_catalog.octet_length(pg_catalog.convert_to(v::pg_catalog.text,'UTF8'))<=32768)",
+    "case": "sql",
+    "expected": "trigger-sql-row-bound",
+    "file": "catalogue_policy.py",
+    "name": "sql-row-byte-bound",
+    "replacement": "pg_catalog.bool_and(pg_catalog.octet_length(pg_catalog.convert_to(v::pg_catalog.text,'UTF8'))<=99999)"
+  },
+  {
+    "anchor": "pg_catalog.octet_length(pg_catalog.convert_to(serialized,'UTF8')) AS bytes",
+    "case": "sql",
+    "expected": "trigger-sql-byte-measure",
+    "file": "catalogue_policy.py",
+    "name": "sql-byte-measure",
+    "replacement": "0 AS bytes"
+  },
+  {
+    "anchor": "WHEN bytes>2097152 THEN 'bytes'",
+    "case": "sql",
+    "expected": "trigger-sql-byte-gate",
+    "file": "catalogue_policy.py",
+    "name": "sql-byte-refusal",
+    "replacement": "WHEN false THEN 'bytes'"
+  },
+  {
+    "anchor": "'serializedUTF8Bytes',bytes,'serialized',serialized",
+    "case": "sql",
+    "expected": "trigger-sql-string-export",
+    "file": "catalogue_policy.py",
+    "name": "sql-string-export",
+    "replacement": "'serializedUTF8Bytes',bytes,'serialized','INERT_WRONG_SERIALIZED'"
+  },
+  {
+    "anchor": "SELECT pg_catalog.count(*) AS n FROM pg_catalog.pg_trigger t WHERE \"\"\"+predicate+\"\"\"),",
+    "case": "sql",
+    "expected": "trigger-sql-full-count",
+    "file": "catalogue_policy.py",
+    "name": "sql-full-count",
+    "replacement": "SELECT 0 AS n FROM pg_catalog.pg_trigger t WHERE \"\"\"+predicate+\"\"\"),"
+  }
+]

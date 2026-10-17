@@ -1,0 +1,174 @@
+{
+  "baseHEAD": "219d7b04e11d06c4a66481da059529a1c7144171",
+  "custodyManifest": {
+    "bytes": 229599,
+    "gid": 1000,
+    "mode": 384,
+    "path": "/home/nathaniel/.local/state/openplan/a0-catalogue-trigger-completeness-correction-20261016/trial02/custody-manifest.json",
+    "sha256": "70d46378e67c6af1c5a3730dc902dc153e86a5a949c71f733f0c557f13600031",
+    "uid": 1000
+  },
+  "finalChecks": {
+    "bytes": 1375,
+    "gid": 1000,
+    "mode": 384,
+    "sha256": "a86ee64ea142d354ad0ed59ebfaf18b5d34c208e2154d5e67d62a5ee0582c007",
+    "uid": 1000
+  },
+  "fixtureLaunchable": false,
+  "grant": {
+    "bytes": 1475,
+    "gid": 1000,
+    "mode": 384,
+    "sha256": "f4c843c0e40223a79c22a663a507e819a63cbaa885b14a4ea61afe622a43f638",
+    "uid": 1000
+  },
+  "independentFinalReview": "ROOT_REQUIRED",
+  "inheritedPrefix": {
+    "harmless": "SURVIVED",
+    "intactTier": "root-accepted source-controlflow, no fabricated missing receipt",
+    "namedKills": 15,
+    "oldIndicesReexecuted": [],
+    "original01Status": "PERMANENT_FAILED1",
+    "provenance": {
+      "bytes": 4579,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "4bafb4e05ff01db18f7aaf2d23d57986cb95cad1e600b454d42b7267bb8e04b9",
+      "uid": 1000
+    }
+  },
+  "invocation": "a0a3c52204b6476098c18a444ebb60db",
+  "limits": [
+    "no hostwide confinement; inherited writable submounts unassessed",
+    "parent direct streams lack independent cap",
+    "no PG parser/planner/evaluator/native capture proof",
+    "old native final AFTER/backend death unassessed",
+    "prior physicalOID/kind/source-sequence/defaultACL mapping unproved"
+  ],
+  "managerClientPID": 308459,
+  "nativeDispatches": 0,
+  "newExactKills": 5,
+  "newIndices": [
+    15,
+    16,
+    17,
+    18,
+    19
+  ],
+  "newRestoredCapture": 1,
+  "outerElapsedSeconds": 2.9785806169966236,
+  "postterminalTests": 0,
+  "prepared": {
+    "bytes": 227024,
+    "gid": 1000,
+    "mode": 384,
+    "sha256": "f60a1b6f7e3a67a99ade3fb0b25125a019554c196bd73cc5b2019b6c4dc96345",
+    "uid": 1000
+  },
+  "preparedMismatches": [],
+  "privateBeforeTail": 661,
+  "publicBeforeLateEvidence": 31,
+  "readback": {
+    "bytes": 16504,
+    "gid": 1000,
+    "mode": 384,
+    "sha256": "7474ab081878c571d6df234c0d7f81740b25f71fe203a27ff854d17d477b8cc4",
+    "uid": 1000
+  },
+  "readers": 6,
+  "report": {
+    "bytes": 12923,
+    "gid": 1000,
+    "mode": 436,
+    "sha256": "2cca8d5172736fac7c518038b32bf239561e81682af6fab45f0ef27b42b371c3",
+    "uid": 1000
+  },
+  "request": {
+    "bytes": 3497,
+    "gid": 1000,
+    "mode": 384,
+    "sha256": "acf9a5190948b6218a366f7e615418f34ac5ad5f22c575ac78dafa4717cc6dac",
+    "uid": 1000
+  },
+  "restoredCaptureData": {
+    "bytes": 456,
+    "gid": 1000,
+    "mode": 384,
+    "sha256": "f29a4a9f1963b78aae71a1c4b2f4b49fdaaaecd68335afcfc9cf6cc899676201",
+    "uid": 1000
+  },
+  "results": {
+    "bytes": 5102,
+    "gid": 1000,
+    "mode": 384,
+    "sha256": "5811386ccd630f1f77bae0d5cfef835201aa5496d749b75423b6deb2501bf3be",
+    "uid": 1000
+  },
+  "roundedMemoryPeakReported": "46.5M",
+  "runtime": {
+    "catalogue.py": {
+      "bytes": 12581,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "2ef99693ce6c464a9c3b8d85302b0559b12bbc16221050c32562e45643c56cb9",
+      "uid": 1000
+    },
+    "catalogue_policy.py": {
+      "bytes": 48291,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "a753bb7735933a6bda8b9eef532e48611e090e59e1cdd26bf0a24f54e01941da",
+      "uid": 1000
+    },
+    "catalogue_transport.py": {
+      "bytes": 13302,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "5eda399672d026f31bcb5ca7d6178676b1b6e8940b5f538409e043a7e4c8fe0a",
+      "uid": 1000
+    }
+  },
+  "schema": 1,
+  "scopedObservations": {
+    "EROFSProbes": 3,
+    "inertTerminalZero": 27,
+    "inertTransportTerminals": 32,
+    "innerNet": "net:[4026533038]",
+    "intentionalAssertionInterruptions": 5,
+    "namedRORoots": 20,
+    "outerNet": "net:[4026531833]",
+    "resources": {
+      "cpu.max": "50000 100000",
+      "memory.max": "536870912",
+      "memory.swap.max": "0",
+      "pids.max": "64"
+    },
+    "restorationRecords": 6
+  },
+  "serviceRuntimeReported": "2.954s",
+  "sourceClosureComplete": false,
+  "stepExits": [
+    0,
+    0,
+    0
+  ],
+  "stepPIDs": [
+    308487,
+    308665,
+    308895
+  ],
+  "successorGranted": false,
+  "swapReported": "0B",
+  "tier": "ACTUAL_TEST02_PURE_ONLY_NOT_NATIVE",
+  "unit": "openplan-a0-catalogue-trigger-completeness-TEST-02-20261016",
+  "validation": {
+    "bytes": 5031,
+    "gid": 1000,
+    "mode": 436,
+    "sha256": "0809f390aa364863915bdd72a6386ea23cd7453424fc38fb5ec4c25c4b0dd8de",
+    "uid": 1000
+  },
+  "wrapperHarmless": "SURVIVED",
+  "wrapperKills": 2
+}

@@ -1,0 +1,219 @@
+--- original01/controls.py
++++ trial02/controls.py
+@@ -9,7 +9,8 @@
+ from types import SimpleNamespace
+ 
+ HERE=Path(__file__).resolve().parent
+-ROOT=Path('/home/nathaniel/.local/state/openplan/a0-catalogue-trigger-completeness-correction-20261016')
++ORIGINAL_ROOT=Path('/home/nathaniel/.local/state/openplan/a0-catalogue-trigger-completeness-correction-20261016')
++ROOT=ORIGINAL_ROOT/'trial02'
+ RUNTIME=ROOT/'runtime'
+ NAMES=('catalogue.py','catalogue_policy.py','catalogue_transport.py')
+ 
+@@ -70,7 +71,7 @@
+         'trigger-sql-row-projection':'FROM pg_catalog.pg_trigger t WHERE t.tgrelid IN (SELECT oid FROM rels) ORDER BY t.oid LIMIT 2049) q)',
+         'trigger-sql-full-count':'SELECT pg_catalog.count(*) AS n FROM pg_catalog.pg_trigger t WHERE t.tgrelid IN (SELECT oid FROM rels)',
+         'trigger-sql-count-cardinality':'CASE WHEN n<=2048 AND nk=n AND nr=n AND row_ok AND expression_ok THEN',
+-        'trigger-sql-row-bound':"pg_catalog.octet_length(pg_catalog.convert_to(v::pg_catalog.text,'UTF8'))<=32768",
++        'trigger-sql-row-bound':"coalesce((SELECT pg_catalog.bool_and(pg_catalog.octet_length(pg_catalog.convert_to(v::pg_catalog.text,'UTF8'))<=32768) FROM trigger_rows),true) AS row_ok",
+         'trigger-sql-byte-measure':"pg_catalog.octet_length(pg_catalog.convert_to(serialized,'UTF8')) AS bytes",
+         'trigger-sql-byte-gate':"WHEN bytes>2097152 THEN 'bytes'",
+         'trigger-sql-string-export':"'serializedUTF8Bytes',bytes,'serialized',serialized",
+@@ -371,33 +372,17 @@
+     parent=ROOT/'trigger-controls';parent.mkdir(mode=0o700)
+     base={name:(RUNTIME/name).read_bytes() for name in NAMES}
+     plan=json.loads((HERE/'mutation-plan.json').read_bytes())
++    prefix=json.loads((ROOT/'combined-prefix-provenance.json').read_bytes())
+     results=[]
+     try:
+-        for item in plan:
++        for item in plan[15:20]:
+             check(base[item['file']].decode().count(item['anchor'])==1,'trigger-unique-anchor-'+item['name'])
+-        c=modules();expected=c.authority(c.read(ROOT/'catalogue-bindings.json'));expected_pins=fixture_pins(expected)
++        c=modules()
++        check(c.ROOT==ORIGINAL_ROOT and c.p.UNIT=='openplan-a0-catalogue-trigger-completeness-20261016','trial02-native-binding-unchanged')
++        expected=c.authority(c.read(ROOT/'catalogue-bindings.json'));expected_pins=fixture_pins(expected)
++        check(expected_pins==prefix['fixtureComponentHashes'],'trial02-exact-inherited-fixture')
+         c.j.record(parent/'fixture-before.json',expected_pins)
+-        # Missing root native admission refuses before any process construction.
+-        old_popen=c.j.subprocess.Popen
+-        def forbidden(*args,**kwargs):raise AssertionError('trigger-native-popen-forbidden')
+-        c.j.subprocess.Popen=forbidden
+-        try:refuses(c.ready,'MISSINGROOTADMISSION','trigger-no-native-admission')
+-        finally:c.j.subprocess.Popen=old_popen
+-        source=base['catalogue_policy.py']+b'\n# harmless trigger source note\n'
+-        (RUNTIME/'catalogue_policy.py').write_bytes(source)
+-        folder=parent/'harmless';folder.mkdir(mode=0o700)
+-        try:
+-            c=modules()
+-            actual=failure(lambda:run_capture(c,folder,expected));check(actual is None,'trigger-harmless-survivor')
+-            results.append({'name':'harmless','outcome':'SURVIVED','failure':actual})
+-        finally:
+-            restore(base)
+-            check(fixture_pins(expected)==expected_pins,'trigger-fixture-restoration')
+-            with (folder/'restoration.json').open('x') as out:
+-                json.dump(restored(base),out,sort_keys=True);out.flush();os.fsync(out.fileno())
+-        c=modules();folder=parent/'intact';folder.mkdir(mode=0o700)
+-        intact_results=intact(c,folder,expected)
+-        for item in plan:
++        for item in plan[15:20]:
+             folder=parent/item['name'];folder.mkdir(mode=0o700)
+             text=base[item['file']].decode().replace(item['anchor'],item['replacement'])
+             (RUNTIME/item['file']).write_text(text)
+@@ -413,12 +398,19 @@
+                 with (folder/'restoration.json').open('x') as out:
+                     json.dump(restored(base),out,sort_keys=True)
+                     out.flush();os.fsync(out.fileno())
+-        reader_results=readers();c=modules()
++        # One restored-source seven-request construction, no harmless/prefix rerun.
++        c=modules();folder=parent/'restored-source';folder.mkdir(mode=0o700)
++        run_capture(c,folder,expected)
++        reader_results=readers()
+         check(fixture_pins(expected)==expected_pins,'trigger-fixture-restoration')
+         c.j.record(parent/'fixture-after.json',fixture_pins(expected))
+-        c.j.record(parent/'results.json',{'cases':results,'intact':intact_results,'readers':reader_results,
+-            'namedMutants':len(plan),'nativeDispatches':0,'oldCampaignReplayed':False,'sourceClosureComplete':False,'fixtureLaunchable':False})
+-        print(json.dumps({'focusedNamedMutants':len(plan),'harmless':'SURVIVED','intactRefusals':17,'readers':len(reader_results),'nativeDispatches':0}))
++        c.j.record(parent/'results.json',{'cases':results,'readers':reader_results,'combinedPrefix':prefix,
++            'prefixProvenanceSHA256':hashlib.sha256((ROOT/'combined-prefix-provenance.json').read_bytes()).hexdigest(),
++            'newIndices':list(range(15,20)),'oldIndicesReexecuted':[],
++            'restoredCapture':str(folder/'capture'),'original01Status':'PERMANENT_FAILED1',
++            'namedMutants':len(plan[15:20]),'nativeDispatches':0,'oldCampaignReplayed':False,
++            'sourceClosureComplete':False,'fixtureLaunchable':False})
++        print(json.dumps({'newNamedMutants':len(plan[15:20]),'oldAcceptedPrefix':15,'restoredCapture':1,'readers':len(reader_results),'nativeDispatches':0}))
+     except BaseException as error:
+         with (parent/'partial-failure.json').open('x') as out:
+             json.dump({'type':type(error).__name__,'message':str(error),'casesCompleted':results,'status':'STOP_ROOT_DECISION'},out,sort_keys=True)
+@@ -431,4 +423,3 @@
+ 
+ 
+ if __name__=='__main__':main()
+-
+--- original01/prepare.py
++++ trial02/prepare.py
+@@ -1,12 +1,12 @@
+-"""First future pure step: pin custody and new metadata bindings, no native authority."""
++"""Future TEST02 preparation. Preserve production root and read external evidence."""
+ import hashlib
+ import json
+ import os
+ from pathlib import Path
+ 
+ HERE=Path(__file__).resolve().parent
+-ROOT=Path('/home/nathaniel/.local/state/openplan/a0-catalogue-trigger-completeness-correction-20261016')
+-OLD=ROOT.with_name('a0-post18-catalogue-namespace-correction-20261016')
++ORIGINAL_ROOT=Path('/home/nathaniel/.local/state/openplan/a0-catalogue-trigger-completeness-correction-20261016')
++ROOT=ORIGINAL_ROOT/'trial02'
+ NAMES=('catalogue.py','catalogue_policy.py','catalogue_transport.py')
+ 
+ 
+@@ -19,7 +19,7 @@
+ def emit(path,value):
+     fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
+     with os.fdopen(fd,'w') as out:
+-        json.dump(value,out,indent=2,sort_keys=True);out.write('\n');out.flush();os.fsync(out.fileno())
++        json.dump(value,out,sort_keys=True,indent=2);out.write('\n');out.flush();os.fsync(out.fileno())
+     fd=os.open(path.parent,os.O_DIRECTORY);os.fsync(fd);os.close(fd)
+ 
+ 
+@@ -28,22 +28,18 @@
+     manifest=json.loads((ROOT/'prepared-window-pins.json').read_bytes())
+     for name,expected in {**manifest['source'],**manifest['inputs']}.items():
+         if pin(Path(name))!=expected:raise ValueError('prepared-exact-custody')
+-    for name in ['catalogue-admission.json','catalogue-attempt']:
+-        if os.path.lexists(ROOT/name):raise ValueError('unexpected-new-native-path')
++    for parent in [ORIGINAL_ROOT,ROOT]:
++        for name in ['catalogue-admission.json','catalogue-attempt']:
++            if os.path.lexists(parent/name):raise ValueError('unexpected-new-native-path')
+     for name in NAMES:
+-        if (ROOT/'runtime'/name).read_bytes()!=(HERE/'runtime'/name).read_bytes():raise ValueError('new-runtime-source-match')
+-    inherited=json.loads((ROOT/'inherited-evidence-pins.json').read_bytes())
+-    bindings=json.loads((OLD/'catalogue-bindings.json').read_bytes())
+-    bindings['external'].update(inherited['files'])
+-    bindings['runtime']={name:pin(ROOT/'runtime'/name)['sha256'] for name in NAMES}
+-    bindings['scopeQueryPin']=pin(OLD/'protected-scope-query-design.json')
+-    bindings['correction']={'delta':'bounded complete trigger wire protocol only plus mechanical root/unit/scope-reference',
+-        'originalBindings':pin(OLD/'catalogue-bindings.json'),'rootSelection':pin(ROOT.with_name('a0-trigger-protocol-root-selection-20261016')/'decision.json'),
+-        'newRoot':str(ROOT),'newUnit':'openplan-a0-catalogue-trigger-completeness-20261016',
+-        'originalFailedAttempt':'EXTERNAL_FENCED_NO_REPLAY','sourceClosureComplete':False,'fixtureLaunchable':False}
+-    emit(ROOT/'catalogue-bindings.json',bindings)
+-    emit(ROOT/'selected-before.json',{name:pin(Path(name)) for name in bindings['external']})
+-    print(json.dumps({'runtimeCopies':3,'externalDescriptors':len(bindings['external']),'nativeAdmission':False}))
++        if (ROOT/'runtime'/name).read_bytes()!=(HERE.parent/'runtime'/name).read_bytes():raise ValueError('new-runtime-source-match')
++    # Byte-identical metadata only. The production ROOT/unit and all external
++    # authority paths remain original; journal paths are explicit capture args.
++    raw=(ORIGINAL_ROOT/'catalogue-bindings.json').read_bytes()
++    fd=os.open(ROOT/'catalogue-bindings.json',os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
++    with os.fdopen(fd,'wb') as out:out.write(raw);out.flush();os.fsync(out.fileno())
++    emit(ROOT/'selected-before.json',{name:pin(Path(name)) for name in manifest['inputs']})
++    print(json.dumps({'runtimeCopies':3,'productionRootUnchanged':True,'acceptedOldPrefix':15,'newIndices':[15,16,17,18,19],'nativeAdmission':False}))
+ 
+ 
+ if __name__=='__main__':main()
+--- original01/window.py
++++ trial02/window.py
+@@ -10,12 +10,14 @@
+ import time
+ 
+ HERE=Path(__file__).resolve().parent
+-REPO=HERE.parents[2]
+-ROOT=Path('/home/nathaniel/.local/state/openplan/a0-catalogue-trigger-completeness-correction-20261016')
+-LOCK=ROOT.parent/'compiler-repair-checks-20261015.lock'
+-UNIT='openplan-a0-catalogue-trigger-completeness-TEST-01-20261016'
+-READONLY=[REPO,Path('/home/nathaniel/.t3/worktrees/openplan/t3-ac91cc52')]
+-READONLY += [ROOT.parent/name for name in [
++REPO=HERE.parents[3]
++ORIGINAL_ROOT=Path('/home/nathaniel/.local/state/openplan/a0-catalogue-trigger-completeness-correction-20261016')
++ROOT=ORIGINAL_ROOT/'trial02'
++STATE=ORIGINAL_ROOT.parent
++LOCK=STATE/'compiler-repair-checks-20261015.lock'
++UNIT='openplan-a0-catalogue-trigger-completeness-TEST-02-20261016'
++READONLY=[REPO,Path('/home/nathaniel/.t3/worktrees/openplan/t3-ac91cc52'),ORIGINAL_ROOT]
++READONLY += [STATE/name for name in [
+     'a0-post18-catalogue-namespace-correction-20261016','a0-namespace-catalogue-operation-proposal-20261016',
+     'a0-namespace-catalogue-root-decision-20261016','a0-catalogue-trigger-overflow-preparation-20261016',
+     'a0-trigger-protocol-root-selection-20261016','a0-post18-fixture-preparation-20261016',
+@@ -83,7 +85,7 @@
+             'mountinfo':Path('/proc/self/mountinfo').read_text(),'namedReadOnly':[str(x) for x in READONLY]})
+         check_resources(resources)
+         probes=[readonly_probe(path) for path in [REPO/'AGENTS.md',READONLY[1]/'AGENTS.md',
+-            ROOT.parent/'a0-post18-catalogue-namespace-correction-20261016/catalogue-attempt/failure.json']]
++            STATE/'a0-post18-catalogue-namespace-correction-20261016/catalogue-attempt/failure.json']]
+         emit(ROOT/'test-readonly-probes.json',probes)
+         for name in ['home','tmp']:(ROOT/name).mkdir(mode=0o700)
+         start=time.monotonic();results=[]
+--- original01/final_checks.py
++++ trial02/final_checks.py
+@@ -58,18 +58,18 @@
+     restored={}
+     for name in controls.NAMES:
+         path=ROOT/'runtime'/name
+-        check(path.read_bytes()==(HERE/'runtime'/name).read_bytes(),'final-runtime-restored')
++        check(path.read_bytes()==(HERE.parent/'runtime'/name).read_bytes(),'final-runtime-restored')
+         check(path.stat().st_mode&0o777==0o600,'final-runtime-mode');restored[name]=pin(path)
+     for name in ['catalogue-admission.json','catalogue-attempt']:check(not os.path.lexists(ROOT/name),'final-no-native-authority')
+     plan=json.loads((HERE/'mutation-plan.json').read_bytes());result=json.loads((ROOT/'trigger-controls/results.json').read_bytes())
+-    check(result['cases'][0]['outcome']=='SURVIVED','final-harmless-survived')
+-    check(sum(row['outcome']=='KILLED' for row in result['cases'])==len(plan),'final-exact-named-kills')
+-    check(len(result['intact'])==22 and len(result['readers'])==6,'final-focused-controls-count')
++    check(result['combinedPrefix']['acceptedHarmless']['outcome']=='SURVIVED','final-harmless-survived')
++    check(sum(row['outcome']=='KILLED' for row in result['cases'])==len(plan[15:20]),'final-exact-named-kills')
++    check(result['combinedPrefix']['finiteIntactObservationAcceptedByRoot'] is True and len(result['readers'])==6,'final-focused-controls-count')
+     check(result['nativeDispatches']==0 and result['oldCampaignReplayed'] is False,'final-inert-tier')
+     for name in ['prepare.py','controls.py','window.py','final_checks.py']:
+         path=HERE/name;compile(path.read_bytes(),str(path),'exec')
+     for name in controls.NAMES:
+-        path=HERE/'runtime'/name;compile(path.read_bytes(),str(path),'exec')
++        path=HERE.parent/'runtime'/name;compile(path.read_bytes(),str(path),'exec')
+     args=window.argv();index=args.index('--dev-bind')
+     check(args[index:index+4]==['--dev-bind','/dev/null','/dev/null','--'],'final-devnull-only-bind')
+     check(args.count('--unshare-net')==1,'final-network-unshared')
+@@ -79,7 +79,7 @@
+     window.emit(ROOT/'final-checks.json',{'status':'PURE_ONLY','restored':restored,'wrapperControls':wrapper,
+         'nativeDispatches':0,'oldCampaignReplayed':False,'sourceClosureComplete':False,'fixtureLaunchable':False,
+         'limits':['supplied process model, no PostgreSQL parser/evaluator proof','prior physical kind/OID unproved','old failed final target after-comparison unassessed']})
+-    print(json.dumps({'finalChecks':'PURE_ONLY','namedMutants':len(plan),'wrapperMutants':2,'nativeDispatches':0}))
++    print(json.dumps({'finalChecks':'PURE_ONLY','namedMutants':len(plan[15:20]),'wrapperMutants':2,'nativeDispatches':0}))
+ 
+ 
+ if __name__=='__main__':main()

@@ -1,0 +1,93 @@
+{
+  "baseHEAD": "219d7b04e11d06c4a66481da059529a1c7144171",
+  "combinedPrefix": {
+    "bytes": 4579,
+    "gid": 1000,
+    "mode": 384,
+    "path": "/home/nathaniel/.local/state/openplan/a0-catalogue-trigger-completeness-correction-20261016/trial02/combined-prefix-provenance.json",
+    "sha256": "4bafb4e05ff01db18f7aaf2d23d57986cb95cad1e600b454d42b7267bb8e04b9",
+    "uid": 1000
+  },
+  "compilations": 0,
+  "fixtureLaunchable": false,
+  "inputCount": 714,
+  "localCommits": 0,
+  "nativeDispatches": 0,
+  "original01Status": "PERMANENT_FAILED1",
+  "originalInventory": {
+    "bytes": 109629,
+    "gid": 1000,
+    "mode": 384,
+    "path": "/home/nathaniel/.local/state/openplan/a0-catalogue-trigger-completeness-correction-20261016/trial02/original01-inventory.json",
+    "sha256": "996f065cf0f6d57974b03a87ff4a0536fafc30b53356b36e2dcaf21a39a26535",
+    "uid": 1000
+  },
+  "pathSourceResponse": {
+    "bytes": 3652,
+    "gid": 1000,
+    "mode": 384,
+    "path": "/home/nathaniel/.local/state/openplan/a0-catalogue-trigger-completeness-correction-20261016/trial02/path-source-response.json",
+    "sha256": "704772a85f3ce2e842a132ec8211b43d0fa86edb93885461ccbd0c536013a461",
+    "uid": 1000
+  },
+  "prepared": {
+    "bytes": 227024,
+    "gid": 1000,
+    "mode": 384,
+    "path": "/home/nathaniel/.local/state/openplan/a0-catalogue-trigger-completeness-correction-20261016/trial02/prepared-window-pins.json",
+    "sha256": "f60a1b6f7e3a67a99ade3fb0b25125a019554c196bd73cc5b2019b6c4dc96345",
+    "uid": 1000
+  },
+  "request": {
+    "bytes": 3497,
+    "gid": 1000,
+    "mode": 384,
+    "path": "/home/nathaniel/.local/state/openplan/a0-catalogue-trigger-completeness-correction-20261016/trial02/pure-window-request.json",
+    "sha256": "acf9a5190948b6218a366f7e615418f34ac5ad5f22c575ac78dafa4717cc6dac",
+    "uid": 1000
+  },
+  "runtime": {
+    "catalogue.py": {
+      "bytes": 12581,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "2ef99693ce6c464a9c3b8d85302b0559b12bbc16221050c32562e45643c56cb9",
+      "uid": 1000
+    },
+    "catalogue_policy.py": {
+      "bytes": 48291,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "a753bb7735933a6bda8b9eef532e48611e090e59e1cdd26bf0a24f54e01941da",
+      "uid": 1000
+    },
+    "catalogue_transport.py": {
+      "bytes": 13302,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "5eda399672d026f31bcb5ca7d6178676b1b6e8940b5f538409e043a7e4c8fe0a",
+      "uid": 1000
+    }
+  },
+  "schema": 1,
+  "sourceClosureComplete": false,
+  "sourceCount": 12,
+  "sourceDelta": {
+    "bytes": 14645,
+    "gid": 1000,
+    "mode": 436,
+    "sha256": "e4b5ac4cdc2664769f6d0facbc58f8a3d98ae0a023b2ba6ee2c73a5c506c10a8",
+    "uid": 1000
+  },
+  "status": "SOURCE_PREPARED_UNEXECUTED",
+  "subjectImports": 0,
+  "supersededPacket": {
+    "bytes": 15551,
+    "gid": 1000,
+    "mode": 384,
+    "path": "/home/nathaniel/.local/state/openplan/a0-catalogue-trigger-completeness-correction-20261016/trial02/superseded-path01/inventory.json",
+    "sha256": "80543ee7ce1c21b09b5b2c6ead85fca134c4970a201b478b09437706de9671af",
+    "uid": 1000
+  },
+  "tests": 0
+}

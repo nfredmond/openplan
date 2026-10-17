@@ -1,0 +1,13 @@
+# Trigger completeness changes only the selected section and its validation
+
+The source base is the exact three private runtimes from d6, used by subject219d's later failed catalogue attempt. Those bytes and all actual receipts remain immutable. No old campaign or subject is imported while preparing this change.
+
+`catalogue_policy.py` changes ROOT/unit/pass/service names mechanically. Its trigger section ceiling changes prospectively to2048. New `trigger_sql` constructs the selected count/key/row/byte protocol. New `trigger_payload` checks the wire entry before exposing rows to the original generic validators. Catalogue construction uses that special entry only for triggers. Validation adds trigger relation/function membership after the separate sets are validated. Every other section query, definition exporter/gate, full-map/history/exact18/scope/namespace/type guard stays unchanged.
+
+`catalogue.py` changes one metadata lookup to the exact external old namespace packet's protected-scope-query-design.json. That avoids copying or rebasing the scope oracle when ROOT changes. Its query SHA and actual scope450162 gate remain identical. New bindings must include this exact external file and descriptor. All capture orchestration, current inventories, full retained map, unknown-state handling and entrypoint selectors stay unchanged.
+
+`catalogue_transport.py` is byte-identical to the reviewed old transport. It still requires its actual manager identity and same-backend namespace ACK before a durable dependent intent and same-pipe send. Aggregate wire caps, terminal custody and noReplay behavior remain unchanged. Its module imports the new local policy at execution, never the old subject.
+
+This initial runtime delta and WIRE_CONTRACT are sealed before any controls/window sources are authored. The private runtime.delta.patch records the complete source difference, including mechanical names. Static inspection identifies no conflict between the selected trigger representation and the original definition projections. Function-local config and accepted027 identity/body/rendered/config/rawACL oracles are unchanged. New controls will test this source under supplied transport; no current execution, import, compile, SQL or native claim occurs.
+
+The new package cannot consume the failed old admission or attempt namespace. Native admission is absent and `ready()` refuses before Popen. The old final target/container AFTER state and backend death remain unassessed. FailedR5/R3, source419/source607/demo3000/helpers/canonical3 and all prior proofs retain their fences. Source closure and fixture flags remain false.

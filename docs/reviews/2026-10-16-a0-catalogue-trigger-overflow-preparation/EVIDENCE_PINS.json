@@ -1,0 +1,69 @@
+{
+  "baseHEAD": "219d7b04e11d06c4a66481da059529a1c7144171",
+  "closure": false,
+  "controlsExecutedThisTask": 0,
+  "externalPins": {
+    "bytes": 21484,
+    "gid": 1000,
+    "mode": 384,
+    "path": "/home/nathaniel/.local/state/openplan/a0-catalogue-trigger-overflow-preparation-20261016/source-and-data-pins.json",
+    "sha256": "26a57b46a1f750ccfa0dab151f0cdfdcd4e693abe80bc5ec32fbb2c110d9eea0",
+    "uid": 1000
+  },
+  "finalExternalRecheckMismatches": [],
+  "fixture": false,
+  "localCommitsThisTask": 0,
+  "nativeAttemptsThisTask": 0,
+  "proposedBounds": {
+    "bytes": 1447,
+    "gid": 1000,
+    "mode": 384,
+    "path": "/home/nathaniel/.local/state/openplan/a0-catalogue-trigger-overflow-preparation-20261016/proposed-bounds.json",
+    "sha256": "2502bb1b1e8c41aa556cac9f8e062742998e9a3164173a73ba0a4085b56b0e3f",
+    "uid": 1000
+  },
+  "publicDocuments": {
+    "ASSESSMENT.md": {
+      "bytes": 9304,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "9be2631ec07e14b811f5a9714daa296b0a363ffa5269fe4983d610672ac28bb1",
+      "uid": 1000
+    },
+    "CONTROL_PLAN.md": {
+      "bytes": 5327,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "9ef900038ead3352c6d1a6d158cb6708128b8a87fa9508372fd9f8d3fe60e45b",
+      "uid": 1000
+    },
+    "PROTOCOL_OPTIONS.md": {
+      "bytes": 8544,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "a2b69ff74ccfc51d4338c7d1c8d8bf6281c02f68cb5b8031cedd510985ba2d27",
+      "uid": 1000
+    },
+    "STATUS.md": {
+      "bytes": 2792,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "156223efa1e39d5ba2796b0e86c7d795395e47345f0fc5b0faaec3e3cea88e8a",
+      "uid": 1000
+    }
+  },
+  "reviewCommit": "d0da78c6ec825c14bbfa8a95d758c7573e2f3817",
+  "reviewReportSHA256": "38d379dd4c56d29f17b14365c0cc12849915e06bf0d46d75fed939426d46a008",
+  "savedDataReadback": {
+    "bytes": 3918,
+    "gid": 1000,
+    "mode": 384,
+    "path": "/home/nathaniel/.local/state/openplan/a0-catalogue-trigger-overflow-preparation-20261016/saved-data-readback.json",
+    "sha256": "c33812aa52f83de1462928347d216cae572f42fd35fee579a006c2571e314447",
+    "uid": 1000
+  },
+  "schema": 1,
+  "selectedExternalFileDescriptors": 71,
+  "subjectImportsThisTask": 0,
+  "tier": "SOURCE_AND_SAVED_DATA_ASSESSMENT_ONLY"
+}
