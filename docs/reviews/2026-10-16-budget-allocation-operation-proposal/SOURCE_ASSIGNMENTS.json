@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "status": "VERBATIM_STATIC_ASSIGNMENTS_NO_IMPORT_AST_OR_EVALUATION",
+  "sourceDelta": [],
+  "changedBranches": [],
+  "newRuntimeOrFramework": false,
+  "newPureCampaignRequested": false,
+  "statements": [
+    {
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-e4106cfb/docs/reviews/2026-10-16-budget-native-allocation-preparation/parent-recorder.py",
+      "sourceSHA256": "2245e0d5a7658a0caab77bf9391c0221f717302885dd4444df52839ffdb2f39f",
+      "firstLine": 9,
+      "text": "ROOT = Path(\"/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016\")\nWRAPPER = ROOT/'run-allocation-window.sh'\nRECORDER = Path('/home/nathaniel/.local/state/openplan/budget-catalog-outer-transport-20261016/collector.py')\nRECORDER_SHA = '05bc862604ebc65bf52ae5f58565cf30f765080d8df5bc14b142ba481d8066cc'\nARGV = ['/bin/bash', str(WRAPPER)]"
+    },
+    {
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-e4106cfb/docs/reviews/2026-10-16-budget-native-allocation-preparation/parent-recorder.py",
+      "sourceSHA256": "2245e0d5a7658a0caab77bf9391c0221f717302885dd4444df52839ffdb2f39f",
+      "firstLine": 14,
+      "text": "FILES = {'controllerSHA256': Path('/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/controller.py'), 'journalSHA256': Path('/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/journal.py'), 'policySHA256': Path('/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/policy.py'), 'sqlSHA256': Path('/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/sql.py'), 'packageSHA256': Path('/home/nathaniel/.t3/worktrees/openplan/t3-e4106cfb/docs/reviews/2026-10-16-budget-native-allocation-preparation/source-capsule.json'), 'planSHA256': Path('/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/plan.json'), 'inputSHA256': Path('/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/allocation-input.contract.json'), 'scopeSHA256': Path('/home/nathaniel/.local/state/openplan/budget-catalog-settings-correction-20261016/capture-v2/capture-attempt/original-scope.json'), 'observeCompleteSHA256': Path('/home/nathaniel/.local/state/openplan/budget-catalog-settings-correction-20261016/runtime-v2/stages/observe/complete.json'), 'observeManagerTerminalSHA256': Path('/home/nathaniel/.local/state/openplan/budget-catalog-settings-correction-20261016/runtime-v2/stages/observe/manager-terminal.json'), 'observeAckSHA256': Path('/home/nathaniel/.local/state/openplan/budget-catalog-settings-correction-20261016/runtime-v2/stages/observe/manager-ack.json'), 'observeAcceptanceSHA256': Path('/home/nathaniel/.local/state/openplan/budget-native-observe-root-decision-20261016/acceptance.json'), 'observeProofSHA256': Path('/home/nathaniel/.local/state/openplan/budget-native-observe-root-decision-20261016/native-proof-manifest.json'), 'admissionSHA256': Path('/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/admissions/allocate.json'), 'reviewSHA256': Path('/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/reviews/allocate.md'), 'windowSHA256': Path('/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/windows/allocate.json'), 'publicationSHA256': Path('/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/publications/allocate.json')}\nKNOWN = {'scopeSHA256': '6b662207002833fc5b9dee820cc628d0313689810d42f1f977e731a4f2435c65', 'observeCompleteSHA256': 'dfeb54f9a476a952d7e7e1f662a47faecc5d7cd3b000504c4080602ce53e8ea8', 'observeManagerTerminalSHA256': '37c124019f6ac1d15abea440b1188db825878b37d829ab89f1f17df62445b63d', 'observeAckSHA256': '1b05fb1da686f886fd8e341f21ac6c9036b39b6af48883905146a1f2d81bad81', 'observeAcceptanceSHA256': 'e0d4ddca724b345873a61294386d80d3f2bb01010c4577e7ec70c9a433439f48', 'observeProofSHA256': 'ad3af10cb6b5a6a9dcf530dfb597b59eddee997dd8217cb4c5c08059d40d553c'}\n"
+    },
+    {
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-e4106cfb/docs/reviews/2026-10-16-budget-native-allocation-preparation/parent-recorder.py",
+      "sourceSHA256": "2245e0d5a7658a0caab77bf9391c0221f717302885dd4444df52839ffdb2f39f",
+      "firstLine": 27,
+      "text": "def configure(namespace):\n    collect = namespace['collect']\n    globs = collect.__globals__\n    globs['ARGV'] = list(ARGV)\n    globs['DEADLINE'] = 335\n    globs['BOUNDS'] = {'stdout': 1048576, 'stderr': 65536}\n    return collect\n"
+    },
+    {
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-e4106cfb/docs/reviews/2026-10-16-budget-native-allocation-preparation/parent-recorder.py",
+      "sourceSHA256": "2245e0d5a7658a0caab77bf9391c0221f717302885dd4444df52839ffdb2f39f",
+      "firstLine": 40,
+      "text": "    namespace = runpy.run_path(str(RECORDER), run_name='openplan_allocate_collect_definitions')\n    private, read, record = namespace['private'], namespace['read'], namespace['record']\n    private(ROOT, True)\n    private(Path(__file__))\n    private(WRAPPER)\n    intent_path = ROOT/'root-allocation-outer-intent.json'\n    intent = read(intent_path)\n    expected = {'schema': 1, 'purpose': 'RECORD_ONE_ROOT_ADMITTED_ALLOCATION_NO_AUTHORITY',\n        'stage': 'allocate', 'argv': ARGV, 'environment': namespace['manager_env'](),\n        'deadlineSeconds': 335, 'stdoutLimit': 1048576, 'stderrLimit': 65536,\n        'retry': 'FORBIDDEN', 'recorderGrantsNativeAuthority': False,\n        'recorderSHA256': RECORDER_SHA, 'wrapperSHA256': sha(WRAPPER),\n        'parentSourceSHA256': sha(Path(__file__))}\n"
+    },
+    {
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-e4106cfb/docs/reviews/2026-10-16-budget-native-allocation-preparation/parent-recorder.py",
+      "sourceSHA256": "2245e0d5a7658a0caab77bf9391c0221f717302885dd4444df52839ffdb2f39f",
+      "firstLine": 62,
+      "text": "    folder = ROOT/'native-allocation-parent'\n    folder.mkdir(mode=0o700)\n    namespace['sync'](ROOT)\n    record(folder/'intent.json', dict(expected, rootIntentSHA256=sha(intent_path),\n        parentPID=os.getpid(), uid=os.getuid(), nativeAcceptance='UNASSESSED'))\n"
+    },
+    {
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-e4106cfb/docs/reviews/2026-10-16-budget-native-allocation-preparation/parent-recorder.py",
+      "sourceSHA256": "2245e0d5a7658a0caab77bf9391c0221f717302885dd4444df52839ffdb2f39f",
+      "firstLine": 67,
+      "text": "    terminal = configure(namespace)(folder)\n    final = {'recorderSHA256': sha(RECORDER), 'wrapperSHA256': sha(WRAPPER),\n        'parentSourceSHA256': sha(Path(__file__)), 'rootIntentSHA256': sha(intent_path),\n        'files': {key: sha(path) for key, path in FILES.items()}}\n    exact = (final['recorderSHA256'] == RECORDER_SHA and\n        final['wrapperSHA256'] == expected['wrapperSHA256'] and\n        final['parentSourceSHA256'] == expected['parentSourceSHA256'] and\n        final['rootIntentSHA256'] == read(folder/'intent.json')['rootIntentSHA256'] and\n        all(final['files'][key] == expected[key] for key in FILES))\n    record(folder/'source-final-readback.json', dict(final, sourceExact=exact))\n    require(exact, 'allocation-recorder-input-drift')\n    require(terminal.get('returncode') == 0 and terminal.get('failure') is None,\n            'outer-transport-refused')\n    record(folder/'recorder-result.json', {'status': 'RECORDED_TRANSPORT_ONLY',\n        'terminalSHA256': sha(folder/'terminal.json'), 'backendDeath': 'UNASSESSED',\n        'nativeAcceptance': 'UNASSESSED_REQUIRES_INDEPENDENT_ROOT_ACK_STAGE_AUDIT',\n        'successorGranted': False})"
+    },
+    {
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-e4106cfb/docs/reviews/2026-10-16-budget-native-allocation-preparation/run-allocation-window.sh",
+      "sourceSHA256": "9fa5cc444a8e6ea4f5492a426784759a12842bd1bc84724e833aa1793de1a75f",
+      "firstLine": 1,
+      "text": "#!/bin/bash\n# SOURCE PREPARATION ONLY. Root separately admits one allocation operation.\nset -euo pipefail\numask 077\nexec 9<>/home/nathaniel/.local/state/openplan/compiler-repair-checks-20261015.lock\n/usr/bin/flock -n -x 9\nset +e\n/usr/bin/systemd-run --user --wait --pipe --unit=openplan-budget-settings-allocation-v1 \\\n -p RuntimeMaxSec=300 -p MemoryMax=512M -p MemorySwapMax=0 \\\n -p CPUQuota=50% -p TasksMax=64 -p UMask=0077 \\\n /usr/bin/python3 -B \\\n /home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/controller.py \\\n --run allocate\nallocation_manager_code=$?\nset -e\n# Keep the same exclusive FD across the one fixed raw post-show.\n/usr/bin/systemctl --user show openplan-budget-settings-allocation-v1.service \\\n --no-pager --property=Id,InvocationID,Result,ExecMainCode,ExecMainStatus,ActiveState,SubState,MemoryPeak,MemorySwapPeak,CPUUsageNSec,RuntimeMaxUSec,MemoryMax,MemorySwapMax,CPUQuotaPerSecUSec,TasksMax\nexit \"$allocation_manager_code\"\n"
+    }
+  ],
+  "effectiveCollectorGlobals": {
+    "ARGV": [
+      "/bin/bash",
+      "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/run-allocation-window.sh"
+    ],
+    "DEADLINE": 335,
+    "BOUNDS": {
+      "stdout": 1048576,
+      "stderr": 65536
+    }
+  },
+  "oldCollectorEntryPointsNeverCalled": [
+    "main",
+    "ready",
+    "correlate",
+    "source_pins"
+  ],
+  "authority": "controller.ready and future root records, not collect(folder)",
+  "parentFixedFilesStructuredReference": "PROPOSAL.json/parent17Joins; verbatim FILES and KNOWN assignments retained below"
+}

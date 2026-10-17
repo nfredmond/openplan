@@ -1,0 +1,379 @@
+{
+  "schema": 1,
+  "status": "PROPOSED_ONE_ALLOCATE_REQUIRES_NEW_INDEPENDENT_OPERATION_REVIEW_AND_ROOT_ADMISSION",
+  "nativeOperationGranted": false,
+  "exclusive": false,
+  "publicationEnabled": false,
+  "notBefore": null,
+  "notAfter": null,
+  "target": "openplan_budget_native_9c47bd610f2a49e8a35c706d",
+  "actualTargetOid": null,
+  "existingOidAdoption": false,
+  "source": "3f3639f54243f40dfe7ff093dbb7f4e982a18cbc",
+  "app": "44e638d6d79378042343bf5b18408f09ee991d57",
+  "migrations": 422,
+  "authorCommit": "9b6da72af62732eb4ac773caad15473fe3ad13b6",
+  "authorApp": "3e85cdc3916a81260bebc96c86ced4fd2c76b168",
+  "rootAppReportedSeparate": "42fc0315070f31269325acb264f0260723dbd56b",
+  "rootMigrationsReportedSeparate": 425,
+  "sourceReview": {
+    "commit": "44f2dbfc19fe35e382ee38711fe80b1ab22fe03d",
+    "reportPath": "/home/nathaniel/.t3/worktrees/openplan/t3-e7dbcd34/docs/reviews/2026-10-16-budget-allocation-source-independent/REPORT.md",
+    "reportSHA256": "a9700cfc52bfdf4f36d9f12c818228ffdcece33f95edd18dd4630a61709ba0f1",
+    "validationPath": "/home/nathaniel/.t3/worktrees/openplan/t3-e7dbcd34/docs/reviews/2026-10-16-budget-allocation-source-independent/VALIDATION.md",
+    "validationSHA256": "27eee051807c505062c3931eb8c10dd04aac9f812b4a389e26728833ba5ee9b5",
+    "verdict": "APPROVE_BOUNDED_SOURCE_PREPARATION",
+    "operatingApproval": false
+  },
+  "requiredNewOperationReview": {
+    "status": "MISSING_PENDING_ROOT_DELEGATION",
+    "commit": null,
+    "reportSHA256": null,
+    "validationSHA256": null,
+    "nullIsApproval": false
+  },
+  "reuse": {
+    "productionChanges": [],
+    "newRuntimeFiles": [],
+    "changedBranchesOrGuards": [],
+    "newTestsOrCampaignsRequested": false,
+    "capsuleSHA256": "12dfc523c45072556be7ae9ef019684236bdf98b25e86b22279676e4e78ee800",
+    "planSHA256": "534218a380da7d502d93f413f5ee502618ae561c07fd2783ca2f34f80c53fb75",
+    "inputSHA256": "5bd44de8683c3575ce31713cc2e5ac955137dca489bd9c778941b651bd083bf2",
+    "runtime": {
+      "controller.py": "d16f35f0824252219dd9c7a78e7446b014ae59c7ce2c143041fb27b21e842069",
+      "journal.py": "4ea0eae52b003c560d778e47c492ce7c74f1ab901c065abdd00c775df91207ec",
+      "policy.py": "7cf22ff88def0557a30395e3aa97eb0c3d61793cd9480e49731315b1c045ded0",
+      "sql.py": "9beee7f5eb6e16ec6e9a48082e056254a1a281abfc7bc775b8e18a434ecd133b"
+    },
+    "parentSHA256": "2245e0d5a7658a0caab77bf9391c0221f717302885dd4444df52839ffdb2f39f",
+    "wrapperSHA256": "9fa5cc444a8e6ea4f5492a426784759a12842bd1bc84724e833aa1793de1a75f",
+    "collectorSHA256": "05bc862604ebc65bf52ae5f58565cf30f765080d8df5bc14b142ba481d8066cc"
+  },
+  "entry": {
+    "rootToolArgv": [
+      "/usr/bin/python3",
+      "-B",
+      "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/parent-recorder.py",
+      "--record-once"
+    ],
+    "parentEnvironment": {
+      "PATH": "/usr/bin:/bin",
+      "HOME": "/home/nathaniel",
+      "LANG": "C.UTF-8",
+      "XDG_RUNTIME_DIR": "/run/user/1000",
+      "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/1000/bus"
+    },
+    "parentCollectOnly": true,
+    "parentOwnCLI": "--record-once",
+    "wrapperArgv": [
+      "/bin/bash",
+      "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/run-allocation-window.sh"
+    ],
+    "controllerArgv": [
+      "/usr/bin/python3",
+      "-B",
+      "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/controller.py",
+      "--run",
+      "allocate"
+    ],
+    "unitName": "openplan-budget-settings-allocation-v1",
+    "unitRuntimeSeconds": 300,
+    "memoryBytes": 536870912,
+    "swapBytes": 0,
+    "CPUPercent": 50,
+    "Tasks": 64,
+    "UMask": "0077",
+    "parentSeconds": 335,
+    "parentStdoutBytes": 1048576,
+    "parentStderrBytes": 65536,
+    "actualRootToolSeconds": 365,
+    "actualRootToolPerStreamBytes": 1048576,
+    "limitsAreDefinitionsNotCurrentMeasurements": true,
+    "nativeBwrapAdded": false
+  },
+  "locking": {
+    "file": "/home/nathaniel/.local/state/openplan/compiler-repair-checks-20261015.lock",
+    "argv": [
+      "/usr/bin/flock",
+      "-n",
+      "-x",
+      "9"
+    ],
+    "acquisitions": 1,
+    "physicalLifetime": "wrapper FD9 across manager --wait and one fixed postshow, until wrapper exits",
+    "parentFinalFsyncAndRootAuditPhysicallyLockedByWrapper": false,
+    "rootLogicalExclusiveReservationRequiredThrough": "parent+tool terminal, final source/raw stream/ACK/stage/manager audit and custody acceptance",
+    "hostileWriterProof": false
+  },
+  "successControllerRequestCount": 14,
+  "requestSequence": [
+    {
+      "index": 1,
+      "kind": "fixed own manager-self show + ACK",
+      "seconds": 5,
+      "perStream": 16384
+    },
+    {
+      "indices": [
+        2,
+        3,
+        4
+      ],
+      "kind": "fixed donor Git ancestry/app/diff reads",
+      "secondsEach": 30,
+      "perStream": 4096
+    },
+    {
+      "indices": [
+        5,
+        7,
+        9,
+        11,
+        13
+      ],
+      "kind": "fixed selective container inspect",
+      "secondsEach": 30,
+      "perStream": 65536
+    },
+    {
+      "index": 6,
+      "kind": "fixed credential root-name find-P absence",
+      "seconds": 5,
+      "perStream": 4096
+    },
+    {
+      "indices": [
+        8,
+        10,
+        12,
+        14
+      ],
+      "kind": "fixed SQL before/create/target/after",
+      "secondsEach": 90,
+      "perStream": 1048576
+    }
+  ],
+  "sumRequestSeconds": 610,
+  "worstCaseCompletionPromise": false,
+  "SQLPhases": [
+    {
+      "phase": "before",
+      "builder": "sql.before(policy.CATALOG)",
+      "database": "postgres",
+      "envelopes": 1,
+      "readOnly": true
+    },
+    {
+      "phase": "create",
+      "builder": "sql.create(policy.CATALOG,actualValidatedBeforeEnvelope)",
+      "database": "postgres",
+      "envelopes": 2,
+      "readOnly": false,
+      "soleWrite": "single fixed top-level CREATE DATABASE",
+      "actualBeforeValues": "complete prospective-validated profile, full scope and names; no operator SQL input",
+      "autocommitStdinOnly": true
+    },
+    {
+      "phase": "target",
+      "builder": "sql.target(actualValidatedPositiveACKOid)",
+      "database": "openplan_budget_native_9c47bd610f2a49e8a35c706d",
+      "envelopes": 1,
+      "readOnly": true,
+      "payloadJournaledBeforePopen": true
+    },
+    {
+      "phase": "after",
+      "builder": "sql.after(policy.CATALOG)",
+      "database": "postgres",
+      "envelopes": 1,
+      "readOnly": true
+    }
+  ],
+  "dynamicPayloads": "Exact fixed builders use only complete validated actual before/profile and actual validated ACK OID; payload bytes/hash/fsync exist before each inspect and SQL Popen. No generation/import occurs now.",
+  "nativeEnvironment": {
+    "host": {
+      "PATH": "/usr/bin:/bin",
+      "HOME": "/nonexistent",
+      "LANG": "C.UTF-8"
+    },
+    "containerArgvPrefix": [
+      "/usr/bin/docker",
+      "exec",
+      "-i",
+      "a4181e334bb0da63e213aaea5966d163e24faab58ddb3e6122665b3c41042cce",
+      "/usr/bin/env",
+      "-i",
+      "PATH=/usr/bin:/bin",
+      "LANG=C.UTF-8",
+      "HOME=/nonexistent",
+      "PGPASSFILE=/nonexistent/openplan-budget-catalog-v2-20261016.pgpass",
+      "PGSERVICEFILE=/nonexistent/openplan-budget-catalog-v2-20261016.pg_service.conf",
+      "PGCONNECT_TIMEOUT=5"
+    ],
+    "psqlSuffix": [
+      "psql",
+      "-XqAt",
+      "-h",
+      "/var/run/postgresql",
+      "-p",
+      "5432",
+      "-w",
+      "-U",
+      "supabase_admin",
+      "-d",
+      "FIXED_POSTGRES_OR_VALIDATED_NEW_TARGET_ONLY",
+      "-v",
+      "ON_ERROR_STOP=1"
+    ],
+    "absence": "Exactly policy.absence_argv, one root-name find-P depth1 query, empty stdout/stderr+zero exit, no fallback",
+    "zeroStderrForEveryJournalRequest": true,
+    "credentialAbsenceNotContinuouslyEnforcedBySource": true
+  },
+  "rootFutureRecordsContractReference": {
+    "path": "/home/nathaniel/.t3/worktrees/openplan/t3-e4106cfb/docs/reviews/2026-10-16-budget-native-allocation-preparation/ROOT_RECORDS.contract.json",
+    "sha256": "71fde8a764877f034987ec446893c964e63e9aa7639eac7832ec3e98cea2b1e9",
+    "actualFilesMaterializedNow": false,
+    "valuesAreMissingUntilRootPublishesActualAuthority": true
+  },
+  "parent17Joins": {
+    "controllerSHA256": {
+      "path": "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/controller.py",
+      "sha256": "d16f35f0824252219dd9c7a78e7446b014ae59c7ce2c143041fb27b21e842069",
+      "status": "PINNED_EXISTING_REFERENCE"
+    },
+    "journalSHA256": {
+      "path": "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/journal.py",
+      "sha256": "4ea0eae52b003c560d778e47c492ce7c74f1ab901c065abdd00c775df91207ec",
+      "status": "PINNED_EXISTING_REFERENCE"
+    },
+    "policySHA256": {
+      "path": "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/policy.py",
+      "sha256": "7cf22ff88def0557a30395e3aa97eb0c3d61793cd9480e49731315b1c045ded0",
+      "status": "PINNED_EXISTING_REFERENCE"
+    },
+    "sqlSHA256": {
+      "path": "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/sql.py",
+      "sha256": "9beee7f5eb6e16ec6e9a48082e056254a1a281abfc7bc775b8e18a434ecd133b",
+      "status": "PINNED_EXISTING_REFERENCE"
+    },
+    "packageSHA256": {
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-e4106cfb/docs/reviews/2026-10-16-budget-native-allocation-preparation/source-capsule.json",
+      "sha256": "12dfc523c45072556be7ae9ef019684236bdf98b25e86b22279676e4e78ee800",
+      "status": "PINNED_EXISTING_REFERENCE"
+    },
+    "planSHA256": {
+      "path": "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/plan.json",
+      "sha256": "534218a380da7d502d93f413f5ee502618ae561c07fd2783ca2f34f80c53fb75",
+      "status": "PINNED_EXISTING_REFERENCE"
+    },
+    "inputSHA256": {
+      "path": "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/allocation-input.contract.json",
+      "sha256": "5bd44de8683c3575ce31713cc2e5ac955137dca489bd9c778941b651bd083bf2",
+      "status": "PINNED_EXISTING_REFERENCE"
+    },
+    "scopeSHA256": {
+      "path": "/home/nathaniel/.local/state/openplan/budget-catalog-settings-correction-20261016/capture-v2/capture-attempt/original-scope.json",
+      "sha256": "6b662207002833fc5b9dee820cc628d0313689810d42f1f977e731a4f2435c65",
+      "status": "PINNED_EXISTING_REFERENCE"
+    },
+    "observeCompleteSHA256": {
+      "path": "/home/nathaniel/.local/state/openplan/budget-catalog-settings-correction-20261016/runtime-v2/stages/observe/complete.json",
+      "sha256": "dfeb54f9a476a952d7e7e1f662a47faecc5d7cd3b000504c4080602ce53e8ea8",
+      "status": "PINNED_EXISTING_REFERENCE"
+    },
+    "observeManagerTerminalSHA256": {
+      "path": "/home/nathaniel/.local/state/openplan/budget-catalog-settings-correction-20261016/runtime-v2/stages/observe/manager-terminal.json",
+      "sha256": "37c124019f6ac1d15abea440b1188db825878b37d829ab89f1f17df62445b63d",
+      "status": "PINNED_EXISTING_REFERENCE"
+    },
+    "observeAckSHA256": {
+      "path": "/home/nathaniel/.local/state/openplan/budget-catalog-settings-correction-20261016/runtime-v2/stages/observe/manager-ack.json",
+      "sha256": "1b05fb1da686f886fd8e341f21ac6c9036b39b6af48883905146a1f2d81bad81",
+      "status": "PINNED_EXISTING_REFERENCE"
+    },
+    "observeAcceptanceSHA256": {
+      "path": "/home/nathaniel/.local/state/openplan/budget-native-observe-root-decision-20261016/acceptance.json",
+      "sha256": "e0d4ddca724b345873a61294386d80d3f2bb01010c4577e7ec70c9a433439f48",
+      "status": "PINNED_EXISTING_REFERENCE"
+    },
+    "observeProofSHA256": {
+      "path": "/home/nathaniel/.local/state/openplan/budget-native-observe-root-decision-20261016/native-proof-manifest.json",
+      "sha256": "ad3af10cb6b5a6a9dcf530dfb597b59eddee997dd8217cb4c5c08059d40d553c",
+      "status": "PINNED_EXISTING_REFERENCE"
+    },
+    "admissionSHA256": {
+      "path": "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/admissions/allocate.json",
+      "sha256": null,
+      "status": "MISSING_FUTURE_ROOT_RECORD_NOT_APPROVED"
+    },
+    "reviewSHA256": {
+      "path": "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/reviews/allocate.md",
+      "sha256": null,
+      "status": "MISSING_FUTURE_ROOT_RECORD_NOT_APPROVED"
+    },
+    "windowSHA256": {
+      "path": "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/windows/allocate.json",
+      "sha256": null,
+      "status": "MISSING_FUTURE_ROOT_RECORD_NOT_APPROVED"
+    },
+    "publicationSHA256": {
+      "path": "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/publications/allocate.json",
+      "sha256": null,
+      "status": "MISSING_FUTURE_ROOT_RECORD_NOT_APPROVED"
+    }
+  },
+  "sourceAndOperationReviewJoin": {
+    "requiredRootReviewFile": "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/reviews/allocate.md",
+    "mustBind": [
+      "exact author35-file Git subject9b6 and current actual bytes",
+      "source review44f report/validation bytes",
+      "this exact operation proposal/checkpoint bytes",
+      "NEW independent OP review exact report/validation bytes",
+      "actual root preflight/exclusion/interval/capacity/risk decision",
+      "actual authority/publication/window/input/package/plan/predecessor hashes"
+    ],
+    "runtimeBehavior": "ready hashes root review bytes and joins concrete records; it does not parse approval substance or source-review content. Root independent readback owns these substantive joins.",
+    "rootPreflightReceiptRequired": true,
+    "proofOfExclusivePhysicalEnvironmentFromHashes": false
+  },
+  "rootDecisionsStillRequired": [
+    "Accept strict postCREATE failure can leave known name/OID permanently fenced without repair/adopt/drop/reset/kill/retry/alternate.",
+    "Choose and maintain actual whole-operation catalog/role/template/settings/container/credential-path exclusion, including root logical compiler reservation after wrapper FD closure through final custody.",
+    "Approve actual capacity/host reserve/DB-server risk and blocking IO limitations; do not substitute historical pure69M or old free-lock observations.",
+    "Select real fresh <=600s ready interval with sufficient dispatch+335/365 budget; ready checks start only, not every later request; root must address full interval and unknown late custody.",
+    "Require actual final independent manager-self ACK/raw request and all14 native requests, stage, parent+tool terminals, source hashes and explicit accepted allocation result; RECORDED_TRANSPORT_ONLY alone is insufficient."
+  ],
+  "noReplay": "Any failure, occupied namespace, unknown ACK/terminal, unexpected stderr, timeout/overflow, postCREATE mismatch or incomplete persistence fences existing name/known or candidate OID; no cleanup or successor.",
+  "privacyScope": "Established schema2 full database name/OID/owner/ACL/settings count+ordered full-row typed MD5 plus role/membership/global digests only. Not full protected contents/installation.",
+  "prohibitedSuccessors": [
+    "restore",
+    "archive parse/render",
+    "history",
+    "SQL19",
+    "SQL20",
+    "caller/RLS/RPC/SDK",
+    "Auth",
+    "money",
+    "hosted/provider/browser",
+    "M11/M1/fullV1"
+  ],
+  "currentCapacityCensusUnitContact": false,
+  "subjectImportEvaluation": false,
+  "newAdmissionWindowPublicationOperatingAttempt": false,
+  "retainedCatalogExpectedNotFreshTruth": {
+    "systemIdentifier": "7683856985084612646",
+    "oid": 5,
+    "sessionOid": 10,
+    "currentOid": 10,
+    "postgresOid": 16384,
+    "serverVersionNum": "170006"
+  },
+  "acceptedObserveLineage": {
+    "acceptanceSHA256": "e0d4ddca724b345873a61294386d80d3f2bb01010c4577e7ec70c9a433439f48",
+    "proof103ManifestSHA256": "ad3af10cb6b5a6a9dcf530dfb597b59eddee997dd8217cb4c5c08059d40d553c",
+    "fullTypedScopeSHA256": "6b662207002833fc5b9dee820cc628d0313689810d42f1f977e731a4f2435c65",
+    "oldCensusIsPresentAbsenceOrReservation": false,
+    "freshBaselineSubstitution": false
+  }
+}

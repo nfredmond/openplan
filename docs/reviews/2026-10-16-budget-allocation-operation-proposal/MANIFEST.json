@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "status": "SEALED_OPERATION_PROPOSAL_ONLY_NO_APPROVAL",
+  "baseCommit": "9b6da72af62732eb4ac773caad15473fe3ad13b6",
+  "sourceReviewCommit": "44f2dbfc19fe35e382ee38711fe80b1ab22fe03d",
+  "sourcePackageUnchanged": "12dfc523c45072556be7ae9ef019684236bdf98b25e86b22279676e4e78ee800",
+  "public": {
+    "INPUT_PINS.json": {
+      "sha256": "5d390a856aeb74f5a37c4609bd597ffa844f8ec5aac4c985f8fd796ea0bf29c6",
+      "bytes": 18073,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "PROPOSAL.json": {
+      "sha256": "4102d045dfb68ee5249fcdd073688f8d3223085b11ee10a93d9c6c13b4aadd60",
+      "bytes": 16458,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "REPORT.md": {
+      "sha256": "0db070c96f2f40ef07d6eaa0bb415d866b3188a3e78730427dbd1dcc92a50b1d",
+      "bytes": 14668,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "SOURCE_ASSIGNMENTS.json": {
+      "sha256": "cb6505f527f40954e66756321acb1a19bc44074390f34bf4b3dbfde753737436",
+      "bytes": 9896,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "VALIDATION.md": {
+      "sha256": "084f297395c3683290465094b575cfcdcf8aa432c7cfff829f432f1280ad2a00",
+      "bytes": 4599,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    }
+  },
+  "privateMetadata": {
+    "metadata-readback.json": {
+      "sha256": "27a03ad628f97e2fed5c04507af6e93c7afaabcb423414924e8c33245f98b5e5",
+      "bytes": 2818,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    }
+  },
+  "publicFileCountIncludingManifest": 6,
+  "referenceInputCount": 59,
+  "oldOriginal35Unchanged": true,
+  "noRuntimeOrGuardDelta": true,
+  "subjectImportEvaluation": 0,
+  "tests": 0,
+  "nativeContacts": 0,
+  "currentCapacityCensusUnitChecks": 0,
+  "operatingFilesPublished": false,
+  "nativeOperationGranted": false,
+  "exclusive": false,
+  "successorGranted": false,
+  "rootDecisions": [
+    "permanent postCREATE fence acceptance",
+    "whole interval and credential/catalog/exclusive continuity",
+    "actual capacity and uncapped database/blocking IO risk",
+    "ready-time versus whole interval and physical wrapper lock versus parent/root custody",
+    "new independent OP review, actual root records/preflight and final audit"
+  ]
+}
