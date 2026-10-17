@@ -1,0 +1,227 @@
+{
+  "authorWorktree": "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee",
+  "disposition": "SOURCE_ACCEPTED_FOR_SEPARATE_OPERATION_PROPOSAL",
+  "finiteComparisons": {
+    "beforeAfterComparisonsEqual": true,
+    "beforeAfterRecordsEqual": true,
+    "comparisons": 182,
+    "files": 116,
+    "mismatches": 0,
+    "supplementBeforeAfterEqual": true,
+    "supplementGitBlobs": 8,
+    "supplementJournalFiles": 9
+  },
+  "limits": {
+    "completeInstalledSourceClosure": false,
+    "fixtureLaunchable": false,
+    "historicalOrdinaryKindOIDEquivalence": "UNPROVED",
+    "nativeDispatchesByReviewer": 0,
+    "nativeOperationGranted": false,
+    "nativeRenderingParity": "UNPROVED",
+    "sourceClosureComplete": false,
+    "testsOrSubjectImportsByReviewer": 0
+  },
+  "noAdditionalExecutionRequested": true,
+  "parent": "2cbb19d6cb35c56bb9fac2292092d79ae028478f",
+  "privateReadbackPins": {
+    "after.json": {
+      "bytes": 126004,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "639a89b51a57248d8d4c51e0c9f5806ddf1793d6a7e353455ca5b5765e9a0efe",
+      "uid": 1000
+    },
+    "assignment.json": {
+      "bytes": 928,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "774e06df8386546163110a64fa0de21eecdd1778a5d0391690f73e0147bbcf86",
+      "uid": 1000
+    },
+    "before.json": {
+      "bytes": 125930,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "28c499af6537053016df529da6c0beeb19e6898f62ecc838675a70b0494e8096",
+      "uid": 1000
+    },
+    "read_metadata.py": {
+      "bytes": 9332,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "fb699d0db5c284b88343746f2cd6c542faadf935a45d3445cf8943f76ae84018",
+      "uid": 1000
+    },
+    "read_supplement.py": {
+      "bytes": 2661,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "d3a7d92a5dde92d735f1f7402e2158e807df29992d4a51163c420b64a3dea2f4",
+      "uid": 1000
+    },
+    "reader-errors.txt": {
+      "bytes": 442,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "5b450689c6d6369437124899b150aa7f4e6e95440c8ec42aad4019229706b856",
+      "uid": 1000
+    },
+    "supplement-after.json": {
+      "bytes": 8295,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "0a088d1aec0aba5b143e18078d1c57d41443f809abb04af2049998011e0bf36f",
+      "uid": 1000
+    },
+    "supplement-before.json": {
+      "bytes": 8267,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e9bcce7d4b90e21af3248c9f9e59ebbb6b971636297453339b8a2609bc8c253e",
+      "uid": 1000
+    }
+  },
+  "privateRoot": "/home/nathaniel/.local/state/openplan/a0-catalogue-namespace-independent-20261016",
+  "report": {
+    "bytes": 18683,
+    "gid": 1000,
+    "mode": 436,
+    "sha256": "a301506c15b60a8301f3a83e0a2b15c2d79b4a663e0e8593e2898bac96299f98",
+    "uid": 1000
+  },
+  "reviewerInitialHead": "05dd3e8da4a4572437f06e771b0a2477873e681f",
+  "schema": 1,
+  "selectedAuthorCustodyManifest": {
+    "bytes": 161303,
+    "gid": 1000,
+    "mode": 384,
+    "regular": true,
+    "sha256": "bbea0faea7d5569c93e1a85af7bd1a6242ea3fa9caeec5a559619d8f5420b811",
+    "symlink": false,
+    "uid": 1000
+  },
+  "sourceFiles": {
+    "docs/reviews/2026-10-16-a0-post18-catalogue-namespace-correction/CONTROL_PLAN.md": {
+      "bytes": 3852,
+      "gid": 1000,
+      "gitBlob": "05f401cabb730225d1c73165a8e2de3989332fcb",
+      "mode": 436,
+      "sha256": "9544bcfceeacf70bc2a77e1ce19563a8fd4ec484ddab07e7089a86c106750973",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-post18-catalogue-namespace-correction/EVIDENCE_PINS.json": {
+      "bytes": 7766,
+      "gid": 1000,
+      "gitBlob": "cb5b4920eaa8e96a50eb2ad948e8dd1903c419b0",
+      "mode": 420,
+      "sha256": "1fe0d92410cb34f227a91a11dec78862c674ef3d7dcee11b284de0f6fa64d6aa",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-post18-catalogue-namespace-correction/PARENT_RECIPE.md": {
+      "bytes": 2250,
+      "gid": 1000,
+      "gitBlob": "b1d3f335690896f11c957ec61b4bbc11ea723428",
+      "mode": 436,
+      "sha256": "e2aece719ad927b6273efec072c8b12b835a0a7799eae1abbe5028f54958131e",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-post18-catalogue-namespace-correction/REPORT.md": {
+      "bytes": 9271,
+      "gid": 1000,
+      "gitBlob": "ed8004a490ef854914e96de3df4ea3e6286836fb",
+      "mode": 420,
+      "sha256": "2f4ec23b89fd9b3a570714e3567ce652d5d744488be140ac5e339f85f5493f6f",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-post18-catalogue-namespace-correction/SOURCE_DELTA.md": {
+      "bytes": 5624,
+      "gid": 1000,
+      "gitBlob": "35174454e04ee546e6ba41f3118fd314f57b1090",
+      "mode": 436,
+      "sha256": "6b28c050086f923329796dfc0d021bd73e7b5cf06bde9e1bc0e4863c10c6cad5",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-post18-catalogue-namespace-correction/STATUS.md": {
+      "bytes": 1766,
+      "gid": 1000,
+      "gitBlob": "8f988b1536335a812976b4eb26721f3876ce5b14",
+      "mode": 436,
+      "sha256": "0c32c5a87d048d7506fea8d1bc38f17b59c70dbff2e95fab71f6e635280633d2",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-post18-catalogue-namespace-correction/VALIDATION.md": {
+      "bytes": 3781,
+      "gid": 1000,
+      "gitBlob": "733beeab8e617c314cc48347ef33c9d025094645",
+      "mode": 420,
+      "sha256": "4c9dc6d3324a84c043c5339be65dc6b5f0a0a00e07999bdf26bf80e2cff864e7",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-post18-catalogue-namespace-correction/controls.py": {
+      "bytes": 18187,
+      "gid": 1000,
+      "gitBlob": "c86a381c02b993642250541d43612611add9ccf6",
+      "mode": 436,
+      "sha256": "55f1ed2695c7c21a7a0aebf79195be4ba66d1c209daa5109a79837a5eaee70b3",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-post18-catalogue-namespace-correction/final_checks.py": {
+      "bytes": 3887,
+      "gid": 1000,
+      "gitBlob": "2113281afab310777346cb197fcda3cf1a1b87f5",
+      "mode": 436,
+      "sha256": "c3eb905b157ea32704ec98da235b503a42e188458be4e44bc60ce5ea49a39f67",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-post18-catalogue-namespace-correction/prepare.py": {
+      "bytes": 3356,
+      "gid": 1000,
+      "gitBlob": "1f98896b18683805cdc22a1d363f3cdfdde2397e",
+      "mode": 436,
+      "sha256": "aae83f73773a7c3f830a5c0b69f701d8eb2d4c33d9f76f4bb7f5290e496a4835",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-post18-catalogue-namespace-correction/runtime.delta.patch": {
+      "bytes": 41602,
+      "gid": 1000,
+      "gitBlob": "82bb03534ad64ff3868beee47c1e91760ebb0043",
+      "mode": 436,
+      "sha256": "740330f8198c92bcd9843c75ed8f88fbba2c8f0cc7649a59206b2d529f28ac7d",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-post18-catalogue-namespace-correction/runtime/catalogue.py": {
+      "bytes": 12518,
+      "gid": 1000,
+      "gitBlob": "62c8586968c5528e84d0f4792eea1f0af43dfe05",
+      "mode": 436,
+      "sha256": "25f9f298af04459374ecd5d58060387b54569d360c9462a23fc736c7c902414e",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-post18-catalogue-namespace-correction/runtime/catalogue_policy.py": {
+      "bytes": 42935,
+      "gid": 1000,
+      "gitBlob": "4215a548fea6af2afcf22ecf449aacb987b61493",
+      "mode": 436,
+      "sha256": "7f7dc11e84cdc29d32a45ecf7086439dff45c2a0efdafa924fee193b08218fde",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-post18-catalogue-namespace-correction/runtime/catalogue_transport.py": {
+      "bytes": 13302,
+      "gid": 1000,
+      "gitBlob": "a91e034d05c17d15446706fa5b4cff8990e266ed",
+      "mode": 436,
+      "sha256": "5eda399672d026f31bcb5ca7d6178676b1b6e8940b5f538409e043a7e4c8fe0a",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-post18-catalogue-namespace-correction/window.py": {
+      "bytes": 8438,
+      "gid": 1000,
+      "gitBlob": "8d600d2e3b14a0ccd86f9283dfbb3b2f08714647",
+      "mode": 436,
+      "sha256": "212bb44bd5fc932c226e92de7b78db35395e9e51445170ea5c736f5b95e3a497",
+      "uid": 1000
+    }
+  },
+  "subject": "d6b006aac19d02d0fc699e1debb40e1be940a5f6",
+  "wholeSealTreesRehashed": false
+}
