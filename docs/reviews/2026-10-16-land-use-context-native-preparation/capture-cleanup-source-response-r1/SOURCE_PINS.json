@@ -1,0 +1,92 @@
+{
+  "tier": "SOURCE_RESPONSE_ONLY_NO_RUNTIME_GRANT",
+  "files": {
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/capture-cleanup-source-response-r1/SOURCE_PINS.json": {
+      "bytes": 50540,
+      "sha256": "45b8d186bfda07025b726aa8ad1b6b31278e806e911518ded2b8647915453452",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/capture-cleanup-source-response-r1/PRESERVATION.json": {
+      "bytes": 47189,
+      "sha256": "f48f1f9975d44426ad7be12656a3bdef3b9b026cfc639e5edd2cdbb281c07612",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/capture-cleanup-source-response-r1/history_stream_capture.original.py": {
+      "bytes": 4139,
+      "sha256": "7181161a554c336e8bdaa65463ce2d4abe9447fef0a8b4ff8472859846386089",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/capture-cleanup-source-response-r1/history_stream_capture.py": {
+      "bytes": 6674,
+      "sha256": "9d15d5edd87eb3cd578ed80fb8e21660262bbbef0e134572f4dfbd889992f53f",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/capture-cleanup-source-response-r1/SOURCE_CONTRACT.json": {
+      "bytes": 3551,
+      "sha256": "e2eabfd00d3536d4ce415cddb3105c12b59e44d586125bad1bc0e9a2aaac0f0b",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/capture-cleanup-source-response-r1/CONTROL_PLAN.json": {
+      "bytes": 10885,
+      "sha256": "bb72699d00cad96039aa5829d621ec92b051f5e1027c9e6dd7d899fd98608b2b",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/capture-cleanup-source-response-r1/CAPTURE_CLEANUP_DELTA.patch": {
+      "bytes": 6420,
+      "sha256": "05b1b10ae572652efad1c329023408af4a536f61b88a5189b791abadfe02d264",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/capture-cleanup-source-response-r1/SOURCE_ANCHORS.json": {
+      "bytes": 2689,
+      "sha256": "538a5b78eeeb78b2356e6d10937d83a90ea31dc1891d7c592a2686a728e72733",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/capture-cleanup-source-response-r1/FINAL_READBACK.json": {
+      "bytes": 869,
+      "sha256": "e5c6a87b01de89fa13b33a45c25e77de03b749560fa2f3b4feef49f807a2ad1b",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-16-land-use-context-native-preparation/capture-cleanup-source-response-r1/SOURCE_CONTRACT.md": {
+      "bytes": 10026,
+      "sha256": "6633981a028c850a9bc5f755a687b9c15f9f935fc4163682149ba9025c845be1",
+      "mode": 420,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-16-land-use-context-native-preparation/capture-cleanup-source-response-r1/CONTROL_PLAN.md": {
+      "bytes": 8274,
+      "sha256": "81b5f50a6b9f1c52857250d518ba03b7198ea9c6d37a7220c417dfacf7bbae34",
+      "mode": 420,
+      "uid": 1000,
+      "gid": 1000
+    }
+  },
+  "authorCommit": "004a2a3467b4607a30076e7c9b3f30e75db90c1d",
+  "reviewCommit": "de39ae861fe6acd9b9d4b4a6bbdb30a02f517839",
+  "applicationTree": "88ba8fdeec9326b2f2253ddbe9e49c67a8269ee8",
+  "plannedControlEntries": 20,
+  "controlExecutions": 0,
+  "consumerOrRunnerOrOperationalRequest": false,
+  "activeOuter": false,
+  "productionOracleApproval": null,
+  "history": "UNASSESSED",
+  "localCommit": false
+}

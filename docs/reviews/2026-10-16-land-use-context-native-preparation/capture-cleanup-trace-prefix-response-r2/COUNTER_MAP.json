@@ -1,0 +1,291 @@
+{
+  "tier": "SOURCE_EXPECTATIONS_NOT_OBSERVED",
+  "captureRows": [
+    {
+      "ordinal": 1,
+      "name": "harmless-first",
+      "moduleName": "_m1_capture_cleanup_harmless_first",
+      "virtualFile": "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/capture-cleanup-trace-prefix-response-r2/history_stream_capture.py::supplied-harmless-first",
+      "sourceSHA256": "fb92dfac4fd8706ee5ac973e5bcba969c31262f6cb261b829e59ebe29d13c974",
+      "fault": null
+    },
+    {
+      "ordinal": 2,
+      "name": "baseline",
+      "moduleName": "_m1_capture_cleanup_baseline",
+      "virtualFile": "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/capture-cleanup-trace-prefix-response-r2/history_stream_capture.py::supplied-baseline",
+      "sourceSHA256": "9d15d5edd87eb3cd578ed80fb8e21660262bbbef0e134572f4dfbd889992f53f",
+      "fault": null
+    },
+    {
+      "ordinal": 3,
+      "name": "primary-plus-cleanup",
+      "moduleName": "_m1_capture_cleanup_primary_plus_cleanup",
+      "virtualFile": "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/capture-cleanup-trace-prefix-response-r2/history_stream_capture.py::supplied-primary-plus-cleanup",
+      "sourceSHA256": "9d15d5edd87eb3cd578ed80fb8e21660262bbbef0e134572f4dfbd889992f53f",
+      "fault": null
+    },
+    {
+      "ordinal": 4,
+      "name": "cleanup-only",
+      "moduleName": "_m1_capture_cleanup_cleanup_only",
+      "virtualFile": "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/capture-cleanup-trace-prefix-response-r2/history_stream_capture.py::supplied-cleanup-only",
+      "sourceSHA256": "9d15d5edd87eb3cd578ed80fb8e21660262bbbef0e134572f4dfbd889992f53f",
+      "fault": null
+    },
+    {
+      "ordinal": 5,
+      "name": "callback-only",
+      "moduleName": "_m1_capture_cleanup_callback_only",
+      "virtualFile": "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/capture-cleanup-trace-prefix-response-r2/history_stream_capture.py::supplied-callback-only",
+      "sourceSHA256": "9d15d5edd87eb3cd578ed80fb8e21660262bbbef0e134572f4dfbd889992f53f",
+      "fault": null
+    },
+    {
+      "ordinal": 6,
+      "name": "primary-plus-callback",
+      "moduleName": "_m1_capture_cleanup_primary_plus_callback",
+      "virtualFile": "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/capture-cleanup-trace-prefix-response-r2/history_stream_capture.py::supplied-primary-plus-callback",
+      "sourceSHA256": "9d15d5edd87eb3cd578ed80fb8e21660262bbbef0e134572f4dfbd889992f53f",
+      "fault": null
+    },
+    {
+      "ordinal": 7,
+      "name": "selector-setup-failure",
+      "moduleName": "_m1_capture_cleanup_selector_setup_failure",
+      "virtualFile": "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/capture-cleanup-trace-prefix-response-r2/history_stream_capture.py::supplied-selector-setup-failure",
+      "sourceSHA256": "9d15d5edd87eb3cd578ed80fb8e21660262bbbef0e134572f4dfbd889992f53f",
+      "fault": null
+    },
+    {
+      "ordinal": 8,
+      "name": "popen-setup-failure",
+      "moduleName": "_m1_capture_cleanup_popen_setup_failure",
+      "virtualFile": "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/capture-cleanup-trace-prefix-response-r2/history_stream_capture.py::supplied-popen-setup-failure",
+      "sourceSHA256": "9d15d5edd87eb3cd578ed80fb8e21660262bbbef0e134572f4dfbd889992f53f",
+      "fault": null
+    },
+    {
+      "ordinal": 9,
+      "name": "replace-primary-with-secondary",
+      "moduleName": "_m1_capture_cleanup_replace_primary_with_secondary",
+      "virtualFile": "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/capture-cleanup-trace-prefix-response-r2/history_stream_capture.py::supplied-replace-primary-with-secondary",
+      "sourceSHA256": "2dd0c6db33643914a3702ac2c3677e86a9266756902284655224ee30cd06bf07",
+      "fault": {
+        "fullClass": "builtins.AssertionError",
+        "message": "capture-control:primary-preservation",
+        "suffix": "AssertionError: capture-control:primary-preservation",
+        "location": "File \"/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/capture-cleanup-trace-prefix-response-r2/controls.py\", line 288,"
+      }
+    },
+    {
+      "ordinal": 10,
+      "name": "skip-terminal-after-cleanup",
+      "moduleName": "_m1_capture_cleanup_skip_terminal_after_cleanup",
+      "virtualFile": "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/capture-cleanup-trace-prefix-response-r2/history_stream_capture.py::supplied-skip-terminal-after-cleanup",
+      "sourceSHA256": "43da27b319fd39859901c50a608689f683648c4ee234bfe84a4b07574b0f88c0",
+      "fault": {
+        "fullClass": "builtins.AssertionError",
+        "message": "capture-control:terminal-attempt-after-stream-fsync",
+        "suffix": "AssertionError: capture-control:terminal-attempt-after-stream-fsync",
+        "location": "File \"/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/capture-cleanup-trace-prefix-response-r2/controls.py\", line 282,"
+      }
+    },
+    {
+      "ordinal": 11,
+      "name": "return-on-cleanup-only",
+      "moduleName": "_m1_capture_cleanup_return_on_cleanup_only",
+      "virtualFile": "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/capture-cleanup-trace-prefix-response-r2/history_stream_capture.py::supplied-return-on-cleanup-only",
+      "sourceSHA256": "8c68568802914324f0b3c8da6c1baf9bb4c996961bee77baf52b513abc001842",
+      "fault": {
+        "fullClass": "builtins.AssertionError",
+        "message": "capture-control:cleanup-only-refusal",
+        "suffix": "AssertionError: capture-control:cleanup-only-refusal",
+        "location": "File \"/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/capture-cleanup-trace-prefix-response-r2/controls.py\", line 296,"
+      }
+    },
+    {
+      "ordinal": 12,
+      "name": "ignore-terminal-record-failure",
+      "moduleName": "_m1_capture_cleanup_ignore_terminal_record_failure",
+      "virtualFile": "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/capture-cleanup-trace-prefix-response-r2/history_stream_capture.py::supplied-ignore-terminal-record-failure",
+      "sourceSHA256": "ba34600856273bf28ad4e160208109baf0ed628db405db744875aa137143d9be",
+      "fault": {
+        "fullClass": "builtins.AssertionError",
+        "message": "capture-control:terminal-record-refusal",
+        "suffix": "AssertionError: capture-control:terminal-record-refusal",
+        "location": "File \"/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/capture-cleanup-trace-prefix-response-r2/controls.py\", line 301,"
+      }
+    },
+    {
+      "ordinal": 13,
+      "name": "restored-baseline",
+      "moduleName": "_m1_capture_cleanup_restored_baseline",
+      "virtualFile": "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/capture-cleanup-trace-prefix-response-r2/history_stream_capture.py::supplied-restored-baseline",
+      "sourceSHA256": "9d15d5edd87eb3cd578ed80fb8e21660262bbbef0e134572f4dfbd889992f53f",
+      "fault": null
+    }
+  ],
+  "readerRows": [
+    {
+      "ordinal": 1,
+      "name": "harmless-neutral-copy-first",
+      "outcome": "SURVIVED"
+    },
+    {
+      "ordinal": 2,
+      "name": "valid-baseline",
+      "outcome": "PASS"
+    },
+    {
+      "ordinal": 3,
+      "name": "wrong-fulltype",
+      "fullClass": "_m1_capture_cleanup_reader.ReportRefusal",
+      "message": "capture-report:fulltype:cleanup-only",
+      "suffix": "_m1_capture_cleanup_reader.ReportRefusal: capture-report:fulltype:cleanup-only",
+      "location": "File \"/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/capture-cleanup-trace-prefix-response-r2/strict_reader.py::reader-original\", line 37,"
+    },
+    {
+      "ordinal": 4,
+      "name": "wrong-message",
+      "fullClass": "_m1_capture_cleanup_reader.ReportRefusal",
+      "message": "capture-report:message:cleanup-only",
+      "suffix": "_m1_capture_cleanup_reader.ReportRefusal: capture-report:message:cleanup-only",
+      "location": "File \"/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/capture-cleanup-trace-prefix-response-r2/strict_reader.py::reader-original\", line 38,"
+    },
+    {
+      "ordinal": 5,
+      "name": "wrong-suffix",
+      "fullClass": "_m1_capture_cleanup_reader.ReportRefusal",
+      "message": "capture-report:suffix:cleanup-only",
+      "suffix": "_m1_capture_cleanup_reader.ReportRefusal: capture-report:suffix:cleanup-only",
+      "location": "File \"/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/capture-cleanup-trace-prefix-response-r2/strict_reader.py::reader-original\", line 41,"
+    },
+    {
+      "ordinal": 6,
+      "name": "exact-message-bypass",
+      "fullClass": "builtins.AssertionError",
+      "message": "capture-reader:missing-refusal:message",
+      "suffix": "AssertionError: capture-reader:missing-refusal:message",
+      "location": "File \"/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/capture-cleanup-trace-prefix-response-r2/reader_controls.py\", line 82,",
+      "mutantSHA256": "6b0008af74c5a4bf26c2a89ae01fc27d906a4b84e096b527b8d3204e5f5f8261"
+    },
+    {
+      "ordinal": 7,
+      "name": "wrong-cause-prefix",
+      "fullClass": "_m1_capture_cleanup_reader.ReportRefusal",
+      "message": "capture-report:trace-prefix:primary-plus-cleanup",
+      "suffix": "_m1_capture_cleanup_reader.ReportRefusal: capture-report:trace-prefix:primary-plus-cleanup",
+      "location": "File \"/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/capture-cleanup-trace-prefix-response-r2/strict_reader.py::reader-original\", line 40,"
+    },
+    {
+      "ordinal": 8,
+      "name": "exact-prefix-bypass",
+      "fullClass": "builtins.AssertionError",
+      "message": "capture-reader:missing-refusal:trace-prefix",
+      "suffix": "AssertionError: capture-reader:missing-refusal:trace-prefix",
+      "location": "File \"/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/capture-cleanup-trace-prefix-response-r2/reader_controls.py\", line 100,",
+      "mutantSHA256": "b7ee536d712c744b91fb9da110837ddf1af0cf8886862732e9c32c076428e52d"
+    },
+    {
+      "ordinal": 9,
+      "name": "restored-original",
+      "outcome": "PASS"
+    }
+  ],
+  "captureConstructions": 13,
+  "readerCalls": 9,
+  "strictReaderDefinitions": 4,
+  "supportDefinitions": 2,
+  "totalDynamicDefinitions": 19,
+  "subjectEntries": 22,
+  "captureFaults": 4,
+  "readerBypassFaults": 2,
+  "rootSeparate": {
+    "primitiveCases": 6,
+    "resourceCases": 3
+  },
+  "fourCaptureTransformsUnchanged": [
+    {
+      "name": "replace-primary-with-secondary",
+      "case": "primary-plus-cleanup",
+      "anchor": "            raise BaseException.with_traceback(primary, primary_traceback) from secondary\n",
+      "replacement": "            raise secondary\n",
+      "occurrences": 1,
+      "sourceSHA256": "2dd0c6db33643914a3702ac2c3677e86a9266756902284655224ee30cd06bf07",
+      "expectedFullClass": "builtins.AssertionError",
+      "expectedMessage": "capture-control:primary-preservation",
+      "faultLocation": "File \"/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/capture-cleanup-trace-prefix-response-r2/controls.py\", line 288,"
+    },
+    {
+      "name": "skip-terminal-after-cleanup",
+      "case": "cleanup-only",
+      "anchor": "            record('history.terminal.json', terminal)\n",
+      "replacement": "            if not cleanup_issues:\n                record('history.terminal.json', terminal)\n",
+      "occurrences": 1,
+      "sourceSHA256": "43da27b319fd39859901c50a608689f683648c4ee234bfe84a4b07574b0f88c0",
+      "expectedFullClass": "builtins.AssertionError",
+      "expectedMessage": "capture-control:terminal-attempt-after-stream-fsync",
+      "faultLocation": "File \"/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/capture-cleanup-trace-prefix-response-r2/controls.py\", line 282,"
+    },
+    {
+      "name": "return-on-cleanup-only",
+      "case": "cleanup-only",
+      "anchor": "    if cleanup_issues or record_failure is not None:\n        reason = 'history:terminal-record-failed' if record_failure is not None else 'history:cleanup-failed'\n",
+      "replacement": "    if record_failure is not None:\n        reason = 'history:terminal-record-failed' if record_failure is not None else 'history:cleanup-failed'\n",
+      "occurrences": 1,
+      "sourceSHA256": "8c68568802914324f0b3c8da6c1baf9bb4c996961bee77baf52b513abc001842",
+      "expectedFullClass": "builtins.AssertionError",
+      "expectedMessage": "capture-control:cleanup-only-refusal",
+      "faultLocation": "File \"/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/capture-cleanup-trace-prefix-response-r2/controls.py\", line 296,"
+    },
+    {
+      "name": "ignore-terminal-record-failure",
+      "case": "callback-only",
+      "anchor": "            terminal['terminalRecordFailure'] = record_failure\n    if cleanup_issues or record_failure is not None:\n",
+      "replacement": "            terminal['terminalRecordFailure'] = record_failure\n    if cleanup_issues:\n",
+      "occurrences": 1,
+      "sourceSHA256": "ba34600856273bf28ad4e160208109baf0ed628db405db744875aa137143d9be",
+      "expectedFullClass": "builtins.AssertionError",
+      "expectedMessage": "capture-control:terminal-record-refusal",
+      "faultLocation": "File \"/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/capture-cleanup-trace-prefix-response-r2/controls.py\", line 301,"
+    }
+  ],
+  "readerDefinitions": {
+    "original": {
+      "moduleName": "_m1_capture_cleanup_reader",
+      "virtualFile": "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/capture-cleanup-trace-prefix-response-r2/strict_reader.py::reader-original",
+      "sourceSHA256": "5911054f5f5dbb4af7672766b028c1f801a1e810e52dc89c05ebf79a752056d4"
+    },
+    "bypass": {
+      "moduleName": "_m1_capture_cleanup_reader_message_bypass",
+      "virtualFile": "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/capture-cleanup-trace-prefix-response-r2/strict_reader.py::reader-message-bypass",
+      "sourceSHA256": "6b0008af74c5a4bf26c2a89ae01fc27d906a4b84e096b527b8d3204e5f5f8261"
+    },
+    "prefixBypass": {
+      "moduleName": "_m1_capture_cleanup_reader_prefix_bypass",
+      "virtualFile": "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/capture-cleanup-trace-prefix-response-r2/strict_reader.py::reader-prefix-bypass",
+      "sourceSHA256": "b7ee536d712c744b91fb9da110837ddf1af0cf8886862732e9c32c076428e52d"
+    },
+    "restored": {
+      "moduleName": "_m1_capture_cleanup_reader_restored",
+      "virtualFile": "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/capture-cleanup-trace-prefix-response-r2/strict_reader.py::reader-restored",
+      "sourceSHA256": "5911054f5f5dbb4af7672766b028c1f801a1e810e52dc89c05ebf79a752056d4"
+    }
+  },
+  "controlCodeUnchanged": {
+    "bytes": 23561,
+    "sha256": "b2b442cd9522f2682d085a0e894e6ca94d025ed2ce591fbcd2b77aee2d401a9e",
+    "mode": 384,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "helperUnchanged": {
+    "bytes": 6674,
+    "sha256": "9d15d5edd87eb3cd578ed80fb8e21660262bbbef0e134572f4dfbd889992f53f",
+    "mode": 384,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "executed": false
+}

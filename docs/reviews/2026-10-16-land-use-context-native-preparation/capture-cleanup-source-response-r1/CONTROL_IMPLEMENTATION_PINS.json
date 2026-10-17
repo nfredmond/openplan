@@ -1,0 +1,119 @@
+{
+  "tier": "FROZEN_SOURCE_HANDOFF_NOT_DISPATCH_READY",
+  "files": {
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/capture-cleanup-source-response-r1/HARNESS_SOURCE_PINS.json": {
+      "bytes": 60445,
+      "sha256": "9b8034b7de6c9044eeaaa13a43fd3ac02b91a05ded6a973d537af21acee203e8",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/capture-cleanup-source-response-r1/PURE_REQUEST.json": {
+      "bytes": 8329,
+      "sha256": "d1a5ef7412d3d2b15bb45d74cb74602e8f4ec13df67b697dc5eaab5b386230aa",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/capture-cleanup-source-response-r1/controls.py": {
+      "bytes": 23561,
+      "sha256": "b2b442cd9522f2682d085a0e894e6ca94d025ed2ce591fbcd2b77aee2d401a9e",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/capture-cleanup-source-response-r1/strict_reader.py": {
+      "bytes": 8098,
+      "sha256": "7f647b55888921cca2b82cb80ca652b78ff635b5c1dc48bca2320ccb5a6f2076",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/capture-cleanup-source-response-r1/reader_controls.py": {
+      "bytes": 6467,
+      "sha256": "379e28b7504e20abc178d137a80713e00b6cc62e2acbcb73548415b4798fc9f5",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/capture-cleanup-source-response-r1/pure_main.py": {
+      "bytes": 8696,
+      "sha256": "81372f3cefc2eaea5062567f680d72ff4877406323503de5351a7949ec627f70",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/capture-cleanup-source-response-r1/history_stream_capture.py": {
+      "bytes": 6674,
+      "sha256": "9d15d5edd87eb3cd578ed80fb8e21660262bbbef0e134572f4dfbd889992f53f",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/capture-cleanup-source-response-r1/CASE_MAP.json": {
+      "bytes": 32977,
+      "sha256": "153b972bc7fbd391906e3acb6d5046455f808978ad36334b535382f0b895808e",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/capture-cleanup-source-response-r1/READ_MAP.json": {
+      "bytes": 3533,
+      "sha256": "0dca339bd5aea1e26dd894405c91e21d956cc57949e92e539e7e9d0b31892d85",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/capture-cleanup-source-response-r1/HARNESS_STATIC_AUDIT.json": {
+      "bytes": 4095,
+      "sha256": "8b1ee5dd17b0654e243a9139c104ba8561656ae9904b50e7de4a25c46aec2c27",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/capture-cleanup-source-response-r1/HARNESS_PREPARATION_PRESERVATION.json": {
+      "bytes": 51108,
+      "sha256": "c557fd80f2bde1761ef0f8f1d30bda45e44bddd5427aa5ba850878b978b38df1",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/capture-cleanup-source-response-r1/HARNESS_DRAFT_01_PRESERVATION.json": {
+      "bytes": 6537,
+      "sha256": "e0876cf26ec18a162cb0a635068ca7581aee8da5844622b38bd16cf510f0baf8",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/capture-cleanup-source-response-r1/HARNESS_READINESS_DISPOSITION.json": {
+      "bytes": 2480,
+      "sha256": "933c451ea9f452b310eae17e162189e0a91a1615879e7222a0deea959bd51c88",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-16-land-use-context-native-preparation/capture-cleanup-source-response-r1/CONTROL_IMPLEMENTATION.md": {
+      "bytes": 6772,
+      "sha256": "3abf1188ada2048a40a4b217a99a1955a16ff357420c2de7c4302260d2232209",
+      "mode": 420,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-16-land-use-context-native-preparation/capture-cleanup-source-response-r1/CONTROL_IMPLEMENTATION_MAP.json": {
+      "bytes": 19053,
+      "sha256": "dee558b7845769ed39859b0a2027ff7a280115493a46133d99eb088d8620f66d",
+      "mode": 420,
+      "uid": 1000,
+      "gid": 1000
+    }
+  },
+  "authorCommit": "004a2a3467b4607a30076e7c9b3f30e75db90c1d",
+  "authorApplicationTree": "88ba8fdeec9326b2f2253ddbe9e49c67a8269ee8",
+  "requiredSourceDisposition": "explicit cause-prefixed traceback framing for two primary cases; no amendment made",
+  "requestSHA256": "d1a5ef7412d3d2b15bb45d74cb74602e8f4ec13df67b697dc5eaab5b386230aa",
+  "controlExecutions": 0,
+  "productionApproval": null,
+  "history": "UNASSESSED",
+  "currentGrant": null,
+  "localCommit": false
+}
