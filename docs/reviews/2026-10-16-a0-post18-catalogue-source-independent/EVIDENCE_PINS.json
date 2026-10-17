@@ -1,0 +1,311 @@
+{
+  "schema": 1,
+  "reviewTier": "SOURCE_AND_SAVED_EVIDENCE_ONLY",
+  "disposition": "SOURCE_CHANGES_REQUESTED",
+  "findings": {
+    "P1": 0,
+    "P2": 1,
+    "P3": 0
+  },
+  "sourceApproved": false,
+  "operatingReviewPerformed": false,
+  "nativeOperationGranted": false,
+  "reviewerInitialHEAD": "05dd3e8da4a4572437f06e771b0a2477873e681f",
+  "subject": "2cbb19d6cb35c56bb9fac2292092d79ae028478f",
+  "subjectParent": "d8b3a4eb9b21bd230ada830586a3785cb2b4e91a",
+  "subjectFiles": [
+    {
+      "path": "docs/reviews/2026-10-16-a0-post18-fixture-preparation/CATALOGUE_DESIGN.md",
+      "bytes": 10114,
+      "sha256": "2a1bf68f9eb3f8b59bb4234819c869b973c96514779d65cc89383b4b3f6fb66e",
+      "gitBlob": "2a27658e5c678ba0337c0e451fcc6316d0678574",
+      "currentEqualGit": true,
+      "mode": "0o664"
+    },
+    {
+      "path": "docs/reviews/2026-10-16-a0-post18-fixture-preparation/CATALOGUE_QUERY_DESIGN.md",
+      "bytes": 12417,
+      "sha256": "e2937b158d91f08eeb5c95852c772e5f2e15a517dd0b2ef600d409a579592aec",
+      "gitBlob": "033e2cc6218371a0b023350b736deb38dccce93d",
+      "currentEqualGit": true,
+      "mode": "0o664"
+    },
+    {
+      "path": "docs/reviews/2026-10-16-a0-post18-fixture-preparation/CHECKPOINT_PINS.json",
+      "bytes": 1147,
+      "sha256": "eb83f662b67374998ee0fa21719a5b7c75ae92f909abf241153e9993f157373a",
+      "gitBlob": "506921fbd83e365996b45130bb306b5a0fac13a5",
+      "currentEqualGit": true,
+      "mode": "0o644"
+    },
+    {
+      "path": "docs/reviews/2026-10-16-a0-post18-fixture-preparation/CONTROL_PLAN.md",
+      "bytes": 4016,
+      "sha256": "5c016094edb4d8f3880ce3a972bd5600d50276d963b33d8fe52b11bf4df9aad6",
+      "gitBlob": "2874d1614ca67f7464bb0f014e24015236f1f8db",
+      "currentEqualGit": true,
+      "mode": "0o664"
+    },
+    {
+      "path": "docs/reviews/2026-10-16-a0-post18-fixture-preparation/FOOTPRINT.md",
+      "bytes": 6161,
+      "sha256": "de6a889cb46cda2aba2c19409c773869e429eecce002defb16639cfcbc606c20",
+      "gitBlob": "1809bc6f1069fa6c7d832821ec368c86afcd90eb",
+      "currentEqualGit": true,
+      "mode": "0o664"
+    },
+    {
+      "path": "docs/reviews/2026-10-16-a0-post18-fixture-preparation/PARENT_RECIPE.md",
+      "bytes": 2748,
+      "sha256": "deee52b3249c47858bfcb24a610d6ce2e629602079c90a6ecbdc36397e47633f",
+      "gitBlob": "af95de47dd118430264d96582e7e240633174404",
+      "currentEqualGit": true,
+      "mode": "0o664"
+    },
+    {
+      "path": "docs/reviews/2026-10-16-a0-post18-fixture-preparation/PREPARATION_STATUS.md",
+      "bytes": 1361,
+      "sha256": "abf139ac819e17638c3e3291237397e5313373d1e11892782231e6a1195f3fac",
+      "gitBlob": "001135f04ecd388ab3f1994a1b3a3c19c0aa52f8",
+      "currentEqualGit": true,
+      "mode": "0o664"
+    },
+    {
+      "path": "docs/reviews/2026-10-16-a0-post18-fixture-preparation/REPORT.md",
+      "bytes": 9491,
+      "sha256": "6dc8664796f57822879da01eb48822bfafab39da16ea4d7b7cd8eb101f9bbbfa",
+      "gitBlob": "ba94a9572d95b671df91a61633c16bf1d2d923e1",
+      "currentEqualGit": true,
+      "mode": "0o664"
+    },
+    {
+      "path": "docs/reviews/2026-10-16-a0-post18-fixture-preparation/SOURCE_DELTA.md",
+      "bytes": 3433,
+      "sha256": "e5c1b6266cb3c57b4d3d38dffce850cda5a9c354601d3caf97292930f13c956e",
+      "gitBlob": "95279a54fea163f083d5bd08c70131459bce2584",
+      "currentEqualGit": true,
+      "mode": "0o664"
+    },
+    {
+      "path": "docs/reviews/2026-10-16-a0-post18-fixture-preparation/SOURCE_DISPOSITION.md",
+      "bytes": 6623,
+      "sha256": "0f907e857b71f56172edaa44d602a8eba62d253f79b0b338eee4423f4bccd6ec",
+      "gitBlob": "f1e6345884ec2a0f4a2472ce3b95f7e71a5af62b",
+      "currentEqualGit": true,
+      "mode": "0o664"
+    },
+    {
+      "path": "docs/reviews/2026-10-16-a0-post18-fixture-preparation/STATUS.md",
+      "bytes": 2702,
+      "sha256": "d0409526504c2619e53266b046b27708f85a56df8a0e930a7c157d54002fd1d6",
+      "gitBlob": "9d31ad645e309b5dcf97d0ac9d001172b69aa666",
+      "currentEqualGit": true,
+      "mode": "0o664"
+    },
+    {
+      "path": "docs/reviews/2026-10-16-a0-post18-fixture-preparation/VALIDATION.md",
+      "bytes": 8974,
+      "sha256": "328b2aa5482b349e2910838b2f41066386c8e63e6e47e640372141087f76178c",
+      "gitBlob": "1512c1511ec8829d356197d8ae2ba6e134695bb8",
+      "currentEqualGit": true,
+      "mode": "0o664"
+    },
+    {
+      "path": "docs/reviews/2026-10-16-a0-post18-fixture-preparation/controls.py",
+      "bytes": 31642,
+      "sha256": "1fe5df8dc69e0928599661fbefae1450ede2849263391069e7bdbf3c14b4ae77",
+      "gitBlob": "ad08a3965aff2a86396c279b92a8d25f6a070352",
+      "currentEqualGit": true,
+      "mode": "0o664"
+    },
+    {
+      "path": "docs/reviews/2026-10-16-a0-post18-fixture-preparation/final_checks.py",
+      "bytes": 4274,
+      "sha256": "89bdb32364d65bc1915e45a79f8ccb4beaa7b9cfaee14665b8963f9f4288350c",
+      "gitBlob": "545ffd92d962265cea9098c071faaaa1d4c33f35",
+      "currentEqualGit": true,
+      "mode": "0o664"
+    },
+    {
+      "path": "docs/reviews/2026-10-16-a0-post18-fixture-preparation/prepare.py",
+      "bytes": 4249,
+      "sha256": "b118fd6e5d72bd92ef2d2bdda45703a4b3648b4ae93f715fbcceb1dcc39dd0a8",
+      "gitBlob": "4fc26df976f92816b683caea00c3c3cd25b7ae4c",
+      "currentEqualGit": true,
+      "mode": "0o664"
+    },
+    {
+      "path": "docs/reviews/2026-10-16-a0-post18-fixture-preparation/prerequisites.json",
+      "bytes": 3910,
+      "sha256": "d2fa15eff29efc4e33ecaee1bf3e29af848c3d5792726556388157d30c751ce9",
+      "gitBlob": "225864606d0fd445ecf3c1ac27665979b5304272",
+      "currentEqualGit": true,
+      "mode": "0o600"
+    },
+    {
+      "path": "docs/reviews/2026-10-16-a0-post18-fixture-preparation/runtime/catalogue.py",
+      "bytes": 12386,
+      "sha256": "d0ee7b02132cd8aebc0970d1a8624244c17a5913765d8d85ae3bbed234ce48c0",
+      "gitBlob": "33a9b6f7f4821cd940186c9f3b25b247f14fffc5",
+      "currentEqualGit": true,
+      "mode": "0o664"
+    },
+    {
+      "path": "docs/reviews/2026-10-16-a0-post18-fixture-preparation/runtime/catalogue_policy.py",
+      "bytes": 39993,
+      "sha256": "bdf651b88ce4c048be745d106fc67b087099b56c4ffcd39eb8c4aa398f53ec42",
+      "gitBlob": "4d0eb1b132b4f23ea4ee6011fb1caf7f4a1cc80e",
+      "currentEqualGit": true,
+      "mode": "0o664"
+    },
+    {
+      "path": "docs/reviews/2026-10-16-a0-post18-fixture-preparation/runtime/catalogue_transport.py",
+      "bytes": 13302,
+      "sha256": "5eda399672d026f31bcb5ca7d6178676b1b6e8940b5f538409e043a7e4c8fe0a",
+      "gitBlob": "a91e034d05c17d15446706fa5b4cff8990e266ed",
+      "currentEqualGit": true,
+      "mode": "0o600"
+    },
+    {
+      "path": "docs/reviews/2026-10-16-a0-post18-fixture-preparation/source-closure-ledger.json",
+      "bytes": 4749,
+      "sha256": "7e37743f8b945458e6d03ca5b44fb6617b22a4433f2562506ebca857931604fa",
+      "gitBlob": "b9b712c9bae1c9cbc3a34aab03ee01586f868121",
+      "currentEqualGit": true,
+      "mode": "0o664"
+    },
+    {
+      "path": "docs/reviews/2026-10-16-a0-post18-fixture-preparation/source-evidence-pins.json",
+      "bytes": 15302,
+      "sha256": "61e11c1dd72340b78cc90a4ad6338fec04af98bdf69ec7e9bf8eb17e935fcfd1",
+      "gitBlob": "b0bd1192b3538758743725fdd3cbf53ccc7aa3ff",
+      "currentEqualGit": true,
+      "mode": "0o600"
+    },
+    {
+      "path": "docs/reviews/2026-10-16-a0-post18-fixture-preparation/window.py",
+      "bytes": 8148,
+      "sha256": "23f5252b283239abbb232f5f44c5d4d1d7c1da8b36935852a81cbe03fee01b6c",
+      "gitBlob": "cfe14b8dd5d0dfb70e35994a8462536943332df1",
+      "currentEqualGit": true,
+      "mode": "0o664"
+    }
+  ],
+  "report": {
+    "sha256": "466530e2f7e8244f9864256986635bdac4c41cf880e9f3e53ee7e50d011b57ac",
+    "bytes": 13345,
+    "mode": 436,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "selectedInputs": {
+    "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-root-pure-decision-20261016/final-source-root-readback.json": {
+      "sha256": "7ef7b8c98c025530b5dd9223b88563760426d02f77533c538608f44d93f78ecd",
+      "bytes": 3329,
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-root-pure-decision-20261016/actual-pure-result-root-readback.json": {
+      "sha256": "2ca18a1ec81c6d96c236daf0df5ab10fa1c19008113578b6ac1b94697829092c",
+      "bytes": 9952,
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-fixture-preparation-20261016/sealed-package-pins.json": {
+      "sha256": "43db522a2a73542a03a9502679ec8d04f975ac14605d629d508348c865ce406b",
+      "bytes": 5145,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-fixture-preparation-20261016/private-manifest.json": {
+      "sha256": "0923c4697c64282ca26c19724ccccdde1e898528e31e0066145447ff9dd0cb04",
+      "bytes": 558324,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-fixture-preparation-20261016/prepared-window-pins.json": {
+      "sha256": "e6bbeb171af64af523d98ce1a03e15aea666e4734a927825d86bd679fd70fef5",
+      "bytes": 80322,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-fixture-preparation-20261016/pure-window-request.json": {
+      "sha256": "e5ea3667f5053658905e167a573810be15ee0c9f80f924a0ab0845ff4d8e8b8d",
+      "bytes": 2453,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-fixture-preparation-20261016/root-pure-window-grant.json": {
+      "sha256": "598e30c51e5bc6dd4daf6dd5de61952b2cdc8db500fb541126f232d2628e0bf6",
+      "bytes": 788,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-fixture-preparation-20261016/test-unit-01/exit.json": {
+      "sha256": "aafc58f86a2a7f5228d5c14e0df2282b55ead5d33530fdc4a6617340eb0bd20f",
+      "bytes": 324,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-fixture-preparation-20261016/pure-controls/results.json": {
+      "sha256": "55ed69ee86199338769bbda607d3327102a70869ac3ecedbf8518d1a24d3b207",
+      "bytes": 4755,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-fixture-preparation-20261016/final-checks.json": {
+      "sha256": "da5bf31f16739ccd8d4f00c9b0e287f811a7e3d53ad5cd903ff43c1bb14ae1a8",
+      "bytes": 1074,
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    }
+  },
+  "privateReadbacks": {
+    "actual-receipts-readback.json": {
+      "sha256": "7ef76a549354f1b1e7b7af8bdf3a41a8639ed84c2134ed2597772b481c560db1",
+      "bytes": 2827,
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "binding.json": {
+      "sha256": "503d194b94fb8c413203b38ed1746d93fe30efde60e188d2658bf993ffd6fbd7",
+      "bytes": 744,
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "reader-errors.txt": {
+      "sha256": "0706792c74508c720b0a2fd804ba25671cc9b371c5d0f9a5d3c8257565c27144",
+      "bytes": 690,
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "selected-evidence-readback.json": {
+      "sha256": "aaff0a583139043b6e7d67ac181e0b33902c71ca97a4bff134fba91f6f2745d8",
+      "bytes": 86484,
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "subject-22-blobs.json": {
+      "sha256": "3bd1edc60073a7cb75d9d9ae8792a3afbc6d319af1183f3f5a249a8c62f791ca",
+      "bytes": 6732,
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000
+    }
+  },
+  "scope": "No subject code executes. No complete old corpus rescan. No operating or native acceptance."
+}
