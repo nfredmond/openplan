@@ -1,0 +1,94 @@
+{
+  "fixtureLaunchable": false,
+  "pending": [
+    "actual six-root structure, all trigger/default/constraint/policy/index/inheritance findings",
+    "PLpgSQL body references not recorded in pg_depend",
+    "dynamic SQL and claims/role/session semantics",
+    "domain/base/array/composite/operator/collation dependency edge disposition",
+    "opaque built-in identities and extension versions against reviewed source",
+    "applicable default ACL grantees and role/membership/permission closure",
+    "all unique-key predicates including expressions/partial indexes",
+    "source equivalence of original sequence log_cnt/is_called",
+    "prior ordinary physical kind/OID equivalence remains UNPROVED"
+  ],
+  "rawDefinitionAllowlist": {
+    "authority": "accepted exact actual18 raw027, not current discovery",
+    "gate": [
+      "exact fixed signature resolver",
+      "original body UTF8 SHA",
+      "rendered definition SHA",
+      "exact full proconfig"
+    ],
+    "identities": [
+      "public.finish_assistant_provider_turn(uuid,uuid,uuid,uuid,text,jsonb,jsonb,text)",
+      "public.valid_assistant_native_limit_receipt(jsonb,public.assistant_provider_turns)"
+    ],
+    "reviewedDefinitions": {
+      "finish_assistant_provider_turn(uuid,uuid,uuid,uuid,text,jsonb,jsonb,text)": {
+        "bodyUTF8SHA256": "e0f1992e485ca02d5286540753afb198f3ba553e80cb54a1af83ad9f2a08665a",
+        "fullProconfig": [
+          "search_path=pg_catalog, public, pg_temp"
+        ],
+        "renderedDefinitionSHA256": "b09b774ac812461860f1cdf6a4896095268dcb72f52f45226028364629db6fb7"
+      },
+      "valid_assistant_native_limit_receipt(jsonb,assistant_provider_turns)": {
+        "bodyUTF8SHA256": "afe949d2133d35bd14c05b3e7e681ad0ded222c07ac96415374c4c1ac0ef6b28",
+        "fullProconfig": [
+          "search_path=pg_catalog, public, pg_temp"
+        ],
+        "renderedDefinitionSHA256": "a78fe9040339c7435e8b238d05799d571b9b3faf8b46afa30374b1a8437fa5b0"
+      }
+    },
+    "unreviewed": "identity/count/length/fingerprint metadata only; raw fields NULL"
+  },
+  "referenceSource": "f8a571bb0a18b8b6501870acb5ef1e760d487e1c",
+  "rule": "A capture exit0 is evidence for root review, not complete source closure or fixture authority. No captured definition/data becomes executable SQL.",
+  "schema": 1,
+  "sourceClosureComplete": false,
+  "sourceEvidence": {
+    "files": {
+      "openplan/supabase/migrations/20260225000004_workspace_slug_normalization.sql": {
+        "bytes": 943,
+        "readVia": "assigned-repository Git object; no other checkout reads",
+        "sha256": "1fb5d28340acb3a243fd48a67aab96fe41e384ea055ede38d852371e94a1fc41"
+      },
+      "openplan/supabase/migrations/20260728000004_workspace_owner_floor.sql": {
+        "bytes": 3895,
+        "readVia": "assigned-repository Git object; no other checkout reads",
+        "sha256": "5c6f50a2bff31c7b86ef388f91df18d90518b191bf001a289a4ec828c1ecb07f"
+      },
+      "openplan/supabase/migrations/20261010000001_assistant_provider_connections.sql": {
+        "bytes": 25521,
+        "readVia": "assigned-repository Git object; no other checkout reads",
+        "sha256": "4587a1362d8e412af1f15db6c79feb2dd9ca9dd3ba7d2bee7d49521fa2daff47"
+      },
+      "openplan/supabase/migrations/20261012000001_workspace_provider_api_revisions.sql": {
+        "bytes": 13608,
+        "readVia": "assigned-repository Git object; no other checkout reads",
+        "sha256": "5ad31f2f04170d61bd00011f4d8901650afbb59121e0ca4f945448677a7b5bd5"
+      },
+      "openplan/supabase/migrations/20261012000002_assistant_api_turns.sql": {
+        "bytes": 25389,
+        "readVia": "assigned-repository Git object; no other checkout reads",
+        "sha256": "4830318b9ee8981cf018e2fd93866cdf015f6217d86576cadf1e4ff1290f6ee4"
+      },
+      "openplan/supabase/migrations/20261017000007_workspace_time_zone.sql": {
+        "bytes": 5011,
+        "readVia": "assigned-repository Git object; no other checkout reads",
+        "sha256": "e8f413b72752df79a09396fe8d73ba7e867818bbb0fb9e0a807bfac5accb26e9"
+      },
+      "openplan/supabase/migrations/20261017000016_project_jurisdiction_context.sql": {
+        "bytes": 5380,
+        "readVia": "assigned-repository Git object; no other checkout reads",
+        "sha256": "1384e6a2767827c2b756d978bd6e76f6fea364e4e1263e953c0358364341267f"
+      },
+      "openplan/supabase/migrations/20261017000018_assistant_usage_limit_receipts.sql": {
+        "bytes": 9284,
+        "readVia": "assigned-repository Git object; no other checkout reads",
+        "sha256": "655e625878b3e62f332a7f17d6e126879813cc2bf881ca745593978d8eed6559"
+      }
+    },
+    "sourceCommit": "f8a571bb0a18b8b6501870acb5ef1e760d487e1c"
+  },
+  "status": "SOURCE_REVIEW_REQUIRED_AFTER_ACTUAL_CAPTURE"
+}

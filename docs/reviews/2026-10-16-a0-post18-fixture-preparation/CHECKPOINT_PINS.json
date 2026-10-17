@@ -1,0 +1,31 @@
+{
+  "executionSummarySHA256": "7324476ec0b12d6ec557dc608f34031409419b8998abe714447a03778e072176",
+  "fixtureLaunchable": false,
+  "grantSHA256": "598e30c51e5bc6dd4daf6dd5de61952b2cdc8db500fb541126f232d2628e0bf6",
+  "nativeDispatches": 0,
+  "originalSourceCount": 19,
+  "preparedManifestSHA256": "e6bbeb171af64af523d98ce1a03e15aea666e4734a927825d86bd679fd70fef5",
+  "privateManifestSHA256": "0923c4697c64282ca26c19724ccccdde1e898528e31e0066145447ff9dd0cb04",
+  "reports": {
+    "REPORT.md": {
+      "bytes": 9491,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "6dc8664796f57822879da01eb48822bfafab39da16ea4d7b7cd8eb101f9bbbfa",
+      "uid": 1000
+    },
+    "VALIDATION.md": {
+      "bytes": 8974,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "328b2aa5482b349e2910838b2f41066386c8e63e6e47e640372141087f76178c",
+      "uid": 1000
+    }
+  },
+  "requestSHA256": "e5ea3667f5053658905e167a573810be15ee0c9f80f924a0ab0845ff4d8e8b8d",
+  "rootIndependentReviewRequired": true,
+  "runtimePinsSHA256": "074b6416449acea50dd528694fe953bb21777baf9811bf734aa59ef6703b989f",
+  "schema": 1,
+  "sourceClosureComplete": false,
+  "tier": "PURE_ONLY"
+}

@@ -1,0 +1,81 @@
+{
+  "actorContextTier": "CONTROLLED_SQL_REQUEST_CONTEXT",
+  "currentlyLaunchableStages": [],
+  "futureFixtureTotalRowsConditional": 11,
+  "genuineCurrentAuthProved": false,
+  "nativePermissionGranted": false,
+  "notice": "Declarative planned refusals, not an implemented executable consumer. First return precedes consumer approval.",
+  "originalPlanSHA256": "f8b8a36f4439703964cd5d66d9e6408d37bc984215c6c07a5909a728af7db4e5",
+  "pureWindowRequested": false,
+  "requirements": [
+    {
+      "condition": "Root reviews the minimal fixed query/consumer design before consumers are authored.",
+      "id": "catalogue_source_disposition",
+      "plannedRefusal": "MISSING_CATALOGUE_SOURCE_DISPOSITION",
+      "status": "unassessed"
+    },
+    {
+      "condition": "A separately source-prepared bounded fake-process campaign receives one exact future grant.",
+      "id": "catalogue_pure_grant",
+      "plannedRefusal": "MISSING_EXACT_CATALOGUE_PURE_GRANT",
+      "status": "unassessed"
+    },
+    {
+      "condition": "Read-only stage has its own source/op review and actual admission; native18 admission grants none.",
+      "id": "catalogue_operation_admission",
+      "plannedRefusal": "MISSING_ROOT_CATALOGUE_ADMISSION",
+      "status": "unassessed"
+    },
+    {
+      "condition": "All accepted admission/complete/manager/outer/root audit/map/raw025/history027 descriptors remain exact; no new baseline.",
+      "id": "accepted_actual18_authority",
+      "plannedRefusal": "MISSING_OR_CHANGED_ACTUAL18_AUTHORITY",
+      "status": "retained-file-relationships-read-not-current-native-state"
+    },
+    {
+      "condition": "Complete role/trigger/constraint/default/policy/function/type/rule/partition/unique-key catalogue and explicit source dependency ledger; pg_depend alone is insufficient.",
+      "id": "installed_source_closure",
+      "plannedRefusal": "INCOMPLETE_INSTALLED_SOURCE_CLOSURE",
+      "status": "unassessed"
+    },
+    {
+      "condition": "Exact roleOID/membership/SET reachability/super/BYPASS/schema/table/column/function privilege and owner/defaultACL evidence; no repair.",
+      "id": "named_role_permissions",
+      "plannedRefusal": "UNASSESSED_CURRENT_ROLE_PERMISSIONS",
+      "status": "unassessed"
+    },
+    {
+      "condition": "All exact plan IDs, emails, slugs, token hash and actual unique/exclusion predicates; no donor adoption or ON CONFLICT reuse.",
+      "id": "owned_identity_absence",
+      "plannedRefusal": "UNASSESSED_OWNED_KEY_ABSENCE",
+      "status": "unassessed"
+    },
+    {
+      "condition": "Two trigger-generated workspace UUIDs tied to exactly two inserted actors; exact columns/defaults/effects and no extra rows.",
+      "id": "generated_actor_effects",
+      "plannedRefusal": "UNRESOLVED_GENERATED_ACTOR_EFFECTS",
+      "status": "unassessed"
+    },
+    {
+      "condition": "Even an accepted catalogue does not launch a fixture; separate exact footprint/code/review/admission required.",
+      "id": "fixture_admission",
+      "plannedRefusal": "MISSING_ROOT_FIXTURE_ADMISSION",
+      "status": "unassessed"
+    },
+    {
+      "condition": "Actual auth.uid function semantics, roleOID/non-super/non-bypass/non-owner/session and exact claim/reset guards, from accepted fixture actors; never currentAuth/JWT issuance.",
+      "id": "controlled_sql_actor_context",
+      "plannedRefusal": "UNASSESSED_CONTROLLED_SQL_REQUEST_CONTEXT",
+      "status": "unassessed"
+    },
+    {
+      "condition": "Owner/other/anon separately admitted after accepted exact postfixture predecessor; no function/mutation/race/provider stage.",
+      "id": "rls_admission",
+      "plannedRefusal": "MISSING_ROOT_RLS_ADMISSION",
+      "status": "unassessed"
+    }
+  ],
+  "rootScopeSupport": "Narrow SELECT-RLS and conditional11 effects only; catalogue first",
+  "sourceConsumerApproval": "PENDING_ROOT_CATALOGUE_DESIGN_DISPOSITION",
+  "status": "DESIGN_FIRST_NO_CONSUMERS"
+}
