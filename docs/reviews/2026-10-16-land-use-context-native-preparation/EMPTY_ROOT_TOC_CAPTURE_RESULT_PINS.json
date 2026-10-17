@@ -1,0 +1,43 @@
+{
+  "tier": "SOURCE_DATA_HANDOFF",
+  "privateRoot": "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/toc-assessment-source-proposal-r1",
+  "report": {
+    "bytes": 13645,
+    "sha256": "476672112d6ea6177fa54db32ec5f776be931887f85060bd790180374ed9bea1",
+    "mode": 436,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "summary": {
+    "bytes": 2373,
+    "sha256": "aac7568460dc6070bc1999a5ab7604ef658a309589ffc92e647b370ffec95ff0",
+    "mode": 420,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "privateSeal": {
+    "bytes": 2739,
+    "sha256": "c99c7447628a5086f320e0ff679cbf9ad8654e2e48798ec07c3db2e939f58af2",
+    "mode": 384,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "assessment": {
+    "bytes": 12356,
+    "sha256": "cf6a44c877bfc2b5998d8327250bd2037c0475468d328d62914d6bbd83ead54f",
+    "mode": 384,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "inertProposal": {
+    "bytes": 12789,
+    "sha256": "8c3bea5434076726247ec45b2dc592b97ab98fbc5dbe8baf25e28e33dfa98797",
+    "mode": 384,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "rootCustody66Exact": true,
+  "oldPublic28Exact": true,
+  "dumpContactThisAssessment": false,
+  "runtimeThisAssessment": false
+}

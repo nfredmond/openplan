@@ -1,0 +1,59 @@
+{
+  "tier": "PREPARED_UNGRANTED_DISTINCT_GUARD_ONLY",
+  "privateRoot": "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/empty-root-source-preparation-r1",
+  "request": {
+    "modeInt": 384,
+    "uid": 1000,
+    "gid": 1000,
+    "bytes": 17718,
+    "kind": "regular",
+    "sha256": "2cbc262646f935ad42695333451fdc746a39be88f84a79dff548b2da1134847b"
+  },
+  "mapping": {
+    "modeInt": 384,
+    "uid": 1000,
+    "gid": 1000,
+    "bytes": 996715,
+    "kind": "regular",
+    "sha256": "304b3d009100cc79fd36ea0de04da6f4d81d871c5289459888b775da6c021e5d"
+  },
+  "limits": {
+    "seconds": 30,
+    "memoryBytes": 536870912,
+    "swapBytes": 0,
+    "cpuPercent": 50,
+    "tasksMax": 64
+  },
+  "innerDeadlineSeconds": 25,
+  "parentDeadlineSeconds": 40,
+  "parentCleanupSeconds": 2,
+  "suggestedOuterDeadlineSeconds": 45,
+  "unit": "openplan-m1-empty-root-guard-20261016-01",
+  "maxToolOrLoaderInvocations": 0,
+  "archiveBindStatReadHash": false,
+  "actualControlsRun": false,
+  "sourceControlsPlannedEntries": 12,
+  "grantRequirements": {
+    "status": "GRANTED_ONE_EMPTY_ROOT_GUARD_WINDOW",
+    "requestSHA256": "exact SHA256 of this REQUEST.json",
+    "inputMappingSHA256": "304b3d009100cc79fd36ea0de04da6f4d81d871c5289459888b775da6c021e5d",
+    "limits": "exact limits object",
+    "oneAttempt": true,
+    "archiveGranted": false,
+    "toolInvocationsGranted": false,
+    "nativeDBGranted": false
+  },
+  "requiredRootAction": "Independent source/outer review, then separate exact grant only if accepted. No dispatch is authorized now.",
+  "sourceIdentity": {
+    "author": "cd9f210ce50a38125fac9b42a2a9d28ca0eeed45",
+    "applicationTree": "88ba8fdeec9326b2f2253ddbe9e49c67a8269ee8",
+    "rootSeparateReported": "b1/app748379/424, not independently expanded/rebound"
+  },
+  "holds": [
+    "artifact01 remains FAILED1",
+    "namespace setup unproved",
+    "host ownership checked before bwrap, namespace owner equivalence unassessed",
+    "tool ABI/version/help unproved",
+    "archive/history/native/Auth/browser unproved"
+  ]
+}

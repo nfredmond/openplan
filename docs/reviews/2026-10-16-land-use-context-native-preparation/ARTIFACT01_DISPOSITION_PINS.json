@@ -1,0 +1,45 @@
+{
+  "tier": "ADDITIVE_SOURCE_ONLY",
+  "report": {
+    "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-16-land-use-context-native-preparation/ARTIFACT01_SOURCE_DISPOSITION.md": {
+      "modeInt": 436,
+      "uid": 1000,
+      "gid": 1000,
+      "bytes": 15533,
+      "kind": "regular",
+      "sha256": "ee637627815be516cb035d48e38ca472a28185b1e6bd0cf5174599165fdc2773"
+    }
+  },
+  "privateSeal": {
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/trial02-source-preparation/SOURCE_PINS.json": {
+      "modeInt": 384,
+      "uid": 1000,
+      "gid": 1000,
+      "bytes": 22643,
+      "kind": "regular",
+      "sha256": "72a00858e030422f36d167dc25d055ccaf951560b5b7018356f8c2c6ced86bc7"
+    }
+  },
+  "inventory": {
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/trial02-source-preparation/FAILED01_INVENTORY.json": {
+      "modeInt": 384,
+      "uid": 1000,
+      "gid": 1000,
+      "bytes": 17463,
+      "kind": "regular",
+      "sha256": "0b49e633cec45d1843c88b475c3631b4093a5f42da31edf91967cb82abb5a6c0"
+    }
+  },
+  "finalPreservation": {
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/trial02-source-preparation/FINAL_PRESERVATION.json": {
+      "modeInt": 384,
+      "uid": 1000,
+      "gid": 1000,
+      "bytes": 619,
+      "kind": "regular",
+      "sha256": "2e406e95509a2d0b841378af21700e73ccfdf2400d471cb3135f1a520c774c69"
+    }
+  },
+  "failed01": "FAILED1 unchanged",
+  "nextStep": "ROOT chooses design; no runnable correction or future grant prepared"
+}

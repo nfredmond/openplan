@@ -1,0 +1,71 @@
+{
+  "tier": "SOURCE_ONLY_R2_HANDOFF",
+  "privateRoot": "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/empty-root-toc-consumer-preparation-r2",
+  "request": {
+    "modeInt": 384,
+    "uid": 1000,
+    "gid": 1000,
+    "bytes": 30069,
+    "kind": "regular",
+    "sha256": "91ad810c5c63c95d7d5825edffef7af9b1e1d24a9b75d31aaa4c1c6cf0db51d0"
+  },
+  "sourceSeal": {
+    "modeInt": 384,
+    "uid": 1000,
+    "gid": 1000,
+    "bytes": 9477,
+    "kind": "regular",
+    "sha256": "c3816fbd335b191282d93033bbe755a3537217c448b7fa0de2d64bb6ba5b62de"
+  },
+  "design": {
+    "modeInt": 436,
+    "uid": 1000,
+    "gid": 1000,
+    "bytes": 9155,
+    "kind": "regular",
+    "sha256": "f9d658299d4f8b4c018b2e9424b2c9b002cb51d81c32df97b44af1b3880681d8"
+  },
+  "requestSummary": {
+    "modeInt": 420,
+    "uid": 1000,
+    "gid": 1000,
+    "bytes": 5729,
+    "kind": "regular",
+    "sha256": "0f8b1b256a4be5eb62b955e7d6c4bfde1b4d4186e0c477fe2e5422541f476d49"
+  },
+  "fixtureHelper": {
+    "modeInt": 384,
+    "uid": 1000,
+    "gid": 1000,
+    "bytes": 9297,
+    "kind": "regular",
+    "sha256": "3e2391bb2291e08f959891fac8bcd0adeaf13ab7b19c795d3762743c539c43eb"
+  },
+  "productionArchiveGuard": {
+    "modeInt": 384,
+    "uid": 1000,
+    "gid": 1000,
+    "bytes": 2724,
+    "kind": "regular",
+    "sha256": "43e1d48440a8b59dd7735577c2be88a10d41e9956d70a8ce6a6f5f6fc5ff748b"
+  },
+  "sourceDelta": {
+    "modeInt": 384,
+    "uid": 1000,
+    "gid": 1000,
+    "bytes": 2050,
+    "kind": "regular",
+    "sha256": "4586372ea8e92193741f6edea87005578ca49bb3a765873b80b0bf7204746675"
+  },
+  "caseList": {
+    "modeInt": 384,
+    "uid": 1000,
+    "gid": 1000,
+    "bytes": 2790,
+    "kind": "regular",
+    "sha256": "809154ae3bba374160e0af9e8907082a8b3e13eafad6dbfcdafaa659eea3118d"
+  },
+  "oldEntriesExact": 43,
+  "currentGrant": false,
+  "currentExecution": false
+}

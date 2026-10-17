@@ -1,0 +1,61 @@
+{
+  "identity": {
+    "authorWorktree": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8",
+    "authorBranch": "t3/land-use-context-geography-correction",
+    "authorHEAD": "cd9f210ce50a38125fac9b42a2a9d28ca0eeed45",
+    "authorApplicationTree": "88ba8fdeec9326b2f2253ddbe9e49c67a8269ee8",
+    "sourceBase": "0875f3f341eac90adc1463a59b6422f0212e5a90",
+    "sourceBaseApplicationTree": "2b1916349d7379c96bf97b1708b3e4016d37384d",
+    "joinedRootWorktree": "/home/nathaniel/.local/state/openplan/project-budget-reviewed-combined-20261016",
+    "joinedRootHEAD": "591377b16e6234d8b81bd2d93f857393f04e15e2",
+    "joinedCommit": "591377b16e6234d8b81bd2d93f857393f04e15e2",
+    "joinedApplicationTree": "d60a91076c9eaa3ad5c23f8b758599b20b36909c",
+    "migrationSourceFiles": 424,
+    "allActualAuthorAndRootMigrationBytesEqual": true,
+    "allMigrationBlobsMatchBothExactCommits": true,
+    "installedTruth": false,
+    "targetAllocated": false,
+    "consumerControllerHarnessAuthored": false,
+    "runtimeOperation": false
+  },
+  "complete424MigrationManifest": {
+    "path": "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/MIGRATION_SOURCE_IDENTITY.json",
+    "sha256": "ec7e41cec6a849401c2ad61f527f04adaa2dc53351ba02a74b0858771c212568",
+    "bytes": 116312,
+    "mode": "0600"
+  },
+  "predecessorLimits": {
+    "readSourceDescriptor": "/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-20261016-r6/plan.json",
+    "descriptorSHA256": "f8b8a36f4439703964cd5d66d9e6408d37bc984215c6c07a5909a728af7db4e5",
+    "sourceVersionsCount": 419,
+    "sourceHistory": {
+      "count": 419,
+      "table": "supabase_migrations.schema_migrations",
+      "digest": "0ee645e79fb8431bb116c30a673f8775"
+    },
+    "descriptorVersionNamesEqualCurrentFirst419": true,
+    "followingCurrentVersions": [
+      "20261017000017",
+      "20261017000018",
+      "20261017000019",
+      "20261017000020",
+      "20261017014010"
+    ],
+    "perVersionOriginalStatementBytesAuthenticated": false,
+    "archiveLocatedOrOpened": false,
+    "installedCatalogOrDatabaseQueried": false,
+    "reuseOfDescriptorTargetAllowed": false,
+    "effect": "419 names/digest alone do not establish a compatible 423 predecessor or archived roles/catalog; future separate ROOT archive/recipe selection required."
+  },
+  "independentReview": {
+    "commit": "edc0482306b4589e32c23f8a3cc7c15946b59824",
+    "path": "/home/nathaniel/.local/state/openplan/project-budget-reviewed-combined-20261016/docs/reviews/2026-10-16-land-use-replay-fixture-r2-independent/REPORT.md",
+    "sha256": "5a8b9e4528e3958411acc5cf6977ba0b1f4d71a2601cd3ee0316ee2db4e8097c",
+    "bytes": 14541,
+    "mode": "0644"
+  },
+  "target": null,
+  "operatingAdmission": null,
+  "currentRuntimeWindowRequested": false,
+  "authoringBeyondDesignAndMetadata": false
+}

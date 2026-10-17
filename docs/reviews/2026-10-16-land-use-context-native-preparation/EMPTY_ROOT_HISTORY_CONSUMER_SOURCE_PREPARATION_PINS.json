@@ -1,0 +1,70 @@
+{
+  "tier": "SOURCE_PREPARATION_HANDOFF",
+  "privateRoot": "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/history-consumer-source-preparation-r1",
+  "report": {
+    "bytes": 9039,
+    "sha256": "c9b753314e3c953403cda88e3c0641c65b675f2ab08b315ad88019deadbb2666",
+    "mode": 436,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "summary": {
+    "bytes": 2765,
+    "sha256": "b7ab87ef2ad31db1142f1be215f55d201bd054e176b073161d431b86c5632c35",
+    "mode": 420,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "sourceSeal": {
+    "bytes": 7413,
+    "sha256": "741327dc528d9f88a3ba0f3a3da8b143b7240bf204dfcb35345db05b92fb4362",
+    "mode": 384,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "pureRequest": {
+    "bytes": 5471,
+    "sha256": "985239fe8459fe1f6cebff6214ca8fe9eaf528b657ce72faca374d86a7fdc81e",
+    "mode": 384,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "caseMap": {
+    "bytes": 7891,
+    "sha256": "a09da957f1ce224c2541d4f16d262869123821feb75410fff0dfaa435ac3a628",
+    "mode": 384,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "core": {
+    "bytes": 7777,
+    "sha256": "f030a173c7bddcb7ed2bb0ec1d57e2adb09cd7e9118137552f7b611c04fad26d",
+    "mode": 384,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "controls": {
+    "bytes": 9569,
+    "sha256": "04217569108a3c73718b74237bd6c6559939ad33b6475f40ba0aca96a9c21a18",
+    "mode": 384,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "staticAudit": {
+    "bytes": 4130,
+    "sha256": "20a18ee0a8f91c43b38a2b5bcb5c3c4a6a4d8e6ec5d1f53828dd2f0bc8917a7e",
+    "mode": 384,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "selection": {
+    "bytes": 146,
+    "sha256": "1d734465ad89f4d6cbdac4392bef29d748ae2e2e71c004440496869a131c52ab",
+    "mode": 384,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "priorEntriesExact": 44,
+  "currentGrant": null,
+  "execution": false
+}

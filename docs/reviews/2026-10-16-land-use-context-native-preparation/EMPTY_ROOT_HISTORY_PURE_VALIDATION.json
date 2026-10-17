@@ -1,0 +1,194 @@
+{
+  "tier": "POST_TERMINAL_SAVED_DATA_COMPARISON_NO_SUBJECT_REEXECUTION",
+  "acceptanceSHA256": "7a0c6403cf47c53ced02d290b14268761556e658b47bdc42488d2fad312c5aac",
+  "core": {
+    "entries": 19,
+    "rows": [
+      {
+        "name": "harmless-first",
+        "outcome": "SURVIVED"
+      },
+      {
+        "name": "baseline",
+        "outcome": "SUPPLIED_ELIGIBLE"
+      },
+      {
+        "name": "selection-intact",
+        "class": "HistoryRefusal",
+        "message": "history-selection-contract",
+        "expectedLocationMatched": "File \"/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/history-consumer-source-preparation-r1/history_core.py::supplied-selection-intact\", line 47,"
+      },
+      {
+        "name": "selection-bypass",
+        "class": "AssertionError",
+        "message": "history-missing-refusal:selection",
+        "mutantSHA256": "1530227e8d1d4946add1e5e7fc9fee3b0ee9f458bfa6029161ed8eceb73cc2b9",
+        "expectedLocationMatched": "File \"/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/history-consumer-source-preparation-r1/history_controls.py\", line 130,"
+      },
+      {
+        "name": "argv-intact",
+        "class": "HistoryRefusal",
+        "message": "history-argv-contract",
+        "expectedLocationMatched": "File \"/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/history-consumer-source-preparation-r1/history_core.py::supplied-argv-intact\", line 53,"
+      },
+      {
+        "name": "argv-bypass",
+        "class": "AssertionError",
+        "message": "history-missing-refusal:argv",
+        "mutantSHA256": "963137e2fc2d115f7f5ea9f66e27b90a8b6c1dac5628355a85024611ad6f8a22",
+        "expectedLocationMatched": "File \"/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/history-consumer-source-preparation-r1/history_controls.py\", line 130,"
+      },
+      {
+        "name": "oracle-presence-intact",
+        "class": "HistoryUnassessed",
+        "message": "history-oracle-absent",
+        "expectedLocationMatched": "File \"/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/history-consumer-source-preparation-r1/history_core.py::supplied-oracle-presence-intact\", line 141,"
+      },
+      {
+        "name": "oracle-presence-bypass",
+        "class": "AssertionError",
+        "message": "history-missing-refusal:oracle-presence",
+        "mutantSHA256": "16be67c59cc7b11740a3477a69c0c5882503c3c7f69e1a162698c1feb89037a4",
+        "expectedLocationMatched": "File \"/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/history-consumer-source-preparation-r1/history_controls.py\", line 130,"
+      },
+      {
+        "name": "oracle-authority-intact",
+        "class": "HistoryRefusal",
+        "message": "history-oracle-contract",
+        "expectedLocationMatched": "File \"/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/history-consumer-source-preparation-r1/history_core.py::supplied-oracle-authority-intact\", line 143,"
+      },
+      {
+        "name": "oracle-authority-bypass",
+        "class": "AssertionError",
+        "message": "history-missing-refusal:oracle-authority",
+        "mutantSHA256": "6f02063d573571029d76946d480eb3774d7ffe7ab402dd06ad8766bdd5426cb0",
+        "expectedLocationMatched": "File \"/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/history-consumer-source-preparation-r1/history_controls.py\", line 130,"
+      },
+      {
+        "name": "framing-intact",
+        "class": "HistoryRefusal",
+        "message": "history-frame-contract",
+        "expectedLocationMatched": "File \"/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/history-consumer-source-preparation-r1/history_core.py::supplied-framing-intact\", line 153,"
+      },
+      {
+        "name": "framing-bypass",
+        "class": "AssertionError",
+        "message": "history-missing-refusal:framing",
+        "mutantSHA256": "cc0c6e6964295b882502ede52b810120e7da56e5b1c2dc764020c568bc3dbc8b",
+        "expectedLocationMatched": "File \"/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/history-consumer-source-preparation-r1/history_controls.py\", line 130,"
+      },
+      {
+        "name": "table-owner-intact",
+        "class": "HistoryRefusal",
+        "message": "history-table-owner-contract",
+        "expectedLocationMatched": "File \"/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/history-consumer-source-preparation-r1/history_core.py::supplied-table-owner-intact\", line 155,"
+      },
+      {
+        "name": "table-owner-bypass",
+        "class": "AssertionError",
+        "message": "history-missing-refusal:table-owner",
+        "mutantSHA256": "be7bb0ce86bcd38fb2b2389ad907ece27b2c7c3900ed955493debbf3edd62db1",
+        "expectedLocationMatched": "File \"/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/history-consumer-source-preparation-r1/history_controls.py\", line 130,"
+      },
+      {
+        "name": "copy-header-intact",
+        "class": "HistoryRefusal",
+        "message": "history-copy-header-contract",
+        "expectedLocationMatched": "File \"/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/history-consumer-source-preparation-r1/history_core.py::supplied-copy-header-intact\", line 157,"
+      },
+      {
+        "name": "copy-header-bypass",
+        "class": "AssertionError",
+        "message": "history-missing-refusal:copy-header",
+        "mutantSHA256": "9e3b0afd58c9cbd015e5c23f7d175d070b73a06fbe7f5b07758ee4a1ff0d46ee",
+        "expectedLocationMatched": "File \"/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/history-consumer-source-preparation-r1/history_controls.py\", line 130,"
+      },
+      {
+        "name": "completion-intact",
+        "class": "HistoryRefusal",
+        "message": "history-completion-contract",
+        "expectedLocationMatched": "File \"/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/history-consumer-source-preparation-r1/history_core.py::supplied-completion-intact\", line 151,"
+      },
+      {
+        "name": "completion-bypass",
+        "class": "AssertionError",
+        "message": "history-missing-refusal:completion",
+        "mutantSHA256": "e1b39e82e7cf083696aa420f56f73fec82f688174cca74a9c45ebf5db719f9c3",
+        "expectedLocationMatched": "File \"/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/history-consumer-source-preparation-r1/history_controls.py\", line 130,"
+      },
+      {
+        "name": "restored",
+        "outcome": "SUPPLIED_ELIGIBLE"
+      }
+    ],
+    "rawEventsMatchRows": true,
+    "restoration": {
+      "event": "restoration",
+      "sourceBytesAndMetadataExact": true,
+      "dataBytesExact": {
+        "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/history-consumer-source-preparation-r1/reviewed-history.list": true,
+        "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/empty-root-toc-consumer-preparation-r2/output-01/toc.stdout.bin": true
+      },
+      "fixtureBytesExact": true,
+      "loadedModules": 19
+    }
+  },
+  "reader": {
+    "entries": 6,
+    "rows": [
+      {
+        "name": "harmless-deepcopy-first",
+        "outcome": "SURVIVED"
+      },
+      {
+        "name": "valid-baseline",
+        "outcome": "PASS"
+      },
+      {
+        "name": "wrong-message-intact",
+        "class": "ReportRefusal",
+        "message": "report-exact-error:selection-intact",
+        "expectedLocationMatched": "File \"/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/history-consumer-source-preparation-r1/strict_reader.py::reader-control-original\", line 30,"
+      },
+      {
+        "name": "wrong-location-intact",
+        "class": "ReportRefusal",
+        "message": "report-exact-location-or-message:selection-intact",
+        "expectedLocationMatched": "File \"/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/history-consumer-source-preparation-r1/strict_reader.py::reader-control-original\", line 35,"
+      },
+      {
+        "name": "exact-error-bypass",
+        "class": "AssertionError",
+        "message": "reader-control-missing-refusal:wrong-message",
+        "mutantSHA256": "056c0f47437a43613ca763bd2c393814094ebce9c347f182a9f12ab4cdf4ed6f",
+        "expectedLocationMatched": "File \"/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/history-consumer-source-preparation-r1/reader_controls.py\", line 68,"
+      },
+      {
+        "name": "restored-original",
+        "outcome": "PASS"
+      }
+    ],
+    "rawEventsMatchRows": true,
+    "restoration": {
+      "event": "reader-restoration",
+      "readerBytesAndMetadataExact": true,
+      "actual19ReportMappingRestorationExact": true,
+      "loadedReaderModules": 3
+    },
+    "coreConstructionReplay": false
+  },
+  "wrapperResourceCases": [
+    "actual",
+    "harmless-key-order",
+    "wrong-memory-refused"
+  ],
+  "hostSavedDescriptorsMatchConfiguration": 1246,
+  "savedPreservationDescriptorsMatchConfiguration": 59,
+  "insideSavedBytesHashesModesMatch": 1246,
+  "namespaceOwnerEqualityClaimed": false,
+  "baselinePreservedFilesExact": 131,
+  "productionOracle": null,
+  "history": "UNASSESSED",
+  "captureTransportTested": false,
+  "checksExecutedHere": false
+}

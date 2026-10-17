@@ -1,0 +1,35 @@
+{
+  "tier": "SOURCE_ONLY_FENCE_DESIGN_HANDOFF",
+  "privateRoot": "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/history-fence-design-r1",
+  "report": {
+    "bytes": 11532,
+    "sha256": "9a2fd8514c0c50b8c22fbb2daa31afa257ed3043dff6473a1c384e984af687d7",
+    "mode": 436,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "fenceMapping": {
+    "bytes": 12971,
+    "sha256": "39f8ecb0fa4615a40eaf5a83905e9c744d87d89112c0036970407687bfb9012c",
+    "mode": 384,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "privateSeal": {
+    "bytes": 1555,
+    "sha256": "17f223e0aab79d5f3668cdd74753b806852f92f19791134ab085949f12bdb9a1",
+    "mode": 384,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "priorEntriesExact": 39,
+  "oldPublicFilesExact": 33,
+  "fencesProposed": 8,
+  "suppliedCohortEntriesProposed": 19,
+  "productionOracle": null,
+  "proposedMissingOracleOutcome": "HistoryUnassessed: history-oracle-absent; envelope/history UNASSESSED, accepted=false, proposed assessment exit2; actual tool result retained separately",
+  "currentConsumersControlsOrExecution": false,
+  "currentArchiveOrHTTPContact": false,
+  "currentOperationalRequestOrAdmission": false,
+  "next": "ROOT design/mapping/terminal-convention disposition before executable consumer/control authoring; any future operation needs separate exact grant"
+}

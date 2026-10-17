@@ -1,0 +1,68 @@
+{
+  "tier": "SOURCE_PREPARATION_ONLY_NO_GRANT",
+  "authorCommit": "cd9f210ce50a38125fac9b42a2a9d28ca0eeed45",
+  "authorApplicationTree": "88ba8fdeec9326b2f2253ddbe9e49c67a8269ee8",
+  "report": {
+    "path": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-16-land-use-context-native-preparation/EMPTY_ROOT_HISTORY_READER_CONTROL_AMENDMENT.md",
+    "bytes": 7886,
+    "sha256": "a5f2e243568d2e9eb36dabc6884c9dfaa0c4b384aeb90a579214bd54566b2be6",
+    "mode": 420,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "sourceSeal": {
+    "path": "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/history-consumer-source-preparation-r1/reader-control-amendment-r1/SOURCE_PINS.json",
+    "bytes": 20386,
+    "sha256": "8e9a55fb61445820c87527aec7b34592d291e8c0501c3a568274c04163d477a5",
+    "mode": 384,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "request": {
+    "path": "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/history-consumer-source-preparation-r1/PURE_REQUEST_READER_R2.json",
+    "bytes": 8172,
+    "sha256": "31273e6205189f1950278f15a7f9fe641c20bd97134a56396b9215859a20a9ee",
+    "mode": 384,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "helper": {
+    "path": "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/history-consumer-source-preparation-r1/reader_controls.py",
+    "bytes": 6716,
+    "sha256": "eb9aa2d56cf166e237067a5df785da39cfad4de4c8cf4c5bcecff58f18403f37",
+    "mode": 384,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "readerCaseMap": {
+    "path": "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/history-consumer-source-preparation-r1/reader-control-amendment-r1/READER_CASE_MAP.json",
+    "bytes": 2131,
+    "sha256": "fdb1d075c5b080f0551048eb16985e44cfebdb18084b52c2761ff49961de1f8d",
+    "mode": 384,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "preservation": {
+    "path": "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/history-consumer-source-preparation-r1/reader-control-amendment-r1/PRESERVATION.json",
+    "bytes": 14411,
+    "sha256": "3e74ebe734ff4972586a2d8e5633cafc023f8302ec8b07dba357fee9ca0c0476",
+    "mode": 384,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "subjectEntry": {
+    "path": "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/history-consumer-source-preparation-r1/pure_main.py",
+    "bytes": 4240,
+    "sha256": "9ebfbbdb7de286d033e0611ce9727723f0748fbfdbaf1e0ec9a15a4011e61d32",
+    "mode": 384,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "pureCases": {
+    "core": 19,
+    "reader": 6,
+    "coreConstructionReplays": 0
+  },
+  "runtimeExecuted": false,
+  "grant": null
+}

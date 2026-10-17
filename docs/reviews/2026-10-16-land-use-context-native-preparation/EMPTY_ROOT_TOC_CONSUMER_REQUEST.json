@@ -1,0 +1,95 @@
+{
+  "tier": "PREPARED_UNGRANTED_SINGLE_TOC_REQUEST",
+  "privateRoot": "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/empty-root-toc-consumer-preparation-r1",
+  "request": {
+    "modeInt": 384,
+    "uid": 1000,
+    "gid": 1000,
+    "bytes": 28336,
+    "kind": "regular",
+    "sha256": "9664c5beb0b7a6487da488ad2e2fed4158fb1dfc1792abdff4f1e47bd2992169"
+  },
+  "mapping": {
+    "modeInt": 384,
+    "uid": 1000,
+    "gid": 1000,
+    "bytes": 996715,
+    "kind": "regular",
+    "sha256": "304b3d009100cc79fd36ea0de04da6f4d81d871c5289459888b775da6c021e5d"
+  },
+  "mountPolicy": {
+    "modeInt": 384,
+    "uid": 1000,
+    "gid": 1000,
+    "bytes": 2721,
+    "kind": "regular",
+    "sha256": "828e828ad8eb47e935510990c06aebb743be942517e2c563a86262a06126411b"
+  },
+  "metadataOracleSHA256": "c226d33ecaa89e3d31bdef96d336b12185352e6cafc674cdbcbb35de707e3dc1",
+  "archiveContentPinFresh": false,
+  "literalToolArgv": [
+    "/lib64/ld-linux-x86-64.so.2",
+    "--inhibit-cache",
+    "--library-path",
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/artifact-request-r1/libraries",
+    "/home/nathaniel/.local/state/openplan/m1-artifact-tool-acquisition-20261016/trial02/pg_restore",
+    "--list",
+    "--file=-",
+    "/home/nathaniel/.local/state/openplan/gtfs-managed-ingestion-proof-20261009/project-geography-preview-final-20261015/source-private.dump"
+  ],
+  "limits": {
+    "seconds": 30,
+    "memoryBytes": 536870912,
+    "swapBytes": 0,
+    "cpuPercent": 50,
+    "tasksMax": 64
+  },
+  "singleToolSeconds": 5,
+  "innerSeconds": 25,
+  "parentSeconds": 40,
+  "parentCleanupSeconds": 2,
+  "suggestedOuterSeconds": 45,
+  "unitOutputBytes": 8388608,
+  "parentStreamLimitEach": 1048576,
+  "stdoutLimit": 2097152,
+  "stderrLimit": 131072,
+  "futureGrantRequirements": {
+    "status": "GRANTED_ONE_EMPTY_ROOT_TOC_WINDOW",
+    "requestSHA256": "exact SHA256 of this request",
+    "inputMappingSHA256": "304b3d009100cc79fd36ea0de04da6f4d81d871c5289459888b775da6c021e5d",
+    "limits": {
+      "seconds": 30,
+      "memoryBytes": 536870912,
+      "swapBytes": 0,
+      "cpuPercent": 50,
+      "tasksMax": 64
+    },
+    "oneAttempt": true,
+    "maxToolCalls": 1,
+    "toolInvocationsGranted": [
+      "--list",
+      "--file=-"
+    ],
+    "archiveGrant": {
+      "path": "/home/nathaniel/.local/state/openplan/gtfs-managed-ingestion-proof-20261009/project-geography-preview-final-20261015/source-private.dump",
+      "resolvedPath": "/home/nathaniel/.local/state/openplan/gtfs-managed-ingestion-proof-20261009/project-geography-preview-final-20261015/source-private.dump",
+      "bytes": 16232305,
+      "binarySHA256": "181caa01d5ebe66b50da9dcba1242b225e75cfdc8bd0fe03e3c4a9ae86e4d398",
+      "metadataObservationSHA256": "c226d33ecaa89e3d31bdef96d336b12185352e6cafc674cdbcbb35de707e3dc1",
+      "ROBind": true,
+      "hostMetadataBeforeBind": true,
+      "binaryHashBeforeParseAndAfterSuccessfulCapture": true,
+      "binaryTextDecode": false
+    },
+    "nativeDBGranted": false,
+    "historyExtractionGranted": false
+  },
+  "currentGrant": false,
+  "currentSubjectExecution": false,
+  "newSuppliedControlsPrepared": 5,
+  "newControlsRun": false,
+  "staticProtocolGap": null,
+  "next": "ROOT full source/outer review; no dispatch until separate exact finite grant",
+  "author": "cd9/app88",
+  "rootSeparate": "182add8b/app42fc0315/425, no native M1 history rebind"
+}

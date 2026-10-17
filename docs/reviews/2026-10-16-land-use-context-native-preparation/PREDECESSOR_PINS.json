@@ -1,0 +1,258 @@
+{
+  "tier": "SOURCE_ONLY_PREDECESSOR_INVESTIGATION",
+  "authorCommit": "cd9f210ce50a38125fac9b42a2a9d28ca0eeed45",
+  "authorApplicationTree": "88ba8fdeec9326b2f2253ddbe9e49c67a8269ee8",
+  "initialJoinedCommit": "591377b16e6234d8b81bd2d93f857393f04e15e2",
+  "ROOTLatestCommit": "7098674b9604c70dadc44f810b0af3b95bf3f9ab",
+  "ROOTApplicationTree": "d60a91076c9eaa3ad5c23f8b758599b20b36909c",
+  "ROOTJoinedTypesLintDirection": "ROOT-reported0, not run/regraded by this lane",
+  "candidateArchive": {
+    "path": "/home/nathaniel/.local/state/openplan/gtfs-managed-ingestion-proof-20261009/project-geography-preview-final-20261015/source-private.dump",
+    "selectedSHA256": "181caa01d5ebe66b50da9dcba1242b225e75cfdc8bd0fe03e3c4a9ae86e4d398",
+    "selectedBytes": 16232305,
+    "archiveFileReadOrHashedByThisLane": false,
+    "metadataSources": [
+      "R6 dump-binding.json",
+      "original dump-result.json"
+    ],
+    "M1Admission": false
+  },
+  "R6SourceReviewGitRef": "688c783586fbdccad8d685656786e9fb85536d7d:docs/reviews/2026-10-16-a0-sequence-r6-independent/REVIEW.md",
+  "initialPublicPacketHashesUnchanged": {
+    "DESIGN.md": "909e45752a51ad0e9367a951e0b50339543ab8bf913e7da2acf269c6006b1199",
+    "SOURCE_PINS.json": "54e00ddc74f3ff9566fe4f8a676511e463a6f68ad76c3662cabb8367bd07ea9e",
+    "IDENTITY_AND_LIMITS.json": "5c9b084d6d1898088c1fee819c10cfc486d761f00d264a114b98f2b509bcdbaf"
+  },
+  "currentTarget": null,
+  "runtimeGrant": null,
+  "full419HistoryStatementsFoundInInspectedSavedCaptures": false,
+  "noNativeOrArchiveRuntime": true,
+  "newConsumerControllerHarnessOperationalSQLAuthored": false,
+  "files": {
+    "/home/nathaniel/.local/state/openplan/a0-map-apply17-root-decision-20261016/actual-post-map.json": {
+      "sha256": "b63c569f70e77dc6f01ff206967f69af1c17de9c3b9271b10fabed74228b73e7",
+      "bytes": 44914,
+      "mode": "0600"
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native-wrapper-r6-restore419-parent-operation-20261016/restore419/exit.json": {
+      "sha256": "269912a2d12b97453493cb26e6dd1f51253239cb967ca54c1f35c60edea9579b",
+      "bytes": 1307,
+      "mode": "0600"
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-021/exit.json": {
+      "sha256": "d9edf86379724954ef2bb1b5bfb3bfc0d60ae4b156f8a327222d2bb56d738fc5",
+      "bytes": 194,
+      "mode": "0600"
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-021/input.bin": {
+      "sha256": "89d3b10eccd4c263fa6a00b26195bc989b8281c32fb0873f455990ba52e7255a",
+      "bytes": 1473,
+      "mode": "0600"
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-021/stdout.bin": {
+      "sha256": "2ce79b150df0f2497b71856a4c8a0cee58f3d8ed95e22ed6035ee491d2e76fee",
+      "bytes": 28320,
+      "mode": "0600"
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-root-decision-20261016/actual-post18-map.json": {
+      "sha256": "5cbab573022aacd137848e6149bd2804a4e44fa1ad3ee3eba1b7f2d1d27411e8",
+      "bytes": 44876,
+      "mode": "0600"
+    },
+    "/home/nathaniel/.local/state/openplan/a0-predecessor-map-correction-20261016/stages/apply17/controller/request-021/exit.json": {
+      "sha256": "c1e00b3e305b4ea9f404d222c8b3b5a1a29e5b0ff282f3b9bd954829920488ca",
+      "bytes": 194,
+      "mode": "0600"
+    },
+    "/home/nathaniel/.local/state/openplan/a0-predecessor-map-correction-20261016/stages/apply17/controller/request-021/input.bin": {
+      "sha256": "61c9535b7a92029620b05f2813cdcd35e567fb63de49fea136d493980923b47a",
+      "bytes": 1473,
+      "mode": "0600"
+    },
+    "/home/nathaniel/.local/state/openplan/a0-predecessor-map-correction-20261016/stages/apply17/controller/request-021/stdout.bin": {
+      "sha256": "306b28c5b1bf78a3fc28fc2cf897651f381ceffa8a51ffd9eb8b11538ed6711e",
+      "bytes": 48524,
+      "mode": "0600"
+    },
+    "/home/nathaniel/.local/state/openplan/a0-r6-restore419-admission-proposal-20261016/restore419-proposal.json": {
+      "sha256": "bf18b39c92d308ca7324a5556ac490881b31d8256498d327e6e4dd3d38264985",
+      "bytes": 1902,
+      "mode": "0600"
+    },
+    "/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-20261016-r6/bindings/source-pins.json": {
+      "sha256": "b374b14a2b2fa10eb694fbb8d9de887bdd6879fbe68d20f1af717ceadd20d7ec",
+      "bytes": 201496,
+      "mode": "0600"
+    },
+    "/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-20261016-r6/plan.json": {
+      "sha256": "f8b8a36f4439703964cd5d66d9e6408d37bc984215c6c07a5909a728af7db4e5",
+      "bytes": 61975,
+      "mode": "0600"
+    },
+    "/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-20261016-r6/stages/restore419/complete.json": {
+      "sha256": "fc590a9ed0285dbfcb3de75137ffc627efbe4398446995eddfa58407475cca0f",
+      "bytes": 254,
+      "mode": "0600"
+    },
+    "/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-20261016-r6/stages/restore419/controller/request-019/exit.json": {
+      "sha256": "714a84bd2dc603dbabc323eb3a3864a231c2d79baf8a88b02942abbf7e11dc5c",
+      "bytes": 194,
+      "mode": "0600"
+    },
+    "/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-20261016-r6/stages/restore419/controller/request-019/input.bin": {
+      "sha256": "39bbde385fa14d94f3140a7e1e596e7832d200e66705772f1c05b4d48bb19b3a",
+      "bytes": 818,
+      "mode": "0600"
+    },
+    "/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-20261016-r6/stages/restore419/controller/request-019/intent.json": {
+      "sha256": "bd702e923ff5bfba7ee4cd9e6f6e2814e1159c6a164ecc24475067c5a606fa03",
+      "bytes": 607,
+      "mode": "0600"
+    },
+    "/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-20261016-r6/stages/restore419/controller/request-019/returned-process.json": {
+      "sha256": "9baa993559d1c3b14b1834bc5bb2252945ca010f9ae18bfcc6577f8383052beb",
+      "bytes": 20,
+      "mode": "0600"
+    },
+    "/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-20261016-r6/stages/restore419/controller/request-019/stderr.bin": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "mode": "0600"
+    },
+    "/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-20261016-r6/stages/restore419/controller/request-019/stdout.bin": {
+      "sha256": "0e7e8e59990626d468f8e09fc0a0e7bf79cf1f20bff3036599e262e3f4f77a50",
+      "bytes": 7649,
+      "mode": "0600"
+    },
+    "/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-20261016-r6/stages/restore419/definitions.json": {
+      "sha256": "51ee25e367f5b665a090011c6b8a173b6c0bb5db6d3f2a731ae6a5fab4a1808a",
+      "bytes": 7140,
+      "mode": "0600"
+    },
+    "/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-20261016-r6/stages/restore419/dump-binding.json": {
+      "sha256": "84592eb5b26bff5ea69fe01b9e1d93d0dfc5f664202cfab5d26a76132f266122",
+      "bytes": 254,
+      "mode": "0600"
+    },
+    "/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-20261016-r6/stages/restore419/history.json": {
+      "sha256": "50deee6539a1667d5119ef6f16dea37596e0e97caf860ff7329c183468ba760f",
+      "bytes": 9335,
+      "mode": "0600"
+    },
+    "/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-20261016-r6/stages/restore419/intent.json": {
+      "sha256": "5811db0a317d027de1808a6204221629251311efbeb6c21f2ee376b0ee52645f",
+      "bytes": 288,
+      "mode": "0600"
+    },
+    "/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-20261016-r6/stages/restore419/manager-terminal.json": {
+      "sha256": "460ea32ef732dfb51b1c60d819d82e59eed858543e4ccbdc6adac1e54c654311",
+      "bytes": 52,
+      "mode": "0600"
+    },
+    "/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-20261016-r6/stages/restore419/snapshot.json": {
+      "sha256": "936054d47550fa7003177ddbf877fb1fd1b3c529e10536637bfbb1d85118d3db",
+      "bytes": 41476,
+      "mode": "0600"
+    },
+    "/home/nathaniel/.local/state/openplan/a0-usage-limit-native-wrapper-20261016-r6/templates/controller.py": {
+      "sha256": "70e31da5bccd626b354fd653e4b008300446724d6aeddccd999600b37c1974c4",
+      "bytes": 31146,
+      "mode": "0600"
+    },
+    "/home/nathaniel/.local/state/openplan/gtfs-managed-ingestion-proof-20261009/project-geography-preview-final-20261015/candidate-migrations.json": {
+      "sha256": "56c984affb04f643bd3ccc74e7c4258771253cb7bbadcbbe6d130039cccc5317",
+      "bytes": 62777,
+      "mode": "0600"
+    },
+    "/home/nathaniel/.local/state/openplan/gtfs-managed-ingestion-proof-20261009/project-geography-preview-final-20261015/dump-result.json": {
+      "sha256": "bcb9263fc0014484f0609c2f91046b7c19cd473ff92d161102563145572d2088",
+      "bytes": 123,
+      "mode": "0600"
+    },
+    "/home/nathaniel/.local/state/openplan/gtfs-managed-ingestion-proof-20261009/project-geography-preview-final-20261015/source-binding-private.json": {
+      "sha256": "830556658900e5cf65645114a8643663951a689d0ac98c6d86fee4f2b8b4f084",
+      "bytes": 63224,
+      "mode": "0600"
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/predecessor-investigation/CONTINUATION_SOURCE_SLICES.json": {
+      "sha256": "c6ca14f375a42efe79f07188370bbc34d3ba79610c387b7e66f954c449b9a8df",
+      "bytes": 3645,
+      "mode": "0600"
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/predecessor-investigation/R6_SOURCE_REVIEW.md": {
+      "sha256": "07af1a42a1771c4e2d70c7f5a365d1c722f35938dcefc25ee68d170156366125",
+      "bytes": 17274,
+      "mode": "0600"
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/predecessor-investigation/SAVED_17_18_HISTORY_ROWS.json": {
+      "sha256": "fa194d8650c00c216d1abd37bb270fa5d3b57c9e5269279b9eb60929f190503a",
+      "bytes": 1813,
+      "mode": "0600"
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/predecessor-investigation/SAVED_RESTORE_READBACK.json": {
+      "sha256": "78f6fa3e8f2ece1770f8890071d888e794b0da223ec6f08652d497d4bd5b351b",
+      "bytes": 11485,
+      "mode": "0600"
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/predecessor-investigation/initial-snapshot/DESIGN.md": {
+      "sha256": "909e45752a51ad0e9367a951e0b50339543ab8bf913e7da2acf269c6006b1199",
+      "bytes": 17427,
+      "mode": "0664"
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/predecessor-investigation/initial-snapshot/IDENTITY_AND_LIMITS.json": {
+      "sha256": "5c9b084d6d1898088c1fee819c10cfc486d761f00d264a114b98f2b509bcdbaf",
+      "bytes": 2837,
+      "mode": "0664"
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/predecessor-investigation/initial-snapshot/SOURCE_PINS.json": {
+      "sha256": "54e00ddc74f3ff9566fe4f8a676511e463a6f68ad76c3662cabb8367bd07ea9e",
+      "bytes": 7460,
+      "mode": "0664"
+    },
+    "/home/nathaniel/.local/state/openplan/project-budget-reviewed-combined-20261016/docs/reviews/2026-10-16-a0-native18-continuation/DESIGN.md": {
+      "sha256": "f01c5b95b9d4f3b740d50a7670db737342391efd09683bfa2f467c4cd85ff6ba",
+      "bytes": 13851,
+      "mode": "0664"
+    },
+    "/home/nathaniel/.local/state/openplan/project-budget-reviewed-combined-20261016/docs/reviews/2026-10-16-a0-r6-restore419-admission-independent/REVIEW.md": {
+      "sha256": "f3cdc9bece92ab5caf000d4aed3a72e3c1473ae4190de366204cea71c6bfe3c5",
+      "bytes": 21648,
+      "mode": "0600"
+    },
+    "/home/nathaniel/.local/state/openplan/project-budget-reviewed-combined-20261016/docs/reviews/2026-10-16-postgres-history-literal-semantics/RESEARCH.md": {
+      "sha256": "9dcc4096d76eb121d15455b4e5fb303f7529c8a05a67942d84b017cb31b20570",
+      "bytes": 16653,
+      "mode": "0664"
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-16-land-use-context-native-preparation/PREDECESSOR_CANDIDATE.md": {
+      "sha256": "f14899cf528cd47b0596ee1e9a50697af66a73eba3b0a4be6eabbcdf9c3d96e7",
+      "bytes": 16050,
+      "mode": "0664"
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/openplan/supabase/migrations/20261017000017_portfolio_skip_invalid_classifications.sql": {
+      "sha256": "b129f80e37aa9be71069683acd42df3fb6fdb94078ed0458f20b6e9c5155a41b",
+      "bytes": 15938,
+      "mode": "0664"
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/openplan/supabase/migrations/20261017000018_assistant_usage_limit_receipts.sql": {
+      "sha256": "655e625878b3e62f332a7f17d6e126879813cc2bf881ca745593978d8eed6559",
+      "bytes": 9284,
+      "mode": "0664"
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/openplan/supabase/migrations/20261017000019_project_budget_complete_inputs.sql": {
+      "sha256": "ed2784b2b1623eb34340480d84dc72e5ce8d226c70532a5062495a1565df181d",
+      "bytes": 6046,
+      "mode": "0664"
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/openplan/supabase/migrations/20261017000020_engagement_billed_summaries.sql": {
+      "sha256": "ee43c84154afb357a048b3035eb7d09939cd75c38b024c30700f574853d393e7",
+      "bytes": 3676,
+      "mode": "0664"
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/openplan/supabase/migrations/20261017014010_land_use_plan_context_geography.sql": {
+      "sha256": "b083241e879913afe93e848f4bb81191acf5439569c8226a86e14852bf3ee002",
+      "bytes": 6500,
+      "mode": "0664"
+    }
+  }
+}

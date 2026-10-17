@@ -1,0 +1,53 @@
+{
+  "tier": "BOUNDED_PURE_CONTROLS_RESULT_NOT_NATIVE_ACCEPTANCE",
+  "authorSourceCommit": "cd9f210ce50a38125fac9b42a2a9d28ca0eeed45",
+  "authorApplicationTree": "88ba8fdeec9326b2f2253ddbe9e49c67a8269ee8",
+  "files": {
+    "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-16-land-use-context-native-preparation/EMPTY_ROOT_HISTORY_PURE_RESULT.md": {
+      "bytes": 12625,
+      "sha256": "80b96a89c185d578db16d57107d4e6940ac7c7ae40b41bc3dfa719e9d8611b6c",
+      "mode": 420,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-16-land-use-context-native-preparation/EMPTY_ROOT_HISTORY_PURE_VALIDATION.json": {
+      "bytes": 9619,
+      "sha256": "87afb08f11b4c2c13fa49828a6c71f22d5bcb03349734e8f7494b8ebbca4d93d",
+      "mode": 420,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-16-land-use-context-native-preparation/EMPTY_ROOT_HISTORY_PURE_EVIDENCE.json": {
+      "bytes": 14087,
+      "sha256": "a202ddaac3117f99346fe06285c6eb880fce1a41af0742fed0cf0358280c3206",
+      "mode": 420,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/history-pure-result-r1/SOURCE_PINS.json": {
+      "bytes": 44771,
+      "sha256": "ae7f8ddf5520cea9af8d46e5b9f13431a1fa9acd82b0f7697dc449216a549526",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/history-pure-result-r1/PRESERVATION.json": {
+      "bytes": 43135,
+      "sha256": "d704aa7a1bdb67a8e4a84d2e5c6159935038b64e561d0f4b1d3936c596ac0e14",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/history-pure-result-r1/SAVED_DATA_READBACK.json": {
+      "bytes": 9619,
+      "sha256": "87afb08f11b4c2c13fa49828a6c71f22d5bcb03349734e8f7494b8ebbca4d93d",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    }
+  },
+  "rootAcceptanceSHA256": "7a0c6403cf47c53ced02d290b14268761556e658b47bdc42488d2fad312c5aac",
+  "history": "UNASSESSED",
+  "productionApproval": null,
+  "successorGranted": false
+}

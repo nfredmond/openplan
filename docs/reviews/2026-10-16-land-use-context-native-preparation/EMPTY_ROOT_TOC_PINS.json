@@ -1,0 +1,37 @@
+{
+  "tier": "ADDITIVE_HELD_SOURCE_ONLY",
+  "public": {
+    "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-16-land-use-context-native-preparation/EMPTY_ROOT_TOOL_HELP_RESULT.md": {
+      "modeInt": 436,
+      "uid": 1000,
+      "gid": 1000,
+      "bytes": 3149,
+      "kind": "regular",
+      "sha256": "a2e5d75d192f8e22f861e650d8eec6e839634b9d4c3af6bca217a93352e53e1f"
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-16-land-use-context-native-preparation/EMPTY_ROOT_TOC_DESIGN.md": {
+      "modeInt": 436,
+      "uid": 1000,
+      "gid": 1000,
+      "bytes": 10098,
+      "kind": "regular",
+      "sha256": "408737bcdbcedac66264262a806bb49a0f8f98361485af7ec3063f2b5c60ff1c"
+    }
+  },
+  "privateSeal": {
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/empty-root-toc-source-preparation-r1/SOURCE_PINS.json": {
+      "modeInt": 384,
+      "uid": 1000,
+      "gid": 1000,
+      "bytes": 4529,
+      "kind": "regular",
+      "sha256": "b4c134ea01c5f4c010994b602c9c22d2e5f7af9912908952ec873eceb89518f2"
+    }
+  },
+  "heldProposalSHA256": "0d26d1edb71ff72aa8ed46034e47243d613a4270d4b5b5c8a7fc5bc7e2662d09",
+  "archiveOracleGapSHA256": "966040466c7519f0cc3610644a9878e0cd66f25d5ac14f7dfc28f28dffa971d5",
+  "consumerAuthored": false,
+  "newRuntime": false,
+  "oldArtifact01": "FAILED1 unchanged",
+  "oldToolCaptures": "accepted only as recorded; no successor grant"
+}

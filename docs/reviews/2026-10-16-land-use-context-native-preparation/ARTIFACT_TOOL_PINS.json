@@ -1,0 +1,66 @@
+{
+  "tier": "FILESYSTEM_TOOL_DISCOVERY_ONLY",
+  "noReadablePgRestoreLocated": true,
+  "notAnExhaustiveWholeFilesystemAbsenceClaim": true,
+  "missingExactPaths": [
+    "/usr/bin/pg_restore",
+    "/usr/local/bin/pg_restore",
+    "/usr/lib/postgresql",
+    "/opt/postgresql"
+  ],
+  "readableRootsSearched": [
+    "/usr/local",
+    "/opt",
+    "/home/nathaniel/.local/bin",
+    "/home/nathaniel/.local/share",
+    "/home/nathaniel/.local/state/openplan",
+    "/home/nathaniel/.cache",
+    "/tmp"
+  ],
+  "protectedPathDiagnostics": {
+    "/var/lib/docker/rootfs": "PermissionError: [Errno 13] Permission denied",
+    "/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots": "PermissionError: [Errno 13] Permission denied"
+  },
+  "archiveFileOperation": false,
+  "CLIExecution": false,
+  "DockerExecution": false,
+  "runtimeOrDependencyOperation": false,
+  "toolCandidate": null,
+  "sealedOperatingRequest": false,
+  "consumerControllerHarnessAuthored": false,
+  "requiredNextInput": "ROOT supplies explicit readable installed pg_restore plus runtime closure/source metadata, or separately authorizes acquisition stage",
+  "priorPublicFilesUnchanged": {
+    "docs/reviews/2026-10-16-land-use-context-native-preparation/DESIGN.md": {
+      "sha256": "909e45752a51ad0e9367a951e0b50339543ab8bf913e7da2acf269c6006b1199",
+      "bytes": 17427,
+      "mode": "0664"
+    },
+    "docs/reviews/2026-10-16-land-use-context-native-preparation/SOURCE_PINS.json": {
+      "sha256": "54e00ddc74f3ff9566fe4f8a676511e463a6f68ad76c3662cabb8367bd07ea9e",
+      "bytes": 7460,
+      "mode": "0664"
+    },
+    "docs/reviews/2026-10-16-land-use-context-native-preparation/IDENTITY_AND_LIMITS.json": {
+      "sha256": "5c9b084d6d1898088c1fee819c10cfc486d761f00d264a114b98f2b509bcdbaf",
+      "bytes": 2837,
+      "mode": "0664"
+    },
+    "docs/reviews/2026-10-16-land-use-context-native-preparation/PREDECESSOR_CANDIDATE.md": {
+      "sha256": "f14899cf528cd47b0596ee1e9a50697af66a73eba3b0a4be6eabbcdf9c3d96e7",
+      "bytes": 16050,
+      "mode": "0664"
+    },
+    "docs/reviews/2026-10-16-land-use-context-native-preparation/PREDECESSOR_PINS.json": {
+      "sha256": "5caf6e53d9010608406f319159fb225a532470492c4cbc36bca3448e25901ec3",
+      "bytes": 13709,
+      "mode": "0664"
+    }
+  },
+  "report": {
+    "docs/reviews/2026-10-16-land-use-context-native-preparation/ARTIFACT_TOOL_BLOCKER.md": {
+      "sha256": "4a5c445e18dd3b5f66982e69e718f82bc2f58a5bf305e2fec16a01f417f37659",
+      "bytes": 4511,
+      "mode": "0664"
+    }
+  }
+}

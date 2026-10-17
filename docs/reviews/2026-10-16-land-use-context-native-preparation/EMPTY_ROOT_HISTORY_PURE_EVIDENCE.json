@@ -1,0 +1,339 @@
+{
+  "tier": "SAVED_RECEIPT_REFERENCES_NO_NEW_RUNTIME",
+  "rootFiles": {
+    "/home/nathaniel/.local/state/openplan/m1-history-pure-root-decision-20261016/ACCEPTANCE.json": {
+      "bytes": 4437,
+      "sha256": "7a0c6403cf47c53ced02d290b14268761556e658b47bdc42488d2fad312c5aac",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/m1-history-pure-root-decision-20261016/CONFIG.json": {
+      "bytes": 305517,
+      "sha256": "1b3a323677994d2485de72c60aba766dbca5d4ba377c1010318d3e474dd50881",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/m1-history-pure-root-decision-20261016/DISPATCH_AUTHORITY.json": {
+      "bytes": 775,
+      "sha256": "adc87c2972ab9cfbda9e818c7a9ab2e2cf3931bd14704be054ff10200b7ada78",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/m1-history-pure-root-decision-20261016/GRANT.json": {
+      "bytes": 1246,
+      "sha256": "c5cd26322ccc18fafed5c386b66190179f76fa8c5bb22adc5761be5ab53d3645",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/m1-history-pure-root-decision-20261016/PREFLIGHT.json": {
+      "bytes": 761,
+      "sha256": "3d47ad750d42730b03708673a392052b43ad76794f940b7bb98e860d2647e396",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/m1-history-pure-root-decision-20261016/READER_NOTE_01.json": {
+      "bytes": 478,
+      "sha256": "4b2f47bdf6b63808cd932d538b5f7688c75a8d98f05cd01eb9b1d6ca7d34bb42",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/m1-history-pure-root-decision-20261016/READER_NOTE_02.json": {
+      "bytes": 444,
+      "sha256": "7bd44d232cee833fb7782241cd32d1bbfd1b27df9581b25864b4a17a44a548ee",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/m1-history-pure-root-decision-20261016/RUNNER_FINAL_SOURCE.json": {
+      "bytes": 585,
+      "sha256": "a4054a8cce8ce4fb9e0bec7923dfa9cf8ce143649e1d5e7503a62aafde879cc4",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/m1-history-pure-root-decision-20261016/SOURCE_DISPOSITIONS.json": {
+      "bytes": 1587,
+      "sha256": "536da502e0ed8964a72cd692d9e7e427ff32e4152018ad830828e93612b0c0cd",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/m1-history-pure-root-decision-20261016/SOURCE_PREPARATION.json": {
+      "bytes": 1138,
+      "sha256": "37df3fbd370abbf033176793d43339b4b35887c006f6a46617968a2d554a7469",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/m1-history-pure-root-decision-20261016/USR_RUNTIME_PINS.json": {
+      "bytes": 277197,
+      "sha256": "751b9847c2a98dbe6f4203f5e580864b0ddb3910fbdcd621a55c88791a594a96",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/m1-history-pure-root-decision-20261016/attempt-01/after.json": {
+      "bytes": 13602,
+      "sha256": "df64eb1e9f9fe4cfdc703429d93844a35dc248f345bef725214ebdc19f707a02",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/m1-history-pure-root-decision-20261016/attempt-01/before.json": {
+      "bytes": 13601,
+      "sha256": "1817aae676e1bc6f04fa7845cb4094a30bd7362793bfd17a21e31dddc56d2752",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/m1-history-pure-root-decision-20261016/attempt-01/final-inputs.json": {
+      "bytes": 272268,
+      "sha256": "10bf2133a7cf94d744ff2a0f1178797d1371b22c3272a26dc09cbb8be90921b3",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/m1-history-pure-root-decision-20261016/attempt-01/host-final-inputs.json": {
+      "bytes": 262372,
+      "sha256": "abf131005024f41ed46d8d7fe43177c8ed54f229f65e1b2dfa4ac7553f15cc81",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/m1-history-pure-root-decision-20261016/attempt-01/host-final-preservation.json": {
+      "bytes": 19808,
+      "sha256": "6c85150c286a9b935ec4c1a6eeb31716e3bd8157f5fae57b200f2f4e3a841170",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/m1-history-pure-root-decision-20261016/attempt-01/intent.json": {
+      "bytes": 1109,
+      "sha256": "a7ff553ba0ec4770bab7926e068e2143fe5dcd6b756dd387635ad009f90368c0",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/m1-history-pure-root-decision-20261016/attempt-01/returned.json": {
+      "bytes": 66,
+      "sha256": "a9338052fdca1b0beb4be34c6b81bf4265fe3f55280033b359eb42e14ffbef2a",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/m1-history-pure-root-decision-20261016/attempt-01/sandbox-entry.json": {
+      "bytes": 174,
+      "sha256": "773d535b86bdedad59d9ae7beb5651c6933cc049135fd77db15faa67dc59731a",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/m1-history-pure-root-decision-20261016/attempt-01/stderr.bin": {
+      "bytes": 338,
+      "sha256": "712391a0bbb769d8fd5b2d01bb6a87206d726f1a8512ab687a4b34497a993702",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/m1-history-pure-root-decision-20261016/attempt-01/stdout.bin": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/m1-history-pure-root-decision-20261016/attempt-01/subject-entry-intent.json": {
+      "bytes": 457,
+      "sha256": "5c12e8c7f8e34418cd8420bf22bfe69c36a9e795438700a7537157e68e4d22ca",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/m1-history-pure-root-decision-20261016/attempt-01/terminal.json": {
+      "bytes": 206,
+      "sha256": "24bad0aaf1d647c0e5f8e89729048763e1786710ed09564d40266d7dab727bcb",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/m1-history-pure-root-decision-20261016/pure_window.py": {
+      "bytes": 14706,
+      "sha256": "35dca552ce9824075c79dd8946dd7690b7a2e7740d4d2bee495e26c81442f712",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    }
+  },
+  "subjectOutputFiles": {
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/history-consumer-source-preparation-r1/pure-output-01/controls.json": {
+      "bytes": 18534,
+      "sha256": "f8d1bd812798c705b9d03131d3a655c67169a3946f87135773494c5785285e18",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/history-consumer-source-preparation-r1/pure-output-01/events.jsonl": {
+      "bytes": 18480,
+      "sha256": "430b1e8e80b0845430d4fedfd76a5dfb66beb5f6f469d24fdb4e9f9931aeb9bd",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/history-consumer-source-preparation-r1/pure-output-01/reader-controls.json": {
+      "bytes": 4488,
+      "sha256": "019a6e92fb33da7223d489e5c4977a7478f7630459c3e90dec046742966f6b11",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/history-consumer-source-preparation-r1/pure-output-01/reader-event-0.json": {
+      "bytes": 274,
+      "sha256": "9f9a3d25520e751359528b81759e21720d389f06720e64abf57e6a0e6ffc813a",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/history-consumer-source-preparation-r1/pure-output-01/reader-event-1.json": {
+      "bytes": 411,
+      "sha256": "a5363e3403f160027a5cec695b02b630371c608d28215d5aab20a15885e4ead5",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/history-consumer-source-preparation-r1/pure-output-01/reader-event-2.json": {
+      "bytes": 398,
+      "sha256": "74941548bb76330b43cd8ebe458642fb0efe9eb1b2f933162713c46a8f443914",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/history-consumer-source-preparation-r1/pure-output-01/reader-event-3.json": {
+      "bytes": 1014,
+      "sha256": "370159a48d2636b50cdae90ed85a892c87fea00a4a06eac35adec845d130245b",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/history-consumer-source-preparation-r1/pure-output-01/reader-event-4.json": {
+      "bytes": 1042,
+      "sha256": "ba7cd14c2e54cc9ca61751287dd7b0eb03810c5befa57ccbb554bb4e84724da6",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/history-consumer-source-preparation-r1/pure-output-01/reader-event-5.json": {
+      "bytes": 915,
+      "sha256": "2334ce5309dd42f57ecae08e5780a4b364e3e80d38d79f61a628215fdba60fd7",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/history-consumer-source-preparation-r1/pure-output-01/reader-event-6.json": {
+      "bytes": 401,
+      "sha256": "cc809fb79a500c0b312c371c47917d420256b9bb85b8b6c717efc85df3ea2935",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/history-consumer-source-preparation-r1/pure-output-01/reader-event-7.json": {
+      "bytes": 152,
+      "sha256": "e1e182d1c70b0b4cfdd259fce95494bb48e419b9eb934b27cc86730d748d1b8a",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/history-consumer-source-preparation-r1/pure-output-01/reader.json": {
+      "bytes": 230,
+      "sha256": "1d0a8a5bed3520a3efb736a74c01679ebd862336abdfcd7ad3ff1616a57289c0",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/history-consumer-source-preparation-r1/pure-output-01/terminal.json": {
+      "bytes": 556,
+      "sha256": "5cf1fff0752bc49eae1cbf5d76d3f8ae9cfe02d95af45728a11881b24aa23971",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    }
+  },
+  "preparedRequest": {
+    "path": "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/history-consumer-source-preparation-r1/PURE_REQUEST_READER_R2.json",
+    "bytes": 8172,
+    "sha256": "31273e6205189f1950278f15a7f9fe641c20bd97134a56396b9215859a20a9ee",
+    "mode": 384,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "preparedSourceSeal": {
+    "path": "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/history-consumer-source-preparation-r1/reader-control-amendment-r1/SOURCE_PINS.json",
+    "bytes": 20386,
+    "sha256": "8e9a55fb61445820c87527aec7b34592d291e8c0501c3a568274c04163d477a5",
+    "mode": 384,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "preReportPreservation": {
+    "path": "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/history-pure-result-r1/PRESERVATION.json",
+    "bytes": 43135,
+    "sha256": "d704aa7a1bdb67a8e4a84d2e5c6159935038b64e561d0f4b1d3936c596ac0e14",
+    "mode": 384,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "plannedNewPublicFiles": [
+    "ARTIFACT01_DISPOSITION_PINS.json",
+    "ARTIFACT01_SOURCE_DISPOSITION.md",
+    "ARTIFACT_REQUEST.json",
+    "ARTIFACT_REQUEST.md",
+    "ARTIFACT_REQUEST_PINS.json",
+    "ARTIFACT_TOOL_BLOCKER.md",
+    "ARTIFACT_TOOL_PINS.json",
+    "DESIGN.md",
+    "EMPTY_ROOT_GUARD_DESIGN.md",
+    "EMPTY_ROOT_GUARD_PINS.json",
+    "EMPTY_ROOT_GUARD_REQUEST.json",
+    "EMPTY_ROOT_GUARD_RESULT.md",
+    "EMPTY_ROOT_HISTORY_CONSUMER_SOURCE_PREPARATION.md",
+    "EMPTY_ROOT_HISTORY_CONSUMER_SOURCE_PREPARATION_PINS.json",
+    "EMPTY_ROOT_HISTORY_CONSUMER_SOURCE_PREPARATION_SUMMARY.json",
+    "EMPTY_ROOT_HISTORY_FENCE_TO_FAULT_DESIGN.md",
+    "EMPTY_ROOT_HISTORY_FENCE_TO_FAULT_DESIGN_PINS.json",
+    "EMPTY_ROOT_HISTORY_PURE_EVIDENCE.json",
+    "EMPTY_ROOT_HISTORY_PURE_PINS.json",
+    "EMPTY_ROOT_HISTORY_PURE_RESULT.md",
+    "EMPTY_ROOT_HISTORY_PURE_VALIDATION.json",
+    "EMPTY_ROOT_HISTORY_READER_CONTROL_AMENDMENT.md",
+    "EMPTY_ROOT_HISTORY_READER_CONTROL_AMENDMENT_PINS.json",
+    "EMPTY_ROOT_HISTORY_SELECTION_AND_FRAMING_CONTRACT.md",
+    "EMPTY_ROOT_HISTORY_SELECTION_AND_FRAMING_CONTRACT_PINS.json",
+    "EMPTY_ROOT_TOC_CAPTURE_RESULT_ASSESSMENT.md",
+    "EMPTY_ROOT_TOC_CAPTURE_RESULT_PINS.json",
+    "EMPTY_ROOT_TOC_CAPTURE_RESULT_SUMMARY.json",
+    "EMPTY_ROOT_TOC_CONSUMER_DESIGN.md",
+    "EMPTY_ROOT_TOC_CONSUMER_PINS.json",
+    "EMPTY_ROOT_TOC_CONSUMER_R2_DESIGN.md",
+    "EMPTY_ROOT_TOC_CONSUMER_R2_PINS.json",
+    "EMPTY_ROOT_TOC_CONSUMER_R2_REQUEST.json",
+    "EMPTY_ROOT_TOC_CONSUMER_REQUEST.json",
+    "EMPTY_ROOT_TOC_DESIGN.md",
+    "EMPTY_ROOT_TOC_PINS.json",
+    "EMPTY_ROOT_TOOL_HELP_DESIGN.md",
+    "EMPTY_ROOT_TOOL_HELP_PINS.json",
+    "EMPTY_ROOT_TOOL_HELP_REQUEST.json",
+    "EMPTY_ROOT_TOOL_HELP_RESULT.md",
+    "IDENTITY_AND_LIMITS.json",
+    "PREDECESSOR_CANDIDATE.md",
+    "PREDECESSOR_PINS.json",
+    "SOURCE_PINS.json"
+  ],
+  "noOriginalDumpAccess": true,
+  "noSourceControlHarnessEdits": true,
+  "noSuccessorGranted": true
+}

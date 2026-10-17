@@ -1,0 +1,97 @@
+{
+  "tier": "FROZEN_SOURCE_PREPARATION_ONLY",
+  "privateRoot": "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/history-consumer-source-preparation-r1",
+  "authorCommit": "cd9f210ce50a38125fac9b42a2a9d28ca0eeed45",
+  "authorApplicationTree": "88ba8fdeec9326b2f2253ddbe9e49c67a8269ee8",
+  "report": {
+    "bytes": 9039,
+    "sha256": "c9b753314e3c953403cda88e3c0641c65b675f2ab08b315ad88019deadbb2666",
+    "mode": 436,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "core": {
+    "bytes": 7777,
+    "sha256": "f030a173c7bddcb7ed2bb0ec1d57e2adb09cd7e9118137552f7b611c04fad26d",
+    "mode": 384,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "controls": {
+    "bytes": 9569,
+    "sha256": "04217569108a3c73718b74237bd6c6559939ad33b6475f40ba0aca96a9c21a18",
+    "mode": 384,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "reader": {
+    "bytes": 3958,
+    "sha256": "81c7ec8848e02826eeef3af17230a4ddfeb965e816cad5dc35793a8a0de91d74",
+    "mode": 384,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "pureEntry": {
+    "bytes": 3698,
+    "sha256": "2d05ce1d86542ee3d9e56026c225fad60954bfd3633f2214acd83879a9ed82d8",
+    "mode": 384,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "caseMap": {
+    "bytes": 7891,
+    "sha256": "a09da957f1ce224c2541d4f16d262869123821feb75410fff0dfaa435ac3a628",
+    "mode": 384,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "staticAnchorAudit": {
+    "bytes": 4130,
+    "sha256": "20a18ee0a8f91c43b38a2b5bcb5c3c4a6a4d8e6ec5d1f53828dd2f0bc8917a7e",
+    "mode": 384,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "captureDelta": {
+    "bytes": 5550,
+    "sha256": "f6b681af89371b9573bd8c080d78545aa0c2d968697aed35745f1922caa1e285",
+    "mode": 384,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "sourceDisposition": {
+    "bytes": 2949,
+    "sha256": "ae529ddebd2bd1aadcd1e2a4bb351aaeddc7b52b81efe087fb7157cd009315f4",
+    "mode": 384,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "inertSelection": {
+    "bytes": 146,
+    "sha256": "1d734465ad89f4d6cbdac4392bef29d748ae2e2e71c004440496869a131c52ab",
+    "mode": 384,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "pureRequest": {
+    "bytes": 5471,
+    "sha256": "985239fe8459fe1f6cebff6214ca8fe9eaf528b657ce72faca374d86a7fdc81e",
+    "mode": 384,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "heldCaptureSpec": {
+    "bytes": 4561,
+    "sha256": "a2d5dff6b442537450b5439dbb262ed22c04737997f402bd515e026b04828a67",
+    "mode": 384,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "productionOracle": null,
+  "proposedCaseCount": 19,
+  "actualCaseResults": null,
+  "captureIntegrationExecuted": false,
+  "runtimeGranted": false,
+  "archiveContact": false,
+  "next": "ROOT full source review; separately exact finite PURE grant only if sound. Actual extraction needs its own later source/outer/transport review and exact grant."
+}

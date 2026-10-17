@@ -1,0 +1,107 @@
+{
+  "tier": "PREPARED_UNGRANTED_TOOL_VERSION_HELP_ONLY",
+  "privateRoot": "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/empty-root-tool-help-preparation-r1",
+  "request": {
+    "modeInt": 384,
+    "uid": 1000,
+    "gid": 1000,
+    "bytes": 20182,
+    "kind": "regular",
+    "sha256": "685138b8431f0c5614ba3fcc9c31c77a21c3f681a7a0e823cf492164dd04497e"
+  },
+  "mapping": {
+    "modeInt": 384,
+    "uid": 1000,
+    "gid": 1000,
+    "bytes": 996715,
+    "kind": "regular",
+    "sha256": "304b3d009100cc79fd36ea0de04da6f4d81d871c5289459888b775da6c021e5d"
+  },
+  "mountPolicy": {
+    "modeInt": 384,
+    "uid": 1000,
+    "gid": 1000,
+    "bytes": 2721,
+    "kind": "regular",
+    "sha256": "828e828ad8eb47e935510990c06aebb743be942517e2c563a86262a06126411b"
+  },
+  "unit": "openplan-m1-empty-root-tool-help-20261016-01",
+  "limits": {
+    "seconds": 30,
+    "memoryBytes": 536870912,
+    "swapBytes": 0,
+    "cpuPercent": 50,
+    "tasksMax": 64
+  },
+  "innerDeadlineSeconds": 25,
+  "toolCalls": [
+    {
+      "name": "version",
+      "argv": [
+        "/lib64/ld-linux-x86-64.so.2",
+        "--inhibit-cache",
+        "--library-path",
+        "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/artifact-request-r1/libraries",
+        "/home/nathaniel/.local/state/openplan/m1-artifact-tool-acquisition-20261016/trial02/pg_restore",
+        "--version"
+      ],
+      "seconds": 5,
+      "stdoutLimit": 65536,
+      "stderrLimit": 131072
+    },
+    {
+      "name": "help",
+      "argv": [
+        "/lib64/ld-linux-x86-64.so.2",
+        "--inhibit-cache",
+        "--library-path",
+        "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/artifact-request-r1/libraries",
+        "/home/nathaniel/.local/state/openplan/m1-artifact-tool-acquisition-20261016/trial02/pg_restore",
+        "--help"
+      ],
+      "seconds": 5,
+      "stdoutLimit": 262144,
+      "stderrLimit": 131072
+    }
+  ],
+  "maxToolCalls": 2,
+  "parentDeadlineSeconds": 40,
+  "parentCleanupSeconds": 2,
+  "suggestedOuterDeadlineSeconds": 45,
+  "unitOutputBytes": 8388608,
+  "parentStreamLimitEach": 1048576,
+  "archiveBindStatReadHash": false,
+  "nativeDBGranted": false,
+  "newProtocolControlsPrepared": 9,
+  "controlsExecuted": false,
+  "versionSupportPolicy": "No supported/observed version invented. Raw output requires ROOT assessment before any archive proposal.",
+  "futureGrantRequirements": {
+    "status": "GRANTED_ONE_EMPTY_ROOT_TOOL_HELP_WINDOW",
+    "requestSHA256": "exact SHA256 of this REQUEST.json",
+    "inputMappingSHA256": "304b3d009100cc79fd36ea0de04da6f4d81d871c5289459888b775da6c021e5d",
+    "limits": {
+      "seconds": 30,
+      "memoryBytes": 536870912,
+      "swapBytes": 0,
+      "cpuPercent": 50,
+      "tasksMax": 64
+    },
+    "oneAttempt": true,
+    "archiveGranted": false,
+    "toolInvocationsGranted": [
+      "--version",
+      "--help"
+    ],
+    "nativeDBGranted": false
+  },
+  "rootAction": "Independent source/outer review then separate exact finite grant if accepted. No dispatch now.",
+  "staticClosureGap": "None identified in retained explicit mapping; substituted copied-tool ABI and version/help remain unproved.",
+  "author": "cd9f210ce50a38125fac9b42a2a9d28ca0eeed45",
+  "authorApplicationTree": "88ba8fdeec9326b2f2253ddbe9e49c67a8269ee8",
+  "rootSeparate": {
+    "source": "65ec771d3b45a7297fac7f007404ff7730a82a73",
+    "applicationTree": "a3f50878dfeccfaa2c5526dd3f8ff04a8df86cd8",
+    "reportedMigrationSources": 425,
+    "notInstalledM1History": true
+  }
+}

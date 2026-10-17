@@ -1,0 +1,43 @@
+{
+  "tier": "SOURCE_CONTRACT_HANDOFF",
+  "privateRoot": "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/selection-framing-contract-r1",
+  "report": {
+    "bytes": 7021,
+    "sha256": "9392d4ea46d75ce6b1dd99bb9f2577693036ab6c8fd716db7e768706b14e7981",
+    "mode": 436,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "privateSeal": {
+    "bytes": 3336,
+    "sha256": "f788679a71578e72a634ce92e313a04e149d017cc7afdc7c300360b10e7dd4a2",
+    "mode": 384,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "contract": {
+    "bytes": 3287,
+    "sha256": "89820795f593e4e17b8eed72104f3a15ae789823361d8f3cb0bf44f399bd929f",
+    "mode": 384,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "sourceLocations": {
+    "bytes": 3413,
+    "sha256": "e99cd91285460c72bbc3228dd5fcd33c63bbc7136091b368bafb803ba0050958",
+    "mode": 384,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "inputOracles": {
+    "bytes": 3562,
+    "sha256": "ab082be3b1f7af8c5ec5e8a7457b9455df4f0f981b38940eab73908ca0c1e50c",
+    "mode": 384,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "prior38EntriesExact": true,
+  "currentOriginalDumpContact": false,
+  "consumerControlsOrRuntime": false,
+  "next": "ROOT disposition before consumer engineering and any separate finite grant"
+}

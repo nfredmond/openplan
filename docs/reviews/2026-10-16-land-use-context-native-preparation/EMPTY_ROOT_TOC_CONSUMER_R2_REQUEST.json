@@ -1,0 +1,162 @@
+{
+  "tier": "PREPARED_UNGRANTED_R2_SINGLE_TOC_PLUS_THREE_ACTUAL_GUARD_FIXTURE_CONTROLS",
+  "privateRoot": "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/empty-root-toc-consumer-preparation-r2",
+  "request": {
+    "modeInt": 384,
+    "uid": 1000,
+    "gid": 1000,
+    "bytes": 30069,
+    "kind": "regular",
+    "sha256": "91ad810c5c63c95d7d5825edffef7af9b1e1d24a9b75d31aaa4c1c6cf0db51d0"
+  },
+  "mapping": {
+    "modeInt": 384,
+    "uid": 1000,
+    "gid": 1000,
+    "bytes": 996715,
+    "kind": "regular",
+    "sha256": "304b3d009100cc79fd36ea0de04da6f4d81d871c5289459888b775da6c021e5d"
+  },
+  "archiveGuard": {
+    "modeInt": 384,
+    "uid": 1000,
+    "gid": 1000,
+    "bytes": 2724,
+    "kind": "regular",
+    "sha256": "43e1d48440a8b59dd7735577c2be88a10d41e9956d70a8ce6a6f5f6fc5ff748b"
+  },
+  "fixtureControls": {
+    "modeInt": 384,
+    "uid": 1000,
+    "gid": 1000,
+    "bytes": 9297,
+    "kind": "regular",
+    "sha256": "3e2391bb2291e08f959891fac8bcd0adeaf13ab7b19c795d3762743c539c43eb"
+  },
+  "unchangedFiveTOCControls": {
+    "modeInt": 384,
+    "uid": 1000,
+    "gid": 1000,
+    "bytes": 2068,
+    "kind": "regular",
+    "sha256": "6aa3fb25399efec1bd6d0efa90b2d83df87c3640e11f76a5abf29256605c3ca6"
+  },
+  "sourceDelta": {
+    "modeInt": 384,
+    "uid": 1000,
+    "gid": 1000,
+    "bytes": 2050,
+    "kind": "regular",
+    "sha256": "4586372ea8e92193741f6edea87005578ca49bb3a765873b80b0bf7204746675"
+  },
+  "caseList": {
+    "modeInt": 384,
+    "uid": 1000,
+    "gid": 1000,
+    "bytes": 2790,
+    "kind": "regular",
+    "sha256": "809154ae3bba374160e0af9e8907082a8b3e13eafad6dbfcdafaa659eea3118d"
+  },
+  "supersededUnexecutedRequestSHA256": "9664c5beb0b7a6487da488ad2e2fed4158fb1dfc1792abdff4f1e47bd2992169",
+  "oldEntriesReadBackExact": 43,
+  "literalToolArgv": [
+    "/lib64/ld-linux-x86-64.so.2",
+    "--inhibit-cache",
+    "--library-path",
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/artifact-request-r1/libraries",
+    "/home/nathaniel/.local/state/openplan/m1-artifact-tool-acquisition-20261016/trial02/pg_restore",
+    "--list",
+    "--file=-",
+    "/home/nathaniel/.local/state/openplan/gtfs-managed-ingestion-proof-20261009/project-geography-preview-final-20261015/source-private.dump"
+  ],
+  "limits": {
+    "seconds": 30,
+    "memoryBytes": 536870912,
+    "swapBytes": 0,
+    "cpuPercent": 50,
+    "tasksMax": 64
+  },
+  "singleToolSeconds": 5,
+  "innerSeconds": 25,
+  "parentSeconds": 40,
+  "parentCleanupSeconds": 2,
+  "suggestedOuterSeconds": 45,
+  "unitOutputBytes": 8388608,
+  "parentStreamLimitEach": 1048576,
+  "stdoutLimit": 2097152,
+  "stderrLimit": 131072,
+  "futureGrantRequirements": {
+    "status": "GRANTED_ONE_EMPTY_ROOT_TOC_WINDOW",
+    "requestSHA256": "exact SHA256 of this request",
+    "inputMappingSHA256": "304b3d009100cc79fd36ea0de04da6f4d81d871c5289459888b775da6c021e5d",
+    "limits": {
+      "seconds": 30,
+      "memoryBytes": 536870912,
+      "swapBytes": 0,
+      "cpuPercent": 50,
+      "tasksMax": 64
+    },
+    "oneAttempt": true,
+    "maxToolCalls": 1,
+    "toolInvocationsGranted": [
+      "--list",
+      "--file=-"
+    ],
+    "archiveGrant": {
+      "path": "/home/nathaniel/.local/state/openplan/gtfs-managed-ingestion-proof-20261009/project-geography-preview-final-20261015/source-private.dump",
+      "resolvedPath": "/home/nathaniel/.local/state/openplan/gtfs-managed-ingestion-proof-20261009/project-geography-preview-final-20261015/source-private.dump",
+      "bytes": 16232305,
+      "binarySHA256": "181caa01d5ebe66b50da9dcba1242b225e75cfdc8bd0fe03e3c4a9ae86e4d398",
+      "metadataObservationSHA256": "c226d33ecaa89e3d31bdef96d336b12185352e6cafc674cdbcbb35de707e3dc1",
+      "ROBind": true,
+      "hostMetadataBeforeBind": true,
+      "binaryHashBeforeParseAndAfterSuccessfulCapture": true,
+      "binaryTextDecode": false
+    },
+    "nativeDBGranted": false,
+    "historyExtractionGranted": false,
+    "archiveFixtureControls": {
+      "suppliedOwnedOutputTmpOnly": true,
+      "protectedArchiveProbeOpenHashByCohort": false,
+      "productionArchiveGuardWrite": false,
+      "inMemorySourceOnly": true,
+      "subjectGlobalOverrideOnly": "ARCHIVE_PATH",
+      "tinyBinaryFiles": 2,
+      "maxFixtureBinaryBytesTotal": 128,
+      "maxCohortRecordBytes": 32768,
+      "actualGuardBypassMutants": 3,
+      "old9Or12Replay": false,
+      "beforeProtectedArchiveBinaryPreparseAndTool": true
+    }
+  },
+  "archiveFixtureControls": {
+    "suppliedOwnedOutputTmpOnly": true,
+    "protectedArchiveProbeOpenHashByCohort": false,
+    "productionArchiveGuardWrite": false,
+    "inMemorySourceOnly": true,
+    "subjectGlobalOverrideOnly": "ARCHIVE_PATH",
+    "tinyBinaryFiles": 2,
+    "maxFixtureBinaryBytesTotal": 128,
+    "maxCohortRecordBytes": 32768,
+    "actualGuardBypassMutants": 3,
+    "old9Or12Replay": false,
+    "beforeProtectedArchiveBinaryPreparseAndTool": true
+  },
+  "plannedFixtureResultEntries": 9,
+  "actualGuardBypassMutants": 3,
+  "fixtureCasesRun": false,
+  "fiveOpaqueTOCControlsChanged": false,
+  "fiveOpaqueTOCControlsRun": false,
+  "currentGrant": false,
+  "currentArchiveProbeStatReadHashBind": false,
+  "currentSubjectImportsEvalCompileTestsOrRuntime": false,
+  "author": "cd9/app88",
+  "rootSeparate": "182add8b/app42fc0315/425, not rebound",
+  "next": "ROOT full R2 source review then separate exact finite grant after root TSC terminal; compiler FREE is not permission",
+  "blind": [
+    "original literal supplied-path authority needs source/request custody",
+    "actual protected digest and opaque TOC parse unproved",
+    "no history/restore/native/DB/ACL/Auth/M1/browser acceptance",
+    "all process-failure branches and hostwide confinement unproved"
+  ]
+}

@@ -1,0 +1,80 @@
+{
+  "tier": "SAVED_OPAQUE_TOC_CAPTURE_ACCEPTED_DATA_ASSESSMENT_ONLY",
+  "authorCommit": "cd9f210ce50a38125fac9b42a2a9d28ca0eeed45",
+  "authorApplicationTree": "88ba8fdeec9326b2f2253ddbe9e49c67a8269ee8",
+  "privateRoot": "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/toc-assessment-source-proposal-r1",
+  "report": {
+    "bytes": 13645,
+    "sha256": "476672112d6ea6177fa54db32ec5f776be931887f85060bd790180374ed9bea1",
+    "mode": 436,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "rootAcceptance": {
+    "bytes": 2755,
+    "sha256": "de697a512952e9ff29e2d294a1acac359f56dc1472633dbb558d4332c1a173ce",
+    "mode": 384,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "rootGrant": {
+    "bytes": 2003,
+    "sha256": "1ce200ca8afae085e672a487f8e7907091c8ccf703a8956ada5df69453ea7557",
+    "mode": 384,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "rootCustodyManifest": {
+    "bytes": 21496,
+    "sha256": "5f3a7f51c9cebed6f85722d9b362a08506cf5b1ee79d6820dc0666d51a9d5751",
+    "mode": 384,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "toc": {
+    "bytes": 706854,
+    "sha256": "802b17ac728118d4245b5aa61ca6ccf92045157a12a508f0eb46e8be08e0d9a1",
+    "mode": 384,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "metadataAssessment": {
+    "bytes": 12356,
+    "sha256": "cf6a44c877bfc2b5998d8327250bd2037c0475468d328d62914d6bbd83ead54f",
+    "mode": 384,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "historySelection": {
+    "bytes": 1547,
+    "sha256": "4f4706af669ce182d2a02dc12734f8fabcacf1d14601c9f4e0fbbf1cbe92a0e7",
+    "mode": 384,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "nextInertProposal": {
+    "bytes": 12789,
+    "sha256": "8c3bea5434076726247ec45b2dc592b97ab98fbc5dbe8baf25e28e33dfa98797",
+    "mode": 384,
+    "uid": 1000,
+    "gid": 1000
+  },
+  "listedEntryCount": 7486,
+  "headerCount": 7490,
+  "countDifferenceCauseEstablished": false,
+  "recommendedSelectedIds": [
+    645,
+    13880
+  ],
+  "selectedSchema": "supabase_migrations",
+  "otherSameNameSchemasExcluded": [
+    "_realtime",
+    "auth",
+    "realtime"
+  ],
+  "migrationRowsRead": false,
+  "compatible419423424425Established": false,
+  "newRuntimeOrTargetAdmission": false,
+  "oldProofsModified": false,
+  "next": "ROOT reviews two-entry source choice and static selection/framing behavior before any consumer authoring. Separate exact grant remains required for any future artifact access."
+}
