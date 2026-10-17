@@ -1,0 +1,160 @@
+{
+  "HEAD": "c20c51fcbb76d8ad394dfa7eedf8b0de2368aa50",
+  "all22Faults": "UNEXECUTED",
+  "controlOutcomes": null,
+  "fixtureLaunchable": false,
+  "newLocalCommit": null,
+  "newRuntime": {
+    "catalogue.py": {
+      "bytes": 12581,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "2ef99693ce6c464a9c3b8d85302b0559b12bbc16221050c32562e45643c56cb9",
+      "uid": 1000
+    },
+    "catalogue_policy.py": {
+      "bytes": 54123,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "bd5f8ec3d0ba929a47ce4fc990c16be03a55f766d89ecb64c7ecd3a341fcb2f3",
+      "uid": 1000
+    },
+    "catalogue_transport.py": {
+      "bytes": 13302,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "5eda399672d026f31bcb5ca7d6178676b1b6e8940b5f538409e043a7e4c8fe0a",
+      "uid": 1000
+    }
+  },
+  "operatingAuthority": false,
+  "parentExecutableChanged": false,
+  "preparationSeal": {
+    "bytes": 7267,
+    "gid": 1000,
+    "mode": 384,
+    "path": "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/preparation-seal.json",
+    "sha256": "71bc5f0dd7b4690a5da073a688000f3f98bd7b2e545ecbabf759c6c77fefb843",
+    "uid": 1000
+  },
+  "publicBeforeThisIndex": {
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-catalogue-dependency-multiset-correction/CONTROL_PLAN.md": {
+      "bytes": 5515,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "398691664992fc1ae8e51702829b8e0c4806335d863d23d0fe585a2feb68ca0f",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-catalogue-dependency-multiset-correction/FAULT_MAP.md": {
+      "bytes": 2200,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "d5775fb317863250b799c3ef724d6578efde896018e8c50947f5467704bb1830",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-catalogue-dependency-multiset-correction/PARENT_CORRELATION_DESIGN.md": {
+      "bytes": 6057,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "6df49d214bf13632cc57fffc1d400d11ab923fae4dc8a4cb974439f4032c5e37",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-catalogue-dependency-multiset-correction/PREPARATION_STATUS.md": {
+      "bytes": 2209,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "e7a613018bba2cfd030d95ba0322364339ad40c62bc12ba3e780e6f87d37680b",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-catalogue-dependency-multiset-correction/SOURCE_DELTA.md": {
+      "bytes": 2322,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "466fc8a306115dd4c73424a9ffa0a5752c68a30fff8cf75dd57582704945c93a",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-catalogue-dependency-multiset-correction/WIRE_CONTRACT.md": {
+      "bytes": 4776,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "c502669cdb585bf2c7d064a29a0259b9984eab2958443fbef42f361743f534c0",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-catalogue-dependency-multiset-correction/controls.py": {
+      "bytes": 24310,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "6b4ecb01f6eea8ae4194fad3c1fff991a48a16609cd00678cec1169ab56124a4",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-catalogue-dependency-multiset-correction/mutation-plan.json": {
+      "bytes": 9279,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "bc1d1f61855591415ae000da9a471ab374895695357cbb8b8601f445117edf89",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-catalogue-dependency-multiset-correction/runtime.delta.patch": {
+      "bytes": 11639,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "664ff3f5d64e69d4b2d9f4e449f0be9c61e881681964380f140cfe5d900e13af",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-catalogue-dependency-multiset-correction/runtime/catalogue.py": {
+      "bytes": 12581,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "2ef99693ce6c464a9c3b8d85302b0559b12bbc16221050c32562e45643c56cb9",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-catalogue-dependency-multiset-correction/runtime/catalogue_policy.py": {
+      "bytes": 54123,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "bd5f8ec3d0ba929a47ce4fc990c16be03a55f766d89ecb64c7ecd3a341fcb2f3",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-catalogue-dependency-multiset-correction/runtime/catalogue_transport.py": {
+      "bytes": 13302,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "5eda399672d026f31bcb5ca7d6178676b1b6e8940b5f538409e043a7e4c8fe0a",
+      "uid": 1000
+    }
+  },
+  "pureRunnerPrepared": false,
+  "schema": 1,
+  "sourceClosureComplete": false,
+  "sourcePreparationPins": {
+    "bytes": 132779,
+    "gid": 1000,
+    "mode": 384,
+    "path": "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/source-preparation-pins.json",
+    "sha256": "c53610edcc6ecdb4288580ad716a5c49709f8328e9073c95a567b7c437611434",
+    "uid": 1000
+  },
+  "sourcePreparationRequest": {
+    "bytes": 2687,
+    "gid": 1000,
+    "mode": 384,
+    "path": "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/source-preparation-request.json",
+    "sha256": "5111063eee98b2e209f2a5a922e4cdb2c976f866a4d72ae98a559c13b0145805",
+    "uid": 1000
+  },
+  "staticInspection": {
+    "bytes": 5671,
+    "gid": 1000,
+    "mode": 384,
+    "sha256": "8899b9f948bb46656e9c07916ed65c06818654050d276ef3388f6a82165a88c7",
+    "uid": 1000
+  },
+  "wireRuntimeSeal": {
+    "bytes": 3428,
+    "gid": 1000,
+    "mode": 384,
+    "path": "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/wire-runtime-seal.json",
+    "sha256": "50580c7baf0db01f965750b8b41343c496f4a9bd350067e8617a955921d1a28b",
+    "uid": 1000
+  }
+}

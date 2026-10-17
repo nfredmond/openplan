@@ -1,0 +1,27 @@
+--- preserved/controls.py
++++ current/controls.py
+@@ -75,7 +75,7 @@
+     elif case=='outer-fields':value['extra']='INERT_EXTRA';reason='dependency-entry-fields'
+     elif case=='key-oid-bool':value=supplied([((1,700001,0,1255,300001,0,'n'),1)]);value['keys'][0]['tuple'][0]=True;reason='dependency-key-oid'
+     elif case=='key-oid-range':value=supplied([((4294967296,700001,0,1255,300001,0,'n'),1)]);reason='dependency-key-oid'
+-    elif case=='subid-bool':value=supplied([((1259,700001,1,1255,300001,0,'n'),1)]);value['keys'][0]['tuple'][2]=True;reason='dependency-key-subid'
++    elif case=='subid-bool':value=supplied([((1259,700001,1,1255,300001,0,'n'),1)]);value['keys'][0]['tuple'][2]=True;value['rows'][0]['objsubid']=True;reason='dependency-key-subid'
+     elif case=='subid-range':value=supplied([((1259,700001,2147483648,1255,300001,0,'n'),1)]);reason='dependency-key-subid'
+     elif case=='multiplicity-bool':value=supplied([((1259,700001,0,1255,300001,0,'n'),1)]);value['keys'][0]['multiplicity']=True;value['rows'][0]['multiplicity']=True;reason='dependency-multiplicity'
+     elif case=='multiplicity-zero':value['rows'][0]['multiplicity']=0;reason='dependency-multiplicity'
+--- preserved/mutation-plan.json
++++ current/mutation-plan.json
+@@ -41,10 +41,10 @@
+   },
+   {
+     "anchor": "        require(type(value[index]) is int and 0<value[index]<=4294967295,'dependency-key-oid')",
+-    "case": "key-oid-bool",
+-    "expected": "dependency-manifest-oid-type",
++    "case": "key-oid-range",
++    "expected": "dependency-manifest-oid-range",
+     "file": "catalogue_policy.py",
+-    "name": "key-oid-type",
++    "name": "key-oid-range",
+     "replacement": "        pass # supplied omitted key OID type/range"
+   },
+   {

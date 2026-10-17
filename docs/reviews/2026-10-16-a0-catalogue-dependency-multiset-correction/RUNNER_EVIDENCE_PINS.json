@@ -1,0 +1,64 @@
+{
+  "controlCorrectionDiff": {
+    "bytes": 1736,
+    "gid": 1000,
+    "mode": 384,
+    "sha256": "be02fdfd51833d67d21239e377f73762d76e1582c1bbbf9bee14de057534a288",
+    "uid": 1000
+  },
+  "inputCount": 478,
+  "nativeOperationGranted": false,
+  "noSubjectImportCompileEvaluation": true,
+  "observedOutcomes": null,
+  "originalParentDesignUnchanged": {
+    "bytes": 6057,
+    "gid": 1000,
+    "mode": 436,
+    "sha256": "6df49d214bf13632cc57fffc1d400d11ab923fae4dc8a4cb974439f4032c5e37",
+    "uid": 1000
+  },
+  "parentDispositionDesignOnly": {
+    "bytes": 3266,
+    "gid": 1000,
+    "mode": 436,
+    "sha256": "f5814f49020df2525b190297d808da0ae8a67d5d0d8bb1c1c7412dad25c471c1",
+    "uid": 1000
+  },
+  "prepared": {
+    "bytes": 151305,
+    "gid": 1000,
+    "mode": 384,
+    "sha256": "9fbda00edd4773ed858e40af82d0415faa6266a10da6acddf8b2e1bb5ed5668a",
+    "uid": 1000
+  },
+  "preservedInventory": {
+    "bytes": 17408,
+    "gid": 1000,
+    "mode": 384,
+    "sha256": "c48f383bae89417bac0ddf45a40705f3aad66fec1e78df5d00bd0696141bfefd",
+    "uid": 1000
+  },
+  "request": {
+    "bytes": 2814,
+    "gid": 1000,
+    "mode": 384,
+    "sha256": "70c03eccb3feb16c67dd4eb4906bbdb6495d1fa4cc0f04aa6b4e1a5403a8a5d2",
+    "uid": 1000
+  },
+  "sourceCount": 26,
+  "stage": "SOURCE_PREPARATION_ONLY_NO_GRANT",
+  "staticInspection": {
+    "bytes": 10373,
+    "gid": 1000,
+    "mode": 384,
+    "sha256": "e9157f59d98c7c24b61eb43dd43b721eab52c3e4ea28ddfd6f399ae09dab5d63",
+    "uid": 1000
+  },
+  "wireRuntimeSealUnchanged": {
+    "bytes": 3428,
+    "gid": 1000,
+    "mode": 384,
+    "sha256": "50580c7baf0db01f965750b8b41343c496f4a9bd350067e8617a955921d1a28b",
+    "uid": 1000
+  }
+}

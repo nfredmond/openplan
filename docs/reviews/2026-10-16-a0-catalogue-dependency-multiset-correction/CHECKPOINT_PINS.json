@@ -1,0 +1,306 @@
+{
+  "actualEvidencePins": {
+    "bytes": 830147,
+    "gid": 1000,
+    "mode": 384,
+    "sha256": "1e4915d5b3810f2f4087589b019e30fc47157faf92d50532ffb6fbb043b95266",
+    "uid": 1000
+  },
+  "assignedAppTree": "3e85cdc3916a81260bebc96c86ced4fd2c76b168",
+  "excludesSelfToAvoidCircularHash": true,
+  "files": {
+    "docs/reviews/2026-10-16-a0-catalogue-dependency-multiplicity-preparation/ASSESSMENT.md": {
+      "bytes": 12290,
+      "gid": 1000,
+      "gitBlob": "80f78f346d36855e174732f8782e4584be5559ff",
+      "gitMode": "100644",
+      "mode": 436,
+      "sha256": "8e5b0c102ba4b2985b666dbb106605a64a4fffb9acfdf360bb2a811118d4f37c",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-catalogue-dependency-multiplicity-preparation/EVIDENCE_PINS.json": {
+      "bytes": 3578,
+      "gid": 1000,
+      "gitBlob": "e220d563e99be2cd31b1f17513edb3a10b37396b",
+      "gitMode": "100644",
+      "mode": 420,
+      "sha256": "c660b57bf5735fb2b2389bc485974df6105439c4da599d7496521833df8e8e27",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-catalogue-dependency-multiplicity-preparation/PROTOCOL_OPTIONS.md": {
+      "bytes": 8467,
+      "gid": 1000,
+      "gitBlob": "05a9824e6029ecb830670f9f1e295c696b4ba6df",
+      "gitMode": "100644",
+      "mode": 436,
+      "sha256": "aee3ad0f9d555ac3f003adbd69abd8ddfa5becd940e8699b6b6f54b6a7cea753",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-catalogue-dependency-multiplicity-preparation/SOURCES.md": {
+      "bytes": 4371,
+      "gid": 1000,
+      "gitBlob": "7e7a1062a3502fef34403b8ab58a6e16720d14a7",
+      "gitMode": "100644",
+      "mode": 436,
+      "sha256": "9849805ca78aebcd5564f8ee100b344728d6e42f1f69fecfe01871001a6b6b61",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-catalogue-dependency-multiplicity-preparation/STATUS.md": {
+      "bytes": 2025,
+      "gid": 1000,
+      "gitBlob": "3ef56c49495f85ea4b0e0c192bf81c8a409bd477",
+      "gitMode": "100644",
+      "mode": 436,
+      "sha256": "caab8ef4339335d3b22029e8a8466a8af8b863d7ac56218bbc542fa9daebffe2",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-catalogue-dependency-multiset-correction/CONTROL_CORRECTION.md": {
+      "bytes": 2357,
+      "gid": 1000,
+      "gitBlob": "d2acdbeba9adbda34fed4d168fa549ac1d138916",
+      "gitMode": "100644",
+      "mode": 436,
+      "sha256": "de712ba4bef25be5e607dbb5e99761021ac0f807ff664d651ebb8eef8e73fa40",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-catalogue-dependency-multiset-correction/CONTROL_PLAN.md": {
+      "bytes": 5515,
+      "gid": 1000,
+      "gitBlob": "7471179a169a18ab9080dc5245c07ed18677d25a",
+      "gitMode": "100644",
+      "mode": 436,
+      "sha256": "398691664992fc1ae8e51702829b8e0c4806335d863d23d0fe585a2feb68ca0f",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-catalogue-dependency-multiset-correction/EVIDENCE_PINS.json": {
+      "bytes": 6207,
+      "gid": 1000,
+      "gitBlob": "7af6d3f83fddc254bad3c276ff0bb0660861fab0",
+      "gitMode": "100644",
+      "mode": 420,
+      "sha256": "76fad6a22fc64330de6cc04c1cf4bffc03da324ee9b70da4b2a54d77bc4e2016",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-catalogue-dependency-multiset-correction/FAULT_MAP.md": {
+      "bytes": 2200,
+      "gid": 1000,
+      "gitBlob": "332c2574fd44d11c7737adc9e34ab14bb6fce103",
+      "gitMode": "100644",
+      "mode": 420,
+      "sha256": "d5775fb317863250b799c3ef724d6578efde896018e8c50947f5467704bb1830",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-catalogue-dependency-multiset-correction/PARENT_CORRELATION_DESIGN.md": {
+      "bytes": 6057,
+      "gid": 1000,
+      "gitBlob": "f0da7cf4ca7051e9be23fedc55e863bcd0ae5b80",
+      "gitMode": "100644",
+      "mode": 436,
+      "sha256": "6df49d214bf13632cc57fffc1d400d11ab923fae4dc8a4cb974439f4032c5e37",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-catalogue-dependency-multiset-correction/PARENT_CORRELATION_DISPOSITION.md": {
+      "bytes": 3266,
+      "gid": 1000,
+      "gitBlob": "8f82ad8bf0ec79a22242ca892425498b4f0b8ee7",
+      "gitMode": "100644",
+      "mode": 436,
+      "sha256": "f5814f49020df2525b190297d808da0ae8a67d5d0d8bb1c1c7412dad25c471c1",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-catalogue-dependency-multiset-correction/PARENT_RECIPE.md": {
+      "bytes": 4006,
+      "gid": 1000,
+      "gitBlob": "5845be6fd3bc4c425f87e8c46f77ae5634e36623",
+      "gitMode": "100644",
+      "mode": 436,
+      "sha256": "4d66955bbc6284575a5ecdb0e766f1e766c5f2ab1791dfc85ef5a1c3bf1877cb",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-catalogue-dependency-multiset-correction/PREPARATION_STATUS.md": {
+      "bytes": 2209,
+      "gid": 1000,
+      "gitBlob": "b3233dd3ff6529f2ee70d3a8abc652e4c87de30a",
+      "gitMode": "100644",
+      "mode": 436,
+      "sha256": "e7a613018bba2cfd030d95ba0322364339ad40c62bc12ba3e780e6f87d37680b",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-catalogue-dependency-multiset-correction/REPORT.md": {
+      "bytes": 16812,
+      "gid": 1000,
+      "gitBlob": "9e730f66aae480191fc8616d1fc5193520cf25b6",
+      "gitMode": "100644",
+      "mode": 436,
+      "sha256": "02e372042cc34af2f9ff4033bda8caa9664c8438cca42a024ce2f36390ec0182",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-catalogue-dependency-multiset-correction/RUNNER_EVIDENCE_PINS.json": {
+      "bytes": 1665,
+      "gid": 1000,
+      "gitBlob": "ea7d15cad601fa776818941766d659effeeb85b7",
+      "gitMode": "100644",
+      "mode": 384,
+      "sha256": "044c227476a1baf0e55bff0f77264223a51a7edfc603cf582acda3ab9c23b484",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-catalogue-dependency-multiset-correction/RUNNER_PREPARATION.md": {
+      "bytes": 3334,
+      "gid": 1000,
+      "gitBlob": "15c5e79e9d72cbc2fbe872131333525de34ac6fd",
+      "gitMode": "100644",
+      "mode": 436,
+      "sha256": "e7875a8a6be572321e507907bc9e6db436350dffca3bb89c2678704f1265bcd5",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-catalogue-dependency-multiset-correction/SOURCE_DELTA.md": {
+      "bytes": 2322,
+      "gid": 1000,
+      "gitBlob": "d361c3b624b00cf43bca2c395dbbc6ea69e4ce44",
+      "gitMode": "100644",
+      "mode": 436,
+      "sha256": "466fc8a306115dd4c73424a9ffa0a5752c68a30fff8cf75dd57582704945c93a",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-catalogue-dependency-multiset-correction/STATIC_OUTCOME_TRACE.md": {
+      "bytes": 4929,
+      "gid": 1000,
+      "gitBlob": "a5a889f42491fba924efcce7bc0c7cca79a7bb14",
+      "gitMode": "100644",
+      "mode": 436,
+      "sha256": "d1b2b33b66353018e067cb89bddc097d560a187ae00fc1141c05780b039eba21",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-catalogue-dependency-multiset-correction/VALIDATION.md": {
+      "bytes": 9349,
+      "gid": 1000,
+      "gitBlob": "eda9a5e1217743ffb8b80d2ba02d78577ba6b56a",
+      "gitMode": "100644",
+      "mode": 436,
+      "sha256": "1ea7fa1aaf246781b717c54f3c4903d79450a03eb302d5dd3ef45f47f0847324",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-catalogue-dependency-multiset-correction/WIRE_CONTRACT.md": {
+      "bytes": 4776,
+      "gid": 1000,
+      "gitBlob": "40027a60a7b438b52233a80eefc398a8101d2887",
+      "gitMode": "100644",
+      "mode": 436,
+      "sha256": "c502669cdb585bf2c7d064a29a0259b9984eab2958443fbef42f361743f534c0",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-catalogue-dependency-multiset-correction/control-correction.delta.patch": {
+      "bytes": 1736,
+      "gid": 1000,
+      "gitBlob": "bdddc9c6ea83425001d95feb1288dfe2b1ab5ed7",
+      "gitMode": "100644",
+      "mode": 384,
+      "sha256": "be02fdfd51833d67d21239e377f73762d76e1582c1bbbf9bee14de057534a288",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-catalogue-dependency-multiset-correction/controls.py": {
+      "bytes": 24344,
+      "gid": 1000,
+      "gitBlob": "53b6fca42351d51c118675e59eaa27d9f4526edf",
+      "gitMode": "100644",
+      "mode": 420,
+      "sha256": "37ece165ec4cbf70a6d1cd6dc53bfa12032b7a79a307571de01059c4aff7a74b",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-catalogue-dependency-multiset-correction/final_checks.py": {
+      "bytes": 7613,
+      "gid": 1000,
+      "gitBlob": "0596b989820a3b03fcde40f9642168697c425750",
+      "gitMode": "100644",
+      "mode": 436,
+      "sha256": "4bad0c9b44f06caca148f757b52e4f38395e43996c34cbfaeefe6c1b2c158b39",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-catalogue-dependency-multiset-correction/mutation-plan.json": {
+      "bytes": 9282,
+      "gid": 1000,
+      "gitBlob": "e4a122791c3773366b855df4b51d6ee31aa69ab0",
+      "gitMode": "100644",
+      "mode": 420,
+      "sha256": "adb53e88a02505e69be207a39bd0c1ed70c39903c691155400fd6d5f79f7f3fe",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-catalogue-dependency-multiset-correction/prepare.py": {
+      "bytes": 1892,
+      "gid": 1000,
+      "gitBlob": "7b7a0d19543baf84d4fe4214ef55ee24191ceae3",
+      "gitMode": "100644",
+      "mode": 436,
+      "sha256": "54c16f3b64231529720a5ecbb73c3a2437990d6c9d0fd25c8030cc5ee92f5959",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-catalogue-dependency-multiset-correction/runtime.delta.patch": {
+      "bytes": 11639,
+      "gid": 1000,
+      "gitBlob": "76e20d2c7082301d0b767598929f1f936a058c79",
+      "gitMode": "100644",
+      "mode": 420,
+      "sha256": "664ff3f5d64e69d4b2d9f4e449f0be9c61e881681964380f140cfe5d900e13af",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-catalogue-dependency-multiset-correction/runtime/catalogue.py": {
+      "bytes": 12581,
+      "gid": 1000,
+      "gitBlob": "6cbc1ede538b63db637f0e36b1f79ba24cbcd236",
+      "gitMode": "100644",
+      "mode": 420,
+      "sha256": "2ef99693ce6c464a9c3b8d85302b0559b12bbc16221050c32562e45643c56cb9",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-catalogue-dependency-multiset-correction/runtime/catalogue_policy.py": {
+      "bytes": 54123,
+      "gid": 1000,
+      "gitBlob": "2e01fe72dfc15232af4e15573966ec83c8b2ae4b",
+      "gitMode": "100644",
+      "mode": 420,
+      "sha256": "bd5f8ec3d0ba929a47ce4fc990c16be03a55f766d89ecb64c7ecd3a341fcb2f3",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-catalogue-dependency-multiset-correction/runtime/catalogue_transport.py": {
+      "bytes": 13302,
+      "gid": 1000,
+      "gitBlob": "a91e034d05c17d15446706fa5b4cff8990e266ed",
+      "gitMode": "100644",
+      "mode": 420,
+      "sha256": "5eda399672d026f31bcb5ca7d6178676b1b6e8940b5f538409e043a7e4c8fe0a",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-catalogue-dependency-multiset-correction/window.py": {
+      "bytes": 10525,
+      "gid": 1000,
+      "gitBlob": "5a7948b1c604ce2368e8f7853cdf1899981c7f8e",
+      "gitMode": "100644",
+      "mode": 436,
+      "sha256": "6a430185136f5fe40523deb72002859509c019d91fe475ef30d9b8444fade5e9",
+      "uid": 1000
+    }
+  },
+  "fixtureLaunchable": false,
+  "historicalApp": "d577a9cd955018b3253f42b3d9af2a96a9a10b53",
+  "historicalSource": "f8a571bb0a18b8b6501870acb5ef1e760d487e1c",
+  "nativeOperationGranted": false,
+  "parent": "c20c51fcbb76d8ad394dfa7eedf8b0de2368aa50",
+  "parentExecutableAuthored": false,
+  "rootAcceptance": {
+    "bytes": 5876,
+    "gid": 1000,
+    "mode": 384,
+    "sha256": "a0250b5a70458261d801a213dbb0e7e314559115dd3b712858be24d48c82df12",
+    "uid": 1000
+  },
+  "savedDataAudit": {
+    "bytes": 193262,
+    "gid": 1000,
+    "mode": 384,
+    "sha256": "ba1e0d02a53818a48fc18da09b1604b220a3a6258e790dcfcc3f01d8beca47ad",
+    "uid": 1000
+  },
+  "schema": 1,
+  "sourceClosureComplete": false,
+  "status": "BOUNDED_PURE_RESULTS_CHECKPOINT"
+}

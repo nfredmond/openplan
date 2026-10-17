@@ -1,0 +1,178 @@
+[
+  {
+    "anchor": "    same({'status','rawCount','uniqueCount','rawLimit','uniqueLimit','keys','rows'},set(entry),'dependency-entry-fields')",
+    "case": "outer-fields",
+    "expected": "dependency-wire-fields",
+    "file": "catalogue_policy.py",
+    "name": "entry-fields",
+    "replacement": "    pass # supplied omitted wire field guard"
+  },
+  {
+    "anchor": "    same('complete',entry['status'],'dependency-status')",
+    "case": "refused",
+    "expected": "dependency-refusal-status",
+    "file": "catalogue_policy.py",
+    "name": "refusal-status",
+    "replacement": "    pass # supplied accepted refusal"
+  },
+  {
+    "anchor": "same(8192,entry['rawLimit'],'dependency-raw-limit')",
+    "case": "raw-limit",
+    "expected": "dependency-wire-limit",
+    "file": "catalogue_policy.py",
+    "name": "raw-limit",
+    "replacement": "None"
+  },
+  {
+    "anchor": "0<=unique<=raw<=8192,'dependency-count-bounds'",
+    "case": "raw-over",
+    "expected": "dependency-raw-overflow",
+    "file": "catalogue_policy.py",
+    "name": "raw-count-bound",
+    "replacement": "0<=unique<=raw<=8193,'dependency-count-bounds'"
+  },
+  {
+    "anchor": "    require(len(entry['keys'])==unique and len(entry['rows'])==unique,'dependency-cardinality')",
+    "case": "unique-count",
+    "expected": "dependency-unique-cardinality",
+    "file": "catalogue_policy.py",
+    "name": "cardinality",
+    "replacement": "    pass # supplied omitted cardinality"
+  },
+  {
+    "anchor": "        require(type(value[index]) is int and 0<value[index]<=4294967295,'dependency-key-oid')",
+    "case": "key-oid-range",
+    "expected": "dependency-manifest-oid-range",
+    "file": "catalogue_policy.py",
+    "name": "key-oid-range",
+    "replacement": "        pass # supplied omitted key OID type/range"
+  },
+  {
+    "anchor": "        require(type(value[index]) is int and -2147483648<=value[index]<=2147483647,'dependency-key-subid')",
+    "case": "subid-bool",
+    "expected": "dependency-manifest-subid-type",
+    "file": "catalogue_policy.py",
+    "name": "key-subid-type",
+    "replacement": "        pass # supplied omitted subid type/range"
+  },
+  {
+    "anchor": "    require(type(value) is int and value>0,'dependency-multiplicity')",
+    "case": "multiplicity-bool",
+    "expected": "dependency-multiplicity-type",
+    "file": "catalogue_policy.py",
+    "name": "multiplicity-type",
+    "replacement": "    require(isinstance(value,int) and value>0,'dependency-multiplicity')"
+  },
+  {
+    "anchor": "    require(type(value[6]) is str and value[6] in ['n','a','i','P','S','e','x'],'dependency-key-code')",
+    "case": "code",
+    "expected": "dependency-code-alphabet",
+    "file": "catalogue_policy.py",
+    "name": "dependency-code",
+    "replacement": "    pass # supplied omitted code alphabet"
+  },
+  {
+    "anchor": "    require(keys==sorted(set(keys)) and row_keys==sorted(set(row_keys)),'dependency-key-order-unique')",
+    "case": "order",
+    "expected": "dependency-code-tie-order",
+    "file": "catalogue_policy.py",
+    "name": "key-order",
+    "replacement": "    pass # supplied omitted both ordered key vectors"
+  },
+  {
+    "anchor": "    require(sum(key_counts)==raw and sum(row_counts)==raw\n            and typed(list(zip(keys,key_counts)),list(zip(row_keys,row_counts))),'dependency-counted-manifest')",
+    "case": "manifest",
+    "expected": "dependency-counted-manifest-agreement",
+    "file": "catalogue_policy.py",
+    "name": "counted-manifest",
+    "replacement": "    pass # supplied omitted sums and full counted manifest"
+  },
+  {
+    "anchor": "        same({'tuple','multiplicity'},set(item),'dependency-manifest-fields')",
+    "case": "manifest-fields",
+    "expected": "dependency-manifest-fields",
+    "file": "catalogue_policy.py",
+    "name": "manifest-fields",
+    "replacement": "        pass # supplied omitted manifest shape"
+  },
+  {
+    "anchor": "        same(set(DEPENDENCY_FIELDS)|{'multiplicity'},set(row),'dependency-row-fields')",
+    "case": "row-fields",
+    "expected": "dependency-payload-fields",
+    "file": "catalogue_policy.py",
+    "name": "row-fields",
+    "replacement": "        pass # supplied omitted payload row shape"
+  },
+  {
+    "anchor": " SELECT pg_catalog.count(*) AS n FROM pg_catalog.pg_depend d WHERE ",
+    "case": "sql",
+    "expected": "dependency-sql-raw",
+    "file": "catalogue_policy.py",
+    "name": "sql-raw-count",
+    "replacement": " SELECT pg_catalog.count(*)+1 AS n FROM pg_catalog.pg_depend d WHERE "
+  },
+  {
+    "anchor": "    group='d.classid,d.objid,d.objsubid,d.refclassid,d.refobjid,d.refobjsubid,d.deptype'",
+    "case": "sql",
+    "expected": "dependency-sql-unique",
+    "file": "catalogue_policy.py",
+    "name": "sql-group-key",
+    "replacement": "    group='d.classid,d.objid,d.objsubid,d.refclassid,d.refobjid,d.refobjsubid'"
+  },
+  {
+    "anchor": "    key_query=\"SELECT d.classid::pg_catalog.int8,d.objid::pg_catalog.int8,d.objsubid,d.refclassid::pg_catalog.int8,d.refobjid::pg_catalog.int8,d.refobjsubid,d.deptype::pg_catalog.text AS deptype,pg_catalog.count(*) AS multiplicity FROM pg_catalog.pg_depend d WHERE \"+predicate+' GROUP BY '+group+' ORDER BY '+order+' LIMIT 8193'",
+    "case": "sql",
+    "expected": "dependency-sql-keys",
+    "file": "catalogue_policy.py",
+    "name": "sql-key-predicate",
+    "replacement": "    key_query=\"SELECT d.classid::pg_catalog.int8,d.objid::pg_catalog.int8,d.objsubid,d.refclassid::pg_catalog.int8,d.refobjid::pg_catalog.int8,d.refobjsubid,d.deptype::pg_catalog.text AS deptype,pg_catalog.count(*) AS multiplicity FROM pg_catalog.pg_depend d WHERE \"+'TRUE'+' GROUP BY '+group+' ORDER BY '+order+' LIMIT 8193'"
+  },
+  {
+    "anchor": "      'dependencies':(8192,\"SELECT d.classid::pg_catalog.int8,d.objid::pg_catalog.int8,d.objsubid,d.refclassid::pg_catalog.int8,d.refobjid::pg_catalog.int8,d.refobjsubid,d.deptype::pg_catalog.text AS deptype,pg_catalog.count(*) AS multiplicity FROM pg_catalog.pg_depend d WHERE (d.classid,d.objid) IN (SELECT classid,objid FROM object_roots UNION SELECT 'pg_catalog.pg_proc'::pg_catalog.regclass,oid FROM funcs UNION SELECT 'pg_catalog.pg_class'::pg_catalog.regclass,oid FROM rels) GROUP BY d.classid,d.objid,d.objsubid,d.refclassid,d.refobjid,d.refobjsubid,d.deptype ORDER BY d.classid,d.objid,d.objsubid,d.refclassid,d.refobjid,d.refobjsubid,pg_catalog.ascii(d.deptype::pg_catalog.text)\"),",
+    "case": "sql",
+    "expected": "dependency-sql-rows",
+    "file": "catalogue_policy.py",
+    "name": "sql-row-predicate",
+    "replacement": "      'dependencies':(8192,\"SELECT d.classid::pg_catalog.int8,d.objid::pg_catalog.int8,d.objsubid,d.refclassid::pg_catalog.int8,d.refobjid::pg_catalog.int8,d.refobjsubid,d.deptype::pg_catalog.text AS deptype,pg_catalog.count(*) AS multiplicity FROM pg_catalog.pg_depend d WHERE TRUE GROUP BY d.classid,d.objid,d.objsubid,d.refclassid,d.refobjid,d.refobjsubid,d.deptype ORDER BY d.classid,d.objid,d.objsubid,d.refclassid,d.refobjid,d.refobjsubid,pg_catalog.ascii(d.deptype::pg_catalog.text)\"),"
+  },
+  {
+    "anchor": " SELECT *,n<=8192 AND u<=8192 AND nk=u AND nr=u AND km=n AND rm=n AS complete FROM dependency_checks)",
+    "case": "sql",
+    "expected": "dependency-sql-decision",
+    "file": "catalogue_policy.py",
+    "name": "sql-complete-sums",
+    "replacement": " SELECT *,n<=8192 AND u<=8192 AND nk=u AND nr=u AS complete FROM dependency_checks)"
+  },
+  {
+    "anchor": "key_order='k.classid,k.objid,k.objsubid,k.refclassid,k.refobjid,k.refobjsubid,pg_catalog.ascii(k.deptype::pg_catalog.text)'",
+    "case": "sql",
+    "expected": "dependency-sql-key-order",
+    "file": "catalogue_policy.py",
+    "name": "sql-key-code-order",
+    "replacement": "key_order='k.classid,k.objid,k.objsubid,k.refclassid,k.refobjid,k.refobjsubid,ascii(k.deptype::pg_catalog.text)'"
+  },
+  {
+    "anchor": "row_order='r.classid,r.objid,r.objsubid,r.refclassid,r.refobjid,r.refobjsubid,pg_catalog.ascii(r.deptype::pg_catalog.text)'",
+    "case": "sql",
+    "expected": "dependency-sql-row-order",
+    "file": "catalogue_policy.py",
+    "name": "sql-row-code-order",
+    "replacement": "row_order='r.classid,r.objid,r.objsubid,r.refclassid,r.refobjid,r.refobjsubid,ascii(r.deptype::pg_catalog.text)'"
+  },
+  {
+    "anchor": "    key_query=\"SELECT d.classid::pg_catalog.int8,d.objid::pg_catalog.int8,d.objsubid,d.refclassid::pg_catalog.int8,d.refobjid::pg_catalog.int8,d.refobjsubid,d.deptype::pg_catalog.text AS deptype,pg_catalog.count(*) AS multiplicity FROM pg_catalog.pg_depend d WHERE \"+predicate+' GROUP BY '+group+' ORDER BY '+order+' LIMIT 8193'",
+    "case": "sql",
+    "expected": "dependency-sql-keys",
+    "file": "catalogue_policy.py",
+    "name": "sql-key-sentinel",
+    "replacement": "    key_query=\"SELECT d.classid::pg_catalog.int8,d.objid::pg_catalog.int8,d.objsubid,d.refclassid::pg_catalog.int8,d.refobjid::pg_catalog.int8,d.refobjsubid,d.deptype::pg_catalog.text AS deptype,pg_catalog.count(*) AS multiplicity FROM pg_catalog.pg_depend d WHERE \"+predicate+' GROUP BY '+group+' ORDER BY '+order+' LIMIT 8192'"
+  },
+  {
+    "anchor": "\"\"\"+query+\"\"\" LIMIT 8193),",
+    "case": "sql",
+    "expected": "dependency-sql-rows",
+    "file": "catalogue_policy.py",
+    "name": "sql-row-sentinel",
+    "replacement": "\"\"\"+query+\"\"\" LIMIT 8192),"
+  }
+]

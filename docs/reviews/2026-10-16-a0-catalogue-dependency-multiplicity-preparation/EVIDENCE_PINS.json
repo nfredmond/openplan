@@ -1,0 +1,106 @@
+{
+  "assessment": {
+    "bytes": 12290,
+    "gid": 1000,
+    "mode": 436,
+    "sha256": "8e5b0c102ba4b2985b666dbb106605a64a4fffb9acfdf360bb2a811118d4f37c",
+    "uid": 1000
+  },
+  "assignedAppTree": "3e85cdc3916a81260bebc96c86ced4fd2c76b168",
+  "assignedHEAD": "c20c51fcbb76d8ad394dfa7eedf8b0de2368aa50",
+  "consumersAuthored": false,
+  "controlsAuthored": false,
+  "fixtureLaunchable": false,
+  "nativeProposalCreated": false,
+  "newLocalCommit": null,
+  "operatingAuthorityReusable": false,
+  "privateRoot": "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiplicity-preparation-20261016",
+  "protocolOptions": {
+    "bytes": 8467,
+    "gid": 1000,
+    "mode": 436,
+    "sha256": "aee3ad0f9d555ac3f003adbd69abd8ddfa5becd940e8699b6b6f54b6a7cea753",
+    "uid": 1000
+  },
+  "protocolSelection": "ROOT_PENDING_BEFORE_AUTHORING",
+  "publicBeforeThisIndex": {
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-catalogue-dependency-multiplicity-preparation/ASSESSMENT.md": {
+      "bytes": 12290,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "8e5b0c102ba4b2985b666dbb106605a64a4fffb9acfdf360bb2a811118d4f37c",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-catalogue-dependency-multiplicity-preparation/PROTOCOL_OPTIONS.md": {
+      "bytes": 8467,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "aee3ad0f9d555ac3f003adbd69abd8ddfa5becd940e8699b6b6f54b6a7cea753",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-catalogue-dependency-multiplicity-preparation/SOURCES.md": {
+      "bytes": 4371,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "9849805ca78aebcd5564f8ee100b344728d6e42f1f69fecfe01871001a6b6b61",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-catalogue-dependency-multiplicity-preparation/STATUS.md": {
+      "bytes": 2025,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "caab8ef4339335d3b22029e8a8466a8af8b863d7ac56218bbc542fa9daebffe2",
+      "uid": 1000
+    }
+  },
+  "runtime": "HOLD",
+  "savedDataReadback": {
+    "bytes": 49835,
+    "gid": 1000,
+    "mode": 384,
+    "sha256": "19d1da28742adc47ecc801d38aa07b9c6a735b80d03b9d69b9fce105ad48a2c3",
+    "uid": 1000
+  },
+  "schema": 1,
+  "selectedOriginalEvidenceFiles": 81,
+  "semanticReadback": {
+    "bytes": 676,
+    "gid": 1000,
+    "mode": 384,
+    "sha256": "5a056910e0acedd8758965bc1178f3161efe6a60dae4f863654deec9497ce672",
+    "uid": 1000
+  },
+  "separateParentCorrelationDisposition": "ROOT_PENDING",
+  "sourceClosureComplete": false,
+  "sourceDataPins": {
+    "bytes": 29430,
+    "gid": 1000,
+    "mode": 384,
+    "path": "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiplicity-preparation-20261016/source-data-pins.json",
+    "sha256": "d78998a2f4b2f887b5226c323b14e2ceecb174387ba9dcac8933bc44591f4b58",
+    "uid": 1000
+  },
+  "sourceIndex": {
+    "bytes": 2780,
+    "gid": 1000,
+    "mode": 384,
+    "sha256": "70ff50499835576b494474285d92c3ddfb0f0001ff2c5dc5bb246a7c0f47b075",
+    "uid": 1000
+  },
+  "sources": {
+    "bytes": 4371,
+    "gid": 1000,
+    "mode": 436,
+    "sha256": "9849805ca78aebcd5564f8ee100b344728d6e42f1f69fecfe01871001a6b6b61",
+    "uid": 1000
+  },
+  "stage": "FIRST_ENGINEERING_OPTIONS_SOURCE_DATA_ONLY",
+  "status": {
+    "bytes": 2025,
+    "gid": 1000,
+    "mode": 436,
+    "sha256": "caab8ef4339335d3b22029e8a8466a8af8b863d7ac56218bbc542fa9daebffe2",
+    "uid": 1000
+  },
+  "windowRequested": false
+}

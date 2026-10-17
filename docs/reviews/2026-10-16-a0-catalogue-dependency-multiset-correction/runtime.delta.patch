@@ -1,0 +1,140 @@
+--- frozen4fbb/runtime/catalogue_policy.py
++++ NEW/runtime/catalogue_policy.py
+@@ -5,7 +5,7 @@
+ import re
+ from pathlib import Path
+ 
+-ROOT=Path('/home/nathaniel/.local/state/openplan/a0-catalogue-trigger-completeness-correction-20261016')
++ROOT=Path('/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016')
+ SOURCE='f8a571bb0a18b8b6501870acb5ef1e760d487e1c'
+ APP='d577a9cd955018b3253f42b3d9af2a96a9a10b53'
+ CONNECTOR='228ce912b1cf63dba408445422dc6e2b690d91f4'
+@@ -15,14 +15,14 @@
+ TARGET='openplan_a0_limit_c730358675ac8bb47ac15fdd'
+ OID=6227945
+ SYSTEM='7683856985084612646'
+-UNIT='openplan-a0-catalogue-trigger-completeness-20261016'
++UNIT='openplan-a0-catalogue-dependency-multiset-20261016'
+ RUNTIME=180
+ STDOUT_MAX=8388608
+ STDERR_MAX=65536
+ INPUT_MAX=2097152
+ ABSENT_ROOT='/nonexistent'
+-PASSFILE=ABSENT_ROOT+'/openplan-a0-catalogue-trigger-completeness-20261016.pgpass'
+-SERVICEFILE=ABSENT_ROOT+'/openplan-a0-catalogue-trigger-completeness-20261016.pg_service.conf'
++PASSFILE=ABSENT_ROOT+'/openplan-a0-catalogue-dependency-multiset-20261016.pgpass'
++SERVICEFILE=ABSENT_ROOT+'/openplan-a0-catalogue-dependency-multiset-20261016.pg_service.conf'
+ HOST_ENV={'PATH':'/usr/bin:/bin','HOME':ABSENT_ROOT,'LANG':'C.UTF-8'}
+ CONTAINER='a4181e334bb0da63e213aaea5966d163e24faab58ddb3e6122665b3c41042cce'
+ PREFIX=['/usr/bin/docker','exec','-i',CONTAINER]
+@@ -300,7 +300,7 @@
+       'function_rights':(8192,"SELECT r.oid::pg_catalog.int8 AS role_oid,f.oid::pg_catalog.int8 AS function_oid,pg_catalog.has_function_privilege(r.oid,f.oid,'EXECUTE') AS execute,pg_catalog.has_schema_privilege(r.oid,f.pronamespace,'USAGE') AS schema_usage FROM pg_catalog.pg_roles r CROSS JOIN pg_catalog.pg_proc f WHERE r.oid IN (SELECT oid FROM roles) AND r.oid>0 AND f.oid IN (SELECT oid FROM funcs) ORDER BY r.oid,f.oid"),
+       'default_acl':(128,"SELECT d.oid::pg_catalog.int8,d.defaclrole::pg_catalog.int8,d.defaclnamespace::pg_catalog.int8,d.defaclobjtype,d.defaclacl,(SELECT pg_catalog.json_agg(pg_catalog.to_jsonb(x)) FROM pg_catalog.aclexplode(d.defaclacl) x) AS expanded_acl FROM pg_catalog.pg_default_acl d WHERE d.defaclrole IN (SELECT oid FROM roles) AND (d.defaclnamespace=0 OR d.defaclnamespace IN (SELECT relnamespace FROM pg_catalog.pg_class WHERE oid IN (SELECT oid FROM rels))) ORDER BY d.oid"),
+       'functions':(64,function_projection(expected)),
+-      'dependencies':(8192,"SELECT d.classid::pg_catalog.int8,d.objid::pg_catalog.int8,d.objsubid,d.refclassid::pg_catalog.int8,d.refobjid::pg_catalog.int8,d.refobjsubid,d.deptype FROM pg_catalog.pg_depend d WHERE (d.classid,d.objid) IN (SELECT classid,objid FROM object_roots UNION SELECT 'pg_catalog.pg_proc'::pg_catalog.regclass,oid FROM funcs UNION SELECT 'pg_catalog.pg_class'::pg_catalog.regclass,oid FROM rels) ORDER BY d.classid,d.objid,d.objsubid,d.refclassid,d.refobjid,d.refobjsubid"),
++      'dependencies':(8192,"SELECT d.classid::pg_catalog.int8,d.objid::pg_catalog.int8,d.objsubid,d.refclassid::pg_catalog.int8,d.refobjid::pg_catalog.int8,d.refobjsubid,d.deptype::pg_catalog.text AS deptype,pg_catalog.count(*) AS multiplicity FROM pg_catalog.pg_depend d WHERE (d.classid,d.objid) IN (SELECT classid,objid FROM object_roots UNION SELECT 'pg_catalog.pg_proc'::pg_catalog.regclass,oid FROM funcs UNION SELECT 'pg_catalog.pg_class'::pg_catalog.regclass,oid FROM rels) GROUP BY d.classid,d.objid,d.objsubid,d.refclassid,d.refobjid,d.refobjsubid,d.deptype ORDER BY d.classid,d.objid,d.objsubid,d.refclassid,d.refobjid,d.refobjsubid,pg_catalog.ascii(d.deptype::pg_catalog.text)"),
+       'types':(512,"SELECT t.oid::pg_catalog.int8,t.typnamespace::pg_catalog.int8,t.typname,t.typowner::pg_catalog.int8,t.typtype,t.typbasetype::pg_catalog.int8,t.typtypmod,t.typcollation::pg_catalog.int8,t.typnotnull,t.typdefault,t.typacl,t.typrelid::pg_catalog.int8,t.typelem::pg_catalog.int8 FROM pg_catalog.pg_type t WHERE t.oid IN (SELECT atttypid FROM pg_catalog.pg_attribute WHERE attrelid IN (SELECT oid FROM rels) AND attnum>0 UNION SELECT prorettype FROM pg_catalog.pg_proc WHERE oid IN (SELECT oid FROM funcs)) ORDER BY t.oid"),
+       'extensions':(128,"SELECT e.oid::pg_catalog.int8,e.extname,e.extversion,e.extowner::pg_catalog.int8,e.extnamespace::pg_catalog.int8 FROM pg_catalog.pg_extension e WHERE e.oid IN (SELECT refobjid FROM pg_catalog.pg_depend WHERE refclassid='pg_catalog.pg_extension'::pg_catalog.regclass AND (classid,objid) IN (SELECT 'pg_catalog.pg_proc'::pg_catalog.regclass,oid FROM funcs UNION SELECT 'pg_catalog.pg_type'::pg_catalog.regclass,atttypid FROM pg_catalog.pg_attribute WHERE attrelid IN (SELECT oid FROM rels))) ORDER BY e.oid")}
+ 
+@@ -380,11 +380,89 @@
+     return {'count':payload['count'],'limit':payload['limit'],'rows':rows}
+ 
+ 
++DEPENDENCY_FIELDS=('classid','objid','objsubid','refclassid','refobjid','refobjsubid','deptype')
++
++
++def dependency_sql(query):
++    # Fixed source paths preserve the full projected multiset. No captured SQL.
++    predicate="(d.classid,d.objid) IN (SELECT classid,objid FROM object_roots UNION SELECT 'pg_catalog.pg_proc'::pg_catalog.regclass,oid FROM funcs UNION SELECT 'pg_catalog.pg_class'::pg_catalog.regclass,oid FROM rels)"
++    group='d.classid,d.objid,d.objsubid,d.refclassid,d.refobjid,d.refobjsubid,d.deptype'
++    order='d.classid,d.objid,d.objsubid,d.refclassid,d.refobjid,d.refobjsubid,pg_catalog.ascii(d.deptype::pg_catalog.text)'
++    key_query="SELECT d.classid::pg_catalog.int8,d.objid::pg_catalog.int8,d.objsubid,d.refclassid::pg_catalog.int8,d.refobjid::pg_catalog.int8,d.refobjsubid,d.deptype::pg_catalog.text AS deptype,pg_catalog.count(*) AS multiplicity FROM pg_catalog.pg_depend d WHERE "+predicate+' GROUP BY '+group+' ORDER BY '+order+' LIMIT 8193'
++    key_order='k.classid,k.objid,k.objsubid,k.refclassid,k.refobjid,k.refobjsubid,pg_catalog.ascii(k.deptype::pg_catalog.text)'
++    row_order='r.classid,r.objid,r.objsubid,r.refclassid,r.refobjid,r.refobjsubid,pg_catalog.ascii(r.deptype::pg_catalog.text)'
++    return """(WITH dependency_raw AS MATERIALIZED (
++ SELECT pg_catalog.count(*) AS n FROM pg_catalog.pg_depend d WHERE """+predicate+"""),
++ dependency_unique AS MATERIALIZED (
++ SELECT pg_catalog.count(*) AS u FROM (SELECT 1 FROM pg_catalog.pg_depend d WHERE """+predicate+' GROUP BY '+group+""" ) full_groups),
++ dependency_keys AS MATERIALIZED (
++ """+key_query+"""),
++ dependency_rows AS MATERIALIZED (
++ """+query+""" LIMIT 8193),
++ dependency_checks AS (
++ SELECT (SELECT n FROM dependency_raw) AS n,(SELECT u FROM dependency_unique) AS u,
++ (SELECT pg_catalog.count(*) FROM dependency_keys) AS nk,(SELECT pg_catalog.count(*) FROM dependency_rows) AS nr,
++ coalesce((SELECT pg_catalog.sum(multiplicity) FROM dependency_keys),0) AS km,
++ coalesce((SELECT pg_catalog.sum(multiplicity) FROM dependency_rows),0) AS rm),
++ dependency_decision AS (
++ SELECT *,n<=8192 AND u<=8192 AND nk=u AND nr=u AND km=n AND rm=n AS complete FROM dependency_checks)
++ SELECT pg_catalog.jsonb_build_object('status',CASE WHEN complete THEN 'complete' ELSE 'refused' END,
++ 'rawCount',n,'uniqueCount',u,'rawLimit',8192,'uniqueLimit',8192,
++ 'keys',CASE WHEN complete THEN coalesce((SELECT pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
++ 'tuple',pg_catalog.jsonb_build_array(k.classid,k.objid,k.objsubid,k.refclassid,k.refobjid,k.refobjsubid,k.deptype),
++ 'multiplicity',k.multiplicity) ORDER BY """+key_order+""" ) FROM dependency_keys k),'[]'::pg_catalog.jsonb) ELSE '[]'::pg_catalog.jsonb END,
++ 'rows',CASE WHEN complete THEN coalesce((SELECT pg_catalog.jsonb_agg(pg_catalog.to_jsonb(r) ORDER BY """+row_order+""" ) FROM dependency_rows r),'[]'::pg_catalog.jsonb) ELSE '[]'::pg_catalog.jsonb END)
++ FROM dependency_decision)"""
++
++
++def dependency_key(value):
++    require(type(value) is list and len(value)==7,'dependency-key-shape')
++    for index in [0,1,3,4]:
++        require(type(value[index]) is int and 0<value[index]<=4294967295,'dependency-key-oid')
++    for index in [2,5]:
++        require(type(value[index]) is int and -2147483648<=value[index]<=2147483647,'dependency-key-subid')
++    require(type(value[6]) is str and value[6] in ['n','a','i','P','S','e','x'],'dependency-key-code')
++    return tuple(value)
++
++
++def dependency_multiplicity(value):
++    require(type(value) is int and value>0,'dependency-multiplicity')
++    return value
++
++
++def dependency_payload(entry):
++    require(type(entry) is dict,'dependency-entry-type')
++    same({'status','rawCount','uniqueCount','rawLimit','uniqueLimit','keys','rows'},set(entry),'dependency-entry-fields')
++    same('complete',entry['status'],'dependency-status')
++    same(8192,entry['rawLimit'],'dependency-raw-limit');same(8192,entry['uniqueLimit'],'dependency-unique-limit')
++    raw=entry['rawCount'];unique=entry['uniqueCount']
++    require(type(raw) is int and type(unique) is int and 0<=unique<=raw<=8192,'dependency-count-bounds')
++    require(type(entry['keys']) is list and type(entry['rows']) is list,'dependency-lists')
++    require(len(entry['keys'])==unique and len(entry['rows'])==unique,'dependency-cardinality')
++    keys=[];key_counts=[];row_keys=[];row_counts=[];rows=[]
++    for item in entry['keys']:
++        require(type(item) is dict,'dependency-manifest-item')
++        same({'tuple','multiplicity'},set(item),'dependency-manifest-fields')
++        keys.append(dependency_key(item['tuple']));key_counts.append(dependency_multiplicity(item['multiplicity']))
++    for row in entry['rows']:
++        require(type(row) is dict,'dependency-row-type')
++        same(set(DEPENDENCY_FIELDS)|{'multiplicity'},set(row),'dependency-row-fields')
++        key=dependency_key([row[name] for name in DEPENDENCY_FIELDS]);row_keys.append(key)
++        row_counts.append(dependency_multiplicity(row['multiplicity']))
++        rows.append(dict(zip(DEPENDENCY_FIELDS,key)))
++    require(keys==sorted(set(keys)) and row_keys==sorted(set(row_keys)),'dependency-key-order-unique')
++    require(sum(key_counts)==raw and sum(row_counts)==raw
++            and typed(list(zip(keys,key_counts)),list(zip(row_keys,row_counts))),'dependency-counted-manifest')
++    # The unchanged generic guards receive unique seven-field tuples only after
++    # the dedicated wire consumer has accounted for every raw occurrence.
++    return {'count':len(rows),'limit':8192,'rows':rows}
++
++
+ def catalogue_sql(expected):
+     # Each section has a full count and limit-one sentinel, never a partial success.
+     fields=[]
+     for name,(limit,query) in sections(expected).items():
+-        fields += [hextext(name),trigger_sql(query) if name=='triggers' else '(WITH q AS ('+query+') '+section_sql(limit,query)+')']
++        fields += [hextext(name),trigger_sql(query) if name=='triggers' else dependency_sql(query) if name=='dependencies' else '(WITH q AS ('+query+') '+section_sql(limit,query)+')']
+     return '('+catalogue_ctes()+'SELECT pg_catalog.jsonb_build_object('+','.join(fields)+'))'
+ 
+ 
+@@ -392,8 +470,9 @@
+     require(type(value) is dict,'catalogue-object')
+     same(set(sections()),set(value),'catalogue-section-set')
+     triggers=trigger_payload(value['triggers'])
++    dependencies=dependency_payload(value['dependencies'])
+     for name,(limit,_) in sections().items():
+-        section=triggers if name=='triggers' else value[name]
++        section=triggers if name=='triggers' else dependencies if name=='dependencies' else value[name]
+         same({'count','limit','rows'},set(section),'catalogue-section-shape')
+         same(limit,section['limit'],'catalogue-section-limit')
+         require(type(section['count']) is int and 0<=section['count']<=limit,'catalogue-section-overflow')
