@@ -1,0 +1,314 @@
+{
+  "actualTrial02": {
+    "all45FinallyRestored": true,
+    "controlsPID": 3730097,
+    "intactRefusals": 17,
+    "invocation": "d6a4bd22be0b4e00b30b55bab97bd9a9",
+    "namedMutants": 22,
+    "nativeDispatches": 0,
+    "outerExit": 0,
+    "parentTrials": 45,
+    "readerControls": 6,
+    "returnedManagerPID": 3730093,
+    "stepExit": 0,
+    "unit": "openplan-a0-namespace-catalogue-operation-TEST-02-20261016"
+  },
+  "base": "d6b006aac19d02d0fc699e1debb40e1be940a5f6",
+  "limits": {
+    "actualNativeAdmission": false,
+    "databaseWithinUnitCap": false,
+    "fixtureLaunchable": false,
+    "hostwideConfinementProof": false,
+    "nativeRenderingParity": "UNPROVED",
+    "postgresParserOrWireProof": false,
+    "sourceClosureComplete": false
+  },
+  "privateCustodyManifest": {
+    "bytes": 216702,
+    "gid": 1000,
+    "mode": 384,
+    "sha256": "e2d01a332c29cc197d5598864af5fecf30ba92637f4731d13c75671243c9a7c7",
+    "uid": 1000
+  },
+  "publicFilesBeforeThisIndex": {
+    "docs/reviews/2026-10-16-a0-namespace-catalogue-operation-proposal/CONTROL_PLAN.md": {
+      "bytes": 3893,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "924a875fdb0073fda399ce07a18c42e847d049b042eba80899b3d793396a0e01",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-namespace-catalogue-operation-proposal/NATIVE_PLAN.json": {
+      "bytes": 7754,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "0c075594695f25093c93488de3299456b48e00ebbfcf639c145f982583cabc70",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-namespace-catalogue-operation-proposal/PARENT_RECIPE.md": {
+      "bytes": 5196,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "f8a3a6718b6da87302ac8a6d67fa4cb53e549cd1b4e24acbebda93c1e2435419",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-namespace-catalogue-operation-proposal/PROPOSAL.md": {
+      "bytes": 12104,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "9e94fc5ecf5bff0a5b352823fc398bebb08880cbca7610e5196fda7bb64e09ef",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-namespace-catalogue-operation-proposal/STATUS.md": {
+      "bytes": 1235,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "f36c25a89471590a37f69ebfa1d4ec31be77ce286f3cee81636baf1279297cf6",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-namespace-catalogue-operation-proposal/controls.py": {
+      "bytes": 13877,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "de743b5fd23b71913399444baeff772814393b13182ea0c278775157eb68b1c4",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-namespace-catalogue-operation-proposal/outer.py": {
+      "bytes": 10071,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "ecbca7feade1dbb3170bd7233edd3888211333ba25703550a9a682ffdc024715",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-namespace-catalogue-operation-proposal/pure_window.py": {
+      "bytes": 8622,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "e539d93625bd1f71b68bb22d4ae09652ab5bf636c3907a34d4336912db2d5f58",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-namespace-catalogue-operation-proposal/trial02/NATIVE_PLAN.json": {
+      "bytes": 7754,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "0c075594695f25093c93488de3299456b48e00ebbfcf639c145f982583cabc70",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-namespace-catalogue-operation-proposal/trial02/PREPARATION.md": {
+      "bytes": 3176,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "256f17261bc64a5f271bc4f2686d11cde924476cba916e5c46cb2acfab754058",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-namespace-catalogue-operation-proposal/trial02/REPORT.md": {
+      "bytes": 12176,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "9536234e2b19a9e4e9a4fcc7774fd87ffb76fa7a395df77a9a88e1baf6bbeab2",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-namespace-catalogue-operation-proposal/trial02/VALIDATION.md": {
+      "bytes": 4283,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "31bc29e7a55757ebb8ca9ec0185544bb4cf836253dc378a0da017c8a66483a87",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-namespace-catalogue-operation-proposal/trial02/controls.py": {
+      "bytes": 13926,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "b548bcba794e716fbc4d3284bcdfe7071f82ad6c9905c44c0ade0755d1e43682",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-namespace-catalogue-operation-proposal/trial02/outer.py": {
+      "bytes": 10071,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "ecbca7feade1dbb3170bd7233edd3888211333ba25703550a9a682ffdc024715",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-namespace-catalogue-operation-proposal/trial02/pure_window.py": {
+      "bytes": 8634,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "c5d7164ee26006f88887647912415be450049ec072d8a29b2aca74a17a59d2b6",
+      "uid": 1000
+    },
+    "docs/reviews/2026-10-16-a0-namespace-catalogue-operation-proposal/trial02/source.delta.patch": {
+      "bytes": 4274,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "7675f68825cce255069ba237e94a6ce934e0b8213bfea3251bcfaa8551f591b0",
+      "uid": 1000
+    }
+  },
+  "requiredNext": "NEW root-owned independent OPERATION review, fresh root preflight and exact admission; no automatic native operation",
+  "schema": 1,
+  "selectedFailed01Receipts": {
+    "parent-controls/harmless/restoration.json": {
+      "bytes": 207,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "2048870648f54410613b56baba9cdf6658a9affdee4b74ffbe8e7d46004eb74a",
+      "uid": 1000
+    },
+    "root-pure-window-grant.json": {
+      "bytes": 1962,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "b797a64bfc64b59d1798971872e1ef238e11ea5523a5fafa5b3a62805c4cfd4f",
+      "uid": 1000
+    },
+    "step-1/stderr.bin": {
+      "bytes": 2275,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "1240711084466bb5255ccc4157afe53db959075c1e7371692266ea6f7310d7ea",
+      "uid": 1000
+    },
+    "test-unit-01/exit.json": {
+      "bytes": 323,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "6f6dec38a297ce3dac0887dad5438d2aaf1d1fddd1d140c66e2b55ed8bfa065b",
+      "uid": 1000
+    },
+    "test-unit-01/stderr.bin": {
+      "bytes": 362,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "a643fabae2e5794ed0cd4d9b8cf85391593a3ec6776f685c4dc991341fd32b77",
+      "uid": 1000
+    }
+  },
+  "selectedTrial02Receipts": {
+    "failed01-inventory.json": {
+      "bytes": 110047,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "b32530013254e32857ee577dac0fed769ef7d89ecfdf2636a46b66014ba3a47e",
+      "uid": 1000
+    },
+    "parent-controls/results.json": {
+      "bytes": 2564,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "8aa2410cdf0fd2929bc539f8c39205c14d9693e0ee64a6d2e3b092244e3ef1b7",
+      "uid": 1000
+    },
+    "prepared-window-pins.json": {
+      "bytes": 107915,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "b1f090f65e413afb61a819f6147ac4a450f54353f22170c0dbf32eb2fb090d4c",
+      "uid": 1000
+    },
+    "pure-window-request.json": {
+      "bytes": 2151,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "5ec7956127eacb15b885685921ebc368bc089ad4a10613b6a031457ddd87caeb",
+      "uid": 1000
+    },
+    "pure-window-terminal.json": {
+      "bytes": 301,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "2048afddf77b851d6be2a678db8a43bf5d3106383263e7f90e7b6409e320f252",
+      "uid": 1000
+    },
+    "root-pure-window-grant.json": {
+      "bytes": 1820,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "eece535b562147f1ce9e90d707b4c628170a943f1db5ffccfb5667f7f07246fb",
+      "uid": 1000
+    },
+    "static-inspection.json": {
+      "bytes": 4487,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "7bd28ebb29c53c9a192c492bc682667f19de8fd75eddbbef6d4255b0f162c0b0",
+      "uid": 1000
+    },
+    "step-1/exit.json": {
+      "bytes": 207,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "6c9781fb094fe69753e0406d5a221409c1ce43cc0761bd70cef7b5c64975b348",
+      "uid": 1000
+    },
+    "step-1/intent.json": {
+      "bytes": 284,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "d92f8cf2edf9f4984d9af179ccfc80ff547b74a4b370a2c0c15d8180a680ecb3",
+      "uid": 1000
+    },
+    "step-1/returned-process.json": {
+      "bytes": 21,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "7f5b446ff767448875eb86b6cd75a66cfaa4b5699ed555942091fb1e0e5fff0e",
+      "uid": 1000
+    },
+    "step-1/stderr.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "step-1/stdout.bin": {
+      "bytes": 102,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "9e3ecb5fe183c90a79ca0fc0d751dce6762cd6bb78d8e909cfb1574a1c9077be",
+      "uid": 1000
+    },
+    "test-readonly-probes.json": {
+      "bytes": 327,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "5754e181c43e4a047f8ca470c401340247f76d13c06061667bd118ac41a1d6fa",
+      "uid": 1000
+    },
+    "test-resources.json": {
+      "bytes": 147362,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "ede76fd197cafbafe83f30b004e4c0e7b5ac1fa6d779e6c5cdfc6ff04c9a65f9",
+      "uid": 1000
+    },
+    "test-unit-02/exit.json": {
+      "bytes": 323,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "8c22b95b416da3d604a3f7fd5804a40518595e84037a6ed37145e2935730640f",
+      "uid": 1000
+    },
+    "test-unit-02/intent.json": {
+      "bytes": 6545,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "44b8b171e655d6ee786e21a469d2059802f18c79d15305b1611fb54c27b91fdc",
+      "uid": 1000
+    },
+    "test-unit-02/returned-process.json": {
+      "bytes": 21,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "31e82d76a9f3999effaabaea39e811b0d05b99bc2e87b19c836f35a8640203d5",
+      "uid": 1000
+    },
+    "test-unit-02/stderr.bin": {
+      "bytes": 361,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "4984d7e0cb75bcca6299b9431cfcc8f9d536a24c4f0a3087f3988ac13ee5734e",
+      "uid": 1000
+    }
+  }
+}
