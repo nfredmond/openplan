@@ -1,0 +1,99 @@
+{
+  "ASTParsingOnly": true,
+  "allFunctionASTsMatch": [
+    "collector",
+    "correlation",
+    "equal",
+    "main",
+    "need",
+    "private",
+    "read",
+    "ready",
+    "sha",
+    "source_pins"
+  ],
+  "allOtherASTNodesMatch": true,
+  "allOtherBytesMatch": true,
+  "assignmentChanges": [
+    "ROOT",
+    "SUBJECT",
+    "UNIT",
+    "SOURCE_REPORT_SHA"
+  ],
+  "authoredParent": {
+    "bytes": 10077,
+    "gid": 1000,
+    "mode": 420,
+    "sha256": "0f09b658b7f25b59afe6a8d82fc2631b17efde3d0e3b1092899c2b56f9f3aed3",
+    "uid": 1000
+  },
+  "boundExternalDescriptorsChecked": 354,
+  "bytecodeCompilation": 0,
+  "catalogueBindings": {
+    "bytes": 108291,
+    "gid": 1000,
+    "mode": 384,
+    "sha256": "bbf19782a650267aafd0c87e21cafb561593cbcb38f3a3399732534b1ab1b7cf",
+    "uid": 1000
+  },
+  "flock": 0,
+  "frozenDesignDescriptorsChecked": 7,
+  "frozenFirstFootprintUnchanged": true,
+  "fullPrivateReceipt": {
+    "bytes": 108153,
+    "gid": 1000,
+    "mode": 384,
+    "path": "/home/nathaniel/.local/state/openplan/a0-trigger-catalogue-operation-proposal-20261016/source-comparison.json",
+    "sha256": "001435c44f0a0352537e64b4fa1ece89cb15607a04c1434e1eb91b1cdbb8c22b",
+    "uid": 1000
+  },
+  "manager": 0,
+  "managerEntryAndArgvLiteralMatch": true,
+  "native": 0,
+  "newGuardOrControlFlowChanges": false,
+  "oldParentCommit": "219d7b04e11d06c4a66481da059529a1c7144171",
+  "oldParentSHA256": "ecbca7feade1dbb3170bd7233edd3888211333ba25703550a9a682ffdc024715",
+  "operatingPathsAbsent": {
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-trigger-completeness-correction-20261016/catalogue-admission.json": true,
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-trigger-completeness-correction-20261016/catalogue-attempt": true,
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-trigger-completeness-correction-20261016/operation-review.md": true,
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-trigger-completeness-correction-20261016/source-review.md": true,
+    "/home/nathaniel/.local/state/openplan/a0-trigger-catalogue-operation-proposal-20261016/catalogue-parent-attempt": true,
+    "/home/nathaniel/.local/state/openplan/a0-trigger-catalogue-operation-proposal-20261016/root-operation-intent.json": true,
+    "/home/nathaniel/.local/state/openplan/a0-trigger-catalogue-operation-proposal-20261016/root-preflight.json": true,
+    "/home/nathaniel/.local/state/openplan/a0-trigger-catalogue-operation-proposal-20261016/root-pure-window-grant.json": true
+  },
+  "rootDisposition": "STATIC_BINDING_COMPARISON_ONLY; no new pure campaign authorized or required",
+  "runtime": {
+    "catalogue.py": {
+      "bytes": 12581,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "2ef99693ce6c464a9c3b8d85302b0559b12bbc16221050c32562e45643c56cb9",
+      "uid": 1000
+    },
+    "catalogue_policy.py": {
+      "bytes": 48291,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "a753bb7735933a6bda8b9eef532e48611e090e59e1cdd26bf0a24f54e01941da",
+      "uid": 1000
+    },
+    "catalogue_transport.py": {
+      "bytes": 13302,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "5eda399672d026f31bcb5ca7d6178676b1b6e8940b5f538409e043a7e4c8fe0a",
+      "uid": 1000
+    }
+  },
+  "runtimePolicyROOT": "/home/nathaniel/.local/state/openplan/a0-catalogue-trigger-completeness-correction-20261016",
+  "runtimePolicyUNIT": "openplan-a0-catalogue-trigger-completeness-20261016",
+  "schema": 1,
+  "selectedPriorDescriptorsRechecked": 169,
+  "sevenChildLiteralArraysMatchReviewedPlanAndPolicyNames": true,
+  "subjectEvaluation": 0,
+  "subjectImports": 0,
+  "tests": 0,
+  "tier": "STATIC_AST_TEXT_METADATA_ONLY_NO_SUBJECT_EXECUTION"
+}

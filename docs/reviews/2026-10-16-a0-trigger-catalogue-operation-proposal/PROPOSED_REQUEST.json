@@ -1,0 +1,137 @@
+{
+  "admissionSHA256": null,
+  "appTree": "d577a9cd955018b3253f42b3d9af2a96a9a10b53",
+  "catalogueBindingsSHA256": "bbf19782a650267aafd0c87e21cafb561593cbcb38f3a3399732534b1ab1b7cf",
+  "connectorTree": "228ce912b1cf63dba408445422dc6e2b690d91f4",
+  "exclusive": false,
+  "fixtureLaunchable": false,
+  "freshRootRiskDecisionSHA256": null,
+  "kind": "NATIVE_OPERATION_PROPOSAL_NOT_AUTHORITY",
+  "limits": {
+    "blockingFilesystemHardDeadlineProved": false,
+    "cpuPercent": 50,
+    "databaseWithinUnitCap": false,
+    "hostwideConfinementProved": false,
+    "memoryBytes": 536870912,
+    "parentDeadlineSeconds": 205,
+    "parentStderrBytes": 65536,
+    "parentStdoutBytes": 1048576,
+    "runtimeSeconds": 180,
+    "swapBytes": 0,
+    "tasksMax": 64,
+    "toolBudgetSeconds": 220
+  },
+  "managerArgv": [
+    "/usr/bin/systemd-run",
+    "--user",
+    "--wait",
+    "--pipe",
+    "--collect",
+    "--unit=openplan-a0-catalogue-trigger-completeness-20261016",
+    "-p",
+    "RuntimeMaxSec=180",
+    "-p",
+    "MemoryMax=512M",
+    "-p",
+    "MemorySwapMax=0",
+    "-p",
+    "CPUQuota=50%",
+    "-p",
+    "TasksMax=64",
+    "-p",
+    "UMask=0077",
+    "/bin/sh",
+    "-c",
+    "exec /usr/bin/env -i PATH=/usr/bin:/bin HOME=/nonexistent LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1 INVOCATION_ID=\"$INVOCATION_ID\" /usr/bin/python3 -B /home/nathaniel/.local/state/openplan/a0-catalogue-trigger-completeness-correction-20261016/runtime/catalogue.py --capture-once"
+  ],
+  "nativeChildRequests": 7,
+  "nativeOperationGranted": false,
+  "nativePlanSHA256": "9b766efc763f954c3d4f1f83b4e158e6b2f016b269dd3f880efa05f6040e7e96",
+  "newPureTestsRun": 0,
+  "noAutomaticOperation": true,
+  "notAfter": null,
+  "notBefore": null,
+  "oid": 6227945,
+  "oldBackendDeath": "UNASSESSED",
+  "oldFailureFence": "FENCED_NO_REPLAY",
+  "oldFinalAfter": "UNASSESSED",
+  "oldParent": "UNKNOWN_STOP_ROOT_DECISION",
+  "operationProposalPinsSHA256": "38eed31ae147f88b2ff906caa0b5bc1d8d8adf77d38385484ec64c1535271653",
+  "operationReviewSHA256": null,
+  "outerArgv": [
+    "/usr/bin/python3",
+    "-B",
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-trigger-catalogue-operation-proposal/outer.py",
+    "--record-once"
+  ],
+  "parentSourceSHA256": "0f09b658b7f25b59afe6a8d82fc2631b17efde3d0e3b1092899c2b56f9f3aed3",
+  "preflightSHA256": null,
+  "proposedTemplates": {
+    "proposed-catalogue-admission.json": {
+      "bytes": 1186,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "3adb2fd928d36214ef5dac954207971b8a0fa41049d7a384608e8dce0fde1022",
+      "uid": 1000
+    },
+    "proposed-root-operation-intent.json": {
+      "bytes": 1651,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "b27bf23fd119c05397e8c11843668911851e691baee9da87c360b397a8229948",
+      "uid": 1000
+    },
+    "proposed-root-preflight.json": {
+      "bytes": 3448,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "03ae0142d415ca992be57cc3c44442f163ebb726e98db46e23fb817e5ad006b5",
+      "uid": 1000
+    }
+  },
+  "pureWindowRequested": false,
+  "reportSHA256": "9ec9aa386636134f59d646e7bc3ddda05198d714ea50e8d630ff03fc4acb36a9",
+  "rootIntentSHA256": null,
+  "runtime": {
+    "catalogue.py": {
+      "bytes": 12581,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "2ef99693ce6c464a9c3b8d85302b0559b12bbc16221050c32562e45643c56cb9",
+      "uid": 1000
+    },
+    "catalogue_policy.py": {
+      "bytes": 48291,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "a753bb7735933a6bda8b9eef532e48611e090e59e1cdd26bf0a24f54e01941da",
+      "uid": 1000
+    },
+    "catalogue_transport.py": {
+      "bytes": 13302,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "5eda399672d026f31bcb5ca7d6178676b1b6e8940b5f538409e043a7e4c8fe0a",
+      "uid": 1000
+    }
+  },
+  "runtimeSelector": [
+    "--capture-once"
+  ],
+  "runtimeSourceCheckpoint": "4fbb39cbe4fe5668e848dcf2e02b2eb248f97575",
+  "schema": 1,
+  "sourceClosureComplete": false,
+  "sourceCommit": "f8a571bb0a18b8b6501870acb5ef1e760d487e1c",
+  "sourceComparisonSHA256": "f9189c4467d85744cf41e5c8131dbaaf3d38a486a46f0332e0749869ac783006",
+  "sourceReview": {
+    "commit": "41b36835b03935dce32b067628ad6d036f82e3d1",
+    "reportSHA256": "88e9167af288f647f23327903ed0638423c5bc1967bfcc64e466cbafe7988ce0",
+    "subjectCommit": "4fbb39cbe4fe5668e848dcf2e02b2eb248f97575",
+    "tier": "SOURCE_ONLY_NO_OPERATION"
+  },
+  "status": "SOURCE_PREPARED_HELD_FOR_NEW_INDEPENDENT_OPERATION_REVIEW_AND_FRESH_ROOT_DISPOSITION",
+  "successorGranted": false,
+  "systemIdentifier": "7683856985084612646",
+  "target": "openplan_a0_limit_c730358675ac8bb47ac15fdd",
+  "unit": "openplan-a0-catalogue-trigger-completeness-20261016"
+}

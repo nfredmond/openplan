@@ -1,0 +1,259 @@
+{
+  "compilerLock": {
+    "acquisitions": 1,
+    "exclusive": true,
+    "heldThrough": "manager wait and terminal/source/ACK custody",
+    "nonblocking": true,
+    "path": "/home/nathaniel/.local/state/openplan/compiler-repair-checks-20261015.lock"
+  },
+  "fixtureLaunchable": false,
+  "freshAuthorityPrerequisites": {
+    "admissionSHA256": null,
+    "notAfter": null,
+    "notBefore": null,
+    "operationProposalPinsSHA256": null,
+    "operationReviewSHA256": null,
+    "postFailureRiskDispositionSHA256": null,
+    "preflightSHA256": null,
+    "rootIntentSHA256": null
+  },
+  "managerArgv": [
+    "/usr/bin/systemd-run",
+    "--user",
+    "--wait",
+    "--pipe",
+    "--collect",
+    "--unit=openplan-a0-catalogue-trigger-completeness-20261016",
+    "-p",
+    "RuntimeMaxSec=180",
+    "-p",
+    "MemoryMax=512M",
+    "-p",
+    "MemorySwapMax=0",
+    "-p",
+    "CPUQuota=50%",
+    "-p",
+    "TasksMax=64",
+    "-p",
+    "UMask=0077",
+    "/bin/sh",
+    "-c",
+    "exec /usr/bin/env -i PATH=/usr/bin:/bin HOME=/nonexistent LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1 INVOCATION_ID=\"$INVOCATION_ID\" /usr/bin/python3 -B /home/nathaniel/.local/state/openplan/a0-catalogue-trigger-completeness-correction-20261016/runtime/catalogue.py --capture-once"
+  ],
+  "nativeChildRequests": [
+    {
+      "argv": [
+        "/usr/bin/systemctl",
+        "--user",
+        "show",
+        "openplan-a0-catalogue-trigger-completeness-20261016.service",
+        "--no-pager",
+        "--property=Id,InvocationID,MainPID,ControlGroup,ActiveState,SubState,RuntimeMaxUSec,MemoryMax,MemorySwapMax,CPUQuotaPerSecUSec,TasksMax"
+      ],
+      "purpose": "manager-self",
+      "request": 1
+    },
+    {
+      "argv": [
+        "/usr/bin/docker",
+        "inspect",
+        "--format",
+        "{\"Id\":{{json .Id}},\"Image\":{{json .Image}},\"Name\":{{json .Name}},\"Project\":{{json (index .Config.Labels \"com.supabase.cli.project\")}},\"NetworkID\":{{json (index .NetworkSettings.Networks \"supabase_network_openplan-restore-target-2026091050\").NetworkID}},\"Running\":{{json .State.Running}},\"Paused\":{{json .State.Paused}},\"Restarting\":{{json .State.Restarting}}}",
+        "a4181e334bb0da63e213aaea5966d163e24faab58ddb3e6122665b3c41042cce"
+      ],
+      "purpose": "container-before",
+      "request": 2
+    },
+    {
+      "argv": [
+        "/usr/bin/docker",
+        "exec",
+        "-i",
+        "a4181e334bb0da63e213aaea5966d163e24faab58ddb3e6122665b3c41042cce",
+        "/usr/bin/env",
+        "-i",
+        "PATH=/usr/bin:/bin",
+        "LANG=C.UTF-8",
+        "/usr/bin/find",
+        "-P",
+        "/",
+        "-mindepth",
+        "1",
+        "-maxdepth",
+        "1",
+        "-name",
+        "nonexistent",
+        "-print"
+      ],
+      "purpose": "fixed-credential-directory-absence",
+      "request": 3
+    },
+    {
+      "argv": [
+        "/usr/bin/docker",
+        "exec",
+        "-i",
+        "a4181e334bb0da63e213aaea5966d163e24faab58ddb3e6122665b3c41042cce",
+        "/usr/bin/env",
+        "-i",
+        "PATH=/usr/bin:/bin",
+        "LANG=C.UTF-8",
+        "HOME=/nonexistent",
+        "PGPASSFILE=/nonexistent/openplan-a0-catalogue-trigger-completeness-20261016.pgpass",
+        "PGSERVICEFILE=/nonexistent/openplan-a0-catalogue-trigger-completeness-20261016.pg_service.conf",
+        "PGCONNECT_TIMEOUT=5",
+        "psql",
+        "-XqAt",
+        "-h",
+        "/var/run/postgresql",
+        "-p",
+        "5432",
+        "-w",
+        "-U",
+        "supabase_admin",
+        "-d",
+        "openplan_a0_limit_c730358675ac8bb47ac15fdd",
+        "-v",
+        "ON_ERROR_STOP=1"
+      ],
+      "purpose": "before-read-only-map",
+      "request": 4
+    },
+    {
+      "argv": [
+        "/usr/bin/docker",
+        "exec",
+        "-i",
+        "a4181e334bb0da63e213aaea5966d163e24faab58ddb3e6122665b3c41042cce",
+        "/usr/bin/env",
+        "-i",
+        "PATH=/usr/bin:/bin",
+        "LANG=C.UTF-8",
+        "HOME=/nonexistent",
+        "PGPASSFILE=/nonexistent/openplan-a0-catalogue-trigger-completeness-20261016.pgpass",
+        "PGSERVICEFILE=/nonexistent/openplan-a0-catalogue-trigger-completeness-20261016.pg_service.conf",
+        "PGCONNECT_TIMEOUT=5",
+        "psql",
+        "-XqAt",
+        "-h",
+        "/var/run/postgresql",
+        "-p",
+        "5432",
+        "-w",
+        "-U",
+        "supabase_admin",
+        "-d",
+        "openplan_a0_limit_c730358675ac8bb47ac15fdd",
+        "-v",
+        "ON_ERROR_STOP=1"
+      ],
+      "purpose": "read-only-catalogue",
+      "request": 5
+    },
+    {
+      "argv": [
+        "/usr/bin/docker",
+        "exec",
+        "-i",
+        "a4181e334bb0da63e213aaea5966d163e24faab58ddb3e6122665b3c41042cce",
+        "/usr/bin/env",
+        "-i",
+        "PATH=/usr/bin:/bin",
+        "LANG=C.UTF-8",
+        "HOME=/nonexistent",
+        "PGPASSFILE=/nonexistent/openplan-a0-catalogue-trigger-completeness-20261016.pgpass",
+        "PGSERVICEFILE=/nonexistent/openplan-a0-catalogue-trigger-completeness-20261016.pg_service.conf",
+        "PGCONNECT_TIMEOUT=5",
+        "psql",
+        "-XqAt",
+        "-h",
+        "/var/run/postgresql",
+        "-p",
+        "5432",
+        "-w",
+        "-U",
+        "supabase_admin",
+        "-d",
+        "openplan_a0_limit_c730358675ac8bb47ac15fdd",
+        "-v",
+        "ON_ERROR_STOP=1"
+      ],
+      "purpose": "after-read-only-map",
+      "request": 6
+    },
+    {
+      "argv": [
+        "/usr/bin/docker",
+        "inspect",
+        "--format",
+        "{\"Id\":{{json .Id}},\"Image\":{{json .Image}},\"Name\":{{json .Name}},\"Project\":{{json (index .Config.Labels \"com.supabase.cli.project\")}},\"NetworkID\":{{json (index .NetworkSettings.Networks \"supabase_network_openplan-restore-target-2026091050\").NetworkID}},\"Running\":{{json .State.Running}},\"Paused\":{{json .State.Paused}},\"Restarting\":{{json .State.Restarting}}}",
+        "a4181e334bb0da63e213aaea5966d163e24faab58ddb3e6122665b3c41042cce"
+      ],
+      "purpose": "container-after",
+      "request": 7
+    }
+  ],
+  "nativeOperationGranted": false,
+  "newParentRoot": "/home/nathaniel/.local/state/openplan/a0-trigger-catalogue-operation-proposal-20261016",
+  "outerArgv": [
+    "/usr/bin/python3",
+    "-B",
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-trigger-catalogue-operation-proposal/outer.py",
+    "--record-once"
+  ],
+  "outerManagerDispatches": 1,
+  "parentAuthored": true,
+  "parentDeadlineSeconds": 205,
+  "parentStderrLimit": 65536,
+  "parentStdoutLimit": 1048576,
+  "postShowRequests": 0,
+  "priorNativeFailure": {
+    "attempt": "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016/catalogue-attempt",
+    "backendDeath": "UNASSESSED",
+    "consumedAdmissionMayAuthorizeNewCapture": false,
+    "fence": "FENCED_NO_REPLAY",
+    "finalAfter": "UNASSESSED",
+    "freshRootDisposition": null,
+    "parent": "UNKNOWN_STOP_ROOT_DECISION"
+  },
+  "pureRequested": false,
+  "rootFreshPreflightContacts": "No automatic preflight commands. If root needs a fresh container inspect or manager availability read, each needs its own explicit finite preflight scope; neither is dispatched by outer.",
+  "runtimeSelector": [
+    "--capture-once"
+  ],
+  "schema": 1,
+  "separateRootPreflightProposal": {
+    "commands": [
+      [
+        "/usr/bin/docker",
+        "inspect",
+        "--format",
+        "{\"Id\":{{json .Id}},\"Image\":{{json .Image}},\"Name\":{{json .Name}},\"Project\":{{json (index .Config.Labels \"com.supabase.cli.project\")}},\"NetworkID\":{{json (index .NetworkSettings.Networks \"supabase_network_openplan-restore-target-2026091050\").NetworkID}},\"Running\":{{json .State.Running}},\"Paused\":{{json .State.Paused}},\"Restarting\":{{json .State.Restarting}}}",
+        "a4181e334bb0da63e213aaea5966d163e24faab58ddb3e6122665b3c41042cce"
+      ],
+      [
+        "/usr/bin/systemctl",
+        "--user",
+        "show",
+        "openplan-a0-catalogue-trigger-completeness-20261016.service",
+        "--no-pager",
+        "--property=LoadState,ActiveState,SubState,MainPID"
+      ]
+    ],
+    "containerMetadataRequests": 1,
+    "managerAvailabilityRequests": 1,
+    "note": "Only if separately root-authorized fresh evidence is needed. No DB session/SQL/diagnostic. Not dispatched by outer and not counted as seven controller requests.",
+    "status": "PROPOSED_NOT_GRANTED_NOT_AUTOMATIC"
+  },
+  "sourceClosureComplete": false,
+  "sourceReview": {
+    "commit": "41b36835b03935dce32b067628ad6d036f82e3d1",
+    "reportSHA256": "88e9167af288f647f23327903ed0638423c5bc1967bfcc64e466cbafe7988ce0",
+    "subjectCommit": "4fbb39cbe4fe5668e848dcf2e02b2eb248f97575",
+    "tier": "SOURCE_ONLY_NO_OPERATION"
+  },
+  "status": "PROPOSED_HELD_NOT_ADMITTED",
+  "subjectRoot": "/home/nathaniel/.local/state/openplan/a0-catalogue-trigger-completeness-correction-20261016",
+  "toolBudgetSeconds": 220,
+  "unit": "openplan-a0-catalogue-trigger-completeness-20261016"
+}
