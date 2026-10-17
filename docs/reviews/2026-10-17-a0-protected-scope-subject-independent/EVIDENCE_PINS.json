@@ -1,0 +1,1554 @@
+{
+  "schema": 1,
+  "tier": "FRESH_EXACT_SUBJECT_SOURCE_AND_SAVED_INERT_DATA_REVIEW_ONLY",
+  "verdict": "ACCEPT_BOUNDED_EXACT_SUBJECT_SOURCE",
+  "savedEvidenceVerdict": "ACCEPT_SAVED26_AT_DECLARED_INERT_TIERS_ONLY",
+  "sourceFindings": {
+    "P1": 0,
+    "P2": 0,
+    "P3": 0
+  },
+  "candidate": "e9cf8e564a0a0a133cf321d4e0a9c5a00843a419",
+  "candidateParent": "76b4178b36abfacbd60bae7be19ab6218a5069ad",
+  "authorApp": "3e85cdc3916a81260bebc96c86ced4fd2c76b168",
+  "reviewerInitialHead": "05dd3e8da4a4572437f06e771b0a2477873e681f",
+  "reviewerApp": "1e0b6522002b2485d37086790808c0217ff77cfe",
+  "reviewerCheckout": "/home/nathaniel/.t3/worktrees/openplan/t3-8fd50882",
+  "reviewerBranch": "t3/a0-protected-scope-subject-review",
+  "model": "gpt-6.1-sol",
+  "reasoningEffort": "high",
+  "nestedAgents": 0,
+  "candidateCurrentPublicFiles": [
+    {
+      "path": "docs/reviews/2026-10-17-a0-multiset-native-operation-proposal/protected-scope-assessment-20261017/ASSESSMENT.md",
+      "bytes": 15613,
+      "sha256": "46549c99ed791a8f7738984ea41507910017037459d48d79dafa1b2b03852cf2",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "b258412b57ed1bf059eaef47b83f213e7c64cb36",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-multiset-native-operation-proposal/protected-scope-assessment-20261017/EVIDENCE_PINS.json",
+      "bytes": 42354,
+      "sha256": "3dc984b24cf9c9a62bfb99a29543e8b8063657b81c46c324060ff536450e8524",
+      "mode": 420,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "88a65e420ddc2e3ae6624164b88969a9137f33e9",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-multiset-native-operation-proposal/protected-scope-assessment-20261017/HANDOFF.json",
+      "bytes": 2581,
+      "sha256": "1b5b4895dff371c0c84195219766af34fcc11a1b7702ab4fe348fc0da16b04f1",
+      "mode": 420,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "99faf531406d5b4f16a42c6dbf2f08fff4b5372a",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-multiset-native-operation-proposal/protected-scope-assessment-20261017/PROTOCOL_OPTIONS.md",
+      "bytes": 7969,
+      "sha256": "07785a208d05668eb79ffb58960d35b9ccc497ffcb2e6c0242f01145bb3cb3f9",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "a3963257fbde15340cc1e462e309de5a726de1ad",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-multiset-native-operation-proposal/protected-scope-assessment-20261017/SOURCE_COMPARISON.md",
+      "bytes": 9107,
+      "sha256": "137c32c74a784c9cb6895da1d52356d50d9bf1d40c6a07b26580121745b7bbc9",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "69ef3ac558b03cf97445f5c9fe79ef789212a7d4",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-multiset-native-operation-proposal/scope-amendment-design-20261017/DATA_PINS.json",
+      "bytes": 64535,
+      "sha256": "d8acd1d743a854261901b58d9f4dede8d2f16afb4fd60ae6c9422e8411dcbd31",
+      "mode": 420,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "6adb45d615e1ae372d221de0ff04834d273af7ee",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-multiset-native-operation-proposal/scope-amendment-design-20261017/DESIGN.md",
+      "bytes": 14562,
+      "sha256": "1d9a4356e50d724ec9f466ffad840a879bd393cb51d608db037658d3ad29f350",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "77a234c71b1b4ad01ce11126bfe828ed47e7f76c",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-multiset-native-operation-proposal/scope-amendment-design-20261017/FOOTPRINT_AND_BINDINGS.md",
+      "bytes": 15323,
+      "sha256": "8efed5d320a7a0522e4da10efee01f0657aef7ba7b142477e1608e8cab68db80",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "cbfa1c664358926ef1d781e1f3805c1b923c4574",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-multiset-native-operation-proposal/scope-amendment-design-20261017/HANDOFF.json",
+      "bytes": 1678,
+      "sha256": "0073999b467c3e99b8ce859a7fdd01accebbf3553b861994767ececbf0060d12",
+      "mode": 420,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "b97e324de3fb49dab19e000d244edd6b1b84da28",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/CONTROL_DESIGN.md",
+      "bytes": 10455,
+      "sha256": "720282ee42fcf5caa89340c7351b8df4ba9235c64ba4407e1edfacfba21a3108",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "ec90ce3ba92a9a3d07149c72ef66d14ebdc45172",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/EVIDENCE_INDEX.json",
+      "bytes": 32776,
+      "sha256": "500ec771ec0e58dd823bd3b3b7b181a2fa028179daf7069512fa4f85d70ec330",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "9aaae2eb4e19807252edfc7d2d40c0d263fb5356",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": null
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/HANDOFF.json",
+      "bytes": 3652,
+      "sha256": "90ae03922799cdd729816f2d4e5717819916ac4f83051beef382a5127bec9667",
+      "mode": 420,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "26cf3a963b01ccb482bb2a00db992f36abc35e99",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/REPORT.md",
+      "bytes": 11288,
+      "sha256": "2c368d468846baff7fb344c59d5521aa17ffb971cc811f5a8fa1cf96205eae78",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "39f2dc66898c79fa5b9e45a230940c525969d734",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/SOURCE_DELTA.md",
+      "bytes": 13982,
+      "sha256": "ffc4b1214a08568423482a497dc6ac17aad89ab17bba5fcf05848671b1a34d37",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "1808bbc27a70dad256bc99a7cfe5498ccc6dcd91",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/SOURCE_PINS.json",
+      "bytes": 85855,
+      "sha256": "b43fe84536ee7446ed05f2d987c591954f2d822b7e988afbf9756220252564ec",
+      "mode": 420,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "34ffb535111041e6c3b562b8c0604cdbdd456ae4",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/VALIDATION.md",
+      "bytes": 6895,
+      "sha256": "f4846a948654b3a4caf7d9aa310c89de9d316b844cef46cb37b87c5f97c7f5c3",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "441dcdce4b5f94bf0615ed1a4037ff6a61f06311",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/catalogue-bindings.json",
+      "bytes": 117970,
+      "sha256": "baa9a13966d2d7f8d466550e6970a4ab6b09f02658d4a82c3d9fb893194bfc42",
+      "mode": 420,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "757e4c6703337c4f0c80effa54411499905c0ed4",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/control-source/ADAPTER_CONTRACT.md",
+      "bytes": 4091,
+      "sha256": "938997c1cd550353b533f65c4c71bbe07cae0d180ab7572bbd2e1f4fda13e758",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "af8c1133e1c0fca1ee036e49acd08af0ef23beab",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/control-source/CASE_PLAN.json",
+      "bytes": 4537,
+      "sha256": "37c37f1ff05ab9690911995c6004a9ac20f388cbb6e27c58087cc4d703bd4eca",
+      "mode": 420,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "c97602acebad56d7f2c3c12a1fed1ad651c03d6b",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/control-source/CONTROL_PREPARATION.md",
+      "bytes": 8719,
+      "sha256": "b954699a7a6115a4968108c2cb4c66416dcec90e8d1fe44a2758fe34c4d46933",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "de95a459b8cf7765c1865cb1eb59ab5e8a443838",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/control-source/CONTROL_SOURCE_HANDOFF.json",
+      "bytes": 4362,
+      "sha256": "36d0eb62a4230a4af243c41bba667df3d1e61d6afb375639fe1c0f044c92f61a",
+      "mode": 420,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "42940204573ec5b43a54e3929da86a7b4fbb2334",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/control-source/CONTROL_SOURCE_HANDOFF_02.json",
+      "bytes": 5005,
+      "sha256": "1ccaa4d64e0a63ed5ec062ae699b4d2cf167f98fd0754c3e264dace48dd7a443",
+      "mode": 420,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "ef20649b12f669047164dd2f12cce8d387e333a3",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/control-source/CONTROL_SOURCE_PINS.json",
+      "bytes": 11609,
+      "sha256": "0bc9b93fb9a0f27e8edd28405fbad9c899c49aca5c87e4100d2dff6c0feb1282",
+      "mode": 420,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "3cfa0c709c832cbcdc121ae1d8573a6fccdecb32",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/control-source/CONTROL_SOURCE_PINS_02.json",
+      "bytes": 12988,
+      "sha256": "bc1e25f315a28d48c94886691d576f9c32ae09e2b93fff232ce73c4ccf58cf19",
+      "mode": 420,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "cd40f1a9ccfa24f482d536c3044e1adb9ad0bfa2",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/control-source/FD_CLEANUP_MAP.md",
+      "bytes": 3780,
+      "sha256": "33189821429df5a46348311866be95ee6543b214f7978859286d7c989092c3e5",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "9a36ebd62727370d9a08ea02ff64977124c54daf",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/control-source/SOURCE_AMENDMENT.md",
+      "bytes": 1663,
+      "sha256": "4b06c759ee9f84b9d8202b01ef0586e5d1642d2504549fc30dbd3e0e1e068201",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "ce8df40c969c4798dd7ac8f1727f259f7750ed9d",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/control-source/SOURCE_INPUTS.json",
+      "bytes": 461763,
+      "sha256": "ddd75bddc5519182745597cb5f5d2ca23b37840c4cbcecd105bba289c71d09bd",
+      "mode": 420,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "e308fe22bf94fd8a8ab3156891454e7933b59570",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/control-source/STATIC_OUTCOME_MAP.json",
+      "bytes": 3645,
+      "sha256": "d3f2a0ecce6861ce103cc9a7db5ac6d58aca6bbbe9685bcef29c2461a3b7580c",
+      "mode": 420,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "6ea5afab43fdd2f3f56e6e723ff80dd1778848c5",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/control-source/control_entry.py",
+      "bytes": 3825,
+      "sha256": "2c1f06c0c8774213dd779da4b1693388b446903c79df55d38a287b125ca91ce0",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "c67f18a69f3be967dd7c541382683835557fe88f",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/control-source/controls-traceback-timing.delta.patch",
+      "bytes": 1990,
+      "sha256": "e87fd4be93b50943dba825420968297a73ecd117e60d1b7c8fb20fd9aee916c3",
+      "mode": 420,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "db8a833731d3ea506d11407e0bfe7d74c5e535e6",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/control-source/controls.py",
+      "bytes": 26257,
+      "sha256": "dff037723fab43fbbf6a806a34bafb413a9cc54e5ddef993393fa2f0d3ec7b2b",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "9cfc60b3a8e20402a1cc9a3c4f969bde901a919d",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/control-source/inert_fixture.py",
+      "bytes": 8232,
+      "sha256": "4a8bfced44f860a85036c24b9c026759e09c3c19ff8ca718834df519e1027721",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "b60d4a2ae73e584ea6656aa34cf099d27841713a",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/control-source/inert_io.py",
+      "bytes": 8761,
+      "sha256": "5ef5d3ec79589fab358a0c0a5faaaaacc30c37cc7a92205d3fc8981363430981",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "498ef52cc8fe28c77083a1194902b12de8b55540",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/control-source/pipe_surface.py",
+      "bytes": 7687,
+      "sha256": "72adf888aa79d8626d0af379f4ff9e984eeb255b3c0c26570af58b0e945a5f1d",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "582297546f924ea23b56a9e9b4a9353744d51027",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/control-source/readers.py",
+      "bytes": 648,
+      "sha256": "807965933171c49d62c5ebecbfb5865ce0a777672cfdc2156d6c54104c344b07",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "df83ae4a2315f921b15a984b7157bcdfc7cb231c",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/CONTROL_AND_CUSTODY_PLAN.md",
+      "bytes": 7944,
+      "sha256": "acfcf89aed9838aaf24fa18e2c3eb4daa840c9ce294a635c656d914776c9bf9e",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "d6236a327be77248d1f72c53c879e5837e231e5e",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/FOOTPRINT.json",
+      "bytes": 1026,
+      "sha256": "0c9adbaeb5ae0492d7a25dfdab000266f0e084b78380981727d02c0e4312e35f",
+      "mode": 420,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "b6d453a2e0642bfb1000d4d58e81f9cfca4f88e9",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/HANDOFF.json",
+      "bytes": 4447,
+      "sha256": "39253b9d9b6cf6856957c446da4b6abef612c9772052d8adbae2ad96413fbde9",
+      "mode": 420,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "0850d7c1c8721800ef701cdb71a6fe3cee241cb7",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/IDENTITY_AND_CONFINEMENT.md",
+      "bytes": 7271,
+      "sha256": "3058f7068bc1be7197e7a1ec9e9f3ac639e37c699bcb55d5a3310e0ded1b217d",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "ba491d0f5bc0239e99c0fe2a6cd0d61426342cb0",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/LIMITS_AND_READBACK.md",
+      "bytes": 3484,
+      "sha256": "abcd5d9548e4c8111550de0a871a084d7d03fb3b763bdc86855876534cc757c6",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "51361021447f3f0d92784a6899001b00ba0b984b",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/PARENT_RECIPE.md",
+      "bytes": 6123,
+      "sha256": "2beec78d0851e34d59bcf45dc79d5644867c223e510887ab32b8278395373356",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "b3d70570d361cba6904472039e94b0a175bcfeb1",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/PROPOSED_REQUEST.json",
+      "bytes": 3242,
+      "sha256": "0fb9ada6bc40ab5b48f157300af806b47f565158c4f2d9ddca26557f1d88265f",
+      "mode": 420,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "1202b578c279ec4a602225f2a733320925d13601",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/SOURCE_DELTA.md",
+      "bytes": 7321,
+      "sha256": "720ee5d9a3e5712e53e14ea37a165edef6cc6f7b313c60ee7d7bcf71a1f6f5fb",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "920d7683564e5d2ca9f222f1226537f19212cf6e",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/SOURCE_PINS.json",
+      "bytes": 10993,
+      "sha256": "ebdfd8b3c24ac94d82cc266e4b854123c354aeec5187831c0785f9312b9f7ec2",
+      "mode": 420,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "2df49b1ddeab6365d68425c29f4031f96c4b8c3b",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/STATIC_SOURCE_MAP.json",
+      "bytes": 3881,
+      "sha256": "65b5a8970d834a4543b96390b20944b2ae13e0a8c62e7794d66f20584d738c64",
+      "mode": 420,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "abe4c22140deaba4bdcfc93442b353e82d5a1cab",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/STATUS.md",
+      "bytes": 1389,
+      "sha256": "b59513cffde6a1e4cf57873a32b274d91582f1f4af9220a5a553bb0c73a53026",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "18a5b366c99da7b9aed620e0b3fa3d4ecbf2b4f8",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/argv-limit-source-assessment/ASSESSMENT.md",
+      "bytes": 7276,
+      "sha256": "927d6fe508af82453bfdc20ac68618a84aece011dfa49828b668bea494563748",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "562de33237a419c123420abc33aa0fb309d002dc",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/argv-limit-source-assessment/EVIDENCE_PINS.json",
+      "bytes": 17686,
+      "sha256": "e39575df71012323c35049f7049f6d1bbb6956666c9a567f135e3456917d67e2",
+      "mode": 420,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "8b0d8bca14418a97298d85271b5cd5c1795e2abd",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/argv-limit-source-assessment/HANDOFF.json",
+      "bytes": 3351,
+      "sha256": "eddacbbb59e52ead6632a8d818030fc7e4feca2f6f0a65d8fd5059e4df69985b",
+      "mode": 420,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "ee0186164c5723fc4ea7dfd42dfe35a9f0577167",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/argv-limit-source-assessment/OPTIONS.md",
+      "bytes": 5651,
+      "sha256": "a88de64af1b2d0a50433081fe5a58046f1712525b735cfca463f2255372943cf",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "1a5e1409a25e02862eaa281212463286e0826fd2",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/argv-limit-source-assessment/SOURCES.md",
+      "bytes": 4685,
+      "sha256": "61be0915f9ee8fb36e746a3f75e912c7fc88a1b2627da680d745eaaeb6be6f62",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "ca49f266e8751f1aaf4a50d044196e74f7f1cb50",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/final_checks.py",
+      "bytes": 19930,
+      "sha256": "007a1843e0de006fdf2152b57ca0a4fe2d63afe81817378c6e9e51028ba94489",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "07ca591d0665151ab1c8594c76740509d574d352",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/prepare.py",
+      "bytes": 3904,
+      "sha256": "d62584ed78dd05278bf2cbb740433b4090a6087f646b78551a5da04110b44c03",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "f75f860e50adf2b03f5c295f238419bafc2c27c4",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/trial02/EVIDENCE_PINS.json",
+      "bytes": 8165,
+      "sha256": "7d29e123af429ffdc11e52d8571499c2f85f3865a5fe7e020c651585f32b2ec0",
+      "mode": 420,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "2feecef1018e335e3f2b4e5fd924bf07fb8e1eb4",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/trial02/HANDOFF.json",
+      "bytes": 6583,
+      "sha256": "f5acb31ac606c92d085e4dcfe9ac636384e328594a00df418a1edb0e60b63b1a",
+      "mode": 420,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "9748849c867540994ae377ad07547d929f6cb47b",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/trial02/PARENT_RECIPE.md",
+      "bytes": 6117,
+      "sha256": "9a4c6e27c71a0e5b962d48e98ce7ed338571c8487f672fa67e370c5679859c91",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "af73c16fb0c5a75233817bb9d9ef8db6cbdeed49",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/trial02/PROPOSED_REQUEST.json",
+      "bytes": 4206,
+      "sha256": "92eb294af4a6e8c2a8021f1f98e2d9043386f630e9ae9a44d8ca5603dca5e76c",
+      "mode": 420,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "1e2806b45b48175248dda938dc6bc372c9a21d74",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/trial02/SOURCE_DELTA.md",
+      "bytes": 6529,
+      "sha256": "16271404e163dd12424f335b730a8478f101c3ce958a582f51006265c6ac180c",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "d4859e705150df51dca9053f6ab847ee70d7a628",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/trial02/STATIC_TRACE.md",
+      "bytes": 5161,
+      "sha256": "efa9bddb0c1351994d81e4431f50dbe95d2464fe63dfd7eb49bd699c3325b410",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "011f2886eeffd1a415f1a2eebb6543eddd0b740d",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/trial02/final_checks.py",
+      "bytes": 19930,
+      "sha256": "007a1843e0de006fdf2152b57ca0a4fe2d63afe81817378c6e9e51028ba94489",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "07ca591d0665151ab1c8594c76740509d574d352",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/trial02/prepare.py",
+      "bytes": 3904,
+      "sha256": "d62584ed78dd05278bf2cbb740433b4090a6087f646b78551a5da04110b44c03",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "f75f860e50adf2b03f5c295f238419bafc2c27c4",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/trial02/runtime.delta.patch",
+      "bytes": 2161,
+      "sha256": "886520c4b27e3747a798b22b18d106be7ec9b23d1f828f9abb0ecd989cd6c330",
+      "mode": 420,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "645ad77c0dc134622c0f885baadbdeecd78a2354",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/trial02/window.py",
+      "bytes": 31985,
+      "sha256": "5c4717bc8b3eb9a3cf54b3bd18e20aca1a1f58aa111c1f2570213f571331079d",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "fa6882c1c6abf358f0bf57aa6a176b2542c3567e",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/trial03/EVIDENCE_PINS.json",
+      "bytes": 7518,
+      "sha256": "bd138a7e804c144ae2b66636c35cceaf925baa7ae6edf0685c68ae6b1dbe3f3d",
+      "mode": 420,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "7d444933845ba0841c456e4987ae817570c1cea8",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/trial03/HANDOFF.json",
+      "bytes": 7629,
+      "sha256": "b1444b399c6acb0a66e56c9b00d3e09f3833cdcb9f6b893ac4ac6a634ae71fee",
+      "mode": 420,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "80573d1679539f5b5ba42d4351b53dc10fa0026d",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/trial03/HANDOFF.md",
+      "bytes": 4695,
+      "sha256": "98aff5fd5d1e5fe691d971bace2d292a74797cb51f7189290020f1848d7d66c7",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "6c5fbf6067c9147d2c676f86323dc0ab57e467cc",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/trial03/PROPOSED_REQUEST.json",
+      "bytes": 4569,
+      "sha256": "97b20368c10f13753ab1200f82bd31f43f356098580f46e27bdbad64415de03e",
+      "mode": 420,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "7cc08ea620a63d60bfc8bc4a7f749371084c91a5",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/trial03/argument_limit_controls.py",
+      "bytes": 4215,
+      "sha256": "e40e669374e4a0f88d27d137a72adb3d057d05c636cf9e70023451627369af61",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "9c75cb021c9ce3a2ccb1c412df4012236e251b96",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/trial03/final_checks.py",
+      "bytes": 19930,
+      "sha256": "007a1843e0de006fdf2152b57ca0a4fe2d63afe81817378c6e9e51028ba94489",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "07ca591d0665151ab1c8594c76740509d574d352",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/trial03/prepare.py",
+      "bytes": 4034,
+      "sha256": "41ce1072ff87a129be9493e04cea42833e7bb2ab08420cf80aae430745507e10",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "bc101e4c3800be892d652dff9fd346c5ce18be3a",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/trial03/source.delta.patch",
+      "bytes": 1391,
+      "sha256": "2bc79d7d70f8ba8f1088eb2960ec89663e5d607a597d10b2d04e8dc71699a437",
+      "mode": 420,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "5bbcf9c56ef60e4188f1815757e4c0eb55106146",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/trial03/window.py",
+      "bytes": 31985,
+      "sha256": "088755ad94a1eb373b100837d87111a3edfde572a81cabf169a7a218e3f07bdf",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "b29be32f7c0d3bd0391f644168f40fbbf9ee57a8",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/window.py",
+      "bytes": 31826,
+      "sha256": "d494f695768d56322c23b2b2e3a7f9360d3e357dd82dc6351ab8bd80145eff3c",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "04e67e36709d2e94bc1783a41af610c44686a2ca",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/runner-preparation/wrapper-source.delta.patch",
+      "bytes": 55400,
+      "sha256": "dde4fd5c5228b4e2db12ff86d5a53e90fad1bdee103bbbb124fed916c6266402",
+      "mode": 420,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "dc62150b0e41bebfa0e0151d35127a358fbabdb3",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/runtime.delta.patch",
+      "bytes": 31545,
+      "sha256": "f792a718ccfcd18d67979214eacd882acb9286ce526d4ca5e9dcf2f541bbbd04",
+      "mode": 420,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "0eb97f5b9ac8c2556f3bdbccdbbc8693e11ed41d",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/runtime/catalogue.py",
+      "bytes": 40150,
+      "sha256": "c8069cffd2d2fef9a4f88b37c67bba5d26fbc2703dd3dda8a898bc7c49ad1712",
+      "mode": 420,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "235ef3613668e1a5edebce979b2574d0a974aa2c",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/runtime/catalogue_policy.py",
+      "bytes": 54136,
+      "sha256": "78443e24f37fe48cc4141f39de7458d3a9125e3d76b2d68c23087f3e31d532d0",
+      "mode": 420,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "6f2327d4f9a590541483916a7667880ff64309f2",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "docs/reviews/2026-10-17-a0-protected-scope-amendment/runtime/catalogue_transport.py",
+      "bytes": 13302,
+      "sha256": "5eda399672d026f31bcb5ca7d6178676b1b6e8940b5f538409e043a7e4c8fe0a",
+      "mode": 420,
+      "uid": 1000,
+      "gid": 1000,
+      "gitBlobSHA1": "a91e034d05c17d15446706fa5b4cff8990e266ed",
+      "candidateMatchesAuthor": true,
+      "gitMode": "100644",
+      "expectedDescriptorMatches": true
+    }
+  ],
+  "selectedEvidenceInPlace": [
+    {
+      "path": "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/late-checkpoint-20261017/AUTHOR_METADATA_ERROR_01.json",
+      "bytes": 452,
+      "sha256": "6d5944e2b1bdc76c20805687c34c67f31d83e6bc4eb9b84f73acf7581f381dbb",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000,
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/late-checkpoint-20261017/GIT_CACHED_WHITESPACE_DIAGNOSTIC.txt",
+      "bytes": 2242,
+      "sha256": "593b2898ac0ba1ad9f329b76cfb60cb44a9bc17abef155147021017be95960ec",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000,
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/late-checkpoint-20261017/PUBLIC_BEFORE_LATE_ARTIFACTS.json",
+      "bytes": 31135,
+      "sha256": "f315623bbab61bdee3c2277544094f5df6aae30306c186903f0318efdbf50708",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000,
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/late-checkpoint-20261017/ROOT_RECORD_READ_PINS.json",
+      "bytes": 3604,
+      "sha256": "17bf173df4206d4fccfbc254edd7aa6ebdaaad8fb2db98a374a75a4fcc601ebb",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000,
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/late-checkpoint-20261017/SAVED_DATA_AUDIT.json",
+      "bytes": 14622,
+      "sha256": "a1aaab5366eea4d5dd821522e82f5d5f4d3182405f1896f1a68880b4ff20a02b",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000,
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/scope-amendment-record.json",
+      "bytes": 17760,
+      "sha256": "baa3c0895d6a6170728c9042538be91d316f38880b961dbf11100cee6af715a6",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000,
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-trial03-source-review-09/FRESH_ROOT_PREFLIGHT_09.json",
+      "bytes": 1195,
+      "sha256": "dc66fbd92a836d18feffc0442bfba9e5106258a5271e357454a163482f19176c",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000,
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-trial03-source-review-09/ROOT_EXACT_PURE_PUBLICATION_09.json",
+      "bytes": 2637,
+      "sha256": "5ec0d0c8c5dceba652a8f3fe4c878c5b4b72481d0412631487f66dd6f2f32554",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000,
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-trial03-source-review-09/ROOT_METADATA_READER_NOTE.json",
+      "bytes": 366,
+      "sha256": "6250fd118ade7c6016096d90ac3741bd69a0d2eeba2438a4559a07c4c5f0ce5d",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000,
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-trial03-source-review-09/ROOT_SAVED_DATA_ACCEPTANCE_09.json",
+      "bytes": 997113,
+      "sha256": "9616c53b7921b4c2564a1d77f2e9a2558536c2c603f17091f1a0052778a038d9",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000,
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-trial03-source-review-09/ROOT_SAVED_DATA_READER_NOTE_02.json",
+      "bytes": 634,
+      "sha256": "a3dcca29e9d64cc734da870255324f75ebf12a8c84eb27db5f56572a32351985",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000,
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-trial03-source-review-09/ROOT_TRIAL03_SOURCE_METADATA_AUDIT_09.json",
+      "bytes": 1406936,
+      "sha256": "78905cc8e1aff4d221572cbd9d19c2ebf16f908ac8c57edab6a95653d625dd2d",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000,
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-trial03-source-review-09/audit_saved.py",
+      "bytes": 13196,
+      "sha256": "34cf1473c789a5d69d8199287122c7af5b11a20fc990ba20a0a17edf2e2f752d",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000,
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-trial03-source-review-09/audit_saved_initial.py",
+      "bytes": 13150,
+      "sha256": "326b481c4de738b28c3a411929654b54ee5e36998369699f49b43c418b53bc10",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000,
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-trial03-source-review-09/audit_source.py",
+      "bytes": 6218,
+      "sha256": "eefec199c1539d7054113f6a143f393dc5ad1f38a3bfcd6d8e7c53178289eb04",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000,
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-trial03-source-review-09/root_metadata.py",
+      "bytes": 3431,
+      "sha256": "3bbfc4d4b76c8f62d0b716c373bb1e7093625f4ba7a10c42fecd5139950a8364",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000,
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/REPORT.md",
+      "bytes": 11288,
+      "sha256": "2c368d468846baff7fb344c59d5521aa17ffb971cc811f5a8fa1cf96205eae78",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000,
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/VALIDATION.md",
+      "bytes": 6895,
+      "sha256": "f4846a948654b3a4caf7d9aa310c89de9d316b844cef46cb37b87c5f97c7f5c3",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000,
+      "expectedDescriptorMatches": true
+    },
+    {
+      "path": "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/late-checkpoint-20261017/SEALED_MANIFEST.json",
+      "bytes": 29004,
+      "sha256": "3a66ffcc936043fe94621bf7de397cbf23f857a692c0ef0ab5d37a3a7cda2a49",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    {
+      "path": "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/late-checkpoint-20261017/local-commit.json",
+      "bytes": 27025,
+      "sha256": "61bf24898f663b2064da4b4b400138c76c2e243465b5666c8943bef9946f81d6",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    }
+  ],
+  "originalContext": {
+    "/home/nathaniel/.t3/worktrees/openplan/t3-13491ae5/docs/reviews/2026-10-17-a0-expected-scope-record-independent/REPORT.md": {
+      "bytes": 22424,
+      "sha256": "1e18e31fbfe9c86b985718d1fb257dc7e2fc87ba32b4d71355b1bcbef3f641e6",
+      "mode": 420,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-13491ae5/docs/reviews/2026-10-17-a0-expected-scope-record-independent/VALIDATION.md": {
+      "bytes": 10061,
+      "sha256": "3c2a4cf7d9a9fe180e486bdb02786c5df50299b0df49d097f509b797c1c46c67",
+      "mode": 420,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-2a7b0315/docs/reviews/2026-10-17-a0-protected-scope-amendment-design-independent/REPORT.md": {
+      "bytes": 31713,
+      "sha256": "f60994491bb58b22f239ae20efcbe204b573be5c76353ed6200763f487fcc781",
+      "mode": 420,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-2a7b0315/docs/reviews/2026-10-17-a0-protected-scope-amendment-design-independent/VALIDATION.md": {
+      "bytes": 9873,
+      "sha256": "1a7355bce39fb3d4f9bff199698ab53ec5a097d6afa3a35d58e07273e96dbcd7",
+      "mode": 420,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-40bfca48/docs/reviews/2026-10-16-a0-dependency-multiset-independent/REPORT.md": {
+      "bytes": 22716,
+      "sha256": "07c48ac38c866357cc24d2448ada87eaea489a8411906bd6af66ff4630c86a57",
+      "mode": 420,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-40bfca48/docs/reviews/2026-10-16-a0-dependency-multiset-independent/VALIDATION.md": {
+      "bytes": 15457,
+      "sha256": "0a3d3a4e680da48ca594c860a72eaecab04ca99c7766add1070670583b14c728",
+      "mode": 420,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-56d9df63/docs/reviews/2026-10-17-a0-multiset-parent-independent/REPORT.md": {
+      "bytes": 32756,
+      "sha256": "7722b820a5adf00f137ef9309274fc203870e2b552bcafeaa876855913595188",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-56d9df63/docs/reviews/2026-10-17-a0-multiset-parent-independent/VALIDATION.md": {
+      "bytes": 15977,
+      "sha256": "da108484908416a281130da3b7cd4f7c6657d86c6568de584c0291563fb001a9",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-2448aaae/docs/reviews/2026-10-17-a0-multiset-native-operation-independent/REPORT.md": {
+      "bytes": 47097,
+      "sha256": "66c92e6ea4196be95a5c012d4b3430031f7015154e9b8697ab6abb94bac3c02a",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-2448aaae/docs/reviews/2026-10-17-a0-multiset-native-operation-independent/VALIDATION.md": {
+      "bytes": 13157,
+      "sha256": "f7dbbf00b510c4b7629ac526327f0c915b2a4c6d5a42d0c32e3242bac3a93162",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-multiset-native-operation-proposal/REPORT.md": {
+      "bytes": 20795,
+      "sha256": "956eeaffb72c6f8dc73cb2adef614d376a48f8e1d50b8edc5d3a9ef9ac375d22",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-catalogue-dependency-multiset-correction/PARENT_CORRELATION_DISPOSITION.md": {
+      "bytes": 3266,
+      "sha256": "f5814f49020df2525b190297d808da0ae8a67d5d0d8bb1c1c7412dad25c471c1",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-controls-source-review-05/ROOT_CONTROL_SOURCE_AUDIT.json": {
+      "bytes": 909,
+      "sha256": "218b04b9e1d659ed24e19cab342bdd36a00a3bf38b6d9ead8506be27f97d198b",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-controls-source-review-05/ROOT_CONTROL_SOURCE_DISPOSITION_05.json": {
+      "bytes": 4409,
+      "sha256": "f73715b2bb99c821e349afa5a8598528577aaee19abad336abc21364470a14bd",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-design-source-review-02/SOURCE_DISPOSITION_02.json": {
+      "bytes": 59201,
+      "sha256": "512ae87bad7925d16516223d282a7406be648c3cb90187a97875cead0b3b003a",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-record-01/EXACT_RECORD_SCHEMA.json": {
+      "bytes": 56243,
+      "sha256": "8c120fb1e312c089fcdba41b3bee8bc38b0963c0177daa5ed92284fcdd40169e",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-record-01/HANDOFF.json": {
+      "bytes": 2138,
+      "sha256": "abbe9fcd0b93823d6b614d00fd7e47f5f8c80e6afdfadb262aa7c5c2c26bea34",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-record-01/PREPARATION_RECEIPT.json": {
+      "bytes": 1137,
+      "sha256": "d051d5c49aa0ed7e11193c0c7393ac378f5ae2fdfa7a67908c0a4ea7811eca93",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-record-01/ROOT_RECORD_READBACK.json": {
+      "bytes": 6499,
+      "sha256": "96570832e950d7861d74190c20850c83d7b3750c341cd52ffc2d5410ed872cce",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-record-source-review-03/ROOT_G1_RECORD_REVIEW_AUDIT.json": {
+      "bytes": 63180,
+      "sha256": "0e9379bf4692363e9d8a8053433b24b441d312f3ec528145ee0ad89468467695",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-record-source-review-03/SOURCE_DISPOSITION_03.json": {
+      "bytes": 3691,
+      "sha256": "0f2ff24cff4efccf3ec52dd00cff2449a09f7f53f2589d1e8a5550973d1ff1f6",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-record-source-review-03/SUBJECT_SOURCE_HANDOFF.json": {
+      "bytes": 1029,
+      "sha256": "a6c79439b7235092bf5c6baf48b79e19f93531d76eaef4f6ee46f5772fa68166",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-runner-source-review-06/ROOT_FAILED_SETUP_AUDIT_06.json": {
+      "bytes": 3821,
+      "sha256": "321cba06c2a7d1de37a4b2cd781f00b384c454b785b9f552a10b1896dcd8a2d6",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-runner-source-review-06/ROOT_PREFLIGHT_AND_DISPATCH_AUTHORITY_06.json": {
+      "bytes": 2693,
+      "sha256": "345b6bceedfdd2552e99884d61942a0e8351819d3788a5f6558e129927bfc174",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-runner-source-review-06/ROOT_RUNNER_SOURCE_METADATA_AUDIT_06.final.json": {
+      "bytes": 1455,
+      "sha256": "bd8387aabdfe6eaa9483f367d6a0ca94b91f26ffd5cbe1082a76a72f12de805b",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-runner-source-review-06/ROOT_RUNNER_SOURCE_METADATA_AUDIT_06.json": {
+      "bytes": 969,
+      "sha256": "e7e158d22a9fad318d5119a0eff4e7a0e0ae5a7a3238b27b6ca50dd566cc451e",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-runner-source-review-06/ROOT_STATIC_ARGV_FINDINGS_07.json": {
+      "bytes": 7053,
+      "sha256": "f4120c13ef26294e29794ea4e08847f2043734211cea1c5eea50b0a37ad25262",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-runner-source-review-07/ROOT_DIRECTORY_MODE_SOURCE_DISPOSITION_07.json": {
+      "bytes": 2740,
+      "sha256": "78d15a23e1cf81418569e868fd418fee26621bae4e276d90005e7dc71606b2c4",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-subject-source-review-04/ROOT_METADATA_READER_ERRORS.json": {
+      "bytes": 665,
+      "sha256": "4f5c1cea5a63e27f22a78fd0259ef97cda93ff6136b312e684aff07610a5393a",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-subject-source-review-04/ROOT_SUBJECT_SOURCE_AUDIT.json": {
+      "bytes": 1118,
+      "sha256": "9413e077ab320e34c52663547cc2e2514f12f9aefc90dddcee8638dbba7cea66",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-trial02-source-review-08/ROOT_TRIAL02_SOURCE_METADATA_AUDIT_08.json": {
+      "bytes": 995,
+      "sha256": "55a66c8c81a169159ca071a064f7613c08bfdaaf27b1a7782fd190fd7b2ed2dc",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-trial03-source-review-09/FRESH_ROOT_PREFLIGHT_09.json": {
+      "bytes": 1195,
+      "sha256": "dc66fbd92a836d18feffc0442bfba9e5106258a5271e357454a163482f19176c",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-trial03-source-review-09/ROOT_EXACT_CHECKPOINT_REVIEW_10.json": {
+      "bytes": 951,
+      "sha256": "02fffc86a9608e0a55f9d2fb49371b3147812097c3fa64bd270c463d3dc45e7e",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-trial03-source-review-09/ROOT_EXACT_PURE_PUBLICATION_09.json": {
+      "bytes": 2637,
+      "sha256": "5ec0d0c8c5dceba652a8f3fe4c878c5b4b72481d0412631487f66dd6f2f32554",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-trial03-source-review-09/ROOT_METADATA_READER_NOTE.json": {
+      "bytes": 366,
+      "sha256": "6250fd118ade7c6016096d90ac3741bd69a0d2eeba2438a4559a07c4c5f0ce5d",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-trial03-source-review-09/ROOT_SAVED_DATA_ACCEPTANCE_09.json": {
+      "bytes": 997113,
+      "sha256": "9616c53b7921b4c2564a1d77f2e9a2558536c2c603f17091f1a0052778a038d9",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-trial03-source-review-09/ROOT_SAVED_DATA_READER_NOTE_02.json": {
+      "bytes": 634,
+      "sha256": "a3dcca29e9d64cc734da870255324f75ebf12a8c84eb27db5f56572a32351985",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-trial03-source-review-09/ROOT_TRIAL03_SOURCE_METADATA_AUDIT_09.json": {
+      "bytes": 1406936,
+      "sha256": "78905cc8e1aff4d221572cbd9d19c2ebf16f908ac8c57edab6a95653d625dd2d",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-assessment-source-review-01/READBACK.json": {
+      "bytes": 474,
+      "sha256": "c630e48cc7d3a2e8ac20627f726bc4cf6d5d14c65f8dded1bac392a0de17db13",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-assessment-source-review-01/SOURCE_DISPOSITION_01.json": {
+      "bytes": 2349,
+      "sha256": "2ef8b4859f9490ea8ccd5fc6d83f8536280167617ddb3bd6dbe2f0a5fb669e99",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.codex/skills/planner-writing/SKILL.md": {
+      "bytes": 12019,
+      "sha256": "52b295080d5540d9f003fe5657907405347fc8ca98120730fabdbe4df985f850",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.codex/skills/prove-it/SKILL.md": {
+      "bytes": 5166,
+      "sha256": "f887c0769876fa9477dcae6e5ca75ad8225af6d32327755c64d87dbf089d4d42",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-8fd50882/AGENTS.md": {
+      "bytes": 11297,
+      "sha256": "c4df01b5984d57adc3d30dcf32f61c1a1e0e661343c8cfe76e797f76a013457b",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000
+    }
+  },
+  "newPublic": {
+    "/home/nathaniel/.t3/worktrees/openplan/t3-8fd50882/docs/reviews/2026-10-17-a0-protected-scope-subject-independent/REPORT.md": {
+      "bytes": 19055,
+      "sha256": "f2b230308948158e30bc414e30355eb63e1cf0dd65fddf6da3725082fcc2e6c0",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-8fd50882/docs/reviews/2026-10-17-a0-protected-scope-subject-independent/VALIDATION.md": {
+      "bytes": 10252,
+      "sha256": "5a40483ea678769570f3d19e6f554442e687053a9fdc40434bdeba01505492c8",
+      "mode": 436,
+      "uid": 1000,
+      "gid": 1000
+    }
+  },
+  "newPrivateObservations": {
+    "/home/nathaniel/.local/state/openplan/a0-protected-scope-subject-independent-20261017/CONTEXT_PINS.json": {
+      "bytes": 13852,
+      "sha256": "cb2746d67206e30c7cbe757b5da840af48fbf555814f07fc5d5131b7340b3aaf",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-protected-scope-subject-independent-20261017/DERIVATION_READBACK.json": {
+      "bytes": 44191,
+      "sha256": "81808153e0aeec7590809d4ed58382fb5d8a708d7adde9133b52e4ab0254abef",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-protected-scope-subject-independent-20261017/DESCRIPTOR_READBACK.json": {
+      "bytes": 976264,
+      "sha256": "5a75888f958be3bcf5ca62e8a39859a1c97daa1bfdf44753f3cecf4abf48c543",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-protected-scope-subject-independent-20261017/IDENTITY_AUDIT.json": {
+      "bytes": 43187,
+      "sha256": "2d81c8cb0eae9cbdb9c4a96507790d903c7e0c36dc4504875cd08bf839892ac2",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-protected-scope-subject-independent-20261017/RAW_CUSTODY_READBACK.json": {
+      "bytes": 24407,
+      "sha256": "2a6f8611d4d4e79238ebbed67ec591685f42cae203cbc3dc603200acd40bb5c2",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-protected-scope-subject-independent-20261017/READER_NOTES.json": {
+      "bytes": 830,
+      "sha256": "3b4e109480cf8776e0ae0cb10c25c567c3391c3b253889457c2143617740f340",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-protected-scope-subject-independent-20261017/SEAL_AND_WRAPPER_READBACK.json": {
+      "bytes": 9991,
+      "sha256": "60b68bef3e0b528d8b088d263533c51c9182c8a7f8f7b96f14b2255d8ce30000",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-protected-scope-subject-independent-20261017/SOURCE_DELTA_READBACK.json": {
+      "bytes": 5429,
+      "sha256": "3f5c00121ef51444b722069815265b00402c0fe8817953abf9421a6381c24202",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-protected-scope-subject-independent-20261017/SOURCE_DELTA_READBACK_CORRECTION.json": {
+      "bytes": 5686,
+      "sha256": "ae6c5fcf63ddf7350ea27969edb17276a33f4e4aab55bca2e45662a5550f0236",
+      "mode": 384,
+      "uid": 1000,
+      "gid": 1000
+    }
+  },
+  "sourceClosureComplete": false,
+  "fixtureLaunchable": false,
+  "runtimeAuthority": false,
+  "nativeAuthority": false,
+  "parentAcceptance": false,
+  "amendedOperationAcceptance": false,
+  "successorAuthorized": false,
+  "subjectImported": false,
+  "controlsRerun": false,
+  "finalChecksRerun": false,
+  "sourceSyntaxParsed": false,
+  "dataCoverage": {
+    "sourceAndAcceptedDescriptorCountEach": 2919,
+    "runtimeArtifacts": 537,
+    "runtimeArtifactBytes": 17792666,
+    "uniqueFileDescriptorUnion": 3456,
+    "rawSyntheticRequests": 36,
+    "readyDependentPairs": 14,
+    "subjectConstructions": 12,
+    "subjectObservations": 18,
+    "originalWrapperObservations": 4,
+    "originalWrapperCalls": 14,
+    "argumentCapsuleObservations": 4,
+    "argumentCapsuleCalls": 7,
+    "all304ValuesReconstructedAgain": false
+  },
+  "sealExclusions": [
+    "EVIDENCE_PINS.json",
+    "later private FINAL_CHECKPOINT.json"
+  ],
+  "privateRoot": "/home/nathaniel/.local/state/openplan/a0-protected-scope-subject-independent-20261017"
+}
