@@ -33,3 +33,39 @@ CLI control passes four positive runs and one targeted fault. The restored
 126-case related cohort passes with the failed seed, alongside scoped types,
 strict changed-file lint and direction. These local results do not replace
 fresh full exact-head CI. Private raw failed logs remain in `ci-0f1f/`.
+
+## October 18 stack CI source preparation
+
+The retained grant and estimate CI logs stop at a compound baseline assertion.
+Both selected suites still declare 37 tests. Source review identifies eight new
+deadline-journal fields without application readers or accounting entries. They
+are now recorded as `WRITE_ONLY`, with field-specific reasons. The inbox reads
+separate notice text; constraints and an index do not establish a journal reader.
+The helper keeps 37, checks selected suite/test identity, exposes actual failed
+assertions, and takes fault diagnostics from the inventory's literal expectations
+instead of its obsolete 324-relation and 310-RLS-table messages.
+
+The same source packet isolates the graph-adapter import in the worker cleanup
+fixture and corrects the ODM peer-close fixture to recognize EOF or connection
+reset. Each cancellation mode owns its events and awaits its handler's terminal
+signal. Child-reaping and socket-close assertions remain; production deadlines
+are unchanged. The requested `7ea3f868` base predates the routing adapter, so its
+joined cleanup path still needs root's check.
+
+These corrections are source preparation only. No imports, compilation, tests,
+fault controls, dependency changes, runtime operations, commits or pushes run.
+The original failures retain their status. Root owns review, the source join,
+the single nonblocking compiler-lock check window and fresh CI. The private
+assessment and planned controls live under
+`~/.local/state/openplan/v1-stack-ci-correction-20261018/`.
+
+The first root baseline fails because Safety migration 000002 also adds two
+ordinary RLS tables and two static permissive SELECT policies. Its declaration
+explains each corrected census increment. The next ordinary window finishes
+zero: four 37-test positive cohorts, three schema faults, the missing audit-field
+fault, original and routing-joined worker cleanup cohorts, and owned-socket
+transport cohorts with intended faults. Temporary source overlays restore.
+Four supplied malformed positive reports also refuse, and scoped lint passes.
+These are local source/fixture checks, not fresh hosted, native engine or RLS
+acceptance. The failed baseline and all logs remain private under
+`v1-stack-ci-correction-20261018/`.
