@@ -1,0 +1,151 @@
+{
+  "observed_utc": "2026-10-19T14:19:18.276182+00:00",
+  "candidate": "/home/nathaniel/.t3/worktrees/openplan/t3-91c80c22",
+  "review_checkout": "/home/nathaniel/.t3/worktrees/openplan/t3-37c5ea10",
+  "manifest_sha256": "599c71114b0c98beabd729f3953b2a9c8b4ec274a33737737ee30c9c25ffcc76",
+  "head": "981446636dc28a2ac61cfeb676e0156bdfbf22b9",
+  "branch": "t3/bca-analysis-project-place-binding",
+  "status": " M openplan/src/app/(app)/grants/bca/[projectId]/page.tsx\n M openplan/src/app/api/projects/[projectId]/bca-analyses/export/route.ts\n M openplan/src/app/api/projects/[projectId]/bca-analyses/route.ts\n M openplan/src/components/grants/bca-workbench/workbench.tsx\n M openplan/src/lib/bca/workbench/access.ts\n M openplan/src/lib/bca/workbench/document.ts\n M openplan/src/lib/bca/workbench/draft.ts\n M openplan/src/lib/bca/workbench/export.ts\n M openplan/src/lib/bca/workbench/schema.ts\n M openplan/src/test/bca-workbench-recovery-ui.test.tsx\n M openplan/src/test/bca-workbench-route.test.ts\n?? docs/reviews/2026-10-19-bca-project-place/STATUS.md\n?? openplan/src/lib/bca/workbench/project-place.ts\n?? openplan/src/test/bca-project-place-entrypoints.test.tsx\n?? openplan/src/test/bca-project-place-export-route.test.ts\n?? openplan/src/test/bca-project-place-export.test.ts\n?? openplan/src/test/bca-project-place-migration.test.ts\n?? openplan/src/test/bca-project-place.test.ts\n?? openplan/src/test/fixtures/bca/project-place.ts\n?? openplan/supabase/migrations/20261019000003_bca_project_place_snapshot.sql\n",
+  "files": [
+    {
+      "path": "openplan/src/app/(app)/grants/bca/[projectId]/page.tsx",
+      "expected": "2c175fa07327db2a131b123a7949ce8d68087fbdde2d342a443ef28336832d91",
+      "actual": "2c175fa07327db2a131b123a7949ce8d68087fbdde2d342a443ef28336832d91",
+      "match": true,
+      "lines": 94
+    },
+    {
+      "path": "openplan/src/app/api/projects/[projectId]/bca-analyses/export/route.ts",
+      "expected": "4d9ac2331415fbf7b11a8835523ef2a4a97f4c45e5b557f67ac5050b718dbf4c",
+      "actual": "4d9ac2331415fbf7b11a8835523ef2a4a97f4c45e5b557f67ac5050b718dbf4c",
+      "match": true,
+      "lines": 57
+    },
+    {
+      "path": "openplan/src/app/api/projects/[projectId]/bca-analyses/route.ts",
+      "expected": "77a40fab59781c11a362fddfa86687dfb74fe7bc59efb03b4fa06c6d9f5c9382",
+      "actual": "77a40fab59781c11a362fddfa86687dfb74fe7bc59efb03b4fa06c6d9f5c9382",
+      "match": true,
+      "lines": 188
+    },
+    {
+      "path": "openplan/src/components/grants/bca-workbench/workbench.tsx",
+      "expected": "4e180bb6c7dbab478e8a14075537c636d36714076fff492974cd308b4bc23a9c",
+      "actual": "4e180bb6c7dbab478e8a14075537c636d36714076fff492974cd308b4bc23a9c",
+      "match": true,
+      "lines": 971
+    },
+    {
+      "path": "openplan/src/lib/bca/workbench/access.ts",
+      "expected": "585b17cc6581010ff905895678819fa8cf7878ddff133108f6d9a7c2bcb69cd8",
+      "actual": "585b17cc6581010ff905895678819fa8cf7878ddff133108f6d9a7c2bcb69cd8",
+      "match": true,
+      "lines": 69
+    },
+    {
+      "path": "openplan/src/lib/bca/workbench/document.ts",
+      "expected": "4188a1baaa3098a1ccdb1cce1297056db465116ad8e6fe46563d8a5e4a4bdbcb",
+      "actual": "4188a1baaa3098a1ccdb1cce1297056db465116ad8e6fe46563d8a5e4a4bdbcb",
+      "match": true,
+      "lines": 141
+    },
+    {
+      "path": "openplan/src/lib/bca/workbench/draft.ts",
+      "expected": "116905f05617f39c057e5c9095e3be3cb650740e79bdd2b97be788b9aa518ec2",
+      "actual": "116905f05617f39c057e5c9095e3be3cb650740e79bdd2b97be788b9aa518ec2",
+      "match": true,
+      "lines": 38
+    },
+    {
+      "path": "openplan/src/lib/bca/workbench/export.ts",
+      "expected": "83a035edaf15cddedcc3d277372533a166a0eb73a85a74a890cfddd46d505786",
+      "actual": "83a035edaf15cddedcc3d277372533a166a0eb73a85a74a890cfddd46d505786",
+      "match": true,
+      "lines": 539
+    },
+    {
+      "path": "openplan/src/lib/bca/workbench/schema.ts",
+      "expected": "27da330ac0bf07397f3dd473a2344c43cf3a06344b20b465c36f503abc95ecd3",
+      "actual": "27da330ac0bf07397f3dd473a2344c43cf3a06344b20b465c36f503abc95ecd3",
+      "match": true,
+      "lines": 182
+    },
+    {
+      "path": "openplan/src/test/bca-workbench-recovery-ui.test.tsx",
+      "expected": "0e707bcff29cbdbbd80f25d8e75b993b23715c7605a7d6959571d0c2d82d28d8",
+      "actual": "0e707bcff29cbdbbd80f25d8e75b993b23715c7605a7d6959571d0c2d82d28d8",
+      "match": true,
+      "lines": 96
+    },
+    {
+      "path": "openplan/src/test/bca-workbench-route.test.ts",
+      "expected": "380241b092651ba0bbf8c4b48e085ac301e7c508acae8a1a41223459d9518446",
+      "actual": "380241b092651ba0bbf8c4b48e085ac301e7c508acae8a1a41223459d9518446",
+      "match": true,
+      "lines": 233
+    },
+    {
+      "path": "docs/reviews/2026-10-19-bca-project-place/STATUS.md",
+      "expected": "67dcc3ed49cbcdc23742b42ca6f78cbe62e387a874bea21eb1cc7affc7afb63c",
+      "actual": "67dcc3ed49cbcdc23742b42ca6f78cbe62e387a874bea21eb1cc7affc7afb63c",
+      "match": true,
+      "lines": 50
+    },
+    {
+      "path": "openplan/src/lib/bca/workbench/project-place.ts",
+      "expected": "d53ec68b5ef58488f76cca7b1c75d5e90aaf7f0755fd1bc70b6256234b539296",
+      "actual": "d53ec68b5ef58488f76cca7b1c75d5e90aaf7f0755fd1bc70b6256234b539296",
+      "match": true,
+      "lines": 119
+    },
+    {
+      "path": "openplan/src/test/bca-project-place-entrypoints.test.tsx",
+      "expected": "9bfacfdcd422f0fd2845031732608da3516aa5f6ea787c18494bd89e062b46ca",
+      "actual": "9bfacfdcd422f0fd2845031732608da3516aa5f6ea787c18494bd89e062b46ca",
+      "match": true,
+      "lines": 55
+    },
+    {
+      "path": "openplan/src/test/bca-project-place-export-route.test.ts",
+      "expected": "dde0fe40b7f45c0709dae44f55bb8359fc784e61678c120e5624545a56d09a2d",
+      "actual": "dde0fe40b7f45c0709dae44f55bb8359fc784e61678c120e5624545a56d09a2d",
+      "match": true,
+      "lines": 55
+    },
+    {
+      "path": "openplan/src/test/bca-project-place-export.test.ts",
+      "expected": "ad2599e1bad30558dcea210de890f4c743e6d7873a340e51f84a3c365a9badfb",
+      "actual": "ad2599e1bad30558dcea210de890f4c743e6d7873a340e51f84a3c365a9badfb",
+      "match": true,
+      "lines": 49
+    },
+    {
+      "path": "openplan/src/test/bca-project-place-migration.test.ts",
+      "expected": "7bd571104b39d6fc7a339567a519828ea01d089e6f54a783f7c55c33dd7e4d99",
+      "actual": "7bd571104b39d6fc7a339567a519828ea01d089e6f54a783f7c55c33dd7e4d99",
+      "match": true,
+      "lines": 28
+    },
+    {
+      "path": "openplan/src/test/bca-project-place.test.ts",
+      "expected": "94e8213c8d25151a3499c7c6d9b7c1ea448967e99c6ce7c37e62756afe961552",
+      "actual": "94e8213c8d25151a3499c7c6d9b7c1ea448967e99c6ce7c37e62756afe961552",
+      "match": true,
+      "lines": 92
+    },
+    {
+      "path": "openplan/src/test/fixtures/bca/project-place.ts",
+      "expected": "c893a68365e37fe3f5f2a162494bf6e4bfcf506bd352ee95823c76e00bf66176",
+      "actual": "c893a68365e37fe3f5f2a162494bf6e4bfcf506bd352ee95823c76e00bf66176",
+      "match": true,
+      "lines": 14
+    },
+    {
+      "path": "openplan/supabase/migrations/20261019000003_bca_project_place_snapshot.sql",
+      "expected": "d93b8d6e5a4bbd6e3a4e8950c68399a260293e0403b4fd24fc451d8fa6782171",
+      "actual": "d93b8d6e5a4bbd6e3a4e8950c68399a260293e0403b4fd24fc451d8fa6782171",
+      "match": true,
+      "lines": 41
+    }
+  ]
+}
