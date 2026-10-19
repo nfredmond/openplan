@@ -683,7 +683,8 @@ export function PublicMapShell({
         data-testid="portal-input-sheet"
         className={cn(
           "z-20 flex max-h-[9.5rem] min-h-0 flex-col overflow-hidden rounded-t-2xl border-t border-border/70 bg-background shadow-[0_-8px_30px_-12px_rgba(0,0,0,0.35)] transition-[max-height] duration-200",
-          "has-[#portal-sheet-toggle:checked]:max-h-[75dvh]",
+          // Leave room for the map controls and attribution while the form scrolls.
+          "has-[#portal-sheet-toggle:checked]:max-h-[60dvh]",
           "lg:max-h-none lg:rounded-none lg:border-l lg:border-t-0 lg:shadow-none"
         )}
       >

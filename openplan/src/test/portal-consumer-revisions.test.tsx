@@ -68,6 +68,31 @@ describe("R3 participant consumer corrections", () => {
     expect(within(header).queryByText(EN_PORTAL_MESSAGES[accepting ? "page.submissionsClosed" : "page.submissionsOpen"])).toBeNull();
   });
 
+  it("keeps resident location, title and name language unknown while labels keep their message language", () => {
+    const { translator } = partialArabic(["portal.whereInWords", "portal.titleLabel", "portal.nameLabel"]);
+    render(<div lang="ar" dir="rtl">
+      <PortalSubmissionForm shareToken="fixture" acceptingSubmissions categories={[]} translator={translator} place={{ source: "stage", geometry: null, onClearGeometry: () => {}, drawMode: "point", onDrawModeChange: () => {}, mapAvailable: false }} previewMode />
+    </div>);
+    const checkInput = (key: "portal.whereInWords" | "portal.titleLabel" | "portal.nameLabel", value: string) => {
+      const input = screen.getByRole("textbox", { name: (name) => name.includes(EN_PORTAL_MESSAGES[key]) });
+      fireEvent.change(input, { target: { value } });
+      expect(input).toHaveValue(value);
+      expect(input).toHaveAttribute("lang", "");
+      expect(input).toHaveAttribute("dir", "auto");
+      const label = screen.getByText(EN_PORTAL_MESSAGES[key]);
+      expect(label).toHaveAttribute("lang", "en");
+      expect(label).toHaveAttribute("dir", "ltr");
+    };
+    const next = () => fireEvent.click(screen.getByRole("button", { name: translator.t("portal.next") }));
+    checkInput("portal.whereInWords", "Near the school");
+    next();
+    fireEvent.change(screen.getByRole("textbox", { name: translator.t("portal.yourInput") }), { target: { value: "A nonsensitive fixture comment" } });
+    next();
+    checkInput("portal.titleLabel", "School crossing");
+    next();
+    checkInput("portal.nameLabel", "Fixture resident");
+  });
+
   it("keeps resident body language unknown and gives all three demographic placeholders text children", () => {
     const { translator } = partialArabic(["portal.yourInputHint", "portal.preferNotToSay"]);
     const { container } = render(<PortalSubmissionForm shareToken="fixture" acceptingSubmissions categories={[]} demographicsEnabled translator={translator} place={{ source: "stage", geometry: null, onClearGeometry: () => {}, drawMode: "point", onDrawModeChange: () => {}, mapAvailable: false }} previewMode />);

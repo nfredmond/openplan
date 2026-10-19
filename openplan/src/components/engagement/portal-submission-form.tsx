@@ -652,6 +652,8 @@ export function PortalSubmissionForm({
         </label>
         <Input
           id="portal-where-words"
+          lang=""
+          dir="auto"
           value={whereWords}
           onChange={(event) => setWhereWords(event.target.value)}
           maxLength={200}
@@ -970,6 +972,8 @@ export function PortalSubmissionForm({
               </label>
               <Input
                 id="portal-title"
+                lang=""
+                dir="auto"
                 value={title}
                 onChange={(event) => setTitle(event.target.value)}
                 maxLength={160}
@@ -1032,6 +1036,8 @@ export function PortalSubmissionForm({
               </label>
               <Input
                 id="portal-name"
+                lang=""
+                dir="auto"
                 value={submittedBy}
                 onChange={(event) => setSubmittedBy(event.target.value)}
                 maxLength={200}

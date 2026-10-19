@@ -1,4 +1,52 @@
-# KI-2026-10-12-029 source candidate, October 19, 2026
+# KI-2026-10-12-029 local checkpoint, October 19, 2026
+
+## Current result
+
+Resident location, optional title and name inputs now use unknown content
+language and automatic direction. Their label messages keep independent
+language attributes. The mobile input sheet's open cap changes from 75dvh to 60dvh;
+its desktop rule, controls, hit areas and attribution remain unchanged.
+
+The granted ordinary run returned zero in 21.762 seconds, with parent, manager
+and inner successful. The harmless full consumer suite passed 5 tests first.
+Three separate pair-removal controls, one per input, each failed the exact named
+consumer test on missing `lang`, expected empty string and received null.
+Raw and JSON diagnostics identify the distinct location/title/name caller
+lines. These controls do not independently test a direction-only mutation.
+After exact restoration, the full consumer and existing map suites passed 5+23
+tests. Strict three-file ESLint returned zero with no lint warnings. The final
+map-suite log retains 40 React act warnings. No types or old cohort reran.
+
+Actual limits were 120 seconds, 2GiB, swap 0, CPU 1, affinity 0, Tasks 64 and Node 1536.
+Inner pre-exit memory peak was 438620160 bytes, swap peak 0 and memory events 0.
+All 39 candidate source bytes/modes/sizes and the three changed paths matched
+before this status update. Owned-link removal, restoration and unlock/close
+returned. Post-teardown cgroup samples were unavailable. Exact inputs, raw
+faults, stage JSON, terminals and cleanup remain at
+`/home/nathaniel/.local/state/openplan/v1-portal-input-sheet-ordinary-20261019-01`.
+
+Build01 and browser01 belong to historical 8c21e2952a3ebf12eb0f5d78c298046e3d0d6157,
+app tree e90eb08d1495712f328bded5c14061bf42574b81, BUILD_ID
+RbUo7AAcJf-cr0eZuyYKP. Build parent/manager/inner returned 0 in 199.643 seconds.
+The bounded browser server stopped normally after 336.611 seconds, with child 143,
+planned stop, exact source verification and link removal. Saved desktop/390px
+journeys cover Chinese variants, About/back retention, weighted header fallback,
+Arabic labels and existing public navigation. Navigation01, locale01 and the
+continuation retain their failed automation attempts; later saved continuations
+do not erase those failures. No participant writes were observed; recorded POSTs
+were CSP reports. GPU warnings and the known CSP eval reports remain caveats,
+not security acceptance. Records remain in the identified build01/browser01
+private directories. These results do not validate the current changed source.
+
+KI-029 remains open. Fresh build/types and browser verification remain pending.
+The 60dvh layout is provisional until actual bounds, controls, attribution and
+scrollable form access pass. The observed 1px overflow remains unlocated and
+unfixed. Demographics, layers, drawing, partial-catalog drift and camera
+transition branches remain unexercised. Translation quality and complete language
+access are not established. Historical associations, catalogs and prior failures
+remain intact. This checkpoint is local, with no push or hosted acceptance.
+
+## Historical source-only preparation
 
 Status: SOURCE ONLY, ordinary checks pending root review. KI-029 remains open.
 No runtime, browser, language-quality or complete language-access claim follows.
@@ -11,7 +59,7 @@ does not run setup or a package manager. Root reports today's direction check
 returned zero on equivalent application source; this pass does not rerun it or
 change expired-review reminders.
 
-## Source and output association
+## Historical source preparation: source and output association
 
 The [static association](../../../openplan/src/lib/engagement/portal-i18n/legacy-source-association.json)
 contains one 259-message English baseline and 20 output digests. It reconstructs
@@ -35,7 +83,7 @@ whole legacy output binding. English edits invalidate only affected keys in an
 otherwise unchanged catalog. A replacement association requires new custody;
 updating this historical baseline to admit new output is not an update path.
 
-## Locale and consumer changes
+## Historical source preparation: locale and consumer changes
 
 Requested tags, storage locale, output tag, script and direction are separate.
 Explicit script wins. The bounded region overrides copy CLDR 48, including all
@@ -63,7 +111,7 @@ Operator-approved text, expected sources, queues, translation receipts and
 publication/privacy contracts are unchanged. BCA and global appearance files
 are outside this delta.
 
-## Pending controls and limits
+## Historical source preparation: pending controls and limits
 
 Prepared tests cover source drift, output edits, missing associations, repeated
 and malformed placeholders, legacy history, script/region precedence, alias and
@@ -87,7 +135,7 @@ No Node/import/evaluation, compilation, tests, dependency changes, locks, servic
 database, browser, build, commit, push or PR operation occurs in this pass.
 
 
-## R3 correction, source only
+## Historical R3 correction, source only
 
 Independent R3 returned REVISE with two P1 and three P2 findings. Root accepted
 all five. The original records remain at:
@@ -152,7 +200,7 @@ native select hydration. The map-disabled consumer fixture does not test
 WebGL. KI-029 and ordinary acceptance remain pending.
 
 
-## Local source checkpoint, October 19, 2026
+## Historical local source checkpoint, October 19, 2026
 
 R8 remains failed overall. Its harmless run passed 95 tests, and 16 runtime
 controls produced 17 intended named failures. The combined type-control run
