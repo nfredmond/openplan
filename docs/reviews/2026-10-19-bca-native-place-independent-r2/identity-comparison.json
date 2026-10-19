@@ -1,0 +1,122 @@
+{
+  "candidate_unchanged": {
+    "candidate": true,
+    "manifest": true,
+    "manifest_sha256": true,
+    "head": true,
+    "branch": true,
+    "status": true,
+    "files": true
+  },
+  "all_24_match": true,
+  "supporting_source_identity": [
+    {
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-37c5ea10/docs/reviews/2026-10-19-bca-project-place-independent-source/REVIEW.md",
+      "matches": true
+    },
+    {
+      "path": "/home/nathaniel/.local/state/openplan/bca-place-p1-20261019/corrected-r2/correction.delta",
+      "matches": true
+    },
+    {
+      "path": "/home/nathaniel/.local/state/openplan/bca-place-p1-20261019/corrected-r2/custody.sha256",
+      "matches": true
+    },
+    {
+      "path": "/home/nathaniel/.local/state/openplan/bca-place-p1-20261019/original/candidate.sha256",
+      "matches": true
+    },
+    {
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-91c80c22/openplan/src/lib/projects/project-jurisdiction.ts",
+      "matches": true
+    },
+    {
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-91c80c22/openplan/src/lib/projects/project-place.ts",
+      "matches": true
+    },
+    {
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-91c80c22/openplan/src/lib/geographies/place-of-record.ts",
+      "matches": true
+    },
+    {
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-91c80c22/openplan/src/lib/api/place-geographies.ts",
+      "matches": true
+    },
+    {
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-91c80c22/openplan/src/lib/bca/workbench/canonical.ts",
+      "matches": true
+    },
+    {
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-91c80c22/openplan/src/lib/supabase/server.ts",
+      "matches": true
+    },
+    {
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-91c80c22/openplan/src/lib/auth/role-matrix.ts",
+      "matches": true
+    },
+    {
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-91c80c22/openplan/src/app/api/projects/[projectId]/route.ts",
+      "matches": true
+    },
+    {
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-91c80c22/openplan/src/lib/runtime/action-registry.ts",
+      "matches": true
+    },
+    {
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-91c80c22/openplan/src/lib/runtime/action-metadata.ts",
+      "matches": true
+    },
+    {
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-91c80c22/openplan/src/lib/assistant/action-approval-server.ts",
+      "matches": true
+    },
+    {
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-91c80c22/openplan/supabase/migrations/20261016000001_bca_workbench_versions.sql",
+      "matches": true
+    },
+    {
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-91c80c22/openplan/supabase/migrations/20261017000016_project_jurisdiction_context.sql",
+      "matches": true
+    },
+    {
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-91c80c22/openplan/supabase/migrations/20260728000009_project_place_of_record.sql",
+      "matches": true
+    },
+    {
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-91c80c22/openplan/supabase/migrations/20260313000011_projects_module.sql",
+      "matches": true
+    },
+    {
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-91c80c22/openplan/supabase/migrations/20260717000082_v1_security_hardening.sql",
+      "matches": true
+    },
+    {
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-91c80c22/openplan/supabase/migrations/20260728000008_projects_deletable.sql",
+      "matches": true
+    },
+    {
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-91c80c22/openplan/supabase/migrations/20260728000006_workspace_write_role_gate.sql",
+      "matches": true
+    },
+    {
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-91c80c22/openplan/supabase/migrations/20260804000002_restore_client_role_grants_after_cli_default_flip.sql",
+      "matches": true
+    },
+    {
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-91c80c22/openplan/supabase/migrations/20260911000005_contract_relationships.sql",
+      "matches": true
+    },
+    {
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-91c80c22/openplan/package.json",
+      "matches": true
+    },
+    {
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-91c80c22/openplan/package-lock.json",
+      "matches": true
+    },
+    {
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-91c80c22/openplan/supabase/config.toml",
+      "matches": true
+    }
+  ]
+}

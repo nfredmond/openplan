@@ -1,0 +1,137 @@
+[
+  {
+    "path": "/home/nathaniel/.t3/worktrees/openplan/t3-37c5ea10/docs/reviews/2026-10-19-bca-project-place-independent-source/REVIEW.md",
+    "sha256": "3480001ba587c555112b8dcf19e4a8106c14bbedadcedbacc74e8b4ecd6b121b",
+    "lines": 65
+  },
+  {
+    "path": "/home/nathaniel/.local/state/openplan/bca-place-p1-20261019/corrected-r2/correction.delta",
+    "sha256": "e669b507a0a49091bf8b28899eec3bb6ac83cff34caa3806eaa28f7a6a32a79a",
+    "lines": 930
+  },
+  {
+    "path": "/home/nathaniel/.local/state/openplan/bca-place-p1-20261019/corrected-r2/custody.sha256",
+    "sha256": "384885574d82c41b5d553a642a77606337c0afa580079705d3e3c5bc595e49f7",
+    "lines": 5
+  },
+  {
+    "path": "/home/nathaniel/.local/state/openplan/bca-place-p1-20261019/original/candidate.sha256",
+    "sha256": "599c71114b0c98beabd729f3953b2a9c8b4ec274a33737737ee30c9c25ffcc76",
+    "lines": 20
+  },
+  {
+    "path": "/home/nathaniel/.t3/worktrees/openplan/t3-91c80c22/openplan/src/lib/projects/project-jurisdiction.ts",
+    "sha256": "471e271740a66dd314637b0378513f5eb035b896774f5bf2916a774aefd6c24d",
+    "lines": 99
+  },
+  {
+    "path": "/home/nathaniel/.t3/worktrees/openplan/t3-91c80c22/openplan/src/lib/projects/project-place.ts",
+    "sha256": "dbb2f5013264076454d5be031d29f30d530cf99e813ce8fa69344a081496f344",
+    "lines": 236
+  },
+  {
+    "path": "/home/nathaniel/.t3/worktrees/openplan/t3-91c80c22/openplan/src/lib/geographies/place-of-record.ts",
+    "sha256": "696a40a252d01a6eb745a1554f75a824e659961ca2c0e6630b9c5ca140909563",
+    "lines": 148
+  },
+  {
+    "path": "/home/nathaniel/.t3/worktrees/openplan/t3-91c80c22/openplan/src/lib/api/place-geographies.ts",
+    "sha256": "05e7ee97ecbde826b6061581ad9ed596f209ab622123f440b934f18c7b5acabf",
+    "lines": 84
+  },
+  {
+    "path": "/home/nathaniel/.t3/worktrees/openplan/t3-91c80c22/openplan/src/lib/bca/workbench/canonical.ts",
+    "sha256": "da2eefa8a6ba3f27fa768bf91cd47ac289dd78bfb61a374523c6aabffa24de1e",
+    "lines": 10
+  },
+  {
+    "path": "/home/nathaniel/.t3/worktrees/openplan/t3-91c80c22/openplan/src/lib/supabase/server.ts",
+    "sha256": "9433f9e861a24a47d70f5e744a3321b1769298a3f04374c3c54bfb597a432425",
+    "lines": 57
+  },
+  {
+    "path": "/home/nathaniel/.t3/worktrees/openplan/t3-91c80c22/openplan/src/lib/auth/role-matrix.ts",
+    "sha256": "e9613bca5d3f1d3b3f7b704ce1848eb47d21dfabb323eb20d9e0db38d794e020",
+    "lines": 137
+  },
+  {
+    "path": "/home/nathaniel/.t3/worktrees/openplan/t3-91c80c22/openplan/src/app/api/projects/[projectId]/route.ts",
+    "sha256": "2a7ca79e4eaaccd44a8673dc6f4d5f6132dfaf2dc018a6a54b75f723328d17c4",
+    "lines": 468
+  },
+  {
+    "path": "/home/nathaniel/.t3/worktrees/openplan/t3-91c80c22/openplan/src/lib/runtime/action-registry.ts",
+    "sha256": "544a7b79c4d5bbc3dfe42eac515351526a87a81a05a813b1c0804dfcce333481",
+    "lines": 418
+  },
+  {
+    "path": "/home/nathaniel/.t3/worktrees/openplan/t3-91c80c22/openplan/src/lib/runtime/action-metadata.ts",
+    "sha256": "6bcb15a4e2ba59f29211ef7121ea8789d9b87e8986be5d89e967ca4a2050efae",
+    "lines": 179
+  },
+  {
+    "path": "/home/nathaniel/.t3/worktrees/openplan/t3-91c80c22/openplan/src/lib/assistant/action-approval-server.ts",
+    "sha256": "c2b5e148655819ab4b7385cce14a9790f59cf8d81119a96d163b5ee349362e8d",
+    "lines": 405
+  },
+  {
+    "path": "/home/nathaniel/.t3/worktrees/openplan/t3-91c80c22/openplan/supabase/migrations/20261016000001_bca_workbench_versions.sql",
+    "sha256": "c1db7da8484bd4576b8d55430471bd69836b54ac1d7140bf92a5f2ac09d42cc3",
+    "lines": 28
+  },
+  {
+    "path": "/home/nathaniel/.t3/worktrees/openplan/t3-91c80c22/openplan/supabase/migrations/20261017000016_project_jurisdiction_context.sql",
+    "sha256": "1384e6a2767827c2b756d978bd6e76f6fea364e4e1263e953c0358364341267f",
+    "lines": 82
+  },
+  {
+    "path": "/home/nathaniel/.t3/worktrees/openplan/t3-91c80c22/openplan/supabase/migrations/20260728000009_project_place_of_record.sql",
+    "sha256": "68e48bf5a2432e4a2fb9d2aa2274683f72d3df5f46160ead5fb74c2dbe596061",
+    "lines": 159
+  },
+  {
+    "path": "/home/nathaniel/.t3/worktrees/openplan/t3-91c80c22/openplan/supabase/migrations/20260313000011_projects_module.sql",
+    "sha256": "92655e20c29a14b072536074154473abcd5dc6393953e8d9eeada16b4d7b1389",
+    "lines": 100
+  },
+  {
+    "path": "/home/nathaniel/.t3/worktrees/openplan/t3-91c80c22/openplan/supabase/migrations/20260717000082_v1_security_hardening.sql",
+    "sha256": "48444d7b0385fbf46f07fadaf5e9fac8cf1522796d2c6828cfab49800a2be8ca",
+    "lines": 75
+  },
+  {
+    "path": "/home/nathaniel/.t3/worktrees/openplan/t3-91c80c22/openplan/supabase/migrations/20260728000008_projects_deletable.sql",
+    "sha256": "dd5f75b51ffca1321893ccd1dae5e6595099a9fb35e6f68fa9ca73afd57d62ed",
+    "lines": 37
+  },
+  {
+    "path": "/home/nathaniel/.t3/worktrees/openplan/t3-91c80c22/openplan/supabase/migrations/20260728000006_workspace_write_role_gate.sql",
+    "sha256": "02dffba9d0365d29a6fe686eb8910ed8764278aa29c37b321e0a68d16f6c9e57",
+    "lines": 177
+  },
+  {
+    "path": "/home/nathaniel/.t3/worktrees/openplan/t3-91c80c22/openplan/supabase/migrations/20260804000002_restore_client_role_grants_after_cli_default_flip.sql",
+    "sha256": "39c6fd10fc9e539e923866885189f175690b29eb186ef98bbad714e7366c9a8d",
+    "lines": 96
+  },
+  {
+    "path": "/home/nathaniel/.t3/worktrees/openplan/t3-91c80c22/openplan/supabase/migrations/20260911000005_contract_relationships.sql",
+    "sha256": "2a9fd9a13db0d75ebc2da10521dc6cfe9175b6a3acce17fd5fc8b2598268777b",
+    "lines": 32
+  },
+  {
+    "path": "/home/nathaniel/.t3/worktrees/openplan/t3-91c80c22/openplan/package.json",
+    "sha256": "1624718e5ce71a878ce68fc060c497a246d4981409386a4f80b7cdd7760b1974",
+    "lines": 146
+  },
+  {
+    "path": "/home/nathaniel/.t3/worktrees/openplan/t3-91c80c22/openplan/package-lock.json",
+    "sha256": "f7d96e6944a568b549f5d5fca629e126db1edfe50245c013378d0a721bbdb2be",
+    "lines": 17139
+  },
+  {
+    "path": "/home/nathaniel/.t3/worktrees/openplan/t3-91c80c22/openplan/supabase/config.toml",
+    "sha256": "a91e2c6282775296f9470066696530618d8768ca0adc21fad8a9b4b3e7bf105e",
+    "lines": 124
+  }
+]
