@@ -1,5 +1,9 @@
 "use client";
 
+import { portalMessageAttributes } from "@/lib/engagement/portal-i18n/provenance";
+
+import { portalMessage } from "./portal-message";
+
 import { useEffect, useRef } from "react";
 import { ArrowLeft, ChevronLeft, ChevronRight, MapPinOff, MessageSquare, Search, X } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -36,7 +40,6 @@ export function PublicMapFeedButton({
   onOpen: () => void;
   translator: PortalTranslator;
 }) {
-  const { t } = translator;
   if (open) return null;
   return (
     <button
@@ -46,7 +49,7 @@ export function PublicMapFeedButton({
       className="flex min-h-11 w-full items-center gap-2 rounded-xl bg-slate-900/90 px-3.5 text-sm font-semibold text-white shadow-lg backdrop-blur-sm transition hover:bg-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <MessageSquare className="h-4 w-4" aria-hidden="true" />
-      <span>{t("portal.feedOpen")}</span>
+      <span>{portalMessage(translator, "portal.feedOpen")}</span>
       {readFailed ? null : (
         <span className="ms-auto rounded-full bg-white/15 px-2 py-0.5 text-xs tabular-nums">
           {formatPortalNumber(total, translator.bcp47)}
@@ -157,7 +160,7 @@ export function PublicMapFeedPanel({
         label: <span lang={portalTextLang(category.labelText)}>{category.labelText.text}</span>,
       })),
     ...(inUse.has(NO_TOPIC_FILTER_ID) && categories.length > 0
-      ? [{ id: NO_TOPIC_FILTER_ID, color: UNCATEGORIZED_MAP_COLOR, label: <span>{t("portal.feedNoTopic")}</span> }]
+      ? [{ id: NO_TOPIC_FILTER_ID, color: UNCATEGORIZED_MAP_COLOR, label: <span>{portalMessage(translator, "portal.feedNoTopic")}</span> }]
       : []),
   ];
   const machineTopic = categories.find(
@@ -183,7 +186,7 @@ export function PublicMapFeedPanel({
     <section
       data-map-overlay-panel
       data-testid="portal-feed-panel"
-      aria-label={t("portal.feedOpen")}
+      {...portalMessageAttributes(translator, "portal.feedOpen")} aria-label={t("portal.feedOpen")}
       onKeyDown={handleKeyDown}
       className={cn(
         "absolute inset-x-3 top-3 z-20 flex max-h-[70%] flex-col overflow-hidden rounded-xl border border-border/60 bg-background shadow-xl",
@@ -199,17 +202,17 @@ export function PublicMapFeedPanel({
               className="inline-flex min-h-11 items-center gap-1.5 rounded-md px-2 text-sm font-medium text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              {t("portal.feedBack")}
+              {portalMessage(translator, "portal.feedBack")}
             </button>
             <span className="ms-auto text-xs tabular-nums text-muted-foreground" data-testid="portal-feed-position">
-              {t("portal.feedPosition", {
+              {portalMessage(translator, "portal.feedPosition", {
                 position: formatPortalNumber(selectedIndex + 1, bcp47),
                 total: formatPortalNumber(items.length, bcp47),
               })}
             </span>
             <button
               type="button"
-              aria-label={t("portal.feedPrevious")}
+              {...portalMessageAttributes(translator, "portal.feedPrevious")} aria-label={t("portal.feedPrevious")}
               disabled={selectedIndex <= 0}
               onClick={() => {
                 steppedRef.current = true;
@@ -221,7 +224,7 @@ export function PublicMapFeedPanel({
             </button>
             <button
               type="button"
-              aria-label={t("portal.feedNext")}
+              {...portalMessageAttributes(translator, "portal.feedNext")} aria-label={t("portal.feedNext")}
               disabled={selectedIndex >= items.length - 1}
               onClick={() => {
                 steppedRef.current = true;
@@ -258,14 +261,14 @@ export function PublicMapFeedPanel({
               // eslint-disable-next-line @next/next/no-img-element -- short-TTL signed URL from a private bucket
               <img
                 src={selected.photoUrl}
-                alt={t("portal.photoItemAlt")}
+                {...portalMessageAttributes(translator, "portal.photoItemAlt")} alt={t("portal.photoItemAlt")}
                 className="mt-3 max-h-56 w-auto max-w-full rounded-lg"
               />
             ) : null}
             {participantItemGeometry(selected) ? null : (
               <p className="mt-3 inline-flex items-center gap-1.5 text-xs text-muted-foreground">
                 <MapPinOff className="h-3.5 w-3.5" aria-hidden="true" />
-                {t("portal.feedNoPlace")}
+                {portalMessage(translator, "portal.feedNoPlace")}
               </p>
             )}
             <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -278,7 +281,7 @@ export function PublicMapFeedPanel({
                   className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-border px-3 text-sm font-semibold text-foreground hover:bg-muted disabled:cursor-default disabled:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <span aria-hidden="true">▲</span>
-                  {hasVoted(selected.id) ? t("portal.supported") : t("portal.support")}
+                  {hasVoted(selected.id) ? portalMessage(translator, "portal.supported") : portalMessage(translator, "portal.support")}
                   <span className="tabular-nums">· {formatPortalNumber(selected.votesCount ?? 0, bcp47)}</span>
                 </button>
               )}
@@ -292,7 +295,7 @@ export function PublicMapFeedPanel({
             {selected.teamResponses && selected.teamResponses.length > 0 ? (
               <section className="mt-5 space-y-3 border-t border-border/60 pt-4" data-testid="portal-feed-team-response">
                 <h4 className="text-xs font-semibold text-muted-foreground">
-                  {t("portal.feedTeamResponse")}
+                  {portalMessage(translator, "portal.feedTeamResponse")}
                 </h4>
                 {selected.teamResponses.map((response) => (
                   <div key={response.id}>
@@ -314,7 +317,7 @@ export function PublicMapFeedPanel({
             {selected.replies && selected.replies.length > 0 ? (
               <section className="mt-5 border-t border-border/60 pt-4" data-testid="portal-feed-replies">
                 <h4 className="text-xs font-semibold text-muted-foreground">
-                  {t("portal.feedReplies", { count: formatPortalNumber(selected.replies.length, bcp47) })}
+                  {portalMessage(translator, "portal.feedReplies", { count: formatPortalNumber(selected.replies.length, bcp47) })}
                 </h4>
                 <ul className="mt-2 space-y-3">
                   {selected.replies.map((reply) => (
@@ -335,11 +338,11 @@ export function PublicMapFeedPanel({
         <div className="flex min-h-0 flex-1 flex-col">
           <div className="flex items-center gap-2 border-b border-border/60 py-1.5 pe-1.5 ps-4">
             <h2 ref={headingRef} tabIndex={-1} className="text-sm font-semibold text-foreground focus-visible:outline-none">
-              {t("portal.feedOpen")}
+              {portalMessage(translator, "portal.feedOpen")}
             </h2>
             <span className="text-xs tabular-nums text-muted-foreground" data-testid="portal-feed-count">
               {readFailed ? null : filtered
-                ? t("portal.feedShowing", {
+                ? portalMessage(translator, "portal.feedShowing", {
                     shown: formatPortalNumber(items.length, bcp47),
                     total: formatPortalNumber(totalCount, bcp47),
                   })
@@ -347,7 +350,7 @@ export function PublicMapFeedPanel({
             </span>
             <button
               type="button"
-              aria-label={t("portal.feedClose")}
+              {...portalMessageAttributes(translator, "portal.feedClose")} aria-label={t("portal.feedClose")}
               onClick={onClose}
               className="ms-auto inline-flex h-11 w-11 items-center justify-center rounded-md hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
@@ -357,25 +360,28 @@ export function PublicMapFeedPanel({
 
           {totalCount > 0 ? (
             <div className="space-y-2 border-b border-border/60 px-3 py-2.5">
-              <label className="relative block">
-                <span className="sr-only">{t("portal.feedSearch")}</span>
-                <Search
-                  className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
-                  aria-hidden="true"
-                />
-                <input
-                  type="search"
-                  value={query}
-                  onChange={(event) => onQueryChange(event.target.value)}
-                  placeholder={t("portal.feedSearch")}
-                  className="h-10 w-full rounded-lg border border-input bg-background pe-3 ps-9 text-sm outline-none focus-visible:border-primary/50 focus-visible:ring-2 focus-visible:ring-primary/20"
-                />
+              <label className="block">
+                <span className="mb-1 block text-xs text-muted-foreground">{portalMessage(translator, "portal.feedSearch")}</span>
+                <span className="relative block">
+                  <Search
+                    className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                  <input
+                    type="search"
+                    value={query}
+                    onChange={(event) => onQueryChange(event.target.value)}
+                    lang=""
+                    dir="auto"
+                    className="h-10 w-full rounded-lg border border-input bg-background pe-3 ps-9 text-sm outline-none focus-visible:border-primary/50 focus-visible:ring-2 focus-visible:ring-primary/20"
+                  />
+                </span>
               </label>
               {topicChips.length > 1 ? (
                 // One row that scrolls sideways, so topics never push the comments down.
                 <div
                   role="group"
-                  aria-label={t("portal.feedTopics")}
+                  {...portalMessageAttributes(translator, "portal.feedTopics")} aria-label={t("portal.feedTopics")}
                   className="-mx-3 flex gap-1.5 overflow-x-auto px-3 pb-1 [scrollbar-width:thin]"
                 >
                   {topicChips.map((chip) => {
@@ -414,10 +420,10 @@ export function PublicMapFeedPanel({
 
           <div className="min-h-0 flex-1 overflow-y-auto">
             {readFailed ? (
-              <p className="px-4 py-4 text-sm text-muted-foreground">{t("portal.feedbackUnavailable")}</p>
+              <p className="px-4 py-4 text-sm text-muted-foreground">{portalMessage(translator, "portal.feedbackUnavailable")}</p>
             ) : items.length === 0 ? (
               <p className="px-4 py-4 text-sm text-muted-foreground">
-                {totalCount === 0 ? t("portal.feedEmpty") : t("portal.feedNoMatches")}
+                {totalCount === 0 ? portalMessage(translator, "portal.feedEmpty") : portalMessage(translator, "portal.feedNoMatches")}
               </p>
             ) : (
               <ul role="list" className="divide-y divide-border/60" data-testid="portal-feed-list">
@@ -445,7 +451,7 @@ export function PublicMapFeedPanel({
                           {participantItemGeometry(item) ? null : (
                             <span className="inline-flex items-center gap-1">
                               <MapPinOff className="h-3 w-3" aria-hidden="true" />
-                              {t("portal.feedNoPlace")}
+                              {portalMessage(translator, "portal.feedNoPlace")}
                             </span>
                           )}
                         </span>

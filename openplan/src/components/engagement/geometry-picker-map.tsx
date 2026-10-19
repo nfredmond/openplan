@@ -85,7 +85,9 @@ const KEYBOARD_PAN_STEP_PX = 64;
  *
  * A `{count}` arrives already formatted for the reader's locale.
  */
+export type GeometryPickerWordAttributes = { lang: string; dir: "ltr" | "rtl" };
 export type GeometryPickerWords = {
+  attributes?: Partial<Record<Exclude<keyof GeometryPickerWords, "attributes">, GeometryPickerWordAttributes>>;
   modeGroupLabel: string;
   /** What kind of widget this is, for a screen reader. Not a question. */
   roleDescription: string;
@@ -149,6 +151,12 @@ export const EN_GEOMETRY_PICKER_WORDS: GeometryPickerWords = {
   mapUnavailable:
     "You can still tell us what you think. Answer the questions below, and describe the place in your own words.",
 };
+
+function statusCaptionKey(state: DrawState): Exclude<keyof GeometryPickerWords, "attributes"> {
+  if (state.mode === "point") return state.vertices.length === 0 ? "hintPoint" : "hintPointPlaced";
+  if (state.mode === "line") return state.vertices.length === 0 ? "hintLine" : state.vertices.length === 1 ? "hintLineStarted" : "hintLineMany";
+  return state.areaClosed ? "hintAreaClosed" : state.vertices.length === 0 ? "hintArea" : state.vertices.length < 3 ? "hintAreaFew" : "hintAreaReady";
+}
 
 function statusCaption(state: DrawState, words: GeometryPickerWords): string {
   const count = String(state.vertices.length);
@@ -236,14 +244,14 @@ export function GeometryPickerMap({
   // The browser could not start the map library (no WebGL), or MapLibre never arrived.
   const [cannotStart, setCannotStart] = useState(false);
   const [draw, setDraw] = useState<DrawState>({ mode: initialMode, vertices: [], areaClosed: false });
-  const modeOptions: Array<{ id: EngagementDrawMode; label: string }> = [
-    { id: "point", label: words.modePoint },
-    { id: "line", label: words.modeLine },
-    { id: "area", label: words.modeArea },
+  const modeOptions: Array<{ id: EngagementDrawMode; label: string; wordKey: "modePoint" | "modeLine" | "modeArea" }> = [
+    { id: "point", label: words.modePoint, wordKey: "modePoint" },
+    { id: "line", label: words.modeLine, wordKey: "modeLine" },
+    { id: "area", label: words.modeArea, wordKey: "modeArea" },
   ];
   const visibleModes = modeOptions.filter((option) => allowedModes.includes(option.id));
-  const [hint, setHint] = useState<string | null>(null);
-  const [announcement, setAnnouncement] = useState("");
+  const [hint, setHint] = useState<React.ReactNode>(null);
+  const [announcement, setAnnouncement] = useState<React.ReactNode>(null);
   const [isFocused, setIsFocused] = useState(false);
   const drawRef = useRef(draw);
   const onGeometryChangeRef = useRef(onGeometryChange);
@@ -269,9 +277,10 @@ export function GeometryPickerMap({
   // A zero-width space nonce toggles the live-region text on every call, so
   // repeat actions with identical wording (e.g. moving a point twice) still
   // mutate the DOM and get re-announced. U+200B is invisible and not spoken.
-  const announce = (message: string) => {
+  const wordAttrs = (key: Exclude<keyof GeometryPickerWords, "attributes">) => words.attributes?.[key] ?? { lang: "en", dir: "ltr" as const };
+  const announce = (message: string, key: Exclude<keyof GeometryPickerWords, "attributes">) => {
     announceSeqRef.current += 1;
-    setAnnouncement(message + ZERO_WIDTH_SPACE.repeat(announceSeqRef.current % 2));
+    setAnnouncement(<span {...wordAttrs(key)}>{message + ZERO_WIDTH_SPACE.repeat(announceSeqRef.current % 2)}</span>);
   };
 
   const applyDraw = (updater: (previous: DrawState) => DrawState) => {
@@ -288,17 +297,17 @@ export function GeometryPickerMap({
     setHint(null);
     const { outcome } = appendVertex(drawRef.current, coord);
     if (outcome === "closed-locked") {
-      setHint(words.areaAlreadyClosed);
-      announce(words.areaAlreadyClosed);
+      setHint(<span {...wordAttrs("areaAlreadyClosed")}>{words.areaAlreadyClosed}</span>);
+      announce(words.areaAlreadyClosed, "areaAlreadyClosed");
       return;
     }
     if (outcome === "limit") {
-      setHint(words.vertexLimit);
-      announce(words.vertexLimit);
+      setHint(<span {...wordAttrs("vertexLimit")}>{words.vertexLimit}</span>);
+      announce(words.vertexLimit, "vertexLimit");
       return;
     }
     applyDraw((previous) => appendVertex(previous, coord).next);
-    announce(outcome === "placed" ? words.pointPlaced : words.vertexAdded);
+    announce(outcome === "placed" ? words.pointPlaced : words.vertexAdded, outcome === "placed" ? "pointPlaced" : "vertexAdded");
   };
 
   useEffect(() => {
@@ -325,6 +334,11 @@ export function GeometryPickerMap({
       map.addControl(new gl.NavigationControl({ showCompass: false }), "top-right");
       // Mapbox, OpenStreetMap and any open style's sources require visible attribution.
       map.addControl(new gl.AttributionControl({ compact: true }), "bottom-right");
+      // Library controls retain their English defaults on this reusable map.
+      for (const control of container.querySelectorAll<HTMLElement>(".mapboxgl-ctrl, .maplibregl-ctrl")) {
+        control.lang = "en";
+        control.dir = "ltr";
+      }
 
       map.on("load", () => {
         setMapReady(true);
@@ -380,7 +394,7 @@ export function GeometryPickerMap({
           if (distance <= CLOSE_RING_PIXEL_TOLERANCE) {
             setHint(null);
             applyDraw((previous) => ({ ...previous, areaClosed: true }));
-            announce(words.hintAreaClosed(String(current.vertices.length)));
+            announce(words.hintAreaClosed(String(current.vertices.length)), "hintAreaClosed");
             return;
           }
         }
@@ -393,11 +407,11 @@ export function GeometryPickerMap({
         const current = drawRef.current;
         if (current.mode === "area") {
           if (current.vertices.length < 3) {
-            setHint(words.needThreePoints);
+            setHint(<span {...wordAttrs("needThreePoints")}>{words.needThreePoints}</span>);
             return;
           }
           applyDraw((previous) => ({ ...previous, areaClosed: true }));
-          announce(words.hintAreaClosed(String(current.vertices.length)));
+          announce(words.hintAreaClosed(String(current.vertices.length)), "hintAreaClosed");
         }
       });
 
@@ -461,14 +475,14 @@ export function GeometryPickerMap({
     if (mode === draw.mode) return;
     setHint(null);
     applyDraw(() => ({ mode, vertices: [], areaClosed: false }));
-    announce(words.startedOver);
+    announce(words.startedOver, "startedOver");
   };
 
   const clear = () => {
     setHint(null);
     if (drawRef.current.vertices.length === 0) return;
     applyDraw((previous) => ({ ...previous, vertices: [], areaClosed: false }));
-    announce(words.startedOver);
+    announce(words.startedOver, "startedOver");
   };
 
   const undo = () => {
@@ -479,18 +493,18 @@ export function GeometryPickerMap({
       vertices: previous.vertices.slice(0, -1),
       areaClosed: false,
     }));
-    announce(words.undone);
+    announce(words.undone, "undone");
   };
 
   const closeArea = () => {
     if (drawRef.current.mode !== "area") return;
     if (drawRef.current.vertices.length < 3) {
-      setHint(words.needThreePoints);
-      announce(words.needThreePoints);
+      setHint(<span {...wordAttrs("needThreePoints")}>{words.needThreePoints}</span>);
+      announce(words.needThreePoints, "needThreePoints");
       return;
     }
     applyDraw((previous) => ({ ...previous, areaClosed: true }));
-    announce(words.hintAreaClosed(String(drawRef.current.vertices.length)));
+    announce(words.hintAreaClosed(String(drawRef.current.vertices.length)), "hintAreaClosed");
   };
 
   const handleMapKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
@@ -573,7 +587,7 @@ export function GeometryPickerMap({
         lang={lang}
         className="flex h-[200px] w-full flex-col items-center justify-center rounded-xl border border-dashed border-border bg-muted/20 text-sm text-muted-foreground p-4 text-center"
       >
-        {words.mapUnavailable}
+        <span {...wordAttrs("mapUnavailable")}>{words.mapUnavailable}</span>
       </div>
     );
   }
@@ -584,7 +598,7 @@ export function GeometryPickerMap({
         <div
           className="inline-flex overflow-hidden rounded-lg border border-border"
           role="group"
-          aria-label={words.modeGroupLabel}
+          {...wordAttrs("modeGroupLabel")} aria-label={words.modeGroupLabel}
           hidden={visibleModes.length <= 1}
         >
           {visibleModes.map((option) => (
@@ -600,23 +614,23 @@ export function GeometryPickerMap({
                   : "bg-background text-muted-foreground hover:text-foreground"
               )}
             >
-              {option.label}
+              <span {...wordAttrs(option.wordKey)}>{option.label}</span>
             </button>
           ))}
         </div>
 
         {draw.mode === "area" && !draw.areaClosed && draw.vertices.length >= 3 ? (
           <button type="button" onClick={closeArea} className="min-h-11 text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            {words.finishArea}
+            <span {...wordAttrs("finishArea")}>{words.finishArea}</span>
           </button>
         ) : null}
         {draw.vertices.length > 0 ? (
           <>
             <button type="button" onClick={undo} className="min-h-11 text-xs font-medium text-muted-foreground hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-              {words.undoLast}
+              <span {...wordAttrs("undoLast")}>{words.undoLast}</span>
             </button>
             <button type="button" onClick={clear} className="min-h-11 text-xs font-medium text-destructive hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-              {words.startOver}
+              <span {...wordAttrs("startOver")}>{words.startOver}</span>
             </button>
           </>
         ) : null}
@@ -627,8 +641,8 @@ export function GeometryPickerMap({
           ref={mapContainerRef}
           role="application"
           tabIndex={0}
-          aria-roledescription={words.roleDescription}
-          aria-label={words.mapLabel}
+          {...wordAttrs("roleDescription")} aria-roledescription={words.roleDescription}
+          aria-labelledby={`${instructionsId}-name`}
           aria-describedby={instructionsId}
           onKeyDown={handleMapKeyDown}
           onFocus={() => setIsFocused(true)}
@@ -643,15 +657,16 @@ export function GeometryPickerMap({
           </div>
         ) : null}
         <div className="absolute bottom-3 left-3 max-w-[55%] rounded-lg border border-border/60 bg-background/90 px-3 py-1.5 text-xs shadow-sm backdrop-blur-sm">
-          <span className="text-muted-foreground">{hint ?? statusCaption(draw, words)}</span>
+          <span className="text-muted-foreground">{hint ?? <span {...wordAttrs(statusCaptionKey(draw))}>{statusCaption(draw, words)}</span>}</span>
         </div>
         <ParticipantMapLegend contextLayers={contextLayers} />
       </div>
 
+      <span id={`${instructionsId}-name`} className="sr-only" {...wordAttrs("mapLabel")}>{words.mapLabel}</span>
       {/* Always read to a screen reader; shown on screen only while the map has
           keyboard focus, which is when a sighted keyboard user needs it. */}
       <p id={instructionsId} className={isFocused ? "text-xs text-muted-foreground" : "sr-only"}>
-        {words.pointerHelp} {words.keyboardHelp}
+        <span {...wordAttrs("pointerHelp")}>{words.pointerHelp}</span> <span {...wordAttrs("keyboardHelp")}>{words.keyboardHelp}</span>
       </p>
 
       <div aria-live="polite" role="status" className="sr-only">

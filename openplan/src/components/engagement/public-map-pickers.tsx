@@ -1,5 +1,6 @@
 "use client";
 
+import type { PortalTranslator } from "@/lib/engagement/portal-i18n/translator";
 import type { PublicBasemapChoice, PublicBasemapId } from "@/lib/cartographic/basemaps";
 import type { ParticipantContextLayerSet } from "@/lib/engagement/context-layers";
 
@@ -50,6 +51,7 @@ export type PublicMapPickersProps = {
   basemapLabels?: PublicBasemapPickerLabels;
   /** BCP-47 tag of the words in the labels above. */
   lang?: string;
+  translator?: PortalTranslator;
   className?: string;
 };
 
@@ -67,6 +69,7 @@ export function PublicMapPickers({
   layerLabels,
   basemapLabels,
   lang = "en",
+  translator,
   className,
 }: PublicMapPickersProps) {
   return (
@@ -83,6 +86,7 @@ export function PublicMapPickers({
         onVisibleLayerIdsChange={onVisibleLayerIdsChange}
         labels={layerLabels}
         lang={lang}
+        translator={translator}
       />
       <PublicBasemapPicker
         className="pointer-events-auto"
@@ -92,6 +96,7 @@ export function PublicMapPickers({
         failedChoiceId={failedBasemapId}
         labels={basemapLabels}
         lang={lang}
+        translator={translator}
       />
     </div>
   );

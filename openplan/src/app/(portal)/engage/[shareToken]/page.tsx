@@ -100,8 +100,8 @@ export async function generateMetadata({
   // English one are the same page, which is exactly the claim this feature
   // exists to stop making.
   const canonical =
-    bundle.locale.source === "url"
-      ? `/engage/${shareToken}?${PORTAL_LOCALE_QUERY_PARAM}=${bundle.locale.locale}`
+    bundle.locale.requestedTag
+      ? `/engage/${shareToken}?${PORTAL_LOCALE_QUERY_PARAM}=${encodeURIComponent(bundle.locale.requestedTag ?? bundle.locale.bcp47)}`
       : `/engage/${shareToken}`;
 
   return {
@@ -158,7 +158,7 @@ export default async function PublicEngagementMapPage({
         locale={loaded.locale}
         messages={loaded.messages}
         languagePickerPathname={`/engage/${shareToken}`}
-        languagePickerSearch={searchStringFrom(resolvedSearch)}
+        languagePickerSearch={searchStringFrom(resolvedSearch, loaded.locale)}
       />
     );
   }
@@ -167,7 +167,7 @@ export default async function PublicEngagementMapPage({
   const { campaign, campaignText, locale, messages } = bundle;
   const translator = createPortalTranslator(messages);
 
-  const search = searchStringFrom(resolvedSearch);
+  const search = searchStringFrom(resolvedSearch, bundle.locale);
   const detailsHref = search
     ? `/engage/${shareToken}/about?${search}`
     : `/engage/${shareToken}/about`;

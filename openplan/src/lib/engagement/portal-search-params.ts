@@ -1,3 +1,4 @@
+import type { ResolvedPortalLocale } from "./portal-i18n/locales";
 /**
  * The two things every portal surface needs out of a URL's query string.
  *
@@ -30,7 +31,7 @@ export function portalRequestedLocale(
  * The query string as the participant sees it, so a page's own links preserve
  * everything else that was on the URL.
  */
-export function portalSearchString(searchParams: PortalSearchParams | undefined): string {
+export function portalSearchString(searchParams: PortalSearchParams | undefined, locale?: Pick<ResolvedPortalLocale, "requestedTag">): string {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(searchParams ?? {})) {
     if (Array.isArray(value)) {
@@ -39,5 +40,6 @@ export function portalSearchString(searchParams: PortalSearchParams | undefined)
       params.set(key, value);
     }
   }
+  if (!params.has("lang") && locale?.requestedTag) params.set("lang", locale.requestedTag);
   return params.toString();
 }

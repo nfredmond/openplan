@@ -89,8 +89,8 @@ export async function generateMetadata({
     same page as the English one.
   */
   const canonical =
-    bundle.locale.source === "url"
-      ? `/engage/${shareToken}?${PORTAL_LOCALE_QUERY_PARAM}=${bundle.locale.locale}`
+    bundle.locale.requestedTag
+      ? `/engage/${shareToken}?${PORTAL_LOCALE_QUERY_PARAM}=${encodeURIComponent(bundle.locale.requestedTag ?? bundle.locale.bcp47)}`
       : `/engage/${shareToken}`;
 
   return {
@@ -148,13 +148,13 @@ export default async function PublicEngagementAboutPage({
         locale={loaded.locale}
         messages={loaded.messages}
         languagePickerPathname={`/engage/${shareToken}/about`}
-        languagePickerSearch={searchStringFrom(resolvedSearch)}
+        languagePickerSearch={searchStringFrom(resolvedSearch, loaded.locale)}
       />
     );
   }
   const { bundle } = loaded;
 
-  const search = searchStringFrom(resolvedSearch);
+  const search = searchStringFrom(resolvedSearch, bundle.locale);
   const mapHref = search ? `/engage/${shareToken}?${search}` : `/engage/${shareToken}`;
 
   return (

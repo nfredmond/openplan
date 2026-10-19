@@ -1,5 +1,10 @@
 "use client";
 
+import { portalMessageAttributes } from "@/lib/engagement/portal-i18n/provenance";
+
+import { portalMapFramingSentence } from "@/lib/engagement/portal-i18n/map-framing-words";
+import { portalMessage } from "./portal-message";
+
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowRight, ChevronUp } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -14,7 +19,6 @@ import {
   createPortalTranslator,
   type PortalMessageBundle,
 } from "@/lib/engagement/portal-i18n/translator";
-import { portalMapFramingSentence } from "@/lib/engagement/portal-i18n/map-framing-words";
 import { OperatorDetail } from "@/components/ui/read-failure-notice";
 import { PortalOperatorText } from "./portal-operator-text";
 import { PortalPendingCopyNotice } from "./portal-pending-copy-notice";
@@ -372,7 +376,7 @@ export function PublicMapShell({
     Comments are on the map now, so the door names what is only behind it: the
     survey first, then the team's published response, then everything else.
   */
-  const detailsLabel = t(
+  const detailsLabel = portalMessage(translator,
     detailsContents.survey
       ? "portal.openDetailsSurvey"
       : detailsContents.closeLoop
@@ -427,7 +431,7 @@ export function PublicMapShell({
             role="status"
             className="mx-5 mt-4 rounded-lg border border-amber-300/60 bg-amber-50/60 px-3 py-2 text-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200"
           >
-            {t("portal.partOfPageUnavailable")}
+            {portalMessage(translator, "portal.partOfPageUnavailable")}
           </div>
         ) : null}
 
@@ -445,8 +449,8 @@ export function PublicMapShell({
             data-testid="engagement-map-unavailable"
             className="mx-5 mt-4 rounded-lg border border-dashed border-border/70 bg-muted/20 px-4 py-3 text-sm text-muted-foreground"
           >
-            <p className="font-medium text-foreground">{t("portal.mapMissingTitle")}</p>
-            <p className="mt-1.5">{t("portal.mapMissingBody")}</p>
+            <p className="font-medium text-foreground">{portalMessage(translator, "portal.mapMissingTitle")}</p>
+            <p className="mt-1.5">{portalMessage(translator, "portal.mapMissingBody")}</p>
             <OperatorDetail>
               <p>
                 Set NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN to a public Mapbox token (it begins with pk.) and
@@ -479,7 +483,7 @@ export function PublicMapShell({
             )}
             data-testid="portal-status-chip"
           >
-            {acceptingSubmissions ? t("page.submissionsOpen") : t("page.submissionsClosed")}
+            {acceptingSubmissions ? portalMessage(translator, "page.submissionsOpen") : portalMessage(translator, "page.submissionsClosed")}
           </p>
         </div>
 
@@ -491,7 +495,7 @@ export function PublicMapShell({
         */}
         {canShowMap && (mapFraming.origin === "none" || mapFraming.submissionRule) ? (
           <div className="space-y-1 px-5 pt-3 text-xs text-muted-foreground" data-testid="portal-map-framing">
-            {mapFraming.origin === "none" ? <p>{portalMapFramingSentence(mapFraming, translator)}</p> : null}
+            {mapFraming.origin === "none" ? <p><span {...portalMessageAttributes(translator, mapFraming.unreadable.length > 0 ? "portal.mapFramingUnknownArea" : "portal.mapFramingNoArea")}>{portalMapFramingSentence(mapFraming, translator)}</span></p> : null}
             {mapFraming.submissionRule ? <p lang="en">{mapFraming.submissionRule}</p> : null}
           </div>
         ) : null}
@@ -675,7 +679,7 @@ export function PublicMapShell({
         still opens on a phone that never runs the bundle.
       */}
       <section
-        aria-label={t("portal.stepsHeading")}
+        {...portalMessageAttributes(translator, "portal.stepsHeading")} aria-label={t("portal.stepsHeading")}
         data-testid="portal-input-sheet"
         className={cn(
           "z-20 flex max-h-[9.5rem] min-h-0 flex-col overflow-hidden rounded-t-2xl border-t border-border/70 bg-background shadow-[0_-8px_30px_-12px_rgba(0,0,0,0.35)] transition-[max-height] duration-200",
@@ -690,7 +694,7 @@ export function PublicMapShell({
           onChange={(event) => {
             if (event.currentTarget.checked) setFeedOpen(false);
           }}
-          aria-label={t("portal.addYourInput")}
+          {...portalMessageAttributes(translator, "portal.addYourInput")} aria-label={t("portal.addYourInput")}
           className="peer sr-only lg:hidden"
           defaultChecked={false}
         />
@@ -713,7 +717,7 @@ export function PublicMapShell({
           <span aria-hidden="true" className="h-1 w-10 rounded-full bg-border" />
           <span className="flex items-center gap-1.5">
             <ChevronUp className="h-4 w-4" aria-hidden="true" />
-            {t("portal.addYourInput")}
+            {portalMessage(translator, "portal.addYourInput")}
           </span>
         </label>
         {/*

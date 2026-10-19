@@ -1,3 +1,4 @@
+import { portalMessageAttributes } from "./provenance";
 /**
  * THE DRAWING MAP'S WORDS, from the participant catalog.
  *
@@ -26,6 +27,36 @@ import type { PortalTranslator } from "./translator";
 export function buildGeometryPickerWords(translator: PortalTranslator): GeometryPickerWords {
   const { t } = translator;
   return {
+    attributes: {
+      modeGroupLabel: portalMessageAttributes(translator, "portal.drawModeLabel"),
+      roleDescription: portalMessageAttributes(translator, "portal.mapRoleDescription"),
+      modePoint: portalMessageAttributes(translator, "portal.drawModePoint"),
+      modeLine: portalMessageAttributes(translator, "portal.drawModeLine"),
+      modeArea: portalMessageAttributes(translator, "portal.drawModeArea"),
+      finishArea: portalMessageAttributes(translator, "portal.drawFinishArea"),
+      undoLast: portalMessageAttributes(translator, "portal.drawUndoLast"),
+      startOver: portalMessageAttributes(translator, "portal.drawStartOver"),
+      hintPoint: portalMessageAttributes(translator, "portal.drawHintPoint"),
+      hintPointPlaced: portalMessageAttributes(translator, "portal.drawHintPointPlaced"),
+      hintLine: portalMessageAttributes(translator, "portal.drawHintLine"),
+      hintLineStarted: portalMessageAttributes(translator, "portal.drawHintLineStarted"),
+      hintLineMany: portalMessageAttributes(translator, "portal.drawHintLineMany"),
+      hintArea: portalMessageAttributes(translator, "portal.drawHintArea"),
+      hintAreaFew: portalMessageAttributes(translator, "portal.drawHintAreaFew"),
+      hintAreaReady: portalMessageAttributes(translator, "portal.drawHintAreaReady"),
+      hintAreaClosed: portalMessageAttributes(translator, "portal.drawHintAreaClosed"),
+      needThreePoints: portalMessageAttributes(translator, "portal.drawNeedThreePoints"),
+      vertexLimit: portalMessageAttributes(translator, "portal.drawVertexLimit"),
+      pointPlaced: portalMessageAttributes(translator, "portal.drawPointPlaced"),
+      vertexAdded: portalMessageAttributes(translator, "portal.drawVertexAdded"),
+      areaAlreadyClosed: portalMessageAttributes(translator, "portal.drawAreaAlreadyClosed"),
+      startedOver: portalMessageAttributes(translator, "portal.drawStartedOver"),
+      undone: portalMessageAttributes(translator, "portal.drawUndone"),
+      mapLabel: portalMessageAttributes(translator, "portal.mapLabelDrawing"),
+      pointerHelp: portalMessageAttributes(translator, "portal.drawPointerHelp"),
+      keyboardHelp: portalMessageAttributes(translator, "portal.mapKeyboardHelp"),
+      mapUnavailable: portalMessageAttributes(translator, "portal.mapMissingBody"),
+    },
     modeGroupLabel: t("portal.drawModeLabel"),
     roleDescription: t("portal.mapRoleDescription"),
     modePoint: t("portal.drawModePoint"),

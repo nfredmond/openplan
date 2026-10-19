@@ -17,6 +17,8 @@ vi.mock("@/lib/engagement/public-portal-data", () => ({
   PortalReadUnavailableError: class PortalReadUnavailableError extends Error {},
 }));
 
+import { resolvePortalLocale } from "@/lib/engagement/portal-i18n/locales";
+import { generateMetadata as contextMetadata } from "@/app/(portal)/engage/[shareToken]/about/page";
 import { generateMetadata } from "@/app/(portal)/engage/[shareToken]/page";
 
 /**
@@ -117,4 +119,17 @@ describe("public portal link preview", () => {
 
     expect(metadata.robots).toMatchObject({ index: false });
   });
+  it.each(["zh-Hant-TW", "pa-Arab-PK", "yue-Hant-HK", "pnb-Arab-PK"])("preserves requested variant %s in both canonical routes", async (requested) => {
+    for (const source of ["url", "accept_language"] as const) {
+      const locale = resolvePortalLocale(source === "url" ? { requested } : { acceptLanguage: requested });
+      loadPublicPortalBundleMock.mockResolvedValue({ ...bundleWith({ text: PUBLIC_COPY }, null), locale });
+      for (const metadataFor of [generateMetadata, contextMetadata]) {
+        const metadata = await metadataFor({ params: Promise.resolve({ shareToken: "tok" }) });
+        const canonical = String(metadata.alternates?.canonical);
+        expect(new URL(canonical, "https://example.invalid").searchParams.get("lang")).toBe(requested);
+        expect(JSON.stringify(metadata.openGraph)).toContain(locale.bcp47);
+      }
+    }
+  });
+
 });

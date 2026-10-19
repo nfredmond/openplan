@@ -1,5 +1,10 @@
 "use client";
 
+import type { PortalTranslator } from "@/lib/engagement/portal-i18n/translator";
+import { portalMessageAttributes } from "@/lib/engagement/portal-i18n/provenance";
+import { PORTAL_BASEMAP_MESSAGE_KEYS } from "@/lib/engagement/portal-i18n/basemap-words";
+import { portalMessage } from "./portal-message";
+
 import { useId, useState } from "react";
 
 import type { PublicBasemapChoice, PublicBasemapId } from "@/lib/cartographic/basemaps";
@@ -69,6 +74,7 @@ export type PublicBasemapPickerProps = {
   failedChoiceId?: PublicBasemapId | null;
   labels?: PublicBasemapPickerLabels;
   lang?: string;
+  translator?: PortalTranslator;
   className?: string;
 };
 
@@ -79,6 +85,7 @@ export function PublicBasemapPicker({
   failedChoiceId = null,
   labels = EN_PUBLIC_BASEMAP_PICKER_LABELS,
   lang = "en",
+  translator,
   className,
 }: PublicBasemapPickerProps) {
   const [open, setOpen] = useState(false);
@@ -89,7 +96,7 @@ export function PublicBasemapPicker({
 
   return (
     <section
-      lang={lang}
+      {...(translator ? portalMessageAttributes(translator, "portal.backgroundHeading") : { lang })}
       className={className}
       data-testid="public-basemap-picker"
       aria-label={labels.heading}
@@ -101,7 +108,7 @@ export function PublicBasemapPicker({
         aria-controls={panelId}
         onClick={() => setOpen((previous) => !previous)}
       >
-        <span>{labels.heading}</span>
+        <span>{translator ? portalMessage(translator, "portal.backgroundHeading") : labels.heading}</span>
         <span aria-hidden>{open ? "▾" : "▸"}</span>
       </button>
 
@@ -110,7 +117,7 @@ export function PublicBasemapPicker({
         hidden={!open}
         className="mt-1 max-h-[50dvh] overflow-y-auto rounded-lg border border-border/60 bg-background/95 p-3 text-xs shadow-sm backdrop-blur-sm"
       >
-        <p className="text-muted-foreground">{labels.hint}</p>
+        <p className="text-muted-foreground">{translator ? portalMessage(translator, "portal.backgroundHint") : labels.hint}</p>
         <ul role="list" className="mt-2 space-y-1">
           {choices.map((choice) => {
             const failed = failedChoiceId === choice.id;
@@ -132,10 +139,10 @@ export function PublicBasemapPicker({
                   />
                   <span className="min-w-0">
                     <span className="block font-medium text-foreground">
-                      {choice.label}
-                      {failed ? ` — ${labels.unavailable}` : ""}
+                      {translator ? portalMessage(translator, PORTAL_BASEMAP_MESSAGE_KEYS[choice.id].label) : choice.label}
+                      {failed ? <span>{" · "}{translator ? portalMessage(translator, "portal.backgroundUnavailable") : labels.unavailable}</span> : null}
                     </span>
-                    <span className="block text-muted-foreground">{choice.description}</span>
+                    <span className="block text-muted-foreground">{translator ? portalMessage(translator, PORTAL_BASEMAP_MESSAGE_KEYS[choice.id].description) : choice.description}</span>
                   </span>
                 </label>
               </li>

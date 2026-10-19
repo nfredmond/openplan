@@ -106,6 +106,21 @@ describe("the drawing map's words", () => {
     }
   });
 
+  it("uses each mode's own word metadata after filtering", () => {
+    const bundle = buildPortalMessageBundle(resolvePortalLocale({ requested: "ar" }));
+    // A single-key fallback fixture exercises wordKey selection independently
+    // of eligibility, which portal-message-freshness covers.
+    bundle.messages["portal.drawModePoint"] = EN_GEOMETRY_PICKER_WORDS.modePoint;
+    bundle.fallbackKeys.push("portal.drawModePoint");
+    const words = buildGeometryPickerWords(createPortalTranslator(bundle));
+    render(<GeometryPickerMap words={words} lang="ar" allowedModes={["point", "line", "area"]} onGeometryChange={() => {}} />);
+    expect(screen.getByRole("button", { name: words.modePoint }).querySelector("span")).toHaveAttribute("lang", "en");
+    for (const label of [words.modeLine, words.modeArea]) {
+      expect(screen.getByRole("button", { name: label }).querySelector("span")).toHaveAttribute("lang", "ar");
+      expect(screen.getByRole("button", { name: label }).querySelector("span")).toHaveAttribute("dir", "rtl");
+    }
+  });
+
   it("uses no term of art a resident would have to look up", () => {
     const everyEnglishSentence = Object.values(EN_GEOMETRY_PICKER_WORDS)
       .map((value) => (typeof value === "function" ? value("3") : value))

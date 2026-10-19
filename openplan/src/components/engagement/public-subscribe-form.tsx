@@ -1,5 +1,7 @@
 "use client";
 
+import { portalMessage } from "./portal-message";
+
 import { useId, useState, type FormEvent } from "react";
 import { Bell, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -66,17 +68,17 @@ export function PublicSubscribeForm({
     `public-subscribe-form.test.tsx` asserts they are identical so the two cannot
     drift apart unnoticed.
   */
-  const heading = translator?.t("portal.subscribeHeading") ?? "Get email updates";
+  const heading = (translator ? portalMessage(translator, "portal.subscribeHeading") : null) ?? "Get email updates";
   const hint =
-    translator?.t("portal.subscribeHint") ??
+    (translator ? portalMessage(translator, "portal.subscribeHint") : null) ??
     "We will email you when the project team posts an update. You can stop the emails at any time.";
-  const emailLabel = translator?.t("portal.subscribeEmailLabel") ?? "Your email address";
-  const submitLabel = translator?.t("portal.subscribeSubmit") ?? "Email me updates";
+  const emailLabel = (translator ? portalMessage(translator, "portal.subscribeEmailLabel") : null) ?? "Your email address";
+  const submitLabel = (translator ? portalMessage(translator, "portal.subscribeSubmit") : null) ?? "Email me updates";
   const thanks =
-    translator?.t("portal.subscribeThanks") ??
+    (translator ? portalMessage(translator, "portal.subscribeThanks") : null) ??
     "Thank you. Check your email and confirm, and we will keep you posted.";
   const failedSentence =
-    translator?.t("portal.subscribeFailed") ??
+    (translator ? portalMessage(translator, "portal.subscribeFailed") : null) ??
     "We could not sign you up just now. Please try again.";
 
   const englishAttrs = {

@@ -118,6 +118,7 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 import EngagementPortalPreviewPage from "@/app/(app)/engagement/[campaignId]/preview/page";
+import EngagementPortalPreviewAboutPage from "@/app/(app)/engagement/[campaignId]/preview/about/page";
 
 const CAMPAIGN_ID = "11111111-1111-4111-8111-111111111111";
 const WORKSPACE_ID = "22222222-2222-4222-8222-222222222222";
@@ -248,6 +249,22 @@ describe("the operator portal preview names dates in the workspace calendar", ()
 });
 
 describe("the operator portal preview — what a member sees", () => {
+  it.each([
+    ["map", EngagementPortalPreviewPage, `/engagement/${CAMPAIGN_ID}/preview/about`],
+    ["about", EngagementPortalPreviewAboutPage, `/engagement/${CAMPAIGN_ID}/preview`],
+  ] as const)("keeps the requested variant on the %s preview's return link", async (_surface, page, targetPath) => {
+    const { container } = render(await page({
+      params: Promise.resolve({ campaignId: CAMPAIGN_ID }),
+      searchParams: Promise.resolve({ lang: "zh-Hant-TW", tab: "survey" }),
+    }));
+    const links = Array.from(container.querySelectorAll("a[href]")).map((anchor) =>
+      new URL(anchor.getAttribute("href")!, "https://example.invalid")
+    );
+    const target = links.find((url) => url.pathname === targetPath && url.searchParams.get("tab") === "survey");
+    expect(target).toBeDefined();
+    expect(target?.searchParams.get("lang")).toBe("zh-Hant-TW");
+  });
+
   it("renders a DRAFT campaign: the campaign read is scoped by id and deliberately carries no status filter", async () => {
     await renderPreview();
 

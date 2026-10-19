@@ -35,9 +35,14 @@
  *      They are the two strings a resident needs in order to understand that
  *      the rest is not translated yet, and to get back out.
  *
- * Nothing else changes. No route, no build step, no schema.
+ *   4. Supply an explicit immutable source/output association. New or modified
+ *      outputs do not inherit the reconstructed legacy binding. Never update
+ *      that historical baseline merely to make a translation eligible.
+ *
+ * A matching association establishes freshness only, not translation accuracy.
  */
 
+import { legacyPortalCatalogAssociation, portalCatalogEligibility } from "./message-eligibility";
 import { PORTAL_DEFAULT_LOCALE, type PortalLocale, type ResolvedPortalLocale } from "./locales";
 import type { PortalMessageBundle } from "./translator";
 import { AM_PORTAL_MESSAGES } from "./catalogs/am";
@@ -957,10 +962,16 @@ export function buildPortalMessageBundle(locale: ResolvedPortalLocale): PortalMe
   const catalog = PORTAL_MESSAGE_CATALOGS[locale.locale] ?? {};
   const messages = {} as Record<PortalMessageKey, string>;
   const fallbackKeys: PortalMessageKey[] = [];
+  const eligibility = portalCatalogEligibility({
+    english: EN_PORTAL_MESSAGES, catalog,
+    association: legacyPortalCatalogAssociation(locale.locale),
+    scriptCompatible: locale.fallbackReason !== "script_incompatible" || locale.locale !== PORTAL_DEFAULT_LOCALE,
+  });
+  const fallbackReasons: NonNullable<PortalMessageBundle["fallbackReasons"]> = {};
 
   for (const key of ALL_KEYS) {
     const translated = catalog[key];
-    if (typeof translated === "string" && translated.trim().length > 0) {
+    if (eligibility[key] === "eligible" && typeof translated === "string") {
       messages[key] = translated;
       continue;
     }
@@ -968,7 +979,10 @@ export function buildPortalMessageBundle(locale: ResolvedPortalLocale): PortalMe
     // English asking for English is not a fallback — there is nothing missing,
     // and reporting one would put a "not fully translated" banner on every
     // English portal in the product.
-    if (locale.locale !== PORTAL_DEFAULT_LOCALE) fallbackKeys.push(key);
+    if (locale.locale !== PORTAL_DEFAULT_LOCALE || locale.fallbackReason) {
+      if (locale.locale !== PORTAL_DEFAULT_LOCALE) fallbackKeys.push(key);
+      fallbackReasons[key] = eligibility[key];
+    }
   }
 
   return {
@@ -978,6 +992,8 @@ export function buildPortalMessageBundle(locale: ResolvedPortalLocale): PortalMe
     nativeName: locale.nativeName,
     messages,
     fallbackKeys,
+    fallbackReasons,
+    requestedTag: locale.requestedTag,
     // Only when the catalog actually supplied text: an empty one is English
     // throughout, and the partial-translation notice already says so.
     machineTranslated: PORTAL_MACHINE_TRANSLATED_LOCALES.has(locale.locale) && fallbackKeys.length < ALL_KEYS.length,
@@ -997,10 +1013,11 @@ export function portalMessageCoverage(locale: PortalLocale): {
   }
 
   const catalog = PORTAL_MESSAGE_CATALOGS[locale] ?? {};
-  const missing = ALL_KEYS.filter((key) => {
-    const value = catalog[key];
-    return typeof value !== "string" || value.trim().length === 0;
+  const eligibility = portalCatalogEligibility({
+    english: EN_PORTAL_MESSAGES, catalog,
+    association: legacyPortalCatalogAssociation(locale),
   });
+  const missing = ALL_KEYS.filter((key) => eligibility[key] !== "eligible");
 
   return {
     locale,

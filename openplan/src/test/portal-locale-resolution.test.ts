@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   PORTAL_DEFAULT_LOCALE,
   PORTAL_LOCALES,
+  PORTAL_CATALOG_OUTPUT,
   PORTAL_LOCALE_DIRECTION,
   normalizePortalLocaleTag,
   parseAcceptLanguage,
@@ -132,7 +133,7 @@ describe("portal locale resolution", () => {
     for (const locale of PORTAL_LOCALES) {
       const resolved = resolvePortalLocale({ requested: locale });
       expect(resolved.direction, locale).toBe(PORTAL_LOCALE_DIRECTION[locale]);
-      expect(resolved.bcp47, locale).toBe(locale);
+      expect(resolved.bcp47, locale).toBe(PORTAL_CATALOG_OUTPUT[locale].tag);
     }
   });
 
@@ -147,21 +148,21 @@ describe("portal locale resolution", () => {
     expect(arabic.bcp47).toBe("ar");
   });
 
-  it("treats a region or script subtag as the same language", () => {
+  it("accepts a compatible regional tag and refuses a different script", () => {
     // OpenPlan carries one Spanish. Pretending otherwise turns eleven catalogs
     // into forty.
     expect(normalizePortalLocaleTag("es-MX")).toBe("es");
     expect(normalizePortalLocaleTag("es_419")).toBe("es");
-    expect(normalizePortalLocaleTag("ZH-HANT-TW")).toBe("zh");
+    expect(normalizePortalLocaleTag("ZH-HANT-TW")).toBeNull();
   });
 
   it("recognises the tags browsers actually send for these languages", () => {
     // Chrome on a Philippine handset sends `fil`, not `tl`; an Afghan Dari
     // browser sends `prs`. Falling through to English there is the worst
     // failure available, because it looks deliberate.
-    expect(normalizePortalLocaleTag("fil")).toBe("tl");
-    expect(normalizePortalLocaleTag("prs")).toBe("fa");
-    expect(normalizePortalLocaleTag("cmn-Hans-CN")).toBe("zh");
+    expect(normalizePortalLocaleTag("fil")).toBeNull();
+    expect(normalizePortalLocaleTag("prs")).toBeNull();
+    expect(normalizePortalLocaleTag("cmn-Hans-CN")).toBeNull();
     expect(normalizePortalLocaleTag("nonsense")).toBeNull();
     expect(normalizePortalLocaleTag(undefined)).toBeNull();
   });
@@ -170,8 +171,8 @@ describe("portal locale resolution", () => {
     expect(parseAcceptLanguage("en;q=0.3, ko;q=0.9, ru;q=0.5")).toBe("ko");
     // Equal weights keep the order the browser stated.
     expect(parseAcceptLanguage("ru, ko")).toBe("ru");
-    // A malformed q is the RFC default of 1, not a reason to drop the entry.
-    expect(parseAcceptLanguage("hy;q=banana, en")).toBe("hy");
+    // A malformed weight must not outrank an explicit valid preference.
+    expect(parseAcceptLanguage("hy;q=banana, en")).toBe("en");
     // q=0 means "not this one".
     expect(parseAcceptLanguage("ko;q=0, ru")).toBe("ru");
     // A wildcard is not a request for a particular language.
@@ -350,7 +351,14 @@ describe("portal message coverage", () => {
     // inside a `dir="rtl"` page an English sentence with no direction of its own
     // lays out from the wrong edge. Both are the mistake the operator text
     // beside it already avoids, so the sentence has to carry its own answer.
-    const farsi = createPortalTranslator(buildPortalMessageBundle(resolvePortalLocale({ requested: "fa" })));
+    // Deliberately partial fixture. The unchanged legacy Farsi catalog is full;
+    // eligibility under a real source change is exercised in portal-message-freshness.
+    const partial = buildPortalMessageBundle(resolvePortalLocale({ requested: "fa" }));
+    for (const key of ["language.partialNotice", "provenance.machine.caveat"] as const) {
+      partial.messages[key] = EN_PORTAL_MESSAGES[key];
+      partial.fallbackKeys.push(key);
+    }
+    const farsi = createPortalTranslator(partial);
     const notice = portalMessageView(farsi, "language.partialNotice", { language: "فارسی" });
 
     expect(notice.sentence).toBe(

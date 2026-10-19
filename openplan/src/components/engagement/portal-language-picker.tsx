@@ -1,8 +1,11 @@
+import { portalMessageAttributes } from "@/lib/engagement/portal-i18n/provenance";
+import { portalMessage } from "./portal-message";
 import { ChevronDown, Languages } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { TRANSLATION_LANGUAGE_NATIVE_LABELS } from "@/lib/engagement/translation-languages";
 import {
   PORTAL_LOCALES,
+  PORTAL_CATALOG_OUTPUT,
   PORTAL_LOCALE_DIRECTION,
   portalLocaleHref,
   type ResolvedPortalLocale,
@@ -69,12 +72,12 @@ export function PortalLanguagePicker({
     so they can be tapped on a phone.
   */
   return (
-    <nav aria-label={translator.t("language.pickerLabel")} className={cn("text-sm", className)}>
+    <nav {...portalMessageAttributes(translator, "language.pickerLabel")} aria-label={translator.t("language.pickerLabel")} className={cn("text-sm", className)}>
       <details className="group">
         <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-md font-semibold text-foreground [&::-webkit-details-marker]:hidden">
           <Languages className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-          <span className="text-muted-foreground">{translator.t("language.pickerLabel")}</span>
-          <span lang={locale.locale} dir={PORTAL_LOCALE_DIRECTION[locale.locale]}>
+          <span className="text-muted-foreground">{portalMessage(translator, "language.pickerLabel")}</span>
+          <span lang={locale.bcp47} dir={PORTAL_LOCALE_DIRECTION[locale.locale]}>
             {currentName}
           </span>
           {/*
@@ -85,12 +88,11 @@ export function PortalLanguagePicker({
           {messages.machineTranslated ? (
             <span
               className="rounded-full border border-border/70 px-2 py-0.5 text-xs font-medium text-muted-foreground"
-              lang={locale.locale}
-              title={translator.t("language.machineNotice")}
+              {...portalMessageAttributes(translator, "language.machineNotice")} title={translator.t("language.machineNotice")}
               data-testid="portal-language-machine-label"
             >
-              {translator.t("provenance.machine.label")}
-              <span className="sr-only">. {translator.t("language.machineNotice")}</span>
+              {portalMessage(translator, "provenance.machine.label")}
+              <span className="sr-only">. {portalMessage(translator, "language.machineNotice")}</span>
             </span>
           ) : null}
           <ChevronDown
@@ -112,17 +114,10 @@ export function PortalLanguagePicker({
                   // reader told the page is English will otherwise pronounce
                   // «한국어» as English, which is the one word in the list that
                   // has to be recognisable.
-                  lang={candidate}
+                  lang={PORTAL_CATALOG_OUTPUT[candidate].tag}
                   dir={PORTAL_LOCALE_DIRECTION[candidate]}
-                  hrefLang={candidate}
+                  hrefLang={PORTAL_CATALOG_OUTPUT[candidate].tag}
                   aria-current={current ? "true" : undefined}
-                  // The accessible name says what the link DOES, in the language
-                  // the reader is currently being served.
-                  aria-label={
-                    current
-                      ? translator.t("language.current", { language: nativeName })
-                      : translator.t("language.switchTo", { language: nativeName })
-                  }
                   className={cn(
                     "flex min-h-11 items-center rounded-md border px-3 transition-colors",
                     current

@@ -1,5 +1,10 @@
 "use client";
 
+import { portalMessageAttributes } from "@/lib/engagement/portal-i18n/provenance";
+
+import { portalMapFramingSentence } from "@/lib/engagement/portal-i18n/map-framing-words";
+import { portalMessage } from "./portal-message";
+
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { CheckCircle2, Loader2, MapPin, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -25,7 +30,6 @@ import { OperatorDetail } from "@/components/ui/read-failure-notice";
 import { PORTAL_DEFAULT_LOCALE, PORTAL_LOCALE_DIRECTION } from "@/lib/engagement/portal-i18n/locales";
 import type { PortalTranslator } from "@/lib/engagement/portal-i18n/translator";
 import { formatPortalDateTime, formatPortalMegabytes, formatPortalNumber } from "@/lib/engagement/portal-i18n/format";
-import { portalMapFramingSentence } from "@/lib/engagement/portal-i18n/map-framing-words";
 import { buildGeometryPickerWords } from "@/lib/engagement/portal-i18n/drawing-map-words";
 import {
   portalMessageView,
@@ -302,7 +306,7 @@ export function PortalSubmissionForm({
   }, [draftReady, previewMode, draftKey, configurationVersionId, requestId, body, whereWords, categoryId, title, submittedBy, place, inlineGeometry, photoFile, receipt, ageBand, zip5, primaryLanguage, raceEthnicity, householdTenure, priorReceipt]);
 
   const photoLimit = formatPortalMegabytes(ENGAGEMENT_PHOTO_MAX_BYTES, bcp47);
-  const optionalHint = t("survey.optional");
+  const optionalHint = portalMessage(translator, "survey.optional");
 
   /*
     CAN A RESIDENT DRAW AT ALL, on this route, on this deployment? The two
@@ -545,11 +549,11 @@ export function PortalSubmissionForm({
     return (
       <div className={cn("space-y-3 p-5 text-center", className)} data-testid="portal-sidebar-received">
         <CheckCircle2 className="mx-auto h-9 w-9 text-[color:var(--pine)]" aria-hidden="true" />
-        <h2 className="text-lg font-semibold text-foreground">{t("portal.received")}</h2>
-        <p className="text-sm text-muted-foreground">{t("portal.reviewNotice")}</p>
+        <h2 className="text-lg font-semibold text-foreground">{portalMessage(translator, "portal.received")}</h2>
+        <p className="text-sm text-muted-foreground">{portalMessage(translator, "portal.reviewNotice")}</p>
         {/* The one promise the agency must not let a resident infer wrongly:
             being read is not the same as being written back to. */}
-        <p className="text-sm text-muted-foreground">{t("portal.followUpHint")}</p>
+        <p className="text-sm text-muted-foreground">{portalMessage(translator, "portal.followUpHint")}</p>
         {receipt ? (
           <div className="space-y-1 break-words text-xs text-muted-foreground" data-testid="portal-receipt">
             <p>
@@ -567,7 +571,7 @@ export function PortalSubmissionForm({
           </div>
         ) : null}
         <Button type="button" variant="outline" className="min-h-11" onClick={resetForm}>
-          {t("portal.shareAnother")}
+          {portalMessage(translator, "portal.shareAnother")}
         </Button>
       </div>
     );
@@ -576,8 +580,8 @@ export function PortalSubmissionForm({
   if (!acceptingSubmissions) {
     return (
       <div className={cn("space-y-3 p-5", className)} data-testid="portal-sidebar-closed">
-        <h2 className="text-lg font-semibold text-foreground">{t("portal.submissionsClosedNotice")}</h2>
-        <p className="text-sm text-muted-foreground">{t("page.publishedFeedbackDetail")}</p>
+        <h2 className="text-lg font-semibold text-foreground">{portalMessage(translator, "portal.submissionsClosedNotice")}</h2>
+        <p className="text-sm text-muted-foreground">{portalMessage(translator, "page.publishedFeedbackDetail")}</p>
       </div>
     );
   }
@@ -588,18 +592,22 @@ export function PortalSubmissionForm({
     setRequestId(next); setPriorReceipt(null); setError(null); setStep("send");
   }}/>;
 
-  const stepTitle: Record<StepId, string> = {
-    where: t("portal.stepWhereTitle"),
-    what: t("portal.stepWhatTitle"),
-    extras: t("portal.stepExtrasTitle"),
-    you: t("portal.stepYouTitle"),
-    send: t("portal.stepSendTitle"),
+  const stepTitleKeys = {
+    where: "portal.stepWhereTitle", what: "portal.stepWhatTitle", extras: "portal.stepExtrasTitle",
+    you: "portal.stepYouTitle", send: "portal.stepSendTitle",
+  } as const;
+  const stepTitle: Record<StepId, React.ReactNode> = {
+    where: portalMessage(translator, "portal.stepWhereTitle"),
+    what: portalMessage(translator, "portal.stepWhatTitle"),
+    extras: portalMessage(translator, "portal.stepExtrasTitle"),
+    you: portalMessage(translator, "portal.stepYouTitle"),
+    send: portalMessage(translator, "portal.stepSendTitle"),
   };
 
   // Only the first step needs a sentence. Every later field is labelled, and
   // the optional ones say so on the label.
-  const stepHelp: Partial<Record<StepId, string>> = {
-    where: canDraw ? t("portal.stepWhereHelp") : t("portal.stepWhereHelpNoMap"),
+  const stepHelp: Partial<Record<StepId, React.ReactNode>> = {
+    where: canDraw ? portalMessage(translator, "portal.stepWhereHelp") : portalMessage(translator, "portal.stepWhereHelpNoMap"),
   };
 
   /**
@@ -640,7 +648,7 @@ export function PortalSubmissionForm({
     const wordsField = (
       <div className="space-y-1.5">
         <label htmlFor="portal-where-words" className="text-sm font-medium">
-          {t("portal.whereInWords")} <span className="text-xs text-muted-foreground">({optionalHint})</span>
+          {portalMessage(translator, "portal.whereInWords")} <span className="text-xs text-muted-foreground">({optionalHint})</span>
         </label>
         <Input
           id="portal-where-words"
@@ -661,14 +669,14 @@ export function PortalSubmissionForm({
       >
         <span className="inline-flex items-center gap-1.5">
           <MapPin className="h-4 w-4 text-[color:var(--pine)]" aria-hidden="true" />
-          {t("portal.locationSet")}
+          {portalMessage(translator, "portal.locationSet")}
         </span>
         <button
           type="button"
           onClick={clearGeometry}
           className="min-h-11 text-sm font-medium text-destructive underline-offset-2 hover:underline"
         >
-          {t("portal.clearLocation")}
+          {portalMessage(translator, "portal.clearLocation")}
         </button>
       </p>
     ) : null;
@@ -684,14 +692,14 @@ export function PortalSubmissionForm({
             vocabulary.
           */}
           <fieldset className="space-y-1.5">
-            <legend className="sr-only">{t("portal.drawModeLabel")}</legend>
+            <legend className="sr-only">{portalMessage(translator, "portal.drawModeLabel")}</legend>
             <div className="flex flex-wrap gap-1.5">
               {(
                 [
-                  ["point", t("portal.drawModePoint")],
-                  ["line", t("portal.drawModeLine")],
-                  ["area", t("portal.drawModeArea")],
-                ] as Array<[EngagementDrawMode, string]>
+                  ["point", portalMessage(translator, "portal.drawModePoint")],
+                  ["line", portalMessage(translator, "portal.drawModeLine")],
+                  ["area", portalMessage(translator, "portal.drawModeArea")],
+                ] as Array<[EngagementDrawMode, React.ReactNode]>
               ).map(([mode, label]) => (
                 <button
                   key={mode}
@@ -734,7 +742,7 @@ export function PortalSubmissionForm({
         {canDraw ? (
           <div className="space-y-1 text-xs text-muted-foreground" data-testid="portal-map-framing">
             {/* Said only when the map opens wide; a framed map shows its place. */}
-            {place.mapFraming.origin === "none" ? <p>{portalMapFramingSentence(place.mapFraming, translator)}</p> : null}
+            {place.mapFraming.origin === "none" ? <p><span {...portalMessageAttributes(translator, place.mapFraming.unreadable.length > 0 ? "portal.mapFramingUnknownArea" : "portal.mapFramingNoArea")}>{portalMapFramingSentence(place.mapFraming, translator)}</span></p> : null}
             {place.mapFraming.unreadableNote ? (
               <p lang={PORTAL_DEFAULT_LOCALE} dir={PORTAL_LOCALE_DIRECTION[PORTAL_DEFAULT_LOCALE]}>
                 {place.mapFraming.unreadableNote}
@@ -803,7 +811,7 @@ export function PortalSubmissionForm({
           data-testid="portal-replying-to"
         >
           <p className="text-sm text-foreground">
-            <span className="font-semibold">{t("portal.replyingTo")}</span>{" "}
+            <span className="font-semibold">{portalMessage(translator, "portal.replyingTo")}</span>{" "}
             {/* A resident's OWN words: no `lang`, because nobody recorded which
                 language the comment being replied to was written in. */}
             <span className="text-muted-foreground">{replyingToLabel}</span>
@@ -814,7 +822,7 @@ export function PortalSubmissionForm({
               onClick={onCancelReply}
               className="min-h-11 shrink-0 text-xs font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
             >
-              {t("portal.cancelReply")}
+              {portalMessage(translator, "portal.cancelReply")}
             </button>
           ) : null}
         </div>
@@ -828,14 +836,15 @@ export function PortalSubmissionForm({
         three rows before the first question.
       */}
       <div className="space-y-2">
-        <ol className="flex gap-1" data-testid="portal-step-list" aria-label={t("portal.stepsHeading")}>
+        <ol className="flex gap-1" data-testid="portal-step-list" {...portalMessageAttributes(translator, "portal.stepsHeading")} aria-label={t("portal.stepsHeading")}>
           {steps.map((id, index) => (
             <li key={id} className="flex-1">
               <button
                 type="button"
                 onClick={() => goToStep(id)}
                 aria-current={id === step ? "step" : undefined}
-                aria-label={`${formatPortalNumber(index + 1, bcp47)}. ${stepTitle[id]}`}
+                {...portalMessageAttributes(translator, stepTitleKeys[id])}
+                aria-label={`${formatPortalNumber(index + 1, bcp47)}. ${t(stepTitleKeys[id])}`}
                 className="flex h-6 w-full items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <span
@@ -856,7 +865,7 @@ export function PortalSubmissionForm({
           <h2 className="flex items-baseline justify-between gap-3 text-base font-semibold text-foreground">
             {stepTitle[step]}
             <span className="text-xs font-medium tabular-nums text-muted-foreground">
-              {t("portal.stepCounter", {
+              {portalMessage(translator, "portal.stepCounter", {
                 step: formatPortalNumber(stepIndex + 1, bcp47),
                 total: formatPortalNumber(steps.length, bcp47),
               })}
@@ -870,13 +879,17 @@ export function PortalSubmissionForm({
         {step === "what" ? (
           <div className="space-y-1.5">
             <label htmlFor="portal-body" className="sr-only">
-              {t("portal.yourInput")}
+              {portalMessage(translator, "portal.yourInput")}
             </label>
+            <p id="portal-body-hint" className="text-sm text-muted-foreground">
+              {portalMessage(translator, "portal.yourInputHint")}
+            </p>
             <Textarea
               id="portal-body"
               ref={bodyRef}
               rows={7}
-              placeholder={t("portal.yourInputHint")}
+              lang=""
+              dir="auto"
               value={body}
               onChange={(event) => {
                 setBody(event.target.value);
@@ -884,7 +897,7 @@ export function PortalSubmissionForm({
               }}
               required
               aria-invalid={needsBody || undefined}
-              aria-describedby={needsBody ? "portal-body-needed" : undefined}
+              aria-describedby={needsBody ? "portal-body-hint portal-body-needed" : "portal-body-hint"}
               maxLength={4000}
             />
             {/*
@@ -899,7 +912,7 @@ export function PortalSubmissionForm({
                 data-testid="portal-body-needed"
                 className="text-sm font-medium text-destructive"
               >
-                {t("portal.commentNeeded")}
+                {portalMessage(translator, "portal.commentNeeded")}
               </p>
             ) : null}
             <p className="text-end text-xs text-muted-foreground">
@@ -913,7 +926,7 @@ export function PortalSubmissionForm({
             {categories.length > 0 ? (
               <div className="space-y-1.5">
                 <label htmlFor="portal-category" className="text-sm font-medium">
-                  {t("portal.topics")} <span className="text-xs text-muted-foreground">({optionalHint})</span>
+                  {portalMessage(translator, "portal.topics")} <span className="text-xs text-muted-foreground">({optionalHint})</span>
                 </label>
                 <select
                   id="portal-category"
@@ -921,7 +934,7 @@ export function PortalSubmissionForm({
                   value={categoryId}
                   onChange={(event) => setCategoryId(event.target.value)}
                 >
-                  <option value="">{t("portal.selectTopic")}</option>
+                  <option value="" {...portalMessageAttributes(translator, "portal.selectTopic")}>{t("portal.selectTopic")}</option>
                   {categories.map((category) => (
                     // An <option> cannot carry a badge, so each one carries the
                     // language it is actually in — and its direction, because an
@@ -953,7 +966,7 @@ export function PortalSubmissionForm({
 
             <div className="space-y-1.5">
               <label htmlFor="portal-title" className="text-sm font-medium">
-                {t("portal.titleLabel")} <span className="text-xs text-muted-foreground">({optionalHint})</span>
+                {portalMessage(translator, "portal.titleLabel")} <span className="text-xs text-muted-foreground">({optionalHint})</span>
               </label>
               <Input
                 id="portal-title"
@@ -965,7 +978,7 @@ export function PortalSubmissionForm({
 
             <div className="space-y-1.5">
               <label htmlFor="portal-photo" className="text-sm font-medium">
-                {t("portal.photoHint", { limit: photoLimit })}{" "}
+                {portalMessage(translator, "portal.photoHint", { limit: photoLimit })}{" "}
                 <span className="text-xs text-muted-foreground">({optionalHint})</span>
               </label>
               <input
@@ -986,7 +999,7 @@ export function PortalSubmissionForm({
                   {/* eslint-disable-next-line @next/next/no-img-element -- local object URL preview */}
                   <img
                     src={photoPreviewUrl}
-                    alt={t("portal.photoPreviewAlt")}
+                    {...portalMessageAttributes(translator, "portal.photoPreviewAlt")} alt={t("portal.photoPreviewAlt")}
                     className="h-20 w-20 rounded-lg border border-border object-cover"
                   />
                   {/*
@@ -999,7 +1012,7 @@ export function PortalSubmissionForm({
                     className="min-h-11 text-xs font-medium text-destructive hover:underline"
                     onClick={clearPhoto}
                   >
-                    {t("portal.removePhoto")}
+                    {portalMessage(translator, "portal.removePhoto")}
                   </button>
                 </div>
               ) : null}
@@ -1013,9 +1026,9 @@ export function PortalSubmissionForm({
               {/* The heading the stacked form used above the same field. It names
                   what the field BUYS a resident — being written back to — which
                   the field's own label ("Your name") does not. */}
-              <h4 className="text-sm font-semibold text-foreground">{t("portal.followUp")}</h4>
+              <h4 className="text-sm font-semibold text-foreground">{portalMessage(translator, "portal.followUp")}</h4>
               <label htmlFor="portal-name" className="text-sm font-medium">
-                {t("portal.nameLabel")} <span className="text-xs text-muted-foreground">({optionalHint})</span>
+                {portalMessage(translator, "portal.nameLabel")} <span className="text-xs text-muted-foreground">({optionalHint})</span>
               </label>
               <Input
                 id="portal-name"
@@ -1023,7 +1036,7 @@ export function PortalSubmissionForm({
                 onChange={(event) => setSubmittedBy(event.target.value)}
                 maxLength={200}
               />
-              <p className="text-xs text-muted-foreground">{t("portal.nameHint")}</p>
+              <p className="text-xs text-muted-foreground">{portalMessage(translator, "portal.nameHint")}</p>
             </div>
 
             {demographicsEnabled ? (
@@ -1042,13 +1055,13 @@ export function PortalSubmissionForm({
                 data-testid="portal-demographics"
               >
                 <div>
-                  <h4 className="text-sm font-semibold text-foreground">{t("portal.demographics")}</h4>
-                  <p className="mt-1 text-xs text-muted-foreground">{t("portal.demographicsHint")}</p>
+                  <h4 className="text-sm font-semibold text-foreground">{portalMessage(translator, "portal.demographics")}</h4>
+                  <p className="mt-1 text-xs text-muted-foreground">{portalMessage(translator, "portal.demographicsHint")}</p>
                 </div>
 
                 <div className="space-y-1.5">
                   <label htmlFor="portal-demo-age" className="text-sm font-medium">
-                    {t("portal.demographicsAge")}{" "}
+                    {portalMessage(translator, "portal.demographicsAge")}{" "}
                     <span className="text-xs text-muted-foreground">({optionalHint})</span>
                   </label>
                   <select
@@ -1057,7 +1070,7 @@ export function PortalSubmissionForm({
                     value={ageBand}
                     onChange={(event) => setAgeBand(event.target.value)}
                   >
-                    <option value="" lang={bcp47}>
+                    <option value="" {...portalMessageAttributes(translator, "portal.preferNotToSay")}>
                       {t("portal.preferNotToSay")}
                     </option>
                     {AGE_BANDS.filter((band) => band !== "prefer_not_to_say").map((band) => (
@@ -1070,7 +1083,7 @@ export function PortalSubmissionForm({
 
                 <div className="space-y-1.5">
                   <label htmlFor="portal-demo-zip" className="text-sm font-medium">
-                    {t("portal.demographicsZip")}{" "}
+                    {portalMessage(translator, "portal.demographicsZip")}{" "}
                     <span className="text-xs text-muted-foreground">({optionalHint})</span>
                   </label>
                   <Input
@@ -1080,12 +1093,12 @@ export function PortalSubmissionForm({
                     onChange={(event) => setZip5(event.target.value.replace(/\D/g, "").slice(0, 5))}
                     maxLength={5}
                   />
-                  <p className="text-xs text-muted-foreground">{t("portal.zipHint")}</p>
+                  <p className="text-xs text-muted-foreground">{portalMessage(translator, "portal.zipHint")}</p>
                 </div>
 
                 <div className="space-y-1.5">
                   <label htmlFor="portal-demo-language" className="text-sm font-medium">
-                    {t("portal.demographicsPrimaryLanguage")}{" "}
+                    {portalMessage(translator, "portal.demographicsPrimaryLanguage")}{" "}
                     <span className="text-xs text-muted-foreground">({optionalHint})</span>
                   </label>
                   <select
@@ -1094,7 +1107,7 @@ export function PortalSubmissionForm({
                     value={primaryLanguage}
                     onChange={(event) => setPrimaryLanguage(event.target.value)}
                   >
-                    <option value="" lang={bcp47}>
+                    <option value="" {...portalMessageAttributes(translator, "portal.preferNotToSay")}>
                       {t("portal.preferNotToSay")}
                     </option>
                     {LANGUAGES.filter((language) => language !== "prefer_not_to_say").map((language) => (
@@ -1107,7 +1120,7 @@ export function PortalSubmissionForm({
 
                 <div className="space-y-1.5">
                   <label htmlFor="portal-demo-tenure" className="text-sm font-medium">
-                    {t("portal.demographicsTenure")}{" "}
+                    {portalMessage(translator, "portal.demographicsTenure")}{" "}
                     <span className="text-xs text-muted-foreground">({optionalHint})</span>
                   </label>
                   <select
@@ -1116,7 +1129,7 @@ export function PortalSubmissionForm({
                     value={householdTenure}
                     onChange={(event) => setHouseholdTenure(event.target.value)}
                   >
-                    <option value="" lang={bcp47}>
+                    <option value="" {...portalMessageAttributes(translator, "portal.preferNotToSay")}>
                       {t("portal.preferNotToSay")}
                     </option>
                     {HOUSEHOLD_TENURE.filter((tenure) => tenure !== "prefer_not_to_say").map((tenure) => (
@@ -1129,7 +1142,7 @@ export function PortalSubmissionForm({
 
                 <fieldset className="space-y-1.5">
                   <legend className="text-sm font-medium">
-                    {t("portal.demographicsRace")}{" "}
+                    {portalMessage(translator, "portal.demographicsRace")}{" "}
                     <span className="text-xs text-muted-foreground">({optionalHint})</span>
                   </legend>
                   <div className="grid gap-1.5 sm:grid-cols-2">
@@ -1159,16 +1172,16 @@ export function PortalSubmissionForm({
           <div className="space-y-3">
             <div className="rounded-xl border border-border/70 bg-muted/20 p-3">
               <p className="text-xs font-semibold text-muted-foreground">
-                {t("portal.reviewHeading")}
+                {portalMessage(translator, "portal.reviewHeading")}
               </p>
               <p className="mt-2 whitespace-pre-wrap text-sm text-foreground" data-testid="portal-review-body">
-                {body.trim() || t("portal.yourInputHint")}
+                {body.trim() || portalMessage(translator, "portal.yourInputHint")}
               </p>
               <p className="mt-2 text-xs text-muted-foreground" data-testid="portal-review-location">
-                {geometry || whereWords.trim() ? t("portal.locationSet") : t("portal.reviewNoLocation")}
+                {geometry || whereWords.trim() ? portalMessage(translator, "portal.locationSet") : portalMessage(translator, "portal.reviewNoLocation")}
               </p>
             </div>
-            <p className="text-xs text-muted-foreground">{t("portal.reviewNotice")}</p>
+            <p className="text-xs text-muted-foreground">{portalMessage(translator, "portal.reviewNotice")}</p>
           </div>
         ) : null}
       </div>
@@ -1196,7 +1209,7 @@ export function PortalSubmissionForm({
       <div className="flex flex-wrap items-center gap-2">
         {stepIndex > 0 ? (
           <Button type="button" variant="outline" className="min-h-11" onClick={goBack}>
-            {t("portal.back")}
+            {portalMessage(translator, "portal.back")}
           </Button>
         ) : null}
         {/*
@@ -1224,7 +1237,7 @@ export function PortalSubmissionForm({
             ) : (
               <Send className="h-4 w-4" aria-hidden="true" />
             )}
-            {isSubmitting ? t("portal.submitting") : t("portal.submit")}
+            {isSubmitting ? portalMessage(translator, "portal.submitting") : portalMessage(translator, "portal.submit")}
           </Button>
         ) : (
           <Button
@@ -1234,7 +1247,7 @@ export function PortalSubmissionForm({
             onClick={goNext}
             disabled={!canRespond}
           >
-            {t("portal.next")}
+            {portalMessage(translator, "portal.next")}
           </Button>
         )}
       </div>

@@ -1,5 +1,9 @@
 "use client";
 
+import { portalMessageAttributes } from "@/lib/engagement/portal-i18n/provenance";
+
+import { portalMessage } from "./portal-message";
+
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
   groupApprovedItems,
@@ -17,7 +21,6 @@ import {
   type TranslationLanguage,
 } from "@/lib/engagement/translation-languages";
 import {
-  PORTAL_DEFAULT_LOCALE,
   PORTAL_LOCALE_DIRECTION,
   type ResolvedPortalLocale,
 } from "@/lib/engagement/portal-i18n/locales";
@@ -29,6 +32,7 @@ import {
 import { formatPortalDate, formatPortalNumber } from "@/lib/engagement/portal-i18n/format";
 import {
   portalTextBadge,
+  portalTextBadgeView,
   portalTextDisclosureView,
   portalTextLang,
 } from "@/lib/engagement/portal-i18n/provenance";
@@ -171,6 +175,7 @@ function OperatorText({
   compact?: boolean;
 }) {
   const badge = portalTextBadge(value, translator);
+  const badgeView = portalTextBadgeView(value, translator);
   /*
     The VIEW, not the bare sentence, because it carries the language the sentence
     itself came out in. Every locale except Spanish has no catalog yet, so on
@@ -194,8 +199,8 @@ function OperatorText({
       {badge ? (
         <span
           className="ms-1.5 inline-block rounded-full border border-border/70 px-1.5 py-0.5 align-middle text-label font-semibold text-muted-foreground"
-          lang={disclosure?.lang ?? translator.locale}
-          dir={disclosure?.dir ?? translator.direction}
+          lang={badgeView?.lang ?? translator.bcp47}
+          dir={badgeView?.dir ?? translator.direction}
         >
           {badge}
         </span>
@@ -225,7 +230,7 @@ function PortalTabButton({
 }: {
   active: boolean;
   icon: ReactNode;
-  label: string;
+  label: React.ReactNode;
   count?: number;
   /** The participant's locale, so a count is grouped the way they read numbers. */
   bcp47: string;
@@ -554,7 +559,7 @@ export function PublicEngagementPortal({
         <div className="flex items-start justify-between gap-3">
           <div className="public-ledger-body">
             <div className="public-ledger-meta-row text-xs text-muted-foreground">
-              {options.isReply ? <span className="public-inline-label">{t("portal.reply")}</span> : null}
+              {options.isReply ? <span className="public-inline-label">{portalMessage(translator, "portal.reply")}</span> : null}
               {categoryText ? (
                 <span className="public-inline-label">
                   <OperatorText as="span" value={categoryText} translator={translator} compact />
@@ -564,7 +569,7 @@ export function PublicEngagementPortal({
               {itemIsLocated(item) ? (
                 <span className="inline-flex items-center gap-1">
                   <MapPinned className="h-3 w-3" aria-hidden="true" />
-                  {t("portal.located")}
+                  {portalMessage(translator, "portal.located")}
                 </span>
               ) : null}
               {/* The participant's locale, not the server's: most of the
@@ -589,15 +594,15 @@ export function PublicEngagementPortal({
               // eslint-disable-next-line @next/next/no-img-element -- short-TTL signed URL from a private bucket
               <img
                 src={item.photoUrl}
-                alt={t("portal.photoItemAlt")}
+                {...portalMessageAttributes(translator, "portal.photoItemAlt")} alt={t("portal.photoItemAlt")}
                 className="mt-3 max-h-56 w-auto max-w-full rounded-lg border border-border/70"
               />
             ) : null}
             <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
               <label className="inline-flex items-center gap-1.5 text-muted-foreground">
-                {t("portal.translateInto")}
+                {portalMessage(translator, "portal.translateInto")}
                 <select
-                  aria-label={t("portal.translateThis")}
+                  {...portalMessageAttributes(translator, "portal.translateThis")} aria-label={t("portal.translateThis")}
                   className="h-8 rounded-md border border-input bg-background px-2 text-xs outline-none focus-visible:border-primary/50 focus-visible:ring-3 focus-visible:ring-primary/20"
                   value={translation?.language ?? ""}
                   onChange={(event) => {
@@ -606,7 +611,7 @@ export function PublicEngagementPortal({
                     else void translateComment(item.id, value as TranslationLanguage);
                   }}
                 >
-                  <option value="">{t("portal.showOriginal")}</option>
+                  <option value="" {...portalMessageAttributes(translator, "portal.showOriginal")}>{t("portal.showOriginal")}</option>
                   {/*
                     Each language named in its OWN script. "Korean" is useless to
                     the reader who needs it; «한국어» is the one word in the list
@@ -627,7 +632,7 @@ export function PublicEngagementPortal({
               {translation?.status === "loading" ? (
                 <span className="inline-flex items-center gap-1 text-muted-foreground">
                   <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                  {t("portal.translating")}
+                  {portalMessage(translator, "portal.translating")}
                 </span>
               ) : null}
             </div>
@@ -640,20 +645,20 @@ export function PublicEngagementPortal({
                 >
                   {translation.text}
                 </p>
-                <p className="mt-1.5 text-label text-muted-foreground">{t("portal.commentTranslationCaveat")}</p>
+                <p className="mt-1.5 text-label text-muted-foreground">{portalMessage(translator, "portal.commentTranslationCaveat")}</p>
               </div>
             ) : null}
             {translation && ["pending", "failed", "missing", "unconfirmed", "unavailable"].includes(translation.status) ? (
               <div className="mt-2 space-y-2 text-xs text-muted-foreground" aria-live="polite">
-                <p>{t(translation.status === "pending" ? "portal.translationPending" : translation.status === "failed" ? "portal.translationFailed" :
+                <p>{portalMessage(translator, translation.status === "pending" ? "portal.translationPending" : translation.status === "failed" ? "portal.translationFailed" :
                   translation.status === "unconfirmed" ? "portal.translationUnconfirmed" : "portal.translationUnavailable")}</p>
                 {["pending", "unconfirmed"].includes(translation.status) ? (
                   <button type="button" className="min-h-10 rounded-md border border-input px-3 text-foreground focus-visible:outline-2 focus-visible:outline-primary"
-                    onClick={() => void checkTranslation(item.id)}>{t("portal.translationCheck")}</button>
+                    onClick={() => void checkTranslation(item.id)}>{portalMessage(translator, "portal.translationCheck")}</button>
                 ) : null}
                 {["failed", "missing"].includes(translation.status) ? (
                   <button type="button" className="min-h-10 rounded-md border border-input px-3 text-foreground focus-visible:outline-2 focus-visible:outline-primary"
-                    onClick={() => void retryTranslation(item.id)}>{t("portal.translationNewAttempt")}</button>
+                    onClick={() => void retryTranslation(item.id)}>{portalMessage(translator, "portal.translationNewAttempt")}</button>
                 ) : null}
               </div>
             ) : null}
@@ -663,7 +668,7 @@ export function PublicEngagementPortal({
                 onClick={() => startReply(item)}
                 className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground transition hover:text-[color:var(--pine)]"
               >
-                <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" /> {t("portal.reply")}
+                <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" /> {portalMessage(translator, "portal.reply")}
               </button>
             ) : null}
           </div>
@@ -674,7 +679,7 @@ export function PublicEngagementPortal({
             aria-pressed={supported}
             className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-xs font-semibold text-foreground transition hover:border-[color:var(--pine)] hover:text-[color:var(--pine)] disabled:cursor-default disabled:opacity-70"
           >
-            ▲ {supported ? t("portal.supported") : t("portal.support")} ·{" "}
+            ▲ {supported ? portalMessage(translator, "portal.supported") : portalMessage(translator, "portal.support")} ·{" "}
             {formatPortalNumber(displayedVotes(item), bcp47)}
           </button>
         </div>
@@ -721,7 +726,7 @@ export function PublicEngagementPortal({
           role="status"
           className="rounded-lg border border-amber-300/60 bg-amber-50/60 px-3 py-2 text-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200"
         >
-          {t("portal.partOfPageUnavailable")}
+          {portalMessage(translator, "portal.partOfPageUnavailable")}
         </div>
       ) : null}
 
@@ -776,7 +781,7 @@ export function PublicEngagementPortal({
               <PortalTabButton
                 active={activeTab === "submit"}
                 icon={<Send className="h-3.5 w-3.5" aria-hidden="true" />}
-                label={t("portal.tab.submit")}
+                label={portalMessage(translator, "portal.tab.submit")}
                 bcp47={bcp47}
                 onClick={() => setActiveTab("submit")}
               />
@@ -785,7 +790,7 @@ export function PublicEngagementPortal({
               <PortalTabButton
                 active={activeTab === "survey"}
                 icon={<ClipboardList className="h-3.5 w-3.5" aria-hidden="true" />}
-                label={t("portal.tab.survey")}
+                label={portalMessage(translator, "portal.tab.survey")}
                 count={surveyQuestions.length}
                 bcp47={bcp47}
                 onClick={() => setActiveTab("survey")}
@@ -795,7 +800,7 @@ export function PublicEngagementPortal({
               <PortalTabButton
                 active={activeTab === "closeloop"}
                 icon={<ClipboardCheck className="h-3.5 w-3.5" aria-hidden="true" />}
-                label={t("portal.tab.closeLoop")}
+                label={portalMessage(translator, "portal.tab.closeLoop")}
                 /* No badge when the read failed: "(0)" here is a count of the
                    agency's responses, and we did not get to take it. */
                 count={readFailures.closeLoop ? undefined : closeLoopEntries.length}
@@ -806,7 +811,7 @@ export function PublicEngagementPortal({
             <PortalTabButton
               active={activeTab === "feedback"}
               icon={<MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />}
-              label={t("portal.tab.feedback")}
+              label={portalMessage(translator, "portal.tab.feedback")}
               /* No badge when the read failed: "(0)" would say nobody commented. */
               count={readFailures.comments ? undefined : topLevel.length}
               bcp47={bcp47}
@@ -851,9 +856,9 @@ export function PublicEngagementPortal({
               <div className="public-success-state">
                 <MessageSquare className="mx-auto h-8 w-8 text-muted-foreground" aria-hidden="true" />
                 <h3 className="mt-4 text-lg font-semibold text-foreground">
-                  {t("portal.submissionsClosedNotice")}
+                  {portalMessage(translator, "portal.submissionsClosedNotice")}
                 </h3>
-                <p className="mt-2 text-sm text-muted-foreground">{t("page.publishedFeedbackDetail")}</p>
+                <p className="mt-2 text-sm text-muted-foreground">{portalMessage(translator, "page.publishedFeedbackDetail")}</p>
               </div>
             ) : null}
 
@@ -869,14 +874,14 @@ export function PublicEngagementPortal({
               ) : (
                 <div className="public-success-state">
                   <ClipboardList className="mx-auto h-8 w-8 text-muted-foreground" aria-hidden="true" />
-                  <h3 className="mt-4 text-lg font-semibold text-foreground">{t("survey.closed")}</h3>
+                  <h3 className="mt-4 text-lg font-semibold text-foreground">{portalMessage(translator, "survey.closed")}</h3>
                 </div>
               )
             ) : null}
 
             {activeTab === "closeloop" && hasCloseLoop ? (
               readFailures.closeLoop && closeLoopEntries.length === 0 ? (
-                <p className="text-sm text-muted-foreground">{t("portal.partOfPageUnavailable")}</p>
+                <p className="text-sm text-muted-foreground">{portalMessage(translator, "portal.partOfPageUnavailable")}</p>
               ) : (
                 <PublicCloseLoop
                   entries={closeLoopEntries}
@@ -888,7 +893,7 @@ export function PublicEngagementPortal({
                           // Opens the comment on the map, in the same language.
                           href: (itemId) =>
                             `/engage/${shareToken}?item=${encodeURIComponent(itemId)}${
-                              locale.locale === PORTAL_DEFAULT_LOCALE ? "" : `&lang=${locale.locale}`
+                              locale.requestedTag ? `&lang=${encodeURIComponent(locale.requestedTag)}` : ""
                             }`,
                           headline: (itemId) => {
                             const item = topLevel.find((entry) => entry.id === itemId);
@@ -927,20 +932,20 @@ export function PublicEngagementPortal({
                       campaign. A failed read cannot make it — and here it would
                       tell residents that nobody in their community took part.
                     */}
-                    {readFailures.comments ? t("portal.feedbackUnavailable") : t("portal.noFeedbackYet")}
+                    {readFailures.comments ? portalMessage(translator, "portal.feedbackUnavailable") : portalMessage(translator, "portal.noFeedbackYet")}
                   </div>
                 ) : (
                   <>
                     <div className="flex flex-wrap items-center justify-end gap-3">
                       <label className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-                        <span>{t("portal.sortBy")}</span>
+                        <span>{portalMessage(translator, "portal.sortBy")}</span>
                         <select
                           className="h-9 rounded-lg border border-input bg-background px-2.5 text-xs shadow-xs outline-none focus-visible:border-primary/50 focus-visible:ring-3 focus-visible:ring-primary/20"
                           value={sortOrder}
                           onChange={(event) => setSortOrder(event.target.value as "newest" | "most_supported")}
                         >
-                          <option value="newest">{t("portal.sortNewest")}</option>
-                          <option value="most_supported">{t("portal.sortMostSupported")}</option>
+                          <option value="newest" {...portalMessageAttributes(translator, "portal.sortNewest")}>{t("portal.sortNewest")}</option>
+                          <option value="most_supported" {...portalMessageAttributes(translator, "portal.sortMostSupported")}>{t("portal.sortMostSupported")}</option>
                         </select>
                       </label>
                     </div>
@@ -967,7 +972,7 @@ export function PublicEngagementPortal({
           ) : null}
           {categories.length > 0 ? (
             <article className="public-surface">
-              <h2 className="public-section-title">{t("portal.feedTopics")}</h2>
+              <h2 className="public-section-title">{portalMessage(translator, "portal.feedTopics")}</h2>
               <div className="public-ledger">
                 {categories.map((category) => (
                   <div key={category.id} className="public-ledger-row">

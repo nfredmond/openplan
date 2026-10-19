@@ -1,5 +1,9 @@
 "use client";
 
+import { portalMessageAttributes } from "@/lib/engagement/portal-i18n/provenance";
+
+import { portalMessage } from "./portal-message";
+
 import { useEffect, useId, useRef, useState } from "react";
 import { Search } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -134,37 +138,40 @@ export function PublicMapPlaceSearch({
 
   return (
     <div className="relative" data-testid="portal-place-search">
-      <label className="relative block">
-        <span className="sr-only">{t("portal.placeSearch")}</span>
-        <Search
-          className="pointer-events-none absolute start-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground"
-          aria-hidden="true"
-        />
-        <input
-          type="text"
-          role="combobox"
-          aria-autocomplete="list"
-          aria-expanded={showList}
-          aria-controls={listId}
-          aria-activedescendant={showList && active >= 0 ? `${listId}-${active}` : undefined}
-          autoComplete="off"
-          enterKeyHint="search"
-          value={query}
-          onChange={(event) => {
-            setQuery(event.target.value);
-            setOpen(true);
-          }}
-          onFocus={() => setOpen(true)}
-          onBlur={() => window.setTimeout(() => setOpen(false), 150)}
-          onKeyDown={handleKeyDown}
-          placeholder={t("portal.placeSearch")}
-          className="h-11 w-full rounded-xl border border-border/60 bg-background/95 pe-3 ps-9 text-sm shadow-lg outline-none backdrop-blur-sm focus-visible:border-primary/50 focus-visible:ring-2 focus-visible:ring-primary/20"
-        />
+      <label className="block">
+        <span className="mb-1 block text-xs text-muted-foreground">{portalMessage(translator, "portal.placeSearch")}</span>
+        <span className="relative block">
+          <Search
+            className="pointer-events-none absolute start-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+            aria-hidden="true"
+          />
+          <input
+            type="text"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={showList}
+            aria-controls={listId}
+            aria-activedescendant={showList && active >= 0 ? `${listId}-${active}` : undefined}
+            autoComplete="off"
+            enterKeyHint="search"
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setOpen(true);
+            }}
+            onFocus={() => setOpen(true)}
+            onBlur={() => window.setTimeout(() => setOpen(false), 150)}
+            onKeyDown={handleKeyDown}
+            lang=""
+            dir="auto"
+            className="h-11 w-full rounded-xl border border-border/60 bg-background/95 pe-3 ps-9 text-sm shadow-lg outline-none backdrop-blur-sm focus-visible:border-primary/50 focus-visible:ring-2 focus-visible:ring-primary/20"
+          />
+        </span>
       </label>
       <ul
         id={listId}
         role="listbox"
-        aria-label={t("portal.placeSearch")}
+        {...portalMessageAttributes(translator, "portal.placeSearch")} aria-label={t("portal.placeSearch")}
         hidden={!showList || results.length === 0}
         className="absolute inset-x-0 top-full z-30 mt-1 max-h-72 overflow-y-auto rounded-xl border border-border/60 bg-background py-1 text-sm shadow-xl"
       >
@@ -203,11 +210,11 @@ export function PublicMapPlaceSearch({
         )}
       >
         {status === "failed"
-          ? t("portal.placeSearchFailed")
+          ? portalMessage(translator, "portal.placeSearchFailed")
           : status === "done"
             ? results.length === 0
-              ? t("portal.placeSearchNoResults")
-              : t("portal.placeSearchCount", { count: results.length })
+              ? portalMessage(translator, "portal.placeSearchNoResults")
+              : portalMessage(translator, "portal.placeSearchCount", { count: results.length })
             : ""}
       </p>
     </div>

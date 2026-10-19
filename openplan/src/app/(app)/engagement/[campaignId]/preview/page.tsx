@@ -113,13 +113,14 @@ export default async function EngagementPortalPreviewPage({
     );
   }
 
-  const { campaign, campaignText, locale, messages } = result.bundle;
+  const { bundle } = result;
+  const { campaign, campaignText, locale, messages } = bundle;
   const translator = createPortalTranslator(messages);
   // Dates in the status line are named in the workspace calendar, as on the console.
   const { timeZone } = await loadWorkspaceCalendar(supabase, campaign.workspace_id);
   const portalState = getPublicPortalState(campaign, { timeZone });
-  const shellProps = buildPortalMapShellProps(result.bundle);
-  const search = portalSearchString(resolvedSearch);
+  const shellProps = buildPortalMapShellProps(bundle);
+  const search = portalSearchString(resolvedSearch, bundle.locale);
   const previewAboutHref = search
     ? `/engagement/${campaignId}/preview/about?${search}`
     : `/engagement/${campaignId}/preview/about`;

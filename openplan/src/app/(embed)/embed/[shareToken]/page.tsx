@@ -61,7 +61,7 @@ export default async function EmbedEngagementPage({
 
   const { campaign, campaignText, locale, messages } = bundle;
   const translator = createPortalTranslator(messages);
-  const search = portalSearchString(resolvedSearch);
+  const search = portalSearchString(resolvedSearch, bundle.locale);
 
   return (
     <main dir={locale.direction} lang={locale.bcp47}>

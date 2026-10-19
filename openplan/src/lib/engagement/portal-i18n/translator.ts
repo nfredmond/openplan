@@ -1,3 +1,4 @@
+import type { PortalMessageEligibility } from "./message-eligibility";
 /**
  * THE TYPED LOOKUP a participant surface uses to get its own copy.
  *
@@ -46,6 +47,8 @@ export type PortalMessageBundle = {
    * can say what is not translated; a page that never got it cannot.
    */
   fallbackKeys: PortalMessageKey[];
+  fallbackReasons?: Partial<Record<PortalMessageKey, PortalMessageEligibility>>;
+  requestedTag?: string | null;
   /** OpenPlan's own wording here came from a machine-translated catalog. */
   machineTranslated?: boolean;
 };
@@ -75,6 +78,7 @@ export type PortalTranslator = {
   locale: PortalLocale;
   direction: PortalTextDirection;
   bcp47: string;
+  requestedTag?: string | null;
   nativeName: string;
   /** The participant-facing copy for one key, with `{name}` values substituted. */
   t<K extends PortalMessageKey>(key: K, ...values: PortalMessageValues<K>): string;
@@ -114,6 +118,7 @@ export function createPortalTranslator(bundle: PortalMessageBundle): PortalTrans
     locale: bundle.locale,
     direction: bundle.direction,
     bcp47: bundle.bcp47,
+    requestedTag: bundle.requestedTag,
     nativeName: bundle.nativeName,
     t: <K extends PortalMessageKey>(key: K, ...values: PortalMessageValues<K>): string =>
       interpolate(bundle.messages[key], values[0] as Record<string, string | number> | undefined),

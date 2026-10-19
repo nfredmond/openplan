@@ -47,6 +47,7 @@ import type { PortalText } from "@/lib/engagement/portal-i18n/operator-text";
 import {
   portalMessageView,
   portalTextBadge,
+  portalTextBadgeView,
   portalTextDisclosureView,
   portalTextIsFallback,
   portalTextLang,
@@ -264,7 +265,7 @@ function Localized({
   className,
   children,
 }: {
-  lang: PortalLocale;
+  lang: string;
   dir: PortalTextDirection;
   className?: string;
   children: ReactNode;
@@ -386,27 +387,19 @@ function OperatorText({ text, className }: { text: PortalText; className?: strin
  * contract and the whole reason a badge means something: a caveat on every
  * string is a caveat residents learn to skip.
  *
- * THE BADGE'S OWN LANGUAGE IS INFERRED FROM ITS DISCLOSURE, and the inference is
- * named here rather than hidden. `portalTextBadge` returns a bare string, so
- * this component cannot ask which catalog key produced it — but the badge and
- * the disclosure sentence for one `PortalText` always come from the same
- * provenance branch (both are null for `operator` and non-null for the other
- * three), so they sit in the same section of the same catalog and fall back
- * together. The one case that would defeat it is a catalog that translates
- * `provenance.machine.label` but not `provenance.machine.caveat`. The honest fix
- * is a `portalTextBadgeView` in `provenance.ts` alongside the disclosure one;
- * that module is owned elsewhere, so it is reported rather than edited here.
+ * Badge and caveat use separate message views because either key can become
+ * stale while the other remains eligible.
  */
 function ProvenanceBadge({ text, translator }: { text: PortalText; translator: PortalTranslator }) {
   const label = portalTextBadge(text, translator);
   if (!label) return null;
 
-  const disclosure = portalTextDisclosureView(text, translator);
+  const badgeView = portalTextBadgeView(text, translator);
 
   return (
     <Localized
-      lang={disclosure?.lang ?? translator.locale}
-      dir={disclosure?.dir ?? translator.direction}
+      lang={badgeView?.lang ?? translator.bcp47}
+      dir={badgeView?.dir ?? translator.direction}
       className={cn(
         "ms-2 inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 align-middle",
         "text-label font-medium normal-case tracking-wide",

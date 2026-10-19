@@ -1,3 +1,4 @@
+import { portalMessage } from "./portal-message";
 import { ArrowLeft } from "lucide-react";
 import { PublicEngagementPortal } from "@/components/engagement/public-engagement-portal";
 import {
@@ -73,7 +74,7 @@ export function PortalContextPage({
         className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-        {translator.t("portal.backToMap")}
+        {portalMessage(translator, "portal.backToMap")}
       </a>
 
       <div className="mt-4 flex flex-col gap-2">
@@ -118,9 +119,9 @@ export function PortalContextPage({
                 : "rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold text-muted-foreground"
             }
           >
-            {acceptingSubmissions ? translator.t("page.submissionsOpen") : translator.t("page.submissionsClosed")}
+            {acceptingSubmissions ? portalMessage(translator, "page.submissionsOpen") : portalMessage(translator, "page.submissionsClosed")}
           </span>
-          <span>{translator.t("page.submissionStatusDetail")}</span>
+          <span>{portalMessage(translator, "page.submissionStatusDetail")}</span>
         </p>
       </header>
 

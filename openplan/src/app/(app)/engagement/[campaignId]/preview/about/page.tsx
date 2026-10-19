@@ -81,7 +81,8 @@ export default async function EngagementPortalPreviewAboutPage({
     );
   }
 
-  const search = portalSearchString(resolvedSearch);
+  const { bundle } = result;
+  const search = portalSearchString(resolvedSearch, bundle.locale);
   const mapHref = search
     ? `/engagement/${campaignId}/preview?${search}`
     : `/engagement/${campaignId}/preview`;
@@ -106,7 +107,7 @@ export default async function EngagementPortalPreviewAboutPage({
       </div>
 
       <PortalContextPage
-        bundle={result.bundle}
+        bundle={bundle}
         backHref={mapHref}
         languagePickerPathname={`/engagement/${campaignId}/preview/about`}
         languagePickerSearch={search}

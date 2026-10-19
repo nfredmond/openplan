@@ -1,5 +1,9 @@
 "use client";
 
+import { portalMessageView, portalMessageAttributes } from "@/lib/engagement/portal-i18n/provenance";
+
+import { portalMessage } from "./portal-message";
+
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
@@ -354,7 +358,7 @@ export function PublicMapStage({
   /** Bumped when an asynchronously loaded map exists, so the paint runs on it. */
   const [mapGeneration, setMapGeneration] = useState(0);
   const [draw, setDraw] = useState<DrawState>(() => initialGeometry?.type === "Point" ? {mode:"point",vertices:[initialGeometry.coordinates],areaClosed:false} : initialGeometry?.type === "LineString" ? {mode:"line",vertices:initialGeometry.coordinates,areaClosed:false} : initialGeometry?.type === "Polygon" ? {mode:"area",vertices:initialGeometry.coordinates[0].slice(0,-1),areaClosed:true} : { mode: drawMode, vertices: [], areaClosed: false });
-  const [announcement, setAnnouncement] = useState("");
+  const [announcement, setAnnouncement] = useState<React.ReactNode>(null);
   const [isFocused, setIsFocused] = useState(false);
   const instructionsId = useId();
 
@@ -526,9 +530,9 @@ export function PublicMapStage({
   const ZERO_WIDTH_SPACE = String.fromCharCode(0x200b);
   // A zero-width nonce so a repeated action with identical wording still mutates
   // the live region and gets spoken again. U+200B is invisible and not read.
-  const announce = (message: string) => {
+  const announce = (view: import("@/lib/engagement/portal-i18n/provenance").PortalDisclosureView) => {
     announceSeqRef.current += 1;
-    setAnnouncement(message + ZERO_WIDTH_SPACE.repeat(announceSeqRef.current % 2));
+    setAnnouncement(<span lang={view.lang} dir={view.dir}>{view.sentence + ZERO_WIDTH_SPACE.repeat(announceSeqRef.current % 2)}</span>);
   };
 
   const applyDraw = (updater: (previous: DrawState) => DrawState) => {
@@ -539,19 +543,15 @@ export function PublicMapStage({
     if (!drawEnabledRef.current) return;
     const { outcome } = appendVertex(drawRef.current, coord);
     if (outcome === "closed-locked") {
-      announce(translatorRef.current.t("portal.drawAreaAlreadyClosed"));
+      announce(portalMessageView(translatorRef.current, "portal.drawAreaAlreadyClosed"));
       return;
     }
     if (outcome === "limit") {
-      announce(translatorRef.current.t("portal.drawVertexLimit"));
+      announce(portalMessageView(translatorRef.current, "portal.drawVertexLimit"));
       return;
     }
     applyDraw((previous) => appendVertex(previous, coord).next);
-    announce(
-      outcome === "placed"
-        ? translatorRef.current.t("portal.drawPointPlaced")
-        : translatorRef.current.t("portal.drawVertexAdded")
-    );
+    announce(portalMessageView(translatorRef.current, outcome === "placed" ? "portal.drawPointPlaced" : "portal.drawVertexAdded"));
   };
 
   // A parent-driven mode change (the sidebar's point / line / area buttons)
@@ -695,7 +695,7 @@ export function PublicMapStage({
           const clickPixel = map.project(next);
           if (Math.hypot(firstPixel.x - clickPixel.x, firstPixel.y - clickPixel.y) <= CLOSE_RING_PIXEL_TOLERANCE) {
             applyDraw((previous) => ({ ...previous, areaClosed: true }));
-            announce(translatorRef.current.t("portal.drawAreaClosed"));
+            announce(portalMessageView(translatorRef.current, "portal.drawAreaClosed"));
             return;
           }
         }
@@ -1084,6 +1084,34 @@ export function PublicMapStage({
     if (!selectedItemId) flownToRef.current = null;
   }, [selectedItemId]);
 
+  // Map libraries create their own controls after React renders. Attribute
+  // updates follow their live labels, including a geolocation refusal.
+  useEffect(() => {
+    const container = mapContainerRef.current;
+    if (!container) return;
+    const apply = () => {
+      const keys = {
+        "zoom-in": "portal.mapZoomIn", "zoom-out": "portal.mapZoomOut",
+        compass: "portal.mapResetNorth", geolocate: "portal.mapFindMe",
+      } as const;
+      for (const [suffix, key] of Object.entries(keys)) {
+        for (const element of container.querySelectorAll<HTMLElement>(`.mapboxgl-ctrl-${suffix}, .maplibregl-ctrl-${suffix}`)) {
+          const unavailable = key === "portal.mapFindMe" && (element.title === translator.t("portal.mapFindMeUnavailable") || element.getAttribute("aria-label") === translator.t("portal.mapFindMeUnavailable"));
+          const attrs = portalMessageAttributes(translator, unavailable ? "portal.mapFindMeUnavailable" : key);
+          element.lang = attrs.lang;
+          element.dir = attrs.dir;
+        }
+      }
+      for (const element of container.querySelectorAll<HTMLElement>("canvas, .mapboxgl-ctrl-attrib, .maplibregl-ctrl-attrib")) {
+        element.lang = "en"; element.dir = "ltr";
+      }
+    };
+    apply();
+    const observer = new MutationObserver(apply);
+    observer.observe(container, { childList: true, subtree: true, attributes: true, attributeFilter: ["title", "aria-label"] });
+    return () => observer.disconnect();
+  }, [translator]);
+
   // The 3D switch: buildings and a tilt on, flat and north-up off.
   useEffect(() => {
     const control = buildingsControlRef.current;
@@ -1091,6 +1119,9 @@ export function PublicMapStage({
       const label = t("portal.map3d");
       control.button.setAttribute("aria-label", label);
       control.button.title = label;
+      const attrs = portalMessageAttributes(translator, "portal.map3d");
+      control.button.lang = attrs.lang;
+      control.button.dir = attrs.dir;
       control.button.setAttribute("aria-pressed", String(buildings3d));
       control.button.style.background = buildings3d ? "#e2e8f0" : "";
     }
@@ -1101,7 +1132,7 @@ export function PublicMapStage({
     if (!flipped || !map || !styleLoadedRef.current) return;
     syncBuildings(map, buildings3d);
     map.easeTo(buildings3d ? { pitch: BUILDINGS_PITCH } : { pitch: 0, bearing: 0 });
-  }, [buildings3d, t]);
+  }, [buildings3d, t, translator]);
 
   // Keep the sketch source in step with the state the keyboard and pointer
   // paths share.
@@ -1130,14 +1161,14 @@ export function PublicMapStage({
     } else {
       map.easeTo({ center: result.center, zoom: Math.max(map.getZoom(), 17) });
     }
-    announce(t(drawEnabled ? "portal.placeSearchMoved" : "portal.placeSearchMovedReadOnly", { place: result.name }));
+    announce(portalMessageView(translator, drawEnabled ? "portal.placeSearchMoved" : "portal.placeSearchMovedReadOnly", { place: result.name }));
     if (drawEnabled) mapContainerRef.current?.focus();
   };
 
   const clear = () => {
     if (drawRef.current.vertices.length === 0) return;
     applyDraw((previous) => ({ ...previous, vertices: [], areaClosed: false }));
-    announce(t("portal.drawCleared"));
+    announce(portalMessageView(translator, "portal.drawCleared"));
   };
 
   const undo = () => {
@@ -1147,13 +1178,13 @@ export function PublicMapStage({
       vertices: previous.vertices.slice(0, -1),
       areaClosed: false,
     }));
-    announce(t("portal.drawUndone"));
+    announce(portalMessageView(translator, "portal.drawUndone"));
   };
 
   const closeArea = () => {
     if (drawRef.current.mode !== "area" || drawRef.current.vertices.length < 3) return;
     applyDraw((previous) => ({ ...previous, areaClosed: true }));
-    announce(t("portal.drawAreaClosed"));
+    announce(portalMessageView(translator, "portal.drawAreaClosed"));
   };
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
@@ -1265,8 +1296,8 @@ export function PublicMapStage({
         ref={mapContainerRef}
         role="application"
         tabIndex={0}
-        aria-roledescription={t("portal.mapRoleDescription")}
-        aria-label={drawEnabled ? t("portal.mapLabelDrawing") : t("portal.mapLabelReading")}
+        {...portalMessageAttributes(translator, "portal.mapRoleDescription")} aria-roledescription={t("portal.mapRoleDescription")}
+        aria-labelledby={`${instructionsId}-name`}
         aria-describedby={instructionsId}
         onKeyDown={handleKeyDown}
         onFocus={() => setIsFocused(true)}
@@ -1362,6 +1393,7 @@ export function PublicMapStage({
             `lang={bcp47}` — an element declaring Farsi over English text, which
             is the one thing the participant surface's language rules forbid.
           */
+          translator={translator}
           layerLabels={{
             heading: t("portal.layersHeading"),
             hint: t("portal.layersHint"),
@@ -1397,14 +1429,14 @@ export function PublicMapStage({
           data-testid="portal-map-unframed-notice"
           className="absolute bottom-8 left-3 z-10 max-w-[min(22rem,calc(100%-1.5rem))] rounded-lg border border-border/60 bg-background/95 px-3 py-2 text-xs shadow-sm backdrop-blur-sm"
         >
-          <p className="font-semibold text-foreground">{t("portal.mapNoAreaTitle")}</p>
-          <p className="mt-1 text-muted-foreground">{t("portal.mapNoAreaBody")}</p>
+          <p className="font-semibold text-foreground">{portalMessage(translator, "portal.mapNoAreaTitle")}</p>
+          <p className="mt-1 text-muted-foreground">{portalMessage(translator, "portal.mapNoAreaBody")}</p>
           <button
             type="button"
             className="mt-2 min-h-11 rounded-md border border-border/60 px-3 py-1 font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             onClick={() => setUnframedNoticeDismissed(true)}
           >
-            {t("portal.mapNoAreaDismiss")}
+            {portalMessage(translator, "portal.mapNoAreaDismiss")}
           </button>
         </div>
       ) : null}
@@ -1422,8 +1454,8 @@ export function PublicMapStage({
           className="absolute inset-0 z-30 flex items-center justify-center bg-background/95 p-6"
         >
           <div className="max-w-md text-sm text-muted-foreground">
-            <p className="text-base font-semibold text-foreground">{t("portal.mapMissingTitle")}</p>
-            <p className="mt-1.5">{t("portal.mapMissingBody")}</p>
+            <p className="text-base font-semibold text-foreground">{portalMessage(translator, "portal.mapMissingTitle")}</p>
+            <p className="mt-1.5">{portalMessage(translator, "portal.mapMissingBody")}</p>
             <OperatorDetail>
               {mapUnavailable === "no-background" ? (
                 <p>
@@ -1477,8 +1509,9 @@ export function PublicMapStage({
       */}
       <span data-testid="portal-map-basemap" data-basemap-style={selectedStyleUrl ?? ""} />
 
+      <span id={`${instructionsId}-name`} className="sr-only">{portalMessage(translator, drawEnabled ? "portal.mapLabelDrawing" : "portal.mapLabelReading")}</span>
       <p id={instructionsId} className="sr-only">
-        {drawEnabled ? t("portal.mapKeyboardHelp") : t("portal.mapKeyboardHelpReadOnly")}
+        {drawEnabled ? portalMessage(translator, "portal.mapKeyboardHelp") : portalMessage(translator, "portal.mapKeyboardHelpReadOnly")}
       </p>
 
       <div aria-live="polite" role="status" className="sr-only">

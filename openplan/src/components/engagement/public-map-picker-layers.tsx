@@ -1,5 +1,9 @@
 "use client";
 
+import type { PortalTranslator } from "@/lib/engagement/portal-i18n/translator";
+import { portalMessageAttributes } from "@/lib/engagement/portal-i18n/provenance";
+import { portalMessage } from "./portal-message";
+
 import { useId, useState } from "react";
 
 import type {
@@ -92,6 +96,7 @@ export type PublicMapLayerPickerProps = {
   labels?: PublicMapLayerPickerLabels;
   /** BCP-47 tag of the words in `labels`. Stamped on the element. */
   lang?: string;
+  translator?: PortalTranslator;
   /** Positioning belongs to the shell, never to this component. */
   className?: string;
 };
@@ -102,6 +107,7 @@ export function PublicMapLayerPicker({
   onVisibleLayerIdsChange,
   labels = EN_PUBLIC_MAP_LAYER_PICKER_LABELS,
   lang = "en",
+  translator,
   className,
 }: PublicMapLayerPickerProps) {
   const [open, setOpen] = useState(false);
@@ -127,7 +133,7 @@ export function PublicMapLayerPicker({
 
   return (
     <section
-      lang={lang}
+      {...(translator ? portalMessageAttributes(translator, "portal.layersHeading") : { lang })}
       className={className}
       data-testid="public-map-layer-picker"
       aria-label={labels.heading}
@@ -141,7 +147,7 @@ export function PublicMapLayerPicker({
         aria-controls={panelId}
         onClick={() => setOpen((previous) => !previous)}
       >
-        <span>{labels.heading}</span>
+        <span>{translator ? portalMessage(translator, "portal.layersHeading") : labels.heading}</span>
         <span aria-hidden>{open ? "▾" : "▸"}</span>
       </button>
 
@@ -150,7 +156,7 @@ export function PublicMapLayerPicker({
         hidden={!open}
         className="mt-1 max-h-[50dvh] overflow-y-auto rounded-lg border border-border/60 bg-background/95 p-3 text-xs shadow-sm backdrop-blur-sm"
       >
-        <p className="text-muted-foreground">{labels.hint}</p>
+        <p className="text-muted-foreground">{translator ? portalMessage(translator, "portal.layersHint") : labels.hint}</p>
 
         {layers.length > 1 ? (
           <button
@@ -160,7 +166,7 @@ export function PublicMapLayerPicker({
               onVisibleLayerIdsChange(allOn ? [] : layers.map((layer) => layer.id))
             }
           >
-            {allOn ? labels.hideAll : labels.showAll}
+            {translator ? portalMessage(translator, allOn ? "portal.layersHideAll" : "portal.layersShowAll") : allOn ? labels.hideAll : labels.showAll}
           </button>
         ) : null}
 
@@ -176,7 +182,7 @@ export function PublicMapLayerPicker({
                     onChange={() => toggle(layer.id)}
                   />
                   <PublicMapLayerSwatch layer={layer} />
-                  <span className="min-w-0">
+                  <span className="min-w-0" lang="" dir="auto">
                     <span className="block font-medium text-foreground">{layer.name}</span>
                     {layer.description ? (
                       <span className="block text-muted-foreground">{layer.description}</span>
@@ -191,14 +197,14 @@ export function PublicMapLayerPicker({
         {coverageNotes.length > 0 ? (
           <ul role="list" className="mt-2 space-y-1 border-t border-border/60 pt-2 text-muted-foreground">
             {coverageNotes.map((note) => (
-              <li key={note}>{note}</li>
+              <li key={note} lang="" dir="auto">{note}</li>
             ))}
           </ul>
         ) : null}
 
         {readFailure ? (
           <p className="mt-2 border-t border-border/60 pt-2 text-muted-foreground">
-            {labels.readFailure}
+            {translator ? portalMessage(translator, "portal.layersReadFailure") : labels.readFailure}
           </p>
         ) : null}
       </div>

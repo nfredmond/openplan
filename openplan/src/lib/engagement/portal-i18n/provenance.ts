@@ -20,7 +20,6 @@ import { TRANSLATION_LANGUAGE_NATIVE_LABELS } from "../translation-languages";
 import {
   PORTAL_DEFAULT_LOCALE,
   PORTAL_LOCALE_DIRECTION,
-  type PortalLocale,
   type PortalTextDirection,
 } from "./locales";
 import type { PortalText } from "./operator-text";
@@ -35,15 +34,16 @@ import type { PortalMessageValues, PortalTranslator } from "./translator";
  * that appears on text a machine wrote.
  */
 export function portalTextBadge(text: PortalText, translator: PortalTranslator): string | null {
+  return portalTextBadgeView(text, translator)?.sentence ?? null;
+}
+
+/** Badge and caveat keys can fall back independently. */
+export function portalTextBadgeView(text: PortalText, translator: PortalTranslator): PortalDisclosureView | null {
   switch (text.provenance) {
-    case "operator":
-      return null;
-    case "machine":
-      return translator.t("provenance.machine.label");
-    case "untranslated":
-      return translator.t("provenance.untranslated.label");
-    case "unreadable":
-      return translator.t("provenance.unreadable.label");
+    case "operator": return null;
+    case "machine": return portalMessageView(translator, "provenance.machine.label");
+    case "untranslated": return portalMessageView(translator, "provenance.untranslated.label");
+    case "unreadable": return portalMessageView(translator, "provenance.unreadable.label");
   }
 }
 
@@ -63,7 +63,7 @@ export function portalTextBadge(text: PortalText, translator: PortalTranslator):
 export type PortalDisclosureView = {
   sentence: string;
   /** For the `lang` attribute on the element that renders `sentence`. */
-  lang: PortalLocale;
+  lang: string;
   /** For `dir` on that same element. Derived from the one direction map. */
   dir: PortalTextDirection;
 };
@@ -87,7 +87,7 @@ export function portalMessageView<K extends PortalMessageKey>(
   ...values: PortalMessageValues<K>
 ): PortalDisclosureView {
   const lang = translator.isFallback(key) ? PORTAL_DEFAULT_LOCALE : translator.locale;
-  return { sentence: translator.t(key, ...values), lang, dir: PORTAL_LOCALE_DIRECTION[lang] };
+  return { sentence: translator.t(key, ...values), lang: translator.isFallback(key) ? "en" : translator.bcp47, dir: PORTAL_LOCALE_DIRECTION[lang] };
 }
 
 /** Local alias, so the switch below stays readable. */
@@ -150,4 +150,12 @@ export function portalTextLang(text: PortalText): string {
 /** True when this string is not in the language the participant asked for. */
 export function portalTextIsFallback(text: PortalText): boolean {
   return text.provenance === "untranslated" || text.provenance === "unreadable";
+}
+
+/** Attributes belong on the element bearing a string attribute or plain text.
+ * For combined labels, a caller must use one language or separate the runs.
+ */
+export function portalMessageAttributes(translator: PortalTranslator, key: PortalMessageKey): { lang: string; dir: PortalTextDirection } {
+  return translator.isFallback(key) ? { lang: "en", dir: "ltr" }
+    : { lang: translator.bcp47, dir: translator.direction };
 }

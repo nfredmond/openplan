@@ -34,6 +34,7 @@ import { PORTAL_LOCALE_DIRECTION } from "@/lib/engagement/portal-i18n/locales";
 import {
   portalMessageView,
   portalTextBadge,
+  portalTextBadgeView,
   portalTextDisclosureView,
   portalTextLang,
 } from "@/lib/engagement/portal-i18n/provenance";
@@ -105,6 +106,7 @@ export function OperatorLine({
   className?: string;
 }) {
   const badge = portalTextBadge(value, translator);
+  const badgeView = portalTextBadgeView(value, translator);
   // Non-null exactly when the badge is — both are null for, and only for, text
   // an agency wrote itself — so it is where the badge's own language comes from
   // too, with no second switch over provenance to drift from `provenance.ts`.
@@ -118,8 +120,8 @@ export function OperatorLine({
       {badge ? (
         <p
           className="mt-1 text-label font-semibold text-muted-foreground"
-          lang={disclosure?.lang ?? translator.locale}
-          dir={disclosure?.dir ?? translator.direction}
+          lang={badgeView?.lang ?? translator.bcp47}
+          dir={badgeView?.dir ?? translator.direction}
         >
           {badge}
         </p>
@@ -186,6 +188,7 @@ export function PublicCloseLoop({
     <div className="public-ledger">
       {entries.map((entry) => {
         const themeBadge = portalTextBadge(entry.themeTitleText, translator);
+        const themeBadgeView = portalTextBadgeView(entry.themeTitleText, translator);
         // Resolved once per entry rather than at each of the three places it is
         // consulted: the badge's language, the caveat's language, and the caveat
         // itself all come from the same fact, and computing it three times is
@@ -206,8 +209,8 @@ export function PublicCloseLoop({
               {themeBadge ? (
                 <span
                   className="rounded-full border border-border px-2 py-0.5 text-label text-muted-foreground"
-                  lang={themeDisclosure?.lang ?? translator.locale}
-                  dir={themeDisclosure?.dir ?? translator.direction}
+                  lang={themeBadgeView?.lang ?? translator.bcp47}
+                  dir={themeBadgeView?.dir ?? translator.direction}
                 >
                   {themeBadge}
                 </span>
