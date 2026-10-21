@@ -71,7 +71,7 @@ describe("R3 participant consumer corrections", () => {
   it("keeps resident location, title and name language unknown while labels keep their message language", () => {
     const { translator } = partialArabic(["portal.whereInWords", "portal.titleLabel", "portal.nameLabel"]);
     render(<div lang="ar" dir="rtl">
-      <PortalSubmissionForm shareToken="fixture" acceptingSubmissions categories={[]} translator={translator} place={{ source: "stage", geometry: null, onClearGeometry: () => {}, drawMode: "point", onDrawModeChange: () => {}, mapAvailable: false }} previewMode />
+      <PortalSubmissionForm shareToken="fixture" acceptingSubmissions categories={[]} demographicsEnabled={false} translator={translator} place={{ source: "stage", geometry: null, onClearGeometry: () => {}, drawMode: "point", onDrawModeChange: () => {}, mapAvailable: false }} previewMode />
     </div>);
     const checkInput = (key: "portal.whereInWords" | "portal.titleLabel" | "portal.nameLabel", value: string) => {
       const input = screen.getByRole("textbox", { name: (name) => name.includes(EN_PORTAL_MESSAGES[key]) });

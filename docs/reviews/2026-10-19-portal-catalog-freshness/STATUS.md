@@ -1,6 +1,38 @@
-# KI-2026-10-12-029 local checkpoint, October 19, 2026
+# KI-2026-10-12-029 local checkpoint, October 20, 2026
 
 ## Current result
+
+The resident location/title/name fixture now explicitly passes
+`demographicsEnabled={false}`, as required by PortalSubmissionForm. Assertions,
+production props and defaults remain unchanged.
+
+Build02 remains failed on historical 11c5ad0c00f53b241d2aefef47ede7390c3d4648.
+Webpack compiled in 87 seconds; configured types reported TS2741 for this missing
+fixture prop. Parent/manager/inner returned 1 after 178.356 seconds. Its raw log and
+cleanup remain at
+`/home/nathaniel/.local/state/openplan/v1-portal-identified-build-20261019-02`.
+Partial build outputs stay in place under root custody. No browser02 ran.
+This is retained negative type evidence, not a quota failure.
+
+Ordinary attempt01 separately refused the old device identity before NBEX or
+subject execution. Its primary and cleanup remain unchanged. Root explicitly
+accepted the current-boot device pin for attempt02 without claiming that an old
+filesystem UUID was captured. Attempt02 returned 0 in 8.546 seconds: harmless
+comment FIRST, full consumer 5 once, exact restoration, strict one-file lint 0.
+No warnings appeared in those logs. The previous three input faults were not
+replayed; neither types nor a build ran. All 39 source bytes/modes/sizes matched
+before this status update. Link removal and unlock/close returned. Actual caps
+were 90 seconds/2GiB/swap 0/CPU 1/affinity 0/Tasks 64/Node 1536. Inner pre-exit peak
+was 472338432 bytes, swap 0 and memory events 0; post-teardown samples were
+unavailable. Failed01 and successful02 records remain under the corresponding
+`v1-portal-fixture-prop-check-20261020-01` and `-02` private directories.
+
+Fresh configured types await root build03. The 60dvh layout remains provisional,
+the observed 1px overflow remains unlocated, and browser/language-quality limits
+below still apply. This local checkpoint does not reclassify prior failures or
+provider quota evidence. No push or hosted acceptance follows.
+
+## Historical input and sheet checkpoint, October 19, 2026
 
 Resident location, optional title and name inputs now use unknown content
 language and automatic direction. Their label messages keep independent
