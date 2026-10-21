@@ -474,6 +474,42 @@ describe("a count is a claim", () => {
   });
 });
 
+describe("map accessibility copy", () => {
+  it.each([false, true])("anchors hidden map copy without losing its relationships or language when drawing=%s", async (drawing) => {
+    const messages = buildPortalMessageBundle(resolvePortalLocale({ requested: "ar", acceptLanguage: null }));
+    const nameKey = drawing ? "portal.mapLabelDrawing" : "portal.mapLabelReading";
+    const helpKey = drawing ? "portal.mapKeyboardHelp" : "portal.mapKeyboardHelpReadOnly";
+    // One fallback label inside Arabic help keeps message language independent.
+    messages.messages[nameKey] = EN_MESSAGES.messages[nameKey];
+    messages.fallbackKeys.push(nameKey);
+    await renderShell({ acceptingSubmissions: drawing, messages });
+    const stage = screen.getByTestId("portal-map-stage");
+    const widget = within(stage).getByRole("application");
+    const name = document.getElementById(widget.getAttribute("aria-labelledby") ?? "");
+    const help = document.getElementById(widget.getAttribute("aria-describedby") ?? "");
+    const live = stage.querySelector(':scope > [role="status"]');
+    expect(widget).toHaveAccessibleName(messages.messages[nameKey]);
+    expect(widget).toHaveAccessibleDescription(messages.messages[helpKey]);
+    for (const node of [name, help, live]) {
+      expect(node).toHaveClass("sr-only", "top-0", "left-0");
+      expect(node?.parentElement).toBe(stage);
+      expect(node).not.toHaveAttribute("aria-hidden");
+      expect(node).not.toHaveAttribute("hidden");
+    }
+    expect(name?.querySelector("span")).toHaveAttribute("lang", "en");
+    expect(name?.querySelector("span")).toHaveAttribute("dir", "ltr");
+    expect(help?.querySelector("span")).toHaveAttribute("lang", "ar");
+    expect(help?.querySelector("span")).toHaveAttribute("dir", "rtl");
+    expect(live).toHaveAttribute("aria-live", "polite");
+    if (drawing) {
+      fireEvent.keyDown(widget, { key: "Enter" });
+      expect(live).toHaveTextContent(messages.messages["portal.drawPointPlaced"]);
+      expect(live?.querySelector("span")).toHaveAttribute("lang", "ar");
+      expect(live?.querySelector("span")).toHaveAttribute("dir", "rtl");
+    }
+  });
+});
+
 describe("the 3D switch", () => {
   it("does not move the camera until the resident flips it, then tilts and adds buildings", async () => {
     const { map, rerender } = await renderShell();

@@ -1,6 +1,65 @@
-# KI-2026-10-12-029 local checkpoint, October 20, 2026
+# KI-2026-10-12-029 source correction, October 20, 2026
 
-## Current result
+## Current local checkpoint after R21
+
+R21 returned 0 in 17.281 seconds. Parent, manager and inner completed. The
+harmless comment FIRST passed all 25 map-suite tests. Removing only the help
+paragraph's `top-0 left-0` produced both named drawing=false/true class assertion
+failures: expected `sr-only top-0 left-0`, received `sr-only`. After exact
+restoration, all 25 tests passed again. Strict two-file ESLint returned 0.
+Each full run retains 44 React act warnings. No old fault cohort or types reran.
+
+All 40 source descriptors, bytes, sizes, modes and changed paths matched before
+this status update. The manager returned and its cgroup disappeared before
+restoration, owned-link removal and unlock/close, which all returned. Limits
+were service 180 seconds, inner 165 seconds, 2GiB, swap 0, CPU 1, affinity 0,
+Tasks 64, Node 1536 and one worker. Inner pre-exit memory peak was 445075456 bytes;
+swap and memory events were 0. Post-teardown samples were unavailable. Raw
+terminals, diagnostics and JSON remain privately at
+`/home/nathaniel/.local/state/openplan/v1-portal-hidden-map-copy-ordinary-20261020-01`.
+
+This establishes focused DOM/class evidence. jsdom cannot establish layout,
+assistive-technology speech, WebGL or exact 390px overflow. Browser02 remains
+failed; historical build03 does not cover this changed source. A fresh identified
+build and browser measurement remain pending. The 60dvh sheet remains provisional.
+All earlier failures and receipts remain preserved below. This checkpoint is
+local, with no push, hosted or translation-quality acceptance.
+
+## Historical source-only preparation before R21
+
+The three visually hidden map nodes now have explicit `top-0 left-0` positions
+inside the existing relative stage. Map name/help IDs, accessible relationships,
+polite status announcements and per-message language spans remain intact. A
+focused addition to the existing map lifecycle suite covers both read-only and
+drawing states, including an English fallback name with Arabic help and a
+keyboard-triggered Arabic announcement. These new assertions have not run.
+
+Root build03 returned 0 in 217.255 seconds with configured types and 145 pages,
+bound to historical a1ae98e44e3b7fb19c077c544743d1d7aeee8e10 and BUILD_ID
+y3QYsNLFL9caHfrH9i06c. Browser02 remains failed overall 1 after 34.115 seconds.
+Its eight desktop/390px input language/direction assertions passed, and preview
+and public credit links were exposed/clicked. Seven obstruction findings used
+`elementFromPoint` after automatic scrolling left controls offscreen. Those are
+measurement-limited, not established product occlusions or an overall pass.
+
+Public Arabic at 390px measured scrollWidth 391 and scrollX 1. The saved diagnosis
+identifies keyboard-help content inside an absolute, 1px-wide, nowrap `sr-only`
+paragraph at its post-map static position. Explicit local positioning addresses
+that producer without changing global overflow rules or removing accessible
+copy. Browser02 partial/result files, diagnosis, screenshots and logs remain at
+`/home/nathaniel/.local/state/openplan/v1-portal-identified-browser-20261019-02`.
+Root's server02 stopped normally with outer 0, planned stop, child 143, no live
+child and owned-link removal. This patch does not change CSP eval reports.
+
+This changed source has no new runtime, types, build or browser evidence.
+Planned harmless-first and targeted remove-position controls precede focused
+unit/lint checks. jsdom cannot prove layout or effective browser accessibility.
+Root must repeat the exact 390px measurement on a fresh identified build and
+measure controls only after they are in view. The 60dvh layout remains provisional.
+Historical failed build02, metadata attempt01 and all earlier failures remain
+below. No commit, push, hosted or language-quality acceptance follows.
+
+## Historical fixture correction, October 20, 2026
 
 The resident location/title/name fixture now explicitly passes
 `demographicsEnabled={false}`, as required by PortalSubmissionForm. Assertions,

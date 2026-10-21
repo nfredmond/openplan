@@ -1509,12 +1509,13 @@ export function PublicMapStage({
       */}
       <span data-testid="portal-map-basemap" data-basemap-style={selectedStyleUrl ?? ""} />
 
-      <span id={`${instructionsId}-name`} className="sr-only">{portalMessage(translator, drawEnabled ? "portal.mapLabelDrawing" : "portal.mapLabelReading")}</span>
-      <p id={instructionsId} className="sr-only">
+      {/* Anchor hidden accessibility copy inside the stage, not at its post-map static position. */}
+      <span id={`${instructionsId}-name`} className="sr-only top-0 left-0">{portalMessage(translator, drawEnabled ? "portal.mapLabelDrawing" : "portal.mapLabelReading")}</span>
+      <p id={instructionsId} className="sr-only top-0 left-0">
         {drawEnabled ? portalMessage(translator, "portal.mapKeyboardHelp") : portalMessage(translator, "portal.mapKeyboardHelpReadOnly")}
       </p>
 
-      <div aria-live="polite" role="status" className="sr-only">
+      <div aria-live="polite" role="status" className="sr-only top-0 left-0">
         {announcement}
       </div>
     </div>
