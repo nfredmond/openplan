@@ -8,7 +8,7 @@
   "readinessRegistry": {
     "schema": "openplan.jurisdiction-readiness.v1",
     "path": "openplan/src/lib/jurisdiction-readiness/registry.v1.json",
-    "sha256": "f7e64a464a35b47798ac59c3104c6a30c0900579b7aab795d4971c9cdbdbb169"
+    "sha256": "e24f5d2eaae3616cdc28403565180fbcc60afddc01c89f87074ac59effc56490"
   },
   "dimensions": {
     "planner": [
