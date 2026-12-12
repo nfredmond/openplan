@@ -1,8 +1,8 @@
 {
   "schemaVersion": 3,
   "currentRelease": "v0.72.0",
-  "reviewedAt": "2026-09-06",
-  "reviewBy": "2026-10-05",
+  "reviewedAt": "2026-12-12",
+  "reviewBy": "2027-01-11",
   "statuses": ["proven", "partial", "missing", "not-assessed"],
   "interimReleasePolicy": "Open cells block v1.0.0 but remain visible without blocking honest pre-v1 releases.",
   "readinessRegistry": {
@@ -37,7 +37,7 @@
         }
       ],
       "commit": "ccf88a9219fa58b67842a8f1dd41dbe3b371f8e5",
-      "reviewedAt": "2026-11-14",
+      "reviewedAt": "2026-12-12",
       "evidence": [
         {
           "path": "docs/product/capability-evidence/first-proven-job.v1.json",
@@ -115,7 +115,7 @@
         }
       ],
       "commit": "3af5a8b35860138e2a01214702ff7016b4b6fd32",
-      "reviewedAt": "2026-11-15",
+      "reviewedAt": "2026-12-12",
       "evidence": [
         {
           "path": "docs/product/capability-evidence/second-proven-job.v1.json",
@@ -225,7 +225,7 @@
         }
       ],
       "commit": "95be0369cd0ff55366d140d4b44522d18f499341",
-      "reviewedAt": "2026-11-16",
+      "reviewedAt": "2026-12-12",
       "evidence": [
         {
           "path": "docs/product/capability-evidence/third-proven-job.v1.json",
@@ -362,6 +362,7 @@
     ]
   },
   "evidence": [
+    "docs/reviews/product-direction/2026-12-12-from-applications-to-delivery.md",
     "docs/reviews/product-direction/2026-09-06-workflow-custody-review.md",
     "docs/ops/V044_DRAFT_AND_DIAGNOSIS_CORRECTION_2026-09-06.md",
     "docs/ops/V044_CRASH_PUBLICATION_METADATA_2026-09-05.md",
