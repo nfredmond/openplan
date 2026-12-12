@@ -320,6 +320,9 @@ function syntheticRuns(dir, change = () => {}) {
       expectedCommit: record.commit,
       harness,
       stoppedAt: null,
+      consoleErrorsDuringJourney: 1,
+      unexpectedConsoleErrors: 0,
+      probeConsoleErrors: [{ account: 'member', action: 'log-request', status: 403, step: 'member-refusals-open' }],
       journey: rest,
       crossWorkspace: { checks: own(record.crossWorkspace.checks), ownerChecks: own(record.crossWorkspace.ownerChecks), secondAccounts: own(record.crossWorkspace.secondAccounts) },
     };
@@ -351,6 +354,10 @@ test('three finished proof runs assemble into the record the checker reads, limi
 
 test('the assembler refuses a run that is not a finished proof run on the record\'s origin and commit', () => {
   const refuses = (change, pattern) => assert.throws(() => assemble(syntheticRuns(tempDir(), change)), pattern);
+  refuses((run) => { run.unexpectedConsoleErrors = 1; }, /unaccounted console errors/);
+  refuses((run) => { run.consoleErrorsDuringJourney = 2; }, /unaccounted console errors/);
+  refuses((run) => { run.probeConsoleErrors[0].status = 404; }, /without a corresponding refusal/);
+  refuses((run) => { run.probeConsoleErrors.push(run.probeConsoleErrors[0]); run.consoleErrorsDuringJourney++; }, /without a corresponding refusal/);
   refuses((run) => { run.mode = 'rehearsal'; }, /is a rehearsal run; a record on the proof origin takes proof runs only/);
   refuses((run) => { run.stoppedAt = 'close-out'; }, /stopped at close-out; an unfinished run cannot go into a record/);
   refuses((run) => { run.baseUrl = LOCAL_ORIGIN; }, /ran on http:\/\/localhost:3590, not the record's/);
@@ -368,4 +375,63 @@ test('the assembler refuses a run that is not a finished proof run on the record
   assert.throws(() => assemble(files.slice(0, 2)), /No run file is the tribal-area journey/);
   assert.throws(() => assemble(files, { commit: 'abc' }), /40-character commit/);
   assert.throws(() => assemble(files, { proofOrigin: '' }), /proof origin/);
+});
+
+test('a scan needs the right workspace, actual route, record and matching figures even on HTTP 200', () => {
+  const state = example().journeys[0];
+  const expectedUrl = PROOF_ORIGIN + '/projects/project?tab=funding';
+  const scan = { ...state.screenReadings.at(-4), state, actualUrl: expectedUrl, expectedUrl, status: 200,
+    workspaceId: 'a', expectedWorkspace: 'a', text: 'More details  ' + state.award.title + '\nClaim progress' };
+  lib.assertAwardScreen(scan, job);
+  const refuse = (changes, reason) => assert.throws(() => lib.assertAwardScreen({ ...scan, ...changes }, job), reason);
+  refuse({ text: 'Page not found' }, /lacks the expected record/);
+  refuse({ actualUrl: PROOF_ORIGIN + '/sign-in' }, /did not reach its route/);
+  refuse({ actualUrl: expectedUrl.replace('funding', 'overview') }, /did not reach its route/);
+  refuse({ status: 404 }, /did not reach its route/);
+  refuse({ workspaceId: 'b' }, /wrong workspace/);
+  refuse({ figures: { ...scan.figures, paidNet: '$105,000.01' } }, /disagrees on paidNet/);
+  refuse({ ...state.screenReadings.at(-2), text: 'Net requested INV-1 INV-2A' }, /expected request number/);
+});
+
+test('clock skew only defers the next action and never rewrites an event time', () => {
+  const instant = (s) => new Date(s * 1000).toISOString();
+  const wait = (goal, reading, received, now) => lib.waitForClockMs(instant(goal), instant(reading), instant(received), now * 1000);
+  assert.strictEqual(wait(105, 91, 100, 110), 4000);
+  assert.strictEqual(wait(105, 91, 100, 115), 0);
+  assert.strictEqual(wait(109, 100, 100, 100), 9000);
+  assert.strictEqual(wait(100, 100, 100, 100), 0);
+  assert.throws(() => wait(260, 100, 100, 100), /two minutes/);
+  assert.throws(() => lib.waitForClockMs(instant(100), null, instant(100)), /missing or invalid/);
+});
+
+test('each expected browser error matches one deliberate refusal by account, step, URL and status', () => {
+  const probe = { account: 'owner', step: 'product-refusals', url: PROOF_ORIGIN + '/api/example', status: 422, action: 'paid-before-approval' };
+  const error = { account: 'owner', step: probe.step, url: probe.url, kind: 'console',
+    message: 'Failed to load resource: the server responded with a status of 422 (Unprocessable Content)' };
+  const classify = (errors) => lib.classifyConsole(errors, [probe]);
+  assert.deepStrictEqual(classify([error]), { expected: [{ account: probe.account, step: probe.step, action: probe.action, status: 422 }], unexpected: [] });
+  assert.strictEqual(classify([{ ...error, message: error.message.split(' (')[0] }]).unexpected.length, 0);
+  assert.strictEqual(classify([error, error]).unexpected.length, 1);
+  for (const changes of [{ account: 'member' }, { step: 'screens' }, { url: probe.url + '/other' },
+    { kind: 'exception' }, { message: 'network error' }, { message: error.message.replace('422', '403') }]) {
+    assert.strictEqual(classify([{ ...error, ...changes }]).unexpected.length, 1);
+  }
+});
+
+test('a failed invitation retains only a scrubbed message, never a screenshot of the pending link', async () => {
+  // Run the real step with an invitation-bearing page. No real sign-up or secret.
+  const vm = require('node:vm');
+  const source = fs.readFileSync(path.join(__dirname, 'award-job-journey.js'), 'utf8');
+  const body = source.slice(source.indexOf('async function step('), source.indexOf('  /** A rehearsal records'));
+  const link = 'https://example.test/invite/test-only-secret';
+  const steps = [];
+  const captures = [];
+  const step = vm.runInNewContext('(' + body.trim() + ')', {
+    first: require('./first-job-journey-lib'), steps, secrets: [link], log() {}, path, out: 'fixture',
+    page: { screenshot: async () => captures.push(link) },
+  });
+  await assert.rejects(step('invite-member', async () => { throw new Error('Timeout at ' + link); }), /Timeout at \[redacted\]/);
+  assert.strictEqual(steps[0].status, 'failed');
+  assert.strictEqual(JSON.stringify(steps).includes(link), false);
+  assert.deepStrictEqual(captures, []);
 });

@@ -8,8 +8,8 @@
 // script's own variables as an argument.
 //
 // Browser only. No service-role key, no database write, no API call in place
-// of a step a planner does on screen. Nothing here is unit-tested: a step is
-// proved by a rehearsal journey on a local build (qa-harness/README.md).
+// of a step a planner does on screen. Chrome fixture tests supplement the
+// actual journeys on a local build (qa-harness/README.md).
 const fs = require('fs');
 const path = require('path');
 const lib = require('./first-job-journey-lib');
@@ -334,6 +334,52 @@ async function createProject({ page, go, name, summary, planType }) {
 /** What the place search calls each kind on its result buttons. */
 const PLACE_KIND_LABELS = { county: 'County', city: 'City / town', cdp: 'Census-designated place', metro: 'Metro area', micro: 'Micropolitan area', aiannh: 'Tribal area', cousub: 'Town or township' };
 
+/** Only the visible label and kind together identify a place button.
+ * A city name can also be the beginning of its micropolitan area's name. */
+async function clickPlaceResult(page, { scope = 'body', placeQuery, placeKind, timeout = 90000 }) {
+  const kind = PLACE_KIND_LABELS[placeKind];
+  if (!kind || !placeQuery.trim()) throw new Error('A place name and kind are required.');
+  const picked = await page.waitForFunction((root, query, description) => {
+    const norm = (value) => (value ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
+    const matches = [...document.querySelectorAll(`${root} ul li button`)].filter((button) => {
+      const label = button.querySelector(':scope > span:first-child span.font-medium');
+      const type = button.querySelector(':scope > span:nth-child(2)');
+      return !button.disabled && button.checkVisibility({ visibilityProperty: true, opacityProperty: true })
+        && label?.getClientRects().length && type?.getClientRects().length
+        && norm(label.innerText) === norm(query) && norm(type.innerText) === norm(description);
+    });
+    if (matches.length > 1) return { ambiguous: true };
+    if (!matches.length) return false;
+    const button = matches[0];
+    const label = button.querySelector(':scope > span:first-child span.font-medium').innerText.trim();
+    button.scrollIntoView({ block: 'center' });
+    button.click();
+    return label;
+  }, { timeout }, scope, placeQuery, kind);
+  const label = await picked.jsonValue();
+  if (label.ambiguous) throw new Error('The place search returned more than one matching place.');
+  return label;
+}
+
+/** Check what the browser resolved against the actual search answer. */
+async function resolvePlaceResult({ page, placeQuery, placeKind, observedPlaces, scope }) {
+  const [response, label] = await Promise.all([
+    page.waitForResponse((r) => new URL(r.url()).pathname === '/api/geographies/place-boundary', { timeout: 120000 }),
+    clickPlaceResult(page, { scope, placeQuery, placeKind }),
+  ]);
+  const boundary = await readJson(response);
+  const search = observedPlaces.findLast((entry) => entry.query === placeQuery.trim());
+  const candidates = (search?.body?.items ?? []).filter((item) => item.kind === placeKind && item.label === label);
+  if (candidates.length !== 1) throw new Error('The chosen place was not unique in the search response.');
+  const [result] = candidates;
+  const params = new URL(response.url()).searchParams;
+  if (!response.ok() || !result.geoid || params.get('kind') !== result.kind || params.get('geoid') !== result.geoid
+      || boundary?.kind !== result.kind || boundary.geoid !== result.geoid) {
+    throw new Error('The resolved boundary does not match the selected place kind and GEOID.');
+  }
+  return { label, result };
+}
+
 /**
  * Set the project's study area to the one search result whose label is
  * exactly `placeQuery` (KI-2026-11-14-230: "Pyramid Lake Paiute Reservation,
@@ -345,21 +391,16 @@ async function pickStudyPlace({ page, go, projectId, placeQuery, placeKind, obse
   await clickText(page, 'button', 'Set study area');
   const search = await page.waitForSelector('input[aria-label="Search for a place"]');
   await search.type(placeQuery);
-  const kindLabel = PLACE_KIND_LABELS[placeKind];
-  await page.waitForFunction((kind) => [...document.querySelectorAll('ul li button')].some((b) => b.innerText.includes(kind)), { timeout: 90000 }, kindLabel);
-  const labels = await page.evaluate((kind) => {
-    const buttons = [...document.querySelectorAll('ul li button')].filter((b) => b.innerText.includes(kind));
-    return buttons.map((b) => b.querySelector('span span.font-medium, span.font-medium').innerText.trim());
-  }, kindLabel);
-  const choice = { labels, index: lib.choosePlaceResult(placeQuery, labels) };
-  if (choice.index < 0) throw new Error(`Place search for "${placeQuery}" did not give one ${kindLabel} result named exactly that. Pass the full label the search shows. Results: ${choice.labels.join('; ')}`);
-  const label = choice.labels[choice.index];
-  await clickText(page, 'ul li button', label);
-  await sleep(3000);
-  await clickText(page, 'button', 'Save study area', { exact: true });
+  const { label, result } = await resolvePlaceResult({ page, placeQuery, placeKind, observedPlaces });
+  const [response] = await Promise.all([
+    page.waitForResponse((r) => new URL(r.url()).pathname === `/api/projects/${projectId}` && r.request().method() === 'PATCH', { timeout: 60000 }),
+    clickText(page, 'button', 'Save study area', { exact: true }),
+  ]);
+  const saved = JSON.parse(response.request().postData() || '{}').place;
+  if (!response.ok() || saved?.mode !== 'place' || saved.kind !== result.kind || saved.geoid !== result.geoid) {
+    throw new Error('The study area save did not confirm the selected place kind and GEOID.');
+  }
   await page.waitForFunction(() => [...document.querySelectorAll('button')].some((b) => /Change area/.test(b.innerText)), { timeout: 60000 });
-  const result = observedPlaces.flatMap((entry) => (entry.body.items || [])).find((item) => item.label === label && item.kind === placeKind);
-  if (!result) throw new Error('The place search response for the chosen place was not seen.');
   return { label, result };
 }
 
@@ -482,7 +523,8 @@ async function scanScreens({ browser, context, origin, screens, out, secrets, ax
         tab.on('pageerror', (error) => errors.push(String(error && error.message)));
         await tab.setViewport({ width, height: 900 });
         await tab.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: mode }]);
-        await tab.goto(new URL(screen.route, origin).href, { waitUntil: 'domcontentloaded', timeout: 120000 });
+        const expectedUrl = new URL(screen.route, origin).href;
+        const navigation = await tab.goto(expectedUrl, { waitUntil: 'domcontentloaded', timeout: 120000 });
         await settle(tab, 2500);
         if (screen.open) {
           await clickText(tab, 'button', screen.open, { exact: true });
@@ -491,6 +533,7 @@ async function scanScreens({ browser, context, origin, screens, out, secrets, ax
         const applied = await tab.evaluate(() => (document.documentElement.classList.contains('dark') ? 'dark' : 'light'));
         if (applied !== mode) throw new Error(`${screen.slug} at ${width} px rendered ${applied}, not ${mode}.`);
         const name = `${screen.slug}-${width}-${mode}`;
+        if (screen.assertReady) await screen.assertReady({ tab, navigation, expectedUrl, name });
         const { results, horizontalScroll } = await readWholeScreen(tab, { width, height: 900, axeSource, tags: lib.AXE_TAGS, screenshotPath: path.join(out, 'screens', `${name}.png`) });
         const summary = lib.summarizeAxe(results);
         fs.writeFileSync(path.join(out, 'console', `${name}.txt`), errors.map((line) => lib.scrubText(line, secrets)).join('\n'));
@@ -517,6 +560,8 @@ module.exports = {
   clickText,
   controlByLabel,
   createProject,
+  clickPlaceResult,
+  resolvePlaceResult,
   pickStudyPlace,
   readHealth,
   readJson,

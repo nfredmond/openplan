@@ -492,6 +492,63 @@ function screenFigureDifferences(reading, position, job = loadJobDefinition()) {
     .filter((entry) => entry.read !== entry.expected);
 }
 
+/** A clean error page is not evidence of an award screen. Verify the account,
+ * route, visible record and figures on the same tab that axe will read. */
+function assertAwardScreen({ screen, actualUrl, expectedUrl, status, workspaceId, expectedWorkspace, text, state, figures, at }, job = loadJobDefinition()) {
+  const actual = new URL(actualUrl);
+  const expected = new URL(expectedUrl);
+  const sameRoute = actual.origin === expected.origin && actual.pathname === expected.pathname
+    && [...expected.searchParams].every(([key, value]) => actual.searchParams.get(key) === value);
+  if (status !== 200 || !sameRoute) throw new Error(`The ${screen} scan did not reach its route (HTTP ${status}).`);
+  if (!expectedWorkspace || workspaceId !== expectedWorkspace) throw new Error(`The ${screen} scan is in the wrong workspace.`);
+  const markers = {
+    'funding-tab': [state.award.title, 'Claim progress'],
+    'grants-awards': [state.projectName, 'Recorded award ceilings'],
+    'invoices-register': ['Net requested'],
+    dashboard: ['Awarded', '% drawn'],
+  };
+  const visible = text.replace(/\s+/g, ' ');
+  if (!markers[screen]?.every((label) => label && visible.includes(label))) throw new Error(`The ${screen} scan lacks the expected record or summary.`);
+  if (screen === 'invoices-register') {
+    const numbers = new Set(visible.match(/\b[A-Z][A-Z0-9]*-[0-9A-Z-]+\b/g));
+    if (state.requests.some((request) => !numbers.has(request.number))) throw new Error('The register lacks an expected request number.');
+  }
+  const differences = screenFigureDifferences({ screen, figures }, positionAt(state, at, job), job);
+  if (differences.length) throw new Error(`The ${screen} scan disagrees on ${differences.map((entry) => entry.figure).join(', ')}.`);
+}
+
+/** Preserve both clocks. The last created request gives a lower bound for
+ * database time when its response arrived. Wait out a lag before closing,
+ * and a lead before reading back. Never change the recorded event times. */
+function waitForClockMs(target, reading, observed, now = Date.now()) {
+  const times = [target, reading, observed].map((value) => Date.parse(value));
+  if (!times.every(Number.isFinite)) throw new Error('A clock reading is missing or invalid.');
+  const [wanted, measured, received] = times;
+  const wait = Math.max(0, wanted - measured - (now - received));
+  if (wait > 120000) throw new Error('The journey clocks differ by more than two minutes. Check both clocks before proceeding.');
+  return wait;
+}
+
+/** Only a browser resource error matching a specific negative probe, once,
+ * is expected. Never retain the URL, body or identifying query in a run. */
+function classifyConsole(errors, probes) {
+  const unmatched = probes.slice();
+  const expected = [];
+  const unexpected = [];
+  for (const error of errors) {
+    const status = error.kind === 'console' && /^Failed to load resource: the server responded with a status of (4\d\d)(?: \([^)]*\))?$/.exec(error.message);
+    const index = status ? unmatched.findIndex((probe) => probe.account === error.account && probe.url === error.url
+      && probe.status === Number(status[1]) && probe.step === error.step) : -1;
+    if (index < 0) {
+      unexpected.push(error);
+    } else {
+      const [{ account, step, action, status: code }] = unmatched.splice(index, 1);
+      expected.push({ account, step, action, status: code });
+    }
+  }
+  return { expected, unexpected };
+}
+
 // ---------------------------------------------------------------------------
 // Reading each screen's money
 // ---------------------------------------------------------------------------
@@ -707,6 +764,21 @@ function assertAwardRunAssemblable(run, { file, commit, baseUrl, proofOrigin, jo
   const name = path.basename(file);
   if (run.jobId !== JOB_ID) throw new Error(`${name} is a run of ${run.jobId}, not ${JOB_ID}.`);
   first.assertRunAssemblable(run, { file, commit, baseUrl, proofOrigin });
+  if (!Array.isArray(run.probeConsoleErrors) || run.unexpectedConsoleErrors !== 0 ||
+      run.consoleErrorsDuringJourney !== run.probeConsoleErrors.length) {
+    throw new Error(`${name} has unexpected or unaccounted console errors.`);
+  }
+  const probes = [
+    ...run.journey.refusals,
+    ...run.journey.custody.map((row) => ({ ...row, action: row.target })),
+    ...run.crossWorkspace.checks.map((row) => ({ account: 'second', action: row.request, status: row.status })),
+  ];
+  for (const error of run.probeConsoleErrors) {
+    const index = probes.findIndex((probe) => probe.account === error.account && probe.action === error.action
+      && probe.status === error.status && probe.status >= 400 && probe.status < 500);
+    if (index < 0) throw new Error(`${name} has a console error without a corresponding refusal.`);
+    probes.splice(index, 1);
+  }
   const harness = run.harness || {};
   if (!/^[0-9a-f]{40}$/.test(String(harness.commit)) || typeof harness.clean !== 'boolean') throw new Error(`${name} names no harness checkout (commit and clean).`);
   if (new URL(baseUrl).origin === proofOrigin && harness.clean !== true) throw new Error(`${name} ran from a harness checkout with uncommitted changes; a proof runs from a clean checkout.`);
@@ -781,6 +853,9 @@ function assembleAwardRecord({ journeyFiles, commit, baseUrl, recordedOn, proofO
 }
 
 module.exports = {
+  assertAwardScreen,
+  classifyConsole,
+  waitForClockMs,
   CATALOG_NAMES,
   FIPS_BY_USPS,
   JOB_ID,

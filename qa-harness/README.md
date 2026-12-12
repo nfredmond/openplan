@@ -369,7 +369,21 @@ workspace's refusals beside the owner's 200.
 Three accounts, three link files: `--email` with `--confirm-link-file`,
 `--member-email` with `--member-confirm-link-file`, `--second-email` with
 `--second-confirm-link-file`. The invitation link the owner's screen shows is
-used once by the member's browser and never written.
+used once by the member's browser. A failed step records a scrubbed error
+without taking a screenshot. Keep the run folders private. A successful
+screen capture can show the signed-in address.
+
+The journey checks the workspace and project against the selected Census
+place type and GEOID. Each accessibility scan first checks the route,
+workspace, visible record or summary and financial figures on that tab.
+The run preserves the database closeout time and the browser observation
+times. If the clocks differ, the journey waits before closing or reading
+the result. It never adjusts a recorded time to change the order of events.
+
+The journey watches all three accounts. A console error counts as expected
+only once, for the same account, step, request URL and HTTP status as a
+deliberate refusal. Review the private console log alongside the recorded
+probe counts. Unexpected errors stop assembly.
 
 Each request goes from draft through internal review before submission.
 This includes the rejected request and its linked resubmission. The journey

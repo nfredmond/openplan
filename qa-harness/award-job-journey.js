@@ -132,6 +132,8 @@ async function main() {
   const passwords = [0, 1, 2].map(() => `Jr-${crypto.randomBytes(18).toString('base64url')}`);
   const secrets = [...passwords, options.email, options.memberEmail, options.secondEmail];
   const consoleErrors = [];
+  const probeResponses = [];
+  const clock = {};
   const crossChecks = [];
   const ownerChecks = [];
   const secondAccounts = [];
@@ -147,8 +149,6 @@ async function main() {
   const context = await browser.createBrowserContext();
   const page = await context.newPage();
   page.setDefaultTimeout(30000);
-  page.on('console', (message) => { if (message.type() === 'error') consoleErrors.push(message.text()); });
-  page.on('pageerror', (error) => consoleErrors.push(String(error && error.message)));
   const cdp = await page.createCDPSession();
   await cdp.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: path.resolve(downloads), browserContextId: context.id, eventsEnabled: true });
 
@@ -176,7 +176,19 @@ async function main() {
     }
     if (url.startsWith(origin) && atp.isPublicPageRequest(url, request.method())) publicRequests.push(`${request.method()} ${new URL(url).pathname.split('/').slice(0, 4).join('/')}`);
   });
-  watchRequests(page);
+  function observe(target, account) {
+    watchRequests(target);
+    target.on('console', (message) => {
+      if (message.type() === 'error') consoleErrors.push({ kind: 'console', account, step: steps.at(-1)?.step, message: message.text(), url: message.location().url });
+    });
+    target.on('pageerror', (error) => consoleErrors.push({ kind: 'exception', account, step: steps.at(-1)?.step, message: String(error?.message ?? error) }));
+  }
+
+  function recordProbe(account, action, route, status) {
+    if (status >= 400 && status < 500) probeResponses.push({ account, action, step: steps.at(-1).step, url: new URL(route, origin).href, status });
+  }
+
+  observe(page, 'owner');
   page.on('response', async (response) => {
     try {
       const url = new URL(response.url());
@@ -209,7 +221,8 @@ async function main() {
     } catch (error) {
       entry.status = 'failed';
       entry.error = first.scrubText(error && error.message ? error.message.split('\n')[0] : String(error), secrets);
-      await page.screenshot({ path: path.join(out, 'screens', `failed-${name}.png`), fullPage: false }).catch(() => {});
+      // The page may still show a pending invitation or sign-up address.
+      // Keep the scrubbed error only. Capture known screens after success.
       throw Object.assign(new Error(`Stopped at ${name}: ${entry.error}`), { journeyStep: name });
     } finally {
       entry.endedAt = first.utcNow();
@@ -291,6 +304,7 @@ async function main() {
     const at = first.utcNow();
     const body = await B.readJson(response);
     const invoice = body && body.invoice;
+    if (invoice && invoice.id !== request.invoiceId) throw new Error('The status response names a different request.');
     request.history.push({ status: invoice ? invoice.status : move.status, control: move.control, responseStatus: response.status(), at });
     if (response.status() !== job.award.controls.moveStatus || !invoice || invoice.status !== move.status) {
       throw new Error(`${move.control} on ${request.number} answered ${response.status()}${body && body.error ? `: ${String(body.error).slice(0, 160)}` : ''}${body && body.code ? ` (${body.code})` : ''}.`);
@@ -406,6 +420,10 @@ async function main() {
       history: [{ status: invoice.status, control, responseStatus: response.status(), at }],
     };
     state.requests.push(request);
+    if (key === 'resubmission') {
+      clock.createdAt = invoice.created_at;
+      clock.creationObservedAt = new Date().toISOString();
+    }
     ids.profileSelections = ids.profileSelections || {};
     ids.profileSelections[request.number] = invoice.reimbursement_profile_selection ?? null;
     if (!state.reimbursementProfile) state.reimbursementProfile = { profileId: request.profileId, selection: invoice.reimbursement_profile_selection ?? null };
@@ -416,62 +434,71 @@ async function main() {
   // ---- reading the screens' money ----
 
   /** The screen's text, scrubbed, kept beside the run when a reading finds nothing to read. */
-  async function dumpScreen(screen) {
-    const text = await page.evaluate(() => document.body.innerText).catch(() => '');
+  async function dumpScreen(screen, tab) {
+    const text = await tab.evaluate(() => document.body.innerText).catch(() => '');
     fs.writeFileSync(path.join(out, 'pages', `screen-${screen}-unread.txt`), first.scrubText(text, secrets));
   }
 
-  async function readScreen(screen) {
+  const screenRoutes = () => ({
+    'funding-tab': { route: `/projects/${ids.projectId}?tab=funding` },
+    'grants-awards': { route: `/grants?tab=awards&focusProjectId=${ids.projectId}` },
+    'invoices-register': { route: '/invoicing' },
+    dashboard: { route: '/dashboard' },
+  });
+
+  async function readScreenFigures(tab, screen) {
     let figures;
     if (screen === 'funding-tab') {
-      await go(`/projects/${ids.projectId}?tab=funding`);
-      await page.waitForFunction(() => /Claim progress/.test(document.body.innerText), { timeout: 30000 }).catch(() => {});
-      const text = await page.evaluate((title) => {
+      await tab.waitForFunction(() => /Claim progress/.test(document.body.innerText), { timeout: 30000 }).catch(() => {});
+      const text = await tab.evaluate((title) => {
         const rows = [...document.querySelectorAll('.module-record-row')].filter((el) => el.innerText.includes(title) && /Claim progress/.test(el.innerText));
         rows.sort((a, b) => a.innerText.length - b.innerText.length);
         return rows[0] ? rows[0].innerText : null;
       }, state.award.title);
-      if (!text) await dumpScreen(screen);
+      if (!text) await dumpScreen(screen, tab);
       if (!text) throw new Error('The Funding tab shows no row for the award.');
       figures = lib.readFundingTabFigures(text);
     } else if (screen === 'grants-awards') {
-      await go(`/grants?tab=awards&focusProjectId=${ids.projectId}`);
-      const text = await page.evaluate((name) => {
+      const text = await tab.evaluate((name) => {
         const chip = [...document.querySelectorAll('.module-record-chip')].find((el) => /^Recorded award ceilings/.test(el.innerText.trim()));
         let node = chip;
         while (node && !node.innerText.includes(name)) node = node.parentElement;
         return node ? node.innerText : null;
       }, state.projectName);
-      if (!text) await dumpScreen(screen);
+      if (!text) await dumpScreen(screen, tab);
       if (!text) throw new Error('Grants, Awards shows no entry for the project.');
       figures = lib.readGrantsAwardsFigures(text);
     } else if (screen === 'invoices-register') {
-      await go('/invoicing');
-      const text = await page.evaluate(() => {
+      const text = await tab.evaluate(() => {
         const label = [...document.querySelectorAll('p')].find((el) => el.innerText.trim() === 'Net requested');
         let node = label;
         while (node && !(/\bPaid\b/.test(node.innerText) && /\bOutstanding\b/.test(node.innerText))) node = node.parentElement;
         return node ? node.innerText : null;
       });
-      if (!text) await dumpScreen(screen);
+      if (!text) await dumpScreen(screen, tab);
       if (!text) throw new Error('The Invoices register shows no summary.');
       figures = lib.readRegisterFigures(text);
     } else if (screen === 'dashboard') {
-      await go('/dashboard');
-      const text = await page.evaluate(() => {
+      const text = await tab.evaluate(() => {
         const candidates = [...document.querySelectorAll('a, div, section, li')].filter((el) => /^\s*Awarded\b/.test(el.innerText) && /% drawn/.test(el.innerText));
         candidates.sort((a, b) => a.innerText.length - b.innerText.length);
         return candidates[0] ? candidates[0].innerText : null;
       });
-      if (!text) await dumpScreen(screen);
+      if (!text) await dumpScreen(screen, tab);
       if (!text) throw new Error('The dashboard shows no Awarded figure with its share drawn.');
       figures = lib.readDashboardFigures(text);
     }
+    return figures;
+  }
+
+  async function readScreen(screen) {
+    await go(screenRoutes()[screen].route);
+    const figures = await readScreenFigures(page, screen);
     const at = first.utcNow();
     const wanted = job.award.screenFigures.byScreen[screen];
     const reading = { screen, at, figures: Object.fromEntries(wanted.map((figure) => [figure, figures[figure]])) };
     const missing = wanted.filter((figure) => figures[figure] === null);
-    if (missing.length) await dumpScreen(screen);
+    if (missing.length) await dumpScreen(screen, page);
     if (missing.length) throw new Error(`The ${screen} screen does not print ${missing.join(', ')}.`);
     state.screenReadings.push(reading);
     await page.screenshot({ path: path.join(out, 'screens', `reading-${screen}-${state.screenReadings.length}.png`), fullPage: false });
@@ -540,6 +567,9 @@ async function main() {
       'close-out': () => B.appRequest(member.page, `/api/funding-awards/${state.award.awardId}/closeout`, { method: 'POST', body: { basis: job.award.fixed.closeBasis, notes: inputs.closeOutNote } }),
     };
     const answer = await tries[action]();
+    const route = action === 'log-request' ? '/api/invoicing/invoices'
+      : action === 'close-out' ? `/api/funding-awards/${state.award.awardId}/closeout` : `/api/invoicing/invoices/${inv2a.invoiceId}`;
+    recordProbe('member', action, route, answer.status);
     let code = null;
     try {
       const body = JSON.parse(answer.text);
@@ -570,7 +600,9 @@ async function main() {
     };
     const before = await read();
     if (before.length !== 1) throw new Error(`The owner reads ${before.length} ${table} rows for the target; the read-back would show nothing.`);
-    const response = await B.appRequest(account === 'owner' ? page : member.page, `${api.origin}/rest/v1/${table}?id=eq.${rowId}`, { method: 'PATCH', body, headers: headers(token), credentials: 'omit' });
+    const url = `${api.origin}/rest/v1/${table}?id=eq.${rowId}`;
+    const response = await B.appRequest(account === 'owner' ? page : member.page, url, { method: 'PATCH', body, headers: headers(token), credentials: 'omit' });
+    recordProbe(account, target, url, response.status);
     const after = await read();
     const row = lib.custodyRow({ account, target, response, before, after });
     state.custody.push(row);
@@ -602,17 +634,22 @@ async function main() {
       await B.clickText(page, `${S} button`, 'Set workspace geography', { exact: true });
       const search = await page.waitForSelector(`${S} input[aria-label="Search for a place"]`, { visible: true });
       await search.type(options.placeQuery);
-      const kindLabel = B.PLACE_KIND_LABELS[options.placeKind];
-      await page.waitForFunction((sel, kind) => [...document.querySelectorAll(`${sel} ul li button`)].some((b) => b.innerText.includes(kind)), { timeout: 90000 }, S, kindLabel);
-      const labels = await page.evaluate((sel, kind) => [...document.querySelectorAll(`${sel} ul li button`)].filter((b) => b.innerText.includes(kind)).map((b) => (b.querySelector('span span.font-medium, span.font-medium') || b).innerText.trim()), S, kindLabel);
-      const index = first.choosePlaceResult(options.placeQuery, labels);
-      if (index < 0) throw new Error(`The workspace place search for "${options.placeQuery}" gave no one ${kindLabel} result named exactly that (${labels.join('; ')}).`);
-      await B.clickText(page, `${S} ul li button`, labels[index]);
-      await B.sleep(2000);
-      const saved = page.waitForResponse((r) => r.url().includes('/api/workspaces/home-geography') && ['PUT', 'PATCH', 'POST'].includes(r.request().method()), { timeout: 60000 });
-      await B.clickText(page, `${S} button`, `Use ${labels[index]}`, { exact: true });
-      const placeAnswer = await saved;
-      if (placeAnswer.status() !== 200) throw new Error(`Saving the workspace place answered ${placeAnswer.status()}.`);
+      const { label, result } = await B.resolvePlaceResult({
+        page, scope: S, placeQuery: options.placeQuery, placeKind: options.placeKind, observedPlaces: observed.places,
+      });
+      lib.assertAwardPlaceForRole(result, options.role, job);
+      const workspaceId = await ownerWorkspace();
+      const [placeAnswer] = await Promise.all([
+        page.waitForResponse((r) => new URL(r.url()).pathname === '/api/workspaces/home-geography' && r.request().method() === 'PATCH', { timeout: 60000 }),
+        B.clickText(page, `${S} button`, `Use ${label}`, { exact: true }),
+      ]);
+      const sent = JSON.parse(placeAnswer.request().postData() || '{}');
+      const saved = await B.readJson(placeAnswer);
+      if (placeAnswer.status() !== 200 || sent.workspaceId !== workspaceId || saved?.workspaceId !== workspaceId
+          || sent.kind !== result.kind || sent.geoid !== result.geoid
+          || saved.homeGeography?.home_geography_kind !== result.kind || saved.homeGeography.home_geography_ref !== result.geoid) {
+        throw new Error('The workspace did not save the selected place kind and GEOID.');
+      }
       await B.settle(page, 2500);
       const T = 'section[aria-label="Time zone"]';
       const zone = await page.waitForSelector(`${T} select`, { visible: true });
@@ -620,10 +657,10 @@ async function main() {
       const zoneSaved = page.waitForResponse((r) => r.url().includes('/api/workspaces/home-geography') && r.request().method() === 'PUT', { timeout: 60000 });
       await B.clickText(page, `${T} button`, 'Save', { exact: true });
       const zoneAnswer = await zoneSaved;
-      if (zoneAnswer.status() !== 200) throw new Error(`Saving the time zone answered ${zoneAnswer.status()}.`);
-      ids.workspacePlace = { label: labels[index], status: placeAnswer.status(), timeZone: inputs.timeZone, timeZoneStatus: zoneAnswer.status() };
-      await ownerWorkspace();
-      return `${labels[index]} ${placeAnswer.status()}; ${inputs.timeZone} ${zoneAnswer.status()}`;
+      const zoneBody = await B.readJson(zoneAnswer);
+      if (zoneAnswer.status() !== 200 || zoneBody?.workspaceId !== workspaceId || zoneBody.timeZone !== inputs.timeZone) throw new Error('The workspace did not save the selected time zone.');
+      ids.workspacePlace = { label, kind: result.kind, geoid: result.geoid, status: placeAnswer.status(), timeZone: inputs.timeZone, timeZoneStatus: zoneAnswer.status() };
+      return `${label} ${placeAnswer.status()}; ${inputs.timeZone} ${zoneAnswer.status()}`;
     });
 
     await step('create-project', async () => {
@@ -636,7 +673,7 @@ async function main() {
       ids.placeStatesListed = atp.placeStatesListed(result);
       const stateFips = lib.assertAwardPlaceForRole(result, options.role, job);
       state.place = { kind: result.kind, geoid: result.geoid, stateFips, label };
-      if (ids.workspacePlace.label !== label) throw new Error(`The study place ${label} is not the workspace's place ${ids.workspacePlace.label}.`);
+      if (ids.workspacePlace.label !== label || ids.workspacePlace.kind !== result.kind || ids.workspacePlace.geoid !== result.geoid) throw new Error(`The study place ${label} is not the workspace's place ${ids.workspacePlace.label}.`);
       return `${label} (${result.kind} ${result.geoid}); states ${stateFips.join(', ')}`;
     });
 
@@ -732,7 +769,7 @@ async function main() {
       // The member signs up in a context of its own, confirms by its emailed link, and accepts.
       const memberContext = await browser.createBrowserContext();
       const memberPage = await memberContext.newPage();
-      watchRequests(memberPage);
+      observe(memberPage, 'member');
       const account = await B.signUpAndConfirm({ page: memberPage, origin, mode: options.mode, email: options.memberEmail, password: passwords[1], organization: inputs.memberOrganization.trim(), confirmFile: options.memberConfirmLinkFile, confirmTimeoutMinutes: options.confirmTimeoutMinutes, secrets, log });
       member = { context: memberContext, page: memberPage, confirmationMethod: account.confirmationMethod };
       await memberPage.goto(new URL(new URL(invitation).pathname, origin).href, { waitUntil: 'domcontentloaded', timeout: 120000 });
@@ -784,6 +821,7 @@ async function main() {
       const resubmission = requestByKey('resubmission');
       const paid = await B.appRequest(page, `/api/invoicing/invoices/${resubmission.invoiceId}`, { method: 'PATCH', body: { workspaceId: ids.workspaceId, status: 'paid', paidDate: today() } });
       let paidCode = null;
+      recordProbe('owner', 'paid-before-approval', `/api/invoicing/invoices/${resubmission.invoiceId}`, paid.status);
       try {
         paidCode = JSON.parse(paid.text).code ?? null;
       } catch {
@@ -800,6 +838,7 @@ async function main() {
       ids.overCeilingDraftId = draft.id;
       const over = await B.appRequest(page, `/api/invoicing/invoices/${draft.id}`, { method: 'PATCH', body: { workspaceId: ids.workspaceId, status: 'internal_review', fundingAwardId: state.award.awardId } });
       let overBody = null;
+      recordProbe('owner', 'over-ceiling-claim-without-note', `/api/invoicing/invoices/${draft.id}`, over.status);
       try {
         overBody = JSON.parse(over.text);
       } catch {
@@ -841,9 +880,13 @@ async function main() {
       }, state.award.awardId);
       const note = await page.waitForSelector(`#closeout-note-${state.award.awardId}`, { visible: true });
       await B.typeInto(note, inputs.closeOutNote);
+      const lastPaid = requestByKey('resubmission').history.at(-1).at;
+      clock.beforeCloseWaitMs = lib.waitForClockMs(lastPaid, clock.createdAt, clock.creationObservedAt);
+      await B.sleep(clock.beforeCloseWaitMs);
       const answered = page.waitForResponse((r) => r.url().includes(`/api/funding-awards/${state.award.awardId}/closeout`) && r.request().method() === 'POST', { timeout: 60000 });
       await B.clickText(page, 'button', 'Confirm close-out', { exact: true });
       const response = await answered;
+      clock.closeObservedAt = new Date().toISOString();
       const body = await B.readJson(response);
       let sent = null;
       try {
@@ -851,7 +894,13 @@ async function main() {
       } catch {
         sent = null;
       }
-      const closedAt = (body && body.closedAt) || first.utcNow();
+      if (response.status() !== 200) throw new Error(`The close-out answered ${response.status()}${body && body.error ? `: ${String(body.error).slice(0, 200)}` : ''}.`);
+      const closedAt = body?.closedAt;
+      if (body?.awardId !== state.award.awardId || body.closureBasis !== sent?.basis || sent?.notes !== inputs.closeOutNote.trim()) throw new Error('The close-out did not confirm this award and basis with the entered note.');
+      if (!closedAt || !Number.isFinite(Date.parse(closedAt)) || Date.parse(closedAt) < Date.parse(lastPaid)) throw new Error('The database did not report a valid close-out time after the final payment.');
+      clock.closedAt = closedAt;
+      clock.afterCloseWaitMs = lib.waitForClockMs(closedAt, clock.closeObservedAt, clock.closeObservedAt);
+      await B.sleep(clock.afterCloseWaitMs);
       state.closeOut = {
         control: job.award.controls.closeOut,
         basis: sent && sent.basis ? sent.basis : 'not sent',
@@ -861,7 +910,6 @@ async function main() {
         closedAt: new Date(closedAt).toISOString().replace(/\.\d{3}Z$/, 'Z'),
         closedOn: lib.dayIn(inputs.timeZone, new Date(closedAt)),
       };
-      if (response.status() !== 200) throw new Error(`The close-out answered ${response.status()}${body && body.error ? `: ${String(body.error).slice(0, 200)}` : ''}.`);
       await B.settle(page, 2000);
       await page.screenshot({ path: path.join(out, 'screens', 'close-out-result.png'), fullPage: false });
       return `${state.closeOut.basis} ${response.status()}, released ${state.closeOut.releasedAmount}, closed on ${state.closeOut.closedOn}`;
@@ -872,15 +920,19 @@ async function main() {
 
     await step('screens', async () => {
       const axeSource = fs.readFileSync(AXE_SOURCE, 'utf8');
-      const routes = {
-        'funding-tab': { route: `/projects/${ids.projectId}?tab=funding` },
-        'grants-awards': { route: `/grants?tab=awards&focusProjectId=${ids.projectId}` },
-        'invoices-register': { route: '/invoicing' },
-        dashboard: { route: '/dashboard' },
-      };
+      const routes = screenRoutes();
       const screens = job.screens.required.map((slug) => {
         if (!routes[slug]) throw new Error(`The job's definition requires the screen ${slug}, which this journey does not know how to open.`);
-        return { slug, ...routes[slug] };
+        return { slug, ...routes[slug], assertReady: async ({ tab, navigation, expectedUrl }) => {
+          const workspace = await B.appRequest(tab, '/api/workspaces/current');
+          const current = workspace.status === 200 ? JSON.parse(workspace.text) : null;
+          const figures = await readScreenFigures(tab, slug);
+          lib.assertAwardScreen({
+            screen: slug, actualUrl: tab.url(), expectedUrl, status: navigation?.status(),
+            workspaceId: current?.workspace?.id ?? current?.workspaceId ?? current?.id, expectedWorkspace: ids.workspaceId,
+            text: await tab.evaluate(() => document.body.innerText), state, figures, at: first.utcNow(),
+          }, job);
+        } };
       });
       const rules = await B.scanScreens({ browser, context, origin, screens, out, secrets, axeSource, rows: state.screens, markPaneUnrolled: true });
       ids.axeRules = rules;
@@ -909,6 +961,7 @@ async function main() {
     await step('cross-workspace', async () => {
       const other = await browser.createBrowserContext();
       const second = await other.newPage();
+      observe(second, 'second');
       const account = await B.signUpAndConfirm({ page: second, origin, mode: options.mode, email: options.secondEmail, password: passwords[2], organization: inputs.secondOrganization.trim(), confirmFile: options.secondConfirmLinkFile, confirmTimeoutMinutes: options.confirmTimeoutMinutes, secrets, log });
       const own = await B.appFetch('/api/workspaces/current', null, 'GET', second);
       secondAccounts.push({ confirmed: account.confirmationMethod === 'email_link', ownRequest: job.crossWorkspace.secondAccount.ownRequest, ownStatus: own.status });
@@ -933,6 +986,8 @@ async function main() {
       const detail = [];
       for (const check of checks) {
         const result = await check.run();
+        const route = check.kind === 'page' ? `/projects/${ids.projectId}?tab=funding` : check.target === 'worksheet' ? worksheetRoute() : historyRoute();
+        recordProbe('second', check.request, route, result.status);
         crossChecks.push({ target: check.target, request: check.request, kind: check.kind, ...result, contentReturned: Boolean(result.contentReturned) });
         detail.push(`${check.request} ${result.status}${check.kind === 'page' ? ` (not-found screen ${result.notFoundRendered ? 'shown' : 'NOT shown'}, ${result.searchedStringCount} strings searched, ${result.recordTextFound ? 'RECORD TEXT FOUND' : 'none found'})` : ''}${result.contentReturned ? ' CONTENT RETURNED' : ''}`);
       }
@@ -951,6 +1006,10 @@ async function main() {
   if (member) await member.context.close().catch(() => {});
   await browser.close().catch(() => {});
   const failure = finished.failure;
+  const consoleReview = lib.classifyConsole(consoleErrors, probeResponses);
+  if (consoleReview.unexpected.length) {
+    findings.push({ id: 'unexpected-console-errors', text: `${consoleReview.unexpected.length} unexpected errors during the journey. Review the scrubbed console log.` });
+  }
 
   const furthest = [...steps].reverse().find((entry) => entry.status === 'passed');
   const journey = lib.buildAwardJourney(state);
@@ -983,6 +1042,9 @@ async function main() {
     findings,
     axeRules: ids.axeRules || [],
     consoleErrorsDuringJourney: consoleErrors.length,
+    probeConsoleErrors: consoleReview.expected,
+    unexpectedConsoleErrors: consoleReview.unexpected.length,
+    clock,
     ids: {
       projectId: ids.projectId || null,
       opportunityId: ids.opportunityId || null,
@@ -991,12 +1053,12 @@ async function main() {
     },
   };
   const written = lib.writeAwardRunFile({ outDir: out, role: options.role, result, scrub: (text) => first.scrubText(text, secrets), secrets });
-  fs.writeFileSync(path.join(out, 'console', 'journey.txt'), consoleErrors.map((line) => first.scrubText(line, secrets)).join('\n'));
+  fs.writeFileSync(path.join(out, 'console', 'journey.txt'), consoleErrors.map(({ kind, account, step, message }) => first.scrubText(`${account} ${step} ${kind}: ${message}`, secrets)).join('\n'));
   log(`wrote ${written.runFile}`);
   if (refusals.length) log(`the record checker would refuse this journey: it ${refusals.join('; ')}`);
   for (const finding of findings) log(`finding ${finding.id}: ${first.scrubText(finding.text, secrets)}`);
   log(`furthest step passed: ${result.furthestStep}${failure ? `; ${first.scrubText(failure.message, secrets)}` : '; journey complete'}`);
-  if (failure) process.exitCode = 1;
+  if (failure || consoleReview.unexpected.length) process.exitCode = 1;
 }
 
 /** --assemble --journeys a.json,b.json,c.json --commit <40 hex> --base-url <origin> --out record.json [--root <folder the PDF paths are relative to>] */
