@@ -80,6 +80,8 @@ export type BuildProjectSpineReadinessInput = {
     refreshRecommendedCount: number;
     noPacketCount: number;
     governanceHoldCount?: number;
+    unassessedCount?: number;
+    reviewedCount?: number;
     evidenceBackedCount: number;
     comparisonBackedCount: number;
   };
@@ -252,10 +254,13 @@ export function buildProjectSpineReadinessRollup(
       ? "missing_not_linked"
       : input.reports.refreshRecommendedCount > 0 ||
           input.reports.noPacketCount > 0 ||
-          (input.reports.governanceHoldCount ?? 0) > 0
+          (input.reports.governanceHoldCount ?? 0) > 0 ||
+          (input.reports.unassessedCount ?? 0) > 0
         ? "stale_needs_review"
         : "ready_current";
+  const reportScope = input.reports.reviewedCount === undefined ? "" : `Among the ${input.reports.reviewedCount} most recent reports, `;
   const reportNeedsReview = [
+    (input.reports.unassessedCount ?? 0) > 0 ? `${input.reports.unassessedCount} with evidence unassessed` : null,
     input.reports.refreshRecommendedCount > 0
       ? `${input.reports.refreshRecommendedCount} refresh recommended`
       : null,
@@ -272,22 +277,25 @@ export function buildProjectSpineReadinessRollup(
       : reportStatus === "stale_needs_review"
         ? (input.reports.governanceHoldCount ?? 0) > 0 &&
           input.reports.refreshRecommendedCount === 0 &&
-          input.reports.noPacketCount === 0
+          input.reports.noPacketCount === 0 &&
+          (input.reports.unassessedCount ?? 0) === 0
           ? "At least one report packet has a governance hold to review."
-          : "At least one report packet needs freshness, packet-generation, or governance review."
+          : (input.reports.unassessedCount ?? 0) > 0
+            ? "Review unassessed report evidence before deciding whether to regenerate or reuse packets."
+            : "At least one report packet needs freshness, packet-generation, or governance review."
         : "Linked report packets look current from recorded freshness checks.";
   rawLanes.push(
     lane(
       "reports",
       "Report packets",
       reportStatus,
-      reportHeadline,
+      reportScope ? `${reportScope}${reportHeadline.charAt(0).toLowerCase()}${reportHeadline.slice(1)}` : reportHeadline,
       reportStatus === "missing_not_linked"
         ? "Create the first project report before relying on this project for packet assembly."
         : reportStatus === "stale_needs_review"
           ? `${reportNeedsReview.join("; ")}.`
           : `${input.reports.evidenceBackedCount} evidence-backed and ${input.reports.comparisonBackedCount} comparison-backed report records are visible.`,
-      `${input.reports.count} report${input.reports.count === 1 ? "" : "s"}`,
+      `${input.reports.count} report${input.reports.count === 1 ? "" : "s"}${input.reports.reviewedCount === undefined ? "" : ` linked; ${input.reports.reviewedCount} most recent reviewed`}`,
       input.reports.latestUpdatedAt ?? null,
       latestPacketGeneratedAt
     )

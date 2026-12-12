@@ -63,12 +63,6 @@ export type ProjectReportRow = {
   latest_artifact_kind: string | null;
 };
 
-export type ReportArtifactRow = {
-  report_id: string;
-  generated_at: string;
-  metadata_json: Record<string, unknown> | null;
-};
-
 export type TimelineItem = {
   id: string;
   type: string;

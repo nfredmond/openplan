@@ -55,11 +55,13 @@ export type ReportSourceReviewPosture = {
 
 export function describeReportSourceReviewPosture({
   hasGeneratedArtifact,
+  packetMetadataUnavailable = false,
   evidenceSummary,
   driftSummary,
   guidedComparison,
 }: {
   hasGeneratedArtifact: boolean;
+  packetMetadataUnavailable?: boolean;
   evidenceSummary?: ReportEvidenceSummary;
   driftSummary?: ReportDriftSummary;
   guidedComparison?: { liveEvidenceStatus?: "unassessed"; problem: string | null };
@@ -69,6 +71,13 @@ export function describeReportSourceReviewPosture({
     driftSummary && driftSummary.labels.length > 0
       ? formatDriftLabelList(driftSummary.labels)
       : null;
+
+  if (packetMetadataUnavailable) {
+    return { state: "unassessed", label: "Source evidence unassessed",
+      headline: "Retained packet evidence is unavailable",
+      detail: "The retained packet metadata could not be read. Retry the evidence read before deciding whether the packet needs regeneration or can support release review.",
+      changedSourceText };
+  }
 
   if (!hasGeneratedArtifact) {
     return {

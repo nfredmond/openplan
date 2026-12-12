@@ -180,6 +180,8 @@ export type RtpReleaseReviewState =
   | "packet-not-generated"
   /** A packet exists but is behind the current source state and must be refreshed. */
   | "packet-stale"
+  /** The stored review alone cannot establish whether the underlying evidence is current. */
+  | "packet-unassessed"
   /**
    * The packet is current and release review can proceed.
    *
@@ -539,6 +541,16 @@ export function buildRtpReleaseReviewSummary(input: {
   publicReviewSummary: RtpPublicReviewSummary | null;
 }): RtpReleaseReviewSummary {
   const packetWorkStatus = getReportPacketWorkStatus(input.packetFreshnessLabel);
+
+  if (packetWorkStatus.key === "review-evidence") {
+    return {
+      state: "packet-unassessed",
+      label: packetWorkStatus.label,
+      detail: packetWorkStatus.detail,
+      tone: packetWorkStatus.tone,
+      nextActionLabel: packetWorkStatus.label,
+    };
+  }
 
   if (packetWorkStatus.key !== "release-review") {
     return {

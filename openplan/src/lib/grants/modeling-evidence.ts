@@ -118,9 +118,15 @@ function getGrantSupportFreshnessPriority(label: string) {
   }
 }
 
+const UNREADABLE_PACKET_ADVICE = "The report or its saved evidence could not be read. Retry the report check before using the analysis or changing the grant decision.";
+
 export function describeProjectGrantModelingReadiness(
-  evidence: ProjectGrantModelingEvidence | null | undefined
+  evidence: ProjectGrantModelingEvidence | null | undefined,
+  readUnavailable = false
 ): ProjectGrantModelingReadinessPosture | null {
+  if (readUnavailable) {
+    return { key: "unassessed", label: "Modeling evidence unassessed", tone: "warning", detail: UNREADABLE_PACKET_ADVICE };
+  }
   if (!evidence) {
     return null;
   }
@@ -250,7 +256,8 @@ export function compareProjectGrantModelingEvidenceForQueue(
 
 export function buildProjectGrantModelingEvidenceByProjectId(
   reports: ProjectGrantModelingReportRow[] | null | undefined,
-  artifacts: ProjectGrantModelingArtifactRow[] | null | undefined
+  artifacts: ProjectGrantModelingArtifactRow[] | null | undefined,
+  packetFreshnessByReportId?: ReadonlyMap<string, ReturnType<typeof getReportPacketFreshness>>
 ) {
   const latestArtifactByReportId = new Map<string, ProjectGrantModelingArtifactRow>();
   for (const artifact of artifacts ?? []) {
@@ -281,11 +288,10 @@ export function buildProjectGrantModelingEvidenceByProjectId(
       id: report.id,
       title: report.title,
       updatedAt: report.updated_at,
-      packetFreshness: getReportPacketFreshness({
-        latestArtifactKind: report.latest_artifact_kind,
-        generatedAt: latestArtifact?.generated_at ?? report.generated_at,
-        updatedAt: report.updated_at,
-      }),
+      packetFreshness: packetFreshnessByReportId?.get(report.id) ?? {
+        label: "Source evidence unassessed", tone: "warning",
+        detail: "Source-aware packet standing was not supplied. Open the report to assess its retained evidence before funding review.",
+      },
       comparisonAggregate,
       comparisonDigest: describeComparisonSnapshotAggregate(comparisonAggregate),
     });
@@ -455,8 +461,20 @@ export function buildProjectGrantAerialOrthoEvidenceByProjectId(
 
 export function buildGrantDecisionModelingSupport(
   evidence: ProjectGrantModelingEvidence | null | undefined,
-  projectName?: string | null
+  projectName?: string | null,
+  readUnavailable = false
 ): GrantDecisionModelingSupport {
+  if (readUnavailable) {
+    return {
+      title: projectName ? `${projectName} modeling evidence unassessed` : "Modeling evidence unassessed",
+      summary: `${UNREADABLE_PACKET_ADVICE} ${GRANT_MODELING_PLANNING_CAVEAT}`,
+      readinessNoteSuggestion: UNREADABLE_PACKET_ADVICE,
+      decisionRationaleSuggestion: "Continue monitoring while staff verify access to the saved report and its evidence.",
+      recommendedNextActionTitle: "Retry the report check",
+      recommendedNextActionSummary: UNREADABLE_PACKET_ADVICE,
+      recommendedDecisionState: "monitor",
+    };
+  }
   if (!evidence) {
     const subject = projectName
       ? `${projectName} has no visible modeling-backed packet linked yet.`

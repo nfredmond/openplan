@@ -161,7 +161,9 @@ export function GrantsModelingTriageSection({
             </div>
           ) : (
             <p className="mt-3 text-sm text-muted-foreground">
-              Every linked project shown here has at least one comparison-backed packet.
+              {unassessedProjects.some((item) => !item.modelingEvidence)
+                ? "Some project reports could not be checked. Review the unassessed projects below."
+                : "Every linked project shown here has at least one comparison-backed packet."}
             </p>
           )}
         </div>
@@ -175,8 +177,8 @@ export function GrantsModelingTriageSection({
             <div key={item.project.id} className="mt-3 text-sm">
               <p className="font-semibold text-foreground">{item.project.name}</p>
               <p className="text-muted-foreground">{item.modelingReadiness?.detail}</p>
-              <Link href={item.modelingEvidence!.leadComparisonReport.href} className="mt-2 inline-flex font-semibold">
-                Review unassessed supporting evidence
+              <Link href={item.modelingEvidence?.leadComparisonReport.href ?? buildFocusedOpportunityCardHref(item.leadOpportunityId)} className="mt-2 inline-flex font-semibold">
+                {item.modelingEvidence ? "Review unassessed supporting evidence" : "Review linked opportunity"}
               </Link>
             </div>
           ))}

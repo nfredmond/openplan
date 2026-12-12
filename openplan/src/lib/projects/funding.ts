@@ -1,3 +1,4 @@
+import type { PacketFreshnessStanding } from "@/lib/reports/packet-freshness-rules";
 import { assessedFundingNumber, sumAssessedFunding, comparableAwardFunding, type ComparableFunding, type ComparableAward } from "@/lib/grants/award-handoff";
 import {
   summarizeBillingInvoiceRecords,
@@ -418,6 +419,10 @@ export function projectFundingProfileScanTone(
 export function buildProjectFundingProfileScan(input: {
   summary: ProjectFundingStackSummary | ProjectFundingSnapshot;
   hasComparisonEvidence?: boolean;
+  comparisonStanding?: PacketFreshnessStanding;
+  comparisonGovernanceHold?: boolean;
+  reportEvidenceUnavailable?: boolean;
+  reviewedReportCount?: number;
   unlinkedInvoiceCount?: number;
   unlinkedInvoiceAmount?: number;
   now?: Date | string;
@@ -657,14 +662,32 @@ export function buildProjectFundingProfileScan(input: {
   lanes.push({
     id: "evidence_support",
     label: "Planning evidence support",
-    status: input.hasComparisonEvidence ? "ready" : "attention",
-    statusLabel: input.hasComparisonEvidence ? "Evidence linked" : "Evidence not linked",
-    detail: input.hasComparisonEvidence
-      ? "A comparison-backed report is available as planning evidence for grant narrative review. It is not an award prediction."
-      : "No comparison-backed report is linked to this project funding profile yet.",
-    nextAction: input.hasComparisonEvidence
-      ? "Review source context and funding-source criteria before reusing the evidence in a grant package."
-      : "Attach a current report, analysis, or engagement source before using the profile in grant narrative language.",
+    status: input.reportEvidenceUnavailable || input.comparisonStanding?.state === "unassessed" ||
+      input.comparisonStanding?.state === "stale" || input.comparisonStanding?.state === "no_packet" || input.comparisonGovernanceHold
+      ? "attention" : input.hasComparisonEvidence ? "ready" : "attention",
+    statusLabel: input.reportEvidenceUnavailable ? "Evidence unavailable"
+      : input.comparisonStanding?.state === "unassessed" ? "Evidence unassessed"
+      : input.comparisonStanding?.state === "stale" ? "Refresh recommended"
+      : input.comparisonStanding?.state === "no_packet" ? "No packet"
+      : input.comparisonGovernanceHold ? "Governance hold"
+      : input.hasComparisonEvidence ? "Evidence linked" : "Evidence not linked",
+    detail: input.reportEvidenceUnavailable
+      ? "Reports or their retained evidence could not be read. Comparison support remains unassessed, not absent."
+      : input.comparisonStanding?.state === "unassessed" || input.comparisonStanding?.state === "stale"
+        ? input.comparisonStanding.reasons.join(" ")
+        : input.comparisonStanding?.state === "no_packet" ? "Generate a report packet before citing comparison evidence."
+        : input.comparisonGovernanceHold ? "Review the retained governance hold before reusing comparison evidence."
+        : input.hasComparisonEvidence
+          ? "A comparison-backed report is available as planning evidence for grant narrative review. It is not an award prediction."
+          : `No comparison-backed report is visible${input.reviewedReportCount === undefined ? "" : ` among the ${input.reviewedReportCount} most recent reports`} for this project funding profile.`,
+    nextAction: input.reportEvidenceUnavailable ? "Retry the report evidence check before deciding whether comparison support is linked."
+      : input.comparisonStanding?.state === "unassessed" ? "Review unavailable evidence or missing baselines before deciding whether to regenerate or reuse the comparison packet."
+      : input.comparisonStanding?.state === "stale" ? "Refresh the comparison packet before reusing its evidence in a grant package."
+      : input.comparisonStanding?.state === "no_packet" ? "Generate the first comparison packet before reuse."
+      : input.comparisonGovernanceHold ? "Clear or document the governance hold before reusing comparison evidence."
+      : input.hasComparisonEvidence
+        ? "Review source context and funding-source criteria before reusing the evidence in a grant package."
+        : "Attach a current report, analysis, or engagement source before using the profile in grant narrative language.",
     amount: null,
   });
 
