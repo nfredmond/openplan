@@ -1,10 +1,73 @@
-# Two minimatch advisories remain open in development tools
+# The full application audit clears with no exceptions
 
-December 12, 2026 UTC. The OpenPlan technical lead owns the next review **by
-December 19, 2026**. This record updates KI-2026-09-05-046. The November
-assessment remains a record of the earlier lockfile.
+December 12, 2026 UTC. This record updates KI-2026-09-05-046. The November
+assessment and the interim decision below describe earlier lockfiles.
+The [exception list](../../openplan/audit-exceptions.json) is empty.
 
-## Decision
+## Current decision
+
+Use the [npm lockfile](../../openplan/package-lock.json) and a production-only
+[worker installation](../../workers/hosted-node/Dockerfile). The two nested
+copies of minimatch move from 10.2.3 to **11.0.10**. ESLint keeps the callable
+3.1.4 copy. The earlier cross-spawn and ws updates remain in place. The
+owner approved one additional development dependency,
+[`@isaacs/nonrecursive-glob-match` 1.1.0](https://registry.npmjs.org/@isaacs%2fnonrecursive-glob-match/1.1.0).
+It has no dependencies. No other package name entered the application lock.
+
+The first replacement, 11.0.8, cleared the two moderate findings below.
+The full audit then caught [GHSA-3924-r96c-gp9w](https://github.com/advisories/GHSA-3924-r96c-gp9w),
+which includes 11.0.6 through 11.0.9. Both the
+[11.0.10 package](https://registry.npmjs.org/minimatch/11.0.10)
+and its new matcher use BlueOak-1.0.0. Preserve their license notices on
+redistribution. The parser updates retain MIT terms. The checks compared
+the changed packages' published metadata, engine requirements, integrity
+values and packaged license texts on December 12. They did not independently
+authenticate signing keys.
+
+- [TypeScript ESLint 8.73.0](https://registry.npmjs.org/typescript-eslint/8.73.0)
+  fits the installed Next lint configuration. Its
+  [parser](https://registry.npmjs.org/@typescript-eslint%2ftypescript-estree/8.73.0)
+  accepts minimatch 11. This also updates ts-api-utils to 2.5.0.
+- [`@ts-morph/common` 0.27.0](https://registry.npmjs.org/@ts-morph%2fcommon/0.27.0)
+  declares minimatch 10. **The override for this parent exceeds its declared
+  range.** Its named matcher call passed the local compatibility checks.
+  The supported upgrade through [shadcn 4.24.0](https://registry.npmjs.org/shadcn/4.24.0)
+  would introduce an additional package. Recheck the supported chain when
+  updating the component tools. Retire the override once the parent accepts
+  a patched version.
+- The [worker supervisor](../../workers/hosted-node/supervise.mjs) runs
+  seven queues through tsx. The runtime dependency list now includes that
+  existing loader. The 29 reclassified lock paths cover tsx, esbuild, its
+  platform binaries and fsevents. No version or integrity value changed
+  in that step. The worker runs `npm ci --omit=dev`. Its build needs
+  neither the matcher nor the lint and component command line tools.
+
+## Checks on the revised package set
+
+On Windows with Node 24.22.1 and npm 11.19.1, `npm ci --no-audit --no-fund`
+installed 914 packages. The dependency graph, raw full and production-only
+audits, `npm run audit:dependencies`, direction check, full lint, TypeScript
+check and the six real worksheet PDF tests passed. Both audits reported
+zero advisories. The application audit continues to run all 19 braces
+checks and 11 policy tests, including the check for multiple advisories
+on one package. A successful audit covers only the findings available
+from the registry at the time.
+
+Each nested matcher passed 22 ordinary path cases. The checks exercised a
+typed project-service parse with an allowed and a refused file, lint of
+valid and invalid TypeScript, actual ts-morph glob selection and source
+rename, and compilation of the shadcn stylesheet. Replacing the real
+matching call with an incorrect result failed the check. These cases do
+not cover every input the CLI could receive. The worker test checks the
+clean install command, loader and development classification. Two harmless
+changes passed and eight broken install or classification changes failed.
+The source check alone cannot establish deployed contents or queue health.
+
+## Superseded assessment at `8b3e2b1a9`
+
+This interim decision predates approval for the new matcher. It did not
+reach production. The December 19 review date below applied only to those
+temporary exceptions. The earlier findings and disagreement follow.
 
 Update two existing packages and keep two short exceptions under the
 [full audit](../../openplan/scripts/ops/audit-dependencies.mjs). The unfixed
@@ -23,7 +86,7 @@ imports, lint configuration or CLI inputs change. Review the component
 registry and inputs before using the shadcn CLI. Do not enable project-service
 pattern matching without reviewing that change.
 
-## What changed
+### First patch
 
 The [npm lock](../../openplan/package-lock.json) keeps its package paths.
 Only the two installed versions, their registry locations and integrity
@@ -41,10 +104,10 @@ six distinct advisories falling to two. The high and critical entries clear.
 The two remaining findings propagate through ten moderate package entries.
 The raw full audit still exits 1. The production-only audit returns zero.
 
-## What remains exposed
+### Exposure before the matcher update
 
 Queries on December 12 identified these installed copies under `openplan/`.
-The [exception register](../../openplan/audit-exceptions.json) binds each
+The exception register at `8b3e2b1a9` bound each
 finding to its package, range and severity. The gate checks the set of lock
 paths, versions, immediate nesting parents and development classifications.
 
@@ -67,7 +130,7 @@ paths, versions, immediate nesting parents and development classifications.
   findings. Neither installed parent accepts that major. A global override
   also breaks the API used by the 3.x consumers.
 
-The [worker image](../../workers/hosted-node/Dockerfile) installs development
+The worker image at `8b3e2b1a9` installed development
 dependencies. A local webpack build yielded 442 Next file traces with 2,334
 distinct paths. None named minimatch, either affected parent or shadcn
 JavaScript. Static esbuild input lists for the [seven worker entry points](../../workers/hosted-node/supervise.mjs)
@@ -76,7 +139,7 @@ include ws as expected. These are local observations. Static traces can miss
 dynamic imports, optional entry points and deployment differences. A source
 checkout or an outside component registry can supply untrusted inputs.
 
-## Reproduction and limits
+### First patch checks and limits
 
 From `openplan/`, use Node 24, npm and the checked-in lockfile. The local
 checks used Windows, Node 24.22.1 and npm 11.19.1.

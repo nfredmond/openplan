@@ -1,6 +1,11 @@
 # Hosted application queues
 
 Build from the repository root with `docker build -f workers/hosted-node/Dockerfile .`.
+The image installs production packages with `npm ci --omit=dev`. Keep tsx in
+the application runtime dependencies so Node can load the TypeScript workers.
+Verify that the image resolves tsx with `node --import tsx` and omits the
+development-only lint and component tools before changing the install step.
+
 The image runs seven existing Node queue workers under one supervisor. If any
 queue process exits unexpectedly, including exit zero, the supervisor stops its
 siblings and fails the service so the host can restart it. An operator signal

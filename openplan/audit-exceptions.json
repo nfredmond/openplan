@@ -1,36 +1,4 @@
 {
   "about": "Time-limited exceptions for a specific advisory, package, severity, affected range and lockfile inventory. npm audit still includes development packages. A dev flag describes the lock, not deployed contents. See docs/ops/DEPENDENCY_REVIEW_2026-12-12.md.",
-  "exceptions": [
-    {
-      "advisory": "GHSA-g3hv-75wg-m249",
-      "package": "minimatch",
-      "severity": "moderate",
-      "range": ">=7.0.0 <11.0.1",
-      "reviewBy": "2026-12-19",
-      "reason": "Glob expansion can exhaust resources. The two nested 10.2.3 copies serve typescript-estree without projectService or allowDefaultProject and ts-morph through the shadcn CLI. The app imports only shadcn CSS. Hosted workers install development packages. Static graphs found no affected runtime caller. Review before changing lint patterns or using outside registries."
-    },
-    {
-      "advisory": "GHSA-c859-jr93-m5j4",
-      "package": "minimatch",
-      "severity": "moderate",
-      "range": ">=7.4.0 <=11.0.7",
-      "reviewBy": "2026-12-19",
-      "reason": "Escaped literals can match unintended paths. Neither typescript-estree nor @ts-morph/common calls minimatch.escape in the reviewed versions using 10.2.3. The app imports shadcn CSS only. Hosted workers retain development packages. Static graphs found no affected runtime caller. Reassess on any consumer, configuration or packaging change."
-    }
-  ],
-  "reviewedCopies": {
-    "minimatch": {
-      "node_modules/minimatch": {
-        "version": "3.1.4"
-      },
-      "node_modules/@ts-morph/common/node_modules/minimatch": {
-        "version": "10.2.3",
-        "parentVersion": "0.27.0"
-      },
-      "node_modules/@typescript-eslint/typescript-estree/node_modules/minimatch": {
-        "version": "10.2.3",
-        "parentVersion": "8.56.1"
-      }
-    }
-  }
+  "exceptions": []
 }
