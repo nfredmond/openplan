@@ -659,6 +659,38 @@ describe("Operations and Grants read the same report evidence", () => {
 });
 
 describe("lead decision for similarly timed opportunities", () => {
+  it.each(["ABC", "ACB", "BAC", "BCA", "CAB", "CBA"])(
+    "selects the largest funding need across unassessed reports for input %s", (order) => {
+      const projects = [...order].map((id) => ({
+        id, name: id, status: "active", deliveryPhase: "delivery", updatedAt: GENERATED,
+      }));
+      const comparison = { sourceContext: { scenarioSetLinks: [
+        { comparisonSnapshots: [{ status: "ready", indicatorDeltaCount: 3 }] },
+      ] } };
+      const summary = buildWorkspaceOperationsSummary({
+        projects, plans: [], programs: [],
+        reports: projects.flatMap(({ id }) => Array.from({ length: id === "B" ? 2 : 1 }, (_, i) => ({
+          id: `report-${id}-${i}`, projectId: id, status: "generated", title: id, latestArtifactKind: "html",
+          updatedAt: GENERATED, generatedAt: GENERATED, packetEvidenceUnavailable: id === "A",
+          metadataJson: id === "A" ? null : comparison,
+          packetFreshness: { label: "Source evidence unassessed" as const, tone: "warning" as const, detail: "Check the evidence." },
+        }))),
+        fundingOpportunities: projects.map(({ id }) => ({
+          id: "opportunity-" + id, title: id, opportunityStatus: "open", decisionState: "monitor",
+          expectedAwardAmount: 10, closesAt: null, decisionDueAt: null, programId: null,
+          projectId: id, updatedAt: GENERATED,
+        })),
+        projectFundingProfiles: projects.map(({ id }) => ({
+          project_id: id, funding_need_amount: id === "C" ? 2000 : id === "A" ? 1500 : 1000,
+        })),
+        now: new Date(GENERATED),
+      });
+      expect(summary.grantModelingSummary?.breakdown.unassessed).toBe(3);
+      const target = summary.fullCommandQueue.find((item) => item.key === "advance-project-funding-decisions");
+      expect(target).toMatchObject({ targetProjectId: "C", targetOpportunityId: "opportunity-C" });
+    }
+  );
+
   it.each(["unavailable", "unassessed", "absent", "deadline"] as const)(
     "preserves the effective queue position for %s evidence", (condition) => {
       const comparison = { sourceContext: { scenarioSetLinks: [{ comparisonSnapshots: [{ status: "ready", indicatorDeltaCount: 0 }] }] } };

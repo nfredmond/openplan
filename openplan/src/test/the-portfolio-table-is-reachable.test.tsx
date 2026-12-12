@@ -22,6 +22,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  * MUTATION-VERIFIED (2026-08-11), each reverted after; see the report.
  */
 
+vi.mock("server-only", () => ({}));
+const reportColumns = vi.fn();
+
 const WORKSPACE_ID = "aaaaaaaa-0000-4000-8000-000000000001";
 const P1 = "11111111-0000-4000-8000-000000000001";
 const P2 = "22222222-0000-4000-8000-000000000002";
@@ -51,8 +54,11 @@ function createClientStub() {
       const builder: Record<string, unknown> = {
         then: <T,>(resolve: (value: typeof result) => T) => Promise.resolve(resolve(result)),
       };
-      for (const method of ["select", "eq", "in", "order", "limit", "not", "neq"]) {
-        builder[method] = () => builder;
+      for (const method of ["select", "eq", "in", "order", "limit", "not", "neq", "range"]) {
+        builder[method] = (...args: unknown[]) => {
+          if (table === "reports" && method === "select") reportColumns(args[0]);
+          return builder;
+        };
       }
       builder.maybeSingle = async () => result;
       builder.single = async () => result;
@@ -162,6 +168,11 @@ describe("a planner reaches the portfolio table on /projects", () => {
     await renderPage();
 
     expect(screen.getByRole("heading", { name: /what each project needs next/i })).toBeTruthy();
+    expect(reportColumns).toHaveBeenCalledTimes(1);
+    expect(String(reportColumns.mock.calls[0]?.[0]).split(",").map((field) => field.trim()).sort()).toEqual(
+      ["generated_at", "id", "latest_artifact_kind", "project_id", "status", "title", "updated_at"]
+    );
+    expect(screen.queryByText(/could not read the reports linked to them/i)).toBeNull();
     // The table's own row for P1 shows the record that is due, not a count.
     expect(screen.getAllByText("Existing conditions memo").length).toBeGreaterThan(0);
     expect(screen.getAllByText(/1 overdue/).length).toBeGreaterThan(0);

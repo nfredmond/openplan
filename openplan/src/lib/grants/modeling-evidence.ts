@@ -221,7 +221,9 @@ export function compareProjectGrantModelingEvidenceForQueue(
     return postureDifference;
   }
 
-  if (!left || !right || unavailable?.left || unavailable?.right) {
+  // Counts cannot break ties consistently when some unassessed reports are unreadable.
+  // Leave the entire group tied so each queue can apply its next criterion.
+  if (!left || !right || leftPriority === QUEUE_PRIORITY.unassessed) {
     return 0;
   }
 

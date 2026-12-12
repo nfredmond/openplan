@@ -171,11 +171,26 @@ describe("ProjectSpineCrosslinkBoard", () => {
 
     render(<ProjectSpineCrosslinkBoard summary={summary} />);
 
-    expect(screen.getByText("Regeneration needed")).toBeInTheDocument();
+    expect(screen.getByText("Packet review needed")).toBeInTheDocument();
+    expect(screen.queryByText("Regeneration needed")).toBeNull();
     expect(screen.getAllByText(/1 packet need refresh, generation, or governance review before reuse/i).length).toBeGreaterThan(0);
     expect(
       screen.getAllByText(/Refresh, generate, or clear the governance hold on the lead project report before citing it/i).length
     ).toBeGreaterThan(0);
+  });
+
+  it("asks for evidence review before advising regeneration on an unassessed report", () => {
+    const summary = buildProjectSpineCrosslinkSummary({
+      ...emptyInput,
+      linkedRtpCycleCount: 1,
+      reportRecordCount: 1,
+      reportAttentionCount: 1,
+      unassessedReportCount: 1,
+    });
+    render(<ProjectSpineCrosslinkBoard summary={summary} />);
+    expect(screen.getByText("Evidence needs review")).toBeInTheDocument();
+    expect(renderedText()).toContain("1 report has unassessed evidence");
+    expect(renderedText()).not.toMatch(/Regeneration needed|clear the governance hold on the lead project report/i);
   });
 
   it("keeps schema-pending copy inside setup and buyer-safe claim boundaries", () => {

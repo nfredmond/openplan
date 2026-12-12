@@ -100,7 +100,23 @@ const workspacesMaybeSingleMock = vi.fn();
 const workspacesEqMock = vi.fn(() => ({ maybeSingle: workspacesMaybeSingleMock }));
 const workspacesSelectMock = vi.fn(() => ({ eq: workspacesEqMock }));
 
+const draftResult = vi.fn();
+const draftProjection = vi.fn();
+const draftScope = vi.fn();
+const draftOrder = vi.fn();
+const draftLimit = vi.fn();
+
 const fromMock = vi.fn((table: string) => {
+  if (table === "funding_opportunity_narrative_drafts") {
+    const query = {
+      select: (fields: string) => { draftProjection(fields); return query; },
+      eq: (field: string, id: string) => { draftScope(field, id); return query; },
+      order: (field: string, settings: unknown) => { draftOrder(field, settings); return query; },
+      limit: (value: number) => { draftLimit(value); return query; },
+      maybeSingle: draftResult,
+    };
+    return query;
+  }
   if (table === "funding_opportunities") return { select: fundingOpportunitiesSelectMock };
   if (table === "projects") return { select: projectsSelectMock };
   if (table === "programs") return { select: programsSelectMock };
@@ -221,7 +237,7 @@ import {
   resolveReimbursementProfile,
 } from "@/lib/invoicing/reimbursement-profile-binding";
 
-async function renderPage(searchParams: { tab?: string } = {}) {
+async function renderPage(searchParams: { tab?: string; focusOpportunityId?: string } = {}) {
   render(await GrantsPage({ searchParams: Promise.resolve(searchParams) }));
 }
 
@@ -578,6 +594,43 @@ describe("GrantsPage", () => {
       auth: { getUser: authGetUserMock },
       from: fromMock,
     });
+  });
+
+  it.each(["denied", "saved", "empty"] as const)("handles the %s narrative read on the focused opportunity", async (state) => {
+    const draft = { id: "draft-1", opportunity_id: "opp-1", draft_markdown: "Retained corridor draft",
+      model: null, source: "human", created_at: "2026-04-12T00:00:00Z" };
+    draftResult.mockResolvedValueOnce(state === "denied" ? { data: null, error: { message: "draft read interrupted" } }
+      : { data: state === "saved" ? draft : null, error: null });
+    await renderPage({ focusOpportunityId: "opp-1" });
+    expect(draftResult).toHaveBeenCalledTimes(1);
+    expect(draftProjection.mock.calls[0][0].split(",").map((field: string) => field.trim()).sort()).toEqual(
+      ["id", "opportunity_id", "draft_markdown", "model", "source", "created_at", "grounding_json", "grounded_sentence_count", "total_sentence_count"].sort()
+    );
+    expect(draftScope).toHaveBeenCalledWith("workspace_id", "workspace-1");
+    expect(draftScope).toHaveBeenCalledWith("opportunity_id", "opp-1");
+    expect(draftOrder.mock.calls).toEqual([["created_at", { ascending: false }], ["id", { ascending: false }]]);
+    expect(draftLimit).toHaveBeenCalledWith(1);
+    const card = document.querySelector("#funding-opportunity-opp-1");
+    expect(card).not.toBeNull();
+    if (state === "denied") {
+      expect(screen.getByText(/could not read the saved grant narrative/i)).toBeInTheDocument();
+      expect(card?.textContent).toContain("Reload this opportunity before starting another draft");
+      expect(card?.textContent).not.toMatch(/No stored draft|Draft narrative|Regenerate draft/);
+      expect(screen.queryByTestId("narrative-draft-panel")).toBeNull();
+    } else {
+      expect(screen.getByTestId("narrative-draft-panel").textContent).toContain(
+        state === "saved" ? "Retained corridor draft" : "No stored draft yet"
+      );
+      expect(screen.queryByText(/could not read the saved grant narrative/i)).toBeNull();
+    }
+  });
+
+  it("never reads a narrative for an opportunity outside the workspace list", async () => {
+    // A real out-of-scope lookup could return an empty result. Refuse the query itself.
+    draftResult.mockResolvedValue({ data: null, error: null });
+    await renderPage({ focusOpportunityId: "different-workspace" });
+    expect(fromMock).not.toHaveBeenCalledWith("funding_opportunity_narrative_drafts");
+    expect(screen.queryByTestId("narrative-draft-panel")).toBeNull();
   });
 
   it("surfaces project-specific modeling evidence on funding opportunity cards", async () => {
