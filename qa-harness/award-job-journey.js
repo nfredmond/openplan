@@ -63,6 +63,7 @@ const atp = require('./atp-job-journey-lib');
 const lib = require('./award-job-journey-lib');
 const { assertPopplerTool } = require('../openplan/scripts/lib/poppler-text.mjs');
 const B = require('./journey-browser-lib');
+const N = require('./award-job-navigation');
 
 const puppeteer = require(require.resolve('puppeteer-core', { paths: [appRoot] }));
 const AXE_SOURCE = path.join(appRoot, 'node_modules', 'axe-core', 'axe.min.js');
@@ -134,6 +135,7 @@ async function main() {
   const consoleErrors = [];
   const probeResponses = [];
   const accessReview = { genericDenials: [] };
+  const navigationObservations = [];
   const clock = {};
   const crossChecks = [];
   const ownerChecks = [];
@@ -202,10 +204,7 @@ async function main() {
     }
   });
 
-  const go = async (route, target = page) => {
-    await target.goto(new URL(route, origin).href, { waitUntil: 'domcontentloaded', timeout: 120000 });
-    await B.settle(target);
-  };
+  const go = N.createAwardNavigator({ page, origin, ids, state, B, observations: navigationObservations });
 
   async function step(name, fn) {
     const entry = { step: name, startedAt: first.utcNow(), status: 'running' };
@@ -256,6 +255,8 @@ async function main() {
       return null;
     }, number);
     if (!rowId) throw new Error(`The register shows no row for ${number}.`);
+    const saved = state.requests.find((request) => request.number === number);
+    if (!saved || rowId !== `invoice-record-${saved.invoiceId}`) throw new Error('The register row does not identify the saved request.');
     return `[id="${rowId}"]`;
   }
 
@@ -933,13 +934,13 @@ async function main() {
           const current = workspace.status === 200 ? JSON.parse(workspace.text) : null;
           const figures = await readScreenFigures(tab, slug);
           lib.assertAwardScreen({
-            screen: slug, actualUrl: tab.url(), expectedUrl, status: navigation?.status(),
+            screen: slug, actualUrl: tab.url(), expectedUrl, navigation,
             workspaceId: current?.workspace?.id ?? current?.workspaceId ?? current?.id, expectedWorkspace: ids.workspaceId,
             text: await tab.evaluate(() => document.body.innerText), state, figures, at: first.utcNow(),
           }, job);
         } };
       });
-      const rules = await B.scanScreens({ browser, context, origin, screens, out, secrets, axeSource, rows: state.screens, markPaneUnrolled: true });
+      const rules = await N.scanAwardScreens({ page, go, screens, out, secrets, axeSource, rows: state.screens, B });
       ids.axeRules = rules;
       const serious = state.screens.reduce((sum, row) => sum + row.axe.serious + row.axe.critical, 0);
       const withErrors = state.screens.filter((row) => row.consoleErrors > 0);
@@ -1051,6 +1052,7 @@ async function main() {
     axeRules: ids.axeRules || [],
     consoleErrorsDuringJourney: consoleErrors.length,
     accessReview,
+    navigation: navigationObservations,
     probeConsoleErrors: consoleReview.expected,
     unexpectedConsoleErrors: consoleReview.unexpected.length,
     clock,

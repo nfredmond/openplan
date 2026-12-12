@@ -538,12 +538,15 @@ function assertDataRefusal(request, result) {
 
 /** A clean error page is not evidence of an award screen. Verify the account,
  * route, visible record and figures on the same tab that axe will read. */
-function assertAwardScreen({ screen, actualUrl, expectedUrl, status, workspaceId, expectedWorkspace, text, state, figures, at }, job = loadJobDefinition()) {
+function assertAwardScreen({ screen, actualUrl, expectedUrl, status, navigation, workspaceId, expectedWorkspace, text, state, figures, at }, job = loadJobDefinition()) {
   const actual = new URL(actualUrl);
   const expected = new URL(expectedUrl);
   const sameRoute = actual.origin === expected.origin && actual.pathname === expected.pathname
     && [...expected.searchParams].every(([key, value]) => actual.searchParams.get(key) === value);
-  if (status !== 200 || !sameRoute) throw new Error(`The ${screen} scan did not reach its route (HTTP ${status}).`);
+  const followed = status === undefined && navigation?.via === 'visible existing link or tab'
+    && navigation.path === expected.pathname && navigation.tab === (expected.searchParams.get('tab') ?? (screen === 'invoices-register' ? 'reimbursement' : null))
+    && (!(screen === 'funding-tab' || screen === 'grants-awards') || navigation.projectId === state.award.projectId);
+  if ((status !== 200 && !followed) || !sameRoute) throw new Error(`The ${screen} scan did not reach its route (HTTP ${status ?? 'not observed'}).`);
   if (!expectedWorkspace || workspaceId !== expectedWorkspace) throw new Error(`The ${screen} scan is in the wrong workspace.`);
   const markers = {
     'funding-tab': [state.award.title, 'Claim progress'],
@@ -559,6 +562,55 @@ function assertAwardScreen({ screen, actualUrl, expectedUrl, status, workspaceId
   }
   const differences = screenFigureDifferences({ screen, figures }, positionAt(state, at, job), job);
   if (differences.length) throw new Error(`The ${screen} scan disagrees on ${differences.map((entry) => entry.figure).join(', ')}.`);
+}
+
+/** Limit owner navigation to this journey's public internal route shapes.
+ * Errors deliberately omit supplied URLs, labels and query values. */
+function awardNavigationTarget(route, origin, projectId, requestIds = []) {
+  let url;
+  try { url = new URL(route, origin); } catch { throw new Error('Invalid award navigation target.'); }
+  if (url.origin !== origin || url.username || url.password) throw new Error('Award navigation must stay on its origin.');
+  const projectPath = projectId && url.pathname === `/projects/${projectId}`;
+  if (!['/dashboard', '/workspace', '/projects', '/grants', '/invoicing'].includes(url.pathname) && !projectPath) {
+    throw new Error('Award navigation does not name an allowed screen.');
+  }
+  const allowed = projectPath ? { tab: ['overview', 'funding'] }
+    : url.pathname === '/grants' ? { tab: ['opportunities', 'awards'], focusProjectId: [projectId] }
+      : url.pathname === '/invoicing' ? { direction: ['reimbursement'], resubmit: requestIds } : {};
+  for (const [key, value] of url.searchParams) {
+    if (url.searchParams.getAll(key).length !== 1 || !allowed[key]?.includes(value)) throw new Error('Award navigation has an unexpected query.');
+  }
+  if (url.pathname === '/grants' && (!projectId || url.searchParams.get('focusProjectId') !== projectId)) {
+    throw new Error('Grants navigation must identify this project.');
+  }
+  // Anchors can carry arbitrary text. Follow only a known internal record anchor.
+  if (url.hash && !/^#(?:project-[a-z-]+|grants-[a-z-]+|record-invoice)$/.test(url.hash)) throw new Error('Award navigation has an unexpected anchor.');
+  return url;
+}
+
+/** A selected control and saved identities are required after each link chain. */
+function assertAwardNavigation({ actualUrl, expectedUrl, origin, projectId, selectedTab, identity, state }) {
+  const requestIds = state.requests.map((request) => request.invoiceId);
+  const expected = awardNavigationTarget(expectedUrl, origin, projectId, requestIds);
+  const actual = awardNavigationTarget(actualUrl, origin, projectId, requestIds);
+  if (actual.pathname !== expected.pathname || [...expected.searchParams].some(([key, value]) => actual.searchParams.get(key) !== value)) {
+    throw new Error('Award navigation did not reach the requested screen.');
+  }
+  const tab = expected.searchParams.get('tab') ?? (expected.pathname === '/invoicing' ? 'reimbursement' : null);
+  if (tab && selectedTab !== tab) throw new Error('Award navigation did not select the requested tab.');
+  const norm = (value) => String(value ?? '').replace(/\s+/g, ' ').trim();
+  if (expected.pathname === `/projects/${projectId}` && norm(identity.projectName) !== norm(state.projectName)) {
+    throw new Error('Award navigation reached the wrong project record.');
+  }
+  if (state.award && ((expected.pathname === `/projects/${projectId}` && tab === 'funding') || expected.pathname === '/grants' && tab === 'awards')) {
+    if (identity.awardMatches !== 1 || expected.pathname === '/grants' && identity.awardId !== state.award.awardId) {
+      throw new Error('Award navigation lacks the saved award record.');
+    }
+  }
+  if (expected.pathname === '/invoicing' && state.requests.some((request) =>
+    identity.requests.filter((row) => row.id === request.invoiceId && row.number === request.number).length !== 1)) {
+    throw new Error('Award navigation lacks a saved request record.');
+  }
 }
 
 /** Preserve both clocks. The last created request gives a lower bound for
@@ -902,6 +954,8 @@ function assembleAwardRecord({ journeyFiles, commit, baseUrl, recordedOn, proofO
 }
 
 module.exports = {
+  awardNavigationTarget,
+  assertAwardNavigation,
   assertDataRefusal,
   assertOwnerHistory,
   assertSecondWorkspace,

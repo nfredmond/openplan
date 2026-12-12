@@ -489,3 +489,451 @@ test('no private or unassessed body passes as a generic refusal at 403 or 404', 
     }
   }
 });
+
+// Navigation stand-ins run the actual DOM readers and pointer selection code.
+// jsdom has no layout or browser history: this proves route decisions and
+// rejection paths, not CSS visibility, hydration, pointer delivery or Chrome.
+const N = require('./award-job-navigation');
+const { JSDOM } = require(require.resolve('jsdom', { paths: [appRoot] }));
+const NAV_PROJECT = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const NAV_AWARD = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const NAV_REQUEST = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+const navState = () => ({ projectName: 'Synthetic project', award: { projectId: NAV_PROJECT, awardId: NAV_AWARD, title: 'Synthetic award' },
+  requests: [{ invoiceId: NAV_REQUEST, number: 'INV-1' }] });
+// Run the product's actual URL-builder body: its default reimbursement tab
+// omits direction, and carries Resubmit until the planner leaves the composer.
+const directionSource = fs.readFileSync(path.join(appRoot, 'src/app/(app)/invoicing/_components/invoicing-page-helpers.ts'), 'utf8');
+const directionStart = directionSource.indexOf('  const search = new URLSearchParams();', directionSource.indexOf('export function buildInvoicingDirectionHref('));
+const directionBody = directionSource.slice(directionStart, directionSource.indexOf('\n}\n', directionStart));
+const directionHref = require('node:vm').runInNewContext('(resolvedParams, direction) => {' + directionBody + '}', { URLSearchParams });
+
+function navigationPage({ phone = false, missing = false, wrongProject = false, wrongTab = false, wrongRecord = false, wrongNumber = false, unsafe = false, streaming = false } = {}) {
+  let url = LOCAL_ORIGIN + '/dashboard';
+  let width = phone ? 390 : 1440;
+  let sheet = false;
+  let dom;
+  const clicks = [];
+  const events = new Map();
+  const hydrationWaits = [];
+  const tabLink = (key, label = key) => `<a data-page-tab="${key}" href="?tab=${key}${new URL(url).pathname === '/grants' ? '&focusProjectId=' + NAV_PROJECT : ''}" aria-current="${!wrongTab && new URL(url).searchParams.get('tab') === key ? 'page' : 'false'}">${label}</a>`;
+  const menuLinks = () => ['/projects', '/workspace', '/invoicing', '/dashboard'].map((route) => `<a href="${route}">${route}</a>`).join('');
+  function render(hydrated = 0) {
+    const current = new URL(url);
+    let body = `<nav>${!phone ? menuLinks() : ''}</nav><button class="op-cart-rail__more">More</button>${sheet ? '<dialog open aria-labelledby="nav-sheet-title">' + menuLinks() + '</dialog>' : ''}`;
+    if (current.pathname === '/projects') body += `<a href="/projects/${wrongProject ? 'other' : NAV_PROJECT}">Synthetic project</a>`;
+    if (current.pathname === `/projects/${NAV_PROJECT}`) {
+      body += `<h1>Synthetic project</h1><nav data-testid="page-tabs-nav">${tabLink('overview')}${tabLink('funding')}</nav>`;
+      if (current.searchParams.get('tab') === 'overview') body += missing ? '' : `<a href="/grants?focusProjectId=${NAV_PROJECT}">Open Grants</a>`;
+      if (current.searchParams.get('tab') === 'funding') body += `<div class="module-record-row"><h3>Synthetic award</h3>Claim progress<a href="/grants/award-conditions?awardId=${wrongRecord ? 'other' : NAV_AWARD}">Save award conditions and view history</a></div>`;
+    }
+    if (current.pathname === '/grants') body += `<nav data-testid="page-tabs-nav">${tabLink('opportunities')}${tabLink('awards')}</nav><div id="award-stack-${NAV_PROJECT}"><h3>Synthetic project</h3><a href="/grants/award-conditions?awardId=${wrongRecord ? 'other' : NAV_AWARD}">Conditions: Synthetic award</a></div>`;
+    if (current.pathname === '/invoicing') body += `<nav aria-label="Invoicing direction"><a href="${directionHref(Object.fromEntries(current.searchParams), 'reimbursement')}" aria-current="page">Funder reimbursements</a></nav><li id="invoice-record-${wrongRecord ? 'other' : NAV_REQUEST}"><p class="text-sm font-semibold">${wrongNumber ? 'INV-9' : 'INV-1'}</p>\n<a href="/invoicing?resubmit=${NAV_REQUEST}#record-invoice">Resubmit</a></li>`;
+    // Traps precede the real links. The helper must skip them, with no URL in evidence.
+    if (unsafe) body = `<a href="https://elsewhere.test/projects">external</a><a href="/projects?token=PRIVATE-TOKEN">secret</a><a href="/projects" target="_blank">new window</a><a href="/projects" download>download</a><a href="/projects" data-hidden>hidden</a>` + body;
+    dom?.window.close();
+    dom = new JSDOM(body, { url });
+    if (streaming && hydrated < 1) {
+      for (const el of dom.window.document.querySelectorAll('[aria-current="page"]')) el.removeAttribute('aria-current');
+      for (const el of dom.window.document.querySelectorAll('h1')) el.remove();
+    }
+    if (streaming && hydrated < 2) {
+      for (const el of dom.window.document.querySelectorAll('.module-record-row, [id^="award-stack-"], [id^="invoice-record-"]')) el.remove();
+    }
+    const proto = dom.window.HTMLElement.prototype;
+    proto.checkVisibility = function () { return !this.closest('[data-hidden]'); };
+    proto.getBoundingClientRect = function () { return { width: this.checkVisibility() ? 80 : 0, height: 20 }; };
+    proto.getClientRects = function () { return this.checkVisibility() ? [{}] : []; };
+    proto.scrollIntoView = function () {};
+    Object.defineProperty(proto, 'innerText', { get() { return this.textContent; } });
+  }
+  render();
+  const evaluate = (fn, args) => require('node:vm').runInNewContext('(' + fn.toString() + ')', {
+    document: dom.window.document, location: { href: url, pathname: new URL(url).pathname }, URL,
+  })(...args);
+  const handle = (el) => ({
+    evaluate: async (fn, ...args) => evaluate(fn, [el, ...args]),
+    click: async () => {
+      assert.ok(el.checkVisibility(), 'Pointer cannot click a hidden control');
+      clicks.push(el.tagName === 'A' ? el.href : 'More');
+      if (el.tagName === 'A') {
+        if (el.target === '_blank' || el.hasAttribute('download')) return;
+        url = el.href; sheet = false;
+      } else sheet = true;
+      render();
+    },
+  });
+  return {
+    clicks, hydrationWaits, url: () => url, viewport: () => ({ width, height: 900 }),
+    $$: async (selector) => [...dom.window.document.querySelectorAll(selector)].map(handle),
+    $: async (selector) => { const el = dom.window.document.querySelector(selector); return el ? handle(el) : null; },
+    evaluate: async (fn, ...args) => evaluate(fn, args),
+    waitForFunction: async (fn, options, ...args) => {
+      if (evaluate(fn, args)) return;
+      if (streaming) for (const stage of [1, 2]) {
+        hydrationWaits.push({ url, stage });
+        render(stage);
+        if (evaluate(fn, args)) return;
+      }
+      if (!evaluate(fn, args)) throw new Error('Navigation wait did not reach its target.');
+    },
+    waitForSelector: async (selector) => { assert.ok(dom.window.document.querySelector(selector)); },
+    goto: async () => { throw new Error('Owner address shortcut forbidden.'); },
+    on: (event, fn) => { const list = events.get(event) ?? []; list.push(fn); events.set(event, list); },
+    off: (event, fn) => events.set(event, events.get(event).filter((entry) => entry !== fn)),
+    setViewport: async (value) => { width = value.width; },
+    emulateMediaFeatures: async (features) => dom.window.document.documentElement.classList.toggle('dark', features[0]?.value === 'dark'),
+    close: () => dom.window.close(),
+  };
+}
+
+test('award navigation waits through absent streamed tab selection and saved records', async () => {
+  const page = navigationPage({ streaming: true });
+  const observations = [];
+  const go = N.createAwardNavigator({ page, origin: LOCAL_ORIGIN, ids: { projectId: NAV_PROJECT }, state: navState(), B: { settle: async () => {} }, observations });
+  try {
+    for (const route of [`/projects/${NAV_PROJECT}`, `/projects/${NAV_PROJECT}?tab=overview`, `/projects/${NAV_PROJECT}?tab=funding`,
+      `/grants?focusProjectId=${NAV_PROJECT}&tab=opportunities`, `/grants?focusProjectId=${NAV_PROJECT}&tab=awards`, '/invoicing']) await go(route);
+    for (const stage of [1, 2]) {
+      assert.ok(page.hydrationWaits.some((wait) => wait.url.endsWith('tab=funding') && wait.stage === stage));
+      assert.ok(page.hydrationWaits.some((wait) => wait.url.includes('tab=awards') && wait.stage === stage));
+      assert.ok(page.hydrationWaits.some((wait) => wait.url.endsWith('/invoicing') && wait.stage === stage));
+    }
+    assert.ok(observations.some((row) => row.tab === 'funding'));
+    assert.ok(observations.some((row) => row.tab === 'awards'));
+    assert.ok(observations.some((row) => row.tab === 'reimbursement'));
+  } finally { page.close(); }
+});
+
+test('award navigation follows visible project, grants, invoice and workspace links, with phone More and selected tabs', async () => {
+  for (const phone of [false, true]) {
+    const page = navigationPage({ phone, unsafe: true });
+    const observations = [];
+    const go = N.createAwardNavigator({ page, origin: LOCAL_ORIGIN, ids: { projectId: NAV_PROJECT }, state: navState(), B: { settle: async () => {} }, observations });
+    try {
+      for (const route of ['/workspace', `/projects/${NAV_PROJECT}?tab=funding`, `/grants?focusProjectId=${NAV_PROJECT}&tab=opportunities`,
+        `/grants?focusProjectId=${NAV_PROJECT}&tab=awards`, '/invoicing', '/dashboard']) await go(route);
+      assert.ok(observations.every((entry) => entry.width === (phone ? 390 : 1440) && entry.via === 'visible existing link or tab'));
+      assert.ok(observations.some((entry) => entry.path === '/grants' && entry.tab === 'awards' && entry.projectId === NAV_PROJECT));
+      assert.ok(page.clicks.some((href) => href === LOCAL_ORIGIN + `/projects/${NAV_PROJECT}?tab=funding`));
+      assert.strictEqual(page.clicks.includes('More'), phone);
+      assert.ok(page.clicks.every((href) => href === 'More' || !/elsewhere|token=/.test(href)));
+      assert.ok(!JSON.stringify(observations).includes('PRIVATE-TOKEN'));
+    } finally { page.close(); }
+  }
+});
+
+test('award navigation stops on absent links, the wrong project, inactive tabs and missing saved rows', async () => {
+  for (const [config, route, reason] of [
+    [{ missing: true }, `/grants?focusProjectId=${NAV_PROJECT}&tab=awards`, /No visible existing link/],
+    [{ wrongProject: true }, `/projects/${NAV_PROJECT}?tab=funding`, /No visible existing link/],
+    [{ wrongTab: true }, `/projects/${NAV_PROJECT}?tab=funding`, /requested tab/],
+    [{ wrongRecord: true }, '/invoicing', /saved request record/],
+    [{ wrongNumber: true }, '/invoicing', /saved request record/],
+    [{ wrongRecord: true }, `/projects/${NAV_PROJECT}?tab=funding`, /saved award record/],
+    [{ wrongRecord: true }, `/grants?focusProjectId=${NAV_PROJECT}&tab=awards`, /saved award record/],
+  ]) {
+    const page = navigationPage(config);
+    const observations = [];
+    const go = N.createAwardNavigator({ page, origin: LOCAL_ORIGIN, ids: { projectId: NAV_PROJECT }, state: navState(), B: { settle: async () => {} }, observations });
+    try {
+      await assert.rejects(go(route), reason);
+      assert.ok(!observations.some((entry) => entry.path + (entry.tab ? '?tab=' + entry.tab : '') === route));
+    } finally { page.close(); }
+  }
+});
+
+test('award navigation accepts only its origin, route, project and secret-free query shapes', () => {
+  const target = (route) => lib.awardNavigationTarget(route, LOCAL_ORIGIN, NAV_PROJECT);
+  assert.strictEqual(target(`/grants?focusProjectId=${NAV_PROJECT}&tab=awards`).pathname, '/grants');
+  for (const route of ['https://elsewhere.test/projects', 'http://owner:PRIVATE-TOKEN@localhost:3590/projects',
+    '/projects?token=PRIVATE-TOKEN', '/projects#PRIVATE-TOKEN', '/sign-in', '/projects/other', '/grants',
+    `/grants?focusProjectId=other&tab=awards`, `/projects/${NAV_PROJECT}?tab=overview&tab=funding`, '/invoicing?direction=receivables']) {
+    assert.throws(() => target(route), (error) => /Award|Grants/.test(error.message) && !/PRIVATE-TOKEN|owner:/.test(error.message));
+  }
+  assert.strictEqual(lib.awardNavigationTarget(`/invoicing?resubmit=${NAV_REQUEST}#record-invoice`, LOCAL_ORIGIN, NAV_PROJECT, [NAV_REQUEST]).searchParams.get('resubmit'), NAV_REQUEST);
+  assert.throws(() => target(`/invoicing?resubmit=${NAV_REQUEST}#record-invoice`), /unexpected query/);
+});
+
+test('a known Resubmit link can return to the plain register through visible navigation', async () => {
+  const page = navigationPage({ phone: true });
+  const observations = [];
+  const go = N.createAwardNavigator({ page, origin: LOCAL_ORIGIN, ids: { projectId: NAV_PROJECT }, state: navState(), B: { settle: async () => {} }, observations });
+  try {
+    await go('/invoicing');
+    assert.strictEqual(await N.clickAwardLink(page, (href) => new URL(href).searchParams.get('resubmit') === NAV_REQUEST), true);
+    assert.ok(new URL(page.url()).searchParams.has('resubmit'));
+    await go('/invoicing');
+    assert.strictEqual(new URL(page.url()).searchParams.has('resubmit'), false);
+    assert.strictEqual(observations.length, 2);
+    assert.ok(!JSON.stringify(observations).includes('resubmit='));
+  } finally { page.close(); }
+});
+
+test('award navigation verifies final project, award and request identities and selected tabs', () => {
+  const state = navState();
+  const expectedUrl = LOCAL_ORIGIN + `/projects/${NAV_PROJECT}?tab=funding`;
+  const valid = { actualUrl: expectedUrl, expectedUrl, origin: LOCAL_ORIGIN, projectId: NAV_PROJECT, selectedTab: 'funding', state,
+    identity: { projectName: state.projectName, awardMatches: 1, requests: [] } };
+  lib.assertAwardNavigation(valid);
+  for (const [change, reason] of [
+    [{ selectedTab: 'overview' }, /requested tab/],
+    [{ identity: { ...valid.identity, projectName: 'Different project' } }, /wrong project record/],
+    [{ identity: { ...valid.identity, awardMatches: 2 } }, /saved award record/],
+    [{ actualUrl: expectedUrl.replace('funding', 'overview') }, /requested screen/],
+  ]) assert.throws(() => lib.assertAwardNavigation({ ...valid, ...change }), reason);
+  const invoice = { ...valid, actualUrl: LOCAL_ORIGIN + '/invoicing', expectedUrl: LOCAL_ORIGIN + '/invoicing', selectedTab: 'reimbursement',
+    identity: { requests: [{ id: NAV_REQUEST, number: 'INV-1' }] } };
+  lib.assertAwardNavigation(invoice);
+  assert.throws(() => lib.assertAwardNavigation({ ...invoice, identity: { requests: [{ id: NAV_REQUEST, number: 'INV-2' }] } }), /saved request record/);
+  assert.throws(() => lib.assertAwardNavigation({ ...invoice, identity: { requests: [{ id: 'other', number: 'INV-1' }] } }), /saved request record/);
+  assert.throws(() => lib.assertAwardNavigation({ ...invoice, identity: { requests: [...invoice.identity.requests, ...invoice.identity.requests] } }), /saved request record/);
+});
+
+test('the actual owner go binding and request row helper use the saved identities through visible navigation', async () => {
+  const vm = require('node:vm');
+  const source = fs.readFileSync(path.join(__dirname, 'award-job-journey.js'), 'utf8');
+  const binding = source.slice(source.indexOf('  const go = '), source.indexOf('  async function step('));
+  const page = navigationPage();
+  const state = navState();
+  const sandbox = { N, page, origin: LOCAL_ORIGIN, ids: { projectId: NAV_PROJECT }, state,
+    B: { settle: async () => {} }, navigationObservations: [], URL };
+  try {
+    const go = vm.runInNewContext(binding + '\ngo;', sandbox);
+    await go('/workspace');
+    assert.strictEqual(page.url(), LOCAL_ORIGIN + '/workspace');
+    assert.strictEqual(sandbox.navigationObservations.length, 1);
+    const start = source.indexOf('  async function rowSelector(');
+    const end = source.indexOf('  async function clickInRow(', start);
+    await go('/invoicing');
+    const row = vm.runInNewContext('(' + source.slice(start, end).trim() + ')', { ...sandbox, go: async () => {} });
+    assert.strictEqual(await row('INV-1'), `[id="invoice-record-${NAV_REQUEST}"]`);
+    state.requests[0].invoiceId = 'other';
+    await assert.rejects(row('INV-1'), /saved request/);
+  } finally { page.close(); }
+});
+
+test('the actual screens step forwards its navigator and owner page to the scoped scanner', async () => {
+  const source = fs.readFileSync(path.join(__dirname, 'award-job-journey.js'), 'utf8');
+  const start = source.indexOf('      const rules = await ', source.indexOf("await step('screens'"));
+  const statement = source.slice(start, source.indexOf(';', start) + 1);
+  const page = {};
+  const go = () => {};
+  let called = false;
+  const sandbox = { page, go, screens: [], out: 'unused', secrets: [], axeSource: '', state: { screens: [] },
+    B: { scanScreens: () => { throw new Error('Shared deep-link scanner forbidden.'); } },
+    N: { scanAwardScreens: async (options) => {
+      assert.strictEqual(options.page, page);
+      assert.strictEqual(options.go, go);
+      called = true;
+      return [];
+    } },
+  };
+  await require('node:vm').runInNewContext('(async () => { ' + statement + ' })()', sandbox);
+  assert.strictEqual(called, true);
+});
+
+test('the award scanner navigates every required screen at both widths and modes, checks readiness, and restores the page', async () => {
+  const rows = [];
+  const observations = [];
+  const dir = tempDir();
+  fs.mkdirSync(path.join(dir, 'screens'));
+  fs.mkdirSync(path.join(dir, 'console'));
+  const listeners = new Map();
+  let viewport = { width: 1440, height: 1000 };
+  let mode = 'light';
+  let wrongMode = false;
+  const page = {
+    viewport: () => viewport, url: () => LOCAL_ORIGIN + '/dashboard',
+    setViewport: async (value) => { viewport = value; },
+    emulateMediaFeatures: async (features) => { mode = features[0]?.value ?? 'light'; },
+    evaluate: async () => wrongMode ? 'wrong-mode' : mode,
+    on: (event, fn) => listeners.set(event, fn), off: (event) => listeners.delete(event),
+    goto: async () => { throw new Error('Screen address shortcut forbidden.'); },
+  };
+  let ready = 0;
+  const screens = job.screens.required.map((slug) => ({ slug, route: '/dashboard', assertReady: async ({ tab, navigation }) => {
+    assert.strictEqual(tab, page);
+    assert.ok(navigation);
+    listeners.get('console')({ type: () => 'error', text: () => 'Synthetic console error' });
+    listeners.get('pageerror')(new Error('Synthetic page exception'));
+    ready++;
+  } }));
+  const B = { readWholeScreen: async (tab, options) => {
+    assert.strictEqual(tab, page);
+    assert.strictEqual(options.width, viewport.width);
+    assert.strictEqual(options.restoreLayout, true);
+    assert.deepStrictEqual(options.tags, require('./first-job-journey-lib').AXE_TAGS);
+    assert.strictEqual(ready, observations.length);
+    return { results: { violations: [{ id: 'synthetic-rule', impact: 'serious', nodes: [{}] }] }, horizontalScroll: true };
+  } };
+  const run = (go) => N.scanAwardScreens({ page, go, screens, out: dir, secrets: [], axeSource: 'fixture', rows, B });
+  const rules = await run(async (route) => { observations.push({ route, width: viewport.width, mode }); return { via: 'fixture link' }; });
+  assert.strictEqual(rules.length, 16);
+  assert.ok(rules.every((entry) => entry.rules.some((rule) => rule.id === 'synthetic-rule')));
+  assert.strictEqual(rows.length, 16);
+  assert.strictEqual(ready, 16);
+  assert.strictEqual(observations.length, 16);
+  assert.deepStrictEqual([...new Set(observations.map((entry) => entry.width))].sort(), [1440, 390]);
+  assert.deepStrictEqual([...new Set(observations.map((entry) => entry.mode))].sort(), ['dark', 'light']);
+  assert.ok(rows.every((row) => row.paneUnrolled));
+  assert.ok(rows.every((row) => row.axe.serious === 1 && row.consoleErrors === 2 && row.horizontalScroll));
+  assert.deepStrictEqual(viewport, { width: 1440, height: 1000 });
+  assert.strictEqual(listeners.size, 0);
+  assert.strictEqual(mode, 'light');
+  wrongMode = true;
+  await assert.rejects(run(async () => ({ via: 'fixture link' })), /wrong color mode/);
+  wrongMode = false;
+  await assert.rejects(run(async () => { throw new Error('No visible link'); }), /No visible link/);
+  assert.strictEqual(rows.length, 16, 'a failed navigation must not add a scan row');
+  assert.deepStrictEqual(viewport, { width: 1440, height: 1000 });
+  assert.strictEqual(listeners.size, 0);
+});
+
+// Run the real unroll/reader on persistent DOM nodes with declared geometry.
+// Only its 600ms timers are immediate. This does not model Chrome CSS or axe.
+function persistentScreenPage() {
+  const dom = new JSDOM('<main style="height: 100px !important; max-height: 100px; overflow: hidden scroll; color: red"></main><aside></aside>', { url: LOCAL_ORIGIN });
+  const nodes = [...dom.window.document.querySelectorAll('main, aside')];
+  const styles = nodes.map((el) => el.getAttribute('style'));
+  let viewport = { width: 1440, height: 1000 };
+  let failure = null;
+  let mode = 'light';
+  const starts = [];
+  const listeners = new Map();
+  const emit = (event, value) => { for (const fn of listeners.get(event) ?? []) fn(value); };
+  for (const el of nodes) {
+    Object.defineProperty(el, 'scrollHeight', { get: () => 1100 });
+    Object.defineProperty(el, 'clientHeight', { get: () => failure !== 'unroll' && el.style.height === 'auto' ? 1100 : 100 });
+  }
+  const root = dom.window.document.documentElement;
+  Object.defineProperty(root, 'clientWidth', { get: () => viewport.width });
+  Object.defineProperty(root, 'scrollWidth', { get: () => nodes[0].style.height === 'auto' ? viewport.width : viewport.width + 20 });
+  Object.defineProperty(root, 'scrollHeight', { get: () => viewport.height });
+  const sandbox = { window: dom.window, document: dom.window.document,
+    getComputedStyle: (el) => ({ overflowY: nodes.includes(el) ? (failure === 'unroll' ? 'auto' : el.style.overflowY || (el.style.overflow === 'visible' ? 'visible' : 'auto')) : 'visible' }) };
+  const vm = require('node:vm');
+  const context = vm.createContext(sandbox);
+  dom.window.axe = { run: async () => {
+    assert.ok(nodes.every((el) => el.style.height === 'auto'), 'axe must read the expanded content');
+    emit('console', { type: () => 'error', text: () => 'Synthetic PRIVATE-SCAN error' });
+    if (failure === 'axe') throw new Error('Synthetic axe failure');
+    return { violations: [] };
+  } };
+  const page = {
+    viewport: () => ({ ...viewport }), url: () => LOCAL_ORIGIN + '/dashboard',
+    setViewport: async (value) => { viewport = { ...value }; dom.window.innerHeight = value.height; },
+    emulateMediaFeatures: async (features) => { mode = features[0]?.value ?? 'light'; root.classList.toggle('dark', mode === 'dark'); },
+    evaluate: async (fn, ...args) => typeof fn === 'string' ? vm.runInContext(fn, context) : vm.runInContext('(' + fn.toString() + ')', context)(...args),
+    screenshot: async () => { if (failure === 'screenshot') throw new Error('Synthetic screenshot failure'); },
+    on: (event, fn) => { const set = listeners.get(event) ?? new Set(); set.add(fn); listeners.set(event, set); },
+    off: (event, fn) => listeners.get(event)?.delete(fn),
+  };
+  const helperPath = path.join(__dirname, 'journey-browser-lib.js');
+  const B = vm.runInNewContext(fs.readFileSync(helperPath, 'utf8') + '\nmodule.exports;', {
+    module: { exports: {} }, require: require('node:module').createRequire(helperPath), process: { env: {} }, setTimeout: (fn) => fn(),
+  });
+  return { page, B, nodes, dom, styles, starts,
+    fail: (stage) => { failure = stage; }, mode: () => mode,
+    assertClean: () => {
+      assert.deepStrictEqual(nodes.map((el) => el.getAttribute('style')), styles, 'all inline style bytes and priorities must be restored');
+      assert.strictEqual(dom.window.__openplanUnrollSeen, undefined, 'unroll measurements must not survive');
+      assert.strictEqual(dom.window.__openplanUnrollRestore, undefined, 'style custody must not survive');
+    },
+    go: async () => {
+      starts.push({ ...viewport, mode });
+      assert.deepStrictEqual(nodes.map((el) => el.getAttribute('style')), styles, 'next sample must start with original styles');
+      if (failure === 'navigation') { emit('pageerror', new Error('Synthetic PRIVATE-SCAN navigation failure')); throw new Error('Synthetic navigation failure'); }
+      return { via: 'fixture link' };
+    }, listeners, emit,
+  };
+}
+
+test('the award scanner restores persistent DOM styles before every width and mode and retains original-width overflow', async () => {
+  const f = persistentScreenPage();
+  const dir = tempDir();
+  fs.mkdirSync(path.join(dir, 'console'));
+  const rows = [];
+  try {
+    await N.scanAwardScreens({ page: f.page, B: f.B, go: f.go, screens: [{ slug: 'fixture', route: '/dashboard', assertReady: async () => {} }],
+      out: dir, secrets: ['PRIVATE-SCAN'], axeSource: 'void 0', rows });
+    f.assertClean();
+    assert.deepStrictEqual(f.starts, [
+      { width: 1440, height: 900, mode: 'light' }, { width: 1440, height: 900, mode: 'dark' },
+      { width: 390, height: 900, mode: 'light' }, { width: 390, height: 900, mode: 'dark' },
+    ]);
+    assert.ok(rows.length === 4 && rows.every((row) => row.horizontalScroll && row.consoleErrors === 1));
+    assert.deepStrictEqual(f.page.viewport(), { width: 1440, height: 1000 });
+    assert.strictEqual(f.mode(), 'light');
+    assert.ok([...f.listeners.values()].every((set) => set.size === 0));
+  } finally { f.dom.window.close(); }
+});
+
+test('award scan cleanup restores layout and keeps scrubbed console evidence on navigation, readiness, unroll, axe and screenshot failures', async () => {
+  for (const failure of ['navigation', 'readiness', 'unroll', 'axe', 'screenshot']) {
+    const f = persistentScreenPage();
+    const dir = tempDir();
+    fs.mkdirSync(path.join(dir, 'console'));
+    const rows = [];
+    const outerErrors = [];
+    const outer = (error) => outerErrors.push(error.message);
+    f.page.on('pageerror', outer);
+    f.fail(failure);
+    try {
+      await assert.rejects(N.scanAwardScreens({ page: f.page, B: f.B, go: f.go,
+        screens: [{ slug: 'fixture', route: '/dashboard', assertReady: async () => {
+          if (failure === 'readiness') { f.emit('pageerror', new Error('Synthetic PRIVATE-SCAN readiness failure')); throw new Error('Synthetic readiness failure'); }
+        } }], out: dir, secrets: ['PRIVATE-SCAN'], axeSource: 'void 0', rows }),
+      failure === 'unroll' ? /twelve rounds/ : new RegExp('Synthetic ' + failure + ' failure'));
+      f.assertClean();
+      assert.deepStrictEqual(f.page.viewport(), { width: 1440, height: 1000 });
+      assert.strictEqual(f.mode(), 'light');
+      assert.strictEqual(rows.length, 0);
+      const consoleText = fs.readFileSync(path.join(dir, 'console', 'fixture-1440-light.txt'), 'utf8');
+      assert.ok(!consoleText.includes('PRIVATE-SCAN'));
+      if (failure !== 'unroll') assert.ok(consoleText.includes('Synthetic'), 'failed samples retain console evidence');
+      assert.strictEqual(f.listeners.get('pageerror').size, 1, 'the owner listener survives cleanup');
+      f.emit('pageerror', new Error('owner listener retained'));
+      assert.strictEqual(outerErrors.at(-1), 'owner listener retained');
+      assert.strictEqual(f.listeners.get('console').size, 0);
+    } finally { f.dom.window.close(); }
+  }
+});
+
+test('opt-in whole-screen reads restore their original viewport on success and reader failures', async () => {
+  for (const failure of [null, 'unroll', 'axe', 'screenshot']) {
+    const f = persistentScreenPage();
+    f.fail(failure);
+    try {
+      const read = () => f.B.readWholeScreen(f.page, { width: 1440, height: 1000, axeSource: 'void 0', tags: [], screenshotPath: 'unused', restoreLayout: true });
+      if (failure) await assert.rejects(read(), failure === 'unroll' ? /twelve rounds/ : new RegExp('Synthetic ' + failure + ' failure'));
+      else await read();
+      f.assertClean();
+      assert.deepStrictEqual(f.page.viewport(), { width: 1440, height: 1000 });
+    } finally { f.dom.window.close(); }
+  }
+});
+
+test('shared whole-screen callers retain legacy unroll behavior unless restoration is requested', async () => {
+  const f = persistentScreenPage();
+  try {
+    const result = await f.B.readWholeScreen(f.page, { width: 1440, height: 1000, axeSource: 'void 0', tags: [] });
+    assert.strictEqual(result.horizontalScroll, true);
+    assert.ok(f.nodes.every((el) => el.style.height === 'auto'));
+    assert.ok(f.dom.window.__openplanUnrollSeen?.has(f.nodes[0]));
+    assert.ok(f.page.viewport().height > 1000);
+    assert.strictEqual(f.dom.window.__openplanUnrollRestore, undefined);
+  } finally { f.dom.window.close(); }
+});
+
+test('award screen scans use verified link receipts without manufacturing an HTTP success', () => {
+  const state = example().journeys[0];
+  const expectedUrl = PROOF_ORIGIN + '/projects/project?tab=funding';
+  const scan = { ...state.screenReadings.at(-4), state, actualUrl: expectedUrl, expectedUrl,
+    workspaceId: 'a', expectedWorkspace: 'a', text: state.award.title + '\nClaim progress',
+    navigation: { via: 'visible existing link or tab', path: '/projects/project', tab: 'funding', projectId: state.award.projectId } };
+  lib.assertAwardScreen(scan, job);
+  for (const changes of [{ navigation: { ...scan.navigation, via: 'direct address' } }, { navigation: null }, { status: 404 }, { navigation: { ...scan.navigation, tab: 'overview' } },
+    { navigation: { ...scan.navigation, projectId: 'other' } }, { navigation: { ...scan.navigation, path: '/dashboard' } }]) {
+    assert.throws(() => lib.assertAwardScreen({ ...scan, ...changes }, job), /did not reach its route/);
+  }
+});

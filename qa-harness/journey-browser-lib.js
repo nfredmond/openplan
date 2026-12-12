@@ -456,10 +456,10 @@ const UNROLL_MAX_HEIGHT = 30000;
  * in UNROLL_MAX_HEIGHT, so a partial reading is never recorded as whole.
  * Returns the viewport height it settled on.
  */
-async function unrollScreen(tab, { width, height }) {
+async function unrollScreen(tab, { width, height, restoreLayout = false }) {
   let current = height;
   for (let round = 0; round < 12; round += 1) {
-    const hidden = await tab.evaluate(() => {
+    const hidden = await tab.evaluate((restore) => {
       const seen = window.__openplanUnrollSeen || (window.__openplanUnrollSeen = new WeakMap());
       let most = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
       for (const el of document.querySelectorAll('*')) {
@@ -469,6 +469,9 @@ async function unrollScreen(tab, { width, height }) {
         if (below <= 1) continue;
         const before = seen.get(el);
         if (before && before.clientHeight >= el.clientHeight) {
+          if (restore && !window.__openplanUnrollRestore.has(el)) {
+            window.__openplanUnrollRestore.set(el, el.getAttribute('style'));
+          }
           // The viewport grew and this scroller did not: let it grow with its content.
           el.style.setProperty('height', 'auto', 'important');
           el.style.setProperty('max-height', 'none', 'important');
@@ -480,7 +483,7 @@ async function unrollScreen(tab, { width, height }) {
         most = Math.max(most, below);
       }
       return most;
-    });
+    }, restoreLayout);
     if (hidden <= 1) return current;
     current += hidden;
     if (current > UNROLL_MAX_HEIGHT) throw new Error(`The screen at ${width} px needs a viewport over ${UNROLL_MAX_HEIGHT} px to show whole; axe would miss what lies below.`);
@@ -496,13 +499,36 @@ async function unrollScreen(tab, { width, height }) {
  * unroll it (unrollScreen), run axe on the whole screen and take the
  * full-page screenshot. Returns axe's results and horizontalScroll.
  */
-async function readWholeScreen(tab, { width, height, axeSource, tags, screenshotPath }) {
-  const horizontalScroll = await tab.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
-  await unrollScreen(tab, { width, height });
-  await tab.evaluate(axeSource);
-  const results = await tab.evaluate((wanted) => window.axe.run(document, { runOnly: { type: 'tag', values: wanted }, resultTypes: ['violations'] }), tags);
-  if (screenshotPath) await tab.screenshot({ path: screenshotPath, fullPage: true });
-  return { results, horizontalScroll };
+async function readWholeScreen(tab, { width, height, axeSource, tags, screenshotPath, restoreLayout = false }) {
+  // Existing callers close their document. Reused pages opt in to restoration.
+  const viewport = restoreLayout ? tab.viewport() : null;
+  if (restoreLayout) await tab.evaluate(() => {
+    delete window.__openplanUnrollSeen;
+    window.__openplanUnrollRestore = new Map();
+  });
+  try {
+    const horizontalScroll = await tab.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
+    await unrollScreen(tab, { width, height, restoreLayout });
+    await tab.evaluate(axeSource);
+    const results = await tab.evaluate((wanted) => window.axe.run(document, { runOnly: { type: 'tag', values: wanted }, resultTypes: ['violations'] }), tags);
+    if (screenshotPath) await tab.screenshot({ path: screenshotPath, fullPage: true });
+    return { results, horizontalScroll };
+  } finally {
+    if (restoreLayout) {
+      try {
+        await tab.evaluate(() => {
+          for (const [el, style] of window.__openplanUnrollRestore ?? []) {
+            if (style === null) el.removeAttribute('style');
+            else el.setAttribute('style', style);
+          }
+          delete window.__openplanUnrollSeen;
+          delete window.__openplanUnrollRestore;
+        });
+      } finally {
+        await tab.setViewport(viewport);
+      }
+    }
+  }
 }
 
 /**
