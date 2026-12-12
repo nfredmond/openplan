@@ -912,6 +912,11 @@ export function buildPortfolioFundingSnapshot(input: {
     if (projectSnapshots.some((snapshot) => (snapshot.retentionHeld ?? 0) > 0 || (snapshot.overClaimedAmount ?? 0) > 0)) {
       reimbursementLabel = "Review reimbursement exceptions";
       reimbursementReason = "Check withheld retention and claims above individual award ceilings before closing the affected awards.";
+    } else if (uninvoicedAwardAmount === null || paidReimbursementAmount === null || outstandingReimbursementAmount === null) {
+      reimbursementLabel = "Reimbursement availability unassessed";
+      reimbursementReason = projectSnapshots.some((snapshot) => snapshot.closureUnassessed)
+        ? "Verify the closeout records before using the remaining balance. Recorded payments alone cannot establish a financial closeout."
+        : "Check individual award links and request amounts before using reimbursement totals.";
     } else if (projectSnapshots.some((snapshot) => snapshot.financiallyClosed) && projectSnapshots.every((snapshot) => snapshot.financiallyClosed || snapshot.awardCount === 0)) {
       reimbursementLabel = "Financially closed";
       reimbursementReason = "All recorded awards have financial closeouts. Paid amounts exclude released balances.";

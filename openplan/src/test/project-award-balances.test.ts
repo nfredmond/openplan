@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  buildProjectFundingProfileScan, buildProjectFundingSnapshot,
+  buildPortfolioFundingSnapshot, buildProjectFundingProfileScan, buildProjectFundingSnapshot,
   buildProjectFundingStackSummary, type FundingAwardLike, type FundingInvoiceLike,
 } from "@/lib/projects/funding";
 import { getReimbursementActionLabel } from "@/lib/grants/page-helpers";
@@ -121,5 +121,41 @@ describe("award ceilings remain independent in project totals", () => {
     expect(snapshot.uninvoicedAwardAmount).toBe(600);
     expect(closeout(snapshot)?.status).toBe("blocked");
     expect(closeout(snapshot)?.detail).toContain("$40.00");
+  });
+});
+
+describe("RTP reimbursement totals preserve the evidence behind an award closure", () => {
+  it.each([false, true])("keeps the payment but withholds a paid verdict on imported closure, mixed = %s", (mixed) => {
+    const imported = { ...closed, closure_basis: "recorded_on_import", closure_released_amount: null };
+    const packet = buildPortfolioFundingSnapshot({ projects: [
+      { profile: null, awards: [imported], invoices: [settled] },
+      ...(mixed ? [{ profile: null, awards: [awards[1]], invoices: [{ ...excess, amount: 200 }] }] : []),
+    ] });
+    expect(packet.paidReimbursementAmount).toBe(400);
+    expect(packet.outstandingReimbursementAmount).toBe(mixed ? 200 : 0);
+    expect(packet.uninvoicedAwardAmount).toBeNull();
+    expect(packet.reimbursementLabel).toBe("Reimbursement availability unassessed");
+    expect(packet.reimbursementReason).toMatch(/verify.*closeout/i);
+    expect(packet.reimbursementReason).not.toContain("have been paid");
+  });
+
+  it("names verified release separately from the payment", () => {
+    const packet = buildPortfolioFundingSnapshot({ projects: [
+      { profile: null, awards: [closed], invoices: [settled] },
+    ] });
+    expect(packet.paidReimbursementAmount).toBe(400);
+    expect(packet.uninvoicedAwardAmount).toBe(0);
+    expect(packet.reimbursementLabel).toBe("Financially closed");
+    expect(packet.reimbursementReason).toContain("exclude released balances");
+  });
+
+  it("refuses the no-packets fallback on incompatible award links", () => {
+    const packet = buildPortfolioFundingSnapshot({ projects: [
+      { profile: null, awards: [awards[1]], invoices: [settled] },
+    ] });
+    expect(packet.paidReimbursementAmount).toBeNull();
+    expect(packet.uninvoicedAwardAmount).toBeNull();
+    expect(packet.reimbursementLabel).toBe("Reimbursement availability unassessed");
+    expect(packet.reimbursementReason).toMatch(/award links/i);
   });
 });

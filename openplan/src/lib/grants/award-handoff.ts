@@ -174,7 +174,7 @@ export function checkedFundingRead<T extends FundingRead>(read: T | null | undef
   return {
     data: null,
     count: null,
-    error: { message: "The award or invoice records are incomplete. Check the full register before using totals." },
+    error: { message: "The financial records are incomplete. Check the full register before using totals." },
   };
 }
 

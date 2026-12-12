@@ -402,7 +402,7 @@ export type WorkspaceReceivablesObservation = {
 };
 
 export type WorkspaceModuleObservations = {
-  fundingReads?: { awards: boolean; invoices: boolean; packets: boolean };
+  fundingReads?: { awards: boolean; invoices: boolean; packets: boolean; profiles?: boolean };
   engagement: WorkspaceEngagementObservation;
   safety: WorkspaceSafetyObservation;
   modeling: WorkspaceModelingObservation;
@@ -416,6 +416,9 @@ export type WorkspaceModuleObservations = {
 };
 
 export type WorkspaceOperationsSummary = {
+  /** Preserve a withheld reimbursement decision even if another command leads. */
+  reimbursementNotice?: string | null;
+  fundingGapUnassessed?: boolean;
   posture: "stable" | "active" | "attention";
   headline: string;
   detail: string;
@@ -540,14 +543,22 @@ export function parseStoredRtpFundingReview(
   if(snapshot.comparableFunding) return {label:"Recorded award ceilings; coverage unassessed",detail:"Retained version/currency funding snapshot is available. Target cost comparability and reimbursement coverage remain unassessed.",needsAttention:true};
   const gapProjectCount = asNumber(snapshot.gapProjectCount) ?? 0;
   const likelyCoveredProjectCount = asNumber(snapshot.likelyCoveredProjectCount) ?? 0;
-  const outstandingReimbursementAmount = asNumber(snapshot.outstandingReimbursementAmount) ?? 0;
-  const uninvoicedAwardAmount = asNumber(snapshot.uninvoicedAwardAmount) ?? 0;
+  const outstandingReimbursementAmount = asNumber(snapshot.outstandingReimbursementAmount);
+  const uninvoicedAwardAmount = asNumber(snapshot.uninvoicedAwardAmount);
   const linkedProjectCount = asNumber(snapshot.linkedProjectCount) ?? 0;
 
   if (gapProjectCount > 0) {
     return {
       label: "Funding gap review",
       detail: `${gapProjectCount} linked RTP project${gapProjectCount === 1 ? " still carried" : "s still carried"} an uncovered funding gap when this packet was generated.`,
+      needsAttention: true,
+    };
+  }
+
+  if (outstandingReimbursementAmount === null || uninvoicedAwardAmount === null) {
+    return {
+      label: "Reimbursement availability unassessed",
+      detail: "Verify award terms, request links and closeout records before relying on this packet.",
       needsAttention: true,
     };
   }
@@ -1050,13 +1061,13 @@ export async function loadWorkspaceOperationsSummaryForWorkspace(
       .limit(200),
     supabase
       .from("project_submittals")
-      .select("id, project_id, submittal_type, status, updated_at, projects!inner(workspace_id)")
+      .select("id, project_id, submittal_type, status, updated_at, projects!inner(workspace_id)", { count: "exact" })
       .eq("projects.workspace_id", workspaceId)
       .order("updated_at", { ascending: false })
       .limit(200),
     supabase
       .from("project_funding_profiles")
-      .select("project_id, funding_need_amount, local_match_need_amount")
+      .select("project_id, funding_need_amount, local_match_need_amount", { count: "exact" })
       .eq("workspace_id", workspaceId)
       .limit(200),
     supabase
@@ -1174,12 +1185,12 @@ export async function loadWorkspaceOperationsSummaryForWorkspace(
   );
   const projectSubmittals = readWorkspaceModuleRows<WorkspaceOperationsProjectSubmittalSourceRow>(
     "project submittals",
-    projectSubmittalsResult,
+    checkedFundingRead(projectSubmittalsResult),
     unreadable
   );
   const projectFundingProfiles = readWorkspaceModuleRows<WorkspaceOperationsProjectFundingProfileSourceRow>(
     "project funding profiles",
-    projectFundingProfilesResult,
+    checkedFundingRead(projectFundingProfilesResult),
     unreadable
   );
 
@@ -1313,7 +1324,12 @@ export async function loadWorkspaceOperationsSummaryForWorkspace(
   );
 
   const moduleObservations: WorkspaceModuleObservations = {
-    fundingReads: { awards: !fundingAwards.clipped, invoices: !fundingInvoices.clipped, packets: !projectSubmittals.clipped },
+    fundingReads: {
+      awards: !fundingAwards.clipped,
+      invoices: !fundingInvoices.clipped,
+      packets: !projectSubmittals.clipped,
+      profiles: !projectFundingProfiles.clipped,
+    },
     engagement: {
       campaigns: engagementCampaigns.total,
       activeCampaigns: countWithinWorkspaceModuleRead(
@@ -1483,10 +1499,8 @@ export function buildWorkspaceOperationsSummary({
         : fallbackRtpFundingSnapshot
           ? {
               unfundedAfterLikelyAmount: (asNumber(fallbackRtpFundingSnapshot.gapProjectCount) ?? 0) > 0 ? 1 : 0,
-              outstandingReimbursementAmount: asNumber(
-                fallbackRtpFundingSnapshot.outstandingReimbursementAmount
-              ) ?? 0,
-              uninvoicedAwardAmount: asNumber(fallbackRtpFundingSnapshot.uninvoicedAwardAmount) ?? 0,
+              outstandingReimbursementAmount: asNumber(fallbackRtpFundingSnapshot.outstandingReimbursementAmount),
+              uninvoicedAwardAmount: asNumber(fallbackRtpFundingSnapshot.uninvoicedAwardAmount),
               likelyCoveredProjectCount: asNumber(fallbackRtpFundingSnapshot.likelyCoveredProjectCount) ?? 0,
             }
           : null
@@ -1616,7 +1630,8 @@ export function buildWorkspaceOperationsSummary({
   const grantModelingOpportunityBreakdownSummary = buildGrantModelingOpportunityBreakdownSummary(
     grantModelingOpportunityBreakdown
   );
-  const fundingProfileProjectIds = new Set(projectFundingProfiles.map((profile) => profile.project_id));
+  const profilesByProject = new Map(projectFundingProfiles.map((profile) => [profile.project_id, profile]));
+  const fundingReads = moduleObservations?.fundingReads;
   const fundingAwardOpportunityIds = new Set(
     fundingAwards.map((award) => award.fundingOpportunityId).filter((value): value is string => Boolean(value))
   );
@@ -1642,7 +1657,7 @@ export function buildWorkspaceOperationsSummary({
     });
   const projectFundingNeedAnchorProjects = [...fundingOpportunitiesByProjectId.entries()]
     .map(([projectId, opportunities]) => {
-      if (fundingProfileProjectIds.has(projectId)) return null;
+      if (fundingReads?.profiles === false || profilesByProject.has(projectId)) return null;
       const project = projects.find((item) => item.id === projectId);
       if (!project) return null;
       const closingSoonCount = opportunities.filter((opportunity) =>
@@ -1666,7 +1681,6 @@ export function buildWorkspaceOperationsSummary({
       }
       return new Date(right.project.updatedAt ?? 0).getTime() - new Date(left.project.updatedAt ?? 0).getTime();
     });
-  const fundingReads = moduleObservations?.fundingReads;
   const awardProfiles = fundingReads?.awards === false ? [] : projectFundingProfiles;
   const fundingGapProjects = awardProfiles
     .map((profile) => {
@@ -1893,19 +1907,28 @@ export function buildWorkspaceOperationsSummary({
       }
       return new Date(right.project.updatedAt ?? 0).getTime() - new Date(left.project.updatedAt ?? 0).getTime();
     });
-  const fundingReimbursementProjects = (fundingReads?.invoices === false || fundingReads?.packets === false ? [] : awardProfiles)
-    .map((profile) => {
-      const project = projects.find((item) => item.id === profile.project_id);
-      if (!project) return null;
-      const awards = fundingAwardsByProjectId.get(profile.project_id) ?? [];
-      if (awards.length === 0) return null;
-      const opportunities = fundingOpportunitiesByProjectId.get(profile.project_id) ?? [];
-      const invoices = (fundingInvoicesByProjectId.get(profile.project_id) ?? []).filter((invoice) =>
+  // Billing advice depends on complete records. A skipped assessment still
+  // needs a disclosure even if this workspace has no actionable commands.
+  const reimbursementReadsIncomplete = fundingReads?.awards === false ||
+    fundingReads?.invoices === false || fundingReads?.packets === false;
+  let reimbursementUnassessed = false;
+  // A funding target is optional. The award and its own requests determine
+  // reimbursement even if no one has set a target for the project.
+  const awardGroups = reimbursementReadsIncomplete ? [] : Array.from(fundingAwardsByProjectId.entries());
+  const fundingReimbursementProjects = awardGroups
+    .map(([projectId, awards]) => {
+      const project = projects.find((item) => item.id === projectId);
+      if (!project) {
+        reimbursementUnassessed = true;
+        return null;
+      }
+      const opportunities = fundingOpportunitiesByProjectId.get(projectId) ?? [];
+      const invoices = (fundingInvoicesByProjectId.get(projectId) ?? []).filter((invoice) =>
         awards.some((award) => award.id === invoice.fundingAwardId)
       );
-      const reimbursementPackets = reimbursementSubmittalsByProjectId.get(profile.project_id) ?? [];
+      const reimbursementPackets = reimbursementSubmittalsByProjectId.get(projectId) ?? [];
       const summary = buildProjectFundingStackSummary(
-        profile,
+        profilesByProject.get(projectId),
         awards.map((award) => ({
           ...award,
           awarded_amount: award.awardedAmount,
@@ -1928,7 +1951,11 @@ export function buildWorkspaceOperationsSummary({
       );
       // Settled amounts remain visible in history. They cannot start a new
       // request or establish availability for an unverified closeout.
-      if (summary.financiallyClosed || !Number.isFinite(summary.uninvoicedAwardAmount)) return null;
+      if (!Number.isFinite(summary.uninvoicedAwardAmount)) {
+        reimbursementUnassessed = true;
+        return null;
+      }
+      if (summary.financiallyClosed) return null;
       const hasReimbursementFollowThrough =
         summary.reimbursementStatus !== "paid" &&
         (summary.uninvoicedAwardAmount > 0 ||
@@ -2563,11 +2590,14 @@ export function buildWorkspaceOperationsSummary({
   const commandQueue = fullCommandQueue.slice(0, 5);
 
   const nextCommand = commandQueue[0] ?? null;
-  const posture = nextCommand
-    ? nextCommand.tone === "warning" || nextCommand.tone === "danger"
-      ? "attention"
-      : "active"
-    : "stable";
+  const reimbursementNotice = reimbursementReadsIncomplete
+    ? "Reimbursement follow-up is unassessed because the financial records could not be read in full."
+    : reimbursementUnassessed
+      ? "Reimbursement availability is unassessed for some awards. Verify the project, closeout records, award terms and request links before billing."
+      : null;
+  const posture = reimbursementNotice || nextCommand?.tone === "warning" || nextCommand?.tone === "danger"
+    ? "attention"
+    : nextCommand ? "active" : "stable";
 
   // An empty queue is the loudest claim this summary makes — it is the sentence
   // the Dashboard, the Command Center and the assistant's runtime cue all lead
@@ -2586,19 +2616,23 @@ export function buildWorkspaceOperationsSummary({
     ? nextCommand.title
     : unreadableReads.length > 0
       ? "Workspace command queue could not be read in full"
-      : "Workspace command queue is clear";
-  const detail = nextCommand
+      : reimbursementNotice
+        ? "Reimbursement follow-up needs review"
+        : "Workspace command queue is clear";
+  const commandDetail = nextCommand
     ? nextCommand.detail
     : unreadableReads.length > 0
       ? `${describeUnreadableWorkspaceReads(unreadableReads)} Nothing needing attention turned up in the records this snapshot could read, which is not the same as nothing needing attention. The unreadable records were not counted at all.`
-      : reports.length > 0
+      : reimbursementNotice ? null : reports.length > 0
         ? `The current workspace has ${reports.length} report record${reports.length === 1 ? "" : "s"}, ${projects.length} project${projects.length === 1 ? "" : "s"}, and no immediate packet or funding-window pressure visible from this snapshot.`
         : "Create the next project, plan, program, or report record so the operations runtime has a real command surface to prioritize.";
 
   return {
     posture,
     headline,
-    detail,
+    detail: [commandDetail, reimbursementNotice].filter(Boolean).join(" "),
+    reimbursementNotice,
+    fundingGapUnassessed: fundingReads?.awards === false || fundingReads?.profiles === false,
     counts: {
       projects: projects.length,
       activeProjects,

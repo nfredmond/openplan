@@ -1,8 +1,12 @@
+import { buildAssistantPreview, buildAssistantResponse } from "@/lib/assistant/respond";
+import { buildAssistantChatContextLines } from "@/lib/assistant/chat-context";
+import type { WorkspaceAssistantContext } from "@/lib/assistant/context";
 import * as grantModeling from "@/lib/grants/modeling-evidence";
 import { describe, expect, it, vi } from "vitest";
 import {
   buildWorkspaceOperationsSummary,
   loadWorkspaceOperationsSummaryForWorkspace,
+  parseStoredRtpFundingReview,
   type WorkspaceOperationsSupabaseLike,
 } from "@/lib/operations/workspace-summary";
 
@@ -67,13 +71,27 @@ function createWorkspaceOperationsSupabaseStub(dataByTable: Record<string, Works
             : ["id", "project_id", "funding_award_id", "amount", "status", "retention_amount", "retention_percent"];
           expect(columns.split(",").map((key) => key.trim())).toEqual(expect.arrayContaining(required));
         }
+        if (table === "project_funding_profiles") {
+          expect(options?.count).toBe("exact");
+          expect(columns.split(",").map((column) => column.trim()).sort())
+            .toEqual(["funding_need_amount", "local_match_need_amount", "project_id"]);
+        }
         if (table === "project_submittals") {
+          expect(options?.count).toBe("exact");
           expect(columns).toBe("id, project_id, submittal_type, status, updated_at, projects!inner(workspace_id)");
         }
         return chain(table);
       },
     }),
   } as unknown as WorkspaceOperationsSupabaseLike;
+}
+
+function assistantWorkspace(operationsSummary: WorkspaceAssistantContext["operationsSummary"]): WorkspaceAssistantContext {
+  return {
+    kind: "workspace", workspace: { id: "workspace-1", name: "Planning", role: "owner" },
+    recentProject: null, recentRuns: [], currentRun: null, baselineRun: null,
+    transit: { readable: true, feeds: [], staleRefetchableFeed: null }, operationsSummary,
+  };
 }
 
 describe("workspace summary RTP funding review", () => {
@@ -95,12 +113,123 @@ describe("workspace summary RTP funding review", () => {
     expect(summary.counts.projectFundingReimbursementStartProjects).toBe(starts);
     expect(summary.counts.projectFundingReimbursementActiveProjects).toBe(0);
     expect(summary.counts.projectFundingGapProjects).toBe(0);
+    const context = assistantWorkspace(summary);
+    const preview = buildAssistantPreview(context);
+    const chat = buildAssistantChatContextLines(context).join(" ");
+    const funding = buildAssistantResponse(context, "workspace-funding");
+    if (missing === "funding awards") {
+      expect(preview.stats).toContainEqual({ label: "Gap projects", value: "Unassessed" });
+      expect(chat).toContain("funding gaps unassessed");
+      expect(funding.summary).toContain("Funding gaps could not be assessed");
+      expect(funding.evidence).toContain("Funding gaps unassessed");
+      expect(JSON.stringify(funding)).not.toContain("Gap projects: 0");
+    } else {
+      expect(chat).toContain("0 projects with funding gaps");
+      expect(funding.evidence).toContain("Gap projects: 0");
+    }
     if (missing) {
       expect(summary.moduleObservations?.unreadable).toContainEqual({
         label: missing, message: expect.stringContaining("incomplete"),
       });
     } else {
       expect(summary.moduleObservations?.unreadable).toEqual([]);
+    }
+  });
+
+  it.each(["absent profile", "clipped profiles", "missing project", "import without profile"])(
+    "assesses reimbursement from award records even with %s", async (mode) => {
+      const missingProject = mode === "missing project";
+      const imported = mode === "import without profile";
+      const source = createWorkspaceOperationsSupabaseStub({
+        projects: missingProject ? [] : [{ id: "p", name: "Project", status: "active", delivery_phase: "delivery", updated_at: null }],
+        project_funding_profiles: mode === "clipped profiles" ? { rows: [], count: 1 } : [],
+        funding_opportunities: mode === "clipped profiles" ? [{
+          id: "op", project_id: "p", title: "Program", opportunity_status: "archived", decision_state: "decline",
+        }] : [],
+        funding_awards: [{
+          id: "a", project_id: "p", title: "Award", awarded_amount: 1000,
+          spending_status: imported ? "fully_spent" : "active", closure_basis: imported ? "recorded_on_import" : null,
+          closed_at: imported ? "2026-12-01T12:00:00Z" : null,
+        }],
+      });
+      const summary = await loadWorkspaceOperationsSummaryForWorkspace(source, "workspace-1");
+      expect(summary.headline).not.toMatch(/queue is clear/i);
+      if (missingProject || imported) {
+        expect(summary.nextCommand).toBeNull();
+        expect(summary.detail).toMatch(/unassessed/);
+      } else {
+        expect(summary.nextCommand?.key).toBe("start-project-reimbursement-packets");
+        expect(summary.nextCommand?.detail).toContain("$1,000");
+      }
+      if (mode === "clipped profiles") {
+        expect(summary.counts.projectFundingNeedAnchorProjects).toBe(0);
+        expect(buildAssistantChatContextLines(assistantWorkspace(summary)).join(" ")).toContain("funding gaps unassessed");
+        expect(summary.moduleObservations?.unreadable).toContainEqual({
+          label: "project funding profiles", message: expect.stringContaining("incomplete"),
+        });
+      }
+    }
+  );
+
+  it.each([200, 201, null])("requires an exact submittal window before reimbursement advice, count %s", async (count) => {
+    const supabase = createWorkspaceOperationsSupabaseStub({
+      projects: [{ id: "p", name: "Project", status: "active", delivery_phase: "delivery", updated_at: null }],
+      project_funding_profiles: [{ project_id: "p", funding_need_amount: 0, local_match_need_amount: 0 }],
+      funding_awards: [{ id: "a", project_id: "p", title: "Award", awarded_amount: 1000, spending_status: "active" }],
+      project_submittals: { count, rows: Array.from({ length: 200 }, (_, index) => ({
+        id: String(index), project_id: "other", submittal_type: "reimbursement", status: "submitted",
+      })) },
+    });
+    const summary = await loadWorkspaceOperationsSummaryForWorkspace(supabase, "workspace-1");
+    const context = assistantWorkspace(summary);
+    const preview = buildAssistantPreview(context);
+    const chat = buildAssistantChatContextLines(context).join(" ");
+    const funding = buildAssistantResponse(context, "workspace-funding");
+    expect(preview.operatorCue?.title).toBe(summary.headline);
+    expect(summary.counts.projectFundingReimbursementStartProjects).toBe(count === 200 ? 1 : 0);
+    if (count === 200) {
+      expect(funding.evidence).toContain("Need reimbursement packets: 1");
+      expect(chat).not.toContain("could not be read in full");
+    } else {
+      expect(preview.facts.join(" ")).toContain("could not be read in full");
+      expect(chat).toContain("financial records could not be read in full");
+      expect(funding.findings.join(" ")).toContain("financial records could not be read in full");
+      expect(funding.evidence.join(" ")).not.toContain("Need reimbursement packets: 0");
+      expect(JSON.stringify({ preview, funding, chat })).not.toMatch(/queue is (currently )?clear/i);
+    }
+    expect(summary.headline).not.toBe("Workspace command queue is clear");
+    if (count === 200) {
+      expect(summary.nextCommand?.key).toBe("start-project-reimbursement-packets");
+      expect(summary.moduleObservations?.unreadable).toEqual([]);
+    } else {
+      expect(summary.moduleObservations?.unreadable).toContainEqual({
+        label: "project submittals", message: expect.stringContaining("incomplete"),
+      });
+      expect(summary.detail).toContain("could not read project submittals");
+      expect(summary.nextCommand).toBeNull();
+    }
+  });
+
+  it.each([null, "unreadable", 0])("keeps retained RTP availability distinct from measured zero: %s", (value) => {
+    const metadataJson = { sourceContext: { rtpFundingSnapshot: {
+      linkedProjectCount: 1, gapProjectCount: 0, likelyCoveredProjectCount: 0,
+      outstandingReimbursementAmount: 0, paidReimbursementAmount: 400, uninvoicedAwardAmount: value,
+    } } };
+    const review = parseStoredRtpFundingReview(metadataJson);
+    const summary = buildWorkspaceOperationsSummary({
+      projects: [], plans: [], programs: [], fundingOpportunities: [],
+      reports: [{
+        id: "rtp-packet", title: "Regional plan packet", status: "generated", latestArtifactKind: "html",
+        generatedAt: "2026-12-01T20:00:00.000Z", updatedAt: "2026-12-01T20:00:00.000Z", metadataJson,
+      }],
+    });
+    expect(review?.needsAttention).toBe(value !== 0);
+    expect(summary.counts.rtpFundingReviewPackets).toBe(value === 0 ? 0 : 1);
+    if (value === 0) expect(review?.label).toBe("Funding posture aligned");
+    else {
+      expect(review?.label).toBe("Reimbursement availability unassessed");
+      expect(summary.nextCommand?.href).toBe("/grants#grants-awards-reimbursement");
+      expect(summary.nextCommand?.detail).toMatch(/unassessed.*closeout/i);
     }
   });
 
