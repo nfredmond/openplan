@@ -50,3 +50,23 @@ test("the image execs the supervisor as PID 1 instead of under runuser or su", a
   assert.doesNotMatch(cmd, /\b(runuser|su|sudo|gosu)\b/);
   assert.match(cmd, /exec setpriv --reuid=node --regid=node --init-groups env HOME=\/home\/node USER=node LOGNAME=node node \/app\/supervise\.mjs"\]$/);
 });
+
+// This checks the install contract. The built image needs a separate runtime check.
+test("the worker installs the runtime loader and omits development tooling", async () => {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const dockerfile = await readFile(join(here, "Dockerfile"), "utf8");
+  const app = join(here, "..", "..", "openplan");
+  const manifest = JSON.parse(await readFile(join(app, "package.json"), "utf8"));
+  const { packages } = JSON.parse(await readFile(join(app, "package-lock.json"), "utf8"));
+  const install = dockerfile.split(/\r?\n/).filter(line => /^\s*RUN\s+npm\s+(?:ci|install)\b/.test(line));
+  assert.equal(install.length, 1, "a single clean runtime install");
+  assert.match(install[0], /^\s*RUN\s+npm\s+ci\s+--omit=dev\s*$/);
+  assert.ok(manifest.dependencies.tsx, "the worker needs tsx even without devDependencies");
+  assert.equal(packages[""].dependencies.tsx, manifest.dependencies.tsx);
+  assert.ok(packages["node_modules/tsx"] && !packages["node_modules/tsx"].dev);
+  for (const [path, entry] of Object.entries(packages)) {
+    if (/(^|\/)node_modules\/(@isaacs\/nonrecursive-glob-match|typescript-eslint|shadcn)$/.test(path)) {
+      assert.equal(entry.dev, true, `Development tooling in the worker runtime at ${path}`);
+    }
+  }
+});

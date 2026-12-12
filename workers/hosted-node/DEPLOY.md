@@ -1,6 +1,18 @@
 # Hosted application queues
 
 Build from the repository root with `docker build -f workers/hosted-node/Dockerfile .`.
+The image installs production packages with `npm ci --omit=dev`. Keep tsx in
+the application runtime dependencies so Node can load the TypeScript workers.
+Verify that the image resolves tsx with `node --import tsx` and omits the
+development-only lint and component tools before changing the install step.
+
+The [image check](../../.github/workflows/hosted-node-image.yml) builds the
+worker when its packaging changes. In a disposable container with no network
+or credentials it checks the installed packages, loads each queue and the
+calculation child, then prints a synthetic PDF and renders its page. Each
+queue must reach its own configuration refusal. This check cannot establish
+database access, queue progress, or the contents of a deployed image.
+
 The image runs seven existing Node queue workers under one supervisor. If any
 queue process exits unexpectedly, including exit zero, the supervisor stops its
 siblings and fails the service so the host can restart it. An operator signal
