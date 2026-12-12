@@ -18,7 +18,6 @@ import {
   buildReportRegistryDriftSummary,
   resolveTrackedReportSourceUpdatedAt,
 } from "./report-registry-freshness";
-import { PROJECT_PLACE_SCOPE_COLUMNS } from "@/lib/projects/project-place";
 import { packetSafetyStanding, type PacketSafetyStanding } from "./packet-safety-standing";
 import type { ReportDriftSummary } from "./source-review-posture";
 import type { ProjectJurisdictionRow } from "@/lib/projects/project-jurisdiction";
@@ -188,8 +187,10 @@ export function evaluateRegistryPacketFreshness(input: {
  * the foreign key, so the embed stays unambiguous whatever join tables later
  * reference both tables.
  */
+// Keep this projection literal so the schema scanner checks the report columns.
+// A separate test compares the embedded place fields with the project scope list.
 export const PACKET_FRESHNESS_REPORT_SELECT =
-  `id, workspace_id, project_id, rtp_cycle_id, engagement_campaign_id, title, report_type, status, generated_at, latest_artifact_kind, updated_at, metadata_json, rtp_basis_stale, rtp_basis_stale_reason, rtp_basis_stale_marked_at, rtp_cycles(id, workspace_id, updated_at), projects(id, workspace_id, name, updated_at, jurisdiction_context, ${PROJECT_PLACE_SCOPE_COLUMNS}), report_artifacts!report_id(id, generated_at, metadata_json)`;
+  `id, workspace_id, project_id, rtp_cycle_id, engagement_campaign_id, title, report_type, status, generated_at, latest_artifact_kind, updated_at, metadata_json, rtp_basis_stale, rtp_basis_stale_reason, rtp_basis_stale_marked_at, rtp_cycles(id, workspace_id, updated_at), projects(id, workspace_id, name, updated_at, jurisdiction_context, place_source, place_kind, place_ref, place_label, place_country_code, place_subdivision_code, place_min_lon, place_min_lat, place_max_lon, place_max_lat, place_set_at), report_artifacts!report_id(id, generated_at, metadata_json)`;
 
 /** Selected-source comparisons need the acquisition identity and its statement revision. */
 export const PACKET_FRESHNESS_SAFETY_SELECT = "id, project_id, created_at, evidence_revision";

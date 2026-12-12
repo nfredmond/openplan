@@ -1,3 +1,4 @@
+import { PROJECT_PLACE_SCOPE_COLUMNS } from "@/lib/projects/project-place";
 import { describeReportSourceReviewPosture } from "@/lib/reports/source-review-posture";
 import { safetySeedHash } from "@/lib/reports/safety-plan-snapshot";
 import { FRESH_CRASH_REPORT } from "./helpers/report-freshness-fixtures";
@@ -55,6 +56,10 @@ describe("loadReportPacketFreshness", () => {
     const { selects, queries } = await load();
 
     expect(selects.reports).toBe(PACKET_FRESHNESS_REPORT_SELECT);
+    const projectFields = selects.reports.match(/projects\(([^)]+)\)/)?.[1].split(",").map((field) => field.trim());
+    expect(projectFields?.filter((field) => field.startsWith("place_")).sort()).toEqual(
+      PROJECT_PLACE_SCOPE_COLUMNS.split(",").map((field) => field.trim()).sort()
+    );
     // Each column a rule reads. Dropping one would silently change a verdict.
     for (const column of [
       "metadata_json", "updated_at", "generated_at", "latest_artifact_kind", "report_type", "engagement_campaign_id",

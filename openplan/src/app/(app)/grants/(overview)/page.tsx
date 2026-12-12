@@ -376,7 +376,7 @@ export default async function GrantsPage({
       project: normalizeJoinedRecord(opportunity.projects),
     }))
     .sort((left, right) =>
-      compareFundingOpportunitiesForGrantsQueue(left, right, projectGrantModelingEvidenceByProjectId)
+      compareFundingOpportunitiesForGrantsQueue(left, right, projectGrantModelingEvidenceByProjectId, unavailableModelingProjects)
     );
 
   const fundingAwards = ((fundingAwardsData ?? []) as FundingAwardRow[]).map((award) => ({
@@ -725,19 +725,23 @@ export default async function GrantsPage({
       : null) ?? null;
   const awardConversionOpportunity = focusedAwardConversionOpportunity ?? leadAwardConversionOpportunity;
   const trackedOpportunityTitles = opportunities.map((opportunity) => opportunity.title);
-  const { data: focusedOpportunityNarrativeDraftData } = activeFocusedOpportunityId
+  const focusedDraftRead = activeFocusedOpportunityId && opportunities.some(({ id }) => id === activeFocusedOpportunityId)
     ? await supabase
         .from("funding_opportunity_narrative_drafts")
         .select(
           "id, opportunity_id, draft_markdown, model, source, created_at, grounding_json, grounded_sentence_count, total_sentence_count"
         )
+        .eq("workspace_id", membership.workspace_id)
         .eq("opportunity_id", activeFocusedOpportunityId)
         .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
         .limit(1)
         .maybeSingle()
-    : { data: null };
-  const focusedOpportunityNarrativeDraft =
-    (focusedOpportunityNarrativeDraftData as FundingOpportunityNarrativeDraftRow | null) ?? null;
+    : { data: null, error: null };
+  const focusedDraftUnavailable = reads.check("the saved grant narrative", focusedDraftRead);
+  const focusedOpportunityNarrativeDraft = focusedDraftUnavailable
+    ? null
+    : (focusedDraftRead.data as FundingOpportunityNarrativeDraftRow | null) ?? null;
   const grantsQueue = operationsSummary.fullCommandQueue
     .filter((item) => isGrantsCommand(item))
     .map((item) => ({
@@ -842,6 +846,7 @@ export default async function GrantsPage({
             latestBcaScreeningByProjectId={latestBcaScreeningByProjectId}
             engagementEvidenceByProjectId={engagementEvidenceByProjectId}
             focusedOpportunityNarrativeDraft={focusedOpportunityNarrativeDraft}
+            focusedDraftUnavailable={focusedDraftUnavailable}
             projectLinkOptions={canWritePrograms ? projectOptions : null}
             decisionCommandCallout={
               leadDecisionCommand ? (

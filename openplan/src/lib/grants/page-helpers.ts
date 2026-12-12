@@ -277,7 +277,11 @@ export function compareGrantModelingTriageProjects(
 ) {
   const modelingDifference = compareProjectGrantModelingEvidenceForQueue(
     left.modelingEvidence,
-    right.modelingEvidence
+    right.modelingEvidence,
+    {
+      left: !left.modelingEvidence && left.modelingReadiness?.key === "unassessed",
+      right: !right.modelingEvidence && right.modelingReadiness?.key === "unassessed",
+    }
   );
   if (modelingDifference !== 0) {
     return modelingDifference;
@@ -293,7 +297,8 @@ export function compareGrantModelingTriageProjects(
 export function compareFundingOpportunitiesForGrantsQueue(
   left: FundingOpportunityRow & { project: ProjectOption | null },
   right: FundingOpportunityRow & { project: ProjectOption | null },
-  modelingEvidenceByProjectId: Map<string, ProjectGrantModelingEvidence>
+  modelingEvidenceByProjectId: Map<string, ProjectGrantModelingEvidence>,
+  unavailableProjects: ReadonlySet<string>
 ) {
   const priorityDifference = getOpportunityPriority(left) - getOpportunityPriority(right);
   if (priorityDifference !== 0) {
@@ -308,7 +313,11 @@ export function compareFundingOpportunitiesForGrantsQueue(
     : null;
   const modelingDifference = compareProjectGrantModelingEvidenceForQueue(
     leftModelingEvidence,
-    rightModelingEvidence
+    rightModelingEvidence,
+    {
+      left: Boolean(left.project && unavailableProjects.has(left.project.id)),
+      right: Boolean(right.project && unavailableProjects.has(right.project.id)),
+    }
   );
   if (modelingDifference !== 0) {
     return modelingDifference;

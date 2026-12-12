@@ -68,6 +68,7 @@ export function GrantsOpportunityRegistryCard({
   latestBcaScreening = null,
   engagementEvidence = null,
   latestNarrativeDraft = null,
+  draftUnavailable = false,
   projectLinkOptions = null,
 }: {
   opportunity: NormalizedOpportunity;
@@ -78,6 +79,7 @@ export function GrantsOpportunityRegistryCard({
   latestBcaScreening?: ProjectBcaScreeningSummary | null;
   engagementEvidence?: ProjectEngagementEvidence | null;
   latestNarrativeDraft?: FundingOpportunityNarrativeDraftRow | null;
+  draftUnavailable?: boolean;
   /** Workspace projects for the link control; null hides it (read-only callers). */
   projectLinkOptions?: Array<{ id: string; name: string }> | null;
 }) {
@@ -292,10 +294,16 @@ export function GrantsOpportunityRegistryCard({
         </details>
 
         {activeFocusedOpportunityId === opportunity.id ? (
-          <FundingOpportunityNarrativeDraftPanel
-            opportunityId={opportunity.id}
-            initialDraft={latestNarrativeDraft}
-          />
+          draftUnavailable ? (
+            <p className="module-note mt-4 text-sm" role="status">
+              The saved narrative could not be checked. Reload this opportunity before starting another draft.
+            </p>
+          ) : (
+            <FundingOpportunityNarrativeDraftPanel
+              opportunityId={opportunity.id}
+              initialDraft={latestNarrativeDraft}
+            />
+          )
         ) : null}
 
         {pursuitKind === "grant" && opportunity.project ? <Link className="text-sm font-semibold underline" href={`/grants/award-conditions?opportunityId=${opportunity.id}`}>Save award conditions</Link> : null}

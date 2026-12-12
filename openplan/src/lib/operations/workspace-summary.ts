@@ -32,6 +32,8 @@ import {
   describeComparisonSnapshotAggregate,
   getReportNavigationHref,
   getReportPacketFreshness,
+  getReportPacketWorkStatus,
+  type ReportPacketFreshness,
   parseStoredFundingSnapshot,
   parseStoredComparisonSnapshotAggregate,
   resolveReportPacketSourceUpdatedAt,
@@ -167,6 +169,8 @@ export type WorkspaceOperationsReportRow = {
   updatedAt: string | null;
   metadataJson: Record<string, unknown> | null;
   safetyUpdatedAt?: string | null;
+  packetFreshness?: ReportPacketFreshness;
+  packetEvidenceUnavailable?: boolean;
 };
 
 export type WorkspaceOperationsProjectSourceRow = {
@@ -248,6 +252,8 @@ export type WorkspaceOperationsReportSourceRow = {
   updated_at: string | null;
   metadata_json: Record<string, unknown> | null;
   safety_updated_at?: string | null;
+  packet_freshness?: ReportPacketFreshness;
+  packet_evidence_unavailable?: boolean;
 };
 
 export type WorkspaceCommandQueueItem = {
@@ -481,6 +487,25 @@ function getFundingDecisionOpportunityStatusPriority(opportunityStatus: string |
   if (opportunityStatus === "open") return 0;
   if (opportunityStatus === "upcoming") return 1;
   return 2;
+}
+
+// Choose the project's lead and then rank projects by the same timing rules.
+// A missing deadline sorts after a dated opportunity of the same status.
+function compareFundingDecisionTiming(
+  left: WorkspaceOperationsFundingOpportunityRow | null,
+  right: WorkspaceOperationsFundingOpportunityRow | null
+) {
+  const statusDifference = getFundingDecisionOpportunityStatusPriority(left?.opportunityStatus)
+    - getFundingDecisionOpportunityStatusPriority(right?.opportunityStatus);
+  if (statusDifference !== 0) return statusDifference;
+
+  const leftDueAt = left?.closesAt ?? left?.decisionDueAt;
+  const rightDueAt = right?.closesAt ?? right?.decisionDueAt;
+  if (leftDueAt && rightDueAt) {
+    return new Date(leftDueAt).getTime() - new Date(rightDueAt).getTime();
+  }
+  if (leftDueAt || rightDueAt) return leftDueAt ? -1 : 1;
+  return 0;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -759,6 +784,8 @@ function mapWorkspaceOperationsReportRows(rows: WorkspaceOperationsReportSourceR
     updatedAt: report.updated_at,
     metadataJson: report.metadata_json,
     safetyUpdatedAt: report.safety_updated_at ?? null,
+    packetFreshness: report.packet_freshness,
+    packetEvidenceUnavailable: report.packet_evidence_unavailable,
   }));
 }
 
@@ -948,6 +975,7 @@ export function buildWorkspaceOperationsSummaryFromSourceRows({
   plans,
   programs,
   reports,
+  reportsUnavailable = false,
   fundingOpportunities,
   fundingAwards = [],
   fundingInvoices = [],
@@ -961,6 +989,7 @@ export function buildWorkspaceOperationsSummaryFromSourceRows({
   plans: WorkspaceOperationsPlanSourceRow[];
   programs: WorkspaceOperationsProgramSourceRow[];
   reports: WorkspaceOperationsReportSourceRow[];
+  reportsUnavailable?: boolean;
   fundingOpportunities: WorkspaceOperationsFundingOpportunitySourceRow[];
   fundingAwards?: WorkspaceOperationsFundingAwardSourceRow[];
   fundingInvoices?: WorkspaceOperationsBillingInvoiceSourceRow[];
@@ -975,6 +1004,7 @@ export function buildWorkspaceOperationsSummaryFromSourceRows({
     plans: mapWorkspaceOperationsPlanRows(plans),
     programs: mapWorkspaceOperationsProgramRows(programs),
     reports: mapWorkspaceOperationsReportRows(reports),
+    reportsUnavailable,
     fundingOpportunities: mapWorkspaceOperationsFundingOpportunityRows(fundingOpportunities),
     fundingAwards: mapWorkspaceOperationsFundingAwardRows(fundingAwards),
     fundingInvoices: mapWorkspaceOperationsBillingInvoiceRows(fundingInvoices),
@@ -990,6 +1020,9 @@ export async function loadWorkspaceOperationsSummaryForWorkspace(
   supabase: WorkspaceOperationsSupabaseLike,
   workspaceId: string
 ): Promise<WorkspaceOperationsSummary> {
+  // Only the live loader needs the server-side jurisdiction and receipt readers.
+  const { loadReportPacketFreshness, packetEvidenceUnavailable, UNASSESSED_PACKET_FRESHNESS } =
+    await import("@/lib/reports/packet-freshness-loader");
   const [
     projectsResult,
     plansResult,
@@ -1035,12 +1068,7 @@ export async function loadWorkspaceOperationsSummaryForWorkspace(
       .eq("workspace_id", workspaceId)
       .order("updated_at", { ascending: false })
       .limit(200),
-    supabase
-      .from("reports")
-      .select("id, project_id, title, status, latest_artifact_kind, generated_at, updated_at, metadata_json")
-      .eq("workspace_id", workspaceId)
-      .order("updated_at", { ascending: false })
-      .limit(200),
+    loadReportPacketFreshness(supabase, { workspaceId }),
     supabase
       .from("funding_opportunities")
       .select("id, title, has_source_backed_issuance, opportunity_status, decision_state, expected_award_amount, closes_at, decision_due_at, program_id, project_id, updated_at")
@@ -1142,16 +1170,9 @@ export async function loadWorkspaceOperationsSummaryForWorkspace(
   const unreadable: WorkspaceModuleReadFailure[] = [];
 
   // ── The spine reads ─────────────────────────────────────────────────────────
-  // These nine were spelled `(result.data ?? []) as Row[]`, which answers a read
-  // that FAILED exactly the way it answers a workspace that is empty: no
-  // projects, no plans, no funding opportunities, no packets — and a command
-  // queue that then reports itself clear on ten pages, in `/api/analysis/context`
-  // and in five assistant contexts. They now go through the same
-  // `readWorkspaceModuleRows` seam the workspace lanes already use, so a failure
-  // is named for the planner instead of being rendered as an answer.
-  //
-  // Funding actions need complete award and invoice reads. Other lanes
-  // still describe the records this bounded workspace snapshot could read.
+  // The report reader pages through the workspace and embeds the latest artifact.
+  // Funding actions require complete award and invoice reads. Other modules
+  // disclose their read failures and retain their own row limits.
   const projects = readWorkspaceModuleRows<WorkspaceOperationsProjectSourceRow>(
     "projects",
     projectsResult,
@@ -1163,11 +1184,27 @@ export async function loadWorkspaceOperationsSummaryForWorkspace(
     programsResult,
     unreadable
   );
-  const reports = readWorkspaceModuleRows<WorkspaceOperationsReportSourceRow>(
-    "report records",
-    reportsResult,
-    unreadable
-  );
+  for (const failure of reportsResult.failures) {
+    unreadable.push({
+      label: failure.label === "report packets" ? "report records" : failure.label,
+      message: failure.message,
+    });
+  }
+  const reportSourceRows = reportsResult.entries.map((entry): WorkspaceOperationsReportSourceRow => {
+    const unavailable = packetEvidenceUnavailable(entry);
+    return {
+      id: entry.reportId,
+      project_id: entry.projectId,
+      title: entry.title,
+      status: entry.status,
+      latest_artifact_kind: entry.report.latest_artifact_kind,
+      generated_at: entry.latestArtifact?.generated_at ?? entry.report.generated_at,
+      updated_at: entry.updatedAt,
+      metadata_json: entry.latestArtifact?.metadata_json ?? null,
+      packet_freshness: unavailable ? UNASSESSED_PACKET_FRESHNESS : entry.freshness,
+      packet_evidence_unavailable: unavailable,
+    };
+  });
   const fundingOpportunities = readWorkspaceModuleRows<WorkspaceOperationsFundingOpportunitySourceRow>(
     "funding opportunities",
     fundingOpportunitiesResult,
@@ -1194,67 +1231,11 @@ export async function loadWorkspaceOperationsSummaryForWorkspace(
     unreadable
   );
 
-  const reportSourceRows = reports.rows;
   const safetyCrashIngests = readWorkspaceModuleRows<WorkspaceSafetyIngestSourceRow>(
     "safety crash data pulls",
     safetyCrashIngestsResult,
     unreadable
   );
-  const latestSafetyAtByProjectId = new Map<string, string>();
-  for (const ingest of safetyCrashIngests.rows) {
-    if (ingest.project_id && ingest.created_at && !latestSafetyAtByProjectId.has(ingest.project_id)) {
-      latestSafetyAtByProjectId.set(ingest.project_id, ingest.created_at);
-    }
-  }
-  const reportIds = reportSourceRows.map((report) => report.id).filter((id): id is string => Boolean(id));
-  const latestArtifactByReportId = new Map<string, { generated_at: string | null; metadata_json: Record<string, unknown> | null }>();
-
-  if (reportIds.length > 0) {
-    // This read supplies the packet timing and stored packet metadata that every
-    // report-governance count is taken from. A failure is NOT a fabricated "no
-    // packet" verdict — the merge below falls back to the report row's own
-    // `generated_at` and `metadata_json`, and `/api/reports/[reportId]/generate`
-    // does write both, so the fallback is real. What it is instead is a snapshot
-    // one generation behind whenever a newer artifact exists, silently: freshness,
-    // the RTP funding review, the release-review loop and the comparison-backed
-    // count are all read off metadata this loader failed to refresh. The numbers
-    // stay computable; what a planner is owed is that they may be stale.
-    const reportArtifactsResult = await supabase
-      .from("report_artifacts")
-      .select("report_id, generated_at, metadata_json")
-      .in("report_id", reportIds)
-      .order("generated_at", { ascending: false })
-      .limit(Math.max(reportIds.length * 4, reportIds.length));
-
-    const reportArtifacts = readWorkspaceModuleRows<{
-      report_id: string;
-      generated_at: string | null;
-      metadata_json: Record<string, unknown> | null;
-    }>("report packet artifacts", reportArtifactsResult, unreadable);
-
-    for (const artifact of reportArtifacts.rows) {
-      if (!latestArtifactByReportId.has(artifact.report_id)) {
-        latestArtifactByReportId.set(artifact.report_id, {
-          generated_at: artifact.generated_at,
-          metadata_json: artifact.metadata_json ?? null,
-        });
-      }
-    }
-  }
-
-  const mergedReportSourceRows = reportSourceRows.map((report) => {
-    const latestArtifact = latestArtifactByReportId.get(report.id);
-
-    return {
-      ...report,
-      generated_at: latestArtifact?.generated_at ?? report.generated_at,
-      metadata_json: latestArtifact?.metadata_json ?? report.metadata_json,
-      safety_updated_at: report.project_id
-        ? latestSafetyAtByProjectId.get(report.project_id) ?? null
-        : null,
-    };
-  });
-
   const { missions: aerialMissions, packages: aerialPackages } =
     await loadWorkspaceAerialPostureInputs(supabase, workspaceId);
 
@@ -1429,7 +1410,8 @@ export async function loadWorkspaceOperationsSummaryForWorkspace(
     projects: projects.rows,
     plans: plans.rows,
     programs: programs.rows,
-    reports: mergedReportSourceRows,
+    reports: reportSourceRows,
+    reportsUnavailable: reportsResult.reportsUnavailable,
     fundingOpportunities: fundingOpportunities.rows,
     fundingAwards: fundingAwards.rows,
     fundingInvoices: fundingInvoices.rows,
@@ -1445,6 +1427,7 @@ export function buildWorkspaceOperationsSummary({
   plans,
   programs,
   reports,
+  reportsUnavailable = false,
   fundingOpportunities,
   fundingAwards = [],
   fundingInvoices = [],
@@ -1458,6 +1441,7 @@ export function buildWorkspaceOperationsSummary({
   plans: WorkspaceOperationsPlanRow[];
   programs: WorkspaceOperationsProgramRow[];
   reports: WorkspaceOperationsReportRow[];
+  reportsUnavailable?: boolean;
   fundingOpportunities: WorkspaceOperationsFundingOpportunityRow[];
   fundingAwards?: WorkspaceOperationsFundingAwardRow[];
   fundingInvoices?: WorkspaceOperationsBillingInvoiceRow[];
@@ -1473,14 +1457,14 @@ export function buildWorkspaceOperationsSummary({
       generatedAt: report.generatedAt,
       updatedAt: resolveReportSourceUpdatedAt(report),
     });
-    const freshness = artifactSafetyEvidenceReadFailed(report.metadataJson) &&
+    const freshness = report.packetFreshness ?? (artifactSafetyEvidenceReadFailed(report.metadataJson) &&
       computedFreshness.label === PACKET_FRESHNESS_LABELS.CURRENT
       ? {
           label: PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED,
           tone: "warning" as const,
           detail: "The generated packet recorded a failed crash-evidence read.",
         }
-      : computedFreshness;
+      : computedFreshness);
     const comparisonAggregate = parseStoredComparisonSnapshotAggregate(report.metadataJson);
     const comparisonDigest = describeComparisonSnapshotAggregate(comparisonAggregate);
     const storedRtpFundingReview = parseStoredRtpFundingReview(report.metadataJson);
@@ -1590,13 +1574,22 @@ export function buildWorkspaceOperationsSummary({
   );
   const projectGrantModelingEvidenceByProjectId = buildProjectGrantModelingEvidenceByProjectId(
     projectGrantModelingReportRows,
-    projectGrantModelingArtifactRows
+    projectGrantModelingArtifactRows,
+    // A report timestamp alone never establishes its suitability for a grant decision.
+    new Map(reportRows.flatMap((report) => report.packetFreshness
+      ? [[report.id, report.packetFreshness] as const] : []))
   );
+  const unavailableProjects = new Set(reportRows.flatMap((report) =>
+    report.projectId && report.packetEvidenceUnavailable ? [report.projectId] : []
+  ));
+  const modelingReadUnavailable = (projectId: string) => reportsUnavailable ||
+    (unavailableProjects.has(projectId) && !projectGrantModelingEvidenceByProjectId.has(projectId));
   const opportunityLinkedProjectIds = [...fundingOpportunitiesByProjectId.keys()];
   const grantModelingOpportunityBreakdown = opportunityLinkedProjectIds.reduce(
     (counts, projectId) => {
       const posture = resolveProjectGrantModelingQueuePosture(
-        projectGrantModelingEvidenceByProjectId.get(projectId) ?? null
+        projectGrantModelingEvidenceByProjectId.get(projectId) ?? null,
+        modelingReadUnavailable(projectId)
       );
 
       switch (posture) {
@@ -1777,15 +1770,8 @@ export function buildWorkspaceOperationsSummary({
         return null;
       }
       const leadOpportunity = [...actionableOpportunities].sort((left, right) => {
-        const leftStatusPriority = getFundingDecisionOpportunityStatusPriority(left.opportunityStatus);
-        const rightStatusPriority = getFundingDecisionOpportunityStatusPriority(right.opportunityStatus);
-        if (leftStatusPriority !== rightStatusPriority) return leftStatusPriority - rightStatusPriority;
-        const leftDueAt = left.closesAt ?? left.decisionDueAt;
-        const rightDueAt = right.closesAt ?? right.decisionDueAt;
-        if (leftDueAt && rightDueAt) {
-          const dueDelta = new Date(leftDueAt).getTime() - new Date(rightDueAt).getTime();
-          if (dueDelta !== 0) return dueDelta;
-        }
+        const timing = compareFundingDecisionTiming(left, right);
+        if (timing !== 0) return timing;
         return new Date(right.updatedAt ?? 0).getTime() - new Date(left.updatedAt ?? 0).getTime();
       })[0] ?? null;
       return {
@@ -1794,7 +1780,8 @@ export function buildWorkspaceOperationsSummary({
         leadOpportunity,
         modelingEvidence: projectGrantModelingEvidenceByProjectId.get(profile.project_id) ?? null,
         modelingReadiness: describeProjectGrantModelingReadiness(
-          projectGrantModelingEvidenceByProjectId.get(profile.project_id) ?? null
+          projectGrantModelingEvidenceByProjectId.get(profile.project_id) ?? null,
+          modelingReadUnavailable(profile.project_id)
         ),
       };
     })
@@ -1804,30 +1791,13 @@ export function buildWorkspaceOperationsSummary({
       ): item is NonNullable<typeof item> => Boolean(item)
     )
     .sort((left, right) => {
-      const leftStatusPriority = getFundingDecisionOpportunityStatusPriority(
-        left.leadOpportunity?.opportunityStatus
-      );
-      const rightStatusPriority = getFundingDecisionOpportunityStatusPriority(
-        right.leadOpportunity?.opportunityStatus
-      );
-      if (leftStatusPriority !== rightStatusPriority) {
-        return leftStatusPriority - rightStatusPriority;
-      }
-
-      const leftDueAt = left.leadOpportunity?.closesAt ?? left.leadOpportunity?.decisionDueAt;
-      const rightDueAt = right.leadOpportunity?.closesAt ?? right.leadOpportunity?.decisionDueAt;
-      if (leftDueAt && rightDueAt) {
-        const dueDelta = new Date(leftDueAt).getTime() - new Date(rightDueAt).getTime();
-        if (dueDelta !== 0) {
-          return dueDelta;
-        }
-      } else if (leftDueAt || rightDueAt) {
-        return leftDueAt ? -1 : 1;
-      }
+      const timing = compareFundingDecisionTiming(left.leadOpportunity, right.leadOpportunity);
+      if (timing !== 0) return timing;
 
       const modelingDifference = compareProjectGrantModelingEvidenceForQueue(
         left.modelingEvidence,
-        right.modelingEvidence
+        right.modelingEvidence,
+        { left: modelingReadUnavailable(left.project.id), right: modelingReadUnavailable(right.project.id) }
       );
       if (modelingDifference !== 0) {
         return modelingDifference;
@@ -1850,7 +1820,8 @@ export function buildWorkspaceOperationsSummary({
   const firstFundingDecisionProjectRecommendation = firstFundingDecisionProject
     ? buildGrantDecisionModelingSupport(
         firstFundingDecisionProject.modelingEvidence,
-        firstFundingDecisionProject.project.name
+        firstFundingDecisionProject.project.name,
+        modelingReadUnavailable(firstFundingDecisionProject.project.id)
       )
     : null;
   const grantModelingLeadDecisionDetail = firstFundingDecisionProject
@@ -2052,6 +2023,22 @@ export function buildWorkspaceOperationsSummary({
   const firstActiveProgram = programs.find((program) => !["adopted", "archived"].includes(program.status ?? ""));
 
   const queueCandidates: WorkspaceCommandQueueItem[] = [];
+
+  const unassessedReports = reportRows.filter(
+    (report) => getReportPacketWorkStatus(report.freshness.label).key === "review-evidence"
+  );
+  const firstUnassessed = unassessedReports[0];
+  if (firstUnassessed) {
+    queueCandidates.push({
+      key: "review-report-evidence",
+      title: "Check report evidence",
+      detail: "Review the sources for " + (firstUnassessed.title ?? "the retained packet") + " before using it. " + firstUnassessed.freshness.detail,
+      href: getReportNavigationHref(firstUnassessed.id, firstUnassessed.freshness.label),
+      tone: "warning",
+      priority: 1,
+      badges: [{ label: "Unassessed", value: unassessedReports.length }],
+    });
+  }
 
   if (reportRefreshRecommended > 0) {
     queueCandidates.push({

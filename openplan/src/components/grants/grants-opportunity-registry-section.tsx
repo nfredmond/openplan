@@ -43,6 +43,7 @@ export function GrantsOpportunityRegistrySection({
   engagementEvidenceByProjectId,
   decisionCommandCallout,
   focusedOpportunityNarrativeDraft = null,
+  focusedDraftUnavailable = false,
   projectLinkOptions = null,
 }: {
   filteredOpportunities: NormalizedOpportunity[];
@@ -59,6 +60,7 @@ export function GrantsOpportunityRegistrySection({
   engagementEvidenceByProjectId: Map<string, ProjectEngagementEvidence>;
   decisionCommandCallout: ReactNode | null;
   focusedOpportunityNarrativeDraft?: FundingOpportunityNarrativeDraftRow | null;
+  focusedDraftUnavailable?: boolean;
   /** Workspace projects for the link control; null when the caller may not write grants. */
   projectLinkOptions?: Array<{ id: string; name: string }> | null;
 }) {
@@ -197,6 +199,7 @@ export function GrantsOpportunityRegistrySection({
                   ? engagementEvidenceByProjectId.get(opportunity.project.id) ?? null
                   : null
               }
+              draftUnavailable={opportunity.id === activeFocusedOpportunityId && focusedDraftUnavailable}
               latestNarrativeDraft={
                 opportunity.id === activeFocusedOpportunityId ? focusedOpportunityNarrativeDraft : null
               }
