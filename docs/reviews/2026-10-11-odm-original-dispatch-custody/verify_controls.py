@@ -48,6 +48,9 @@ def run(repo,out):
     add('aliased-receipt-read-bypassed','aliased_receipt_refuses_without_recapture',swap("        with reader(root, 'receipt.json') as (stream, info):","        from contextlib import contextmanager\n        @contextmanager\n        def raw_reader(root, name):\n            with (root/name).open('rb') as stream: yield stream, (root/name).stat()\n        with raw_reader(root, 'receipt.json') as (stream, info):"),'ValueError not raised')
     add('settings-projection-unchecked','changed_fresh_or_saved_input_actor_refuses_before_fetch_or_command',guard('Original dispatch and input settings differ'),'Changed settings reached source')
     add('capture-shape-unchecked','capture_shape_and_late_deadline_refuse_before_input_work',guard('Exact original dispatch capture is required'),'ValueError not raised')
+    add('expired-capture-misreported','capture_shape_and_late_deadline_refuse_before_input_work',
+        swap("raise TimeoutError('Original dispatch deadline exceeded')", "raise TimeoutError('Original runtime URL intake deadline exceeded')"),
+        'Original runtime URL intake deadline exceeded','diagnostic_refusal')
     add('engine-context-unchecked','engine_plan_binding_checked_before_permission',guard('Original dispatch engine binding differs'),'Changed engine context reached permission')
     add('copied-runtime-recaptured','copied_runtime_preserves_dispatch_without_capture_or_source_root',swap("if path.exists() or path.is_symlink(): receipt =","if False: receipt ="),'Started input work requires its original dispatch receipt','diagnostic_refusal')
     add('linked-project-output-cleared','linked_project_is_explicit_and_original',swap('        return value\n\n    def save',"        return {**value,'applicationJob':{**value['applicationJob'],'project_id':None}}\n\n    def save"),'Linked project must remain explicit')

@@ -13,6 +13,7 @@ import unittest
 from unittest.mock import patch
 
 import runtime_dispatch_custody as module
+import runtime_url_intake as url_intake
 from retained_source import json_bytes
 from runtime_dispatch_custody import Custody, Pipeline
 from runtime_admission import Runtime
@@ -281,10 +282,20 @@ class Checks(unittest.TestCase):
             with self.runtime.owner():
                 self.start()
                 with self.assertRaisesRegex(ValueError,'^Exact original dispatch capture is required$'):self.pipeline.advance(self.request['requestId'])
-        def late(entry):time.sleep(.02);return self.payload,self.row
-        self.pipeline.capture=late;self.custody.timeout=.01
-        with self.runtime.owner():
+        # Keep both deadline readers on the same clock. Only capture consumes
+        # the budget, even when loading the journal takes longer on a busy host.
+        now = time.monotonic()
+        clock = SimpleNamespace(monotonic=lambda: now)
+        self.custody.timeout = 1
+        def late(entry):
+            nonlocal now
+            now += self.custody.timeout
+            return self.payload, self.row
+        with self.runtime.owner(), patch.object(module, 'time', clock), patch.object(url_intake, 'time', clock), \
+                patch.object(self.pipeline, 'capture', side_effect=late) as capture:
             with self.assertRaisesRegex(TimeoutError,'^Original dispatch deadline exceeded$'):self.pipeline.advance(self.request['requestId'])
+            capture.assert_called_once()
+        self.assertFalse((self.folder/'receipt.json').exists(), 'Expired dispatch must not publish a receipt')
         self.assertEqual(self.fixture.calls,[])
 
     def test_engine_plan_binding_checked_before_permission(self):
