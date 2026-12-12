@@ -371,13 +371,11 @@ Three accounts, three link files: `--email` with `--confirm-link-file`,
 `--second-confirm-link-file`. The invitation link the owner's screen shows is
 used once by the member's browser and never written.
 
-The definition's fixed paths move INV-2 and INV-2A from draft straight to
-submitted. The register's control offers only the next status, so a draft
-goes to internal review first and no journey can make that path on screen
-(`pathGaps`, tied to `invoice-status-advance-button.tsx` by a test). A proof
-stops before it touches the site; a rehearsal records the finding and follows
-the product's controls, and the checker then refuses the path (lane 94's
-report, KI-2026-11-17-090).
+Each request goes from draft through internal review before submission.
+This includes the rejected request and its linked resubmission. The journey
+checks for skipped steps before sign-up. A proof stops on a gap. A rehearsal
+records the gap and follows the register's controls. The record checker
+requires every status in order, including the internal review.
 
 Inputs (`fixtures/award-job-rehearsal-inputs.json` shows the shape): the
 three workspace names, the project's name (with the demonstration label) and

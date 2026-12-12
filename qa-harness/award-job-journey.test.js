@@ -171,18 +171,18 @@ test('the journey\'s one-step moves are the product\'s control, read from its so
   }
 });
 
-test('the definition\'s fixed paths are held to the product\'s control (INV-2 and INV-2A skip internal review)', () => {
+test('the fixed paths follow the product control and a skipped internal review is detected', () => {
   assert.deepStrictEqual(lib.productPathTo('draft', 'submitted', job).map((move) => move.status), ['internal_review', 'submitted']);
   assert.deepStrictEqual(lib.productPathTo('submitted', 'paid', job).map((move) => move.control), ['Mark approved for payment', 'Mark paid']);
   assert.throws(() => lib.productPathTo('paid', 'submitted', job), /offers no move from paid/);
-  const gaps = lib.pathGaps(job);
+  assert.deepStrictEqual(lib.pathGaps(job), []);
+  const skipped = structuredClone(job);
+  for (const request of skipped.award.fixed.requests.slice(1)) request.path.splice(1, 1);
+  const gaps = lib.pathGaps(skipped);
   assert.deepStrictEqual(gaps.map((gap) => `${gap.number} ${gap.from}->${gap.to} via ${gap.product.join(',')}`), [
     'INV-2 draft->submitted via internal_review,submitted',
     'INV-2A draft->submitted via internal_review,submitted',
   ]);
-  const onePath = structuredClone(job);
-  for (const request of onePath.award.fixed.requests) request.path = request.path.flatMap((status, index) => (index === 1 && status === 'submitted' ? ['internal_review', 'submitted'] : [status]));
-  assert.deepStrictEqual(lib.pathGaps(onePath), [], 'a definition whose paths step one status at a time has no gap');
 });
 
 test('the SS4A catalog name the journey tracks is the catalog\'s own', () => {
