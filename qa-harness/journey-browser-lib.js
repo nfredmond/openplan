@@ -8,8 +8,8 @@
 // script's own variables as an argument.
 //
 // Browser only. No service-role key, no database write, no API call in place
-// of a step a planner does on screen. Nothing here is unit-tested: a step is
-// proved by a rehearsal journey on a local build (qa-harness/README.md).
+// of a step a planner does on screen. Chrome fixture tests supplement the
+// actual journeys on a local build (qa-harness/README.md).
 const fs = require('fs');
 const path = require('path');
 const lib = require('./first-job-journey-lib');
@@ -146,8 +146,69 @@ async function appFetch(route, payload, method, page, { credentials = 'include' 
     const buffer = new Uint8Array(await response.arrayBuffer());
     const head = String.fromCharCode(...buffer.slice(0, 5));
     const text = new TextDecoder().decode(buffer.slice(0, 200000));
-    return { status: response.status, isPdf: head === '%PDF-', text, redirected: response.redirected };
+    return {
+      status: response.status, isPdf: head === '%PDF-', text, redirected: response.redirected,
+      truncated: buffer.length > 200000, contentType: response.headers.get('content-type'),
+    };
   }, route, method || (payload ? 'POST' : 'GET'), credentials);
+}
+
+/**
+ * A request with a JSON body sent from the signed-in page, as the product's
+ * own screens send theirs: the session's cookie goes with it (or, for a
+ * request to another origin such as the database's API, only the headers
+ * given). Used for the refusals a planner's screen does not offer: a member's
+ * write, a move the product forbids and a direct database write. Returns the
+ * status and up to 200,000 characters of the answer's text.
+ */
+async function appRequest(page, url, { method = 'GET', body, headers = {}, credentials = 'same-origin' } = {}) {
+  return page.evaluate(async (target, verb, payload, extra, mode) => {
+    const init = { method: verb, credentials: mode, headers: { ...extra } };
+    if (payload !== undefined) {
+      init.body = JSON.stringify(payload);
+      init.headers['content-type'] = 'application/json';
+    }
+    const response = await fetch(target, init);
+    const text = (await response.text()).slice(0, 200000);
+    return { status: response.status, text };
+  }, url, method, body, headers, credentials);
+}
+
+/**
+ * The signed-in session's access token, read from the page's own auth cookie
+ * (sb-<ref>-auth-token, split into numbered parts, base64- prefixed). Never
+ * written anywhere; the caller adds it to the run's secrets at once.
+ */
+function sessionTokenFromCookies(cookies) {
+  const parts = cookies
+    .filter((cookie) => /^sb-.+-auth-token(\.\d+)?$/.test(cookie.name))
+    .sort((a, b) => Number((a.name.match(/\.(\d+)$/) || [0, -1])[1]) - Number((b.name.match(/\.(\d+)$/) || [0, -1])[1]));
+  if (!parts.length) return null;
+  let raw = decodeURIComponent(parts.map((cookie) => cookie.value).join(''));
+  if (raw.startsWith('base64-')) raw = Buffer.from(raw.slice(7), 'base64').toString('utf8');
+  try {
+    const session = JSON.parse(raw);
+    return typeof session.access_token === 'string' ? session.access_token : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether a key the page sent to the database's API is the public one: a
+ * publishable key, or a JWT whose role is anon. A service or secret key is
+ * refused, so a direct write never runs with more than the planner's rights.
+ */
+function isPublicApiKey(key) {
+  const value = String(key || '');
+  if (/^sb_publishable_/.test(value)) return true;
+  const parts = value.split('.');
+  if (parts.length !== 3) return false;
+  try {
+    return JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')).role === 'anon';
+  } catch {
+    return false;
+  }
 }
 
 async function waitForDownload(dir, before, timeoutMs = 120000) {
@@ -276,6 +337,52 @@ async function createProject({ page, go, name, summary, planType }) {
 /** What the place search calls each kind on its result buttons. */
 const PLACE_KIND_LABELS = { county: 'County', city: 'City / town', cdp: 'Census-designated place', metro: 'Metro area', micro: 'Micropolitan area', aiannh: 'Tribal area', cousub: 'Town or township' };
 
+/** Only the visible label and kind together identify a place button.
+ * A city name can also be the beginning of its micropolitan area's name. */
+async function clickPlaceResult(page, { scope = 'body', placeQuery, placeKind, timeout = 90000 }) {
+  const kind = PLACE_KIND_LABELS[placeKind];
+  if (!kind || !placeQuery.trim()) throw new Error('A place name and kind are required.');
+  const picked = await page.waitForFunction((root, query, description) => {
+    const norm = (value) => (value ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
+    const matches = [...document.querySelectorAll(`${root} ul li button`)].filter((button) => {
+      const label = button.querySelector(':scope > span:first-child span.font-medium');
+      const type = button.querySelector(':scope > span:nth-child(2)');
+      return !button.disabled && button.checkVisibility({ visibilityProperty: true, opacityProperty: true })
+        && label?.getClientRects().length && type?.getClientRects().length
+        && norm(label.innerText) === norm(query) && norm(type.innerText) === norm(description);
+    });
+    if (matches.length > 1) return { ambiguous: true };
+    if (!matches.length) return false;
+    const button = matches[0];
+    const label = button.querySelector(':scope > span:first-child span.font-medium').innerText.trim();
+    button.scrollIntoView({ block: 'center' });
+    button.click();
+    return label;
+  }, { timeout }, scope, placeQuery, kind);
+  const label = await picked.jsonValue();
+  if (label.ambiguous) throw new Error('The place search returned more than one matching place.');
+  return label;
+}
+
+/** Check what the browser resolved against the actual search answer. */
+async function resolvePlaceResult({ page, placeQuery, placeKind, observedPlaces, scope }) {
+  const [response, label] = await Promise.all([
+    page.waitForResponse((r) => new URL(r.url()).pathname === '/api/geographies/place-boundary' && r.request().method() === 'GET', { timeout: 120000 }),
+    clickPlaceResult(page, { scope, placeQuery, placeKind }),
+  ]);
+  const boundary = await readJson(response);
+  const search = observedPlaces.findLast((entry) => entry.query === placeQuery.trim());
+  const candidates = (search?.body?.items ?? []).filter((item) => item.kind === placeKind && item.label === label);
+  if (candidates.length !== 1) throw new Error('The chosen place was not unique in the search response.');
+  const [result] = candidates;
+  const params = new URL(response.url()).searchParams;
+  if (!response.ok() || !result.geoid || params.get('kind') !== result.kind || params.get('geoid') !== result.geoid
+      || boundary?.kind !== result.kind || boundary.geoid !== result.geoid) {
+    throw new Error('The resolved boundary does not match the selected place kind and GEOID.');
+  }
+  return { label, result };
+}
+
 /**
  * Set the project's study area to the one search result whose label is
  * exactly `placeQuery` (KI-2026-11-14-230: "Pyramid Lake Paiute Reservation,
@@ -287,21 +394,16 @@ async function pickStudyPlace({ page, go, projectId, placeQuery, placeKind, obse
   await clickText(page, 'button', 'Set study area');
   const search = await page.waitForSelector('input[aria-label="Search for a place"]');
   await search.type(placeQuery);
-  const kindLabel = PLACE_KIND_LABELS[placeKind];
-  await page.waitForFunction((kind) => [...document.querySelectorAll('ul li button')].some((b) => b.innerText.includes(kind)), { timeout: 90000 }, kindLabel);
-  const labels = await page.evaluate((kind) => {
-    const buttons = [...document.querySelectorAll('ul li button')].filter((b) => b.innerText.includes(kind));
-    return buttons.map((b) => b.querySelector('span span.font-medium, span.font-medium').innerText.trim());
-  }, kindLabel);
-  const choice = { labels, index: lib.choosePlaceResult(placeQuery, labels) };
-  if (choice.index < 0) throw new Error(`Place search for "${placeQuery}" did not give one ${kindLabel} result named exactly that. Pass the full label the search shows. Results: ${choice.labels.join('; ')}`);
-  const label = choice.labels[choice.index];
-  await clickText(page, 'ul li button', label);
-  await sleep(3000);
-  await clickText(page, 'button', 'Save study area', { exact: true });
+  const { label, result } = await resolvePlaceResult({ page, placeQuery, placeKind, observedPlaces });
+  const [response] = await Promise.all([
+    page.waitForResponse((r) => new URL(r.url()).pathname === `/api/projects/${projectId}` && r.request().method() === 'PATCH', { timeout: 60000 }),
+    clickText(page, 'button', 'Save study area', { exact: true }),
+  ]);
+  const saved = JSON.parse(response.request().postData() || '{}').place;
+  if (!response.ok() || saved?.mode !== 'place' || saved.kind !== result.kind || saved.geoid !== result.geoid) {
+    throw new Error('The study area save did not confirm the selected place kind and GEOID.');
+  }
   await page.waitForFunction(() => [...document.querySelectorAll('button')].some((b) => /Change area/.test(b.innerText)), { timeout: 60000 });
-  const result = observedPlaces.flatMap((entry) => (entry.body.items || [])).find((item) => item.label === label && item.kind === placeKind);
-  if (!result) throw new Error('The place search response for the chosen place was not seen.');
   return { label, result };
 }
 
@@ -354,10 +456,10 @@ const UNROLL_MAX_HEIGHT = 30000;
  * in UNROLL_MAX_HEIGHT, so a partial reading is never recorded as whole.
  * Returns the viewport height it settled on.
  */
-async function unrollScreen(tab, { width, height }) {
+async function unrollScreen(tab, { width, height, restoreLayout = false }) {
   let current = height;
   for (let round = 0; round < 12; round += 1) {
-    const hidden = await tab.evaluate(() => {
+    const hidden = await tab.evaluate((restore) => {
       const seen = window.__openplanUnrollSeen || (window.__openplanUnrollSeen = new WeakMap());
       let most = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
       for (const el of document.querySelectorAll('*')) {
@@ -367,6 +469,9 @@ async function unrollScreen(tab, { width, height }) {
         if (below <= 1) continue;
         const before = seen.get(el);
         if (before && before.clientHeight >= el.clientHeight) {
+          if (restore && !window.__openplanUnrollRestore.has(el)) {
+            window.__openplanUnrollRestore.set(el, el.getAttribute('style'));
+          }
           // The viewport grew and this scroller did not: let it grow with its content.
           el.style.setProperty('height', 'auto', 'important');
           el.style.setProperty('max-height', 'none', 'important');
@@ -378,7 +483,7 @@ async function unrollScreen(tab, { width, height }) {
         most = Math.max(most, below);
       }
       return most;
-    });
+    }, restoreLayout);
     if (hidden <= 1) return current;
     current += hidden;
     if (current > UNROLL_MAX_HEIGHT) throw new Error(`The screen at ${width} px needs a viewport over ${UNROLL_MAX_HEIGHT} px to show whole; axe would miss what lies below.`);
@@ -394,13 +499,36 @@ async function unrollScreen(tab, { width, height }) {
  * unroll it (unrollScreen), run axe on the whole screen and take the
  * full-page screenshot. Returns axe's results and horizontalScroll.
  */
-async function readWholeScreen(tab, { width, height, axeSource, tags, screenshotPath }) {
-  const horizontalScroll = await tab.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
-  await unrollScreen(tab, { width, height });
-  await tab.evaluate(axeSource);
-  const results = await tab.evaluate((wanted) => window.axe.run(document, { runOnly: { type: 'tag', values: wanted }, resultTypes: ['violations'] }), tags);
-  if (screenshotPath) await tab.screenshot({ path: screenshotPath, fullPage: true });
-  return { results, horizontalScroll };
+async function readWholeScreen(tab, { width, height, axeSource, tags, screenshotPath, restoreLayout = false }) {
+  // Existing callers close their document. Reused pages opt in to restoration.
+  const viewport = restoreLayout ? tab.viewport() : null;
+  if (restoreLayout) await tab.evaluate(() => {
+    delete window.__openplanUnrollSeen;
+    window.__openplanUnrollRestore = new Map();
+  });
+  try {
+    const horizontalScroll = await tab.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
+    await unrollScreen(tab, { width, height, restoreLayout });
+    await tab.evaluate(axeSource);
+    const results = await tab.evaluate((wanted) => window.axe.run(document, { runOnly: { type: 'tag', values: wanted }, resultTypes: ['violations'] }), tags);
+    if (screenshotPath) await tab.screenshot({ path: screenshotPath, fullPage: true });
+    return { results, horizontalScroll };
+  } finally {
+    if (restoreLayout) {
+      try {
+        await tab.evaluate(() => {
+          for (const [el, style] of window.__openplanUnrollRestore ?? []) {
+            if (style === null) el.removeAttribute('style');
+            else el.setAttribute('style', style);
+          }
+          delete window.__openplanUnrollSeen;
+          delete window.__openplanUnrollRestore;
+        });
+      } finally {
+        await tab.setViewport(viewport);
+      }
+    }
+  }
 }
 
 /**
@@ -411,7 +539,7 @@ async function readWholeScreen(tab, { width, height, axeSource, tags, screenshot
  * to press first. Screenshots go to <out>/screens and scrubbed console text
  * to <out>/console. Returns the serious and critical rules found.
  */
-async function scanScreens({ browser, context, origin, screens, out, secrets, axeSource, rows }) {
+async function scanScreens({ browser, context, origin, screens, out, secrets, axeSource, rows, markPaneUnrolled = false }) {
   const anonymous = await browser.createBrowserContext();
   const rules = [];
   for (const screen of screens) {
@@ -424,7 +552,8 @@ async function scanScreens({ browser, context, origin, screens, out, secrets, ax
         tab.on('pageerror', (error) => errors.push(String(error && error.message)));
         await tab.setViewport({ width, height: 900 });
         await tab.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: mode }]);
-        await tab.goto(new URL(screen.route, origin).href, { waitUntil: 'domcontentloaded', timeout: 120000 });
+        const expectedUrl = new URL(screen.route, origin).href;
+        const navigation = await tab.goto(expectedUrl, { waitUntil: 'domcontentloaded', timeout: 120000 });
         await settle(tab, 2500);
         if (screen.open) {
           await clickText(tab, 'button', screen.open, { exact: true });
@@ -433,10 +562,13 @@ async function scanScreens({ browser, context, origin, screens, out, secrets, ax
         const applied = await tab.evaluate(() => (document.documentElement.classList.contains('dark') ? 'dark' : 'light'));
         if (applied !== mode) throw new Error(`${screen.slug} at ${width} px rendered ${applied}, not ${mode}.`);
         const name = `${screen.slug}-${width}-${mode}`;
+        if (screen.assertReady) await screen.assertReady({ tab, navigation, expectedUrl, name });
         const { results, horizontalScroll } = await readWholeScreen(tab, { width, height: 900, axeSource, tags: lib.AXE_TAGS, screenshotPath: path.join(out, 'screens', `${name}.png`) });
         const summary = lib.summarizeAxe(results);
         fs.writeFileSync(path.join(out, 'console', `${name}.txt`), errors.map((line) => lib.scrubText(line, secrets)).join('\n'));
-        rows.push({ screen: screen.slug, width, mode, axe: summary.axe, consoleErrors: errors.length, horizontalScroll });
+        // readWholeScreen unrolled the screen before axe ran; a job whose definition
+        // requires the statement (paneUnrolledRequired) asks for it in the row.
+        rows.push({ screen: screen.slug, width, mode, axe: summary.axe, consoleErrors: errors.length, horizontalScroll, ...(markPaneUnrolled ? { paneUnrolled: true } : {}) });
         if (summary.rules.length) rules.push({ screen: screen.slug, width, mode, rules: summary.rules });
         await tab.close();
       }
@@ -450,10 +582,15 @@ module.exports = {
   IDLE_TIMEOUT_MS,
   PLACE_KIND_LABELS,
   appFetch,
+  appRequest,
   chromePath,
+  isPublicApiKey,
+  sessionTokenFromCookies,
   clickText,
   controlByLabel,
   createProject,
+  clickPlaceResult,
+  resolvePlaceResult,
   pickStudyPlace,
   readHealth,
   readJson,

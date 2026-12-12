@@ -133,6 +133,12 @@
               "at": "2026-11-20T10:15:00Z"
             },
             {
+              "status": "internal_review",
+              "control": "Move to internal review",
+              "responseStatus": 200,
+              "at": "2026-11-20T10:15:30Z"
+            },
+            {
               "status": "submitted",
               "control": "Mark submitted",
               "responseStatus": 200,
@@ -166,6 +172,12 @@
               "control": "Resubmit",
               "responseStatus": 201,
               "at": "2026-11-20T10:18:00Z"
+            },
+            {
+              "status": "internal_review",
+              "control": "Move to internal review",
+              "responseStatus": 200,
+              "at": "2026-11-20T10:18:30Z"
             },
             {
               "status": "submitted",
@@ -856,6 +868,12 @@
               "at": "2026-11-20T11:15:00Z"
             },
             {
+              "status": "internal_review",
+              "control": "Move to internal review",
+              "responseStatus": 200,
+              "at": "2026-11-20T11:15:30Z"
+            },
+            {
               "status": "submitted",
               "control": "Mark submitted",
               "responseStatus": 200,
@@ -889,6 +907,12 @@
               "control": "Resubmit",
               "responseStatus": 201,
               "at": "2026-11-20T11:18:00Z"
+            },
+            {
+              "status": "internal_review",
+              "control": "Move to internal review",
+              "responseStatus": 200,
+              "at": "2026-11-20T11:18:30Z"
             },
             {
               "status": "submitted",
@@ -1580,6 +1604,12 @@
               "at": "2026-11-20T12:15:00Z"
             },
             {
+              "status": "internal_review",
+              "control": "Move to internal review",
+              "responseStatus": 200,
+              "at": "2026-11-20T12:15:30Z"
+            },
+            {
               "status": "submitted",
               "control": "Mark submitted",
               "responseStatus": 200,
@@ -1613,6 +1643,12 @@
               "control": "Resubmit",
               "responseStatus": 201,
               "at": "2026-11-20T12:18:00Z"
+            },
+            {
+              "status": "internal_review",
+              "control": "Move to internal review",
+              "responseStatus": 200,
+              "at": "2026-11-20T12:18:30Z"
             },
             {
               "status": "submitted",
