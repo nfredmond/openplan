@@ -248,6 +248,16 @@ function rtpReadiness(summary: WorkspaceOperationsSummary): WorkflowReadinessRol
     };
   }
 
+  const review = summary.fullCommandQueue?.find((item) => item.key === "review-report-evidence");
+  if (review || summary.moduleObservations?.unreadable.some((read) => read.label === "report records")) {
+    return {
+      label: "Check report evidence",
+      detail: review?.detail ?? "The report inventory could not be read. Retry the check before using a packet.",
+      tone: "warning",
+      metrics: review?.badges ?? [],
+    };
+  }
+
   if (missingPacketCount > 0) {
     return {
       label: "First packet evidence missing",

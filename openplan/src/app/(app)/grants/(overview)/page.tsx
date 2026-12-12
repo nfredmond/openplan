@@ -382,7 +382,7 @@ export default async function GrantsPage({
       project: normalizeJoinedRecord(opportunity.projects),
     }))
     .sort((left, right) =>
-      compareFundingOpportunitiesForGrantsQueue(left, right, projectGrantModelingEvidenceByProjectId)
+      compareFundingOpportunitiesForGrantsQueue(left, right, projectGrantModelingEvidenceByProjectId, unavailableModelingProjects)
     );
 
   const fundingAwards = ((fundingAwardsData ?? []) as FundingAwardRow[]).map((award) => ({

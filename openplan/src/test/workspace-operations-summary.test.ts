@@ -202,6 +202,7 @@ describe("workspace operations summary", () => {
       reports: [
         {
           id: "report-modeled",
+          packet_freshness: { label: "Packet current", tone: "success", detail: "Checked against the project and the writeback receipt." },
           project_id: "project-modeled",
           title: "Mobility Grant Packet",
           status: "generated",

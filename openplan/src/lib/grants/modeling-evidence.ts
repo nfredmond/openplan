@@ -172,9 +172,10 @@ export function describeProjectGrantModelingReadiness(
 }
 
 export function resolveProjectGrantModelingQueuePosture(
-  evidence: ProjectGrantModelingEvidence | null | undefined
+  evidence: ProjectGrantModelingEvidence | null | undefined,
+  readUnavailable = false
 ): ProjectGrantModelingQueuePosture {
-  const readiness = describeProjectGrantModelingReadiness(evidence);
+  const readiness = describeProjectGrantModelingReadiness(evidence, readUnavailable);
 
   if (!readiness) {
     return "no-visible-support";
@@ -193,37 +194,34 @@ export function resolveProjectGrantModelingQueuePosture(
   return "thin";
 }
 
+const QUEUE_PRIORITY: Record<ProjectGrantModelingQueuePosture, number> = {
+  "decision-ready": 0,
+  "refresh-recommended": 1,
+  unassessed: 1.5,
+  thin: 2,
+  "no-visible-support": 3,
+};
+
 export function getProjectGrantModelingQueuePriority(
   evidence: ProjectGrantModelingEvidence | null | undefined
 ) {
-  switch (resolveProjectGrantModelingQueuePosture(evidence)) {
-    case "decision-ready":
-      return 0;
-    case "refresh-recommended":
-      return 1;
-    // Keep known-state priorities intact; review unknown evidence before thin support.
-    case "unassessed":
-      return 1.5;
-    case "thin":
-      return 2;
-    case "no-visible-support":
-      return 3;
-    default:
-      return 4;
-  }
+  return QUEUE_PRIORITY[resolveProjectGrantModelingQueuePosture(evidence)];
 }
 
+// A denied read and a confirmed absence can both leave no comparison object.
 export function compareProjectGrantModelingEvidenceForQueue(
   left: ProjectGrantModelingEvidence | null | undefined,
-  right: ProjectGrantModelingEvidence | null | undefined
+  right: ProjectGrantModelingEvidence | null | undefined,
+  unavailable?: { left: boolean; right: boolean }
 ) {
-  const postureDifference =
-    getProjectGrantModelingQueuePriority(left) - getProjectGrantModelingQueuePriority(right);
+  const leftPriority = unavailable?.left ? QUEUE_PRIORITY.unassessed : getProjectGrantModelingQueuePriority(left);
+  const rightPriority = unavailable?.right ? QUEUE_PRIORITY.unassessed : getProjectGrantModelingQueuePriority(right);
+  const postureDifference = leftPriority - rightPriority;
   if (postureDifference !== 0) {
     return postureDifference;
   }
 
-  if (!left || !right) {
+  if (!left || !right || unavailable?.left || unavailable?.right) {
     return 0;
   }
 

@@ -715,6 +715,20 @@ describe("GrantsPage", () => {
     expect(catalogSection).toHaveAttribute("data-tracked-count", "4");
   });
 
+  it("ranks unreadable evidence between changed sources and thin comparisons in the rendered queue", async () => {
+    packetEvidencePatch.mockImplementationOnce((db) => {
+      db.report_artifacts.find((row) => row.report_id === "report-1")!.metadata_json = null;
+    });
+    await renderPage();
+    expect(packetProjectionMock).toHaveBeenCalledWith(
+      expect.stringContaining("report_artifacts!report_id(id, generated_at, metadata_json)"), expect.anything()
+    );
+    const titles = Array.from(document.querySelectorAll('[id^="funding-opportunity-"] .module-record-title'))
+      .map((node) => node.textContent);
+    expect(titles).toEqual(["ATP 2027", "SS4A 2027", "CMAQ 2027", "RAISE 2027"]);
+    expect(document.querySelector("#funding-opportunity-opp-1")?.textContent).toContain("Retry the report check");
+  });
+
   it("orders similarly staged opportunities by modeling readiness before recency", async () => {
     await renderPage();
 
