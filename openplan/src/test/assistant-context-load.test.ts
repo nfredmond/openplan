@@ -23,7 +23,7 @@ vi.mock("@/lib/operations/workspace-summary", () => ({
 }));
 
 import { loadAssistantContext } from "@/lib/assistant/context";
-import { buildAssistantPreview } from "@/lib/assistant/respond";
+import { buildAssistantPreview, buildAssistantResponse } from "@/lib/assistant/respond";
 
 type ModelingClaimDecisionQueryStub = {
   eq: () => ModelingClaimDecisionQueryStub;
@@ -473,7 +473,7 @@ function createRtpCycleSupabaseStub() {
   };
 }
 
-function createProgramSupabaseStub() {
+function createProgramSupabaseStub(funding?: { basis: string; invoiceCount?: number | null; awardCount?: number | null }) {
   const workspaceMembershipMaybeSingle = async () => ({
     data: {
       workspace_id: "workspace-1",
@@ -558,7 +558,31 @@ function createProgramSupabaseStub() {
         };
       }
 
-      if (table === "program_links" || table === "plans" || table === "engagement_campaigns" || table === "funding_opportunities" || table === "funding_awards" || table === "billing_invoice_records") {
+      if (table === "funding_awards" || table === "billing_invoice_records") {
+        const awards = table === "funding_awards";
+        return {
+          select(columns: string, options?: { count: string }) {
+            const fields = columns.split(",").map((key) => key.trim());
+            expect(fields).toEqual(expect.arrayContaining(awards
+              ? ["id", "awarded_amount", "closure_basis", "spending_status", "closure_released_amount", "closed_at", "reopened_at"]
+              : ["id", "funding_award_id", "amount", "status", "retention_amount", "retention_percent"]));
+            expect(options?.count).toBe("exact");
+            return {
+              eq: async (column: string, value: string) => {
+                expect([column, value]).toEqual(awards ? ["program_id", "program-1"] : ["project_id", "project-1"]);
+                const data = !funding ? [] : awards ? [{
+                  id: "a", awarded_amount: 1000, spending_status: "fully_spent", closure_basis: funding.basis,
+                  closed_at: "2026-12-01T12:00:00Z", reopened_at: null, closure_released_amount: 400,
+                }] : [{ id: "p", funding_award_id: "a", status: "paid", amount: 600, retention_amount: 0, retention_percent: 0 },
+                  { id: "d", funding_award_id: null, status: "draft", amount: 100, retention_amount: 0, retention_percent: 0 }];
+                const count = awards ? funding?.awardCount : funding?.invoiceCount;
+                return { data, error: null, count: count === undefined ? data.length : count };
+              },
+            };
+          },
+        };
+      }
+      if (table === "program_links" || table === "plans" || table === "engagement_campaigns" || table === "funding_opportunities") {
         return {
           select() {
             return {
@@ -695,6 +719,24 @@ describe("loadAssistantContext", () => {
     expect(preview.facts).toEqual(
       expect.arrayContaining([expect.stringMatching(/Suggested packet: 2027 RTP Packet \(Packet current\)/i)])
     );
+  });
+
+  it.each([
+    { basis: "recorded_on_import", finding: "closure", assessed: false },
+    { basis: "reconciled_with_balance", finding: "financially closed", assessed: true },
+    { basis: "reconciled_with_balance", invoiceCount: 3, finding: "incomplete", assessed: false },
+    { basis: "reconciled_with_balance", awardCount: null, finding: "incomplete", assessed: false },
+  ])("preserves award evidence in program answers for %j", async (fixture) => {
+    const context = await loadAssistantContext(createProgramSupabaseStub(fixture), "user-1", {
+      kind: "program", id: "program-1", workspaceId: "workspace-1", runId: null, baselineRunId: null,
+    });
+    if (context?.kind !== "program") throw new Error("Expected program context");
+    expect(context.fundingSummary.exactInvoiceAwardRelink).toBeNull();
+    expect(context.fundingSummary.uninvoicedAwardAmount).toBe(fixture.assessed ? 0 : null);
+    const response = buildAssistantResponse(context, "program-funding");
+    expect(response.findings.join(" ").toLowerCase()).toContain(fixture.finding);
+    expect(response.findings.join(" ")).not.toContain("No committed award reimbursement gap");
+    expect(response.evidence).toContain(`Uninvoiced awards: ${fixture.assessed ? "$0" : "Unassessed"}`);
   });
 
   it("prefers latest artifact timing in program packet posture", async () => {

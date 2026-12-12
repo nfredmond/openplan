@@ -57,6 +57,21 @@ function formatCurrency(value: number | null | undefined): string {
   return formatMoney(value, { precision: "whole" });
 }
 
+type AssistantFunding = ProjectAssistantContext["fundingSummary"] | ProgramAssistantContext["fundingSummary"];
+
+function reimbursementNote(funding: AssistantFunding) {
+  if (funding.reimbursementNote) return funding.reimbursementNote;
+  if (funding.awardCount > 0 && !Number.isFinite(funding.uninvoicedAwardAmount)) {
+    return "Reimbursement availability is unassessed. Check the award and invoice records before using the balance.";
+  }
+  return null;
+}
+
+function uninvoicedEvidence(funding: AssistantFunding) {
+  if (Number.isFinite(funding.uninvoicedAwardAmount)) return formatCurrency(funding.uninvoicedAwardAmount);
+  return reimbursementNote(funding) ? "Unassessed" : "None";
+}
+
 function formatDateTime(value: string | null | undefined): string {
   if (!value) return "Unknown";
   const parsed = new Date(value);
@@ -240,6 +255,7 @@ function metricLabel(metrics: Record<string, unknown>, key: string): string {
 }
 
 function buildWorkspacePreview(context: WorkspaceAssistantContext): AssistantPreview {
+  const { reimbursementNotice, headline } = context.operationsSummary;
   const title = context.kind === "analysis_studio" ? "Analysis Studio copilot" : context.workspace.name ?? "Workspace copilot";
   const rtpFundingReviewCount = context.operationsSummary.counts.rtpFundingReviewPackets;
   const grantsRoutedRtpFundingReview = isRtpFundingReviewRoutedThroughGrants(context);
@@ -273,7 +289,8 @@ function buildWorkspacePreview(context: WorkspaceAssistantContext): AssistantPre
       ? `${grantsRoutedRtpFundingReview ? "RTP grants follow-through" : "RTP funding review"}: ${rtpFundingReviewPressure}`
       : context.operationsSummary.nextCommand
       ? `Command queue: ${context.operationsSummary.nextCommand.title}.${fundingDecisionCount > 0 && leadFundingDecisionDetail ? ` ${leadFundingDecisionDetail}` : ""}`
-      : "Command queue is currently clear from the workspace snapshot.",
+      : headline,
+    ...(reimbursementNotice ? [reimbursementNotice] : []),
     context.baselineRun
       ? `Baseline attached: ${context.baselineRun.title}`
       : "No baseline run is currently attached.",
@@ -292,7 +309,7 @@ function buildWorkspacePreview(context: WorkspaceAssistantContext): AssistantPre
       },
       {
         label: rtpFundingReviewCount > 0 ? "RTP funding review" : missingFundingAnchorCount > 0 ? "Missing funding targets" : fundingSourcingCount > 0 ? "Needs sourcing" : fundingDecisionCount > 0 ? "Needs decisions" : fundingAwardRecordCount > 0 ? "Award records" : invoiceRelinkCount > 0 ? "Invoice relinks" : reimbursementStartCount > 0 ? "Need packets" : reimbursementAdvanceCount > 0 ? "Reimbursement" : "Gap projects",
-        value: `${rtpFundingReviewCount > 0 ? rtpFundingReviewCount : missingFundingAnchorCount > 0 ? missingFundingAnchorCount : fundingSourcingCount > 0 ? fundingSourcingCount : fundingDecisionCount > 0 ? fundingDecisionCount : fundingAwardRecordCount > 0 ? fundingAwardRecordCount : invoiceRelinkCount > 0 ? invoiceRelinkCount : reimbursementStartCount > 0 ? reimbursementStartCount : reimbursementAdvanceCount > 0 ? reimbursementAdvanceCount : gapProjectCount}`,
+        value: `${rtpFundingReviewCount > 0 ? rtpFundingReviewCount : missingFundingAnchorCount > 0 ? missingFundingAnchorCount : fundingSourcingCount > 0 ? fundingSourcingCount : fundingDecisionCount > 0 ? fundingDecisionCount : fundingAwardRecordCount > 0 ? fundingAwardRecordCount : invoiceRelinkCount > 0 ? invoiceRelinkCount : reimbursementStartCount > 0 ? reimbursementStartCount : reimbursementAdvanceCount > 0 ? reimbursementAdvanceCount : context.operationsSummary.fundingGapUnassessed ? "Unassessed" : gapProjectCount}`,
       },
     ],
     facts,
@@ -303,16 +320,18 @@ function buildWorkspacePreview(context: WorkspaceAssistantContext): AssistantPre
             grantsRoutedRtpFundingReview && context.operationsSummary.nextCommand.key === "review-current-report-packets"
               ? "Open RTP grants follow-through"
               : context.operationsSummary.nextCommand.title,
-          detail:
+          detail: [
             rtpFundingReviewCount > 0
               ? rtpFundingReviewPressure
               : fundingDecisionCount > 0 && leadFundingDecisionDetail
                 ? leadFundingDecisionDetail
                 : context.operationsSummary.nextCommand.detail,
+            reimbursementNotice,
+          ].filter(Boolean).join(" "),
         }
       : {
           label: "What to do next",
-          title: "Workspace command queue is clear",
+          title: headline,
           detail: context.operationsSummary.detail,
         },
     quickLinks: buildAssistantOperations(context),
@@ -402,6 +421,7 @@ function buildProjectPreview(context: ProjectAssistantContext): AssistantPreview
       exactInvoiceAwardRelink
         ? "One exact invoice-to-award relink is ready on this project, so reimbursement bookkeeping can be repaired without guessing any billing values."
         : null,
+      reimbursementNote(context.fundingSummary),
       awardRecordCount === 0 && awardCount > 0 && (uninvoicedAwardAmount ?? 0) > 0
         ? `${awardCount} committed award${awardCount === 1 ? " is" : "s are"} logged, with ${formatCurrency(uninvoicedAwardAmount ?? 0)} not yet invoiced.${reimbursementPacketCount > 0 ? ` ${reimbursementPacketCount} reimbursement packet${reimbursementPacketCount === 1 ? " is" : "s are"} already started.` : ""}`
         : null,
@@ -835,6 +855,7 @@ function buildProgramPreview(context: ProgramAssistantContext): AssistantPreview
       exactInvoiceAwardRelink
         ? "One exact invoice-to-award relink is ready on the linked project, so reimbursement bookkeeping can be repaired without guessing any billing values."
         : null,
+      reimbursementNote(context.fundingSummary),
       awardRecordCount === 0 && awardCount > 0 && (uninvoicedAwardAmount ?? 0) > 0
         ? `${awardCount} committed award${awardCount === 1 ? " is" : "s are"} logged against the linked project, with ${formatCurrency(uninvoicedAwardAmount ?? 0)} not yet invoiced.${reimbursementPacketCount > 0 ? ` ${reimbursementPacketCount} reimbursement packet${reimbursementPacketCount === 1 ? " is" : "s are"} already started.` : ""}`
         : null,
@@ -1102,6 +1123,18 @@ function buildWorkspaceResponse(
     };
   }
 
+  const { reimbursementNotice, headline } = context.operationsSummary;
+  const gapUnknown = context.operationsSummary.fundingGapUnassessed;
+  const fundingEvidence = [
+    ...(reimbursementNotice
+      ? [reimbursementNotice]
+      : [
+          `Need reimbursement packets: ${reimbursementStartCount}`,
+          `Reimbursement follow-through active: ${reimbursementAdvanceCount}`,
+        ]),
+    gapUnknown ? "Funding gaps unassessed" : `Gap projects: ${gapProjectCount}`,
+  ];
+
   if (workflowId === "workspace-funding") {
     return {
       workflowId,
@@ -1126,11 +1159,14 @@ function buildWorkspaceResponse(
           ? `${reimbursementAdvanceCount} project funding stack${reimbursementAdvanceCount === 1 ? " already has" : "s already have"} reimbursement work underway, but invoicing still trails committed awards, so follow-through now deserves explicit workspace attention.`
           : gapProjectCount > 0
           ? `${gapProjectCount} project funding stack${gapProjectCount === 1 ? " still shows" : "s still show"} uncovered need after current pursued dollars, so closing funding gaps is now real work across the workspace.`
-          : "No uncovered project funding gaps are currently visible from the workspace command queue.",
+          : gapUnknown
+          ? "Funding gaps could not be assessed. Check the complete award and project funding records."
+          : reimbursementNotice ?? "No uncovered project funding gaps are currently visible from the workspace command queue.",
       findings: [
         context.operationsSummary.nextCommand
           ? `Current queue lead: ${context.operationsSummary.nextCommand.title}. ${context.operationsSummary.nextCommand.detail}`
-          : "No queue-leading workspace command is currently visible.",
+          : headline,
+        ...(reimbursementNotice ? [reimbursementNotice] : []),
         missingFundingAnchorCount > 0
           ? `Missing funding targets: ${missingFundingAnchorCount}.`
           : fundingSourcingCount > 0
@@ -1149,7 +1185,7 @@ function buildWorkspaceResponse(
           ? `Projects with reimbursement follow-through still active: ${reimbursementAdvanceCount}.`
           : gapProjectCount > 0
           ? `Project funding gap count: ${gapProjectCount}.`
-          : "The current workspace snapshot does not show any project with a flagged funding gap.",
+          : gapUnknown ? "Funding gaps could not be assessed." : "The current workspace snapshot does not show any project with a flagged funding gap.",
         context.recentProject
           ? `Most recent project: ${context.recentProject.name}.`
           : "No recent project is visible in this workspace.",
@@ -1182,9 +1218,7 @@ function buildWorkspaceResponse(
         `Needs decisions: ${fundingDecisionCount}`,
         `Award records needed: ${fundingAwardRecordCount}`,
         `Exact invoice relinks: ${invoiceRelinkCount}`,
-        `Need reimbursement packets: ${reimbursementStartCount}`,
-        `Reimbursement follow-through active: ${reimbursementAdvanceCount}`,
-        `Gap projects: ${gapProjectCount}`,
+        ...fundingEvidence,
         `Queue depth: ${context.operationsSummary.counts.queueDepth}`,
       ],
       quickLinks: buildAssistantOperations(context),
@@ -1202,7 +1236,8 @@ function buildWorkspaceResponse(
         : "No current project snapshot is visible from this workspace request.",
       context.operationsSummary.nextCommand
         ? `Next command: ${grantsRoutedRtpFundingReview && context.operationsSummary.nextCommand.key === "review-current-report-packets" ? "Open RTP grants follow-through" : context.operationsSummary.nextCommand.title}. ${rtpFundingReviewCount > 0 ? rtpFundingReviewPressure : fundingDecisionCount > 0 && leadFundingDecisionDetail ? leadFundingDecisionDetail : context.operationsSummary.nextCommand.detail}`
-        : "No immediate command-queue pressure is visible from the workspace snapshot.",
+        : headline,
+      ...(reimbursementNotice ? [reimbursementNotice] : []),
       rtpFundingReviewCount > 0
         ? rtpFundingReviewPressure
         : missingFundingAnchorCount > 0
@@ -1223,7 +1258,7 @@ function buildWorkspaceResponse(
         ? "At least one project already has reimbursement work started, but the invoices still trail the awards."
         : gapProjectCount > 0
         ? `${gapProjectCount} project funding stack${gapProjectCount === 1 ? " still shows" : "s still show"} uncovered need after current pursued dollars.`
-        : "No uncovered project funding gaps are currently visible from the shared queue.",
+        : gapUnknown ? "Funding gaps could not be assessed." : "No uncovered project funding gaps are currently visible from the shared queue.",
       context.currentRun
         ? `The copilot is also grounded to the current run ${context.currentRun.title}.`
         : context.recentRuns.length > 0
@@ -1250,9 +1285,7 @@ function buildWorkspaceResponse(
       `Needs decisions: ${fundingDecisionCount}`,
       `Award records needed: ${fundingAwardRecordCount}`,
       `Exact invoice relinks: ${invoiceRelinkCount}`,
-      `Need reimbursement packets: ${reimbursementStartCount}`,
-      `Reimbursement follow-through active: ${reimbursementAdvanceCount}`,
-      `Gap projects: ${gapProjectCount}`,
+      ...fundingEvidence,
     ],
     quickLinks: buildAssistantOperations(context),
   };
@@ -1337,15 +1370,16 @@ function buildProjectResponse(context: ProjectAssistantContext, workflowId: stri
         context.fundingSummary.opportunityCount > 0 && context.fundingSummary.pursueCount === 0 && context.fundingSummary.leadOpportunity
           ? `Lead decision to advance: ${context.fundingSummary.leadOpportunity.title}.`
           : "At least one linked opportunity is already marked pursue, or no opportunity record exists yet.",
-        awardRecordCount > 0 && leadAwardOpportunity
+        context.fundingSummary.awardRecordsUnavailable ? "Award record needs are unassessed until the register is readable."
+          : awardRecordCount > 0 && leadAwardOpportunity
           ? `Award record still needed for ${leadAwardOpportunity.title}.`
           : "No awarded opportunity is currently waiting on a project award record.",
         exactInvoiceAwardRelink
           ? "One exact invoice-to-award relink is ready on this project."
           : "No exact invoice-to-award relink is currently safe enough to auto-execute from this project surface.",
-        awardRecordCount === 0 && awardCount > 0 && (uninvoicedAwardAmount ?? 0) > 0
+        reimbursementNote(context.fundingSummary) ?? (awardCount > 0 && (uninvoicedAwardAmount ?? 0) > 0
           ? `Committed award dollars are logged, but ${formatCurrency(uninvoicedAwardAmount ?? 0)} is still uninvoiced.${reimbursementPacketCount > 0 ? ` ${reimbursementPacketCount} reimbursement packet${reimbursementPacketCount === 1 ? " is" : "s are"} already on the project.` : ""}`
-          : "No committed award reimbursement gap is visible from the linked invoice records.",
+          : awardCount > 0 ? "No uninvoiced balance remains on the linked awards." : "No committed awards are linked."),
         overdueDecisionCount > 0
           ? `${overdueDecisionCount} monitored funding decision${overdueDecisionCount === 1 ? " has" : "s have"} lapsed the recorded decision deadline while the window is still open, so the pursue or skip call is already late.${leadOverdueOpportunity ? ` Lead overdue monitor decision: ${leadOverdueOpportunity.title}.` : ""}`
           : "No monitored funding decision has lapsed the recorded decision deadline on this project.",
@@ -1396,10 +1430,10 @@ function buildProjectResponse(context: ProjectAssistantContext, workflowId: stri
         `Closing soon: ${context.fundingSummary.closingSoonCount}`,
         `Overdue monitor decisions: ${overdueDecisionCount}`,
         `Pursue decisions: ${context.fundingSummary.pursueCount}`,
-        `Award records needed: ${awardRecordCount}`,
+        `Award records needed: ${context.fundingSummary.awardRecordsUnavailable ? "Unassessed" : awardRecordCount}`,
         `Exact invoice relink ready: ${exactInvoiceAwardRelink ? "Yes" : "No"}`,
         `Reimbursement packets: ${reimbursementPacketCount}`,
-        `Uninvoiced awards: ${awardCount > 0 ? formatCurrency(uninvoicedAwardAmount ?? 0) : "None"}`,
+        `Uninvoiced awards: ${uninvoicedEvidence(context.fundingSummary)}`,
         `Gap after likely dollars: ${gapAmount !== null ? formatCurrency(gapAmount) : "Unknown"}`,
       ],
       quickLinks: buildAssistantOperations(context),
@@ -1950,15 +1984,16 @@ function buildProgramResponse(context: ProgramAssistantContext, workflowId: stri
         context.fundingSummary.opportunityCount > 0 && context.fundingSummary.pursueCount === 0 && context.fundingSummary.leadOpportunity
           ? `Lead decision to advance: ${context.fundingSummary.leadOpportunity.title}.`
           : "At least one linked package opportunity is already marked pursue, or no opportunity record exists yet.",
-        awardRecordCount > 0 && leadAwardOpportunity
+        context.fundingSummary.awardRecordsUnavailable ? "Award record needs are unassessed until the register is readable."
+          : awardRecordCount > 0 && leadAwardOpportunity
           ? `Award record still needed for ${leadAwardOpportunity.title}.`
           : "No awarded opportunity is currently waiting on a package award record.",
         exactInvoiceAwardRelink
           ? "One exact invoice-to-award relink is ready on the linked project."
           : "No exact invoice-to-award relink is currently safe enough to auto-execute from this package surface.",
-        awardRecordCount === 0 && awardCount > 0 && (uninvoicedAwardAmount ?? 0) > 0
+        reimbursementNote(context.fundingSummary) ?? (awardCount > 0 && (uninvoicedAwardAmount ?? 0) > 0
           ? `Committed award dollars are logged for the linked project, but ${formatCurrency(uninvoicedAwardAmount ?? 0)} is still uninvoiced.${reimbursementPacketCount > 0 ? ` ${reimbursementPacketCount} reimbursement packet${reimbursementPacketCount === 1 ? " is" : "s are"} already open there.` : ""}`
-          : "No committed award reimbursement gap is visible from the linked invoice records.",
+          : awardCount > 0 ? "No uninvoiced balance remains on the linked awards." : "No committed awards are linked."),
         overdueDecisionCount > 0
           ? `${overdueDecisionCount} monitored funding decision${overdueDecisionCount === 1 ? " has" : "s have"} lapsed the recorded decision deadline while the window is still open, so the pursue or skip call on this package is already late.${leadOverdueOpportunity ? ` Lead overdue monitor decision: ${leadOverdueOpportunity.title}.` : ""}`
           : "No monitored funding decision has lapsed the recorded decision deadline on this package.",
@@ -2009,10 +2044,10 @@ function buildProgramResponse(context: ProgramAssistantContext, workflowId: stri
         `Closing soon: ${context.fundingSummary.closingSoonCount}`,
         `Overdue monitor decisions: ${overdueDecisionCount}`,
         `Pursue decisions: ${context.fundingSummary.pursueCount}`,
-        `Award records needed: ${awardRecordCount}`,
+        `Award records needed: ${context.fundingSummary.awardRecordsUnavailable ? "Unassessed" : awardRecordCount}`,
         `Exact invoice relink ready: ${exactInvoiceAwardRelink ? "Yes" : "No"}`,
         `Reimbursement packets: ${reimbursementPacketCount}`,
-        `Uninvoiced awards: ${awardCount > 0 ? formatCurrency(uninvoicedAwardAmount ?? 0) : "None"}`,
+        `Uninvoiced awards: ${uninvoicedEvidence(context.fundingSummary)}`,
         `Gap after likely dollars: ${gapAmount !== null ? formatCurrency(gapAmount) : "Unknown"}`,
       ],
       quickLinks: buildAssistantOperations(context),

@@ -146,4 +146,46 @@ describe.runIf(PDF_TOOLS)("the reimbursement worksheet PDF, read back with Poppl
 
     expect(wordsUnderTheFooter(list)).toEqual([]);
   }, 120_000);
+
+  it("keeps invoice headings, short balance rows and checklist explanations together near a page break", async () => {
+    // Keep the product's own print CSS, page padding and footer. Move a short
+    // example of each affected block through the bottom inch of a Letter page
+    // so the test exercises breaks without depending on one particular font.
+    const template = thirtyLineWorksheet();
+    const start = template.indexOf("<body>") + "<body>".length;
+    const end = template.indexOf('<div class="page-footer"');
+    expect(start).toBeGreaterThan("<body>".length);
+    expect(end).toBeGreaterThan(start);
+    const cases: string[] = [];
+    const pairs: [string, string][] = [];
+    for (let height = 738; height <= 818; height += 8) {
+      const add = (label: string, body: string) => {
+        const first = `${label}${height}A`;
+        const second = `${label}${height}B`;
+        pairs.push([first, second]);
+        cases.push(`<div style="break-before: page; height: ${height}px">Lead</div>${body.replace("FIRST", first).replace("SECOND", second)}`);
+      };
+      add("HEADING", '<section class="invoices"><h2>FIRST</h2><table class="lines"><thead><tr><th>Invoice</th></tr></thead><tbody><tr><td>SECOND</td></tr></tbody></table></section>');
+      add("FIGURE", '<table class="figures"><tr><th>FIRST<span class="row-note">SECOND</span></th><td>100.00</td></tr></table>');
+      add("ITEM", '<section class="checklist"><ul><li><span class="item-label">FIRST</span><span class="item-guidance">SECOND</span></li></ul></section>');
+    }
+    const html = template.slice(0, start) + cases.join("") + template.slice(end);
+    process.env.CHROME_EXECUTABLE_PATH = CHROME;
+    const file = path.join(workDir, "worksheet-breaks.pdf");
+    writeFileSync(file, await renderHtmlToPdf(html, { footerLabel: WORKSHEET_FOOTER_NOTE }));
+    const list = words(file);
+    const leadPages = new Set(list.filter((word) => word.text === "Lead").map((word) => word.page));
+    expect(leadPages.size).toBe(cases.length);
+    const moved = new Set<string>();
+    for (const [first, second] of pairs) {
+      const a = list.filter((word) => word.text === first);
+      const b = list.filter((word) => word.text === second);
+      expect(a, first).toHaveLength(1);
+      expect(b, second).toHaveLength(1);
+      expect(a[0].page, `${first} split from ${second}`).toBe(b[0].page);
+      if (!leadPages.has(a[0].page)) moved.add(first.replace(/\d+A$/, ""));
+    }
+    expect(moved).toEqual(new Set(["HEADING", "FIGURE", "ITEM"]));
+  }, 120_000);
+
 });

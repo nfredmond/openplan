@@ -12,7 +12,7 @@ import {
 } from "@/lib/assistant/action-approval-server";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
-import { checkClaimAgainstAwardCeiling } from "@/lib/invoicing/award-ceiling";
+import { type AwardCeilingReview, checkClaimAgainstAwardCeiling } from "@/lib/invoicing/award-ceiling";
 import { isClaimedInvoiceStatus } from "@/lib/invoicing/invoice-records";
 import { formatMoney } from "@/lib/money/format";
 
@@ -26,7 +26,7 @@ const INVOICE_SELECT_LEGACY =
 // caltrans_posture stays selected as the legacy read fallback for rows that
 // predate the reimbursement-profile backfill (20260727000009).
 const INVOICE_SELECT =
-  `${INVOICE_SELECT_LEGACY}, reimbursement_profile_id, reimbursement_posture, reimbursement_profile_selection, rejection_reason, resubmits_invoice_id, paid_date`;
+  `${INVOICE_SELECT_LEGACY}, reimbursement_profile_id, reimbursement_posture, reimbursement_profile_selection, rejection_reason, resubmits_invoice_id, paid_date, over_ceiling_note`;
 
 /** PostgREST's shapes for "this deployment has not applied the profile-columns migration yet". */
 function looksLikePendingProfileSchema(message: string | null | undefined): boolean {
@@ -47,9 +47,16 @@ const patchBillingInvoiceSchema = z
     /**
      * Why this request is claimed above the award's ceiling. Required only when
      * the move would take the award's claimed gross above its awarded amount
-     * (KI-2026-11-16-131); saved to the request's notes.
+     * (KI-2026-11-16-131); saved to a dedicated worksheet field for this award.
      */
     overCeilingNote: z.string().trim().min(1).max(2000).optional(),
+    overCeilingReview: z.object({
+      awardId: z.string().uuid(),
+      requestId: z.string().uuid(),
+      gross: z.number().nonnegative(),
+      ceiling: z.number().positive(),
+      claimedAfter: z.number().positive(),
+    }).strict().optional(),
   })
   .refine((value) => value.fundingAwardId !== undefined || value.status !== undefined, {
     message: "At least one invoice patch field is required",
@@ -72,7 +79,7 @@ const patchBillingInvoiceSchema = z
 
 /** A refusal from the database's request rules (20261117000100), answered as the planner's mistake. */
 class InvoiceUpdateRefusedError extends Error {
-  constructor(message: string, readonly status: 409 | 422) {
+  constructor(message: string, readonly status: 409 | 422, readonly code?: "over_award_ceiling") {
     super(message);
     this.name = "InvoiceUpdateRefusedError";
   }
@@ -177,7 +184,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     const { data: invoice, error: invoiceError } = await supabase
       .from("billing_invoice_records")
-      .select("id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount, notes")
+      .select("id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount")
       .eq("id", parsedParams.data.invoiceId)
       .single();
 
@@ -235,7 +242,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       Boolean(effectiveFundingAwardId) &&
       isClaimedInvoiceStatus(nextStatus) &&
       (!isClaimedInvoiceStatus(invoice.status ?? "") || invoice.funding_award_id !== effectiveFundingAwardId);
-    let overCeilingNoteLine: string | null = null;
+    let exception: { over_ceiling_input: AwardCeilingReview & { note: string } } | undefined;
     if (newlyClaimedOnAward && effectiveFundingAwardId) {
       const { data: ceilingAward, error: ceilingAwardError } = await supabase
         .from("funding_awards")
@@ -252,7 +259,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           .select("id, status, amount", { count: "exact" })
           .eq("funding_award_id", effectiveFundingAwardId)
           .limit(1000);
-        if (awardInvoices.error || awardInvoices.count !== (awardInvoices.data ?? []).length) {
+        if (awardInvoices.error || !awardInvoices.data || awardInvoices.count !== awardInvoices.data.length) {
           audit.warn("award_ceiling_claims_read_incomplete", {
             invoiceId: invoice.id,
             count: awardInvoices.count ?? null,
@@ -270,6 +277,13 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           invoiceAmount: invoice.amount,
           otherInvoices: awardInvoices.data ?? [],
         });
+        const review: AwardCeilingReview | null = over && {
+          awardId: effectiveFundingAwardId,
+          requestId: invoice.id,
+          gross: Number(invoice.amount),
+          ceiling: over.ceiling,
+          claimedAfter: over.claimedAfter,
+        };
         if (over && !parsed.data.overCeilingNote) {
           audit.warn("award_ceiling_exceeded", { invoiceId: invoice.id, fundingAwardId: effectiveFundingAwardId, ...over });
           return NextResponse.json(
@@ -277,21 +291,30 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
               error: `This would bring claims on the award to ${formatMoney(over.claimedAfter, { precision: "cents" })}, ${formatMoney(over.excess, { precision: "cents" })} above its ${formatMoney(over.ceiling, { precision: "cents" })} ceiling. Add a note saying why to claim above the award.`,
               code: "over_award_ceiling",
               overCeiling: over,
+              overCeilingReview: review,
             },
             { status: 422 }
           );
         }
-        if (over && parsed.data.overCeilingNote) {
-          overCeilingNoteLine = `Claimed ${formatMoney(over.excess, { precision: "cents" })} above the ${formatMoney(over.ceiling, { precision: "cents" })} award ceiling: ${parsed.data.overCeilingNote}`;
+        const seen = parsed.data.overCeilingReview;
+        if (review && seen && parsed.data.overCeilingNote &&
+            seen.awardId === review.awardId && seen.requestId === review.requestId &&
+            seen.gross === review.gross && seen.ceiling === review.ceiling && seen.claimedAfter === review.claimedAfter) {
+          exception = { over_ceiling_input: { ...review, note: parsed.data.overCeilingNote } };
         }
       }
     }
 
+    if ((parsed.data.overCeilingNote || parsed.data.overCeilingReview) && !exception) {
+      return NextResponse.json(
+        { error: "The request or the award has changed. Review the current claim before recording an explanation." },
+        { status: 409 }
+      );
+    }
+
     const runUpdate = async () => {
       const updatePayload = {
-        ...(overCeilingNoteLine
-          ? { notes: invoice.notes ? `${invoice.notes}\n\n${overCeilingNoteLine}` : overCeilingNoteLine }
-          : {}),
+        ...exception,
         ...handoffBinding,
         project_id: effectiveProjectId,
         funding_award_id: effectiveFundingAwardId,
@@ -299,21 +322,28 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         rejection_reason: parsed.data.rejectionReason ?? undefined,
         paid_date: parsed.data.paidDate ?? undefined,
       };
-      let { data, error } = await supabase
-        .from("billing_invoice_records")
-        .update(updatePayload)
-        .eq("id", invoice.id)
-        .select(INVOICE_SELECT)
-        .single();
+      // Bind an exception to the request the planner reviewed. The database
+      // checks all other claims again after acquiring the award writer lock.
+      const update = () => {
+        const query = supabase.from("billing_invoice_records").update(updatePayload).eq("id", invoice.id);
+        if (exception) {
+          query.eq("status", invoice.status).eq("amount", invoice.amount);
+          if (invoice.funding_award_id === null) query.is("funding_award_id", null);
+          else query.eq("funding_award_id", invoice.funding_award_id);
+        }
+        return query;
+      };
+      let { data, error } = await update().select(INVOICE_SELECT).single();
       if (error && looksLikePendingProfileSchema(error.message)) {
-        // This deployment's database predates the profile columns; the legacy
-        // select keeps the patch working.
-        ({ data, error } = await supabase
-          .from("billing_invoice_records")
-          .update(updatePayload)
-          .eq("id", invoice.id)
-          .select(INVOICE_SELECT_LEGACY)
-          .single());
+        // Never retry an exception against a schema that may lack its custody rules.
+        if (exception) throw new InvoiceUpdateRefusedError("The award explanation could not be saved. Check the installed database version.", 409);
+        ({ data, error } = await update().select(INVOICE_SELECT_LEGACY).single());
+      }
+      if (error?.code === "23514" && error.hint === "ceiling_review_changed") {
+        throw new InvoiceUpdateRefusedError(error.message, 409);
+      }
+      if (error?.code === "23514" && error.hint === "over_award_ceiling") {
+        throw new InvoiceUpdateRefusedError("Claims changed while you were saving. Nothing was saved. Try the action again to review the current figures.", 422, "over_award_ceiling");
       }
       if (error?.code === "23514") throw new InvoiceUpdateRefusedError(error.message, 422);
       if (error?.code === "23505") {
@@ -375,7 +405,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     } catch (updateErr) {
       if (updateErr instanceof InvoiceUpdateRefusedError) {
         audit.warn("billing_invoice_update_refused", { invoiceId: invoice.id, message: updateErr.message });
-        return NextResponse.json({ error: updateErr.message }, { status: updateErr.status });
+        return NextResponse.json({ error: updateErr.message, code: updateErr.code }, { status: updateErr.status });
       }
       if (updateErr instanceof InvoiceUpdateMatchedNoRowsError) {
         // The invoice row was read back through the caller's own client above

@@ -24,7 +24,7 @@ import { blankComments, readMigration } from "./migrations/read-migrations";
  *
  * BLIND CATEGORIES. These run against one local stack. They do not prove the
  * routes call the command (the route tests do), the hosted database's state,
- * or lock behavior under concurrent writers.
+ * or every scheduling order of concurrent writers.
  *
  * Run with: npm run test:rls-live
  */
@@ -106,8 +106,8 @@ liveDescribe("award and request custody, live", () => {
 
   const move = (id: string, patch: Row) => owner.from("billing_invoice_records").update(patch).eq("id", id).select("id, status, paid_date, rejection_reason");
 
-  const pay = async (id: string) => {
-    for (const patch of [{ status: "submitted" }, { status: "approved_for_payment" }, { status: "paid", paid_date: today }]) {
+  const pay = async (id: string, claim: Row = {}) => {
+    for (const patch of [{ status: "submitted", ...claim }, { status: "approved_for_payment" }, { status: "paid", paid_date: today }]) {
       const { error } = await move(id, patch);
       if (error) throw new Error(`Failed to move request: ${error.message}`);
     }
@@ -156,7 +156,8 @@ liveDescribe("award and request custody, live", () => {
     if (!service) return;
     // Requests reference each other and their awards, so the workspace cascade
     // removes them together.
-    await service.from("workspaces").delete().in("id", [workspaceId, otherWorkspaceId]);
+    const removed = await service.from("workspaces").delete().in("id", [workspaceId, otherWorkspaceId]);
+    expect(removed.error).toBeNull();
     for (const id of Object.values(ids)) if (id) await service.auth.admin.deleteUser(id);
   });
 
@@ -263,7 +264,10 @@ liveDescribe("award and request custody, live", () => {
 
   it("asks for a stated basis when paid exceeds the ceiling", async () => {
     const over = await award("Over", 1000);
-    await pay(await request(over, `V-${suffix}-1`, 1500));
+    const id = await request(over, `V-${suffix}-1`, 1500);
+    await pay(id, { over_ceiling_input: {
+      requestId: id, awardId: over, gross: 1500, ceiling: 1000, claimedAfter: 1500, note: "Amendment 1 permits this claim",
+    } });
     const silent = await command(over, "earned_coverage", null);
     expect(silent.error?.code).toBe("22023");
     expect(silent.error?.message).toContain("exceed the award ceiling");
@@ -274,8 +278,7 @@ liveDescribe("award and request custody, live", () => {
 
   it("closes an award that finished under its ceiling with the balance released", async () => {
     const under = await award("Under", 1000);
-    // Gross 500 with 20 percent retention: paid is the net 400, never the gross.
-    await pay(await request(under, `U-${suffix}-1`, 500, { retention_percent: 20, net_amount: 400 }));
+    await pay(await request(under, `U-${suffix}-1`, 400));
     const rejected = await request(under, `U-${suffix}-2`, 100);
     await move(rejected, { status: "submitted" });
     await move(rejected, { status: "rejected", rejection_reason: "Missing timesheets" });
@@ -287,6 +290,116 @@ liveDescribe("award and request custody, live", () => {
     expect(reconciled.data).toMatchObject({ closureBasis: "reconciled_with_balance", paid: "400.00", released: "600.00", milestoneFiled: true });
     const row = await readAward(under);
     expect([row.closure_basis, Number(row.closure_released_amount)]).toEqual(["reconciled_with_balance", 600]);
+  });
+
+  it("never releases retention on a paid request as unused award money", async () => {
+    for (const [index, retained] of [
+      { retention_percent: 10, net_amount: 360 },
+      { retention_percent: 20, retention_amount: 40, net_amount: 360 },
+    ].entries()) {
+      const held = await award(`Held-${index}`, 1000);
+      await pay(await request(held, `H-${suffix}-${index}`, 400, retained));
+      const close = await command(held, "reconciled_with_balance", "The rest is unclaimed", ids.owner);
+      expect(close.error?.code).toBe("22023");
+      expect(close.error?.message).toContain("40.00 in held retention");
+      expect(await readAward(held)).toMatchObject({ spending_status: "active", closure_released_amount: null });
+      const milestones = await service.from("project_milestones").select("id").eq("funding_award_id", held);
+      expect(milestones.error).toBeNull();
+      expect(milestones.data).toEqual([]);
+    }
+    const covered = await award("Covered but held", 360);
+    const id = await request(covered, `H-${suffix}-covered`, 400, { retention_percent: 10, net_amount: 360 });
+    await pay(id, { over_ceiling_input: {
+      requestId: id, awardId: covered, gross: 400, ceiling: 360, claimedAfter: 400, note: "Additional costs documented",
+    } });
+    expect((await command(covered, "earned_coverage", "Cost amendment", ids.owner)).error?.message).toContain("held retention");
+  });
+
+  it("requires a fresh explanation on each new over-ceiling award, even for a direct write", async () => {
+    const one = await award("First ceiling", 100);
+    const two = await award("Next ceiling", 75);
+    const high = await award("No excess", 200);
+    const id = await request(one, `C-${suffix}`, 100.01, { notes: "Private project note" });
+    const note = "The sponsor approved item three.";
+    const review = { requestId: id, awardId: one, gross: 100.01, ceiling: 100, claimedAfter: 100.01, note };
+    const claim = { status: "internal_review", over_ceiling_input: review };
+    const read = async () => {
+      const answer = await owner.from("billing_invoice_records")
+        .select("status, funding_award_id, notes, over_ceiling_note, over_ceiling_input, over_ceiling_history").eq("id", id).single();
+      expect(answer.error).toBeNull();
+      return answer.data;
+    };
+    expect((await move(id, { over_ceiling_note: note })).error?.code).toBe("23514");
+    expect((await move(id, { over_ceiling_input: review })).error?.code).toBe("23514");
+    for (const invalid of [undefined, null, true, 100, "\t\n\u00a0", "a".repeat(2001)]) {
+      const answer = await move(id, { ...claim, over_ceiling_input: { ...review, note: invalid } });
+      expect(answer.error).toMatchObject({ code: "23514", hint: "over_award_ceiling" });
+    }
+    for (const stale of [{ awardId: two }, { requestId: two }, { gross: 100 }, { ceiling: 99.99 },
+      { claimedAfter: 100.02 }, { actorId: ids.member }]) {
+      const answer = await move(id, { ...claim, over_ceiling_input: { ...review, ...stale } });
+      expect(answer.error).toMatchObject({ code: "23514", hint: "ceiling_review_changed" });
+    }
+    const byMember = await member.from("billing_invoice_records").update(claim).eq("id", id).select("id");
+    expect(byMember.error).toBeNull();
+    expect(byMember.data).toEqual([]);
+    const byService = await service.from("billing_invoice_records").update({ status: "submitted" }).eq("id", id);
+    expect(byService.error?.hint).toBe("over_award_ceiling");
+    expect(await read()).toMatchObject({ status: "draft", over_ceiling_note: null, over_ceiling_history: [] });
+    expect((await move(id, claim)).error).toBeNull();
+    expect((await move(id, { status: "submitted" })).error).toBeNull();
+    expect((await move(id, { over_ceiling_note: "Changed after the fact" })).error?.code).toBe("23514");
+    expect((await move(id, { over_ceiling_history: [] })).error?.code).toBe("23514");
+    expect((await move(id, { funding_award_id: two })).error?.hint).toBe("over_award_ceiling");
+    expect((await move(id, { funding_award_id: two, over_ceiling_input: { awardId: two } })).error?.hint).toBe("over_award_ceiling");
+    expect((await move(id, { funding_award_id: two, over_ceiling_input: { ...review, awardId: two, ceiling: 75 } })).error).toBeNull();
+    expect(await read()).toMatchObject({
+      status: "submitted", notes: "Private project note", over_ceiling_note: note, funding_award_id: two, over_ceiling_input: null,
+      over_ceiling_history: [
+        { requestId: id, awardId: one, actorId: ids.owner, ceiling: "100.00", claimedAfter: "100.01", note },
+        { requestId: id, awardId: two, actorId: ids.owner, ceiling: "75.00", claimedAfter: "100.01", note },
+      ],
+    });
+    expect((await move(id, { funding_award_id: high })).error).toBeNull();
+    expect(await read()).toMatchObject({ over_ceiling_note: null, funding_award_id: high, over_ceiling_input: null });
+    expect((await move(id, { funding_award_id: null })).error).toBeNull();
+    expect((await move(id, { funding_award_id: one })).error?.hint).toBe("over_award_ceiling");
+  });
+
+  it("counts gross once, including a simultaneous draft edit, and releases rejected exposure", async () => {
+    const cap = await award("Gross", 100);
+    const a = await request(cap, `GA-${suffix}`, 60, { retention_percent: 10, net_amount: 54 });
+    const b = await request(cap, `GB-${suffix}`, 20);
+    expect((await move(a, { status: "internal_review" })).error).toBeNull();
+    expect((await move(b, { status: "submitted", amount: 40.01, net_amount: 40.01 })).error?.hint).toBe("over_award_ceiling");
+    expect((await move(b, { status: "submitted", amount: 40, net_amount: 40 })).error).toBeNull();
+    expect((await move(b, { status: "rejected", rejection_reason: "Scope returned" })).error).toBeNull();
+    const c = await request(cap, `GC-${suffix}`, 40);
+    expect((await move(c, { status: "submitted" })).error).toBeNull();
+  });
+
+  it("serializes two claims and refuses an excessive multirow statement in full", async () => {
+    const cap = await award("Simultaneous", 100);
+    const ids = [await request(cap, `CA-${suffix}`, 60), await request(cap, `CB-${suffix}`, 60)];
+    const both = await owner.from("billing_invoice_records").update({ status: "submitted" }).in("id", ids);
+    expect(both.error?.hint).toBe("over_award_ceiling");
+    const drafts = await owner.from("billing_invoice_records").select("status").in("id", ids);
+    expect(drafts.data).toEqual([{ status: "draft" }, { status: "draft" }]);
+    const writes = await Promise.all(ids.map((id) => move(id, { status: "submitted" })));
+    expect(writes.filter((write) => write.error === null && write.data?.length === 1)).toHaveLength(1);
+    expect(writes.filter((write) => write.error?.hint === "over_award_ceiling")).toHaveLength(1);
+  });
+
+  it("requires reopen before changing the requests behind a financial closure", async () => {
+    const cap = await award("Reopen first", 100);
+    const paid = await request(cap, `CC-${suffix}`, 100);
+    await pay(paid);
+    expect((await command(cap, "earned_coverage", null, ids.owner)).error).toBeNull();
+    expect((await move(paid, { notes: "Clerical note" })).error).toBeNull();
+    expect((await move(paid, { funding_award_id: null })).error?.message).toContain("Reopen");
+    await expect(request(cap, `CC-${suffix}-extra`, 5)).rejects.toThrow(/Reopen/);
+    expect((await command(cap, "reopen", "Review invoice assignment", ids.owner, "active")).error).toBeNull();
+    expect((await move(paid, { funding_award_id: null })).error).toBeNull();
   });
 
   it("records an imported closure only with a written basis, and files no milestone", async () => {
@@ -467,6 +580,32 @@ SELECT 'AWARD_CUSTODY_ASSERTIONS_REACHED'; ROLLBACK;`;
  DELETE FROM public.funding_awards WHERE title='Second award' AND workspace_id=workspace;
  SELECT count(*) INTO n FROM public.billing_invoice_records WHERE id IN (rejected,resubmitted) AND funding_award_id IS NULL;
  IF n<>2 THEN RAISE EXCEPTION 'Award deletion did not clear both links'; END IF;`);
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain("AWARD_CUSTODY_ASSERTIONS_REACHED");
+  });
+
+  it("rejects frozen-snapshot claim admission even on a previously empty award", () => {
+    const result = exercise(`
+ INSERT INTO public.billing_invoice_records(id,workspace_id,project_id,funding_award_id,invoice_number,amount)
+ VALUES(rejected,workspace,project,award,'TEST-1',10);
+ RAISE EXCEPTION 'The frozen snapshot was accepted';`, "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ;");
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain("Award request changes require a read committed transaction");
+  });
+
+  it("keeps the exception event and clears its projection on parent deletion", () => {
+    const result = exercise(`
+ INSERT INTO public.billing_invoice_records(id,workspace_id,project_id,funding_award_id,invoice_number,amount)
+ VALUES(rejected,workspace,project,award,'TEST-2',120);
+ UPDATE public.billing_invoice_records SET status='submitted',
+   over_ceiling_input=jsonb_build_object('requestId',rejected,'awardId',award,'gross',120,
+      'ceiling',100,'claimedAfter',120,'note','  Revised scope  ') WHERE id=rejected;
+ DELETE FROM public.funding_awards WHERE id=award;
+ IF NOT EXISTS (SELECT FROM public.billing_invoice_records WHERE id=rejected AND funding_award_id IS NULL
+   AND over_ceiling_note IS NULL AND over_ceiling_input IS NULL AND over_ceiling_history->0->>'note'='Revised scope'
+   AND over_ceiling_history->0->>'awardId'=award::text) THEN
+   RAISE EXCEPTION 'Wrong current or historical explanation after deletion';
+ END IF;`);
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout).toContain("AWARD_CUSTODY_ASSERTIONS_REACHED");
   });

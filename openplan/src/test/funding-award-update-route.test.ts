@@ -33,7 +33,12 @@ const awardUpdateEqSecondMock = vi.fn(() => ({ select: awardUpdateSelectMock }))
 const awardUpdateEqFirstMock = vi.fn(() => ({ eq: awardUpdateEqSecondMock }));
 const awardUpdateMock = vi.fn(() => ({ eq: awardUpdateEqFirstMock }));
 const invoicesEqSecondMock = vi.fn();
-const invoicesEqFirstMock = vi.fn(() => ({ eq: invoicesEqSecondMock }));
+// Model PostgREST's exact count for complete legacy fixtures; explicit counts
+// remain untouched so truncated and missing-count reads can be tested.
+const invoicesEqFirstMock = vi.fn(() => ({ eq: async (...args: unknown[]) => {
+  const result = await invoicesEqSecondMock(...args);
+  return Object.hasOwn(result, "count") ? result : { ...result, count: result.data?.length ?? null };
+} }));
 const invoicesSelectMock = vi.fn(() => ({ eq: invoicesEqFirstMock }));
 const milestonesLimitMock = vi.fn();
 const milestonesEqThirdMock = vi.fn(() => ({ limit: milestonesLimitMock }));
@@ -164,6 +169,67 @@ describe("PATCH /api/funding-awards/[awardId]", () => {
         throw new Error(`Unexpected table: ${table}`);
       }),
     });
+  });
+
+  it("refuses held retention before generic coverage guidance", async () => {
+    invoicesEqSecondMock.mockResolvedValue({
+      data: [{ status: "paid", amount: "400.00", retention_percent: 10, retention_amount: 0, net_amount: 0 }],
+      count: 1, error: null,
+    });
+    const response = await patchFundingAward(patchRequest({ spendingStatus: "fully_spent" }), context());
+    expect(response.status).toBe(422);
+    const payload = await response.json();
+    expect(payload).toMatchObject({ code: "retention_held", retentionHeld: 40, coverage: { paidAmount: 360, retentionHeld: 40 } });
+    expect(payload.details).toContain("$40.00 remains held on paid requests");
+    expect(payload.details).toContain("The gross claim already includes this money.");
+    expect(payload.details).toContain("OpenPlan cannot yet record a later retention payment");
+    expect(payload.details).toContain("Do not remove retention or create another claim for it.");
+    expect(payload.details).not.toContain("close it with the balance released");
+    expect(closeoutCommandMock).not.toHaveBeenCalled();
+    expect(awardUpdateMock).not.toHaveBeenCalled();
+    expect(rebuildProjectRtpPostureMock).not.toHaveBeenCalled();
+    expect(invoicesSelectMock).toHaveBeenCalledWith(
+      "status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date", { count: "exact" }
+    );
+  });
+
+  it("names held retention even when another request remains open", async () => {
+    invoicesEqSecondMock.mockResolvedValue({ data: [
+      { status: "paid", amount: 400, retention_amount: 40 },
+      { status: "draft", amount: 100 },
+    ], count: 2, error: null });
+    const response = await patchFundingAward(patchRequest({ spendingStatus: "fully_spent" }), context());
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({ code: "retention_held", retentionHeld: 40 });
+    expect(closeoutCommandMock).not.toHaveBeenCalled();
+  });
+
+  it("refuses retained awards even when net paid meets the ceiling", async () => {
+    invoicesEqSecondMock.mockResolvedValue({
+      data: [{ status: "paid", amount: 1100000, retention_amount: 100000, net_amount: 0 }], count: 1, error: null,
+    });
+    const response = await patchFundingAward(patchRequest({ spendingStatus: "fully_spent" }), context());
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({ code: "retention_held", coverage: { paidAmount: 1000000, retentionHeld: 100000 } });
+    expect(closeoutCommandMock).not.toHaveBeenCalled();
+  });
+
+  it.each([null, 2])("returns no partial totals when the invoice count is %s", async (count) => {
+    invoicesEqSecondMock.mockResolvedValue({ data: [{ status: "paid", amount: 1000000 }], count, error: null });
+    const response = await patchFundingAward(patchRequest({ spendingStatus: "fully_spent" }), context());
+    expect(response.status).toBe(500);
+    expect(await response.json()).not.toHaveProperty("coverage");
+    expect(closeoutCommandMock).not.toHaveBeenCalled();
+  });
+
+  it("keeps imported closure provenance when the invoice read would fail", async () => {
+    awardMaybeSingleMock.mockResolvedValue({ data: awardRow({ spending_status: "fully_spent", closure_basis: "recorded_on_import" }), error: null });
+    invoicesEqSecondMock.mockResolvedValue({ data: null, count: null, error: { message: "read unavailable" } });
+    const response = await patchFundingAward(patchRequest({ spendingStatus: "fully_spent" }), context());
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ status: "already_closed", closureBasis: "recorded_on_import" });
+    expect(invoicesSelectMock).not.toHaveBeenCalled();
+    expect(closeoutCommandMock).not.toHaveBeenCalled();
   });
 
   it("edits ordinary fields without touching the closure columns", async () => {

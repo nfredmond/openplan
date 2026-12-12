@@ -20,6 +20,7 @@ import {
   CLOSEABLE_FUNDING_AWARD_COLUMNS,
   actOnFundingAwardClosure,
   evaluateFundingAwardCloseoutCoverage,
+  fundingAwardRetentionRefusal,
   rebuildFundingAwardProjectPosture,
   type CloseableFundingAward,
 } from "./award-closure";
@@ -586,6 +587,23 @@ async function handleEarnedCloseout({
   payload,
   startedAt,
 }: HandlerInput): Promise<NextResponse> {
+  if (isClosed) {
+    audit.info("funding_award_closeout_already_complete", {
+      awardId: award.id,
+      projectId: award.project_id,
+      closureBasis: award.closure_basis ?? null,
+      durationMs: Date.now() - startedAt,
+    });
+    return NextResponse.json(
+      {
+        awardId: award.id,
+        status: "already_closed",
+        closureBasis: award.closure_basis ?? null,
+      },
+      { status: 200 }
+    );
+  }
+
   const evaluation = await evaluateFundingAwardCloseoutCoverage({ supabase, award });
 
   if (evaluation.outcome === "read_failed") {
@@ -599,22 +617,8 @@ async function handleEarnedCloseout({
 
   const { coverage } = evaluation;
 
-  if (isClosed) {
-    audit.info("funding_award_closeout_already_complete", {
-      awardId: award.id,
-      projectId: award.project_id,
-      closureBasis: award.closure_basis ?? null,
-      durationMs: Date.now() - startedAt,
-    });
-    return NextResponse.json(
-      {
-        awardId: award.id,
-        status: "already_closed",
-        closureBasis: award.closure_basis ?? null,
-        coverage,
-      },
-      { status: 200 }
-    );
+  if (coverage.retentionHeld > 0) {
+    return NextResponse.json(fundingAwardRetentionRefusal(coverage), { status: 422 });
   }
 
   if (evaluation.openCount > 0) {

@@ -229,6 +229,10 @@ export function ProjectFundingPanel({
   canCloseAwards = false,
 }: ProjectFundingPanelProps) {
   const { obligationMetCount, latestObligationMetOn } = fundingStackSummary;
+  const usage = fundingStackSummary.reimbursementCoverageRatio;
+  const percentOfCeilings = usage === null ? null
+    : usage > 0 && usage < 0.01 ? "Less than 1%"
+      : usage > 0.99 && usage < 1 ? "More than 99%" : `${Math.round(usage * 100)}%`;
   const fundingProfileScan = buildProjectFundingProfileScan({
     summary: fundingStackSummary,
     hasComparisonEvidence: Boolean(comparisonBackedFundingReport?.comparisonDigest),
@@ -373,17 +377,31 @@ export function ProjectFundingPanel({
               <h3 className="mt-2 text-sm font-semibold text-foreground">
                 {awardInvoiceTotalsWithheldReason
                   ? "Totals withheld"
-                  : committedFundingAmount > 0
-                  ? `${Math.round((fundingStackSummary.reimbursementCoverageRatio ?? 0) * 100)}% of committed awards invoiced`
-                  : "No committed awards yet"}
+                  : fundingStackSummary.financiallyClosed ? "All awards closed"
+                  : percentOfCeilings !== null
+                    ? `${percentOfCeilings} of award ceilings used by gross claims`
+                    : fundingStackSummary.awardCount ? "Claim coverage unassessed" : "No committed awards yet"}
               </h3>
               <p className="mt-2 text-sm text-muted-foreground">
                 {awardInvoiceTotalsWithheldReason
                   ? awardInvoiceTotalsWithheldReason
-                  : committedFundingAmount > 0
-                  ? `${fmtCurrency(fundingStackSummary.requestedReimbursementAmount)} requested on linked award invoices, ${fmtCurrency(fundingStackSummary.paidReimbursementAmount)} paid, ${fmtCurrency(fundingStackSummary.outstandingReimbursementAmount)} outstanding, and ${fmtCurrency(fundingStackSummary.uninvoicedAwardAmount)} still not yet invoiced.`
-                  : fundingStackSummary.reimbursementReason}
+                  : fundingStackSummary.grossClaimedAmount !== null && committedFundingAmount > 0
+                    ? `${fmtCurrency(fundingStackSummary.grossClaimedAmount)} claimed gross. ${fmtCurrency(fundingStackSummary.requestedReimbursementAmount)} requested net, ${fmtCurrency(fundingStackSummary.paidReimbursementAmount)} paid and ${fmtCurrency(fundingStackSummary.outstandingReimbursementAmount)} outstanding.`
+                    : fundingStackSummary.reimbursementReason}
               </p>
+              {fundingStackSummary.grossClaimedAmount !== null && committedFundingAmount > 0 ? (
+                <p className="mt-2 text-sm text-muted-foreground">
+                  {fundingStackSummary.closureUnassessed
+                    ? "Check the closure records before using the remaining balance."
+                    : `${fmtCurrency(fundingStackSummary.uninvoicedAwardAmount)} uninvoiced on open awards.`}
+                  {fundingStackSummary.retentionHeld ? ` ${fmtCurrency(fundingStackSummary.retentionHeld)} held from paid requests.` : ""}
+                  {fundingStackSummary.overClaimedAmount ? ` ${fmtCurrency(fundingStackSummary.overClaimedAmount)} above individual ceilings, excluded from the percentage.` : ""}
+                  {fundingStackSummary.hasReleasedBalance
+                    ? fundingStackSummary.releasedAmount === null ? " Released balance unassessed."
+                      : ` ${fmtCurrency(fundingStackSummary.releasedAmount)} released at closeout.`
+                    : ""}
+                </p>
+              ) : null}
               {unlinkedProjectInvoices.length > 0 ? (
                 <div className="module-note mt-3 text-sm">
                   {unlinkedProjectInvoices.length} project invoice record{unlinkedProjectInvoices.length === 1 ? " is" : "s are"} still unlinked to a funding award{projectInvoiceTotalsWithheldReason ? "" : `, totaling ${fmtCurrency(unlinkedProjectInvoiceSummary.totalNetAmount)}`}. Until they are linked in the register below, they do not count toward the figures above.
@@ -542,7 +560,7 @@ export function ProjectFundingPanel({
                       {drawdownLedger?.managed ? <ManagedAwardLedgerFacts ledger={drawdownLedger.managed} /> : drawdownLedger ? (
                         <p className="mt-1 text-label text-muted-foreground">
                           Claim progress: recorded award ceiling {drawdownLedger.recordedAwardCeiling !== null ? fmtCurrency(drawdownLedger.recordedAwardCeiling) : "not entered"} · claimed {fmtCurrency(drawdownLedger.claimedGrossToDate)} gross · paid {fmtCurrency(drawdownLedger.paidToDate)} net
-                          {drawdownLedger.remainingAgainstCeiling !== null
+                          {!isClosedOut && drawdownLedger.remainingAgainstCeiling !== null
                             ? drawdownLedger.remainingAgainstCeiling >= 0
                               ? ` · ${fmtCurrency(drawdownLedger.remainingAgainstCeiling)} not yet claimed`
                               : ` · claims exceed the award by ${fmtCurrency(Math.abs(drawdownLedger.remainingAgainstCeiling))}`

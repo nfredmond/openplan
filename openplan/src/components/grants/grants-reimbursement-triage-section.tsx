@@ -168,6 +168,10 @@ export function GrantsReimbursementTriageSection({
                     <p className="module-record-summary">{formatInvoiceQueueReason(entry.reason)}</p>
                   </div>
 
+                  {invoice.over_ceiling_note ? (
+                    <p className="mt-3 whitespace-pre-wrap break-words text-xs text-muted-foreground"><strong>Over-ceiling explanation:</strong> {invoice.over_ceiling_note}</p>
+                  ) : null}
+
                   {isJustRelinkedRow && award ? (
                     <div className="mt-3 border-l-2 border-emerald-300/80 bg-emerald-50/80 px-4 py-3 text-sm text-emerald-950 dark:border-emerald-700/60 dark:bg-emerald-950/25 dark:text-emerald-100">
                       <p className="font-semibold tracking-tight">Relink saved in this grants queue</p>

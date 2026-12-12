@@ -59,7 +59,7 @@ const fundingAwardsSelectMock = vi.fn((_columns: string) => ({ eq: fundingAwards
 
 const invoiceRecordsOrderMock = vi.fn();
 const invoiceRecordsEqMock = vi.fn(() => ({ order: (...args: unknown[]) => invoiceRecordsOrderMock(...args).then(exactCountResult) }));
-const invoiceRecordsSelectMock = vi.fn(() => ({ eq: invoiceRecordsEqMock }));
+const invoiceRecordsSelectMock = vi.fn((_columns: string) => ({ eq: invoiceRecordsEqMock }));
 
 const projectFundingProfilesEqMock = vi.fn();
 const projectFundingProfilesSelectMock = vi.fn(() => ({ eq: projectFundingProfilesEqMock }));
@@ -580,6 +580,18 @@ describe("GrantsPage", () => {
     });
   });
 
+  it("shows dedicated ceiling explanations without exposing general notes in the grants register", async () => {
+    invoiceRecordsOrderMock.mockResolvedValue({ data: [{ id: "ceiling-request", project_id: "project-1", funding_award_id: "award-1", invoice_number: "CEILING-1", status: "submitted", due_date: "2020-01-01", amount: 100, retention_percent: 0, retention_amount: 0, net_amount: 100, notes: "Prior grants note", over_ceiling_note: "Dedicated grants basis" }], error: null });
+    await renderPage({ tab: "awards" });
+    expect(screen.queryByText("Prior grants note")).not.toBeInTheDocument();
+    expect(invoiceRecordsSelectMock).toHaveBeenCalled();
+    expect(screen.getByText("Over-ceiling explanation:").parentElement).toHaveTextContent("Dedicated grants basis");
+    for (const [columns] of invoiceRecordsSelectMock.mock.calls) {
+      expect(columns.split(", ")).toContain("over_ceiling_note");
+      expect(columns.split(", ")).not.toContain("notes");
+    }
+  });
+
   it("surfaces project-specific modeling evidence on funding opportunity cards", async () => {
     await renderPage();
     const packetRead = packetProjectionMock.mock.calls[0][1];
@@ -810,7 +822,7 @@ describe("GrantsPage", () => {
     await renderPage();
 
     const [awardColumns] = fundingAwardsSelectMock.mock.calls[0];
-    for (const column of ["closure_basis", "closed_at", "closure_note", "reopened_at"]) {
+    for (const column of ["closure_basis", "closed_at", "closure_note", "closure_released_amount", "reopened_at"]) {
       expect(awardColumns, `the funding_awards select must name ${column}`).toContain(column);
     }
 
@@ -841,6 +853,7 @@ describe("GrantsPage", () => {
     expect(fundingAwardsSelectMock).toHaveBeenCalledTimes(2);
     const [retryColumns] = fundingAwardsSelectMock.mock.calls[1];
     expect(retryColumns).not.toContain("closure_basis");
+    expect(retryColumns).not.toContain("closure_released_amount");
 
     expect(screen.getByText("Safety corridor construction award")).toBeInTheDocument();
     expect(screen.getByText("Closure basis not loaded")).toBeInTheDocument();
@@ -915,6 +928,35 @@ describe("GrantsPage", () => {
 
     expect(screen.getByText(/could not read this workspace's funding awards/i)).toBeInTheDocument();
   });
+
+  it.each(["unreadable invoices", "empty response", "failed retry", "truncated retry", "truncated opportunity retry"])(
+    "withholds the money summary after %s", async (failure) => {
+      if (failure === "unreadable invoices" || failure === "empty response") {
+        invoiceRecordsOrderMock.mockResolvedValueOnce({
+          data: null, count: null, error: failure === "empty response" ? null : { message: "read denied" },
+        });
+      } else {
+        const opportunities = failure === "truncated opportunity retry";
+        const query = opportunities ? fundingOpportunitiesOrderMock : fundingAwardsOrderMock;
+        query.mockResolvedValueOnce({ data: null, error: { message: opportunities
+          ? "column funding_opportunities.pursuit_kind does not exist"
+          : "column funding_awards.closure_released_amount does not exist" } });
+        query.mockResolvedValueOnce(failure === "failed retry"
+          ? { data: null, error: { message: "read denied" } }
+          : { data: [], count: 2, error: null });
+      }
+      await renderPage({ tab: "awards" });
+      expect(screen.getByRole("status")).toHaveTextContent("Totals remain unassessed.");
+      expect(screen.queryByText("Uninvoiced")).toBeNull();
+      expect(document.body.textContent).not.toContain("$0.00");
+      if (failure === "unreadable invoices" || failure === "failed retry") {
+        expect(screen.getByText(/This page could not read/i)).toBeInTheDocument();
+      }
+      if (failure.includes("retry")) {
+        expect(failure.includes("opportunity") ? fundingOpportunitiesOrderMock : fundingAwardsOrderMock).toHaveBeenCalledTimes(2);
+      }
+    }
+  );
 
   it("stays silent when every read succeeded", async () => {
     await renderPage();

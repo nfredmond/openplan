@@ -121,7 +121,7 @@ function looksLikePendingColumn(message: string | null | undefined): boolean {
  *
  * Derived by insertion rather than written out twice: the two lists must differ
  * only in the closure-provenance columns, and a hand-maintained second literal
- * drifts. `closure_basis`, `closed_at`, `closure_note` and `reopened_at` are
+ * drifts. `closure_basis`, `closed_at`, `closure_note`, `closure_released_amount` and `reopened_at` are
  * what let the close-out panel tell an earned close-out from one asserted on
  * import — without them in the select the panel truthfully says it does not
  * know, which is honest but useless to the planner, since it would say that
@@ -131,7 +131,7 @@ const FUNDING_AWARD_SELECT_LEGACY =
   "id, funding_opportunity_id, project_id, program_id, title, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, awarded_amount, match_amount, obligation_due_at, spending_status, risk_flag, notes, updated_at, created_at, funding_opportunities(id, title), programs(id, title), projects(id, name)";
 const FUNDING_AWARD_SELECT = FUNDING_AWARD_SELECT_LEGACY.replace(
   "spending_status,",
-  "spending_status, closure_basis, closed_at, closure_note, reopened_at,"
+  "spending_status, closure_basis, closed_at, closure_note, closure_released_amount, reopened_at,"
 );
 
 export default async function GrantsPage({
@@ -207,7 +207,7 @@ export default async function GrantsPage({
       .order("updated_at", { ascending: false }),
     supabase
       .from("billing_invoice_records")
-      .select("id, project_id, funding_award_id, invoice_number, status, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id", {count:"exact"})
+      .select("id, project_id, funding_award_id, invoice_number, status, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, over_ceiling_note", {count:"exact"})
       .eq("workspace_id", membership.workspace_id)
       .order("due_date", { ascending: true }),
     supabase
@@ -249,7 +249,8 @@ export default async function GrantsPage({
   // Pursuit-column tolerance: a deployment that predates migration
   // 20260727000015 rejects the extended select. Fall back to the legacy
   // column list — on that schema every opportunity is truthfully a grant.
-  let opportunitiesData: unknown = opportunitiesRead.data;
+  type MoneyRead = { data: unknown[] | null; count: number | null; error: { message: string } | null };
+  let opportunityResult: MoneyRead = opportunitiesRead;
   if (opportunitiesRead.error && looksLikePendingColumn(opportunitiesRead.error.message)) {
     const legacyRead = await supabase
       .from("funding_opportunities")
@@ -258,7 +259,7 @@ export default async function GrantsPage({
       )
       .eq("workspace_id", membership.workspace_id)
       .order("updated_at", { ascending: false });
-    opportunitiesData = legacyRead.data;
+    opportunityResult = legacyRead;
   }
 
   // Closure-provenance tolerance, for the same reason and with a sharper edge:
@@ -268,42 +269,35 @@ export default async function GrantsPage({
   // now gets its awards back from the legacy column list, and the close-out
   // panel says the closure basis was not loaded rather than painting an imported
   // closure as an earned one.
-  let fundingAwardsData: unknown = fundingAwardsRead.data;
+  let awardResult: MoneyRead = fundingAwardsRead;
   if (fundingAwardsRead.error && looksLikePendingColumn(fundingAwardsRead.error.message)) {
     const legacyAwardsRead = await supabase
       .from("funding_awards")
       .select(FUNDING_AWARD_SELECT_LEGACY, {count:"exact"})
       .eq("workspace_id", membership.workspace_id)
       .order("updated_at", { ascending: false });
-    fundingAwardsData = legacyAwardsRead.data;
+    awardResult = legacyAwardsRead;
   }
 
-  if([opportunitiesRead,fundingAwardsRead,fundingInvoicesRead].some((r)=>!r.error && r.count!==r.data?.length))return <p>Complete grant funding details are unavailable. Totals remain unassessed.</p>;
-  /**
-   * WHAT COULD NOT BE READ ON THIS PAGE.
-   *
-   * Grants is the money surface: opportunities pursued, awards won, invoices
-   * raised against a funder. Every lane below counts, totals or ranks something,
-   * and each of these reads used to arrive as a bare `{ data }` — so a revoked
-   * grant or a changed policy became an empty array and the page reported it as
-   * a finding. "0 awards" is a sentence about an agency's funding, and a query
-   * that failed cannot say it.
-   *
-   * The two money reads above already retry when a COLUMN is pending on an older
-   * deployment; that is a classified failure with a truer thing to say. Anything
-   * the classifier does not own is collected here — classify first, then collect
-   * what is left.
-   */
+  // Check the final response, including a legacy retry. Neither a failed read nor
+  // a capped success can establish that a workspace has no claims against it.
   const reads = new ReadFailureLog();
-  if (opportunitiesRead.error && !looksLikePendingColumn(opportunitiesRead.error.message)) {
-    reads.check("this workspace's funding opportunities", opportunitiesRead);
+  reads.check("this workspace's funding opportunities", opportunityResult);
+  reads.check("this workspace's funding awards", awardResult);
+  reads.check("reimbursement invoices", fundingInvoicesRead);
+  const financialReads = [opportunityResult, awardResult, fundingInvoicesRead];
+  if (reads.any || financialReads.some(({ data, count }) => !Array.isArray(data) || count !== data.length)) {
+    return (
+      <section className="module-page">
+        <ReadFailureNotice className="mb-4" reads={reads} />
+        <p role="status">Complete grant funding details are unavailable. Totals remain unassessed.</p>
+      </section>
+    );
   }
-  if (fundingAwardsRead.error && !looksLikePendingColumn(fundingAwardsRead.error.message)) {
-    reads.check("this workspace's funding awards", fundingAwardsRead);
-  }
+  const opportunitiesData: unknown = opportunityResult.data;
+  const fundingAwardsData: unknown = awardResult.data;
   const projectsReadFailed = reads.check("this workspace's projects", projectsRead);
   reads.check("this workspace's programs", programsRead);
-  reads.check("reimbursement invoices", fundingInvoicesRead);
   reads.check("project funding profiles", projectFundingProfilesRead);
   reads.check("benefit-cost screenings", projectBcaScreeningsRead);
   reads.check("linked engagement campaigns", engagementCampaignsRead);
@@ -509,20 +503,12 @@ export default async function GrantsPage({
       const awards = fundingAwardsByProjectId.get(project.id) ?? [];
       if (awards.length === 0) return null;
 
-      const stackSummary = buildProjectFundingStackSummary(
+      const summary = buildProjectFundingStackSummary(
         projectFundingProfileByProjectId.get(project.id),
         awards,
         opportunitiesByProjectId.get(project.id) ?? [],
         awardLinkedInvoicesByProjectId.get(project.id) ?? []
       );
-      // The chip's "Uninvoiced" sums award by award, as the portfolio card does
-      // (KI-2026-11-16-133); the shared summary still nets within a project.
-      const summary = awards.some((award) => award.latest_handoff_revision_id)
-        ? stackSummary
-        : {
-            ...stackSummary,
-            uninvoicedAwardAmount: awardBalancesByAward(awards, awardLinkedInvoicesByProjectId.get(project.id) ?? []).uninvoicedAmount,
-          };
       const linkedInvoiceSummary = summarizeBillingInvoiceRecords(awardLinkedInvoicesByProjectId.get(project.id) ?? []);
       const nextObligationAward = awards.find((award) => award.obligation_due_at === summary.nextObligationAt) ?? null;
       const latestAwardUpdatedAt = awards.reduce<string | null>((latest, award) => {
@@ -633,21 +619,14 @@ export default async function GrantsPage({
     })
     .filter((item): item is NonNullable<typeof item> => Boolean(item))
     .sort((left, right) => right.summary.unfundedAfterLikelyAmount - left.summary.unfundedAfterLikelyAmount);
-  const reimbursementNotStartedCount = fundingProjectStacks.filter(
-    (item) => item.summary.reimbursementStatus === "not_started"
-  ).length;
-  const reimbursementActiveCount = fundingProjectStacks.filter((item) =>
-    ["drafting", "in_review", "partially_paid"].includes(item.summary.reimbursementStatus)
-  ).length;
-  const reimbursementPaidCount = fundingProjectStacks.filter(
-    (item) => item.summary.reimbursementStatus === "paid"
-  ).length;
+  const canStartReimbursement = (item: (typeof fundingProjectStacks)[number]) =>
+    item.summary.reimbursementStatus === "not_started" && item.awards.some((award) => award.spending_status !== "fully_spent");
   const leadReimbursementStack =
-    fundingProjectStacks.find((item) => item.summary.reimbursementStatus === "not_started" && item.awards.length > 0) ?? null;
+    fundingProjectStacks.find(canStartReimbursement) ?? null;
   const focusedReimbursementStack =
     (activeFocusedProjectId
       ? fundingProjectStacks.find(
-          (item) => item.project.id === activeFocusedProjectId && item.summary.reimbursementStatus === "not_started" && item.awards.length > 0
+          (item) => item.project.id === activeFocusedProjectId && canStartReimbursement(item)
         )
       : null) ?? null;
   const reimbursementComposerStack = focusedReimbursementStack ?? leadReimbursementStack;
@@ -948,9 +927,6 @@ export default async function GrantsPage({
             overClaimedAwardCount={awardBalances?.overClaimedAwardCount ?? 0}
             awardWatchCount={awardWatchCount}
             linkedInvoiceSummary={linkedInvoiceSummary}
-            reimbursementNotStartedCount={reimbursementNotStartedCount}
-            reimbursementActiveCount={reimbursementActiveCount}
-            reimbursementPaidCount={reimbursementPaidCount}
             reimbursementComposerStack={reimbursementComposerStack}
             reimbursementProfile={reimbursementProfile}
             activeFocusedProjectId={activeFocusedProjectId}
