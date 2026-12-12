@@ -367,7 +367,7 @@ async function clickPlaceResult(page, { scope = 'body', placeQuery, placeKind, t
 /** Check what the browser resolved against the actual search answer. */
 async function resolvePlaceResult({ page, placeQuery, placeKind, observedPlaces, scope }) {
   const [response, label] = await Promise.all([
-    page.waitForResponse((r) => new URL(r.url()).pathname === '/api/geographies/place-boundary', { timeout: 120000 }),
+    page.waitForResponse((r) => new URL(r.url()).pathname === '/api/geographies/place-boundary' && r.request().method() === 'GET', { timeout: 120000 }),
     clickPlaceResult(page, { scope, placeQuery, placeKind }),
   ]);
   const boundary = await readJson(response);

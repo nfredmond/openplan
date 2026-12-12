@@ -519,7 +519,7 @@ async function main() {
   async function downloadWorksheet(kind) {
     await go(`/projects/${ids.projectId}?tab=funding`);
     const before = new Set(fs.readdirSync(downloads));
-    const answered = page.waitForResponse((r) => r.url().includes(`/api/funding-awards/${state.award.awardId}/drawdown-worksheet`), { timeout: 300000 });
+    const answered = page.waitForResponse((r) => new URL(r.url()).pathname === `/api/funding-awards/${state.award.awardId}/drawdown-worksheet` && r.request().method() === 'GET', { timeout: 300000 });
     await B.clickText(page, 'button, a', 'Download worksheet (PDF)', { exact: true });
     const response = await answered;
     const at = first.utcNow();
@@ -556,6 +556,10 @@ async function main() {
     ids.workspaceId = id;
     return id;
   };
+  // The guard checks each request's literal path and verb. Console probes independently
+  // identify which expected refusal each account and route can explain.
+  const readWorksheet = (reader) => B.appFetch(`/api/funding-awards/${state.award.awardId}/drawdown-worksheet?workspaceId=${encodeURIComponent(ids.workspaceId)}`, null, 'GET', reader, { credentials: 'same-origin' });
+  const readHistory = (reader) => B.appFetch(`/api/funding-awards/${state.award.awardId}/closure-history`, null, 'GET', reader, { credentials: 'same-origin' });
   const worksheetRoute = () => `/api/funding-awards/${state.award.awardId}/drawdown-worksheet?workspaceId=${encodeURIComponent(ids.workspaceId)}`;
   const historyRoute = () => `/api/funding-awards/${state.award.awardId}/closure-history`;
 
@@ -775,13 +779,13 @@ async function main() {
       member = { context: memberContext, page: memberPage, confirmationMethod: account.confirmationMethod };
       await memberPage.goto(new URL(new URL(invitation).pathname, origin).href, { waitUntil: 'domcontentloaded', timeout: 120000 });
       await B.settle(memberPage, 2000);
-      const accepted = memberPage.waitForResponse((r) => /\/api\/workspaces\/invitations\/accept/.test(new URL(r.url()).pathname), { timeout: 60000 });
+      const accepted = memberPage.waitForResponse((r) => new URL(r.url()).pathname === '/api/workspaces/invitations/accept' && r.request().method() === 'POST', { timeout: 60000 });
       await B.clickText(memberPage, 'button', 'Accept and join', { exact: true });
       const acceptAnswer = await accepted;
       if (!acceptAnswer.ok()) throw new Error(`Accepting the invitation answered ${acceptAnswer.status()}.`);
       await B.settle(memberPage, 2000);
       // Signed in and a member: the worksheet download answers the member 200.
-      const own = await B.appFetch(worksheetRoute(), null, 'GET', memberPage, { credentials: 'same-origin' });
+      const own = await readWorksheet(memberPage);
       state.memberAccount = { confirmed: account.confirmationMethod === 'email_link', ownRequest: job.award.member.control.ownRequest, ownStatus: own.status };
       if (!state.memberAccount.confirmed || own.status !== job.award.member.control.status || own.redirected || !own.isPdf) throw new Error(`The member was confirmed by ${account.confirmationMethod} and its worksheet download answered ${own.status}; its refusals would show nothing.`);
       return `invitation ${response.status()}, member confirmed by ${account.confirmationMethod}, accepted ${acceptAnswer.status()}, member worksheet ${own.status}`;
@@ -950,10 +954,10 @@ async function main() {
     });
 
     await step('owner-control', async () => {
-      const history = await B.appFetch(historyRoute(), null, 'GET', page, { credentials: 'same-origin' });
+      const history = await readHistory(page);
       accessReview.ownerReceiptCount = lib.assertOwnerHistory(history, state.award.awardId, ids.workspaceId);
       ownerChecks.push({ request: 'award-history-read', status: history.status });
-      const worksheet = await B.appFetch(worksheetRoute(), null, 'GET', page, { credentials: 'same-origin' });
+      const worksheet = await readWorksheet(page);
       ownerChecks.push({ request: 'worksheet-download', status: worksheet.status });
       if (worksheet.status !== 200 || worksheet.redirected || !worksheet.isPdf) throw new Error(`The owner's own worksheet download answered ${worksheet.status}; a refusal means nothing beside it.`);
       return `award history ${history.status}, worksheet ${worksheet.status}`;
@@ -972,11 +976,11 @@ async function main() {
       const identifying = atp.identifyingStrings({ projectName: state.projectName, workspaceName: state.workspaceName, projectSummary: inputs.projectSummary });
       const checks = [
         { target: 'award', request: 'award-history-read', kind: 'data', run: async () => {
-          const result = await B.appFetch(historyRoute(), null, 'GET', second, { credentials: 'same-origin' });
+          const result = await readHistory(second);
           return lib.assertDataRefusal('award-history-read', result);
         } },
         { target: 'worksheet', request: 'worksheet-download', kind: 'data', run: async () => {
-          const result = await B.appFetch(worksheetRoute(), null, 'GET', second, { credentials: 'same-origin' });
+          const result = await readWorksheet(second);
           return lib.assertDataRefusal('worksheet-download', result);
         } },
         { target: 'award', request: 'funding-tab-page', kind: 'page', run: async () => {
