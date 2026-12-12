@@ -181,6 +181,7 @@ export type BillingInvoiceRow = import("@/lib/grants/award-handoff").ManagedInvo
   reimbursement_profile_id?: string | null;
   reimbursement_posture?: string | null;
   reimbursement_profile_selection?: string | null;
+  over_ceiling_note?: string | null;
   notes: string | null;
   created_at: string;
   funding_awards:

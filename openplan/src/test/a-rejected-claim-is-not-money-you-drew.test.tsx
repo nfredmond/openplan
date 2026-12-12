@@ -262,9 +262,6 @@ describe("finding B — a rejected claim is excluded from every 'requested' figu
         uninvoicedCommittedAmount={uninvoicedCommittedAmount}
         awardWatchCount={0}
         linkedInvoiceSummary={linkedInvoiceSummary}
-        reimbursementNotStartedCount={0}
-        reimbursementActiveCount={0}
-        reimbursementPaidCount={0}
         reimbursementComposerStack={null}
         reimbursementProfile={null}
         activeFocusedProjectId={null}

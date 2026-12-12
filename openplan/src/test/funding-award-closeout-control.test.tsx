@@ -47,6 +47,60 @@ describe("FundingAwardCloseoutPanel", () => {
     vi.restoreAllMocks();
   });
 
+  it.each(["earned_coverage", "reconciled_with_balance"])("shows the held amount and settlement limit for %s", async (basis) => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: false, status: 422,
+      json: async () => ({
+        code: "retention_held",
+        error: "Close-out is blocked by held retention on paid requests",
+        details: "$40.00 remains held on paid requests. OpenPlan does not yet support recording reimbursement retention settlement. Keep the award open; do not remove retention or create another claim for it.",
+        retentionHeld: 40,
+        coverage: { awardedAmount: 1000, paidAmount: 360, outstandingAmount: 640, retentionHeld: 40 },
+      }),
+    }));
+    renderPanel();
+    openConfirmStep();
+    if (basis === "reconciled_with_balance") {
+      fireEvent.click(screen.getByRole("radio", { name: /Under the ceiling/ }));
+      fireEvent.change(screen.getByLabelText("Close-out note (required)"), { target: { value: "Synthetic basis" } });
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Confirm close-out" }));
+    const text = normalizedTextOf(await screen.findByRole("alert"));
+    expect(text).toContain("$40.00 remains held on paid requests");
+    expect(text).toContain("does not yet support recording reimbursement retention settlement");
+    expect(text).not.toContain("coverage is short");
+    expect(text).not.toContain("$640.00 is still short");
+    expect(refreshMock).not.toHaveBeenCalled();
+  });
+
+  it("keeps a transaction retention refusal instead of substituting stale coverage guidance", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: false, status: 422,
+      json: async () => ({
+        error: "Paid requests still hold retention",
+        details: "$40.00 held; financial close-out is unavailable.",
+        coverage: { awardedAmount: 1000, paidAmount: 360, outstandingAmount: 640, retentionHeld: 0 },
+      }),
+    }));
+    renderPanel();
+    openConfirmStep();
+    fireEvent.click(screen.getByRole("button", { name: "Confirm close-out" }));
+    const text = normalizedTextOf(await screen.findByRole("alert"));
+    expect(text).toContain("$40.00 held; financial close-out is unavailable");
+    expect(text).not.toContain("coverage is short");
+    expect(text).not.toContain("$640.00 is still short");
+  });
+
+  it("does not invent financial figures when a complete read failed", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 500, json: async () => ({ error: "Failed to load linked invoices" }) }));
+    renderPanel();
+    openConfirmStep();
+    fireEvent.click(screen.getByRole("button", { name: "Confirm close-out" }));
+    const text = normalizedTextOf(await screen.findByRole("alert"));
+    expect(text).toContain("Failed to load linked invoices");
+    expect(text).not.toMatch(/\$|coverage is short/);
+  });
+
   it("names the dollar shortfall and where the unpaid money is sitting when the server refuses on coverage", async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: false,

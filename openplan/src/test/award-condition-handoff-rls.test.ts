@@ -222,6 +222,44 @@ const COMPOSED_ENTRY=composedEntryFunctions(readFileSync('supabase/migrations/20
    PERFORM pg_temp.assert_handoff(NOT has_table_privilege(current_user,'public.funding_award_handoff_revisions','INSERT'),'Authenticated direct revision INSERT allowed');
   END $$;`));
  // Prepared, UNEXECUTED successor cases. Run only later on an explicitly isolated stack.
+ it('keeps a version-bound award open when net payment covers the ceiling but retention remains',()=>exercise(`
+  DO $$ DECLARE
+   r jsonb:=pg_temp.handoff_apply(pg_temp.handoff_preview()); revision uuid:=(r->>'revisionId')::uuid;
+   closed jsonb; before_award jsonb; before_receipts jsonb; before_milestones jsonb; wrapper boolean;
+  BEGIN
+   -- A clean close and reopen give us real prior receipts to protect.
+   INSERT INTO public.billing_invoice_records(workspace_id,project_id,funding_award_id,invoice_number,status,amount,retention_amount,net_amount,award_handoff_revision_id,currency_code)
+   SELECT w,'__PROJECT__','__AWARD__','First payment','draft',100.01,0,100.01,revision,'USD' FROM handoff_fixture;
+   UPDATE public.billing_invoice_records SET status='approved_for_payment' WHERE invoice_number='First payment' AND funding_award_id='__AWARD__';
+   UPDATE public.billing_invoice_records SET status='paid',paid_date=current_date WHERE invoice_number='First payment' AND funding_award_id='__AWARD__';
+   closed:=public.managed_award_closeout('__ACTOR__','__AWARD__',revision,'earned_coverage','Clean payment',NULL);
+   PERFORM pg_temp.assert_handoff(closed->>'status'='closed' AND closed->>'paid'='100.01','Clean managed payment did not close');
+   PERFORM public.managed_award_closeout('__ACTOR__','__AWARD__',revision,'reopen','Additional work', 'active');
+   INSERT INTO public.billing_invoice_records(workspace_id,project_id,funding_award_id,invoice_number,status,amount,retention_amount,net_amount,award_handoff_revision_id,currency_code)
+   SELECT w,'__PROJECT__','__AWARD__','Retained payment','draft',10.00,1.25,8.75,revision,'USD' FROM handoff_fixture;
+   UPDATE public.billing_invoice_records SET status='approved_for_payment' WHERE invoice_number='Retained payment' AND funding_award_id='__AWARD__';
+   UPDATE public.billing_invoice_records SET status='paid',paid_date=current_date WHERE invoice_number='Retained payment' AND funding_award_id='__AWARD__';
+   SELECT to_jsonb(a) INTO STRICT before_award FROM public.funding_awards a WHERE id='__AWARD__';
+   SELECT jsonb_agg(to_jsonb(c) ORDER BY id) INTO before_receipts FROM public.funding_award_closure_receipts c WHERE award_id='__AWARD__';
+   SELECT jsonb_agg(to_jsonb(m) ORDER BY id) INTO before_milestones FROM public.project_milestones m WHERE funding_award_id='__AWARD__';
+   PERFORM pg_temp.assert_handoff(before_award->>'spending_status'='active' AND jsonb_array_length(before_receipts)=2
+     AND jsonb_array_length(before_milestones)>0,'Missing earlier managed history');
+   FOREACH wrapper IN ARRAY ARRAY[false,true] LOOP
+    BEGIN
+     IF wrapper THEN
+      PERFORM public.managed_award_closeout('__ACTOR__','__AWARD__',revision,'earned_coverage','Retained payment');
+     ELSE
+      PERFORM public.managed_award_closeout('__ACTOR__','__AWARD__',revision,'earned_coverage','Retained payment',NULL);
+     END IF;
+     RAISE EXCEPTION 'Managed close-out ignored retention';
+    EXCEPTION WHEN invalid_parameter_value THEN
+     PERFORM pg_temp.assert_handoff(SQLERRM='Paid requests still show 1.25 in held retention. Keep the award open.', 'Wrong managed retention refusal: '||SQLERRM);
+    END;
+    PERFORM pg_temp.assert_handoff((SELECT to_jsonb(a)=before_award FROM public.funding_awards a WHERE id='__AWARD__'),'Retention refusal changed the award');
+    PERFORM pg_temp.assert_handoff((SELECT jsonb_agg(to_jsonb(c) ORDER BY id)=before_receipts FROM public.funding_award_closure_receipts c WHERE award_id='__AWARD__'),'Retention refusal changed receipts');
+    PERFORM pg_temp.assert_handoff((SELECT jsonb_agg(to_jsonb(m) ORDER BY id)=before_milestones FROM public.project_milestones m WHERE funding_award_id='__AWARD__'),'Retention refusal changed milestones');
+   END LOOP;
+  END $$;`));
  it.each(['delayed','not_started','active',null])('persists managed reopen destination %s and keeps the prior closure receipt exact',(target)=>exercise(`
   DO $$ DECLARE p jsonb:=pg_temp.handoff_preview(); r jsonb; closed jsonb; reopened jsonb; old_receipt jsonb; target text:=${target === null ? 'NULL' : `'${target}'`}; BEGIN
    r:=pg_temp.handoff_apply(p);

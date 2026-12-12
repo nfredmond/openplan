@@ -350,6 +350,7 @@ function FundingAwardCloseoutRow({
         // server's words.
         const shortfall =
           coverage !== null &&
+          payload?.error === "Closeout requires 100% paid invoice coverage against the awarded amount" &&
           typeof payload?.openCount !== "number" &&
           closeBasis === "earned_coverage" &&
           (coverage.awardedAmount <= 0 || coverage.paidAmount < coverage.awardedAmount);
@@ -617,6 +618,10 @@ function FundingAwardCloseoutRow({
             <li>
               The server refuses while any linked request is a draft, in review, submitted or approved
               for payment.
+            </li>
+            <li>
+              Keep the award open while the funder holds back part of a paid request.
+              OpenPlan cannot yet track the payment of that retention.
             </li>
           </ul>
 

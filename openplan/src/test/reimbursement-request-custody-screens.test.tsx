@@ -45,6 +45,47 @@ function sentBody(): Record<string, unknown> {
 }
 
 describe("the request status control", () => {
+  it("carries the figures the planner reviewed into the note printed on the worksheet", async () => {
+    const review = { requestId: INVOICE, awardId: "award-1", gross: 100.01, ceiling: 100, claimedAfter: 100.01 };
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 422, json: async () => ({
+      code: "over_award_ceiling", error: "One cent over the ceiling.", overCeilingReview: review,
+    }) });
+    render(<InvoiceStatusAdvanceButton invoiceId={INVOICE} workspaceId={WORKSPACE} currentStatus="draft" canWrite />);
+    fireEvent.click(screen.getByRole("button", { name: "Move to internal review" }));
+    const message = await screen.findByLabelText(/Why claim above the award .*appears on the worksheet/);
+    expect(refreshMock).not.toHaveBeenCalled();
+    fireEvent.change(message, { target: { value: "  See agreement 3  " } });
+    fireEvent.click(screen.getByRole("button", { name: "Save with note" }));
+    await waitFor(() => expect(refreshMock).toHaveBeenCalledTimes(1));
+    expect(sentBody()).toEqual({ workspaceId: WORKSPACE, status: "internal_review", overCeilingReview: review, overCeilingNote: "See agreement 3" });
+  });
+
+  it("does not offer stale terms when a race needs another review", async () => {
+    const review = { requestId: INVOICE, awardId: "award-1", gross: 100.01, ceiling: 100, claimedAfter: 110.01 };
+    const answer = (status: number, body: object) => ({ ok: false, status, json: async () => body });
+    fetchMock.mockResolvedValueOnce(answer(422, { code: "over_award_ceiling", error: "Try the action again to review the current figures." }))
+      .mockResolvedValueOnce(answer(422, { code: "over_award_ceiling", overCeilingReview: review, error: "Review this amount." }))
+      .mockResolvedValueOnce(answer(409, { error: "The request changed again." }))
+      .mockResolvedValueOnce(answer(422, { code: "over_award_ceiling", overCeilingReview: { ...review, claimedAfter: 120 }, error: "Updated figures." }));
+    render(<InvoiceStatusAdvanceButton invoiceId={INVOICE} workspaceId={WORKSPACE} currentStatus="draft" canWrite />);
+    const retry = () => fireEvent.click(screen.getByRole("button", { name: "Move to internal review" }));
+    retry();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Try the action again");
+    expect(screen.queryByRole("textbox")).toBeNull();
+    retry();
+    fireEvent.change(await screen.findByRole("textbox"), { target: { value: "First review" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save with note" }));
+    expect(await screen.findByText("The request changed again.")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(refreshMock).not.toHaveBeenCalled();
+    retry();
+    expect(await screen.findByRole("textbox")).toHaveValue("");
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Fresh review" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save with note" }));
+    await waitFor(() => expect(refreshMock).toHaveBeenCalledTimes(1));
+    expect(sentBody()).toMatchObject({ overCeilingNote: "Fresh review", overCeilingReview: { ...review, claimedAfter: 120 } });
+  });
+
   it("asks for the payment date before marking an approved request paid", async () => {
     render(<InvoiceStatusAdvanceButton invoiceId={INVOICE} workspaceId={WORKSPACE} currentStatus="approved_for_payment" canWrite />);
     fireEvent.click(screen.getByRole("button", { name: "Mark paid" }));

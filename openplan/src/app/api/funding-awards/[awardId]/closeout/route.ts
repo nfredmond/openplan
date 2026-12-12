@@ -12,6 +12,7 @@ import {
   CLOSEABLE_FUNDING_AWARD_COLUMNS,
   actOnFundingAwardClosure,
   evaluateFundingAwardCloseoutCoverage,
+  fundingAwardRetentionRefusal,
   type CloseableFundingAward,
 } from "../award-closure";
 
@@ -140,6 +141,36 @@ export async function POST(request: NextRequest, context: RouteContext) {
       if (readAssistantExecutionSource(request)!=="manual") return NextResponse.json({error:"Managed closeout requires a manual operation; no registered agent action covers it."},{status:403});
       return managedCloseout({actorId:user.id,awardId:closeableAward.id,expectedRevisionId:parsedPayload.data?.expectedCurrentRevisionId,event:"earned_coverage",note:notes});
     }
+    // "Already closed" is settled BEFORE the coverage gate, and the order is
+    // load-bearing now that an award can be recorded as closed on import. Such
+    // an award is closed and has no paid invoices at all, so a coverage-first
+    // route would answer a planner clicking Close out with "coverage is short" —
+    // a refusal that is arithmetically true and, about the thing they asked,
+    // false. Nothing is written on this branch either way, so the gate has
+    // nothing to protect here.
+    if (closeableAward.spending_status === FUNDING_AWARD_CLOSED_SPENDING_STATUS) {
+      audit.info("funding_award_closeout_already_complete", {
+        awardId: closeableAward.id,
+        projectId: closeableAward.project_id,
+        closureBasis: closeableAward.closure_basis ?? null,
+        durationMs: Date.now() - startedAt,
+      });
+
+      return NextResponse.json(
+        {
+          awardId: closeableAward.id,
+          status: "already_closed",
+          // How it became closed, not only that it is. An award recorded as
+          // closed on import answers this route with `already_closed` exactly
+          // like an earned one does, and before the basis existed those two
+          // responses were indistinguishable — which is how an asserted closure
+          // came to read as a verified one on every surface downstream.
+          closureBasis: closeableAward.closure_basis ?? null,
+        },
+        { status: 200 }
+      );
+    }
+
     const evaluation = await evaluateFundingAwardCloseoutCoverage({
       supabase,
       award: closeableAward,
@@ -156,37 +187,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
     const { coverage } = evaluation;
 
-    // "Already closed" is settled BEFORE the coverage gate, and the order is
-    // load-bearing now that an award can be recorded as closed on import. Such
-    // an award is closed and has no paid invoices at all, so a coverage-first
-    // route would answer a planner clicking Close out with "coverage is short" —
-    // a refusal that is arithmetically true and, about the thing they asked,
-    // false. Nothing is written on this branch either way, so the gate has
-    // nothing to protect here.
-    if (closeableAward.spending_status === FUNDING_AWARD_CLOSED_SPENDING_STATUS) {
-      audit.info("funding_award_closeout_already_complete", {
-        awardId: closeableAward.id,
-        projectId: closeableAward.project_id,
-        closureBasis: closeableAward.closure_basis ?? null,
-        awardedAmount: coverage.awardedAmount,
-        paidAmount: coverage.paidAmount,
-        durationMs: Date.now() - startedAt,
-      });
-
-      return NextResponse.json(
-        {
-          awardId: closeableAward.id,
-          status: "already_closed",
-          // How it became closed, not only that it is. An award recorded as
-          // closed on import answers this route with `already_closed` exactly
-          // like an earned one does, and before the basis existed those two
-          // responses were indistinguishable — which is how an asserted closure
-          // came to read as a verified one on every surface downstream.
-          closureBasis: closeableAward.closure_basis ?? null,
-          coverage,
-        },
-        { status: 200 }
-      );
+    if (coverage.retentionHeld > 0) {
+      return NextResponse.json(fundingAwardRetentionRefusal(coverage), { status: 422 });
     }
 
     if (evaluation.openCount > 0) {

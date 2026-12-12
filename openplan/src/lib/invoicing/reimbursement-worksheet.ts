@@ -509,6 +509,35 @@ export function orderResubmissionsAfterOriginals(lines: readonly LedgerInvoiceLi
   return ordered;
 }
 
+/** Bounded rows keep long explanations within a page in both PDF renderers. */
+function overCeilingExplanationRows(line: LedgerInvoiceLine): string {
+  if (!line.overCeilingNote) return "";
+  const characters = Array.from(line.overCeilingNote);
+  const rows: string[] = [];
+  const request = line.invoiceNumber || line.invoiceId || "Unnumbered request";
+  for (let offset = 0; offset < characters.length; offset += 600) {
+    const label = `Over-ceiling explanation for ${request}${offset ? " (continued)" : ""}:`;
+    rows.push(`<tr class="ceiling-explanation"><td colspan="8"><strong>${esc(label)}</strong> ${esc(characters.slice(offset, offset + 600).join(""))}</td></tr>`);
+  }
+  return rows.join("\n");
+}
+
+/** Keep award-wide evidence distinct from the period's request list. */
+function overCeilingScopeNotice(data: ReimbursementWorksheetData, selection: WorksheetInvoiceSelection): string {
+  const excluded = data.ledger.lines.filter((line) => line.overCeilingNote && !selection.lines.includes(line));
+  const notices: string[] = [];
+  if (data.ledger.lines.some((line) => line.overCeilingNote)) notices.push("An over-ceiling explanation records the workspace basis. It does not amend the recorded award ceiling or establish funder authorization.");
+  if (excluded.length) {
+    const requests = excluded.map((line) => `${line.invoiceNumber || line.invoiceId || "Unnumbered request"} (invoice date ${line.invoiceDate || "not recorded"})`).join("; ");
+    notices.push(`Dedicated over-ceiling explanations are recorded on requests excluded from this period table: ${requests}. Download this award's worksheet without period dates to read those explanations under their requests, or open those requests in Invoicing.`);
+  }
+  if (data.ledger.remainingAgainstCeiling !== null && data.ledger.remainingAgainstCeiling < 0) {
+    const missing = data.ledger.lines.filter((line) => line.isClaimed && !line.overCeilingNote).length;
+    if (missing) notices.push(`${missing} claimed request${missing === 1 ? " has" : "s have"} no dedicated over-ceiling explanation recorded. Historical exception evidence is unassessed. Today's award balance does not establish which request required an explanation when claimed. General request notes are not treated as exception evidence. Review the requests and award history in Invoicing.`);
+  }
+  return notices.map((notice) => `<p class="note">${esc(notice)}</p>`).join("\n");
+}
+
 function invoiceSection(data: ReimbursementWorksheetData, selection: WorksheetInvoiceSelection): string {
   const currency = resolveWorksheetCurrency(data).code;
 
@@ -522,6 +551,7 @@ function invoiceSection(data: ReimbursementWorksheetData, selection: WorksheetIn
       <h2>${esc(heading)}</h2>
       <p class="empty">${esc(empty)}</p>
       ${missingDateNotice(selection)}
+      ${overCeilingScopeNotice(data, selection)}
     </section>`;
   }
 
@@ -545,7 +575,7 @@ function invoiceSection(data: ReimbursementWorksheetData, selection: WorksheetIn
         <td class="num">${formatAmount(line.grossAmount, currency)}</td>
         <td class="num">${formatAmount(line.retentionWithheld, currency)}</td>
         <td class="num">${formatAmount(line.netAmount, currency)}</td>
-      </tr>`
+      </tr>${overCeilingExplanationRows(line)}`
     )
     .join("\n");
 
@@ -573,6 +603,7 @@ function invoiceSection(data: ReimbursementWorksheetData, selection: WorksheetIn
       </table>
       <p class="note">Totals for this award appear once, under Award position. This table is the record behind them.</p>
       ${missingDateNotice(selection)}
+      ${overCeilingScopeNotice(data, selection)}
     </section>`;
 }
 
@@ -755,14 +786,17 @@ const DOCUMENT_STYLES = `
   .header-meta { margin: 8px 0 0; color: #44506a; }
   .header-meta span { display: inline-block; margin-right: 18px; }
   .prepared-note { border: 1px solid #1a2330; background: #f2f4f8; padding: 10px 14px; margin: 0 0 20px; }
-  h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: #6a7690; margin: 0 0 8px; }
+  h2 { break-after: avoid; page-break-after: avoid; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: #6a7690; margin: 0 0 8px; }
   section { margin-bottom: 20px; }
   table { width: 100%; border-collapse: collapse; }
+  table.figures tr { break-inside: avoid; page-break-inside: avoid; }
   table.figures th { text-align: left; font-weight: 400; padding: 5px 8px; border-bottom: 1px solid #e4e8ef; }
   table.figures td { padding: 5px 8px; border-bottom: 1px solid #e4e8ef; }
   .row-note { display: block; color: #6a7690; font-size: 10px; }
   table.lines th { text-align: left; font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; color: #6a7690; border-bottom: 1px solid #c6cdda; padding: 5px 8px; }
   table.lines td { border-bottom: 1px solid #e4e8ef; padding: 6px 8px; vertical-align: top; }
+  table.lines tr.ceiling-explanation { break-inside: avoid; page-break-inside: avoid; }
+  table.lines tr.ceiling-explanation td { white-space: pre-wrap; overflow-wrap: anywhere; }
   table.lines tfoot th { border-top: 2px solid #1a2330; border-bottom: none; text-align: right; }
   table.lines tfoot td { border-top: 2px solid #1a2330; border-bottom: none; font-weight: 700; }
   th.num, td.num { text-align: right; white-space: nowrap; }
@@ -771,7 +805,7 @@ const DOCUMENT_STYLES = `
   .alert { border-left: 3px solid #8a3324; background: #f8f2f1; padding: 8px 12px; margin: 8px 0 0; }
   .framing { border-left: 3px solid #44506a; background: #f2f4f8; padding: 8px 12px; margin: 8px 0; }
   .checklist ul { list-style: none; margin: 0; padding: 0; }
-  .checklist li { border-bottom: 1px solid #e4e8ef; padding: 7px 0 7px 22px; position: relative; }
+  .checklist li { break-inside: avoid; page-break-inside: avoid; border-bottom: 1px solid #e4e8ef; padding: 7px 0 7px 22px; position: relative; }
   .checklist .box { position: absolute; left: 0; top: 5px; font-size: 14px; }
   .checklist .item-label { font-weight: 700; display: block; }
   .checklist .item-guidance { color: #44506a; display: block; }

@@ -5,9 +5,13 @@ import {
   type FundingAwardCloseoutEvent,
 } from "@/lib/grants/award-handoff-server";
 import {
+  computeInvoiceRetentionWithheld,
+  parseCurrencyAmount,
   summarizeBillingInvoiceRecords,
   type BillingInvoiceSummary,
 } from "@/lib/invoicing/invoice-records";
+import { moneyCents, moneyFromCents } from "@/lib/money/optional-amount";
+import { formatCurrency } from "@/lib/grants/page-helpers";
 import { rebuildProjectRtpPosture } from "@/lib/projects/rtp-posture-writeback";
 import { todayInWorkspace } from "@/lib/time/workspace-calendar";
 
@@ -99,8 +103,20 @@ export type FundingAwardCloseoutCoverage = {
   paidAmount: number;
   outstandingAmount: number;
   coverageRatio: number;
+  retentionHeld: number;
   invoiceStatusBreakdown: CloseoutInvoiceCoverageBreakdown;
 };
+
+/** Held retention is claimed money, and this increment has no settlement action. */
+export function fundingAwardRetentionRefusal(coverage: FundingAwardCloseoutCoverage) {
+  return {
+    code: "retention_held",
+    error: "Close-out is blocked by held retention on paid requests",
+    details: `${formatCurrency(coverage.retentionHeld)} remains held on paid requests. This is claimed money, not an unclaimed balance. OpenPlan does not yet support recording reimbursement retention settlement. Keep the award open; do not remove retention or create another claim for it.`,
+    retentionHeld: coverage.retentionHeld,
+    coverage,
+  };
+}
 
 /**
  * The three buckets a close-out refusal explains itself with, read off the
@@ -153,9 +169,9 @@ export type FundingAwardCoverageEvaluation =
   | { outcome: "read_failed"; message: string; code: string | null }
   | {
       outcome: "evaluated";
-      /** Paid covers a positive ceiling and no linked request is still open. */
+      /** Paid covers a positive ceiling, with no open requests or held retention. */
       earned: boolean;
-      /** Paid is below a positive ceiling and no linked request is still open. */
+      /** Paid is below a positive ceiling, with no open requests or held retention. */
       reconcilable: boolean;
       openCount: number;
       coverage: FundingAwardCloseoutCoverage;
@@ -178,9 +194,9 @@ export async function evaluateFundingAwardCloseoutCoverage({
   supabase: FundingAwardClosureSupabaseLike;
   award: CloseableFundingAward;
 }): Promise<FundingAwardCoverageEvaluation> {
-  const { data: invoiceRows, error: invoiceError } = await supabase
+  const { data: invoiceRows, error: invoiceError, count } = await supabase
     .from("billing_invoice_records")
-    .select("status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date")
+    .select("status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date", { count: "exact" })
     .eq("workspace_id", award.workspace_id)
     .eq("funding_award_id", award.id);
 
@@ -192,6 +208,14 @@ export async function evaluateFundingAwardCloseoutCoverage({
     };
   }
 
+  if (!invoiceRows || count === null || count !== invoiceRows.length) {
+    return {
+      outcome: "read_failed",
+      message: "The complete linked request set could not be verified; close-out totals are unavailable.",
+      code: "incomplete_invoice_read",
+    };
+  }
+
   // One read of the rows, one set of money numbers. The stored `net_amount`
   // column is selected above for shape parity with the other invoice reads but
   // deliberately not trusted here: the summary recomputes net from `amount`
@@ -200,6 +224,16 @@ export async function evaluateFundingAwardCloseoutCoverage({
   const invoiceSummary = summarizeBillingInvoiceRecords(invoiceRows ?? []);
   const awardedAmount = toFundingAwardNumber(award.awarded_amount);
   const paidAmount = invoiceSummary.paidNetAmount;
+  const retentionHeldCents = invoiceRows.reduce<bigint>((total, invoice) => {
+    if (invoice.status !== "paid") return total;
+    // Follow the ledger's precedence and clamp legacy retention to gross.
+    const held = Math.min(
+      Math.max(0, parseCurrencyAmount(invoice.amount)),
+      computeInvoiceRetentionWithheld(invoice.amount, invoice.retention_amount, invoice.retention_percent)
+    );
+    return total + moneyCents(held);
+  }, BigInt(0));
+  const retentionHeld = Number(moneyFromCents(retentionHeldCents));
 
   // Draft, in internal review, submitted or approved for payment: the SQL
   // command refuses every close while any of these is linked.
@@ -207,14 +241,15 @@ export async function evaluateFundingAwardCloseoutCoverage({
 
   return {
     outcome: "evaluated",
-    earned: awardedAmount > 0 && paidAmount >= awardedAmount && openCount === 0,
-    reconcilable: awardedAmount > 0 && paidAmount < awardedAmount && openCount === 0,
+    earned: awardedAmount > 0 && paidAmount >= awardedAmount && openCount === 0 && retentionHeldCents === BigInt(0),
+    reconcilable: awardedAmount > 0 && paidAmount < awardedAmount && openCount === 0 && retentionHeldCents === BigInt(0),
     openCount,
     coverage: {
       awardedAmount,
       paidAmount,
       outstandingAmount: Math.max(awardedAmount - paidAmount, 0),
       coverageRatio: awardedAmount > 0 ? paidAmount / awardedAmount : 0,
+      retentionHeld,
       invoiceStatusBreakdown: buildCloseoutInvoiceCoverageBreakdown(invoiceSummary),
     },
   };

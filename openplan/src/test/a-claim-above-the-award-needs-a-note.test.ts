@@ -5,7 +5,9 @@ import { NextRequest } from "next/server";
  * KI-2026-11-16-131: nothing refused or warned when claims passed the award.
  * The status route now refuses a move that newly counts a request as claimed
  * on an award when the award's claimed gross would pass its ceiling, unless
- * the planner gives a note, which is saved to the request's notes.
+ * the planner explains it in the award-specific worksheet field.
+ * The mock checks the route's projections and writes. Live tests cover locks,
+ * direct writes, role checks and the database's independent calculation.
  *
  * The award: $100,000.00 ceiling. Its other requests, by hand:
  *   A paid       60,000  claimed
@@ -18,6 +20,8 @@ const WORKSPACE_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const AWARD_ID = "77777777-7777-4777-8777-777777777777";
 const INVOICE_ID = "99999999-9999-4999-8999-999999999999";
 
+const review = { awardId: AWARD_ID, requestId: INVOICE_ID, gross: 15000, ceiling: 100000, claimedAfter: 105000 };
+
 const createClientMock = vi.fn();
 const createApiAuditLoggerMock = vi.fn();
 const mockAudit = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
@@ -26,6 +30,11 @@ let invoiceRow: Record<string, unknown>;
 let awardRow: Record<string, unknown>;
 let awardInvoices: { data: unknown[] | null; error: unknown; count: number | null };
 const updateMock = vi.fn();
+const updateFilter = vi.fn();
+const invoiceRead = vi.fn();
+const updateSelect = vi.fn();
+const awardRead = vi.fn();
+let updateError: { code: string; message: string; hint?: string } | null;
 const awardInvoicesSelectMock = vi.fn();
 
 function from(table: string) {
@@ -37,13 +46,19 @@ function from(table: string) {
     };
   }
   if (table === "funding_awards") {
-    return { select: () => ({ eq: () => ({ single: async () => ({ data: awardRow, error: null }) }) }) };
+    return { select: (columns: string) => {
+      awardRead(columns);
+      return { eq: () => ({ single: async () => ({ data: awardRow, error: null }) }) };
+    } };
   }
   if (table === "billing_invoice_records") {
     return {
       select: (columns: string, options?: { count?: string }) => ({
         eq: (column: string) => ({
-          single: async () => ({ data: invoiceRow, error: null }),
+          single: async () => {
+            invoiceRead(columns);
+            return { data: invoiceRow, error: null };
+          },
           limit: async () => {
             awardInvoicesSelectMock(columns, options, column);
             return awardInvoices;
@@ -52,11 +67,15 @@ function from(table: string) {
       }),
       update: (payload: Record<string, unknown>) => {
         updateMock(payload);
-        return {
-          eq: () => ({
-            select: () => ({ single: async () => ({ data: { ...invoiceRow, ...payload }, error: null }) }),
-          }),
+        const query = {
+          eq(field: string, value: unknown) { updateFilter("eq", field, value); return this; },
+          is(field: string, value: null) { updateFilter("is", field, value); return this; },
+          select(columns: string) {
+            updateSelect(columns);
+            return { single: async () => ({ data: updateError ? null : { ...invoiceRow, ...payload }, error: updateError }) };
+          },
         };
+        return query;
       },
     };
   }
@@ -94,6 +113,7 @@ const others = [
 describe("a claim above the award ceiling needs a note (KI-2026-11-16-131)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    updateError = null;
     createApiAuditLoggerMock.mockReturnValue(mockAudit);
     createClientMock.mockResolvedValue({
       auth: { getUser: async () => ({ data: { user: { id: "22222222-2222-4222-8222-222222222222" } } }) },
@@ -121,8 +141,11 @@ describe("a claim above the award ceiling needs a note (KI-2026-11-16-131)", () 
     expect(body.error).toBe(
       "This would bring claims on the award to $105,000.00, $5,000.00 above its $100,000.00 ceiling. Add a note saying why to claim above the award."
     );
+    expect(body.overCeilingReview).toEqual(review);
     expect(body.overCeiling).toEqual({ ceiling: 100000, claimedBefore: 90000, claimedAfter: 105000, excess: 5000 });
     expect(updateMock).not.toHaveBeenCalled();
+    expect(awardRead).toHaveBeenCalledWith("id, awarded_amount, latest_handoff_revision_id");
+    expect(invoiceRead).toHaveBeenCalledWith("id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount");
     expect(awardInvoicesSelectMock).toHaveBeenCalledWith("id, status, amount", { count: "exact" }, "funding_award_id");
   });
 
@@ -133,16 +156,22 @@ describe("a claim above the award ceiling needs a note (KI-2026-11-16-131)", () 
     expect(response.status).toBe(200);
     expect(updateMock).toHaveBeenCalledTimes(1);
     expect(updateMock.mock.calls[0][0]).not.toHaveProperty("notes");
+    expect(updateMock.mock.calls[0][0]).not.toHaveProperty("over_ceiling_input");
   });
 
-  it("saves the move with the planner's note added to the request's notes", async () => {
-    const response = await patch({ status: "internal_review", overCeilingNote: "Change order 3 raised the agreement." });
+  it("saves a scoped exception without copying or overwriting general notes", async () => {
+    const response = await patch({ status: "internal_review", overCeilingReview: review, overCeilingNote: "Change order 3 raised the agreement." });
 
     expect(response.status).toBe(200);
     expect(updateMock.mock.calls[0][0]).toMatchObject({
       status: "internal_review",
-      notes: "Phase 2 design\n\nClaimed $5,000.00 above the $100,000.00 award ceiling: Change order 3 raised the agreement.",
+      over_ceiling_input: { ...review, note: "Change order 3 raised the agreement." },
     });
+    expect(updateMock.mock.calls[0][0]).not.toHaveProperty("notes");
+    expect(updateFilter.mock.calls).toEqual([
+      ["eq", "id", INVOICE_ID], ["eq", "status", "draft"], ["eq", "amount", 15000], ["eq", "funding_award_id", AWARD_ID],
+    ]);
+    expect(updateSelect).toHaveBeenCalledWith(expect.stringContaining("over_ceiling_note"));
   });
 
   it("does not re-check a request that was already claimed", async () => {
@@ -174,11 +203,68 @@ describe("a claim above the award ceiling needs a note (KI-2026-11-16-131)", () 
     expect(refused.status).toBe(422);
     expect(updateMock).not.toHaveBeenCalled();
 
-    const saved = await patch({ fundingAwardId: AWARD_ID, overCeilingNote: "Moved to the award that funds this phase." });
+    const saved = await patch({ fundingAwardId: AWARD_ID, overCeilingReview: review, overCeilingNote: "Moved to the award that funds this phase." });
     expect(saved.status).toBe(200);
     expect(updateMock.mock.calls[0][0]).toMatchObject({
       funding_award_id: AWARD_ID,
-      notes: "Phase 2 design\n\nClaimed $5,000.00 above the $100,000.00 award ceiling: Moved to the award that funds this phase.",
+      over_ceiling_input: { ...review, note: "Moved to the award that funds this phase." },
     });
+  });
+
+  it("keeps the selected request unlinked until the scoped update succeeds", async () => {
+    invoiceRow.status = "submitted";
+    invoiceRow.funding_award_id = null;
+    const response = await patch({ fundingAwardId: AWARD_ID, overCeilingReview: review, overCeilingNote: "  Amendment confirmed  " });
+    expect(response.status).toBe(200);
+    expect(updateFilter).toHaveBeenCalledWith("is", "funding_award_id", null);
+    expect(updateMock.mock.calls[0][0].over_ceiling_input.note).toBe("Amendment confirmed");
+  });
+
+  it("asks for a fresh review instead of offering stale figures after a concurrent claim", async () => {
+    invoiceRow.amount = 10000;
+    updateError = { code: "23514", message: "Claims exceed the award ceiling.", hint: "over_award_ceiling" };
+    const response = await patch({ status: "internal_review" });
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({ error: expect.stringContaining("Try the action again to review the current figures"), code: "over_award_ceiling" });
+    expect(updateMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses a stale explanation and never silently drops it on a schema retry", async () => {
+    invoiceRow.amount = 10000;
+    expect((await patch({ status: "internal_review", overCeilingNote: "Old decision" })).status).toBe(409);
+    expect(updateMock).not.toHaveBeenCalled();
+    invoiceRow.amount = 10000.01;
+    updateError = { code: "42703", message: "column over_ceiling_note does not exist" };
+    expect((await patch({ status: "internal_review", overCeilingReview: { ...review, gross: 10000.01, claimedAfter: 100000.01 }, overCeilingNote: "One cent correction" })).status).toBe(409);
+    expect(updateMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("requires a review of this request, award and the same figures, including the final write", async () => {
+    for (const stale of [undefined, { awardId: WORKSPACE_ID }, { requestId: WORKSPACE_ID }, { gross: 14999.99 },
+      { ceiling: 99999.99 }, { claimedAfter: 105000.01 }]) {
+      const refused = await patch({
+        status: "internal_review", overCeilingReview: stale && { ...review, ...stale }, overCeilingNote: "Original basis",
+      });
+      expect(refused.status).toBe(409);
+      expect(updateMock).not.toHaveBeenCalled();
+    }
+    updateError = { code: "23514", message: "Review the current figures.", hint: "ceiling_review_changed" };
+    const race = await patch({ status: "internal_review", overCeilingReview: review, overCeilingNote: "Original basis" });
+    expect(race.status).toBe(409);
+    expect(await race.json()).toEqual({ error: updateError.message });
+    expect(updateMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("never treats an absent claim list and zero count as an empty list", async () => {
+    awardInvoices = { data: null, count: 0, error: null };
+    expect((await patch({ status: "internal_review" })).status).toBe(503);
+    expect(updateMock).not.toHaveBeenCalled();
+  });
+
+  it("preserves the distinct path for version-bound terms", async () => {
+    awardRow.latest_handoff_revision_id = "55555555-5555-4555-8555-555555555555";
+    expect((await patch({ status: "internal_review" })).status).toBe(200);
+    expect(updateMock.mock.calls[0][0]).not.toHaveProperty("over_ceiling_input");
+    expect(awardInvoicesSelectMock).not.toHaveBeenCalled();
   });
 });

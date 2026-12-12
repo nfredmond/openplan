@@ -70,6 +70,7 @@ export type DrawdownInvoiceLike = BillingInvoiceRecordLike & ManagedInvoice & {
   invoice_number?: string | null;
   invoice_date?: string | null;
   paid_date?: string | null;
+  over_ceiling_note?: string | null;
   rejection_reason?: string | null;
   resubmits_invoice_id?: string | null;
 };
@@ -91,6 +92,8 @@ export type LedgerInvoiceLine = {
   paidDate: string | null;
   /** Why the funder returned it, on a rejected request (20261117000100). */
   rejectionReason: string | null;
+  /** Dedicated explanation scoped by the database to this request and current ordinary award. */
+  overCeilingNote: string | null;
   /** The rejected request this one replaces, on a resubmission. */
   resubmitsInvoiceId: string | null;
   /**
@@ -232,7 +235,7 @@ export function toDrawdownInvoiceRead(result: {
 
 /** The columns a read feeding this ledger must select. */
 export const DRAWDOWN_INVOICE_COLUMNS =
-  "id, funding_award_id, invoice_number, status, amount, retention_percent, retention_amount, net_amount, invoice_date, due_date, paid_date, rejection_reason, resubmits_invoice_id";
+  "id, funding_award_id, invoice_number, status, amount, retention_percent, retention_amount, net_amount, invoice_date, due_date, paid_date, rejection_reason, resubmits_invoice_id, over_ceiling_note";
 
 /** Nullable award money: the column cannot tell 0 from "nobody entered it". */
 function recordedAwardAmount(value: number | string | null | undefined): number | null {
@@ -313,6 +316,7 @@ export function buildAwardDrawdownLedger({
       dueDate: typeof invoice.due_date === "string" && invoice.due_date ? invoice.due_date : null,
       paidDate,
       rejectionReason: typeof invoice.rejection_reason === "string" && invoice.rejection_reason.trim() ? invoice.rejection_reason.trim() : null,
+      overCeilingNote: typeof invoice.over_ceiling_note === "string" && invoice.over_ceiling_note.trim() ? invoice.over_ceiling_note.trim() : null,
       resubmitsInvoiceId: typeof invoice.resubmits_invoice_id === "string" && invoice.resubmits_invoice_id ? invoice.resubmits_invoice_id : null,
       grossAmount,
       retentionWithheld,

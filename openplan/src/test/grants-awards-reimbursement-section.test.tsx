@@ -1,0 +1,250 @@
+import { cleanup, render, screen } from "@testing-library/react";
+import type { ComponentProps } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { BillingInvoiceRow, FundingAwardRow } from "@/lib/grants/page-helpers";
+import { summarizeGrantsReimbursement } from "@/lib/grants/reimbursement-summary";
+import { awardBalancesByAward, summarizeBillingInvoiceRecords } from "@/lib/invoicing/invoice-records";
+import { buildProjectFundingStackSummary } from "@/lib/projects/funding";
+import { GrantsAwardsReimbursementSection } from "@/components/grants/grants-awards-reimbursement-section";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+// Keep the section, money calculations, badges, links and closeout panel real.
+// The composer is a separate write workflow; expose the exact targets passed to it.
+vi.mock("@/components/invoicing/invoice-record-composer", () => ({
+  InvoiceRecordComposer: (props: { fundingAwards: { id: string }[]; defaultFundingAwardId: string }) => (
+    <div data-testid="composer" data-default-award={props.defaultFundingAwardId}>
+      {props.fundingAwards.map((award) => <span key={award.id}>{award.id}</span>)}
+    </div>
+  ),
+}));
+
+afterEach(cleanup);
+
+const project = { id: "project-1", name: "Pine Ridge synthetic reimbursement" };
+function award(overrides: Partial<FundingAwardRow> = {}): FundingAwardRow {
+  return {
+    id: "closed-award", project_id: project.id, funding_opportunity_id: null, program_id: null,
+    title: "Synthetic planning award", awarded_amount: 200000, match_amount: 50000,
+    obligation_due_at: null, spending_status: "fully_spent", risk_flag: null, notes: null,
+    updated_at: "2026-12-12T01:00:00Z", created_at: "2026-12-01T01:00:00Z",
+    funding_opportunities: null, programs: null, projects: project,
+    closure_basis: "reconciled_with_balance", closed_at: "2026-12-12T01:00:00Z",
+    closure_note: "Synthetic work finished under the ceiling", closure_released_amount: "95000.00", reopened_at: null,
+    ...overrides,
+  };
+}
+function invoice(overrides: Partial<BillingInvoiceRow> = {}): BillingInvoiceRow {
+  return {
+    id: "paid-request", project_id: project.id, funding_award_id: "closed-award",
+    invoice_number: "SYNTHETIC-1", status: "paid", due_date: null,
+    amount: 105000, retention_percent: 0, retention_amount: 0, net_amount: 105000,
+    ...overrides,
+  };
+}
+const requests = [invoice(), invoice({ id: "rejected-request", status: "rejected", amount: 45000, net_amount: 45000 })];
+type Props = ComponentProps<typeof GrantsAwardsReimbursementSection>;
+function stack(awards = [award()], linkedInvoices = requests): Props["fundingProjectStacks"][number] {
+  const summary = buildProjectFundingStackSummary(null, awards, [], linkedInvoices);
+  return {
+    project, awards, linkedInvoices,
+    summary: { ...summary, uninvoicedAwardAmount: awards.some((item) => item.latest_handoff_revision_id || item.current_handoff_revision_id)
+      ? Number.NaN : awardBalancesByAward(awards, linkedInvoices).uninvoicedAmount },
+    nextObligationAward: null, latestAwardUpdatedAt: "2026-12-12T01:00:00Z",
+  };
+}
+function props(item = stack()): Props {
+  const invoices = summarizeBillingInvoiceRecords(item.linkedInvoices);
+  return {
+    fundingAwardsCount: item.awards.length, fundingProjectStacks: [item], committedAwardAmount: item.summary.committedFundingAmount,
+    trackedMatchAmount: item.summary.committedMatchAmount, uninvoicedCommittedAmount: item.summary.uninvoicedAwardAmount,
+    awardWatchCount: 0, linkedInvoiceSummary: invoices,
+    reimbursementComposerStack: null, reimbursementProfile: null, activeFocusedProjectId: null,
+    workspaceId: "workspace-1", canWriteInvoices: true, canCloseOutAwards: true,
+  };
+}
+function card(label: string): HTMLElement {
+  return screen.getByText(label, { selector: ".module-summary-label" }).parentElement!;
+}
+function inline(label: string): HTMLElement {
+  return screen.getByText((_, element) => element?.className === "module-inline-item" && element.textContent === label);
+}
+
+describe("Grants reimbursement closure presentation", () => {
+  it("renders the released rehearsal as financially closed without changing requested or paid money", () => {
+    render(<GrantsAwardsReimbursementSection {...props()} />);
+    expect(screen.getByText("Financially closed")).toBeInTheDocument();
+    expect(screen.getByText("Closed with balance released")).toBeInTheDocument();
+    expect(card("Uninvoiced")).toHaveTextContent("$0.00");
+    expect(screen.getByText("Uninvoiced $0.00")).toBeInTheDocument();
+    expect(screen.getByText("Released balance $95,000.00")).toBeInTheDocument();
+    expect(card("Requested")).toHaveTextContent("$105,000.00");
+    expect(card("Requested")).toHaveTextContent("$45,000.00 across 1 rejected record");
+    expect(screen.getByText("Requested $105,000.00")).toBeInTheDocument();
+    expect(screen.getByText("Paid $105,000.00")).toBeInTheDocument();
+    expect(screen.getByText("Outstanding $0.00")).toBeInTheDocument();
+    expect(inline("0 active reimbursement")).toBeInTheDocument();
+    expect(inline("0 fully reimbursed")).toBeInTheDocument();
+    expect(inline("1 financially closed")).toBeInTheDocument();
+    expect(screen.queryByText("Partially reimbursed")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Close remaining reimbursement/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Review closed reimbursement records" })).toHaveAttribute("href", `/projects/${project.id}#project-invoices`);
+    expect(card("Uninvoiced")).not.toHaveTextContent("still available to re-invoice");
+  });
+
+  it("retains active reimbursement and exact triage on a mixed open/closed stack", () => {
+    const open = award({ id: "open-award", title: "Open award", spending_status: "active", awarded_amount: 10000, closure_basis: null, closed_at: null });
+    const item = stack([award(), open], [...requests, invoice({ id: "open-request", funding_award_id: open.id, status: "submitted", amount: 3000 })]);
+    render(<GrantsAwardsReimbursementSection {...props(item)} />);
+    expect(screen.queryByText("Financially closed")).not.toBeInTheDocument();
+    expect(screen.getByText("Reimbursement in flight")).toBeInTheDocument();
+    expect(card("Uninvoiced")).toHaveTextContent("$7,000.00");
+    expect(screen.getByText("Requested $108,000.00")).toBeInTheDocument();
+    expect(inline("1 active reimbursement")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Review in-flight reimbursement in billing triage" })).toHaveAttribute("href", expect.stringContaining("focusInvoiceId=open-request"));
+  });
+
+  it("does not count money paid on closed awards as progress against an untouched open award", () => {
+    const item = stack([award(), award({ id: "open-award", spending_status: "active", awarded_amount: 10000 })]);
+    render(<GrantsAwardsReimbursementSection {...props(item)} />);
+    expect(screen.getByText("No reimbursement requests yet")).toBeInTheDocument();
+    expect(inline("1 not started")).toBeInTheDocument();
+    expect(inline("0 active reimbursement")).toBeInTheDocument();
+    expect(card("Uninvoiced")).toHaveTextContent("$10,000.00");
+    expect(screen.getByText("Paid $105,000.00")).toBeInTheDocument();
+  });
+
+  it.each(["recorded_on_import", "unrecorded_legacy", null, undefined, "unknown_basis"])("keeps closed %s evidence uncertain", (closure_basis) => {
+    render(<GrantsAwardsReimbursementSection {...props(stack([award({ closure_basis })]))} />);
+    expect(screen.getByText("Closure needs verification")).toBeInTheDocument();
+    expect(card("Uninvoiced")).toHaveTextContent("Unassessed");
+    expect(screen.getByText("Uninvoiced Unassessed")).toBeInTheDocument();
+    expect(inline("0 fully reimbursed")).toBeInTheDocument();
+    expect(inline("0 active reimbursement")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Review closure records" })).toBeInTheDocument();
+    expect(screen.queryByText("Financially closed")).not.toBeInTheDocument();
+  });
+
+  it.each([null, undefined, "not-a-date"])("requires a loaded valid close date (%s)", (closed_at) => {
+    expect(summarizeGrantsReimbursement(stack([award({ closed_at })])).financiallyClosed).toBe(false);
+    expect(summarizeGrantsReimbursement(stack([award({ closed_at })])).uninvoicedAwardAmount).toBeNaN();
+  });
+
+  it.each(["2026-12-12T01:00:00Z", "2026-12-13T01:00:00Z", "not-a-date"])("does not promote stale/incoherent reopen evidence (%s)", (reopened_at) => {
+    expect(summarizeGrantsReimbursement(stack([award({ reopened_at })])).closureUnassessed).toBe(true);
+  });
+
+  it("allows an earlier reopen followed by a later financial close", () => {
+    expect(summarizeGrantsReimbursement(stack([award({ reopened_at: "2026-12-11T01:00:00Z" })])).financiallyClosed).toBe(true);
+  });
+
+  it.each(["draft", "internal_review", "submitted", "approved_for_payment", "unrecognized"])("does not hide a %s request beneath a closure finding", (status) => {
+    const result = summarizeGrantsReimbursement(stack([award()], [...requests, invoice({ id: "stray-request", status, amount: 0 })]));
+    expect(result.financiallyClosed).toBe(false);
+    expect(result.closureUnassessed).toBe(true);
+    expect(result.uninvoicedAwardAmount).toBeNaN();
+  });
+
+  it("keeps retained money separate from released balances", () => {
+    const item = stack([award()], [invoice({ retention_percent: 10 })]);
+    render(<GrantsAwardsReimbursementSection {...props(item)} />);
+    expect(screen.getByText("Closure needs verification")).toBeInTheDocument();
+    expect(screen.getByText("Paid $94,500.00")).toBeInTheDocument();
+    expect(card("Uninvoiced")).toHaveTextContent("Unassessed");
+    expect(screen.queryByText("Released balance $95,000.00")).not.toBeInTheDocument();
+  });
+
+  it.each([null, undefined, "bad", -1, 0])("does not invent a missing or invalid released figure (%s)", (closure_released_amount) => {
+    const result = summarizeGrantsReimbursement(stack([award({ closure_released_amount })]));
+    expect(result.financiallyClosed).toBe(true);
+    expect(result.uninvoicedAwardAmount).toBe(0);
+    expect(result.releasedAmount).toBeNull();
+  });
+
+  it("does not require released money to verify an earned full-coverage close", () => {
+    const item = stack([award({ closure_basis: "earned_coverage", closure_released_amount: null })], [invoice({ amount: 200000 })]);
+    render(<GrantsAwardsReimbursementSection {...props(item)} />);
+    expect(screen.getByText("Financially closed")).toBeInTheDocument();
+    expect(screen.queryByText(/^Released balance /)).not.toBeInTheDocument();
+    expect(screen.getByText("Paid $200,000.00")).toBeInTheDocument();
+  });
+
+  it("leaves a reopened award available without treating its old basis as a current close", () => {
+    const item = stack([award({ spending_status: "active" })]);
+    expect(summarizeGrantsReimbursement(item).hasClosedAwards).toBe(false);
+    render(<GrantsAwardsReimbursementSection {...props(item)} />);
+    expect(screen.getByText("Partially reimbursed")).toBeInTheDocument();
+    expect(card("Uninvoiced")).toHaveTextContent("$95,000.00");
+    expect(inline("1 active reimbursement")).toBeInTheDocument();
+    expect(screen.queryByText("Financially closed")).not.toBeInTheDocument();
+  });
+
+  it.each(["current_handoff_revision_id", "latest_handoff_revision_id"] as const)("preserves managed uncertainty when %s is loaded", (field) => {
+    const item = stack([award({ [field]: "revision-1", currency_code: "CAD" })]);
+    // A stale finite legacy total cannot authorize comparison of version-bound terms.
+    expect(summarizeGrantsReimbursement({ ...item, summary: { ...item.summary, outstandingReimbursementAmount: 0 } }).financiallyClosed).toBe(false);
+    render(<GrantsAwardsReimbursementSection {...props(item)} />);
+    expect(screen.getByText("Review version-bound award ledger")).toBeInTheDocument();
+    expect(card("Uninvoiced")).toHaveTextContent("Unassessed");
+    expect(screen.queryByText("Financially closed")).not.toBeInTheDocument();
+  });
+
+  it("preserves mixed version-bound invoice uncertainty", () => {
+    const item = stack([award()], [invoice({ award_handoff_revision_id: "revision-1", currency_code: "CAD" })]);
+    const result = summarizeGrantsReimbursement(item);
+    expect(result.financiallyClosed).toBe(false);
+    expect(result.reimbursementStatus).toBe(item.summary.reimbursementStatus);
+    expect(result.releasedAmount).toBeNull();
+    // Even a caller carrying stale finite legacy totals cannot compare this invoice.
+    expect(summarizeGrantsReimbursement({ ...item, summary: { ...item.summary, outstandingReimbursementAmount: 0 } }).financiallyClosed).toBe(false);
+  });
+
+  it("preserves withheld reimbursement figures when the invoice read is incomplete", () => {
+    const item = stack();
+    const result = summarizeGrantsReimbursement({ ...item, summary: {
+      ...item.summary, reimbursementStatus: "unknown", reimbursementLabel: "Reimbursement totals withheld",
+      reimbursementReason: "Synthetic incomplete read", outstandingReimbursementAmount: Number.NaN, uninvoicedAwardAmount: Number.NaN,
+    } });
+    expect(result.financiallyClosed).toBe(false);
+    expect(result.reimbursementLabel).toBe("Reimbursement totals withheld");
+    expect(result.uninvoicedAwardAmount).toBeNaN();
+  });
+
+  it("keeps an unverified closed award uncertain alongside an open award", () => {
+    const item = stack([award({ closure_basis: "recorded_on_import" }), award({ id: "open-award", spending_status: "active", awarded_amount: 10000 })]);
+    render(<GrantsAwardsReimbursementSection {...props(item)} />);
+    expect(screen.getByText("No reimbursement requests yet")).toBeInTheDocument();
+    expect(card("Uninvoiced")).toHaveTextContent("Unassessed");
+    expect(screen.getByText(/Other awards have unverified closure evidence/)).toBeInTheDocument();
+  });
+
+  it("retains per-award availability when an open award is overclaimed", () => {
+    const item = stack([award(), award({ id: "over-award", spending_status: "active", awarded_amount: 1000 }), award({ id: "free-award", spending_status: "active", awarded_amount: 2000 })], [...requests, invoice({ id: "over-request", funding_award_id: "over-award", status: "submitted", amount: 5000 })]);
+    render(<GrantsAwardsReimbursementSection {...props(item)} overClaimedAwardAmount={4000} overClaimedAwardCount={1} />);
+    expect(card("Uninvoiced")).toHaveTextContent("$2,000.00");
+    expect(card("Claimed above awards")).toHaveTextContent("$4,000.00");
+  });
+
+  it("does not invent a workspace balance when some awards have no loaded project stack", () => {
+    render(<GrantsAwardsReimbursementSection {...props()} fundingAwardsCount={2} />);
+    expect(card("Uninvoiced")).toHaveTextContent("Unassessed");
+    expect(screen.getByText("Uninvoiced $0.00")).toBeInTheDocument();
+  });
+
+  it("withholds the composer for a closed stack even when an upstream queue targets it", () => {
+    const input = props();
+    input.reimbursementComposerStack = { project, awards: [award()], summary: { uninvoicedAwardAmount: 95000 }, nextObligationAward: null };
+    render(<GrantsAwardsReimbursementSection {...input} />);
+    expect(screen.queryByTestId("composer")).not.toBeInTheDocument();
+  });
+
+  it("filters closed awards and the closed default target out of a mixed composer", () => {
+    const closed = award();
+    const open = award({ id: "open-award", spending_status: "active", awarded_amount: 10000 });
+    const input = props(stack([closed, open]));
+    input.reimbursementComposerStack = { project, awards: [closed, open], summary: { uninvoicedAwardAmount: 105000 }, nextObligationAward: { id: closed.id } };
+    render(<GrantsAwardsReimbursementSection {...input} />);
+    expect(screen.getByTestId("composer")).toHaveTextContent("open-award");
+    expect(screen.getByTestId("composer")).not.toHaveTextContent("closed-award");
+    expect(screen.getByTestId("composer")).toHaveAttribute("data-default-award", "open-award");
+  });
+});
