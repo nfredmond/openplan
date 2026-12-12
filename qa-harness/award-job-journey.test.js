@@ -322,6 +322,7 @@ function syntheticRuns(dir, change = () => {}) {
       stoppedAt: null,
       consoleErrorsDuringJourney: 1,
       unexpectedConsoleErrors: 0,
+      accessReview: { ownerReceiptCount: 0, distinctWorkspace: true, genericDenials: ['award-history-read', 'worksheet-download'] },
       probeConsoleErrors: [{ account: 'member', action: 'log-request', status: 403, step: 'member-refusals-open' }],
       journey: rest,
       crossWorkspace: { checks: own(record.crossWorkspace.checks), ownerChecks: own(record.crossWorkspace.ownerChecks), secondAccounts: own(record.crossWorkspace.secondAccounts) },
@@ -354,6 +355,8 @@ test('three finished proof runs assemble into the record the checker reads, limi
 
 test('the assembler refuses a run that is not a finished proof run on the record\'s origin and commit', () => {
   const refuses = (change, pattern) => assert.throws(() => assemble(syntheticRuns(tempDir(), change)), pattern);
+  refuses((run) => { delete run.accessReview; }, /lacks verified owner/);
+  refuses((run) => { run.accessReview.genericDenials.pop(); }, /lacks verified owner/);
   refuses((run) => { run.unexpectedConsoleErrors = 1; }, /unaccounted console errors/);
   refuses((run) => { run.consoleErrorsDuringJourney = 2; }, /unaccounted console errors/);
   refuses((run) => { run.probeConsoleErrors[0].status = 404; }, /without a corresponding refusal/);
@@ -434,4 +437,55 @@ test('a failed invitation retains only a scrubbed message, never a screenshot of
   assert.strictEqual(steps[0].status, 'failed');
   assert.strictEqual(JSON.stringify(steps).includes(link), false);
   assert.deepStrictEqual(captures, []);
+});
+
+// Synthetic HTTP responses isolate the body checks. They cannot prove RLS
+// or what the deployed server sent to another signed-in account.
+function responseBody(value, status = 200) {
+  return { status, isPdf: false, contentType: 'application/json; charset=utf-8', redirected: false, truncated: false, text: JSON.stringify(value) };
+}
+
+test('the owner control reads the scoped history, and the other account owns a different workspace', () => {
+  const awardId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const workspaceId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  const different = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+  const valid = { state: 'available', awardId, workspaceId, limit: 500, receipts: [] };
+  const read = (result) => lib.assertOwnerHistory(result, awardId, workspaceId);
+  assert.strictEqual(read(responseBody(valid)), 0);
+  const receipt = { id: different, workspace_id: workspaceId, award_id: awardId, event: 'earned_coverage',
+    revision_id: null, actor_id: different, basis: {}, created_at: '2026-11-20T13:00:00Z' };
+  assert.strictEqual(read(responseBody({ ...valid, receipts: [receipt] })), 1);
+  for (const changed of [{ awardId: different }, { workspaceId: different }, { state: 'error' }, { limit: 10 },
+    { receipts: [{}] }, { receipts: [{ ...receipt, award_id: different }] }, { receipts: [receipt, receipt] }]) {
+    assert.throws(() => read(responseBody({ ...valid, ...changed })), /valid history/);
+  }
+  for (const changed of [{ text: '<html>Sign in</html>' }, { text: '{' }, { redirected: true }, { truncated: true }, { status: 503 }]) {
+    assert.throws(() => read({ ...responseBody(valid), ...changed }), /valid history/);
+  }
+  lib.assertSecondWorkspace(responseBody({ workspaceId: different, role: 'owner' }), workspaceId);
+  for (const body of [{ workspaceId, role: 'owner' }, { workspaceId: different, role: 'member' }, { workspaceId: 'wrong', role: 'owner' }, {}]) {
+    assert.throws(() => lib.assertSecondWorkspace(responseBody(body), workspaceId), /different workspace/);
+  }
+});
+
+test('no private or unassessed body passes as a generic refusal at 403 or 404', () => {
+  for (const [request, denied, missing] of [
+    ['award-history-read', 'Award access denied', 'Award not found'],
+    ['worksheet-download', 'Workspace access denied', 'Funding award not found'],
+  ]) {
+    for (const status of [403, 404]) {
+      const error = status === 403 ? denied : missing;
+      const valid = responseBody({ error }, status);
+      const check = (changes) => lib.assertDataRefusal(request, { ...valid, ...changes });
+      assert.deepStrictEqual(check({ text: JSON.stringify({ error }, null, 2) }), { status, contentReturned: false });
+      for (const changes of [
+        { ...responseBody({ error, award: 'private fixture' }, status) }, { text: '<html>private fixture</html>' },
+        { text: JSON.stringify({ error: 'private fixture' }) }, { text: '{"error":"private fixture","error":"' + error + '"}' },
+        { text: valid.text + 'private fixture' }, { status: 200 }, { isPdf: true }, { redirected: true },
+        { truncated: true }, { contentType: 'text/html' }, { text: '' },
+      ]) {
+        assert.throws(() => check(changes), (failure) => /verified generic denial/.test(failure.message) && !failure.message.includes('private fixture'));
+      }
+    }
+  }
 });

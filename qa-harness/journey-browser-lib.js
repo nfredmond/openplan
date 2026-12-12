@@ -146,7 +146,10 @@ async function appFetch(route, payload, method, page, { credentials = 'include' 
     const buffer = new Uint8Array(await response.arrayBuffer());
     const head = String.fromCharCode(...buffer.slice(0, 5));
     const text = new TextDecoder().decode(buffer.slice(0, 200000));
-    return { status: response.status, isPdf: head === '%PDF-', text, redirected: response.redirected };
+    return {
+      status: response.status, isPdf: head === '%PDF-', text, redirected: response.redirected,
+      truncated: buffer.length > 200000, contentType: response.headers.get('content-type'),
+    };
   }, route, method || (payload ? 'POST' : 'GET'), credentials);
 }
 

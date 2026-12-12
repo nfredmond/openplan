@@ -133,6 +133,7 @@ async function main() {
   const secrets = [...passwords, options.email, options.memberEmail, options.secondEmail];
   const consoleErrors = [];
   const probeResponses = [];
+  const accessReview = { genericDenials: [] };
   const clock = {};
   const crossChecks = [];
   const ownerChecks = [];
@@ -782,7 +783,7 @@ async function main() {
       // Signed in and a member: the worksheet download answers the member 200.
       const own = await B.appFetch(worksheetRoute(), null, 'GET', memberPage, { credentials: 'same-origin' });
       state.memberAccount = { confirmed: account.confirmationMethod === 'email_link', ownRequest: job.award.member.control.ownRequest, ownStatus: own.status };
-      if (!state.memberAccount.confirmed || own.status !== job.award.member.control.status || !own.isPdf) throw new Error(`The member was confirmed by ${account.confirmationMethod} and its worksheet download answered ${own.status}; its refusals would show nothing.`);
+      if (!state.memberAccount.confirmed || own.status !== job.award.member.control.status || own.redirected || !own.isPdf) throw new Error(`The member was confirmed by ${account.confirmationMethod} and its worksheet download answered ${own.status}; its refusals would show nothing.`);
       return `invitation ${response.status()}, member confirmed by ${account.confirmationMethod}, accepted ${acceptAnswer.status()}, member worksheet ${own.status}`;
     });
 
@@ -950,11 +951,11 @@ async function main() {
 
     await step('owner-control', async () => {
       const history = await B.appFetch(historyRoute(), null, 'GET', page, { credentials: 'same-origin' });
+      accessReview.ownerReceiptCount = lib.assertOwnerHistory(history, state.award.awardId, ids.workspaceId);
       ownerChecks.push({ request: 'award-history-read', status: history.status });
       const worksheet = await B.appFetch(worksheetRoute(), null, 'GET', page, { credentials: 'same-origin' });
       ownerChecks.push({ request: 'worksheet-download', status: worksheet.status });
-      if (history.status !== 200) throw new Error(`The owner's own award history read answered ${history.status}; a refusal means nothing beside it.`);
-      if (worksheet.status !== 200 || !worksheet.isPdf) throw new Error(`The owner's own worksheet download answered ${worksheet.status}; a refusal means nothing beside it.`);
+      if (worksheet.status !== 200 || worksheet.redirected || !worksheet.isPdf) throw new Error(`The owner's own worksheet download answered ${worksheet.status}; a refusal means nothing beside it.`);
       return `award history ${history.status}, worksheet ${worksheet.status}`;
     });
 
@@ -964,17 +965,19 @@ async function main() {
       observe(second, 'second');
       const account = await B.signUpAndConfirm({ page: second, origin, mode: options.mode, email: options.secondEmail, password: passwords[2], organization: inputs.secondOrganization.trim(), confirmFile: options.secondConfirmLinkFile, confirmTimeoutMinutes: options.confirmTimeoutMinutes, secrets, log });
       const own = await B.appFetch('/api/workspaces/current', null, 'GET', second);
+      lib.assertSecondWorkspace(own, ids.workspaceId);
+      accessReview.distinctWorkspace = true;
       secondAccounts.push({ confirmed: account.confirmationMethod === 'email_link', ownRequest: job.crossWorkspace.secondAccount.ownRequest, ownStatus: own.status });
       if (account.confirmationMethod !== 'email_link' || own.status !== job.crossWorkspace.secondAccount.status) throw new Error(`The second account was confirmed by ${account.confirmationMethod} and its own workspace read answered ${own.status}; its refusals would show nothing.`);
       const identifying = atp.identifyingStrings({ projectName: state.projectName, workspaceName: state.workspaceName, projectSummary: inputs.projectSummary });
       const checks = [
         { target: 'award', request: 'award-history-read', kind: 'data', run: async () => {
           const result = await B.appFetch(historyRoute(), null, 'GET', second, { credentials: 'same-origin' });
-          return { status: result.status, contentReturned: result.status < 400 && result.text.includes(state.award.awardId) };
+          return lib.assertDataRefusal('award-history-read', result);
         } },
         { target: 'worksheet', request: 'worksheet-download', kind: 'data', run: async () => {
           const result = await B.appFetch(worksheetRoute(), null, 'GET', second, { credentials: 'same-origin' });
-          return { status: result.status, contentReturned: result.isPdf };
+          return lib.assertDataRefusal('worksheet-download', result);
         } },
         { target: 'award', request: 'funding-tab-page', kind: 'page', run: async () => {
           const response = await second.goto(new URL(`/projects/${ids.projectId}?tab=funding`, origin).href, { waitUntil: 'domcontentloaded', timeout: 120000 });
@@ -986,6 +989,7 @@ async function main() {
       const detail = [];
       for (const check of checks) {
         const result = await check.run();
+        if (check.kind === 'data') accessReview.genericDenials.push(check.request);
         const route = check.kind === 'page' ? `/projects/${ids.projectId}?tab=funding` : check.target === 'worksheet' ? worksheetRoute() : historyRoute();
         recordProbe('second', check.request, route, result.status);
         crossChecks.push({ target: check.target, request: check.request, kind: check.kind, ...result, contentReturned: Boolean(result.contentReturned) });
@@ -1042,6 +1046,7 @@ async function main() {
     findings,
     axeRules: ids.axeRules || [],
     consoleErrorsDuringJourney: consoleErrors.length,
+    accessReview,
     probeConsoleErrors: consoleReview.expected,
     unexpectedConsoleErrors: consoleReview.unexpected.length,
     clock,

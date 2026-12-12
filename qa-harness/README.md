@@ -385,6 +385,12 @@ only once, for the same account, step, request URL and HTTP status as a
 deliberate refusal. Review the private console log alongside the recorded
 probe counts. Unexpected errors stop assembly.
 
+The owner must read a history for the correct award and workspace. An
+ordinary award can have no managed receipts. The other account must own
+a distinct workspace. The journey accepts only complete, generic JSON
+denials for the history and worksheet requests. A redirect, a PDF or a
+denied response with extra data stops the run.
+
 Each request goes from draft through internal review before submission.
 This includes the rejected request and its linked resubmission. The journey
 checks for skipped steps before sign-up. A proof stops on a gap. A rehearsal

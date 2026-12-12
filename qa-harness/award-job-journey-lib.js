@@ -20,6 +20,7 @@ const first = require('./first-job-journey-lib');
 const campaign = require('./journey-campaign-lib');
 const atp = require('./atp-job-journey-lib');
 const { repoRoot } = require('./harness-env');
+const { readAwardClosureHistory } = require('../openplan/src/lib/grants/award-closure-history.ts');
 const { pdfTextHasPhrase } = require('../openplan/scripts/lib/pdf-text-match.mjs');
 
 const JOB_ID = 'grant-award-to-reimbursement-record-in-three-places';
@@ -492,6 +493,49 @@ function screenFigureDifferences(reading, position, job = loadJobDefinition()) {
     .filter((entry) => entry.read !== entry.expected);
 }
 
+/** A redirect, a partial body or a sign-in page is never an access control. */
+function readAccessBody(result) {
+  if (result.redirected !== false || result.truncated !== false || result.isPdf !== false
+      || !/^application\/json(?:\s*;|$)/i.test(result.contentType ?? '')) return null;
+  try {
+    return JSON.parse(result.text);
+  } catch {
+    return null;
+  }
+}
+
+/** This ordinary award can have an empty receipt list. The product reader
+ * still checks its envelope, limit and every retained receipt's scope. */
+function assertOwnerHistory(result, awardId, workspaceId) {
+  const history = readAwardClosureHistory(readAccessBody(result), awardId);
+  if (result.status !== 200 || !history || history.workspaceId !== workspaceId) {
+    throw new Error('The owner could not read a valid history for this award and workspace.');
+  }
+  return history.receipts.length;
+}
+
+function assertSecondWorkspace(result, firstWorkspaceId) {
+  const own = readAccessBody(result);
+  if (result.status !== 200 || !firstWorkspaceId || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(own?.workspaceId) || own.workspaceId === firstWorkspaceId
+      || own.role !== 'owner') throw new Error('The second account did not confirm ownership of a different workspace.');
+}
+
+/** A denied data read must contain exactly the generic error the route
+ * returns. Reject duplicate JSON keys, HTML and additional fields without
+ * printing or retaining the suspect response. */
+function assertDataRefusal(request, result) {
+  const allowed = {
+    'award-history-read': { 403: ['Award access denied', 'Award transition history access denied'], 404: ['Award not found'] },
+    'worksheet-download': { 403: ['Workspace access denied'], 404: ['Funding award not found', 'Project not found'] },
+  };
+  const body = readAccessBody(result);
+  if (!allowed[request]?.[result.status]?.includes(body?.error)
+      || !/^\s*\{\s*"error"\s*:\s*"[^"\\]*"\s*\}\s*$/.test(result.text)) {
+    throw new Error(`The ${request} response was not a verified generic denial (HTTP ${result.status}).`);
+  }
+  return { status: result.status, contentReturned: false };
+}
+
 /** A clean error page is not evidence of an award screen. Verify the account,
  * route, visible record and figures on the same tab that axe will read. */
 function assertAwardScreen({ screen, actualUrl, expectedUrl, status, workspaceId, expectedWorkspace, text, state, figures, at }, job = loadJobDefinition()) {
@@ -768,6 +812,11 @@ function assertAwardRunAssemblable(run, { file, commit, baseUrl, proofOrigin, jo
       run.consoleErrorsDuringJourney !== run.probeConsoleErrors.length) {
     throw new Error(`${name} has unexpected or unaccounted console errors.`);
   }
+  if (!Number.isInteger(run.accessReview?.ownerReceiptCount) || run.accessReview.ownerReceiptCount < 0
+      || run.accessReview.distinctWorkspace !== true
+      || !['award-history-read', 'worksheet-download'].every((request) => run.accessReview.genericDenials?.includes(request))) {
+    throw new Error(`${name} lacks verified owner and second-account response bodies.`);
+  }
   const probes = [
     ...run.journey.refusals,
     ...run.journey.custody.map((row) => ({ ...row, action: row.target })),
@@ -853,6 +902,9 @@ function assembleAwardRecord({ journeyFiles, commit, baseUrl, recordedOn, proofO
 }
 
 module.exports = {
+  assertDataRefusal,
+  assertOwnerHistory,
+  assertSecondWorkspace,
   assertAwardScreen,
   classifyConsole,
   waitForClockMs,
