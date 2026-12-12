@@ -1902,7 +1902,7 @@ describe("ProjectDetailPage", () => {
     await renderPage("funding");
 
     const [awardColumns, awardOptions] = fundingAwardsSelectMock.mock.calls[0];
-    for (const column of ["closure_basis", "closed_at", "closure_note", "reopened_at"]) {
+    for (const column of ["spending_status", "closure_basis", "closed_at", "closure_note", "closure_released_amount", "reopened_at"]) {
       expect(awardColumns, `the funding_awards select must name ${column}`).toContain(column);
     }
     expect(awardOptions).toEqual({ count: "exact" });
@@ -2574,15 +2574,38 @@ describe("ProjectDetailPage", () => {
 
       expect(
         screen.getByText(
-          "$255,000.00 requested on linked award invoices, $170,000.00 paid, $85,000.00 outstanding, and $145,000.00 still not yet invoiced."
+          "$255,000.00 claimed gross. $255,000.00 requested net, $170,000.00 paid and $85,000.00 outstanding."
         )
       ).toBeInTheDocument();
       expect(screen.getByText(/Reimbursed \$170,000\.00 · Outstanding \$85,000\.00/)).toBeInTheDocument();
       expect(screen.getByText("Outstanding $85,000.00")).toBeInTheDocument();
+      expect(screen.getByText("$145,000.00 uninvoiced on open awards.")).toBeInTheDocument();
       expect(screen.queryByText(/\$150,000\.00 requested/)).toBeNull();
       // KI-2026-11-16-143: the scan's reimbursement and closeout figures say
       // what they are. 85,000 outstanding + 145,000 not yet invoiced = 230,000.
       expect(screen.getAllByText("$230,000.00 not yet paid")).toHaveLength(2);
+    });
+
+    it("keeps a retained payment and excess claim on different awards separate in Funding", async () => {
+      const other = "70000000-0000-4000-8000-000000000331";
+      fundingAwardsLimitMock.mockResolvedValue({
+        data: [AWARD_ID, other].map((id) => ({
+          id, title: id === other ? "Second award" : "First award", project_id: "70000000-0000-4000-8000-000000000001",
+          awarded_amount: 1000, match_amount: 0, match_posture: "not_required", spending_status: "active",
+          funding_opportunities: null, programs: null, risk_flag: "none", notes: null,
+          updated_at: twelve[0].created_at, created_at: twelve[0].created_at,
+        })), error: null,
+      });
+      awardInvoicesLimitMock.mockResolvedValue({ data: [
+        { ...twelve[0], funding_award_id: AWARD_ID, status: "paid", amount: 400, retention_percent: 10, net_amount: 360 },
+        { ...twelve[1], funding_award_id: other, status: "internal_review", amount: 1200, net_amount: 1200 },
+      ], error: null });
+      await renderPage("funding");
+      expect(screen.getByText("70% of award ceilings used by gross claims")).toBeInTheDocument();
+      expect(screen.getByText("$1,600.00 claimed gross. $1,560.00 requested net, $360.00 paid and $1,200.00 outstanding.")).toBeInTheDocument();
+      expect(screen.getByText("$600.00 uninvoiced on open awards. $40.00 held from paid requests. $200.00 above individual ceilings, excluded from the percentage.")).toBeInTheDocument();
+      expect(screen.getByText("Closeout blocked")).toBeInTheDocument();
+      expect(screen.queryByText(/\$400\.00 remains uninvoiced/)).toBeNull();
     });
 
     it("withholds every reimbursement total when the award read's count and length differ", async () => {
@@ -2596,7 +2619,7 @@ describe("ProjectDetailPage", () => {
         screen.getAllByText("Reimbursement totals withheld: 12 of 13 award invoice records loaded.").length
       ).toBeGreaterThan(0);
       expect(screen.getByText(/Reimbursed and outstanding withheld/)).toBeInTheDocument();
-      expect(screen.queryByText(/requested on linked award invoices/)).toBeNull();
+      expect(screen.queryByText(/claimed gross\.|requested net,|uninvoiced on open awards/)).toBeNull();
     });
 
     it("withholds the register totals when the project read comes back short", async () => {

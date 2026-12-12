@@ -36,7 +36,7 @@ function createWorkspaceOperationsSupabaseStub(dataByTable: Record<string, Works
     }
 
     const rows = entry.rows ?? [];
-    return { data: rows, count: entry.count ?? rows.length, error: null };
+    return { data: rows, count: entry.count === undefined ? rows.length : entry.count, error: null };
   };
 
   const chain = (table: string) => {
@@ -59,7 +59,14 @@ function createWorkspaceOperationsSupabaseStub(dataByTable: Record<string, Works
 
   return {
     from: (table: string) => ({
-      select: (columns: string) => {
+      select: (columns: string, options?: { count?: string }) => {
+        if (table === "funding_awards" || table === "billing_invoice_records") {
+          expect(options?.count).toBe("exact");
+          const required = table === "funding_awards"
+            ? ["id", "project_id", "awarded_amount", "spending_status", "closure_basis", "closure_released_amount"]
+            : ["id", "project_id", "funding_award_id", "amount", "status", "retention_amount", "retention_percent"];
+          expect(columns.split(",").map((key) => key.trim())).toEqual(expect.arrayContaining(required));
+        }
         if (table === "project_submittals") {
           expect(columns).toBe("id, project_id, submittal_type, status, updated_at, projects!inner(workspace_id)");
         }
@@ -70,6 +77,33 @@ function createWorkspaceOperationsSupabaseStub(dataByTable: Record<string, Works
 }
 
 describe("workspace summary RTP funding review", () => {
+  it.each([
+    { awardCount: 1, invoiceCount: 0, starts: 1, missing: null },
+    { awardCount: 2, invoiceCount: 0, starts: 0, missing: "funding awards" },
+    { awardCount: 1, invoiceCount: 1, starts: 0, missing: "grant reimbursement invoices" },
+    { awardCount: 1, invoiceCount: null, starts: 0, missing: "grant reimbursement invoices" },
+  ])("only queues reimbursement with complete award and invoice reads %j", async ({ awardCount, invoiceCount, starts, missing }) => {
+    const supabase = createWorkspaceOperationsSupabaseStub({
+      projects: [{ id: "p", name: "Project", status: "active", delivery_phase: "delivery", updated_at: null }],
+      project_funding_profiles: [{ project_id: "p", funding_need_amount: 1000, local_match_need_amount: 0 }],
+      funding_awards: { count: awardCount, rows: [{
+        id: "a", project_id: "p", title: "Award", awarded_amount: 1000, spending_status: "active",
+      }] },
+      billing_invoice_records: { count: invoiceCount, rows: [] },
+    });
+    const summary = await loadWorkspaceOperationsSummaryForWorkspace(supabase, "workspace-1");
+    expect(summary.counts.projectFundingReimbursementStartProjects).toBe(starts);
+    expect(summary.counts.projectFundingReimbursementActiveProjects).toBe(0);
+    expect(summary.counts.projectFundingGapProjects).toBe(0);
+    if (missing) {
+      expect(summary.moduleObservations?.unreadable).toContainEqual({
+        label: missing, message: expect.stringContaining("incomplete"),
+      });
+    } else {
+      expect(summary.moduleObservations?.unreadable).toEqual([]);
+    }
+  });
+
   it("counts current RTP packets that still need funding-backed release review", () => {
     const summary = buildWorkspaceOperationsSummary({
       projects: [],

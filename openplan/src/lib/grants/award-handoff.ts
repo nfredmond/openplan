@@ -161,7 +161,24 @@ export function readComparableFunding(value: unknown): ComparableFunding | undef
   return parsed.success ? parsed.data : undefined;
 }
 
+type FundingRead = { data: unknown; error?: unknown; count?: unknown };
+
+function completeFundingRead(read: FundingRead) {
+  return !read.error && Array.isArray(read.data) && read.count === read.data.length;
+}
+
+/** Surface incomplete financial reads in the existing read-failure logs. */
+export function checkedFundingRead<T extends FundingRead>(read: T | null | undefined) {
+  if (read?.error) return { ...read, data: null };
+  if (read && completeFundingRead(read)) return read;
+  return {
+    data: null,
+    count: null,
+    error: { message: "The award or invoice records are incomplete. Check the full register before using totals." },
+  };
+}
+
 /** Refuse finite Data API truncation before a financial snapshot becomes an artifact. */
-export function assertCompleteFundingRead(...reads: Array<{data:unknown;error?:unknown;count?:unknown}>): void {
-  for (const read of reads) if (read.error || !Array.isArray(read.data) || read.count!==read.data.length) throw new Error("Complete funding currency/version source sets are unavailable. No partial financial snapshot is accepted.");
+export function assertCompleteFundingRead(...reads: FundingRead[]): void {
+  for (const read of reads) if (!completeFundingRead(read)) throw new Error("Complete funding currency/version source sets are unavailable. No partial financial snapshot is accepted.");
 }

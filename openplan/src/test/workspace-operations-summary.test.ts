@@ -2,6 +2,48 @@ import { describe, expect, it } from "vitest";
 import { buildWorkspaceOperationsSummaryFromSourceRows } from "@/lib/operations/workspace-summary";
 
 describe("workspace operations summary", () => {
+  function awardFollowThrough(basis: string, withOpenAward = false, withUnlinkedRequest = false) {
+    const award = {
+      id: "closed", project_id: "p", title: "Award", funding_opportunity_id: null, awarded_amount: 1000,
+      spending_status: "fully_spent", closure_basis: basis, closed_at: "2026-12-01T12:00:00Z",
+      closure_released_amount: basis === "reconciled_with_balance" ? 400 : null, updated_at: null,
+    };
+    const invoice = {
+      id: "paid", project_id: "p", funding_award_id: award.id,
+      status: "paid", amount: basis === "reconciled_with_balance" ? 600 : 1000,
+      retention_percent: 0, retention_amount: 0, due_date: null,
+    };
+    return buildWorkspaceOperationsSummaryFromSourceRows({
+      projects: [{ id: "p", name: "Project", status: "active", delivery_phase: "delivery", updated_at: null }],
+      plans: [], programs: [], reports: [], fundingOpportunities: [],
+      projectFundingProfiles: [{ project_id: "p", funding_need_amount: 1000, local_match_need_amount: 0 }],
+      fundingAwards: withOpenAward ? [award, {
+        ...award, id: "open", spending_status: "active", closure_basis: null,
+        closure_released_amount: null, closed_at: null, awarded_amount: 250,
+      }] : [award],
+      fundingInvoices: withUnlinkedRequest ? [invoice, {
+        ...invoice, id: "unlinked", status: "draft", funding_award_id: null,
+      }] : [invoice],
+    });
+  }
+
+  it.each(["earned_coverage", "reconciled_with_balance", "recorded_on_import"])(
+    "keeps historical payments and unlinked requests off the billing queue for %s", (basis) => {
+      const summary = awardFollowThrough(basis, false, true);
+      expect(summary.counts.projectFundingReimbursementActiveProjects).toBe(0);
+      expect(summary.counts.projectFundingReimbursementStartProjects).toBe(0);
+      expect(summary.commandQueue.map((item) => item.key)).not.toContain("advance-project-reimbursement-invoicing");
+      expect(summary.commandQueue.map((item) => item.key)).not.toContain("relink-project-invoice-awards");
+    }
+  );
+
+  it("keeps the open award in the start queue without recycling the closed award's payments", () => {
+    const summary = awardFollowThrough("reconciled_with_balance", true);
+    expect(summary.counts.projectFundingReimbursementStartProjects).toBe(1);
+    expect(summary.counts.projectFundingReimbursementActiveProjects).toBe(0);
+    expect(summary.commandQueue.find((item) => item.key === "start-project-reimbursement-packets")?.detail).toContain("$250");
+  });
+
   it("treats report write-back timestamps as source freshness for RTP packets", () => {
     const summary = buildWorkspaceOperationsSummaryFromSourceRows({
       projects: [],

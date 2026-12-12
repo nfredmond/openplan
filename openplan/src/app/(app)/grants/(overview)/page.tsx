@@ -503,20 +503,12 @@ export default async function GrantsPage({
       const awards = fundingAwardsByProjectId.get(project.id) ?? [];
       if (awards.length === 0) return null;
 
-      const stackSummary = buildProjectFundingStackSummary(
+      const summary = buildProjectFundingStackSummary(
         projectFundingProfileByProjectId.get(project.id),
         awards,
         opportunitiesByProjectId.get(project.id) ?? [],
         awardLinkedInvoicesByProjectId.get(project.id) ?? []
       );
-      // The chip's "Uninvoiced" sums award by award, as the portfolio card does
-      // (KI-2026-11-16-133); the shared summary still nets within a project.
-      const summary = awards.some((award) => award.latest_handoff_revision_id)
-        ? stackSummary
-        : {
-            ...stackSummary,
-            uninvoicedAwardAmount: awardBalancesByAward(awards, awardLinkedInvoicesByProjectId.get(project.id) ?? []).uninvoicedAmount,
-          };
       const linkedInvoiceSummary = summarizeBillingInvoiceRecords(awardLinkedInvoicesByProjectId.get(project.id) ?? []);
       const nextObligationAward = awards.find((award) => award.obligation_due_at === summary.nextObligationAt) ?? null;
       const latestAwardUpdatedAt = awards.reduce<string | null>((latest, award) => {

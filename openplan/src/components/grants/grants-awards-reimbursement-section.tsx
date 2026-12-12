@@ -330,6 +330,8 @@ export function GrantsAwardsReimbursementSection({
                       <span className="module-record-chip">Paid {formatCurrency(item.summary.paidReimbursementAmount)}</span>
                       <span className="module-record-chip">Outstanding {formatCurrency(item.summary.outstandingReimbursementAmount)}</span>
                       <span className="module-record-chip">Uninvoiced {formatCurrency(presentation.uninvoicedAwardAmount)}</span>
+                      {presentation.retentionHeld ? <span className="module-record-chip">Held from paid requests {formatCurrency(presentation.retentionHeld)}</span> : null}
+                      {presentation.overClaimedAmount ? <span className="module-record-chip">Above individual ceilings {formatCurrency(presentation.overClaimedAmount)}</span> : null}
                       {presentation.hasReleasedBalance ? <span className="module-record-chip">Released balance {presentation.releasedAmount === null ? "Unassessed" : formatCurrency(presentation.releasedAmount)}</span> : null}
                       <span className="module-record-chip">Next obligation {item.nextObligationAward ? `${item.nextObligationAward.title} · ${formatDateTime(item.summary.nextObligationAt)}` : "Not set"}</span>
                     </div>

@@ -1,3 +1,4 @@
+import { checkedFundingRead } from "@/lib/grants/award-handoff";
 import { buildAerialProjectPosture, type AerialProjectPosture } from "@/lib/aerial/public";
 import { loadWorkspaceAerialPostureInputs } from "@/lib/aerial/queries";
 import { computeNetInvoiceAmount } from "@/lib/invoicing/invoice-records";
@@ -128,7 +129,7 @@ export type WorkspaceOperationsFundingOpportunityRow = {
   updatedAt: string | null;
 };
 
-export type WorkspaceOperationsFundingAwardRow = import("@/lib/grants/award-handoff").ComparableAward & {
+export type WorkspaceOperationsFundingAwardRow = import("@/lib/projects/funding").FundingAwardLike & {
   id: string;
   projectId: string;
   fundingOpportunityId: string | null;
@@ -209,7 +210,7 @@ export type WorkspaceOperationsFundingOpportunitySourceRow = {
   updated_at: string | null;
 };
 
-export type WorkspaceOperationsFundingAwardSourceRow = import("@/lib/grants/award-handoff").ComparableAward & {
+export type WorkspaceOperationsFundingAwardSourceRow = import("@/lib/projects/funding").FundingAwardLike & {
   id: string;
   project_id: string;
   funding_opportunity_id: string | null;
@@ -401,6 +402,7 @@ export type WorkspaceReceivablesObservation = {
 };
 
 export type WorkspaceModuleObservations = {
+  fundingReads?: { awards: boolean; invoices: boolean; packets: boolean };
   engagement: WorkspaceEngagementObservation;
   safety: WorkspaceSafetyObservation;
   modeling: WorkspaceModelingObservation;
@@ -1036,13 +1038,13 @@ export async function loadWorkspaceOperationsSummaryForWorkspace(
       .limit(200),
     supabase
       .from("funding_awards")
-      .select("id, project_id, funding_opportunity_id, title, awarded_amount, match_amount, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, updated_at")
+      .select("id, project_id, funding_opportunity_id, title, awarded_amount, match_amount, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, updated_at, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at", { count: "exact" })
       .eq("workspace_id", workspaceId)
       .order("updated_at", { ascending: false })
       .limit(200),
     supabase
       .from("billing_invoice_records")
-      .select("id, project_id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, due_date")
+      .select("id, project_id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, due_date", { count: "exact" })
       .eq("workspace_id", workspaceId)
       .order("due_date", { ascending: true })
       .limit(200),
@@ -1137,12 +1139,8 @@ export async function loadWorkspaceOperationsSummaryForWorkspace(
   // `readWorkspaceModuleRows` seam the workspace lanes already use, so a failure
   // is named for the planner instead of being rendered as an answer.
   //
-  // `total` and `clipped` come back for free and are honest for these reads too
-  // (no `count: "exact"`, so a short read reports its own length and a full one
-  // reports `null`), but nothing consumes them yet: `WorkspaceOperationsSummary.
-  // counts` is a non-nullable `number`, read by a dozen surfaces this module does
-  // not own. Making those counts nullable is the remaining half of this fix and
-  // is a change to every consumer, not to this file.
+  // Funding actions need complete award and invoice reads. Other lanes
+  // still describe the records this bounded workspace snapshot could read.
   const projects = readWorkspaceModuleRows<WorkspaceOperationsProjectSourceRow>(
     "projects",
     projectsResult,
@@ -1166,12 +1164,12 @@ export async function loadWorkspaceOperationsSummaryForWorkspace(
   );
   const fundingAwards = readWorkspaceModuleRows<WorkspaceOperationsFundingAwardSourceRow>(
     "funding awards",
-    fundingAwardsResult,
+    checkedFundingRead(fundingAwardsResult),
     unreadable
   );
   const fundingInvoices = readWorkspaceModuleRows<WorkspaceOperationsBillingInvoiceSourceRow>(
     "grant reimbursement invoices",
-    fundingInvoicesResult,
+    checkedFundingRead(fundingInvoicesResult),
     unreadable
   );
   const projectSubmittals = readWorkspaceModuleRows<WorkspaceOperationsProjectSubmittalSourceRow>(
@@ -1315,6 +1313,7 @@ export async function loadWorkspaceOperationsSummaryForWorkspace(
   );
 
   const moduleObservations: WorkspaceModuleObservations = {
+    fundingReads: { awards: !fundingAwards.clipped, invoices: !fundingInvoices.clipped, packets: !projectSubmittals.clipped },
     engagement: {
       campaigns: engagementCampaigns.total,
       activeCampaigns: countWithinWorkspaceModuleRead(
@@ -1667,7 +1666,9 @@ export function buildWorkspaceOperationsSummary({
       }
       return new Date(right.project.updatedAt ?? 0).getTime() - new Date(left.project.updatedAt ?? 0).getTime();
     });
-  const fundingGapProjects = projectFundingProfiles
+  const fundingReads = moduleObservations?.fundingReads;
+  const awardProfiles = fundingReads?.awards === false ? [] : projectFundingProfiles;
+  const fundingGapProjects = awardProfiles
     .map((profile) => {
       const project = projects.find((item) => item.id === profile.project_id);
       if (!project) return null;
@@ -1708,7 +1709,7 @@ export function buildWorkspaceOperationsSummary({
     })
     .filter((item): item is { project: WorkspaceOperationsProjectRow; summary: ReturnType<typeof buildProjectFundingStackSummary> } => Boolean(item))
     .sort((left, right) => right.summary.unfundedAfterLikelyAmount - left.summary.unfundedAfterLikelyAmount);
-  const fundingSourcingProjects = projectFundingProfiles
+  const fundingSourcingProjects = awardProfiles
     .map((profile) => {
       const project = projects.find((item) => item.id === profile.project_id);
       if (!project) return null;
@@ -1849,7 +1850,7 @@ export function buildWorkspaceOperationsSummary({
         leadDecisionDetail: grantModelingLeadDecisionDetail,
       }
     : null;
-  const fundingAwardRecordProjects = projectFundingProfiles
+  const fundingAwardRecordProjects = awardProfiles
     .map((profile) => {
       const project = projects.find((item) => item.id === profile.project_id);
       if (!project) return null;
@@ -1892,7 +1893,7 @@ export function buildWorkspaceOperationsSummary({
       }
       return new Date(right.project.updatedAt ?? 0).getTime() - new Date(left.project.updatedAt ?? 0).getTime();
     });
-  const fundingReimbursementProjects = projectFundingProfiles
+  const fundingReimbursementProjects = (fundingReads?.invoices === false || fundingReads?.packets === false ? [] : awardProfiles)
     .map((profile) => {
       const project = projects.find((item) => item.id === profile.project_id);
       if (!project) return null;
@@ -1925,6 +1926,9 @@ export function buildWorkspaceOperationsSummary({
           due_date: invoice.dueDate,
         }))
       );
+      // Settled amounts remain visible in history. They cannot start a new
+      // request or establish availability for an unverified closeout.
+      if (summary.financiallyClosed || !Number.isFinite(summary.uninvoicedAwardAmount)) return null;
       const hasReimbursementFollowThrough =
         summary.reimbursementStatus !== "paid" &&
         (summary.uninvoicedAwardAmount > 0 ||
@@ -1948,13 +1952,14 @@ export function buildWorkspaceOperationsSummary({
   const reimbursementAdvanceProjects = fundingReimbursementProjects.filter(
     (item) => !(item.reimbursementPacketCount === 0 && item.summary.reimbursementStatus === "not_started")
   );
-  const invoiceAwardRelinkProjects = projects
+  const invoiceAwardRelinkProjects = (fundingReads?.awards === false || fundingReads?.invoices === false ? [] : projects)
     .map((project) => {
       const awards = fundingAwardsByProjectId.get(project.id) ?? [];
       const unlinkedInvoices = (fundingInvoicesByProjectId.get(project.id) ?? []).filter(
         (invoice) => !invoice.fundingAwardId && !["paid", "rejected"].includes(invoice.status ?? "draft")
       );
-      if (awards.length !== 1 || unlinkedInvoices.length !== 1) {
+      if (awards.length !== 1 || unlinkedInvoices.length !== 1 || awards[0].spending_status === "fully_spent"
+        || awards[0].latest_handoff_revision_id || awards[0].current_handoff_revision_id) {
         return null;
       }
       return {

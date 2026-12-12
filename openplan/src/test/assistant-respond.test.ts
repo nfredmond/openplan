@@ -701,6 +701,22 @@ describe("assistant response builders", () => {
     );
   });
 
+  it.each(["project", "program"] as const)("distinguishes unknown reimbursement availability from zero on %s", (kind) => {
+    const context = kind === "project" ? buildProjectContextWithOverdue(0) : buildProgramContextWithOverdue(0);
+    for (const amount of [Number.NaN, null]) {
+      Object.assign(context.fundingSummary, { awardCount: 1, uninvoicedAwardAmount: amount, reimbursementStatus: "unknown" });
+      const response = buildAssistantResponse(context, `${kind}-funding`);
+      expect(response.findings.join(" ")).toContain("Reimbursement availability is unassessed");
+      expect(response.findings.join(" ")).not.toContain("No committed award reimbursement gap");
+      expect(response.evidence).toContain("Uninvoiced awards: Unassessed");
+      expect(buildAssistantPreview(context).facts.join(" ")).toContain("Reimbursement availability is unassessed");
+    }
+    context.fundingSummary.uninvoicedAwardAmount = 0;
+    const assessed = buildAssistantResponse(context, `${kind}-funding`);
+    expect(assessed.evidence).toContain("Uninvoiced awards: $0");
+    expect(assessed.findings.join(" ")).not.toContain("unassessed");
+  });
+
   it("leads the project funding response summary with overdue decisions ahead of closing-soon count", () => {
     const context = buildProjectContextWithOverdue(1);
 

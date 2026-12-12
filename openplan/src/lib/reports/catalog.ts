@@ -1111,6 +1111,13 @@ export function parseStoredFundingSnapshot(
     hasTargetNeed: Boolean(summary.hasTargetNeed),
     coverageRatio: asNullableNumber(summary.coverageRatio),
     pipelineCoverageRatio: asNullableNumber(summary.pipelineCoverageRatio),
+    grossClaimedAmount: asNullableNumber(summary.grossClaimedAmount),
+    overClaimedAmount: asNullableNumber(summary.overClaimedAmount),
+    retentionHeld: asNullableNumber(summary.retentionHeld),
+    releasedAmount: asNullableNumber(summary.releasedAmount),
+    financiallyClosed: summary.financiallyClosed === true,
+    closureUnassessed: summary.closureUnassessed === true,
+    hasReleasedBalance: summary.hasReleasedBalance === true,
     reimbursementCoverageRatio: asNullableNumber(summary.reimbursementCoverageRatio),
     paidReimbursementCoverageRatio: asNullableNumber(summary.paidReimbursementCoverageRatio),
   };

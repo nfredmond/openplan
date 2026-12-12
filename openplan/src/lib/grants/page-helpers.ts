@@ -461,7 +461,7 @@ export function getReimbursementActionLabel(
     case "in_review":
       return "Review in-flight reimbursement";
     case "partially_paid":
-      return "Close remaining reimbursement";
+      return "Review remaining reimbursement";
     case "paid":
       return "Review paid billing record";
     default:
