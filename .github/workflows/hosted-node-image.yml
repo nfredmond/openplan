@@ -1,0 +1,33 @@
+name: Hosted application worker image
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/hosted-node-image.yml"
+      - ".dockerignore"
+      - "workers/hosted-node/**"
+      - "workers/planner_agent_connector/**"
+      - "openplan/package*.json"
+      - "openplan/tsconfig.json"
+      - "openplan/vendor/**"
+      - "openplan/scripts/workers/**"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  hosted-node-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build the application workers without development tools
+        run: docker build -f workers/hosted-node/Dockerfile -t openplan-worker-check .
+      - name: Load every worker and render a synthetic export without credentials or network
+        run: |
+          docker run --rm --network none --user node \
+            --mount "type=bind,src=$PWD/workers/hosted-node/check-image.mjs,dst=/app/check-image.mjs,readonly" \
+            openplan-worker-check node /app/check-image.mjs
