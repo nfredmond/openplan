@@ -10,7 +10,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends chromium fonts-
 WORKDIR /app/openplan
 COPY openplan/package.json openplan/package-lock.json ./
 COPY openplan/vendor ./vendor
-RUN npm ci --include=dev
+# tsx loads the worker entry points in production. Keep the lint and
+# scaffolding tools out of the running image.
+RUN npm ci --omit=dev
 COPY openplan/tsconfig.json ./
 COPY openplan/src ./src
 COPY openplan/scripts ./scripts
