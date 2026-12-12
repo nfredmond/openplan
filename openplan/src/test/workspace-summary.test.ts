@@ -660,6 +660,49 @@ describe("Operations and Grants read the same report evidence", () => {
 
 describe("lead decision for similarly timed opportunities", () => {
   it.each(["ABC", "ACB", "BAC", "BCA", "CAB", "CBA"])(
+    "keeps the first dated opportunity ahead of an undated one within a project for input %s", (order) => {
+      const updates: Record<string, string> = { A: "2026-12-10", B: "2026-12-11", C: "2026-12-12" };
+      const summary = buildWorkspaceOperationsSummary({
+        projects: [{ id: "road", name: "Road", status: "active", deliveryPhase: "delivery", updatedAt: GENERATED }],
+        plans: [], programs: [], reports: [],
+        fundingOpportunities: [...order].map((id) => ({
+          id, title: id, opportunityStatus: "open", decisionState: "monitor",
+          expectedAwardAmount: 10, programId: null, projectId: "road", updatedAt: updates[id],
+          closesAt: id === "C" ? "2027-01-02" : null,
+          decisionDueAt: id === "A" ? "2027-01-01" : null,
+        })),
+        projectFundingProfiles: [{ project_id: "road", funding_need_amount: 1500 }],
+        now: new Date("2026-12-12T12:00:00Z"),
+      });
+      const action = summary.fullCommandQueue.find((item) => item.key === "advance-project-funding-decisions");
+      expect(action).toMatchObject({ targetProjectId: "road", targetOpportunityId: "A" });
+    }
+  );
+
+  it.each([
+    { rule: "ranks open opportunities before upcoming ones", status: "upcoming", deadline: "2026-12-15", expected: "open" },
+    { rule: "uses recency for equal closing dates", status: "open", deadline: "2027-01-01", expected: "other" },
+    { rule: "uses recency without either deadline", status: "open", deadline: null, expected: "other" },
+  ])("$rule", ({ status, deadline, expected }) => {
+    const opportunity = {
+      id: "open", title: "Open", opportunityStatus: "open", decisionState: "monitor", expectedAwardAmount: 10,
+      closesAt: deadline ? "2027-01-01" : null, decisionDueAt: null, projectId: "road", programId: null, updatedAt: "2026-12-10",
+    };
+    const summary = buildWorkspaceOperationsSummary({
+      projects: [{ id: "road", name: "Road", status: "active", deliveryPhase: "delivery", updatedAt: GENERATED }],
+      plans: [], programs: [], reports: [],
+      fundingOpportunities: [
+        opportunity,
+        { ...opportunity, id: "other", title: "Other", opportunityStatus: status, closesAt: deadline, updatedAt: "2026-12-11" },
+      ],
+      projectFundingProfiles: [{ project_id: "road", funding_need_amount: 1500 }],
+      now: new Date("2026-12-12T12:00:00Z"),
+    });
+    const action = summary.fullCommandQueue.find((item) => item.key === "advance-project-funding-decisions");
+    expect(action?.targetOpportunityId).toBe(expected);
+  });
+
+  it.each(["ABC", "ACB", "BAC", "BCA", "CAB", "CBA"])(
     "selects the largest funding need across unassessed reports for input %s", (order) => {
       const projects = [...order].map((id) => ({
         id, name: id, status: "active", deliveryPhase: "delivery", updatedAt: GENERATED,

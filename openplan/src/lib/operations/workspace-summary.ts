@@ -484,6 +484,25 @@ function getFundingDecisionOpportunityStatusPriority(opportunityStatus: string |
   return 2;
 }
 
+// Choose the project's lead and then rank projects by the same timing rules.
+// A missing deadline sorts after a dated opportunity of the same status.
+function compareFundingDecisionTiming(
+  left: WorkspaceOperationsFundingOpportunityRow | null,
+  right: WorkspaceOperationsFundingOpportunityRow | null
+) {
+  const statusDifference = getFundingDecisionOpportunityStatusPriority(left?.opportunityStatus)
+    - getFundingDecisionOpportunityStatusPriority(right?.opportunityStatus);
+  if (statusDifference !== 0) return statusDifference;
+
+  const leftDueAt = left?.closesAt ?? left?.decisionDueAt;
+  const rightDueAt = right?.closesAt ?? right?.decisionDueAt;
+  if (leftDueAt && rightDueAt) {
+    return new Date(leftDueAt).getTime() - new Date(rightDueAt).getTime();
+  }
+  if (leftDueAt || rightDueAt) return leftDueAt ? -1 : 1;
+  return 0;
+}
+
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
 }
@@ -1731,15 +1750,8 @@ export function buildWorkspaceOperationsSummary({
         return null;
       }
       const leadOpportunity = [...actionableOpportunities].sort((left, right) => {
-        const leftStatusPriority = getFundingDecisionOpportunityStatusPriority(left.opportunityStatus);
-        const rightStatusPriority = getFundingDecisionOpportunityStatusPriority(right.opportunityStatus);
-        if (leftStatusPriority !== rightStatusPriority) return leftStatusPriority - rightStatusPriority;
-        const leftDueAt = left.closesAt ?? left.decisionDueAt;
-        const rightDueAt = right.closesAt ?? right.decisionDueAt;
-        if (leftDueAt && rightDueAt) {
-          const dueDelta = new Date(leftDueAt).getTime() - new Date(rightDueAt).getTime();
-          if (dueDelta !== 0) return dueDelta;
-        }
+        const timing = compareFundingDecisionTiming(left, right);
+        if (timing !== 0) return timing;
         return new Date(right.updatedAt ?? 0).getTime() - new Date(left.updatedAt ?? 0).getTime();
       })[0] ?? null;
       return {
@@ -1759,26 +1771,8 @@ export function buildWorkspaceOperationsSummary({
       ): item is NonNullable<typeof item> => Boolean(item)
     )
     .sort((left, right) => {
-      const leftStatusPriority = getFundingDecisionOpportunityStatusPriority(
-        left.leadOpportunity?.opportunityStatus
-      );
-      const rightStatusPriority = getFundingDecisionOpportunityStatusPriority(
-        right.leadOpportunity?.opportunityStatus
-      );
-      if (leftStatusPriority !== rightStatusPriority) {
-        return leftStatusPriority - rightStatusPriority;
-      }
-
-      const leftDueAt = left.leadOpportunity?.closesAt ?? left.leadOpportunity?.decisionDueAt;
-      const rightDueAt = right.leadOpportunity?.closesAt ?? right.leadOpportunity?.decisionDueAt;
-      if (leftDueAt && rightDueAt) {
-        const dueDelta = new Date(leftDueAt).getTime() - new Date(rightDueAt).getTime();
-        if (dueDelta !== 0) {
-          return dueDelta;
-        }
-      } else if (leftDueAt || rightDueAt) {
-        return leftDueAt ? -1 : 1;
-      }
+      const timing = compareFundingDecisionTiming(left.leadOpportunity, right.leadOpportunity);
+      if (timing !== 0) return timing;
 
       const modelingDifference = compareProjectGrantModelingEvidenceForQueue(
         left.modelingEvidence,
