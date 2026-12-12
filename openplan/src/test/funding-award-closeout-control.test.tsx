@@ -47,13 +47,21 @@ describe("FundingAwardCloseoutPanel", () => {
     vi.restoreAllMocks();
   });
 
+  it("shows the full award title and the retention limit before the planner chooses close-out", () => {
+    const title = "Pedestrian inventory, public meeting records and scope reconciliation for three locations";
+    renderPanel({ awards: [{ ...OPEN_AWARD, title }] });
+    expect(screen.getByText(title)).toHaveClass("[overflow-wrap:anywhere]");
+    expect(screen.getByText(title)).not.toHaveClass("truncate");
+    expect(screen.getByText(/Keep the award open while the funder holds retention/)).toBeVisible();
+  });
+
   it.each(["earned_coverage", "reconciled_with_balance"])("shows the held amount and settlement limit for %s", async (basis) => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
       ok: false, status: 422,
       json: async () => ({
         code: "retention_held",
         error: "Close-out is blocked by held retention on paid requests",
-        details: "$40.00 remains held on paid requests. OpenPlan does not yet support recording reimbursement retention settlement. Keep the award open; do not remove retention or create another claim for it.",
+        details: "$40.00 remains held on paid requests. The gross claim already includes this money. OpenPlan cannot yet record a later retention payment. Keep the award open. Do not remove retention or create another claim for it.",
         retentionHeld: 40,
         coverage: { awardedAmount: 1000, paidAmount: 360, outstandingAmount: 640, retentionHeld: 40 },
       }),
@@ -66,8 +74,11 @@ describe("FundingAwardCloseoutPanel", () => {
     }
     fireEvent.click(screen.getByRole("button", { name: "Confirm close-out" }));
     const text = normalizedTextOf(await screen.findByRole("alert"));
+    expect(screen.getByRole("alert")).toHaveClass("text-foreground");
     expect(text).toContain("$40.00 remains held on paid requests");
-    expect(text).toContain("does not yet support recording reimbursement retention settlement");
+    expect(text).toContain("paid requests. $40.00 remains held");
+    expect(text).toContain("OpenPlan cannot yet record a later retention payment");
+    expect(text).toContain("Do not remove retention or create another claim for it.");
     expect(text).not.toContain("coverage is short");
     expect(text).not.toContain("$640.00 is still short");
     expect(refreshMock).not.toHaveBeenCalled();

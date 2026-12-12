@@ -629,6 +629,20 @@ describe("the packet's honesty furniture", () => {
     expect(html).not.toMatch(/<p class="doc-title">INVOICE/i);
   });
 
+  it("warns against closeout only while a paid invoice carries held retention", () => {
+    const notice = "Keep the award open while the funder holds retention.";
+    const worksheet = (status: "paid" | "submitted", retention: number) => renderFixture({
+      ledger: fixtureLedger({ invoices: [{
+        ...FIXTURE_INVOICES[0], status, amount: 400, net_amount: 400 - retention,
+        retention_percent: 0, retention_amount: retention,
+      }] }),
+      period: null,
+    });
+    expect(worksheet("paid", 40)).toContain(notice);
+    expect(worksheet("paid", 0)).not.toContain(notice);
+    expect(worksheet("submitted", 40)).not.toContain(notice);
+  });
+
   it("renders every disclosure the ledger's partition needs", () => {
     const html = renderFixture();
     expect(html).toContain("Approved for payment is a funder&#39;s promise, not a deposit");
@@ -820,6 +834,33 @@ describe("dedicated ceiling explanations", () => {
     const normal = renderFixture({ ledger: fixtureLedger({ awardedAmount: "1000000" }) });
     expect(normal).not.toContain("Historical exception evidence");
     expect(normal).not.toContain("Over-ceiling explanation for");
+  });
+
+  it("keeps whole words and evidence lines together in bounded continuation rows", () => {
+    const sentence = "Staff will reconcile the quantities against the approved change. ";
+    const note = sentence.repeat(14) + Array.from({ length: 40 }, (_, index) => `\nItem ${index + 1} still needs review.`).join("");
+    const html = renderFixture({ ledger: fixtureLedger({ invoices: [
+      { ...FIXTURE_INVOICES[0], over_ceiling_note: note },
+    ] }), period: null });
+    const rows = Array.from(new DOMParser().parseFromString(html, "text/html").querySelectorAll("tr.ceiling-explanation"));
+    const parts = rows.map((row) => row.querySelector("strong")!.nextSibling!.textContent!.slice(1));
+    expect(parts.join("")).toBe(note);
+    expect(parts.length).toBeGreaterThan(3);
+    for (const [index, part] of parts.entries()) {
+      expect(Array.from(part).length).toBeLessThanOrEqual(600);
+      expect(part.match(/\n/g)?.length ?? 0).toBeLessThanOrEqual(10);
+      if (index) expect(`${parts[index - 1].slice(-1)}${part[0]}`).toMatch(/\s/);
+    }
+  });
+
+  it("retains an unbroken identifier without dividing a Unicode character", () => {
+    const note = "A" + "𐐀".repeat(700);
+    const html = renderFixture({ ledger: fixtureLedger({ invoices: [
+      { ...FIXTURE_INVOICES[0], over_ceiling_note: note },
+    ] }), period: null });
+    const rows = Array.from(new DOMParser().parseFromString(html, "text/html").querySelectorAll("tr.ceiling-explanation"));
+    const parts = rows.map((row) => row.querySelector("strong")!.nextSibling!.textContent!.slice(1));
+    expect(parts).toEqual(["A" + "𐐀".repeat(599), "𐐀".repeat(101)]);
   });
 
   it("bounds long dedicated explanations and retains their end in a multipage built-in PDF", () => {

@@ -181,7 +181,9 @@ describe("PATCH /api/funding-awards/[awardId]", () => {
     const payload = await response.json();
     expect(payload).toMatchObject({ code: "retention_held", retentionHeld: 40, coverage: { paidAmount: 360, retentionHeld: 40 } });
     expect(payload.details).toContain("$40.00 remains held on paid requests");
-    expect(payload.details).toContain("does not yet support recording reimbursement retention settlement");
+    expect(payload.details).toContain("The gross claim already includes this money.");
+    expect(payload.details).toContain("OpenPlan cannot yet record a later retention payment");
+    expect(payload.details).toContain("Do not remove retention or create another claim for it.");
     expect(payload.details).not.toContain("close it with the balance released");
     expect(closeoutCommandMock).not.toHaveBeenCalled();
     expect(awardUpdateMock).not.toHaveBeenCalled();

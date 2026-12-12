@@ -112,7 +112,7 @@ export function fundingAwardRetentionRefusal(coverage: FundingAwardCloseoutCover
   return {
     code: "retention_held",
     error: "Close-out is blocked by held retention on paid requests",
-    details: `${formatCurrency(coverage.retentionHeld)} remains held on paid requests. This is claimed money, not an unclaimed balance. OpenPlan does not yet support recording reimbursement retention settlement. Keep the award open; do not remove retention or create another claim for it.`,
+    details: `${formatCurrency(coverage.retentionHeld)} remains held on paid requests. The gross claim already includes this money. OpenPlan cannot yet record a later retention payment. Keep the award open. Do not remove retention or create another claim for it.`,
     retentionHeld: coverage.retentionHeld,
     coverage,
   };

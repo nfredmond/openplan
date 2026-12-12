@@ -512,12 +512,25 @@ export function orderResubmissionsAfterOriginals(lines: readonly LedgerInvoiceLi
 /** Bounded rows keep long explanations within a page in both PDF renderers. */
 function overCeilingExplanationRows(line: LedgerInvoiceLine): string {
   if (!line.overCeilingNote) return "";
-  const characters = Array.from(line.overCeilingNote);
+  const characters = Array.from(line.overCeilingNote.replace(/\r\n?/g, "\n"));
   const rows: string[] = [];
   const request = line.invoiceNumber || line.invoiceId || "Unnumbered request";
-  for (let offset = 0; offset < characters.length; offset += 600) {
+  for (let offset = 0; offset < characters.length;) {
+    // A list can fill the page well before it reaches the character limit.
+    let end = Math.min(offset + 600, characters.length);
+    let breaks = 0;
+    for (let i = offset; i < end; i++) {
+      if (characters[i] === "\n" && ++breaks === 10) end = i + 1;
+    }
+    // Keep words whole. Only a single oversized word needs a hard break.
+    if (end < characters.length && !/\s/.test(characters[end])) {
+      let boundary = end;
+      while (boundary > offset && !/\s/.test(characters[boundary - 1])) boundary--;
+      if (boundary > offset) end = boundary;
+    }
     const label = `Over-ceiling explanation for ${request}${offset ? " (continued)" : ""}:`;
-    rows.push(`<tr class="ceiling-explanation"><td colspan="8"><strong>${esc(label)}</strong> ${esc(characters.slice(offset, offset + 600).join(""))}</td></tr>`);
+    rows.push(`<tr class="ceiling-explanation"><td colspan="8"><strong>${esc(label)}</strong> ${esc(characters.slice(offset, end).join(""))}</td></tr>`);
+    offset = end;
   }
   return rows.join("\n");
 }
@@ -743,7 +756,9 @@ function disclosureSection(data: ReimbursementWorksheetData): string {
     "Claimed figures cover invoice records at internal review, submitted, approved for payment, and paid. Drafts and rejected records are reported above and are in no total.",
     "Approved for payment is a funder's promise, not a deposit. Only records marked paid are counted as paid.",
     "Retention is treated as withheld per invoice: it counts as held only on invoices marked paid, and is reported as proposed on claims not yet paid.",
-    "Retention released at closeout is not tracked here. OpenPlan records no retention release date, and inventing one would be a figure nobody entered.",
+    data.ledger.retentionHeld > 0
+      ? "Retention released at closeout is not tracked here. Keep the award open while the funder holds retention. OpenPlan cannot yet record a later retention payment."
+      : "Retention released at closeout is not tracked here. OpenPlan records no retention release date, and inventing one would be a figure nobody entered.",
   ];
 
   if (data.ledger.paidWithNoDateCount > 0) {

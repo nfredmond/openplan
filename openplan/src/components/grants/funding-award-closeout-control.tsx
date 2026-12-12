@@ -364,7 +364,10 @@ function FundingAwardCloseoutRow({
       setOutcome({
         kind: "refused",
         message:
-          [payload?.error, payload?.details].filter((part) => typeof part === "string" && part.trim()).join(" ") ||
+          [payload?.error, payload?.details]
+            .filter((part): part is string => typeof part === "string" && Boolean(part.trim()))
+            .map((part, index, parts) => index < parts.length - 1 && !/[.!?]$/.test(part.trim()) ? `${part.trim()}.` : part.trim())
+            .join(" ") ||
           `Close-out was refused with HTTP ${response.status} and no reason given.`,
       });
     } catch (requestError) {
@@ -462,7 +465,7 @@ function FundingAwardCloseoutRow({
     <li className="border-t border-border/50 pt-3 first:border-t-0 first:pt-0">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
-          <p className="truncate text-sm font-semibold">{award.title}</p>
+          <p className="text-sm font-semibold [overflow-wrap:anywhere]">{award.title}</p>
         </div>
         <div className="flex items-center gap-2">
           {isClosed ? (
@@ -768,7 +771,7 @@ function FundingAwardCloseoutRow({
       {outcome?.kind === "refused" ? (
         <div
           role="alert"
-          className="mt-3 rounded-[0.5rem] border border-destructive/40 bg-destructive/10 px-3 py-3 text-destructive"
+          className="mt-3 rounded-[0.5rem] border border-destructive/40 bg-destructive/10 px-3 py-3 text-foreground"
         >
           <p className="text-sm font-semibold">Award update refused.</p>
           <p className="mt-1 text-xs">{outcome.message}</p>
@@ -805,7 +808,7 @@ export function FundingAwardCloseoutPanel({
           sentence and the server agree.
         */}
         {canClose
-          ? "Close an award once its paid invoices cover the awarded amount. Closing marks it fully spent, files a close-out milestone, and updates how this project's funding is counted in the long-range plan. A closed award can be re-opened with a written reason, and each closed award shows how it was closed: earned against invoices, or recorded on import."
+          ? "Keep the award open while the funder holds retention or a request is pending. Check paid invoices against the award. If the project finished under budget, document the unused balance before releasing it. Closing files a close-out milestone and updates funding in the long-range plan. You can reopen a closed award with a written reason."
           : "Only an owner or admin can close out, reconcile or reopen an award."}
       </p>
       <ul className="mt-3 space-y-3">

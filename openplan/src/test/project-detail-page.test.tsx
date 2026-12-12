@@ -2230,10 +2230,13 @@ describe("ProjectDetailPage", () => {
   });
 
   it.each([false, true])("shows dedicated ceiling explanations beside project notes, fallback %s", async (fallback) => {
-    const result = { data: [{ id: "ceiling-request", funding_award_id: null, invoice_number: "CEILING-1", billing_basis: "time_and_materials", status: "submitted", invoice_date: "2026-01-01", due_date: null, amount: 100, retention_percent: 0, retention_amount: 0, net_amount: 100, supporting_docs_status: "complete", submitted_to: null, caltrans_posture: "not_assessed", notes: "Prior project note", over_ceiling_note: "Dedicated project basis", created_at: "2026-01-01", funding_awards: null }], error: null };
+    const result = { data: [{ id: "ceiling-request", funding_award_id: "ceiling-award", invoice_number: "CEILING-1", billing_basis: "time_and_materials", status: "submitted", invoice_date: "2026-01-01", due_date: null, amount: 100, retention_percent: 0, retention_amount: 0, net_amount: 100, supporting_docs_status: "complete", submitted_to: null, caltrans_posture: "not_assessed", notes: "Prior project note", over_ceiling_note: "Dedicated project basis", created_at: "2026-01-01", funding_awards: { id: "ceiling-award", title: "Pedestrian inventory and public meeting records" } }], error: null };
     if (fallback) invoicesLimitMock.mockResolvedValueOnce({ data: null, error: { message: "column reimbursement_profile_id does not exist" } });
     invoicesLimitMock.mockResolvedValue(result);
     await renderPage("funding");
+    expect(screen.getByText("Award Pedestrian inventory and public meeting records")).toHaveClass(
+      "max-w-full", "whitespace-normal", "[overflow-wrap:anywhere]"
+    );
     expect(screen.getByText("Prior project note")).toBeInTheDocument();
     expect(screen.getByText("Over-ceiling explanation:").parentElement).toHaveTextContent("Dedicated project basis");
     expect(invoicesSelectMock.mock.calls).toHaveLength(fallback ? 2 : 1);
