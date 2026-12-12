@@ -41,6 +41,7 @@ export type Db = Record<string, Row[]>;
 
 /** FK graph the embeds resolve through — child table → embed name → relation. */
 const RELATIONS: Record<string, Record<string, { fk: string; parent: string }>> = {
+  projects: { workspaces: { fk: "workspace_id", parent: "workspaces" } },
   land_use_plan_implementation_actions: {
     land_use_plan_versions: { fk: "version_id", parent: "land_use_plan_versions" },
   },

@@ -353,7 +353,7 @@ export function ProjectDeliveryBoard({
                 >
                   <p className="text-label font-semibold text-muted-foreground">Report packets</p>
                   <p className="mt-2 text-lg font-semibold tracking-tight text-foreground">{projectControlsSummary.attentionSummary.reportPackets.count}</p>
-                  <p className="mt-1 text-sm text-muted-foreground">Refresh stale packets or generate missing artifacts before delivery review.</p>
+                  <p className="mt-1 text-sm text-muted-foreground">{projectControlsSummary.attentionSummary.reportPackets.detail ?? "Review flagged report evidence before delivery review."}</p>
                   {recommendedReport ? (
                     <p className="mt-2 text-xs text-muted-foreground">First: {recommendedReport.title}</p>
                   ) : null}

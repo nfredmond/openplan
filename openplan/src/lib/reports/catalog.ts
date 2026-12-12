@@ -37,7 +37,7 @@ export type ReportStatusTone =
   | "danger"
   | "neutral";
 
-export type ReportJurisdictionState = "untracked" | "current" | "changed" | "unavailable";
+export type ReportJurisdictionState = "untracked" | "current" | "changed" | "unavailable" | "not-applicable";
 
 export type ReportPacketFreshness = {
   label: string;
@@ -46,7 +46,7 @@ export type ReportPacketFreshness = {
 };
 
 export type ReportPacketWorkStatus = {
-  key: "generate-first" | "refresh" | "release-review";
+  key: "generate-first" | "refresh" | "review-evidence" | "release-review";
   label: string;
   tone: ReportStatusTone;
   detail: string;
@@ -153,12 +153,9 @@ export function getReportPacketWorkStatus(
   freshnessLabel: string
 ): ReportPacketWorkStatus {
   switch (freshnessLabel) {
-    case "Source evidence unassessed":
-      return { key: "release-review", label: "Review source evidence", tone: "warning",
-        detail: "Some current inputs or historical baselines cannot be compared. Review the evidence limits before handoff." };
     case "Comparison evidence unassessed":
-      return { key: "release-review", label: "Review comparison evidence", tone: "warning",
-        detail: "The retained comparison binding is checked; live artifact bytes and custody remain unassessed. Open the report to review its evidence limits." };
+      return { key: "review-evidence", label: "Review comparison evidence", tone: "warning",
+        detail: "The saved comparison is linked. Review the source files and their history before relying on it." };
     case PACKET_FRESHNESS_LABELS.NO_PACKET:
       return {
         key: "generate-first",
@@ -175,7 +172,7 @@ export function getReportPacketWorkStatus(
         detail:
           "The latest packet artifact is behind the current source state, so refresh it before release review continues.",
       };
-    default:
+    case PACKET_FRESHNESS_LABELS.CURRENT:
       return {
         key: "release-review",
         label: "Release review ready",
@@ -183,6 +180,9 @@ export function getReportPacketWorkStatus(
         detail:
           "The latest packet artifact is aligned with the current source state and ready for release review.",
       };
+    default:
+      return { key: "review-evidence", label: "Review source evidence", tone: "warning",
+        detail: "Some current inputs or historical baselines cannot be compared. Review the evidence limits before handoff." };
   }
 }
 
@@ -194,6 +194,8 @@ export function getReportPacketActionLabel(freshnessLabel: string) {
       return "Next action: open this report and regenerate the packet.";
     case "generate-first":
       return "Next action: open this report and generate the first packet.";
+    case "review-evidence":
+      return "Next action: open this report and review the unassessed source evidence.";
     default:
       return "Next action: open this report and run release review on the current packet.";
   }
@@ -205,8 +207,10 @@ export function getReportPacketPriority(freshnessLabel: string) {
       return 0;
     case "refresh":
       return 1;
-    default:
+    case "review-evidence":
       return 2;
+    case "release-review":
+      return 3;
   }
 }
 

@@ -37,6 +37,7 @@ export function GrantsOpportunityRegistrySection({
   showModelingCaveat,
   activeFocusedOpportunityId,
   projectGrantModelingEvidenceByProjectId,
+  unavailableModelingProjects,
   projectGrantDualDemandAgreementEvidenceByProjectId,
   latestBcaScreeningByProjectId,
   engagementEvidenceByProjectId,
@@ -52,6 +53,7 @@ export function GrantsOpportunityRegistrySection({
   showModelingCaveat: boolean;
   activeFocusedOpportunityId: string | null;
   projectGrantModelingEvidenceByProjectId: Map<string, ProjectGrantModelingEvidence>;
+  unavailableModelingProjects?: ReadonlySet<string>;
   projectGrantDualDemandAgreementEvidenceByProjectId: Map<string, ProjectGrantDualDemandAgreementEvidence>;
   latestBcaScreeningByProjectId: Map<string, ProjectBcaScreeningSummary>;
   engagementEvidenceByProjectId: Map<string, ProjectEngagementEvidence>;
@@ -174,6 +176,7 @@ export function GrantsOpportunityRegistrySection({
               key={opportunity.id}
               opportunity={opportunity}
               activeFocusedOpportunityId={activeFocusedOpportunityId}
+              modelingReadUnavailable={unavailableModelingProjects?.has(opportunity.project?.id ?? opportunity.project_id ?? "")}
               projectGrantModelingEvidence={
                 opportunity.project?.id
                   ? projectGrantModelingEvidenceByProjectId.get(opportunity.project.id) ?? null

@@ -1,3 +1,5 @@
+import type { PacketFreshnessStanding } from "@/lib/reports/packet-freshness-rules";
+import type { ReportPacketFreshness } from "@/lib/reports/catalog";
 import { AwardFundingFacts } from "@/components/grants/award-funding-facts";
 import { ManagedAwardLedgerFacts } from "@/components/grants/managed-award-ledger-facts";
 import Link from "next/link";
@@ -107,6 +109,9 @@ type ComparisonBackedFundingReport = {
   id: string;
   title: string;
   comparisonDigest: { headline: string; detail: string } | null;
+  packetStanding?: PacketFreshnessStanding;
+  packetFreshness?: ReportPacketFreshness;
+  evidenceChainDigest?: { blockedGateDetail?: string | null } | null;
 } | null;
 
 type ProjectFundingPanelProps = {
@@ -167,6 +172,8 @@ type ProjectFundingPanelProps = {
   unlinkedProjectInvoices: BillingInvoice[];
   unlinkedProjectInvoiceSummary: BillingInvoiceSummary;
   comparisonBackedFundingReport: ComparisonBackedFundingReport;
+  reportEvidenceUnavailable?: boolean;
+  reviewedReportCount?: number;
   /** Set when the award invoice read failed or its length differs from its exact count: every award reimbursement figure is withheld with this reason. */
   awardInvoiceTotalsWithheldReason?: string | null;
   /** Owner or admin (awards.close): may record an award as already closed. */
@@ -215,6 +222,8 @@ export function ProjectFundingPanel({
   unlinkedProjectInvoices,
   unlinkedProjectInvoiceSummary,
   comparisonBackedFundingReport,
+  reportEvidenceUnavailable = false,
+  reviewedReportCount,
   awardInvoiceTotalsWithheldReason = null,
   projectInvoiceTotalsWithheldReason = null,
   canCloseAwards = false,
@@ -223,6 +232,10 @@ export function ProjectFundingPanel({
   const fundingProfileScan = buildProjectFundingProfileScan({
     summary: fundingStackSummary,
     hasComparisonEvidence: Boolean(comparisonBackedFundingReport?.comparisonDigest),
+    comparisonStanding: comparisonBackedFundingReport?.packetStanding,
+    comparisonGovernanceHold: Boolean(comparisonBackedFundingReport?.evidenceChainDigest?.blockedGateDetail),
+    reportEvidenceUnavailable,
+    reviewedReportCount,
     unlinkedInvoiceCount: unlinkedProjectInvoices.length,
     unlinkedInvoiceAmount: projectInvoiceTotalsWithheldReason ? undefined : unlinkedProjectInvoiceSummary.totalNetAmount,
   });
@@ -342,7 +355,11 @@ export function ProjectFundingPanel({
               </p>
               {comparisonBackedFundingReport?.comparisonDigest ? (
                 <div className="module-note mt-3 text-sm">
-                  Saved comparison context from {comparisonBackedFundingReport.title} can support grant planning language or prioritization framing for this funding stack. It is planning evidence to review against each funding source, not proof of award likelihood.
+                  Saved comparison context from {comparisonBackedFundingReport.title} requires evidence review before reuse. It is planning evidence to review against each funding source, not proof of award likelihood.
+                  {reportEvidenceUnavailable ? <p>Report evidence is unavailable. Retry the check before reuse.</p> : <>
+                    {comparisonBackedFundingReport.packetFreshness ? <p>{comparisonBackedFundingReport.packetFreshness.label}. {comparisonBackedFundingReport.packetFreshness.detail}</p> : null}
+                    {comparisonBackedFundingReport.evidenceChainDigest?.blockedGateDetail ? <p>{comparisonBackedFundingReport.evidenceChainDigest.blockedGateDetail}</p> : null}
+                  </>}
                 </div>
               ) : null}
             </div>

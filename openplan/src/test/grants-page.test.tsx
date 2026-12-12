@@ -1,3 +1,7 @@
+vi.mock("server-only", () => ({}));
+import { createFakeSupabase, type Db } from "./helpers/fake-my-work-tables";
+import { buildProjectJurisdictionReadinessExportPayload } from "@/lib/jurisdiction-readiness/payload";
+import { jurisdictionReadinessRegistrySha256 } from "@/lib/jurisdiction-readiness/custody";
 import { exactCountResult } from "./helpers/exact-count-result";
 import * as grantModeling from "@/lib/grants/modeling-evidence";
 import { render, screen } from "@testing-library/react";
@@ -5,6 +9,27 @@ import type { ComponentPropsWithoutRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const createClientMock = vi.fn();
+const packetEvidencePatch = vi.fn<(db: Db) => Record<string, string> | void>();
+const packetProjectionMock = vi.fn();
+vi.mock("@/lib/reports/packet-freshness-loader", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/reports/packet-freshness-loader")>();
+  return { ...actual, loadReportPacketFreshness: async (_client: unknown, options: Parameters<typeof actual.loadReportPacketFreshness>[1]) => {
+    const reports = await reportsOrderMock();
+    const projects = await projectsOrderMock.mock.results[0]?.value;
+    const artifacts = await reportArtifactsOrderMock();
+    const db: Db = {
+      reports: (reports?.data ?? []).map((row: Record<string, unknown>) => ({ workspace_id: options.workspaceId, report_type: "project_status", ...row })),
+      projects: (projects?.data ?? []).map((row: Record<string, unknown>) => ({ workspace_id: options.workspaceId, ...row })),
+      report_artifacts: (artifacts?.data ?? []).map((row: Record<string, unknown>, index: number) => ({ id: `artifact-${index}`, ...row })),
+      safety_crash_ingests: [], rtp_cycles: [],
+    };
+    const failures = packetEvidencePatch(db) ?? {};
+    const fake = createFakeSupabase(db, reports?.error ? { reports: reports.error.message } : artifacts?.error ? { reports: artifacts.error.message } : failures);
+    const result = await actual.loadReportPacketFreshness(fake.client, options);
+    packetProjectionMock(fake.selects.reports, result);
+    return result;
+  } };
+});
 const redirectMock = vi.fn((..._args: unknown[]) => {
   throw new Error("redirect");
 });
@@ -234,7 +259,7 @@ function seedClosedAward(closure: {
         created_at: "2026-04-01T18:00:00.000Z",
         funding_opportunities: null,
         programs: null,
-        projects: { id: "project-1", name: "Main Street Safety" },
+        projects: { id: "project-1", jurisdiction_context: null, name: "Main Street Safety" },
         ...closure,
       },
     ],
@@ -266,7 +291,7 @@ function seedComposerStackAward() {
         created_at: "2026-04-01T18:00:00.000Z",
         funding_opportunities: null,
         programs: null,
-        projects: { id: "project-1", name: "Main Street Safety" },
+        projects: { id: "project-1", jurisdiction_context: null, name: "Main Street Safety" },
       },
     ],
     error: null,
@@ -275,6 +300,7 @@ function seedComposerStackAward() {
 
 describe("GrantsPage", () => {
   beforeEach(() => {
+    packetEvidencePatch.mockReset();
     vi.clearAllMocks();
 
     authGetUserMock.mockResolvedValue({
@@ -428,10 +454,10 @@ describe("GrantsPage", () => {
 
     projectsOrderMock.mockResolvedValue({
       data: [
-        { id: "project-1", name: "Main Street Safety" },
-        { id: "project-2", name: "River Trail" },
-        { id: "project-3", name: "Clean Fleet" },
-        { id: "project-4", name: "Broadway Bridge" },
+        { id: "project-1", jurisdiction_context: null, name: "Main Street Safety" },
+        { id: "project-2", jurisdiction_context: null, name: "River Trail" },
+        { id: "project-3", jurisdiction_context: null, name: "Clean Fleet" },
+        { id: "project-4", jurisdiction_context: null, name: "Broadway Bridge" },
       ],
       error: null,
     });
@@ -489,6 +515,7 @@ describe("GrantsPage", () => {
           generated_at: "2026-04-14T18:00:00.000Z",
           metadata_json: {
             sourceContext: {
+              jurisdictionReadiness: buildProjectJurisdictionReadinessExportPayload({ id: "project-1", jurisdiction_context: null }, jurisdictionReadinessRegistrySha256()),
               scenarioSetLinks: [
                 {
                   comparisonSnapshots: [
@@ -508,6 +535,7 @@ describe("GrantsPage", () => {
           generated_at: "2026-04-10T18:00:00.000Z",
           metadata_json: {
             sourceContext: {
+              jurisdictionReadiness: buildProjectJurisdictionReadinessExportPayload({ id: "project-2", jurisdiction_context: null }, jurisdictionReadinessRegistrySha256()),
               scenarioSetLinks: [
                 {
                   comparisonSnapshots: [
@@ -527,6 +555,7 @@ describe("GrantsPage", () => {
           generated_at: "2026-04-14T22:00:00.000Z",
           metadata_json: {
             sourceContext: {
+              jurisdictionReadiness: buildProjectJurisdictionReadinessExportPayload({ id: "project-3", jurisdiction_context: null }, jurisdictionReadinessRegistrySha256()),
               scenarioSetLinks: [
                 {
                   comparisonSnapshots: [
@@ -553,6 +582,8 @@ describe("GrantsPage", () => {
 
   it("surfaces project-specific modeling evidence on funding opportunity cards", async () => {
     await renderPage();
+    const packetRead = packetProjectionMock.mock.calls[0][1];
+    expect(packetRead.entries.find((entry: { reportId: string }) => entry.reportId === "report-1")?.freshness.label).toBe("Packet current");
 
     const renderedDecisionControlProps = fundingOpportunityDecisionControlsMock.mock.calls.map(
       ([props]) => props
@@ -601,6 +632,80 @@ describe("GrantsPage", () => {
         }),
       })
     );
+  });
+
+  it.each(["first page", "later page", "empty embed", "unreadable metadata"])(
+    "keeps grant support unassessed after a %s rather than recommending new evidence", async (scenario) => {
+      let pages = 0;
+      packetEvidencePatch.mockImplementationOnce((db): Record<string, string> | void => {
+        expect(db.report_artifacts.some((row) => row.report_id === "report-1")).toBe(true);
+        if (scenario === "empty embed") {
+          db.report_artifacts = db.report_artifacts.filter((row) => row.report_id !== "report-1");
+        } else if (scenario === "unreadable metadata") {
+          db.report_artifacts[0].metadata_json = null;
+        } else {
+          if (scenario === "later page") {
+            for (let index = 0; index < 105; index++) {
+              db.reports.push({ ...db.reports[0], id: `later-${index}`, updated_at: "2025-01-01T00:00:00Z" });
+            }
+          }
+          return {
+            get reports() {
+              pages++;
+              return scenario === "first page" || pages > 1 ? "report read interrupted" : "";
+            },
+          };
+        }
+      });
+      await renderPage({ tab: "gaps" });
+      const failedRead = scenario.endsWith("page");
+      if (failedRead) {
+        expect(pages).toBe(scenario === "first page" ? 1 : 2);
+        expect(packetProjectionMock.mock.calls[0][1]).toMatchObject({ entries: [], reportsUnavailable: true });
+        expect(screen.getByText(/could not read report packets/i)).toBeInTheDocument();
+        expect(screen.queryByText(/no comparison-backed packet is attached yet/i)).toBeNull();
+        expect(screen.queryByText(/Every linked project shown here has/i)).toBeNull();
+      } else {
+        expect(screen.getAllByText("Modeling-backed").length).toBeGreaterThan(0);
+        expect(screen.getByText("Modeling evidence unassessed: 1")).toBeInTheDocument();
+      }
+      const opportunity = document.querySelector("#funding-opportunity-opp-1");
+      expect(opportunity?.textContent).toContain("Retry the report check");
+      expect(opportunity?.textContent).not.toMatch(/No modeling packet linked|No comparison-backed modeling packet|Appears decision-ready/);
+      const decision = fundingOpportunityDecisionControlsMock.mock.calls.find(([props]) => props.opportunityId === "opp-1")?.[0].modelingSupport;
+      expect(decision).toMatchObject({ recommendedDecisionState: "monitor", recommendedNextActionTitle: "Retry the report check" });
+      expect(JSON.stringify(decision)).not.toMatch(/no visible|add support|add evidence|advance to pursue/i);
+      expect(screen.getAllByRole("link", { name: "Review linked opportunity" }).length).toBeGreaterThan(0);
+    }
+  );
+
+  it("reports missing evidence after a complete empty read", async () => {
+    packetEvidencePatch.mockImplementationOnce((db) => { db.reports = []; db.report_artifacts = []; });
+    await renderPage();
+    expect(packetProjectionMock.mock.calls[0][1]).toMatchObject({ entries: [], reportsUnavailable: false });
+    expect(screen.getByText(/no comparison-backed packet is attached yet/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Retry the report check/)).toBeNull();
+    expect(fundingOpportunityDecisionControlsMock).toHaveBeenCalledWith(expect.objectContaining({
+      opportunityId: "opp-1", modelingSupport: expect.objectContaining({ recommendedNextActionTitle: "Keep monitoring or add support first" }),
+    }));
+  });
+
+  it.each(["changed", "unavailable"])("keeps Grants handoff consistent with shared %s source standing", async (state) => {
+    packetEvidencePatch.mockImplementationOnce((db) => {
+      const projectId = db.reports[0].project_id;
+      const source = db.projects.find((row) => row.id === projectId)!;
+      if (state === "changed") source.place_country_code = "US";
+      else db.projects = db.projects.filter((row) => row.id !== projectId);
+    });
+    await renderPage();
+    expect(packetProjectionMock).toHaveBeenCalledWith(expect.stringContaining("report_artifacts!report_id(id, generated_at, metadata_json)"), expect.anything());
+    expect(screen.getAllByText(state === "changed" ? "Refresh recommended" : "Modeling evidence unassessed").length).toBeGreaterThan(0);
+    const opportunity = document.querySelector("#funding-opportunity-opp-1");
+    expect(opportunity?.textContent).toContain(state === "changed" ? "Refresh recommended" : "Modeling evidence unassessed");
+    expect(opportunity?.textContent).not.toContain("Appears decision-ready");
+    expect(fundingOpportunityDecisionControlsMock).toHaveBeenCalledWith(expect.objectContaining({
+      modelingSupport: expect.objectContaining({ title: "Mobility Grant Packet", recommendedDecisionState: "monitor" }),
+    }));
   });
 
   it("passes the workspace's tracked opportunity titles into the program catalog section", async () => {
@@ -886,7 +991,7 @@ it("sums Uninvoiced award by award and shows an over-claim as its own figure (KI
     latest_handoff_revision_id: null, current_handoff_revision_id: null, currency_code: null, has_source_backed_issuance: false,
     awarded_amount, match_amount: 0, obligation_due_at: null, spending_status: "active", risk_flag: "none", notes: null,
     updated_at: "2026-04-14T18:00:00.000Z", created_at: "2026-04-01T18:00:00.000Z",
-    funding_opportunities: null, programs: null, projects: { id: "project-1", name: "Main Street Safety" },
+    funding_opportunities: null, programs: null, projects: { id: "project-1", jurisdiction_context: null, name: "Main Street Safety" },
   });
   fundingAwardsOrderMock.mockResolvedValue({ data: [award("award-a", "Corridor award", 200000), award("award-b", "Small award", 10000)], error: null });
   const invoice = (id: string, funding_award_id: string, status: string, amount: number) => ({
