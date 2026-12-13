@@ -183,7 +183,7 @@ export function GrantsAwardsReimbursementSection({
 
       {!managed && awards.length > 0 ? (
         <p className="mt-3 text-sm text-muted-foreground">
-          These are the dollar amounts recorded on the awards. A ceiling does not establish spending authority or cash on hand.
+          The dollar amounts come from the awards. A ceiling does not establish spending authority or cash on hand.
           Check currency, cost year and award terms before comparing funding gaps.
         </p>
       ) : null}

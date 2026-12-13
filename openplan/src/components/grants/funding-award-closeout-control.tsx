@@ -611,7 +611,7 @@ function FundingAwardCloseoutRow({
             <li>Closes billing. Any balance released is separate from payments.</li>
             <li>
               OpenPlan also attempts to file a close-out milestone and update the RTP funding posture for {projectName}.
-              Check both records after closing.
+              After closing, verify the milestone and the RTP funding update.
             </li>
             <li>
               Reversible, but not quietly: re-opening a closed award needs a written reason, and both the

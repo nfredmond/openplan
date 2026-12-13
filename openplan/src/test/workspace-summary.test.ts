@@ -1,7 +1,6 @@
 import { buildAssistantPreview, buildAssistantResponse } from "@/lib/assistant/respond";
 import { buildAssistantChatContextLines } from "@/lib/assistant/chat-context";
 import type { WorkspaceAssistantContext } from "@/lib/assistant/context";
-import * as grantModeling from "@/lib/grants/modeling-evidence";
 import { buildWorkflowNextActionGroups } from "@/lib/operations/workflow-next-action-groups";
 import { createFakeSupabase } from "./helpers/fake-my-work-tables";
 import { buildFreshnessDb, FRESH_P1, FRESH_WS, GENERATED, LATER, trackRtpCycle } from "./helpers/report-freshness-fixtures";
