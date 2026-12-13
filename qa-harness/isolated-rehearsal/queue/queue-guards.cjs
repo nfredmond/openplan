@@ -19,11 +19,12 @@ function validateCaptureText(text, secrets) {
   assert.ok(!secrets.some(secret => typeof secret === 'string' && secret.length > 6 && text.includes(secret)), 'Refused screen containing credential material');
 }
 
-function browserAllowed(value, method = 'GET', synthetic, scope, postData) {
+function browserAllowed(value, method = 'GET', synthetic, scope, postData, media = '') {
   try {
     const u = new URL(value);
     if (u.username || u.password) return false;
     if (u.href === 'about:blank') return method === 'GET';
+    if (u.protocol === 'data:') return method === 'GET' && /^data:(image|font)\//i.test(value);
     if (u.origin === AUTH) {
       // The local Auth endpoint is a separate origin. Permit its browser
       // preflight only. The following request must still match the owner.
@@ -43,9 +44,15 @@ function browserAllowed(value, method = 'GET', synthetic, scope, postData) {
       if (u.pathname.startsWith('/_next/') || ['/favicon.ico', '/icon.png', '/icon.svg', '/manifest.webmanifest'].includes(u.pathname)) return true;
       if (['/', '/terms', '/privacy', '/legal'].includes(u.pathname)) return true;
       if (/^\/(?:sign-up|sign-in|auth\/callback|dashboard|projects(?:\/[a-f0-9-]{36})?|grants|my-work|workspace)$/.test(u.pathname)) return true;
-      return ['/api/health', '/api/workspaces/current', '/api/projects', '/api/workspaces/roster'].includes(u.pathname);
+      // The workspace rail prefetches these pages even when they aren't clicked.
+      if (['/reports', '/maps', '/explore', '/assistant-activity', '/rtp', '/land-use-plans',
+        '/plans', '/programs', '/invoicing', '/models', '/scenarios', '/county-runs',
+        '/safety', '/engagement', '/data-hub', '/knowledge-base', '/aerial', '/help'].includes(u.pathname)) return true;
+      return ['/api/health', '/api/workspaces/current', '/api/projects', '/api/workspaces/roster',
+        '/api/assistant/context', '/api/map-layers/aerial-orthos'].includes(u.pathname);
     }
     if (method !== 'POST') return false;
+    if (u.pathname === '/api/csp-report') return !u.search && ['application/csp-report', 'application/reports+json'].includes(media);
     const body = JSON.parse(postData);
     if (u.pathname === '/api/projects') return body.projectName === scope?.projectName && body.summary === scope?.projectSummary;
     const routeScoped = (u.pathname === `/api/projects/${synthetic?.projectId}/records` && body.recordType === 'issue')
@@ -66,12 +73,14 @@ function checkSourceLocks(root, home) {
   }
 }
 
-function validateQueue(rows, titles, expanded) {
+function validateQueue(rows, titles, expanded, projectId) {
+  assert.ok(uuid(projectId), 'Missing project identity');
+  assert.ok(rows.every(r => r.title.length > 0), 'Empty queue receipt');
   assert.equal(new Set(rows.map(r => r.title)).size, rows.length, 'Duplicate queue receipt');
   for (const title of titles) assert.equal(rows.filter(r => r.title === title).length, 1, 'Missing known queue work');
   const knownVisible = rows.filter(r => titles.includes(r.title) && r.visible);
   assert.equal(knownVisible.length, expanded ? 7 : 6, 'Queue overflow visibility differs');
-  for (const row of rows.filter(r => titles.includes(r.title))) assert.match(row.href, /^\/projects\/[a-f0-9-]{36}#project-issues$/, 'Issue destination differs');
+  for (const row of rows.filter(r => titles.includes(r.title))) assert.equal(row.href, `/projects/${projectId}#project-issues`, 'Issue destination differs');
 }
 
 function validateTarget(actual, expected) {

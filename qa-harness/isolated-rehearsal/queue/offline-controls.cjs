@@ -27,12 +27,27 @@ bad(() => A.generateSignup(helper.replace('  const tokenSha256 = lib.confirmatio
 const uuid = '11111111-1111-4111-8111-111111111111';
 const titles = Array.from({ length: 7 }, (_, i) => `known-${i}`);
 const rows = titles.map((title, i) => ({ title, href: `/projects/${uuid}#project-issues`, visible: i < 6 }));
-good(() => S.validateQueue(rows, titles, false));
-good(() => S.validateQueue(rows.map(r => ({ ...r, visible: true })), titles, true));
-good(() => S.validateQueue(rows.map(r => ({ ...r, ignoredDecoration: 'harmless' })), titles, false));
-bad(() => S.validateQueue(rows.slice(0, 6), titles, false), /known queue/);
-bad(() => S.validateQueue(rows.map(r => ({ ...r, visible: true })), titles, false), /visibility/);
-bad(() => S.validateQueue(rows.map(r => ({ ...r, href: '/grants' })), titles, false), /destination/);
+good(() => S.validateQueue(rows, titles, false, uuid));
+good(() => S.validateQueue(rows.map(r => ({ ...r, visible: true })), titles, true, uuid));
+good(() => S.validateQueue(rows.map(r => ({ ...r, ignoredDecoration: 'harmless' })), titles, false, uuid));
+bad(() => S.validateQueue(rows.slice(0, 6), titles, false, uuid), /known queue/);
+bad(() => S.validateQueue(rows.map(r => ({ ...r, visible: true })), titles, false, uuid), /visibility/);
+bad(() => S.validateQueue(rows.map(r => ({ ...r, href: '/grants' })), titles, false, uuid), /destination/);
+const { queueReceipts } = require('./queue-steps.cjs');
+function collapsedNodes(links) {
+  return links.map(({title,visible,href}) => ({
+    innerText: visible ? title : '',
+    querySelector: () => ({ innerText: visible ? title : '', textContent: ' ' + title + ' ',
+      checkVisibility: () => visible, closest: () => null, getClientRects: () => visible ? [{}] : [], getAttribute: () => href }),
+  }));
+}
+const withOverflow = rows.concat(['Grant decision', 'Funding gap'].map(title => ({ title, visible: false, href: '/grants' })));
+good(() => S.validateQueue(queueReceipts(collapsedNodes(withOverflow)), titles, false, uuid));
+good(() => S.validateQueue(queueReceipts(collapsedNodes(withOverflow.map(r => ({...r, visible:true})))), titles, true, uuid));
+bad(() => S.validateQueue(queueReceipts(collapsedNodes(withOverflow)), titles, true, uuid), /visibility/);
+bad(() => S.validateQueue([...rows,rows[0]], titles, false, uuid), /Duplicate/);
+bad(() => S.validateQueue(rows, titles, false, uuid.replace('1','2')), /destination/);
+bad(() => S.validateQueue([...rows, { title:'' }], titles, false, uuid), /Empty/);
 const target = { path: '/grants', query: '?focusProjectId=' + uuid, hash: '#grants-funding-need-editor', visible: true, selected: true, identity: true };
 good(() => {
   const value = { text: 'A quote " and address http://example.invalid/private?token=synthetic', flags: [false, 2] };
@@ -44,6 +59,15 @@ good(() => S.validateTarget({ ...target, color: 'harmless' }, target));
 for (const [key, value, reason] of [['path', '/invoicing', /path/], ['query', '', /scope/], ['hash', '#wrong', /anchor/], ['visible', false, /visible/], ['selected', false, /tab/], ['identity', false, /identity/]]) bad(() => S.validateTarget({ ...target, [key]: value }, target), reason);
 const scope = { recipient: 'synthetic@openplan.test', projectName: 'Synthetic project', projectSummary: 'Synthetic only', write: { route: `/api/projects/${uuid}/records`, body: { recordType: 'issue', title: 'Synthetic issue' } } };
 const synthetic = { projectId: uuid, workspaceId: uuid };
+for (const route of ['/api/assistant/context','/api/map-layers/aerial-orthos','/maps','/invoicing','/reports']) {
+  good(() => assert.ok(S.browserAllowed(browser.ORIGIN+route+'?_rsc=synthetic', 'GET', null, scope)));
+  good(() => assert.equal(S.browserAllowed(browser.ORIGIN+route, 'POST', null, scope, '{}'),false));
+  good(() => assert.equal(S.browserAllowed('https://example.invalid'+route, 'GET', null, scope),false));
+}
+good(() => assert.ok(S.browserAllowed(browser.ORIGIN+'/api/csp-report', 'POST', null, scope, '{}', 'application/csp-report')));
+good(() => assert.equal(S.browserAllowed(browser.ORIGIN+'/api/csp-report', 'POST', null, scope, '{}', 'application/json'),false));
+good(() => assert.ok(S.browserAllowed('data:image/png;base64,AA==')));
+good(() => assert.equal(S.browserAllowed('data:text/html,x'),false));
 for (const p of ['/', '/terms', '/privacy', '/legal', '/icon.svg']) {
   good(() => assert.ok(S.browserAllowed(browser.ORIGIN+p+'?_rsc=test', 'GET', null, scope)));
   good(() => assert.equal(S.browserAllowed(browser.ORIGIN+p, 'POST', null, scope, '{}'), false));

@@ -7,6 +7,18 @@ const { navigate, visibleLink } = require('../report/report-steps.cjs');
 const ORIGIN = 'http://localhost:3590';
 const tags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
 
+// Chromium returns empty innerText for a closed details subtree. Track the
+// hidden identity separately and require rendered labels after expansion.
+function queueReceipts(nodes) {
+  return nodes.map(el => {
+    const link = el.querySelector('a');
+    const visible = link.checkVisibility({ visibilityProperty: true, opacityProperty: true })
+      && link.getClientRects().length > 0 && !link.closest('[inert],[aria-hidden="true"]');
+    return { title: (visible ? link.innerText : link.textContent).trim(),
+      href: link.getAttribute('href'), visible, text: el.innerText };
+  });
+}
+
 async function queue(ctx) {
   const { page, B, ids, inputs, step, go, observations: O, out, axeSource, scrub } = ctx;
   const label = path.basename(out);
@@ -112,10 +124,7 @@ async function queue(ctx) {
   }
 
   async function rows() {
-    return page.$$eval('section[aria-labelledby="dashboard-needs-you"] li.dashboard-needs-item', nodes => nodes.map(el => {
-      const a = el.querySelector('a');
-      return { title: a.innerText.trim(), href: a.getAttribute('href'), visible: a.checkVisibility({ visibilityProperty: true, opacityProperty: true }), text: el.innerText };
-    }));
+    return page.$$eval('section[aria-labelledby="dashboard-needs-you"] li.dashboard-needs-item', queueReceipts);
   }
   async function openOverflow() {
     const handle = await page.$('section[aria-labelledby="dashboard-needs-you"] details');
@@ -182,13 +191,13 @@ async function queue(ctx) {
     assert.equal(currentScope, 'Whole workspace');
     const collapsed = await rows();
     O.responses.push({ kind: 'queue-receipts', phase: 'collapsed', width, rows: collapsed });
-    S.validateQueue(collapsed, titles, false);
+    S.validateQueue(collapsed, titles, false, ids.projectId);
     assert.ok(!(await page.$eval('main', el => el.innerText)).includes('Nothing is waiting on anyone here.'), 'Known queue work appeared empty');
     await screen('queue-collapsed');
     await openOverflow();
     const expanded = await rows();
     O.responses.push({ kind: 'queue-receipts', phase: 'expanded', width, rows: expanded });
-    S.validateQueue(expanded, titles, true);
+    S.validateQueue(expanded, titles, true, ids.projectId);
     await screen('queue-expanded');
     await grantDestination(`/grants?focusProjectId=${ids.projectId}#grants-funding-need-editor`, 'gaps', inputs.projectName,
       'still needs a recorded funding-need anchor before funding gaps and award coverage can be calculated.');
@@ -215,4 +224,4 @@ async function queue(ctx) {
     O.queueWidths.push(width);
   });
 }
-module.exports = { navigate, queue };
+module.exports = { navigate, queue, queueReceipts };

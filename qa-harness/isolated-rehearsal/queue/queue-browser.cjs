@@ -173,7 +173,8 @@ async function main() {
     await page.setRequestInterception(true);
     page.on('request', (request) => {
       const url = new URL(request.url());
-      const allowed = require('./queue-guards.cjs').browserAllowed(url.href, request.method(), observations.synthetic, scope, request.postData());
+      const media = (request.headers()['content-type'] || '').split(';')[0].toLowerCase().trim();
+      const allowed = require('./queue-guards.cjs').browserAllowed(url.href, request.method(), observations.synthetic, scope, request.postData(), media);
       if (!allowed || url.username || url.password) {
         observations.blockedRequests.push({ step: currentStep, protocol: url.protocol, host: '[omitted]', method: request.method(), path: url.origin === ORIGIN && /^\/[a-zA-Z0-9/-]{0,128}$/.test(url.pathname) ? url.pathname : '[omitted]' });
         void request.abort('blockedbyclient').catch(() => {});
