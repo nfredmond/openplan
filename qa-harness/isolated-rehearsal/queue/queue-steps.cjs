@@ -19,6 +19,28 @@ function queueReceipts(nodes) {
   });
 }
 
+// Wait for actual layout, including the heading and the rail edge. A frame
+// with the right window width can still hide part of the project name.
+function settledQueueLayout(width, topRequired) {
+  if (innerWidth !== width) return false;
+  const nodes = ['.op-cart-rail', '.op-cart-hdr', '.op-cart-surface', 'main', 'main h1, .op-cart-surface__hd h1']
+    .map(selector => document.querySelector(selector));
+  if (nodes.some(n => !n || !n.checkVisibility({ visibilityProperty: true, opacityProperty: true })
+      || n.getAnimations().some(a => a.pending || a.playState === 'running'))) return false;
+  const [rail, header, surface, main, title] = nodes.map(el => el.getBoundingClientRect());
+  const left = width === 390 ? 0 : rail.right;
+  if (width !== 390 && !(left > 0 && left < width)) return false;
+  if ([header, surface, main, title].some(r => !(r.width > 0 && r.left >= left - 1 && r.left < width))) return false;
+  if (topRequired && title.top < header.bottom - 1) return false;
+  return { width, left, header: header.left, surface: surface.left, main: main.left, title: title.left,
+    top: title.top, belowHeader: title.top >= header.bottom - 1 };
+}
+
+async function waitForLayout(page, width, topRequired) {
+  const result = await page.waitForFunction(settledQueueLayout, { timeout: 6000, polling: 'raf' }, width, topRequired);
+  try { return await result.jsonValue(); } finally { await result.dispose(); }
+}
+
 // Keep the application intact for geometry and axe. The wide account panel
 // shows the local owner's address. Only a masked image may reach disk.
 async function saveScreen(page, options, recipient, secrets, sharp) {
@@ -100,8 +122,16 @@ async function queue(ctx) {
         dark: document.documentElement.classList.contains('dark'), left: r.left, right: r.right, client: subject.clientWidth, scroll: subject.scrollWidth };
     }, selector);
     const slug = `${name}-${width}`;
+    const arrival = await waitForLayout(page, width, false);
+    if (name === 'queue-collapsed' && !arrival.belowHeader) {
+      // Retain the arrival before returning to the top of the Dashboard.
+      await save({ path: path.join(out, 'screens', slug + '-arrival.png'), fullPage: false });
+      await page.mouse.move(Math.round(width / 2), 500);
+      await page.mouse.wheel({ deltaY: -12000 });
+    }
+    const regular = await waitForLayout(page, width, name === 'queue-collapsed');
     await save({ path: path.join(out, 'screens', slug + '-normal.png'), fullPage: false });
-    let reading, fullAxe, bounds, paint;
+    let reading, fullAxe, bounds, paint, expanded, captured;
     const proxy = {
       viewport: () => page.viewport(), setViewport: value => page.setViewport(value), evaluate: (...args) => page.evaluate(...args),
       screenshot: async options => {
@@ -144,7 +174,10 @@ async function queue(ctx) {
         }, [...fullAxe.incomplete, ...fullAxe.violations].flatMap(item => item.nodes.map(n => n.target[0]))
           .concat(['.op-cart-account', 'a[href*="jurisdiction-readiness?download"]', '#grants-funding-need-editor .font-medium.text-xs',
             'li[data-emphasis="true"] span[aria-hidden="true"]']));
-        return save(options);
+        expanded = await waitForLayout(page, width, true);
+        await save(options);
+        captured = await page.evaluate(settledQueueLayout, width, true);
+        assert.deepEqual(captured, expanded, 'Layout shifted during capture');
       },
     };
     try {
@@ -170,6 +203,7 @@ async function queue(ctx) {
     const incompleteRules = fullAxe.incomplete.map(v => v.id);
     const geometryOK = !before.horizontalScroll && !before.dark && before.left >= -1 && before.right <= width + 1 && before.scroll <= before.client + 1;
     const row = { screen: name, width, before, restored, bounds, violations, incompleteRules, paint,
+      arrival, regular, expanded, captured,
       complete: geometryOK && !!reading && !!bounds };
     O.screens.push(row);
     fs.writeFileSync(path.join(out, 'pages', slug + '-axe.json'), JSON.stringify(S.scrubTree(fullAxe, scrub), null, 2), { flag: 'wx' });
@@ -280,4 +314,4 @@ async function queue(ctx) {
     O.queueWidths.push(width);
   });
 }
-module.exports = { navigate, queue, queueReceipts, maskPixels, saveScreen };
+module.exports = { navigate, queue, queueReceipts, maskPixels, saveScreen, settledQueueLayout };

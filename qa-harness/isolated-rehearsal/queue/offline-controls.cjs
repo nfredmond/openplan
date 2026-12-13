@@ -33,7 +33,29 @@ good(() => S.validateQueue(rows.map(r => ({ ...r, ignoredDecoration: 'harmless' 
 bad(() => S.validateQueue(rows.slice(0, 6), titles, false, uuid), /known queue/);
 bad(() => S.validateQueue(rows.map(r => ({ ...r, visible: true })), titles, false, uuid), /visibility/);
 bad(() => S.validateQueue(rows.map(r => ({ ...r, href: '/grants' })), titles, false, uuid), /destination/);
-const { queueReceipts } = require('./queue-steps.cjs');
+const { queueReceipts, settledQueueLayout } = require('./queue-steps.cjs');
+function layout(width, topRequired, overrides = {}) {
+  const side = width === 390 ? 0 : 240;
+  const values = { '.op-cart-rail': { right: side }, '.op-cart-hdr': { bottom: 64 },
+    '.op-cart-surface': {}, main: {}, 'main h1, .op-cart-surface__hd h1': { top: 95 } };
+  const document = { querySelector(key) {
+    if (overrides[key] === null || !values[key]) return null;
+    const data = { width: 100, left: side, ...values[key], ...overrides[key] };
+    return { checkVisibility: () => !data.hidden, getAnimations: () => data.animations || [], getBoundingClientRect: () => data };
+  } };
+  return vm.runInNewContext('(' + settledQueueLayout.toString() + ')', { document, innerWidth: width })(width, topRequired);
+}
+const heading = 'main h1, .op-cart-surface__hd h1';
+good(() => assert.equal(layout(1440, true).left, 240));
+good(() => assert.equal(layout(390, true).title, 0));
+good(() => assert.equal(layout(1440, true, { main: { left: 239.5 } }).main, 239.5));
+good(() => assert.equal(layout(390, false, { [heading]: { top: 41 } }).belowHeader, false));
+for (const change of [{ [heading]: null }, { [heading]: { left: 197 } }, { [heading]: { top: 40 } },
+    { '.op-cart-hdr': { left: 200 } }, { '.op-cart-surface': { left: 200 } }, { main: { left: 200 } },
+    { '.op-cart-rail': { right: 0 } }, { main: { hidden: true } },
+    { main: { animations: [{ pending: true }] } }, { main: { animations: [{ playState: 'running' }] } }]) {
+  good(() => assert.equal(layout(1440, true, change), false));
+}
 function collapsedNodes(links) {
   return links.map(({title,visible,href}) => ({
     innerText: visible ? title : '',
