@@ -11,7 +11,7 @@ on:
       scope:
         description: Synthetic check selection
         type: choice
-        options: [all, report, finance, awards]
+        options: [all, report, finance, awards, report458]
         default: all
 
 permissions:
@@ -24,7 +24,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 175
     env:
-      PIN: 9451604a21e24a62b9738fbe49b1c36e622f2af3
+      PIN: ${{ inputs.scope == 'report458' && '11f5a318c32d5eb032ce2b38f340031401f689c6' || '9451604a21e24a62b9738fbe49b1c36e622f2af3' }}
     steps:
       - uses: actions/checkout@v6
         with:

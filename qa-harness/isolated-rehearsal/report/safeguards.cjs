@@ -77,6 +77,44 @@ function validateStanding({ surface, text, expected, title }) {
   return { current, stale, unassessed: unknown };
 }
 
+// Storage serves HTML as plain text to prevent inline execution. Only the
+// signed redirect from this exact report's download may use that transport.
+function downloadReceipt(response, linkPath, scope) {
+  const id = scope.artifactIds.at(-1);
+  const path = '/api/reports/' + scope.reportId + '/artifacts/' + id + '/download';
+  assert.equal(linkPath, path, 'Wrong report or artifact');
+  assert.equal(response.status(), 200, 'Missing attachment');
+  const req = response.request();
+  assert.equal(req.method(), 'GET', 'Wrong download method');
+  const url = new URL(response.url());
+  const chain = req.redirectChain();
+  const headers = response.headers();
+  const media = (headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+  const signed = url.origin === AUTH;
+  if (signed) {
+    assert.equal(chain.length, 1, 'Expected a single signed redirect');
+    assert.equal(chain[0].method(), 'GET', 'Wrong route method');
+    assert.equal(chain[0].url(), ORIGIN + path, 'Wrong redirect source');
+    const redirect = chain[0].response();
+    assert.equal(redirect?.status(), 307, 'Unexpected redirect status');
+    assert.match(redirect.headers()['cache-control'] || '', /\bprivate\b/i, 'Public redirect');
+    assert.match(redirect.headers()['cache-control'] || '', /\bno-store\b/i, 'Cacheable redirect');
+    assert.ok(browserAllowed(url.href, 'GET', scope) && url.pathname.endsWith('/' + id + '.html'), 'Wrong storage object');
+    assert.ok(url.searchParams.get('token'), 'Unsigned download');
+    assert.match(url.searchParams.get('download') || '', /^[a-z0-9-]+\.html$/, 'Bad signed download filename');
+    assert.ok(['text/plain', 'text/html'].includes(media), 'Unexpected signed media type');
+  } else {
+    assert.equal(url.href, ORIGIN + path, 'Wrong download path');
+    assert.equal(chain.length, 0, 'Unexpected intermediate response');
+    assert.equal(media, 'text/html', 'Unexpected inline media type');
+  }
+  const disposition = headers['content-disposition'] || '';
+  const name = /^attachment;\s*filename="?([a-z0-9-]+\.html)"?(?:;|$)/i.exec(disposition)?.[1];
+  assert.ok(name, 'Expected an HTML attachment filename');
+  if (signed) assert.equal(name, url.searchParams.get('download'), 'Attachment filename differs');
+  return { media, signed, name };
+}
+
 function validateHtml(html, { title, projectName }) {
   assert.ok(Buffer.byteLength(html) >= 1000, 'Downloaded HTML is empty or truncated');
   assert.match(html, /<!doctype html|<html[\s>]/i, 'Downloaded artifact is not HTML');
@@ -97,4 +135,4 @@ function validateCompletion(observations) {
   }
 }
 
-module.exports = { browserAllowed, nodeAllowed, validateStack, validateGeometry, validateFullBounds, validateStanding, validateHtml, validateCompletion, normalize };
+module.exports = { downloadReceipt, browserAllowed, nodeAllowed, validateStack, validateGeometry, validateFullBounds, validateStanding, validateHtml, validateCompletion, normalize };

@@ -15,7 +15,14 @@ const STACK = path.resolve(HOME, '../stack/supabase/config.toml');
 const ORIGIN = 'http://localhost:3590';
 const AUTH = 'http://127.0.0.1:58591';
 const MAIL = 'http://127.0.0.1:58594';
-const LATEST = '20261212022752';
+const REPORT_PIN = '11f5a318c32d5eb032ce2b38f340031401f689c6';
+const FINANCE_PIN = '9451604a21e24a62b9738fbe49b1c36e622f2af3';
+function catalog(commit) {
+  assert.ok([REPORT_PIN, FINANCE_PIN].includes(commit), 'Unrecognized report build');
+  return commit === REPORT_PIN
+    ? { expected: 458, latest: '20261117000200' }
+    : { expected: 459, latest: '20261212022752' };
+}
 const sha = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex');
 const ensure = (value, label) => assert.ok(value, label);
 
@@ -38,8 +45,9 @@ function validateEnvironment(env) {
   assert.equal(env.mailpitOrigin, MAIL);
   assert.equal(env.stackProjectId, 'award1212');
   assert.equal(env.productionMode, 'next-start');
-  assert.equal(env.actualMigrationCount, 459);
-  assert.equal(env.actualMigrationLatest, LATEST);
+  const { expected, latest } = catalog(env.commit);
+  assert.equal(env.actualMigrationCount, expected);
+  assert.equal(env.actualMigrationLatest, latest);
   ensure(/^[a-f0-9]{40}$/.test(env.commit), 'A full committed build pin is required');
   ensure(typeof env.buildTree === 'string' && path.isAbsolute(env.buildTree), 'An absolute build tree is required');
   ensure(typeof env.buildId === 'string' && /^[A-Za-z0-9_-]{1,150}$/.test(env.buildId), 'A nonsecret BUILD_ID is required');
@@ -50,9 +58,10 @@ function validateHealth(body, env) {
   assert.equal(body.status, 'ok');
   assert.equal(body.service, 'openplan');
   assert.equal(body.deployment?.commit, env.commit.slice(0, 12));
-  assert.equal(body.deployment?.migrations?.expected, 459);
-  assert.equal(body.deployment?.migrations?.latest, LATEST);
-  return { commit: body.deployment.commit, version: body.deployment.version, expectedMigrations: 459, latest: LATEST, checkedAt: body.checkedAt };
+  const { expected, latest } = catalog(env.commit);
+  assert.equal(body.deployment?.migrations?.expected, expected);
+  assert.equal(body.deployment?.migrations?.latest, latest);
+  return { commit: body.deployment.commit, version: body.deployment.version, expectedMigrations: expected, latest, checkedAt: body.checkedAt };
 }
 
 async function localJson(url) {
@@ -191,7 +200,7 @@ async function main() {
     }, readHealth: async (args) => {
       const health = validateHealth(await localJson(ORIGIN + '/api/health'), env);
       observations.health.push(health);
-      return 'Pinned local build, 459 expected migrations';
+      return `Pinned local build, ${env.actualMigrationCount} expected migrations`;
     } }),
     wrapPuppeteer: (puppeteer) => ({ launch: async (options) => {
       browser = await puppeteer.launch({ ...options, timeout: 30000 });
@@ -236,5 +245,5 @@ async function main() {
   process.stdout.write(observations.completed ? 'Private observations recorded. No acceptance claim.\n' : 'Private run stopped. Review observations.json.\n');
 }
 
-module.exports = { parseArgs, validateEnvironment, validateHealth, confirmationUrl, reportInputs, HARNESS, ORIGIN, AUTH, MAIL, LATEST, HOME };
+module.exports = { parseArgs, validateEnvironment, validateHealth, confirmationUrl, reportInputs, HARNESS, ORIGIN, AUTH, MAIL, catalog, HOME };
 if (require.main === module) main().catch(() => { process.stderr.write('Report browser preflight or evidence custody failed. No acceptance claim.\n'); process.exitCode = 1; });

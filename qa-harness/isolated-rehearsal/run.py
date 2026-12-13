@@ -14,6 +14,15 @@ TREE = '5527fa24a1cc14888ebc16a0aa78c7c82e1ab5ca'
 VERSION = '20261212022752'
 MIGRATION = VERSION + '_reimbursement_retention_and_ceiling.sql'
 MIGRATION_HASH = '0030d9a0889c965d161ab5dd52e5fdb9547f9552eee7569eab6c7b139c732517'
+COUNT = 459
+if os.environ.get('SCOPE')=='report458':
+    # The report-only deployment candidate runs against its own predecessor catalog.
+    PIN = '11f5a318c32d5eb032ce2b38f340031401f689c6'
+    TREE = '8377de6dcf7fea29f0e622e2fa279d84a9aba52b'
+    VERSION = '20261117000200'
+    MIGRATION = '20261117000200_reimbursement_dates_and_numbers.sql'
+    MIGRATION_HASH = '8f037787c2cd570dd0a569ce8f103deb622ce2416cba6d2a0f8f5175c14e3d61'
+    COUNT = 458
 ORIGIN = 'http://localhost:3590'
 API = 'http://127.0.0.1:58591'
 MAIL = 'http://127.0.0.1:58594'
@@ -98,7 +107,7 @@ def check_db():
             auth_env.get('GOTRUE_SMTP_HOST') in ('supabase_inbucket_award1212','inbucket','mailpit','127.0.0.1'),'mail isolation')
     sql='select count(*),max(version) from supabase_migrations.schema_migrations'
     result=output('docker','exec','supabase_db_'+PROJECT,'psql','-XAt','-U','postgres','-d','postgres','-c',sql)
-    require(result=='459|'+VERSION,'catalog')
+    require(result==str(COUNT)+'|'+VERSION,'catalog')
     receipt['catalog']=result
 
 def app_environment():
@@ -117,7 +126,7 @@ def health(web,build):
         require(response.status==200 and response.url==ORIGIN+'/api/health','health URL')
         body=json.loads(response.read(32768))
     d=body['deployment']
-    require(body['status']=='ok' and d['commit']==PIN[:12] and d['migrations']==dict(expected=459,latest=VERSION),'health')
+    require(body['status']=='ok' and d['commit']==PIN[:12] and d['migrations']==dict(expected=COUNT,latest=VERSION),'health')
     receipt['server']={'pid':web.pid,'commit':d['commit'],'build':build}
 
 def save_files(role,folder):
@@ -163,7 +172,7 @@ def exercise(role,web,build):
     check_db()
     if role in ('finance','report'):
         env=CHECKS/role/'environment.json'
-        env.write_text(json.dumps(dict(actualMigrationCount=459, actualMigrationLatest=VERSION, appOrigin=ORIGIN,
+        env.write_text(json.dumps(dict(actualMigrationCount=COUNT, actualMigrationLatest=VERSION, appOrigin=ORIGIN,
             buildId=build, buildTree=str(REPO), commit=PIN, mailpitOrigin=MAIL, productionMode='next-start',
             stackApiOrigin=API, stackProjectId=PROJECT)))
         args=[CHECKS/role/(role+'-browser.cjs'),'--environment',env,'--run',LABEL]
@@ -198,7 +207,7 @@ def main():
     require(os.environ.get('GITHUB_REPOSITORY')=='nfredmond/openplan' and os.environ.get('GITHUB_REF')=='refs/heads/work/rehearsal-runner-20261213'
         and os.environ.get('GITHUB_EVENT_NAME')=='workflow_dispatch' and os.environ.get('GITHUB_ACTOR')=='nfredmond','manual run only')
     scope=os.environ.get('SCOPE')
-    required={'all':['report','finance','county','city','tribal-area'],'report':['report'],'finance':['finance'],'awards':['county','city','tribal-area']}[scope]
+    required={'all':['report','finance','county','city','tribal-area'],'report':['report'],'report458':['report'],'finance':['finance'],'awards':['county','city','tribal-area']}[scope]
     record('Check application and test boundary')
     source()
     prepare()

@@ -271,11 +271,14 @@ async function report(ctx) {
     ensure(await visibleLink(page, url => url.origin === ORIGIN && url.pathname === linkPath), 'Actual download link disappeared');
     const result = await responsePromise;
     ensure(result.response && result.response.status() === 200, 'Actual HTML download did not return 200');
-    assert.match(result.response.headers()['content-type'] || '', /^text\/html/i, 'Download has wrong media type');
-    assert.match(result.response.headers()['content-disposition'] || '', /^attachment;/i, 'Download is not an attachment');
+    const receipt = S.downloadReceipt(result.response, linkPath, O.synthetic);
+    O.responses.push({ kind: 'download', phase: label, ...receipt });
     const downloaded = await B.waitForDownload(downloads, before);
     ensure(path.dirname(path.resolve(downloaded)) === path.resolve(downloads) && downloaded.endsWith('.html'), 'Unexpected downloaded artifact path or type');
-    const html = fs.readFileSync(downloaded, 'utf8');
+    assert.equal(path.basename(downloaded), receipt.name, 'Browser saved another attachment');
+    const raw = fs.readFileSync(downloaded);
+    const html = raw.toString('utf8');
+    ensure(Buffer.from(html).equals(raw), 'Download is not valid UTF-8');
     const facts = S.validateHtml(html, { title, projectName: inputs.projectName });
     const target = path.join(downloads, label + '.html');
     fs.renameSync(downloaded, target);
