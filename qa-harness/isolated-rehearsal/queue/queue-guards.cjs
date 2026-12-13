@@ -60,6 +60,12 @@ function browserAllowed(value, method = 'GET', synthetic, scope, postData, media
     if (method === 'GET' || method === 'HEAD') {
       if (u.pathname.startsWith('/_next/') || ['/favicon.ico', '/icon.png', '/icon.svg', '/manifest.webmanifest'].includes(u.pathname)) return true;
       if (['/', '/terms', '/privacy', '/legal'].includes(u.pathname)) return true;
+      if (uuid(synthetic?.projectId) && u.pathname === '/grants/bca/' + synthetic.projectId)
+        return [...u.searchParams.keys()].every(k => k === '_rsc');
+      if (u.pathname === '/grants/award-conditions') return uuid(synthetic?.opportunityId)
+        && u.searchParams.getAll('opportunityId').length === 1
+        && u.searchParams.get('opportunityId') === synthetic.opportunityId
+        && [...u.searchParams.keys()].every(k => k === '_rsc' || k === 'opportunityId');
       if (/^\/(?:sign-up|sign-in|auth\/callback|dashboard|projects(?:\/[a-f0-9-]{36})?|grants|my-work|workspace)$/.test(u.pathname)) return true;
       // The workspace rail prefetches these pages even when they aren't clicked.
       if (['/reports', '/maps', '/explore', '/assistant-activity', '/rtp', '/land-use-plans',

@@ -101,7 +101,7 @@ async function queue(ctx) {
     }, selector);
     const slug = `${name}-${width}`;
     await save({ path: path.join(out, 'screens', slug + '-normal.png'), fullPage: false });
-    let reading, fullAxe, bounds;
+    let reading, fullAxe, bounds, paint;
     const proxy = {
       viewport: () => page.viewport(), setViewport: value => page.setViewport(value), evaluate: (...args) => page.evaluate(...args),
       screenshot: async options => {
@@ -116,6 +116,33 @@ async function queue(ctx) {
         // The reusable scanner requests violations only. Retain full results,
         // including incomplete rules, while its unrolled document is intact.
         fullAxe = await page.evaluate(tags => window.axe.run(document, { runOnly: { type: 'tag', values: tags } }), tags);
+        // Retain computed paint separately for manual review of short labels and
+        // SVG text. It does not alter axe's incomplete rules or the verdict.
+        paint = await page.evaluate(targets => {
+          const canvas = document.createElement('canvas');
+          canvas.height = canvas.width = 1;
+          const ctx = canvas.getContext('2d', { willReadFrequently: true });
+          function rgba(value) {
+            ctx.clearRect(0, 0, 1, 1);
+            ctx.fillStyle = value;
+            ctx.fillRect(0, 0, 1, 1);
+            return Array.from(ctx.getImageData(0, 0, 1, 1).data);
+          }
+          return [...new Set(targets)].map(selector => {
+            let el;
+            try { el = document.querySelector(selector); } catch { return null; }
+            if (!el) return null;
+            const s = getComputedStyle(el);
+            const layers = [];
+            for (let p = el; p; p = p.parentElement) {
+              const style = getComputedStyle(p);
+              layers.push({ color: rgba(style.backgroundColor), image: style.backgroundImage !== 'none', opacity: style.opacity });
+            }
+            return { selector, count: document.querySelectorAll(selector).length,
+              color: rgba(el.tagName === 'text' ? s.fill : s.color), layers, decoration: s.textDecorationLine };
+          });
+        }, [...fullAxe.incomplete, ...fullAxe.violations].flatMap(item => item.nodes.map(n => n.target[0]))
+          .concat(['.op-cart-account', 'a[href*="jurisdiction-readiness?download"]', '#grants-funding-need-editor .font-medium.text-xs']));
         return save(options);
       },
     };
@@ -141,7 +168,7 @@ async function queue(ctx) {
     const violations = fullAxe.violations.map(v => ({ id: v.id, impact: v.impact, nodes: v.nodes.map(n => n.target) }));
     const incompleteRules = fullAxe.incomplete.map(v => v.id);
     const geometryOK = !before.horizontalScroll && !before.dark && before.left >= -1 && before.right <= width + 1 && before.scroll <= before.client + 1;
-    const row = { screen: name, width, before, restored, bounds, violations, incompleteRules,
+    const row = { screen: name, width, before, restored, bounds, violations, incompleteRules, paint,
       complete: geometryOK && !!reading && !!bounds };
     O.screens.push(row);
     fs.writeFileSync(path.join(out, 'pages', slug + '-axe.json'), JSON.stringify(S.scrubTree(fullAxe, scrub), null, 2), { flag: 'wx' });

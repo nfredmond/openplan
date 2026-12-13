@@ -59,6 +59,15 @@ good(() => S.validateTarget({ ...target, color: 'harmless' }, target));
 for (const [key, value, reason] of [['path', '/invoicing', /path/], ['query', '', /scope/], ['hash', '#wrong', /anchor/], ['visible', false, /visible/], ['selected', false, /tab/], ['identity', false, /identity/]]) bad(() => S.validateTarget({ ...target, [key]: value }, target), reason);
 const scope = { recipient: 'synthetic@openplan.test', projectName: 'Synthetic project', projectSummary: 'Synthetic only', write: { route: `/api/projects/${uuid}/records`, body: { recordType: 'issue', title: 'Synthetic issue' } } };
 const synthetic = { projectId: uuid, workspaceId: uuid };
+const recordScope = { ...synthetic, opportunityId: uuid.replace('1', '2') };
+for (const path of ['/grants/bca/' + uuid + '?_rsc=test', '/grants/award-conditions?opportunityId=' + recordScope.opportunityId + '&_rsc=test']) {
+  const url = browser.ORIGIN + path;
+  good(() => assert.ok(S.browserAllowed(url, 'GET', recordScope)));
+  good(() => assert.equal(S.browserAllowed(url.replace(/\d/, '5'), 'GET', recordScope), false));
+  good(() => assert.equal(S.browserAllowed(url.replace('1111111-', '0000000-'), 'GET', recordScope), false));
+  good(() => assert.equal(S.browserAllowed(url + '&awardId=' + uuid, 'GET', recordScope),false));
+  good(() => assert.equal(S.browserAllowed(url, 'POST', recordScope, {}, '{}'),false));
+}
 for (const route of ['/api/assistant/context','/api/map-layers/aerial-orthos','/maps','/invoicing','/reports']) {
   good(() => assert.ok(S.browserAllowed(browser.ORIGIN+route+'?_rsc=synthetic', 'GET', null, scope)));
   good(() => assert.equal(S.browserAllowed(browser.ORIGIN+route, 'POST', null, scope, '{}'),false));
@@ -107,10 +116,10 @@ for (const [url, method, body] of [
   ['http://localhost:3590' + scope.write.route, 'POST', '{"recordType":"decision"}'],
   ['http://localhost:3590/api/invoicing/invoices/' + uuid, 'PATCH', '{"status":"paid"}'],
 ]) good(() => assert.equal(S.browserAllowed(url, method, null, scope, body), false));
-good(() => assert.deepEqual(browser.catalog('0d99132278b32c3f480ad06eeac0f668a1247de2'), { expected: 459, latest: '20261212022752' }));
+good(() => assert.deepEqual(browser.catalog('ec7ed093e04741380b3b81ce161f0647aa666912'), { expected: 459, latest: '20261212022752' }));
 bad(() => browser.catalog('9451604a21e24a62b9738fbe49b1c36e622f2af3'), /build/);
 const env = { actualMigrationCount: 459, actualMigrationLatest: '20261212022752', appOrigin: browser.ORIGIN, buildId: 'synthetic-build', buildTree: browser.HARNESS,
-  commit: '0d99132278b32c3f480ad06eeac0f668a1247de2', mailpitOrigin: browser.MAIL, productionMode: 'next-start', stackApiOrigin: browser.AUTH, stackProjectId: 'award1212' };
+  commit: 'ec7ed093e04741380b3b81ce161f0647aa666912', mailpitOrigin: browser.MAIL, productionMode: 'next-start', stackApiOrigin: browser.AUTH, stackProjectId: 'award1212' };
 good(() => browser.validateEnvironment({ ...env, buildId: 'harmless-build-label' }));
 bad(() => browser.validateEnvironment({ ...env, buildTree: path.dirname(browser.HARNESS) }), /adjacent pinned/);
 bad(() => browser.validateEnvironment({ ...env, actualMigrationCount: 458 }));
