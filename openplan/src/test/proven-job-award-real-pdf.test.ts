@@ -160,7 +160,8 @@ describe.skipIf(!POPPLER || !CHROME)("real worksheets printed by Chrome", () => 
     // Review 99 left this untested. A 30-sentence rejection reason makes INV-2's row longer than a page.
     const record = structuredClone(EXAMPLE);
     const county = record.journeys[0];
-    county.requests[1].rejectionReason = Array.from({ length: 30 }, (_, index) => `Item ${index + 1} of the backup was missing from the request package.`).join(" ");
+    county.requests[1].rejectionReason = "Invoice status is incorrect. " +
+      Array.from({ length: 30 }, (_, index) => `Item ${index + 1} of the backup was missing from the request package.`).join(" ");
     EXAMPLE_OVERRIDE = record;
     try {
       const printed = await recordWithRealPdfs("chrome", ["county"]);
@@ -169,6 +170,7 @@ describe.skipIf(!POPPLER || !CHROME)("real worksheets printed by Chrome", () => 
       // Read with the shared matcher, so the sentence is found however the fonts wrap it.
       const reasonPage = text.findIndex((page) => pdfTextHasPhrase(page, "Item 30 of the backup was missing"));
       expect(reasonPage).toBeGreaterThan(text.findIndex((page) => /INV-2 +Rejected/.test(page)));
+      expect(text.filter((page) => /GROSS\s+RETENTION\s+NET/i.test(page)).length).toBeGreaterThan(1);
       expect(() => check(printed)).not.toThrow();
       // The split row's due column is read: a due date the record holds and the PDF does not print is refused.
       const moved = structuredClone(printed);
