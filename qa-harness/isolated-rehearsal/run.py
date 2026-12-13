@@ -15,6 +15,9 @@ VERSION = '20261212022752'
 MIGRATION = VERSION + '_reimbursement_retention_and_ceiling.sql'
 MIGRATION_HASH = '0030d9a0889c965d161ab5dd52e5fdb9547f9552eee7569eab6c7b139c732517'
 COUNT = 459
+if os.environ.get('SCOPE')=='awards':
+    PIN = '7ce63b7a54a1ab3807afb323349a30d376abae13'
+    TREE = 'bdd87448069d0d10862942701d8c3d087712eea4'
 if os.environ.get('SCOPE')=='queue':
     PIN = 'a71022cf73772e76d714f085a13bb5d520242b39'
     TREE = 'a032343de73395e22c325da73c806a164f03c88f'
