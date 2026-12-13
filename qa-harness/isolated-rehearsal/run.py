@@ -1,0 +1,242 @@
+"""One manual, synthetic, loopback-only rehearsal. Never install on a shared host."""
+import base64, datetime, hashlib, json, os, re, secrets, shutil, subprocess as sp
+import sys, time, tomllib, urllib.request
+from pathlib import Path
+
+CHECKS = Path(__file__).resolve().parent
+ROOT = CHECKS.parent
+REPO = ROOT / 'application'
+APP = REPO / 'openplan'
+STACK = CHECKS / 'stack'
+OUTPUT = ROOT / 'evidence'
+PIN = '9451604a21e24a62b9738fbe49b1c36e622f2af3'
+TREE = '5527fa24a1cc14888ebc16a0aa78c7c82e1ab5ca'
+VERSION = '20261212022752'
+MIGRATION = VERSION + '_reimbursement_retention_and_ceiling.sql'
+MIGRATION_HASH = '0030d9a0889c965d161ab5dd52e5fdb9547f9552eee7569eab6c7b139c732517'
+ORIGIN = 'http://localhost:3590'
+API = 'http://127.0.0.1:58591'
+MAIL = 'http://127.0.0.1:58594'
+PROJECT = 'award1212'
+LABEL = 'ci' + os.environ.get('GITHUB_RUN_ID', '') + 'a' + os.environ.get('GITHUB_RUN_ATTEMPT', '')
+CLI = APP / 'node_modules/.bin/supabase'
+ENV = {k: os.environ[k] for k in ('PATH','HOME','USER','LANG','TMPDIR','XDG_RUNTIME_DIR') if k in os.environ}
+ENV.update(CI='true', NEXT_TELEMETRY_DISABLED='1', TZ='UTC', NODE_OPTIONS='--dns-result-order=ipv4first',
+           OPENPLAN_CHROME_PATH='/usr/bin/google-chrome', CHROME_EXECUTABLE_PATH='/usr/bin/google-chrome')
+receipt = dict(scope='GitHub-hosted local rehearsal with public place lookup', acceptanceClaim=False,
+               executor='GitHub Actions Python, Node and Puppeteer', model=None,
+               app=PIN, tree=TREE, operator=os.environ.get('GITHUB_SHA'), run=LABEL, stages=[], results={})
+
+def require(ok, message):
+    if not ok:
+        raise RuntimeError(message)
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+def record(name):
+    receipt['stages'].append([name,datetime.datetime.now(datetime.timezone.utc).isoformat()])
+    (OUTPUT/'run.json').write_text(json.dumps(receipt, indent=2))
+    print(name,flush=True)
+
+def output(*args, cwd=REPO):
+    return sp.check_output(args,cwd=cwd,env=ENV,stderr=sp.DEVNULL,timeout=40).decode().strip()
+
+def launch(*args, cwd=REPO, env=ENV, seconds=90):
+    return sp.run(args,cwd=cwd,env=env,stdin=sp.DEVNULL,stdout=sp.DEVNULL,stderr=sp.STDOUT,timeout=seconds).returncode
+
+def source():
+    require(output('git','rev-parse','HEAD')==PIN and output('git','rev-parse','HEAD^{tree}')==TREE,'application identity')
+    require(not output('git','status','--porcelain'),'unexpected changes')
+    require(not any(p for p in APP.glob('.env*') if not p.name.endswith('.example')),'environment files')
+    require(digest(APP/'supabase/migrations'/MIGRATION)==MIGRATION_HASH,'migration hash')
+
+def local_config(original):
+    text='project_id = "award1212"\n'+original
+    for port,local in [(54321,58591),(54322,58592),(54320,58590),(54323,58593),(54324,58594)]:
+        require(text.count('port = '+str(port))==1,'unexpected port')
+        text=text.replace('port = '+str(port),'port = '+str(local))
+    text=text.replace('site_url = "http://127.0.0.1:3000"','site_url = "http://localhost:3590"')
+    text=text.replace('additional_redirect_urls = ["https://127.0.0.1:3000"]','additional_redirect_urls = ["http://localhost:3590", "http://127.0.0.1:3590"]')
+    text=text.replace('enable_confirmations = false','enable_confirmations = true',1)
+    text=re.sub(r'(\[studio\][^\[]*?\nenabled = )true',r'\g<1>false',text)
+    data=tomllib.loads(text)
+    require(data['project_id']==PROJECT and data['api']['port']==58591 and data['db']['port']==58592,'stack identity')
+    require(data['auth']['site_url']==ORIGIN and data['auth']['email']['enable_confirmations'] is True and
+            data['auth']['additional_redirect_urls']==[ORIGIN,'http://127.0.0.1:3590'],'signup policy')
+    require(data['inbucket']['enabled'] and data['inbucket']['port']==58594 and not data['studio']['enabled']
+            and not data['auth']['email'].get('smtp',{}).get('enabled'),'mail boundary')
+    return text
+
+def prepare():
+    (STACK/'supabase').mkdir(parents=True)
+    config=STACK/'supabase/config.toml'
+    config.write_text(local_config((APP/'supabase/config.toml').read_text()))
+    shutil.copytree(APP/'supabase/migrations',STACK/'supabase/migrations')
+    receipt['configSha256']=digest(config)
+    receipt['migrationSha256']=MIGRATION_HASH
+    county=REPO/'qa-harness/fixtures/award-job-rehearsal-inputs.json'
+    (CHECKS/'fixtures').mkdir()
+    shutil.copyfile(county,OUTPUT/'county.json')
+    for short,place,query,role,kind,zone in [
+        ('klamath-falls-or','Klamath Falls','Klamath Falls, OR','city','city','America/Los_Angeles'),
+        ('pine-ridge-reservation-ne-sd','Pine Ridge Reservation','Pine Ridge Reservation, NE-SD','tribal-area','aiannh','America/Denver')]:
+        values=json.loads(county.read_text().replace('Plumas County',place))
+        require(values.get('rehearsal') is True,'demonstration only')
+        values.update(role=role,placeKind=kind,placeQuery=query,timeZone=zone,
+                      secondOrganization='Second account demonstration workspace for the '+role.replace('-',' ')+' rehearsal')
+        fixture=CHECKS/'fixtures'/(short+'.rehearsal-inputs.json')
+        fixture.write_text(json.dumps(values,indent=2)+'\n')
+        shutil.copyfile(fixture,OUTPUT/(role+'.json'))
+
+def check_db():
+    auth='supabase_auth_'+PROJECT
+    names=output('docker','ps','--filter','label=com.supabase.cli.project='+PROJECT,'--format','{{.Names}}').splitlines()
+    require(all('supabase_'+service+'_'+PROJECT in names for service in ('db','auth','kong','rest','storage','inbucket')),'missing service')
+    auth_env=dict(pair.split('=',1) for pair in json.loads(output('docker','inspect',auth,'--format','{{json .Config.Env}}')) if '=' in pair)
+    require(auth_env.get('GOTRUE_MAILER_AUTOCONFIRM','false')=='false' and
+            auth_env.get('GOTRUE_SMTP_HOST') in ('supabase_inbucket_award1212','inbucket','mailpit','127.0.0.1'),'mail isolation')
+    sql='select count(*),max(version) from supabase_migrations.schema_migrations'
+    result=output('docker','exec','supabase_db_'+PROJECT,'psql','-XAt','-U','postgres','-d','postgres','-c',sql)
+    require(result=='459|'+VERSION,'catalog')
+    receipt['catalog']=result
+
+def app_environment():
+    status=json.loads(output(CLI,'status','--workdir',STACK,'-o','json',cwd=APP))
+    require(status['API_URL']==API,'unexpected local stack')
+    return dict(ENV,NEXT_PUBLIC_SITE_URL=ORIGIN,NEXT_PUBLIC_SUPABASE_URL=API,
+        NEXT_PUBLIC_SUPABASE_ANON_KEY=status['ANON_KEY'],SUPABASE_SERVICE_ROLE_KEY=status['SERVICE_ROLE_KEY'],
+        OPENPLAN_INTEGRATION_ENCRYPTION_KEY=base64.b64encode(secrets.token_bytes(32)).decode(),
+        OPENPLAN_COMMIT_SHA=PIN,NODE_ENV='production')
+
+def health(web,build):
+    require(web.poll() is None and (APP/'.next/BUILD_ID').read_text().strip()==build,'web identity')
+    listeners=output('ss','-Hltnp','sport = :3590').splitlines()
+    require(len(listeners)==1 and '127.0.0.1:3590' in listeners[0] and ('pid='+str(web.pid)+',') in listeners[0],'listener')
+    with urllib.request.urlopen(ORIGIN+'/api/health',timeout=12) as response:
+        require(response.status==200 and response.url==ORIGIN+'/api/health','health URL')
+        body=json.loads(response.read(32768))
+    d=body['deployment']
+    require(body['status']=='ok' and d['commit']==PIN[:12] and d['migrations']==dict(expected=459,latest=VERSION),'health')
+    receipt['server']={'pid':web.pid,'commit':d['commit'],'build':build}
+
+def save_files(role,folder):
+    destination=OUTPUT/role
+    destination.mkdir()
+    hashes={}
+    # Mail relay files, logs, environment, cookies and server output are never artifacts.
+    for p in sorted(folder.rglob('*')):
+        if p.is_symlink() or not p.is_file() or p.suffix.lower() not in ('.json','.pdf','.png','.html','.txt'):
+            continue
+        rel=p.relative_to(folder)
+        if rel.parts[0]=='pdf-renderings':
+            if role!='finance' or not re.fullmatch(r'pdf-renderings/(retained|exception)-[1-8]\.png',rel.as_posix()):
+                continue
+        elif rel.parts[0] not in ('pages','screens','console','downloads','artifacts','observations.json','journey-'+role+'.json'):
+            continue
+        require(p.resolve().is_relative_to(folder.resolve()),'output path')
+        dest=destination/rel
+        dest.parent.mkdir(parents=True,exist_ok=True)
+        shutil.copyfile(p,dest)
+        hashes[rel.as_posix()]=digest(dest)
+    (destination/'manifest.json').write_text(json.dumps(hashes,indent=2))
+    return len(hashes)
+
+def finance_complete(result,folder):
+    pdfs=result.get('pdfs',[])
+    if len(pdfs)!=2 or {p.get('file') for p in pdfs}!={'downloads/retained.pdf','downloads/exception.pdf'}:
+        return False
+    required=set()
+    for item in pdfs:
+        path=folder/item['file']
+        n=item.get('pages')
+        if type(n)!=int or not 1<=n<=8 or item.get('engine')!='chrome' or not path.is_file() or digest(path)!=item.get('sha256'):
+            return False
+        for i in range(1,n+1):
+            required.add(folder/'pdf-renderings'/(path.stem+'-'+str(i)+'.png'))
+    return required==set((folder/'pdf-renderings').glob('*.png')) and all(
+        f.stat().st_size>1800 and f.read_bytes()[:8]==b'\x89PNG\r\n\x1a\n' for f in required)
+
+def exercise(role,web,build):
+    source()
+    health(web,build)
+    check_db()
+    if role in ('finance','report'):
+        env=CHECKS/role/'environment.json'
+        env.write_text(json.dumps(dict(actualMigrationCount=459, actualMigrationLatest=VERSION, appOrigin=ORIGIN,
+            buildId=build, buildTree=str(REPO), commit=PIN, mailpitOrigin=MAIL, productionMode='next-start',
+            stackApiOrigin=API, stackProjectId=PROJECT)))
+        args=[CHECKS/role/(role+'-browser.cjs'),'--environment',env,'--run',LABEL]
+        folder=CHECKS/role/'runs'/LABEL
+        completion=folder/'observations.json'
+    else:
+        args=[CHECKS/'award.cjs',LABEL,role]
+        folder=CHECKS/'rehearsals'/LABEL/role
+        completion=folder/('journey-'+role+'.json')
+    record('Start '+role)
+    try:
+        rc=launch('node',*args,seconds=1600)
+    except sp.TimeoutExpired:
+        save_files(role,folder)
+        raise
+    count=save_files(role,folder)
+    result=json.loads(completion.read_bytes()) if completion.is_file() else {}
+    if role in ('finance','report'):
+        ok=result.get('completed') is True and result.get('acceptanceClaim') is False and not result.get('findings')
+        if role=='finance': ok=ok and finance_complete(result,OUTPUT/role)
+    else:
+        ok=(result.get('mode')=='rehearsal' and result.get('expectedCommit')==PIN and result.get('furthestStep')=='health-end'
+            and result.get('baseUrl')==ORIGIN and not result.get('findings') and not result.get('unexpectedConsoleErrors')
+            and len(result.get('steps',[]))==32 and len(result.get('journey',{}).get('screens',[]))==16)
+    health(web,build)
+    source()
+    check_db()
+    receipt['results'][role]=dict(exit=rc,files=count,complete=bool(rc==0 and ok and count>0))
+    record('Recorded '+role+' '+('complete' if receipt['results'][role]['complete'] else 'incomplete'))
+
+def main():
+    require(os.environ.get('GITHUB_REPOSITORY')=='nfredmond/openplan' and os.environ.get('GITHUB_REF')=='refs/heads/work/rehearsal-runner-20261213'
+        and os.environ.get('GITHUB_EVENT_NAME')=='workflow_dispatch' and os.environ.get('GITHUB_ACTOR')=='nfredmond','manual run only')
+    scope=os.environ.get('SCOPE')
+    required={'all':['report','finance','county','city','tribal-area'],'report':['report'],'finance':['finance'],'awards':['county','city','tribal-area']}[scope]
+    record('Check application and test boundary')
+    source()
+    prepare()
+    require(not output('docker','ps','-a','--filter','label=com.supabase.cli.project='+PROJECT,'--format','{{.ID}}'),'stack already exists')
+    receipt['versions']={tool:output(tool,'--version').splitlines()[0] for tool in ['google-chrome','node','npm']}
+    record('Install locked packages')
+    for pkg in [APP,REPO/'qa-harness']:
+        require(launch('npm','ci','--no-audit','--no-fund',cwd=pkg,seconds=400)==0,'package install')
+    source()
+    record('Start disposable Supabase and check catalog')
+    require(launch(CLI,'start','--workdir',STACK,'-x','realtime,imgproxy,edge-runtime,logflare,vector,supavisor,postgres-meta,studio',cwd=APP,seconds=720)==0,'isolated database')
+    check_db()
+    env=app_environment()
+    record('Build webpack application')
+    require(launch('npm','run','build',cwd=APP,env=dict(env,VERCEL='1',NODE_OPTIONS='--max-old-space-size=6144'),seconds=1100)==0,'build')
+    source()
+    build=(APP/'.next/BUILD_ID').read_text().strip()
+    require(build,'build id')
+    record('Check listener and production mode')
+    with sp.Popen(['node','node_modules/next/dist/bin/next','start','--hostname','127.0.0.1','--port','3590'],
+                cwd=APP,env=env,stdin=sp.DEVNULL,stdout=sp.DEVNULL,stderr=sp.DEVNULL) as web:
+        try:
+            for attempt in range(50):
+                if web.poll() is not None: raise RuntimeError('web quit')
+                if output('ss','-Hltn','sport = :3590'): break
+                time.sleep(1)
+            health(web,build)
+            for role in required: exercise(role,web,build)
+        finally:
+            if web.poll() is None: web.terminate()
+    record('End rehearsal')
+    require(set(receipt['results'])==set(required) and all(x['complete'] for x in receipt['results'].values()),'incomplete rehearsal')
+
+if __name__=='__main__':
+    try:
+        main()
+    except Exception as exc:
+        # Keep messages with URLs and library details out of the Actions log.
+        receipt['stopped']={'type':type(exc).__name__,'line':__import__('traceback').extract_tb(exc.__traceback__)[-1].lineno}
+        if OUTPUT.is_dir(): record('Stopped at check line '+str(receipt['stopped']['line']))
+        sys.exit(1)
