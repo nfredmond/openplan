@@ -227,6 +227,15 @@ test('the readers take each figure from the words the product prints beside it',
   ].join('\n');
   assert.deepStrictEqual(lib.readFundingTabFigures(fundingRow), { ceiling: '$200,000.00', match: '$50,000.00', claimedGross: '$105,000.00', paidNet: '$60,000.00', outstandingNet: '$45,000.00', rejectedGross: '$45,000.00', remaining: '$95,000.00' });
   assert.strictEqual(lib.readFundingTabFigures(fundingRow.replace(/ \$45,000\.00 rejected, not counted\./, '')).rejectedGross, null, 'a figure the row does not print is null, never zero');
+  const closed = fundingRow.replace('$95,000.00 not yet claimed', '$95,000.00 below the recorded ceiling (closed to new claims)');
+  const readClosed = (text) => lib.readFundingTabFigures(text, { closed: true }).remaining;
+  assert.strictEqual(readClosed(closed), '$95,000.00');
+  assert.strictEqual(readClosed(fundingRow), null, 'an open billing message cannot establish the closed figure');
+  assert.strictEqual(lib.readFundingTabFigures(closed).remaining, null, 'a closed figure cannot establish the open one');
+  assert.strictEqual(readClosed(closed.replace(' (closed to new claims)', '')), null, 'the closed label is required');
+  assert.strictEqual(readClosed(closed.replace('$95,000.00 below', '$94,999.99 below')), '$94,999.99', 'read the amount printed, never subtract or copy the release');
+  assert.strictEqual(readClosed(fundingRow + '\nNotes: $95,000.00 below the recorded ceiling (closed to new claims)'), null);
+  assert.strictEqual(readClosed(closed + '\n' + closed), null, 'ambiguous progress lines cannot identify an award');
   const grants = 'Plumas County safety and walking improvements\nRecorded award ceilings $200,000.00\nMatch $50,000.00\nRequested $105,000.00\nPaid $60,000.00\nOutstanding $45,000.00\nUninvoiced $95,000.00';
   assert.deepStrictEqual(lib.readGrantsAwardsFigures(grants), { ceiling: '$200,000.00', match: '$50,000.00', claimedGross: '$105,000.00', paidNet: '$60,000.00', outstandingNet: '$45,000.00' });
   const register = 'Records\n4\n1 draft, 1 in review or payment flow.\nNet requested\n$105,000.00\nClaimed from funders: in review, submitted, approved, or paid. 1 draft and 1 rejected record are excluded, holding $45,000.00 the funder refused.\nOutstanding\n$45,000.00\nSubmitted, internal-review, or approved-for-payment net amount.\nPaid\n$60,000.00\n0 overdue invoice record(s) still need attention.';

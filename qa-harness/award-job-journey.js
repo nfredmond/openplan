@@ -459,7 +459,7 @@ async function main() {
       }, state.award.title);
       if (!text) await dumpScreen(screen, tab);
       if (!text) throw new Error('The Funding tab shows no row for the award.');
-      figures = lib.readFundingTabFigures(text);
+      figures = lib.readFundingTabFigures(text, { closed: Boolean(state.closeOut) });
     } else if (screen === 'grants-awards') {
       const text = await tab.evaluate((name) => {
         const chip = [...document.querySelectorAll('.module-record-chip')].find((el) => /^Recorded award ceilings/.test(el.innerText.trim()));
