@@ -10,6 +10,7 @@ import {
   MEASURE_CLAIM_DOCUMENT_ROLES,
   MEASURE_CLAIM_STATUS_OPTIONS,
   MEASURE_CLAIM_TRANSITIONS,
+  measureClaimStatusRequiresDecider,
   type MeasureClaimStatus,
 } from "@/lib/measures/claims";
 import { MeasureField, MeasureSubmitFeedback, useMeasureSubmit } from "./measure-form-shell";
@@ -36,6 +37,9 @@ import { formatMoney } from "@/lib/money/format";
 
 export type ClaimDecisionClaim = {
   id: string;
+  updatedAt: string | null;
+  periodLabel: string | null;
+  claimReference: string | null;
   status: string;
   recipientName: string;
   categoryId: string;
@@ -48,7 +52,7 @@ export type ClaimDecisionClaim = {
   decidedAt: string | null;
   decisionNote: string | null;
   denialReason: string | null;
-  documentCount: number;
+  documentCount: number | null;
   documents: Array<{ id: string; kbDocumentId: string; title: string; documentRole: string }>;
 };
 
@@ -86,7 +90,9 @@ export function ClaimDecisionControls({
   const [kbDocumentId, setKbDocumentId] = useState("");
   const [documentRole, setDocumentRole] = useState("other");
 
-  const allowed = MEASURE_CLAIM_TRANSITIONS[claim.status as MeasureClaimStatus] ?? [];
+  const allowed = (MEASURE_CLAIM_TRANSITIONS[claim.status as MeasureClaimStatus] ?? []).filter((next) =>
+    measureClaimStatusRequiresDecider(next) ? canDecide : canWrite
+  );
   // A claim's gross, retention, and net are what the recipient is paid against.
   // Cents, in the measure's declared currency — never the browser's locale.
   const money = (value: number) => formatMoney(value, { precision: "cents", currency: currencyCode });
@@ -98,7 +104,8 @@ export function ClaimDecisionControls({
       successMessage: `Claim set to ${formatMeasureClaimStatusLabel(next)}.`,
       body: {
         status: next,
-        decisionNote: decisionNote || undefined,
+        expectedUpdatedAt: claim.updatedAt,
+        decisionNote: measureClaimStatusRequiresDecider(next) && decisionNote ? decisionNote : undefined,
         denialReason: next === "denied" ? denialReason : undefined,
         paidOn: next === "paid" ? paidOn : undefined,
         paymentReference: next === "paid" ? paymentReference || undefined : undefined,
@@ -154,7 +161,8 @@ export function ClaimDecisionControls({
             <StatusBadge tone={tone(claim.status)}>{formatMeasureClaimStatusLabel(claim.status)}</StatusBadge>
           </div>
           <div className="mt-1 text-xs text-muted-foreground">
-            {claim.categoryId} · {claim.fiscalYearLabel}
+            {claim.categoryId} · {claim.fiscalYearLabel} · {claim.periodLabel ?? "Period unavailable"}
+            {claim.claimReference ? ` · Claim ${claim.claimReference}` : ""}
             {claim.submittedOn ? ` · submitted ${claim.submittedOn}` : ""}
             {claim.paidOn ? ` · paid ${claim.paidOn}` : ""}
           </div>
@@ -168,7 +176,9 @@ export function ClaimDecisionControls({
             ) : null}
           </div>
           <div className="mt-1 text-xs text-muted-foreground">
-            {claim.documentCount > 0
+            {claim.documentCount === null
+              ? "Backup records unavailable. Refresh the page before reviewing this claim."
+              : claim.documentCount > 0
               ? `${claim.documentCount} backup document(s) attached`
               : "No backup attached"}
           </div>
@@ -181,7 +191,7 @@ export function ClaimDecisionControls({
         </div>
 
         <div className="flex flex-wrap gap-2">
-          {canDecide
+          {claim.updatedAt && claim.periodLabel
             ? allowed.map((next) => (
                 <Button
                   key={next}
@@ -280,7 +290,7 @@ export function ClaimDecisionControls({
         </div>
       ) : null}
 
-      {canDecide && pending ? (
+      {pending && claim.updatedAt && claim.periodLabel && allowed.includes(pending) ? (
         <div className="mt-3 grid gap-3 border-t border-border/40 pt-3 md:grid-cols-2">
           {pending === "denied" ? (
             <div className="md:col-span-2">
@@ -323,16 +333,18 @@ export function ClaimDecisionControls({
             </>
           ) : null}
 
-          <div className="md:col-span-2">
-            <MeasureField label="Note for the record" htmlFor={`decision-note-${claim.id}`}>
-              <Textarea
-                id={`decision-note-${claim.id}`}
-                rows={2}
-                value={decisionNote}
-                onChange={(event) => setDecisionNote(event.target.value)}
-              />
-            </MeasureField>
-          </div>
+          {measureClaimStatusRequiresDecider(pending) ? (
+            <div className="md:col-span-2">
+              <MeasureField label="Note for the record" htmlFor={`decision-note-${claim.id}`}>
+                <Textarea
+                  id={`decision-note-${claim.id}`}
+                  rows={2}
+                  value={decisionNote}
+                  onChange={(event) => setDecisionNote(event.target.value)}
+                />
+              </MeasureField>
+            </div>
+          ) : null}
 
           <div className="md:col-span-2 flex flex-wrap items-center gap-3">
             <Button
