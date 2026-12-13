@@ -135,6 +135,51 @@ function traceScan(N) {
     }
   };
 }
+// The pointer check can stop during setup, before the scan starts. Preserve
+// only geometry, hit-test facts and route classes from the rejected control.
+function pointerFacts(el, expected) {
+  const box = r => [r.left,r.top,r.width,r.height].map(n => Math.round(n));
+  const r=el.getBoundingClientRect();
+  const x=r.left+r.width/2,y=r.top+r.height/2;
+  const hit=(x,y)=>{
+    const node=document.elementFromPoint(x,y);
+    return {inside:!!node&&el.contains(node),tag:node?.tagName,link:!!node?.closest('a'),
+      rail:!!node?.closest('.op-cart-rail'),header:!!node?.closest('.op-cart-hdr'),dialog:!!node?.closest('dialog'),
+      sameLink:node?.closest('a')?.href===el.href};
+  };
+  const rects=[...el.getClientRects()];
+  const part = path => ['projects','grants','invoicing','dashboard','workspace'].includes(path.split('/')[1]) ? path.split('/')[1] : 'other';
+  return {route:part(location.pathname),width:innerWidth,height:innerHeight,tag:el.tagName,
+    target:expected?part(new URL(expected).pathname):null,retargeted:expected!==null&&el.href!==expected,
+    connected:el.isConnected,visible:el.checkVisibility({visibilityProperty:true,opacityProperty:true}),
+    disabled:el.matches(':disabled')||el.getAttribute('aria-disabled')==='true',
+    inert:!!el.closest('[inert],[aria-hidden="true"]'),rect:box(r),center:hit(x,y),
+    fragments:rects.slice(0,8).map(r=>({rect:box(r),center:hit(r.left+r.width/2,r.top+r.height/2)})),
+    table:!!el.closest('table'),sticky:!!el.closest('thead'),parent:el.parentElement?.tagName,
+    duplicateTargets:[...document.querySelectorAll('a[href]')].filter(a=>a.href===el.href).map(a=>box(a.getBoundingClientRect())).slice(0,10)};
+}
+function tracePointer(N,out) {
+  const nav=N.createAwardNavigator;
+  N.createAwardNavigator=function(options) {
+    const {page}=options;
+    const wait=page.waitForFunction.bind(page);
+    page.waitForFunction=async function(...args) {
+      try {return await wait(...args);}
+      catch (err) {
+        const control=args[2];
+        if (args[1]?.timeout===5000 && control && typeof control.evaluate==='function') {
+          let value;
+          try {value=await control.evaluate(pointerFacts,args[3]);}
+          catch {value={controlLost:true};}
+          fs.mkdirSync(path.join(out,'pages'),{recursive:true});
+          fs.writeFileSync(path.join(out,'pages/rejected-pointer.json'),JSON.stringify(value),{flag:'wx'});
+        }
+        throw err;
+      }
+    };
+    return nav(options);
+  };
+}
 if(process.env.CHECK_RAIL==='1'){
   if(!process.argv.includes('rehearsal')||!process.argv.includes('http://localhost:3590')||!process.argv.includes('tribal-area'))throw Error('rail scope');
   const out=process.argv[process.argv.indexOf('--out')+1];
@@ -142,5 +187,6 @@ if(process.env.CHECK_RAIL==='1'){
      path.resolve(out)!==out || path.basename(out)!=='tribal-area')throw Error('rail output scope');
   attach(require(path.join(process.cwd(),'journey-browser-lib.js')),out);
   traceScan(require(path.join(process.cwd(),'award-job-navigation.js')));
+  tracePointer(require(path.join(process.cwd(),'award-job-navigation.js')),out);
 }
-module.exports={geometry,clear,attach,placeCounts,beginTrace,traceScan};
+module.exports={geometry,clear,attach,placeCounts,beginTrace,traceScan,tracePointer,pointerFacts};
