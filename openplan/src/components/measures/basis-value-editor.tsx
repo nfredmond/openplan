@@ -158,7 +158,7 @@ export function BasisValueEditor({
 
   return (
     <section className="rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
-      <h2 className="text-base font-semibold">The figures the ordinance apportions on</h2>
+      <h2 id="measure-apportionment" className="text-base font-semibold">The figures the ordinance apportions on</h2>
       <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
         OpenPlan does not look these up. The ordinance names its own source, a person states the figure, and the
         source is recorded beside it.
@@ -190,7 +190,7 @@ export function BasisValueEditor({
           ))}
       </div>
 
-      <div className="mt-4 overflow-x-auto">
+      <div className="mt-4 overflow-x-auto" role="region" aria-labelledby="measure-apportionment" tabIndex={0}>
         <table className="w-full min-w-[44rem] text-sm">
           <thead>
             <tr className="border-b border-border/70 text-left text-label text-muted-foreground">

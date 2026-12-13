@@ -97,6 +97,15 @@ function quarter(number: number) {
 }
 
 describe("filing and allocating under the same period rule", () => {
+  it("keeps the three wide tables reachable by keyboard, including empty records", async () => {
+    await showFund();
+    for (const name of ["What the fund has received", "The figures the ordinance apportions on", "Maintenance of effort"]) {
+      const region = screen.getByRole("region", { name });
+      expect(region.tabIndex).toBe(0);
+      expect(within(region).getByRole("table")).toBeInTheDocument();
+    }
+  });
+
   it("reads through the last page and applies the amendment only from its effective date", async () => {
     await showFund();
     expect(quarter(1).getByRole("button", { name: "Apply the ordinance" })).toBeDisabled();
