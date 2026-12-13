@@ -15,7 +15,7 @@ const STACK = path.resolve(HOME, '../stack/supabase/config.toml');
 const ORIGIN = 'http://localhost:3590';
 const AUTH = 'http://127.0.0.1:58591';
 const MAIL = 'http://127.0.0.1:58594';
-const REPORT_PIN = '11f5a318c32d5eb032ce2b38f340031401f689c6';
+const REPORT_PIN = 'c2418c28668fe1619961f72b7a7419306e19ff33';
 const FINANCE_PIN = '9451604a21e24a62b9738fbe49b1c36e622f2af3';
 function catalog(commit) {
   assert.ok([REPORT_PIN, FINANCE_PIN].includes(commit), 'Unrecognized report build');
@@ -152,17 +152,27 @@ async function main() {
   function writeObservation() {
     fs.writeFileSync(path.join(out, 'observations.json'), scrub(JSON.stringify(observations, null, 2)));
   }
+  const checkpoint = name => {
+    (observations.progress ??= []).push({ step: currentStep, name, at: new Date().toISOString() });
+    writeObservation();
+  };
   const hardStop = setTimeout(() => {
     timedOut = true;
+    process.exitCode = 1;
+    observations.completed = false;
     observations.stopped = '25-minute runtime limit';
     writeObservation();
     if (browser) void browser.close().catch(() => {});
-    setTimeout(() => process.exit(1), 3000).unref();
+    setTimeout(() => process.exit(1), 3000);
   }, 25 * 60000);
   // An in-memory, isolated browser context is used. No existing Chrome session.
   async function guardPage(page) {
     page.setDefaultTimeout(20000);
     page.setDefaultNavigationTimeout(45000);
+    page.on('dialog', dialog => {
+      observations.findings.push({ issue: 'Unexpected native dialog', kind: dialog.type(), step: currentStep });
+      void dialog.dismiss().catch(() => {});
+    });
     await page.setRequestInterception(true);
     page.on('request', (request) => {
       const url = new URL(request.url());
@@ -185,13 +195,13 @@ async function main() {
     });
     page.on('pageerror', (error) => observations.console.push({ step: currentStep, kind: 'pageerror', message: scrub(error.message) }));
   }
-  const { navigate, report } = require('./report-steps.cjs');
+  const { navigate, report, bounded } = require('./report-steps.cjs');
   const bridge = {
     origin: ORIGIN,
     argv: ['--mode', 'rehearsal', '--base-url', ORIGIN, '--role', 'county', '--place-kind', 'county', '--place-query', 'Plumas County, CA', '--expected-commit', env.commit, '--executor-agent', 'GitHub Actions Puppeteer', '--executor-model', 'no-model-scripted-rehearsal', '--out', out],
     reportInputs: (inputs) => reportInputs(inputs, cli.label),
     navigate: (page, route, ids) => navigate({ page, route, ids, B: B0, observations }),
-    trackStep: (entry) => { currentStep = entry.step; observations.steps.push(entry); },
+    trackStep: (entry) => { currentStep = entry.step; observations.steps.push(entry); checkpoint('Step started'); },
     wrapBrowser: (B) => ({ ...B, IDLE_TIMEOUT_MS: 8000, settle: (page, ms = 350) => page.waitForNetworkIdle({ idleTime: 400, timeout: 8000 }).catch(() => {}).then(() => B.sleep(ms)), signUpAndConfirm: async (args) => {
       secrets.push(...args.secrets);
       const value = await signup(args);
@@ -203,7 +213,7 @@ async function main() {
       return `Pinned local build, ${env.actualMigrationCount} expected migrations`;
     } }),
     wrapPuppeteer: (puppeteer) => ({ launch: async (options) => {
-      browser = await puppeteer.launch({ ...options, timeout: 30000 });
+      browser = await puppeteer.launch({ ...options, timeout: 30000, protocolTimeout: 90000 });
       const createContext = browser.createBrowserContext.bind(browser);
       browser.createBrowserContext = async (...args) => {
         const context = await createContext(...args);
@@ -213,7 +223,7 @@ async function main() {
       };
       return browser;
     } }),
-    report: (ctx) => report({ ...ctx, observations, out, scrub }),
+    report: (ctx) => report({ ...ctx, observations, out, scrub, checkpoint }),
   };
   for (let i = 0; i < 3; i++) bridge.argv.push(['--email', '--member-email', '--second-email'][i], 'report-' + crypto.randomBytes(12).toString('hex') + '@openplan.test');
   try {
@@ -224,10 +234,18 @@ async function main() {
     observations.completed = true;
   } catch (error) {
     observations.completed = false;
-    observations.stopped = scrub(error.message).split('\n')[0];
+    observations.stopped ??= scrub(error.message).split('\n')[0];
     process.exitCode = 1;
   } finally {
-    if (browser) await browser.close().catch(() => {});
+    if (browser) {
+      try { await bounded('closing owned browser', () => browser.close(), 12000); }
+      catch {
+        observations.completed = false;
+        observations.stopped ??= 'Failed to close the owned browser';
+        process.exitCode = 1;
+        setTimeout(() => process.exit(1), 3000);
+      }
+    }
     clearTimeout(hardStop);
     observations.endedAt = new Date().toISOString();
     try {

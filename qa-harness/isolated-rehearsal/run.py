@@ -17,8 +17,8 @@ MIGRATION_HASH = '0030d9a0889c965d161ab5dd52e5fdb9547f9552eee7569eab6c7b139c7325
 COUNT = 459
 if os.environ.get('SCOPE')=='report458':
     # The report-only deployment candidate runs against its own predecessor catalog.
-    PIN = '11f5a318c32d5eb032ce2b38f340031401f689c6'
-    TREE = '8377de6dcf7fea29f0e622e2fa279d84a9aba52b'
+    PIN = 'c2418c28668fe1619961f72b7a7419306e19ff33'
+    TREE = '52ae12c06a9ecc402d46660a50215e8b82c8edcc'
     VERSION = '20261117000200'
     MIGRATION = '20261117000200_reimbursement_dates_and_numbers.sql'
     MIGRATION_HASH = '8f037787c2cd570dd0a569ce8f103deb622ce2416cba6d2a0f8f5175c14e3d61'
@@ -184,7 +184,8 @@ def exercise(role,web,build):
         completion=folder/('journey-'+role+'.json')
     record('Start '+role)
     try:
-        rc=launch('node',*args,seconds=1600)
+        diagnose=os.environ.get('SCOPE')=='rail' and role=='tribal-area'
+        rc=launch('node',*args,env=dict(ENV,CHECK_RAIL='1') if diagnose else ENV,seconds=1600)
     except sp.TimeoutExpired:
         save_files(role,folder)
         raise
@@ -197,6 +198,10 @@ def exercise(role,web,build):
         ok=(result.get('mode')=='rehearsal' and result.get('expectedCommit')==PIN and result.get('furthestStep')=='health-end'
             and result.get('baseUrl')==ORIGIN and not result.get('findings') and not result.get('unexpectedConsoleErrors')
             and len(result.get('steps',[]))==32 and len(result.get('journey',{}).get('screens',[]))==16)
+    if diagnose:
+        for mode in ('light','dark'):
+            report=OUTPUT/role/'pages'/('invoices-register-1440-'+mode+'-rail.json')
+            ok=ok and report.is_file() and json.loads(report.read_bytes()).get('clear') is True
     health(web,build)
     source()
     check_db()
@@ -207,7 +212,7 @@ def main():
     require(os.environ.get('GITHUB_REPOSITORY')=='nfredmond/openplan' and os.environ.get('GITHUB_REF')=='refs/heads/work/rehearsal-runner-20261213'
         and os.environ.get('GITHUB_EVENT_NAME')=='workflow_dispatch' and os.environ.get('GITHUB_ACTOR')=='nfredmond','manual run only')
     scope=os.environ.get('SCOPE')
-    required={'all':['report','finance','county','city','tribal-area'],'report':['report'],'report458':['report'],'finance':['finance'],'awards':['county','city','tribal-area']}[scope]
+    required={'all':['report','finance','county','city','tribal-area'],'report':['report'],'report458':['report'],'finance':['finance'],'awards':['county','city','tribal-area'],'rail':['tribal-area']}[scope]
     record('Check application and test boundary')
     source()
     prepare()

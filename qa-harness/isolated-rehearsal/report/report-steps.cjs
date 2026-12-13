@@ -7,6 +7,55 @@ const S = require('./safeguards.cjs');
 const ORIGIN = 'http://localhost:3590';
 const ensure = (value, label) => assert.ok(value, label);
 
+// On a timeout the entire attempt ends. Never replay a possible save.
+async function bounded(label, action, timeout = 30000) {
+  let timer;
+  try {
+    return await Promise.race([
+      Promise.resolve().then(action),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('Time limit at ' + label)), timeout);
+      }),
+    ]);
+  } finally { clearTimeout(timer); }
+}
+
+function jurisdictionButton(label) {
+  const matches = [...document.querySelectorAll('#project-jurisdiction button')].filter(el =>
+    el.innerText.trim() === label && !el.matches(':disabled') &&
+    !el.closest('[inert],[aria-hidden="true"]') &&
+    el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) &&
+    el.getClientRects().length);
+  if (document.querySelector('dialog[open]') || matches.length !== 1) return null;
+  return matches[0];
+}
+
+function buttonClear(el) {
+  const box = el.getBoundingClientRect();
+  const x = box.left + box.width / 2, y = box.top + box.height / 2;
+  return !el.matches(':disabled') && box.width > 0 && box.height > 0 &&
+    x >= 0 && x < innerWidth && y >= 0 && y < innerHeight && el.contains(document.elementFromPoint(x, y));
+}
+
+async function clickJurisdiction(page, label, checkpoint) {
+  checkpoint('Find ' + label);
+  const handle = await bounded('locating ' + label, () => page.waitForFunction(jurisdictionButton, { timeout: 20000 }, label));
+  const button = handle.asElement();
+  ensure(button, 'Missing jurisdiction control');
+  checkpoint('Scroll ' + label);
+  await bounded('positioning ' + label, () => button.evaluate(el => el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' })));
+  ensure(await bounded('hit test ' + label, () => button.evaluate(buttonClear)), 'Covered jurisdiction control');
+  checkpoint('Click ' + label);
+  await bounded('clicking ' + label, () => button.click());
+  checkpoint('Clicked ' + label);
+}
+
+function validateSavedJurisdiction(body, projectId) {
+  const saved = body?.project?.jurisdiction_context;
+  ensure(body?.project?.id === projectId && saved?.version === 1 && saved?.state === 'unresolved' &&
+    Array.isArray(saved.entries) && saved.entries.length === 0, 'Jurisdiction response does not match the selected project and requested state');
+}
+
 // Measure the production layout first. During the full-document reading allow
 // the native sheet to exceed its desktop cap and prove its contents fit.
 async function scanTarget(target, options, selector, diagnostics) {
@@ -112,12 +161,15 @@ async function report(ctx) {
     const pending = page.waitForResponse(r => new URL(r.url()).origin === ORIGIN && new URL(r.url()).pathname === route && r.request().method() === method, { timeout: 90000 });
     // Attach rejection handling before an action can throw.
     const settled = pending.then(response => ({ response }), error => ({ error }));
-    await action();
-    const result = await settled;
+    await bounded(method + ' UI action', action, 80000);
+    ctx.checkpoint(method + ' awaiting response');
+    const result = await bounded(method + ' headers', () => settled, 95000);
     if (result.error) throw Error('No UI response for ' + method + ' ' + route);
     const { response } = result;
     assert.equal(response.status(), status, 'Unexpected UI response for ' + route);
-    const body = await B.readJson(response);
+    ctx.checkpoint(method + ' response ' + response.status());
+    const body = await bounded(method + ' response body', () => B.readJson(response));
+    ctx.checkpoint(method + ' body read');
     ensure(body, 'UI response has no JSON');
     O.responses.push({ kind: 'ui-response', route, method, status: response.status() });
     return body;
@@ -336,8 +388,12 @@ async function report(ctx) {
   await step('initial-status-comparison', () => compare('initial', 'current'));
   await step('change-source-through-project-controls', async () => {
     await go(`/projects/${ids.projectId}?tab=overview`);
-    await B.clickText(page, '#project-jurisdiction button', 'Edit jurisdiction context', { exact: true });
-    await answer('/api/projects/' + ids.projectId, 'PATCH', () => B.clickText(page, '#project-jurisdiction button', 'Clear to unresolved', { exact: true }), 200);
+    await clickJurisdiction(page, 'Edit jurisdiction context', ctx.checkpoint);
+    await page.waitForSelector('#project-jurisdiction fieldset:not(:disabled)', { visible: true, timeout: 20000 });
+    const changed = await answer('/api/projects/' + ids.projectId, 'PATCH',
+      () => clickJurisdiction(page, 'Clear to unresolved', ctx.checkpoint), 200);
+    validateSavedJurisdiction(changed, ids.projectId);
+    ctx.checkpoint('Jurisdiction response verified');
     await page.waitForFunction(() => document.querySelector('#project-jurisdiction')?.innerText.includes('Jurisdiction explicitly unresolved.'), { timeout: 45000 });
     await screen('project-source-now-unresolved', page, '#project-jurisdiction');
   });
@@ -357,4 +413,4 @@ async function report(ctx) {
   O.limitations.push('Jurisdiction is cleared only on the newly created synthetic project. It remains unresolved. No real legal applicability or adoption decision is made.', 'Light appearance only. Axe, geometry and rendered text do not establish complete accessibility, screen-reader use or visual quality.', 'My Work lists stale reports, not current or unassessed reports. Absence there is tested as queue behavior, not evidence readiness.', 'Grants and Operations are observations where no report-specific row exists. No missing row establishes parity.', 'Browser and Node boundaries do not govern application-server egress. The lead owns the isolated service configuration.');
 }
 
-module.exports = { navigate, report, visibleLink };
+module.exports = { navigate, report, visibleLink, bounded, buttonClear, jurisdictionButton, validateSavedJurisdiction, clickJurisdiction };

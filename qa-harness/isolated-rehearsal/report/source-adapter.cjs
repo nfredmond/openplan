@@ -38,8 +38,8 @@ function generateSetup(raw) {
     await bridge.report({ page, browser, context, B, ids, inputs, state, step, go, downloads, axeSource: fs.readFileSync(AXE_SOURCE, 'utf8'), secrets, consoleErrors, harness, loadedInputs });
     await step('health-end', () => health('end'));
   }
-  try { await mainSteps(); }
-  finally { await browser.close().catch(() => {}); }
+  // The outer owner has one bounded close path, including on setup failure.
+  await mainSteps();
 }
 return main;
 `;

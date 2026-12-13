@@ -38,6 +38,7 @@ async function run(role){
    cli.push('--'+prefix+'email',address,'--'+prefix+'confirm-link-file',file);
    mailJobs.push(relay(address,file,done).catch(()=>{console.error('Failed local relay for',role,prefix||'owner')}));
  }
+ if (process.env.CHECK_RAIL === '1' && role === 'tribal-area') cli.unshift('--require',path.join(__dirname,'rail.cjs'));
  const proc=spawn(process.execPath,cli,{cwd:path.join(root,'qa-harness'),env:{...process.env,OPENPLAN_JOURNEY_IDLE_TIMEOUT_MS:'60000'},stdio:['ignore',log,log]});
  console.log(role,commit,new Date().toISOString(),'started',proc.pid);
  const code=await new Promise(resolve=>proc.on('exit',resolve));
