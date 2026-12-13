@@ -21,9 +21,8 @@ vi.mock("next/link", () => ({
 
 import HelpPage from "@/app/(app)/help/page";
 import { ScreeningGradeLink } from "@/components/ui/screening-grade-link";
-import { publishedValidationCeiling } from "@/lib/examples/published-ceiling";
+import { describePublishedComparison, publishedValidationCeiling } from "@/lib/examples/published-ceiling";
 import {
-  describePublishedErrorEnvelope,
   SCREENING_GRADE_HELP_HREF,
   SCREENING_GRADE_NOT_SAFE_TO_CONCLUDE,
   SCREENING_GRADE_SAFE_TO_CONCLUDE,
@@ -38,7 +37,7 @@ import {
  *  1. The explanation EXISTS at a reachable address, and says both halves — what
  *     you may conclude and what you may not. A page with only the caveats is a
  *     warning; a page with only the permissions is marketing.
- *  2. The error envelope is DERIVED from the published example records. A figure
+ *  2. The observed maximum comes from the published example records. A figure
  *     typed onto /help would keep quoting the old ceiling forever after a new
  *     validation example publishes, and nothing on screen would look wrong.
  */
@@ -70,24 +69,27 @@ describe("the one explanation of screening-grade", () => {
     expect(body.getByText(/not a CEQA determination/)).toBeInTheDocument();
   });
 
-  it("states the error envelope by computing it, and names the record it came from", () => {
+  it("computes the dated sample maximum without assigning an error bound to the reader's run", () => {
     render(<HelpPage />);
     const section = document.getElementById("screening-grade") as HTMLElement;
     const ceiling = publishedValidationCeiling();
 
-    const envelope = within(section).getByText(
+    const comparison = within(section).getByText(
       new RegExp(
         `maximum absolute percent error of ${String(ceiling.maxApePercent).replace(".", "\\.")}%`
       )
     );
-    expect(envelope.textContent).toContain(ceiling.label);
-    expect(envelope.textContent).toContain(ceiling.runDate);
-    // It must not be read as a measurement of the planner's own run.
-    expect(envelope.textContent).toMatch(/not a measurement of any particular run/);
-    expect(describePublishedErrorEnvelope()).toContain(String(ceiling.maxApePercent));
+    expect(comparison.textContent).toBe(describePublishedComparison());
+    for (const value of [ceiling.label, ceiling.runDate, ceiling.engine, ceiling.countsSource, ceiling.status]) {
+      expect(comparison.textContent).toContain(value);
+    }
+    expect(comparison).toHaveTextContent(/sets no error bound for another run/);
+    expect(section).toHaveTextContent(/compare options only when/i);
+    expect(section).toHaveTextContent(/agreement between models cannot establish accuracy/i);
+    expect(section).not.toHaveTextContent(/how far off it can be|error envelope|good enough to compare options/i);
   });
 
-  it("no page restates the envelope figure as a literal", () => {
+  it("no page restates the sample maximum as a literal", () => {
     // The same rule /legal already lives under. A second copy of the number is a
     // second thing to remember to update, and the one nobody updates is the one
     // a planner reads.

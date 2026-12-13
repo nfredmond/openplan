@@ -48,12 +48,12 @@ const whatYouCanDo = [
   {
     title: "Study a corridor without losing the work",
     description:
-      "Pick a street, a corridor, or a whole city. OpenPlan pulls census, jobs, transit and safety data for that exact area, scores it, and saves the run, so when someone asks in six months where a number came from, you can show them.",
+      "Select a street, corridor or city. Check which census, jobs, transit and safety data cover the area. Save the analysis so you can trace a number back to its source.",
   },
   {
     title: "Ask the public, and keep track of what they said",
     description:
-      "Publish a map where residents drop a pin and tell you what is wrong with an intersection. You read every comment before it counts, and the comments stay attached to the project when you write it up.",
+      "Publish a map where residents can flag a problem at an intersection. Review the comments and keep them with the project when you write the report.",
   },
   {
     title: "Get a first draft of the write-up",
@@ -109,9 +109,9 @@ const theBasics = [
 const whatToExpect = [
   "You can read the code. The software behind a public planning decision should be something the public can inspect.",
   "Everyone gets everything. There is no paid tier that unlocks more of it, and no feature held back.",
-  "You approve public comments before they count. Nothing a resident writes reaches a report without a person reading it first.",
-  "It tells you what it does not know. Results are screening-grade: good for comparing options, setting priorities, and making a case, and not a substitute for engineering design or a CEQA determination.",
-  "It works for your area, not a sample one. Pick any city, county, town or metro area in the United States. Where a data source genuinely does not cover you, it says so instead of showing an empty result.",
+  "Review public comments and record which ones to approve or withhold. Check the record before reporting what residents said.",
+  "Check the stated limits of each result. A screening result can guide a closer look. It cannot establish a forecast, an engineering design or a CEQA determination.",
+  "Coverage varies by source and place. Missing data do not mean that no crashes, trips or other events occurred.",
 ];
 
 const theThreeParts = [

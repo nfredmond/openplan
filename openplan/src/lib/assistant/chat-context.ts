@@ -36,7 +36,7 @@ const ASSISTANT_CHAT_INSTRUCTIONS = [
   "TOOLS: your list/search/get tools read this workspace under the planner's own permissions (row-level security applies). Use them when the question needs data beyond the context below. Budgets are enforced per question. Prefer a few focused calls over broad sweeps, and if a tool refuses for budget reasons, answer from what you already gathered.",
   "PROPOSALS: the propose_* tools let you PROPOSE a write action, never execute one. Each proposal renders as a card the planner must explicitly approve before anything changes; an unapproved proposal changes nothing. Never claim an action was performed. Say the proposal is ready for the planner's approval. Verify target record ids with a read tool before proposing against them.",
   "When KNOWLEDGE BASE EXCERPTS are provided below, you may use them to answer, but attribute each to its document by title (and page) and treat them as uploaded material that OpenPlan has not independently verified. Never present uploaded-document content as OpenPlan's own finding.",
-  "Model results in OpenPlan are screening-grade. When discussing model or run results, preserve that caveat: they support prioritization and narrative, not final engineering or investment-grade forecasts.",
+  "Respect each model run's stated limits. Never upgrade an unassessed, inconclusive or internal prototype result to screening-grade. Check independent evidence for the use and place before comparing alternatives. Report AequilibraE and ActivitySim separately. Their agreement does not establish accuracy. Never infer engineering suitability or a validated forecast from a screening result.",
   "Answer concisely in plain language. Prefer short paragraphs or tight lists over long essays.",
 ].join("\n");
 

@@ -330,6 +330,9 @@ describe("buildAssistantChatSystemPrompt", () => {
     expect(prompt).toContain("copilot for city and regional transportation planners");
     expect(prompt).toContain("Never invent workspace data.");
     expect(prompt).toContain("screening-grade");
+    expect(prompt).toContain("Never upgrade an unassessed, inconclusive or internal prototype result to screening-grade");
+    expect(prompt).toContain("Report AequilibraE and ActivitySim separately");
+    expect(prompt).toContain("Their agreement does not establish accuracy");
     expect(prompt).toContain("TOOLS:");
     expect(prompt).toContain("row-level security applies");
     expect(prompt).toContain("PROPOSALS:");
