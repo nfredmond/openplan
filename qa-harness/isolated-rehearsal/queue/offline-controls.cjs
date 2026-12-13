@@ -1,0 +1,88 @@
+'use strict';
+// Pure Node controls. No browser module, application suite or socket is opened.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const S = require('./queue-guards.cjs');
+const A = require('./queue-adapter.cjs');
+const browser = require('./queue-browser.cjs');
+const root = __dirname;
+S.checkSourceLocks(browser.HARNESS, root);
+let checks = 0;
+const good = fn => { fn(); checks++; };
+const bad = (fn, message) => { assert.throws(fn, message); checks++; };
+for (const file of ['queue-browser.cjs', 'queue-steps.cjs', 'queue-guards.cjs', 'queue-adapter.cjs']) good(() => new vm.Script(fs.readFileSync(path.join(root, file), 'utf8')));
+const raw = fs.readFileSync(path.join(browser.HARNESS, 'qa-harness/award-job-journey.js'), 'utf8');
+const helper = fs.readFileSync(path.join(browser.HARNESS, 'qa-harness/journey-browser-lib.js'), 'utf8');
+good(() => {
+  const setup = A.generateSetup(raw);
+  for (const forbidden of ["step('set-workspace-place'", "step('set-study-place'", "step('track-ss4a'", 'async function memberTries', 'async function directWrite', 'buildAwardJourney(state)']) assert.ok(!setup.includes(forbidden));
+  for (const expected of ["step('health-start'", "step('sign-up'", "step('confirm-email'", "step('create-project'", 'await bridge.report(']) assert.ok(setup.includes(expected));
+  assert.ok(A.generateSignup(helper).includes('await relay(email, secrets)'));
+});
+good(() => A.generateSetup(raw.replace('async function main() {', '// harmless formatting note\nasync function main() {')));
+bad(() => A.generateSetup(raw.replace("    await step('create-project',", "    await step('missing-create-project',")), /anchor/);
+bad(() => A.generateSignup(helper.replace('  const tokenSha256 = lib.confirmationTokenHash(link);', '  const missing = 1;')), /anchor/);
+const uuid = '11111111-1111-4111-8111-111111111111';
+const titles = Array.from({ length: 7 }, (_, i) => `known-${i}`);
+const rows = titles.map((title, i) => ({ title, href: `/projects/${uuid}#project-issues`, visible: i < 6 }));
+good(() => S.validateQueue(rows, titles, false));
+good(() => S.validateQueue(rows.map(r => ({ ...r, visible: true })), titles, true));
+good(() => S.validateQueue(rows.map(r => ({ ...r, ignoredDecoration: 'harmless' })), titles, false));
+bad(() => S.validateQueue(rows.slice(0, 6), titles, false), /known queue/);
+bad(() => S.validateQueue(rows.map(r => ({ ...r, visible: true })), titles, false), /visibility/);
+bad(() => S.validateQueue(rows.map(r => ({ ...r, href: '/grants' })), titles, false), /destination/);
+const target = { path: '/grants', query: '?focusProjectId=' + uuid, hash: '#grants-funding-need-editor', visible: true, selected: true, identity: true };
+good(() => {
+  const value = { text: 'A quote " and address http://example.invalid/private?token=synthetic', flags: [false, 2] };
+  const clean = S.scrubTree(value, s => s.replace(/https?:\/\/[^\s]+/g, '[omitted]'));
+  assert.deepEqual(JSON.parse(JSON.stringify(clean)), { text: 'A quote " and address [omitted]', flags: [false, 2] });
+  assert.equal(value.text.includes('token='), true);
+});
+good(() => S.validateTarget({ ...target, color: 'harmless' }, target));
+for (const [key, value, reason] of [['path', '/invoicing', /path/], ['query', '', /scope/], ['hash', '#wrong', /anchor/], ['visible', false, /visible/], ['selected', false, /tab/], ['identity', false, /identity/]]) bad(() => S.validateTarget({ ...target, [key]: value }, target), reason);
+const scope = { recipient: 'synthetic@openplan.test', projectName: 'Synthetic project', projectSummary: 'Synthetic only', write: { route: `/api/projects/${uuid}/records`, body: { recordType: 'issue', title: 'Synthetic issue' } } };
+const synthetic = { projectId: uuid, workspaceId: uuid };
+good(() => assert.ok(S.browserAllowed('http://localhost:3590/dashboard', 'GET', null, scope)));
+good(() => assert.ok(S.browserAllowed('http://localhost:3590' + scope.write.route, 'POST', synthetic, scope, JSON.stringify(scope.write.body, null, 2))));
+good(() => S.validateCaptureText('Synthetic queue, with harmless punctuation.', ['test-secret-password']));
+bad(() => S.validateCaptureText('Signed in as test-secret-password', ['test-secret-password']), /credential/);
+bad(() => S.validateCaptureText('Confirm synthetic@openplan.test', []), /address/);
+bad(() => S.validateCaptureText('Open https://example.invalid', []), /address/);
+good(() => assert.equal(S.browserAllowed('http://localhost:3590/api/engagement/send', 'POST', synthetic, { ...scope, write: { route: '/api/engagement/send', body: {} } }, '{}'), false));
+for (const [url, method, body] of [
+  ['https://example.invalid/', 'GET'], ['http://localhost:3590/api/engagement/send', 'POST', '{}'],
+  ['http://localhost:3590/api/grants-gov/opportunities', 'GET'], ['http://127.0.0.1:58591/rest/v1/projects', 'POST', '{}'],
+  ['http://127.0.0.1:58591/auth/v1/admin/users', 'GET'], ['http://127.0.0.1:58591/auth/v1/signup', 'POST', '{"email":"wrong@openplan.test"}'],
+  ['http://localhost:3590' + scope.write.route, 'POST', '{"recordType":"decision"}'],
+  ['http://localhost:3590/api/invoicing/invoices/' + uuid, 'PATCH', '{"status":"paid"}'],
+]) good(() => assert.equal(S.browserAllowed(url, method, null, scope, body), false));
+good(() => assert.deepEqual(browser.catalog('0d99132278b32c3f480ad06eeac0f668a1247de2'), { expected: 459, latest: '20261212022752' }));
+bad(() => browser.catalog('9451604a21e24a62b9738fbe49b1c36e622f2af3'), /build/);
+const env = { actualMigrationCount: 459, actualMigrationLatest: '20261212022752', appOrigin: browser.ORIGIN, buildId: 'synthetic-build', buildTree: browser.HARNESS,
+  commit: '0d99132278b32c3f480ad06eeac0f668a1247de2', mailpitOrigin: browser.MAIL, productionMode: 'next-start', stackApiOrigin: browser.AUTH, stackProjectId: 'award1212' };
+good(() => browser.validateEnvironment({ ...env, buildId: 'harmless-build-label' }));
+bad(() => browser.validateEnvironment({ ...env, buildTree: path.dirname(browser.HARNESS) }), /adjacent pinned/);
+bad(() => browser.validateEnvironment({ ...env, actualMigrationCount: 458 }));
+const confirmation = { To: [{ Address: 'synthetic@openplan.test' }], Text: browser.AUTH + '/auth/v1/verify?type=signup&token=synthetic-test-token&redirect_to=' + encodeURIComponent(browser.ORIGIN + '/auth/callback') };
+good(() => assert.equal(new URL(browser.confirmationUrl(confirmation)).origin, browser.AUTH));
+bad(() => browser.confirmationUrl({ ...confirmation, Text: confirmation.Text.replace('type=signup', 'type=recovery') }), /signup/);
+const before = { width: 390, height: 900, horizontalScroll: false };
+good(() => S.validateGeometry(before, { ...before, stylesRestored: true, scrollRestored: true }));
+bad(() => S.validateGeometry(before, { ...before, stylesRestored: false, scrollRestored: true }), /styles/);
+good(() => S.validateFullBounds({ visible: true, width: 390, height: 1200, top: 0, bottom: 1199, hiddenScrollers: 0, clippedDialog: false }, 390));
+bad(() => S.validateFullBounds({ visible: true, width: 390, height: 900, top: 0, bottom: 1200, hiddenScrollers: 0, clippedDialog: false }, 390), /Incomplete/);
+const complete = { blockedRequests: [], httpErrors: [], findings: [], console: [], queueWidths: [1440, 390],
+  steps: ['health-start', 'sign-up', 'confirm-email', 'create-project', 'queue-setup', 'queue-desktop', 'queue-phone', 'health-end'].map(step => ({ step, status: 'passed' })),
+  responses: [...Array.from({ length: 4 }, () => ({ kind: 'scoped-grant-destination' })), ...Array.from({ length: 2 }, () => ({ kind: 'invoice-destination' }))],
+  screens: [1440, 390].flatMap(width => ['queue-collapsed', 'queue-expanded', 'grant-project-target', 'grant-opportunity-target', 'invoice-target', 'my-work'].map(screen => ({ screen, width, complete: true, violations: [], incompleteRules: [] }))),
+  synthetic: { projectId: uuid, workspaceId: uuid, issueCount: 7 } };
+good(() => S.validateCompletion(complete));
+good(() => S.validateCompletion({ ...complete, harmlessNote: 'no effect' }));
+for (const key of ['blockedRequests', 'httpErrors', 'findings', 'console']) bad(() => S.validateCompletion({ ...complete, [key]: [{}] }), /review/);
+bad(() => S.validateCompletion({ ...complete, steps: complete.steps.slice(0, -1) }), /step/);
+bad(() => S.validateCompletion({ ...complete, screens: complete.screens.slice(1) }), /screen evidence/);
+bad(() => S.validateCompletion({ ...complete, screens: complete.screens.map(s => ({ ...s, complete: false })) }), /accessibility/);
+bad(() => S.validateCompletion({ ...complete, screens: complete.screens.map(s => ({ ...s, incompleteRules: ['color-contrast'] })) }), /accessibility/);
+console.log(JSON.stringify({ offlineOnly: true, controls: checks, browserRun: false, acceptanceClaim: false }));

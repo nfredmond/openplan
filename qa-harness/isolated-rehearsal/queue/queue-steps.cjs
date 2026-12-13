@@ -1,0 +1,218 @@
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+const S = require('./queue-guards.cjs');
+const { navigate, visibleLink } = require('../report/report-steps.cjs');
+const ORIGIN = 'http://localhost:3590';
+const tags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
+
+async function queue(ctx) {
+  const { page, B, ids, inputs, step, go, observations: O, out, axeSource, scrub } = ctx;
+  const label = path.basename(out);
+  const titles = Array.from({ length: 7 }, (_, i) => `Synthetic ${label} issue ${i + 1}: verify a missing field`);
+  const opportunityTitle = `Synthetic ${label} opportunity for navigation only`;
+  const invoiceNumber = `SYN-${label}-DRAFT`;
+  const due = offset => new Date(Date.now() + offset * 86400000).toISOString();
+  O.queueWidths = [];
+  O.setupFindings = ctx.setupFindings;
+  O.executor = { agent: 'GitHub Actions Puppeteer', model: 'no-model-scripted-rehearsal', role: 'synthetic planner owner' };
+  O.harness = ctx.harness;
+  O.inputFixtureSha256 = ctx.loadedInputs.sha256;
+  O.synthetic = { projectId: ids.projectId, projectName: inputs.projectName, issueCount: 0 };
+  O.limitations.push('Geography stays unresolved. No place lookup, catalog import or Grants.gov refresh is requested.',
+    'Seven unassigned issues exercise Whole workspace. Assigned-to-me filtering and per-source read caps are not exercised.',
+    'One synthetic draft invoice is not an award or a grant. No claim, payment, relink, award conversion or closeout is performed.',
+    'Application read-error and partial-read disclosures are not induced. Existing unit evidence must remain separate.',
+    'The current proof protocol is separate. This add-on cannot promote its observations into proof.',
+    'The reused setup retains any award-definition path gaps in setupFindings. No award status path is exercised here.',
+    'Automated full-document bounds, screenshots and axe require visual review. No screen-reader evidence.');
+
+  async function read(route) {
+    const response = await B.appRequest(page, route);
+    assert.equal(response.status, 200, 'Scoped owner read failed');
+    return JSON.parse(response.text);
+  }
+  // Exact payload interception is enabled only while this serial request runs.
+  async function create(route, body) {
+    O.scope.write = { route, body };
+    try {
+      const response = await B.appRequest(page, route, { method: 'POST', body });
+      assert.equal(response.status, 201, 'Synthetic setup write refused');
+      O.responses.push({ kind: 'synthetic-setup', route, status: response.status });
+      return JSON.parse(response.text);
+    } finally { O.scope.write = null; }
+  }
+
+  async function screen(name, selector = 'main') {
+    const width = page.viewport().width;
+    await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'light' }]);
+    await B.settle(page, 300);
+    const captureText = await page.$eval('body', el => el.innerText);
+    S.validateCaptureText(captureText, ctx.secrets);
+    const before = await page.evaluate(selector => {
+      window.__queueLayout = [...document.querySelectorAll('*')].map(el => ({ el, style: el.getAttribute('style'), x: el.scrollLeft, y: el.scrollTop }));
+      window.__queueScroll = [scrollX, scrollY];
+      const subject = document.querySelector(selector);
+      if (!subject?.getClientRects().length) throw Error('No screen subject');
+      const r = subject.getBoundingClientRect();
+      return { width: innerWidth, height: innerHeight, horizontalScroll: document.documentElement.scrollWidth > innerWidth + 1,
+        dark: document.documentElement.classList.contains('dark'), left: r.left, right: r.right, client: subject.clientWidth, scroll: subject.scrollWidth };
+    }, selector);
+    const slug = `${name}-${width}`;
+    await page.screenshot({ path: path.join(out, 'screens', slug + '-normal.png'), fullPage: false });
+    let reading, fullAxe, bounds;
+    const proxy = {
+      viewport: () => page.viewport(), setViewport: value => page.setViewport(value), evaluate: (...args) => page.evaluate(...args),
+      screenshot: async options => {
+        bounds = await page.evaluate(selector => {
+          const subject = document.querySelector(selector), r = subject?.getBoundingClientRect();
+          return { width: innerWidth, height: innerHeight, visible: !!subject?.getClientRects().length,
+            top: r?.top, bottom: r?.bottom,
+            hiddenScrollers: [...subject.querySelectorAll('*')].filter(el => el.getClientRects().length && /(auto|scroll)/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight + 1).length,
+            clippedDialog: false };
+        }, selector);
+        S.validateFullBounds(bounds, width);
+        // The reusable scanner requests violations only. Retain full results,
+        // including incomplete rules, while its unrolled document is intact.
+        fullAxe = await page.evaluate(tags => window.axe.run(document, { runOnly: { type: 'tag', values: tags } }), tags);
+        return page.screenshot(options);
+      },
+    };
+    try {
+      reading = await B.readWholeScreen(proxy, { width, height: 900, axeSource, tags,
+        screenshotPath: path.join(out, 'screens', slug + '-full.png'), restoreLayout: true });
+    } finally {
+      await page.evaluate(() => {
+        for (const { el, style, x, y } of window.__queueLayout || []) {
+          if (!el.isConnected) continue;
+          if (style === null) el.removeAttribute('style'); else el.setAttribute('style', style);
+          el.scrollLeft = x; el.scrollTop = y;
+        }
+        if (window.__queueScroll) scrollTo(...window.__queueScroll);
+      });
+    }
+    const restored = await page.evaluate(() => ({ width: innerWidth, height: innerHeight,
+      horizontalScroll: document.documentElement.scrollWidth > innerWidth + 1,
+      stylesRestored: window.__queueLayout.every(({ el, style }) => !el.isConnected || el.getAttribute('style') === style),
+      scrollRestored: window.__queueLayout.every(({ el, x, y }) => !el.isConnected || Math.abs(el.scrollLeft-x) <= 1 && Math.abs(el.scrollTop-y) <= 1)
+        && Math.abs(scrollX-window.__queueScroll[0]) <= 1 && Math.abs(scrollY-window.__queueScroll[1]) <= 1 }));
+    S.validateGeometry(before, restored);
+    const violations = fullAxe.violations.map(v => ({ id: v.id, impact: v.impact, nodes: v.nodes.map(n => n.target) }));
+    const incompleteRules = fullAxe.incomplete.map(v => v.id);
+    const geometryOK = !before.horizontalScroll && !before.dark && before.left >= -1 && before.right <= width + 1 && before.scroll <= before.client + 1;
+    const row = { screen: name, width, before, restored, bounds, violations, incompleteRules,
+      complete: geometryOK && !!reading && !!bounds };
+    O.screens.push(row);
+    fs.writeFileSync(path.join(out, 'pages', slug + '-axe.json'), JSON.stringify(S.scrubTree(fullAxe, scrub), null, 2), { flag: 'wx' });
+    fs.writeFileSync(path.join(out, 'pages', slug + '-geometry.json'), JSON.stringify(row, null, 2), { flag: 'wx' });
+    const text = await page.$eval(selector, el => el.innerText);
+    fs.writeFileSync(path.join(out, 'pages', slug + '-text.txt'), scrub(text), { flag: 'wx' });
+    if (!row.complete || violations.length || incompleteRules.length) O.findings.push({ issue: 'Screen requires review', screen: name, width });
+  }
+
+  async function rows() {
+    return page.$$eval('section[aria-labelledby="dashboard-needs-you"] li.dashboard-needs-item', nodes => nodes.map(el => {
+      const a = el.querySelector('a');
+      return { title: a.innerText.trim(), href: a.getAttribute('href'), visible: a.checkVisibility({ visibilityProperty: true, opacityProperty: true }), text: el.innerText };
+    }));
+  }
+  async function openOverflow() {
+    const handle = await page.$('section[aria-labelledby="dashboard-needs-you"] details');
+    assert.ok(handle, 'Known seventh issue requires overflow');
+    if (!await handle.evaluate(el => el.open)) {
+      const summary = await handle.$('summary'); await summary.click();
+    }
+  }
+  async function exactLink(route, finalTab) {
+    assert.ok(await visibleLink(page, u => u.origin === ORIGIN && u.pathname + u.search + u.hash === route), 'Exact visible queue link missing');
+    const wanted = new URL(route, ORIGIN);
+    if (finalTab) wanted.searchParams.set('tab', finalTab);
+    await page.waitForFunction(({ path, query, hash }) => location.pathname === path && location.search === query && location.hash === hash,
+      { timeout: 45000 }, { path: wanted.pathname, query: wanted.search, hash: wanted.hash });
+    await B.settle(page, 350);
+  }
+  async function grantDestination(route, tab, text, disclosure) {
+    await exactLink(route);
+    const wanted = new URL(route, ORIGIN);
+    const actual = await page.evaluate(({ id, tab, text, disclosure }) => {
+      const el = document.getElementById(id);
+      return { path: location.pathname, query: location.search, hash: location.hash,
+        selected: !!document.querySelector(`a[data-page-tab="${tab}"][aria-current="page"]`),
+        visible: !!el?.checkVisibility({ visibilityProperty: true, opacityProperty: true }),
+        identity: !!el?.innerText.includes(text), disclosure: disclosure ? !!el?.innerText.replace(/\s+/g, ' ').includes(disclosure) : true };
+    }, { id: wanted.hash.slice(1), tab, text, disclosure });
+    const expected = { path: wanted.pathname, query: wanted.search, hash: wanted.hash };
+    O.responses.push({ kind: 'scoped-grant-destination', width: page.viewport().width, ...actual, expected });
+    S.validateTarget(actual, expected);
+    assert.equal(actual.disclosure, true, 'Funding uncertainty disclosure missing');
+    await screen(tab === 'gaps' ? 'grant-project-target' : 'grant-opportunity-target');
+  }
+
+  await step('queue-setup', async () => {
+    const owner = await read('/api/workspaces/current');
+    assert.equal(owner.role, 'owner');
+    assert.equal(owner.name, inputs.organization);
+    ids.workspaceId = owner.workspaceId; O.synthetic.workspaceId = owner.workspaceId;
+    const projects = await read('/api/projects');
+    const saved = projects.projects.find(p => p.id === ids.projectId);
+    assert.equal(saved?.workspace_id, owner.workspaceId); assert.equal(saved?.name, inputs.projectName);
+    for (const title of titles) {
+      const created = await create(`/api/projects/${ids.projectId}/records`, { recordType: 'issue', title, severity: 'medium', status: 'open', description: 'Synthetic local queue receipt. No agency or real assignment.' });
+      assert.equal(created.recordType, 'issue'); assert.equal(created.record?.title, title); assert.equal(created.record?.status, 'open');
+      assert.match(created.record?.id, /^[a-f0-9-]{36}$/);
+      O.synthetic.issueCount++;
+    }
+    const opportunity = await create('/api/funding-opportunities', { projectId: ids.projectId, title: opportunityTitle, status: 'open', decisionState: 'monitor', decisionDueAt: due(-3), closesAt: due(20), summary: 'Synthetic local navigation record. No funding claim or external application.' });
+    ids.opportunityId = opportunity.opportunityId;
+    assert.equal(opportunity.opportunity.project_id, ids.projectId); assert.equal(opportunity.opportunity.workspace_id, ids.workspaceId);
+    const invoice = await create('/api/invoicing/invoices', { workspaceId: ids.workspaceId, projectId: ids.projectId, invoiceNumber,
+      amount: '123.45', status: 'draft', dueDate: due(7).slice(0, 10), retentionPercent: '0', supportingDocsStatus: 'pending',
+      notes: 'Synthetic draft for label and route distinction. Never submit or pay.' });
+    ids.invoiceId = invoice.invoice.id;
+    assert.equal(invoice.invoice.workspace_id, ids.workspaceId); assert.equal(invoice.invoice.project_id, ids.projectId);
+    assert.equal(invoice.invoice.status, 'draft'); assert.equal(invoice.invoice.funding_award_id, null);
+    O.synthetic.opportunityId = ids.opportunityId; O.synthetic.invoiceId = ids.invoiceId;
+  });
+
+  for (const width of [1440, 390]) await step(width === 1440 ? 'queue-desktop' : 'queue-phone', async () => {
+    await page.setViewport({ width, height: 900 });
+    await go('/dashboard');
+    const currentScope = await page.$eval('nav[aria-label="Whose work to show"] [aria-current="page"]', el => el.innerText);
+    assert.equal(currentScope, 'Whole workspace');
+    const collapsed = await rows();
+    O.responses.push({ kind: 'queue-receipts', phase: 'collapsed', width, rows: collapsed });
+    S.validateQueue(collapsed, titles, false);
+    assert.ok(!(await page.$eval('main', el => el.innerText)).includes('Nothing is waiting on anyone here.'), 'Known queue work appeared empty');
+    await screen('queue-collapsed');
+    await openOverflow();
+    const expanded = await rows();
+    O.responses.push({ kind: 'queue-receipts', phase: 'expanded', width, rows: expanded });
+    S.validateQueue(expanded, titles, true);
+    await screen('queue-expanded');
+    await grantDestination(`/grants?focusProjectId=${ids.projectId}#grants-funding-need-editor`, 'gaps', inputs.projectName,
+      'still needs a recorded funding-need anchor before funding gaps and award coverage can be calculated.');
+    await go('/dashboard'); await openOverflow();
+    await grantDestination(`/grants?focusOpportunityId=${ids.opportunityId}#funding-opportunity-${ids.opportunityId}`, 'opportunities', opportunityTitle);
+    await go('/dashboard');
+    const invoiceRow = await page.$$eval('li.dashboard-rail-item', (nodes, number) => nodes.filter(el => el.innerText.includes('Invoice ' + number)).map(el => ({ text: el.innerText, href: el.querySelector('a')?.getAttribute('href') })), invoiceNumber);
+    O.responses.push({ kind: 'invoice-link-observed', width, rows: invoiceRow });
+    assert.equal(invoiceRow.length, 1); assert.ok(invoiceRow[0].text.includes('Invoice window'));
+    assert.ok(!invoiceRow[0].text.includes('Grant decision'));
+    const invoiceRoute = `/projects/${ids.projectId}#project-invoice-${ids.invoiceId}`;
+    assert.equal(invoiceRow[0].href, invoiceRoute);
+    await exactLink(invoiceRoute, 'funding');
+    assert.ok(await page.$('a[data-page-tab="funding"][aria-current="page"]'), 'Invoice anchor opened wrong project tab');
+    const invoiceTarget = await page.$eval(`#project-invoice-${ids.invoiceId}`, el => ({ text: el.innerText, visible: el.checkVisibility({ visibilityProperty: true }) }));
+    assert.ok(invoiceTarget.visible && invoiceTarget.text.includes(invoiceNumber) && /draft/i.test(invoiceTarget.text));
+    O.responses.push({ kind: 'invoice-destination', width, invoiceId: ids.invoiceId, draft: true, awardLinked: false, ...invoiceRow[0] });
+    await screen('invoice-target');
+    await go('/dashboard');
+    await exactLink('/my-work?scope=all_projects');
+    const workText = await page.$eval('main', el => el.innerText);
+    for (const title of titles) assert.ok(workText.includes(title), 'My Work dropped known issue');
+    await screen('my-work');
+    O.queueWidths.push(width);
+  });
+}
+module.exports = { navigate, queue };

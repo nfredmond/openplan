@@ -1,0 +1,28 @@
+{
+  "app": "0d99132278b32c3f480ad06eeac0f668a1247de2",
+  "operator": "18959807da932b6a1562afabc4c02c550ce959c3",
+  "sha256": {
+    "qa-harness/award-job-journey.js": "9942b8b43916007d0c8dd3ca9928834720b6805a8485b3b1c1c4682b0161284d",
+    "qa-harness/journey-browser-lib.js": "5b2c00f29c76170536cd2fc55c25c9321256c5fbb6d58c7e736b8e1d5ef30ea7",
+    "qa-harness/award-job-journey-lib.js": "4eff92452ab010515680e0dd1766ede9c6a2600342c97697753158bf6b5dc0a4",
+    "qa-harness/award-job-navigation.js": "26b196a1cf673d8adcdbfacdffb5d03a5da08f0babaa7988161f498a7cb79633",
+    "qa-harness/first-job-journey-lib.js": "227a30eb30f321432171c354c55551fd98ff3c7f132197b99a3013f304c62cbd",
+    "qa-harness/journey-campaign-lib.js": "414778d03131982621929c0bd255d8b9d6544ffc12ea39c86f63896351634d3e",
+    "qa-harness/atp-job-journey-lib.js": "2c70b8e8192ae2bee45f2f308b42a5c818c009e7807cfcd26d23d5fdbe1e7dff",
+    "qa-harness/harness-env.js": "9ea4baf1acb6aa29f66679e1186f9a5f0c499aeac70f825f5134d3faefd38948",
+    "qa-harness/fixtures/award-job-rehearsal-inputs.json": "3b03ad3613d1823c3e8bad8470b8491c40f3ea2de42b00f30be11cdc718016a5",
+    "schemas/proven_job_definitions.v1.json": "321b3d9a8e9a281df501f3eda5f3a68548d9f00fc6286afe45377f6c14655969",
+    "openplan/src/app/(app)/dashboard/page.tsx": "790725a8870196613dbeff42edc18e0b810653e23b83f26b726ed08bc7948d0e",
+    "openplan/src/components/dashboard/needs-you-list.tsx": "4aa1522fbfb2ef0414b5dd7797ea3de410621014f507425ca313f5e9885aae31",
+    "openplan/src/lib/operations/grants-links.ts": "3cfef190fb7123b96a4062ea219079d3fd430e229e7eeaa167bb0bcfca5e2abd",
+    "openplan/src/app/api/projects/[projectId]/records/route.ts": "fc8f6eeee885c67b06ecfd115620a4446e7565d6dc050fd5beec7a34a9df175a",
+    "openplan/src/app/api/funding-opportunities/route.ts": "14e7db07dcb64a39c6ba057f712e642954a4e67435de193214fb9a7a43086d8e",
+    "openplan/src/app/api/invoicing/invoices/route.ts": "a8d3f89422a4c2d64ff9cce7fb2a775b63ddd238d05d94c7609fc1b8793b96e1",
+    "openplan/supabase/migrations/20261212022752_reimbursement_retention_and_ceiling.sql": "0030d9a0889c965d161ab5dd52e5fdb9547f9552eee7569eab6c7b139c732517"
+  },
+  "operatorSources": {
+    "../report/source-adapter.cjs": "f1b13a73d3c77bdfcf1280f451a2ad2e23e63a4e85d005292fb81cf70f96ccfb",
+    "../report/safeguards.cjs": "dd355af55ea356e7717dd80aafea7be26e395e1e53ed16c12efcfcdb3c6c0d3c",
+    "../report/report-steps.cjs": "d6d996952b59bb00dd36ded7670b0049ae9d630ba37fadaec14e47b04d7de723"
+  }
+}

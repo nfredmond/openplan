@@ -1,0 +1,99 @@
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const base = require('../report/safeguards.cjs');
+const ORIGIN = 'http://localhost:3590', AUTH = 'http://127.0.0.1:58591';
+const uuid = value => /^[a-f0-9-]{36}$/.test(value || '');
+
+function scrubTree(value, scrub) {
+  if (typeof value === 'string') return scrub(value);
+  if (Array.isArray(value)) return value.map(item => scrubTree(item, scrub));
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, scrubTree(item, scrub)]));
+  return value;
+}
+
+function validateCaptureText(text, secrets) {
+  assert.ok(!/https?:\/\/|[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.test(text), 'Refused screen containing a raw address');
+  assert.ok(!secrets.some(secret => typeof secret === 'string' && secret.length > 6 && text.includes(secret)), 'Refused screen containing credential material');
+}
+
+function browserAllowed(value, method = 'GET', synthetic, scope, postData) {
+  try {
+    const u = new URL(value);
+    if (u.username || u.password) return false;
+    if (u.href === 'about:blank') return method === 'GET';
+    if (u.origin === AUTH) {
+      if (method === 'GET' && u.pathname === '/auth/v1/verify') return u.searchParams.get('type') === 'signup';
+      if (method === 'GET' && u.pathname === '/auth/v1/user') return true;
+      if (method === 'POST' && u.pathname === '/auth/v1/signup') return JSON.parse(postData).email === scope?.recipient;
+      if (method === 'POST' && u.pathname === '/auth/v1/token') {
+        const grant = u.searchParams.get('grant_type');
+        if (grant === 'password') return JSON.parse(postData).email === scope?.recipient;
+        return ['refresh_token', 'pkce'].includes(grant);
+      }
+      return false;
+    }
+    if (u.origin !== ORIGIN) return false;
+    if (method === 'GET' || method === 'HEAD') {
+      if (u.pathname.startsWith('/_next/') || ['/favicon.ico', '/icon.png', '/manifest.webmanifest'].includes(u.pathname)) return true;
+      if (/^\/(?:sign-up|sign-in|auth\/callback|dashboard|projects(?:\/[a-f0-9-]{36})?|grants|my-work|workspace)$/.test(u.pathname)) return true;
+      return ['/api/health', '/api/workspaces/current', '/api/projects', '/api/workspaces/roster'].includes(u.pathname);
+    }
+    if (method !== 'POST') return false;
+    const body = JSON.parse(postData);
+    if (u.pathname === '/api/projects') return body.projectName === scope?.projectName && body.summary === scope?.projectSummary;
+    const routeScoped = (u.pathname === `/api/projects/${synthetic?.projectId}/records` && body.recordType === 'issue')
+      || (u.pathname === '/api/funding-opportunities' && body.projectId === synthetic?.projectId)
+      || (u.pathname === '/api/invoicing/invoices' && body.projectId === synthetic?.projectId && body.workspaceId === synthetic?.workspaceId && body.status === 'draft' && !body.fundingAwardId);
+    return routeScoped && scope?.write?.route === u.pathname && JSON.stringify(body) === JSON.stringify(scope.write.body);
+  } catch { return false; }
+}
+
+function checkSourceLocks(root, home) {
+  const locks = JSON.parse(fs.readFileSync(path.join(home, 'source-lock.json')));
+  assert.deepEqual(Object.keys(locks.operatorSources).sort(), ['../report/report-steps.cjs', '../report/safeguards.cjs', '../report/source-adapter.cjs']);
+  for (const [file, hash] of Object.entries(locks.operatorSources)) {
+    assert.equal(crypto.createHash('sha256').update(fs.readFileSync(path.join(home, file))).digest('hex'), hash, 'Operator copy differs');
+  }
+  for (const [file, hash] of Object.entries(locks.sha256)) {
+    assert.equal(crypto.createHash('sha256').update(fs.readFileSync(path.join(root, file))).digest('hex'), hash, 'Pinned source differs');
+  }
+}
+
+function validateQueue(rows, titles, expanded) {
+  assert.equal(new Set(rows.map(r => r.title)).size, rows.length, 'Duplicate queue receipt');
+  for (const title of titles) assert.equal(rows.filter(r => r.title === title).length, 1, 'Missing known queue work');
+  const knownVisible = rows.filter(r => titles.includes(r.title) && r.visible);
+  assert.equal(knownVisible.length, expanded ? 7 : 6, 'Queue overflow visibility differs');
+  for (const row of rows.filter(r => titles.includes(r.title))) assert.match(row.href, /^\/projects\/[a-f0-9-]{36}#project-issues$/, 'Issue destination differs');
+}
+
+function validateTarget(actual, expected) {
+  assert.equal(actual.path, expected.path, 'Destination path differs');
+  assert.equal(actual.query, expected.query, 'Destination scope differs');
+  assert.equal(actual.hash, expected.hash, 'Destination anchor differs');
+  assert.equal(actual.visible, true, 'Target is not visible');
+  assert.equal(actual.selected, true, 'Wrong grants tab');
+  assert.equal(actual.identity, true, 'Target lost saved identity');
+}
+
+function validateCompletion(o) {
+  for (const key of ['blockedRequests', 'httpErrors', 'findings']) assert.equal(o[key].length, 0, 'Retained failure requires review');
+  assert.equal(o.console.length, 0, 'Console warnings or errors require review');
+  const names = ['health-start', 'sign-up', 'confirm-email', 'create-project', 'queue-setup', 'queue-desktop', 'queue-phone', 'health-end'];
+  assert.deepEqual(o.steps.map(s => s.step), names, 'Missing or reordered step');
+  assert.ok(o.steps.every(s => s.status === 'passed'), 'Incomplete step');
+  assert.deepEqual(o.queueWidths, [1440, 390]);
+  assert.equal(o.responses.filter(r => r.kind === 'scoped-grant-destination').length, 4);
+  assert.equal(o.responses.filter(r => r.kind === 'invoice-destination').length, 2);
+  assert.equal(o.screens.length, 12, 'Missing desktop or phone screen evidence');
+  assert.ok(o.screens.every(s => s.complete === true && s.violations.length === 0 && s.incompleteRules.length === 0), 'Incomplete accessibility reading');
+  assert.ok(uuid(o.synthetic?.projectId) && uuid(o.synthetic?.workspaceId));
+  assert.equal(o.synthetic.issueCount, 7);
+  const files = new Set(o.screens.map(s => `${s.screen}-${s.width}`));
+  assert.equal(files.size, 12, 'Duplicated screen evidence');
+}
+
+module.exports = { ...base, browserAllowed, checkSourceLocks, validateQueue, validateTarget, validateCompletion, scrubTree, validateCaptureText };

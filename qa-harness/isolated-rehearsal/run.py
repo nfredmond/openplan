@@ -15,6 +15,9 @@ VERSION = '20261212022752'
 MIGRATION = VERSION + '_reimbursement_retention_and_ceiling.sql'
 MIGRATION_HASH = '0030d9a0889c965d161ab5dd52e5fdb9547f9552eee7569eab6c7b139c732517'
 COUNT = 459
+if os.environ.get('SCOPE')=='queue':
+    PIN = '0d99132278b32c3f480ad06eeac0f668a1247de2'
+    TREE = 'fce40f7c3e546ea769c41e00700c431638ca755c'
 if os.environ.get('SCOPE')=='report458':
     # The report-only deployment candidate runs against its own predecessor catalog.
     PIN = 'c2418c28668fe1619961f72b7a7419306e19ff33'
@@ -166,11 +169,30 @@ def finance_complete(result,folder):
     return required==set((folder/'pdf-renderings').glob('*.png')) and all(
         f.stat().st_size>1800 and f.read_bytes()[:8]==b'\x89PNG\r\n\x1a\n' for f in required)
 
+def queue_complete(result,folder):
+    expected={(name,width) for name in ('queue-collapsed','queue-expanded','grant-project-target','grant-opportunity-target',
+                                         'invoice-target','my-work') for width in (1440,390)}
+    screens=result.get('screens',[])
+    if len(screens)!=len(expected) or {(s['screen'],s['width']) for s in screens}!=expected:
+        return False
+    for name,width in expected:
+        for kind in ('normal','full'):
+            file=folder/'screens'/f'{name}-{width}-{kind}.png'
+            if not file.is_file() or file.stat().st_size<1800:
+                return False
+            with file.open('rb') as stream:
+                head=stream.read(24)
+            if head[:8]!=b'\x89PNG\r\n\x1a\n' or int.from_bytes(head[16:20],'big')!=width:
+                return False
+            if int.from_bytes(head[20:24],'big')<900 or (kind=='normal' and int.from_bytes(head[20:24],'big')!=900):
+                return False
+    return True
+
 def exercise(role,web,build):
     source()
     health(web,build)
     check_db()
-    if role in ('finance','report'):
+    if role in ('finance','report','queue'):
         env=CHECKS/role/'environment.json'
         env.write_text(json.dumps(dict(actualMigrationCount=COUNT, actualMigrationLatest=VERSION, appOrigin=ORIGIN,
             buildId=build, buildTree=str(REPO), commit=PIN, mailpitOrigin=MAIL, productionMode='next-start',
@@ -191,9 +213,10 @@ def exercise(role,web,build):
         raise
     count=save_files(role,folder)
     result=json.loads(completion.read_bytes()) if completion.is_file() else {}
-    if role in ('finance','report'):
+    if role in ('finance','report','queue'):
         ok=result.get('completed') is True and result.get('acceptanceClaim') is False and not result.get('findings')
         if role=='finance': ok=ok and finance_complete(result,OUTPUT/role)
+        if role=='queue': ok=ok and queue_complete(result,OUTPUT/role)
     else:
         ok=(result.get('mode')=='rehearsal' and result.get('expectedCommit')==PIN and result.get('furthestStep')=='health-end'
             and result.get('baseUrl')==ORIGIN and not result.get('findings') and not result.get('unexpectedConsoleErrors')
@@ -212,7 +235,7 @@ def main():
     require(os.environ.get('GITHUB_REPOSITORY')=='nfredmond/openplan' and os.environ.get('GITHUB_REF')=='refs/heads/work/rehearsal-runner-20261213'
         and os.environ.get('GITHUB_EVENT_NAME')=='workflow_dispatch' and os.environ.get('GITHUB_ACTOR')=='nfredmond','manual run only')
     scope=os.environ.get('SCOPE')
-    required={'all':['report','finance','county','city','tribal-area'],'report':['report'],'report458':['report'],'finance':['finance'],'awards':['county','city','tribal-area'],'rail':['tribal-area']}[scope]
+    required={'all':['report','finance','county','city','tribal-area'],'report':['report'],'report458':['report'],'finance':['finance'],'awards':['county','city','tribal-area'],'rail':['tribal-area'],'queue':['queue']}[scope]
     record('Check application and test boundary')
     source()
     prepare()
@@ -222,6 +245,9 @@ def main():
     for pkg in [APP,REPO/'qa-harness']:
         require(launch('npm','ci','--no-audit','--no-fund',cwd=pkg,seconds=400)==0,'package install')
     source()
+    if scope=='queue':
+        require(launch('node',CHECKS/'queue/offline-controls.cjs',seconds=60)==0,'queue controls')
+        source()
     record('Start disposable Supabase and check catalog')
     require(launch(CLI,'start','--workdir',STACK,'-x','realtime,imgproxy,edge-runtime,logflare,vector,supavisor,postgres-meta,studio',cwd=APP,seconds=720)==0,'isolated database')
     check_db()
