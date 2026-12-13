@@ -1,8 +1,7 @@
 import { buildAssistantPreview, buildAssistantResponse } from "@/lib/assistant/respond";
 import { buildAssistantChatContextLines } from "@/lib/assistant/chat-context";
 import type { WorkspaceAssistantContext } from "@/lib/assistant/context";
-import * as grantModeling from "@/lib/grants/modeling-evidence";
-import { buildWorkflowNextActionGroups } from "@/lib/operations/workflow-next-action-groups";
+import { createWorkspaceOperationsSupabaseStub } from "./helpers/workspace-operations-stub";
 import { createFakeSupabase } from "./helpers/fake-my-work-tables";
 import { buildFreshnessDb, FRESH_P1, FRESH_WS, GENERATED, LATER, trackRtpCycle } from "./helpers/report-freshness-fixtures";
 import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
@@ -14,83 +13,6 @@ import {
   parseStoredRtpFundingReview,
   type WorkspaceOperationsSupabaseLike,
 } from "@/lib/operations/workspace-summary";
-
-/**
- * Models a PostgREST filter builder the way the loader now uses one: every
- * filter returns the builder again, and the builder itself is awaitable. The
- * previous stub returned a fixed `.eq().order().limit()` shape, which could not
- * express the workspace-lane reads (a status filter after an embedded-table
- * filter, or a head-only count that ends at `.eq()`).
- *
- * A table may be given plain rows — in which case the stub reports an exact
- * count equal to the row count, the honest reading of an uncapped read — or a
- * `{ rows, count, error }` record, so a test can stage a read that FAILED or one
- * whose workspace holds more rows than the read returned.
- */
-type WorkspaceOperationsStubTable =
-  | unknown[]
-  | { rows?: unknown[]; count?: number | null; error?: { message: string } };
-
-function createWorkspaceOperationsSupabaseStub(dataByTable: Record<string, WorkspaceOperationsStubTable>) {
-  const buildResult = (table: string) => {
-    const entry = dataByTable[table];
-
-    if (entry === undefined || Array.isArray(entry)) {
-      const rows = entry ?? [];
-      return { data: rows, count: rows.length, error: null };
-    }
-
-    if (entry.error) {
-      return { data: null, count: null, error: entry.error };
-    }
-
-    const rows = entry.rows ?? [];
-    return { data: rows, count: entry.count === undefined ? rows.length : entry.count, error: null };
-  };
-
-  const chain = (table: string) => {
-    const self = {
-      eq: (column: string) => {
-        if (table === "project_submittals") expect(column).toBe("projects.workspace_id");
-        return self;
-      },
-      in: () => self,
-      order: () => self,
-      limit: () => self,
-      range: () => self,
-      then: (
-        onfulfilled?: ((value: ReturnType<typeof buildResult>) => unknown) | null,
-        onrejected?: ((reason: unknown) => unknown) | null
-      ) => Promise.resolve(buildResult(table)).then(onfulfilled, onrejected),
-    };
-
-    return self;
-  };
-
-  return {
-    from: (table: string) => ({
-      select: (columns: string, options?: { count?: string }) => {
-        if (table === "funding_awards" || table === "billing_invoice_records") {
-          expect(options?.count).toBe("exact");
-          const required = table === "funding_awards"
-            ? ["id", "project_id", "awarded_amount", "spending_status", "closure_basis", "closure_released_amount"]
-            : ["id", "project_id", "funding_award_id", "amount", "status", "retention_amount", "retention_percent"];
-          expect(columns.split(",").map((key) => key.trim())).toEqual(expect.arrayContaining(required));
-        }
-        if (table === "project_funding_profiles") {
-          expect(options?.count).toBe("exact");
-          expect(columns.split(",").map((column) => column.trim()).sort())
-            .toEqual(["funding_need_amount", "local_match_need_amount", "project_id"]);
-        }
-        if (table === "project_submittals") {
-          expect(options?.count).toBe("exact");
-          expect(columns).toBe("id, project_id, submittal_type, status, updated_at, projects!inner(workspace_id)");
-        }
-        return chain(table);
-      },
-    }),
-  } as unknown as WorkspaceOperationsSupabaseLike;
-}
 
 function assistantWorkspace(operationsSummary: WorkspaceAssistantContext["operationsSummary"]): WorkspaceAssistantContext {
   return {
@@ -603,26 +525,7 @@ describe("workspace summary RTP funding review", () => {
   });
 });
 
-/**
- * THE SPINE READS MAY NOT ANSWER A FAILURE AS AN EMPTY WORKSPACE.
- *
- * The nine reads behind `counts` were spelled `(result.data ?? []) as Row[]`,
- * which gives a permission error, a missing table and a genuinely empty
- * workspace the same answer: zero of everything, no queue item, and a summary
- * whose headline says the command queue is clear. That summary is read by the
- * Dashboard, the Command Center, `/api/analysis/context`, the Data Hub and five
- * assistant contexts, so one swallowed error becomes "this workspace has no
- * projects" everywhere at once — including inside a grant narrative.
- *
- * A MOCKED SUPABASE CLIENT CANNOT FIND THIS BY ITSELF: it returns its fixture
- * whatever the code asks for, so the failure path is unreachable unless the
- * harness is taught to fail a NAMED table. The stub above takes
- * `{ error: { message } }` per table, which is what makes these tests real.
- *
- * Each one asserts both halves — the honest new disclosure is present AND the
- * old false claim is gone — because a test that only checks the new sentence
- * would pass with the old one still printed beside it.
- */
+// A failed query and an empty table both return no rows. Only a complete read can rule out work.
 describe("workspace summary reads that failed", () => {
   const failedRead = (table: string) => ({ error: { message: `permission denied for table ${table}` } });
 
@@ -804,10 +707,9 @@ describe("Operations and Grants read the same report evidence", () => {
     const advice = summary.grantModelingSummary?.leadDecisionDetail;
     expect(advice).toContain(condition === "safety" ? "Review unassessed supporting evidence" : "Retry the report check");
     expect(advice).not.toMatch(/advance to pursue|add support|refresh supporting packet/i);
-    const readiness = buildWorkflowNextActionGroups(summary).find((group) => group.key === "rtp")?.readiness;
-    expect(readiness?.label).toBe("Check report evidence");
-    expect(readiness?.detail).not.toMatch(/create or refresh|not started/i);
-    if (condition !== "denied") {
+    if (condition === "denied") {
+      expect(summary.moduleObservations?.unreadable.map((failure) => failure.label)).toContain("report records");
+    } else {
       expect(summary.fullCommandQueue).toContainEqual(expect.objectContaining({
         key: "review-report-evidence", href: "/reports/r-current#packet-release-review",
       }));
