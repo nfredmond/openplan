@@ -1,5 +1,5 @@
 import { exactCountResult } from "./helpers/exact-count-result";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only",()=>({}));
 
@@ -56,7 +56,7 @@ const invoicesLimitMock = vi.fn();
 // The production register awaits order directly; count this complete fixture there.
 const invoicesOrderMock = vi.fn(async () => exactCountResult(await invoicesLimitMock()));
 const invoicesEqMock = vi.fn(() => ({ order: invoicesOrderMock }));
-const invoicesSelectMock = vi.fn(() => ({ eq: invoicesEqMock }));
+const invoicesSelectMock = vi.fn((_columns: string) => ({ eq: invoicesEqMock }));
 
 const milestonesInMock = vi.fn(async () => ({ data: [], error: null }));
 const milestonesSelectMock = vi.fn(() => ({ in: milestonesInMock }));
@@ -181,6 +181,17 @@ describe("the reimbursement lane does not render a failed read as an answer", ()
       error: null,
     });
     invoicesLimitMock.mockResolvedValue({ data: [INVOICE_ROW], error: null });
+  });
+
+  it.each([false, true])("shows dedicated ceiling explanations beside original notes, fallback %s", async (fallback) => {
+    const result = { data: [{ ...INVOICE_ROW, notes: "Prior private register note", over_ceiling_note: "Dedicated <ceiling> basis" }], error: null };
+    if (fallback) invoicesLimitMock.mockResolvedValueOnce({ data: null, error: { message: "column reimbursement_profile_id does not exist" } });
+    invoicesLimitMock.mockResolvedValue(result);
+    await act(async () => { await renderLane(); });
+    expect(screen.getByText("Prior private register note")).toBeInTheDocument();
+    expect(screen.getByText("Over-ceiling explanation:").parentElement).toHaveTextContent("Dedicated <ceiling> basis");
+    expect(invoicesSelectMock.mock.calls).toHaveLength(fallback ? 2 : 1);
+    for (const [columns] of invoicesSelectMock.mock.calls) expect(columns.split(", ")).toContain("over_ceiling_note");
   });
 
   it("still says the register is empty when the read SUCCEEDS and there genuinely are no invoices", async () => {

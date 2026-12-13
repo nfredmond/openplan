@@ -210,6 +210,25 @@ describe("the reimbursement lane's 'Net requested' tile", () => {
     expect(tile.textContent).not.toContain("All non-rejected invoice records");
   });
 
+  it("separates claimed amounts from rejected and unlinked draft values", async () => {
+    invoicesLimitMock.mockResolvedValue({
+      data: [
+        ...INVOICE_ROWS,
+        invoiceRow({ id: "draft-probe", invoice_number: "OUT-1", funding_award_id: null, funding_awards: null, status: "draft", amount: "250000.00", net_amount: "250000.00" }),
+        invoiceRow({ id: "claim", invoice_number: "OUT-2", funding_award_id: null, funding_awards: null, status: "submitted", amount: "125.00", net_amount: "125.00" }),
+      ],
+      error: null,
+    });
+    await renderLane();
+    expect(screen.getByText("Net requested against awards").parentElement?.textContent).toContain("$130,000.33");
+    expect(screen.getByText("Net requested without an award").parentElement?.textContent).toContain("$125.00");
+    expect(screen.getByText(/net value across all statuses/).textContent).toContain("$250,125.00");
+    expect(screen.queryByText(/lower than what you are actually owed|posture is understated/)).toBeNull();
+    const badge = screen.getAllByText("Award Ridge Corridor Safety Improvements")[0];
+    expect(badge).toHaveClass("max-w-full", "whitespace-normal", "[overflow-wrap:anywhere]");
+    expect(badge).not.toHaveClass("whitespace-nowrap");
+  });
+
   it("the narrative under the filter row quotes the claimed total too", async () => {
     await renderLane();
 

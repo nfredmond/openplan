@@ -130,7 +130,7 @@ export async function ReimbursementLane({
   // caltrans_posture stays selected as the legacy read fallback for rows that
   // predate the reimbursement-profile backfill (20260727000009).
   const invoiceRegisterSelectLegacy =
-    "id, project_id, funding_award_id, invoice_number, consultant_name, billing_basis, status, invoice_date, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, supporting_docs_status, submitted_to, caltrans_posture, notes, created_at, funding_awards(id, title)";
+    "id, project_id, funding_award_id, invoice_number, consultant_name, billing_basis, status, invoice_date, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, supporting_docs_status, submitted_to, caltrans_posture, notes, over_ceiling_note, created_at, funding_awards(id, title)";
   const invoiceRegisterSelect = invoiceRegisterSelectLegacy.replace(
     "caltrans_posture,",
     "caltrans_posture, reimbursement_profile_id, reimbursement_posture, reimbursement_profile_selection, paid_date, rejection_reason, resubmits_invoice_id,"
@@ -510,25 +510,25 @@ export async function ReimbursementLane({
                 <p className="mt-1 text-sm text-muted-foreground">{invoiceSummary.overdueCount} overdue invoice record(s) still need attention.</p>
               </div>
               <div className="bg-background/70 px-4 py-4">
-                <p className="text-xs font-semibold text-muted-foreground">Award-linked</p>
-                <p className="mt-2 text-2xl font-semibold tracking-tight text-foreground">{formatCurrency(invoiceLinkageSummary.linkedNetAmount)}</p>
-                <p className="mt-1 text-sm text-muted-foreground">{invoiceLinkageSummary.linkedCount} invoice record(s) are currently part of the funding-award reimbursement chain.</p>
+                <p className="text-xs font-semibold text-muted-foreground">Net requested against awards</p>
+                <p className="mt-2 text-2xl font-semibold tracking-tight text-foreground">{formatCurrency(invoiceLinkageSummary.linkedClaimedNetAmount)}</p>
+                <p className="mt-1 text-sm text-muted-foreground">{invoiceLinkageSummary.linkedCount} linked records in all. The amount excludes drafts and rejected requests.</p>
               </div>
               <div className="bg-background/70 px-4 py-4">
-                <p className="text-xs font-semibold text-muted-foreground">Unlinked to award</p>
-                <p className="mt-2 text-2xl font-semibold tracking-tight text-foreground">{formatCurrency(invoiceLinkageSummary.unlinkedNetAmount)}</p>
-                <p className="mt-1 text-sm text-muted-foreground">{invoiceLinkageSummary.unlinkedCount} invoice record(s) still sit outside award-backed reimbursement reporting.</p>
+                <p className="text-xs font-semibold text-muted-foreground">Net requested without an award</p>
+                <p className="mt-2 text-2xl font-semibold tracking-tight text-foreground">{formatCurrency(invoiceLinkageSummary.unlinkedClaimedNetAmount)}</p>
+                <p className="mt-1 text-sm text-muted-foreground">{invoiceLinkageSummary.unlinkedCount} unlinked records in all. The amount excludes drafts and rejected requests.</p>
               </div>
             </div>
           )}
 
           {!invoiceRegisterUnavailable && invoiceLinkageSummary.unlinkedCount > 0 ? (
             <div className="mt-4 border-l-2 border-amber-300/80 bg-amber-50/80 px-4 py-3 text-sm text-amber-950 dark:border-amber-700/60 dark:bg-amber-950/25 dark:text-amber-100">
-              {invoiceLinkageSummary.unlinkedCount} invoice record{invoiceLinkageSummary.unlinkedCount === 1 ? " is" : "s are"} still unlinked to a funding award, totaling <strong>{formatCurrency(invoiceLinkageSummary.unlinkedNetAmount)}</strong>.
+              {invoiceLinkageSummary.unlinkedCount} invoice record{invoiceLinkageSummary.unlinkedCount === 1 ? " is" : "s are"} still unlinked to a funding award. Their net value across all statuses, including drafts and rejected requests, is <strong>{formatCurrency(invoiceLinkageSummary.unlinkedNetAmount)}</strong>.
               {invoiceLinkageSummary.unlinkedOverdueCount > 0
                 ? ` ${invoiceLinkageSummary.unlinkedOverdueCount} of those record${invoiceLinkageSummary.unlinkedOverdueCount === 1 ? " is" : "s are"} already overdue, totaling ${formatCurrency(invoiceLinkageSummary.unlinkedOverdueNetAmount)}.`
                 : ""}{" "}
-              Until they are linked to an award, the reimbursement totals above are lower than what you are actually owed.
+              Check each award link before using these figures. An unlinked request does not establish what a funder owes.
             </div>
           ) : null}
 
@@ -807,7 +807,7 @@ export async function ReimbursementLane({
                     <StatusBadge tone={toneForInvoiceStatus(invoice.status)}>{titleCase(invoice.status)}</StatusBadge>
                     <StatusBadge tone="info">{titleCase(invoice.billing_basis)}</StatusBadge>
                     <StatusBadge tone={toneForSupportingDocs(invoice.supporting_docs_status)}>{titleCase(invoice.supporting_docs_status)}</StatusBadge>
-                    {invoice.fundingAward ? <StatusBadge tone="neutral">Award {invoice.fundingAward.title}</StatusBadge> : null}
+                    {invoice.fundingAward ? <StatusBadge tone="neutral" className="max-w-full whitespace-normal [overflow-wrap:anywhere]">Award {invoice.fundingAward.title}</StatusBadge> : null}
                     {isFocusedRow ? <StatusBadge tone="info">Focused from triage</StatusBadge> : null}
                     {isJustRelinkedRow ? <StatusBadge tone="success">Relink just saved</StatusBadge> : null}
                     {exactMatchFundingAward ? <StatusBadge tone="success">Exact match ready</StatusBadge> : null}
@@ -851,7 +851,7 @@ export async function ReimbursementLane({
                   {isJustRelinkedRow && invoice.fundingAward ? (
                     <div className="mt-3 border-l-2 border-emerald-300/80 bg-emerald-50/80 px-4 py-3 text-sm text-emerald-950 dark:border-emerald-700/60 dark:bg-emerald-950/25 dark:text-emerald-100">
                       <p className="font-semibold tracking-tight">Relink saved in this register view</p>
-                      <p className="mt-1">This invoice now contributes to reimbursement posture through {invoice.fundingAward.title}.</p>
+                      <p className="mt-1">This invoice is now linked to {invoice.fundingAward.title}.</p>
                     </div>
                   ) : null}
 
@@ -895,6 +895,9 @@ export async function ReimbursementLane({
                     </div>
                   ) : null}
 
+                  {invoice.over_ceiling_note ? (
+                    <p className="mt-3 whitespace-pre-wrap break-words text-xs text-muted-foreground"><strong>Over-ceiling explanation:</strong> {invoice.over_ceiling_note}</p>
+                  ) : null}
                   {invoice.status === "rejected" && invoice.rejection_reason ? (
                     <p className="mt-3 text-xs text-muted-foreground">Rejected: {invoice.rejection_reason}</p>
                   ) : null}

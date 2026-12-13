@@ -47,6 +47,71 @@ describe("FundingAwardCloseoutPanel", () => {
     vi.restoreAllMocks();
   });
 
+  it("shows the full award title and the retention limit before the planner chooses close-out", () => {
+    const title = "Pedestrian inventory, public meeting records and scope reconciliation for three locations";
+    renderPanel({ awards: [{ ...OPEN_AWARD, title }] });
+    expect(screen.getByText(title)).toHaveClass("[overflow-wrap:anywhere]");
+    expect(screen.getByText(title)).not.toHaveClass("truncate");
+    expect(screen.getByText(/Keep the award open while the funder holds retention/)).toBeVisible();
+  });
+
+  it.each(["earned_coverage", "reconciled_with_balance"])("shows the held amount and settlement limit for %s", async (basis) => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: false, status: 422,
+      json: async () => ({
+        code: "retention_held",
+        error: "Close-out is blocked by held retention on paid requests",
+        details: "$40.00 remains held on paid requests. The gross claim already includes this money. OpenPlan cannot yet record a later retention payment. Keep the award open. Do not remove retention or create another claim for it.",
+        retentionHeld: 40,
+        coverage: { awardedAmount: 1000, paidAmount: 360, outstandingAmount: 640, retentionHeld: 40 },
+      }),
+    }));
+    renderPanel();
+    openConfirmStep();
+    if (basis === "reconciled_with_balance") {
+      fireEvent.click(screen.getByRole("radio", { name: /Under the ceiling/ }));
+      fireEvent.change(screen.getByLabelText("Close-out note (required)"), { target: { value: "Synthetic basis" } });
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Confirm close-out" }));
+    const text = normalizedTextOf(await screen.findByRole("alert"));
+    expect(screen.getByRole("alert")).toHaveClass("text-foreground");
+    expect(text).toContain("$40.00 remains held on paid requests");
+    expect(text).toContain("paid requests. $40.00 remains held");
+    expect(text).toContain("OpenPlan cannot yet record a later retention payment");
+    expect(text).toContain("Do not remove retention or create another claim for it.");
+    expect(text).not.toContain("coverage is short");
+    expect(text).not.toContain("$640.00 is still short");
+    expect(refreshMock).not.toHaveBeenCalled();
+  });
+
+  it("keeps a transaction retention refusal instead of substituting stale coverage guidance", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: false, status: 422,
+      json: async () => ({
+        error: "Paid requests still hold retention",
+        details: "$40.00 held; financial close-out is unavailable.",
+        coverage: { awardedAmount: 1000, paidAmount: 360, outstandingAmount: 640, retentionHeld: 0 },
+      }),
+    }));
+    renderPanel();
+    openConfirmStep();
+    fireEvent.click(screen.getByRole("button", { name: "Confirm close-out" }));
+    const text = normalizedTextOf(await screen.findByRole("alert"));
+    expect(text).toContain("$40.00 held; financial close-out is unavailable");
+    expect(text).not.toContain("coverage is short");
+    expect(text).not.toContain("$640.00 is still short");
+  });
+
+  it("does not invent financial figures when a complete read failed", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 500, json: async () => ({ error: "Failed to load linked invoices" }) }));
+    renderPanel();
+    openConfirmStep();
+    fireEvent.click(screen.getByRole("button", { name: "Confirm close-out" }));
+    const text = normalizedTextOf(await screen.findByRole("alert"));
+    expect(text).toContain("Failed to load linked invoices");
+    expect(text).not.toMatch(/\$|coverage is short/);
+  });
+
   it("names the dollar shortfall and where the unpaid money is sitting when the server refuses on coverage", async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: false,
@@ -177,10 +242,12 @@ describe("FundingAwardCloseoutPanel", () => {
     openConfirmStep();
 
     const disclosure = normalizedTextOf(
-      screen.getByText(/Rebuilds Willow Creek complete streets/).closest("ul") as HTMLElement
+      screen.getByText(/RTP funding posture for Willow Creek complete streets/).closest("ul") as HTMLElement
     );
     expect(disclosure).toContain("RTP funding posture");
-    expect(disclosure).toContain("files a close-out milestone");
+    expect(disclosure).toContain("attempts to file a close-out milestone and update the RTP funding posture");
+    expect(disclosure).toContain("Any balance released is separate from payments.");
+    expect(disclosure).not.toMatch(/fully spent/i);
     // This used to assert the panel warned that close-out was one-way, because
     // it was: no route re-opened an award, so a mis-click closed it forever.
     // PATCH /api/funding-awards/[awardId] ended that, and the disclosure was
@@ -192,7 +259,7 @@ describe("FundingAwardCloseoutPanel", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("posts the operator's close-out note and confirms the award is now fully spent", async () => {
+  it("posts the operator's close-out note and confirms the paid amount", async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       status: 200,
@@ -234,10 +301,37 @@ describe("FundingAwardCloseoutPanel", () => {
 
     const outcome = normalizedTextOf(await screen.findByRole("status"));
     expect(outcome).toContain("Closed out ATP Cycle 7 construction.");
-    expect(outcome).toContain("Marked fully spent against $1,000,000.00 paid on the $1,000,000.00 awarded.");
+    expect(outcome).toContain("$1,000,000.00 paid on the $1,000,000.00 awarded.");
     // The route logs and swallows a failed milestone insert or posture rebuild and
     // still answers 200, so the confirmation may not report them as done.
     expect(outcome).toContain("does not report on those two writes");
+    await waitFor(() => expect(refreshMock).toHaveBeenCalled());
+  });
+
+  it("distinguishes a released balance from payments on the close-out receipt", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true, status: 200,
+      json: async () => ({
+        awardId: "award-1",
+        closureBasis: "reconciled_with_balance",
+        coverage: { awardedAmount: 200000, paidAmount: 105000, outstandingAmount: 95000 },
+        releasedAmount: 95000,
+        closedAt: "2026-07-28T00:00:00.000Z",
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderPanel();
+    openConfirmStep();
+    fireEvent.click(screen.getByRole("radio", { name: /Under the ceiling/ }));
+    fireEvent.change(screen.getByLabelText("Close-out note (required)"), { target: { value: "Final costs were lower." } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm close-out" }));
+    const outcome = normalizedTextOf(await screen.findByRole("status"));
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+      basis: "reconciled_with_balance", notes: "Final costs were lower.",
+    });
+    expect(outcome).toContain("$105,000.00 paid on the $200,000.00 awarded.");
+    expect(outcome).toContain("$95,000.00 recorded as released.");
+    expect(outcome).not.toMatch(/fully spent|paid in full/i);
     await waitFor(() => expect(refreshMock).toHaveBeenCalled());
   });
 

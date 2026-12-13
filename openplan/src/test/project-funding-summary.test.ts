@@ -53,13 +53,13 @@ describe("project funding stack summary", () => {
     const summary = buildProjectFundingStackSummary(
       { funding_need_amount: 2_000_000, local_match_need_amount: 250_000 },
       [
-        { awarded_amount: 1_500_000, match_amount: 150_000, risk_flag: "none" },
-        { awarded_amount: 500_000, match_amount: 100_000, risk_flag: "watch" },
+        { id: "bridge", awarded_amount: 1_500_000, match_amount: 150_000, risk_flag: "none" },
+        { id: "path", awarded_amount: 500_000, match_amount: 100_000, risk_flag: "watch" },
       ],
       [],
       [
-        { status: "paid", amount: 900_000, retention_percent: 0, retention_amount: 0, due_date: null },
-        { status: "submitted", amount: 300_000, retention_percent: 0, retention_amount: 0, due_date: null },
+        { funding_award_id: "bridge", status: "paid", amount: 900_000, retention_percent: 0, retention_amount: 0, due_date: null },
+        { funding_award_id: "path", status: "submitted", amount: 300_000, retention_percent: 0, retention_amount: 0, due_date: null },
       ]
     );
 

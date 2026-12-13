@@ -587,7 +587,7 @@ export async function buildRtpCycleExportInput(input: {
             .in("project_id", linkedProjectIds),
           supabase
             .from("funding_awards")
-            .select("project_id, awarded_amount, match_amount, risk_flag, obligation_due_at, updated_at, created_at, id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance", {count:"exact"})
+            .select("project_id, awarded_amount, match_amount, risk_flag, obligation_due_at, updated_at, created_at, id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at", {count:"exact"})
             .in("project_id", linkedProjectIds),
           supabase
             .from("funding_opportunities")
@@ -595,7 +595,7 @@ export async function buildRtpCycleExportInput(input: {
             .in("project_id", linkedProjectIds),
           supabase
             .from("billing_invoice_records")
-            .select("project_id, status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, created_at, award_handoff_revision_id, currency_code, handoff_applicable_revision_id", {count:"exact"})
+            .select("project_id, status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, created_at, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, funding_award_id", {count:"exact"})
             .in("project_id", linkedProjectIds),
         ])
       : [
@@ -632,7 +632,7 @@ export async function buildRtpCycleExportInput(input: {
     local_match_need_amount: number | null;
     updated_at: string | null;
   };
-  type FundingAwardRow = import("@/lib/grants/award-handoff").ComparableAward & {
+  type FundingAwardRow = import("@/lib/projects/funding").FundingAwardLike & {
     project_id: string;
     awarded_amount: number | string | null;
     match_amount: number | string | null;

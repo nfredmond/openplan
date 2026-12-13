@@ -27,7 +27,7 @@ import { buildProjectFundingStackSummary } from "@/lib/projects/funding";
  * imported the award, or backfilled as `unrecorded_legacy` because it was
  * already closed before OpenPlan recorded a basis. Three different facts, one
  * reassuring colour — and colour is read long before any sentence is. These
- * tests hold the green to the one basis that earned it.
+ * tests distinguish financial closeouts from imports and unknown closures.
  */
 
 const PROJECT_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -107,11 +107,11 @@ function renderPanelWithAward(closure: ClosureColumns) {
 
 /** The class list of the badge that states the award's spending status. */
 function spendingStatusBadgeClasses(): string {
-  return screen.getByText("Fully spent").className;
+  return screen.getByText("Billing closed").className;
 }
 
 describe("a closed funding award on the project funding lane", () => {
-  it("wears the success colour only when the close-out was earned against paid invoices", () => {
+  it("shows the successful closure when paid invoices covered the award", () => {
     renderPanelWithAward({
       closure_basis: "earned_coverage",
       closed_at: "2026-05-01T18:00:00.000Z",
@@ -124,6 +124,18 @@ describe("a closed funding award on the project funding lane", () => {
     expect(screen.getByText(/Paid invoices covered the full awarded amount/i)).toBeInTheDocument();
   });
 
+  it("identifies the released balance without saying the full award was spent", () => {
+    renderPanelWithAward({
+      closure_basis: "reconciled_with_balance",
+      closed_at: "2026-05-01T18:00:00.000Z",
+      closure_note: "Final costs came in under the ceiling.",
+    });
+
+    expect(spendingStatusBadgeClasses()).toContain(SUCCESS_TONE);
+    expect(screen.getByText("Closed with balance released")).toBeInTheDocument();
+    expect(screen.queryByText("Fully spent")).toBeNull();
+  });
+
   it("does not paint a closure asserted on import as an earned one", () => {
     renderPanelWithAward({
       closure_basis: "recorded_on_import",
@@ -132,8 +144,7 @@ describe("a closed funding award on the project funding lane", () => {
       reopened_at: null,
     });
 
-    // The status still reads "Fully spent" — it is fully spent — but the colour
-    // no longer says a verification happened, and the words say who said so.
+    expect(screen.queryByText("Fully spent")).toBeNull();
     expect(spendingStatusBadgeClasses()).not.toContain(SUCCESS_TONE);
     expect(spendingStatusBadgeClasses()).toContain(INFO_TONE);
     expect(screen.getByText("Recorded as closed on import")).toBeInTheDocument();

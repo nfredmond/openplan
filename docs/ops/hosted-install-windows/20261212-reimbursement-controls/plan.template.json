@@ -1,0 +1,21 @@
+{
+  "window": "FILL-window-id",
+  "purpose": "window",
+  "capture": "FILL-fresh-capture-stamp",
+  "history": {
+    "count": 458,
+    "newest": "20261117000200"
+  },
+  "historyStatements": "FILL-from-lead-history-read",
+  "postchecks": "postchecks.sql",
+  "files": [
+    {
+      "version": "20261212022752",
+      "name": "reimbursement_retention_and_ceiling",
+      "path": "openplan/supabase/migrations/20261212022752_reimbursement_retention_and_ceiling.sql",
+      "commit": "FILL-40-character-frozen-integration-head",
+      "sha256": "0030d9a0889c965d161ab5dd52e5fdb9547f9552eee7569eab6c7b139c732517",
+      "selfWrapped": false
+    }
+  ]
+}

@@ -488,12 +488,12 @@ function fakeInvoiceClient({ data }: { data: DrawdownInvoiceLike[] }) {
       filters.push([column, value]);
       return query;
     },
-    then<T>(resolve: (value: { data: DrawdownInvoiceLike[]; error: null }) => T) {
+    then<T>(resolve: (value: { data: DrawdownInvoiceLike[]; error: null; count: number | null }) => T) {
       expect(filters).toEqual([
         ["workspace_id", "workspace-1"],
         ["funding_award_id", "award-1"],
       ]);
-      return Promise.resolve(resolve({ data, error: null }));
+      return Promise.resolve(resolve({ data, error: null, count: data.length }));
     },
   };
 
@@ -501,7 +501,8 @@ function fakeInvoiceClient({ data }: { data: DrawdownInvoiceLike[] }) {
     from(table: string) {
       expect(table).toBe("billing_invoice_records");
       return {
-        select(columns: string) {
+        select(columns: string, options?: { count?: string }) {
+          expect(options).toEqual({ count: "exact" });
           expect(columns).toContain("amount");
           expect(columns).toContain("retention_percent");
           expect(columns).toContain("retention_amount");
