@@ -37,6 +37,12 @@ export function awardObligationMetOn(award: FundingAwardLike): { date: string; s
   return null;
 }
 
+/** A missing deadline matches no award. A completed award can share the next deadline. */
+export function awardForNextObligation<T extends FundingAwardLike>(awards: readonly T[], dueAt: string | null) {
+  if (!dueAt) return null;
+  return awards.find((award) => award.obligation_due_at === dueAt && !awardObligationMetOn(award)) ?? null;
+}
+
 export type FundingOpportunityLike = {
   has_source_backed_issuance?: boolean;
   expected_award_amount?: number | string | null;

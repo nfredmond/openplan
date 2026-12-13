@@ -476,9 +476,9 @@ describe("PATCH /api/funding-awards/[awardId]", () => {
     expect(awardUpdateMock).not.toHaveBeenCalled();
   });
 
-  it("will not re-open a closed award by a bare status edit", async () => {
+  it.each(["earned_coverage", "reconciled_with_balance"])("will not re-open a closed award by a bare status edit for %s", async (basis) => {
     awardMaybeSingleMock.mockResolvedValue({
-      data: awardRow({ spending_status: "fully_spent", closure_basis: "earned_coverage" }),
+      data: awardRow({ spending_status: "fully_spent", closure_basis: basis }),
       error: null,
     });
 
@@ -489,6 +489,9 @@ describe("PATCH /api/funding-awards/[awardId]", () => {
     // The refusal names the intent that does the job, so the corrective path is
     // discoverable rather than merely closed.
     expect(json.details).toContain("reopen");
+    expect(json.details).toContain("Billing is closed");
+    expect(json.details).not.toMatch(/fully spent/i);
+    expect(json.closureBasis).toBe(basis);
     expect(awardUpdateMock).not.toHaveBeenCalled();
   });
 

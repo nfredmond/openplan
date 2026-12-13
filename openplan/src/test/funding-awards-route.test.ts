@@ -369,6 +369,8 @@ describe("/api/funding-awards", () => {
     // planner with a genuinely historical award concludes the product cannot
     // record their situation.
     expect(json.details).toContain("recordClosedOnImport");
+    expect(json.details).toContain("account for any released balance");
+    expect(json.details).not.toMatch(/fully spent/i);
     expect(awardsInsertMock).not.toHaveBeenCalled();
   });
 

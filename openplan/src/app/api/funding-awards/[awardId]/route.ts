@@ -408,8 +408,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         {
           error: "A closed award cannot be re-opened by a status edit",
           details:
-            "This award is recorded as fully spent, and changing that is not an ordinary field edit: " +
-            "it withdraws a close-out. Send a `reopen` intent with a written reason and the status the " +
+            "Billing is closed on this award. Send a `reopen` intent with a written reason and the status the " +
             "award returns to, so the re-opening is on the record.",
           closureBasis: award.closure_basis ?? null,
         },
@@ -707,7 +706,7 @@ async function handleRecordClosedOnImport({
     });
     return NextResponse.json(
       {
-        error: "This award is already recorded as fully spent",
+        error: "Billing is already closed on this award",
         details: `Its closure is on record as “${formatFundingAwardClosureBasisLabel(
           award.closure_basis
         )}”. Recording a second closure over it would overwrite that provenance. Re-open the award first if the existing closure is wrong.`,

@@ -38,6 +38,8 @@ type ProjectFundingStack = {
     reimbursementReason: string;
     awardRiskCount: number;
     nextObligationAt: string | null;
+    obligationMetCount?: number;
+    latestObligationMetOn?: string | null;
     committedFundingAmount: number;
     committedMatchAmount: number;
     requestedReimbursementAmount: number;
@@ -47,6 +49,7 @@ type ProjectFundingStack = {
   };
   linkedInvoices: BillingInvoiceRow[];
   nextObligationAward: { id: string; title: string } | null;
+  obligationDatesUnavailable?: boolean;
   latestAwardUpdatedAt: string | null;
 };
 
@@ -56,6 +59,20 @@ export type ReimbursementComposerStack = {
   summary: { uninvoicedAwardAmount: number };
   nextObligationAward: { id: string } | null;
 };
+
+function obligationLabel({ awards, summary, nextObligationAward, obligationDatesUnavailable }: ProjectFundingStack) {
+  if (obligationDatesUnavailable) return "Obligation dates unavailable";
+  if (awards.some((award) => award.latest_handoff_revision_id || award.current_handoff_revision_id)) {
+    return "Check obligation dates in the award conditions";
+  }
+  if (nextObligationAward && summary.nextObligationAt) {
+    return `Next obligation ${nextObligationAward.title} · ${formatDateTime(summary.nextObligationAt)}`;
+  }
+  if (summary.obligationMetCount === awards.length && summary.latestObligationMetOn) {
+    return `${awards.length === 1 ? "Obligated" : "All obligated, latest"} on ${summary.latestObligationMetOn}`;
+  }
+  return "Next obligation date not recorded";
+}
 
 export function GrantsAwardsReimbursementSection({
   fundingAwardsCount,
@@ -151,7 +168,7 @@ export function GrantsAwardsReimbursementSection({
   })() : null;
   return (
     <article id="grants-awards-reimbursement" className="module-section-surface">
-      <AwardFundingFacts awards={fundingProjectStacks.flatMap((s) => s.awards)} />
+      {comparable ? <AwardFundingFacts snapshot={comparable} /> : null}
       <div className="module-section-header">
         <div className="module-section-heading">
           <h2 className="module-section-title">Workspace awards and reimbursement status</h2>
@@ -163,6 +180,13 @@ export function GrantsAwardsReimbursementSection({
           {fundingProjectStacks.length > 0 ? `${fundingProjectStacks.length} project stacks` : "No award stacks yet"}
         </StatusBadge>
       </div>
+
+      {!managed && awards.length > 0 ? (
+        <p className="mt-3 text-sm text-muted-foreground">
+          These are the dollar amounts recorded on the awards. A ceiling does not establish spending authority or cash on hand.
+          Check currency, cost year and award terms before comparing funding gaps.
+        </p>
+      ) : null}
 
       <div className="module-summary-grid cols-6 mt-5">
         <div className="module-summary-card">
@@ -274,6 +298,8 @@ export function GrantsAwardsReimbursementSection({
           <div className="mt-5 module-record-list">
             {stacks.map((item) => {
               const presentation = item.reimbursement;
+              const terms = item.awards.some((award) => award.latest_handoff_revision_id || award.current_handoff_revision_id)
+                ? comparableAwardFunding(item.awards) : null;
               const exactBillingTriageInvoice = resolveProjectExactBillingTriageTarget(item.linkedInvoices.filter((invoice) => presentation.openAwardIds.includes(invoice.funding_award_id ?? "")));
               const actionLabel = presentation.financiallyClosed ? "Review closed reimbursement records"
                 : presentation.closureUnassessed && presentation.openAwardIds.length === 0 ? "Review closure records"
@@ -308,7 +334,7 @@ export function GrantsAwardsReimbursementSection({
                       {item.summary.awardRiskCount > 0 ? (
                         <StatusBadge tone="warning">{item.summary.awardRiskCount} at risk</StatusBadge>
                       ) : null}
-                      {item.summary.nextObligationAt && isDecisionSoon(item.summary.nextObligationAt) ? (
+                      {item.nextObligationAward && item.summary.nextObligationAt && isDecisionSoon(item.summary.nextObligationAt) ? (
                         <StatusBadge tone="warning">Obligation soon</StatusBadge>
                       ) : null}
                     </div>
@@ -321,11 +347,11 @@ export function GrantsAwardsReimbursementSection({
                       <p className="module-record-summary">{presentation.reimbursementReason}</p>
                     </div>
 
-                    <AwardFundingFacts awards={item.awards}/>
+                    {terms ? <AwardFundingFacts snapshot={terms} /> : null}
                     <div className="module-record-meta">
                       {item.awards.map((award) => <Link key={award.id} className="module-record-chip underline" href={`/grants/award-conditions?awardId=${award.id}`}>Conditions: {award.title}</Link>)}
-                      <span className="module-record-chip">Recorded award ceilings {item.awards.some((a)=>a.latest_handoff_revision_id) ? comparableFundingText(comparableAwardFunding(item.awards)) : formatCurrency(item.summary.committedFundingAmount)}</span>
-                      <span className="module-record-chip">Match {item.awards.some((a)=>a.latest_handoff_revision_id) ? comparableFundingText(comparableAwardFunding(item.awards),'match') : formatCurrency(item.summary.committedMatchAmount)}</span>
+                      <span className="module-record-chip">Recorded award ceilings {terms ? comparableFundingText(terms) : formatCurrency(item.summary.committedFundingAmount)}</span>
+                      <span className="module-record-chip">Match {terms ? comparableFundingText(terms, "match") : formatCurrency(item.summary.committedMatchAmount)}</span>
                       <span className="module-record-chip">Requested {formatCurrency(item.summary.requestedReimbursementAmount)}</span>
                       <span className="module-record-chip">Paid {formatCurrency(item.summary.paidReimbursementAmount)}</span>
                       <span className="module-record-chip">Outstanding {formatCurrency(item.summary.outstandingReimbursementAmount)}</span>
@@ -333,7 +359,7 @@ export function GrantsAwardsReimbursementSection({
                       {presentation.retentionHeld ? <span className="module-record-chip">Held from paid requests {formatCurrency(presentation.retentionHeld)}</span> : null}
                       {presentation.overClaimedAmount ? <span className="module-record-chip">Above individual ceilings {formatCurrency(presentation.overClaimedAmount)}</span> : null}
                       {presentation.hasReleasedBalance ? <span className="module-record-chip">Released balance {presentation.releasedAmount === null ? "Unassessed" : formatCurrency(presentation.releasedAmount)}</span> : null}
-                      <span className="module-record-chip">Next obligation {item.nextObligationAward ? `${item.nextObligationAward.title} · ${formatDateTime(item.summary.nextObligationAt)}` : "Not set"}</span>
+                      <span className="module-record-chip">{obligationLabel(item)}</span>
                     </div>
 
                     <div className="mt-4 flex flex-wrap gap-3 text-sm font-semibold">

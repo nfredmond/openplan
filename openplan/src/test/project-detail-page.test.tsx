@@ -2957,6 +2957,72 @@ describe("ProjectDetailPage", () => {
       expect(screen.queryByText(/2026-03-15/)).toBeNull();
     });
 
+    it("keeps a met award without a due date out of Next obligation", async () => {
+      seedOverdueAward();
+      const [award] = (await fundingAwardsLimitMock()).data;
+      fundingAwardsLimitMock.mockResolvedValue({
+        data: [{ ...award, obligation_due_at: null, obligated_on: "2026-03-31" }],
+        error: null,
+      });
+
+      await renderPage("funding");
+
+      const card = within(screen.getByText("Next obligation").parentElement!);
+      expect(card.getByText("Obligated on 2026-03-31. No obligation deadline is ahead.")).toBeInTheDocument();
+      expect(card.queryByText(award.title)).toBeNull();
+      expect(screen.queryByText(/Obligation (due )?Unknown/i)).toBeNull();
+      expect(fundingAwardsSelectMock.mock.calls[0][0].split(/,\s*/)).toContain("obligated_on");
+    });
+
+    it("names the award still due when another met the same deadline by milestone", async () => {
+      seedOverdueAward();
+      const [award] = (await fundingAwardsLimitMock()).data;
+      fundingAwardsLimitMock.mockResolvedValue({
+        data: [award, { ...award, id: "still-due", title: "Bridge award" }],
+        error: null,
+      });
+      obligationMilestonesEqMock.mockResolvedValue({
+        data: [{ funding_award_id: award.id, status: "complete", actual_date: "2026-03-15" }],
+        error: null,
+      });
+
+      await renderPage("funding");
+
+      const card = within(screen.getByText("Next obligation").parentElement!);
+      expect(card.getByText("Bridge award")).toBeInTheDocument();
+      expect(card.getByText(/^Obligation due /)).toBeInTheDocument();
+    });
+
+    it("keeps an undated award visible beside a completed one", async () => {
+      seedOverdueAward();
+      const [award] = (await fundingAwardsLimitMock()).data;
+      fundingAwardsLimitMock.mockResolvedValue({
+        data: [
+          { ...award, obligated_on: "2026-03-04" },
+          { ...award, obligation_due_at: null, id: "undated", title: "Undated award" },
+        ],
+        error: null,
+      });
+      await renderPage("funding");
+      const card = within(screen.getByText("Next obligation").parentElement!);
+      expect(card.getByText("1 of 2 awards obligated. Check the missing obligation date.")).toBeInTheDocument();
+      expect(card.queryByText(/No obligation deadline is ahead/)).toBeNull();
+    });
+
+    it("directs the planner to the award conditions when obligation clocks follow versioned terms", async () => {
+      seedOverdueAward();
+      const [award] = (await fundingAwardsLimitMock()).data;
+      fundingAwardsLimitMock.mockResolvedValue({
+        data: [{ ...award, latest_handoff_revision_id: "version-1", current_handoff_revision_id: "version-1", currency_code: "USD" }],
+        error: null,
+      });
+      await renderPage("funding");
+      const card = within(screen.getByText("Next obligation").parentElement!);
+      expect(card.getByText("Review award conditions")).toBeInTheDocument();
+      expect(card.getByText("Check the obligation dates for each award version.")).toBeInTheDocument();
+      expect(card.queryByText(/No obligation date recorded/)).toBeNull();
+    });
+
     it("still says overdue when the milestone is not complete", async () => {
       seedOverdueAward();
       obligationMilestonesEqMock.mockResolvedValue({

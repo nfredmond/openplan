@@ -228,7 +228,15 @@ export function ProjectFundingPanel({
   projectInvoiceTotalsWithheldReason = null,
   canCloseAwards = false,
 }: ProjectFundingPanelProps) {
-  const { obligationMetCount, latestObligationMetOn } = fundingStackSummary;
+  const { obligationMetCount, latestObligationMetOn, awardCount, comparableFunding } = fundingStackSummary;
+  const allObligated = obligationMetCount > 0 && obligationMetCount === awardCount;
+  const obligationTitle = comparableFunding ? "Review award conditions"
+    : nextObligationAward?.title ?? (allObligated ? "Obligated" : obligationMetCount > 0 ? "Date missing" : "No obligation date recorded");
+  const obligationDetail = comparableFunding ? "Check the obligation dates for each award version."
+    : nextObligationAward ? `Obligation due ${fmtDateTime(nextObligationAward.obligation_due_at)}.`
+    : allObligated ? `${awardCount === 1 ? "Obligated" : "All obligated, latest"} on ${latestObligationMetOn}. No obligation deadline is ahead.`
+    : obligationMetCount > 0 ? `${obligationMetCount} of ${awardCount} awards obligated. Check the missing obligation date.`
+    : "Add obligation dates to your awards and this will warn you before a deadline passes.";
   const usage = fundingStackSummary.reimbursementCoverageRatio;
   const percentOfCeilings = usage === null ? null
     : usage > 0 && usage < 0.01 ? "Less than 1%"
@@ -410,14 +418,8 @@ export function ProjectFundingPanel({
             </div>
             <div className="rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
               <p className="text-xs font-semibold text-muted-foreground">Next obligation</p>
-              <h3 className="mt-2 text-sm font-semibold text-foreground">{nextObligationAward?.title ?? (obligationMetCount > 0 ? "Obligated" : "No obligation date recorded")}</h3>
-              <p className="mt-2 text-sm text-muted-foreground">
-                {nextObligationAward
-                  ? `Obligation due ${fmtDateTime(nextObligationAward.obligation_due_at)}.`
-                  : obligationMetCount > 0
-                  ? `Obligated on ${latestObligationMetOn}. No obligation deadline is ahead.`
-                  : "Add obligation dates to your awards and this will warn you before a deadline passes."}
-              </p>
+              <h3 className="mt-2 text-sm font-semibold text-foreground">{obligationTitle}</h3>
+              <p className="mt-2 text-sm text-muted-foreground">{obligationDetail}</p>
             </div>
           </div>
 
@@ -529,7 +531,9 @@ export function ProjectFundingPanel({
                       </div>
 
                       {award.latest_handoff_revision_id ? <AwardFundingFacts awards={[award]}/> : <p className="mt-1.5 text-label text-muted-foreground">
-                        Awarded {fmtCurrency(award.awarded_amount)} · Match {awardMatchText(award.match_amount, award.match_posture)} · {awardInvoiceTotalsWithheldReason ? "Reimbursed and outstanding withheld" : `Reimbursed ${fmtCurrency(awardInvoiceSummary?.paidNetAmount ?? 0)} · Outstanding ${fmtCurrency(awardInvoiceSummary?.outstandingNetAmount ?? 0)}`} · Obligation {fmtDateTime(award.obligation_due_at)}{award.opportunity?.title ? ` · ${award.opportunity.title}` : ""}
+                        Awarded {fmtCurrency(award.awarded_amount)} · Match {awardMatchText(award.match_amount, award.match_posture)} · {awardInvoiceTotalsWithheldReason ? "Reimbursed and outstanding withheld" : `Reimbursed ${fmtCurrency(awardInvoiceSummary?.paidNetAmount ?? 0)} · Outstanding ${fmtCurrency(awardInvoiceSummary?.outstandingNetAmount ?? 0)}`}
+                        {award.obligation_due_at ? ` · Obligation deadline ${fmtDateTime(award.obligation_due_at)}` : ""}
+                        {award.opportunity?.title ? ` · ${award.opportunity.title}` : ""}
                       </p>}
 
                       {/*

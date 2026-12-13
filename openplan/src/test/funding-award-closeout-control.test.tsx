@@ -242,10 +242,12 @@ describe("FundingAwardCloseoutPanel", () => {
     openConfirmStep();
 
     const disclosure = normalizedTextOf(
-      screen.getByText(/Rebuilds Willow Creek complete streets/).closest("ul") as HTMLElement
+      screen.getByText(/RTP funding posture for Willow Creek complete streets/).closest("ul") as HTMLElement
     );
     expect(disclosure).toContain("RTP funding posture");
-    expect(disclosure).toContain("files a close-out milestone");
+    expect(disclosure).toContain("attempts to file a close-out milestone and update the RTP funding posture");
+    expect(disclosure).toContain("Any balance released is separate from payments.");
+    expect(disclosure).not.toMatch(/fully spent/i);
     // This used to assert the panel warned that close-out was one-way, because
     // it was: no route re-opened an award, so a mis-click closed it forever.
     // PATCH /api/funding-awards/[awardId] ended that, and the disclosure was
@@ -257,7 +259,7 @@ describe("FundingAwardCloseoutPanel", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("posts the operator's close-out note and confirms the award is now fully spent", async () => {
+  it("posts the operator's close-out note and confirms the paid amount", async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       status: 200,
@@ -299,10 +301,37 @@ describe("FundingAwardCloseoutPanel", () => {
 
     const outcome = normalizedTextOf(await screen.findByRole("status"));
     expect(outcome).toContain("Closed out ATP Cycle 7 construction.");
-    expect(outcome).toContain("Marked fully spent against $1,000,000.00 paid on the $1,000,000.00 awarded.");
+    expect(outcome).toContain("$1,000,000.00 paid on the $1,000,000.00 awarded.");
     // The route logs and swallows a failed milestone insert or posture rebuild and
     // still answers 200, so the confirmation may not report them as done.
     expect(outcome).toContain("does not report on those two writes");
+    await waitFor(() => expect(refreshMock).toHaveBeenCalled());
+  });
+
+  it("distinguishes a released balance from payments on the close-out receipt", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true, status: 200,
+      json: async () => ({
+        awardId: "award-1",
+        closureBasis: "reconciled_with_balance",
+        coverage: { awardedAmount: 200000, paidAmount: 105000, outstandingAmount: 95000 },
+        releasedAmount: 95000,
+        closedAt: "2026-07-28T00:00:00.000Z",
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderPanel();
+    openConfirmStep();
+    fireEvent.click(screen.getByRole("radio", { name: /Under the ceiling/ }));
+    fireEvent.change(screen.getByLabelText("Close-out note (required)"), { target: { value: "Final costs were lower." } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm close-out" }));
+    const outcome = normalizedTextOf(await screen.findByRole("status"));
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+      basis: "reconciled_with_balance", notes: "Final costs were lower.",
+    });
+    expect(outcome).toContain("$105,000.00 paid on the $200,000.00 awarded.");
+    expect(outcome).toContain("$95,000.00 recorded as released.");
+    expect(outcome).not.toMatch(/fully spent|paid in full/i);
     await waitFor(() => expect(refreshMock).toHaveBeenCalled());
   });
 

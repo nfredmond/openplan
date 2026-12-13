@@ -74,6 +74,10 @@ describe("Grants reimbursement closure presentation", () => {
     render(<GrantsAwardsReimbursementSection {...props()} />);
     expect(screen.getByText("Financially closed")).toBeInTheDocument();
     expect(screen.getByText("Closed with balance released")).toBeInTheDocument();
+    expect(screen.getByText("Recorded award ceilings $200,000.00")).toBeInTheDocument();
+    expect(screen.getByText("Match $50,000.00")).toBeInTheDocument();
+    expect(screen.queryByText(/Recorded award ceilings: Unassessed/)).toBeNull();
+    expect(screen.getByText(/Check currency, cost year and award terms/)).toBeInTheDocument();
     expect(card("Uninvoiced")).toHaveTextContent("$0.00");
     expect(screen.getByText("Uninvoiced $0.00")).toBeInTheDocument();
     expect(screen.getByText("Released balance $95,000.00")).toBeInTheDocument();
@@ -184,6 +188,15 @@ describe("Grants reimbursement closure presentation", () => {
     expect(summarizeGrantsReimbursement({ ...item, summary: { ...item.summary, outstandingReimbursementAmount: 0 } }).financiallyClosed).toBe(false);
     render(<GrantsAwardsReimbursementSection {...props(item)} />);
     expect(screen.getByText("Review version-bound award ledger")).toBeInTheDocument();
+    expect(screen.getByText("Check obligation dates in the award conditions")).toBeInTheDocument();
+    expect(screen.queryByText("Next obligation date not recorded")).toBeNull();
+    expect(screen.queryByText(/Check currency, cost year and award terms/)).toBeNull();
+    if (field === "current_handoff_revision_id") {
+      expect(screen.getByText("Recorded award ceilings 200000 CAD")).toBeInTheDocument();
+      expect(screen.getByText("Match 50000 CAD")).toBeInTheDocument();
+    } else {
+      expect(screen.getByText(/^Recorded award ceilings Unassessed/)).toBeInTheDocument();
+    }
     expect(card("Uninvoiced")).toHaveTextContent("Unassessed");
     expect(screen.queryByText("Financially closed")).not.toBeInTheDocument();
   });

@@ -37,6 +37,7 @@ import {
   isGrantsSourcingCommand,
 } from "@/lib/operations/grants-links";
 import {
+  awardForNextObligation,
   buildProjectFundingStackSummary,
 } from "@/lib/projects/funding";
 import {
@@ -120,7 +121,7 @@ function looksLikePendingColumn(message: string | null | undefined): boolean {
  * derived from.
  *
  * Derived by insertion rather than written out twice: the two lists must differ
- * only in the closure-provenance columns, and a hand-maintained second literal
+ * only in obligation and closure details, and a hand-maintained second literal
  * drifts. `closure_basis`, `closed_at`, `closure_note`, `closure_released_amount` and `reopened_at` are
  * what let the close-out panel tell an earned close-out from one asserted on
  * import — without them in the select the panel truthfully says it does not
@@ -131,7 +132,7 @@ const FUNDING_AWARD_SELECT_LEGACY =
   "id, funding_opportunity_id, project_id, program_id, title, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, awarded_amount, match_amount, obligation_due_at, spending_status, risk_flag, notes, updated_at, created_at, funding_opportunities(id, title), programs(id, title), projects(id, name)";
 const FUNDING_AWARD_SELECT = FUNDING_AWARD_SELECT_LEGACY.replace(
   "spending_status,",
-  "spending_status, closure_basis, closed_at, closure_note, closure_released_amount, reopened_at,"
+  "spending_status, obligated_on, closure_basis, closed_at, closure_note, closure_released_amount, reopened_at,"
 );
 
 export default async function GrantsPage({
@@ -510,7 +511,9 @@ export default async function GrantsPage({
         awardLinkedInvoicesByProjectId.get(project.id) ?? []
       );
       const linkedInvoiceSummary = summarizeBillingInvoiceRecords(awardLinkedInvoicesByProjectId.get(project.id) ?? []);
-      const nextObligationAward = awards.find((award) => award.obligation_due_at === summary.nextObligationAt) ?? null;
+      const nextObligationAward = fundingAwardsRead.error
+        ? null
+        : awardForNextObligation(awards, summary.nextObligationAt);
       const latestAwardUpdatedAt = awards.reduce<string | null>((latest, award) => {
         if (!latest) return award.updated_at;
         return new Date(award.updated_at).getTime() > new Date(latest).getTime() ? award.updated_at : latest;
@@ -523,6 +526,7 @@ export default async function GrantsPage({
         linkedInvoices: awardLinkedInvoicesByProjectId.get(project.id) ?? [],
         linkedInvoiceSummary,
         nextObligationAward,
+        obligationDatesUnavailable: Boolean(fundingAwardsRead.error),
         latestAwardUpdatedAt,
       };
     })

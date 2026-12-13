@@ -518,8 +518,7 @@ function FundingAwardCloseoutRow({
           <p className="text-sm font-semibold">Re-open {award.title}?</p>
           <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
             <li>
-              Withdraws the close-out: the award stops reading as fully spent, and its closure basis, date
-              and author are cleared from the record.
+              Reopens billing and clears the closure basis, date and author from the current award record.
             </li>
             <li>
               The re-opening itself is kept: date, reason and who did it stay on the award even if it is
@@ -609,10 +608,10 @@ function FundingAwardCloseoutRow({
         <div className="mt-3 rounded-[0.5rem] border border-border/60 bg-background/70 px-3 py-3">
           <p className="text-sm font-semibold">Close out {award.title}?</p>
           <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
-            <li>Marks the award fully spent, and files a close-out milestone on {projectName}.</li>
+            <li>Closes billing. Any balance released is separate from payments.</li>
             <li>
-              Rebuilds {projectName}&rsquo;s RTP funding posture. The funding status this project shows
-              on its own page and in the grants queue is recomputed from the change.
+              OpenPlan also attempts to file a close-out milestone and update the RTP funding posture for {projectName}.
+              Check both records after closing.
             </li>
             <li>
               Reversible, but not quietly: re-opening a closed award needs a written reason, and both the
@@ -705,7 +704,7 @@ function FundingAwardCloseoutRow({
           <p className="text-sm font-semibold">Closed out {award.title}.</p>
           {outcome.coverage ? (
             <p className="mt-1">
-              Marked fully spent against {formatCurrency(outcome.coverage.paidAmount)} paid on the{" "}
+              {formatCurrency(outcome.coverage.paidAmount)} paid on the{" "}
               {formatCurrency(outcome.coverage.awardedAmount)} awarded.
             </p>
           ) : null}

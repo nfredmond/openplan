@@ -95,6 +95,7 @@ export type FundingAwardRow = import("@/lib/grants/award-handoff").ComparableAwa
   awarded_amount: number | string | null;
   match_amount: number | string | null;
   obligation_due_at: string | null;
+  obligated_on?: string | null;
   spending_status: string | null;
   closure_basis?: string | null;
   closed_at?: string | null;

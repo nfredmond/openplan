@@ -873,6 +873,35 @@ describe("GrantsPage", () => {
     }
   );
 
+  it("uses the recorded obligation date to distinguish awards with the same deadline", async () => {
+    seedComposerStackAward();
+    const [award] = (await fundingAwardsOrderMock()).data;
+    const due = "2026-03-31T17:00:00.000Z";
+    fundingAwardsOrderMock.mockResolvedValue({
+      data: [
+        { ...award, title: "Already obligated", obligation_due_at: due, obligated_on: "2026-03-01" },
+        { ...award, id: "still-due", title: "Still due", obligation_due_at: due, obligated_on: null },
+      ],
+      error: null,
+    });
+    await renderPage({ tab: "awards" });
+    expect(fundingAwardsSelectMock.mock.calls[0][0].split(/,\s*/)).toContain("obligated_on");
+    expect(screen.getByText(/^Next obligation Still due/)).toBeInTheDocument();
+    expect(screen.queryByText(/^Next obligation Already obligated/)).toBeNull();
+  });
+
+  it("shows completion when an obligated award has no due date", async () => {
+    seedComposerStackAward();
+    const [award] = (await fundingAwardsOrderMock()).data;
+    fundingAwardsOrderMock.mockResolvedValue({
+      data: [{ ...award, obligation_due_at: null, obligated_on: "2026-03-31" }],
+      error: null,
+    });
+    await renderPage({ tab: "awards" });
+    expect(screen.getByText("Obligated on 2026-03-31")).toBeInTheDocument();
+    expect(screen.queryByText(/^Next obligation /)).toBeNull();
+  });
+
   it("asks the database how each closed award was closed, and repeats the answer verbatim", async () => {
     // The regression this pins: the closure-provenance columns
     // (20260729000001) existed, the API wrote them, and the close-out control
@@ -921,6 +950,9 @@ describe("GrantsPage", () => {
     const [retryColumns] = fundingAwardsSelectMock.mock.calls[1];
     expect(retryColumns).not.toContain("closure_basis");
     expect(retryColumns).not.toContain("closure_released_amount");
+    expect(retryColumns).not.toContain("obligated_on");
+    expect(screen.getByText("Obligation dates unavailable")).toBeInTheDocument();
+    expect(screen.queryByText("Next obligation date not recorded")).toBeNull();
 
     expect(screen.getByText("Safety corridor construction award")).toBeInTheDocument();
     expect(screen.getByText("Closure basis not loaded")).toBeInTheDocument();
