@@ -44,6 +44,16 @@ good(() => S.validateTarget({ ...target, color: 'harmless' }, target));
 for (const [key, value, reason] of [['path', '/invoicing', /path/], ['query', '', /scope/], ['hash', '#wrong', /anchor/], ['visible', false, /visible/], ['selected', false, /tab/], ['identity', false, /identity/]]) bad(() => S.validateTarget({ ...target, [key]: value }, target), reason);
 const scope = { recipient: 'synthetic@openplan.test', projectName: 'Synthetic project', projectSummary: 'Synthetic only', write: { route: `/api/projects/${uuid}/records`, body: { recordType: 'issue', title: 'Synthetic issue' } } };
 const synthetic = { projectId: uuid, workspaceId: uuid };
+for (const p of ['/', '/terms', '/privacy', '/legal', '/icon.svg']) {
+  good(() => assert.ok(S.browserAllowed(browser.ORIGIN+p+'?_rsc=test', 'GET', null, scope)));
+  good(() => assert.equal(S.browserAllowed(browser.ORIGIN+p, 'POST', null, scope, '{}'), false));
+}
+for (const p of ['signup','token','user']) {
+  good(() => assert.ok(S.browserAllowed(browser.AUTH+'/auth/v1/'+p, 'OPTIONS', null, scope)));
+  good(() => assert.equal(S.browserAllowed('https://example.invalid/auth/v1/'+p, 'OPTIONS', null, scope), false));
+}
+good(() => assert.equal(S.browserAllowed(browser.AUTH+'/auth/v1/admin/users', 'OPTIONS', null, scope), false));
+good(() => assert.equal(S.browserAllowed(browser.AUTH+'/auth/v1/signup', 'POST', null, scope, '{"email":"other@openplan.test"}'), false));
 good(() => assert.ok(S.browserAllowed('http://localhost:3590/dashboard', 'GET', null, scope)));
 good(() => assert.ok(S.browserAllowed('http://localhost:3590' + scope.write.route, 'POST', synthetic, scope, JSON.stringify(scope.write.body, null, 2))));
 good(() => S.validateCaptureText('Synthetic queue, with harmless punctuation.', ['test-secret-password']));

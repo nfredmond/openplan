@@ -25,6 +25,9 @@ function browserAllowed(value, method = 'GET', synthetic, scope, postData) {
     if (u.username || u.password) return false;
     if (u.href === 'about:blank') return method === 'GET';
     if (u.origin === AUTH) {
+      // The local Auth endpoint is a separate origin. Permit its browser
+      // preflight only. The following request must still match the owner.
+      if (method === 'OPTIONS') return ['/auth/v1/signup','/auth/v1/token','/auth/v1/user'].includes(u.pathname);
       if (method === 'GET' && u.pathname === '/auth/v1/verify') return u.searchParams.get('type') === 'signup';
       if (method === 'GET' && u.pathname === '/auth/v1/user') return true;
       if (method === 'POST' && u.pathname === '/auth/v1/signup') return JSON.parse(postData).email === scope?.recipient;
@@ -37,7 +40,8 @@ function browserAllowed(value, method = 'GET', synthetic, scope, postData) {
     }
     if (u.origin !== ORIGIN) return false;
     if (method === 'GET' || method === 'HEAD') {
-      if (u.pathname.startsWith('/_next/') || ['/favicon.ico', '/icon.png', '/manifest.webmanifest'].includes(u.pathname)) return true;
+      if (u.pathname.startsWith('/_next/') || ['/favicon.ico', '/icon.png', '/icon.svg', '/manifest.webmanifest'].includes(u.pathname)) return true;
+      if (['/', '/terms', '/privacy', '/legal'].includes(u.pathname)) return true;
       if (/^\/(?:sign-up|sign-in|auth\/callback|dashboard|projects(?:\/[a-f0-9-]{36})?|grants|my-work|workspace)$/.test(u.pathname)) return true;
       return ['/api/health', '/api/workspaces/current', '/api/projects', '/api/workspaces/roster'].includes(u.pathname);
     }
