@@ -12,7 +12,14 @@ const A = require('./source-adapter.cjs');
 const SOURCE = R.HARNESS;
 const read = relative => fs.readFileSync(path.join(SOURCE, relative), 'utf8');
 const result = { schema: 'private.recipient-offline.v1', acceptanceClaim: false, at: new Date().toISOString(), cases: [], sourcePins: {}, limits: ['No browser, services, HTTP, database, suite or build runs.', 'Production pure functions and isolated route guard fragments run with synthetic inputs.', 'Filing uses query fixtures and response stubs. This does not prove RLS, transaction isolation or complete route behavior.', 'No full React rendering, click, keyboard, artifact transport or screen-reader proof.'] };
-function record(name, fn) { return Promise.resolve().then(fn).then(() => result.cases.push({ name, passed: true })); }
+async function record(name, fn) {
+  try { await fn(); }
+  catch (error) {
+    result.cases.push({ name, passed: false });
+    throw error;
+  }
+  result.cases.push({ name, passed: true });
+}
 function compile(source, bindings, names) {
   const js = stripTypeScriptTypes(source, { mode: 'strip' }).replace(/^import[\s\S]*?;\s*/gm, '').replace(/^export /gm, '');
   return vm.compileFunction(js + '\nreturn {' + names.join(',') + '};', Object.keys(bindings))(...Object.values(bindings));
@@ -71,7 +78,28 @@ async function main() {
   await record('isolated signup stack configuration passes', () => S.validateStack(stack));
   await record('harmless stack comment and line endings survive', () => S.validateStack(('# harmless\n' + stack).replace(/\n/g, '\r\n')));
   for (const [before, after] of [['award1212', 'wrong-project'], ['58591', '54321'], ['58594', '54324'], ['http://localhost:3590', 'https://example.test'], ['enable_confirmations = true', 'enable_confirmations = false'], ['enabled = false', 'enabled = true']]) await record('broken stack ' + before + ' fails', () => assert.throws(() => S.validateStack(stack.replace(before, after))));
-  await record('local app and signup requests pass', () => { assert.ok(S.browserAllowed(env.appOrigin + '/programs')); assert.ok(S.browserAllowed(env.stackApiOrigin + '/auth/v1/signup', 'POST')); });
+  const owner = 'recipient-' + 'a'.repeat(24) + '@openplan.test';
+  const other = owner.replace('aaa', 'bbb');
+  const auth = env.stackApiOrigin + '/auth/v1/';
+  await record('local app and exact owner signup pass', () => {
+    assert.ok(S.browserAllowed(env.appOrigin + '/programs'));
+    assert.ok(S.browserAllowed(auth + 'signup', 'POST', owner, JSON.stringify({ email: owner })));
+    assert.ok(S.browserAllowed(auth + 'signup?example=1', 'POST', owner, JSON.stringify({ other: 'harmless', email: owner })));
+    assert.ok(S.browserAllowed(auth + 'token?grant_type=password', 'POST', owner, JSON.stringify({ email: owner })));
+  });
+  for (const path of ['signup', 'token?grant_type=pkce', 'user']) {
+    await record('local Auth preflight ' + path, () => assert.ok(S.browserAllowed(auth + path, 'OPTIONS')));
+  }
+  await record('local Auth preflight cannot authorize unrelated requests', () => {
+    for (const path of ['admin/users', 'verify', 'signup/other', 'logout']) assert.equal(S.browserAllowed(auth + path, 'OPTIONS'), false);
+    for (const url of ['https://example.org/auth/v1/signup', env.stackApiOrigin + '/rest/v1/measure_claims']) assert.equal(S.browserAllowed(url, 'OPTIONS'), false);
+    for (const path of ['signup', 'token?grant_type=password']) {
+      for (const body of [undefined, 'bad', '{}', JSON.stringify({ email: other })]) assert.equal(S.browserAllowed(auth + path, 'POST', owner, body), false);
+      assert.equal(S.browserAllowed(auth + path, 'POST', 'unrelated', JSON.stringify({ email: 'unrelated' })), false);
+    }
+    assert.equal(S.browserAllowed(auth + 'token?grant_type=other', 'POST', owner, '{}'), false);
+    assert.equal(S.browserAllowed(auth + 'verify?type=recovery', 'GET'), false);
+  });
   await record('health and isolated Mailpit reads pass', () => { assert.ok(S.nodeAllowed(env.appOrigin + '/api/health')); assert.ok(S.nodeAllowed(env.mailpitOrigin + '/api/v1/search?query=to%3Asynthetic%40openplan.test')); });
   await record('broken Node boundary refuses application writes', () => assert.equal(S.nodeAllowed(env.appOrigin + '/api/programs'), false));
   await record('matching public health passes expected-history check', () => R.validateHealth({ status: 'ok', service: 'openplan', deployment: { commit: env.commit.slice(0, 12), migrations: { expected: 459, latest: env.actualMigrationLatest } } }, env));

@@ -194,6 +194,7 @@ async function main() {
   }, 25 * 60000);
   // An in-memory, isolated browser context is used. No existing Chrome session.
   const guarded = new WeakSet();
+  let owner = null;
   async function guardPage(page) {
     if (guarded.has(page)) return;
     guarded.add(page);
@@ -202,9 +203,9 @@ async function main() {
     await page.setRequestInterception(true);
     page.on('request', (request) => {
       const url = new URL(request.url());
-      const allowed = require('./safeguards.cjs').browserAllowed(url.href, request.method(), observations.synthetic);
+      const allowed = require('./safeguards.cjs').browserAllowed(url.href, request.method(), owner, request.postData());
       if (!allowed || url.username || url.password) {
-        observations.blockedRequests.push({ step: currentStep, protocol: url.protocol, host: url.host, path: '[omitted]' });
+        observations.blockedRequests.push({ step: currentStep, method: request.method(), protocol: url.protocol, host: url.host, path: url.origin === AUTH && /^\/auth\/v1\/[a-z]+$/.test(url.pathname) ? url.pathname : '[omitted]' });
         void request.abort('blockedbyclient').catch(() => {});
       } else void request.continue().catch(() => {});
     });
@@ -230,6 +231,8 @@ async function main() {
     navigate: (page, route, ids) => navigate({ page, route, ids, B: B0, observations }),
     trackStep: (entry) => { currentStep = entry.step; observations.steps.push(entry); },
     wrapBrowser: (B) => ({ ...B, IDLE_TIMEOUT_MS: 8000, settle: (page, ms = 350) => page.waitForNetworkIdle({ idleTime: 400, timeout: 8000 }).catch(() => {}).then(() => B.sleep(ms)), signUpAndConfirm: async (args) => {
+      ensure(owner === null && /^recipient-[a-f0-9]{24}@openplan\.test$/.test(args.email), 'Expected a single local synthetic owner');
+      owner = args.email;
       secrets.push(...args.secrets);
       try { return await signup(args); }
       finally { secrets.push(...args.secrets); }

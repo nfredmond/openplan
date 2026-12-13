@@ -6,7 +6,7 @@ const MAIL = 'http://127.0.0.1:58594';
 const normalize = value => String(value).replace(/\s+/g, ' ').trim();
 
 // Restrict browser requests before they leave the isolated browser context.
-function browserAllowed(value, method = 'GET', scope = null) {
+function browserAllowed(value, method = 'GET', recipient = null, body) {
   try {
     const url = new URL(value);
     if (url.username || url.password) return false;
@@ -14,7 +14,19 @@ function browserAllowed(value, method = 'GET', scope = null) {
     if (url.protocol === 'data:') return method === 'GET';
     if (url.protocol === 'blob:') return method === 'GET' && url.origin === ORIGIN;
     if (url.origin === ORIGIN) return !/\/public-share(?:\/|$)/.test(url.pathname);
-    if (url.origin === AUTH) return /^\/auth\/v1\/(?:signup|token|user|logout|verify)$/.test(url.pathname) && ['GET', 'POST'].includes(method);
+    if (url.origin === AUTH) {
+      // The isolated app and Auth have different ports. Only the expected
+      // endpoints need a browser preflight. Authorize the actual request separately.
+      if (method === 'OPTIONS') return ['/auth/v1/signup', '/auth/v1/token', '/auth/v1/user'].includes(url.pathname);
+      if (method === 'GET' && url.pathname === '/auth/v1/user') return true;
+      if (method === 'GET' && url.pathname === '/auth/v1/verify') return url.searchParams.get('type') === 'signup';
+      if (method !== 'POST' || !/^recipient-[a-f0-9]{24}@openplan\.test$/.test(recipient)) return false;
+      if (url.pathname === '/auth/v1/signup') return JSON.parse(body).email === recipient;
+      if (url.pathname !== '/auth/v1/token') return false;
+      const grant = url.searchParams.get('grant_type');
+      if (grant === 'password') return JSON.parse(body).email === recipient;
+      return grant === 'pkce' || grant === 'refresh_token';
+    }
     return false;
   } catch { return false; }
 }
