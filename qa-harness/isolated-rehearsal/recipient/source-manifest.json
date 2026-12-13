@@ -1,5 +1,5 @@
 {
-  "candidate": "c802ee5f9425a17504f6c16536d784b1c490d2f2",
+  "candidate": "cbcbfdfd4bb1bf3a36e1b3854fa60c1886be7bbd",
   "sources": {
     "openplan/src/lib/measures/fund.ts": "67928893471c587116c59f341edc5ca071c34b52c75a48167ed38809bb39726f",
     "openplan/src/lib/measures/allocation.ts": "27e0dcb1dab3ca54ab546ed0fa4f68d1b1473ed71201f7d921c42336f8fb84b2",
@@ -13,7 +13,7 @@
     "openplan/src/components/measures/claim-composer.tsx": "d4b9ea19aa50fbc706deb6f4c9421a96c3bb95c15a69bf5baaf22e25a5893c81",
     "openplan/src/components/measures/claim-decision-controls.tsx": "347faabaa8c17dbb040e88d8d9abaea989b64253c48f3dd949605550e96bc0e2",
     "openplan/src/components/measures/measure-fund-setup.tsx": "e30b78bf88c1adf423d7d6bc6b3abd734dfc2693816547def4bb98c2b1da9bee",
-    "openplan/src/components/measures/measure-fund-panel.tsx": "7670b7ccdc714facefcf7f2b943c8f54da17fb4bbf7d1052eac605daefbf5bc8",
+    "openplan/src/components/measures/measure-fund-panel.tsx": "9955b634a9aa2bc5a35055922164ab4f3849f4cd2c25a60851d2e053e973272e",
     "openplan/src/components/measures/measure-public-share-control.tsx": "5929a8d4f411a2f64a3727b8bf3cc1786a9e93e61d4cbd857fa38567af142565",
     "openplan/src/components/measures/recipient-composer.tsx": "7347b8783c1b010cd3f97b06709450c0c8485e50f09ef4dbf9a448287a7eb4ea",
     "openplan/src/lib/measures/oversight-statement.ts": "fb0beb43d6094bce804187890d21382d2f11641ecc5f55e504ff61396480e779",
@@ -27,9 +27,12 @@
     "openplan/src/app/api/measures/[measureId]/claims/[claimId]/route.ts": "6eaa6c88814d3f7716a5a8efb21465643ffb18ea1b9e8246fada3a0e6b77b216",
     "openplan/src/app/api/measures/[measureId]/statement/route.ts": "bb7d63e6e1d7950df7df878e2d4ce10152f65daa8f1466c75e02a0cd1f94d6d6",
     "openplan/src/components/ui/guided-flow.tsx": "aee5df69a44014b7d59ce42393da238dffa2ac35eb33b3358a545434026d09d2",
-    "openplan/src/components/ui/confirm-dialog.tsx": "3000cbb67162b1ba2a8cea6b45ecd51975b17ee2f1ab7e2aa5877e98c45dbe79"
+    "openplan/src/components/ui/confirm-dialog.tsx": "3000cbb67162b1ba2a8cea6b45ecd51975b17ee2f1ab7e2aa5877e98c45dbe79",
+    "openplan/src/components/measures/moe-editor.tsx": "c8e6a85d60ba572b142bcd80e7f895f7e3844d4b323b7e85cb0e20c5ca0054c9",
+    "openplan/src/components/measures/basis-value-editor.tsx": "79a5460aeea37ca14a87be46e27d99f81a0088467d182d9df39beb8c3fa12cd7",
+    "openplan/src/test/measure-period-page.test.tsx": "2840ecdd92c628e25e836901df669b1e4777cd687f93bcf84821480b0d4dc036"
   },
-  "harnessCommit": "c802ee5f9425a17504f6c16536d784b1c490d2f2",
+  "harnessCommit": "cbcbfdfd4bb1bf3a36e1b3854fa60c1886be7bbd",
   "harnessSources": {
     "qa-harness/award-job-journey.js": "9942b8b43916007d0c8dd3ca9928834720b6805a8485b3b1c1c4682b0161284d",
     "qa-harness/journey-browser-lib.js": "aa5462d5aa3e5049f4c7337361908eb8e16e1174fb6a6a3ac4aa8e2d6ad7067a",

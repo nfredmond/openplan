@@ -16,8 +16,8 @@ MIGRATION = VERSION + '_reimbursement_retention_and_ceiling.sql'
 MIGRATION_HASH = '0030d9a0889c965d161ab5dd52e5fdb9547f9552eee7569eab6c7b139c732517'
 COUNT = 459
 if os.environ.get('SCOPE')=='recipient459':
-    PIN = 'c802ee5f9425a17504f6c16536d784b1c490d2f2'
-    TREE = '00300b507251c37b77507a1e7106078dc4677852'
+    PIN = 'cbcbfdfd4bb1bf3a36e1b3854fa60c1886be7bbd'
+    TREE = 'ab386902568c08d811529b04bab87cbbc1460cd8'
 if os.environ.get('SCOPE')=='awards':
     PIN = '7ce63b7a54a1ab3807afb323349a30d376abae13'
     TREE = 'bdd87448069d0d10862942701d8c3d087712eea4'
@@ -346,6 +346,45 @@ workspace-lane-counts-cannot-fake-a-zero.test.ts workspace-summary.test.ts""".sp
     receipt['unit'].update(check_test_result(data,files))
     record('Verified all selected test files')
 
+def table_checks():
+    record('Check keyboard table faults and original source')
+    ui=APP/'src/components/measures'
+    names=['measure-fund-panel','basis-value-editor','moe-editor']
+    files={n:ui/(n+'.tsx') for n in names}
+    original={n:f.read_bytes() for n,f in files.items()}
+    tests=['node','node_modules/vitest/vitest.mjs','run','src/test/measure-period-page.test.tsx',
+           '-t','keeps the three wide tables','--no-file-parallelism','--maxWorkers=1','--reporter=json']
+    cases=[('harmless',names[0],b'mt-4 overflow-x-auto',b'overflow-x-auto mt-4',None)]
+    for n in names:
+        cases.extend([('no-tab-'+n,n,b'tabIndex={0}',b'tabIndex={-1}','expected -1 to be'),
+                      ('no-label-'+n,n,b'aria-labelledby=',b'data-labelledby=','Unable to find an accessible element with the role')])
+    targets=[]
+    for tag,n,old,new,reason in cases:
+        target=files[n]
+        require(original[n].count(old)==1 and target.read_bytes()==original[n],'table source changed')
+        report=CHECKS/(tag+'.json')
+        try:
+            target.write_bytes(original[n].replace(old,new))
+            rc=launch(*tests,'--outputFile='+str(report),cwd=APP,seconds=100)
+            data=json.loads(report.read_bytes())
+            hits=[c for s in data['testResults'] for c in s['assertionResults'] if c['status']!='pending' and 'keeps the three wide tables' in c['title']]
+            require(len(hits)==1,'missing keyboard assertion')
+            if reason:
+                require(rc==1 and data['numFailedTests']==1 and hits[0]['status']=='failed'
+                        and reason in str(hits[0]['failureMessages']),'wrong table failure')
+            else:
+                require(rc==0 and data['success'] is True and hits[0]['status']=='passed','harmless layout changed')
+            targets.append(dict(case=tag,exit=rc,result=hits[0]['status']))
+            receipt['tableChecks']=targets
+            record('Checked '+tag)
+        finally:
+            target.write_bytes(original[n])
+            require(target.read_bytes()==original[n],'table restoration')
+    source()
+    require(launch('node','node_modules/eslint/bin/eslint.js','--max-warnings=0',
+            *files.values(),'src/test/measure-period-page.test.tsx',cwd=APP,seconds=120)==0,'measure table lint')
+    record('Table sources restored and linted')
+
 def main():
     require(os.environ.get('GITHUB_REPOSITORY')=='nfredmond/openplan' and os.environ.get('GITHUB_REF')=='refs/heads/work/rehearsal-runner-20261213'
         and os.environ.get('GITHUB_EVENT_NAME')=='workflow_dispatch' and os.environ.get('GITHUB_ACTOR')=='nfredmond','manual run only')
@@ -362,6 +401,7 @@ def main():
     source()
     if scope=='recipient459':
         require(launch('node',CHECKS/'recipient/static-check.cjs',seconds=90)==0,'recipient controls')
+        table_checks()
         joined_tests()
         source()
     if scope=='queue':

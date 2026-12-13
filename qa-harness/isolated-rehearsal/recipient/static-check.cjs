@@ -174,7 +174,13 @@ async function main() {
   await record('broken statement identity fails', () => assert.throws(() => S.validateStatement(html.replace(identity.title, 'Other fund'), identity), /identity/));
   await record('broken active statement fails', () => assert.throws(() => S.validateStatement(html + '<script>alert(1)</script>', identity), /active/));
   const completion = { acceptanceClaim: false, blockedRequests: [], httpErrors: [], findings: [], console: [], steps: S.REQUIRED_STEPS.map(step => ({ step, status: 'passed' })), screens: ['program-guided-review', 'periods-and-receipts', 'later-period-categories', 'earlier-period-categories', 'draft-claim', 'submitted-claims', 'final-ledger', 'actual-annual-statement', 'phone-navigation-return'].flatMap(screen => [1440, 390].map(width => ({ screen, width }))), artifacts: [{ bytes: 1200, sha256: 'a'.repeat(64) }] };
+  completion.keyboardTables = [['measure-receipts', 'What the fund has received'], ['measure-apportionment', 'The figures the ordinance apportions on'], ['measure-moe', 'Maintenance of effort']].map(([id, name]) => ({ id, name, tabIndex: 0, width: 300, scrollWidth: 750, left: 0, after: 40 }));
   await record('completion fixture passes', () => S.validateCompletion(completion));
+  await record('harmless different region sequence', () => S.validateCompletion({ ...completion, keyboardTables: completion.keyboardTables.slice().reverse() }));
+  for (const [key, bad] of Object.entries({ name: 'unrelated', tabIndex: -1, left: 1, after: 0, width: 0, scrollWidth: 300, id: 'measure-moe' })) {
+    const keyboardTables = completion.keyboardTables.map((row, i) => i === 0 ? { ...row, [key]: bad } : row);
+    await record('broken keyboard ' + key, () => assert.throws(() => S.validateCompletion({ ...completion, keyboardTables }), /[Tt]able/));
+  }
   await record('harmless retained warning survives', () => S.validateCompletion({ ...completion, console: [{ kind: 'warning', message: 'Synthetic warning for review' }] }));
   await record('broken completion missing phone screen fails', () => assert.throws(() => S.validateCompletion({ ...completion, screens: completion.screens.filter(row => row.width !== 390) }), /screen/));
   await record('broken completion missing step fails', () => assert.throws(() => S.validateCompletion({ ...completion, steps: completion.steps.slice(1) }), /step/));

@@ -115,7 +115,17 @@ function validateStatement(html, { title, fiscalYear }) {
 }
 
 const REQUIRED_STEPS = ['health-start', 'sign-up', 'confirm-email', 'set-workspace-place', 'program-visible-create', 'fund-visible-setup', 'periods-visible-create-and-allocate', 'period-category-switch', 'draft-visible-file-and-submit', 'later-visible-file', 'review-approve-pay-visible', 'deny-visible', 'statement-visible-open-and-retain', 'phone-visible-navigation', 'health-end'];
+function validateTables(rows) {
+  const expected = { 'measure-receipts': 'What the fund has received', 'measure-apportionment': 'The figures the ordinance apportions on', 'measure-moe': 'Maintenance of effort' };
+  assert.deepEqual(rows.map(r => r.id).sort(), Object.keys(expected).sort(), 'Missing or duplicate measure table');
+  for (const r of rows) {
+    assert.equal(r.name, expected[r.id], 'Wrong table label');
+    assert.equal(r.tabIndex, 0, 'Table missing from keyboard sequence');
+    assert.ok(r.width > 0 && r.width < r.scrollWidth && r.left === 0 && r.after > r.left && r.after <= r.scrollWidth - r.width + 1, 'Table did not scroll');
+  }
+}
 function validateCompletion(observations) {
+  validateTables(observations.keyboardTables);
   assert.equal(observations.acceptanceClaim, false, 'Preparation and exercise cannot grant acceptance');
   for (const key of ['blockedRequests', 'httpErrors', 'findings']) assert.deepEqual(observations[key], [], key + ' requires review');
   assert.ok(!observations.console.some(entry => ['error', 'pageerror'].includes(entry.kind)), 'Console errors require review');
@@ -126,4 +136,4 @@ function validateCompletion(observations) {
   assert.equal(observations.artifacts.length, 1, 'A usable statement is required');
   assert.ok(observations.artifacts[0].bytes >= 1000 && /^[a-f0-9]{64}$/.test(observations.artifacts[0].sha256), 'Statement custody is incomplete');
 }
-module.exports = { browserAllowed, nodeAllowed, validateStack, validateCreatedRecipient, validateProgramDialog, validateGeometry, validateFullBounds, validateLedger, validateDecisionRequest, validateStatement, validateCompletion, REQUIRED_STEPS, normalize };
+module.exports = { browserAllowed, nodeAllowed, validateStack, validateCreatedRecipient, validateProgramDialog, validateGeometry, validateFullBounds, validateLedger, validateDecisionRequest, validateStatement, validateCompletion, validateTables, REQUIRED_STEPS, normalize };

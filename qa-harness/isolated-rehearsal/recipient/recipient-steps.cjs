@@ -78,9 +78,18 @@ async function recipient(ctx) {
   async function cardButton(card, text) {
     for (const button of await card.$$('button')) {
       if (await button.evaluate((el, wanted) => el.innerText.trim() === wanted && !!el.getClientRects().length, text)) {
-        await button.evaluate(el => el.scrollIntoView({ block: 'center' }));
+        await button.evaluate(el => el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' }));
+        await page.waitForFunction(el => {
+          const r = el.getBoundingClientRect();
+          return el.contains(document.elementFromPoint(r.left + r.width/2, r.top + r.height/2));
+        }, { timeout: 7000 }, button);
         assert.equal(await button.evaluate(el => el.disabled), false, 'Decision button disabled: ' + text);
-        await button.click();
+        if (text.startsWith('Confirm: ')) {
+          await button.focus();
+          assert.ok(await button.evaluate(el => document.activeElement === el), 'Decision does not take focus');
+          await page.keyboard.press('Enter');
+        } else await button.click();
+        O.responses.push({ kind: 'visible-action', label: text, via: text.startsWith('Confirm: ') ? 'Enter' : 'click' });
         return;
       }
     }
@@ -174,6 +183,7 @@ async function recipient(ctx) {
     }
     if (['under_review', 'approved', 'paid', 'denied'].includes(status)) await fill('#decision-note-' + claim.id, 'Private synthetic exercise. No public decision or payment.');
     await screen('decision-' + claim.reference + '-' + status);
+    await B.settle(page, 350);
     card = await claimCard(claim.reference);
     const result = await answer(root() + '/claims/' + claim.id, 'PATCH', () => cardButton(card, 'Confirm: ' + target), 200);
     S.validateDecisionRequest(result.sent, { status, updatedAt: claim.updatedAt });
@@ -205,6 +215,27 @@ async function recipient(ctx) {
     O.synthetic.measureId = result.body.measure?.id;
     assert.match(O.synthetic.measureId || '', /^[a-f0-9-]{36}$/);
     await rule('2026-01-01', 'old_streets', 'Synthetic prior streets');
+    await page.setViewport({ width: 390, height: 900 });
+    await B.settle(page, 300);
+    O.keyboardTables = [];
+    for (const id of ['measure-receipts', 'measure-apportionment', 'measure-moe']) {
+      const region = await page.waitForSelector('[role="region"][aria-labelledby="' + id + '"]', { visible: true });
+      const before = await region.evaluate(el => {
+        el.scrollIntoView({ block: 'center', behavior: 'instant' });
+        return { name: document.getElementById(el.getAttribute('aria-labelledby'))?.innerText.trim(),
+          tabIndex: el.tabIndex, width: el.clientWidth, scrollWidth: el.scrollWidth, left: el.scrollLeft };
+      });
+      await region.focus();
+      assert.ok(await region.evaluate(el => document.activeElement === el), 'Region cannot take focus');
+      await page.keyboard.press('ArrowRight');
+      await page.waitForFunction((el, left) => el.scrollLeft > left, { timeout: 5000 }, region, before.left);
+      const after = await region.evaluate(el => el.scrollLeft);
+      await region.evaluate(el => el.scrollTo({ left: 0, behavior: 'instant' }));
+      O.keyboardTables.push({ id, ...before, after });
+    }
+    S.validateTables(O.keyboardTables);
+    await page.setViewport({ width: 1440, height: 1000 });
+    await B.settle(page, 300);
     await rule('2026-07-01', 'new_access', 'Synthetic later access');
     await fill('#recipient-name', recipientName);
     await page.select('#recipient-kind', 'municipality');
