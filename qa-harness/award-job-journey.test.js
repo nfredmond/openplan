@@ -876,6 +876,7 @@ test('the award scanner navigates every required screen at both widths and modes
     assert.strictEqual(tab, page);
     assert.strictEqual(options.width, viewport.width);
     assert.strictEqual(options.restoreLayout, true);
+    assert.strictEqual(options.captureViewport, true);
     assert.deepStrictEqual(options.tags, require('./first-job-journey-lib').AXE_TAGS);
     assert.strictEqual(ready, observations.length);
     return { results: { violations: [{ id: 'synthetic-rule', impact: 'serious', nodes: [{}] }] }, horizontalScroll: true };
@@ -914,6 +915,7 @@ function persistentScreenPage() {
   let mode = 'light';
   const starts = [];
   const layouts = [];
+  const shots = [];
   const prototype = dom.window.HTMLElement.prototype;
   prototype.checkVisibility = () => true;
   prototype.getAnimations = function () {
@@ -932,16 +934,24 @@ function persistentScreenPage() {
     Object.defineProperty(el, 'scrollHeight', { get: () => 1100 });
     Object.defineProperty(el, 'clientHeight', { get: () => failure !== 'unroll' && el.style.height === 'auto' ? 1100 : 100 });
   }
+  let measured = false;
   const root = dom.window.document.documentElement;
   Object.defineProperty(root, 'clientWidth', { get: () => viewport.width });
-  Object.defineProperty(root, 'scrollWidth', { get: () => nodes[0].style.height === 'auto' ? viewport.width : viewport.width + 20 });
-  Object.defineProperty(root, 'scrollHeight', { get: () => viewport.height });
+  Object.defineProperty(root, 'scrollWidth', { get: () => nodes[0].style.height === 'auto' && !(failure === 'wider' && measured) ? viewport.width : viewport.width + 20 });
+  Object.defineProperty(root, 'scrollHeight', { get: () => viewport.height + (failure === 'taller' && measured ? 24 : 0) });
   const sandbox = { window: dom.window, document: dom.window.document,
     getComputedStyle: (el) => ({ overflowY: nodes.includes(el) ? (failure === 'unroll' ? 'auto' : el.style.overflowY || (el.style.overflow === 'visible' ? 'visible' : 'auto')) : 'visible' }) };
   const vm = require('node:vm');
   const context = vm.createContext(sandbox);
   dom.window.axe = { run: async () => {
+    measured = true;
+    if (failure === 'viewport') dom.window.innerHeight -= 1;
     assert.ok(nodes.every((el) => el.style.height === 'auto'), 'axe must read the expanded content');
+    if (failure === 'panel') {
+      // Only the side panel collapses. The document and main column still fit.
+      nodes[1].style.setProperty('height', '100px', 'important');
+      nodes[1].style.setProperty('overflow-y', 'auto', 'important');
+    }
     emit('console', { type: () => 'error', text: () => 'Synthetic PRIVATE-SCAN error' });
     if (failure === 'axe') throw new Error('Synthetic axe failure');
     return { violations: [] };
@@ -953,11 +963,14 @@ function persistentScreenPage() {
     evaluate: async (fn, ...args) => typeof fn === 'string' ? vm.runInContext(fn, context) : vm.runInContext('(' + fn.toString() + ')', context)(...args),
     waitForFunction: async (fn, options, ...args) => {
       assert.ok(options.timeout > 0 && options.timeout <= 5000 && options.polling === 'raf');
-      sandbox.innerWidth = viewport.width;
+      sandbox.innerWidth = failure === 'size' && measured ? viewport.width - 1 : viewport.width;
       layouts.push([viewport.width, viewport.height, args[1]]);
       if (!await page.evaluate(fn, ...args)) throw Error('Fixture layout still moving or obstructed');
     },
-    screenshot: async () => { if (failure === 'screenshot') throw new Error('Synthetic screenshot failure'); },
+    screenshot: async (options) => {
+      if (failure === 'screenshot') throw new Error('Synthetic screenshot failure');
+      shots.push({ file: path.basename(options.path), fullPage: options.fullPage, height: viewport.height });
+    },
     on: (event, fn) => { const set = listeners.get(event) ?? new Set(); set.add(fn); listeners.set(event, set); },
     off: (event, fn) => listeners.get(event)?.delete(fn),
   };
@@ -965,7 +978,7 @@ function persistentScreenPage() {
   const B = vm.runInNewContext(fs.readFileSync(helperPath, 'utf8') + '\nmodule.exports;', {
     module: { exports: {} }, require: require('node:module').createRequire(helperPath), process: { env: {} }, setTimeout: (fn) => fn(),
   });
-  return { page, B, nodes, dom, styles, starts, layouts,
+  return { page, B, nodes, dom, styles, starts, layouts, shots,
     fail: (stage) => { failure = stage; }, mode: () => mode,
     assertClean: () => {
       assert.deepStrictEqual(nodes.map((el) => el.getAttribute('style')), styles, 'all inline style bytes and priorities must be restored');
@@ -996,6 +1009,8 @@ test('the award scanner restores persistent DOM styles before every width and mo
       { width: 390, height: 900, mode: 'light' }, { width: 390, height: 900, mode: 'dark' },
     ]);
     assert.ok(rows.length === 4 && rows.every((row) => row.horizontalScroll && row.consoleErrors === 1));
+    assert.deepStrictEqual(f.shots.map(s => [s.file, s.fullPage, s.height > 900]),
+      f.starts.map(s => [`fixture-${s.width}-${s.mode}.png`, false, true]));
     assert.deepStrictEqual(f.layouts.map(([width, height, capture]) => [width, height > 900, capture]),
       [1440, 1440, 390, 390].flatMap(width => [[width, false, false], [width, false, true], [width, true, true]]));
     assert.deepStrictEqual(f.page.viewport(), { width: 1440, height: 1000 });
@@ -1004,8 +1019,9 @@ test('the award scanner restores persistent DOM styles before every width and mo
   } finally { f.dom.window.close(); }
 });
 
-test('a moving layout or rail overlapping the ordinary or expanded desktop view refuses the sample', async () => {
-  for (const [failure, reason] of [['sliding', /before navigation/], ['header', /ordinary view/], ['ordinary', /ordinary view/], ['expanded', /expanded view/]]) {
+test('a moving layout or clipped ordinary or expanded view refuses the sample', async () => {
+  for (const [failure, reason] of [['sliding', /before navigation/], ['header', /ordinary view/], ['ordinary', /ordinary view/], ['expanded', /expanded view/],
+    ['taller', /no longer fits/], ['wider', /no longer fits/], ['viewport', /no longer fits/], ['size', /expanded view/], ['panel', /no longer fits/]]) {
     const f = persistentScreenPage();
     const dir = tempDir();
     fs.mkdirSync(path.join(dir, 'console'));
@@ -1016,6 +1032,7 @@ test('a moving layout or rail overlapping the ordinary or expanded desktop view 
         screens: [{ slug: 'fixture', route: '/dashboard', assertReady: async () => {} }],
         out: dir, secrets: [], axeSource: 'void 0', rows }), reason);
       assert.strictEqual(f.starts.length, failure === 'sliding' ? 0 : 1);
+      assert.deepStrictEqual(f.shots, []);
       assert.deepStrictEqual(rows, []);
       assert.deepStrictEqual(f.page.viewport(), { width: 1440, height: 1000 });
       f.assertClean();
@@ -1061,7 +1078,10 @@ test('opt-in whole-screen reads restore their original viewport on success and r
     try {
       const read = () => f.B.readWholeScreen(f.page, { width: 1440, height: 1000, axeSource: 'void 0', tags: [], screenshotPath: 'unused', restoreLayout: true });
       if (failure) await assert.rejects(read(), failure === 'unroll' ? /twelve rounds/ : new RegExp('Synthetic ' + failure + ' failure'));
-      else await read();
+      else {
+        await read();
+        assert.deepStrictEqual(f.shots.map(s => s.fullPage), [true], 'other jobs retain full page captures');
+      }
       f.assertClean();
       assert.deepStrictEqual(f.page.viewport(), { width: 1440, height: 1000 });
     } finally { f.dom.window.close(); }

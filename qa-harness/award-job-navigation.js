@@ -238,7 +238,7 @@ async function scanAwardScreens({ page, go, screens, out, secrets, axeSource, ro
         await screen.assertReady({ tab: page, navigation, expectedUrl: new URL(screen.route, page.url()).href });
         await waitForAwardLayout(page, width, 'the ordinary view');
         const { results, horizontalScroll } = await B.readWholeScreen(page, { width, height: 900, axeSource,
-          beforeScreenshot: () => waitForAwardLayout(page, width, 'the expanded view'),
+          captureViewport: true, beforeScreenshot: () => waitForAwardLayout(page, width, 'the expanded view'),
           tags: first.AXE_TAGS, screenshotPath: path.join(out, 'screens', `${name}.png`), restoreLayout: true });
         const summary = first.summarizeAxe(results);
         rows.push({ screen: screen.slug, width, mode, axe: summary.axe, consoleErrors: errors.length, horizontalScroll, paneUnrolled: true });
