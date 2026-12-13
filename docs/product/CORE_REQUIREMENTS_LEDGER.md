@@ -4,6 +4,20 @@ September 4, 2026 review proposal. These requirements record Nathaniel's directi
 
 ## Scope traceability
 
+### December 12, 2026 evidence reconciliation
+
+The [direction review](../reviews/product-direction/2026-12-12-from-applications-to-delivery.md)
+compares main `b2f6116a6` with the Done lines. No requirement closes here.
+
+| Requirement | Evidence and outstanding test |
+| --- | --- |
+| CORE-MODAL-01, CORE-GEO-01, CORE-CAPITAL-01 | [Safety and SS4A](capability-evidence/first-proven-job/README.md) and [ATP](capability-evidence/third-proven-job/README.md) cover preparation on distinct hosted builds. Retain the assumed effects, source limits and incomplete attachments. Demonstrate current rules, decision, award, amendment and delivery across jurisdictions. |
+| CORE-ENG-01 through CORE-ENG-04 | [Engagement](capability-evidence/second-proven-job/README.md) demonstrates moderation, response and export. Comparative field tasks, civil rights, hearing records and accessible reuse remain open. The original three jobs checked contrast on the first screen only. |
+| CORE-PLATFORM-01, CORE-DOCUMENTS-01, CORE-AGENT-01 | Retain the exact report, explain changed sources and preserve unknown standing on a failed read across entry points. Repeat the task without an agent and through each supported provider with approval and access checks. |
+| CORE-FUNDADMIN-01, CORE-PM-01, CORE-OWP-01 | Reconcile award terms, gross claims, held retention, cash, authority released and recipient outputs. Reconstruct a work element, employee and contract charges, applicable funding, progress and billing in one period. Do not duplicate a cost across billing sources. |
+| CORE-RTP-01/02, CORE-PROCURE-01 | Work programs, grants and contracts supply inputs. An adopted predecessor through an updated fiscally constrained RTP and a two-sided procurement through contract handoff each need their own case. |
+| CORE-MODEL-01, CORE-HOST-01 | The draft science gate lacks a frozen successor. Test independent model reproduction, resumable workers and customer-operated recovery with protected files. A hosted demonstration settles none of those questions. |
+
 October 19 evidence update for CORE-MODAL-01 and CORE-PLATFORM-01: the
 [Safety input-comparison checkpoint](../reviews/2026-10-19-safety-input-comparison/STATUS.md)
 connects a project and its retained observations to No Build, treatment inputs,

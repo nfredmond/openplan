@@ -1,8 +1,8 @@
 # OpenPlan capability matrix
 
 <!-- openplan-planning-capability-matrix
-review_date: 2026-09-06
-review_by: 2026-10-05
+review_date: 2026-12-12
+review_by: 2027-01-11
 current_release: v0.72.0
 capabilities:
 - long-range-transportation-and-regional-planning
@@ -35,18 +35,39 @@ statuses:
 - not-assessed
 -->
 
-Reconciled September 6, 2026 against developer main `cc6c3feb` merged into
-isolated review checkout `42515335`. Package version `0.44.0` remains an unreleased
-candidate. The [final first-week record](../ops/V044_FINAL_FIRST_WEEK_OUTCOMES_2026-09-06.md)
-records nine passes and three partial outcomes on `648504cf`; the corrected
-`15a15e30` build has separate evidence and no complete twelve-journey pass.
-Safety, model comparison and model-validation evidence remain partial.
+## December 12 comparison with the contract
 
-The [consolidation review](../reviews/TECHNICAL_PRODUCT_REVIEW_2026-09-06.md) owns
-current synthesis. The detailed source inventory below originated in the dated
-[pre-handoff reviews](../reviews/2026-09-04-pre-handoff/README.md). It is not a
-fresh execution or legal-currentness audit. Source dates and sampled commits
-remain material; no capability status is promoted by this reconciliation.
+The [whole-product review](../reviews/product-direction/2026-12-12-from-applications-to-delivery.md)
+covers v0.72.0 at `b2f6116a6`. It compares source, checks, hosted operation,
+the three retained job records and the remaining work for each dimension.
+The [registry](US_PLANNING_CAPABILITY_REGISTRY.json) has 99 assessments.
+
+| Dimension | Partial | Not assessed | Evidence still needed for promotion |
+| --- | ---: | ---: | --- |
+| Planner | 5 | 2 | Independent completion of the core work of each profession, including development review and environmental practice |
+| Organization | 4 | 3 | Separate agency, consultant, community and sovereign roles with their own authorized handoffs |
+| State, DC or territory | 1 | 55 | Current procedural depth and end-to-end cases, including substate and overlapping authority |
+| Capability | 7 | 2 | Planning decisions through implementation, correction and public records |
+| Artifact | 10 | 0 | Exact source versions, consistent standing, accessible transfer and reuse after restoration |
+| Accessibility | 5 | 0 | Keyboard, screen-reader and offscreen table tasks, responsive layouts and usable exports |
+| Operations | 5 | 0 | Independent install, update, recovery, interrupted worker and cutover drills |
+
+No dimension is proven. No row is classified missing. An unassessed row
+can still have missing functions. The separate [jurisdiction inventory](../../openplan/src/lib/jurisdiction-readiness/registry.v1.json)
+has one supported, 62 partial, 164 unavailable and 53 unassessed job claims.
+Its sources still need a new jurisdiction-by-jurisdiction review. This
+reconciliation leaves its assessment dates and all scope statuses unchanged.
+
+[Safety and SS4A](capability-evidence/first-proven-job/README.md),
+[engagement](capability-evidence/second-proven-job/README.md) and
+[ATP preparation](capability-evidence/third-proven-job/README.md) are bounded
+hosted records. They cover different builds. The contrast check on each was
+limited to the first screen. The safety economics, engagement sample and ATP
+attachment gaps remain as recorded. The fourth job was still in preparation
+at this commit. The [September first-week record](../ops/V044_FINAL_FIRST_WEEK_OUTCOMES_2026-09-06.md)
+retains its nine passes and three partial findings. The
+[September consolidation](../reviews/TECHNICAL_PRODUCT_REVIEW_2026-09-06.md)
+and source inventory below remain dated evidence.
 
 The destination remains every core planning job across all 50 states and DC, California as the deepest implementation, scientifically validated **separate AequilibraE and ActivitySim** results for every published use, accessible human-controlled workflows, and durable free operation. No deadline, runtime target, or release count reduces that destination. Territory support is explicitly unassessed; the precise v1 depth is an open scope decision that agents settle with a recorded reason and a fresh-context review. No existing territory cell is removed or promoted by this reconciliation.
 

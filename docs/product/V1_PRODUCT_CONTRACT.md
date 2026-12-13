@@ -3,7 +3,7 @@
 <!-- openplan-v1-product-contract
 decided: 2026-08-25
 current_release: v0.72.0
-direction_review: docs/reviews/product-direction/2026-11-01-first-proven-job-review.md
+direction_review: docs/reviews/product-direction/2026-12-12-from-applications-to-delivery.md
 review_protocol: docs/product/PRODUCT_DIRECTION_REVIEW_PROTOCOL.md
 capability_matrix: docs/product/US_PLANNING_CAPABILITY_MATRIX.md
 validation_research: docs/modeling/VALIDATION_OBSERVATION_UNCERTAINTY_RESEARCH_2026-08-25.md
@@ -196,6 +196,14 @@ but a planner does not reconstruct the job at every module boundary.
 Every top-level surface must participate in at least one proven core journey or
 leave the top level. Every core planning need must have one clear home. Shared
 evidence must have one implementation used by all consumers.
+
+A planner opening the same report from a project, work queue, grant or report
+register must see the same basis for reuse. Preserve the prior file, its date
+and source versions. Say which input changed or which check could not run.
+A recipient handoff must distinguish what a workspace claims from its funder
+from what it authorizes or pays to a recipient. Keep reported work, costs,
+held funds, payments, unused authority and measured outputs traceable to the
+responsible organization, period, decision and source record.
 
 ## V1 acceptance evidence
 
