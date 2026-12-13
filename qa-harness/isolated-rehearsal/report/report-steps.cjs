@@ -56,6 +56,42 @@ function validateSavedJurisdiction(body, projectId) {
     Array.isArray(saved.entries) && saved.entries.length === 0, 'Jurisdiction response does not match the selected project and requested state');
 }
 
+// The editor consumes only the success headers. Puppeteer can wait indefinitely
+// for loadingFinished on its unread body. Observe a clone of that one real
+// response without replaying the save or supplying any answer to the editor.
+function observeJurisdictionSave(route) {
+  if (location.origin !== 'http://localhost:3590' || !/^\/api\/projects\/[0-9a-f-]{36}$/.test(route))
+    throw Error('Unexpected project observation scope');
+  const target = location.origin + route;
+  const original = window.fetch;
+  let read = null, count = 0;
+  function observed(input, init) {
+    const result = original.apply(this, arguments);
+    const method = init?.method || input?.method;
+    if (method === 'PATCH' && new URL(input?.url || input, location.href).href === target) {
+      count++;
+      read = result.then(response => {
+        if (response.url !== target || response.status !== 200 || response.redirected ||
+            !/^application\/json(?:;|$)/i.test(response.headers.get('content-type') || '')) return null;
+        return response.clone().json();
+      }).catch(() => null);
+    }
+    return result;
+  }
+  window.fetch = observed;
+  return {
+    async take() {
+      const body = await read;
+      if (count !== 1 || !body) throw Error('Missing or ambiguous project save response');
+      return body;
+    },
+    restore() {
+      if (window.fetch !== observed) throw Error('Unexpected change to project observation');
+      window.fetch = original;
+    },
+  };
+}
+
 // Measure the production layout first. During the full-document reading allow
 // the native sheet to exceed its desktop cap and prove its contents fit.
 async function scanTarget(target, options, selector, diagnostics) {
@@ -157,7 +193,7 @@ async function report(ctx) {
   const reportRoute = () => '/reports/' + reportId;
   const finding = issue => O.findings.push({ issue });
 
-  async function answer(route, method, action, status) {
+  async function answer(route, method, action, status, observation = null) {
     const pending = page.waitForResponse(r => new URL(r.url()).origin === ORIGIN && new URL(r.url()).pathname === route && r.request().method() === method, { timeout: 90000 });
     // Attach rejection handling before an action can throw.
     const settled = pending.then(response => ({ response }), error => ({ error }));
@@ -168,7 +204,8 @@ async function report(ctx) {
     const { response } = result;
     assert.equal(response.status(), status, 'Unexpected UI response for ' + route);
     ctx.checkpoint(method + ' response ' + response.status());
-    const body = await bounded(method + ' response body', () => B.readJson(response));
+    const body = await bounded(method + ' response body', () => observation
+      ? observation.evaluate(handle => handle.take()) : B.readJson(response));
     ctx.checkpoint(method + ' body read');
     ensure(body, 'UI response has no JSON');
     O.responses.push({ kind: 'ui-response', route, method, status: response.status() });
@@ -390,9 +427,16 @@ async function report(ctx) {
     await go(`/projects/${ids.projectId}?tab=overview`);
     await clickJurisdiction(page, 'Edit jurisdiction context', ctx.checkpoint);
     await page.waitForSelector('#project-jurisdiction fieldset:not(:disabled)', { visible: true, timeout: 20000 });
-    const changed = await answer('/api/projects/' + ids.projectId, 'PATCH',
-      () => clickJurisdiction(page, 'Clear to unresolved', ctx.checkpoint), 200);
-    validateSavedJurisdiction(changed, ids.projectId);
+    const route = '/api/projects/' + ids.projectId;
+    const observer = await bounded('project observer', () => page.evaluateHandle(observeJurisdictionSave, route));
+    try {
+      const changed = await answer(route, 'PATCH',
+        () => clickJurisdiction(page, 'Clear to unresolved', ctx.checkpoint), 200, observer);
+      validateSavedJurisdiction(changed, ids.projectId);
+    } finally {
+      await bounded('release observer', () => observer.evaluate(handle => handle.restore()));
+      await observer.dispose();
+    }
     ctx.checkpoint('Jurisdiction response verified');
     await page.waitForFunction(() => document.querySelector('#project-jurisdiction')?.innerText.includes('Jurisdiction explicitly unresolved.'), { timeout: 45000 });
     await screen('project-source-now-unresolved', page, '#project-jurisdiction');
@@ -413,4 +457,4 @@ async function report(ctx) {
   O.limitations.push('Jurisdiction is cleared only on the newly created synthetic project. It remains unresolved. No real legal applicability or adoption decision is made.', 'Light appearance only. Axe, geometry and rendered text do not establish complete accessibility, screen-reader use or visual quality.', 'My Work lists stale reports, not current or unassessed reports. Absence there is tested as queue behavior, not evidence readiness.', 'Grants and Operations are observations where no report-specific row exists. No missing row establishes parity.', 'Browser and Node boundaries do not govern application-server egress. The lead owns the isolated service configuration.');
 }
 
-module.exports = { navigate, report, visibleLink, bounded, buttonClear, jurisdictionButton, validateSavedJurisdiction, clickJurisdiction };
+module.exports = { navigate, report, visibleLink, bounded, buttonClear, jurisdictionButton, validateSavedJurisdiction, clickJurisdiction, observeJurisdictionSave };

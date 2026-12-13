@@ -27,7 +27,23 @@ function clear(view) {
   return view.size[0]===1440 && view.rail?.right>0 && view.rail.right<=view.size[0]/4 &&
     fields.every(k=>view[k] && view[k].width>0 && view[k].left>=view.rail.right-1 && !view[k].overRail);
 }
-function attach(B) {
+function placeCounts(items, query, kind) {
+  const body=items.findLast(row=>row.query===query)?.body;
+  return {seen:!!body,searchUnavailable:body?.searchUnavailable===true,
+    kindUnavailable:body?.unavailableKinds?.includes(kind)===true,
+    matches:body?.items?.filter(item=>item.label===query && item.kind===kind).length??null};
+}
+function attach(B, out) {
+  const resolve=B.resolvePlaceResult;
+  B.resolvePlaceResult=async function(context) {
+    try { return await resolve(context); }
+    finally {
+      const {observedPlaces,placeQuery,placeKind}=context;
+      const rec=placeCounts(observedPlaces,placeQuery,placeKind);
+      fs.mkdirSync(path.join(out,'pages'),{recursive:true});
+      fs.writeFileSync(path.join(out,'pages','workspace-search.json'),JSON.stringify(rec),{flag:'wx'});
+    }
+  };
   const original=B.readWholeScreen;
   B.readWholeScreen=async function(page,options){
     const name=path.basename(options.screenshotPath,'.png');
@@ -79,6 +95,9 @@ function attach(B) {
 }
 if(process.env.CHECK_RAIL==='1'){
   if(!process.argv.includes('rehearsal')||!process.argv.includes('http://localhost:3590')||!process.argv.includes('tribal-area'))throw Error('rail scope');
-  attach(require(path.join(process.cwd(),'journey-browser-lib.js')));
+  const out=process.argv[process.argv.indexOf('--out')+1];
+  if(!process.argv.includes('--out') || !out.startsWith(path.join(__dirname,'rehearsals')+path.sep) ||
+     path.resolve(out)!==out || path.basename(out)!=='tribal-area')throw Error('rail output scope');
+  attach(require(path.join(process.cwd(),'journey-browser-lib.js')),out);
 }
-module.exports={geometry,clear,attach};
+module.exports={geometry,clear,attach,placeCounts};
