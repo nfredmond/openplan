@@ -1,0 +1,117 @@
+'use strict';
+const assert = require('node:assert/strict');
+const ORIGIN = 'http://localhost:3590';
+const AUTH = 'http://127.0.0.1:58591';
+const MAIL = 'http://127.0.0.1:58594';
+const normalize = value => String(value).replace(/\s+/g, ' ').trim();
+
+// Restrict browser requests before they leave the isolated browser context.
+function browserAllowed(value, method = 'GET', scope = null) {
+  try {
+    const url = new URL(value);
+    if (url.username || url.password) return false;
+    if (url.protocol === 'about:') return url.href === 'about:blank' || url.href === 'about:srcdoc';
+    if (url.protocol === 'data:') return method === 'GET';
+    if (url.protocol === 'blob:') return method === 'GET' && url.origin === ORIGIN;
+    if (url.origin === ORIGIN) return !/\/public-share(?:\/|$)/.test(url.pathname);
+    if (url.origin === AUTH) return /^\/auth\/v1\/(?:signup|token|user|logout|verify)$/.test(url.pathname) && ['GET', 'POST'].includes(method);
+    return false;
+  } catch { return false; }
+}
+
+// No direct application writes, mailbox deletion, redirects or Auth admin reads.
+function nodeAllowed(value) {
+  try {
+    const url = new URL(value);
+    if (url.username || url.password) return false;
+    return (url.origin === ORIGIN && url.pathname === '/api/health' && !url.search)
+      || (url.origin === MAIL && (url.pathname === '/api/v1/search' || /^\/api\/v1\/message\/[^/]+$/.test(url.pathname)));
+  } catch { return false; }
+}
+
+function validateStack(text) {
+  const section = name => {
+    const match = text.match(new RegExp('^\\[' + name.replaceAll('.', '\\.') + '\\][ \\t]*\\r?\\n([\\s\\S]*?)(?=^\\[|$(?![\\s\\S]))', 'm'));
+    assert.ok(match, 'Missing stack section ' + name);
+    return match[1];
+  };
+  assert.match(text, /^project_id\s*=\s*"award1212"\s*$/m, 'Wrong stack project');
+  assert.match(section('api'), /^port\s*=\s*58591\s*$/m, 'Wrong stack API port');
+  assert.match(section('inbucket'), /^port\s*=\s*58594\s*$/m, 'Wrong isolated Mailpit port');
+  assert.match(section('auth'), /^site_url\s*=\s*"http:\/\/localhost:3590"\s*$/m, 'Wrong Auth site');
+  assert.match(section('auth.email'), /^enable_confirmations\s*=\s*true\s*$/m, 'Signup confirmation must stay enabled');
+  if (/^\[auth.email.smtp\]/m.test(text)) assert.match(section('auth.email.smtp'), /^enabled\s*=\s*false\s*$/m, 'External SMTP is forbidden');
+}
+
+function validateCreatedRecipient(sent, row, expected) {
+  assert.equal(sent.name, expected.name, 'Wrong synthetic recipient request');
+  assert.equal(sent.recipientKind, 'municipality', 'Wrong recipient kind request');
+  assert.equal(row?.name, expected.name, 'Wrong synthetic recipient response');
+  assert.equal(row?.recipient_kind, 'municipality', 'Wrong returned recipient kind');
+  assert.equal(row?.measure_fund_id, expected.measureId, 'Recipient response escaped the synthetic fund');
+}
+
+function validateProgramDialog(state) {
+  assert.equal(state?.count, 1, 'Expected one live native program dialog');
+  assert.equal(state.tag, 'DIALOG', 'Program creator must use a native dialog');
+  assert.equal(state.modal, true, 'Program creator must be live and modal');
+  assert.equal(state.testId, 'guided-flow-create-program', 'Wrong native program dialog');
+}
+
+function validateFullBounds(bounds, width) {
+  assert.ok(bounds?.visible && bounds.width === width, 'Wrong full-screen subject');
+  assert.ok(bounds.top >= -1 && bounds.bottom > bounds.top && bounds.bottom <= bounds.height + 1, 'Incomplete full-screen subject');
+  assert.ok(bounds.hiddenScrollers === 0 && bounds.clippedDialog === false, 'Unmeasured vertical content');
+}
+
+function validateGeometry(before, after) {
+  assert.equal(after.width, before.width, 'Scanner changed viewport width');
+  assert.equal(after.height, before.height, 'Scanner changed viewport height');
+  assert.equal(after.stylesRestored, true, 'Scanner did not restore inline styles');
+  assert.equal(after.scrollRestored, true, 'Scanner did not restore scroll positions');
+  assert.equal(after.horizontalScroll, before.horizontalScroll, 'Scanner changed horizontal geometry');
+}
+
+// Compare named figures, not a currency string found anywhere on the page.
+function validateLedger(values, expected) {
+  const names = { asked: 'Asked for', paid: 'Paid out', waiting: 'Waiting on us', remaining: 'Left of what was allocated' };
+  assert.ok(values, 'The claim ledger is absent');
+  for (const [key, title] of Object.entries(names)) {
+    assert.equal(typeof values[title], 'string', 'Missing ledger figure ' + title);
+    const observed = Number(values[title].replace(/[^0-9.-]/g, ''));
+    assert.ok(/\d/.test(values[title]) && /\$|USD/.test(values[title]), 'Ledger figure is not USD money: ' + title);
+    assert.equal(observed, expected[key], 'Ledger figure differs: ' + title);
+  }
+}
+
+function validateDecisionRequest(sent, expected) {
+  assert.equal(sent.status, expected.status, 'Decision status differs');
+  assert.ok(typeof sent.expectedUpdatedAt === 'string' && sent.expectedUpdatedAt.length > 0, 'Decision omitted the reviewed version');
+  assert.equal(sent.expectedUpdatedAt, expected.updatedAt, 'Decision did not use the reviewed version');
+  if (sent.status === 'denied') assert.ok(sent.denialReason?.trim(), 'Denial omitted its reason');
+  if (sent.status === 'paid') assert.match(sent.paidOn || '', /^\d{4}-\d{2}-\d{2}$/, 'Payment omitted its date');
+}
+
+function validateStatement(html, { title, fiscalYear }) {
+  assert.ok(Buffer.byteLength(html) >= 1000, 'Statement bytes are empty or truncated');
+  assert.match(html, /<!doctype html|<html[\s>]/i, 'Statement is not HTML');
+  assert.match(html, /<h[1-6][\s>]/i, 'Statement has no document heading');
+  assert.ok(html.includes(title) && html.includes(fiscalYear), 'Statement identity differs');
+  assert.ok(!/<script\b|\son[a-z]+\s*=|<base\b|<iframe\b|<form\b|<meta\b[^>]*http-equiv\s*=\s*["']?refresh/i.test(html), 'Statement has active content');
+  assert.ok(!/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b|[?&](?:token|token_hash|access_token|refresh_token)=/i.test(html), 'Statement contains secret material');
+  return true;
+}
+
+const REQUIRED_STEPS = ['health-start', 'sign-up', 'confirm-email', 'set-workspace-place', 'program-visible-create', 'fund-visible-setup', 'periods-visible-create-and-allocate', 'period-category-switch', 'draft-visible-file-and-submit', 'later-visible-file', 'review-approve-pay-visible', 'deny-visible', 'statement-visible-open-and-retain', 'phone-visible-navigation', 'health-end'];
+function validateCompletion(observations) {
+  assert.equal(observations.acceptanceClaim, false, 'Preparation and exercise cannot grant acceptance');
+  for (const key of ['blockedRequests', 'httpErrors', 'findings']) assert.deepEqual(observations[key], [], key + ' requires review');
+  assert.ok(!observations.console.some(entry => ['error', 'pageerror'].includes(entry.kind)), 'Console errors require review');
+  for (const required of REQUIRED_STEPS) assert.equal(observations.steps.filter(entry => entry.step === required && entry.status === 'passed').length, 1, 'Missing or duplicate step: ' + required);
+  for (const slug of ['program-guided-review', 'periods-and-receipts', 'later-period-categories', 'earlier-period-categories', 'draft-claim', 'submitted-claims', 'final-ledger', 'actual-annual-statement', 'phone-navigation-return']) {
+    for (const width of [1440, 390]) assert.equal(observations.screens.filter(row => row.screen === slug && row.width === width).length, 1, 'Missing or duplicate screen: ' + slug + ' at ' + width);
+  }
+  assert.equal(observations.artifacts.length, 1, 'A usable statement is required');
+  assert.ok(observations.artifacts[0].bytes >= 1000 && /^[a-f0-9]{64}$/.test(observations.artifacts[0].sha256), 'Statement custody is incomplete');
+}
+module.exports = { browserAllowed, nodeAllowed, validateStack, validateCreatedRecipient, validateProgramDialog, validateGeometry, validateFullBounds, validateLedger, validateDecisionRequest, validateStatement, validateCompletion, REQUIRED_STEPS, normalize };

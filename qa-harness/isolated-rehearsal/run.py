@@ -15,6 +15,9 @@ VERSION = '20261212022752'
 MIGRATION = VERSION + '_reimbursement_retention_and_ceiling.sql'
 MIGRATION_HASH = '0030d9a0889c965d161ab5dd52e5fdb9547f9552eee7569eab6c7b139c732517'
 COUNT = 459
+if os.environ.get('SCOPE')=='recipient459':
+    PIN = 'c802ee5f9425a17504f6c16536d784b1c490d2f2'
+    TREE = '00300b507251c37b77507a1e7106078dc4677852'
 if os.environ.get('SCOPE')=='awards':
     PIN = '7ce63b7a54a1ab3807afb323349a30d376abae13'
     TREE = 'bdd87448069d0d10862942701d8c3d087712eea4'
@@ -135,6 +138,76 @@ def health(web,build):
     require(body['status']=='ok' and d['commit']==PIN[:12] and d['migrations']==dict(expected=COUNT,latest=VERSION),'health')
     receipt['server']={'pid':web.pid,'commit':d['commit'],'build':build}
 
+def recipient_output_path(rel):
+    name = rel.as_posix()
+    if name in {'observations.json', 'offline-verification.json',
+                'generated-setup.cjs.txt', 'generated-signup.cjs.txt',
+                'artifacts/annual-statement.html',
+                'artifacts/annual-statement.txt'}:
+        return True
+    return bool(re.fullmatch(
+        r'screens/[a-z0-9][a-z0-9-]*-(?:1440|390)-(?:normal|unrolled)\.png', name)
+        or re.fullmatch(
+        r'pages/[a-z0-9][a-z0-9-]*-(?:1440|390)-(?:axe|bounds)\.json', name))
+
+def recipient_complete(result, folder, receipt_build):
+    if (result.get('schema') != 'private.recipient-browser.observations.v1'
+            or result.get('completed') is not True
+            or result.get('acceptanceClaim') is not False
+            or result.get('executor', {}).get('model', 'missing') is not None
+            or any(result.get(key) != [] for key in
+                   ('findings', 'httpErrors', 'blockedRequests'))
+            or any(row.get('kind') in ('error', 'pageerror')
+                   for row in result.get('console', []))):
+        return False
+    items = result.get('artifacts', [])
+    if len(items) != 1 or items[0].get('file') != 'artifacts/annual-statement.html':
+        return False
+    item = items[0]
+    statement = folder/item['file']
+    if (not statement.is_file() or statement.stat().st_size < 1000
+            or statement.stat().st_size != item.get('bytes')
+            or digest(statement) != item.get('sha256')):
+        return False
+    if result.get('environment', {}).get('commit') != PIN or result['environment'].get('buildId') != receipt_build:
+        return False
+    expected_pairs = {(slug, width) for slug in (
+        'program-guided-review', 'periods-and-receipts', 'later-period-categories',
+        'earlier-period-categories', 'draft-claim', 'submitted-claims', 'final-ledger',
+        'actual-annual-statement', 'phone-navigation-return') for width in (1440, 390)}
+    pairs = [(row.get('screen'), row.get('width')) for row in result.get('screens', [])]
+    if not expected_pairs.issubset(pairs) or len(pairs) != len(set(pairs)):
+        return False
+    required = {'observations.json', 'offline-verification.json',
+                'generated-setup.cjs.txt', 'generated-signup.cjs.txt',
+                'artifacts/annual-statement.html', 'artifacts/annual-statement.txt'}
+    for row in result['screens']:
+        slug, width = row.get('screen'), row.get('width')
+        if (not isinstance(slug, str)
+                or not re.fullmatch(r'[a-z0-9][a-z0-9-]*', slug)
+                or width not in (1440, 390)):
+            return False
+        required.update({f'screens/{slug}-{width}-{kind}.png'
+                         for kind in ('normal', 'unrolled')})
+        required.update({f'pages/{slug}-{width}-{kind}.json'
+                         for kind in ('axe', 'bounds')})
+    if not all((folder/name).is_file() and (folder/name).stat().st_size > 0
+               for name in required):
+        return False
+    for name in required:
+        f = folder/name
+        if f.suffix == '.png' and f.read_bytes()[:8] != b'\x89PNG\r\n\x1a\n':
+            return False
+    receipt = json.loads((folder/'offline-verification.json').read_bytes())
+    return (receipt.get('passed') is True
+            and receipt.get('acceptanceClaim') is False
+            and receipt.get('count', 0) == len(receipt.get('cases', [])) >= 111
+            and all(case.get('passed') is True for case in receipt['cases'])
+            and digest(folder/'generated-setup.cjs.txt')
+                == result.get('generatedSetupSha256')
+            and digest(folder/'generated-signup.cjs.txt')
+                == result.get('generatedSignupSha256'))
+
 def save_files(role,folder):
     destination=OUTPUT/role
     destination.mkdir()
@@ -144,7 +217,9 @@ def save_files(role,folder):
         if p.is_symlink() or not p.is_file() or p.suffix.lower() not in ('.json','.pdf','.png','.html','.txt'):
             continue
         rel=p.relative_to(folder)
-        if rel.parts[0]=='pdf-renderings':
+        if role=='recipient':
+            if not recipient_output_path(rel): continue
+        elif rel.parts[0]=='pdf-renderings':
             if role!='finance' or not re.fullmatch(r'pdf-renderings/(retained|exception)-[1-8]\.png',rel.as_posix()):
                 continue
         elif rel.parts[0] not in ('pages','screens','console','downloads','artifacts','observations.json','journey-'+role+'.json'):
@@ -195,11 +270,14 @@ def exercise(role,web,build):
     source()
     health(web,build)
     check_db()
-    if role in ('finance','report','queue'):
+    if role in ('finance','report','queue','recipient'):
         env=CHECKS/role/'environment.json'
-        env.write_text(json.dumps(dict(actualMigrationCount=COUNT, actualMigrationLatest=VERSION, appOrigin=ORIGIN,
+        values=dict(actualMigrationCount=COUNT, actualMigrationLatest=VERSION, appOrigin=ORIGIN,
             buildId=build, buildTree=str(REPO), commit=PIN, mailpitOrigin=MAIL, productionMode='next-start',
-            stackApiOrigin=API, stackProjectId=PROJECT)))
+            stackApiOrigin=API, stackProjectId=PROJECT)
+        if role=='recipient':
+            values.update(after526=True, confirmationsRequired=True, externalSmtp=False)
+        env.write_text(json.dumps(values))
         args=[CHECKS/role/(role+'-browser.cjs'),'--environment',env,'--run',LABEL]
         folder=CHECKS/role/'runs'/LABEL
         completion=folder/'observations.json'
@@ -216,10 +294,11 @@ def exercise(role,web,build):
         raise
     count=save_files(role,folder)
     result=json.loads(completion.read_bytes()) if completion.is_file() else {}
-    if role in ('finance','report','queue'):
+    if role in ('finance','report','queue','recipient'):
         ok=result.get('completed') is True and result.get('acceptanceClaim') is False and not result.get('findings')
         if role=='finance': ok=ok and finance_complete(result,OUTPUT/role)
         if role=='queue': ok=ok and queue_complete(result,OUTPUT/role)
+        if role=='recipient': ok=ok and recipient_complete(result,OUTPUT/role,build)
     else:
         ok=(result.get('mode')=='rehearsal' and result.get('expectedCommit')==PIN and result.get('furthestStep')=='health-end'
             and result.get('baseUrl')==ORIGIN and not result.get('findings') and not result.get('unexpectedConsoleErrors')
@@ -234,11 +313,44 @@ def exercise(role,web,build):
     receipt['results'][role]=dict(exit=rc,files=count,complete=bool(rc==0 and ok and count>0))
     record('Recorded '+role+' '+('complete' if receipt['results'][role]['complete'] else 'incomplete'))
 
+def check_test_result(data, files):
+    suites=data.get('testResults',[])
+    require(data.get('success') is True and data.get('numFailedTests')==0
+            and data.get('numPendingTests')==0,'joined tests failed or pending')
+    require(len(suites)==len(files) and {Path(row['name']).name for row in suites}==set(files),'joined test selection')
+    require(all(row['status']=='passed' and row['assertionResults'] and
+                all(test['status']=='passed' for test in row['assertionResults']) for row in suites),'joined test result')
+    passed=sum(len(row['assertionResults']) for row in suites)
+    require(passed==data.get('numPassedTests')==data.get('numTotalTests'),'joined test count')
+    return dict(suites=len(suites),tests=passed)
+
+def joined_tests():
+    files="""assistant-chat-context.test.ts billing-invoice-records.test.ts dashboard-page.test.tsx
+first-run-checklist.test.tsx grants-page.test.tsx jurisdiction-readiness-registry.test.ts
+labels-are-sentence-case.test.ts measure-allocate-route.test.ts measure-claim-routes.test.ts
+measure-period-page.test.tsx palette-text-clears-every-surface.test.ts planner-copy-says-the-plain-thing.test.ts
+project-spine-board.test.tsx published-ceiling.test.tsx screening-grade-has-one-explanation.test.tsx
+the-measure-fund-is-reachable.test.tsx the-register-caption-matches-its-figure.test.tsx
+workspace-lane-counts-cannot-fake-a-zero.test.ts workspace-summary.test.ts""".split()
+    require(len(set(files))==19 and all((APP/'src/test'/f).is_file() for f in files),'joined file set')
+    record('Run the changed application tests serially')
+    report=CHECKS/'unit.json'
+    rc=launch('node','node_modules/vitest/vitest.mjs','run',*['src/test/'+f for f in files],
+              '--maxWorkers=1','--no-file-parallelism','--reporter=json','--outputFile='+str(report),cwd=APP,seconds=760)
+    require(report.is_file(),'joined report')
+    data=json.loads(report.read_bytes())
+    receipt['unit']=dict(exit=rc,failedFiles=[Path(row['name']).name for row in data.get('testResults',[])
+                         if row.get('status')=='failed' and Path(row['name']).name in files])
+    record('Checked the joined test report')
+    require(rc==0,'joined unit checks')
+    receipt['unit'].update(check_test_result(data,files))
+    record('Verified all selected test files')
+
 def main():
     require(os.environ.get('GITHUB_REPOSITORY')=='nfredmond/openplan' and os.environ.get('GITHUB_REF')=='refs/heads/work/rehearsal-runner-20261213'
         and os.environ.get('GITHUB_EVENT_NAME')=='workflow_dispatch' and os.environ.get('GITHUB_ACTOR')=='nfredmond','manual run only')
     scope=os.environ.get('SCOPE')
-    required={'all':['report','finance','county','city','tribal-area'],'report':['report'],'report458':['report'],'finance':['finance'],'awards':['county','city','tribal-area'],'rail':['tribal-area'],'queue':['queue']}[scope]
+    required={'all':['report','finance','county','city','tribal-area'],'report':['report'],'report458':['report'],'finance':['finance'],'awards':['county','city','tribal-area'],'rail':['tribal-area'],'queue':['queue'],'recipient459':['recipient']}[scope]
     record('Check application and test boundary')
     source()
     prepare()
@@ -248,6 +360,10 @@ def main():
     for pkg in [APP,REPO/'qa-harness']:
         require(launch('npm','ci','--no-audit','--no-fund',cwd=pkg,seconds=400)==0,'package install')
     source()
+    if scope=='recipient459':
+        require(launch('node',CHECKS/'recipient/static-check.cjs',seconds=90)==0,'recipient controls')
+        joined_tests()
+        source()
     if scope=='queue':
         require(launch('node',CHECKS/'queue/offline-controls.cjs',seconds=60)==0,'queue controls')
         source()

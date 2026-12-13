@@ -1,0 +1,294 @@
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const S = require('./safeguards.cjs');
+const { createScreen, requireProgramDialog } = require('./screen-tools.cjs');
+const ORIGIN = 'http://localhost:3590';
+
+// Every fixture write below uses a displayed product control in the new owner workspace.
+async function recipient(ctx) {
+  const { page, browser, B, ids, step, go, observations: O, out, scrub, axeSource } = ctx;
+  O.executor = { agent: 'GitHub Actions Node and Puppeteer', model: null, role: 'scripted synthetic workspace owner', evidence: 'scripted local exercise, no acceptance claim' };
+  O.synthetic = { workspaceId: ids.workspaceId, programId: null, measureId: null, recipientId: null, periods: [], claims: [] };
+  O.setup = { publicEndpointFallbacks: [], mode: 'All fixture creation uses visible product controls. No direct API setup.' };
+  O.limitations.push('One workspace owner acts as filer and reviewer. No independent municipal recipient access or role isolation.', 'No attached Knowledge Base document is created. The exercise checks the truthful missing-backup state.', 'The statement is an actual HTML response, not PDF. Statements may summarize the first effective rule for the year; review amendments manually.', 'No public sharing, real payment, expenditure report, output report, reconciliation, RLS, concurrency or screen-reader proof.');
+  for (const dir of ['screens', 'pages', 'artifacts']) fs.mkdirSync(path.join(out, dir), { recursive: true });
+  const screen = createScreen({ page, B, observations: O, out, scrub, axeSource });
+  const label = path.basename(out);
+  const title = 'Synthetic recipient periods ' + label;
+  const fy = 'Synthetic FY 2026';
+  const recipientName = 'Synthetic Example Municipality ' + label;
+  const root = () => '/api/measures/' + O.synthetic.measureId;
+  const route = () => '/programs/' + O.synthetic.programId + '/measure';
+  const click = (text, within = 'body') => B.clickText(page, within + ' button', text, { exact: true });
+
+  async function fill(selector, value) {
+    const handle = await page.waitForSelector(selector, { visible: true });
+    await handle.evaluate(el => el.scrollIntoView({ block: 'center' }));
+    await handle.click({ clickCount: 3 });
+    await handle.press('Backspace');
+    if (await handle.evaluate(el => el.type === 'date')) {
+      await handle.evaluate((el, text) => { const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; setter.call(el, text); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }, value);
+    } else if (value) await handle.type(value);
+    assert.equal(await handle.evaluate(el => el.value), value, 'Displayed field did not retain its value: ' + selector);
+  }
+  async function labeled(labelText, value, select = false) {
+    const handle = await B.controlByLabel(page, labelText, { within: 'dialog[open]' });
+    if (select) await handle.select(value); else await handle.type(value);
+  }
+  async function answer(url, method, action, expected = 201) {
+    const pending = page.waitForResponse(r => new URL(r.url()).origin === ORIGIN && new URL(r.url()).pathname === url && r.request().method() === method, { timeout: 45000 });
+    const settled = pending.then(response => ({ response }), error => ({ error }));
+    await action();
+    const { response, error } = await settled;
+    assert.ok(!error && response, 'No response from the visible control: ' + method + ' ' + url);
+    assert.equal(response.status(), expected, 'Control response differs: ' + url);
+    const body = await B.readJson(response);
+    const sent = JSON.parse(response.request().postData() || '{}');
+    O.responses.push({ kind: 'visible-control', method, route: url, status: response.status(), expectedUpdatedAt: sent.expectedUpdatedAt || null });
+    await B.settle(page, 450);
+    return { body, sent };
+  }
+  async function claimCard(reference) {
+    const handle = await page.evaluateHandle(ref => {
+      const meta = [...document.querySelectorAll('div')].find(el => !el.children.length && el.textContent.includes('Claim ' + ref));
+      let node = meta;
+      while (node && !(node.classList.contains('p-4') && node.querySelector('button'))) node = node.parentElement;
+      return node;
+    }, reference);
+    assert.ok(handle.asElement(), 'Claim card not displayed: ' + reference);
+    return handle.asElement();
+  }
+  async function cardButton(card, text) {
+    for (const button of await card.$$('button')) {
+      if (await button.evaluate((el, wanted) => el.innerText.trim() === wanted && !!el.getClientRects().length, text)) {
+        await button.evaluate(el => el.scrollIntoView({ block: 'center' }));
+        assert.equal(await button.evaluate(el => el.disabled), false, 'Decision button disabled: ' + text);
+        await button.click();
+        return;
+      }
+    }
+    throw Error('No visible claim button: ' + text);
+  }
+  async function claimText(reference, status, period, category) {
+    const card = await claimCard(reference);
+    const text = await card.evaluate(el => el.innerText);
+    for (const required of [recipientName, reference, status, period, category, 'No backup attached']) assert.ok(text.includes(required), 'Claim display omitted ' + required);
+    assert.ok(!text.includes('Backup records unavailable'), 'Failed backup read is not an empty backup list');
+    O.comparisons.push({ kind: 'claim-display', reference, status, period, category, text: scrub(text) });
+    return text;
+  }
+  async function ledger(expected) {
+    const values = await page.evaluate(() => {
+      const section = [...document.querySelectorAll('section')].find(el => [...el.querySelectorAll('h2')].some(h => h.innerText === 'Claims against the fund'));
+      if (!section) return null;
+      return Object.fromEntries([...section.querySelectorAll('.text-label')].map(el => [el.innerText, el.nextElementSibling?.innerText]));
+    });
+    S.validateLedger(values, expected);
+    O.comparisons.push({ kind: 'ledger', expected, displayed: values });
+  }
+  async function rule(effective, category, categoryLabel) {
+    await click('Write the rule out in full');
+    await fill('#measure-rule', JSON.stringify({ version: 1, offTheTop: [], reserves: [], categories: [{ id: category, label: categoryLabel, percentOfAllocable: 100, distribution: { kind: 'pooled' } }], basisDefinitions: [] }));
+    await fill('#measure-rule-effective', effective);
+    await fill('#measure-rule-note', 'Synthetic eligibility change for a private local exercise. No ordinance or agency authority is claimed.');
+    await answer(root() + '/allocation-rules', 'POST', () => click('Record this version'));
+    await screen('rule-' + category);
+  }
+  async function period(name, start, end) {
+    await click('Open a period');
+    await fill('#period-label', name); await fill('#period-fy', fy);
+    await fill('#period-start', start); await fill('#period-end', end);
+    const result = await answer(root() + '/periods', 'POST', () => click('Open the period'));
+    const id = result.body.period?.id;
+    assert.match(id || '', /^[a-f0-9-]{36}$/);
+    O.synthetic.periods.push({ id, name, start, end });
+    await fill('input[aria-label="Amount received in ' + name + '"]', '1000');
+    await fill('input[aria-label="Date received for ' + name + '"]', end);
+    await fill('input[aria-label="Where the figure for ' + name + ' came from"]', 'Synthetic receipt of 1000 USD. No deposit occurred.');
+    const row = await page.evaluateHandle(wanted => [...document.querySelectorAll('tr')].find(el => el.innerText.includes(wanted)), name);
+    await answer(root() + '/periods', 'PATCH', () => cardButton(row.asElement(), 'Save'), 200);
+    const updatedRow = await page.evaluateHandle(wanted => [...document.querySelectorAll('tr')].find(el => el.innerText.includes(wanted)), name);
+    await answer(root() + '/periods/' + id + '/allocate', 'POST', () => cardButton(updatedRow.asElement(), 'Apply the ordinance'), 201);
+    return { id, name };
+  }
+  async function categoryOptions(periodId, expected) {
+    await page.select('#claim-period', periodId);
+    const actual = await page.$$eval('#claim-category option', options => options.map(el => el.value).filter(Boolean));
+    assert.deepEqual(actual, expected, 'Wrong category applicability for the selected period');
+    assert.equal(await page.$eval('#claim-category', el => el.value), '', 'Switching period retained a category choice');
+    assert.ok((await page.$eval('#claim-category-source', el => el.innerText)).includes('at the start of this period'));
+    O.comparisons.push({ kind: 'period-categories', periodId, expected, actual, reset: true });
+  }
+  async function file(period, category, amount, reference, status = 'submitted') {
+    await page.select('#claim-recipient', O.synthetic.recipientId);
+    await categoryOptions(period.id, [category]);
+    await page.select('#claim-category', category);
+    await fill('#claim-amount', String(amount)); await fill('#claim-retention', '10');
+    await fill('#claim-reference', reference);
+    await fill('#claim-description', 'Synthetic spending record. No work or agency payment occurred. Backup intentionally absent.');
+    const result = await answer(root() + '/claims', 'POST', () => click(status === 'draft' ? 'Save as draft' : 'Submit the claim'));
+    assert.equal(result.sent.recipientId, O.synthetic.recipientId);
+    assert.equal(result.sent.periodId, period.id); assert.equal(result.sent.categoryId, category);
+    const record = result.body.claim;
+    assert.ok(record?.id && record.updated_at, 'Created claim has no version');
+    assert.equal(record.status, status);
+    const entry = { id: record.id, reference, period: period.name, category, amount, updatedAt: record.updated_at };
+    O.synthetic.claims.push(entry);
+    await claimText(reference, status === 'draft' ? 'Draft' : 'Submitted', period.name, category);
+    return entry;
+  }
+  async function transition(claim, target, status) {
+    let card = await claimCard(claim.reference);
+    await cardButton(card, target);
+    card = await claimCard(claim.reference);
+    if (status === 'denied') {
+      assert.equal(await card.$eval('button:not([disabled])', () => true), true);
+      const disabled = await card.$$eval('button', buttons => buttons.find(el => el.innerText.trim() === 'Confirm: Denied')?.disabled);
+      assert.equal(disabled, true, 'Denial without a reason must stay disabled');
+      await fill('#deny-reason-' + claim.id, 'Synthetic denial: this expense lacks the requested supporting record.');
+    }
+    if (status === 'paid') {
+      const disabled = await card.$$eval('button', buttons => buttons.find(el => el.innerText.trim() === 'Confirm: Paid')?.disabled);
+      assert.equal(disabled, true, 'Payment without a date must stay disabled');
+      await fill('#paid-on-' + claim.id, '2026-12-12');
+      await fill('#payment-ref-' + claim.id, 'SYNTHETIC-NO-DISBURSEMENT');
+    }
+    if (['under_review', 'approved', 'paid', 'denied'].includes(status)) await fill('#decision-note-' + claim.id, 'Private synthetic exercise. No public decision or payment.');
+    await screen('decision-' + claim.reference + '-' + status);
+    card = await claimCard(claim.reference);
+    const result = await answer(root() + '/claims/' + claim.id, 'PATCH', () => cardButton(card, 'Confirm: ' + target), 200);
+    S.validateDecisionRequest(result.sent, { status, updatedAt: claim.updatedAt });
+    assert.equal(result.body.claim?.id, claim.id); assert.equal(result.body.claim?.status, status);
+    assert.ok(result.body.claim.updated_at && result.body.claim.updated_at !== claim.updatedAt, 'Decision did not advance the record version');
+    claim.updatedAt = result.body.claim.updated_at;
+    await claimText(claim.reference, target, claim.period, claim.category);
+  }
+
+  await step('program-visible-create', async () => {
+    await go('/programs'); await click('New program');
+    await requireProgramDialog(page);
+    await labeled('Name', title); await labeled('Which funding cycle?', fy);
+    await click('Next', 'dialog[open]'); await labeled('Program type', 'local_measure', true);
+    await click('Next', 'dialog[open]'); await click('Next', 'dialog[open]');
+    await screen('program-guided-review', page, 'dialog[open]');
+    const result = await answer('/api/programs', 'POST', () => click('Create the program', 'dialog[open]'));
+    assert.equal(result.sent.programType, 'local_measure');
+    O.synthetic.programId = result.body.programId;
+    assert.match(O.synthetic.programId || '', /^[a-f0-9-]{36}$/);
+    await page.waitForFunction(id => location.pathname === '/programs/' + id, {}, O.synthetic.programId);
+    await B.settle(page); await screen('program-detail'); await go(route());
+  });
+  await step('fund-visible-setup', async () => {
+    await page.select('#measure-cadence', 'semiannual'); await fill('#measure-currency', 'USD');
+    await fill('#measure-ordinance', 'SYNTHETIC exercise, no adopted ordinance');
+    await fill('#measure-effective', '2026-01-01');
+    const result = await answer('/api/measures', 'POST', () => click('Set up the fund'));
+    O.synthetic.measureId = result.body.measure?.id;
+    assert.match(O.synthetic.measureId || '', /^[a-f0-9-]{36}$/);
+    await rule('2026-01-01', 'old_streets', 'Synthetic prior streets');
+    await rule('2026-07-01', 'new_access', 'Synthetic later access');
+    await fill('#recipient-name', recipientName);
+    await page.select('#recipient-kind', 'municipality');
+    const recipient = await answer(root() + '/recipients', 'POST', () => click('Add recipient'));
+    S.validateCreatedRecipient(recipient.sent, recipient.body.recipient, { name: recipientName, measureId: O.synthetic.measureId });
+    O.synthetic.recipientId = recipient.body.recipient?.id;
+    assert.match(O.synthetic.recipientId || '', /^[a-f0-9-]{36}$/);
+  });
+  let early, later, paid, denied;
+  await step('periods-visible-create-and-allocate', async () => {
+    early = await period('Synthetic first half', '2026-01-01', '2026-06-30');
+    later = await period('Synthetic second half', '2026-07-01', '2026-12-31');
+    await screen('periods-and-receipts');
+    await ledger({ asked: 0, paid: 0, waiting: 0, remaining: 2000 });
+  });
+  await step('period-category-switch', async () => {
+    await categoryOptions(early.id, ['old_streets']); await page.select('#claim-category', 'old_streets');
+    await categoryOptions(later.id, ['new_access']); await screen('later-period-categories');
+    await page.select('#claim-category', 'new_access'); await categoryOptions(early.id, ['old_streets']);
+    await screen('earlier-period-categories');
+  });
+  await step('draft-visible-file-and-submit', async () => {
+    paid = await file(early, 'old_streets', 100, 'PRIOR-' + label, 'draft');
+    await ledger({ asked: 0, paid: 0, waiting: 0, remaining: 2000 }); await screen('draft-claim');
+    await transition(paid, 'Submitted', 'submitted');
+    await ledger({ asked: 100, paid: 0, waiting: 90, remaining: 1900 });
+  });
+  await step('later-visible-file', async () => {
+    denied = await file(later, 'new_access', 50, 'LATER-' + label);
+    await ledger({ asked: 150, paid: 0, waiting: 135, remaining: 1850 }); await screen('submitted-claims');
+  });
+  await step('review-approve-pay-visible', async () => {
+    await transition(paid, 'Under review', 'under_review');
+    await transition(paid, 'Approved', 'approved');
+    await ledger({ asked: 150, paid: 0, waiting: 135, remaining: 1850 });
+    await transition(paid, 'Paid', 'paid');
+    await ledger({ asked: 150, paid: 90, waiting: 45, remaining: 1850 });
+  });
+  await step('deny-visible', async () => {
+    await transition(denied, 'Denied', 'denied');
+    const text = await claimText(denied.reference, 'Denied', later.name, 'new_access');
+    assert.ok(text.includes('Denied because: Synthetic denial:'));
+    for (const claim of [paid, denied]) {
+      const card = await claimCard(claim.reference);
+      const labels = await card.$$eval('button', buttons => buttons.map(el => el.innerText.trim()));
+      assert.ok(!labels.some(text => ['Approved', 'Paid', 'Denied', 'Submitted', 'Under review'].includes(text)), 'Terminal claim offers another decision');
+    }
+    await ledger({ asked: 100, paid: 90, waiting: 0, remaining: 1900 }); await screen('final-ledger');
+  });
+  await step('statement-visible-open-and-retain', async () => {
+    await page.select('select[aria-label="Fiscal year for the annual statement"]', fy);
+    const selector = 'a[href^="' + root() + '/statement?"]';
+    const link = await page.waitForSelector(selector, { visible: true });
+    const href = await link.evaluate(el => el.href);
+    assert.equal(href, ORIGIN + root() + '/statement?fiscalYearLabel=' + encodeURIComponent(fy));
+    // Keep target=_blank unchanged. Intercept that exact response in the new target.
+    const responsePromise = new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { browser.off('targetcreated', observe); reject(Error('Statement popup response missing')); }, 45000);
+      async function observe(target) {
+        if (target.type() !== 'page') return;
+        const popup = await target.page();
+        if (!popup) return;
+        popup.on('response', async response => {
+          if (response.url() !== href) return;
+          try { const bytes = await response.buffer(); clearTimeout(timer); browser.off('targetcreated', observe); resolve({ response, bytes, popup }); }
+          catch (error) { clearTimeout(timer); browser.off('targetcreated', observe); reject(error); }
+        });
+      }
+      browser.on('targetcreated', observe);
+    }).then(value => ({ value }), error => ({ error }));
+    await link.evaluate(el => el.scrollIntoView({ block: 'center' })); await link.click();
+    const captured = await responsePromise;
+    if (captured.error) throw captured.error;
+    const { response, bytes, popup } = captured.value;
+    try {
+      assert.equal(response.status(), 200); assert.match(response.headers()['content-type'] || '', /text\/html/i);
+      assert.match(response.headers()['content-disposition'] || '', /inline.*annual-statement/i);
+      const html = bytes.toString('utf8'); S.validateStatement(html, { title, fiscalYear: fy });
+      assert.equal(scrub(html), html, 'Statement contains scrubbed secret material');
+      fs.writeFileSync(path.join(out, 'artifacts/annual-statement.html'), bytes, { flag: 'wx' });
+      await popup.waitForSelector('body'); await screen('actual-annual-statement', popup, 'body');
+      const text = await popup.$eval('body', el => el.innerText);
+      assert.ok(text.includes(title) && text.includes(fy));
+      const figures = await popup.evaluate(() => Object.fromEntries([...document.querySelectorAll('section')].filter(el => el.querySelector('h2') && el.querySelector('.figure')).map(el => [el.querySelector('h2').innerText, el.querySelector('.figure').innerText])));
+      for (const [heading, expected] of [['Where the money came from', 2000], ['What cities and districts asked for', 100], ['What the fund paid out', 90]]) {
+        const value = figures[heading];
+        assert.equal(typeof value, 'string', 'Statement omitted ' + heading);
+        assert.equal(Number(value.replace(/[^0-9.-]/g, '')), expected, 'Statement figure differs: ' + heading);
+      }
+      assert.ok(text.includes('not an audited financial statement'), 'Statement omitted its audit caveat');
+      O.comparisons.push({ kind: 'actual-statement-figures', figures });
+      fs.writeFileSync(path.join(out, 'artifacts/annual-statement.txt'), scrub(text), { flag: 'wx' });
+      O.artifacts.push({ file: 'artifacts/annual-statement.html', sha256: crypto.createHash('sha256').update(bytes).digest('hex'), bytes: bytes.length, via: 'existing target=_blank statement link; exact response bytes', mediaType: response.headers()['content-type'], text: scrub(text) });
+    } finally { await popup.close(); }
+  });
+  await step('phone-visible-navigation', async () => {
+    await page.setViewport({ width: 390, height: 900 });
+    await go('/programs/' + O.synthetic.programId); await go('/programs'); await go('/programs/' + O.synthetic.programId); await go(route());
+    await ledger({ asked: 100, paid: 90, waiting: 0, remaining: 1900 });
+    await screen('phone-navigation-return');
+  });
+}
+module.exports = { recipient };

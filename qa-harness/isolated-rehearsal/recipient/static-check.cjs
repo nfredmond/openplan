@@ -1,0 +1,219 @@
+#!/usr/bin/env node
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const assert = require('node:assert/strict');
+const { stripTypeScriptTypes, createRequire } = require('node:module');
+const crypto = require('node:crypto');
+const S = require('./safeguards.cjs');
+const R = require('./recipient-browser.cjs');
+const A = require('./source-adapter.cjs');
+const SOURCE = R.HARNESS;
+const read = relative => fs.readFileSync(path.join(SOURCE, relative), 'utf8');
+const result = { schema: 'private.recipient-offline.v1', acceptanceClaim: false, at: new Date().toISOString(), cases: [], sourcePins: {}, limits: ['No browser, services, HTTP, database, suite or build runs.', 'Production pure functions and isolated route guard fragments run with synthetic inputs.', 'Filing uses query fixtures and response stubs. This does not prove RLS, transaction isolation or complete route behavior.', 'No full React rendering, click, keyboard, artifact transport or screen-reader proof.'] };
+function record(name, fn) { return Promise.resolve().then(fn).then(() => result.cases.push({ name, passed: true })); }
+function compile(source, bindings, names) {
+  const js = stripTypeScriptTypes(source, { mode: 'strip' }).replace(/^import[\s\S]*?;\s*/gm, '').replace(/^export /gm, '');
+  return vm.compileFunction(js + '\nreturn {' + names.join(',') + '};', Object.keys(bindings))(...Object.values(bindings));
+}
+const sha = data => crypto.createHash('sha256').update(data).digest('hex');
+async function main() {
+  for (const file of fs.readdirSync(__dirname).filter(file => file.endsWith('.cjs'))) {
+    new vm.Script(fs.readFileSync(path.join(__dirname, file), 'utf8'), { filename: file });
+    result.cases.push({ name: 'syntax ' + file, passed: true });
+  }
+  result.scriptPins = Object.fromEntries(R.KIT_FILES.map(file => [file, sha(fs.readFileSync(path.join(__dirname, file)))]));
+  const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, 'source-manifest.json'), 'utf8'));
+  for (const [relative, hash] of Object.entries(manifest.sources)) { assert.equal(sha(fs.readFileSync(path.join(SOURCE, relative))), hash, 'Source moved: ' + relative); result.sourcePins[relative] = hash; }
+  R.verifyPinnedSources(SOURCE, manifest.sources);
+  R.verifyPinnedSources(R.HARNESS, manifest.harnessSources);
+  result.harnessPins = { ...manifest.harnessSources };
+  const raw = fs.readFileSync(path.join(R.HARNESS, 'qa-harness/award-job-journey.js'), 'utf8');
+  const helper = fs.readFileSync(path.join(R.HARNESS, 'qa-harness/journey-browser-lib.js'), 'utf8');
+  await record('generated setup and signup compile without executing', () => { A.generateSetup(raw); A.generateSignup(helper); });
+  await record('harmless setup comments survive', () => A.generateSetup('// harmless\n' + raw));
+  await record('broken setup anchor fails', () => assert.throws(() => A.generateSetup(raw.replace('async function main() {', 'async function renamedMain() {')), /anchor/));
+  const env = { ...JSON.parse(fs.readFileSync(path.join(__dirname, 'environment.example.json'), 'utf8')), after526: true, buildTree: R.HARNESS, buildId: 'synthetic-build', commit: 'a'.repeat(40) };
+  await record('fixed local environment passes', () => R.validateEnvironment(env));
+  await record('harmless environment field order survives', () => R.validateEnvironment(Object.fromEntries(Object.entries(env).reverse())));
+  for (const [key, value] of Object.entries({ after526: false, appOrigin: 'https://openplan-zeta.vercel.app', stackApiOrigin: 'http://127.0.0.1:54321', mailpitOrigin: 'http://127.0.0.1:54324', actualMigrationCount: 458, actualMigrationLatest: '20261212000000', commit: 'main', externalSmtp: true, confirmationsRequired: false, productionMode: 'next-dev', buildTree: path.join(R.HARNESS, 'wrong-checkout') })) await record('broken environment ' + key + ' fails', () => assert.throws(() => R.validateEnvironment({ ...env, [key]: value })));
+  const reviewedBytes = Buffer.from('reviewed synthetic source\n');
+  const fixturePins = { 'first.cjs': sha(reviewedBytes), 'second.cjs': sha(reviewedBytes) };
+  await record('reviewed direct source bytes pass', () => R.verifyPinnedSources(SOURCE, fixturePins, () => reviewedBytes));
+  await record('harmless source manifest ordering survives', () => R.verifyPinnedSources(SOURCE, Object.fromEntries(Object.entries(fixturePins).reverse()), () => reviewedBytes));
+  await record('broken actual source byte fails', () => assert.throws(() => R.verifyPinnedSources(SOURCE, fixturePins, () => Buffer.from('changed')), /Reviewed source differs/));
+  await record('broken missing source pins fail', () => assert.throws(() => R.verifyPinnedSources(SOURCE, {}, () => reviewedBytes), /required/));
+  await record('broken source traversal fails', () => assert.throws(() => R.verifyPinnedSources(SOURCE, { '../escape.cjs': sha(reviewedBytes) }, () => reviewedBytes), /escaped/));
+  await record('broken malformed source hash fails', () => assert.throws(() => R.verifyPinnedSources(SOURCE, { 'file.cjs': 'invalid' }, () => reviewedBytes), /malformed/));
+  const syntheticEmail = 'recipient-' + 'a'.repeat(24) + '@openplan.test';
+  const mail = { To: [{ Address: syntheticEmail }] };
+  await record('exact synthetic signup recipient passes', () => R.validateSignupRecipient(mail, syntheticEmail));
+  await record('harmless signup display metadata survives', () => R.validateSignupRecipient({ ...mail, To: [{ ...mail.To[0], Name: 'Synthetic owner' }], Cc: [], Bcc: [] }, syntheticEmail));
+  await record('broken different signup recipient fails', () => assert.throws(() => R.validateSignupRecipient({ To: [{ Address: 'recipient-' + 'b'.repeat(24) + '@openplan.test' }] }, syntheticEmail), /Unexpected/));
+  await record('broken multiple signup recipients fail', () => assert.throws(() => R.validateSignupRecipient({ To: [...mail.To, ...mail.To] }, syntheticEmail), /Unexpected/));
+  await record('broken copied signup recipient fails', () => assert.throws(() => R.validateSignupRecipient({ ...mail, Cc: mail.To }, syntheticEmail), /additional/));
+  await record('broken hidden signup recipient fails', () => assert.throws(() => R.validateSignupRecipient({ ...mail, Bcc: mail.To }, syntheticEmail), /additional/));
+  await record('broken nonsynthetic signup recipient fails', () => assert.throws(() => R.validateSignupRecipient(mail, 'owner@example.test'), /random synthetic/));
+  const recipientRequest = { name: 'Synthetic Example Municipality fixture', recipientKind: 'municipality' };
+  const recipientRow = { name: recipientRequest.name, recipient_kind: 'municipality', measure_fund_id: 'synthetic-fund' };
+  const expectedRecipient = { name: recipientRequest.name, measureId: 'synthetic-fund' };
+  await record('created synthetic fund recipient identity passes', () => S.validateCreatedRecipient(recipientRequest, recipientRow, expectedRecipient));
+  await record('harmless recipient response metadata survives', () => S.validateCreatedRecipient({ ...recipientRequest, externalReference: 'synthetic' }, { ...recipientRow, is_active: true }, expectedRecipient));
+  await record('broken recipient request name fails', () => assert.throws(() => S.validateCreatedRecipient({ ...recipientRequest, name: 'Wrong' }, recipientRow, expectedRecipient)));
+  await record('broken recipient request kind fails', () => assert.throws(() => S.validateCreatedRecipient({ ...recipientRequest, recipientKind: 'other' }, recipientRow, expectedRecipient)));
+  for (const [key, value] of Object.entries({ name: 'Wrong', recipient_kind: 'other', measure_fund_id: 'other-fund' })) await record('broken created recipient ' + key + ' fails', () => assert.throws(() => S.validateCreatedRecipient(recipientRequest, { ...recipientRow, [key]: value }, expectedRecipient)));
+  const nativeDialog = { count: 1, tag: 'DIALOG', modal: true, testId: 'guided-flow-create-program' };
+  await record('live native program dialog passes', () => S.validateProgramDialog(nativeDialog));
+  await record('harmless native dialog metadata survives', () => S.validateProgramDialog({ ...nativeDialog, width: 390 }));
+  for (const [key, value] of Object.entries({ count: 2, tag: 'DIV', modal: false, testId: 'other-dialog' })) await record('broken native dialog ' + key + ' fails', () => assert.throws(() => S.validateProgramDialog({ ...nativeDialog, [key]: value })));
+  const stack = 'project_id = "award1212"\n[api]\nport = 58591\n[inbucket]\nport = 58594\n[auth]\nsite_url = "http://localhost:3590"\n[auth.email]\nenable_confirmations = true\n[auth.email.smtp]\nenabled = false\n';
+  await record('isolated signup stack configuration passes', () => S.validateStack(stack));
+  await record('harmless stack comment and line endings survive', () => S.validateStack(('# harmless\n' + stack).replace(/\n/g, '\r\n')));
+  for (const [before, after] of [['award1212', 'wrong-project'], ['58591', '54321'], ['58594', '54324'], ['http://localhost:3590', 'https://example.test'], ['enable_confirmations = true', 'enable_confirmations = false'], ['enabled = false', 'enabled = true']]) await record('broken stack ' + before + ' fails', () => assert.throws(() => S.validateStack(stack.replace(before, after))));
+  await record('local app and signup requests pass', () => { assert.ok(S.browserAllowed(env.appOrigin + '/programs')); assert.ok(S.browserAllowed(env.stackApiOrigin + '/auth/v1/signup', 'POST')); });
+  await record('health and isolated Mailpit reads pass', () => { assert.ok(S.nodeAllowed(env.appOrigin + '/api/health')); assert.ok(S.nodeAllowed(env.mailpitOrigin + '/api/v1/search?query=to%3Asynthetic%40openplan.test')); });
+  await record('broken Node boundary refuses application writes', () => assert.equal(S.nodeAllowed(env.appOrigin + '/api/programs'), false));
+  await record('matching public health passes expected-history check', () => R.validateHealth({ status: 'ok', service: 'openplan', deployment: { commit: env.commit.slice(0, 12), migrations: { expected: 459, latest: env.actualMigrationLatest } } }, env));
+  await record('broken public health commit fails', () => assert.throws(() => R.validateHealth({ status: 'ok', service: 'openplan', deployment: { commit: 'b'.repeat(12), migrations: { expected: 459, latest: env.actualMigrationLatest } } }, env)));
+  for (const url of ['https://example.com/', env.stackApiOrigin + '/rest/v1/measure_claims', env.stackApiOrigin + '/auth/v1/admin/users', env.appOrigin + '/api/measures/x/public-share']) await record('forbidden browser boundary fails ' + new URL(url).pathname, () => assert.equal(S.browserAllowed(url, 'POST'), false));
+  const link = env.stackApiOrigin + '/auth/v1/verify?type=signup&token=synthetic&redirect_to=' + encodeURIComponent(env.appOrigin + '/auth/callback');
+  await record('synthetic confirmation passes in memory', () => assert.equal(R.confirmationUrl({ Text: link }), link));
+  await record('harmless confirmation HTML survives', () => assert.equal(R.confirmationUrl({ HTML: '<p><a href="' + link.replaceAll('&', '&amp;') + '">Confirm</a></p>' }), link));
+  await record('broken confirmation redirect fails', () => assert.throws(() => R.confirmationUrl({ Text: link.replace(encodeURIComponent(env.appOrigin + '/auth/callback'), encodeURIComponent('https://example.com/')) })));
+  await record('broken recovery confirmation fails', () => assert.throws(() => R.confirmationUrl({ Text: link.replace('type=signup', 'type=recovery') })));
+  const beforeGeometry = { width: 390, height: 900, horizontalScroll: false };
+  const restored = { ...beforeGeometry, stylesRestored: true, scrollRestored: true };
+  await record('scanner geometry restoration passes', () => S.validateGeometry(beforeGeometry, restored));
+  await record('harmless scanner metadata survives', () => S.validateGeometry(beforeGeometry, { ...restored, synthetic: true }));
+  await record('broken scanner restoration fails', () => assert.throws(() => S.validateGeometry(beforeGeometry, { ...restored, scrollRestored: false }), /scroll positions/));
+  const bounds = { visible: true, width: 390, height: 1200, top: 10, bottom: 1100, hiddenScrollers: 0, clippedDialog: false };
+  await record('unrolled subject bounds pass', () => S.validateFullBounds(bounds, 390));
+  await record('harmless subject margin survives', () => S.validateFullBounds({ ...bounds, top: 11 }, 390));
+  await record('broken hidden scroller fails', () => assert.throws(() => S.validateFullBounds({ ...bounds, hiddenScrollers: 1 }, 390), /Unmeasured/));
+  const values = { 'Asked for': '$100.00', 'Paid out': '$90.00', 'Waiting on us': '$0.00', 'Left of what was allocated': '$1,900.00' };
+  const totals = { asked: 100, paid: 90, waiting: 0, remaining: 1900 };
+  await record('named ledger arithmetic passes', () => S.validateLedger(values, totals));
+  await record('harmless ledger order survives', () => S.validateLedger(Object.fromEntries(Object.entries(values).reverse()), totals));
+  await record('broken net and gross confusion fails', () => assert.throws(() => S.validateLedger({ ...values, 'Asked for': '$90.00' }, totals), /Asked for/));
+  await record('broken unavailable is not zero', () => assert.throws(() => S.validateLedger({ ...values, 'Waiting on us': 'Unavailable' }, totals), /not USD money/));
+  const reviewed = { status: 'approved', updatedAt: '2026-12-12T12:00:00+00:00' };
+  const sent = { status: 'approved', expectedUpdatedAt: reviewed.updatedAt };
+  await record('versioned decision passes', () => S.validateDecisionRequest(sent, reviewed));
+  await record('harmless decision note survives', () => S.validateDecisionRequest({ ...sent, decisionNote: 'Synthetic note' }, reviewed));
+  await record('broken missing decision version fails', () => assert.throws(() => S.validateDecisionRequest({ status: 'approved' }, reviewed), /omitted/));
+  await record('broken stale decision version fails', () => assert.throws(() => S.validateDecisionRequest({ ...sent, expectedUpdatedAt: 'old' }, reviewed), /reviewed version/));
+  await record('broken denial reason fails', () => assert.throws(() => S.validateDecisionRequest({ status: 'denied', expectedUpdatedAt: reviewed.updatedAt }, { ...reviewed, status: 'denied' }), /reason/));
+  await record('broken payment date fails', () => assert.throws(() => S.validateDecisionRequest({ status: 'paid', expectedUpdatedAt: reviewed.updatedAt }, { ...reviewed, status: 'paid' }), /date/));
+  const identity = { title: 'Synthetic recipient statement', fiscalYear: 'Synthetic FY 2026' };
+  const html = '<!doctype html><html><body><h1>' + identity.title + '</h1><p>' + identity.fiscalYear + '</p><p>' + 'Synthetic content. '.repeat(80) + '</p></body></html>';
+  await record('statement fixture passes', () => S.validateStatement(html, identity));
+  await record('harmless statement comment survives', () => S.validateStatement(html.replace('<body>', '<body><!-- harmless -->'), identity));
+  await record('broken statement identity fails', () => assert.throws(() => S.validateStatement(html.replace(identity.title, 'Other fund'), identity), /identity/));
+  await record('broken active statement fails', () => assert.throws(() => S.validateStatement(html + '<script>alert(1)</script>', identity), /active/));
+  const completion = { acceptanceClaim: false, blockedRequests: [], httpErrors: [], findings: [], console: [], steps: S.REQUIRED_STEPS.map(step => ({ step, status: 'passed' })), screens: ['program-guided-review', 'periods-and-receipts', 'later-period-categories', 'earlier-period-categories', 'draft-claim', 'submitted-claims', 'final-ledger', 'actual-annual-statement', 'phone-navigation-return'].flatMap(screen => [1440, 390].map(width => ({ screen, width }))), artifacts: [{ bytes: 1200, sha256: 'a'.repeat(64) }] };
+  await record('completion fixture passes', () => S.validateCompletion(completion));
+  await record('harmless retained warning survives', () => S.validateCompletion({ ...completion, console: [{ kind: 'warning', message: 'Synthetic warning for review' }] }));
+  await record('broken completion missing phone screen fails', () => assert.throws(() => S.validateCompletion({ ...completion, screens: completion.screens.filter(row => row.width !== 390) }), /screen/));
+  await record('broken completion missing step fails', () => assert.throws(() => S.validateCompletion({ ...completion, steps: completion.steps.slice(1) }), /step/));
+  await record('broken completion console error fails', () => assert.throws(() => S.validateCompletion({ ...completion, console: [{ kind: 'error', message: 'Synthetic' }] }), /Console/));
+
+  // Run actual pure production sources. No Next, React, Supabase or application startup.
+  const fundText = read('openplan/src/lib/measures/fund.ts');
+  const fund = compile(fundText, {}, ['resolveAllocationRuleInForce', 'MEASURE_FUND_PERIOD_COLUMNS', 'MEASURE_RECIPIENT_COLUMNS', 'MEASURE_ALLOCATION_COLUMNS', 'MEASURE_ALLOCATION_RULE_COLUMNS']);
+  const req = createRequire(path.join(R.HARNESS, 'openplan/package.json'));
+  const allocation = compile(read('openplan/src/lib/measures/allocation.ts'), { z: req('zod').z }, ['parseMeasureAllocationRule', 'isNarrativeRule']);
+  const claims = read('openplan/src/lib/measures/claims.ts');
+  const oneExport = name => { const a = claims.indexOf('export function ' + name + '('); assert.ok(a >= 0); const b = claims.indexOf('\nexport ', a + 1); assert.ok(b > a); return claims.slice(a, b); };
+  const category = compile(oneExport('resolveMeasureClaimCategories') + oneExport('checkMeasureClaimEligibility'), allocation, ['resolveMeasureClaimCategories', 'checkMeasureClaimEligibility']);
+  const periodText = read('openplan/src/lib/measures/claim-period.ts');
+  const loadPeriod = text => compile(text, { ...allocation, ...fund, ...category }, ['readPeriodRule', 'manualCategoriesByPeriod', 'categoriesForPeriod', 'needsManualCategories']);
+  const p = loadPeriod(periodText);
+  const rule = id => ({ version: 1, offTheTop: [], reserves: [], categories: [{ id, label: id, percentOfAllocable: 100, distribution: { kind: 'pooled' } }], basisDefinitions: [] });
+  const versions = [{ effective_from: '2026-07-01', rule: rule('later') }, { effective_from: '2026-01-01', rule: rule('prior') }];
+  const periodExercise = p => {
+    assert.equal(p.readPeriodRule(versions, '2026-01-01').rule.categories[0].id, 'prior');
+    assert.equal(p.readPeriodRule(versions, '2026-07-01').rule.categories[0].id, 'later');
+    const bad = p.readPeriodRule([{ effective_from: '2026-01-01', rule: { damaged: true } }], '2026-01-01');
+    assert.equal(bad.ok, false); assert.equal(p.needsManualCategories(bad), false);
+    const manual = p.manualCategoriesByPeriod([{ period_id: 'early', category_id: 'manual', computation_basis: 'manual' }, { period_id: 'early', category_id: 'computed', computation_basis: 'descriptor' }, { period_id: 'late', category_id: 'later_manual', computation_basis: 'manual' }]);
+    assert.deepEqual(p.categoriesForPeriod('early', { ok: true, rule: null }, manual).categories.map(row => row.id), ['manual']);
+    assert.equal(p.categoriesForPeriod('absent', { ok: true, rule: null }, manual).ok, false);
+  };
+  await record('production period and manual-category guards', () => periodExercise(p));
+  await record('harmless period source comment survives', () => periodExercise(loadPeriod('// harmless\n' + periodText)));
+  await record('broken descriptor fallback fails', () => assert.throws(() => periodExercise(loadPeriod(A.replaceOnce(periodText, 'if (line.computation_basis !== "manual") continue;', 'if (false) continue;')))));
+  await record('broken period selection fails', () => assert.throws(() => periodExercise(loadPeriod(A.replaceOnce(periodText, 'resolveAllocationRuleInForce(versions, start)', 'resolveAllocationRuleInForce(versions, "2099-01-01")')))));
+
+  const paged = compile(read('openplan/src/lib/supabase/paged-read.ts'), {}, ['readEveryPageAsResult']);
+  const readsText = read('openplan/src/lib/measures/fund-reads.ts');
+  const loadReads = text => compile(text, { ...fund, ...paged }, ['readMeasureRows', 'readMeasureBatches']);
+  async function readExercise(reader) {
+    let calls = 0;
+    const good = await reader.readMeasureRows(async from => { calls++; assert.equal(from, 0, 'Exact-count exhaustion must not fetch a past-end page'); return { data: [{ id: 'a' }, { id: 'b' }], count: 2, error: null }; });
+    assert.equal(good.error, null); assert.equal(good.data.length, 2); assert.equal(calls, 1);
+    const duplicate = await reader.readMeasureRows(async from => ({ data: [{ id: 'same' }], count: 2, error: null }));
+    assert.ok(duplicate.error && duplicate.data === null, 'Duplicate rows must refuse the ledger');
+    const changed = await reader.readMeasureRows(async from => ({ data: [{ id: String(from) }], count: from ? 3 : 2, error: null }));
+    assert.ok(changed.error, 'Changed exact counts must refuse the ledger');
+    const missing = await reader.readMeasureRows(async () => ({ data: [], count: null, error: null })); assert.ok(missing.error);
+    const short = await reader.readMeasureRows(async from => ({ data: from === 0 ? [{ id: 'one' }] : [], count: 2, error: null })); assert.ok(short.error);
+  }
+  await record('production exact-count and duplicate guards', () => readExercise(loadReads(readsText)));
+  await record('harmless read source line endings survive', () => readExercise(loadReads(readsText.replace(/\r?\n/g, '\r\n'))));
+  for (const [name, before, after] of [['duplicates', ' || ids.has(id)', ''], ['count drift', ' || (total !== null && total !== count)', ''], ['exact exhaustion', 'if (total !== null && from === total)', 'if (false)']]) await record('broken production read ' + name + ' fails', async () => assert.rejects(() => readExercise(loadReads(A.replaceOnce(readsText, before, after)))));
+
+  const route = read('openplan/src/app/api/measures/[measureId]/claims/[claimId]/route.ts');
+  const versionFragment = A.between(route.replace(/\r\n/g, '\n'), '    if (nextStatus && payload.data.expectedUpdatedAt === undefined)', '    const updates: Record<string, unknown> = {};');
+  function versionGuard(text) { return vm.compileFunction(text + '\nreturn {status:200};', ['nextStatus', 'payload', 'existing', 'NextResponse']); }
+  const callVersion = (fn, expectedUpdatedAt) => fn('approved', { data: { expectedUpdatedAt } }, { updated_at: reviewed.updatedAt }, { json: (body, options) => ({ ...options, body }) });
+  function versionExercise(text) { const fn = versionGuard(text); assert.equal(callVersion(fn, undefined).status, 428); assert.equal(callVersion(fn, 'stale').status, 409); assert.equal(callVersion(fn, reviewed.updatedAt).status, 200); }
+  await record('production isolated version gate returns 428 and 409', () => versionExercise(versionFragment));
+  await record('harmless route comment survives', () => versionExercise('// harmless\n' + versionFragment));
+  await record('broken omitted-version gate fails', () => assert.throws(() => versionExercise(A.replaceOnce(versionFragment, 'if (nextStatus && payload.data.expectedUpdatedAt === undefined)', 'if (false)'))));
+  await record('broken stale-version gate fails', () => assert.throws(() => versionExercise(A.replaceOnce(versionFragment, 'payload.data.expectedUpdatedAt !== existing.updated_at', 'false'))));
+
+  const filingText = read('openplan/src/lib/measures/claim-filing.ts');
+  const loadFiling = text => compile(text, {
+    ...fund, ...p, ...category,
+    NextResponse: { json: (body, options) => ({ ...options, body }) },
+    classifyRouteReadFailure: (subject, response) => response.error ? { message: subject, body: { error: subject }, status: 502 } : null,
+    readFundRules: async client => ({ data: client.rules, error: null }),
+    readFundAllocations: async client => { client.allocationReads++; return { data: client.allocations, error: null }; },
+  }, ['checkClaimFiling']);
+  async function filingExercise(api) {
+    const client = { rules: versions, allocations: [], allocationReads: 0, active: true,
+      from(table) {
+        assert.ok(['measure_fund_periods', 'measure_recipients'].includes(table), 'Unexpected fixture table');
+        const expectedColumns = table === 'measure_fund_periods' ? fund.MEASURE_FUND_PERIOD_COLUMNS : fund.MEASURE_RECIPIENT_COLUMNS;
+        const filters = {};
+        return { select(columns) { assert.equal(columns, expectedColumns, 'Projection omits filing evidence'); return this; }, eq(key, value) { filters[key] = value; return this; }, async maybeSingle() {
+          assert.equal(filters.measure_fund_id, 'synthetic-fund', 'Lookup escaped fund scope');
+          if (table === 'measure_fund_periods') { assert.equal(filters.id, 'early'); return { data: { id: 'early', period_start: '2026-01-01', fiscal_year_label: 'Synthetic FY' }, error: null }; }
+          assert.equal(filters.id, 'recipient'); return { data: { id: 'recipient', name: 'Synthetic recipient', is_active: client.active }, error: null };
+        } };
+      } };
+    const audit = { error() {}, warn() {} };
+    const request = { periodId: 'early', recipientId: 'recipient', categoryId: 'prior' };
+    let answer = await api.checkClaimFiling(client, audit, 'synthetic-fund', request);
+    assert.equal(answer.ok, true); assert.equal(client.allocationReads, 0, 'Structured rule must not depend on manual allocation reads');
+    answer = await api.checkClaimFiling(client, audit, 'synthetic-fund', { ...request, categoryId: 'later' });
+    assert.equal(answer.ok, false); assert.equal(answer.response.status, 400, 'Future category must fail for early period');
+    client.active = false;
+    answer = await api.checkClaimFiling(client, audit, 'synthetic-fund', request);
+    assert.equal(answer.ok, false); assert.equal(answer.response.body.reason, 'recipient_inactive');
+    client.active = true; client.rules = [{ effective_from: '2026-01-01', rule: { damaged: true } }];
+    answer = await api.checkClaimFiling(client, audit, 'synthetic-fund', request);
+    assert.equal(answer.ok, false); assert.equal(answer.response.status, 409); assert.equal(answer.response.body.reason, 'rule_unreadable');
+    assert.equal(client.allocationReads, 0, 'Unreadable rule must not fall back to manual evidence');
+  }
+  await record('production filing rechecks period recipient and projections', () => filingExercise(loadFiling(filingText)));
+  await record('harmless filing source comment survives', () => filingExercise(loadFiling('// harmless\n' + filingText)));
+  await record('broken filing active-status check fails', async () => assert.rejects(() => filingExercise(loadFiling(A.replaceOnce(filingText, 'categoryId: request.categoryId, recipient', 'categoryId: request.categoryId, recipient: { ...recipient, is_active: true }')))));
+  await record('broken filing period-start choice fails', async () => assert.rejects(() => filingExercise(loadFiling(A.replaceOnce(filingText, 'readPeriodRule(versions.data ?? [], period.period_start)', 'readPeriodRule(versions.data ?? [], "2099-01-01")')))));
+  result.passed = true;
+  result.count = result.cases.length;
+  fs.writeFileSync(path.join(__dirname, 'static-verification.json'), JSON.stringify(result, null, 2));
+  process.stdout.write('Offline cases passed: ' + result.count + '. No browser or acceptance claim.\n');
+}
+main().catch(error => { result.passed = false; result.failure = error.message; fs.writeFileSync(path.join(__dirname, 'static-verification.json'), JSON.stringify(result, null, 2)); process.stderr.write('Offline check failed: ' + error.message + '\n'); process.exitCode = 1; });
