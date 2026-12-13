@@ -175,7 +175,15 @@ async function queue(ctx) {
           .concat(['.op-cart-account', 'a[href*="jurisdiction-readiness?download"]', '#grants-funding-need-editor .font-medium.text-xs',
             'li[data-emphasis="true"] span[aria-hidden="true"]']));
         expanded = await waitForLayout(page, width, true);
+        // Compare the same unrolled window before and after Chrome captures
+        // beyond its viewport. Preserve each original, including any clipping.
+        if (width === 1440) {
+          await save({ path: path.join(out, 'screens', slug + '-window-before.png'), fullPage: false });
+        }
         await save(options);
+        if (width === 1440) {
+          await save({ path: path.join(out, 'screens', slug + '-window-after.png'), fullPage: false });
+        }
         captured = await page.evaluate(settledQueueLayout, width, true);
         assert.deepEqual(captured, expanded, 'Layout shifted during capture');
       },
