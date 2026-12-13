@@ -507,8 +507,8 @@ const directionStart = directionSource.indexOf('  const search = new URLSearchPa
 const directionBody = directionSource.slice(directionStart, directionSource.indexOf('\n}\n', directionStart));
 const directionHref = require('node:vm').runInNewContext('(resolvedParams, direction) => {' + directionBody + '}', { URLSearchParams });
 
-function navigationPage({ phone = false, missing = false, wrongProject = false, wrongTab = false, wrongRecord = false, wrongNumber = false, unsafe = false, streaming = false } = {}) {
-  let url = LOCAL_ORIGIN + '/dashboard';
+function navigationPage({ phone = false, missing = false, wrongProject = false, wrongTab = false, wrongRecord = false, wrongNumber = false, unsafe = false, streaming = false, afterCreate = false } = {}) {
+  let url = LOCAL_ORIGIN + (afterCreate ? `/projects/${NAV_PROJECT}` : '/dashboard');
   let width = phone ? 390 : 1440;
   let sheet = false;
   let dom;
@@ -532,6 +532,13 @@ function navigationPage({ phone = false, missing = false, wrongProject = false, 
     if (unsafe) body = `<a href="https://elsewhere.test/projects">external</a><a href="/projects?token=PRIVATE-TOKEN">secret</a><a href="/projects" target="_blank">new window</a><a href="/projects" download>download</a><a href="/projects" data-hidden>hidden</a>` + body;
     dom?.window.close();
     dom = new JSDOM(body, { url });
+    if (afterCreate && !current.search && hydrated < 2) {
+      // The creator pushes the URL before Next finishes streaming the project.
+      for (const link of dom.window.document.querySelectorAll('a[data-page-tab]')) {
+        if (hydrated === 0) link.remove();
+        else link.setAttribute('href', '/projects/other?tab=overview');
+      }
+    }
     if (streaming && hydrated < 1) {
       for (const el of dom.window.document.querySelectorAll('[aria-current="page"]')) el.removeAttribute('aria-current');
       for (const el of dom.window.document.querySelectorAll('h1')) el.remove();
@@ -585,6 +592,19 @@ function navigationPage({ phone = false, missing = false, wrongProject = false, 
     close: () => dom.window.close(),
   };
 }
+
+test('the first project tab can arrive after the creator has changed the address', async () => {
+  const page = navigationPage({ afterCreate: true, streaming: true });
+  const observations = [];
+  const go = N.createAwardNavigator({ page, origin: LOCAL_ORIGIN, ids: { projectId: NAV_PROJECT }, state: navState(), B: { settle: async () => {} }, observations });
+  try {
+    const route = `/projects/${NAV_PROJECT}?tab=overview`;
+    await go(route);
+    assert.deepStrictEqual(page.clicks, [LOCAL_ORIGIN + route]);
+    assert.ok(page.hydrationWaits.some((row) => row.url.endsWith(NAV_PROJECT) && row.stage === 2));
+    assert.deepStrictEqual(observations.map((row) => [row.tab, row.projectId]), [['overview', NAV_PROJECT]]);
+  } finally { page.close(); }
+});
 
 test('award navigation waits through absent streamed tab selection and saved records', async () => {
   const page = navigationPage({ streaming: true });

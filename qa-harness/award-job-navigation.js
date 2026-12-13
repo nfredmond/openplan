@@ -110,6 +110,22 @@ function createAwardNavigator({ page, origin, ids, state, B, observations }) {
     }
     const tab = wanted.searchParams.get('tab');
     if (tab) {
+      // A project creation can change the address while the prior view is
+      // still on screen. Wait for the requested record's link before clicking.
+      try {
+        await page.waitForFunction((target) => {
+          const expected = new URL(target);
+          return [...document.querySelectorAll('a[data-page-tab]')].some((link) => {
+            const url = new URL(link.href);
+            return url.origin === expected.origin && url.pathname === expected.pathname
+              && [...expected.searchParams].every(([key, value]) => url.searchParams.get(key) === value)
+              && link.checkVisibility({ visibilityProperty: true, opacityProperty: true })
+              && link.getClientRects().length > 0 && !link.closest('[inert], [aria-hidden="true"]');
+          });
+        }, { timeout: 30000 }, wanted.href);
+      } catch {
+        throw new Error('No visible existing link reached the requested record and tab before the timeout.');
+      }
       await follow((url) => url.pathname === wanted.pathname && url.searchParams.get('tab') === tab
         && (wanted.pathname !== '/grants' || url.searchParams.get('focusProjectId') === ids.projectId), wanted, { selector: 'a[data-page-tab]' });
     } else if (wanted.pathname === '/invoicing') {
