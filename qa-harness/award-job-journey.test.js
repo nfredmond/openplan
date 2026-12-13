@@ -522,6 +522,8 @@ function navigationPage({ phone = false, missing = false, wrongProject = false, 
   let sheet = false;
   let dom;
   const clicks = [];
+  const moves = [];
+  let hover;
   const events = new Map();
   const hydrationWaits = [];
   const tabLink = (key, label = key) => `<a data-page-tab="${key}" href="?tab=${key}${new URL(url).pathname === '/grants' ? '&focusProjectId=' + NAV_PROJECT : ''}" aria-current="${!wrongTab && new URL(url).searchParams.get('tab') === key ? 'page' : 'false'}">${label}</a>`;
@@ -558,12 +560,30 @@ function navigationPage({ phone = false, missing = false, wrongProject = false, 
     const proto = dom.window.HTMLElement.prototype;
     proto.checkVisibility = function () { return !this.closest('[data-hidden]'); };
     proto.getBoundingClientRect = function () { return { left: pointer === 'outside' ? width : 10, top: 20, width: this.checkVisibility() ? 80 : 0, height: 20 }; };
-    proto.getClientRects = function () { return this.checkVisibility() ? [{}] : []; };
+    proto.getClientRects = function () {
+      if (!this.checkVisibility()) return [];
+      if (pointer.startsWith('wrapped')) return [
+        { left: 297, top: 445, width: 516, height: 16 },
+        { left: 297, top: 465, width: 206, height: 16 },
+      ];
+      return [this.getBoundingClientRect()];
+    };
+    if (pointer.startsWith('wrapped')) {
+      proto.getBoundingClientRect = () => ({ left: 297, top: 445, width: 516, height: 36 });
+    }
     proto.scrollIntoView = function () {
       const el = this;
+      hover = el;
       if (pointer === 'changed' && el.tagName === 'A') el.href = '/changed';
       if (pointer === 'child') el.append(dom.window.document.createElement('span'));
       dom.window.document.elementFromPoint = (x, y) => {
+        if (pointer === 'hover-moved' && moves.length && x === 60 && y === 30) return el;
+        if (pointer === 'hover-down' && moves.length && x === 50 && y === 40) return el;
+        if (pointer.startsWith('wrapped')) {
+          if ((x === 555 && y === 453 && pointer === 'wrapped')
+            || (x === 400 && y === 473 && pointer !== 'wrapped-covered')) return el;
+          return dom.window.document.body;
+        }
         if (pointer === 'covered' || x !== 50 || y !== 30) return dom.window.document.body;
         return pointer === 'child' ? el.lastElementChild : el;
       };
@@ -574,10 +594,25 @@ function navigationPage({ phone = false, missing = false, wrongProject = false, 
   const evaluate = (fn, args) => require('node:vm').runInNewContext('(' + fn.toString() + ')', {
     document: dom.window.document, location: { href: url, pathname: new URL(url).pathname }, URL, innerWidth: width, innerHeight: 900,
   })(...args);
-  const handle = (el) => ({
-    element: el,
-    evaluate: async (fn, ...args) => evaluate(fn, [el, ...args]),
-    click: async () => {
+  const mouse = {
+    move: async (x, y) => {
+      moves.push([x, y]);
+      if (pointer === 'hover-changed') hover.href = '/changed';
+      if (pointer === 'hover-hidden') hover.setAttribute('data-hidden', '');
+      if (pointer === 'hover-moved') hover.getBoundingClientRect = () => ({ left: 20, top: 20, width: 80, height: 20 });
+      if (pointer === 'hover-down') hover.getBoundingClientRect = () => ({ left: 10, top: 30, width: 80, height: 20 });
+      if (pointer === 'hover-inert') hover.parentElement.setAttribute('inert', '');
+      if (pointer === 'hover-aria') hover.setAttribute('aria-disabled', 'true');
+      if (pointer === 'hover-disabled') hover.disabled = true;
+      if (pointer === 'hover-lost') hover.remove();
+      if (pointer === 'hover-covered') dom.window.document.elementFromPoint = () => dom.window.document.body;
+      if (pointer === 'hover-download') hover.setAttribute('download', '');
+      if (pointer === 'hover-window') hover.target = '_blank';
+    },
+    click: async (x, y) => {
+      assert.deepStrictEqual(moves.at(-1), [x, y], 'Pointer must click the checked position');
+      const el = dom.window.document.elementFromPoint(x, y)?.closest('a, button');
+      assert.ok(el, 'Pointer must land on an actual link or button');
       assert.ok(el.checkVisibility(), 'Pointer cannot click a hidden control');
       clicks.push(el.tagName === 'A' ? el.href : 'More');
       if (el.tagName === 'A') {
@@ -586,15 +621,21 @@ function navigationPage({ phone = false, missing = false, wrongProject = false, 
       } else sheet = true;
       render();
     },
+  };
+  const handle = (el) => ({
+    element: el,
+    evaluate: async (fn, ...args) => evaluate(fn, [el, ...args]),
+    click: async () => { throw new Error('Cannot recompute an unchecked click point'); },
   });
   return {
-    clicks, hydrationWaits, url: () => url, viewport: () => ({ width, height: 900 }),
+    mouse, moves, clicks, hydrationWaits, url: () => url, viewport: () => ({ width, height: 900 }),
     $$: async (selector) => [...dom.window.document.querySelectorAll(selector)].map(handle),
     $: async (selector) => { const el = dom.window.document.querySelector(selector); return el ? handle(el) : null; },
     evaluate: async (fn, ...args) => evaluate(fn, args),
     waitForFunction: async (fn, options, ...args) => {
       args = args.map(value => value?.element ?? value);
-      if (evaluate(fn, args)) return;
+      const initial = evaluate(fn, args);
+      if (initial) return { jsonValue: async () => initial, dispose: async () => {} };
       if (streaming) for (const stage of [1, 2]) {
         hydrationWaits.push({ url, stage });
         render(stage);
@@ -661,8 +702,23 @@ test('award navigation follows visible project, grants, invoice and workspace li
   }
 });
 
+test('a wrapped project link uses a visible line, never the empty space between lines', async () => {
+  for (const [pointer, point] of [['wrapped', [555, 453]], ['wrapped-second', [400, 473]]]) {
+    const page = navigationPage({ pointer });
+    const go = N.createAwardNavigator({ page, origin: LOCAL_ORIGIN, ids: { projectId: NAV_PROJECT }, state: navState(), B: { settle: async () => {} }, observations: [] });
+    try {
+      await go(`/projects/${NAV_PROJECT}`);
+      assert.deepStrictEqual(page.clicks, [LOCAL_ORIGIN + '/projects', LOCAL_ORIGIN + '/projects/' + NAV_PROJECT]);
+      assert.deepStrictEqual(page.moves, [point, point]);
+    } finally { page.close(); }
+  }
+});
+
 test('a covered, offscreen or retargeted award control cannot generate a navigation click', async () => {
-  for (const [phone, pointer] of [[false, 'child'], [false, 'covered'], [true, 'covered'], [false, 'outside'], [false, 'changed']]) {
+  for (const [phone, pointer] of [[false, 'child'], [false, 'covered'], [true, 'covered'], [false, 'outside'], [false, 'changed'],
+    [false, 'wrapped-covered'], [false, 'hover-changed'], [false, 'hover-covered'], [false, 'hover-hidden'],
+    [false, 'hover-download'], [false, 'hover-window'], [false, 'hover-moved'], [false, 'hover-down'],
+    [false, 'hover-inert'], [false, 'hover-aria'], [true, 'hover-disabled'], [false, 'hover-lost']]) {
     const page = navigationPage({ phone, pointer });
     const observations = [];
     const go = N.createAwardNavigator({ page, origin: LOCAL_ORIGIN, ids: { projectId: NAV_PROJECT }, state: navState(), B: { settle: async () => {} }, observations });
@@ -671,7 +727,7 @@ test('a covered, offscreen or retargeted award control cannot generate a navigat
         await go('/projects');
         assert.deepStrictEqual(page.clicks, [LOCAL_ORIGIN + '/projects']);
       } else {
-        await assert.rejects(go('/projects'), /covered or changed/);
+        await assert.rejects(go('/projects'), /covered or changed/, pointer);
         assert.deepStrictEqual(page.clicks, []);
         assert.deepStrictEqual(observations, []);
       }
