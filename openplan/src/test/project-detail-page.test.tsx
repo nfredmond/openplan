@@ -1825,7 +1825,7 @@ describe("ProjectDetailPage", () => {
       "href",
       "/reports/report-1#drift-since-generation"
     );
-    expect(screen.getAllByRole("link", { name: /Open Grants/i })[0]).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Open Grants for this project" })).toHaveAttribute(
       "href",
       "/grants?focusProjectId=70000000-0000-4000-8000-000000000001"
     );
@@ -2117,7 +2117,11 @@ describe("ProjectDetailPage", () => {
   it("shows an empty reporting state when no reports are linked", async () => {
     reportsLimitMock.mockResolvedValueOnce({ data: [], count: 0, error: null });
 
-    await renderPage();
+    await renderPage("overview");
+
+    const grants = screen.getByRole("link", { name: "Open Grants for this project" });
+    expect(grants).toBeVisible();
+    expect(grants).toHaveAttribute("href", "/grants?focusProjectId=70000000-0000-4000-8000-000000000001");
 
     expect(
       screen.getByText(/No reports are linked to this project yet\./i)

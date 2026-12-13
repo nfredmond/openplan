@@ -242,12 +242,17 @@ describe("rule 3: the fixed demonstration amounts", () => {
     refused(record, 'city journey request INV-1 gross is "61000.00"; this job\'s fixed first request has "60000.00"');
   });
 
-  it("refuses a path that skips internal review, a move the product allows", () => {
+  it.each([
+    ["INV-1", "first", "approved_for_payment, paid"],
+    ["INV-2", "rejected", "rejected"],
+    ["INV-2A", "resubmission", "approved_for_payment, paid"],
+  ])("refuses a history that skips internal review for %s", (number, key, tail) => {
     const record = proven();
-    const history = request(record, "county", "INV-1").history;
+    const history = request(record, "county", number).history;
+    expect(history[1].status).toBe("internal_review");
     history.splice(1, 1);
     rebuild(record, "county");
-    refused(record, "county journey request INV-1 went draft, submitted, approved_for_payment, paid; this job's first request goes draft, internal_review, submitted, approved_for_payment, paid");
+    refused(record, `county journey request ${number} went draft, submitted, ${tail}; this job's ${key} request goes draft, internal_review, submitted, ${tail}`);
   });
 
   it("refuses an obligation date after a request's period starts", () => {
@@ -374,13 +379,13 @@ describe("rule 6: the path is the product's", () => {
 
   it("refuses a rejection made with another control", () => {
     const record = proven();
-    request(record, "county", "INV-2").history[2].control = "PATCH /api/invoicing/invoices";
+    request(record, "county", "INV-2").history.at(-1).control = "PATCH /api/invoicing/invoices";
     refused(record, 'county journey request INV-2 moved to rejected with "PATCH /api/invoicing/invoices", not the product\'s "Mark rejected" control');
   });
 
   it("refuses a request rejected from draft", () => {
     const record = proven();
-    request(record, "county", "INV-2").history.splice(1, 1);
+    request(record, "county", "INV-2").history.splice(1, 2);
     refused(record, "county journey request INV-2 moved from draft to rejected, a move the product's request rules refuse");
   });
 
@@ -630,7 +635,7 @@ describe("false records a hostile reviewer would try", () => {
     const entry = journey(record, "city");
     const counted = structuredClone(entry);
     const inv2 = counted.requests.find((item: Json) => item.number === "INV-2");
-    Object.assign(inv2.history[2], { status: "approved_for_payment", control: "Mark approved for payment" });
+    Object.assign(inv2.history.at(-1), { status: "approved_for_payment", control: "Mark approved for payment" });
     for (const pdf of entry.pdfs) repin(pdf, syntheticWorksheetPdfText(counted, pdf.kind));
     refused(record, 'city journey worksheet-open PDF "Claimed to date (gross)" prints $150,000.00, but the figure recomputed from the record at the download is $105,000.00');
   });

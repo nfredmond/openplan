@@ -201,6 +201,12 @@ export function ProjectPostureHeader({
               {project.summary ||
                 "Everything for this project in one place: analysis runs, milestones, submittals, invoices, deliverables, risks, issues, decisions, meetings, and the datasets it draws on."}
             </p>
+            <Link
+              href={`/grants?focusProjectId=${project.id}`}
+              className="inline-flex min-h-11 items-center rounded-full border border-border/70 bg-background px-4 text-sm font-medium text-foreground transition hover:border-primary/35 hover:text-primary"
+            >
+              Open Grants for this project
+            </Link>
           </div>
 
           <div className="module-summary-grid cols-6">
@@ -508,12 +514,6 @@ export function ProjectPostureHeader({
                       className="inline-flex items-center gap-1 rounded-full border border-border/70 bg-background px-3 py-1 text-xs font-medium text-foreground transition hover:border-primary/35 hover:text-primary"
                     >
                       Open packet review
-                    </Link>
-                    <Link
-                      href={`/grants?focusProjectId=${project.id}`}
-                      className="inline-flex items-center gap-1 rounded-full border border-border/70 bg-background px-3 py-1 text-xs font-medium text-foreground transition hover:border-primary/35 hover:text-primary"
-                    >
-                      Open Grants
                     </Link>
                   </div>
                 </div>

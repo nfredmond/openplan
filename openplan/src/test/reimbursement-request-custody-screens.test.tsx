@@ -1,6 +1,7 @@
 import React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import definitions from "../../../schemas/proven_job_definitions.v1.json";
 
 const refreshMock = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: refreshMock }) }));
@@ -45,6 +46,38 @@ function sentBody(): Record<string, unknown> {
 }
 
 describe("the request status control", () => {
+  // Exercise each declared transition through the rendered button. A shared
+  // mistake in the definition and its example would pass a record-only test.
+  it("can send every step in all three award demonstration histories", async () => {
+    const rule = definitions.jobs.find((job) => job.id === "grant-award-to-reimbursement-record-in-three-places")?.award;
+    if (!rule) throw new Error("Missing award demonstration");
+    const labels: Record<string, string> = rule.controls.moves;
+    expect(rule.fixed.requests.map((request) => request.number)).toEqual(["INV-1", "INV-2", "INV-2A"]);
+    for (const { number, path } of rule.fixed.requests) {
+      expect(path[0]).toBe("draft");
+      expect(path.at(-1)).toBe(number === "INV-2" ? "rejected" : "paid");
+      for (const [index, to] of path.slice(1).entries()) {
+        const from = path[index];
+        const { unmount } = render(
+          <InvoiceStatusAdvanceButton invoiceId={INVOICE} workspaceId={WORKSPACE} currentStatus={from} canWrite />
+        );
+        const click = () => fireEvent.click(screen.getByRole("button", { name: labels[to] }));
+        fetchMock.mockClear();
+        click();
+        if (to === "rejected") {
+          fireEvent.change(screen.getByLabelText("Reason the funder gave (required)"), { target: { value: "Missing progress report" } });
+          click();
+        } else if (to === "paid") {
+          fireEvent.change(screen.getByLabelText("Payment date"), { target: { value: "2026-11-20" } });
+          click();
+        }
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+        expect(sentBody(), `${number} from ${from}`).toMatchObject({ workspaceId: WORKSPACE, status: to });
+        unmount();
+      }
+    }
+  });
+
   it("asks for the payment date before marking an approved request paid", async () => {
     render(<InvoiceStatusAdvanceButton invoiceId={INVOICE} workspaceId={WORKSPACE} currentStatus="approved_for_payment" canWrite />);
     fireEvent.click(screen.getByRole("button", { name: "Mark paid" }));
