@@ -41,7 +41,7 @@ import { locateHarnessDir } from "./qa-harness-location-helpers";
  *   (b) page.waitForResponse(...) — a call the harness does not make itself. It
  *       clicks a button and waits for the request the UI issues, asserting the
  *       verb with `response.request().method() === 'POST'` and the path with
- *       `response.url().includes('/api/...')`. These are the couplings that
+ *       `response.url().includes('/api/...')` or an exact URL pathname. These are the couplings that
  *       exist only because a component fetches something, so they are the ones
  *       most likely to rot unnoticed.
  *
@@ -264,13 +264,16 @@ function scanWaitForResponseBlocks(
     // Waiting on a page, an asset, or a public HTML route is not an API coupling.
     if (!block.includes("/api/")) continue;
 
-    const urlMatch = /\.url\(\)\s*\.includes\(\s*(['"`])([\s\S]*?)\1\s*\)/.exec(block);
+    // Exact pathname checks exclude query-string lookalikes. Only accept a whole
+    // literal operand, with the method asserted separately below.
+    const urlMatch = /new\s+URL\(\s*\w+\.url\(\)\s*\)\.pathname\s*===\s*(['"`])([^'"`\r\n]+)\1(?=\s*(?:&&|,|\)|$))/.exec(block)
+      ?? /\.url\(\)\s*\.includes\(\s*(['"`])([\s\S]*?)\1\s*\)/.exec(block);
     if (!urlMatch || !urlMatch[2].startsWith("/api/")) {
       unscannable.push({
         file,
         line,
         shape: "waitForResponse",
-        detail: "block names an /api/ path but asserts no literal `response.url().includes('/api/…')`",
+        detail: "block names an /api/ path but has no literal URL inclusion or exact pathname check",
       });
       continue;
     }
@@ -672,6 +675,30 @@ describe("every API route the qa-harness calls still exists and still exports th
       uiDrivenCalls.some((coupling) => coupling.method === "POST" && coupling.apiPath.includes("/submit"))
     ).toBe(true);
     expect(uiDrivenCalls.some((coupling) => coupling.method === "PATCH")).toBe(true);
+  });
+
+  it("checks exact API paths, including dynamic segments, and refuses partial operands", () => {
+    const scan = (expression: string) => {
+      const calls: Coupling[] = [];
+      const errors: Unscannable[] = [];
+      scanWaitForResponseBlocks("probe.js", `page.waitForResponse((r) => ${expression}, { timeout: 500 })`, calls, errors);
+      return { calls, errors };
+    };
+    const exact = "new URL(r.url()).pathname === `/api/projects/${id}`";
+    const verb = "r.request().method() === 'PATCH'";
+    const valid = scan(`${exact} && ${verb}`);
+    expect(valid.errors).toEqual([]);
+    expect(valid.calls.map(couplingKey)).toEqual(["PATCH /api/projects/${id}"]);
+    for (const expression of [
+      exact,
+      `${exact} + suffix && ${verb}`,
+      `new URL(r.url()).pathname !== '/api/projects' && ${verb}`,
+      `new URL(r.url()).pathname.startsWith('/api/projects') && ${verb}`,
+    ]) {
+      const rejected = scan(expression);
+      expect(rejected.calls).toEqual([]);
+      expect(rejected.errors).toHaveLength(1);
+    }
   });
 
   it("guards the guard — the verb detector and method inference behave", () => {

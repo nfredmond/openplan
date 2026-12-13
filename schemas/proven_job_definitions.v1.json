@@ -805,8 +805,8 @@
           "matchPosture": "partial",
           "requests": [
             { "key": "first", "number": "INV-1", "gross": "60000.00", "retention": "0.00", "path": ["draft", "internal_review", "submitted", "approved_for_payment", "paid"] },
-            { "key": "rejected", "number": "INV-2", "gross": "45000.00", "retention": "0.00", "path": ["draft", "submitted", "rejected"] },
-            { "key": "resubmission", "number": "INV-2A", "gross": "45000.00", "retention": "0.00", "resubmits": "rejected", "path": ["draft", "submitted", "approved_for_payment", "paid"] }
+            { "key": "rejected", "number": "INV-2", "gross": "45000.00", "retention": "0.00", "path": ["draft", "internal_review", "submitted", "rejected"] },
+            { "key": "resubmission", "number": "INV-2A", "gross": "45000.00", "retention": "0.00", "resubmits": "rejected", "path": ["draft", "internal_review", "submitted", "approved_for_payment", "paid"] }
           ],
           "closeBasis": "reconciled_with_balance",
           "handTotals": { "claimedGross": "105000.00", "paidNet": "105000.00", "outstandingNet": "0.00", "rejectedGross": "45000.00", "remaining": "95000.00", "released": "95000.00" }

@@ -17,7 +17,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { appRoot } = require('./harness-env');
-const { chromePath, readWholeScreen } = require('./journey-browser-lib');
+const { chromePath, clickPlaceResult, resolvePlaceResult, readWholeScreen } = require('./journey-browser-lib');
 const first = require('./first-job-journey-lib');
 
 const puppeteer = require(require.resolve('puppeteer-core', { paths: [appRoot] }));
@@ -119,5 +119,41 @@ test('every journey screen step reads screens through readWholeScreen and runs a
     const source = read(file);
     assert.match(source, /scanScreens\(\{ browser, context, origin, screens, out, secrets, axeSource, rows: state\.screens \}\)/, `${file} reads its screens with scanScreens`);
     assert.doesNotMatch(source, /window\.axe\.run\(/, `${file} runs axe only through the lib`);
+  }
+});
+
+// Chrome proves which button receives a click. The fixture cannot show that
+// the live search or the saved workspace supplies the right Census data.
+test('the city and its micropolitan area can share a name prefix without sharing a click', async () => {
+  const placeQuery = 'Klamath Falls, OR';
+  const placeKind = 'city';
+  const tab = await openFixture('<section><ul></ul></section>');
+  try {
+    const add = (label, kind, id, attr = '') => tab.evaluate((name, type, key, attributes) => {
+      const li = document.createElement('li');
+      li.innerHTML = '<button ' + attributes + '><span><span class="font-medium">' + name
+        + '</span></span><span><span>' + type + '</span></span></button>';
+      li.firstElementChild.onclick = () => { document.title = key; };
+      document.querySelector('ul').appendChild(li);
+    }, label, kind, id, attr);
+    await add(placeQuery + ' Micro Area', 'Micropolitan area', 'micro');
+    await add(placeQuery, 'County', 'county');
+    await add(placeQuery, 'City / town', 'hidden', 'hidden');
+    await add(placeQuery, 'City / town', 'disabled', 'disabled');
+    await add(' Klamath   Falls, OR ', 'City / town', 'city');
+    assert.strictEqual(await clickPlaceResult(tab, { scope: 'section', placeQuery, placeKind, timeout: 3000 }), placeQuery);
+    assert.strictEqual(await tab.title(), 'city');
+    await add(placeQuery, 'City / town', 'duplicate');
+    await assert.rejects(clickPlaceResult(tab, { placeQuery, placeKind, timeout: 3000 }), /more than one matching place/);
+    const helper = { waitForResponse: async () => ({ ok: () => true,
+      url: () => 'https://example.test/api/geographies/place-boundary?kind=city&geoid=4139700',
+      json: async () => ({ kind: 'city', geoid: '4139700' }) }),
+      waitForFunction: async () => ({ jsonValue: () => placeQuery }) };
+    const resolve = (geoid) => resolvePlaceResult({ page: helper, placeQuery, placeKind,
+      observedPlaces: [{ query: placeQuery, body: { items: [{ kind: placeKind, label: placeQuery, geoid }] } }] });
+    assert.strictEqual((await resolve('4139700')).result.kind, 'city');
+    await assert.rejects(resolve('4100000'), /does not match the selected place/);
+  } finally {
+    await tab.close();
   }
 });
