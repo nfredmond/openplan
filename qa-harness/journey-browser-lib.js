@@ -499,7 +499,7 @@ async function unrollScreen(tab, { width, height, restoreLayout = false }) {
  * unroll it (unrollScreen), run axe on the whole screen and take the
  * full-page screenshot. Returns axe's results and horizontalScroll.
  */
-async function readWholeScreen(tab, { width, height, axeSource, tags, screenshotPath, restoreLayout = false }) {
+async function readWholeScreen(tab, { width, height, axeSource, tags, screenshotPath, restoreLayout = false, beforeScreenshot }) {
   // Existing callers close their document. Reused pages opt in to restoration.
   const viewport = restoreLayout ? tab.viewport() : null;
   if (restoreLayout) await tab.evaluate(() => {
@@ -511,7 +511,10 @@ async function readWholeScreen(tab, { width, height, axeSource, tags, screenshot
     await unrollScreen(tab, { width, height, restoreLayout });
     await tab.evaluate(axeSource);
     const results = await tab.evaluate((wanted) => window.axe.run(document, { runOnly: { type: 'tag', values: wanted }, resultTypes: ['violations'] }), tags);
-    if (screenshotPath) await tab.screenshot({ path: screenshotPath, fullPage: true });
+    if (screenshotPath) {
+      await beforeScreenshot?.();
+      await tab.screenshot({ path: screenshotPath, fullPage: true });
+    }
     return { results, horizontalScroll };
   } finally {
     if (restoreLayout) {
