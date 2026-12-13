@@ -227,6 +227,15 @@ test('the readers take each figure from the words the product prints beside it',
   ].join('\n');
   assert.deepStrictEqual(lib.readFundingTabFigures(fundingRow), { ceiling: '$200,000.00', match: '$50,000.00', claimedGross: '$105,000.00', paidNet: '$60,000.00', outstandingNet: '$45,000.00', rejectedGross: '$45,000.00', remaining: '$95,000.00' });
   assert.strictEqual(lib.readFundingTabFigures(fundingRow.replace(/ \$45,000\.00 rejected, not counted\./, '')).rejectedGross, null, 'a figure the row does not print is null, never zero');
+  const closed = fundingRow.replace('$95,000.00 not yet claimed', '$95,000.00 below the recorded ceiling (closed to new claims)');
+  const readClosed = (text) => lib.readFundingTabFigures(text, { closed: true }).remaining;
+  assert.strictEqual(readClosed(closed), '$95,000.00');
+  assert.strictEqual(readClosed(fundingRow), null, 'an open billing message cannot establish the closed figure');
+  assert.strictEqual(lib.readFundingTabFigures(closed).remaining, null, 'a closed figure cannot establish the open one');
+  assert.strictEqual(readClosed(closed.replace(' (closed to new claims)', '')), null, 'the closed label is required');
+  assert.strictEqual(readClosed(closed.replace('$95,000.00 below', '$94,999.99 below')), '$94,999.99', 'read the amount printed, never subtract or copy the release');
+  assert.strictEqual(readClosed(fundingRow + '\nNotes: $95,000.00 below the recorded ceiling (closed to new claims)'), null);
+  assert.strictEqual(readClosed(closed + '\n' + closed), null, 'ambiguous progress lines cannot identify an award');
   const grants = 'Plumas County safety and walking improvements\nRecorded award ceilings $200,000.00\nMatch $50,000.00\nRequested $105,000.00\nPaid $60,000.00\nOutstanding $45,000.00\nUninvoiced $95,000.00';
   assert.deepStrictEqual(lib.readGrantsAwardsFigures(grants), { ceiling: '$200,000.00', match: '$50,000.00', claimedGross: '$105,000.00', paidNet: '$60,000.00', outstandingNet: '$45,000.00' });
   const register = 'Records\n4\n1 draft, 1 in review or payment flow.\nNet requested\n$105,000.00\nClaimed from funders: in review, submitted, approved, or paid. 1 draft and 1 rejected record are excluded, holding $45,000.00 the funder refused.\nOutstanding\n$45,000.00\nSubmitted, internal-review, or approved-for-payment net amount.\nPaid\n$60,000.00\n0 overdue invoice record(s) still need attention.';
@@ -507,8 +516,8 @@ const directionStart = directionSource.indexOf('  const search = new URLSearchPa
 const directionBody = directionSource.slice(directionStart, directionSource.indexOf('\n}\n', directionStart));
 const directionHref = require('node:vm').runInNewContext('(resolvedParams, direction) => {' + directionBody + '}', { URLSearchParams });
 
-function navigationPage({ phone = false, missing = false, wrongProject = false, wrongTab = false, wrongRecord = false, wrongNumber = false, unsafe = false, streaming = false } = {}) {
-  let url = LOCAL_ORIGIN + '/dashboard';
+function navigationPage({ phone = false, missing = false, wrongProject = false, wrongTab = false, wrongRecord = false, wrongNumber = false, unsafe = false, streaming = false, afterCreate = false } = {}) {
+  let url = LOCAL_ORIGIN + (afterCreate ? `/projects/${NAV_PROJECT}` : '/dashboard');
   let width = phone ? 390 : 1440;
   let sheet = false;
   let dom;
@@ -532,6 +541,13 @@ function navigationPage({ phone = false, missing = false, wrongProject = false, 
     if (unsafe) body = `<a href="https://elsewhere.test/projects">external</a><a href="/projects?token=PRIVATE-TOKEN">secret</a><a href="/projects" target="_blank">new window</a><a href="/projects" download>download</a><a href="/projects" data-hidden>hidden</a>` + body;
     dom?.window.close();
     dom = new JSDOM(body, { url });
+    if (afterCreate && !current.search && hydrated < 2) {
+      // The creator pushes the URL before Next finishes streaming the project.
+      for (const link of dom.window.document.querySelectorAll('a[data-page-tab]')) {
+        if (hydrated === 0) link.remove();
+        else link.setAttribute('href', '/projects/other?tab=overview');
+      }
+    }
     if (streaming && hydrated < 1) {
       for (const el of dom.window.document.querySelectorAll('[aria-current="page"]')) el.removeAttribute('aria-current');
       for (const el of dom.window.document.querySelectorAll('h1')) el.remove();
@@ -585,6 +601,19 @@ function navigationPage({ phone = false, missing = false, wrongProject = false, 
     close: () => dom.window.close(),
   };
 }
+
+test('the first project tab can arrive after the creator has changed the address', async () => {
+  const page = navigationPage({ afterCreate: true, streaming: true });
+  const observations = [];
+  const go = N.createAwardNavigator({ page, origin: LOCAL_ORIGIN, ids: { projectId: NAV_PROJECT }, state: navState(), B: { settle: async () => {} }, observations });
+  try {
+    const route = `/projects/${NAV_PROJECT}?tab=overview`;
+    await go(route);
+    assert.deepStrictEqual(page.clicks, [LOCAL_ORIGIN + route]);
+    assert.ok(page.hydrationWaits.some((row) => row.url.endsWith(NAV_PROJECT) && row.stage === 2));
+    assert.deepStrictEqual(observations.map((row) => [row.tab, row.projectId]), [['overview', NAV_PROJECT]]);
+  } finally { page.close(); }
+});
 
 test('award navigation waits through absent streamed tab selection and saved records', async () => {
   const page = navigationPage({ streaming: true });
