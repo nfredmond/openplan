@@ -291,44 +291,51 @@ async function recipient(ctx) {
     const link = await page.waitForSelector(selector, { visible: true });
     const href = await link.evaluate(el => el.href);
     assert.equal(href, ORIGIN + root() + '/statement?fiscalYearLabel=' + encodeURIComponent(fy));
-    // Keep target=_blank unchanged. Intercept that exact response in the new target.
-    const responsePromise = new Promise((resolve, reject) => {
-      const timer = setTimeout(() => { browser.off('targetcreated', observe); reject(Error('Statement popup response missing')); }, 45000);
-      async function observe(target) {
-        if (target.type() !== 'page') return;
-        const popup = await target.page();
-        if (!popup) return;
-        popup.on('response', async response => {
-          if (response.url() !== href) return;
-          try { const bytes = await response.buffer(); clearTimeout(timer); browser.off('targetcreated', observe); resolve({ response, bytes, popup }); }
-          catch (error) { clearTimeout(timer); browser.off('targetcreated', observe); reject(error); }
-        });
-      }
-      browser.on('targetcreated', observe);
-    }).then(value => ({ value }), error => ({ error }));
-    await link.evaluate(el => el.scrollIntoView({ block: 'center' })); await link.click();
-    const captured = await responsePromise;
-    if (captured.error) throw captured.error;
-    const { response, bytes, popup } = captured.value;
+    // The noopener tab may have finished its first GET before Puppeteer attaches listeners.
+    // Inspect that navigation, then retain a fresh response from the very same tab.
+    const context = page.browserContext();
+    const prior = new Set(context.targets());
+    const [target] = await Promise.all([
+      context.waitForTarget(t => !prior.has(t) && t.type() === 'page' && t.url() === href, { timeout: 45000 }),
+      (async () => {
+        await link.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+        assert.equal(await link.evaluate(el => el.target), '_blank');
+        await link.focus(); await page.keyboard.press('Enter');
+      })(),
+    ]);
+    const popup = await target.page();
+    assert.ok(popup && popup !== page && popup.browserContext() === context);
     try {
+      await popup.waitForFunction(() => document.readyState === 'complete' && document.body);
+      const first = await popup.evaluate(() => {
+        const [nav] = performance.getEntriesByType('navigation');
+        return { href: location.href, status: nav.responseStatus, redirects: nav.redirectCount, mime: document.contentType,
+          bytes: nav.decodedBodySize, text: document.body.innerText, html: document.documentElement.outerHTML };
+      });
+      S.validateStatement(first.html, { title, fiscalYear: fy });
+      const response = await popup.reload({ waitUntil: 'load', timeout: 45000 });
+      assert.ok(response && response.url() === href && response.request().method() === 'GET' && !response.request().redirectChain().length);
       assert.equal(response.status(), 200); assert.match(response.headers()['content-type'] || '', /text\/html/i);
-      assert.match(response.headers()['content-disposition'] || '', /inline.*annual-statement/i);
+      assert.equal(response.headers()['content-disposition'], 'inline; filename="annual-statement-synthetic-fy-2026.html"');
+      assert.match(response.headers()['cache-control'] || '', /\bprivate\b.*\bno-store\b/);
+      const bytes = await response.buffer();
+      const after = await popup.$eval('body', el => el.innerText);
+      S.validateOpened(first, { href, text: after, bytes: bytes.length });
+      O.responses.push({ kind: 'statement-in-new-tab', firstStatus: first.status, bytes: first.bytes, sameDisplayedTextAfterReload: true });
       const html = bytes.toString('utf8'); S.validateStatement(html, { title, fiscalYear: fy });
       assert.equal(scrub(html), html, 'Statement contains scrubbed secret material');
       fs.writeFileSync(path.join(out, 'artifacts/annual-statement.html'), bytes, { flag: 'wx' });
       await popup.waitForSelector('body'); await screen('actual-annual-statement', popup, 'body');
       const text = await popup.$eval('body', el => el.innerText);
       assert.ok(text.includes(title) && text.includes(fy));
-      const figures = await popup.evaluate(() => Object.fromEntries([...document.querySelectorAll('section')].filter(el => el.querySelector('h2') && el.querySelector('.figure')).map(el => [el.querySelector('h2').innerText, el.querySelector('.figure').innerText])));
-      for (const [heading, expected] of [['Where the money came from', 2000], ['What cities and districts asked for', 100], ['What the fund paid out', 90]]) {
-        const value = figures[heading];
-        assert.equal(typeof value, 'string', 'Statement omitted ' + heading);
-        assert.equal(Number(value.replace(/[^0-9.-]/g, '')), expected, 'Statement figure differs: ' + heading);
-      }
+      const figures = await popup.evaluate(() => [...document.querySelectorAll('section > h2 + .figure')].filter(el =>
+        el.checkVisibility({ visibilityProperty: true }) && el.previousElementSibling.checkVisibility({ visibilityProperty: true })
+      ).map(el => [el.previousElementSibling.innerText, el.innerText]));
+      S.validateFigures(figures);
       assert.ok(text.includes('not an audited financial statement'), 'Statement omitted its audit caveat');
       O.comparisons.push({ kind: 'actual-statement-figures', figures });
       fs.writeFileSync(path.join(out, 'artifacts/annual-statement.txt'), scrub(text), { flag: 'wx' });
-      O.artifacts.push({ file: 'artifacts/annual-statement.html', sha256: crypto.createHash('sha256').update(bytes).digest('hex'), bytes: bytes.length, via: 'existing target=_blank statement link; exact response bytes', mediaType: response.headers()['content-type'], text: scrub(text) });
+      O.artifacts.push({ file: 'artifacts/annual-statement.html', sha256: crypto.createHash('sha256').update(bytes).digest('hex'), bytes: bytes.length, via: 'Existing link in a new tab. Exact response from one reload with matching initial size and displayed text.', mediaType: response.headers()['content-type'], text: scrub(text) });
     } finally { await popup.close(); }
   });
   await step('phone-visible-navigation', async () => {

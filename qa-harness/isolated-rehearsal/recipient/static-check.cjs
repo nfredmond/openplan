@@ -170,6 +170,20 @@ async function main() {
   const identity = { title: 'Synthetic recipient statement', fiscalYear: 'Synthetic FY 2026' };
   const html = '<!doctype html><html><body><h1>' + identity.title + '</h1><p>' + identity.fiscalYear + '</p><p>' + 'Synthetic content. '.repeat(80) + '</p></body></html>';
   await record('statement fixture passes', () => S.validateStatement(html, identity));
+  const opened = { href: 'http://localhost:3590/statement', mime: 'text/html', status: 200, redirects: 0, bytes: 14600, text: 'Private annual statement' };
+  await record('statement matches its reload', () => S.validateOpened(opened, opened));
+  await record('harmless response metadata', () => S.validateOpened({ ...opened, timestamp: 0 }, opened));
+  for (const [key, value] of Object.entries({ href: '/other', mime: 'text/plain', status: 403, redirects: 1, bytes: 15001, text: 'New balance' })) {
+    await record('wrong statement response ' + key, () => assert.throws(() => S.validateOpened({ ...opened, [key]: value }, opened), /Statement/));
+  }
+  const headings = [['Where the money came from','USD 2,000.00'],['What cities and districts asked for','USD 100.00'],['What the fund paid out','USD 90.00']];
+  await record('three statement headings', () => S.validateFigures(headings));
+  await record('harmless transformed headings and nonbreaking spaces', () => S.validateFigures(headings.map(([name, value]) => [name.toUpperCase(), value.replace(' ', '\u00a0')]).reverse()));
+  await record('absent heading fails', () => assert.throws(() => S.validateFigures(headings.slice(1)), /Missing or duplicate/));
+  await record('duplicate heading fails', () => assert.throws(() => S.validateFigures([...headings, headings[0]]), /Missing or duplicate/));
+  for (const [i, pair] of headings.entries()) {
+    await record('wrong amount ' + i, () => assert.throws(() => S.validateFigures(headings.map((row,j) => j === i ? [pair[0],headings[(i+1)%3][1]] : row)), /Wrong statement amount/));
+  }
   await record('harmless statement comment survives', () => S.validateStatement(html.replace('<body>', '<body><!-- harmless -->'), identity));
   await record('broken statement identity fails', () => assert.throws(() => S.validateStatement(html.replace(identity.title, 'Other fund'), identity), /identity/));
   await record('broken active statement fails', () => assert.throws(() => S.validateStatement(html + '<script>alert(1)</script>', identity), /active/));

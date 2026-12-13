@@ -115,6 +115,23 @@ function validateStatement(html, { title, fiscalYear }) {
 }
 
 const REQUIRED_STEPS = ['health-start', 'sign-up', 'confirm-email', 'set-workspace-place', 'program-visible-create', 'fund-visible-setup', 'periods-visible-create-and-allocate', 'period-category-switch', 'draft-visible-file-and-submit', 'later-visible-file', 'review-approve-pay-visible', 'deny-visible', 'statement-visible-open-and-retain', 'phone-visible-navigation', 'health-end'];
+function validateOpened(first, reload) {
+  assert.equal(first.href, reload.href, 'Statement changed address');
+  assert.equal(first.redirects, 0, 'Statement redirected');
+  assert.equal(first.status, 200, 'Statement did not open successfully');
+  assert.equal(first.mime, 'text/html', 'Statement type differs');
+  assert.ok(first.bytes >= 1000 && first.bytes === reload.bytes, 'Statement size differs');
+  assert.ok(first.text.trim() && first.text === reload.text, 'Statement text changed');
+}
+
+function validateFigures(rows) {
+  const amounts = [['Where the money came from', 'USD 2,000.00'], ['What cities and districts asked for', 'USD 100.00'], ['What the fund paid out', 'USD 90.00']];
+  for (const [heading, amount] of amounts) {
+    const found = rows.filter(([name]) => normalize(name).toLowerCase() === heading.toLowerCase());
+    assert.equal(found.length, 1, 'Missing or duplicate statement heading: ' + heading);
+    assert.equal(normalize(found[0][1]), amount, 'Wrong statement amount: ' + heading);
+  }
+}
 function validateTables(rows) {
   const expected = { 'measure-receipts': 'What the fund has received', 'measure-apportionment': 'The figures the ordinance apportions on', 'measure-moe': 'Maintenance of effort' };
   assert.deepEqual(rows.map(r => r.id).sort(), Object.keys(expected).sort(), 'Missing or duplicate measure table');
@@ -136,4 +153,4 @@ function validateCompletion(observations) {
   assert.equal(observations.artifacts.length, 1, 'A usable statement is required');
   assert.ok(observations.artifacts[0].bytes >= 1000 && /^[a-f0-9]{64}$/.test(observations.artifacts[0].sha256), 'Statement custody is incomplete');
 }
-module.exports = { browserAllowed, nodeAllowed, validateStack, validateCreatedRecipient, validateProgramDialog, validateGeometry, validateFullBounds, validateLedger, validateDecisionRequest, validateStatement, validateCompletion, validateTables, REQUIRED_STEPS, normalize };
+module.exports = { browserAllowed, nodeAllowed, validateStack, validateCreatedRecipient, validateProgramDialog, validateGeometry, validateFullBounds, validateLedger, validateDecisionRequest, validateStatement, validateCompletion, validateTables, validateOpened, validateFigures, REQUIRED_STEPS, normalize };
