@@ -24,7 +24,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 175
     env:
-      PIN: ${{ inputs.scope == 'report458' && 'c2418c28668fe1619961f72b7a7419306e19ff33' || inputs.scope == 'queue' && 'a71022cf73772e76d714f085a13bb5d520242b39' || '4de6669b0d5f0ac4aee5c134dc7b18fc6b2aa899' }}
+      PIN: ${{ inputs.scope == 'report458' && 'c2418c28668fe1619961f72b7a7419306e19ff33' || inputs.scope == 'queue' && 'a71022cf73772e76d714f085a13bb5d520242b39' || 'fd561c7f52381ba9e70b7612227267f4e6924a12' }}
     steps:
       - uses: actions/checkout@v6
         with:
