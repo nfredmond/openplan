@@ -29,6 +29,7 @@ import {
   parseStoredComparisonSnapshotAggregate,
   reportStatusTone,
 } from "@/lib/reports/catalog";
+import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
 import { fmtDateTime, titleize, toneForStatus } from "./_helpers";
 import type {
   AvailableModelRun,
@@ -102,6 +103,8 @@ type ProjectPostureHeaderProps = {
   /** Knowledge Base documents attached to this project; null when the count is unavailable (schema pending / read failed). */
   kbDocumentCount: number | null;
   reportRecordCount: number;
+  reportListReadState?: "readable" | "pending" | "unreadable";
+  reportEvidenceReadUnavailable?: boolean;
   reportAttentionCount: number;
   evidenceBackedReportCount: number;
   refreshRecommendedReportCount: number;
@@ -137,6 +140,8 @@ export function ProjectPostureHeader({
   openIssueCount,
   kbDocumentCount,
   reportRecordCount,
+  reportListReadState = "readable",
+  reportEvidenceReadUnavailable = false,
   reportAttentionCount,
   evidenceBackedReportCount,
   refreshRecommendedReportCount,
@@ -152,14 +157,21 @@ export function ProjectPostureHeader({
   // Rendered unconditionally when a binding exists, so the disclosure cannot be
   // lost by forgetting a branch; `isJurisdictionAssumed` decides how loudly.
   const stageGateDisclosure = stageGateBinding ? describeStageGateBinding(stageGateBinding) : null;
+  const reportListReadable = reportListReadState === "readable";
+  const recommendedReportUnassessed = recommendedReport && ![
+    PACKET_FRESHNESS_LABELS.CURRENT, PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED,
+    PACKET_FRESHNESS_LABELS.NO_PACKET,
+  ].some((label) => label === recommendedReport.packetFreshness.label);
   const recommendedReportGovernanceHold = recommendedReport?.evidenceChainDigest?.blockedGateDetail ?? null;
   const recommendedReportPacketActionLabel = recommendedReport
-    ? getReportPacketActionLabel(recommendedReport.packetFreshness.label)
+    ? recommendedReportUnassessed
+      ? "Review this report’s evidence before reusing its packet."
+      : getReportPacketActionLabel(recommendedReport.packetFreshness.label)
     : "Open reports to create the first packet for this project.";
   const recommendedReportActionLabel = recommendedReportGovernanceHold
     ? recommendedReport?.packetFreshness.tone === "warning"
-      ? `${recommendedReportPacketActionLabel.replace(/\.$/, "")}, then review the governance hold before release reuse.`
-      : "Next action: open this report and review the governance hold before release reuse."
+      ? `${recommendedReportPacketActionLabel.replace(/\.$/, "")}, then review the hold before sharing the packet.`
+      : "Open this report and review the hold before sharing the packet."
     : recommendedReportPacketActionLabel;
   const recommendedReportDetail =
     recommendedReportGovernanceHold ??
@@ -381,8 +393,8 @@ export function ProjectPostureHeader({
             <div className="module-section-heading">
               <h2 className="module-section-title">Are this project’s reports up to date?</h2>
               <p className="module-section-description">
-                Whether the team already has a report they can hand over, needs to generate a fresh
-                one, or has not made the first one yet.
+                Checks cover the four most recent reports. Review the full report list before
+                deciding whether the project’s other reports are ready to share.
               </p>
             </div>
           </div>
@@ -391,32 +403,39 @@ export function ProjectPostureHeader({
         <div className="module-summary-grid cols-6 mt-5">
           <div className="module-summary-card">
             <p className="module-summary-label">Report records</p>
-            <p className="module-summary-value">{reportRecordCount}</p>
+            <p className="module-summary-value">{reportListReadable ? reportRecordCount : "Unavailable"}</p>
             <p className="module-summary-detail">Report packets and drafts linked to this project.</p>
           </div>
           <div className="module-summary-card">
             <p className="module-summary-label">Needs attention</p>
-            <p className="module-summary-value">{reportAttentionCount}</p>
-            <p className="module-summary-detail">Reports that need regenerating or a review sign-off.</p>
+            <p className="module-summary-value">{reportListReadable ? reportAttentionCount : "Unavailable"}</p>
+            <p className="module-summary-detail">Recent reports needing refresh, evidence review or a release check.</p>
           </div>
           <div className="module-summary-card">
             <p className="module-summary-label">Evidence-backed</p>
-            <p className="module-summary-value">{evidenceBackedReportCount}</p>
-            <p className="module-summary-detail">Reports with linked evidence in their saved source summary.</p>
+            <p className="module-summary-value">{reportListReadable && !reportEvidenceReadUnavailable ? evidenceBackedReportCount : "Unavailable"}</p>
+            <p className="module-summary-detail">Recent reports with linked evidence in the saved source summary.</p>
           </div>
           <div className="module-summary-card">
             <p className="module-summary-label">Refresh recommended</p>
-            <p className="module-summary-value">{refreshRecommendedReportCount}</p>
-            <p className="module-summary-detail">Reports whose underlying records changed after the report was made.</p>
+            <p className="module-summary-value">{reportListReadable ? refreshRecommendedReportCount : "Unavailable"}</p>
+            <p className="module-summary-detail">Recent reports that need a new packet after a source change.</p>
           </div>
           <div className="module-summary-card">
             <p className="module-summary-label">Governance holds</p>
-            <p className="module-summary-value">{governanceHoldReportCount}</p>
-            <p className="module-summary-detail">Reports held back by a review check that did not pass.</p>
+            <p className="module-summary-value">{reportListReadable && !reportEvidenceReadUnavailable ? governanceHoldReportCount : "Unavailable"}</p>
+            <p className="module-summary-detail">Recent reports held back by a review check that did not pass.</p>
           </div>
         </div>
 
-        {projectReports.length === 0 ? (
+        {!reportListReadable ? (
+          <div className="module-empty-state mt-5 space-y-3 text-sm">
+            <p>{reportListReadState === "pending"
+              ? "The report list is unavailable while setup is pending. Report counts and reuse remain unassessed."
+              : "The report list could not be read. Report counts and reuse remain unassessed. Reload the page to try again."}</p>
+            <Link href="/reports" className="underline">Open reports</Link>
+          </div>
+        ) : projectReports.length === 0 ? (
           <div className="module-empty-state mt-5 text-sm">
             No reports are linked to this project yet. Create the first report packet to start a review trail.
           </div>
@@ -424,7 +443,7 @@ export function ProjectPostureHeader({
           <div className="mt-5 space-y-4">
             <ReportPacketCommandQueue
               title="What to do next on this project’s reports"
-              description="The next report actions on this project, ahead of the full report list below."
+              description="Review actions for the four most recent reports, listed below."
               items={projectReportQueueItems}
               emptyLabel="Nothing is waiting on this project’s reports right now."
             />
@@ -443,7 +462,7 @@ export function ProjectPostureHeader({
               <h3 className="mt-2 text-sm font-semibold text-foreground">
                 {reportAttentionCount > 0 && recommendedReport
                   ? `${recommendedReport.title} needs attention`
-                  : "Packet trail looks current"}
+                  : "The recent packets are current"}
               </h3>
               <p className="mt-2 text-sm text-muted-foreground">
                 {recommendedReportActionLabel}
@@ -529,13 +548,13 @@ export function ProjectPostureHeader({
                   <h3 className="mt-1 text-sm font-semibold text-foreground">
                     {reportRecordCount > projectReports.length
                       ? `Showing ${projectReports.length} most recent of ${reportRecordCount}`
-                      : `Showing ${projectReports.length} most recent report records`}
+                      : `Showing ${projectReports.length} most recent reports`}
                   </h3>
                 </div>
                 {reportAttentionCount > 0 ? (
                   <StatusBadge tone="warning">{reportAttentionCount} need attention</StatusBadge>
                 ) : (
-                  <StatusBadge tone="success">Packets current</StatusBadge>
+                  <StatusBadge tone="success">Recent packets current</StatusBadge>
                 )}
                 {comparisonBackedReportCount > 0 ? (
                   <StatusBadge tone="info">{comparisonBackedReportCount} comparison-backed</StatusBadge>

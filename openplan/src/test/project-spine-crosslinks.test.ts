@@ -681,3 +681,27 @@ describe("linked campaigns and retained report evidence", () => {
     expect(row.statusLabel).not.toBe("No campaign or report evidence");
   });
 });
+
+
+describe("shared report advice crosslinks", () => {
+  it("reviews unassessed evidence instead of prescribing regeneration", () => {
+    const row = buildProjectSpineCrosslinkSummary({ ...baseInput,
+      reportAttentionCount: 1, unassessedReportCount: 1, reviewedReportCount: 4, reportRecordCount: 12,
+    }).rows.find((row) => row.id === "rtp_packets");
+    expect(row?.readiness).toBe("attention");
+    expect(row?.statusLabel).toBe("Evidence needs review");
+    expect(row?.headline).toContain("Among the 4 most recent reports, 1 report has unassessed evidence");
+    expect(row?.nextAction).toContain("before deciding whether");
+    expect(row?.detail).toContain("12 project reports linked; 4 most recent reviewed");
+    expect(row?.evidence).toContain("Among the 4 most recent reports");
+    const analysis = buildProjectSpineCrosslinkSummary({ ...baseInput, reviewedReportCount: 4 }).rows.find((row) => row.id === "analysis_modeling");
+    expect(analysis?.detail).toContain("among the 4 most recent reports");
+  });
+
+  it("limits missing comparison support to the reviewed sample", () => {
+    const row = buildProjectSpineCrosslinkSummary({ ...baseInput,
+      reviewedReportCount: 4, reportRecordCount: 12, comparisonBackedReportCount: 0, evidenceBackedReportCount: 0,
+    }).rows.find((row) => row.id === "rtp_packets");
+    expect(row?.evidence).toBe("Among the 4 most recent reports, no evidence-backed or comparison-backed report packet is visible yet.");
+  });
+});

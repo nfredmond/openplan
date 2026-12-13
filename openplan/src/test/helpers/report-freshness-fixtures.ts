@@ -1,3 +1,5 @@
+import { safetySeedFixture, SEED_PROJECT_PLACE, seedId } from "../fixtures/grants/safety-seed";
+import { safetySeedHash } from "@/lib/reports/safety-plan-snapshot";
 /**
  * Report packets in every freshness state, as database rows for the shared
  * PostgREST fake (`fake-my-work-tables.ts`). The loader test, the page-parity
@@ -14,6 +16,8 @@ export const FRESH_WS_B = "bbbbbbbb-0000-4000-8000-000000000002";
 export const FRESH_P1 = "11111111-0000-4000-8000-000000000001";
 export const FRESH_P2 = "22222222-0000-4000-8000-000000000002";
 export const FRESH_P_B = "33333333-0000-4000-8000-000000000003";
+
+export const FRESH_CRASH_REPORT = seedId(904);
 
 export const GENERATED = "2026-10-20T12:00:00.000Z";
 export const EARLIER = "2026-10-19T12:00:00.000Z";
@@ -50,26 +54,56 @@ function report(id: string, workspaceId: string, projectId: string | null, title
   };
 }
 
+/** The database permits one report target. A cycle packet has no project fingerprint. */
+export function trackRtpCycle(db: Db, id = "cycle-1") {
+  const row = db.reports[0];
+  row.project_id = null;
+  row.rtp_cycle_id = id;
+  row.report_type = "board_packet";
+  const artifact = db.report_artifacts.find((item) => item.report_id === row.id)!;
+  const sourceContext = {
+    reportOrigin: "rtp_cycle_packet",
+    rtpCycleId: id,
+    rtpCycleUpdatedAt: EARLIER,
+  };
+  artifact.metadata_json = {
+    generationWriteback: { schema: "openplan.report-generation-writeback.v1", reportUpdatedAt: row.updated_at },
+    sourceContext,
+  };
+  db.rtp_cycles = [{ id, workspace_id: row.workspace_id, title: "Regional plan", updated_at: EARLIER }];
+  return sourceContext;
+}
+
 /**
  * - `r-current`: the latest artifact matches; an older artifact that would not.
  * - `r-edited`: the report changed after its writeback receipt.
- * - `r-crash`: a crash acquisition arrived after generation. The registry
- *   calls it stale; the Project page's rule does not read crash acquisitions.
- * - `r-basis`: current by both rules, but flagged by an upstream model run.
+ * - `r-crash`: selected crash records changed after generation. All packet surfaces
+ *   call it stale.
+ * - `r-basis`: current sources, but flagged by an upstream model run.
  * - `r-none`: never generated.
  * - `r-archived`: stale but archived.
  * - `r-decoy`: stale, in another workspace.
  */
 export function buildFreshnessDb(): Db {
   const p1 = freshnessProject(FRESH_P1, FRESH_WS, "Main Street corridor");
-  const p2 = freshnessProject(FRESH_P2, FRESH_WS, "Downtown safety plan");
+  const p2 = { ...freshnessProject(FRESH_P2, FRESH_WS, "Downtown safety plan"), ...SEED_PROJECT_PLACE };
+  const seed = safetySeedFixture("fatal_only", { fenced: true });
+  const payload: Record<string, unknown> = { ...(seed.artifact.metadata_json!.safetyPlanSnapshotV1 as Record<string, unknown>),
+    reportId: FRESH_CRASH_REPORT, workspaceId: FRESH_WS, projectId: FRESH_P2, artifactId: seedId(905),
+    acquisition: { ...(seed.artifact.metadata_json!.safetyPlanSnapshotV1 as { acquisition: object }).acquisition, id: seedId(906), project_id: FRESH_P2 },
+    selection: { ...(seed.artifact.metadata_json!.safetyPlanSnapshotV1 as { selection: object }).selection, ingestId: seedId(906) },
+  };
+  delete payload.hash;
+  const safetySnapshot = { ...payload, hash: safetySeedHash(payload) };
   const pB = freshnessProject(FRESH_P_B, FRESH_WS_B, "Another agency's project");
   return {
     projects: [p1, p2, pB],
     reports: [
       report("r-current", FRESH_WS, FRESH_P1, "Current corridor packet"),
       report("r-edited", FRESH_WS, FRESH_P1, "Edited corridor packet", { updated_at: LATER }),
-      report("r-crash", FRESH_WS, FRESH_P2, "Safety packet with new crashes"),
+      report(FRESH_CRASH_REPORT, FRESH_WS, FRESH_P2, "Safety packet with new crashes", {
+        metadata_json: { safetyIngestSelections: [{ ingestId: seedId(906) }] },
+      }),
       report("r-basis", FRESH_WS, FRESH_P1, "Packet behind a new model run", {
         rtp_basis_stale: true, rtp_basis_stale_reason: BASIS_REASON, rtp_basis_stale_marked_at: LATER,
       }),
@@ -82,13 +116,15 @@ export function buildFreshnessDb(): Db {
       // Older and mismatched: chosen instead of the latest, it would make r-current stale.
       { id: "a-current-old", report_id: "r-current", generated_at: EARLIER, metadata_json: currentArtifactMetadata(p1, EARLIER) },
       { id: "a-edited", report_id: "r-edited", generated_at: GENERATED, metadata_json: currentArtifactMetadata(p1, GENERATED) },
-      { id: "a-crash", report_id: "r-crash", generated_at: GENERATED, metadata_json: currentArtifactMetadata(p2, GENERATED) },
+      { id: seedId(905), report_id: FRESH_CRASH_REPORT, generated_at: GENERATED, metadata_json: {
+        ...currentArtifactMetadata(p2, GENERATED), safetyPlanSnapshotV1: safetySnapshot,
+      } },
       { id: "a-basis", report_id: "r-basis", generated_at: GENERATED, metadata_json: currentArtifactMetadata(p1, GENERATED) },
       { id: "a-archived", report_id: "r-archived", generated_at: GENERATED, metadata_json: currentArtifactMetadata(p1, GENERATED) },
       { id: "a-decoy", report_id: "r-decoy", generated_at: GENERATED, metadata_json: currentArtifactMetadata(pB, GENERATED) },
     ],
     safety_crash_ingests: [
-      { id: "ingest-p2-new", workspace_id: FRESH_WS, project_id: FRESH_P2, created_at: LATER, evidence_revision: 3 },
+      { id: seedId(906), workspace_id: FRESH_WS, project_id: FRESH_P2, created_at: EARLIER, evidence_revision: 8 },
       { id: "ingest-p1-old", workspace_id: FRESH_WS, project_id: FRESH_P1, created_at: EARLIER, evidence_revision: 1 },
     ],
     rtp_cycles: [],

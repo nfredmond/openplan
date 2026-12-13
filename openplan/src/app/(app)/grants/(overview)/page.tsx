@@ -1,3 +1,4 @@
+import { loadReportPacketFreshness, packetEvidenceUnavailable } from "@/lib/reports/packet-freshness-loader";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { redirect } from "next/navigation";
 import { GrantsFundingNeedEditorSection } from "@/components/grants/grants-funding-need-editor-section";
@@ -349,25 +350,24 @@ export default async function GrantsPage({
         .filter((value): value is string => Boolean(value))
     )
   );
-  const { data: projectGrantReportsData } = projectIdsWithVisibleFundingOpportunities.length
-    ? await supabase
-        .from("reports")
-        .select("id, project_id, title, updated_at, generated_at, latest_artifact_kind")
-        .in("project_id", projectIdsWithVisibleFundingOpportunities)
-        .order("updated_at", { ascending: false })
-    : { data: [] };
-  const reportIds = ((projectGrantReportsData ?? []) as ProjectGrantModelingReportRow[]).map((report) => report.id);
-  const { data: projectGrantReportArtifactsData } = reportIds.length
-    ? await supabase
-        .from("report_artifacts")
-        .select("report_id, generated_at, metadata_json")
-        .in("report_id", reportIds)
-        .order("generated_at", { ascending: false })
-    : { data: [] };
+  const packetLoad = await loadReportPacketFreshness(supabase, { workspaceId: membership.workspace_id });
+  for (const failure of packetLoad.failures) reads.check(failure.label, { error: failure });
+  const fundingProjectIds = new Set(projectIdsWithVisibleFundingOpportunities);
+  const fundingPackets = packetLoad.entries.filter((entry) => entry.projectId && fundingProjectIds.has(entry.projectId));
+  const projectGrantReportsData = fundingPackets.map((entry) => ({ ...entry.report, title: entry.title }));
+  const projectGrantReportArtifactsData = fundingPackets.flatMap((entry) => entry.latestArtifact
+    ? [{ ...entry.latestArtifact, report_id: entry.reportId }] : []);
   const projectGrantModelingEvidenceByProjectId = buildProjectGrantModelingEvidenceByProjectId(
-    (projectGrantReportsData ?? []) as ProjectGrantModelingReportRow[],
-    (projectGrantReportArtifactsData ?? []) as ReportArtifactRow[]
+    projectGrantReportsData as ProjectGrantModelingReportRow[],
+    projectGrantReportArtifactsData as ReportArtifactRow[],
+    new Map(fundingPackets.map((entry) => [entry.reportId, entry.freshness])),
   );
+  // A generated report with an unreadable export cannot establish that this project lacks support.
+  const unavailableModelingProjects = new Set(packetLoad.reportsUnavailable ? fundingProjectIds : []);
+  for (const entry of fundingPackets) {
+    if (!entry.projectId || projectGrantModelingEvidenceByProjectId.has(entry.projectId)) continue;
+    if (packetEvidenceUnavailable(entry)) unavailableModelingProjects.add(entry.projectId);
+  }
   const { evidenceByProjectId: projectGrantDualDemandAgreementEvidenceByProjectId } =
     buildProjectGrantDualDemandAgreementEvidenceByProjectId(
       (projectGrantReportsData ?? []) as ProjectGrantModelingReportRow[],
@@ -382,7 +382,7 @@ export default async function GrantsPage({
       project: normalizeJoinedRecord(opportunity.projects),
     }))
     .sort((left, right) =>
-      compareFundingOpportunitiesForGrantsQueue(left, right, projectGrantModelingEvidenceByProjectId)
+      compareFundingOpportunitiesForGrantsQueue(left, right, projectGrantModelingEvidenceByProjectId, unavailableModelingProjects)
     );
 
   const fundingAwards = ((fundingAwardsData ?? []) as FundingAwardRow[]).map((award) => ({
@@ -746,19 +746,23 @@ export default async function GrantsPage({
       : null) ?? null;
   const awardConversionOpportunity = focusedAwardConversionOpportunity ?? leadAwardConversionOpportunity;
   const trackedOpportunityTitles = opportunities.map((opportunity) => opportunity.title);
-  const { data: focusedOpportunityNarrativeDraftData } = activeFocusedOpportunityId
+  const focusedDraftRead = activeFocusedOpportunityId && opportunities.some(({ id }) => id === activeFocusedOpportunityId)
     ? await supabase
         .from("funding_opportunity_narrative_drafts")
         .select(
           "id, opportunity_id, draft_markdown, model, source, created_at, grounding_json, grounded_sentence_count, total_sentence_count"
         )
+        .eq("workspace_id", membership.workspace_id)
         .eq("opportunity_id", activeFocusedOpportunityId)
         .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
         .limit(1)
         .maybeSingle()
-    : { data: null };
-  const focusedOpportunityNarrativeDraft =
-    (focusedOpportunityNarrativeDraftData as FundingOpportunityNarrativeDraftRow | null) ?? null;
+    : { data: null, error: null };
+  const focusedDraftUnavailable = reads.check("the saved grant narrative", focusedDraftRead);
+  const focusedOpportunityNarrativeDraft = focusedDraftUnavailable
+    ? null
+    : (focusedDraftRead.data as FundingOpportunityNarrativeDraftRow | null) ?? null;
   const grantsQueue = operationsSummary.fullCommandQueue
     .filter((item) => isGrantsCommand(item))
     .map((item) => ({
@@ -788,7 +792,7 @@ export default async function GrantsPage({
         opportunityCount: projectOpportunities.length,
         leadOpportunityId: projectOpportunities[0]!.id,
         modelingEvidence,
-        modelingReadiness: describeProjectGrantModelingReadiness(modelingEvidence),
+        modelingReadiness: describeProjectGrantModelingReadiness(modelingEvidence, unavailableModelingProjects.has(project.id)),
       } satisfies GrantsModelingTriageProject;
     })
     .filter((item): item is GrantsModelingTriageProject => Boolean(item));
@@ -801,7 +805,7 @@ export default async function GrantsPage({
   const thinModelingProjects = opportunityLinkedModelingProjects
     .filter((item) => item.modelingReadiness?.key === "thin")
     .sort(compareGrantModelingTriageProjects);
-  const missingModelingProjects = opportunityLinkedModelingProjects.filter((item) => !item.modelingEvidence);
+  const missingModelingProjects = opportunityLinkedModelingProjects.filter((item) => !item.modelingReadiness);
   const strongestModelingProject = decisionReadyModelingProjects[0] ?? null;
   const stalestModelingProject = staleModelingProjects[0] ?? null;
   const thinnestModelingProject = thinModelingProjects[0] ?? null;
@@ -858,10 +862,12 @@ export default async function GrantsPage({
             showModelingCaveat={opportunityLinkedModelingProjects.length > 0}
             activeFocusedOpportunityId={activeFocusedOpportunityId}
             projectGrantModelingEvidenceByProjectId={projectGrantModelingEvidenceByProjectId}
+            unavailableModelingProjects={unavailableModelingProjects}
             projectGrantDualDemandAgreementEvidenceByProjectId={projectGrantDualDemandAgreementEvidenceByProjectId}
             latestBcaScreeningByProjectId={latestBcaScreeningByProjectId}
             engagementEvidenceByProjectId={engagementEvidenceByProjectId}
             focusedOpportunityNarrativeDraft={focusedOpportunityNarrativeDraft}
+            focusedDraftUnavailable={focusedDraftUnavailable}
             projectLinkOptions={canWritePrograms ? projectOptions : null}
             decisionCommandCallout={
               leadDecisionCommand ? (

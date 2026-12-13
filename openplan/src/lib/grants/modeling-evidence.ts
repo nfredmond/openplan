@@ -118,9 +118,15 @@ function getGrantSupportFreshnessPriority(label: string) {
   }
 }
 
+const UNREADABLE_PACKET_ADVICE = "The report or its saved evidence could not be read. Retry the report check before using the analysis or changing the grant decision.";
+
 export function describeProjectGrantModelingReadiness(
-  evidence: ProjectGrantModelingEvidence | null | undefined
+  evidence: ProjectGrantModelingEvidence | null | undefined,
+  readUnavailable = false
 ): ProjectGrantModelingReadinessPosture | null {
+  if (readUnavailable) {
+    return { key: "unassessed", label: "Modeling evidence unassessed", tone: "warning", detail: UNREADABLE_PACKET_ADVICE };
+  }
   if (!evidence) {
     return null;
   }
@@ -166,9 +172,10 @@ export function describeProjectGrantModelingReadiness(
 }
 
 export function resolveProjectGrantModelingQueuePosture(
-  evidence: ProjectGrantModelingEvidence | null | undefined
+  evidence: ProjectGrantModelingEvidence | null | undefined,
+  readUnavailable = false
 ): ProjectGrantModelingQueuePosture {
-  const readiness = describeProjectGrantModelingReadiness(evidence);
+  const readiness = describeProjectGrantModelingReadiness(evidence, readUnavailable);
 
   if (!readiness) {
     return "no-visible-support";
@@ -187,37 +194,36 @@ export function resolveProjectGrantModelingQueuePosture(
   return "thin";
 }
 
+const QUEUE_PRIORITY: Record<ProjectGrantModelingQueuePosture, number> = {
+  "decision-ready": 0,
+  "refresh-recommended": 1,
+  unassessed: 1.5,
+  thin: 2,
+  "no-visible-support": 3,
+};
+
 export function getProjectGrantModelingQueuePriority(
   evidence: ProjectGrantModelingEvidence | null | undefined
 ) {
-  switch (resolveProjectGrantModelingQueuePosture(evidence)) {
-    case "decision-ready":
-      return 0;
-    case "refresh-recommended":
-      return 1;
-    // Keep known-state priorities intact; review unknown evidence before thin support.
-    case "unassessed":
-      return 1.5;
-    case "thin":
-      return 2;
-    case "no-visible-support":
-      return 3;
-    default:
-      return 4;
-  }
+  return QUEUE_PRIORITY[resolveProjectGrantModelingQueuePosture(evidence)];
 }
 
+// A denied read and a confirmed absence can both leave no comparison object.
 export function compareProjectGrantModelingEvidenceForQueue(
   left: ProjectGrantModelingEvidence | null | undefined,
-  right: ProjectGrantModelingEvidence | null | undefined
+  right: ProjectGrantModelingEvidence | null | undefined,
+  unavailable?: { left: boolean; right: boolean }
 ) {
-  const postureDifference =
-    getProjectGrantModelingQueuePriority(left) - getProjectGrantModelingQueuePriority(right);
+  const leftPriority = unavailable?.left ? QUEUE_PRIORITY.unassessed : getProjectGrantModelingQueuePriority(left);
+  const rightPriority = unavailable?.right ? QUEUE_PRIORITY.unassessed : getProjectGrantModelingQueuePriority(right);
+  const postureDifference = leftPriority - rightPriority;
   if (postureDifference !== 0) {
     return postureDifference;
   }
 
-  if (!left || !right) {
+  // Counts cannot break ties consistently when some unassessed reports are unreadable.
+  // Leave the entire group tied so each queue can apply its next criterion.
+  if (!left || !right || leftPriority === QUEUE_PRIORITY.unassessed) {
     return 0;
   }
 
@@ -250,7 +256,8 @@ export function compareProjectGrantModelingEvidenceForQueue(
 
 export function buildProjectGrantModelingEvidenceByProjectId(
   reports: ProjectGrantModelingReportRow[] | null | undefined,
-  artifacts: ProjectGrantModelingArtifactRow[] | null | undefined
+  artifacts: ProjectGrantModelingArtifactRow[] | null | undefined,
+  packetFreshnessByReportId?: ReadonlyMap<string, ReturnType<typeof getReportPacketFreshness>>
 ) {
   const latestArtifactByReportId = new Map<string, ProjectGrantModelingArtifactRow>();
   for (const artifact of artifacts ?? []) {
@@ -281,11 +288,10 @@ export function buildProjectGrantModelingEvidenceByProjectId(
       id: report.id,
       title: report.title,
       updatedAt: report.updated_at,
-      packetFreshness: getReportPacketFreshness({
-        latestArtifactKind: report.latest_artifact_kind,
-        generatedAt: latestArtifact?.generated_at ?? report.generated_at,
-        updatedAt: report.updated_at,
-      }),
+      packetFreshness: packetFreshnessByReportId?.get(report.id) ?? {
+        label: "Source evidence unassessed", tone: "warning",
+        detail: "Source-aware packet standing was not supplied. Open the report to assess its retained evidence before funding review.",
+      },
       comparisonAggregate,
       comparisonDigest: describeComparisonSnapshotAggregate(comparisonAggregate),
     });
@@ -455,8 +461,20 @@ export function buildProjectGrantAerialOrthoEvidenceByProjectId(
 
 export function buildGrantDecisionModelingSupport(
   evidence: ProjectGrantModelingEvidence | null | undefined,
-  projectName?: string | null
+  projectName?: string | null,
+  readUnavailable = false
 ): GrantDecisionModelingSupport {
+  if (readUnavailable) {
+    return {
+      title: projectName ? `${projectName} modeling evidence unassessed` : "Modeling evidence unassessed",
+      summary: `${UNREADABLE_PACKET_ADVICE} ${GRANT_MODELING_PLANNING_CAVEAT}`,
+      readinessNoteSuggestion: UNREADABLE_PACKET_ADVICE,
+      decisionRationaleSuggestion: "Continue monitoring while staff verify access to the saved report and its evidence.",
+      recommendedNextActionTitle: "Retry the report check",
+      recommendedNextActionSummary: UNREADABLE_PACKET_ADVICE,
+      recommendedDecisionState: "monitor",
+    };
+  }
   if (!evidence) {
     const subject = projectName
       ? `${projectName} has no visible modeling-backed packet linked yet.`

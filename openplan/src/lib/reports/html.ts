@@ -2155,7 +2155,7 @@ const REPORT_DOCUMENT_STYLES = `
       :root { color-scheme: light; }
       * { box-sizing: border-box; }
       body { margin: 0; background: #f3f0e8; color: #13222b; font-family: Georgia, "Times New Roman", serif; }
-      main { max-width: 1040px; margin: 0 auto; padding: 40px 24px 80px; }
+      main { overflow-wrap: anywhere; max-width: 1040px; margin: 0 auto; padding: 40px 24px 80px; }
       .hero { border: 1px solid rgba(19, 34, 43, 0.12); border-radius: 28px; padding: 32px; background: linear-gradient(180deg, #fefcf7, #f5efe3); box-shadow: 0 30px 70px rgba(19, 34, 43, 0.08); }
       .eyebrow { font: 600 11px/1.2 ui-sans-serif, system-ui, sans-serif; letter-spacing: 0.06em; text-transform: uppercase; color: #965c2a; }
       h1, h2, h3 { margin: 0; }
@@ -2163,15 +2163,15 @@ const REPORT_DOCUMENT_STYLES = `
       .hero p { max-width: 760px; font-size: 17px; line-height: 1.6; }
       section { margin-top: 24px; border: 1px solid rgba(19, 34, 43, 0.12); border-radius: 24px; padding: 24px; background: rgba(255, 255, 255, 0.8); }
       .section-title { margin-bottom: 16px; font-size: 24px; }
-      .two-col { display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
-      .facts, .metrics-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+      .two-col { display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); }
+      .facts, .metrics-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); }
       .facts div, .metrics-grid div, .transparency-item, .metric-card { border: 1px solid rgba(19, 34, 43, 0.1); border-radius: 18px; padding: 14px; background: #fffdf8; }
       dt, .metric-label, .meta { display: block; font: 600 11px/1.4 ui-sans-serif, system-ui, sans-serif; letter-spacing: 0.05em; text-transform: uppercase; color: #6d7479; }
       dd, strong { margin: 6px 0 0; font-size: 18px; }
       .record-list, .timeline { margin: 0; padding-left: 20px; display: grid; gap: 12px; }
       .record-list li, .timeline li { padding-left: 4px; }
       .run-card { border: 1px solid rgba(19, 34, 43, 0.12); border-radius: 22px; padding: 18px; background: #fffdf8; }
-      .run-head { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; }
+      .run-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; align-items: flex-start; }
       .pill { display: inline-flex; align-items: center; border-radius: 999px; padding: 6px 10px; font: 700 11px/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: 0.05em; text-transform: uppercase; }
       .pill-pass { background: #d8f3df; color: #15653a; }
       .pill-hold { background: #fde2d2; color: #9a3412; }
@@ -2204,7 +2204,50 @@ const REPORT_DOCUMENT_STYLES = `
       .list-status { display: block; margin: 2px 0; font-size: 14px; color: #3b4952; }
       .source-url, .source-line { overflow-wrap: anywhere; }
       .records-appendix { break-before: page; }
-      @media (max-width: 700px) { main { padding: 20px 14px 56px; } h1 { font-size: 34px; } }`;
+      @media (max-width: 700px) {
+        main { padding: 20px 14px 56px; }
+        .hero, section { padding: 18px; }
+        h1 { font-size: clamp(24px, 7.5vw, 34px); }
+      }`;
+
+/** Keep labels and values together in both exported report formats. */
+function reportDocument(
+  report: ReportGenerationData["report"],
+  target: { project: ProjectRecord; runs: number } | { campaign: string; runs: number },
+  body: string,
+): string {
+  const isProject = "project" in target;
+  const fallback = isProject
+    ? "Structured report packet with explicit provenance and source transparency."
+    : "Structured engagement packet with explicit provenance and source transparency.";
+  return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>${esc(report.title)}</title>
+    <style>${REPORT_DOCUMENT_STYLES}
+    </style>
+  </head>
+  <body>
+    <main>
+      <header class="hero">
+        <span class="eyebrow">OpenPlan Reports</span>
+        <h1>${esc(report.title)}</h1>
+        <p>${esc(report.summary || fallback)}</p>
+        <dl class="facts" style="margin: 18px 0 0;">
+          <div><dt>${isProject ? "Project" : "Engagement Campaign"}</dt><dd>${esc(isProject ? target.project.name : target.campaign)}</dd></div>
+          <div><dt>Report Type</dt><dd>${esc(formatReportTypeLabel(report.report_type))}</dd></div>
+          <div><dt>Created</dt><dd>${esc(formatDateTime(report.created_at))}</dd></div>
+          <div><dt>${isProject ? "Linked Runs" : "Cited Runs"}</dt><dd>${target.runs}</dd></div>
+        </dl>
+        ${isProject ? estimatedProjectCostMarkup(target.project) : ""}
+      </header>
+      ${body}
+    </main>
+  </body>
+</html>`;
+}
 
 export function buildReportHtml(data: ReportGenerationData): string {
   const enabledSections = data.sections
@@ -2281,33 +2324,10 @@ export function buildReportHtml(data: ReportGenerationData): string {
     ? `${guidedComparisonReportMarkup(data.guidedComparison)}${projectGeography}${modelingEvidenceMarkup(data.modelingEvidence)}${reportEvidenceDescriptorMarkup(data)}${dualDemandAgreementMarkup(data.dualDemandAgreementSnapshotsV1 ?? [])}${aerialOrthoMarkup(data.aerialOrthoPreview)}${sectionsMarkup}`
     : `${recordsMaterial.slice(2).join("")}${sectionsMarkup}${safetyActionPlanMarkup(data.safetyActionPlan, data.safetyActionPlanSupport ?? null)}`;
 
-  return `<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>${esc(data.report.title)}</title>
-    <style>${REPORT_DOCUMENT_STYLES}
-    </style>
-  </head>
-  <body>
-    <main>
-      <header class="hero">
-        <span class="eyebrow">OpenPlan Reports</span>
-        <h1>${esc(data.report.title)}</h1>
-        <p>${esc(data.report.summary || "Structured report packet with explicit provenance and source transparency.")}</p>
-        <div class="facts" style="margin-top: 18px;">
-          <div><dt>Project</dt><dd>${esc(data.project.name)}</dd></div>
-          <div><dt>Report Type</dt><dd>${esc(formatReportTypeLabel(data.report.report_type))}</dd></div>
-          <div><dt>Created</dt><dd>${esc(formatDateTime(data.report.created_at))}</dd></div>
-          <div><dt>Linked Runs</dt><dd>${data.runs.length}</dd></div>
-        </div>
-        ${estimatedProjectCostMarkup(data.project)}
-      </header>
-      ${safetyPlanFirst ? `${safetyActionPlanMarkup(data.safetyActionPlan, data.safetyActionPlanSupport ?? null)}${projectContent}${recordsAppendixMarkup(recordsMaterial)}` : `${projectGeography}${recordsMaterial.slice(0, 2).join("")}${projectContent}`}
-    </main>
-  </body>
-</html>`;
+  const body = safetyPlanFirst
+    ? `${safetyActionPlanMarkup(data.safetyActionPlan, data.safetyActionPlanSupport ?? null)}${projectContent}${recordsAppendixMarkup(recordsMaterial)}`
+    : `${projectGeography}${recordsMaterial.slice(0, 2).join("")}${projectContent}`;
+  return reportDocument(data.report, { project: data.project, runs: data.runs.length }, body);
 }
 
 /** The back appendix of a safety action plan report: a heading that says what follows, then the records. */
@@ -2451,37 +2471,13 @@ export function buildCampaignReportHtml(data: CampaignReportGenerationData): str
     .sort((left, right) => left.sort_order - right.sort_order);
   const citedRunCount = (data.citedModelRuns?.length ?? 0) + (data.citedCountyRuns?.length ?? 0);
 
-  return `<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>${esc(data.report.title)}</title>
-    <style>${REPORT_DOCUMENT_STYLES}
-    </style>
-  </head>
-  <body>
-    <main>
-      <header class="hero">
-        <span class="eyebrow">OpenPlan Reports</span>
-        <h1>${esc(data.report.title)}</h1>
-        <p>${esc(data.report.summary || "Structured engagement packet with explicit provenance and source transparency.")}</p>
-        <div class="facts" style="margin-top: 18px;">
-          <div><dt>Engagement Campaign</dt><dd>${esc(data.engagement.campaign.title)}</dd></div>
-          <div><dt>Report Type</dt><dd>${esc(formatReportTypeLabel(data.report.report_type))}</dd></div>
-          <div><dt>Created</dt><dd>${esc(formatDateTime(data.report.created_at))}</dd></div>
-          <div><dt>Cited Runs</dt><dd>${citedRunCount}</dd></div>
-        </div>
-      </header>
-      ${enabledSections
-        .map(
-          (section) => `<section id="${esc(section.section_key)}">
-            <h2 class="section-title">${esc(section.title)}</h2>
-            ${campaignSectionMarkup(section.section_key, data)}
-          </section>`
-        )
-        .join("")}
-    </main>
-  </body>
-</html>`;
+  const body = enabledSections
+    .map(
+      (section) => `<section id="${esc(section.section_key)}">
+        <h2 class="section-title">${esc(section.title)}</h2>
+        ${campaignSectionMarkup(section.section_key, data)}
+      </section>`
+    )
+    .join("");
+  return reportDocument(data.report, { campaign: data.engagement.campaign.title, runs: citedRunCount }, body);
 }
