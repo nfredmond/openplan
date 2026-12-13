@@ -174,7 +174,7 @@ async function main() {
     page.on('request', (request) => {
       const url = new URL(request.url());
       const media = (request.headers()['content-type'] || '').split(';')[0].toLowerCase().trim();
-      const allowed = require('./queue-guards.cjs').browserAllowed(url.href, request.method(), observations.synthetic, scope, request.postData(), media);
+      const allowed = require('./queue-guards.cjs').browserAllowed(url.href, request.method(), observations.synthetic, scope, request.postData(), media, request);
       if (!allowed || url.username || url.password) {
         // Describe the rejected prefetch without recording any query content
         // or request header values. The original request remains blocked.

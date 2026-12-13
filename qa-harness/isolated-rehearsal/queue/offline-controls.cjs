@@ -60,6 +60,21 @@ for (const [key, value, reason] of [['path', '/invoicing', /path/], ['query', ''
 const scope = { recipient: 'synthetic@openplan.test', projectName: 'Synthetic project', projectSummary: 'Synthetic only', write: { route: `/api/projects/${uuid}/records`, body: { recordType: 'issue', title: 'Synthetic issue' } } };
 const synthetic = { projectId: uuid, workspaceId: uuid };
 const recordScope = { ...synthetic, opportunityId: uuid.replace('1', '2') };
+const flightHeaders = { rsc: '1', 'next-router-prefetch': '1', 'next-router-segment-prefetch': '/_tree' };
+const prefetchUrl = browser.ORIGIN + '/grants/award-conditions?_rsc=R1-X';
+function prefetch({ url = prefetchUrl, method = 'GET', scope = recordScope, h = flightHeaders, navigation = false } = {}) {
+  return S.browserAllowed(url, method, scope, null, undefined, '', { headers: () => h, isNavigationRequest: () => navigation });
+}
+good(() => assert.equal(prefetch(), true));
+good(() => assert.equal(prefetch({ h: { ...flightHeaders, accept: '*/*' } }), true));
+for (const change of [
+  { navigation: true }, { method:'HEAD' }, { method:'POST' }, { scope: synthetic },
+  { url: prefetchUrl.replace('3590','3591') }, { url: prefetchUrl + '&_rsc=more' },
+  { url: prefetchUrl + '&opportunityId=' + uuid }, { url: prefetchUrl + '&awardId=' + uuid },
+  { url: prefetchUrl + '&unknown=1' }, { url: prefetchUrl.replace('R1-X','') },
+  { url: prefetchUrl + '#other' }, { url: prefetchUrl.replace('_rsc','other') },
+  ...Object.keys(flightHeaders).map(k => ({ h: { ...flightHeaders, [k]: '' } })),
+]) good(() => assert.equal(prefetch(change), false));
 for (const path of ['/grants/bca/' + uuid + '?_rsc=test', '/grants/award-conditions?opportunityId=' + recordScope.opportunityId + '&_rsc=test']) {
   const url = browser.ORIGIN + path;
   good(() => assert.ok(S.browserAllowed(url, 'GET', recordScope)));

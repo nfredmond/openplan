@@ -36,7 +36,7 @@ function accountMask({ text, labels, width, height, scale }, recipient, secrets)
   return { width, height, mask: { left, top, width: right - left, height: bottom - top } };
 }
 
-function browserAllowed(value, method = 'GET', synthetic, scope, postData, media = '') {
+function browserAllowed(value, method = 'GET', synthetic, scope, postData, media = '', request) {
   try {
     const u = new URL(value);
     if (u.username || u.password) return false;
@@ -62,10 +62,19 @@ function browserAllowed(value, method = 'GET', synthetic, scope, postData, media
       if (['/', '/terms', '/privacy', '/legal'].includes(u.pathname)) return true;
       if (uuid(synthetic?.projectId) && u.pathname === '/grants/bca/' + synthetic.projectId)
         return [...u.searchParams.keys()].every(k => k === '_rsc');
-      if (u.pathname === '/grants/award-conditions') return uuid(synthetic?.opportunityId)
-        && u.searchParams.getAll('opportunityId').length === 1
-        && u.searchParams.get('opportunityId') === synthetic.opportunityId
-        && [...u.searchParams.keys()].every(k => k === '_rsc' || k === 'opportunityId');
+      if (u.pathname === '/grants/award-conditions') {
+        if (!uuid(synthetic?.opportunityId)) return false;
+        if (u.searchParams.has('opportunityId')) return u.searchParams.getAll('opportunityId').length === 1
+          && u.searchParams.get('opportunityId') === synthetic.opportunityId
+          && [...u.searchParams.keys()].every(k => k === '_rsc' || k === 'opportunityId');
+        // Next also prefetches a route segment with no record identifier.
+        // Never treat this request as a visit or allow an unscoped document.
+        const h = request?.headers();
+        return method === 'GET' && !u.hash && u.searchParams.size === 1
+          && /^[a-z0-9_-]{1,32}$/i.test(u.searchParams.get('_rsc') || '')
+          && h?.rsc === '1' && h['next-router-prefetch'] === '1'
+          && !!h['next-router-segment-prefetch'] && request.isNavigationRequest() === false;
+      }
       if (/^\/(?:sign-up|sign-in|auth\/callback|dashboard|projects(?:\/[a-f0-9-]{36})?|grants|my-work|workspace)$/.test(u.pathname)) return true;
       // The workspace rail prefetches these pages even when they aren't clicked.
       if (['/reports', '/maps', '/explore', '/assistant-activity', '/rtp', '/land-use-plans',
