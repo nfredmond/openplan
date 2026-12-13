@@ -9,6 +9,10 @@ type WorkspaceOperationsStubTable =
 
 const statusFields = ["id", "status"];
 const countedFields: Record<string, string[]> = {
+  projects: ["id", "name", "status", "delivery_phase", "updated_at"],
+  plans: ["id", "title", "status", "project_id"],
+  programs: ["id", "title", "status", "nomination_due_at", "adoption_target_at"],
+  funding_opportunities: ["id", "project_id", "opportunity_status", "decision_state", "expected_award_amount", "has_source_backed_issuance"],
   client_invoices: statusFields,
   data_datasets: statusFields,
   kb_documents: statusFields,
@@ -23,7 +27,10 @@ const countedFields: Record<string, string[]> = {
   project_submittals: ["id", "project_id", "submittal_type", "status", "updated_at", "projects!inner(workspace_id)"],
 };
 
-export function createWorkspaceOperationsSupabaseStub(dataByTable: Record<string, WorkspaceOperationsStubTable>) {
+export function createWorkspaceOperationsSupabaseStub(
+  dataByTable: Record<string, WorkspaceOperationsStubTable>,
+  workspaceId = "workspace-1"
+) {
   const buildResult = (table: string) => {
     const entry = dataByTable[table];
 
@@ -46,11 +53,11 @@ export function createWorkspaceOperationsSupabaseStub(dataByTable: Record<string
     function read() {
       if (countedFields[table]) {
         const scope = table === "project_submittals" ? "projects.workspace_id" : "workspace_id";
-        expect(filters.get(scope)).toEqual(expect.any(String));
+        expect(filters.get(scope)).toBe(workspaceId);
         expect(limit).toBe(200);
       }
       if (table === "engagement_items") {
-        expect(filters.get("engagement_campaigns.workspace_id")).toEqual(expect.any(String));
+        expect(filters.get("engagement_campaigns.workspace_id")).toBe(workspaceId);
         const status = filters.get("status");
         if (status === "approved") return buildResult("engagement_items.approved" in dataByTable ? "engagement_items.approved" : table);
         expect(status).toEqual(["flagged", "pending"]);

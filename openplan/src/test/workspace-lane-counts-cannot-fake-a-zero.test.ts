@@ -12,7 +12,7 @@ describe("workspace lane counts", () => {
         { id: "completed-acquisition", status: "ready" },
         ...Array.from({ length: failed }, (_, index) => ({ id: `failed-${index}`, status: "failed" })),
       ],
-    }), "workspace-with-retained-evidence");
+    }, "workspace-with-retained-evidence"), "workspace-with-retained-evidence");
     const queue = summary.fullCommandQueue.find(item => item.key === "resolve-safety-crash-data-pulls");
     expect(summary.moduleObservations?.safety?.readyCrashIngests).toBe(1);
     expect(summary.moduleObservations?.safety?.failedCrashIngests).toBe(failed);
@@ -182,6 +182,8 @@ describe("workspace lane counts", () => {
     const summary = await loadWorkspaceOperationsSummaryForWorkspace(supabase, "workspace-1");
     const observations = summary.moduleObservations;
 
+    expect(summary.headline).toBe("Workspace command queue could not be read in full");
+    expect(summary.detail).toMatch(/part of.*model runs.*knowledge base documents/i);
     expect(observations?.modeling.modelRuns).toBe(5000);
     expect(observations?.modeling.failedModelRuns).toBeNull();
     expect(observations?.modeling.succeededModelRuns).toBeNull();

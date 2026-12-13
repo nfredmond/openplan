@@ -1,3 +1,4 @@
+import { buildAssistantOperations } from "@/lib/assistant/operations";
 import { buildAssistantPreview, buildAssistantResponse } from "@/lib/assistant/respond";
 import { buildAssistantChatContextLines } from "@/lib/assistant/chat-context";
 import type { WorkspaceAssistantContext } from "@/lib/assistant/context";
@@ -98,6 +99,52 @@ describe("workspace summary RTP funding review", () => {
       }
     }
   );
+
+  it.each([false, true])("qualifies Copilot counts for an imported closure, with client work %s", async (withWork) => {
+    const summary = await loadWorkspaceOperationsSummaryForWorkspace(createWorkspaceOperationsSupabaseStub({
+      projects: [{ id: "p", name: "Project", status: "active", delivery_phase: "delivery", updated_at: null }],
+      funding_awards: [{
+        id: "award", project_id: "p", title: "Import", awarded_amount: 1000,
+        spending_status: "fully_spent", closure_basis: "recorded_on_import", closed_at: "2026-12-01T12:00:00Z",
+      }],
+      client_invoices: withWork ? [{ id: "client", status: "draft" }] : [],
+    }), "workspace-1");
+    expect(summary.readNotice).toBeNull();
+    expect(summary.reimbursementNotice).toMatch(/unassessed/);
+    const context = assistantWorkspace(summary);
+    const expected = withWork ? "1 visible" : "Unassessed";
+    const chat = buildAssistantChatContextLines(context).join(" ");
+    expect(buildAssistantPreview(context).stats).toContainEqual({ label: "Queue", value: expected });
+    expect(chat).toContain(`Command queue depth: ${expected}`);
+    expect(chat).toContain(summary.reimbursementNotice ?? "missing explanation");
+    if (withWork) expect(chat).toContain("Advance draft client invoices");
+  });
+
+  it("keeps reimbursement links and approval requirements beyond the workspace preview", async () => {
+    const summary = await loadWorkspaceOperationsSummaryForWorkspace(createWorkspaceOperationsSupabaseStub({
+      projects: [{ id: "p", name: "Project", status: "active", delivery_phase: "delivery", updated_at: null }],
+      funding_awards: [{ id: "award", project_id: "p", title: "Active award", awarded_amount: 1000, spending_status: "active" }],
+    }), "workspace-1");
+    expect(summary.fullCommandQueue.map((item) => item.key)).toEqual(["start-project-reimbursement-packets"]);
+    const preview = [
+      "refresh-report-packets", "generate-first-packets", "review-current-report-packets",
+      "moderate-engagement-comments", "resolve-failed-model-runs",
+    ].map((key, priority) => ({ key, priority, title: key, href: "/dashboard", tone: "info" as const, detail: key, badges: [] }));
+    const context = assistantWorkspace({
+      ...summary, commandQueue: preview, nextCommand: preview[0],
+      fullCommandQueue: [...preview, ...summary.fullCommandQueue], counts: { ...summary.counts, queueDepth: 6 },
+    });
+    const href = "/grants?focusProjectId=p#grants-reimbursement-composer";
+    const response = buildAssistantResponse(context, "workspace-funding");
+    expect(response.nextSteps.join(" ")).toContain(href);
+    expect(response.quickLinks?.find((link) => link.id === "workspace-create-reimbursement-record")).toMatchObject({
+      href, approval: "approval_required", executeAction: { kind: "create_project_record", projectId: "p", status: "draft" },
+    });
+    const grants = buildAssistantOperations({ ...context, kind: "grants" });
+    expect(grants.find((link) => link.id === "grants-lane-award-invoicing")).toMatchObject({
+      approval: "review", href: expect.stringContaining("projectId=p"),
+    });
+  });
 
   it.each([200, 201, null])("requires an exact submittal window before reimbursement advice, count %s", async (count) => {
     const supabase = createWorkspaceOperationsSupabaseStub({
@@ -396,7 +443,7 @@ describe("workspace summary RTP funding review", () => {
     trackRtpCycle(db);
     db.reports = [{ ...db.reports[0], generated_at: null }];
     const fake = createFakeSupabase(db);
-    const supabase = createWorkspaceOperationsSupabaseStub({});
+    const supabase = createWorkspaceOperationsSupabaseStub({}, FRESH_WS);
     const summary = await loadWorkspaceOperationsSummaryForWorkspace({
       from: (table) => table === "reports" ? fake.client.from(table) : supabase.from(table),
     } as WorkspaceOperationsSupabaseLike, FRESH_WS);
@@ -529,6 +576,75 @@ describe("workspace summary RTP funding review", () => {
 describe("workspace summary reads that failed", () => {
   const failedRead = (table: string) => ({ error: { message: `permission denied for table ${table}` } });
 
+  it.each(["limited", "failed", "uncounted"] as const)(
+    "retains a known next action and the workspace read warning in Copilot (%s)",
+    async (state) => {
+      const summary = await loadWorkspaceOperationsSummaryForWorkspace(createWorkspaceOperationsSupabaseStub({
+        client_invoices: [{ id: "draft", status: "draft" }],
+        model_runs: state === "limited" ? { count: 501, rows: [{ id: "r", status: "succeeded" }] }
+          : state === "failed" ? failedRead("model_runs") : [],
+        engagement_items: state === "uncounted" ? { count: null } : [],
+      }), "workspace-1");
+      expect(summary.nextCommand?.key).toBe("advance-client-invoice-drafts");
+      const warning = state === "limited" ? /part of.*model runs/i
+        : state === "failed" ? /could not read model runs/i : /could not read engagement comments awaiting moderation/i;
+      expect(summary.posture).toBe("attention");
+      expect(summary.detail).toMatch(warning);
+      const context = assistantWorkspace(summary);
+      const preview = buildAssistantPreview(context);
+      const chat = buildAssistantChatContextLines(context).join(" ");
+      expect(preview.facts.join(" ")).toMatch(warning);
+      expect(preview.operatorCue?.detail).toMatch(warning);
+      expect(preview.stats).toContainEqual({ label: "Queue", value: "1 visible" });
+      expect(chat).toMatch(warning);
+      expect(chat).toContain("Advance draft client invoices");
+      expect(chat).not.toMatch(/permission denied|queue is clear/);
+    }
+  );
+
+  it.each([null, -1, 1.5, 2])("does not clear the queue with an unconfirmed plan count (%s)", async (count) => {
+    const summary = await loadWorkspaceOperationsSummaryForWorkspace(createWorkspaceOperationsSupabaseStub({
+      plans: { rows: [], count },
+    }), "workspace-1");
+    expect(summary.moduleObservations?.limited).toContain("plans");
+    expect(summary.nextCommand).toBeNull();
+    expect(summary.headline).not.toMatch(/queue is clear/i);
+    expect(summary.readNotice).toMatch(/part of.*plans/i);
+    expect(buildAssistantChatContextLines(assistantWorkspace(summary)).join(" ")).not.toContain("0 plans");
+  });
+
+  it.each(["projects", "funding_opportunities"] as const)(
+    "withholds the project gap count if the %s read is incomplete",
+    async (source) => {
+      const summary = await loadWorkspaceOperationsSummaryForWorkspace(createWorkspaceOperationsSupabaseStub({
+        projects: [{ id: "p", name: "Project", status: "active", delivery_phase: "delivery", updated_at: null }],
+        project_funding_profiles: [{ project_id: "p", funding_need_amount: 1000, local_match_need_amount: 0 }],
+        [source]: { rows: [], count: 210 },
+      }), "workspace-1");
+      const chat = buildAssistantChatContextLines(assistantWorkspace(summary)).join(" ");
+      expect(summary.fullCommandQueue.map(({ key }) => key)).not.toContain("close-project-funding-gaps");
+      expect(chat).toContain("funding gaps unassessed");
+      expect(chat).not.toMatch(/\d+ projects with funding gaps/);
+      expect(chat).not.toContain("Portfolio counts");
+    }
+  );
+
+  it("avoids a pursue recommendation when the missing opportunities might include a decision", async () => {
+    const summary = await loadWorkspaceOperationsSummaryForWorkspace(createWorkspaceOperationsSupabaseStub({
+      projects: [{ id: "p", name: "Project", status: "active", delivery_phase: "delivery", updated_at: null }],
+      project_funding_profiles: [{ project_id: "p", funding_need_amount: 1000, local_match_need_amount: 0 }],
+      funding_opportunities: { rows: [{
+        id: "one", title: "Program", project_id: "p", opportunity_status: "open", decision_state: "monitor",
+        expected_award_amount: 100, updated_at: GENERATED,
+      }], count: 2 },
+    }), "workspace-1");
+    expect(summary.readNotice).toMatch(/part of.*funding opportunities/);
+    expect(summary.counts.projectFundingDecisionProjects).toBe(0);
+    expect(summary.fullCommandQueue).not.toContainEqual(expect.objectContaining({ key: "advance-project-funding-decisions" }));
+    expect(buildAssistantResponse(assistantWorkspace(summary), "workspace-funding").evidence.join(" "))
+      .not.toContain("Needs decisions: 0");
+  });
+
   it("names a failed projects read instead of reporting a workspace with no projects", async () => {
     const supabase = createWorkspaceOperationsSupabaseStub({
       projects: failedRead("projects"),
@@ -603,6 +719,16 @@ describe("workspace summary reads that failed", () => {
     });
     expect(summary.headline).toBe("Workspace command queue could not be read in full");
     expect(summary.counts.reportPacketCurrent).toBe(0);
+    const context = assistantWorkspace(summary);
+    const preview = buildAssistantPreview(context);
+    expect(preview.stats).toEqual(expect.arrayContaining([
+      { label: "Queue", value: "Unassessed" }, { label: "Packet pressure", value: "Unassessed" },
+    ]));
+    for (const name of ["workspace-overview", "workspace-funding"]) {
+      const answer = buildAssistantResponse(context, name);
+      expect(answer.findings.join(" ")).toMatch(/could not read report records/);
+      expect(answer.evidence.join(" ")).not.toMatch(/Queue depth: 0|Packet pressure: 0|RTP funding review packets: 0/);
+    }
   });
 
   it("still calls a genuinely empty workspace empty when every read succeeded", async () => {
@@ -674,7 +800,7 @@ describe("Operations and Grants read the same report evidence", () => {
       project_funding_profiles: [{ project_id: FRESH_P1, funding_need_amount: 2000 }],
       funding_opportunities: [{ id: "opportunity", title: "Corridor", project_id: FRESH_P1,
         opportunity_status: "open", decision_state: "monitor", expected_award_amount: 1000, updated_at: GENERATED }],
-    });
+    }, FRESH_WS);
     const summary = await loadWorkspaceOperationsSummaryForWorkspace({
       from: (table) => table === "reports" || table === "safety_crash_ingests" ? fake.client.from(table) : other.from(table),
     } as WorkspaceOperationsSupabaseLike, FRESH_WS);

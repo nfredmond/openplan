@@ -37,8 +37,10 @@ import { deadlinesByMonthSeries } from "@/lib/dashboard/deadline-series";
 import { loadWorkspaceDates, type WorkspaceDatesSupabaseLike } from "@/lib/dashboard/workspace-dates";
 import {
   loadWorkspaceOperationsSummaryForWorkspace,
+  workspaceReadNotice,
   type WorkspaceOperationsSupabaseLike,
 } from "@/lib/operations/workspace-summary";
+import { resolveWorkspaceCommandHref } from "@/lib/operations/grants-links";
 import { hasAnthropicAccess } from "@/lib/integrations/anthropic-access";
 import { withWorkspaceIntegrationContext } from "@/lib/integrations/workspace-keys";
 import { formatMoney } from "@/lib/money/format";
@@ -215,8 +217,17 @@ export default async function DashboardPage({
   });
 
   // ── Needs you ──
-  const needsYou = withCommandActions(needsYouFromMyWork(backlog.items), operationsSummary.commandQueue);
-  const needsYouFailed = failedSentence(backlog.reads.all.map((failure) => failure.label));
+  const needsYou = withCommandActions(
+    needsYouFromMyWork(backlog.items),
+    operationsSummary.fullCommandQueue.map((action) => ({ ...action, href: resolveWorkspaceCommandHref(action) }))
+  );
+  const needsYouFailed = [
+    failedSentence(backlog.reads.all.map((failure) => failure.label)),
+    operationsSummary.moduleObservations
+      ? workspaceReadNotice(operationsSummary.moduleObservations)
+      : "Workspace actions were not checked.",
+    operationsSummary.reimbursementNotice,
+  ].filter(Boolean).join(" ") || null;
   const needsYouCapped = cappedSourcesSentence(
     cappedLabels(backlog, BACKLOG_CAP_PER_SOURCE, ["blocked_projects", "needs_review", "undated"]).map((label) => ({
       label,
