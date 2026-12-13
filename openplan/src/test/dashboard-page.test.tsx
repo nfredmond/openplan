@@ -498,6 +498,64 @@ describe("DashboardPage", () => {
     expect(screen.getByRole("link", { name: "Assigned to me" })).toHaveAttribute("aria-current", "page");
   });
 
+  it.each(["unreadable", "limited", "unassessed", "unloaded", "empty"] as const)(
+    "only clears Needs you with complete operations reads (%s)",
+    async (state) => {
+      const summary = emptyWorkspaceSummary();
+      loadWorkspaceOperationsSummaryForWorkspaceMock.mockResolvedValueOnce({
+        ...summary,
+        moduleObservations: state === "unloaded" ? undefined : {
+          engagement: { campaigns: 0, moderationActionableItems: 0 },
+          unreadable: state === "unreadable" ? [{ label: "model runs", message: "private failure detail" }] : [],
+          limited: state === "limited" ? ["knowledge base documents"] : [],
+        },
+        reimbursementNotice: state === "unassessed" ? "Reimbursement availability is unassessed." : null,
+      });
+      await renderPage();
+      const panel = screen.getByRole("region", { name: "Needs you" });
+      if (state === "empty") {
+        expect(panel).toHaveTextContent("Nothing is waiting on anyone here.");
+      } else {
+        expect(panel).not.toHaveTextContent("Nothing is waiting");
+        expect(panel).not.toHaveTextContent("private failure detail");
+        const notice = within(panel).getByRole("status");
+        expect(notice).toHaveTextContent({
+          unreadable: /could not read model runs/i, limited: /part of.*knowledge base documents/i,
+          unassessed: /reimbursement availability is unassessed/i, unloaded: /workspace actions were not checked/i,
+        }[state]);
+      }
+    }
+  );
+
+  it("keeps the seventh action reachable and discloses a failed read alongside visible work", async () => {
+    const actions = [
+      { key: "advance-client-invoice-drafts", title: "Send client bill", href: "/invoicing" },
+      ...Array.from({ length: 5 }, (_, i) => ({
+        key: "review-" + i, title: "Review item " + (i + 1), href: "/reports/r" + (i + 1),
+      })),
+      { key: "advance-project-reimbursement-invoicing", title: "Review claim", targetInvoiceId: "claim", href: "/projects/p#project-invoices" },
+    ].map((action, priority) => ({ ...action, detail: "Review this item.", priority, badges: [], tone: "info" }));
+    loadWorkspaceOperationsSummaryForWorkspaceMock.mockResolvedValueOnce({
+      ...emptyWorkspaceSummary(), nextCommand: actions[0], commandQueue: actions.slice(0, 5), fullCommandQueue: actions,
+      moduleObservations: {
+        engagement: { campaigns: 0, moderationActionableItems: 0 },
+        unreadable: [{ label: "engagement campaigns", message: "sensitive database detail" }],
+      },
+    });
+    await renderPage();
+    const panel = screen.getByRole("region", { name: "Needs you" });
+    expect(within(panel).getByRole("status")).toHaveTextContent(/could not read engagement campaigns/i);
+    expect(panel).not.toHaveTextContent("sensitive database detail");
+    expect(within(panel).getByRole("link", { name: "Send client bill" })).toHaveAttribute("href", "/invoicing");
+    const more = within(panel).getByText("Show 1 more action");
+    expect(more.tagName).toBe("SUMMARY");
+    more.click();
+    expect(more.closest("details")).toHaveAttribute("open");
+    expect(within(panel).getByRole("link", { name: "Review claim" }))
+      .toHaveAttribute("href", "/grants?focusInvoiceId=claim#grants-reimbursement-triage");
+    expect(panel).not.toHaveTextContent("more in My Work");
+  });
+
   it("lists blocked work and workspace next steps in Needs you, and dated work in Coming up", async () => {
     loadMyWorkMock
       .mockResolvedValueOnce(

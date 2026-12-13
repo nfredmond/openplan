@@ -600,6 +600,7 @@ function parseDateValue(dateInput: string | null | undefined): number {
   return Number.isNaN(parsed.getTime()) ? Number.POSITIVE_INFINITY : parsed.getTime();
 }
 
+/** Follow-ups exclude settled history; classifiers retain the full scoped register as match context. */
 export function buildBillingInvoicePriorityQueue<T extends BillingInvoiceLinkageRecordLike>(
   records: T[] | null | undefined,
   options?: {
@@ -614,6 +615,7 @@ export function buildBillingInvoicePriorityQueue<T extends BillingInvoiceLinkage
   const limit = options?.limit ?? 3;
 
   return items
+    .filter((record) => record.status !== "paid" && record.status !== "rejected")
     .map((record) => {
       const status = typeof record.status === "string" ? record.status : "draft";
       const isLinked = Boolean(record.funding_award_id);
