@@ -38,6 +38,40 @@ async function main() {
   result.harnessPins = { ...manifest.harnessSources };
   const raw = fs.readFileSync(path.join(R.HARNESS, 'qa-harness/award-job-journey.js'), 'utf8');
   const helper = fs.readFileSync(path.join(R.HARNESS, 'qa-harness/journey-browser-lib.js'), 'utf8');
+  const { replaceField, checkRule } = require('./recipient-steps.cjs');
+  function changeNote(previous, mode) {
+    const field = { value: previous };
+    let ctrl = false, all = false;
+    return replaceField({
+      click() {}, evaluate: fn => fn(field),
+      press(key) {
+        assert.equal(key, 'Backspace');
+        field.value = all && mode !== 'partial' ? '' : field.value.slice(0, -1);
+      },
+      type(text) {
+        assert.equal(ctrl, false);
+        field.value += mode === 'short' ? text.slice(1) : text;
+      },
+    }, {
+      down(key) { ctrl = key === 'Control'; },
+      press(key) { all = ctrl && key === 'a'; },
+      up(key) { assert.equal(key, 'Control'); ctrl = false; },
+    }, 'Later rule', '#measure-rule-note');
+  }
+  await record('replace retained note beyond the visible line', () => changeNote('Previous source. '.repeat(20)));
+  await record('harmless empty field survives', () => changeNote(''));
+  await record('broken partial selection fails before typing', () => assert.rejects(changeNote('old note', 'partial'), /Previous value still present/));
+  await record('broken typing loses a character', () => assert.rejects(changeNote('', 'short'), /did not retain/));
+  const draftRule = { version: 1, categories: [{ id: 'road' }] };
+  const submission = { rule: draftRule, effectiveFrom: '2026-07-01', adoptedNote: 'Later' };
+  const savedRule = { rule: draftRule, effective_from: '2026-07-01', adopted_note: 'Later' };
+  const inspect = (sent, saved) => checkRule({ sent, body: { allocationRule: saved } }, draftRule, '2026-07-01', 'Later');
+  await record('submitted and returned rule agree', () => inspect(submission, savedRule));
+  await record('harmless rule metadata survives', () => inspect({ ...submission, statedOn: '2026-12-12' }, { ...savedRule, id: 'abc' }));
+  for (const [sentKey, savedKey] of [['rule', 'rule'], ['adoptedNote', 'adopted_note'], ['effectiveFrom', 'effective_from']]) {
+    await record('broken submitted ' + sentKey, () => assert.throws(() => inspect({ ...submission, [sentKey]: 'prior' }, savedRule), /Submitted rule differs/));
+    await record('broken stored ' + savedKey, () => assert.throws(() => inspect(submission, { ...savedRule, [savedKey]: 'prior' }), /Saved rule differs/));
+  }
   await record('generated setup and signup compile without executing', () => { A.generateSetup(raw); A.generateSignup(helper); });
   await record('harmless setup comments survive', () => A.generateSetup('// harmless\n' + raw));
   await record('broken setup anchor fails', () => assert.throws(() => A.generateSetup(raw.replace('async function main() {', 'async function renamedMain() {')), /anchor/));

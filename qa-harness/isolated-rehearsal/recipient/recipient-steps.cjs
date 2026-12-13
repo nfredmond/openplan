@@ -7,6 +7,23 @@ const S = require('./safeguards.cjs');
 const { createScreen, requireProgramDialog } = require('./screen-tools.cjs');
 const ORIGIN = 'http://localhost:3590';
 
+// A rule's source stays in the form after save. Select the whole value, even beyond the visible line.
+async function replaceField(handle, keyboard, value, selector) {
+  await handle.click();
+  await keyboard.down('Control');
+  try { await keyboard.press('a'); } finally { await keyboard.up('Control'); }
+  await handle.press('Backspace');
+  assert.equal(await handle.evaluate(el => el.value), '', 'Previous value still present: ' + selector);
+  if (value) await handle.type(value);
+  assert.equal(await handle.evaluate(el => el.value), value, 'Displayed field did not retain its value: ' + selector);
+}
+
+function checkRule({ sent, body }, rule, effective, note) {
+  assert.deepEqual([sent.rule, sent.effectiveFrom, sent.adoptedNote], [rule, effective, note], 'Submitted rule differs');
+  const saved = body.allocationRule;
+  assert.deepEqual([saved.rule, saved.effective_from, saved.adopted_note], [rule, effective, note], 'Saved rule differs');
+}
+
 // Every fixture write below uses a displayed product control in the new owner workspace.
 async function recipient(ctx) {
   const { page, browser, B, ids, step, go, observations: O, out, scrub, axeSource } = ctx;
@@ -27,11 +44,8 @@ async function recipient(ctx) {
   async function fill(selector, value) {
     const handle = await page.waitForSelector(selector, { visible: true });
     await handle.evaluate(el => el.scrollIntoView({ block: 'center' }));
-    await handle.click({ clickCount: 3 });
-    await handle.press('Backspace');
-    if (await handle.evaluate(el => el.type === 'date')) {
-      await handle.evaluate((el, text) => { const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; setter.call(el, text); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }, value);
-    } else if (value) await handle.type(value);
+    if (!await handle.evaluate(el => el.type === 'date')) return replaceField(handle, page.keyboard, value, selector);
+    await handle.evaluate((el, text) => { const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; setter.call(el, text); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }, value);
     assert.equal(await handle.evaluate(el => el.value), value, 'Displayed field did not retain its value: ' + selector);
   }
   async function labeled(labelText, value, select = false) {
@@ -91,10 +105,12 @@ async function recipient(ctx) {
   }
   async function rule(effective, category, categoryLabel) {
     await click('Write the rule out in full');
-    await fill('#measure-rule', JSON.stringify({ version: 1, offTheTop: [], reserves: [], categories: [{ id: category, label: categoryLabel, percentOfAllocable: 100, distribution: { kind: 'pooled' } }], basisDefinitions: [] }));
+    const descriptor = { version: 1, offTheTop: [], reserves: [], categories: [{ id: category, label: categoryLabel, percentOfAllocable: 100, distribution: { kind: 'pooled' } }], basisDefinitions: [] };
+    const note = 'Synthetic eligibility change for ' + categoryLabel + '. No ordinance or agency authority is claimed.';
+    await fill('#measure-rule', JSON.stringify(descriptor));
     await fill('#measure-rule-effective', effective);
-    await fill('#measure-rule-note', 'Synthetic eligibility change for a private local exercise. No ordinance or agency authority is claimed.');
-    await answer(root() + '/allocation-rules', 'POST', () => click('Record this version'));
+    await fill('#measure-rule-note', note);
+    checkRule(await answer(root() + '/allocation-rules', 'POST', () => click('Record this version')), descriptor, effective, note);
     await screen('rule-' + category);
   }
   async function period(name, start, end) {
@@ -291,4 +307,4 @@ async function recipient(ctx) {
     await screen('phone-navigation-return');
   });
 }
-module.exports = { recipient };
+module.exports = { recipient, replaceField, checkRule };
