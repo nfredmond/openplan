@@ -543,9 +543,11 @@ export function ProjectFundingPanel({
                       {drawdownLedger?.managed ? <ManagedAwardLedgerFacts ledger={drawdownLedger.managed} /> : drawdownLedger ? (
                         <p className="mt-1 text-label text-muted-foreground">
                           Claim progress: recorded award ceiling {drawdownLedger.recordedAwardCeiling !== null ? fmtCurrency(drawdownLedger.recordedAwardCeiling) : "not entered"} · claimed {fmtCurrency(drawdownLedger.claimedGrossToDate)} gross · paid {fmtCurrency(drawdownLedger.paidToDate)} net
-                          {!isClosedOut && drawdownLedger.remainingAgainstCeiling !== null
+                          {drawdownLedger.remainingAgainstCeiling !== null
                             ? drawdownLedger.remainingAgainstCeiling >= 0
-                              ? ` · ${fmtCurrency(drawdownLedger.remainingAgainstCeiling)} not yet claimed`
+                              ? isClosedOut
+                                ? ` · ${fmtCurrency(drawdownLedger.remainingAgainstCeiling)} below the recorded ceiling (closed to new claims)`
+                                : ` · ${fmtCurrency(drawdownLedger.remainingAgainstCeiling)} not yet claimed`
                               : ` · claims exceed the award by ${fmtCurrency(Math.abs(drawdownLedger.remainingAgainstCeiling))}`
                             : ""}
                           {drawdownLedger.draftedCount > 0

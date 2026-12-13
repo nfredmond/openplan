@@ -197,9 +197,17 @@ function usd(value: number): string {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- page prop rows are untyped Supabase reads
 type Loose = any;
 
-function renderFundingPanel() {
-  const awards = [AWARD_ROW];
-  const invoicesByAward = new Map<string, Loose[]>([[AWARD_ID, INVOICE_ROWS]]);
+function renderFundingPanel({
+  award = AWARD_ROW,
+  invoices = INVOICE_ROWS,
+  withheld = null,
+}: {
+  award?: typeof AWARD_ROW & { closure_basis?: string; closed_at?: string; closure_released_amount?: string };
+  invoices?: typeof INVOICE_ROWS;
+  withheld?: string | null;
+} = {}) {
+  const awards = [award];
+  const invoicesByAward = new Map<string, Loose[]>([[AWARD_ID, invoices]]);
 
   return render(
     <ProjectFundingPanel
@@ -212,7 +220,7 @@ function renderFundingPanel() {
       fundingOpportunitiesPending={false}
       fundingAwards={awards as Loose}
       fundingOpportunities={[]}
-      fundingStackSummary={buildProjectFundingStackSummary(null, awards, [], INVOICE_ROWS)}
+      fundingStackSummary={buildProjectFundingStackSummary(null, awards, [], invoices, { reimbursementWithheldReason: withheld })}
       fundingNeedAmount={0}
       committedFundingAmount={250000}
       committedMatchAmount={0}
@@ -225,7 +233,8 @@ function renderFundingPanel() {
       skipFundingCount={0}
       pursuedFundingAmount={0}
       openFundingCount={0}
-      invoiceSummaryByFundingAwardId={new Map([[AWARD_ID, summarizeBillingInvoiceRecords(INVOICE_ROWS)]])}
+      awardInvoiceTotalsWithheldReason={withheld}
+      invoiceSummaryByFundingAwardId={new Map([[AWARD_ID, summarizeBillingInvoiceRecords(invoices)]])}
       invoiceRecordsByFundingAwardId={invoicesByAward as Loose}
       unlinkedProjectInvoices={[]}
       unlinkedProjectInvoiceSummary={summarizeBillingInvoiceRecords([])}
@@ -374,6 +383,34 @@ describe("finding A — the panel and its worksheet answer with the same numbers
     const panelLine = screen.getByText(/Claim progress:/).textContent ?? "";
 
     expect(panelLine).toContain("$50,000.00 drafted and not yet claimed, counted in none of the above");
+  });
+
+  it("keeps the closed award's ceiling difference visible without suggesting another claim", () => {
+    const award = {
+      ...AWARD_ROW, spending_status: "fully_spent", closure_basis: "reconciled_with_balance",
+      closed_at: "2026-05-02T17:00:00Z", closure_released_amount: "149999.50",
+    };
+    const invoices = [INVOICE_ROWS[0], INVOICE_ROWS[2]];
+    const view = renderFundingPanel({ award, invoices });
+    const line = screen.getByText(/Claim progress:/);
+    expect(line).toHaveTextContent("claimed $100,000.50 gross");
+    expect(line).toHaveTextContent("paid $100,000.50 net");
+    expect(line).toHaveTextContent("$149,999.50 below the recorded ceiling (closed to new claims)");
+    expect(line).not.toHaveTextContent("not yet claimed");
+    expect(screen.getByText(/linked invoice record/)).toHaveTextContent("$64,000.00 rejected, not counted");
+    view.unmount();
+
+    renderFundingPanel({ award, invoices: [], withheld: "Incomplete invoice records" });
+    expect(screen.queryByText(/Claim progress:/)).toBeNull();
+    expect(screen.queryByText(/below the recorded ceiling/)).toBeNull();
+  });
+
+  it("does not describe an imported closure's ceiling difference as released funds", () => {
+    const award = { ...AWARD_ROW, spending_status: "fully_spent", closure_basis: "recorded_on_import" };
+    renderFundingPanel({ award, invoices: [INVOICE_ROWS[0]] });
+    const line = screen.getByText(/Claim progress:/);
+    expect(line).toHaveTextContent("$149,999.50 below the recorded ceiling (closed to new claims)");
+    expect(line).not.toHaveTextContent(/not yet claimed|released/);
   });
 
   it("there is only one definition of an award's claimed total left in the repo", async () => {
