@@ -93,11 +93,54 @@ function attach(B, out) {
     return result;
   };
 }
+// Observe clicks without intervening in them. Only a route class, tab enum,
+// coordinates and layout are retained. No target text or URLs leave the page.
+function beginTrace() {
+  const route = value => {
+    const url=new URL(value,location.href);
+    const section=url.pathname.split('/')[1];
+    const isKnown=url.origin===location.origin &&
+      ['projects','grants','invoicing','dashboard'].includes(section);
+    const tab=url.searchParams.get('tab');
+    return {section:isKnown?section:'other',tab:['overview','funding','awards','opportunities'].includes(tab)?tab:null,
+      focused:isKnown&&url.searchParams.has('focusProjectId')};
+  };
+  const records=[];
+  const observed=e=>{
+    const target=e.target;
+    const link=target.closest?.('a[href]');
+    records.push({event:e.type,height:innerHeight,width:innerWidth,at:Math.round(performance.now()),
+      atRoute:route(location.href),destination:link?route(link.href):null,x:e.clientX,y:e.clientY,
+      rail:!!target.closest?.('.op-cart-rail'),tag:target.tagName,selected:link?.matches('[aria-current="page"]')||false,
+      headerLeft:document.querySelector('.op-cart-hdr')?.getBoundingClientRect().left,
+      mainLeft:document.querySelector('main')?.getBoundingClientRect().left});
+  };
+  for(const name of ['pointerdown','click'])document.addEventListener(name,observed,{capture:true,passive:true});
+  window.__railTrace=()=> {
+    for(const name of ['pointerdown','click'])document.removeEventListener(name,observed,true);
+    delete window.__railTrace;
+    return {records,endedAt:route(location.href)};
+  };
+}
+function traceScan(N) {
+  const scan=N.scanAwardScreens;
+  N.scanAwardScreens=async function(options) {
+    const {page,out}=options;
+    await page.evaluate(beginTrace);
+    try {return await scan(options);}
+    finally {
+      const info=await page.evaluate(()=>window.__railTrace?.()??{reset:true});
+      info.layout=await page.evaluate(geometry);
+      fs.writeFileSync(path.join(out,'pages/scan-trace.json'),JSON.stringify(info),{flag:'wx'});
+    }
+  };
+}
 if(process.env.CHECK_RAIL==='1'){
   if(!process.argv.includes('rehearsal')||!process.argv.includes('http://localhost:3590')||!process.argv.includes('tribal-area'))throw Error('rail scope');
   const out=process.argv[process.argv.indexOf('--out')+1];
   if(!process.argv.includes('--out') || !out.startsWith(path.join(__dirname,'rehearsals')+path.sep) ||
      path.resolve(out)!==out || path.basename(out)!=='tribal-area')throw Error('rail output scope');
   attach(require(path.join(process.cwd(),'journey-browser-lib.js')),out);
+  traceScan(require(path.join(process.cwd(),'award-job-navigation.js')));
 }
-module.exports={geometry,clear,attach,placeCounts};
+module.exports={geometry,clear,attach,placeCounts,beginTrace,traceScan};
