@@ -78,23 +78,14 @@ const INVOICE_RECORDS = [
   { status: "paid", amount: 9000.5, retention_percent: 0, retention_amount: 0, due_date: null },
 ];
 
-function supabaseReturning(records: unknown[]) {
-  const limit = vi.fn(async () => ({ data: records, error: null }));
-  const order = vi.fn(() => ({ limit }));
-  const eq = vi.fn(() => ({ order }));
+function supabaseReturning(records: unknown[], count: number | null = records.length) {
+  const eq = vi.fn(async () => ({ data: records, count, error: null }));
   const select = vi.fn(() => ({ eq }));
-  return {
-    from: vi.fn((table: string) => {
-      if (table === "billing_invoice_records") return { select };
-      // The strip reads the receivable side too; an empty read renders its
-      // own honest empty state and does not touch the reimbursement figure.
-      return {
-        select: vi.fn(() => ({
-          eq: vi.fn(() => ({ order: vi.fn(() => ({ limit: vi.fn(async () => ({ data: [], error: null })) })) })),
-        })),
-      };
-    }),
-  };
+  const from = vi.fn((table: string) => {
+    if (table !== "billing_invoice_records") throw new Error("Unexpected cash strip query");
+    return { select };
+  });
+  return { from, select, eq };
 }
 
 beforeEach(() => {
@@ -102,6 +93,29 @@ beforeEach(() => {
 });
 
 describe("one invoice figure, two surfaces", () => {
+  it("names only outstanding draws and reads the complete workspace including older claims", async () => {
+    const { InvoicingCashStrip } = await import("@/app/(app)/invoicing/_components/invoicing-cash-strip");
+    const db = supabaseReturning([
+      ...Array.from({ length: 20 }, () => ({ ...INVOICE_RECORDS[2] })),
+      { ...INVOICE_RECORDS[0], amount: 400, retention_percent: 10, retention_amount: 40 },
+    ]);
+    createClientMock.mockResolvedValue(db);
+    const { container } = render(await InvoicingCashStrip({ workspaceId: "w1" }));
+    expect(db.select).toHaveBeenCalledWith("id, status, amount, retention_percent, retention_amount, due_date", { count: "exact" });
+    expect(db.eq).toHaveBeenCalledWith("workspace_id", "w1");
+    expect(container.textContent).toContain("Outstanding reimbursements");
+    expect(container.textContent).toContain("$360.00");
+    expect(container.textContent).not.toContain("Claimed from funders");
+  });
+
+  it.each([null, 4])("withholds a partial amount when the complete count is %s", async (count) => {
+    const { InvoicingCashStrip } = await import("@/app/(app)/invoicing/_components/invoicing-cash-strip");
+    createClientMock.mockResolvedValue(supabaseReturning(INVOICE_RECORDS, count));
+    const { container } = render(await InvoicingCashStrip({ workspaceId: "w1" }));
+    expect(container.textContent).toContain("outstanding amount is unknown");
+    expect(container.textContent).not.toContain("$");
+  });
+
   it("stubLocaleIsLive: a formatter built without a locale really does format in de-DE", () => {
     // The negative control. If this fails, every locale assertion below is
     // green for the wrong reason and proves nothing.

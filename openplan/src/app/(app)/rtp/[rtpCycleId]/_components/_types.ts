@@ -63,7 +63,7 @@ export type ProjectFundingProfileRow = {
   local_match_need_amount: number | null;
 };
 
-export type FundingAwardRow = {
+export type FundingAwardRow = import("@/lib/projects/funding").FundingAwardLike & {
   project_id: string;
   awarded_amount: number | string;
   match_amount: number | string;

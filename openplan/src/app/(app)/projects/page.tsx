@@ -1,3 +1,5 @@
+import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
+import { loadReportPacketFreshness, packetEvidenceUnavailable, UNASSESSED_PACKET_FRESHNESS } from "@/lib/reports/packet-freshness-loader";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowRight, Download, FolderKanban } from "lucide-react";
@@ -23,8 +25,9 @@ import {
   describeEvidenceChainSummary,
   getReportNavigationHref,
   getReportPacketActionLabel,
-  getReportPacketFreshness,
+  type ReportPacketFreshness,
   getReportPacketPriority,
+  getReportPacketWorkStatus,
   parseStoredComparisonSnapshotAggregate,
   parseStoredEvidenceChainSummary,
 } from "@/lib/reports/catalog";
@@ -74,12 +77,6 @@ type ProjectReportRow = {
   updated_at: string;
   generated_at: string | null;
   latest_artifact_kind: string | null;
-};
-
-type ReportArtifactRow = {
-  report_id: string;
-  generated_at: string;
-  metadata_json: Record<string, unknown> | null;
 };
 
 type ProjectRtpLinkRow = {
@@ -167,16 +164,23 @@ function describeProjectPacketCommand(
     };
   }
 
-  if (project.reportSummary.refreshRecommendedCount > 0 && report) {
+  if (report?.packetFreshness.label === PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED) {
     return {
       label: `First action: refresh ${report.title}`,
       detail: report.packetFreshness.detail,
     };
   }
 
-  if (project.reportSummary.noPacketCount > 0 && report) {
+  if (report?.packetFreshness.label === PACKET_FRESHNESS_LABELS.NO_PACKET) {
     return {
       label: `First action: generate ${report.title}`,
+      detail: report.packetFreshness.detail,
+    };
+  }
+
+  if (report && getReportPacketWorkStatus(report.packetFreshness.label).key === "review-evidence") {
+    return {
+      label: `First action: review ${report.title}`,
       detail: report.packetFreshness.detail,
     };
   }
@@ -290,13 +294,13 @@ export default async function ProjectsPage({
 
   const projectIds = ((projectsData ?? []) as ProjectRow[]).map((project) => project.id);
   const projectReportsResult = projectIds.length
-    ? await supabase
-        .from("reports")
-        .select(
-          "id, project_id, title, status, updated_at, generated_at, latest_artifact_kind"
-        )
-        .in("project_id", projectIds)
-        .order("updated_at", { ascending: false })
+    ? await readEveryPageAsResult<ProjectReportRow>(
+        (from, to) => supabase.from("reports")
+          .select("id, project_id, title, status, updated_at, generated_at, latest_artifact_kind")
+          .eq("workspace_id", workspaceId)
+          .order("updated_at", { ascending: false }).order("id", { ascending: false }).range(from, to),
+        "The project report read stopped before its last page.",
+      )
     : { data: [], error: null };
   const reportsReadFailed = reads.check("the reports linked to them", projectReportsResult);
   const projectReportsData = reportsReadFailed ? [] : projectReportsResult.data;
@@ -313,26 +317,11 @@ export default async function ProjectsPage({
   const reportIds = ((projectReportsData ?? []) as ProjectReportRow[]).map(
     (report) => report.id
   );
-  const reportArtifactsResult = reportIds.length
-    ? await supabase
-        .from("report_artifacts")
-        .select("report_id, generated_at, metadata_json")
-        .in("report_id", reportIds)
-        .order("generated_at", { ascending: false })
-    : { data: [], error: null };
-  // An unreadable artifact list makes every packet look ungenerated, which the
-  // freshness rules turn into "First action: generate <report>" — an instruction
-  // to redo work that may already exist.
-  reads.check("the report files already generated", reportArtifactsResult);
-  const reportArtifactsData = reportArtifactsResult.error ? [] : reportArtifactsResult.data;
-
-  const latestArtifactByReportId = new Map<string, ReportArtifactRow>();
-  for (const artifact of (reportArtifactsData ?? []) as ReportArtifactRow[]) {
-    if (!latestArtifactByReportId.has(artifact.report_id)) {
-      latestArtifactByReportId.set(artifact.report_id, artifact);
-    }
-  }
-
+  const packetLoad = await loadReportPacketFreshness(supabase, { workspaceId, reportIds });
+  for (const failure of packetLoad.failures) reads.check(failure.label, { error: failure });
+  const packetsById = new Map(packetLoad.entries.map((entry) => [entry.reportId, entry]));
+  const reportArtifactsData = packetLoad.entries.flatMap((entry) => entry.latestArtifact
+    ? [{ ...entry.latestArtifact, report_id: entry.reportId }] : []);
   const { missions: aerialMissions, packages: aerialPackages } =
     await loadAerialPostureInputsForProjects(supabase, projectIds);
 
@@ -357,14 +346,15 @@ export default async function ProjectsPage({
       report_id: string;
       generated_at: string;
       metadata_json: Record<string, unknown> | null;
-    }>
+    }>,
+    new Map(packetLoad.entries.map((entry) => [entry.reportId, entry.freshness]))
   );
 
   const reportsByProjectId = new Map<
     string,
     Array<
       ProjectReportRow & {
-        packetFreshness: ReturnType<typeof getReportPacketFreshness>;
+        packetFreshness: ReportPacketFreshness;
         evidenceChainDigest: ReturnType<typeof describeEvidenceChainSummary>;
         comparisonDigest: ReturnType<typeof describeComparisonSnapshotAggregate>;
       }
@@ -379,14 +369,10 @@ export default async function ProjectsPage({
 
   for (const report of (projectReportsData ?? []) as ProjectReportRow[]) {
     const current = reportsByProjectId.get(report.project_id) ?? [];
-    const latestArtifact = latestArtifactByReportId.get(report.id) ?? null;
+    const latestArtifact = packetsById.get(report.id)?.latestArtifact ?? null;
     current.push({
       ...report,
-      packetFreshness: getReportPacketFreshness({
-        latestArtifactKind: report.latest_artifact_kind,
-        generatedAt: latestArtifact?.generated_at ?? report.generated_at,
-        updatedAt: report.updated_at,
-      }),
+      packetFreshness: packetsById.get(report.id)?.freshness ?? UNASSESSED_PACKET_FRESHNESS,
       comparisonDigest: describeComparisonSnapshotAggregate(
         parseStoredComparisonSnapshotAggregate(
           latestArtifact?.metadata_json ?? null
@@ -421,6 +407,10 @@ export default async function ProjectsPage({
     const noPacketCount = reports.filter(
       (report) => report.packetFreshness.label === PACKET_FRESHNESS_LABELS.NO_PACKET
     ).length;
+    const unassessedCount = reports.filter(
+      (report) => getReportPacketWorkStatus(report.packetFreshness.label).key === "review-evidence"
+    ).length;
+    const evidenceUnavailable = reportsReadFailed || reports.some((report) => packetEvidenceUnavailable(packetsById.get(report.id)));
     const evidenceBackedCount = reports.filter((report) =>
       report.evidenceChainDigest?.hasEvidence === true
     ).length;
@@ -433,11 +423,11 @@ export default async function ProjectsPage({
     const grantModelingEvidence =
       projectGrantModelingEvidenceByProjectId.get(project.id) ?? null;
     const grantModelingReadiness = describeProjectGrantModelingReadiness(
-      grantModelingEvidence
+      grantModelingEvidence, evidenceUnavailable && !grantModelingEvidence
     );
     const grantModelingSupport = buildGrantDecisionModelingSupport(
       grantModelingEvidence,
-      project.name
+      project.name, evidenceUnavailable && !grantModelingEvidence
     );
 
     const projectRecord = {
@@ -447,7 +437,8 @@ export default async function ProjectsPage({
         : project.workspaces ?? null,
       reportSummary: {
         totalCount: reports.length,
-        attentionCount: refreshRecommendedCount + noPacketCount,
+        attentionCount: refreshRecommendedCount + noPacketCount + unassessedCount,
+        evidenceUnavailable,
         refreshRecommendedCount,
         noPacketCount,
         evidenceBackedCount,
@@ -469,6 +460,8 @@ export default async function ProjectsPage({
 
     const packetCommand = describeProjectPacketCommand(projectRecord, reportsReadFailed);
     if (
+      projectRecord.reportSummary.attentionCount === 0 &&
+      projectRecord.reportSummary.governanceHoldCount === 0 &&
       projectRecord.reportSummary.comparisonBackedCount > 0 &&
       projectRecord.grantModelingEvidence
     ) {
@@ -621,7 +614,9 @@ export default async function ProjectsPage({
               value: unknownIfUnread(reportCountsUnknown, projectsWithReportAttentionCount),
               note: reportCountsUnknown
                 ? "Reports could not be read, so unknown, not zero."
-                : `${governanceHoldReportCount} on governance hold`,
+                : projects.some((project) => project.reportSummary.evidenceUnavailable)
+                  ? "Governance holds unassessed until report evidence is readable."
+                  : `${governanceHoldReportCount} on governance hold`,
             },
             {
               label: "RTP-linked",

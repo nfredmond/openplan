@@ -37,11 +37,13 @@ export function GrantsOpportunityRegistrySection({
   showModelingCaveat,
   activeFocusedOpportunityId,
   projectGrantModelingEvidenceByProjectId,
+  unavailableModelingProjects,
   projectGrantDualDemandAgreementEvidenceByProjectId,
   latestBcaScreeningByProjectId,
   engagementEvidenceByProjectId,
   decisionCommandCallout,
   focusedOpportunityNarrativeDraft = null,
+  focusedDraftUnavailable = false,
   projectLinkOptions = null,
 }: {
   filteredOpportunities: NormalizedOpportunity[];
@@ -52,11 +54,13 @@ export function GrantsOpportunityRegistrySection({
   showModelingCaveat: boolean;
   activeFocusedOpportunityId: string | null;
   projectGrantModelingEvidenceByProjectId: Map<string, ProjectGrantModelingEvidence>;
+  unavailableModelingProjects?: ReadonlySet<string>;
   projectGrantDualDemandAgreementEvidenceByProjectId: Map<string, ProjectGrantDualDemandAgreementEvidence>;
   latestBcaScreeningByProjectId: Map<string, ProjectBcaScreeningSummary>;
   engagementEvidenceByProjectId: Map<string, ProjectEngagementEvidence>;
   decisionCommandCallout: ReactNode | null;
   focusedOpportunityNarrativeDraft?: FundingOpportunityNarrativeDraftRow | null;
+  focusedDraftUnavailable?: boolean;
   /** Workspace projects for the link control; null when the caller may not write grants. */
   projectLinkOptions?: Array<{ id: string; name: string }> | null;
 }) {
@@ -174,6 +178,7 @@ export function GrantsOpportunityRegistrySection({
               key={opportunity.id}
               opportunity={opportunity}
               activeFocusedOpportunityId={activeFocusedOpportunityId}
+              modelingReadUnavailable={unavailableModelingProjects?.has(opportunity.project?.id ?? opportunity.project_id ?? "")}
               projectGrantModelingEvidence={
                 opportunity.project?.id
                   ? projectGrantModelingEvidenceByProjectId.get(opportunity.project.id) ?? null
@@ -194,6 +199,7 @@ export function GrantsOpportunityRegistrySection({
                   ? engagementEvidenceByProjectId.get(opportunity.project.id) ?? null
                   : null
               }
+              draftUnavailable={opportunity.id === activeFocusedOpportunityId && focusedDraftUnavailable}
               latestNarrativeDraft={
                 opportunity.id === activeFocusedOpportunityId ? focusedOpportunityNarrativeDraft : null
               }

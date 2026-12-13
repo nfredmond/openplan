@@ -1,3 +1,4 @@
+import { FRESH_CRASH_REPORT } from "./helpers/report-freshness-fixtures";
 vi.mock("server-only", () => ({}));
 vi.mock("next/link", () => ({
   default: ({ children, href, ...props }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => <a href={href} {...props}>{children}</a>,
@@ -51,7 +52,7 @@ describe("My Work stale evidence", () => {
     const packets = result.items.filter((item) => item.sourceId === "stale_report_packets");
 
     // Not the current packet, the never-generated one, the archived one or another workspace's.
-    expect(idsOf(packets)).toEqual(["r-edited", "r-crash", "r-basis"]);
+    expect(idsOf(packets)).toEqual(["r-edited", "r-basis", FRESH_CRASH_REPORT]);
     expect(packets.every((item) => item.block === "needs_review")).toBe(true);
     expect(packets[0]).toMatchObject({
       title: "Edited corridor packet",
@@ -62,7 +63,7 @@ describe("My Work stale evidence", () => {
       isOverdue: false,
       dueOn: null,
     });
-    expect(packets[2].detail).toBe(BASIS_REASON);
+    expect(packets.find((item) => item.id.endsWith("r-basis"))?.detail).toBe(BASIS_REASON);
     expect(result.perSource.stale_report_packets).toEqual({ count: 3, pending: false, failed: false });
   });
 
@@ -85,7 +86,7 @@ describe("My Work stale evidence", () => {
 
   it("lists nothing for a seed whose evidence still matches", async () => {
     const { result } = await load({ db: withStaleEvidence((db) => {
-      const ingest = db.safety_crash_ingests.find((row) => row.evidence_revision === 8)!;
+      const ingest = db.safety_crash_ingests.find((row) => row.id === seedFenceRows(WS).safety_crash_ingests[0].id)!;
       ingest.evidence_revision = 7;
     }) });
     expect(idsOf(result.items.filter((item) => item.sourceId === "stale_ss4a_seeds"))).toEqual([SEED_UNREADABLE_OPPORTUNITY]);
@@ -129,7 +130,7 @@ describe("My Work stale evidence", () => {
     const packets = idsOf(result.items.filter((item) => item.sourceId === "stale_report_packets"));
     expect(packets).toEqual(expect.arrayContaining(["r-edited", "r-basis"]));
     // The crash-only change cannot be seen without the read; it is not listed as current either.
-    expect(packets).not.toContain("r-crash");
+    expect(packets).not.toContain(FRESH_CRASH_REPORT);
     expect(groupMyWorkItemsByBlock(result.items).needs_review.length).toBeGreaterThan(0);
   });
 

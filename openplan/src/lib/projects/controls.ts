@@ -47,6 +47,9 @@ export type ProjectInvoiceControlRecordLike = BillingInvoiceRecordLike & {
 
 export type ProjectReportControlSummaryLike = {
   attentionCount?: number | null;
+  unassessedCount?: number | null;
+  reviewedReportCount?: number;
+  readState?: "readable" | "schema_pending" | "unreadable";
   refreshRecommendedCount?: number | null;
   noPacketCount?: number | null;
   governanceHoldCount?: number | null;
@@ -91,7 +94,7 @@ export type ProjectControlsSummary = {
   invoiceSummary: BillingInvoiceSummary;
   controlHealth: "stable" | "active" | "attention";
   attentionSummary: {
-    reportPackets: { count: number; targetId: string; targetRowId?: string };
+    reportPackets: { count: number; targetId: string; targetRowId?: string; detail?: string };
     blockedMilestones: { count: number; targetId: string; targetRowId?: string };
     overdueMilestones: { count: number; targetId: string; targetRowId?: string };
     overdueSubmittals: { count: number; targetId: string; targetRowId?: string };
@@ -141,13 +144,16 @@ export function buildProjectControlsSummary(
   const nextSubmittal = sortByEarliestDate(
     pendingSubmittals.filter((item) => Boolean(item.due_date)) as Array<ProjectSubmittalRecordLike & { due_date: string }>
   )[0] ?? null;
+  const reportReadUnavailable = reportSummary?.readState === "unreadable" || reportSummary?.readState === "schema_pending";
+  const reportUnassessedCount = reportSummary?.unassessedCount ?? 0;
+  const reportScope = reportSummary?.reviewedReportCount === undefined ? "" : `Among the ${reportSummary.reviewedReportCount} most recent reports, `;
   const reportRefreshRecommendedCount = reportSummary?.refreshRecommendedCount ?? 0;
   const reportNoPacketCount = reportSummary?.noPacketCount ?? 0;
   const reportGovernanceHoldCount = reportSummary?.governanceHoldCount ?? 0;
   const comparisonBackedCount = reportSummary?.comparisonBackedCount ?? 0;
   const reportAttentionCount =
     reportSummary?.attentionCount ??
-    reportRefreshRecommendedCount + reportNoPacketCount + reportGovernanceHoldCount;
+    reportRefreshRecommendedCount + reportNoPacketCount + reportGovernanceHoldCount + reportUnassessedCount;
   const recommendedReportRowId = reportSummary?.recommendedReportId
     ? `project-report-${reportSummary.recommendedReportId}`
     : undefined;
@@ -218,7 +224,7 @@ export function buildProjectControlsSummary(
     overdueMilestoneCount > 0 ||
     overdueSubmittalCount > 0 ||
     invoiceSummary.overdueCount > 0 ||
-    reportAttentionCount > 0
+    reportAttentionCount > 0 || reportReadUnavailable
       ? "attention"
       : openMilestones.length > 0 ||
           pendingSubmittals.length > 0 ||
@@ -229,6 +235,7 @@ export function buildProjectControlsSummary(
   const attentionSummary = {
     reportPackets: {
       count: reportAttentionCount,
+      detail: `${reportScope}review flagged evidence, freshness, missing packets and governance holds before delivery review.`,
       targetId: PROJECT_CONTROL_TARGET_IDS.report,
       targetRowId: recommendedReportRowId,
     },
@@ -287,10 +294,19 @@ export function buildProjectControlsSummary(
             targetId: PROJECT_CONTROL_TARGET_IDS.invoice,
             targetRowId: buildProjectControlRowTargetId("invoice", firstOverdueInvoice?.id),
           }
+          : reportReadUnavailable
+            ? {
+                label: reportSummary?.readState === "schema_pending" ? "Check report setup" : "Retry the report check",
+                detail: reportSummary?.readState === "schema_pending"
+                  ? "Report setup is pending. Verify the schema and reload before deciding whether reports are linked or ready for reuse."
+                  : "Reports or their retained evidence could not be read. Retry the check before deciding whether packets are missing, need regeneration or can be reused.",
+                tone: "warning" as const,
+                targetId: PROJECT_CONTROL_TARGET_IDS.report,
+              }
           : reportRefreshRecommendedCount > 0
             ? {
                 label: comparisonBackedCount > 0 ? "Refresh comparison-backed packet" : "Refresh report packet",
-                detail: `${reportRefreshRecommendedCount} report packet${reportRefreshRecommendedCount === 1 ? " needs" : "s need"} regeneration. ${reportSummary?.recommendedReportTitle ? `${reportSummary.recommendedReportTitle} is the first report to reopen.` : "Reopen the first flagged report and regenerate its packet."}`,
+                detail: `${reportScope}${reportRefreshRecommendedCount} report packet${reportRefreshRecommendedCount === 1 ? " needs" : "s need"} regeneration. ${reportSummary?.recommendedReportTitle ? `${reportSummary.recommendedReportTitle} is the first report to reopen.` : "Reopen the first flagged report and regenerate its packet."}`,
                 tone: "warning" as const,
                 targetId: PROJECT_CONTROL_TARGET_IDS.report,
                 targetRowId: recommendedReportRowId,
@@ -298,7 +314,7 @@ export function buildProjectControlsSummary(
             : reportNoPacketCount > 0
               ? {
                   label: "Generate first report packet",
-                  detail: `${reportNoPacketCount} report record${reportNoPacketCount === 1 ? " is" : "s are"} missing a packet artifact. ${reportSummary?.recommendedReportTitle ? `${reportSummary.recommendedReportTitle} is the first report to generate.` : "Open the reporting lane and generate the first packet."}`,
+                  detail: `${reportScope}${reportNoPacketCount} report record${reportNoPacketCount === 1 ? " is" : "s are"} missing a packet artifact. ${reportSummary?.recommendedReportTitle ? `${reportSummary.recommendedReportTitle} is the first report to generate.` : "Open the reporting lane and generate the first packet."}`,
                   tone: "info" as const,
                   targetId: PROJECT_CONTROL_TARGET_IDS.report,
                   targetRowId: recommendedReportRowId,
@@ -306,7 +322,15 @@ export function buildProjectControlsSummary(
               : reportGovernanceHoldCount > 0
                 ? {
                     label: "Review report governance hold",
-                    detail: `${reportGovernanceHoldCount} report packet${reportGovernanceHoldCount === 1 ? " has" : "s have"} a blocked governance gate in the latest evidence snapshot. ${reportSummary?.recommendedReportTitle ? `${reportSummary.recommendedReportTitle} is the first report to review.` : "Open the first held packet and clear or document the hold before reuse."}`,
+                    detail: `${reportScope}${reportGovernanceHoldCount} report packet${reportGovernanceHoldCount === 1 ? " has" : "s have"} a blocked governance gate in the latest evidence snapshot. ${reportSummary?.recommendedReportTitle ? `${reportSummary.recommendedReportTitle} is the first report to review.` : "Open the first held packet and clear or document the hold before reuse."}`,
+                    tone: "warning" as const,
+                    targetId: PROJECT_CONTROL_TARGET_IDS.report,
+                    targetRowId: recommendedReportRowId,
+                  }
+              : reportUnassessedCount > 0
+                ? {
+                    label: "Review report evidence",
+                    detail: `${reportScope}${reportUnassessedCount} report${reportUnassessedCount === 1 ? " has" : "s have"} unassessed evidence. Review unavailable sources or missing baselines before deciding whether to regenerate or reuse the packet.`,
                     tone: "warning" as const,
                     targetId: PROJECT_CONTROL_TARGET_IDS.report,
                     targetRowId: recommendedReportRowId,
@@ -314,7 +338,7 @@ export function buildProjectControlsSummary(
               : comparisonBackedCount > 0
                 ? {
                     label: "Review comparison-backed packet",
-                    detail: `${comparisonBackedCount} report${comparisonBackedCount === 1 ? " carries" : "s carry"} saved comparison context that can support grant planning language or prioritization framing. ${reportSummary?.recommendedReportTitle ? `Start with ${reportSummary.recommendedReportTitle} before creating another revision.` : "Start in the reporting lane and confirm the saved comparison story is still current."} Treat it as planning support, not proof of award likelihood or a replacement for funding-source review.`,
+                    detail: `${reportScope}${comparisonBackedCount} report${comparisonBackedCount === 1 ? " carries" : "s carry"} saved comparison context that can support grant planning language or prioritization framing. ${reportSummary?.recommendedReportTitle ? `Start with ${reportSummary.recommendedReportTitle} before creating another revision.` : "Start in the reporting lane and confirm the saved comparison story is still current."} Treat it as planning support, not proof of award likelihood or a replacement for funding-source review.`,
                     tone: "info" as const,
                     targetId: PROJECT_CONTROL_TARGET_IDS.report,
                     targetRowId: recommendedReportRowId,

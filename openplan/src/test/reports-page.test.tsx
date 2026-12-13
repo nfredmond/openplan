@@ -1,3 +1,4 @@
+import { createFakeSupabase, type Db } from "./helpers/fake-my-work-tables";
 vi.mock("server-only", () => ({}));
 import { guidedReportSelectionFixture } from "@/test/fixtures/guided-report-evidence";
 import { guidedReportDigest } from "@/lib/reports/guided-comparison-binding";
@@ -10,6 +11,27 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { REPORT_EVIDENCE_CASES } from "./helpers/report-evidence-cases";
 
 const createClientMock = vi.fn();
+const packetProjectionMock = vi.fn();
+vi.mock("@/lib/reports/packet-freshness-loader", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/reports/packet-freshness-loader")>();
+  return { ...actual, loadReportPacketFreshness: async (_client: unknown, options: Parameters<typeof actual.loadReportPacketFreshness>[1]) => {
+    const reports = await reportsOrderMock.mock.results[0]?.value;
+    const projects = await projectsOrderMock.mock.results.at(-1)?.value;
+    const artifacts = await reportArtifactsOrderMock();
+    const safety = await safetyIngestOrderMock();
+    const rows = (reports?.data ?? []).map((row: Record<string, unknown>) => ({ workspace_id: options.workspaceId, ...row }));
+    const db: Db = { reports: rows,
+      projects: (projects?.data ?? []).map((row: Record<string, unknown>) => ({ workspace_id: options.workspaceId, ...row })),
+      report_artifacts: (artifacts?.data ?? []).map((row: Record<string, unknown>, index: number) => ({ id: `artifact-${index}`, ...row })),
+      safety_crash_ingests: (safety?.data ?? []).map((row: Record<string, unknown>, index: number) => ({ id: `ingest-${index}`, workspace_id: options.workspaceId, ...row })),
+      rtp_cycles: rows.flatMap((row: Record<string, unknown>) => Array.isArray(row.rtp_cycles) ? row.rtp_cycles : row.rtp_cycles ? [row.rtp_cycles] : []),
+    };
+    const fake = createFakeSupabase(db, artifacts?.error ? { reports: artifacts.error.message } : safety?.error ? { safety_crash_ingests: safety.error.message } : {});
+    const result = await actual.loadReportPacketFreshness(fake.client, options);
+    packetProjectionMock(fake.selects.reports);
+    return result;
+  } };
+});
 const redirectMock = vi.fn((..._args: unknown[]) => {
   throw new Error("redirect");
 });
@@ -18,7 +40,14 @@ const loadCurrentWorkspaceMembershipMock = vi.fn();
 const reportCreatorMock = vi.hoisted(() => vi.fn());
 
 const reportsOrderMock = vi.fn();
-const reportsEqMock = vi.fn(() => ({ order: reportsOrderMock }));
+const reportsEqMock = vi.fn(() => {
+  let snapshot: { data: unknown[] | null; error: null } | undefined;
+  const query = { order: () => query, range: async (from: number, to: number) => {
+    snapshot ??= await reportsOrderMock();
+    return { ...snapshot, data: snapshot?.data?.slice(from, to + 1) ?? null };
+  } };
+  return query;
+});
 const reportsSelectMock = vi.fn(() => ({ eq: reportsEqMock }));
 
 const projectsOrderMock = vi.fn();
@@ -132,7 +161,7 @@ describe("ReportsPage", () => {
     });
     render(await ReportsPage({ searchParams: Promise.resolve({ posture }) }));
     const card = screen.queryByRole("heading", { name: "Artifact-backed report" });
-    if (supported === (posture === "evidence-backed")) expect(card).toBeInTheDocument();
+    if (metadata !== null && supported === (posture === "evidence-backed")) expect(card).toBeInTheDocument();
     else expect(card).toBeNull();
   });
 
@@ -162,7 +191,6 @@ describe("ReportsPage", () => {
           }] } } }], error: null });
       await renderPage();
       expect(reportsSelectMock).toHaveBeenCalledWith(expect.stringContaining("metadata_json"));
-      expect(reportArtifactsSelectMock).toHaveBeenCalledWith("report_id, generated_at, metadata_json");
       expect(fromMock.mock.calls.every(([table]) => !["model_run_artifacts", "model_run_kpis", "model_run_stages"].includes(table))).toBe(true);
       expect(screen.queryByText("Current / ready")).not.toBeInTheDocument();
       expect(screen.queryByText("Evidence chain current")).not.toBeInTheDocument();
@@ -390,7 +418,7 @@ describe("ReportsPage", () => {
             : state === "legacy" ? { ...snapshot, schema: "historical.v3" } : snapshot }) } } }], error: null });
       await renderPage();
       expect(projectsSelectMock).toHaveBeenCalledWith(expect.stringContaining(PROJECT_JURISDICTION_COLUMNS));
-      expect(reportArtifactsSelectMock).toHaveBeenCalledWith("report_id, generated_at, metadata_json");
+      expect(packetProjectionMock).toHaveBeenCalledWith(expect.stringContaining("report_artifacts!report_id(id, generated_at, metadata_json)"));
       if (state === "current") expect(screen.getByText("Current / ready")).toBeInTheDocument();
       else {
         expect(screen.queryByText("Current / ready")).not.toBeInTheDocument();
@@ -435,19 +463,17 @@ describe("ReportsPage", () => {
       if (state.includes("new-safety")) safetyIngestOrderMock.mockResolvedValueOnce({ data: [{ project_id: "project-1", created_at: "2026-10-19T00:00:00Z" }], error: null });
       await renderPage();
       expect(projectsSelectMock).toHaveBeenCalledWith(expect.stringContaining(PROJECT_JURISDICTION_COLUMNS));
-      expect(reportArtifactsSelectMock).toHaveBeenCalledWith("report_id, generated_at, metadata_json");
-      expect(safetyIngestSelectMock).toHaveBeenCalledWith("project_id, created_at");
+      expect(packetProjectionMock).toHaveBeenCalledWith(expect.stringContaining("report_artifacts!report_id(id, generated_at, metadata_json)"));
       if (state === "current" || state === "complete-writeback") {
         expect(screen.getByText("Current / ready")).toBeInTheDocument();
         expect(screen.getByText(/Grant release review: Appears decision-ready/)).toBeInTheDocument();
-      } else if (state.includes("new-safety") || state.includes("writeback")) {
+      } else if (state.includes("writeback")) {
         expect(screen.getAllByText("Refresh recommended").length).toBeGreaterThan(0);
         expect(screen.getByText(/Grant release review: Refresh recommended/)).toBeInTheDocument();
         expect(screen.getByText(/Next action: open this report and regenerate the packet/)).toBeInTheDocument();
         expect(screen.getAllByText(state.includes("unavailable") ? /jurisdiction assessment could not be checked/ : /historical packet did not track/).length).toBeGreaterThan(0);
         expect(screen.getByRole("link", { name: /^Needs refresh\s*1$/ })).toBeInTheDocument();
-        if (state.includes("new-safety")) expect(screen.getByText("Changed sources: Crash evidence.")).toBeInTheDocument();
-        else expect(screen.getByText("Packet completion needs review")).toBeInTheDocument();
+        expect(screen.getByText("Packet completion needs review")).toBeInTheDocument();
       } else {
         expect(screen.getAllByText("Source evidence unassessed").length).toBeGreaterThan(0);
         expect(screen.getByText(/Grant release review: Modeling evidence unassessed/)).toBeInTheDocument();
@@ -465,6 +491,7 @@ describe("ReportsPage", () => {
     reportArtifactsOrderMock.mockResolvedValueOnce({ data: [{ report_id: "report-1", generated_at: "2026-10-18T00:00:00Z", metadata_json: { sourceContext: { jurisdictionReadiness: snapshot } } }], error: null });
     render(await ReportsPage({ searchParams: Promise.resolve({}) }));
     expect(projectsSelectMock).toHaveBeenCalledWith(expect.stringContaining(PROJECT_JURISDICTION_COLUMNS));
+      expect(packetProjectionMock).toHaveBeenCalledWith(expect.stringContaining("report_artifacts!report_id(id, generated_at, metadata_json)"));
     expect(screen.getAllByText(/Project jurisdiction context or registry inputs changed/).length).toBeGreaterThan(0);
   });
 
@@ -479,12 +506,67 @@ describe("ReportsPage", () => {
     }], error: null });
     reportArtifactsOrderMock.mockResolvedValueOnce({ data: null, error: { message: "Artifact read failed" } });
     await renderPage();
-    expect(reportArtifactsSelectMock).toHaveBeenCalledWith("report_id, generated_at, metadata_json");
-    expect(screen.getAllByText(/jurisdiction assessment could not be checked/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/retained packet.*could not be (read|checked)/i).length).toBeGreaterThan(0);
     expect(screen.queryByText("Current / ready")).not.toBeInTheDocument();
+    expect(screen.getByText("Retained packet evidence is unavailable")).toBeInTheDocument();
+    expect(screen.queryByText("No evidence chain captured")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Regenerate it before citing/)).not.toBeInTheDocument();
   });
 
-  it("shows project crash evidence added after generation as a packet refresh", async () => {
+  it.each([
+    { label: "JSON null", metadata: null },
+    { label: "scalar", metadata: "not a record" },
+    { label: "array", metadata: [{ sourceContext: {} }] },
+  ])("withholds absence and totals when retained metadata is $label", async ({ metadata }) => {
+    reportArtifactsOrderMock.mockResolvedValueOnce({ data: [{
+      report_id: "report-1", generated_at: "2026-03-28T20:00:00Z", metadata_json: metadata,
+    }], error: null });
+    await renderPage();
+    expect(packetProjectionMock).toHaveBeenCalledWith(expect.stringContaining("report_artifacts!report_id(id, generated_at, metadata_json)"));
+    expect(screen.getByText("Retained packet evidence is unavailable")).toBeInTheDocument();
+    expect(screen.queryByText("No evidence chain captured")).toBeNull();
+    expect(screen.queryByText(/Regenerate it before citing|No funding snapshot on the latest packet/)).toBeNull();
+    expect(screen.getByText("Governance holds").closest(".figure-row-item")).toHaveTextContent("Not available");
+    expect(screen.getByRole("link", { name: /^All reports\s*1$/ })).toBeInTheDocument();
+    for (const label of ["Evidence-backed", "Comparison-backed", "Governance hold", "No evidence attached"]) {
+      expect(screen.getByText(label).closest("a")).toHaveTextContent("Unavailable");
+    }
+  });
+
+  it("keeps known matches in a mixed catalog without counting unavailable reports as empty", async () => {
+    const at = "2026-03-28T20:00:00Z";
+    reportsOrderMock.mockResolvedValueOnce({ error: null, data: ["Known", "Unreadable", "Empty"].map((title) => ({
+      id: title, title, workspace_id: "workspace-1", project_id: "project-1", rtp_cycle_id: null,
+      report_type: "project_status", status: "generated", generated_at: at,
+      latest_artifact_kind: "html", updated_at: at, created_at: at,
+    })) });
+    reportArtifactsOrderMock.mockResolvedValueOnce({ error: null, data: [
+      { report_id: "Known", generated_at: at, metadata_json: { sourceContext: { evidenceChainSummary: { linkedRunCount: 2 } } } },
+      { report_id: "Unreadable", generated_at: at, metadata_json: null },
+      { report_id: "Empty", generated_at: at, metadata_json: {} },
+    ] });
+    render(await ReportsPage({ searchParams: Promise.resolve({ posture: "no-evidence" }) }));
+    expect(screen.getByRole("link", { name: /^All reports\s*3$/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /^Evidence-backed\s*1 known$/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /^No evidence attached\s*1 known$/ })).toBeInTheDocument();
+    expect(screen.getByText(/Evidence filters omit reports/)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Empty" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Unreadable" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Known" })).toBeNull();
+  });
+
+  it("keeps readable metadata without a captured chain distinct from an unreadable packet", async () => {
+    reportArtifactsOrderMock.mockResolvedValueOnce({ data: [{
+      report_id: "report-1", generated_at: "2026-03-28T20:00:00Z", metadata_json: { sourceContext: {} },
+    }], error: null });
+    await renderPage();
+    expect(screen.getByText("No evidence chain captured")).toBeInTheDocument();
+    expect(screen.getByText(/Regenerate it before citing/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /^No evidence attached\s*1$/ })).toBeInTheDocument();
+    expect(screen.getByText("Governance holds").closest(".figure-row-item")?.querySelector("[data-figure]")).toHaveTextContent(/^0$/);
+  });
+
+  it("does not treat an unselected acquisition as selected-source drift", async () => {
     reportsOrderMock.mockResolvedValueOnce({
       data: [
         {
@@ -513,8 +595,10 @@ describe("ReportsPage", () => {
 
     await renderPage();
 
-    expect(screen.getAllByText("Refresh recommended").length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/Crash evidence/i).length).toBeGreaterThan(0);
+    expect(screen.queryByText("Refresh recommended")).not.toBeInTheDocument();
+    expect(screen.getAllByText("Source evidence unassessed").length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Changed sources: Crash evidence/i)).not.toBeInTheDocument();
+
   });
 
   it("does not call a packet current when its own crash evidence read failed", async () => {
@@ -672,6 +756,9 @@ describe("ReportsPage", () => {
           generated_at: "2026-03-28T20:00:00.000Z",
           metadata_json: {
             sourceContext: {
+              jurisdictionReadiness: buildProjectJurisdictionReadinessExportPayload(
+                { id: "project-1", jurisdiction_context: null }, jurisdictionReadinessRegistrySha256()
+              ),
               projectFundingSnapshot: {
                 capturedAt: "2026-03-28T19:45:00.000Z",
                 projectUpdatedAt: "2026-03-28T19:20:00.000Z",
@@ -828,6 +915,7 @@ describe("ReportsPage", () => {
           projects: null,
           rtp_cycles: {
             id: "rtp-1",
+            workspace_id: "workspace-1",
             title: "2050 Nevada County RTP",
             updated_at: "2026-03-28T19:55:00.000Z",
           },
@@ -842,7 +930,10 @@ describe("ReportsPage", () => {
           report_id: "report-rtp-1",
           generated_at: "2026-03-28T20:00:00.000Z",
           metadata_json: {
+            generationWriteback: { schema: "openplan.report-generation-writeback.v1", reportUpdatedAt: "2026-03-28T20:00:00.000Z" },
             sourceContext: {
+              reportOrigin: "rtp_cycle_packet",
+              rtpCycleId: "rtp-1",
               rtpCycleUpdatedAt: "2026-03-28T19:55:00.000Z",
               publicReviewSummary: {
                 label: "Public review active",
@@ -884,6 +975,10 @@ describe("ReportsPage", () => {
 
     expect(screen.queryByText("No reports yet")).toBeNull();
     expect(screen.getByText("Reports could not be loaded")).toBeInTheDocument();
+    expect(screen.queryByText("No queued report packet work right now.")).toBeNull();
+    expect(screen.queryByText(/Showing 0 of 0/)).toBeNull();
+    expect(document.querySelectorAll('[aria-label="Report figures"] .figure-row-note')).toHaveLength(4);
+    expect(screen.getAllByText("Not available").length).toBeGreaterThanOrEqual(4);
     expect(screen.getByText(/do not regenerate on the strength of this screen/i)).toBeInTheDocument();
     expect(screen.getByText(/could not read this workspace's reports/i)).toBeInTheDocument();
   });

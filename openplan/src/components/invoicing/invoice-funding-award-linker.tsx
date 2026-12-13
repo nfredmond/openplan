@@ -1,5 +1,6 @@
 "use client";
 
+import type { AwardCeilingReview } from "@/lib/invoicing/award-ceiling";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Link2 } from "lucide-react";
@@ -42,7 +43,7 @@ export function InvoiceFundingAwardLinker({
   const [error, setError] = useState<string | null>(null);
   // Review 95: relinking a claimed request can pass the new award's ceiling.
   // The route then asks why (422 over_award_ceiling); the reason waits here.
-  const [ceilingWhy, setCeilingWhy] = useState<string | null>(null);
+  const [ceilingWhy, setCeilingWhy] = useState<{ message: string; review: AwardCeilingReview } | null>(null);
   const [overCeilingNote, setOverCeilingNote] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [lastSavedFundingAwardId, setLastSavedFundingAwardId] = useState<string | null>(null);
@@ -107,13 +108,14 @@ export function InvoiceFundingAwardLinker({
           fundingAwardId: selectedFundingAwardId || null,
           awardHandoffRevisionId:terms?.award.current_handoff_revision_id ?? undefined,
           currencyCode:terms?.award.currency_code ?? undefined,
-          ...(note ? { overCeilingNote: note } : {}),
+          ...(note ? { overCeilingNote: note, overCeilingReview: ceilingWhy?.review } : {}),
         }),
       });
 
-      const payload = (await response.json()) as { error?: string; code?: string };
-      if (response.status === 422 && payload.code === "over_award_ceiling") {
-        setCeilingWhy(payload.error ?? "This would bring claims above the award ceiling.");
+      const payload = (await response.json()) as { error?: string; code?: string; overCeilingReview?: AwardCeilingReview };
+      if (response.status === 422 && payload.code === "over_award_ceiling" && payload.overCeilingReview) {
+        setCeilingWhy({ message: payload.error ?? "This would bring claims above the award ceiling.", review: payload.overCeilingReview });
+        setOverCeilingNote("");
         return;
       }
       setCeilingWhy(null);
@@ -163,6 +165,7 @@ export function InvoiceFundingAwardLinker({
               aria-label="Funding award link"
               className="module-select md:max-w-sm"
               value={selectedFundingAwardId}
+              disabled={isSaving || Boolean(ceilingWhy)}
               onChange={(event) => setSelectedFundingAwardId(event.target.value)}
             >
               <option value="">No linked funding award</option>
@@ -192,7 +195,7 @@ export function InvoiceFundingAwardLinker({
                 variant="ghost"
                 size="sm"
                 onClick={() => setSelectedFundingAwardId(exactMatchAward.id)}
-                disabled={isSaving}
+                disabled={isSaving || Boolean(ceilingWhy)}
               >
                 Use exact match
               </Button>
@@ -226,9 +229,9 @@ export function InvoiceFundingAwardLinker({
                 void handleSave(overCeilingNote.trim());
               }}
             >
-              <p role="alert" className="text-xs text-foreground">{ceilingWhy}</p>
+              <p role="alert" className="text-xs text-foreground">{ceilingWhy.message}</p>
               <label className="flex flex-col gap-1 text-xs font-semibold text-muted-foreground" htmlFor={`link-over-ceiling-note-${invoiceId}`}>
-                Why claim above the award (required)
+                Why claim above the award (required). This explanation appears on the worksheet.
                 <Textarea id={`link-over-ceiling-note-${invoiceId}`} rows={2} maxLength={2000} required value={overCeilingNote} onChange={(event) => setOverCeilingNote(event.target.value)} />
               </label>
               <div className="flex flex-wrap gap-2">

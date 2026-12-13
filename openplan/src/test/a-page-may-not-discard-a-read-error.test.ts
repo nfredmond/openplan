@@ -159,14 +159,11 @@ function pageFiles(): string[] {
  * list under a report, the modelling evidence under a grant, the narrative draft
  * for the opportunity a planner has open.
  *
- * They are listed rather than fixed here because this lane owns the guards, not
- * the pages. To clear one: bind `error` in BOTH branches (`: { data: [], error:
- * null }` is already the shape three of them nearly use), check it, and hand it
- * to the page's `ReadFailureLog`.
+ * The shared report reader and the focused narrative check cleared the
+ * remaining Grants entries. Keep this list empty. Retain the result in both
+ * branches and pass it to the page's `ReadFailureLog`.
  */
-const KNOWN_DISCARDED: ReadonlyArray<readonly [string, number]> = [
-  ["src/app/(app)/grants/(overview)/page.tsx", 3],
-];
+const KNOWN_DISCARDED: ReadonlyArray<readonly [string, number]> = [];
 
 describe("a page may not discard a read error", () => {
   const known = new Map(KNOWN_DISCARDED.map(([file, count]) => [file, count]));
@@ -227,6 +224,7 @@ describe("a page may not discard a read error", () => {
 
   it("has fixed the public surfaces that shipped the defect", () => {
     const actual = discardedCounts();
+    expect(actual.get("src/app/(app)/grants/(overview)/page.tsx") ?? 0).toBe(0);
     // The engagement portal page and its loader disclose read failures now; the
     // portal page must not reacquire one.
     expect(actual.get("src/app/(portal)/engage/[shareToken]/page.tsx") ?? 0).toBe(0);
@@ -259,7 +257,6 @@ describe("a page may not discard a read error", () => {
  * without re-running a detector:
  *
  *   data-hub               projectsResult
- *   grants                 legacyRead, legacyAwardsRead
  *   projects/[projectId]   workspaceFallbackRead
  *   reports/[reportId]     projectDatasetLinksResult, projectDatasetsResult,
  *                          projectDatasetRefreshJobsResult, runsResult,
@@ -285,7 +282,7 @@ const KNOWN_UNCHECKED_RESULT: ReadonlyArray<readonly [string, number]> = [
   // Recorded and then BUILT UPON is the pattern to watch for: two of those
   // charts were added long after this line was written.
   ["src/app/(app)/data-hub/page.tsx", 1],
-  ["src/app/(app)/grants/(overview)/page.tsx", 2],
+  // Grants checks the final opportunity and award results, including legacy reads.
   ["src/app/(app)/projects/[projectId]/page.tsx", 1],
   ["src/app/(app)/reports/[reportId]/page.tsx", 5],
   ["src/app/(auth)/invitations/[token]/page.tsx", 1],

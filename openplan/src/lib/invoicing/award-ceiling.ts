@@ -24,6 +24,15 @@ export type AwardCeilingCheck = {
   excess: number;
 };
 
+/** Figures shown before recording an exception. The write must still match them. */
+export type AwardCeilingReview = {
+  requestId: string;
+  awardId: string;
+  gross: number;
+  ceiling: number;
+  claimedAfter: number;
+};
+
 function grossAmount(value: number | string | null | undefined): number {
   return roundCurrencyAmount(Math.max(0, parseCurrencyAmount(value)));
 }

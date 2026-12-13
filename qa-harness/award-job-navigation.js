@@ -4,6 +4,60 @@ const path = require('path');
 const lib = require('./award-job-journey-lib');
 const first = require('./first-job-journey-lib');
 
+// A resized page can report its new width while the header and content are
+// still sliding under the rail. Read rendered geometry at each capture size.
+function awardLayoutReady(width, capture) {
+  if (innerWidth !== width) return false;
+  const elements = ['.op-cart-rail', '.op-cart-hdr', '.op-cart-surface', 'main']
+    .map(selector => document.querySelector(selector));
+  if (capture) elements.push(document.querySelector('main h1, .op-cart-surface__hd h1'));
+  if (elements.some(el => !el || !el.checkVisibility({ visibilityProperty: true, opacityProperty: true }))) return false;
+  const [rail, ...content] = elements.map(el => el.getBoundingClientRect());
+  if (elements.some(el => el.getAnimations().some(a => a.pending || a.playState === 'running'))) return false;
+  if (!capture || width === 390) return true;
+  return rail.width > 0 && rail.right > 0 && rail.right < width
+    && content.every(r => r.width > 0 && r.left >= rail.right - 1 && r.left < width);
+}
+
+async function waitForAwardLayout(page, width, stage) {
+  try {
+    await page.waitForFunction(awardLayoutReady, { timeout: 5000, polling: 'raf' }, width, stage !== 'navigation');
+  } catch {
+    throw new Error(`Award layout did not settle clear of navigation at ${width} px before ${stage}.`);
+  }
+}
+
+// A wrapped project name has one rectangle per line. The center of their
+// combined bounds can fall in the gap, where a click reaches the table cell.
+function awardPointer(el, expected) {
+  if (!el.isConnected || el.matches(':disabled') || el.getAttribute('aria-disabled') === 'true'
+      || el.closest('[inert], [aria-hidden="true"]')
+      || !el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return false;
+  if (expected !== null && (el.href !== expected || el.hasAttribute('download')
+      || (el.target && el.target !== '_self'))) return false;
+  for (const { left, top, width, height } of el.getClientRects()) {
+    const x = left + width / 2, y = top + height / 2;
+    if (width > 0 && height > 0 && x >= 0 && x < innerWidth && y >= 0 && y < innerHeight
+        && el.contains(document.elementFromPoint(x, y))) return { x, y };
+  }
+  return false;
+}
+
+async function clickClearControl(page, control, href = null) {
+  await control.evaluate(el => el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' }));
+  let point;
+  try {
+    const hit = await page.waitForFunction(awardPointer, { timeout: 5000, polling: 'raf' }, control, href);
+    try { point = await hit.jsonValue(); } finally { await hit.dispose(); }
+    await page.mouse.move(point.x, point.y);
+    const after = await control.evaluate(awardPointer, href);
+    if (!after || after.x !== point.x || after.y !== point.y) throw new Error('Pointer target moved.');
+  } catch {
+    throw new Error('The award navigation control was covered or changed before the click.');
+  }
+  await page.mouse.click(point.x, point.y);
+}
+
 /** Follow a rendered link with Puppeteer's pointer, never a scripted redirect.
  * Offscreen links may be scrolled into view; hidden and inert links cannot win. */
 async function clickAwardLink(page, matches, selector = 'a[href]') {
@@ -14,8 +68,7 @@ async function clickAwardLink(page, matches, selector = 'a[href]') {
         && !el.closest('[inert], [aria-hidden="true"]') && el.getAttribute('aria-disabled') !== 'true',
       target: el.getAttribute('target'), download: el.hasAttribute('download') }));
     if (!info.visible || info.download || info.target && info.target !== '_self' || !matches(info.href)) continue;
-    await link.evaluate((el) => el.scrollIntoView({ block: 'center', inline: 'center' }));
-    await link.click();
+    await clickClearControl(page, link, info.href);
     return true;
   }
   return false;
@@ -73,7 +126,7 @@ function createAwardNavigator({ page, origin, ids, state, B, observations }) {
     if (!clicked && menu) {
       const more = await page.$('button.op-cart-rail__more');
       if (more && await more.evaluate((el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && !el.disabled)) {
-        await more.click();
+        await clickClearControl(page, more);
         await page.waitForSelector('dialog[open][aria-labelledby="nav-sheet-title"]', { visible: true });
         clicked = await clickAwardLink(page, safeMatch(predicate), 'dialog[open][aria-labelledby="nav-sheet-title"] a[href]');
       }
@@ -178,11 +231,14 @@ async function scanAwardScreens({ page, go, screens, out, secrets, axeSource, ro
       try {
         await page.setViewport({ width, height: 900 });
         await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: mode }]);
+        await waitForAwardLayout(page, width, 'navigation');
         const navigation = await go(screen.route);
         const applied = await page.evaluate(() => document.documentElement.classList.contains('dark') ? 'dark' : 'light');
         if (applied !== mode) throw new Error('Award screen rendered the wrong color mode.');
         await screen.assertReady({ tab: page, navigation, expectedUrl: new URL(screen.route, page.url()).href });
+        await waitForAwardLayout(page, width, 'the ordinary view');
         const { results, horizontalScroll } = await B.readWholeScreen(page, { width, height: 900, axeSource,
+          beforeScreenshot: () => waitForAwardLayout(page, width, 'the expanded view'),
           tags: first.AXE_TAGS, screenshotPath: path.join(out, 'screens', `${name}.png`), restoreLayout: true });
         const summary = first.summarizeAxe(results);
         rows.push({ screen: screen.slug, width, mode, axe: summary.axe, consoleErrors: errors.length, horizontalScroll, paneUnrolled: true });

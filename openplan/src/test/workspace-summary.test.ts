@@ -1,8 +1,16 @@
-import * as grantModeling from "@/lib/grants/modeling-evidence";
+import { buildAssistantPreview, buildAssistantResponse } from "@/lib/assistant/respond";
+import { buildAssistantChatContextLines } from "@/lib/assistant/chat-context";
+import type { WorkspaceAssistantContext } from "@/lib/assistant/context";
+import { buildWorkflowNextActionGroups } from "@/lib/operations/workflow-next-action-groups";
+import { createFakeSupabase } from "./helpers/fake-my-work-tables";
+import { buildFreshnessDb, FRESH_P1, FRESH_WS, GENERATED, LATER, trackRtpCycle } from "./helpers/report-freshness-fixtures";
+import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
+vi.mock("server-only", () => ({}));
 import { describe, expect, it, vi } from "vitest";
 import {
   buildWorkspaceOperationsSummary,
   loadWorkspaceOperationsSummaryForWorkspace,
+  parseStoredRtpFundingReview,
   type WorkspaceOperationsSupabaseLike,
 } from "@/lib/operations/workspace-summary";
 
@@ -36,7 +44,7 @@ function createWorkspaceOperationsSupabaseStub(dataByTable: Record<string, Works
     }
 
     const rows = entry.rows ?? [];
-    return { data: rows, count: entry.count ?? rows.length, error: null };
+    return { data: rows, count: entry.count === undefined ? rows.length : entry.count, error: null };
   };
 
   const chain = (table: string) => {
@@ -48,6 +56,7 @@ function createWorkspaceOperationsSupabaseStub(dataByTable: Record<string, Works
       in: () => self,
       order: () => self,
       limit: () => self,
+      range: () => self,
       then: (
         onfulfilled?: ((value: ReturnType<typeof buildResult>) => unknown) | null,
         onrejected?: ((reason: unknown) => unknown) | null
@@ -59,8 +68,21 @@ function createWorkspaceOperationsSupabaseStub(dataByTable: Record<string, Works
 
   return {
     from: (table: string) => ({
-      select: (columns: string) => {
+      select: (columns: string, options?: { count?: string }) => {
+        if (table === "funding_awards" || table === "billing_invoice_records") {
+          expect(options?.count).toBe("exact");
+          const required = table === "funding_awards"
+            ? ["id", "project_id", "awarded_amount", "spending_status", "closure_basis", "closure_released_amount"]
+            : ["id", "project_id", "funding_award_id", "amount", "status", "retention_amount", "retention_percent"];
+          expect(columns.split(",").map((key) => key.trim())).toEqual(expect.arrayContaining(required));
+        }
+        if (table === "project_funding_profiles") {
+          expect(options?.count).toBe("exact");
+          expect(columns.split(",").map((column) => column.trim()).sort())
+            .toEqual(["funding_need_amount", "local_match_need_amount", "project_id"]);
+        }
         if (table === "project_submittals") {
+          expect(options?.count).toBe("exact");
           expect(columns).toBe("id, project_id, submittal_type, status, updated_at, projects!inner(workspace_id)");
         }
         return chain(table);
@@ -69,7 +91,153 @@ function createWorkspaceOperationsSupabaseStub(dataByTable: Record<string, Works
   } as unknown as WorkspaceOperationsSupabaseLike;
 }
 
+function assistantWorkspace(operationsSummary: WorkspaceAssistantContext["operationsSummary"]): WorkspaceAssistantContext {
+  return {
+    kind: "workspace", workspace: { id: "workspace-1", name: "Planning", role: "owner" },
+    recentProject: null, recentRuns: [], currentRun: null, baselineRun: null,
+    transit: { readable: true, feeds: [], staleRefetchableFeed: null }, operationsSummary,
+  };
+}
+
 describe("workspace summary RTP funding review", () => {
+  it.each([
+    { awardCount: 1, invoiceCount: 0, starts: 1, missing: null },
+    { awardCount: 2, invoiceCount: 0, starts: 0, missing: "funding awards" },
+    { awardCount: 1, invoiceCount: 1, starts: 0, missing: "grant reimbursement invoices" },
+    { awardCount: 1, invoiceCount: null, starts: 0, missing: "grant reimbursement invoices" },
+  ])("only queues reimbursement with complete award and invoice reads %j", async ({ awardCount, invoiceCount, starts, missing }) => {
+    const supabase = createWorkspaceOperationsSupabaseStub({
+      projects: [{ id: "p", name: "Project", status: "active", delivery_phase: "delivery", updated_at: null }],
+      project_funding_profiles: [{ project_id: "p", funding_need_amount: 1000, local_match_need_amount: 0 }],
+      funding_awards: { count: awardCount, rows: [{
+        id: "a", project_id: "p", title: "Award", awarded_amount: 1000, spending_status: "active",
+      }] },
+      billing_invoice_records: { count: invoiceCount, rows: [] },
+    });
+    const summary = await loadWorkspaceOperationsSummaryForWorkspace(supabase, "workspace-1");
+    expect(summary.counts.projectFundingReimbursementStartProjects).toBe(starts);
+    expect(summary.counts.projectFundingReimbursementActiveProjects).toBe(0);
+    expect(summary.counts.projectFundingGapProjects).toBe(0);
+    const context = assistantWorkspace(summary);
+    const preview = buildAssistantPreview(context);
+    const chat = buildAssistantChatContextLines(context).join(" ");
+    const funding = buildAssistantResponse(context, "workspace-funding");
+    if (missing === "funding awards") {
+      expect(preview.stats).toContainEqual({ label: "Gap projects", value: "Unassessed" });
+      expect(chat).toContain("funding gaps unassessed");
+      expect(funding.summary).toContain("Funding gaps could not be assessed");
+      expect(funding.evidence).toContain("Funding gaps unassessed");
+      expect(JSON.stringify(funding)).not.toContain("Gap projects: 0");
+    } else {
+      expect(chat).toContain("0 projects with funding gaps");
+      expect(funding.evidence).toContain("Gap projects: 0");
+    }
+    if (missing) {
+      expect(summary.moduleObservations?.unreadable).toContainEqual({
+        label: missing, message: expect.stringContaining("incomplete"),
+      });
+    } else {
+      expect(summary.moduleObservations?.unreadable).toEqual([]);
+    }
+  });
+
+  it.each(["absent profile", "clipped profiles", "missing project", "import without profile"])(
+    "assesses reimbursement from award records even with %s", async (mode) => {
+      const missingProject = mode === "missing project";
+      const imported = mode === "import without profile";
+      const source = createWorkspaceOperationsSupabaseStub({
+        projects: missingProject ? [] : [{ id: "p", name: "Project", status: "active", delivery_phase: "delivery", updated_at: null }],
+        project_funding_profiles: mode === "clipped profiles" ? { rows: [], count: 1 } : [],
+        funding_opportunities: mode === "clipped profiles" ? [{
+          id: "op", project_id: "p", title: "Program", opportunity_status: "archived", decision_state: "decline",
+        }] : [],
+        funding_awards: [{
+          id: "a", project_id: "p", title: "Award", awarded_amount: 1000,
+          spending_status: imported ? "fully_spent" : "active", closure_basis: imported ? "recorded_on_import" : null,
+          closed_at: imported ? "2026-12-01T12:00:00Z" : null,
+        }],
+      });
+      const summary = await loadWorkspaceOperationsSummaryForWorkspace(source, "workspace-1");
+      expect(summary.headline).not.toMatch(/queue is clear/i);
+      if (missingProject || imported) {
+        expect(summary.nextCommand).toBeNull();
+        expect(summary.detail).toMatch(/unassessed/);
+      } else {
+        expect(summary.nextCommand?.key).toBe("start-project-reimbursement-packets");
+        expect(summary.nextCommand?.detail).toContain("$1,000");
+      }
+      if (mode === "clipped profiles") {
+        expect(summary.counts.projectFundingNeedAnchorProjects).toBe(0);
+        expect(buildAssistantChatContextLines(assistantWorkspace(summary)).join(" ")).toContain("funding gaps unassessed");
+        expect(summary.moduleObservations?.unreadable).toContainEqual({
+          label: "project funding profiles", message: expect.stringContaining("incomplete"),
+        });
+      }
+    }
+  );
+
+  it.each([200, 201, null])("requires an exact submittal window before reimbursement advice, count %s", async (count) => {
+    const supabase = createWorkspaceOperationsSupabaseStub({
+      projects: [{ id: "p", name: "Project", status: "active", delivery_phase: "delivery", updated_at: null }],
+      project_funding_profiles: [{ project_id: "p", funding_need_amount: 0, local_match_need_amount: 0 }],
+      funding_awards: [{ id: "a", project_id: "p", title: "Award", awarded_amount: 1000, spending_status: "active" }],
+      project_submittals: { count, rows: Array.from({ length: 200 }, (_, index) => ({
+        id: String(index), project_id: "other", submittal_type: "reimbursement", status: "submitted",
+      })) },
+    });
+    const summary = await loadWorkspaceOperationsSummaryForWorkspace(supabase, "workspace-1");
+    const context = assistantWorkspace(summary);
+    const preview = buildAssistantPreview(context);
+    const chat = buildAssistantChatContextLines(context).join(" ");
+    const funding = buildAssistantResponse(context, "workspace-funding");
+    expect(preview.operatorCue?.title).toBe(summary.headline);
+    expect(summary.counts.projectFundingReimbursementStartProjects).toBe(count === 200 ? 1 : 0);
+    if (count === 200) {
+      expect(funding.evidence).toContain("Need reimbursement packets: 1");
+      expect(chat).not.toContain("could not be read in full");
+    } else {
+      expect(preview.facts.join(" ")).toContain("could not be read in full");
+      expect(chat).toContain("financial records could not be read in full");
+      expect(funding.findings.join(" ")).toContain("financial records could not be read in full");
+      expect(funding.evidence.join(" ")).not.toContain("Need reimbursement packets: 0");
+      expect(JSON.stringify({ preview, funding, chat })).not.toMatch(/queue is (currently )?clear/i);
+    }
+    expect(summary.headline).not.toBe("Workspace command queue is clear");
+    if (count === 200) {
+      expect(summary.nextCommand?.key).toBe("start-project-reimbursement-packets");
+      expect(summary.moduleObservations?.unreadable).toEqual([]);
+    } else {
+      expect(summary.moduleObservations?.unreadable).toContainEqual({
+        label: "project submittals", message: expect.stringContaining("incomplete"),
+      });
+      expect(summary.detail).toContain("could not read project submittals");
+      expect(summary.nextCommand).toBeNull();
+    }
+  });
+
+  it.each([null, "unreadable", 0])("keeps retained RTP availability distinct from measured zero: %s", (value) => {
+    const metadataJson = { sourceContext: { rtpFundingSnapshot: {
+      linkedProjectCount: 1, gapProjectCount: 0, likelyCoveredProjectCount: 0,
+      outstandingReimbursementAmount: 0, paidReimbursementAmount: 400, uninvoicedAwardAmount: value,
+    } } };
+    const review = parseStoredRtpFundingReview(metadataJson);
+    const summary = buildWorkspaceOperationsSummary({
+      projects: [], plans: [], programs: [], fundingOpportunities: [],
+      reports: [{
+        id: "rtp-packet", title: "Regional plan packet", status: "generated", latestArtifactKind: "html",
+        generatedAt: "2026-12-01T20:00:00.000Z", updatedAt: "2026-12-01T20:00:00.000Z", metadataJson,
+      }],
+    });
+    expect(review?.needsAttention).toBe(value !== 0);
+    expect(summary.counts.rtpFundingReviewPackets).toBe(value === 0 ? 0 : 1);
+    if (value === 0) expect(review?.label).toBe("Funding posture aligned");
+    else {
+      expect(review?.label).toBe("Reimbursement availability unassessed");
+      expect(summary.nextCommand?.href).toBe("/grants#grants-awards-reimbursement");
+      expect(summary.nextCommand?.detail).toMatch(/unassessed.*closeout/i);
+    }
+  });
+
   it("counts current RTP packets that still need funding-backed release review", () => {
     const summary = buildWorkspaceOperationsSummary({
       projects: [],
@@ -301,48 +469,22 @@ describe("workspace summary RTP funding review", () => {
   });
 
   it("prefers latest report artifact timing when loading workspace operations summary", async () => {
-    const supabase = createWorkspaceOperationsSupabaseStub({
-      projects: [],
-      plans: [],
-      programs: [],
-      reports: [
-        {
-          id: "report-rtp-3",
-          title: "Nevada County RTP packet",
-          status: "generated",
-          latest_artifact_kind: "html",
-          generated_at: null,
-          updated_at: "2026-04-12T20:05:00.000Z",
-          metadata_json: null,
-        },
-      ],
-      report_artifacts: [
-        {
-          report_id: "report-rtp-3",
-          generated_at: "2026-04-12T20:00:00.000Z",
-          metadata_json: {
-            sourceContext: {
-              rtpCycleUpdatedAt: "2026-04-12T19:55:00.000Z",
-              rtpFundingSnapshot: {
-                linkedProjectCount: 0,
-                gapProjectCount: 0,
-                likelyCoveredProjectCount: 0,
-                outstandingReimbursementAmount: 0,
-                uninvoicedAwardAmount: 0,
-              },
-            },
-          },
-        },
-      ],
-      funding_opportunities: [],
-      funding_awards: [],
-      billing_invoice_records: [],
-      project_submittals: [],
-      project_funding_profiles: [],
-    });
+    const db = buildFreshnessDb();
+    trackRtpCycle(db);
+    db.reports = [{ ...db.reports[0], generated_at: null }];
+    const fake = createFakeSupabase(db);
+    const supabase = createWorkspaceOperationsSupabaseStub({});
+    const summary = await loadWorkspaceOperationsSummaryForWorkspace({
+      from: (table) => table === "reports" ? fake.client.from(table) : supabase.from(table),
+    } as WorkspaceOperationsSupabaseLike, FRESH_WS);
 
-    const summary = await loadWorkspaceOperationsSummaryForWorkspace(supabase, "workspace-1");
-
+    expect(fake.selects.reports).toContain("report_artifacts!report_id(id, generated_at, metadata_json)");
+    expect(fake.selects.reports).toContain("rtp_cycles(id, workspace_id, updated_at)");
+    expect(fake.queries[0].ops).toEqual(expect.arrayContaining([
+      { verb: "eq", args: ["workspace_id", FRESH_WS] },
+      { verb: "limit", args: [1, { referencedTable: "report_artifacts" }] },
+      { verb: "order", args: ["generated_at", { ascending: false, referencedTable: "report_artifacts" }] },
+    ]));
     expect(summary.counts.reportNoPacket).toBe(0);
     expect(summary.counts.reportRefreshRecommended).toBe(0);
     expect(summary.counts.reportPacketCurrent).toBe(1);
@@ -372,6 +514,7 @@ describe("workspace summary RTP funding review", () => {
       reports: [
         {
           id: "report-comparison-1",
+          packetFreshness: { label: PACKET_FRESHNESS_LABELS.CURRENT, tone: "success", detail: "Checked against the project and the writeback receipt." },
           projectId: "project-1",
           title: "Grant Strategy Packet",
           status: "generated",
@@ -545,32 +688,17 @@ describe("workspace summary reads that failed", () => {
   });
 
   it("says the report packet artifacts could not be read rather than dating packets silently", async () => {
-    // Freshness, the RTP funding review and the comparison-backed count are all
-    // taken off the artifact metadata this read supplies. When it fails they
-    // fall back to the report row, which IS written at generation — so the
-    // numbers are computable but potentially a generation stale, and that is
-    // what has to be said out loud.
+    // A denied embedded artifact now fails the single joined report read.
     const supabase = createWorkspaceOperationsSupabaseStub({
-      reports: [
-        {
-          id: "report-artifact-read-failed",
-          title: "Regional packet",
-          status: "generated",
-          latest_artifact_kind: "html",
-          generated_at: "2026-04-12T20:00:00.000Z",
-          updated_at: "2026-04-12T20:00:00.000Z",
-          metadata_json: null,
-        },
-      ],
-      report_artifacts: failedRead("report_artifacts"),
+      reports: failedRead("report_artifacts"),
     });
-
     const summary = await loadWorkspaceOperationsSummaryForWorkspace(supabase, "workspace-1");
-
     expect(summary.moduleObservations?.unreadable).toContainEqual({
-      label: "report packet artifacts",
+      label: "report records",
       message: "permission denied for table report_artifacts",
     });
+    expect(summary.headline).toBe("Workspace command queue could not be read in full");
+    expect(summary.counts.reportPacketCurrent).toBe(0);
   });
 
   it("still calls a genuinely empty workspace empty when every read succeeded", async () => {
@@ -606,28 +734,203 @@ describe("workspace summary reads that failed", () => {
   });
 });
 
-it("counts prepared unassessed grant evidence separately from absent support", () => {
-  const original = grantModeling.buildProjectGrantModelingEvidenceByProjectId;
-  const spy = vi.spyOn(grantModeling, "buildProjectGrantModelingEvidenceByProjectId").mockImplementation((...args) => {
-    const result = original(...args);
-    for (const evidence of result.values()) evidence.leadComparisonReport.packetFreshness = {
-      label: "Source evidence unassessed", tone: "warning", detail: "Historical totals remain unassessed.",
-    };
-    return result;
+it("counts comparison support without a source assessment separately from absent support", () => {
+  const summary = buildWorkspaceOperationsSummary({
+    projects: [{ id: "project-1", name: "Retained project", status: "active", deliveryPhase: "delivery", updatedAt: "2026-04-12T20:00:00Z" }],
+    plans: [], programs: [],
+    reports: [{ id: "report-1", projectId: "project-1", title: "Retained packet", status: "generated", latestArtifactKind: "html", generatedAt: "2026-04-12T20:00:00Z", updatedAt: "2026-04-12T20:00:00Z",
+      metadataJson: { sourceContext: { scenarioSetLinks: [{ comparisonSnapshots: [{ status: "ready", indicatorDeltaCount: 3 }] }] } } }],
+    fundingOpportunities: [{ id: "opp-1", title: "Retained opportunity", opportunityStatus: "open", decisionState: "monitor", expectedAwardAmount: 100, closesAt: null, decisionDueAt: null, programId: null, projectId: "project-1", updatedAt: "2026-04-12T20:00:00Z" }],
+    fundingAwards: [], fundingInvoices: [], projectSubmittals: [], projectFundingProfiles: [{ project_id: "project-1", funding_need_amount: 1000 }],
   });
-  try {
-    const summary = buildWorkspaceOperationsSummary({
-      projects: [{ id: "project-1", name: "Retained project", status: "active", deliveryPhase: "delivery", updatedAt: "2026-04-12T20:00:00Z" }],
-      plans: [], programs: [],
-      reports: [{ id: "report-1", projectId: "project-1", title: "Retained packet", status: "generated", latestArtifactKind: "html", generatedAt: "2026-04-12T20:00:00Z", updatedAt: "2026-04-12T20:00:00Z",
-        metadataJson: { sourceContext: { scenarioSetLinks: [{ comparisonSnapshots: [{ status: "ready", indicatorDeltaCount: 3 }] }] } } }],
-      fundingOpportunities: [{ id: "opp-1", title: "Retained opportunity", opportunityStatus: "open", decisionState: "monitor", expectedAwardAmount: 100, closesAt: null, decisionDueAt: null, programId: null, projectId: "project-1", updatedAt: "2026-04-12T20:00:00Z" }],
-      fundingAwards: [], fundingInvoices: [], projectSubmittals: [], projectFundingProfiles: [{ project_id: "project-1", funding_need_amount: 1000 }],
+  expect(summary.grantModelingSummary?.breakdown).toEqual({ decisionReady: 0, refreshRecommended: 0, thin: 0, noVisibleSupport: 0, unassessed: 1 });
+  expect(summary.grantModelingSummary?.breakdownSummary).toBe("1 opportunity-linked project: 0 appears decision-ready, 0 refresh recommended, 0 appears thin, 1 evidence unassessed, 0 without visible support.");
+  expect(summary.grantModelingSummary?.leadDecisionDetail).toContain("Review unassessed supporting evidence");
+  expect(summary.grantModelingSummary?.leadDecisionDetail).not.toContain("Refresh supporting packet");
+  expect(summary.fullCommandQueue.find((item) => item.key === "review-comparison-backed-reports")?.badges).toContainEqual(expect.objectContaining({ value: "0 ready · 0 refresh · 0 thin · 1 unassessed · 0 none" }));
+});
+
+describe("Operations and Grants read the same report evidence", () => {
+  async function withPacket(condition: "current" | "revision" | "missing" | "denied" | "empty" | "safety") {
+    const db = buildFreshnessDb();
+    db.reports = db.reports.filter((row) => row.id === "r-current" || row.id === "r-decoy");
+    const report = db.reports[0];
+    const artifact = db.report_artifacts.find((row) => row.id === "a-current")!;
+    const metadata = artifact.metadata_json as { sourceContext: Record<string, unknown> };
+    metadata.sourceContext.scenarioSetLinks = [{ comparisonSnapshots: [{ status: "ready", indicatorDeltaCount: 3 }] }];
+    // A row copy cannot replace an unreadable artifact.
+    report.metadata_json = metadata;
+    if (condition === "revision") report.updated_at = LATER;
+    if (condition === "missing") artifact.metadata_json = null;
+    if (condition === "empty") db.reports = [];
+    const fake = createFakeSupabase(db, condition === "denied" ? { reports: "read denied" } :
+      condition === "safety" ? { safety_crash_ingests: "read denied" } : {});
+    const other = createWorkspaceOperationsSupabaseStub({
+      projects: [{ ...db.projects[0], status: "active", delivery_phase: "delivery" }],
+      project_funding_profiles: [{ project_id: FRESH_P1, funding_need_amount: 2000 }],
+      funding_opportunities: [{ id: "opportunity", title: "Corridor", project_id: FRESH_P1,
+        opportunity_status: "open", decision_state: "monitor", expected_award_amount: 1000, updated_at: GENERATED }],
     });
-    expect(summary.grantModelingSummary?.breakdown).toEqual({ decisionReady: 0, refreshRecommended: 0, thin: 0, noVisibleSupport: 0, unassessed: 1 });
-    expect(summary.grantModelingSummary?.breakdownSummary).toBe("1 opportunity-linked project: 0 appears decision-ready, 0 refresh recommended, 0 appears thin, 1 evidence unassessed, 0 without visible support.");
-    expect(summary.grantModelingSummary?.leadDecisionDetail).toContain("Review unassessed supporting evidence");
-    expect(summary.grantModelingSummary?.leadDecisionDetail).not.toContain("Refresh supporting packet");
-    expect(summary.fullCommandQueue.find((item) => item.key === "review-comparison-backed-reports")?.badges).toContainEqual(expect.objectContaining({ value: "0 ready · 0 refresh · 0 thin · 1 unassessed · 0 none" }));
-  } finally { spy.mockRestore(); }
+    const summary = await loadWorkspaceOperationsSummaryForWorkspace({
+      from: (table) => table === "reports" || table === "safety_crash_ingests" ? fake.client.from(table) : other.from(table),
+    } as WorkspaceOperationsSupabaseLike, FRESH_WS);
+    expect(fake.selects.reports).toContain("report_artifacts!report_id(id, generated_at, metadata_json)");
+    expect(fake.selects.reports).toContain("jurisdiction_context");
+    expect(fake.queries.find((query) => query.table === "reports")?.ops)
+      .toContainEqual({ verb: "eq", args: ["workspace_id", FRESH_WS] });
+    return summary;
+  }
+
+  it("requires the matching packet before advising a funding decision", async () => {
+    const current = await withPacket("current");
+    expect(current.counts.reports).toBe(1);
+    expect(current.counts.reportPacketCurrent).toBe(1);
+    expect(current.grantModelingSummary?.breakdown.decisionReady).toBe(1);
+    expect(current.grantModelingSummary?.leadDecisionDetail).toContain("Advance to pursue now");
+    const revised = await withPacket("revision");
+    expect(revised.counts.reportRefreshRecommended).toBe(1);
+    expect(revised.grantModelingSummary?.breakdown.refreshRecommended).toBe(1);
+    expect(revised.grantModelingSummary?.leadDecisionDetail).toContain("Refresh supporting packet");
+    expect(revised.grantModelingSummary?.leadDecisionDetail).not.toContain("Advance to pursue now");
+  });
+
+  it.each(["missing", "denied", "safety"] as const)("withholds an unsupported decision on %s evidence", async (condition) => {
+    const summary = await withPacket(condition);
+    expect(summary.counts.reportPacketCurrent).toBe(0);
+    expect(summary.grantModelingSummary?.breakdown).toEqual({
+      decisionReady: 0, unassessed: 1, refreshRecommended: 0, thin: 0, noVisibleSupport: 0,
+    });
+    const advice = summary.grantModelingSummary?.leadDecisionDetail;
+    expect(advice).toContain(condition === "safety" ? "Review unassessed supporting evidence" : "Retry the report check");
+    expect(advice).not.toMatch(/advance to pursue|add support|refresh supporting packet/i);
+    const readiness = buildWorkflowNextActionGroups(summary).find((group) => group.key === "rtp")?.readiness;
+    expect(readiness?.label).toBe("Check report evidence");
+    expect(readiness?.detail).not.toMatch(/create or refresh|not started/i);
+    if (condition !== "denied") {
+      expect(summary.fullCommandQueue).toContainEqual(expect.objectContaining({
+        key: "review-report-evidence", href: "/reports/r-current#packet-release-review",
+      }));
+    }
+  });
+
+  it("keeps a completed empty inventory distinct from a failed read", async () => {
+    const summary = await withPacket("empty");
+    expect(summary.grantModelingSummary?.breakdown.noVisibleSupport).toBe(1);
+    expect(summary.grantModelingSummary?.breakdown.unassessed).toBe(0);
+    expect(summary.grantModelingSummary?.leadDecisionDetail).toContain("Keep monitoring or add support first");
+  });
+});
+
+describe("lead decision for similarly timed opportunities", () => {
+  it.each(["ABC", "ACB", "BAC", "BCA", "CAB", "CBA"])(
+    "keeps the first dated opportunity ahead of an undated one within a project for input %s", (order) => {
+      const updates: Record<string, string> = { A: "2026-12-10", B: "2026-12-11", C: "2026-12-12" };
+      const summary = buildWorkspaceOperationsSummary({
+        projects: [{ id: "road", name: "Road", status: "active", deliveryPhase: "delivery", updatedAt: GENERATED }],
+        plans: [], programs: [], reports: [],
+        fundingOpportunities: [...order].map((id) => ({
+          id, title: id, opportunityStatus: "open", decisionState: "monitor",
+          expectedAwardAmount: 10, programId: null, projectId: "road", updatedAt: updates[id],
+          closesAt: id === "C" ? "2027-01-02" : null,
+          decisionDueAt: id === "A" ? "2027-01-01" : null,
+        })),
+        projectFundingProfiles: [{ project_id: "road", funding_need_amount: 1500 }],
+        now: new Date("2026-12-12T12:00:00Z"),
+      });
+      const action = summary.fullCommandQueue.find((item) => item.key === "advance-project-funding-decisions");
+      expect(action).toMatchObject({ targetProjectId: "road", targetOpportunityId: "A" });
+    }
+  );
+
+  it.each([
+    { rule: "ranks open opportunities before upcoming ones", status: "upcoming", deadline: "2026-12-15", expected: "open" },
+    { rule: "uses recency for equal closing dates", status: "open", deadline: "2027-01-01", expected: "other" },
+    { rule: "uses recency without either deadline", status: "open", deadline: null, expected: "other" },
+  ])("$rule", ({ status, deadline, expected }) => {
+    const opportunity = {
+      id: "open", title: "Open", opportunityStatus: "open", decisionState: "monitor", expectedAwardAmount: 10,
+      closesAt: deadline ? "2027-01-01" : null, decisionDueAt: null, projectId: "road", programId: null, updatedAt: "2026-12-10",
+    };
+    const summary = buildWorkspaceOperationsSummary({
+      projects: [{ id: "road", name: "Road", status: "active", deliveryPhase: "delivery", updatedAt: GENERATED }],
+      plans: [], programs: [], reports: [],
+      fundingOpportunities: [
+        opportunity,
+        { ...opportunity, id: "other", title: "Other", opportunityStatus: status, closesAt: deadline, updatedAt: "2026-12-11" },
+      ],
+      projectFundingProfiles: [{ project_id: "road", funding_need_amount: 1500 }],
+      now: new Date("2026-12-12T12:00:00Z"),
+    });
+    const action = summary.fullCommandQueue.find((item) => item.key === "advance-project-funding-decisions");
+    expect(action?.targetOpportunityId).toBe(expected);
+  });
+
+  it.each(["ABC", "ACB", "BAC", "BCA", "CAB", "CBA"])(
+    "selects the largest funding need across unassessed reports for input %s", (order) => {
+      const projects = [...order].map((id) => ({
+        id, name: id, status: "active", deliveryPhase: "delivery", updatedAt: GENERATED,
+      }));
+      const comparison = { sourceContext: { scenarioSetLinks: [
+        { comparisonSnapshots: [{ status: "ready", indicatorDeltaCount: 3 }] },
+      ] } };
+      const summary = buildWorkspaceOperationsSummary({
+        projects, plans: [], programs: [],
+        reports: projects.flatMap(({ id }) => Array.from({ length: id === "B" ? 2 : 1 }, (_, i) => ({
+          id: `report-${id}-${i}`, projectId: id, status: "generated", title: id, latestArtifactKind: "html",
+          updatedAt: GENERATED, generatedAt: GENERATED, packetEvidenceUnavailable: id === "A",
+          metadataJson: id === "A" ? null : comparison,
+          packetFreshness: { label: "Source evidence unassessed" as const, tone: "warning" as const, detail: "Check the evidence." },
+        }))),
+        fundingOpportunities: projects.map(({ id }) => ({
+          id: "opportunity-" + id, title: id, opportunityStatus: "open", decisionState: "monitor",
+          expectedAwardAmount: 10, closesAt: null, decisionDueAt: null, programId: null,
+          projectId: id, updatedAt: GENERATED,
+        })),
+        projectFundingProfiles: projects.map(({ id }) => ({
+          project_id: id, funding_need_amount: id === "C" ? 2000 : id === "A" ? 1500 : 1000,
+        })),
+        now: new Date(GENERATED),
+      });
+      expect(summary.grantModelingSummary?.breakdown.unassessed).toBe(3);
+      const target = summary.fullCommandQueue.find((item) => item.key === "advance-project-funding-decisions");
+      expect(target).toMatchObject({ targetProjectId: "C", targetOpportunityId: "opportunity-C" });
+    }
+  );
+
+  it.each(["unavailable", "unassessed", "absent", "deadline"] as const)(
+    "preserves the effective queue position for %s evidence", (condition) => {
+      const comparison = { sourceContext: { scenarioSetLinks: [{ comparisonSnapshots: [{ status: "ready", indicatorDeltaCount: 0 }] }] } };
+      const projects = ["thin", "review"].map((id) => ({
+        id, name: id, status: "active", deliveryPhase: "delivery", updatedAt: GENERATED,
+      }));
+      const summary = buildWorkspaceOperationsSummary({
+        projects, plans: [], programs: [],
+        reports: projects.filter(({ id }) => id === "thin" || condition !== "absent").map(({ id }) => ({
+          id: "report-" + id, projectId: id, status: "generated", title: id, latestArtifactKind: "html",
+          updatedAt: GENERATED, generatedAt: GENERATED,
+          packetEvidenceUnavailable: id === "review" && condition !== "unassessed",
+          metadataJson: id === "thin" || condition === "unassessed" ? comparison : null,
+          packetFreshness: id === "thin"
+            ? { label: PACKET_FRESHNESS_LABELS.CURRENT, tone: "success", detail: "Receipt matches." }
+            : { label: "Source evidence unassessed", tone: "warning", detail: "Check the evidence." },
+        })),
+        fundingOpportunities: projects.map(({ id }) => ({
+          id: "opportunity-" + id, title: id, opportunityStatus: "open", decisionState: "monitor",
+          expectedAwardAmount: 10, closesAt: condition === "deadline" && id === "thin" ? "2027-01-01T12:00:00Z" : "2027-02-01T12:00:00Z",
+          decisionDueAt: null, programId: null, projectId: id, updatedAt: GENERATED,
+        })),
+        projectFundingProfiles: projects.map(({ id }) => ({ project_id: id, funding_need_amount: id === "thin" ? 2000 : 1000 })),
+        now: new Date(GENERATED),
+      });
+      const target = summary.fullCommandQueue.find((item) => item.key === "advance-project-funding-decisions");
+      const expected = condition === "absent" || condition === "deadline" ? "thin" : "review";
+      expect(target?.targetProjectId).toBe(expected);
+      expect(target?.targetOpportunityId).toBe("opportunity-" + expected);
+      expect(summary.grantModelingSummary?.breakdown).toMatchObject({
+        thin: 1, unassessed: condition === "absent" ? 0 : 1, noVisibleSupport: condition === "absent" ? 1 : 0,
+      });
+      if (condition === "unavailable") expect(target?.detail).toContain("Retry the report check");
+      if (condition === "unassessed") expect(target?.detail).toContain("Review unassessed supporting evidence");
+    }
+  );
 });

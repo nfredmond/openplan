@@ -17,24 +17,18 @@ import { formatCurrency, insetClass, looksLikePendingSchema } from "./invoicing-
  * presenting $0.00 as a computed position.
  */
 
-/**
- * Mirrors the register reads each lane makes: the reimbursement lane
- * summarizes its 20 most recent register records, so the strip does too —
- * the two numbers must never disagree. The receivable side reads all issued invoices and uses documented settlement
- * events, with currency and coverage kept explicit.
- */
-const REIMBURSEMENT_STRIP_LIMIT = 20;
-
-
-type StripQueryResult = { data: unknown[] | null; error: { message?: string } | null };
-
+// A capped or incomplete register cannot establish the workspace balance.
 export async function InvoicingCashStrip({ workspaceId }: { workspaceId: string }) {
   const supabase = await createClient();
-
-  const reimbursementRead = await supabase.from("billing_invoice_records").select("id, status, amount, retention_percent, retention_amount, due_date").eq("workspace_id",workspaceId).order("created_at",{ascending:false}).limit(REIMBURSEMENT_STRIP_LIMIT) as StripQueryResult;
+  const reimbursementRead = await supabase
+    .from("billing_invoice_records")
+    .select("id, status, amount, retention_percent, retention_amount, due_date", { count: "exact" })
+    .eq("workspace_id", workspaceId);
 
   const reimbursementPending = Boolean(reimbursementRead.error) && looksLikePendingSchema(reimbursementRead.error?.message);
-  const reimbursementUnavailable = Boolean(reimbursementRead.error);
+  const reimbursementUnavailable =
+    Boolean(reimbursementRead.error) || !Array.isArray(reimbursementRead.data) ||
+    reimbursementRead.count !== reimbursementRead.data.length;
   const reimbursementRecords = reimbursementUnavailable
     ? []
     : ((reimbursementRead.data ?? []) as BillingInvoiceRecordLike[]);
@@ -48,13 +42,13 @@ export async function InvoicingCashStrip({ workspaceId }: { workspaceId: string 
 
       <div className="bg-background/70 px-4 py-4">
         <p className="text-label font-semibold text-muted-foreground">
-          Claimed from funders
+          Outstanding reimbursements
         </p>
         {reimbursementUnavailable ? (
           <p className="mt-2 text-sm text-muted-foreground">
             {reimbursementPending
               ? "Not set up yet. This installation needs a database update before funder draws can be tracked; ask whoever runs OpenPlan here."
-              : "Reimbursement invoice records could not be loaded right now."}
+              : "The complete reimbursement register could not be read. The outstanding amount is unknown."}
           </p>
         ) : reimbursementRecords.length === 0 ? (
           <p className="mt-2 text-sm text-muted-foreground">
@@ -66,7 +60,7 @@ export async function InvoicingCashStrip({ workspaceId }: { workspaceId: string 
               {formatCurrency(reimbursementSummary.outstandingNetAmount)}
             </p>
             <p className="mt-1 text-sm text-muted-foreground">
-              {reimbursementSummary.submittedCount} record{reimbursementSummary.submittedCount === 1 ? "" : "s"} in review or payment flow
+              {reimbursementSummary.submittedCount} request{reimbursementSummary.submittedCount === 1 ? "" : "s"} in review, submitted or approved for payment
               {reimbursementSummary.overdueCount > 0
                 ? ` · ${reimbursementSummary.overdueCount} overdue totaling ${formatCurrency(reimbursementSummary.overdueNetAmount)}`
                 : " · none overdue"}

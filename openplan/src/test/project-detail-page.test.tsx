@@ -1,3 +1,6 @@
+import { currentArtifactMetadata, GENERATED, EARLIER, LATER } from "./helpers/report-freshness-fixtures";
+vi.mock("server-only", () => ({}));
+import { createFakeSupabase, type Db } from "./helpers/fake-my-work-tables";
 import { buildProjectJurisdictionReadinessExportPayload } from "@/lib/jurisdiction-readiness/payload";
 import { jurisdictionReadinessRegistrySha256 } from "@/lib/jurisdiction-readiness/custody";
 import { projectBudgetSnapshotFixture, type BudgetAnswer } from "./helpers/project-budget-snapshot";
@@ -6,7 +9,33 @@ import { isValidElement, type ComponentPropsWithoutRef, type ReactNode } from "r
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { REPORT_EVIDENCE_CASES } from "./helpers/report-evidence-cases";
 
+const packetEvidencePatch = vi.fn<(db: Db) => Record<string, string> | void>();
+const packetProjectionMock = vi.fn();
 const createClientMock = vi.fn();
+vi.mock("@/lib/reports/packet-freshness-loader", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/reports/packet-freshness-loader")>();
+  return { ...actual, loadReportPacketFreshness: async (_client: unknown, options: Parameters<typeof actual.loadReportPacketFreshness>[1]) => {
+    const reports = await reportsLimitMock.mock.results.at(-1)?.value;
+    const projects = await projectSingleMock.mock.results.at(-1)?.value;
+    const artifacts = await reportArtifactsOrderMock();
+    const projectRows = Array.isArray(projects?.data) ? projects.data : projects?.data ? [projects.data] : [];
+    const db: Db = {
+      reports: (reports?.data ?? []).map((row: Record<string, unknown>) => ({
+        report_type: "project_status", metadata_json: {}, ...row,
+        workspace_id: options.workspaceId, project_id: row.project_id ?? options.projectId,
+      })),
+      projects: projectRows,
+      report_artifacts: (artifacts?.data ?? []).map((row: Record<string, unknown>, index: number) => ({ id: `artifact-${index}`, ...row })),
+      safety_crash_ingests: [],
+    };
+    const failures = packetEvidencePatch(db) ?? {};
+    const fake = createFakeSupabase(db, artifacts?.error ? { reports: artifacts.error.message } : failures);
+    const result = await actual.loadReportPacketFreshness(fake.client, options);
+    packetProjectionMock(fake.selects.reports, options);
+    return result;
+  } };
+});
+
 const notFoundMock = vi.fn(() => {
   throw new Error("notFound");
 });
@@ -1511,18 +1540,249 @@ describe("ProjectDetailPage", () => {
     expect(screen.queryByText(/Exact forms deferred/)).toBeNull();
   });
 
+  it.each(["jurisdiction", "crash", "unrelated", "failed", "packet-failed"])("renders the shared source standing after %s evidence", async (change) => {
+    packetEvidencePatch.mockImplementationOnce((db): Record<string, string> => {
+      db.reports.forEach((report) => { report.updated_at = GENERATED; report.generated_at = GENERATED; });
+      db.report_artifacts.forEach((artifact) => {
+        artifact.generated_at = GENERATED;
+        artifact.metadata_json = currentArtifactMetadata(db.projects[0], GENERATED);
+      });
+      if (change === "jurisdiction") db.projects[0].place_country_code = "US";
+      if (change === "crash") db.safety_crash_ingests.push({ id: "new", project_id: db.projects[0].id, workspace_id: "workspace-1", created_at: LATER });
+      if (change === "unrelated") db.projects[0].updated_at = LATER;
+      return change === "failed" ? { safety_crash_ingests: "packet evidence denied" } : change === "packet-failed" ? { reports: "packet read denied" } : {};
+    });
+    await renderPage();
+    const label = change === "jurisdiction" ? "Refresh recommended" : change === "failed" || change === "packet-failed" ? "Source evidence unassessed" : "Packet current";
+    const packet = screen.getAllByText("Downtown Safety Packet").map((node) => node.closest("a"))
+      .find((node) => node?.textContent?.includes(label));
+    expect(packet).toBeTruthy();
+    expect(packetProjectionMock).toHaveBeenCalledWith(expect.stringContaining("rtp_cycles(id, workspace_id, updated_at)"), expect.objectContaining({ workspaceId: "workspace-1", projectId: "70000000-0000-4000-8000-000000000001", reportIds: expect.arrayContaining(["report-1", "report-2"]) }));
+    if (change === "failed") expect(screen.getAllByText(/could not be checked/i).length).toBeGreaterThan(0);
+  });
+
+  describe("project report summary preserves uncertainty", () => {
+    it.each(["unassessed", "failed-packet", "failed-list", "pending-list", "current"])("shared report advice carries %s to project consumers", async (change) => {
+      if (change === "failed-list" || change === "pending-list") reportsLimitMock.mockResolvedValue({ data: null, count: 0,
+        error: change === "failed-list" ? { code: "42501", message: "reports denied" } : { code: "42P01", message: 'relation "reports" does not exist' } });
+      packetEvidencePatch.mockImplementationOnce((db): Record<string, string> => {
+        db.reports.forEach((report) => { report.updated_at = GENERATED; report.generated_at = GENERATED; });
+        db.report_artifacts.forEach((artifact) => { artifact.generated_at = GENERATED;
+          artifact.metadata_json = change === "unassessed" ? artifact.metadata_json : currentArtifactMetadata(db.projects[0], GENERATED); });
+        return change === "failed-packet" ? { reports: "packet denied" } : {};
+      });
+      const page = await ProjectDetailPage({ params: Promise.resolve({ projectId: "70000000-0000-4000-8000-000000000001" }) });
+      const funding = pagePropsFor(page, ProjectFundingPanel);
+      expect(funding.reportEvidenceUnavailable).toBe(["failed-packet", "failed-list", "pending-list"].includes(change));
+      expect(funding.reviewedReportCount).toBe(change.endsWith("list") ? 0 : 2);
+      const controlInput = buildProjectControlsSummaryMock.mock.calls.at(-1)?.[3];
+      expect(controlInput).toMatchObject({ readState: change === "pending-list" ? "schema_pending" : change.startsWith("failed") ? "unreadable" : "readable",
+        unassessedCount: change === "unassessed" || change === "failed-packet" ? 2 : 0, reviewedReportCount: change.endsWith("list") ? 0 : 2 });
+      if (change === "unassessed") {
+        expect(funding.comparisonBackedFundingReport).toMatchObject({ packetStanding: { state: "unassessed" } });
+        const overview = pagePropsFor(page, ProjectOverviewTab);
+        expect(overview.spineRollup).toMatchObject({
+          lanes: expect.arrayContaining([expect.objectContaining({ key: "reports", status: "stale_needs_review" })]),
+        });
+      }
+    });
+
+    it("shared report advice keeps the delivery count within its reviewed scope", async () => {
+      const summary = buildProjectControlsSummaryMock();
+      buildProjectControlsSummaryMock.mockClear();
+      const detail = "Among the 2 most recent reports, review flagged evidence before delivery review.";
+      buildProjectControlsSummaryMock.mockReturnValue({ ...summary, attentionSummary: { ...summary.attentionSummary,
+        reportPackets: { count: 2, targetId: "project-reporting", detail } } });
+      await renderPage("delivery");
+      expect(screen.getByText(detail)).toBeInTheDocument();
+      expect(screen.queryByText("Refresh stale packets or generate missing artifacts before delivery review.")).toBeNull();
+    });
+
+    it.each(["list", "packet"])("shared report advice withholds absent funding evidence on failed %s reads", async (source) => {
+      if (source === "list") reportsLimitMock.mockResolvedValue({ data: null, count: 0, error: { message: "reports denied" } });
+      else packetEvidencePatch.mockImplementationOnce(() => ({ reports: "packet denied" }));
+      await renderPage("funding");
+      const evidence = screen.getByText("Planning evidence support").closest(".grid") as HTMLElement;
+      expect(within(evidence).getByText("Evidence unavailable")).toBeInTheDocument();
+      expect(within(evidence).getByText(/Retry the report evidence check/)).toBeInTheDocument();
+      expect(within(evidence).queryByText("Evidence not linked")).toBeNull();
+    });
+
+    it.each(["empty embed", "null metadata"])("withholds missing-support advice for generated packets with %s", async (mode) => {
+      packetEvidencePatch.mockImplementationOnce((db) => {
+        db.reports.forEach((row) => { row.generated_at = GENERATED; row.latest_artifact_kind = "html"; });
+        if (mode === "empty embed") db.report_artifacts = [];
+        else db.report_artifacts.forEach((artifact) => { artifact.metadata_json = null; });
+      });
+      await renderPage("funding");
+      const evidence = screen.getByText("Planning evidence support").closest(".grid") as HTMLElement;
+      expect(within(evidence).getByText("Evidence unavailable")).toBeInTheDocument();
+      expect(within(evidence).getByText(/Retry the report evidence check/)).toBeInTheDocument();
+      expect(within(evidence).queryByText("Evidence not linked")).toBeNull();
+    });
+
+    it.each(["empty embed", "null metadata", "second read missing", "mixed", "complete empty"])(
+      "only reports established overview evidence counts for %s", async (mode) => {
+        if (mode === "complete empty") reportsLimitMock.mockResolvedValue({ data: [], count: 0, error: null });
+        packetEvidencePatch.mockImplementationOnce((db) => {
+          if (mode === "empty embed") db.report_artifacts = [];
+          if (mode === "null metadata") db.report_artifacts.forEach((row) => { row.metadata_json = null; });
+          if (mode === "second read missing") db.reports = db.reports.filter((row) => row.id !== "report-1");
+          if (mode === "mixed") db.report_artifacts.find((row) => row.report_id === "report-2")!.metadata_json = null;
+        });
+        await renderPage();
+        const section = within(document.getElementById("project-reporting") as HTMLElement);
+        const figure = (label: string) => section.getByText(label).closest(".module-summary-card")?.querySelector(".module-summary-value");
+        expect(figure("Report records")).toHaveTextContent(mode === "complete empty" ? /^0$/ : /^2$/);
+        for (const label of ["Evidence-backed", "Governance holds"]) {
+          expect(figure(label)).toHaveTextContent(mode === "complete empty" ? /^0$/ : /^Unavailable$/);
+        }
+        if (mode !== "complete empty") {
+          expect(figure("Needs attention")).toHaveTextContent(/^[12]$/);
+          expect(packetProjectionMock).toHaveBeenCalledWith(
+            expect.stringContaining("report_artifacts!report_id(id, generated_at, metadata_json)"),
+            expect.objectContaining({ reportIds: expect.arrayContaining(["report-1", "report-2"]) }),
+          );
+        }
+      }
+    );
+
+    it("shared report advice shows the funding comparison warning beside saved support", async () => {
+      packetEvidencePatch.mockImplementationOnce((db) => {
+        db.reports.forEach((report) => { report.updated_at = GENERATED; report.generated_at = GENERATED; });
+        db.report_artifacts.forEach((artifact) => { artifact.generated_at = GENERATED; });
+      });
+      await renderPage("funding");
+      const cue = screen.getByText(/Saved comparison context from Downtown Safety Packet requires evidence review/);
+      expect(cue.textContent).toContain("Source evidence unassessed");
+      expect(cue.textContent).toContain("did not track a comparable jurisdiction baseline");
+      const evidence = screen.getByText("Planning evidence support").closest(".grid") as HTMLElement;
+      expect(within(evidence).getByText("Evidence unassessed")).toBeInTheDocument();
+      expect(within(evidence).getByText(/Review unavailable evidence or missing baselines/)).toBeInTheDocument();
+    });
+
+    it.each(["missing-baseline", "failed-evidence", "failed-packets"])("requires review for %s without claiming current reports", async (change) => {
+      packetEvidencePatch.mockImplementationOnce((db): Record<string, string> => {
+        db.reports.forEach((report) => { report.updated_at = GENERATED; report.generated_at = GENERATED; });
+        db.report_artifacts.forEach((artifact) => {
+          artifact.generated_at = GENERATED;
+          artifact.metadata_json = change === "missing-baseline" ? {} : currentArtifactMetadata(db.projects[0], GENERATED);
+        });
+        return change === "failed-evidence" ? { safety_crash_ingests: "evidence denied" }
+          : change === "failed-packets" ? { reports: "packet denied" } : {};
+      });
+      await renderPage();
+      const reporting = document.getElementById("project-reporting") as HTMLElement;
+      const summary = within(reporting);
+      expect(summary.queryByText("Packets current")).toBeNull();
+      expect(summary.queryByText("Packet trail looks current")).toBeNull();
+      const attention = summary.getByText("Needs attention").closest(".module-summary-card") as HTMLElement;
+      expect(within(attention).getByText("2")).toBeInTheDocument();
+      const refresh = summary.getByText("Refresh recommended").closest(".module-summary-card") as HTMLElement;
+      expect(within(refresh).getByText("0")).toBeInTheDocument();
+      expect(summary.getByText(/Review this report’s evidence before reusing its packet/)).toBeInTheDocument();
+      expect(summary.queryByText(/release review on the current packet/)).toBeNull();
+      expect(summary.getAllByText(/Review the evidence in/)).toHaveLength(2);
+      if (change !== "missing-baseline") {
+        for (const label of ["Evidence-backed", "Governance holds"]) {
+          const card = summary.getByText(label).closest(".module-summary-card") as HTMLElement;
+          expect(within(card).getByText("Unavailable")).toBeInTheDocument();
+          expect(within(card).queryByText("0")).toBeNull();
+        }
+      }
+      expect(buildProjectControlsSummaryMock).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.anything(),
+        expect.objectContaining({ attentionCount: 2, refreshRecommendedCount: 0 }), expect.anything());
+    });
+
+    it("reviews an older unassessed report before a newer current report", async () => {
+      packetEvidencePatch.mockImplementationOnce((db) => {
+        db.reports.forEach((report, index) => {
+          report.updated_at = index === 0 ? GENERATED : EARLIER;
+          report.generated_at = report.updated_at;
+        });
+        db.report_artifacts.forEach((artifact, index) => {
+          artifact.generated_at = index === 0 ? GENERATED : EARLIER;
+          artifact.metadata_json = index === 0 ? currentArtifactMetadata(db.projects[0], GENERATED) : {};
+        });
+      });
+      await renderPage();
+      const reporting = document.getElementById("project-reporting") as HTMLElement;
+      expect(within(reporting).getByRole("heading", { name: "Board Packet needs attention" })).toBeInTheDocument();
+      expect(within(reporting).getByRole("link", { name: "Open report" })).toHaveAttribute("href", "/reports/report-2#packet-release-review");
+      expect(within(reporting).getByText("1 need attention")).toBeInTheDocument();
+    });
+
+    it("keeps the grant advice unassessed when retained packet reads fail", async () => {
+      packetEvidencePatch.mockImplementationOnce(() => ({ reports: "packet denied" }));
+      const page = await ProjectDetailPage({ params: Promise.resolve({ projectId: "70000000-0000-4000-8000-000000000001" }) });
+      const overview = pagePropsFor(page, ProjectOverviewTab);
+      expect(overview.postureHeader).toMatchObject({
+        projectGrantModelingReadiness: { key: "unassessed" },
+        projectGrantModelingSupport: { recommendedNextActionTitle: "Retry the report check", recommendedDecisionState: "monitor" },
+      });
+    });
+
+    it("discards partial report rows when the list read failed", async () => {
+      const answer = await reportsLimitMock();
+      reportsLimitMock.mockResolvedValue({ ...answer, error: { message: "reports interrupted" } });
+      const page = await ProjectDetailPage({ params: Promise.resolve({ projectId: "70000000-0000-4000-8000-000000000001" }) });
+      const overview = pagePropsFor(page, ProjectOverviewTab);
+      expect(overview.postureHeader).toMatchObject({
+        reportListReadState: "unreadable", projectReports: [], projectReportQueueItems: [],
+        projectGrantModelingEvidence: null, projectGrantModelingReadiness: { key: "unassessed" },
+      });
+    });
+
+    it.each([
+      { name: "denied", error: { code: "42501", message: "reports denied" }, detail: /could not be read/ },
+      { name: "pending", error: { code: "42P01", message: 'relation "reports" does not exist' }, detail: /setup is pending/ },
+    ])("withholds report counts and absence advice when the list is $name", async ({ error, detail }) => {
+      reportsLimitMock.mockResolvedValue({ data: null, count: 0, error });
+      await renderPage();
+      const reporting = document.getElementById("project-reporting") as HTMLElement;
+      const summary = within(reporting);
+      expect(summary.queryByText(/No reports are linked/)).toBeNull();
+      expect(summary.queryByText("0")).toBeNull();
+      expect(summary.queryByText("Packets current")).toBeNull();
+      expect(summary.queryByText(/create the first/i)).toBeNull();
+      expect(summary.getAllByText("Unavailable")).toHaveLength(5);
+      expect(summary.getByText(detail)).toBeInTheDocument();
+      expect(summary.getByRole("link", { name: "Open reports" })).toHaveAttribute("href", "/reports");
+    });
+
+    it("keeps the four-report scope visible when all recent reports are current", async () => {
+      const answer = await reportsLimitMock();
+      reportsLimitMock.mockResolvedValue({ ...answer, count: 12 });
+      packetEvidencePatch.mockImplementationOnce((db) => {
+        db.reports.forEach((report) => { report.updated_at = GENERATED; report.generated_at = GENERATED; });
+        db.report_artifacts.forEach((artifact) => {
+          artifact.generated_at = GENERATED;
+          artifact.metadata_json = currentArtifactMetadata(db.projects[0], GENERATED);
+        });
+      });
+      await renderPage();
+      const reporting = document.getElementById("project-reporting") as HTMLElement;
+      expect(within(reporting).getByText("Recent packets current")).toBeInTheDocument();
+      expect(within(reporting).getByText("The recent packets are current")).toBeInTheDocument();
+      expect(within(reporting).getByText("Showing 2 most recent of 12")).toBeInTheDocument();
+      expect(within(reporting).getByText(/Checks cover the four most recent reports/)).toBeInTheDocument();
+      expect(reportsLimitMock).toHaveBeenCalledWith(4);
+      expect(reportsEqMock).toHaveBeenCalledWith("project_id", "70000000-0000-4000-8000-000000000001");
+    });
+  });
+
   it("surfaces project-linked report freshness guidance", async () => {
     await renderPage("overview");
 
     expect(screen.getByText(/Are this project’s reports up to date\?/i)).toBeInTheDocument();
     expect(screen.getByText(/Downtown Safety Packet needs attention/i)).toBeInTheDocument();
     expect(
-      screen.getByText(/Next action: open this report and regenerate the packet, then review the governance hold before release reuse\./i)
+      screen.getByText(/Next action: open this report and regenerate the packet, then review the hold before sharing the packet\./i)
     ).toBeInTheDocument();
-    expect(screen.getByText(/1 need attention/i)).toBeInTheDocument();
-    expect(screen.getByText(/Showing 2 most recent report records/i)).toBeInTheDocument();
+    expect(screen.getByText(/2 need attention/i)).toBeInTheDocument();
+    expect(screen.getByText(/Showing 2 most recent reports/i)).toBeInTheDocument();
     expect(screen.getAllByText(/^2$/).length).toBeGreaterThan(0);
-    expect(screen.getByText(/Reports that need regenerating or a review sign-off/i)).toBeInTheDocument();
+    expect(screen.getByText(/Recent reports needing refresh, evidence review or a release check/i)).toBeInTheDocument();
     expect(screen.getAllByText(/Evidence-backed/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/Governance holds/i)).toBeInTheDocument();
     expect(screen.getAllByText(/Blocked gate: G02/i).length).toBeGreaterThan(0);
@@ -1530,7 +1790,7 @@ describe("ProjectDetailPage", () => {
     expect(screen.getByText(/Linked outputs across this project/i)).toBeInTheDocument();
     expect(screen.getByText(/What this project feeds, and whether each one is current/i)).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /^Linked outputs across this project/ })).toBeInTheDocument();
-    expect(screen.getByText(/Regeneration needed/i)).toBeInTheDocument();
+    expect(screen.getByText(/Evidence needs review/i)).toBeInTheDocument();
     expect(screen.getByText(/Scenario basis visible/i)).toBeInTheDocument();
     expect(screen.getByText(/1 scenario set · 1 active · 1 baseline · 1 ready alternative/i)).toBeInTheDocument();
     expect(screen.getByText(/Review the scenario set, then confirm downstream report packets reference the same comparison basis/i)).toBeInTheDocument();
@@ -1579,7 +1839,7 @@ describe("ProjectDetailPage", () => {
     await rerenderOnTab("funding");
     expect(
       screen.getByText(
-        /Saved comparison context from Downtown Safety Packet can support grant planning language or prioritization framing for this funding stack\./i
+        /Saved comparison context from Downtown Safety Packet requires evidence review before reuse\./i
       )
     ).toBeInTheDocument();
   });
@@ -1594,7 +1854,7 @@ describe("ProjectDetailPage", () => {
     await renderPage();
     const summary = screen.getAllByText(/^Evidence-backed$/)[0].closest("div");
     expect(summary).not.toBeNull();
-    expect(within(summary as HTMLElement).getByText(supported ? "2" : "0")).toBeInTheDocument();
+    expect(within(summary as HTMLElement).getByText(metadata === null ? "Unavailable" : supported ? "2" : "0")).toBeInTheDocument();
   });
 
   it.each([
@@ -1699,8 +1959,8 @@ describe("ProjectDetailPage", () => {
     expect(screen.queryByText(/Board Packet needs attention/i)).not.toBeInTheDocument();
     expect(
       screen.getByText(baseline === "current"
-        ? "Next action: open this report and review the governance hold before release reuse."
-        : "Next action: open this report and review the unassessed source evidence, then review the governance hold before release reuse.")
+        ? "Open this report and review the hold before sharing the packet."
+        : "Review this report’s evidence before reusing its packet, then review the hold before sharing the packet.")
     ).toBeInTheDocument();
     if (baseline === "current") {
       expect(screen.getAllByText("The latest packet is current with the saved report record and tracked source timestamps.").length).toBeGreaterThan(0);
@@ -1717,9 +1977,9 @@ describe("ProjectDetailPage", () => {
         : /jurisdiction assessment could not be checked against current inputs/i).length).toBeGreaterThan(0);
     }
     expect(projectSelectMock).toHaveBeenCalledWith(expect.stringContaining("jurisdiction_context"));
-    expect(reportArtifactsSelectMock).toHaveBeenCalledWith("report_id, generated_at, metadata_json");
+    expect(packetProjectionMock).toHaveBeenCalledWith(expect.stringContaining("report_artifacts!report_id(id, generated_at, metadata_json)"), expect.objectContaining({ projectId: "70000000-0000-4000-8000-000000000001", reportIds: expect.arrayContaining(["report-1", "report-2"]) }));
     expect(screen.getAllByText(/Blocked gate: G02/i).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/1 need attention/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(baseline === "current" ? /1 need attention/i : /2 need attention/i).length).toBeGreaterThan(0);
   });
 
   it("keeps artifact-backed linked reports in current-packet posture when report generated_at is null", async () => {
@@ -1779,7 +2039,7 @@ describe("ProjectDetailPage", () => {
     expect(within(boardPacketCard as HTMLElement).queryByText("No packet yet")).not.toBeInTheDocument();
     expect(within(boardPacketCard as HTMLElement).queryByText("Source evidence unassessed")).not.toBeInTheDocument();
     expect(projectSelectMock).toHaveBeenCalledWith(expect.stringContaining("jurisdiction_context"));
-    expect(reportArtifactsSelectMock).toHaveBeenCalledWith("report_id, generated_at, metadata_json");
+    expect(packetProjectionMock).toHaveBeenCalledWith(expect.stringContaining("report_artifacts!report_id(id, generated_at, metadata_json)"), expect.objectContaining({ projectId: "70000000-0000-4000-8000-000000000001", reportIds: expect.arrayContaining(["report-1", "report-2"]) }));
   });
 
   it("surfaces deliverable budget chips and honest coverage copy", async () => {
@@ -1906,7 +2166,7 @@ describe("ProjectDetailPage", () => {
     await renderPage("funding");
 
     const [awardColumns, awardOptions] = fundingAwardsSelectMock.mock.calls[0];
-    for (const column of ["closure_basis", "closed_at", "closure_note", "reopened_at"]) {
+    for (const column of ["spending_status", "closure_basis", "closed_at", "closure_note", "closure_released_amount", "reopened_at"]) {
       expect(awardColumns, `the funding_awards select must name ${column}`).toContain(column);
     }
     expect(awardOptions).toEqual({ count: "exact" });
@@ -2231,6 +2491,20 @@ describe("ProjectDetailPage", () => {
 
     expect(screen.queryByText("No funding opportunities are linked to this project yet.")).toBeNull();
     expect(screen.getByText(/Linked funding opportunities could not be read/i)).toBeInTheDocument();
+  });
+
+  it.each([false, true])("shows dedicated ceiling explanations beside project notes, fallback %s", async (fallback) => {
+    const result = { data: [{ id: "ceiling-request", funding_award_id: "ceiling-award", invoice_number: "CEILING-1", billing_basis: "time_and_materials", status: "submitted", invoice_date: "2026-01-01", due_date: null, amount: 100, retention_percent: 0, retention_amount: 0, net_amount: 100, supporting_docs_status: "complete", submitted_to: null, caltrans_posture: "not_assessed", notes: "Prior project note", over_ceiling_note: "Dedicated project basis", created_at: "2026-01-01", funding_awards: { id: "ceiling-award", title: "Pedestrian inventory and public meeting records" } }], error: null };
+    if (fallback) invoicesLimitMock.mockResolvedValueOnce({ data: null, error: { message: "column reimbursement_profile_id does not exist" } });
+    invoicesLimitMock.mockResolvedValue(result);
+    await renderPage("funding");
+    expect(screen.getByText("Award Pedestrian inventory and public meeting records")).toHaveClass(
+      "max-w-full", "whitespace-normal", "[overflow-wrap:anywhere]"
+    );
+    expect(screen.getByText("Prior project note")).toBeInTheDocument();
+    expect(screen.getByText("Over-ceiling explanation:").parentElement).toHaveTextContent("Dedicated project basis");
+    expect(invoicesSelectMock.mock.calls).toHaveLength(fallback ? 2 : 1);
+    for (const [columns] of invoicesSelectMock.mock.calls) expect(columns.split(", ")).toContain("over_ceiling_note");
   });
 
   it("discloses a failed reimbursement-invoice read", async () => {
@@ -2564,15 +2838,38 @@ describe("ProjectDetailPage", () => {
 
       expect(
         screen.getByText(
-          "$255,000.00 requested on linked award invoices, $170,000.00 paid, $85,000.00 outstanding, and $145,000.00 still not yet invoiced."
+          "$255,000.00 claimed gross. $255,000.00 requested net, $170,000.00 paid and $85,000.00 outstanding."
         )
       ).toBeInTheDocument();
       expect(screen.getByText(/Reimbursed \$170,000\.00 · Outstanding \$85,000\.00/)).toBeInTheDocument();
       expect(screen.getByText("Outstanding $85,000.00")).toBeInTheDocument();
+      expect(screen.getByText("$145,000.00 uninvoiced on open awards.")).toBeInTheDocument();
       expect(screen.queryByText(/\$150,000\.00 requested/)).toBeNull();
       // KI-2026-11-16-143: the scan's reimbursement and closeout figures say
       // what they are. 85,000 outstanding + 145,000 not yet invoiced = 230,000.
       expect(screen.getAllByText("$230,000.00 not yet paid")).toHaveLength(2);
+    });
+
+    it("keeps a retained payment and excess claim on different awards separate in Funding", async () => {
+      const other = "70000000-0000-4000-8000-000000000331";
+      fundingAwardsLimitMock.mockResolvedValue({
+        data: [AWARD_ID, other].map((id) => ({
+          id, title: id === other ? "Second award" : "First award", project_id: "70000000-0000-4000-8000-000000000001",
+          awarded_amount: 1000, match_amount: 0, match_posture: "not_required", spending_status: "active",
+          funding_opportunities: null, programs: null, risk_flag: "none", notes: null,
+          updated_at: twelve[0].created_at, created_at: twelve[0].created_at,
+        })), error: null,
+      });
+      awardInvoicesLimitMock.mockResolvedValue({ data: [
+        { ...twelve[0], funding_award_id: AWARD_ID, status: "paid", amount: 400, retention_percent: 10, net_amount: 360 },
+        { ...twelve[1], funding_award_id: other, status: "internal_review", amount: 1200, net_amount: 1200 },
+      ], error: null });
+      await renderPage("funding");
+      expect(screen.getByText("70% of award ceilings used by gross claims")).toBeInTheDocument();
+      expect(screen.getByText("$1,600.00 claimed gross. $1,560.00 requested net, $360.00 paid and $1,200.00 outstanding.")).toBeInTheDocument();
+      expect(screen.getByText("$600.00 uninvoiced on open awards. $40.00 held from paid requests. $200.00 above individual ceilings, excluded from the percentage.")).toBeInTheDocument();
+      expect(screen.getByText("Closeout blocked")).toBeInTheDocument();
+      expect(screen.queryByText(/\$400\.00 remains uninvoiced/)).toBeNull();
     });
 
     it("withholds every reimbursement total when the award read's count and length differ", async () => {
@@ -2586,7 +2883,7 @@ describe("ProjectDetailPage", () => {
         screen.getAllByText("Reimbursement totals withheld: 12 of 13 award invoice records loaded.").length
       ).toBeGreaterThan(0);
       expect(screen.getByText(/Reimbursed and outstanding withheld/)).toBeInTheDocument();
-      expect(screen.queryByText(/requested on linked award invoices/)).toBeNull();
+      expect(screen.queryByText(/claimed gross\.|requested net,|uninvoiced on open awards/)).toBeNull();
     });
 
     it("withholds the register totals when the project read comes back short", async () => {
@@ -2658,6 +2955,72 @@ describe("ProjectDetailPage", () => {
       expect(screen.getByText("Obligated on 2026-03-10.")).toBeInTheDocument();
       expect(screen.getByLabelText("Date the award was obligated, authorized or allocated")).toHaveValue("2026-03-10");
       expect(screen.queryByText(/2026-03-15/)).toBeNull();
+    });
+
+    it("keeps a met award without a due date out of Next obligation", async () => {
+      seedOverdueAward();
+      const [award] = (await fundingAwardsLimitMock()).data;
+      fundingAwardsLimitMock.mockResolvedValue({
+        data: [{ ...award, obligation_due_at: null, obligated_on: "2026-03-31" }],
+        error: null,
+      });
+
+      await renderPage("funding");
+
+      const card = within(screen.getByText("Next obligation").parentElement!);
+      expect(card.getByText("Obligated on 2026-03-31. No obligation deadline is ahead.")).toBeInTheDocument();
+      expect(card.queryByText(award.title)).toBeNull();
+      expect(screen.queryByText(/Obligation (due )?Unknown/i)).toBeNull();
+      expect(fundingAwardsSelectMock.mock.calls[0][0].split(/,\s*/)).toContain("obligated_on");
+    });
+
+    it("names the award still due when another met the same deadline by milestone", async () => {
+      seedOverdueAward();
+      const [award] = (await fundingAwardsLimitMock()).data;
+      fundingAwardsLimitMock.mockResolvedValue({
+        data: [award, { ...award, id: "still-due", title: "Bridge award" }],
+        error: null,
+      });
+      obligationMilestonesEqMock.mockResolvedValue({
+        data: [{ funding_award_id: award.id, status: "complete", actual_date: "2026-03-15" }],
+        error: null,
+      });
+
+      await renderPage("funding");
+
+      const card = within(screen.getByText("Next obligation").parentElement!);
+      expect(card.getByText("Bridge award")).toBeInTheDocument();
+      expect(card.getByText(/^Obligation due /)).toBeInTheDocument();
+    });
+
+    it("keeps an undated award visible beside a completed one", async () => {
+      seedOverdueAward();
+      const [award] = (await fundingAwardsLimitMock()).data;
+      fundingAwardsLimitMock.mockResolvedValue({
+        data: [
+          { ...award, obligated_on: "2026-03-04" },
+          { ...award, obligation_due_at: null, id: "undated", title: "Undated award" },
+        ],
+        error: null,
+      });
+      await renderPage("funding");
+      const card = within(screen.getByText("Next obligation").parentElement!);
+      expect(card.getByText("1 of 2 awards obligated. Check the missing obligation date.")).toBeInTheDocument();
+      expect(card.queryByText(/No obligation deadline is ahead/)).toBeNull();
+    });
+
+    it("directs the planner to the award conditions when obligation clocks follow versioned terms", async () => {
+      seedOverdueAward();
+      const [award] = (await fundingAwardsLimitMock()).data;
+      fundingAwardsLimitMock.mockResolvedValue({
+        data: [{ ...award, latest_handoff_revision_id: "version-1", current_handoff_revision_id: "version-1", currency_code: "USD" }],
+        error: null,
+      });
+      await renderPage("funding");
+      const card = within(screen.getByText("Next obligation").parentElement!);
+      expect(card.getByText("Review award conditions")).toBeInTheDocument();
+      expect(card.getByText("Check the obligation dates for each award version.")).toBeInTheDocument();
+      expect(card.queryByText(/No obligation date recorded/)).toBeNull();
     });
 
     it("still says overdue when the milestone is not complete", async () => {

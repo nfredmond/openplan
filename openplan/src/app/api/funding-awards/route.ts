@@ -168,10 +168,8 @@ export async function POST(request: NextRequest) {
         {
           error: "An award cannot be created already closed by choosing a spending status",
           details:
-            "Being fully spent is the outcome of a close-out (paid invoices covering the awarded " +
-            "amount, a close-out milestone on the project, the project's funding posture rebuilt), and " +
-            "a new award has no invoices linked to it yet. Create the award open and close it out when " +
-            "its reimbursements are paid, or, if it closed outside OpenPlan, send a " +
+            "A new award has no linked invoices. Create it open. Once payments are complete, " +
+            "close billing and account for any released balance. If it closed outside OpenPlan, send a " +
             "`recordClosedOnImport` intent with a written basis. That records the closure as your " +
             "statement rather than as verified coverage, and says so permanently on the record.",
         },

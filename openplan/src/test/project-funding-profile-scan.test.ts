@@ -138,3 +138,43 @@ describe("project funding profile scan", () => {
     expect(scan.lanes.find((lane) => lane.id === "closeout")?.nextAction).toContain("operator review");
   });
 });
+
+
+describe("shared report advice funding evidence", () => {
+  const summary = () => buildProjectFundingStackSummary({ funding_need_amount: 500_000, local_match_need_amount: 0 }, [], [], []);
+
+  it.each([
+    { state: "unassessed", statusLabel: "Evidence unassessed", next: "Review unavailable evidence" },
+    { state: "stale", statusLabel: "Refresh recommended", next: "Refresh the comparison packet" },
+    { state: "no_packet", statusLabel: "No packet", next: "Generate the first comparison packet" },
+    { state: "current", statusLabel: "Evidence linked", next: "Review source context" },
+  ] as const)("retains $state comparison standing", ({ state, statusLabel, next }) => {
+    const comparisonStanding = state === "unassessed" || state === "stale" ? { state, reasons: ["The saved source could not be compared."] } : { state };
+    const evidence = buildProjectFundingProfileScan({ summary: summary(), hasComparisonEvidence: true, comparisonStanding }).lanes.find((lane) => lane.id === "evidence_support");
+    expect(evidence?.statusLabel).toBe(statusLabel);
+    expect(evidence?.status).toBe(state === "current" ? "ready" : "attention");
+    expect(evidence?.nextAction).toContain(next);
+    if (state === "unassessed" || state === "stale") expect(evidence?.detail).toBe("The saved source could not be compared.");
+  });
+
+  it.each([false, true])("keeps unreadable comparison evidence distinct from absent with retained support %s", (hasComparisonEvidence) => {
+    const evidence = buildProjectFundingProfileScan({ summary: summary(), hasComparisonEvidence, reportEvidenceUnavailable: true,
+      comparisonStanding: { state: "current" } }).lanes.find((lane) => lane.id === "evidence_support");
+    expect(evidence).toMatchObject({ status: "attention", statusLabel: "Evidence unavailable" });
+    expect(evidence?.detail).toContain("unassessed, not absent");
+    expect(evidence?.nextAction).toContain("Retry the report evidence check");
+  });
+
+  it("keeps a governance hold on current comparison evidence", () => {
+    const evidence = buildProjectFundingProfileScan({ summary: summary(), hasComparisonEvidence: true,
+      comparisonStanding: { state: "current" }, comparisonGovernanceHold: true }).lanes.find((lane) => lane.id === "evidence_support");
+    expect(evidence).toMatchObject({ status: "attention", statusLabel: "Governance hold" });
+    expect(evidence?.nextAction).toContain("Clear or document the governance hold");
+  });
+
+  it("limits absent comparison evidence to the four most recent reports", () => {
+    const evidence = buildProjectFundingProfileScan({ summary: summary(), reviewedReportCount: 4 }).lanes.find((lane) => lane.id === "evidence_support");
+    expect(evidence?.statusLabel).toBe("Evidence not linked");
+    expect(evidence?.detail).toContain("among the 4 most recent reports");
+  });
+});

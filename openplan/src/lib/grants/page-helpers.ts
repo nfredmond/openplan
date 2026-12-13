@@ -95,7 +95,13 @@ export type FundingAwardRow = import("@/lib/grants/award-handoff").ComparableAwa
   awarded_amount: number | string | null;
   match_amount: number | string | null;
   obligation_due_at: string | null;
+  obligated_on?: string | null;
   spending_status: string | null;
+  closure_basis?: string | null;
+  closed_at?: string | null;
+  closure_note?: string | null;
+  closure_released_amount?: number | string | null;
+  reopened_at?: string | null;
   risk_flag: string | null;
   notes: string | null;
   updated_at: string;
@@ -137,6 +143,7 @@ export type BillingInvoiceRow = import("@/lib/grants/award-handoff").ManagedInvo
   project_id: string | null;
   funding_award_id: string | null;
   invoice_number: string | null;
+  over_ceiling_note?: string | null;
   status: string;
   due_date: string | null;
   amount: number | string | null;
@@ -271,7 +278,11 @@ export function compareGrantModelingTriageProjects(
 ) {
   const modelingDifference = compareProjectGrantModelingEvidenceForQueue(
     left.modelingEvidence,
-    right.modelingEvidence
+    right.modelingEvidence,
+    {
+      left: !left.modelingEvidence && left.modelingReadiness?.key === "unassessed",
+      right: !right.modelingEvidence && right.modelingReadiness?.key === "unassessed",
+    }
   );
   if (modelingDifference !== 0) {
     return modelingDifference;
@@ -287,7 +298,8 @@ export function compareGrantModelingTriageProjects(
 export function compareFundingOpportunitiesForGrantsQueue(
   left: FundingOpportunityRow & { project: ProjectOption | null },
   right: FundingOpportunityRow & { project: ProjectOption | null },
-  modelingEvidenceByProjectId: Map<string, ProjectGrantModelingEvidence>
+  modelingEvidenceByProjectId: Map<string, ProjectGrantModelingEvidence>,
+  unavailableProjects: ReadonlySet<string>
 ) {
   const priorityDifference = getOpportunityPriority(left) - getOpportunityPriority(right);
   if (priorityDifference !== 0) {
@@ -302,7 +314,11 @@ export function compareFundingOpportunitiesForGrantsQueue(
     : null;
   const modelingDifference = compareProjectGrantModelingEvidenceForQueue(
     leftModelingEvidence,
-    rightModelingEvidence
+    rightModelingEvidence,
+    {
+      left: Boolean(left.project && unavailableProjects.has(left.project.id)),
+      right: Boolean(right.project && unavailableProjects.has(right.project.id)),
+    }
   );
   if (modelingDifference !== 0) {
     return modelingDifference;
@@ -455,7 +471,7 @@ export function getReimbursementActionLabel(
     case "in_review":
       return "Review in-flight reimbursement";
     case "partially_paid":
-      return "Close remaining reimbursement";
+      return "Review remaining reimbursement";
     case "paid":
       return "Review paid billing record";
     default:

@@ -222,3 +222,33 @@ describe("project controls summary", () => {
     );
   });
 });
+
+
+describe("shared report advice controls", () => {
+  it("reviews unassessed evidence before comparison reuse", () => {
+    const summary = buildProjectControlsSummary([], [], [], { unassessedCount: 1, comparisonBackedCount: 1,
+      reviewedReportCount: 4, recommendedReportId: "unknown", recommendedReportTitle: "Unassessed packet" });
+    expect(summary.controlHealth).toBe("attention");
+    expect(summary.attentionSummary.reportPackets.count).toBe(1);
+    expect(summary.attentionSummary.reportPackets.detail).toContain("Among the 4 most recent reports, review flagged evidence");
+    expect(summary.recommendedNextAction).toMatchObject({ label: "Review report evidence", targetId: "project-reporting", targetRowId: "project-report-unknown" });
+    expect(summary.recommendedNextAction.detail).toContain("Among the 4 most recent reports, 1 report has unassessed evidence");
+    expect(summary.recommendedNextAction.detail).toContain("before deciding whether");
+  });
+
+  it("keeps unavailable reports in attention without fabricating packet counts", () => {
+    const summary = buildProjectControlsSummary([], [], [], { readState: "unreadable" });
+    expect(summary.controlHealth).toBe("attention");
+    expect(summary.attentionSummary.reportPackets.count).toBe(0);
+    expect(summary.recommendedNextAction.label).toBe("Retry the report check");
+  });
+
+  it.each(["unreadable", "schema_pending"] as const)("retries %s reports before prescribing packet work or reuse", (readState) => {
+    const summary = buildProjectControlsSummary([], [], [], { readState, comparisonBackedCount: 1, refreshRecommendedCount: 1 });
+    expect(summary.controlHealth).toBe("attention");
+    expect(summary.recommendedNextAction.label).toBe(readState === "unreadable" ? "Retry the report check" : "Check report setup");
+    expect(summary.recommendedNextAction.targetId).toBe("project-reporting");
+    expect(summary.recommendedNextAction.targetRowId).toBeUndefined();
+    expect(summary.recommendedNextAction.detail).toContain(readState === "unreadable" ? "could not be read" : "setup is pending");
+  });
+});

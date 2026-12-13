@@ -1,7 +1,115 @@
+import { buildAssistantPreview, buildAssistantResponse } from "@/lib/assistant/respond";
+import { buildAssistantChatContextLines } from "@/lib/assistant/chat-context";
+import type { WorkspaceAssistantContext } from "@/lib/assistant/context";
 import { describe, expect, it } from "vitest";
 import { buildWorkspaceOperationsSummaryFromSourceRows } from "@/lib/operations/workspace-summary";
 
 describe("workspace operations summary", () => {
+  function awardFollowThrough(basis: string, withOpenAward = false, withUnlinkedRequest = false, fundingNeed = 0) {
+    const award = {
+      id: "closed", project_id: "p", title: "Award", funding_opportunity_id: null, awarded_amount: 1000,
+      spending_status: "fully_spent", closure_basis: basis, closed_at: "2026-12-01T12:00:00Z",
+      closure_released_amount: basis === "reconciled_with_balance" ? 400 : null, updated_at: null,
+    };
+    const invoice = {
+      id: "paid", project_id: "p", funding_award_id: award.id,
+      status: "paid", amount: basis === "reconciled_with_balance" ? 600 : basis === "recorded_on_import" ? 400 : 1000,
+      retention_percent: 0, retention_amount: 0, due_date: null,
+    };
+    return buildWorkspaceOperationsSummaryFromSourceRows({
+      projects: [{ id: "p", name: "Project", status: "active", delivery_phase: "delivery", updated_at: null }],
+      plans: [], programs: [], reports: [], fundingOpportunities: [],
+      projectFundingProfiles: [{ project_id: "p", funding_need_amount: fundingNeed, local_match_need_amount: 0 }],
+      fundingAwards: withOpenAward ? [award, {
+        ...award, id: "open", spending_status: "active", closure_basis: null,
+        closure_released_amount: null, closed_at: null, awarded_amount: 250,
+      }] : [award],
+      fundingInvoices: withUnlinkedRequest ? [invoice, {
+        ...invoice, id: "unlinked", status: "draft", funding_award_id: null,
+      }] : [invoice],
+    });
+  }
+
+  it.each(["earned_coverage", "reconciled_with_balance", "recorded_on_import"])(
+    "keeps historical payments and unlinked requests off the billing queue for %s", (basis) => {
+      const summary = awardFollowThrough(basis, false, true);
+      expect(summary.counts.projectFundingReimbursementActiveProjects).toBe(0);
+      expect(summary.counts.projectFundingReimbursementStartProjects).toBe(0);
+      expect(summary.commandQueue.map((item) => item.key)).not.toContain("advance-project-reimbursement-invoicing");
+      expect(summary.commandQueue.map((item) => item.key)).not.toContain("relink-project-invoice-awards");
+    }
+  );
+
+  it.each([false, true])("discloses an unverified closure without offering billing, mixed awards = %s", (mixed) => {
+    const summary = awardFollowThrough("recorded_on_import", mixed);
+    expect(summary.nextCommand).toBeNull();
+    expect(summary.counts.projectFundingReimbursementStartProjects).toBe(0);
+    expect(summary.counts.projectFundingReimbursementActiveProjects).toBe(0);
+    expect(summary.headline).toBe("Reimbursement follow-up needs review");
+    expect(summary.posture).toBe("attention");
+    expect(summary.detail).toMatch(/verify.*closeout/i);
+    expect(summary.detail).not.toMatch(/no immediate|queue is clear/i);
+  });
+
+  it("keeps the closure limitation beside another valid command", () => {
+    const summary = awardFollowThrough("recorded_on_import", true, false, 1000);
+    expect(summary.nextCommand?.key).toBe("source-project-funding-opportunities");
+    expect(summary.detail).toContain(summary.nextCommand?.detail);
+    expect(summary.detail).toMatch(/verify.*closeout/i);
+  });
+
+  it("permits a clear queue after a verified release with no other work", () => {
+    const summary = awardFollowThrough("reconciled_with_balance");
+    expect(summary.posture).toBe("stable");
+    expect(summary.headline).toBe("Workspace command queue is clear");
+    expect(summary.detail).not.toMatch(/verify.*closeout/i);
+  });
+
+  it.each(["imported", "other command", "reconciled"])(
+    "carries the actual award review through the workspace assistant for %s", (caseName) => {
+      const verified = caseName === "reconciled";
+      const otherCommand = caseName === "other command";
+      const summary = awardFollowThrough(verified ? "reconciled_with_balance" : "recorded_on_import", !verified, false, otherCommand ? 1000 : 0);
+      const context: WorkspaceAssistantContext = {
+        kind: "workspace", workspace: { id: "workspace-1", name: "Planning", role: "owner" },
+        recentProject: null, recentRuns: [], currentRun: null, baselineRun: null,
+        transit: { readable: true, feeds: [], staleRefetchableFeed: null },
+        operationsSummary: summary,
+      };
+      const preview = buildAssistantPreview(context);
+      const chat = buildAssistantChatContextLines(context).join(" ");
+      const answers = ["workspace-overview", "workspace-funding"].map((id) => buildAssistantResponse(context, id));
+      expect(preview.operatorCue?.title).toBe(summary.headline);
+      if (verified) {
+        expect(preview.facts.join(" ")).toMatch(/queue is (currently )?clear/i);
+        expect(chat).not.toMatch(/verify.*closeout/i);
+        expect(answers[1].evidence).toContain("Need reimbursement packets: 0");
+        return;
+      }
+      expect(preview.operatorCue?.detail).toMatch(/verify.*closeout/i);
+      expect(preview.facts.join(" ")).toMatch(/verify.*closeout/i);
+      expect(chat).toMatch(/verify.*closeout/i);
+      for (const answer of answers) {
+        expect(answer.findings.join(" ")).toMatch(/verify.*closeout/i);
+        expect(answer.evidence.join(" ")).not.toMatch(/Need reimbursement packets: 0|Reimbursement follow-through active: 0/);
+      }
+      expect(JSON.stringify({ preview, chat, answers })).not.toMatch(/queue is (currently )?clear|no immediate command-queue pressure/i);
+      if (otherCommand) {
+        expect(preview.operatorCue?.title).toBe(summary.nextCommand?.title);
+        expect(preview.operatorCue?.detail).toContain(summary.nextCommand?.detail);
+        expect(chat).toContain(summary.nextCommand?.title);
+        expect(answers[0].findings.join(" ")).toContain(summary.nextCommand?.title);
+      }
+    }
+  );
+
+  it("keeps the open award in the start queue without recycling the closed award's payments", () => {
+    const summary = awardFollowThrough("reconciled_with_balance", true);
+    expect(summary.counts.projectFundingReimbursementStartProjects).toBe(1);
+    expect(summary.counts.projectFundingReimbursementActiveProjects).toBe(0);
+    expect(summary.commandQueue.find((item) => item.key === "start-project-reimbursement-packets")?.detail).toContain("$250");
+  });
+
   it("treats report write-back timestamps as source freshness for RTP packets", () => {
     const summary = buildWorkspaceOperationsSummaryFromSourceRows({
       projects: [],
@@ -202,6 +310,7 @@ describe("workspace operations summary", () => {
       reports: [
         {
           id: "report-modeled",
+          packet_freshness: { label: "Packet current", tone: "success", detail: "Checked against the project and the writeback receipt." },
           project_id: "project-modeled",
           title: "Mobility Grant Packet",
           status: "generated",

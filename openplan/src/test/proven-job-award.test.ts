@@ -645,6 +645,25 @@ describe("rule 9: screens", () => {
 });
 
 describe("rule 10: limits in the definition's words", () => {
+  it("keeps the historical retention finding separate from what the three zero-retention runs prove", () => {
+    const id = "retention-not-exercised";
+    expect(JOB.limitIdsClosed).toBe(true);
+    expect(JOB.requiredLimits).toHaveLength(13);
+    expect(JOB.requiredLimits).toContain(id);
+    expect(JOB.limitTexts[id]).toContain("All three demonstrations use zero retention.");
+    expect(JOB.limitTexts[id]).toContain("On November 17, 2026");
+    expect(JOB.limitTexts[id]).toContain("KI-2026-11-17-031");
+    expect(JOB.limitTexts[id]).toContain("do not test the safeguard against releasing held retention or show that retention was settled");
+    for (const text of [
+      "No retention was entered. A reconciled close-out today releases the ceiling minus net paid, which would count retention the funder holds as released (KI-2026-11-17-031), so the proof does not exercise retention.",
+      "All three demonstrations established that the funder released retention.",
+    ]) {
+      const record = proven();
+      record.limits.find((limit: Json) => limit.id === id).text = text;
+      refused(record, "record's retention-not-exercised limit does not carry its definition's words");
+    }
+  });
+
   it("refuses a record that leaves out a limit", () => {
     const record = proven();
     record.limits = record.limits.filter((limit: Json) => limit.id !== "paid-is-what-the-workspace-typed");
