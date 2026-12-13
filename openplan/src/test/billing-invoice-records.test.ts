@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   BILLING_INVOICE_STATUSES,
   buildBillingInvoicePriorityQueue,
@@ -9,6 +9,7 @@ import {
   isClaimedInvoiceStatus,
   filterBillingInvoiceRecordsByLinkage,
   filterBillingInvoiceRecordsByOverdueStatus,
+  resolveExactBillingInvoiceAwardMatch,
   summarizeAwardSubstantiation,
   summarizeBillingInvoiceLinkage,
   summarizeBillingInvoiceRecords,
@@ -274,6 +275,43 @@ describe("billing invoice record helpers", () => {
       isExactRelink: true,
     });
     expect(queue[1]?.isExactRelink).toBe(false);
+  });
+
+  it.each(["paid", "rejected"])("excludes %s records before classification and the queue limit", (status) => {
+    const records = [
+      { invoice_number: "SETTLED-UNLINKED", status, funding_award_id: null, amount: 90000 },
+      { invoice_number: "SETTLED-LINKED", status, funding_award_id: "award-1", amount: 80000 },
+      { invoice_number: "ACTIVE-DRAFT", status: "draft", funding_award_id: "award-1", amount: 100 },
+    ];
+    const classifyRecord = vi.fn(() => ({ priorityTier: 0 }));
+    const queue = buildBillingInvoicePriorityQueue(records, { limit: 1, classifyRecord });
+
+    expect(queue.map(({ record }) => record.invoice_number)).toEqual(["ACTIVE-DRAFT"]);
+    // Classification sees only active rows, but its match context is the full scoped register.
+    expect(classifyRecord.mock.calls).toEqual([[records[2], records]]);
+    expect(records.map((record) => record.status)).toEqual([status, status, "draft"]);
+  });
+
+  it("keeps drafts and every in-flight status with overdue ordering and full exact-match context", () => {
+    const records = [
+      { invoice_number: "DRAFT", project_id: "p1", status: "draft", funding_award_id: null, amount: 100 },
+      { invoice_number: "REVIEW", project_id: "p1", status: "internal_review", funding_award_id: null, amount: 200 },
+      { invoice_number: "SUBMITTED", project_id: "p2", status: "submitted", funding_award_id: "a2", amount: 300 },
+      { invoice_number: "APPROVED", project_id: "p2", status: "approved_for_payment", funding_award_id: "a2", amount: 400 },
+      { invoice_number: "OVERDUE", project_id: "p3", status: "submitted", funding_award_id: "a3", amount: 10, due_date: "2026-01-01" },
+    ];
+    const classifyRecord = (record: (typeof records)[number], context: typeof records) =>
+      resolveExactBillingInvoiceAwardMatch(record, context, [{ id: "a1", project_id: "p1" }])
+        ? { priorityTier: 0, isExactRelink: true }
+        : null;
+    const queue = buildBillingInvoicePriorityQueue(records, { now: "2026-03-15T12:00:00Z", limit: 5, classifyRecord });
+    expect(queue.map(({ record }) => record.invoice_number)).toEqual(["REVIEW", "DRAFT", "OVERDUE", "APPROVED", "SUBMITTED"]);
+    expect(queue.map(({ isOutstanding }) => isOutstanding)).toEqual([true, false, true, true, true]);
+    expect(queue.map(({ isOverdue }) => isOverdue)).toEqual([false, false, true, false, false]);
+    expect(queue.every(({ isExactRelink }) => !isExactRelink)).toBe(true);
+    expect(buildBillingInvoicePriorityQueue(records, { limit: 1, classifyRecord })[0]).toMatchObject({
+      record: { invoice_number: "REVIEW" }, isExactRelink: false,
+    });
   });
 });
 
