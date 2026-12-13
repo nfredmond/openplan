@@ -12,7 +12,7 @@
  *
  * When the measure's rule is narrative text (an ordinance the descriptor's
  * closed vocabulary cannot express), the categories are the distinct ones a
- * person has already entered by hand into `measure_allocations`. That keeps an
+ * person has already entered by hand for the selected period. That keeps an
  * unusual ordinance usable rather than blocked, and it is still the measure's
  * own answer rather than this route's.
  *
@@ -33,23 +33,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { BODY_LIMITS, readJsonWithLimit } from "@/lib/http/body-limit";
-import { classifyRouteReadFailure } from "@/lib/http/read-outcome";
 import { unconfirmedInsertResponse, isWriteFailure, writeMatchedNoRows } from "@/lib/http/write-outcome";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { createClient } from "@/lib/supabase/server";
-import { parseMeasureAllocationRule, type MeasureAllocationRule } from "@/lib/measures/allocation";
-import {
-  checkMeasureClaimEligibility,
-  resolveMeasureClaimCategories,
-  MEASURE_CLAIM_COLUMNS,
-} from "@/lib/measures/claims";
-import {
-  MEASURE_ALLOCATION_COLUMNS,
-  MEASURE_ALLOCATION_RULE_COLUMNS,
-  MEASURE_FUND_PERIOD_COLUMNS,
-  MEASURE_RECIPIENT_COLUMNS,
-  resolveAllocationRuleInForce,
-} from "@/lib/measures/fund";
+import { MEASURE_CLAIM_COLUMNS } from "@/lib/measures/claims";
+import { checkClaimFiling } from "@/lib/measures/claim-filing";
 import { authorizeMeasureWrite } from "@/lib/measures/write-authorization";
 import { todayInWorkspace } from "@/lib/time/workspace-calendar";
 
@@ -109,112 +97,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ me
       }
     }
 
-    /* THE PERIOD — it carries the date the rule version is resolved from, and
-       the fiscal year the claim is bucketed under. */
-    const periodResult = await supabase
-      .from("measure_fund_periods")
-      .select(MEASURE_FUND_PERIOD_COLUMNS)
-      .eq("id", payload.data.periodId)
-      .eq("measure_fund_id", authorization.fund.id)
-      .maybeSingle();
-    const periodFailure = classifyRouteReadFailure("the period", periodResult);
-    if (periodFailure) {
-      audit.error("period_lookup_failed", { message: periodFailure.message });
-      return NextResponse.json(periodFailure.body, { status: periodFailure.status });
-    }
-    const period = periodResult.data as { id: string; period_start: string; fiscal_year_label: string } | null;
-    if (!period) return NextResponse.json({ error: "Period not found" }, { status: 404 });
-
-    /* THE RECIPIENT — and whether it is still allowed to file. */
-    const recipientResult = await supabase
-      .from("measure_recipients")
-      .select(MEASURE_RECIPIENT_COLUMNS)
-      .eq("id", payload.data.recipientId)
-      .eq("measure_fund_id", authorization.fund.id)
-      .maybeSingle();
-    const recipientFailure = classifyRouteReadFailure("the recipient", recipientResult);
-    if (recipientFailure) {
-      audit.error("recipient_lookup_failed", { message: recipientFailure.message });
-      return NextResponse.json(recipientFailure.body, { status: recipientFailure.status });
-    }
-    const recipient = recipientResult.data as { id: string; name: string; is_active: boolean } | null;
-    if (!recipient) return NextResponse.json({ error: "Recipient not found" }, { status: 404 });
-
-    /* WHAT THE MEASURE SAYS ITS MONEY IS FOR. */
-    const rulesResult = await supabase
-      .from("measure_allocation_rules")
-      .select(MEASURE_ALLOCATION_RULE_COLUMNS)
-      .eq("measure_fund_id", authorization.fund.id);
-    const ruleFailure = classifyRouteReadFailure("the allocation rules", rulesResult);
-    if (ruleFailure) {
-      audit.error("rule_lookup_failed", { message: ruleFailure.message });
-      return NextResponse.json(ruleFailure.body, { status: ruleFailure.status });
-    }
-    const inForce = resolveAllocationRuleInForce(
-      ((rulesResult.data as Array<{ id: string; rule: unknown; effective_from: string }> | null) ?? []),
-      period.period_start
-    );
-
-    let rule: MeasureAllocationRule | null = null;
-    if (inForce) {
-      try {
-        rule = parseMeasureAllocationRule(inForce.rule);
-      } catch (error) {
-        const message = error instanceof Error ? error.message : "unreadable";
-        audit.error("stored_rule_unreadable", { ruleId: inForce.id, message });
-        return NextResponse.json(
-          { error: `The allocation rule in force for this period could not be read: ${message}` },
-          { status: 409 }
-        );
-      }
-    }
-
-    // The hand-entered fallback: a narrative ordinance's categories are the
-    // ones somebody has actually allocated to. Read only when needed, so the
-    // ordinary path costs one query fewer.
-    let recordedAllocationCategoryIds: string[] = [];
-    if (!rule || ("kind" in rule && rule.kind === "narrative")) {
-      const allocationsResult = await supabase
-        .from("measure_allocations")
-        .select(MEASURE_ALLOCATION_COLUMNS)
-        .eq("measure_fund_id", authorization.fund.id);
-      const allocationFailure = classifyRouteReadFailure("the recorded allocations", allocationsResult);
-      if (allocationFailure) {
-        audit.error("allocation_lookup_failed", { message: allocationFailure.message });
-        return NextResponse.json(allocationFailure.body, { status: allocationFailure.status });
-      }
-      recordedAllocationCategoryIds = ((allocationsResult.data as Array<{ category_id: string }> | null) ?? []).map(
-        (row) => row.category_id
-      );
-    }
-
-    const categories = resolveMeasureClaimCategories({ rule, recordedAllocationCategoryIds });
-    if (!categories.ok) {
-      audit.warn("no_categories_recorded", { measureId: parsedParams.data.measureId });
-      return NextResponse.json({ error: categories.message, reason: categories.reason }, { status: 409 });
-    }
-
-    const eligibility = checkMeasureClaimEligibility({
-      categories: categories.categories,
-      categoryId: payload.data.categoryId,
-      recipient,
-    });
-    if (!eligibility.ok) {
-      audit.warn("claim_ineligible", {
-        measureId: parsedParams.data.measureId,
-        reason: eligibility.reason,
-        categoryId: payload.data.categoryId,
-      });
-      return NextResponse.json(
-        {
-          error: eligibility.message,
-          reason: eligibility.reason,
-          declaredCategoryIds: eligibility.declaredCategoryIds,
-          categorySource: categories.source,
-        },
-        { status: 400 }
-      );
-    }
+    const filing = await checkClaimFiling(supabase, audit, authorization.fund.id, payload.data);
+    if (!filing.ok) return filing.response;
+    const { period, recipient, categories, eligibility } = filing;
 
     const { data, error } = await supabase
       .from("measure_claims")

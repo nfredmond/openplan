@@ -1,0 +1,232 @@
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import MeasureFundPage from "@/app/(app)/programs/[programId]/measure/page";
+import { readMeasureBatches, readMeasureRows } from "@/lib/measures/fund-reads";
+
+const program = "acc81acc-028e-49cb-b41e-701db5a2af0f";
+type Row = Record<string, unknown>;
+let records: Record<string, Row[]>;
+let failure: string | null;
+let reads: Array<{ table: string; columns: string[]; order: string[]; from: number; filters: Row }>;
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: vi.fn() }),
+  notFound: () => { throw new Error("unexpected missing program"); },
+  redirect: () => { throw new Error("unexpected anonymous visit"); },
+}));
+vi.mock("@/lib/workspaces/current", () => ({
+  loadCurrentWorkspaceMembership: async () => ({ membership: { workspace_id: "workspace", role: "admin" } }),
+}));
+vi.mock("@/lib/supabase/server", () => ({
+  createClient: async () => ({
+    auth: { getUser: async () => ({ data: { user: { id: "operator" } } }) },
+    from: (table: string) => ({
+      select: (fields: string, opts?: { count?: string }) => query(table, fields, opts?.count === "exact"),
+    }),
+  }),
+}));
+
+// Apply the requested projection and filters. The gateway returns one row per request.
+function query(table: string, fields: string, counted: boolean) {
+  const columns = fields.split(/,\s*/);
+  const filters: Row = {};
+  const order: string[] = [];
+  const rows = () => records[table].filter((row) => Object.entries(filters).every(([key, value]) =>
+    Array.isArray(value) ? value.includes(row[key]) : row[key] === value
+  )).map((row) => Object.fromEntries(columns.map((key) => [key, row[key]])));
+  const error = table === failure ? { message: "Temporary read failure" } : null;
+  const builder = {
+    eq(key: string, value: string) { filters[key] = value; return builder; },
+    in(key: string, value: string[]) { filters[key] = value; return builder; },
+    order(key: string) { order.push(key); return builder; },
+    async range(from: number, to: number) {
+      reads.push({ table, columns, order, from, filters });
+      const all = rows();
+      return { data: error ? null : all.slice(from, Math.min(from + 1, to + 1)), error, count: counted ? all.length : null };
+    },
+    async maybeSingle() { return { data: rows()[0] ?? null, error }; },
+    async limit(n: number) { return { data: error ? null : rows().slice(0, n), error }; },
+  };
+  return builder;
+}
+
+function version(category: string, split: boolean) {
+  return {
+    version: 1,
+    categories: [{
+      id: category, label: category, percentOfAllocable: 100,
+      distribution: split ? { kind: "return_to_source", basisId: "population" } : { kind: "pooled" },
+    }],
+    basisDefinitions: split ? [{ id: "population", label: "Population", statedSourceNote: "Certified estimate in the synthetic ordinance." }] : [],
+  };
+}
+
+beforeEach(() => {
+  failure = null;
+  reads = [];
+  records = {
+    programs: [{ id: program, workspace_id: "workspace", program_type: "local_measure", title: "Synthetic local measure" }],
+    measure_funds: [{ id: "fund", program_id: program, currency_code: "USD", public_share_enabled: false }],
+    measure_fund_periods: ["07", "10"].map((month, i) => ({
+      id: "p" + i, measure_fund_id: "fund", period_label: "Quarter " + (i + 1), fiscal_year_label: "FY26",
+      period_start: "2025-" + month + "-01", period_end: i === 0 ? "2025-09-30" : "2025-12-31", received_amount: "4000",
+      received_on: i === 0 ? "2025-10-10" : "2026-01-10", receipt_source_note: "Synthetic receipt",
+    })),
+    measure_recipients: [{ id: "recipient", measure_fund_id: "fund", name: "Agency", is_active: true, recipient_kind: "city" }],
+    measure_allocation_rules: [
+      { id: "a", measure_fund_id: "fund", effective_from: "2025-10-01", rule: version("paths", false) },
+      { id: "b", measure_fund_id: "fund", effective_from: "2025-07-01", rule: version("streets", true) },
+      { id: "c", measure_fund_id: "elsewhere", effective_from: "2025-08-01", rule: version("unrelated", false) },
+    ],
+    measure_allocations: [], measure_moe_records: [], measure_recipient_basis_values: [],
+    measure_claims: [{
+      id: "claim-1", measure_fund_id: "fund", recipient_id: "recipient", period_id: "p0", category_id: "streets",
+      updated_at: "2025-10-15T11:00:00.000123+00:00", claim_reference: "ST-302",
+      status: "submitted", submitted_on: "2025-10-15", fiscal_year_label: "FY26", amount: "312.08", retention_amount: 0, retention_percent: 0,
+    }],
+    measure_claim_documents: [], kb_documents: [],
+  };
+});
+
+async function showFund() {
+  render(await MeasureFundPage({ params: Promise.resolve({ programId: program }) }));
+}
+
+function quarter(number: number) {
+  return within(screen.getByText("Quarter " + number).closest("tr")!);
+}
+
+describe("filing and allocating under the same period rule", () => {
+  it("reads through the last page and applies the amendment only from its effective date", async () => {
+    await showFund();
+    expect(quarter(1).getByRole("button", { name: "Apply the ordinance" })).toBeDisabled();
+    expect(quarter(1).getByRole("status")).toHaveTextContent("streets");
+    expect(quarter(2).getByRole("button", { name: "Apply the ordinance" })).toBeEnabled();
+    expect(quarter(2).queryByLabelText(/Apportionment vintage/)).toBeNull();
+    const period = screen.getByLabelText("Period");
+    const category = screen.getByLabelText("Category");
+    for (const [id, eligible, excluded] of [["p0", "streets", "paths"], ["p1", "paths", "streets"]]) {
+      fireEvent.change(period, { target: { value: id } });
+      expect(within(category).getByRole("option", { name: new RegExp(eligible) })).toBeInTheDocument();
+      expect(within(category).queryByRole("option", { name: new RegExp(excluded) })).toBeNull();
+    }
+    const rules = reads.filter(({ table }) => table === "measure_allocation_rules");
+    expect(rules.map(({ from }) => from)).toEqual([0, 1]);
+    expect(rules[0].filters).toEqual({ measure_fund_id: "fund" });
+    expect(reads.every((read) => read.order.at(-1) === "id")).toBe(true);
+    for (const [table, keys] of Object.entries({
+      measure_fund_periods: ["id", "period_start", "period_end", "fiscal_year_label", "received_amount"],
+      measure_recipients: ["id", "name", "is_active"],
+      measure_allocation_rules: ["id", "rule", "effective_from"],
+      measure_allocations: ["id", "period_id", "recipient_id", "category_id", "computation_basis", "amount"],
+      measure_claims: ["id", "recipient_id", "period_id", "category_id", "status", "amount", "retention_amount",
+        "retention_percent", "updated_at", "decision_note", "denial_reason", "claim_reference"],
+      measure_claim_documents: ["id", "claim_id", "document_role", "kb_document_id"],
+      measure_recipient_basis_values: ["id", "recipient_id", "basis_id", "basis_value", "vintage_label", "basis_source_note"],
+    })) {
+      expect(reads.find((read) => read.table === table)?.columns).toEqual(expect.arrayContaining(keys));
+    }
+  });
+
+  it("keeps the edition named for one period out of another", async () => {
+    records.measure_allocation_rules[0].rule = version("paths", true);
+    await showFund();
+    fireEvent.change(screen.getByLabelText(/Apportionment vintage in force for Quarter 1/), { target: { value: "2025 estimate" } });
+    expect(quarter(1).getByRole("button", { name: "Apply the ordinance" })).toBeEnabled();
+    expect(quarter(2).getByRole("button", { name: "Apply the ordinance" })).toBeDisabled();
+    expect(quarter(2).getByRole("status")).toHaveTextContent("paths");
+  });
+
+  it("retains the claim but withholds a decision when backup links cannot be read", async () => {
+    failure = "measure_claim_documents";
+    await showFund();
+    expect(screen.getByText(/Backup records unavailable/)).toBeInTheDocument();
+    expect(screen.queryByText("No backup attached")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Under review" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Attach backup" })).toBeNull();
+    expect(screen.getAllByText(/312\.08/).length).toBeGreaterThan(0);
+  });
+
+  it("shows a real absence and the allowed actions on a complete empty attachment read", async () => {
+    await showFund();
+    expect(screen.getByText(/streets · FY26 · Quarter 1 · Claim ST-302/)).toBeInTheDocument();
+    expect(screen.getByText("No backup attached")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Under review" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Attach backup" })).toBeEnabled();
+  });
+
+  it("shows the actual recorded reason and agency note for the correct period", async () => {
+    Object.assign(records.measure_claims[0], {
+      status: "denied", denial_reason: "Outside the receipt period.", decision_note: "Check the July invoices.",
+    });
+    await showFund();
+    expect(screen.getByText(/Denied because: Outside the receipt period/)).toBeInTheDocument();
+    expect(screen.getByText(/Note: Check the July invoices/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Approved" })).toBeNull();
+  });
+
+  it("keeps the pooled period available when the apportionment figures cannot be read", async () => {
+    failure = "measure_recipient_basis_values";
+    await showFund();
+    expect(screen.getByText("Apportionment figures unavailable")).toBeInTheDocument();
+    expect(screen.getByText(/Refresh the apportionment figures before allocating/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Apply the ordinance" })).toBeEnabled();
+  });
+
+  it("withholds totals and the composer when the primary claim read fails", async () => {
+    failure = "measure_claims";
+    await showFund();
+    expect(screen.getByText("The fund records are incomplete")).toBeInTheDocument();
+    expect(screen.queryByText("File a claim")).toBeNull();
+    expect(screen.queryByText("Claims against the fund")).toBeNull();
+  });
+});
+
+describe("measure ledger completeness", () => {
+  it("stops at the exact count without a trailing range and preserves a real range error", async () => {
+    const calls: number[] = [];
+    const rangeError = { code: "PGRST103", message: "Requested range not satisfiable" };
+    const fetch = async (from: number) => {
+      calls.push(from);
+      return from === 0
+        ? { data: [{ id: "only" }], error: null, count: 1 }
+        : { data: null, error: rangeError, count: null };
+    };
+    const exact = await readMeasureRows(fetch);
+    expect(exact).toEqual({ data: [{ id: "only" }], error: null });
+    expect(calls).toEqual([0]);
+    const changed = await readMeasureRows(async (from) => from === 0
+      ? { data: [{ id: "one" }], error: null, count: 2 }
+      : fetch(from));
+    expect(changed.data).toBeNull();
+    expect(changed.error).toEqual(rangeError);
+  });
+
+  it.each(["duplicate", "count change", "short read", "missing count", "missing id"])("rejects a %s instead of returning a prefix", async (fault) => {
+    const result = await readMeasureRows(async (from) => ({
+      data: from === 0 ? [{ id: "one" }]
+        : from > 1 || fault === "short read" ? []
+        : fault === "missing id" ? [{}] : [{ id: fault === "duplicate" ? "one" : "two" }],
+      count: fault === "missing count" ? null : from === 0 && fault === "count change" ? 3 : 2,
+      error: null,
+    }));
+    expect(result.data).toBeNull();
+    expect(result.error?.message).toMatch(/read in full/);
+  });
+
+  it("bounds large parent filters and refuses a link that moved between groups", async () => {
+    const ids = Array.from({ length: 161 }, (_, i) => "parent-" + i);
+    const groups: string[][] = [];
+    const pages = (batch: string[], from: number) => {
+      if (!from) groups.push(batch);
+      return { data: from ? [] : [{ id: batch[0] }], error: null, count: 1 };
+    };
+    const complete = await readMeasureBatches([...ids, ids[0]], async (batch, from) => pages(batch, from));
+    expect(complete.data).toHaveLength(3);
+    expect(groups.map((group) => group.length)).toEqual([80, 80, 1]);
+    expect(groups.flat()).toEqual(ids);
+    const drift = await readMeasureBatches(ids, async (_, from) => pages(["same"], from));
+    expect(drift.data).toBeNull();
+    expect(drift.error?.message).toMatch(/more than one group/);
+  });
+});

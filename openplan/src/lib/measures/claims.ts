@@ -286,6 +286,7 @@ export const MEASURE_MOE_COLUMNS =
 
 export type MeasureClaimRecord = {
   id?: string | null;
+  updated_at?: string | null;
   measure_fund_id?: string | null;
   recipient_id?: string | null;
   period_id?: string | null;
@@ -425,7 +426,7 @@ export function resolveMeasureClaimCategories({
     ok: false,
     reason: "no_categories_recorded",
     message:
-      "This measure has no categories recorded yet. Record the ordinance's allocation rule, or enter " +
+      "This period has no recorded claim categories. Record the ordinance's allocation rule, or enter " +
       "this period's allocations by hand if the ordinance does not fit the rule form. A claim has to " +
       "be for something the measure says it pays for.",
   };
@@ -476,7 +477,7 @@ export function checkMeasureClaimEligibility({
       ok: false,
       reason: "category_not_in_measure",
       message:
-        `This measure does not have a category called "${categoryId}". It declares: ` +
+        `The selected period has no category called "${categoryId}". Available categories include ` +
         `${declaredCategoryIds.join(", ") || "none"}.`,
       declaredCategoryIds,
     };

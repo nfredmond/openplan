@@ -38,13 +38,8 @@ import { formatMoney } from "@/lib/money/format";
  * the request, because the planner is standing here and the ordinance's own
  * category names are the part they can act on.
  *
- * `vintageDependentCategoryLabels` comes from
- * `measureCategoriesNeedingBasisVintage` over the rule the measure page
- * resolved — which is the rule in force at the LATEST period. Where a fund has
- * more than one rule version, an older period may need a vintage this list does
- * not know about; the route resolves the rule for the period it is actually
- * allocating and is the gate that holds. This one only avoids offering a button
- * that cannot work.
+ * Each period uses its own rule and its own stated edition. An amendment
+ * may change which categories need population, mileage or other figures.
  */
 
 export type MeasurePanelPeriod = {
@@ -57,6 +52,7 @@ export type MeasurePanelPeriod = {
   forecastAmount: number | null;
   varianceAmount: number | null;
   allocationRowCount: number;
+  allocation: { available: true; vintageDependentCategoryLabels: string[] } | { available: false; reason: string };
 };
 
 /**
@@ -74,15 +70,12 @@ export function MeasureFundPanel({
   ledger,
   periods,
   canWrite,
-  vintageDependentCategoryLabels = [],
 }: {
   measureId: string;
   currencyCode: string;
   ledger: MeasureReceiptLedger;
   periods: MeasurePanelPeriod[];
   canWrite: boolean;
-  /** The ordinance's categories that are divided using the recorded figures. */
-  vintageDependentCategoryLabels?: string[];
 }) {
   const { state, submit } = useMeasureSubmit();
   const [openingPeriod, setOpeningPeriod] = useState(false);
@@ -91,24 +84,9 @@ export function MeasureFundPanel({
   const [periodStart, setPeriodStart] = useState("");
   const [periodEnd, setPeriodEnd] = useState("");
   const [receiptDrafts, setReceiptDrafts] = useState<Record<string, { amount: string; on: string; note: string }>>({});
-  const [vintageLabel, setVintageLabel] = useState("");
+  const [vintages, setVintages] = useState<Record<string, string>>({});
 
   const draftFor = (periodId: string) => receiptDrafts[periodId] ?? { amount: "", on: "", note: "" };
-
-  /**
-   * Named rather than counted, and the categories are listed: "a vintage is
-   * required" sends a planner to work out which part of the ordinance cares,
-   * and the answer is already on this page.
-   */
-  const vintageMissing = vintageDependentCategoryLabels.length > 0 && !vintageLabel.trim();
-  const vintageRefusal = vintageMissing
-    ? `Name the edition of the figures in force before applying the ordinance. ` +
-      `${vintageDependentCategoryLabels.join(", ")} ` +
-      `${vintageDependentCategoryLabels.length === 1 ? "is" : "are"} divided between the cities and ` +
-      `districts using the recorded figures, and with no edition named nothing matches: ` +
-      `${vintageDependentCategoryLabels.length === 1 ? "that category" : "those categories"} would be ` +
-      `held undistributed and the recipients would be allocated nothing.`
-    : null;
 
   async function openPeriod() {
     const created = await submit({
@@ -143,12 +121,16 @@ export function MeasureFundPanel({
     });
   }
 
-  async function allocatePeriod(periodId: string) {
+  async function allocatePeriod(period: MeasurePanelPeriod) {
+    if (!period.allocation.available) return;
+    const needsFigures = period.allocation.vintageDependentCategoryLabels.length > 0;
+    const vintage = needsFigures ? vintages[period.id]?.trim() : undefined;
+    if (needsFigures && !vintage) return;
     await submit({
-      url: `/api/measures/${measureId}/periods/${periodId}/allocate`,
+      url: `/api/measures/${measureId}/periods/${period.id}/allocate`,
       method: "POST",
       successMessage: "Period allocated from the ordinance rule in force.",
-      body: { mode: "descriptor", basisVintageLabel: vintageLabel || undefined },
+      body: { mode: "descriptor", basisVintageLabel: vintage },
     });
   }
 
@@ -217,23 +199,6 @@ export function MeasureFundPanel({
         </div>
       ) : null}
 
-      {canWrite ? (
-        <div className="mt-4 max-w-sm">
-          <MeasureField
-            label="Apportionment vintage in force"
-            htmlFor="basis-vintage"
-            hint="Which edition of the population, mileage or parcel figures the ordinance says governs. Used when a period is allocated."
-          >
-            <Input id="basis-vintage" value={vintageLabel} onChange={(event) => setVintageLabel(event.target.value)} />
-          </MeasureField>
-          {vintageRefusal ? (
-            <p role="status" className="mt-2 text-sm text-amber-700 dark:text-amber-300">
-              {vintageRefusal}
-            </p>
-          ) : null}
-        </div>
-      ) : null}
-
       <div className="mt-4 overflow-x-auto">
         <table className="w-full min-w-[52rem] text-sm">
           <thead>
@@ -249,6 +214,9 @@ export function MeasureFundPanel({
           <tbody>
             {periods.map((period) => {
               const draft = draftFor(period.id);
+              const categories = period.allocation.available ? period.allocation.vintageDependentCategoryLabels : [];
+              const vintage = vintages[period.id] ?? "";
+              const vintageMissing = categories.length > 0 && !vintage.trim();
               return (
                 <tr key={period.id} className="border-b border-border/40 align-top">
                   <td className="py-3 pr-3">
@@ -278,17 +246,37 @@ export function MeasureFundPanel({
                     ) : (
                       <span className="text-xs text-muted-foreground">Not allocated</span>
                     )}
-                    {canWrite && period.receivedAmount !== null ? (
-                      <div className="mt-1">
+                    {canWrite && period.receivedAmount !== null ? !period.allocation.available ? (
+                      <p className="mt-1 text-xs text-muted-foreground">{period.allocation.reason}</p>
+                    ) : (
+                      <div className="mt-1 space-y-2">
+                        {categories.length > 0 ? (
+                          <MeasureField
+                            label={`Apportionment vintage in force for ${period.periodLabel}`}
+                            htmlFor={`basis-vintage-${period.id}`}
+                            hint="Enter the edition of the figures named in the ordinance for this period."
+                          >
+                            <Input
+                              id={`basis-vintage-${period.id}`}
+                              value={vintage}
+                              onChange={(event) => {
+                                const value = event.target.value;
+                                setVintages((current) => ({ ...current, [period.id]: value }));
+                              }}
+                            />
+                          </MeasureField>
+                        ) : null}
+                        {vintageMissing ? (
+                          <p role="status" className="text-sm text-foreground">
+                            Name the edition for {categories.join(", ")}. Without it, recipients would be allocated nothing from these categories.
+                          </p>
+                        ) : null}
                         <Button
                           type="button"
                           size="sm"
                           variant="outline"
-                          // The button is not offered while the request would
-                          // produce a zeroed allocation. The sentence above the
-                          // table says why, so this is never a dead control.
                           disabled={state.busy || vintageMissing}
-                          onClick={() => allocatePeriod(period.id)}
+                          onClick={() => allocatePeriod(period)}
                         >
                           {period.allocationRowCount > 0 ? "Recompute" : "Apply the ordinance"}
                         </Button>

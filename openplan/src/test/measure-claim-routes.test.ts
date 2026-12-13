@@ -58,6 +58,9 @@ type Scenario = {
   rules?: Array<Record<string, unknown>>;
   allocations?: Array<Record<string, unknown>>;
   claim?: Record<string, unknown> | null;
+  failPage?: { table: string; from: number };
+  readCap?: number;
+  concurrentChange?: Record<string, unknown>;
   /** The workspace row the calendar reads; `"unreadable"` fails the read. */
   workspace?: Record<string, unknown> | "unreadable";
 };
@@ -89,14 +92,28 @@ function terminal(data: unknown) {
   };
 }
 
-function chain(table: string, data: unknown) {
+const pageReads: { table: string; from: number; order: string[] }[] = [];
+function chain(table: string, data: unknown, order: string[] = [], exact = false) {
   const node: Record<string, unknown> = { ...terminal(data) };
   node.eq = (column: string, value: unknown) => {
     capturedFilters.push({ table, column, value });
-    return chain(table, data);
+    const filtered = Array.isArray(data)
+      ? data.filter((row) => !(column in row) || row[column] === value)
+      : data;
+    return chain(table, filtered, order, exact);
   };
   node.in = () => chain(table, data);
-  node.order = () => chain(table, data);
+  node.order = (column: string) => chain(table, data, [...order, column], exact);
+  node.range = async (from: number, to: number) => {
+    pageReads.push({ table, from, order });
+    if (!Array.isArray(data)) throw new Error("Expected a list");
+    const count = exact ? data.length : null;
+    if (scenario.failPage?.table === table && scenario.failPage.from === from) {
+      return { data: null, error: { message: "Source unavailable" }, count };
+    }
+    const end = Math.min(to + 1, from + (scenario.readCap ?? 1000));
+    return { data: data.slice(from, end), error: null, count };
+  };
   node.limit = () => chain(table, data);
   return node as ReturnType<typeof terminal> & { eq: (column: string, value: unknown) => unknown };
 }
@@ -144,9 +161,9 @@ const fromMock = vi.fn((table: string) => {
   };
 
   return {
-    select: (columns: string) => {
+    select: (columns: string, options?: { count?: string }) => {
       capturedSelects.push(columns);
-      return chain(table, rowsFor());
+      return chain(table, rowsFor(), [], options?.count === "exact");
     },
     insert: (row: Record<string, unknown>) => {
       capturedInserts.push(row);
@@ -159,14 +176,20 @@ const fromMock = vi.fn((table: string) => {
     },
     update: (row: Record<string, unknown>) => {
       capturedUpdates.push(row);
-      return {
-        eq: (column: string, value: unknown) => (capturedFilters.push({ table, column, value }), {
-          select: (columns: string) => {
-            capturedSelects.push(columns);
-            return terminal({ id: CLAIM_ID, ...row });
-          },
-        }),
+      const atWrite: Record<string, unknown> = { ...scenario.claim, ...scenario.concurrentChange };
+      let matched = true;
+      const builder = {
+        eq: (column: string, value: unknown) => {
+          capturedFilters.push({ table, column, value });
+          if (atWrite[column] !== value) matched = false;
+          return builder;
+        },
+        select: (columns: string) => {
+          capturedSelects.push(columns);
+          return terminal(matched ? { ...atWrite, ...row } : null);
+        },
       };
+      return builder;
     },
     delete: () => ({
       eq: (column: string, value: unknown) => (capturedFilters.push({ table, column, value }), {
@@ -207,9 +230,10 @@ function post(body: Record<string, unknown>) {
   });
 }
 function patch(body: Record<string, unknown>) {
+  const version = body.status ? { expectedUpdatedAt: scenario.claim?.updated_at } : {};
   return new NextRequest(`http://localhost/api/measures/${MEASURE_ID}/claims/${CLAIM_ID}`, {
     method: "PATCH",
-    body: JSON.stringify(body),
+    body: JSON.stringify({ ...version, ...body }),
     headers: { "content-type": "application/json" },
   });
 }
@@ -228,6 +252,7 @@ beforeEach(() => {
   capturedInserts = [];
   capturedUpdates = [];
   capturedFilters = [];
+  pageReads.length = 0;
   scenario = { role: "member" };
   membershipMock.mockImplementation(() => ({
     membership: { workspace_id: WORKSPACE_ID, role: scenario.role, workspaces: null },
@@ -366,7 +391,9 @@ describe("filing a claim", () => {
     scenario.rules = [
       { id: "rule-n", rule: { version: 1, kind: "narrative", text: "A formula this form cannot express." }, effective_from: "2025-01-01" },
     ];
-    scenario.allocations = [{ category_id: "bridge_program" }, { category_id: "bridge_program" }];
+    scenario.allocations = ["a", "b"].map((id) => ({
+      id, period_id: PERIOD_ID, category_id: "bridge_program", computation_basis: "manual",
+    }));
 
     const refused = await createClaim(post(VALID_CLAIM), claimsContext());
     expect(refused.status).toBe(400);
@@ -374,6 +401,67 @@ describe("filing a claim", () => {
     const accepted = await createClaim(post({ ...VALID_CLAIM, categoryId: "bridge_program" }), claimsContext());
     expect(accepted.status).toBe(201);
     expect(((await accepted.json()) as { categorySource: string }).categorySource).toBe("recorded_allocations");
+  });
+
+  it.each(["draft", "submitted"])("limits %s claims to manual categories in the selected period", async (status) => {
+    scenario.rules = [];
+    scenario.readCap = 1;
+    scenario.allocations = [
+      { id: "other", period_id: "other-period", category_id: "transit", computation_basis: "manual" },
+      { id: "stale", period_id: PERIOD_ID, category_id: "transit", computation_basis: "descriptor" },
+      { id: "current", period_id: PERIOD_ID, category_id: "bridges", computation_basis: "manual" },
+    ];
+    const wrong = await createClaim(post({ ...VALID_CLAIM, status }), claimsContext());
+    expect(wrong.status).toBe(400);
+    expect(await wrong.json()).toMatchObject({ reason: "category_not_in_measure", declaredCategoryIds: ["bridges"] });
+    expect(capturedInserts).toEqual([]);
+    expect(pageReads.filter((r) => r.table === "measure_allocations")).toEqual(
+      [0, 1].map((from) => ({ table: "measure_allocations", order: ["id"], from }))
+    );
+    expect(filtersOn("measure_allocations")).toEqual(Array.from({ length: 2 }, () => [
+      { column: "measure_fund_id", value: MEASURE_ID }, { column: "period_id", value: PERIOD_ID },
+    ]).flat());
+    const columns = capturedSelects.find((selection) => selection.includes("computation_basis"));
+    expect(columns?.split(",").map((key) => key.trim())).toEqual(expect.arrayContaining([
+      "id", "measure_fund_id", "period_id", "category_id", "computation_basis",
+    ]));
+    expect((await createClaim(post({ ...VALID_CLAIM, status, categoryId: "bridges" }), claimsContext())).status).toBe(201);
+    expect(capturedInserts).toEqual([expect.objectContaining({ category_id: "bridges", period_id: PERIOD_ID, status })]);
+  });
+
+  it("refuses a damaged rule even when staff entered a matching allocation", async () => {
+    scenario.rules = [{ id: "broken", effective_from: "2026-01-01", rule: { version: 88 } }];
+    scenario.allocations = [{ id: "one", category_id: "transit", period_id: PERIOD_ID, computation_basis: "manual" }];
+    const refused = await createClaim(post(VALID_CLAIM), claimsContext());
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toMatchObject({ reason: "rule_unreadable" });
+    expect(filtersOn("measure_allocations")).toEqual([]);
+    expect(capturedInserts).toEqual([]);
+  });
+
+  it("uses an amendment past row 1000 and refuses an incomplete read", async () => {
+    scenario.rules = Array.from({ length: 1000 }, (_, index) => ({
+      id: "v" + index, effective_from: new Date(Date.UTC(2020, 0, 1 + index)).toISOString().slice(0, 10), rule: ORDINANCE_RULE,
+    }));
+    scenario.rules.push({ id: "new", effective_from: "2026-01-01",
+      rule: { version: 1, kind: "narrative", text: "The approved schedule names each eligible category." } });
+    const response = await createClaim(post(VALID_CLAIM), claimsContext());
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ reason: "no_categories_recorded" });
+    expect(pageReads.filter((r) => r.table === "measure_allocation_rules").map((r) => r.from)).toEqual([0, 500, 1000]);
+
+    scenario.failPage = { table: "measure_allocation_rules", from: 1000 };
+    expect((await createClaim(post(VALID_CLAIM), claimsContext())).status).toBe(500);
+    scenario.rules = [];
+    scenario.readCap = 1;
+    scenario.allocations = [
+      { id: "one", category_id: "transit", period_id: PERIOD_ID, computation_basis: "manual" },
+      { id: "two", category_id: "streets", period_id: PERIOD_ID, computation_basis: "manual" },
+    ];
+    scenario.failPage = { table: "measure_allocations", from: 1 };
+    expect((await createClaim(post(VALID_CLAIM), claimsContext())).status).toBe(500);
+    expect(pageReads.filter((r) => r.table === "measure_allocations").slice(-2).map((r) => r.from)).toEqual([0, 1]);
+    expect(capturedInserts).toEqual([]);
   });
 
   /** A projection typo is a runtime error here; the string itself is the guard. */
@@ -390,7 +478,12 @@ describe("deciding a claim", () => {
       id: CLAIM_ID,
       status: "submitted",
       amount: "12500.50",
+      measure_fund_id: MEASURE_ID,
+      retention_percent: "10.000",
+      retention_amount: "0.00",
+      updated_at: "2026-02-01T00:00:00.234567+00:00",
       recipient_id: RECIPIENT_ID,
+      period_id: PERIOD_ID,
       category_id: "transit",
       fiscal_year_label: "FY26",
       submitted_on: "2026-02-01",
@@ -421,6 +514,93 @@ describe("deciding a claim", () => {
       );
       expect(response.status, `a member must not be able to set ${status}`).toBe(403);
     }
+  });
+
+  it("rechecks the saved draft rather than trusting replacement fields in the submission", async () => {
+    scenario.claim = { ...scenario.claim, status: "draft", submitted_on: null };
+    scenario.rules = [];
+    scenario.allocations = [
+      { id: "other", period_id: "another", category_id: "transit", computation_basis: "manual" },
+      { id: "current", period_id: PERIOD_ID, category_id: "roads", computation_basis: "manual" },
+    ];
+    const response = await patchClaim(patch({ status: "submitted", periodId: "another", categoryId: "roads" }), claimContext());
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ reason: "category_not_in_measure", declaredCategoryIds: ["roads"] });
+    expect(capturedSelects.some((cols) => ["id", "category_id", "period_id", "recipient_id", "fiscal_year_label", "status"]
+      .every((name) => cols.split(",").map((field) => field.trim()).includes(name)))).toBe(true);
+    expect(capturedUpdates).toEqual([]);
+  });
+
+  it("refuses a retired recipient or changed fiscal year when a draft is submitted", async () => {
+    scenario.claim = { ...scenario.claim, status: "draft", submitted_on: null };
+    scenario.recipient = { id: RECIPIENT_ID, is_active: false, name: "Alder" };
+    const refused = await patchClaim(patch({ status: "submitted" }), claimContext());
+    expect(refused.status).toBe(400);
+    expect(await refused.json()).toMatchObject({ reason: "recipient_inactive" });
+    scenario.recipient = undefined;
+    scenario.period = { id: PERIOD_ID, period_start: "2026-01-01", fiscal_year_label: "Revised year" };
+    const changed = await patchClaim(patch({ status: "submitted" }), claimContext());
+    expect(changed.status).toBe(409);
+    expect((await changed.json()).error).toMatch(/fiscal year/i);
+    expect(capturedUpdates).toEqual([]);
+  });
+
+  it.each([
+    ["amount", "12501.50"],
+    ["retention_percent", "0.000"],
+    ["retention_amount", "1.00"],
+    ["updated_at", "2026-02-02T00:00:00+00:00"],
+    ["status", "withdrawn"],
+    ["period_id", "another-period"],
+    ["recipient_id", "another-recipient"],
+    ["category_id", "local_streets"],
+    ["fiscal_year_label", "FY27"],
+    ["measure_fund_id", "another-fund"],
+    ["id", "another-claim"],
+  ])("does not confirm a draft whose %s changed during review", async (column, value) => {
+    scenario.claim = { ...scenario.claim, status: "draft", submitted_on: null };
+    scenario.concurrentChange = { [column]: value };
+    const response = await patchClaim(patch({ status: "submitted" }), claimContext());
+    expect(response.status).toBe(500);
+    expect((await response.json()).error).toMatch(/claim was not saved/);
+    expect(mockAudit.error).toHaveBeenCalledWith("update_matched_no_rows", { claimId: CLAIM_ID });
+    expect(mockAudit.info).not.toHaveBeenCalled();
+  });
+
+  it("refuses a stale screen before writing and keeps the current review note with its author", async () => {
+    scenario.role = "admin";
+    const update = { status: "approved", decisionNote: "Checked quarterly backup." };
+    const stale = await patchClaim(patch({ ...update, expectedUpdatedAt: "2026-02-01T00:00:00.234566+00:00" }), claimContext());
+    expect(stale.status).toBe(409);
+    expect((await stale.json()).error).toMatch(/claim changed/i);
+    expect(capturedUpdates).toHaveLength(0);
+    const saved = await patchClaim(patch({ ...update, expectedUpdatedAt: scenario.claim?.updated_at }), claimContext());
+    expect(saved.status).toBe(200);
+    expect(capturedUpdates[0]).toMatchObject({ decision_note: update.decisionNote, decided_by: USER_ID });
+    expect(mockAudit.info).toHaveBeenCalledWith("decided", expect.objectContaining({ amount: "12500.50" }));
+  });
+
+  it("does not let a claimant rewrite the agency's decision note", async () => {
+    for (const status of [undefined, "withdrawn"]) {
+      const changed = await patchClaim(patch({ status, decisionNote: "Replacement" }), claimContext());
+      expect(changed.status).toBe(400);
+      expect((await changed.json()).error).toMatch(/decision note/);
+    }
+    expect(capturedUpdates).toHaveLength(0);
+  });
+
+  it.each([
+    ["member", "draft", "submitted"], ["member", "submitted", "withdrawn"],
+    ["admin", "submitted", "approved"], ["owner", "approved", "paid"],
+  ] as const)("requires the version reviewed by the %s before moving from %s to %s", async (role, status, next) => {
+    scenario.role = role;
+    scenario.claim = { ...scenario.claim, status };
+    const response = await patchClaim(patch({
+      status: next, expectedUpdatedAt: undefined, ...(next === "paid" ? { paidOn: "2026-04-01" } : {}),
+    }), claimContext());
+    expect(response.status).toBe(428);
+    expect((await response.json()).error).toMatch(/include its saved version/);
+    expect(capturedUpdates).toEqual([]);
   });
 
   it("lets an admin decide", async () => {
@@ -515,6 +695,7 @@ describe("deciding a claim", () => {
     const accepted = await patchClaim(patch({ amount: 999 }), claimContext());
     expect(accepted.status).toBe(200);
     expect(capturedUpdates[0].amount).toBe(999);
+    expect(mockAudit.info).toHaveBeenCalledWith("updated", expect.objectContaining({ amount: 999 }));
   });
 
   it("deletes a draft and refuses to delete anything else", async () => {
@@ -563,8 +744,18 @@ describe("deciding a claim", () => {
     expect(filtersOn("measure_claims")).toEqual([
       { column: "id", value: CLAIM_ID },
       { column: "measure_fund_id", value: MEASURE_ID },
-      // The UPDATE itself, scoped to the row that was just verified.
+      // The UPDATE itself, scoped to the row and decision just verified.
       { column: "id", value: CLAIM_ID },
+      { column: "measure_fund_id", value: MEASURE_ID },
+      { column: "status", value: "submitted" },
+      { column: "period_id", value: PERIOD_ID },
+      { column: "fiscal_year_label", value: "FY26" },
+      { column: "category_id", value: "transit" },
+      { column: "recipient_id", value: RECIPIENT_ID },
+      { column: "updated_at", value: "2026-02-01T00:00:00.234567+00:00" },
+      { column: "amount", value: "12500.50" },
+      { column: "retention_percent", value: "10.000" },
+      { column: "retention_amount", value: "0.00" },
     ]);
   });
 
@@ -588,7 +779,16 @@ describe("deciding a claim", () => {
       { column: "id", value: RECIPIENT_ID },
       { column: "measure_fund_id", value: MEASURE_ID },
     ]);
-    expect(filtersOn("measure_allocation_rules")).toEqual([{ column: "measure_fund_id", value: MEASURE_ID }]);
+    expect(filtersOn("measure_allocation_rules")).toEqual([
+      { column: "measure_fund_id", value: MEASURE_ID },
+    ]);
+    expect(pageReads).toEqual([{ table: "measure_allocation_rules", from: 0, order: ["id"] }]);
+    expect(filtersOn("measure_allocations")).toEqual([]);
+    const projection = (required: string[]) => capturedSelects.some((columns) =>
+      required.every((field) => columns.split(",").map((name) => name.trim()).includes(field)));
+    expect(projection(["period_start", "id", "fiscal_year_label", "measure_fund_id"])).toBe(true);
+    expect(projection(["is_active", "id", "name", "measure_fund_id"])).toBe(true);
+    expect(projection(["id", "effective_from", "measure_fund_id", "rule"])).toBe(true);
   });
 
   it("refuses an unauthenticated caller before reading anything", async () => {
@@ -657,7 +857,12 @@ describe("the date a claim is stamped with", () => {
       id: CLAIM_ID,
       status: "draft",
       amount: "100.00",
+      measure_fund_id: MEASURE_ID,
+      retention_percent: 0,
+      retention_amount: 0,
+      updated_at: "2026-10-12T00:00:00+00:00",
       recipient_id: RECIPIENT_ID,
+      period_id: PERIOD_ID,
       category_id: "transit",
       fiscal_year_label: "FY26",
       submitted_on: null,
