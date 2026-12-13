@@ -16,8 +16,8 @@ MIGRATION = VERSION + '_reimbursement_retention_and_ceiling.sql'
 MIGRATION_HASH = '0030d9a0889c965d161ab5dd52e5fdb9547f9552eee7569eab6c7b139c732517'
 COUNT = 459
 if os.environ.get('SCOPE')=='queue':
-    PIN = 'ec7ed093e04741380b3b81ce161f0647aa666912'
-    TREE = '1333f8609cbbf9f0e37d85454a942910006434f9'
+    PIN = 'a71022cf73772e76d714f085a13bb5d520242b39'
+    TREE = 'a032343de73395e22c325da73c806a164f03c88f'
 if os.environ.get('SCOPE')=='report458':
     # The report-only deployment candidate runs against its own predecessor catalog.
     PIN = 'c2418c28668fe1619961f72b7a7419306e19ff33'

@@ -142,7 +142,8 @@ async function queue(ctx) {
               color: rgba(el.tagName === 'text' ? s.fill : s.color), layers, decoration: s.textDecorationLine };
           });
         }, [...fullAxe.incomplete, ...fullAxe.violations].flatMap(item => item.nodes.map(n => n.target[0]))
-          .concat(['.op-cart-account', 'a[href*="jurisdiction-readiness?download"]', '#grants-funding-need-editor .font-medium.text-xs']));
+          .concat(['.op-cart-account', 'a[href*="jurisdiction-readiness?download"]', '#grants-funding-need-editor .font-medium.text-xs',
+            'li[data-emphasis="true"] span[aria-hidden="true"]']));
         return save(options);
       },
     };

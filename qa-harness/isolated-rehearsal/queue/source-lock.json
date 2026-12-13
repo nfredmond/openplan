@@ -1,5 +1,5 @@
 {
-  "app": "ec7ed093e04741380b3b81ce161f0647aa666912",
+  "app": "a71022cf73772e76d714f085a13bb5d520242b39",
   "operator": "18959807da932b6a1562afabc4c02c550ce959c3",
   "sha256": {
     "qa-harness/award-job-journey.js": "9942b8b43916007d0c8dd3ca9928834720b6805a8485b3b1c1c4682b0161284d",
@@ -22,7 +22,8 @@
     "openplan/src/components/grants/grants-funding-need-editor-section.tsx": "028e37e506296a85079e425febb0a640f5112fcb81bfcf762da3309dfa11f7f1",
     "openplan/src/components/grants/grants-opportunity-creator-section.tsx": "b5fc7467d3bf003add43bec95db4671f995711618c66d6351b1113b818f9984f",
     "openplan/src/components/cartographic/cartographic-shell.tsx": "97e16fafc892f69142714bcf10c845bd9300c64efed884bffe0a635adee2d503",
-    "openplan/src/app/(app)/projects/[projectId]/_components/project-jurisdiction-readiness.tsx": "54de595e3e40882bea0ecf3d113452268552aa703bdc714ae15a5f45b8850744"
+    "openplan/src/app/(app)/projects/[projectId]/_components/project-jurisdiction-readiness.tsx": "54de595e3e40882bea0ecf3d113452268552aa703bdc714ae15a5f45b8850744",
+    "openplan/src/components/onboarding/first-run-checklist.tsx": "397565e47de167a805ac393bab02fc360d3cc4e2e6f65ce6d07f032c509f0e47"
   },
   "operatorSources": {
     "../report/source-adapter.cjs": "f1b13a73d3c77bdfcf1280f451a2ad2e23e63a4e85d005292fb81cf70f96ccfb",

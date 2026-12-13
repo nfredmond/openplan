@@ -15,7 +15,7 @@ const STACK = path.resolve(HOME, '../stack/supabase/config.toml');
 const ORIGIN = 'http://localhost:3590';
 const AUTH = 'http://127.0.0.1:58591';
 const MAIL = 'http://127.0.0.1:58594';
-const APP_PIN = 'ec7ed093e04741380b3b81ce161f0647aa666912';
+const APP_PIN = 'a71022cf73772e76d714f085a13bb5d520242b39';
 function catalog(commit) {
   assert.equal(commit, APP_PIN, 'Unrecognized queue build');
   return { expected: 459, latest: '20261212022752' };
@@ -176,6 +176,20 @@ async function main() {
       const media = (request.headers()['content-type'] || '').split(';')[0].toLowerCase().trim();
       const allowed = require('./queue-guards.cjs').browserAllowed(url.href, request.method(), observations.synthetic, scope, request.postData(), media);
       if (!allowed || url.username || url.password) {
+        // Describe the rejected prefetch without recording any query content
+        // or request header values. The original request remains blocked.
+        if (url.origin === ORIGIN && url.pathname === '/grants/award-conditions') {
+          const keys = [...url.searchParams.keys()];
+          const h = request.headers();
+          (observations.rejectedConditions ??= []).push({
+            opportunity: url.searchParams.getAll('opportunityId').length,
+            expected: !!observations.synthetic?.opportunityId && url.searchParams.get('opportunityId') === observations.synthetic.opportunityId,
+            award: url.searchParams.has('awardId'), rsc: url.searchParams.getAll('_rsc').length,
+            extra: keys.filter(k => !['opportunityId','awardId','_rsc'].includes(k)).length,
+            flight: h.rsc === '1', prefetch: h['next-router-prefetch'] === '1',
+            segment: !!h['next-router-segment-prefetch'], navigation: request.isNavigationRequest()
+          });
+        }
         observations.blockedRequests.push({ step: currentStep, protocol: url.protocol, host: '[omitted]', method: request.method(), path: url.origin === ORIGIN && /^\/[a-zA-Z0-9/-]{0,128}$/.test(url.pathname) ? url.pathname : '[omitted]' });
         void request.abort('blockedbyclient').catch(() => {});
       } else void request.continue().catch(() => {});
