@@ -377,7 +377,7 @@ export function FirstRunChecklist({
               ? "This workspace has saved analysis runs."
               : "No analysis runs yet."
         }
-        unlocks="Corridor Analysis scores a corridor or study area against the open data available for it and saves the run to this workspace, where reports, comparisons, and grant narratives can draw on it. Results are screening-grade. They support prioritization and narrative, not final engineering."
+        unlocks="Corridor Analysis scores a corridor or study area using available data and saves the run to this workspace. Check coverage before comparing options. A screening-grade score can guide further study. It cannot establish a forecast or replace engineering design."
         action={hasRuns ? undefined : { href: "/explore", label: "Open Corridor Analysis" }}
       />
 
