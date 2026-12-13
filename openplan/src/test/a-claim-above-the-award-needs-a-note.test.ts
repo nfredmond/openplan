@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { sortedSelectColumns } from "./helpers/sorted-select-columns";
 
 /**
  * KI-2026-11-16-131: nothing refused or warned when claims passed the award.
@@ -21,6 +22,8 @@ const AWARD_ID = "77777777-7777-4777-8777-777777777777";
 const INVOICE_ID = "99999999-9999-4999-8999-999999999999";
 
 const review = { awardId: AWARD_ID, requestId: INVOICE_ID, gross: 15000, ceiling: 100000, claimedAfter: 105000 };
+const legacyColumns = "id, workspace_id, project_id, funding_award_id, invoice_number, consultant_name, billing_basis, status, period_start, period_end, invoice_date, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, supporting_docs_status, submitted_to, caltrans_posture, notes, created_at";
+const invoiceColumns = `${legacyColumns}, reimbursement_profile_id, reimbursement_posture, reimbursement_profile_selection, rejection_reason, resubmits_invoice_id, paid_date, over_ceiling_note`;
 
 const createClientMock = vi.fn();
 const createApiAuditLoggerMock = vi.fn();
@@ -30,11 +33,13 @@ let invoiceRow: Record<string, unknown>;
 let awardRow: Record<string, unknown>;
 let awardInvoices: { data: unknown[] | null; error: unknown; count: number | null };
 const updateMock = vi.fn();
+const executionInsert = vi.fn();
+let updateMatched: boolean;
 const updateFilter = vi.fn();
 const invoiceRead = vi.fn();
 const updateSelect = vi.fn();
 const awardRead = vi.fn();
-let updateError: { code: string; message: string; hint?: string } | null;
+let updateError: { code: string; message: string; hint?: string; details?: string } | null;
 const awardInvoicesSelectMock = vi.fn();
 
 function from(table: string) {
@@ -69,10 +74,10 @@ function from(table: string) {
         updateMock(payload);
         const query = {
           eq(field: string, value: unknown) { updateFilter("eq", field, value); return this; },
-          is(field: string, value: null) { updateFilter("is", field, value); return this; },
+          filter(field: string, operator: string, value: unknown) { updateFilter(operator, field, value); return this; },
           select(columns: string) {
             updateSelect(columns);
-            return { single: async () => ({ data: updateError ? null : { ...invoiceRow, ...payload }, error: updateError }) };
+            return { single: async () => ({ data: updateError || !updateMatched ? null : { ...invoiceRow, ...payload }, error: updateError }) };
           },
         };
         return query;
@@ -84,7 +89,12 @@ function from(table: string) {
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: (...args: unknown[]) => createClientMock(...args),
-  createServiceRoleClient: vi.fn(),
+  createServiceRoleClient: () => ({
+    from(table: string) {
+      if (table !== "assistant_action_executions") throw new Error(`Unexpected audit table: ${table}`);
+      return { insert: executionInsert };
+    },
+  }),
 }));
 vi.mock("@/lib/observability/audit", () => ({
   createApiAuditLogger: (...args: unknown[]) => createApiAuditLoggerMock(...args),
@@ -114,6 +124,8 @@ describe("a claim above the award ceiling needs a note (KI-2026-11-16-131)", () 
   beforeEach(() => {
     vi.clearAllMocks();
     updateError = null;
+    updateMatched = true;
+    executionInsert.mockResolvedValue({ error: null });
     createApiAuditLoggerMock.mockReturnValue(mockAudit);
     createClientMock.mockResolvedValue({
       auth: { getUser: async () => ({ data: { user: { id: "22222222-2222-4222-8222-222222222222" } } }) },
@@ -157,6 +169,19 @@ describe("a claim above the award ceiling needs a note (KI-2026-11-16-131)", () 
     expect(updateMock).toHaveBeenCalledTimes(1);
     expect(updateMock.mock.calls[0][0]).not.toHaveProperty("notes");
     expect(updateMock.mock.calls[0][0]).not.toHaveProperty("over_ceiling_input");
+    expect(updateSelect.mock.calls.map(([fields]) => sortedSelectColumns(fields))).toEqual([sortedSelectColumns(invoiceColumns)]);
+  });
+
+  it("uses the legacy projection only for an ordinary update against an older schema", async () => {
+    invoiceRow.amount = 10000;
+    updateError = { code: "42703", message: "column reimbursement_profile_id does not exist" };
+    updateSelect.mockImplementationOnce(() => undefined).mockImplementationOnce(() => { updateError = null; });
+    const response = await patch({ status: "internal_review" });
+    expect(response.status).toBe(200);
+    expect(updateSelect.mock.calls.map(([fields]) => sortedSelectColumns(fields))).toEqual([
+      sortedSelectColumns(invoiceColumns), sortedSelectColumns(legacyColumns),
+    ]);
+    expect(updateMock.mock.calls).toEqual([[expect.objectContaining({ status: "internal_review" })], [updateMock.mock.calls[0][0]]]);
   });
 
   it("saves a scoped exception without copying or overwriting general notes", async () => {
@@ -171,7 +196,7 @@ describe("a claim above the award ceiling needs a note (KI-2026-11-16-131)", () 
     expect(updateFilter.mock.calls).toEqual([
       ["eq", "id", INVOICE_ID], ["eq", "status", "draft"], ["eq", "amount", 15000], ["eq", "funding_award_id", AWARD_ID],
     ]);
-    expect(updateSelect).toHaveBeenCalledWith(expect.stringContaining("over_ceiling_note"));
+    expect(updateSelect.mock.calls.map(([fields]) => sortedSelectColumns(fields))).toEqual([sortedSelectColumns(invoiceColumns)]);
   });
 
   it("does not re-check a request that was already claimed", async () => {
@@ -205,6 +230,13 @@ describe("a claim above the award ceiling needs a note (KI-2026-11-16-131)", () 
 
     const saved = await patch({ fundingAwardId: AWARD_ID, overCeilingReview: review, overCeilingNote: "Moved to the award that funds this phase." });
     expect(saved.status).toBe(200);
+    expect(updateFilter.mock.calls).toEqual([
+      ["eq", "id", INVOICE_ID], ["eq", "status", "submitted"], ["eq", "amount", 15000],
+      ["eq", "funding_award_id", invoiceRow.funding_award_id],
+    ]);
+    expect(executionInsert).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      outcome: "succeeded", input_summary: { invoiceId: INVOICE_ID, fundingAwardId: AWARD_ID },
+    }));
     expect(updateMock.mock.calls[0][0]).toMatchObject({
       funding_award_id: AWARD_ID,
       over_ceiling_input: { ...review, note: "Moved to the award that funds this phase." },
@@ -218,6 +250,34 @@ describe("a claim above the award ceiling needs a note (KI-2026-11-16-131)", () 
     expect(response.status).toBe(200);
     expect(updateFilter).toHaveBeenCalledWith("is", "funding_award_id", null);
     expect(updateMock.mock.calls[0][0].over_ceiling_input.note).toBe("Amendment confirmed");
+  });
+
+  it("refuses an explanation when the reviewed row no longer matches and never retries it", async () => {
+    updateError = { code: "PGRST116", message: "Singular row expected", details: "The result contains 0 rows" };
+    const response = await patch({ status: "internal_review", overCeilingReview: review, overCeilingNote: "Amended ceiling" });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: expect.stringContaining("Reload the request and check the award") });
+    expect(updateMock).toHaveBeenCalledTimes(1);
+    expect(updateSelect).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("over_ceiling_note"));
+  });
+
+  it.each(["empty", "PGRST116"])("audits a reviewed relink matching no row as a failure (%s)", async (result) => {
+    invoiceRow.status = "submitted";
+    invoiceRow.funding_award_id = "66666666-6666-4666-8666-666666666666";
+    updateMatched = false;
+    if (result === "PGRST116") {
+      updateError = { code: "PGRST116", message: "Singular row expected", details: "The result contains 0 rows" };
+    }
+    const response = await patch({ fundingAwardId: AWARD_ID, overCeilingReview: review, overCeilingNote: "Phase change" });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: expect.stringContaining("Reload the request and check the award") });
+    expect(updateMock).toHaveBeenCalledTimes(1);
+    expect(executionInsert).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      workspace_id: WORKSPACE_ID, action_kind: "link_billing_invoice_funding_award",
+      outcome: "failed", execution_source: "manual",
+      input_summary: { invoiceId: INVOICE_ID, fundingAwardId: AWARD_ID },
+    }));
+    expect(mockAudit.info).not.toHaveBeenCalledWith("billing_invoice_updated", expect.anything());
   });
 
   it("asks for a fresh review instead of offering stale figures after a concurrent claim", async () => {

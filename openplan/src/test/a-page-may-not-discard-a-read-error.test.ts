@@ -259,7 +259,6 @@ describe("a page may not discard a read error", () => {
  * without re-running a detector:
  *
  *   data-hub               projectsResult
- *   grants                 legacyRead, legacyAwardsRead
  *   projects/[projectId]   workspaceFallbackRead
  *   reports/[reportId]     projectDatasetLinksResult, projectDatasetsResult,
  *                          projectDatasetRefreshJobsResult, runsResult,
@@ -285,7 +284,7 @@ const KNOWN_UNCHECKED_RESULT: ReadonlyArray<readonly [string, number]> = [
   // Recorded and then BUILT UPON is the pattern to watch for: two of those
   // charts were added long after this line was written.
   ["src/app/(app)/data-hub/page.tsx", 1],
-  ["src/app/(app)/grants/(overview)/page.tsx", 2],
+  // Grants checks the final opportunity and award results, including legacy reads.
   ["src/app/(app)/projects/[projectId]/page.tsx", 1],
   ["src/app/(app)/reports/[reportId]/page.tsx", 5],
   ["src/app/(auth)/invitations/[token]/page.tsx", 1],

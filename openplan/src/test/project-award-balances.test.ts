@@ -25,6 +25,43 @@ function closeout(value: ReturnType<typeof summary> | ReturnType<typeof buildPro
 // Exercise the same two award amounts as the local browser case. The query
 // projection, database transaction, and PDF text have separate checks.
 describe("award ceilings remain independent in project totals", () => {
+  it("distinguishes rejected requests from a project with no request history", () => {
+    const result = summary([{ ...settled, status: "rejected" }]);
+    expect(result).toMatchObject({ requestedReimbursementAmount: 0, paidReimbursementAmount: 0,
+      reimbursementLabel: "No active reimbursement requests" });
+    expect(result.reimbursementReason).not.toContain("no linked invoice requests have been recorded");
+    expect(summary([]).reimbursementReason).toContain("no linked invoice requests have been recorded");
+  });
+
+  it("keeps the next draft visible without erasing payments, rejections or verified closeout", () => {
+    const draft = { ...excess, status: "draft", amount: 150 };
+    for (const result of [
+      summary([settled, draft]),
+      summary([{ ...settled, status: "rejected" }, draft]),
+      summary([settled, draft], [closed, awards[1]]),
+    ]) {
+      expect(result.reimbursementStatus).toBe("drafting");
+      expect(result.reimbursementReason).toContain("Review the draft requests");
+      expect(result.reimbursementReason).not.toContain("none have reached submitted or paid status");
+    }
+    expect(summary([draft]).reimbursementReason).toContain("none have reached submitted or paid status");
+  });
+
+  it("keeps a paid open award beside an imported closure from implying a known project balance", () => {
+    const payment = { ...excess, status: "paid", amount: 1000 };
+    const imported = { ...closed, closure_basis: "recorded_on_import", closure_released_amount: null };
+    const result = summary([settled, payment], [imported, awards[1]]);
+    expect(result.paidReimbursementAmount).toBe(1400);
+    expect(result.uninvoicedAwardAmount).toBeNaN();
+    expect(result.reimbursementStatus).toBe("unknown");
+    expect(result.reimbursementLabel).toBe("Closure needs verification");
+    expect(result.reimbursementReason).toContain("unverified closure evidence");
+    expect(closeout(result)?.status).toBe("unknown");
+    const verified = summary([settled, payment], [closed, awards[1]]);
+    expect(verified.reimbursementStatus).toBe("paid");
+    expect(verified.reimbursementReason).toContain("Paid requests cover each open award ceiling.");
+  });
+
   it("separates gross usage within ceilings, excess, net requests, paid retention and remaining authority", () => {
     const result = summary([paid, excess,
       { ...excess, status: "draft", amount: 38 },
@@ -76,6 +113,9 @@ describe("award ceilings remain independent in project totals", () => {
     expect(done).toMatchObject({ financiallyClosed: true, reimbursementLabel: "Financially closed", uninvoicedAwardAmount: 0 });
     expect(closeout(done)).toMatchObject({ status: "ready", statusLabel: "Financially closed" });
     expect(closeout(done)?.detail).toContain("$600.00");
+    expect(closeout(done)?.detail).toContain("The workspace recorded");
+    expect(closeout(done)?.detail).not.toContain("The funder released");
+    expect(result.reimbursementReason).not.toContain("no linked invoice requests have been recorded");
   });
 
   it("keeps incomplete and imported closure evidence unassessed", () => {

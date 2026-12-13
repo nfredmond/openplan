@@ -319,26 +319,40 @@ export function buildProjectFundingStackSummary(
     reimbursementReason = "Check the closure records before treating a balance as released or available.";
   } else if (balances && committedFundingAmount > 0) {
     const open = balances.openTotals;
+    // Accepted report narratives hash this wording. Keep it when the underlying
+    // facts still agree, and explain closures and exceptions separately.
     if (open.submittedCount > 0) {
       reimbursementStatus = "in_review";
       reimbursementLabel = "Reimbursement in flight";
-      reimbursementReason = "A request is under review, submitted or approved for payment.";
+      reimbursementReason = "Linked award invoices are currently under review, submitted, or approved for payment.";
     } else if (open.draftCount > 0) {
       reimbursementStatus = "drafting";
       reimbursementLabel = "Invoice drafting started";
-      reimbursementReason = "Review the draft requests before closeout.";
+      reimbursementReason = open.paidCount > 0 || open.rejectedCount > 0 || balances.hasClosedAwards
+        ? "Review the draft requests before closeout."
+        : "Linked award invoices exist, but none have reached submitted or paid status yet.";
+    } else if (open.paidCount > 0 && balances.closureUnassessed) {
+      // A missing closure record cannot establish full or partial coverage.
+      reimbursementLabel = "Closure needs verification";
+      reimbursementReason = "Payments are recorded on open awards. Check the closure records before assessing the project balance.";
     } else if (open.paidCount > 0 && balances.retentionHeld === 0 && balances.overClaimedAmount === 0 && uninvoicedAwardAmount === 0) {
       reimbursementStatus = "paid";
       reimbursementLabel = "Awarded dollars reimbursed";
-      reimbursementReason = "Paid requests cover each open award ceiling.";
+      reimbursementReason = balances.hasClosedAwards
+        ? "Paid requests cover each open award ceiling."
+        : "Linked award invoices marked paid now match or exceed the committed award total.";
     } else if (open.paidCount > 0) {
       reimbursementStatus = "partially_paid";
       reimbursementLabel = "Partially reimbursed";
-      reimbursementReason = "Review payments and the remaining balance on each open award.";
+      reimbursementReason = balances.hasClosedAwards || balances.overClaimedAmount > 0 || balances.retentionHeld > 0
+        ? "Review payments and the remaining balance on each open award."
+        : "Some linked award invoices are already paid, but additional committed award dollars remain uninvoiced or unpaid.";
     } else {
       reimbursementStatus = "not_started";
-      reimbursementLabel = "No reimbursement requests yet";
-      reimbursementReason = "No open award has a draft, outstanding or paid request.";
+      reimbursementLabel = open.totalCount ? "No active reimbursement requests" : "No reimbursement requests yet";
+      reimbursementReason = open.totalCount || balances.hasClosedAwards
+        ? "No open award has a draft, outstanding or paid request."
+        : "Committed awards exist, but no linked invoice requests have been recorded against them yet.";
     }
     if (balances.retentionHeld > 0) {
       reimbursementReason += " Keep awards with held retention open until the funder settles it.";
@@ -353,7 +367,7 @@ export function buildProjectFundingStackSummary(
     }
   } else if (requestedReimbursementAmount > 0) {
     reimbursementLabel = "Linked invoices recorded";
-    reimbursementReason = "Check the award ceiling before assessing reimbursement.";
+    reimbursementReason = "Linked invoice requests exist, but no committed award total is available to classify reimbursement posture.";
   }
 
   if (withheld) {
@@ -612,7 +626,7 @@ export function buildProjectFundingProfileScan(input: {
   const balanceReview = held > 0 || excess > 0 || summary.closureUnassessed;
   const releaseDetail = summary.hasReleasedBalance
     ? summary.releasedAmount == null ? " The released amount needs verification."
-      : ` The funder released ${formatMoney(summary.releasedAmount, { precision: "cents" })} of unused award balances.`
+      : ` The workspace recorded ${formatMoney(summary.releasedAmount, { precision: "cents" })} in released balances.`
     : "";
 
   lanes.push({

@@ -23,10 +23,10 @@ const paramsSchema = z.object({
 const INVOICE_SELECT_LEGACY =
   "id, workspace_id, project_id, funding_award_id, invoice_number, consultant_name, billing_basis, status, period_start, period_end, invoice_date, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, supporting_docs_status, submitted_to, caltrans_posture, notes, created_at";
 
-// caltrans_posture stays selected as the legacy read fallback for rows that
-// predate the reimbursement-profile backfill (20260727000009).
+// Keep both projections literal so the schema guard checks every selected
+// column. Older rows still use caltrans_posture before the profile backfill.
 const INVOICE_SELECT =
-  `${INVOICE_SELECT_LEGACY}, reimbursement_profile_id, reimbursement_posture, reimbursement_profile_selection, rejection_reason, resubmits_invoice_id, paid_date, over_ceiling_note`;
+  "id, workspace_id, project_id, funding_award_id, invoice_number, consultant_name, billing_basis, status, period_start, period_end, invoice_date, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, supporting_docs_status, submitted_to, caltrans_posture, notes, created_at, reimbursement_profile_id, reimbursement_posture, reimbursement_profile_selection, rejection_reason, resubmits_invoice_id, paid_date, over_ceiling_note";
 
 /** PostgREST's shapes for "this deployment has not applied the profile-columns migration yet". */
 function looksLikePendingProfileSchema(message: string | null | undefined): boolean {
@@ -324,20 +324,31 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       };
       // Bind an exception to the request the planner reviewed. The database
       // checks all other claims again after acquiring the award writer lock.
-      const update = () => {
-        const query = supabase.from("billing_invoice_records").update(updatePayload).eq("id", invoice.id);
-        if (exception) {
-          query.eq("status", invoice.status).eq("amount", invoice.amount);
-          if (invoice.funding_award_id === null) query.is("funding_award_id", null);
-          else query.eq("funding_award_id", invoice.funding_award_id);
-        }
-        return query;
-      };
-      let { data, error } = await update().select(INVOICE_SELECT).single();
+      let { data, error } = exception
+        ? await supabase
+            .from("billing_invoice_records")
+            .update(updatePayload)
+            .eq("id", invoice.id)
+            .eq("status", invoice.status)
+            .eq("amount", invoice.amount)
+            .filter("funding_award_id", invoice.funding_award_id === null ? "is" : "eq", invoice.funding_award_id)
+            .select(INVOICE_SELECT)
+            .single()
+        : await supabase
+            .from("billing_invoice_records")
+            .update(updatePayload)
+            .eq("id", invoice.id)
+            .select(INVOICE_SELECT)
+            .single();
       if (error && looksLikePendingProfileSchema(error.message)) {
         // Never retry an exception against a schema that may lack its custody rules.
         if (exception) throw new InvoiceUpdateRefusedError("The award explanation could not be saved. Check the installed database version.", 409);
-        ({ data, error } = await update().select(INVOICE_SELECT_LEGACY).single());
+        ({ data, error } = await supabase
+          .from("billing_invoice_records")
+          .update(updatePayload)
+          .eq("id", invoice.id)
+          .select(INVOICE_SELECT_LEGACY)
+          .single());
       }
       if (error?.code === "23514" && error.hint === "ceiling_review_changed") {
         throw new InvoiceUpdateRefusedError(error.message, 409);
@@ -353,6 +364,12 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         throw new Error(error?.message ?? "billing_invoice_update_failed");
       }
       if (writeMatchedNoRows({ data, error })) {
+        if (exception) {
+          throw new InvoiceUpdateRefusedError(
+            "The reviewed request no longer matches or cannot be updated. Reload the request and check the award before trying again.",
+            409
+          );
+        }
         throw new InvoiceUpdateMatchedNoRowsError();
       }
       return data;
