@@ -516,7 +516,7 @@ const directionStart = directionSource.indexOf('  const search = new URLSearchPa
 const directionBody = directionSource.slice(directionStart, directionSource.indexOf('\n}\n', directionStart));
 const directionHref = require('node:vm').runInNewContext('(resolvedParams, direction) => {' + directionBody + '}', { URLSearchParams });
 
-function navigationPage({ phone = false, missing = false, wrongProject = false, wrongTab = false, wrongRecord = false, wrongNumber = false, unsafe = false, streaming = false, afterCreate = false } = {}) {
+function navigationPage({ phone = false, missing = false, wrongProject = false, wrongTab = false, wrongRecord = false, wrongNumber = false, unsafe = false, streaming = false, afterCreate = false, pointer = 'center' } = {}) {
   let url = LOCAL_ORIGIN + (afterCreate ? `/projects/${NAV_PROJECT}` : '/dashboard');
   let width = phone ? 390 : 1440;
   let sheet = false;
@@ -557,16 +557,25 @@ function navigationPage({ phone = false, missing = false, wrongProject = false, 
     }
     const proto = dom.window.HTMLElement.prototype;
     proto.checkVisibility = function () { return !this.closest('[data-hidden]'); };
-    proto.getBoundingClientRect = function () { return { width: this.checkVisibility() ? 80 : 0, height: 20 }; };
+    proto.getBoundingClientRect = function () { return { left: pointer === 'outside' ? width : 10, top: 20, width: this.checkVisibility() ? 80 : 0, height: 20 }; };
     proto.getClientRects = function () { return this.checkVisibility() ? [{}] : []; };
-    proto.scrollIntoView = function () {};
+    proto.scrollIntoView = function () {
+      const el = this;
+      if (pointer === 'changed' && el.tagName === 'A') el.href = '/changed';
+      if (pointer === 'child') el.append(dom.window.document.createElement('span'));
+      dom.window.document.elementFromPoint = (x, y) => {
+        if (pointer === 'covered' || x !== 50 || y !== 30) return dom.window.document.body;
+        return pointer === 'child' ? el.lastElementChild : el;
+      };
+    };
     Object.defineProperty(proto, 'innerText', { get() { return this.textContent; } });
   }
   render();
   const evaluate = (fn, args) => require('node:vm').runInNewContext('(' + fn.toString() + ')', {
-    document: dom.window.document, location: { href: url, pathname: new URL(url).pathname }, URL,
+    document: dom.window.document, location: { href: url, pathname: new URL(url).pathname }, URL, innerWidth: width, innerHeight: 900,
   })(...args);
   const handle = (el) => ({
+    element: el,
     evaluate: async (fn, ...args) => evaluate(fn, [el, ...args]),
     click: async () => {
       assert.ok(el.checkVisibility(), 'Pointer cannot click a hidden control');
@@ -584,6 +593,7 @@ function navigationPage({ phone = false, missing = false, wrongProject = false, 
     $: async (selector) => { const el = dom.window.document.querySelector(selector); return el ? handle(el) : null; },
     evaluate: async (fn, ...args) => evaluate(fn, args),
     waitForFunction: async (fn, options, ...args) => {
+      args = args.map(value => value?.element ?? value);
       if (evaluate(fn, args)) return;
       if (streaming) for (const stage of [1, 2]) {
         hydrationWaits.push({ url, stage });
@@ -647,6 +657,24 @@ test('award navigation follows visible project, grants, invoice and workspace li
       assert.strictEqual(page.clicks.includes('More'), phone);
       assert.ok(page.clicks.every((href) => href === 'More' || !/elsewhere|token=/.test(href)));
       assert.ok(!JSON.stringify(observations).includes('PRIVATE-TOKEN'));
+    } finally { page.close(); }
+  }
+});
+
+test('a covered, offscreen or retargeted award control cannot generate a navigation click', async () => {
+  for (const [phone, pointer] of [[false, 'child'], [false, 'covered'], [true, 'covered'], [false, 'outside'], [false, 'changed']]) {
+    const page = navigationPage({ phone, pointer });
+    const observations = [];
+    const go = N.createAwardNavigator({ page, origin: LOCAL_ORIGIN, ids: { projectId: NAV_PROJECT }, state: navState(), B: { settle: async () => {} }, observations });
+    try {
+      if (pointer === 'child') {
+        await go('/projects');
+        assert.deepStrictEqual(page.clicks, [LOCAL_ORIGIN + '/projects']);
+      } else {
+        await assert.rejects(go('/projects'), /covered or changed/);
+        assert.deepStrictEqual(page.clicks, []);
+        assert.deepStrictEqual(observations, []);
+      }
     } finally { page.close(); }
   }
 });
@@ -776,6 +804,7 @@ test('the award scanner navigates every required screen at both widths and modes
     setViewport: async (value) => { viewport = value; },
     emulateMediaFeatures: async (features) => { mode = features[0]?.value ?? 'light'; },
     evaluate: async () => wrongMode ? 'wrong-mode' : mode,
+    waitForFunction: async () => {},
     on: (event, fn) => listeners.set(event, fn), off: (event) => listeners.delete(event),
     goto: async () => { throw new Error('Screen address shortcut forbidden.'); },
   };
@@ -821,13 +850,26 @@ test('the award scanner navigates every required screen at both widths and modes
 // Run the real unroll/reader on persistent DOM nodes with declared geometry.
 // Only its 600ms timers are immediate. This does not model Chrome CSS or axe.
 function persistentScreenPage() {
-  const dom = new JSDOM('<main style="height: 100px !important; max-height: 100px; overflow: hidden scroll; color: red"></main><aside></aside>', { url: LOCAL_ORIGIN });
+  const dom = new JSDOM('<nav class="op-cart-rail"></nav><header class="op-cart-hdr"></header><div class="op-cart-surface"><main style="height: 100px !important; max-height: 100px; overflow: hidden scroll; color: red"><h1>Invoices</h1></main></div><aside></aside>', { url: LOCAL_ORIGIN });
   const nodes = [...dom.window.document.querySelectorAll('main, aside')];
   const styles = nodes.map((el) => el.getAttribute('style'));
   let viewport = { width: 1440, height: 1000 };
   let failure = null;
   let mode = 'light';
   const starts = [];
+  const layouts = [];
+  const prototype = dom.window.HTMLElement.prototype;
+  prototype.checkVisibility = () => true;
+  prototype.getAnimations = function () {
+    return failure === 'sliding' && this.matches('.op-cart-hdr') ? [{ playState: 'running' }] : [];
+  };
+  prototype.getBoundingClientRect = function () {
+    if (this.matches('.op-cart-rail')) return { right: viewport.width === 390 ? 390 : 240, width: 240 };
+    const underRail = (failure === 'ordinary' && this.matches('main') && viewport.height === 900)
+      || (failure === 'expanded' && this.matches('h1') && viewport.height > 900)
+      || (failure === 'header' && this.matches('header'));
+    return { width: 170, left: underRail ? 199 : viewport.width === 390 ? 0 : 240 };
+  };
   const listeners = new Map();
   const emit = (event, value) => { for (const fn of listeners.get(event) ?? []) fn(value); };
   for (const el of nodes) {
@@ -853,6 +895,12 @@ function persistentScreenPage() {
     setViewport: async (value) => { viewport = { ...value }; dom.window.innerHeight = value.height; },
     emulateMediaFeatures: async (features) => { mode = features[0]?.value ?? 'light'; root.classList.toggle('dark', mode === 'dark'); },
     evaluate: async (fn, ...args) => typeof fn === 'string' ? vm.runInContext(fn, context) : vm.runInContext('(' + fn.toString() + ')', context)(...args),
+    waitForFunction: async (fn, options, ...args) => {
+      assert.ok(options.timeout > 0 && options.timeout <= 5000 && options.polling === 'raf');
+      sandbox.innerWidth = viewport.width;
+      layouts.push([viewport.width, viewport.height, args[1]]);
+      if (!await page.evaluate(fn, ...args)) throw Error('Fixture layout still moving or obstructed');
+    },
     screenshot: async () => { if (failure === 'screenshot') throw new Error('Synthetic screenshot failure'); },
     on: (event, fn) => { const set = listeners.get(event) ?? new Set(); set.add(fn); listeners.set(event, set); },
     off: (event, fn) => listeners.get(event)?.delete(fn),
@@ -861,7 +909,7 @@ function persistentScreenPage() {
   const B = vm.runInNewContext(fs.readFileSync(helperPath, 'utf8') + '\nmodule.exports;', {
     module: { exports: {} }, require: require('node:module').createRequire(helperPath), process: { env: {} }, setTimeout: (fn) => fn(),
   });
-  return { page, B, nodes, dom, styles, starts,
+  return { page, B, nodes, dom, styles, starts, layouts,
     fail: (stage) => { failure = stage; }, mode: () => mode,
     assertClean: () => {
       assert.deepStrictEqual(nodes.map((el) => el.getAttribute('style')), styles, 'all inline style bytes and priorities must be restored');
@@ -869,6 +917,7 @@ function persistentScreenPage() {
       assert.strictEqual(dom.window.__openplanUnrollRestore, undefined, 'style custody must not survive');
     },
     go: async () => {
+      assert.deepStrictEqual(layouts.at(-1), [viewport.width, 900, false], 'width must settle before navigation');
       starts.push({ ...viewport, mode });
       assert.deepStrictEqual(nodes.map((el) => el.getAttribute('style')), styles, 'next sample must start with original styles');
       if (failure === 'navigation') { emit('pageerror', new Error('Synthetic PRIVATE-SCAN navigation failure')); throw new Error('Synthetic navigation failure'); }
@@ -891,10 +940,31 @@ test('the award scanner restores persistent DOM styles before every width and mo
       { width: 390, height: 900, mode: 'light' }, { width: 390, height: 900, mode: 'dark' },
     ]);
     assert.ok(rows.length === 4 && rows.every((row) => row.horizontalScroll && row.consoleErrors === 1));
+    assert.deepStrictEqual(f.layouts.map(([width, height, capture]) => [width, height > 900, capture]),
+      [1440, 1440, 390, 390].flatMap(width => [[width, false, false], [width, false, true], [width, true, true]]));
     assert.deepStrictEqual(f.page.viewport(), { width: 1440, height: 1000 });
     assert.strictEqual(f.mode(), 'light');
     assert.ok([...f.listeners.values()].every((set) => set.size === 0));
   } finally { f.dom.window.close(); }
+});
+
+test('a moving layout or rail overlapping the ordinary or expanded desktop view refuses the sample', async () => {
+  for (const [failure, reason] of [['sliding', /before navigation/], ['header', /ordinary view/], ['ordinary', /ordinary view/], ['expanded', /expanded view/]]) {
+    const f = persistentScreenPage();
+    const dir = tempDir();
+    fs.mkdirSync(path.join(dir, 'console'));
+    const rows = [];
+    f.fail(failure);
+    try {
+      await assert.rejects(N.scanAwardScreens({ page: f.page, B: f.B, go: f.go,
+        screens: [{ slug: 'fixture', route: '/dashboard', assertReady: async () => {} }],
+        out: dir, secrets: [], axeSource: 'void 0', rows }), reason);
+      assert.strictEqual(f.starts.length, failure === 'sliding' ? 0 : 1);
+      assert.deepStrictEqual(rows, []);
+      assert.deepStrictEqual(f.page.viewport(), { width: 1440, height: 1000 });
+      f.assertClean();
+    } finally { f.dom.window.close(); }
+  }
 });
 
 test('award scan cleanup restores layout and keeps scrubbed console evidence on navigation, readiness, unroll, axe and screenshot failures', async () => {

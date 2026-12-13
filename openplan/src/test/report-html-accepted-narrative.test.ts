@@ -95,6 +95,31 @@ function narrative(overrides?: Partial<AcceptedSectionNarrative>): AcceptedSecti
   };
 }
 
+it("pairs each project cover label with a value and wraps long evidence identifiers", () => {
+  const data = baseData();
+  const name = "Bridge <East> & " + "a".repeat(64);
+  const html = buildReportHtml({ ...data, project: { ...data.project, name } });
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const facts = doc.querySelectorAll("header dl > div");
+  expect(Array.from(facts, (item) => item.querySelector("dt")?.textContent)).toEqual([
+    "Project", "Report Type", "Created", "Linked Runs",
+  ]);
+  expect(facts[0].querySelector("dd")?.textContent).toBe(name);
+  expect(facts[3].querySelector("dd")?.textContent).toBe("0");
+  // jsdom can check the exported rule. The width itself needs a browser.
+  const style = document.createElement("style");
+  style.textContent = doc.querySelector("style")?.textContent ?? "";
+  document.head.append(style);
+  const report = document.importNode(doc.querySelector("main")!, true);
+  document.body.append(report);
+  try {
+    expect(getComputedStyle(report).overflowWrap).toBe("anywhere");
+  } finally {
+    report.remove();
+    style.remove();
+  }
+});
+
 describe("buildReportHtml accepted-narrative rendering", () => {
   it("renders exact jurisdiction readiness without borrowing another jurisdiction", () => {
     const html = buildReportHtml(baseData({
