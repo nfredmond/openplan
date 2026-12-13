@@ -98,7 +98,7 @@ async function navigate({ page, route, ids, B, observations }) {
 }
 
 async function report(ctx) {
-  const { page, context, B, ids, inputs, state, step, go, downloads, observations: O, out, axeSource, scrub } = ctx;
+  const { page, B, ids, inputs, state, step, go, downloads, observations: O, out, axeSource, scrub } = ctx;
   const title = 'Synthetic report standing ' + path.basename(out);
   O.synthetic = { projectId: ids.projectId, workspaceId: ids.workspaceId, projectName: inputs.projectName, reportTitle: title, place: state.place, workspacePlace: ids.workspacePlace };
   O.harness = ctx.harness;
@@ -282,10 +282,12 @@ async function report(ctx) {
     const facts = S.validateHtml(html, { title, projectName: inputs.projectName });
     const target = path.join(downloads, label + '.html');
     fs.renameSync(downloaded, target);
-    const rendered = await context.newPage();
+    const isolated = await ctx.browser.createBrowserContext();
+    const rendered = await isolated.newPage();
     try {
       // Render the actual downloaded bytes in a separate document, with script
       // execution disabled. No product response is mocked or replaced.
+      await rendered.setOfflineMode(true);
       await rendered.setJavaScriptEnabled(false);
       await rendered.setContent(html, { waitUntil: 'domcontentloaded', timeout: 30000 });
       const text = await rendered.$eval('body', el => el.innerText);
@@ -293,8 +295,21 @@ async function report(ctx) {
       ensure(/evidence|provenance|caveat/i.test(text), 'Rendered download lacks evidence context');
       O.artifacts.push({ phase: label, artifactId: linkPath.split('/')[5], file: path.relative(out, target), sha256: crypto.createHash('sha256').update(html).digest('hex'), ...facts, rendered: true });
       fs.writeFileSync(path.join(out, 'pages', label + '-artifact-text.txt'), scrub(text), { flag: 'wx' });
+      // Keep the attachment offline in an empty context. Only enable the
+      // scanner's timers after the script-free DOM and text have been read.
+      const safe = await rendered.evaluate(() => {
+        if (location.href !== 'about:blank' || document.scripts.length ||
+            document.querySelector('iframe,object,embed,form,link,meta[http-equiv],base,template')) return false;
+        return [...document.querySelectorAll('*')].every(el =>
+          [...el.attributes].every(a => !/^on/i.test(a.name) &&
+            (!/^(?:href|xlink:href|src|srcdoc)$/i.test(a.name) || (el.tagName === 'A' && a.name === 'href' && !/^javascript:/i.test(el.protocol)))));
+      });
+      ensure(safe, 'Unsafe attachment DOM');
+      await rendered.setJavaScriptEnabled(true);
+      ensure(await rendered.$eval('body', el => el.innerText) === text, 'Inspection altered the downloaded text');
+      O.artifacts.at(-1).offlineScan = true;
       await screen(label + '-actual-html', rendered, 'body');
-    } finally { await rendered.close(); }
+    } finally { await isolated.close(); }
   }
 
   await step('report-guided-create', async () => {

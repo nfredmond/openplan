@@ -122,6 +122,7 @@ function validateHtml(html, { title, projectName }) {
   assert.ok(html.includes(title) && html.includes(projectName), 'Downloaded HTML belongs to another report or project');
   assert.ok(!/<script\b|\son[a-z]+\s*=|<base\b|<meta\b[^>]*http-equiv\s*=\s*["']?refresh/i.test(html), 'Downloaded HTML contains active content');
   assert.ok(!/\b(?:eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)\b|[?&](?:token|token_hash|access_token|refresh_token)=/i.test(html), 'Downloaded HTML contains credential material');
+  assert.ok(!/<(?:iframe|object|embed|link|form|template)\b|(?:href|src)\s*=\s*["']?\s*javascript:/i.test(html), 'Downloaded HTML contains active elements');
   return { bytes: Buffer.byteLength(html), headings: (html.match(/<h[1-6][\s>]/gi) || []).length };
 }
 
