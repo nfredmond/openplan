@@ -437,8 +437,6 @@ describe("a full-strength bg-muted holds no text", () => {
 
   /** Files whose full-strength fills are skeletons or bar tracks, with no text inside. */
   const DECORATIVE_ONLY = new Set([
-    "src/app/(app)/projects/[projectId]/_components/project-spine-board.tsx",
-    "src/app/(app)/projects/[projectId]/_components/project-spine-crosslink-board.tsx",
     "src/components/aerial/aerial-processing-jobs-panel.tsx",
     "src/components/invoicing/contracts/schedule-timeline.tsx",
     "src/components/models/model-run-manager.tsx",

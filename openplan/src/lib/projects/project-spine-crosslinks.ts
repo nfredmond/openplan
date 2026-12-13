@@ -153,13 +153,6 @@ export type ProjectSpineCrosslinkInput = {
 };
 
 /**
- * How many lanes the board has. Exported so the loading skeleton renders the
- * shape the board will actually take — it hard-coded 7, which silently became
- * wrong the moment an eighth lane was added.
- */
-export const PROJECT_SPINE_CROSSLINK_ROW_COUNT = 8;
-
-/**
  * The geography lane's input, derived from a place of record.
  *
  * Lives beside the lane that consumes it rather than in the page, so that what
