@@ -19,6 +19,23 @@ function validateCaptureText(text, secrets) {
   assert.ok(!secrets.some(secret => typeof secret === 'string' && secret.length > 6 && text.includes(secret)), 'Refused screen containing credential material');
 }
 
+function accountMask({ text, labels, width, height, scale }, recipient, secrets) {
+  assert.ok(scale === 1 && [390,1440].includes(width) && height >= 900, 'Unknown screen dimensions');
+  if (!labels.length) {
+    validateCaptureText(text, secrets);
+    return { width, height, mask: null };
+  }
+  const [label] = labels;
+  assert.ok(labels.length === 1 && width === 1440 && /^report-[0-9a-f]{24}@openplan\.test$/.test(recipient)
+    && label.text === recipient && text.split(recipient).length === 2, 'Unexpected visible account');
+  validateCaptureText(text.replace(recipient, ''), secrets);
+  const left = Math.floor(label.left) - 2, top = Math.floor(label.top) - 2;
+  const right = Math.ceil(label.right) + 2, bottom = Math.ceil(label.bottom) + 2;
+  assert.ok(left >= 0 && right <= 240 && right - left >= 20 && top >= 0 && bottom <= height
+    && bottom - top >= 8 && bottom - top <= 55, 'Account bounds outside the rail');
+  return { width, height, mask: { left, top, width: right - left, height: bottom - top } };
+}
+
 function browserAllowed(value, method = 'GET', synthetic, scope, postData, media = '') {
   try {
     const u = new URL(value);
@@ -109,4 +126,4 @@ function validateCompletion(o) {
   assert.equal(files.size, 12, 'Duplicated screen evidence');
 }
 
-module.exports = { ...base, browserAllowed, checkSourceLocks, validateQueue, validateTarget, validateCompletion, scrubTree, validateCaptureText };
+module.exports = { ...base, browserAllowed, checkSourceLocks, validateQueue, validateTarget, validateCompletion, scrubTree, validateCaptureText, accountMask };

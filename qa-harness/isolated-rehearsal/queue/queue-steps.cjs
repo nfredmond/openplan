@@ -19,9 +19,38 @@ function queueReceipts(nodes) {
   });
 }
 
+// Keep the application intact for geometry and axe. The wide account panel
+// shows the local owner's address. Only a masked image may reach disk.
+async function saveScreen(page, options, recipient, secrets, sharp) {
+  const inspect = async () => S.accountMask(await page.evaluate(() => {
+    const labels = [...document.querySelectorAll('.op-cart-account__email')]
+      .filter(el => el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && el.getClientRects().length);
+    return { text: document.body.innerText, width: innerWidth, height: innerHeight, scale: devicePixelRatio,
+      labels: labels.map(el => ({ text: el.innerText, ...el.getBoundingClientRect().toJSON() })) };
+  }), recipient, secrets);
+  const before = await inspect();
+  const bytes = Buffer.from(await page.screenshot({ fullPage: options.fullPage, type: 'png' }));
+  const after = await inspect();
+  assert.deepEqual(after, before, 'Account position changed during capture');
+  const output = await maskPixels(bytes, before, sharp);
+  fs.writeFileSync(options.path, output, { flag: 'wx' });
+}
+
+async function maskPixels(bytes, view, sharp) {
+  const picture = sharp(bytes);
+  const info = await picture.metadata();
+  assert.ok(info.width === view.width && info.height === view.height, 'Screenshot dimensions changed');
+  if (!view.mask) return bytes;
+  const { left, top, width, height } = view.mask;
+  const input = { create: { width, height, channels: 3, background: '#777777' } };
+  return picture.composite([{ input, left, top }]).png().toBuffer();
+}
+
 async function queue(ctx) {
   const { page, B, ids, inputs, step, go, observations: O, out, axeSource, scrub } = ctx;
   const label = path.basename(out);
+  const sharp = require(require.resolve('sharp', { paths: [path.resolve(__dirname, '../../application/openplan')] }));
+  const save = options => saveScreen(page, options, O.scope.recipient, ctx.secrets, sharp);
   const titles = Array.from({ length: 7 }, (_, i) => `Synthetic ${label} issue ${i + 1}: verify a missing field`);
   const opportunityTitle = `Synthetic ${label} opportunity for navigation only`;
   const invoiceNumber = `SYN-${label}-DRAFT`;
@@ -33,6 +62,7 @@ async function queue(ctx) {
   O.inputFixtureSha256 = ctx.loadedInputs.sha256;
   O.synthetic = { projectId: ids.projectId, projectName: inputs.projectName, issueCount: 0 };
   O.limitations.push('Geography stays unresolved. No place lookup, catalog import or Grants.gov refresh is requested.',
+    'The signed-in address in the wide account panel is masked in the saved pixels only. The page and accessibility checks use the original layout.',
     'Seven unassigned issues exercise Whole workspace. Assigned-to-me filtering and per-source read caps are not exercised.',
     'One synthetic draft invoice is not an award or a grant. No claim, payment, relink, award conversion or closeout is performed.',
     'Application read-error and partial-read disclosures are not induced. Existing unit evidence must remain separate.',
@@ -60,8 +90,6 @@ async function queue(ctx) {
     const width = page.viewport().width;
     await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'light' }]);
     await B.settle(page, 300);
-    const captureText = await page.$eval('body', el => el.innerText);
-    S.validateCaptureText(captureText, ctx.secrets);
     const before = await page.evaluate(selector => {
       window.__queueLayout = [...document.querySelectorAll('*')].map(el => ({ el, style: el.getAttribute('style'), x: el.scrollLeft, y: el.scrollTop }));
       window.__queueScroll = [scrollX, scrollY];
@@ -72,7 +100,7 @@ async function queue(ctx) {
         dark: document.documentElement.classList.contains('dark'), left: r.left, right: r.right, client: subject.clientWidth, scroll: subject.scrollWidth };
     }, selector);
     const slug = `${name}-${width}`;
-    await page.screenshot({ path: path.join(out, 'screens', slug + '-normal.png'), fullPage: false });
+    await save({ path: path.join(out, 'screens', slug + '-normal.png'), fullPage: false });
     let reading, fullAxe, bounds;
     const proxy = {
       viewport: () => page.viewport(), setViewport: value => page.setViewport(value), evaluate: (...args) => page.evaluate(...args),
@@ -88,7 +116,7 @@ async function queue(ctx) {
         // The reusable scanner requests violations only. Retain full results,
         // including incomplete rules, while its unrolled document is intact.
         fullAxe = await page.evaluate(tags => window.axe.run(document, { runOnly: { type: 'tag', values: tags } }), tags);
-        return page.screenshot(options);
+        return save(options);
       },
     };
     try {
@@ -224,4 +252,4 @@ async function queue(ctx) {
     O.queueWidths.push(width);
   });
 }
-module.exports = { navigate, queue, queueReceipts };
+module.exports = { navigate, queue, queueReceipts, maskPixels, saveScreen };
