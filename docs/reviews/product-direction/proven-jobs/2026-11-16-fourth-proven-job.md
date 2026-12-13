@@ -1,5 +1,11 @@
 # Fourth proven job: a grant award taken to a reimbursement record
 
+**December 12, 2026 correction to rule 3.** The register sends every draft
+to internal review before submission. This includes INV-2 and INV-2A.
+The original November decision below omitted those two steps. The definition
+and synthetic example now require both. The amounts, approval and rejection
+rules, payment dates and evidence requirements remain unchanged.
+
 **Decision record.** The agent lead (Fable 5.2) chose this job on November
 16, 2026 (candidate C3 of the November 14 research). Lane 84 ran it by hand
 on a local build in three places and drafted this note. Lanes 89 and 90 made
