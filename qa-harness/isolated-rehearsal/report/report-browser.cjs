@@ -16,7 +16,7 @@ const ORIGIN = 'http://localhost:3590';
 const AUTH = 'http://127.0.0.1:58591';
 const MAIL = 'http://127.0.0.1:58594';
 const REPORT_PIN = 'c2418c28668fe1619961f72b7a7419306e19ff33';
-const FINANCE_PIN = '9451604a21e24a62b9738fbe49b1c36e622f2af3';
+const FINANCE_PIN = '4de6669b0d5f0ac4aee5c134dc7b18fc6b2aa899';
 function catalog(commit) {
   assert.ok([REPORT_PIN, FINANCE_PIN].includes(commit), 'Unrecognized report build');
   return commit === REPORT_PIN
