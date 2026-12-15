@@ -485,6 +485,32 @@ def rehearse(repo, checks, output, receipt, record, require):
             (private / "postchecks.sql").write_bytes((packet / "postchecks.sql").read_bytes())
             plan_path = private / "plan.json"
             plan_path.write_text(json.dumps(plan, indent=2) + "\n")
+
+            # Same custom-archive listing used in the scheduled backup. Only the
+            # disposable schema plus its migration history are present here.
+            def archive_entries():
+                import collections
+                sql.CopyTarget(name)
+                probe = rc.in_container(name, "pg_dump --format=custom --no-password -U postgres -d restore_target | pg_restore --list")
+                _need(not probe.stderr.strip(), "copy-archive-diagnostic")
+                _need(";     Dumped from database version: 17.11" in probe.stdout, "copy-archive-version")
+                entries = [line for line in probe.stdout.splitlines() if line and not line.startswith(";")]
+                _need(len(entries) > 3000 and any(" TABLE DATA supabase_migrations schema_migrations " in v for v in entries), "copy-archive-index")
+                def normalize(lines):
+                    labels = []
+                    for value in lines:
+                        match = re.fullmatch(r"\d+;\s+\d+\s+\d+ (.+)", value)
+                        _need(match is not None, "copy-archive-label")
+                        labels.append(match.group(1))
+                    return collections.Counter(labels)
+                counted = normalize(entries)
+                _need(normalize(list(reversed(entries))) == counted and normalize(entries[:-1]) != counted and
+                      normalize(entries + [entries[0]]) != counted, "copy-archive-controls")
+                return counted
+            stage = "copy-archive-predecessor"
+            first_listing = archive_entries()
+            _need(first_listing == archive_entries(), "copy-archive-baseline")
+
             source_identity()
             with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                 rehearsed = rehearsal.run(argparse.Namespace(plan=str(plan_path), repo=str(repo),
@@ -498,6 +524,21 @@ def rehearse(repo, checks, output, receipt, record, require):
             result["finalCatalogSha256"] = _json_sha(final_catalog["result"]["map"])
             _need(counts() == baseline_counts, "install-business-data-change")
             record("Rehearsed measure SQL from 459 to 461 on isolated copy")
+
+
+            stage = "copy-archive-successor"
+            final_listing = archive_entries()
+            plus = sorted((final_listing-first_listing).elements())
+            minus = sorted((first_listing-final_listing).elements())
+            result["archiveDifference"] = dict(
+                before=first_listing.total(), after=final_listing.total(), added=plus, removed=minus,
+                archiveType="full custom, synthetic restored copy", sourceVersions=[459, 461],
+                beforeSha256=_json_sha(first_listing), afterSha256=_json_sha(final_listing),
+                controls={"harmless":3,"rejected":6})
+            _need(0 < len(plus) < 80 and len(minus)<16 and final_listing == archive_entries()
+                  and all("measure_" in key and "public" in key for key in plus+minus), "inspect-archive-delta")
+            _need(all(any(word in key for key in plus) for word in ("measure_claim_decision_custody",
+                  "measure_cap_take_custody","measure_allocation_cap_write_lock","measure_claims_period_fund_fk")), "copy-archive-missing")
 
             stage = "policy-postchecks"
             policy_checks(True)
