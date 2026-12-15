@@ -14,7 +14,7 @@ SOURCE = {
     "../openplan/src/components/grants/grants-awards-reimbursement-section.tsx": "3c4f896fe135e8fbe8edd5da468a08f511c210ae05be2c7bcd565c56984e10f0",
     "../openplan/src/app/(app)/invoicing/_components/reimbursement-lane.tsx": "33147a8fc60d98ada4c14a9add33826c0df7aa391b0e0e707d70aa9369b85d27"
 }
-MODULE = 'efea9f081dbdba7df56300044d4ca2067a8c7898e1202a90748c7373cf520819'
+MODULE = 'ab9b99fdc34fe373c0651a20d468513b30a4015809897898110a611c352fc2c1'
 FILE = 'pages/grant-screen-guard.json'
 VIEWS = ('grants-awards','invoices-register')
 FRAMES = set(itertools.product(VIEWS,(390,1440),('light','dark'),('ordinary','expanded')))

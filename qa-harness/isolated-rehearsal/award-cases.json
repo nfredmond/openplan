@@ -1419,6 +1419,20 @@
       "label: \"Opportunities marked awarded\",",
       "grants-page.test.tsx",
       "distinguishes award status 0 and notice 1"
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      "table.lines time { white-space: nowrap; }",
+      "table.lines time { white-space: nowrap; }\n  .invoices table.lines :is(th, td) { padding-inline: 8px; }",
+      "proven-job-award-real-pdf.test.ts",
+      ""
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      "table.lines time { white-space: nowrap; }",
+      "table.lines time { white-space: nowrap; }\n  .invoices table.lines :is(th, td) { padding-inline: 5px; }",
+      "proven-job-award-real-pdf.test.ts",
+      "accepts the honest variations"
     ]
   ]
 }

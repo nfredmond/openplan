@@ -321,21 +321,68 @@ async function scanAwardScreens(options) {
   }
 }
 
-// Match follow.cjs: compile the reviewed journey in memory with one reversible
-// exact-string substitution. No loader patch and no source-file write occurs.
+// Keep only the outcome of the synthetic place lookup, never the request or returned labels.
+function placeOutcome(body, query, kind) {
+  const items = Array.isArray(body?.items) ? body.items : [];
+  return { answered: Array.isArray(body?.items), total: items.length,
+    requestedKindUnavailable: Array.isArray(body?.unavailableKinds) && body.unavailableKinds.includes(kind),
+    unavailable: body?.searchUnavailable === true,
+    matching: items.filter(item => item.kind === kind && item.label === query).length };
+}
+
+const PLACE_ANCHOR = "        if (body) observed.places.push({ query: url.searchParams.get('q'), body });";
+const PLACE_EXTRA = PLACE_ANCHOR + "\n        if (url.searchParams.get('q') === options.placeQuery) writePlaceOutcome(body);";
+const CLICK_ANCHOR = '      await search.type(options.placeQuery);';
+const CLICK_EXTRA = CLICK_ANCHOR + "\n      observePlaceField(page, S);";
+const DIAG = [];
+function placeNote(info) {
+  const { out } = preflight(path.join(process.cwd(), 'award-job-journey.js'));
+  assert.ok(DIAG.length < 40);
+  const n = DIAG.push(info);
+  fs.writeFileSync(path.join(out, 'pages', 'place-check-' + n + '.json'), JSON.stringify(info), { flag: 'wx', mode: 0o600 });
+}
+function writePlaceOutcome(body) {
+  const { role } = preflight(path.join(process.cwd(), 'award-job-journey.js'));
+  const params = process.argv.slice(2);
+  const read = key => params[params.indexOf('--' + key) + 1];
+  placeNote({ role, ...placeOutcome(body, read('place-query'), read('place-kind')) });
+}
+function observePlaceField(page, scope) {
+  const params = process.argv.slice(2);
+  const query = params[params.indexOf('--place-query') + 1];
+  const handle = setTimeout(async () => {
+    try {
+      const item = await page.evaluate((s, q) => {
+        const section = document.querySelector(s);
+        const input = section?.querySelector('input[aria-label="Search for a place"]');
+        if (location.pathname !== '/workspace' || !input) return null;
+        const buttons = [...section.querySelectorAll('ul li button')];
+        return { fieldComplete: input.value === q, visibleChoices: buttons.filter(el => el.checkVisibility()).length,
+          visibleMatch: buttons.filter(el => el.querySelector('span.font-medium')?.innerText.trim() === q).length,
+          limited: /unavailable|try again|could not|taking longer/i.test(section.innerText) };
+      }, scope, query);
+      if (item) placeNote(item);
+    } catch { /* The tab can be gone by this time. This observation grants no pass. */ }
+  }, 50000);
+  handle.unref();
+}
+
+// Compile the reviewed journey in memory with reversible insertions.
 function compileJourney(source, filename) {
   assert.equal(sha(normalized(Buffer.from(source))), SOURCES['award-job-journey.js'], 'guard journey source');
   assert.equal(source.split(ANCHOR).length, 2, 'guard unique scan anchor');
-  const joined = source.replace(ANCHOR, REPLACEMENT);
-  assert.equal(joined.replace(REPLACEMENT, ANCHOR), source, 'guard injection restoration');
-  return compileFunction(joined.replace(/^#![^\n]*/, ''), ['require', 'module', 'grantScreenScan'], { filename });
+  assert.equal(source.split(PLACE_ANCHOR).length, 2);
+  assert.equal(source.split(CLICK_ANCHOR).length, 2);
+  const joined = source.replace(ANCHOR, REPLACEMENT).replace(PLACE_ANCHOR, PLACE_EXTRA).replace(CLICK_ANCHOR, CLICK_EXTRA);
+  assert.equal(joined.replace(REPLACEMENT, ANCHOR).replace(PLACE_EXTRA, PLACE_ANCHOR).replace(CLICK_EXTRA, CLICK_ANCHOR), source, 'guard injection restoration');
+  return compileFunction(joined.replace(/^#![^\n]*/, ''), ['require', 'module', 'grantScreenScan', 'writePlaceOutcome', 'observePlaceField'], { filename });
 }
 
-module.exports = { observe, scanAwardScreens, compileJourney, SOURCES };
+module.exports = { observe, scanAwardScreens, compileJourney, SOURCES, placeOutcome };
 if (require.main === module) {
   const filename = path.resolve('award-job-journey.js');
   preflight(filename);
   const local = createRequire(filename);
   assert.equal(local.main, module, 'guard main module');
-  compileJourney(fs.readFileSync(filename, 'utf8'), filename)(local, module, scanAwardScreens);
+  compileJourney(fs.readFileSync(filename, 'utf8'), filename)(local, module, scanAwardScreens, writePlaceOutcome, observePlaceField);
 }

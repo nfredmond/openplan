@@ -45,11 +45,11 @@ if AWARD_PACKET or OVERLAP:
     PIN = 'fb23be3114250103cf8a13e62420f611d3103980'
     TREE = '4423cc6518f2ff25fdc0f292ab0a787d99e2ef61'
 if GRANT_BUILD:
-    PIN = '39100ba2cfaaefe69ae2f37b58170ca64948930f'
-    TREE = '19cd08aedfc94ec43e00ab0349c1b989be8c3752'
+    PIN = 'c69c33f508d98944afcb92b2ff029c202574ea78'
+    TREE = '4bff588ba48ce3417eae4b2a4a8bf8aec6f900aa'
 if os.environ.get('SCOPE')=='dateapp':
-    PIN = 'f0335013086babfde7a8722a677b8666d774fc56'
-    TREE = 'b5d8473888f77abe8b5e80b5df652e1e7f5551b6'
+    PIN = '2ebea8d0d0e9effb7d39d254f40b6a5073151415'
+    TREE = '998c1e4a9ca68d7c13298cfb603e83fc8d8854df'
 if os.environ.get('SCOPE')=='awards':
     PIN = '7ce63b7a54a1ab3807afb323349a30d376abae13'
     TREE = 'bdd87448069d0d10862942701d8c3d087712eea4'
@@ -614,10 +614,6 @@ def main():
     for pkg in ([APP] if MEASURE_SQL or AWARD_SQL or AWARD_PACKET or OVERLAP else [APP,REPO/'qa-harness']):
         require(launch('npm','ci','--no-audit','--no-fund',cwd=pkg,seconds=400)==0,'package install')
     source()
-    if scope=='dateapp':
-        from pdf_diagnose import inspect
-        inspect(APP,OUTPUT,ENV,source,record,receipt,require)
-        return
     if scope in ('controls','dateapp'):
         from financial_controls import controls
         controls(APP, CHECKS, OUTPUT, ENV, source, record, receipt, require, award=scope=='dateapp')
