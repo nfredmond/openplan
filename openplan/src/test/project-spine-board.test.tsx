@@ -141,6 +141,15 @@ describe("Project Overview linked outputs", () => {
     expect(screen.getByText("No aerial mission or evidence package is linked.")).toBeInTheDocument();
   });
 
+  it("lets a long status wrap before the evidence explanation", () => {
+    renderBoard();
+    const status = screen.getByText("No aerial mission or evidence package is linked.")
+      .parentElement!.previousElementSibling!.querySelector('[data-slot="badge"]');
+    expect(status).toHaveTextContent("Missing/not linked");
+    expect(status).toHaveClass("max-w-full", "whitespace-normal", "[overflow-wrap:anywhere]");
+    expect(status).not.toHaveClass("whitespace-nowrap");
+  });
+
   it("preserves the limits on using each output", () => {
     renderBoard();
     expect(screen.getAllByText(/^Limits\.$/i).length).toBeGreaterThanOrEqual(6);
