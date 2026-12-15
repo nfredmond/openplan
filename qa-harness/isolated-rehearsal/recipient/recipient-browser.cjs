@@ -172,7 +172,7 @@ async function main() {
   observations.generatedSignupSha256 = sha(generatedSignup);
   observations.stackConfigSha256 = sha(stackText);
   const secrets = [];
-  if (BACKUP) observations.changes = [];
+  if (BACKUP) { observations.changes = []; observations.reports = []; observations.readPaths = []; }
   let browser;
   let currentStep = 'preflight';
   let timedOut = false;
@@ -211,6 +211,19 @@ async function main() {
     page.on('request', (request) => {
       const url = new URL(request.url());
       const permission = BACKUP ? require('./backup-guard.cjs').decide(page,request,ORIGIN) : null;
+      if (BACKUP && url.origin === ORIGIN && request.method() === 'GET') {
+        const short = url.pathname.replace(/[a-f0-9]{8}-[a-f0-9-]{27,}/gi,'ID');
+        if (/^\/(?:api\/)?[a-zA-Z0-9-\/]+$/.test(short) && !observations.readPaths.includes(short)) observations.readPaths.push(short);
+      }
+      if (BACKUP && url.origin === ORIGIN && url.pathname === '/api/csp-report') {
+        const metadata={kind:request.resourceType(),native:permission===null,policy:'unknown'};
+        try {
+          const body=JSON.parse(request.postData())['csp-report'];
+          if (body && ['enforce','report'].includes(body.disposition)) metadata.policy=body.disposition;
+          if (/^[a-z-]{1,36}$/.test(body?.['effective-directive'] || '')) metadata.directive=body['effective-directive'];
+        } catch { /* Chrome can withhold the body from the observer. */ }
+        observations.reports.push(metadata);
+      }
       const allowed = permission !== false && require('./safeguards.cjs').browserAllowed(url.href, request.method(), owner, request.postData());
       if (BACKUP && url.origin === ORIGIN && !['GET','HEAD','OPTIONS'].includes(request.method())) {
         observations.changes.push({step:currentStep,method:request.method(),path:url.pathname,primary:page===primary,armed:permission===true});

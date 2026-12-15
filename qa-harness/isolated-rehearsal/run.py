@@ -339,7 +339,7 @@ def recipient_complete(result, folder, receipt_build):
         if f.suffix == '.png' and f.read_bytes()[:8] != b'\x89PNG\r\n\x1a\n':
             return False
     receipt = json.loads((folder/'offline-verification.json').read_bytes())
-    if BACKUP and receipt.get('backup')!=dict(cases=62,guard=97):
+    if BACKUP and receipt.get('backup')!=dict(cases=62,guard=105):
         return False
     return (receipt.get('passed') is True
             and receipt.get('acceptanceClaim') is False

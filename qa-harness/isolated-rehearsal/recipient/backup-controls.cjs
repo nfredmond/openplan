@@ -37,6 +37,15 @@ function runControls() {
   test('refuse second session',()=>assert.throws(()=>G.begin(first,{},e),/page ownership/));
   test('allow outside boundary to restrict foreign request',()=>assert.equal(G.decide(first,request({url:'https://example.test',method:'POST'}),origin),null));
   test('refuse unarmed paste',()=>assert.equal(G.decide(second,request(exchange('paste')),origin),false));
+  const csp = request({url:origin+'/api/csp-report',method:'POST'},
+    { headers:()=>({'content-type':'application/csp-report'}), resourceType:()=> 'cspviolationreport' });
+  test('permit native policy report through site filter',()=>assert.equal(G.decide(first,csp,origin),null));
+  test('permit harmless MIME capitalization',()=>assert.equal(G.decide(second,{...csp,headers:()=>({'content-type':'application/CSP-Report'})},origin),null));
+  for (const [what,over] of [
+    ['fetch',{resourceType:()=>'fetch'}],['redirect',{redirectChain:()=>[{}]}],['query',{url:()=>csp.url()+'?extra=1'}],
+    ['json',{headers:()=>({'content-type':'application/json'})}],['method',{method:()=>'PUT'}],
+  ]) test('refuse unrelated policy report '+what,()=>assert.equal(G.decide(first,{...csp,...over},origin),false));
+  test('refuse other origin for policy reports',()=>assert.equal(G.policyReport(csp,'https://example.test'),false));
   for (const [index,kind] of ['paste','attach','detach','attach','stale'].entries()) {
     const x = exchange(kind), page = kind === 'stale' ? first:second;
     if (index === 3) x.body.claimDocument.id = secondLink;

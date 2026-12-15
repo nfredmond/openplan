@@ -53,11 +53,20 @@ function arm(page, e, path, method) {
 
 // The caller also enforces the site and authentication boundary on all pages.
 // Only a matched, armed exchange can extend its normal permission set.
+function policyReport(request,origin) {
+  try {
+    const mime = request.headers()['content-type']?.toLowerCase();
+    return request.url() === origin + '/api/csp-report' && request.method() === 'POST' &&
+      mime === 'application/csp-report' && request.redirectChain().length === 0 &&
+      ['cspviolationreport','other'].includes(request.resourceType());
+  } catch { return false; }
+}
 function decide(page, request, origin) {
   try {
     const url = new URL(request.url()), method = request.method();
     if (url.origin !== origin) return null;
     if (url.username || url.password || url.hash) return false;
+    if (url.pathname === '/api/csp-report') return policyReport(request,origin) ? null : false;
     const s = pages.get(page);
     if (!s) {
       if (/^\/api\/knowledge-base(?:\/|$)/.test(url.pathname) || /^\/api\/measures\/[^/]+\/claims\/[^/]+\/documents(?:\/|$)/.test(url.pathname)) return false;
@@ -107,4 +116,4 @@ function validate(O, origin) {
   for (const name of ['stale-draft-refusal','submitted-backup','paid-backup','draft-before-backup','pasted-backup'])
     for (const width of [1440,390]) assert.equal(O.screens.filter(r=>r.width===width && r.screen===name).length,1,'proof: screen');
 }
-module.exports = { begin, arm, decide, validate, step };
+module.exports = { begin, arm, decide, policyReport, validate, step };
