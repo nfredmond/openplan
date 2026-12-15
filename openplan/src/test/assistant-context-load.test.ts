@@ -1032,6 +1032,10 @@ describe("assistant issuance guidance from complete scoped reads", () => {
     }
     const statusOnly = await loadSuggestionFixture(kind, { awards: [], invoices: [], opportunities: [{ ...issuedOpportunity, opportunity_status: "awarded", has_source_backed_issuance: false }] });
     expect(statusOnly.fundingSummary.awardRecordCount).toBe(1);
+    expect(statusOnly.fundingSummary.leadAwardOpportunity).toMatchObject({
+      id: "opportunity-issued", status: "awarded", hasSourceBackedIssuance: false,
+    });
+    expect(statusOnly.fundingSummary.leadOpportunity).toBeNull();
   });
 
   it.each(["project", "program"] as const)("preserves actual %s decisions and excludes issued rows from the lead and deadline queue", async (kind) => {
