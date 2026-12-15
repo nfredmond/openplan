@@ -12,7 +12,7 @@ const REPO_URL = "https://github.com/nfredmond/openplan";
 
 export default function ContactPage() {
   return (
-    <main className="public-page">
+    <div className="public-page">
       <div className="public-page-backdrop" />
 
       <section className="public-hero-grid">
@@ -22,7 +22,7 @@ export default function ContactPage() {
             <h1 className="public-title">Questions, bug reports, and feedback.</h1>
             <p className="public-lead max-w-4xl">
               You do not need to contact anyone to use OpenPlan. It is free and open source, and
-              signing up creates your workspace immediately. Use this if something is broken,
+              you can create a workspace after confirming your email. Use this if something is broken,
               something is unclear, or you want to tell us what planners in your agency actually
               need.
             </p>
@@ -128,6 +128,6 @@ export default function ContactPage() {
           </div>
         </div>
       </section>
-    </main>
+    </div>
   );
 }

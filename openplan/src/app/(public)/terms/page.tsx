@@ -51,7 +51,7 @@ const changeExpectations = [
 
 export default function TermsPage() {
   return (
-    <main className="public-page">
+    <div className="public-page">
       <div className="public-page-backdrop" />
 
       <section className="public-hero-grid">
@@ -182,6 +182,6 @@ export default function TermsPage() {
           </div>
         </article>
       </section>
-    </main>
+    </div>
   );
 }

@@ -47,7 +47,7 @@ const userRights = [
 
 export default function PrivacyPage() {
   return (
-    <main className="public-page">
+    <div className="public-page">
       <div className="public-page-backdrop" />
 
       <section className="public-hero-grid">
@@ -181,6 +181,6 @@ export default function PrivacyPage() {
           </div>
         </article>
       </section>
-    </main>
+    </div>
   );
 }

@@ -75,14 +75,14 @@ const whereToStart = [
     label: "Needs a free account",
     title: "Run your first corridor study",
     description:
-      "Make a free account, search for anywhere in the United States, and get a scored corridor with the data behind it. Your own city, not a demo county.",
+      "Choose a corridor and check which data cover it. Gaps in coverage may rule out a screening score.",
   },
   {
     href: "/sign-up?source=landing&intent=engagement",
     label: "For a live project",
     title: "Collect public comments on a map",
     description:
-      "Make a free account and publish a comment map for a project you are working on. Nothing a resident writes appears publicly until you approve it.",
+      "Set up a project map, invite residents to comment and review submissions before publishing them.",
   },
 ];
 
@@ -118,7 +118,7 @@ const theThreeParts = [
   {
     title: "Maps and analysis",
     description:
-      "Choose a place, pull the public data for it, score it, and keep the run so you can come back to it.",
+      "Map the study area and review the available sources. Save the analysis and its limits with the project.",
     icon: Map,
     accentClass: "text-[color:var(--accent)]",
   },
@@ -149,7 +149,7 @@ export default function PublicLandingPage() {
           <div className="public-headline-block">
             <h1 className="public-title">Your maps, your public comments, and your report, in one place.</h1>
             <p className="public-lead max-w-4xl">
-              OpenPlan is software for the work planners actually do: studying a corridor, asking the public what they think, keeping track of projects and grants, and writing the documents that come out of all of it. It is free, and the code is public. Designed for city and county planners, MPOs and RTPAs, tribes, non-profits and consultants.
+              Study a corridor, review public comments and track grants as you prepare a report. OpenPlan is free, open-source software for city and county planners, MPOs and RTPAs, tribes, non-profits and consultants.
             </p>
           </div>
 
@@ -205,7 +205,7 @@ export default function PublicLandingPage() {
               You do not need to be technical to use it, and you do not need permission from us to start.
             </div>
             <div className="public-rail-item">
-              It says what it does not know. Where a number is uncertain or a data source does not cover your area, it tells you plainly rather than hiding it.
+              Check the source and year of each figure. Record any gaps before you share your findings.
             </div>
             <div className="public-rail-item">
               Your data stays yours, and you can take it with you.
