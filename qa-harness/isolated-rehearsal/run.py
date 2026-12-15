@@ -38,6 +38,9 @@ if AWARD_SQL:
     MIGRATION = VERSION + '_award_workspace_payment_dates.sql'
     MIGRATION_HASH = '720cb75df3c352ddf22196ccef998e73123f0bfa529d395dd2cd47cb6a443a3c'
     COUNT = 462
+if os.environ.get('SCOPE')=='dateapp':
+    PIN = '36ecaff014212d55f3591212ade8f23d050a9ea1'
+    TREE = '17510c9496f2960a024effc99a32120bba05da4d'
 if os.environ.get('SCOPE')=='awards':
     PIN = '7ce63b7a54a1ab3807afb323349a30d376abae13'
     TREE = 'bdd87448069d0d10862942701d8c3d087712eea4'
@@ -558,7 +561,7 @@ def main():
     require(os.environ.get('GITHUB_REPOSITORY')=='nfredmond/openplan' and os.environ.get('GITHUB_REF')=='refs/heads/work/rehearsal-runner-20261213'
         and os.environ.get('GITHUB_EVENT_NAME')=='workflow_dispatch' and os.environ.get('GITHUB_ACTOR')=='nfredmond','manual run only')
     scope=os.environ.get('SCOPE')
-    required={'all':['report','finance','county','city','tribal-area'],'report':['report'],'report458':['report'],'finance':['finance'],'awards':['county','city','tribal-area'],'rail':['tribal-area'],'queue':['queue'],'delivery':['queue','report','county'],'recipient461':['recipient'],'controls':[],'measuresql':[],'datesql':[]}[scope]
+    required={'all':['report','finance','county','city','tribal-area'],'report':['report'],'report458':['report'],'finance':['finance'],'awards':['county','city','tribal-area'],'rail':['tribal-area'],'queue':['queue'],'delivery':['queue','report','county'],'recipient461':['recipient'],'controls':[],'measuresql':[],'datesql':[],'dateapp':[]}[scope]
     record('Check application and test boundary')
     source()
     prepare()
@@ -568,9 +571,9 @@ def main():
     for pkg in ([APP] if MEASURE_SQL or AWARD_SQL else [APP,REPO/'qa-harness']):
         require(launch('npm','ci','--no-audit','--no-fund',cwd=pkg,seconds=400)==0,'package install')
     source()
-    if scope=='controls':
+    if scope in ('controls','dateapp'):
         from financial_controls import controls
-        controls(APP, CHECKS, OUTPUT, ENV, source, record, receipt, require)
+        controls(APP, CHECKS, OUTPUT, ENV, source, record, receipt, require, award=scope=='dateapp')
         return
     if scope=='recipient461':
         require(launch('node',CHECKS/'recipient/static-check.cjs',seconds=90)==0,'recipient controls')
