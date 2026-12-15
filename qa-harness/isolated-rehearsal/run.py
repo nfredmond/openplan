@@ -49,8 +49,8 @@ if AWARD_PACKET or OVERLAP:
     PIN = 'fb23be3114250103cf8a13e62420f611d3103980'
     TREE = '4423cc6518f2ff25fdc0f292ab0a787d99e2ef61'
 if GRANT_BUILD:
-    PIN = '34959ca6b7e11dcc02b412d022f99b0c15bb09db'
-    TREE = '706c7cb812d3b1728fbccbaea3ed91e585321236'
+    PIN = '2f76761008c6ee93bc7617a98c0899e2623631cd'
+    TREE = '7d3795d23f08923b401c585e310594ca8efe1a59'
 if os.environ.get('SCOPE')=='dateapp':
     PIN = '29594fd86b5e9909e99fbd698d3940d9882c6266'
     TREE = 'd8373612686cdd840eebc8e2745f34959a5f53c4'
@@ -536,7 +536,7 @@ def exercise(role,web,build):
         from grant_screen import SOURCE
         from award_follow_review import verify_files
         receipt.setdefault('invoiceQueue',{})[role]=verify_files(
-            OUTPUT/role,role,expected_sources=SOURCE,expected_module_sha256='ca439b352fc2812048498902e4936b3ba8740fa8ec6687ea9efbfea2080eed2c')
+            OUTPUT/role,role,expected_sources=SOURCE,expected_module_sha256='5713eda55114cdf6e642e2278b37c0092b0634032331798d719ab1dfb7c0c902')
         record('Checked '+role+' active queues and saved link IDs before and after closeout')
     if os.environ.get('SCOPE')=='delivery':
         ok=ok and delivery_complete(role,result,OUTPUT/role,build)
@@ -735,7 +735,13 @@ def main():
                 if output('ss','-Hltn','sport = :3590'): break
                 time.sleep(1)
             health(web,build)
+            if GRANT_BUILD:
+                require(launch('node', CHECKS/'check-census.cjs', OUTPUT/'place-before.json', LABEL, seconds=36)==0, 'status check')
+                record('Observed public Census service separately before browser input')
             for role in required: exercise(role,web,build)
+            if GRANT_BUILD:
+                require(launch('node', CHECKS/'check-census.cjs', OUTPUT/'place-after.json', LABEL, seconds=36)==0, 'status check')
+                record('Observed public Census service separately after browser input')
         finally:
             if web.poll() is None: web.terminate()
     record('End rehearsal')

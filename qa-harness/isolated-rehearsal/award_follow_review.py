@@ -6,7 +6,7 @@ import itertools
 import json
 import re
 
-APP = "34959ca6b7e11dcc02b412d022f99b0c15bb09db"
+APP = "2f76761008c6ee93bc7617a98c0899e2623631cd"
 OPERATOR_REFERENCE = "c7547483fd67be5028b27ff3e007a6215bc95e35"
 VIEWS = ("grants-awards", "invoices-register")
 FRAMES = set(itertools.product(VIEWS, (390, 1440), ("light", "dark")))
@@ -15,7 +15,7 @@ UUID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\Z")
 APP_SOURCES = {
     "../openplan/src/components/grants/grants-reimbursement-triage-section.tsx": "bc1638539a1a2414ccc8604dcbfd2991193b32da24dd2370fcbcc0f7d74bb90a",
     "../openplan/src/app/(app)/invoicing/_components/reimbursement-lane.tsx": "832958b2352daf8d7fb34b373db3d941f29a2487d85eef779f8f849cdb89e041",
-    "../openplan/src/lib/invoicing/invoice-records.ts": "68e34b232315946ec1bb65e5a550e8baa0200c1699e5d947f665d23e03451781",
+    "../openplan/src/lib/invoicing/invoice-records.ts": "78dba239b6ba02d2764080f1a558cc1f6f73de087521636aac2f4321504aba9a",
     "../openplan/src/components/invoicing/invoice-funding-award-linker.tsx": "8c8b9cd75be0ad5f187aecc4c44f3921ff69ccfae02cbeaf5ad2491f6b2e9655",
 }
 GRANTS_COPY = (
