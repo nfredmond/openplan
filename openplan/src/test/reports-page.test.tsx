@@ -230,6 +230,7 @@ describe("ReportsPage", () => {
     loadCurrentWorkspaceMembershipMock.mockResolvedValue({
       membership: {
         workspace_id: "workspace-1",
+        role: "member",
       },
       workspace: {
         id: "workspace-1",
@@ -493,6 +494,17 @@ describe("ReportsPage", () => {
     expect(projectsSelectMock).toHaveBeenCalledWith(expect.stringContaining(PROJECT_JURISDICTION_COLUMNS));
       expect(packetProjectionMock).toHaveBeenCalledWith(expect.stringContaining("report_artifacts!report_id(id, generated_at, metadata_json)"));
     expect(screen.getAllByText(/Project jurisdiction context or registry inputs changed/).length).toBeGreaterThan(0);
+  });
+
+  it("keeps the workspace report registry readable without offering viewer writes", async () => {
+    loadCurrentWorkspaceMembershipMock.mockResolvedValueOnce({
+      membership: { workspace_id: "workspace-1", role: "viewer" },
+      workspace: { name: "OpenPlan QA" },
+    });
+    await renderPage();
+    expect(screen.getAllByText("Artifact-backed report").length).toBeGreaterThan(0);
+    expect(reportCreatorMock).not.toHaveBeenCalled();
+    expect(screen.queryByRole("link", { name: "Create a report" })).toBeNull();
   });
 
   it("keeps a failed artifact comparison unavailable instead of current", async () => {

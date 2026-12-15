@@ -222,6 +222,9 @@ describe("Project Overview linked outputs", () => {
     const safety = within(screen.getByText("Could not be read").closest("article")!);
     expect(safety.getByText("Unavailable")).toBeInTheDocument();
     expect(safety.getByText("Read failed")).toBeInTheDocument();
+    const detail = safety.getByText("These records could not be read, so nothing shown here is a count of what exists.");
+    expect(detail.closest("details")).toBe(safety.getByText("Read failed").closest("details"));
+    expect(detail.closest("details")).not.toBeNull();
     expect(safety.getByText(/Unreadable records are not evidence of an empty result/i)).toBeInTheDocument();
     expect(safety.queryByText(/Not linked|0 acquisitions|0 ingested/)).toBeNull();
     expect(safety.getByText(/Counts unavailable/i)).toBeInTheDocument();
