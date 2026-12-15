@@ -753,9 +753,15 @@ function buildProjectOperations(context: ProjectAssistantContext): AssistantQuic
     STAGE_GATE_HOLD_ARTIFACT_LIMIT
   );
   const projectGapAmount = context.fundingSummary.gapAmount;
-  const leadFundingOpportunity = context.fundingSummary.leadOpportunity;
+  const opportunitiesAvailable = context.fundingSummary.opportunityCount !== null
+    && !context.fundingSummary.opportunitiesUnavailable
+    && !context.unreadable?.some((failure) => failure.label === "funding opportunities");
+  const leadFundingOpportunity = opportunitiesAvailable
+    && !context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance
+    && context.fundingSummary.leadOpportunity?.status !== "awarded"
+      ? context.fundingSummary.leadOpportunity : null;
   const leadAwardOpportunity = context.fundingSummary.leadAwardOpportunity;
-  const awardRecordCount = context.fundingSummary.awardRecordCount;
+  const awardRecordCount = opportunitiesAvailable ? context.fundingSummary.awardRecordCount : null;
   const awardCount = context.fundingSummary.awardCount;
   const uninvoicedAwardAmount = context.fundingSummary.uninvoicedAwardAmount;
   const reimbursementPacketCount = context.fundingSummary.reimbursementPacketCount;
@@ -768,7 +774,16 @@ function buildProjectOperations(context: ProjectAssistantContext): AssistantQuic
       : "";
 
   return compactQuickLinks([
-    context.fundingSummary.opportunityCount === 0
+    !opportunitiesAvailable
+      ? quickLink("project-review-funding-register", "Review funding register", `/projects/${context.project.id}#project-funding-opportunities`, {
+          targetKind: "project", actionClass: "review_controls", priority: "primary",
+          statusLabel: "Unassessed",
+          reason: "Funding opportunities are unassessed. Review the full register and issuance records before choosing the next decision.",
+          approval: "review", auditEvent: "assistant.operation.project.review_funding_register",
+          auditNote: "Navigation only. Incomplete opportunity records do not establish a new funding decision.",
+        })
+      : null,
+    opportunitiesAvailable && context.fundingSummary.opportunityCount === 0
       ? quickLink("project-create-funding-record", "Create first funding opportunity", `/projects/${context.project.id}#project-funding-opportunities`, {
           targetKind: "project",
           actionClass: "review_controls",
@@ -792,7 +807,7 @@ function buildProjectOperations(context: ProjectAssistantContext): AssistantQuic
           },
         })
       : null,
-    context.fundingSummary.opportunityCount > 0
+    opportunitiesAvailable && (context.fundingSummary.opportunityCount ?? 0) > 0
       && context.fundingSummary.fundingNeedAmount === null
       ? quickLink("project-create-funding-profile", "Create funding target", `/projects/${context.project.id}#project-funding-opportunities`, {
           targetKind: "project",
@@ -814,7 +829,7 @@ function buildProjectOperations(context: ProjectAssistantContext): AssistantQuic
           },
         })
       : null,
-    context.fundingSummary.opportunityCount > 0 && context.fundingSummary.pursueCount === 0 && leadFundingOpportunity
+    opportunitiesAvailable && (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.pursueCount === 0 && leadFundingOpportunity
       ? quickLink("project-advance-funding-opportunity", "Mark lead opportunity pursue", `/projects/${context.project.id}#project-funding-opportunities`, {
           targetKind: "project",
           actionClass: "review_controls",
@@ -835,7 +850,7 @@ function buildProjectOperations(context: ProjectAssistantContext): AssistantQuic
           },
         })
       : null,
-    awardRecordCount > 0 && leadAwardOpportunity
+    (awardRecordCount ?? 0) > 0 && leadAwardOpportunity
       ? quickLink("project-record-awarded-funding", "Record awarded funding", `/projects/${context.project.id}#project-funding-opportunities`, {
           targetKind: "project",
           actionClass: "review_controls",
@@ -909,12 +924,12 @@ function buildProjectOperations(context: ProjectAssistantContext): AssistantQuic
           auditNote: "Use the project invoice register to tie committed awards into reimbursement workflow before the closeout record falls behind.",
         })
       : null,
-    context.fundingSummary.opportunityCount > 0
+    opportunitiesAvailable && (context.fundingSummary.opportunityCount ?? 0) > 0
       ? quickLink(
           "project-funding-agent",
-          context.fundingSummary.closingSoonCount > 0
+          (context.fundingSummary.closingSoonCount ?? 0) > 0
             ? "Check funding deadline posture in panel"
-            : awardRecordCount > 0
+            : (awardRecordCount ?? 0) > 0
               ? "Check awarded funding record posture in panel"
               : exactInvoiceAwardRelink
                 ? "Check invoice award relink in panel"
@@ -927,17 +942,17 @@ function buildProjectOperations(context: ProjectAssistantContext): AssistantQuic
           actionClass: "review_controls",
           executionMode: "future_agent_action",
           priority:
-            context.fundingSummary.closingSoonCount > 0 ||
-            awardRecordCount > 0 ||
+            (context.fundingSummary.closingSoonCount ?? 0) > 0 ||
+            (awardRecordCount ?? 0) > 0 ||
             Boolean(exactInvoiceAwardRelink) ||
             (uninvoicedAwardAmount ?? 0) > 0 ||
             (projectGapAmount ?? 0) > 0
               ? "primary"
               : "secondary",
           statusLabel:
-            context.fundingSummary.closingSoonCount > 0
+            (context.fundingSummary.closingSoonCount ?? 0) > 0
               ? `${context.fundingSummary.closingSoonCount} closing soon`
-              : awardRecordCount > 0
+              : (awardRecordCount ?? 0) > 0
                 ? `${awardRecordCount} award record${awardRecordCount === 1 ? "" : "s"}`
                 : exactInvoiceAwardRelink
                   ? "1 suggested link"
@@ -947,9 +962,9 @@ function buildProjectOperations(context: ProjectAssistantContext): AssistantQuic
                     ? `Gap ${formatCurrency(projectGapAmount)}`
                     : `${context.fundingSummary.opportunityCount} linked`,
           reason:
-            context.fundingSummary.closingSoonCount > 0
+            (context.fundingSummary.closingSoonCount ?? 0) > 0
               ? `This project has near-term funding deadlines, so grant timing should be checked before less urgent cleanup.${comparisonEvidenceReason}`
-              : awardRecordCount > 0
+              : (awardRecordCount ?? 0) > 0
                 ? `This project already has an awarded opportunity without a matching funding-award record, so committed-dollar bookkeeping should be reconciled before remaining gap claims harden.${comparisonEvidenceReason}`
                 : exactInvoiceAwardRelink
                   ? `This project has a suggested invoice award link to review. Verify eligibility and award terms and obtain responsible human approval before linking.${comparisonEvidenceReason}`
@@ -964,9 +979,9 @@ function buildProjectOperations(context: ProjectAssistantContext): AssistantQuic
           workflowId: "project-funding",
           prompt: "What funding opportunities, award records, reimbursements, or funding gaps need action on this project right now?",
           promptLabel:
-            context.fundingSummary.closingSoonCount > 0
+            (context.fundingSummary.closingSoonCount ?? 0) > 0
               ? "Check funding deadline posture in panel"
-              : awardRecordCount > 0
+              : (awardRecordCount ?? 0) > 0
                 ? "Check awarded funding record posture in panel"
                 : exactInvoiceAwardRelink
                   ? "Check invoice award relink in panel"
@@ -1067,23 +1082,23 @@ function buildProjectOperations(context: ProjectAssistantContext): AssistantQuic
           auditEvent: "assistant.operation.project.controls",
           auditNote: "Review milestones, submittals, and invoices before committing to anything.",
         }),
-    context.fundingSummary.opportunityCount > 0
+    opportunitiesAvailable && (context.fundingSummary.opportunityCount ?? 0) > 0
       ? quickLink("project-funding-record", "Open project funding strategy", `/projects/${context.project.id}#project-funding-opportunities`, {
           targetKind: "project",
           actionClass: "review_controls",
           priority: "secondary",
           statusLabel:
-            awardRecordCount > 0
+            (awardRecordCount ?? 0) > 0
               ? `${awardRecordCount} award record${awardRecordCount === 1 ? "" : "s"}`
               : awardCount > 0 && (uninvoicedAwardAmount ?? 0) > 0
                 ? `Uninvoiced ${formatCurrency(uninvoicedAwardAmount ?? 0)}`
                 : (projectGapAmount ?? 0) > 0
                   ? `Gap ${formatCurrency(projectGapAmount)}`
-                  : context.fundingSummary.pursueCount > 0
+                  : (context.fundingSummary.pursueCount ?? 0) > 0
                     ? `${context.fundingSummary.pursueCount} pursue`
                     : "Funding linked",
           reason:
-            awardRecordCount > 0
+            (awardRecordCount ?? 0) > 0
               ? `Use the project funding section to record awarded dollars before relying on remaining gap math.${comparisonEvidenceReason}`
               : awardCount > 0 && (uninvoicedAwardAmount ?? 0) > 0
                 ? `Use the project invoice register to move committed awards into reimbursement workflow before the delivery record falls behind.${comparisonEvidenceReason}`
@@ -1446,16 +1461,31 @@ function buildPlanOperations(context: PlanAssistantContext): AssistantQuickLink[
 
 function buildProgramOperations(context: ProgramAssistantContext): AssistantQuickLink[] {
   const programGapAmount = context.fundingSummary.gapAmount;
-  const leadFundingOpportunity = context.fundingSummary.leadOpportunity;
+  const opportunitiesAvailable = context.fundingSummary.opportunityCount !== null
+    && !context.fundingSummary.opportunitiesUnavailable
+    && !context.unreadable?.some((failure) => failure.label === "funding opportunities");
+  const leadFundingOpportunity = opportunitiesAvailable
+    && !context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance
+    && context.fundingSummary.leadOpportunity?.status !== "awarded"
+      ? context.fundingSummary.leadOpportunity : null;
   const leadAwardOpportunity = context.fundingSummary.leadAwardOpportunity;
-  const awardRecordCount = context.fundingSummary.awardRecordCount;
+  const awardRecordCount = opportunitiesAvailable ? context.fundingSummary.awardRecordCount : null;
   const awardCount = context.fundingSummary.awardCount;
   const uninvoicedAwardAmount = context.fundingSummary.uninvoicedAwardAmount;
   const reimbursementPacketCount = context.fundingSummary.reimbursementPacketCount;
   const exactInvoiceAwardRelink = context.fundingSummary.exactInvoiceAwardRelink;
 
   return compactQuickLinks([
-    context.fundingSummary.opportunityCount === 0
+    !opportunitiesAvailable
+      ? quickLink("program-review-funding-register", "Review funding register", `/programs/${context.program.id}#program-funding-opportunities`, {
+          targetKind: "program", actionClass: "review_controls", priority: "primary",
+          statusLabel: "Unassessed",
+          reason: "Funding opportunities are unassessed. Review the full register and issuance records before choosing the next decision.",
+          approval: "review", auditEvent: "assistant.operation.program.review_funding_register",
+          auditNote: "Navigation only. Incomplete opportunity records do not establish a new funding decision.",
+        })
+      : null,
+    opportunitiesAvailable && context.fundingSummary.opportunityCount === 0
       ? quickLink("program-create-funding-record", "Create first funding opportunity", `/programs/${context.program.id}#program-funding-opportunities`, {
           targetKind: "program",
           actionClass: "review_controls",
@@ -1480,7 +1510,7 @@ function buildProgramOperations(context: ProgramAssistantContext): AssistantQuic
           },
         })
       : null,
-    context.fundingSummary.opportunityCount > 0
+    opportunitiesAvailable && (context.fundingSummary.opportunityCount ?? 0) > 0
       && context.fundingSummary.fundingNeedAmount === null
       && context.project
       ? quickLink("program-create-funding-profile", "Create funding target", `/programs/${context.program.id}#program-funding-opportunities`, {
@@ -1503,7 +1533,7 @@ function buildProgramOperations(context: ProgramAssistantContext): AssistantQuic
           },
         })
       : null,
-    context.fundingSummary.opportunityCount > 0 && context.fundingSummary.pursueCount === 0 && leadFundingOpportunity
+    opportunitiesAvailable && (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.pursueCount === 0 && leadFundingOpportunity
       ? quickLink("program-advance-funding-opportunity", "Mark lead opportunity pursue", `/programs/${context.program.id}#program-funding-opportunities`, {
           targetKind: "program",
           actionClass: "review_controls",
@@ -1524,7 +1554,7 @@ function buildProgramOperations(context: ProgramAssistantContext): AssistantQuic
           },
         })
       : null,
-    awardRecordCount > 0 && leadAwardOpportunity
+    (awardRecordCount ?? 0) > 0 && leadAwardOpportunity
       ? quickLink("program-record-awarded-funding", "Record awarded funding", `/programs/${context.program.id}#program-funding-opportunities`, {
           targetKind: "program",
           actionClass: "review_controls",
@@ -1602,12 +1632,12 @@ function buildProgramOperations(context: ProgramAssistantContext): AssistantQuic
           auditNote: "Use the linked project invoice register to move committed package awards into reimbursement workflow before the delivery record falls behind.",
         })
       : null,
-    context.fundingSummary.opportunityCount > 0
+    opportunitiesAvailable && (context.fundingSummary.opportunityCount ?? 0) > 0
       ? quickLink(
         "program-funding-agent",
-          context.fundingSummary.closingSoonCount > 0
+          (context.fundingSummary.closingSoonCount ?? 0) > 0
             ? "Check funding deadline posture in panel"
-            : awardRecordCount > 0
+            : (awardRecordCount ?? 0) > 0
               ? "Check awarded funding record posture in panel"
               : exactInvoiceAwardRelink
                 ? "Check invoice award relink in panel"
@@ -1620,17 +1650,17 @@ function buildProgramOperations(context: ProgramAssistantContext): AssistantQuic
           actionClass: "review_controls",
           executionMode: "future_agent_action",
           priority:
-            context.fundingSummary.closingSoonCount > 0 ||
-            awardRecordCount > 0 ||
+            (context.fundingSummary.closingSoonCount ?? 0) > 0 ||
+            (awardRecordCount ?? 0) > 0 ||
             Boolean(exactInvoiceAwardRelink) ||
             (uninvoicedAwardAmount ?? 0) > 0 ||
             (programGapAmount ?? 0) > 0
               ? "primary"
               : "secondary",
           statusLabel:
-            context.fundingSummary.closingSoonCount > 0
+            (context.fundingSummary.closingSoonCount ?? 0) > 0
               ? `${context.fundingSummary.closingSoonCount} closing soon`
-              : awardRecordCount > 0
+              : (awardRecordCount ?? 0) > 0
                 ? `${awardRecordCount} award record${awardRecordCount === 1 ? "" : "s"}`
                 : exactInvoiceAwardRelink
                   ? "1 suggested link"
@@ -1640,9 +1670,9 @@ function buildProgramOperations(context: ProgramAssistantContext): AssistantQuic
                     ? `Gap ${formatCurrency(programGapAmount)}`
                     : `${context.fundingSummary.opportunityCount} linked`,
           reason:
-            context.fundingSummary.closingSoonCount > 0
+            (context.fundingSummary.closingSoonCount ?? 0) > 0
               ? "This package has near-term funding windows, so grant timing and pursue decisions should be checked before less urgent package cleanup."
-              : awardRecordCount > 0
+              : (awardRecordCount ?? 0) > 0
                 ? "This package already has an awarded opportunity without a matching funding-award record, so committed-dollar bookkeeping should be reconciled before remaining gap claims harden."
                 : exactInvoiceAwardRelink
                   ? "The linked project has a suggested invoice award link to review. Verify eligibility and award terms and obtain responsible human approval before linking."
@@ -1657,9 +1687,9 @@ function buildProgramOperations(context: ProgramAssistantContext): AssistantQuic
           workflowId: "program-funding",
           prompt: "Which funding opportunities, award records, reimbursements, or funding gaps tied to this package need action next, and why?",
           promptLabel:
-            context.fundingSummary.closingSoonCount > 0
+            (context.fundingSummary.closingSoonCount ?? 0) > 0
               ? "Check funding deadline posture in panel"
-              : awardRecordCount > 0
+              : (awardRecordCount ?? 0) > 0
                 ? "Check awarded funding record posture in panel"
                 : exactInvoiceAwardRelink
                   ? "Check invoice award relink in panel"
@@ -1707,23 +1737,23 @@ function buildProgramOperations(context: ProgramAssistantContext): AssistantQuic
           auditNote: "Keep program/package actions aligned with the shared workspace queue before changing records.",
         })
       : null,
-    context.fundingSummary.opportunityCount > 0
+    opportunitiesAvailable && (context.fundingSummary.opportunityCount ?? 0) > 0
       ? quickLink("program-funding-record", "Open funding opportunities", `/programs/${context.program.id}#program-funding-opportunities`, {
           targetKind: "program",
           actionClass: "review_controls",
           priority: "secondary",
           statusLabel:
-            awardRecordCount > 0
+            (awardRecordCount ?? 0) > 0
               ? `${awardRecordCount} award record${awardRecordCount === 1 ? "" : "s"}`
               : awardCount > 0 && (uninvoicedAwardAmount ?? 0) > 0
                 ? `Uninvoiced ${formatCurrency(uninvoicedAwardAmount ?? 0)}`
                 : (programGapAmount ?? 0) > 0
                   ? `Gap ${formatCurrency(programGapAmount)}`
-                  : context.fundingSummary.pursueCount > 0
+                  : (context.fundingSummary.pursueCount ?? 0) > 0
                     ? `${context.fundingSummary.pursueCount} pursue`
                     : "Funding linked",
           reason:
-            awardRecordCount > 0
+            (awardRecordCount ?? 0) > 0
               ? "Use the package funding section to record awarded dollars before relying on remaining gap math."
               : awardCount > 0 && (uninvoicedAwardAmount ?? 0) > 0
                 ? "Use the linked project invoice register to move committed package awards into reimbursement workflow before downstream the delivery record falls behind."

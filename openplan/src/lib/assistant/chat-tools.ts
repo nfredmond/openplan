@@ -1665,7 +1665,7 @@ export function buildAssistantChatTools(params: BuildAssistantChatToolsParams): 
   });
 
   const listFundingOpportunities = tool({
-    description: `List the workspace's funding opportunities (most recently updated first, max ${ASSISTANT_CHAT_TOOL_LIST_LIMIT}), with status, decision state, deadline dates, and the id of the project each one is linked to (projectId matches the ids from list_projects; null means no project is linked).`,
+    description: `List the workspace's funding opportunities (most recently updated first, max ${ASSISTANT_CHAT_TOOL_LIST_LIMIT}), with recorded status, decision, documented issuance, deadlines and linked project. A documented issuance or awarded status calls for award review, even when the other field differs. Never treat a missing issuance assessment as false. The project link is shown by ID (projectId matches the ids from list_projects; null means no project is linked).`,
     inputSchema: z.object({}),
     execute: guarded<Record<string, never>>({
       name: "list_funding_opportunities",
@@ -1675,7 +1675,7 @@ export function buildAssistantChatTools(params: BuildAssistantChatToolsParams): 
         if (!workspaceId) return refusal("No workspace is attached to this chat surface.");
         const { data, error } = await supabase
           .from("funding_opportunities")
-          .select("id, title, project_id, opportunity_status, decision_state, expected_award_amount, closes_at, decision_due_at, updated_at")
+          .select("id, title, project_id, opportunity_status, decision_state, has_source_backed_issuance, expected_award_amount, closes_at, decision_due_at, updated_at")
           .eq("workspace_id", workspaceId)
           .order("updated_at", { ascending: false })
           .limit(ASSISTANT_CHAT_TOOL_LIST_LIMIT);
@@ -1692,6 +1692,7 @@ export function buildAssistantChatTools(params: BuildAssistantChatToolsParams): 
             // from a shared name suffix because this field was missing.
             projectId: typeof row.project_id === "string" ? row.project_id : null,
             status: row.opportunity_status,
+            hasSourceBackedIssuance: typeof row.has_source_backed_issuance === "boolean" ? row.has_source_backed_issuance : null,
             decisionState: row.decision_state,
             expectedAwardAmount: typeof row.expected_award_amount === "number" ? row.expected_award_amount : null,
             closesAt: isoOrNull(row.closes_at),

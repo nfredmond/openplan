@@ -82,16 +82,28 @@ function workspaceLine(workspace: AssistantContext["workspace"]): string {
 }
 
 function fundingSummaryLines(
-  fundingSummary: ProjectAssistantContext["fundingSummary"] | ProgramAssistantContext["fundingSummary"],
+  context: ProjectAssistantContext | ProgramAssistantContext,
   day: DayFormatter
 ): string[] {
+  const { fundingSummary } = context;
   const lines: string[] = [];
-  lines.push(
-    `Funding posture: ${fundingSummary.opportunityCount} opportunities (${fundingSummary.openCount} open, ${fundingSummary.closingSoonCount} closing soon, ${fundingSummary.overdueDecisionCount} overdue decisions, ${fundingSummary.pursueCount} marked pursue) · ${fundingSummary.awardRecordCount} award records`
-  );
+  const { opportunityCount, openCount, closingSoonCount, overdueDecisionCount, pursueCount, awardRecordCount } = fundingSummary;
+  const opportunitiesKnown = !fundingSummary.opportunitiesUnavailable &&
+    !context.unreadable?.some(({ label }) => label === "funding opportunities") &&
+    [opportunityCount, openCount, closingSoonCount, overdueDecisionCount, pursueCount].every(Number.isSafeInteger);
+  const awardsKnown = opportunitiesKnown && Number.isSafeInteger(awardRecordCount) &&
+    !context.unreadable?.some(({ label }) => label === "funding awards");
+  if (opportunitiesKnown) {
+    lines.push(
+      `Funding opportunities: ${opportunityCount} total · ${openCount} open or upcoming · ${closingSoonCount} closing soon · ${overdueDecisionCount} overdue decision${overdueDecisionCount === 1 ? "" : "s"} · ${pursueCount} marked pursue`
+    );
+  } else {
+    lines.push("Funding opportunities are unassessed. Review the register before recommending a decision.");
+  }
+  lines.push(awardsKnown ? `Award records needed: ${awardRecordCount}` : "The number of award records needed is unassessed.");
 
   const need = fmtCurrency(fundingSummary.fundingNeedAmount);
-  const gap = fmtCurrency(fundingSummary.gapAmount);
+  const gap = awardsKnown ? fmtCurrency(fundingSummary.gapAmount) : null;
   const uninvoiced = fmtCurrency(fundingSummary.uninvoicedAwardAmount);
   const amounts: string[] = [];
   if (need) amounts.push(`need ${need}`);
@@ -100,14 +112,16 @@ function fundingSummaryLines(
   if (fundingSummary.reimbursementStatus) amounts.push(`reimbursement ${fundingSummary.reimbursementStatus}`);
   if (amounts.length) lines.push(`Funding amounts: ${amounts.join(" · ")}`);
 
-  if (fundingSummary.leadOpportunity) {
+  if (opportunitiesKnown && fundingSummary.leadOpportunity &&
+      !fundingSummary.leadOpportunity.hasSourceBackedIssuance && fundingSummary.leadOpportunity.status !== "awarded") {
     const lead = fundingSummary.leadOpportunity;
     const closes = day(lead.closesAt);
     lines.push(
       `Lead funding opportunity: "${lead.title}" (status ${lead.status ?? "unknown"}, decision ${lead.decisionState ?? "undecided"}${closes ? `, closes ${closes}` : ""})`
     );
   }
-  if (fundingSummary.leadOverdueOpportunity) {
+  if (opportunitiesKnown && fundingSummary.leadOverdueOpportunity &&
+      !fundingSummary.leadOverdueOpportunity.hasSourceBackedIssuance && fundingSummary.leadOverdueOpportunity.status !== "awarded") {
     lines.push(`Overdue decision: "${fundingSummary.leadOverdueOpportunity.title}"`);
   }
 
@@ -395,7 +409,7 @@ export function buildAssistantChatContextLines(
       lines.push(
         `Project counts: ${context.counts.deliverables} deliverables · ${context.counts.risks} risks · ${context.counts.issues} issues · ${context.counts.decisions} decisions · ${context.counts.meetings} meetings · ${context.counts.linkedDatasets} linked datasets (${context.counts.overlayReadyDatasets} overlay-ready) · ${context.counts.recentRuns} recent runs`
       );
-      lines.push(...fundingSummaryLines(context.fundingSummary, day));
+      lines.push(...fundingSummaryLines(context, day));
       if (context.recentRuns.length) {
         lines.push(
           `Recent runs: ${context.recentRuns
@@ -463,7 +477,7 @@ export function buildAssistantChatContextLines(
       );
       if (context.program.summary) lines.push(`Program summary: ${context.program.summary}`);
       if (context.project) lines.push(`Parent project: "${context.project.name}"`);
-      lines.push(...fundingSummaryLines(context.fundingSummary, day));
+      lines.push(...fundingSummaryLines(context, day));
       lines.push(
         `Program linkages: ${context.linkageCounts.plans} plans · ${context.linkageCounts.reports} reports · ${context.linkageCounts.engagementCampaigns} engagement campaigns`
       );

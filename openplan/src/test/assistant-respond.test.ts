@@ -1221,3 +1221,58 @@ describe("project and program invoice award suggestion wording", () => {
     expect(JSON.stringify(response)).not.toMatch(/exact invoice relink ready|safe enough to auto-execute/i);
   });
 });
+
+describe("issuance guidance and unknown opportunity counts", () => {
+  it.each(["project", "program"] as const)("does not advise a new %s decision when every issued opportunity already has an award", (kind) => {
+    const context = kind === "project" ? buildProjectContextWithOverdue(0) : buildProgramContextWithOverdue(0);
+    Object.assign(context.fundingSummary, {
+      opportunityCount: 1, openCount: 1, closingSoonCount: 0, overdueDecisionCount: 0, pursueCount: 0,
+      awardRecordCount: 0, awardCount: 1, leadOpportunity: null, leadAwardOpportunity: null,
+      leadClosingOpportunity: null, leadOverdueOpportunity: null, exactInvoiceAwardRelink: null,
+      uninvoicedAwardAmount: 0, gapAmount: null,
+    });
+    const preview = buildAssistantPreview(context);
+    const response = buildAssistantResponse(context, `${kind}-funding`);
+    expect(response.findings.join(" ")).toContain("No unissued opportunity is available for a pursue decision");
+    expect(response.nextSteps[0]).toContain("review issuance and linked award records");
+    expect(JSON.stringify([preview.facts, response])).not.toMatch(/Lead decision to advance|lead grant decision to advance|confirm pursue, monitor, or skip|At least one linked.*already marked pursue/);
+    expect(response.evidence).toContain("Pursue decisions: 0");
+    expect(response.findings.join(" ")).toContain("1 open or upcoming");
+  });
+
+  it.each(["project", "program"] as const)("uses a short %s fallback for unknown counts in previews and funding responses", (kind) => {
+    const context = kind === "project" ? buildProjectContextWithOverdue(0) : buildProgramContextWithOverdue(0);
+    Object.assign(context.fundingSummary, {
+      opportunityCount: null, openCount: null, closingSoonCount: null, overdueDecisionCount: null,
+      pursueCount: null, awardRecordCount: null, gapAmount: null, opportunitiesUnavailable: true,
+      leadOpportunity: null, leadClosingOpportunity: null, leadOverdueOpportunity: null, leadAwardOpportunity: null,
+    });
+    const preview = buildAssistantPreview(context);
+    const response = buildAssistantResponse(context, `${kind}-funding`);
+    expect(preview.stats.find((stat) => stat.label === "Funding")?.value).toBe("Unknown");
+    expect(preview.operatorCue?.title).toBe("Review funding register");
+    expect(preview.operatorCue?.detail).toBe("Funding opportunities are unassessed. Review the full register and issuance records before choosing the next decision.");
+    expect(response.summary).toBe(preview.operatorCue?.detail);
+    expect(response.evidence).toContain("Funding opportunities: Unknown");
+    expect(response.evidence).toContain("Award records needed: Unassessed");
+    expect(response.evidence).toContain("Gap after likely dollars: Unknown");
+    expect(JSON.stringify([preview.facts, response])).not.toMatch(/null opportunit|No funding opportunities|No open or upcoming|No awarded opportunity|At least one linked/);
+  });
+});
+
+describe("supplied issued leads remain administrative facts", () => {
+  it.each(["project", "program"] as const)("does not narrate a supplied issued or awarded %s lead as a new decision", (kind) => {
+    for (const issued of [true, false]) {
+      const context = kind === "project" ? buildProjectContextWithOverdue(0) : buildProgramContextWithOverdue(0);
+      context.fundingSummary.leadOpportunity = {
+        ...context.fundingSummary.leadOpportunity!, status: issued ? "open" : "awarded", hasSourceBackedIssuance: issued,
+      };
+      context.fundingSummary.closingSoonCount = 0;
+      const preview = buildAssistantPreview(context);
+      const response = buildAssistantResponse(context, `${kind}-funding`);
+      expect(preview.facts.join(" ")).not.toContain("lead grant decision to advance");
+      expect(response.findings.join(" ")).not.toContain("Lead decision to advance");
+      expect(response.nextSteps[0]).toContain("review issuance and linked award records");
+    }
+  });
+});
