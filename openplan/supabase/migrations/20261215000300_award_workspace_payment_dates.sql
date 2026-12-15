@@ -287,10 +287,10 @@ BEGIN
     RAISE EXCEPTION 'Funding award not found' USING ERRCODE = 'P0002';
   END IF;
   PERFORM FROM public.workspace_members
-   WHERE workspace_id = a.workspace_id AND user_id = p_actor AND role IN ('owner', 'admin', 'member')
+   WHERE workspace_id = a.workspace_id AND user_id = p_actor AND role IN ('owner', 'admin')
    FOR SHARE;
   IF NOT FOUND THEN
-    RAISE EXCEPTION 'Current programs writer required' USING ERRCODE = '42501';
+    RAISE EXCEPTION 'Current award administrator required' USING ERRCODE = '42501';
   END IF;
   SELECT * INTO STRICT a FROM public.funding_awards WHERE id = p_award FOR UPDATE;
   IF a.latest_handoff_revision_id IS NOT NULL THEN
@@ -433,8 +433,8 @@ BEGIN
  IF current_user NOT IN ('service_role','postgres') OR p_actor IS NULL THEN RAISE EXCEPTION 'Server actor required' USING ERRCODE='42501'; END IF;
  PERFORM pg_advisory_xact_lock(713,1);
  SELECT * INTO STRICT a FROM public.funding_awards WHERE id=p_award;
- PERFORM FROM public.workspace_members WHERE workspace_id=a.workspace_id AND user_id=p_actor AND role IN ('owner','admin','member') FOR SHARE;
- IF NOT FOUND THEN RAISE EXCEPTION 'Current programs writer required' USING ERRCODE='42501'; END IF;
+ PERFORM FROM public.workspace_members WHERE workspace_id=a.workspace_id AND user_id=p_actor AND role IN ('owner','admin') FOR SHARE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Current award administrator required' USING ERRCODE='42501'; END IF;
  SELECT * INTO STRICT a FROM public.funding_awards WHERE id=p_award FOR UPDATE;
  IF (p_event<>'reopen' AND a.current_handoff_revision_id IS NULL) OR a.current_handoff_revision_id IS DISTINCT FROM p_expected THEN RAISE EXCEPTION 'Review current effective terms before closing or reopening' USING ERRCODE='PT409'; END IF;
  PERFORM FROM public.billing_invoice_records WHERE funding_award_id=a.id ORDER BY id FOR UPDATE;

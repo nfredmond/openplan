@@ -126,10 +126,10 @@ const literal = (value: string | null) => value === null ? "NULL" : `'${value.re
         PERFORM pg_temp.assert_calendar(FOUND,'payment matched no request');
       END $f$;
       CREATE FUNCTION pg_temp.close_award(event text DEFAULT 'earned_coverage',day date DEFAULT pg_temp.today(),
-        actor uuid DEFAULT '__member__', destination text DEFAULT NULL) RETURNS jsonb LANGUAGE sql SECURITY INVOKER AS $f$
+        actor uuid DEFAULT '__owner__', destination text DEFAULT NULL) RETURNS jsonb LANGUAGE sql SECURITY INVOKER AS $f$
         SELECT public.funding_award_closeout_command(actor,'__award__',event,'Synthetic engineering exercise',day,destination)
       $f$;
-      CREATE FUNCTION pg_temp.close_managed(event text DEFAULT 'earned_coverage',actor uuid DEFAULT '__member__',
+      CREATE FUNCTION pg_temp.close_managed(event text DEFAULT 'earned_coverage',actor uuid DEFAULT '__owner__',
         expected uuid DEFAULT NULL,destination text DEFAULT NULL) RETURNS jsonb LANGUAGE sql SECURITY INVOKER AS $f$
         SELECT public.managed_award_closeout(actor,'__award__',coalesce(expected,current_handoff_revision_id),
           event,'Synthetic engineering exercise',destination) FROM public.funding_awards WHERE id='__award__'
@@ -149,6 +149,21 @@ const literal = (value: string | null) => value === null ? "NULL" : `'${value.re
           PERFORM pg_temp.assert_calendar((SELECT count(*)=1 FROM public.funding_award_closure_receipts WHERE award_id=a.id),'managed close receipt missing or duplicated');
         END IF;
       END $f$;
+      -- Capture complete affected rows, including cached posture and immutable history.
+      -- Membership is separate so a deliberate role downgrade can be tested.
+      CREATE FUNCTION pg_temp.closeout_rows() RETURNS jsonb LANGUAGE sql SECURITY INVOKER AS $f$
+        SELECT jsonb_build_object(
+          'award',(SELECT to_jsonb(a) FROM public.funding_awards a WHERE id='__award__'),
+          'project',(SELECT to_jsonb(p) FROM public.projects p WHERE id='__project__'),
+          'requests',(SELECT coalesce(jsonb_agg(to_jsonb(i) ORDER BY i.id),'[]'::jsonb)
+            FROM public.billing_invoice_records i WHERE funding_award_id='__award__'),
+          'milestones',(SELECT coalesce(jsonb_agg(to_jsonb(m) ORDER BY m.id),'[]'::jsonb)
+            FROM public.project_milestones m WHERE funding_award_id='__award__'),
+          'receipts',(SELECT coalesce(jsonb_agg(to_jsonb(c) ORDER BY c.id),'[]'::jsonb)
+            FROM public.funding_award_closure_receipts c WHERE award_id='__award__'),
+          'revisions',(SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r.id),'[]'::jsonb)
+            FROM public.funding_award_handoff_revisions r WHERE award_id='__award__'))
+      $f$;
       CREATE FUNCTION pg_temp.assert_open() RETURNS void LANGUAGE plpgsql AS $f$
       BEGIN
         PERFORM pg_temp.assert_calendar((SELECT spending_status='active' AND closed_at IS NULL AND closure_basis IS NULL
@@ -370,7 +385,7 @@ const literal = (value: string | null) => value === null ? "NULL" : `'${value.re
         SELECT pg_temp.assert_calendar((SELECT to_jsonb(a)=(SELECT value FROM prior_closure) FROM public.funding_awards a WHERE id='__award__'),'already_closed rewrote history');
         SELECT pg_temp.assert_calendar(NOT EXISTS(SELECT FROM public.funding_award_closure_receipts WHERE award_id='__award__'),'already_closed added a receipt');
         SELECT pg_temp.assert_calendar(NOT EXISTS(SELECT FROM public.project_milestones WHERE funding_award_id='__award__' AND milestone_type='closeout'),'already_closed added a milestone');
-        SELECT pg_temp.assert_calendar((${managed ? "pg_temp.close_managed('reopen','__member__',NULL,'delayed')" : "pg_temp.close_award('reopen',pg_temp.today(),'__member__','delayed')"})->>'status'='reopened','reopen revalidated paid evidence');
+        SELECT pg_temp.assert_calendar((${managed ? "pg_temp.close_managed('reopen','__owner__',NULL,'delayed')" : "pg_temp.close_award('reopen',pg_temp.today(),'__owner__','delayed')"})->>'status'='reopened','reopen revalidated paid evidence');
         SELECT pg_temp.assert_calendar((SELECT spending_status='delayed' AND closed_at IS NULL AND closure_basis IS NULL FROM public.funding_awards WHERE id='__award__'),'reopen destination or clearing changed');
         RESET ROLE;
         SELECT pg_temp.assert_calendar((SELECT paid_date=pg_temp.today()+2 FROM public.billing_invoice_records WHERE funding_award_id='__award__'),'reopen corrected historical evidence');`, { managed });
@@ -385,6 +400,101 @@ const literal = (value: string | null) => value === null ? "NULL" : `'${value.re
         SELECT pg_temp.expect_state('SELECT ${managed ? "pg_temp.close_managed()" : "pg_temp.close_award(''reconciled_with_balance'')"}','22023','held retention still prevents financial closeout','held retention');
         SELECT pg_temp.assert_open();`, { managed });
     });
+  }
+
+  // Exercise actual service commands with otherwise valid financial evidence.
+  // A refusal must come from current authority, including both managed overloads.
+  for (const entry of ["ordinary", "managed-five", "managed-six"] as const) {
+    const managed = entry !== "ordinary";
+    const actions = managed
+      ? ["earned_coverage", "reopen", "already_closed"]
+      : ["earned_coverage", "reconciled_with_balance", "recorded_on_import", "reopen", "already_closed"];
+    for (const action of actions) {
+      const event = action === "already_closed" ? "earned_coverage" : action;
+      const command = (actor: string, requested = event) => {
+        const destination = requested === "reopen" ? "'delayed'" : "NULL";
+        return managed
+          ? `public.managed_award_closeout(${actor},'__award__',
+              (SELECT current_handoff_revision_id FROM public.funding_awards WHERE id='__award__'),
+              '${requested}','Synthetic reviewed role command'${entry === "managed-six" ? `,${destination}` : ""})`
+          : `public.funding_award_closeout_command(${actor},'__award__','${requested}',
+              'Synthetic reviewed role command',pg_temp.today(),${destination})`;
+      };
+      const prepare = `${service}
+        DO $seed$ DECLARE request uuid; BEGIN
+          request:=pg_temp.draft(${action === "reconciled_with_balance" ? "50.00" : "100.01"},0,pg_temp.today()-2);
+          PERFORM pg_temp.pay(request,pg_temp.today()-1);
+        END $seed$;
+        ${action === "reopen" || action === "already_closed"
+          ? `SELECT pg_temp.assert_close(${command("'__owner__'", "earned_coverage")},${managed});` : ""}`;
+      const accept = (actor: string) => `
+        DO $accept$ DECLARE result jsonb; before_rows jsonb:=pg_temp.closeout_rows(); BEGIN
+          result:=${command(actor)};
+          PERFORM pg_temp.assert_calendar(result->>'status'='${action === "reopen" ? "reopened" : action === "already_closed" ? "already_closed" : "closed"}',
+            '${entry} ${action} authorized result');
+          ${action === "already_closed" ? `
+            PERFORM pg_temp.assert_calendar(pg_temp.closeout_rows()=before_rows,'authorized replay rewrote rows');`
+          : action === "reopen" ? `
+            PERFORM pg_temp.assert_calendar((SELECT spending_status='${entry === "managed-five" ? "active" : "delayed"}'
+              AND closed_at IS NULL AND closure_basis IS NULL AND reopened_by=${actor}
+              FROM public.funding_awards WHERE id='__award__'),'authorized reopen identity or destination');`
+          : `
+            PERFORM pg_temp.assert_calendar((SELECT spending_status='fully_spent' AND closed_by=${actor}
+              AND closure_basis='${event}' FROM public.funding_awards WHERE id='__award__'),'authorized closure identity');
+            ${action === "recorded_on_import"
+              ? "PERFORM pg_temp.assert_calendar(NOT EXISTS(SELECT FROM public.project_milestones WHERE funding_award_id='__award__' AND milestone_type='closeout'),'authorized import fabricated milestone');"
+              : `PERFORM pg_temp.assert_close(result,${managed});`}`}
+          ${managed && action !== "already_closed" ? `
+            PERFORM pg_temp.assert_calendar((SELECT actor_id=${actor} AND event='${event}'
+              FROM public.funding_award_closure_receipts WHERE id=(result->>'closureReceiptId')::uuid),
+              'authorized managed receipt actor or event');` : ""}
+        END $accept$;`;
+
+      it.each(["owner", "admin"])(`requires a current administrator for ${entry} ${action}, then permits %s`, (role) => {
+        exercise(`${prepare}
+          DO $deny$ DECLARE who uuid; before_rows jsonb:=pg_temp.closeout_rows(); BEGIN
+            FOREACH who IN ARRAY ARRAY['__member__'::uuid,'__viewer__'::uuid,'__outsider__'::uuid] LOOP
+              PERFORM pg_temp.expect_state(format(${literal(`SELECT ${command("%L")}`)},who),
+                '42501','${entry} ${action} denied actor '||who,'Current award administrator required');
+              PERFORM pg_temp.assert_calendar(pg_temp.closeout_rows()=before_rows,
+                '${entry} ${action} refusal changed award, requests, milestone, receipt, revision or project');
+            END LOOP;
+          END $deny$;
+          ${accept(`'__${role}__'`)}`, { managed });
+      });
+
+      it.each(["owner", "admin"])(`rechecks a reviewed %s after downgrade for ${entry} ${action}`, (role) => {
+        exercise(`${prepare}
+          RESET ROLE;
+          -- Represents the earlier route review. SQL receives the same actor and
+          -- award after that person's authority changes before the command.
+          ${role === "owner" ? `
+            -- Keep another owner so the real last-owner guard remains active.
+            UPDATE public.workspace_members SET role='owner'
+              WHERE workspace_id='__workspace__' AND user_id='__admin__';` : ""}
+          CREATE TEMP TABLE reviewed_closeout AS
+            SELECT m.user_id actor,m.role,pg_temp.closeout_rows() row_snapshot
+            FROM public.workspace_members m WHERE m.workspace_id='__workspace__' AND m.user_id='__${role}__';
+          GRANT SELECT ON reviewed_closeout TO service_role;
+          SELECT pg_temp.assert_calendar((SELECT count(*)=1 AND bool_and(role='${role}') FROM reviewed_closeout),'reviewed authority absent');
+          UPDATE public.workspace_members SET role='member'
+            WHERE workspace_id='__workspace__' AND user_id='__${role}__' AND role='${role}';
+          SELECT pg_temp.assert_calendar((SELECT role='member' FROM public.workspace_members
+            WHERE workspace_id='__workspace__' AND user_id='__${role}__'),'downgrade fixture absent');
+          ${service}
+          SELECT pg_temp.expect_state(${literal(`SELECT ${command(`'__${role}__'`)}`)},
+            '42501','${entry} ${action} role downgrade after review','Current award administrator required');
+          SELECT pg_temp.assert_calendar(pg_temp.closeout_rows()=(SELECT row_snapshot FROM reviewed_closeout),
+            '${entry} ${action} downgraded command changed reviewed rows');
+          RESET ROLE;
+          UPDATE public.workspace_members SET role='${role}'
+            WHERE workspace_id='__workspace__' AND user_id='__${role}__' AND role='member';
+          SELECT pg_temp.assert_calendar((SELECT role='${role}' FROM public.workspace_members
+            WHERE workspace_id='__workspace__' AND user_id='__${role}__'),'authority restore fixture absent');
+          ${service}
+          ${accept(`'__${role}__'`)}`, { managed });
+      });
+    }
   }
 
   it.each([
@@ -426,7 +536,7 @@ const literal = (value: string | null) => value === null ? "NULL" : `'${value.re
     ${service}
     DO $test$ DECLARE request uuid; BEGIN
       request:=pg_temp.draft(100.01,0,pg_temp.today()-2); PERFORM pg_temp.pay(request,pg_temp.today()-1);
-      PERFORM pg_temp.expect_state('SELECT pg_temp.close_managed(''earned_coverage'',''__member__'',gen_random_uuid())','PT409','stale applicable revision');
+      PERFORM pg_temp.expect_state('SELECT pg_temp.close_managed(''earned_coverage'',''__owner__'',gen_random_uuid())','PT409','stale applicable revision');
       PERFORM pg_temp.expect_state('SELECT pg_temp.close_managed(''reconciled_with_balance'')','22023','managed reconciled remains unsupported');
       PERFORM pg_temp.expect_state('SELECT pg_temp.close_managed(''recorded_on_import'')','22023','managed import remains unsupported');
       PERFORM pg_temp.assert_open();
@@ -460,6 +570,6 @@ const literal = (value: string | null) => value === null ? "NULL" : `'${value.re
       END LOOP;
     END $test$;
     ${service}
-    SELECT pg_temp.assert_close(public.managed_award_closeout('__member__','__award__',
+    SELECT pg_temp.assert_close(public.managed_award_closeout('__owner__','__award__',
       (SELECT current_handoff_revision_id FROM public.funding_awards WHERE id='__award__'),'earned_coverage','Synthetic five-argument compatibility'),true);`, { managed: true, zone: "east" }));
 });
