@@ -11,7 +11,7 @@ on:
       scope:
         description: Synthetic check selection
         type: choice
-        options: [all, report, finance, awards, report458, rail, queue, delivery, recipient461, controls, measuresql, datesql, dateapp, awardsql]
+        options: [all, report, finance, awards, report458, rail, queue, delivery, recipient461, controls, measuresql, datesql, dateapp, awardsql, awards462]
         default: all
 
 permissions:
@@ -24,7 +24,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 175
     env:
-      PIN: ${{ inputs.scope == 'awardsql' && 'fb23be3114250103cf8a13e62420f611d3103980' || inputs.scope == 'dateapp' && '611f994fad3f6adec3c38350b6aec74550673d08' || inputs.scope == 'datesql' && '4ef6f364a04e10cb4caed61f1a5baaeb1c3a3eae' || inputs.scope == 'measuresql' && 'ec7f1abc34977b73a58e654651f1f2d01af535fb' || inputs.scope == 'controls' && 'cc633995f2ddaac6e4b72b160158ea65f400904a' || inputs.scope == 'recipient461' && 'cc633995f2ddaac6e4b72b160158ea65f400904a' || inputs.scope == 'report458' && 'c2418c28668fe1619961f72b7a7419306e19ff33' || inputs.scope == 'awards' && '7ce63b7a54a1ab3807afb323349a30d376abae13' || inputs.scope == 'delivery' && 'cc633995f2ddaac6e4b72b160158ea65f400904a' || inputs.scope == 'queue' && 'cc633995f2ddaac6e4b72b160158ea65f400904a' || 'fd561c7f52381ba9e70b7612227267f4e6924a12' }}
+      PIN: ${{ inputs.scope == 'awards462' && 'f6217c15f2a88664f822a0f33d9b65fa750d92c8' || inputs.scope == 'awardsql' && 'fb23be3114250103cf8a13e62420f611d3103980' || inputs.scope == 'dateapp' && '611f994fad3f6adec3c38350b6aec74550673d08' || inputs.scope == 'datesql' && '4ef6f364a04e10cb4caed61f1a5baaeb1c3a3eae' || inputs.scope == 'measuresql' && 'ec7f1abc34977b73a58e654651f1f2d01af535fb' || inputs.scope == 'controls' && 'cc633995f2ddaac6e4b72b160158ea65f400904a' || inputs.scope == 'recipient461' && 'cc633995f2ddaac6e4b72b160158ea65f400904a' || inputs.scope == 'report458' && 'c2418c28668fe1619961f72b7a7419306e19ff33' || inputs.scope == 'awards' && '7ce63b7a54a1ab3807afb323349a30d376abae13' || inputs.scope == 'delivery' && 'cc633995f2ddaac6e4b72b160158ea65f400904a' || inputs.scope == 'queue' && 'cc633995f2ddaac6e4b72b160158ea65f400904a' || 'fd561c7f52381ba9e70b7612227267f4e6924a12' }}
     steps:
       - uses: actions/checkout@v6
         with:

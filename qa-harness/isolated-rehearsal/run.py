@@ -32,7 +32,8 @@ if MEASURE_SQL:
     COUNT = 461
 AWARD_SQL = os.environ.get('SCOPE') == 'datesql'
 AWARD_PACKET = os.environ.get('SCOPE') == 'awardsql'
-if AWARD_SQL or AWARD_PACKET:
+GRANT_BUILD = os.environ.get('SCOPE') == 'awards462'
+if AWARD_SQL or AWARD_PACKET or GRANT_BUILD:
     PIN = '4ef6f364a04e10cb4caed61f1a5baaeb1c3a3eae'
     TREE = 'f825dadfaab3d9dcb9a0c23be971414a0ba8ec34'
     VERSION = '20261215000300'
@@ -42,6 +43,9 @@ if AWARD_SQL or AWARD_PACKET:
 if AWARD_PACKET:
     PIN = 'fb23be3114250103cf8a13e62420f611d3103980'
     TREE = '4423cc6518f2ff25fdc0f292ab0a787d99e2ef61'
+if GRANT_BUILD:
+    PIN = 'f6217c15f2a88664f822a0f33d9b65fa750d92c8'
+    TREE = '303716eb053e4342603969b7eea63b56573ff669'
 if os.environ.get('SCOPE')=='dateapp':
     PIN = '611f994fad3f6adec3c38350b6aec74550673d08'
     TREE = '33b675d33ff7d0d0ce5667fe37b49bbeffc6a96a'
@@ -96,6 +100,9 @@ def source():
         claim = APP/'supabase/migrations/20261215000100_measure_claim_decision_custody.sql'
         require(digest(claim)=='f86b09ff07ddfe7805f592b0ffc37e3aba4893e5d2a180823331ec1d3111c336','claim migration hash')
         receipt['claimMigrationSha256']=digest(claim)
+        if COUNT==462:
+            cap=APP/'supabase/migrations/20261215000200_measure_allocation_cap_custody.sql'
+            require(digest(cap)=='b019332389ff526e8269b2e6366a084b9016d343f2a1a1461abeadde69eb913d','cap migration hash')
 
 def local_config(original):
     text='project_id = "award1212"\n'+original
@@ -143,12 +150,13 @@ def prepare():
                        executor='GitHub Actions Python and PostgreSQL',configSha256=digest(config),migrationSha256=MIGRATION_HASH)
         return
     shutil.copytree(migrations,destination)
-    if AWARD_SQL:
+    if AWARD_SQL or GRANT_BUILD:
         pg=STACK/'supabase/.temp/postgres-version'
         pg.parent.mkdir()
         pg.write_text('17.11.0.006')
-        receipt.update(scope='Isolated PostgreSQL reimbursement dates',configSha256=digest(config),migrationSha256=MIGRATION_HASH)
-        return
+        if AWARD_SQL:
+            receipt.update(scope='Isolated PostgreSQL reimbursement dates',configSha256=digest(config),migrationSha256=MIGRATION_HASH)
+            return
     receipt['configSha256']=digest(config)
     receipt['migrationSha256']=MIGRATION_HASH
     county=REPO/'qa-harness/fixtures/award-job-rehearsal-inputs.json'
@@ -503,6 +511,10 @@ def exercise(role,web,build):
         ok=(result.get('mode')=='rehearsal' and result.get('expectedCommit')==PIN and result.get('furthestStep')=='health-end'
             and result.get('baseUrl')==ORIGIN and not result.get('findings') and not result.get('unexpectedConsoleErrors')
             and len(result.get('steps',[]))==32 and len(result.get('journey',{}).get('screens',[]))==16)
+    if GRANT_BUILD and ok and rc==0:
+        from award_join import verify
+        receipt.setdefault('observedClosures',{})[role]=verify(role,result,OUTPUT/role,PIN,output,require)
+        record('Checked '+role+' grant dates, access, PDFs, milestone and amounts against isolated rows')
     if os.environ.get('SCOPE')=='delivery':
         ok=ok and delivery_complete(role,result,OUTPUT/role,build)
     if diagnose:
@@ -585,7 +597,7 @@ def main():
     require(os.environ.get('GITHUB_REPOSITORY')=='nfredmond/openplan' and os.environ.get('GITHUB_REF')=='refs/heads/work/rehearsal-runner-20261213'
         and os.environ.get('GITHUB_EVENT_NAME')=='workflow_dispatch' and os.environ.get('GITHUB_ACTOR')=='nfredmond','manual run only')
     scope=os.environ.get('SCOPE')
-    required={'all':['report','finance','county','city','tribal-area'],'report':['report'],'report458':['report'],'finance':['finance'],'awards':['county','city','tribal-area'],'rail':['tribal-area'],'queue':['queue'],'delivery':['queue','report','county'],'recipient461':['recipient'],'controls':[],'measuresql':[],'datesql':[],'dateapp':[],'awardsql':[]}[scope]
+    required={'all':['report','finance','county','city','tribal-area'],'report':['report'],'report458':['report'],'finance':['finance'],'awards':['county','city','tribal-area'],'awards462':['county','city','tribal-area'],'rail':['tribal-area'],'queue':['queue'],'delivery':['queue','report','county'],'recipient461':['recipient'],'controls':[],'measuresql':[],'datesql':[],'dateapp':[],'awardsql':[]}[scope]
     record('Check application and test boundary')
     source()
     prepare()
@@ -612,7 +624,7 @@ def main():
         source()
     record('Start disposable Supabase and check catalog')
     network=[]
-    if MEASURE_SQL or AWARD_SQL or AWARD_PACKET:
+    if MEASURE_SQL or AWARD_SQL or AWARD_PACKET or GRANT_BUILD:
         # The CLI normally binds all host addresses. Constrain this new bridge to loopback.
         bridge='measure-job-'+os.environ['GITHUB_RUN_ID']+'-'+os.environ['GITHUB_RUN_ATTEMPT']
         require(re.fullmatch('measure-job-[0-9]+-[0-9]+',bridge),'network label')
