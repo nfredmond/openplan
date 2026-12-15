@@ -122,6 +122,8 @@ def assess(report, run, *, point, role, module_sha256, owner_hashes,
             report["originalStateUnchanged"] is True, "original-evidence")
     require(report["consoleErrors"] == 0 and report["unexpectedWriteCount"] == 0 and
             report["staleConflict"] == "separate-task", "side-effects")
+    require(report["resume"] == dict(via="visible existing link or tab", tab="funding",
+                                    project=expected_refs["projectId"], width=1440, height=1000), "resume")
     policies = report["policyReports"]
     require(isinstance(policies, list) and len(policies) <= 32 and
             all(entry in ({"surface": surface, "disposition": "report", "directive": "script-src", "blocked": "eval"}
@@ -254,6 +256,9 @@ def assess_with_controls(report, run, **context):
                (["moduleSha256"], "0" * 64, "sources"), (["refs", "projectId"], "0" * 64, "refs"),
                (["sources", "award-job-journey.js"], "0" * 64, "sources"),
                (["originalStateUnchanged"], False, "original-evidence"), (["consoleErrors"], 1, "side-effects"),
+               (["resume","project"], "0" * 64, "resume"),
+               (["resume","via"], "direct", "resume"),
+               (["resume","height"], 900, "resume"),
                (["unexpectedWriteCount"], 1, "side-effects"),
                (["policyReports"], [{"surface": "invoices", "disposition": "enforce", "directive": "script-src", "blocked": "eval"}], "policy"),
                (["policyReports"], [{"surface": "invoices", "disposition": "report", "directive": "script-src", "blocked": "eval"}]*33, "policy"),

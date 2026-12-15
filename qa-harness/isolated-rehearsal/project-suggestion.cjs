@@ -373,6 +373,14 @@ function policyReport(request) {
 async function inspect(o) {
   preflight(o);
   const { page, go, state, ids, steps, out, B, N, pins: p, point } = o;
+  const initialSize = page.viewport();
+  assert.equal(initialSize.width, 1440);
+  assert.equal(initialSize.height, 1000);
+  const funding = '/projects/' + p.projectId + '?tab=funding';
+  const start = new URL(page.url());
+  assert.equal(start.origin, ORIGIN);
+  assert.equal(start.pathname, '/projects/' + p.projectId);
+  assert.equal(start.searchParams.get('tab'), 'funding');
   const before = JSON.stringify({ state, ids, steps });
   const pHash = sha(JSON.stringify(p));
   let session = sessions.get(page);
@@ -571,6 +579,26 @@ async function inspect(o) {
     assert.deepEqual(report.rules, []);
     assert.equal(report.rows.length, 8, 'suggestion full size and theme matrix');
     assert.ok(report.rows.every(r => r.consoleErrors === 0 && r.horizontalScroll === false && r.paneUnrolled === true && r.axe.serious === 0 && r.axe.critical === 0), 'suggestion screen quality');
+    // The last scan is at 390px. Its viewport reset can precede the
+    // desktop rail finishing its slide. Wait for the visible layout and
+    // return by the same project and Funding links used for the download.
+    await page.setViewport(initialSize);
+    await B.settle(page, 300);
+    await page.waitForFunction((width, height) => {
+      if (innerWidth !== width || innerHeight !== height) return false;
+      const nodes = ['.op-cart-rail', '.op-cart-hdr', '.op-cart-surface', 'main'].map(s => document.querySelector(s));
+      if (nodes.some(el => !el || !el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) ||
+        el.getAnimations().some(a => a.pending || a.playState === 'running'))) return false;
+      const [rail, ...content] = nodes.map(el => el.getBoundingClientRect());
+      return rail.right > 0 && rail.right < width && content.every(r => r.width > 0 && r.left >= rail.right - 1 && r.left < width);
+    }, { timeout: 10000, polling: 'raf' }, initialSize.width, initialSize.height);
+    const back = await go(funding);
+    assert.equal(back.tab, 'funding');
+    assert.equal(back.projectId, p.projectId);
+    assert.equal(back.via, 'visible existing link or tab');
+    assert.deepEqual(page.viewport(), initialSize);
+    await identity(o, p);
+    report.resume = { via: back.via, tab: back.tab, project: sha(back.projectId), width: back.width, height: page.viewport().height };
     assert.equal(report.writes.length, point === 'open' ? 2 : 0, 'suggestion bounded write count');
     assert.equal(report.consoleErrors, 0, 'suggestion clean console');
     assert.equal(report.unexpectedWriteCount, 0, 'suggestion no other writes');

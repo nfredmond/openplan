@@ -506,7 +506,7 @@ def project_verification(role,result):
                          ('i.funding_award_id IS NULL','i.funding_award_id IS NOT NULL'),('i.project_id=a.project_id','i.project_id<>a.project_id')]:
         require(sql.count(anchor)==1 and not read(sql.replace(anchor,value)),'wrong draft comparison')
     subject,email,workspace=answer.split('|')
-    verified=check['verify_files'](OUTPUT/role,role,expected_module_sha256='0040700c6e4099ed0357441b8f77da662172e70610c64e66e6e58fe847a604ae',
+    verified=check['verify_files'](OUTPUT/role,role,expected_module_sha256='c4241316c337943eef04dde69685bf903b39f38e5dee2f3294e890910750f82d',
         owner_hashes=dict(ownerSubject=subject,ownerEmail=email),workspace_sha256=workspace,probe_amount_cents=25000000,
         expected_app=PIN,expected_operator=receipt['operator'],expected_ci_app_sha=os.environ['PIN'],
         expected_sources=check['SOURCES'],expected_operator_sources=check['OPERATOR_SOURCES'])
