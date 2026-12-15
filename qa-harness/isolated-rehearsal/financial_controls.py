@@ -8,9 +8,9 @@ import subprocess as sp
 def controls(app, checks, output, env, source, record, receipt, require):
     plan = json.loads((checks/'cases.json').read_bytes())
     suites = plan['files']
-    require(len(suites) == len(set(suites)) == 35, 'unit selection')
+    require(len(suites) == len(set(suites)) == 36, 'unit selection')
     require(all((app/'src/test'/test).is_file() for test in suites), 'unit file')
-    require(len(plan['cases']) == 93 and len(plan['lint']) == len(set(plan['lint'])) == 35, 'control plan')
+    require(len(plan['cases']) == 115 and len(plan['lint']) == len(set(plan['lint'])) == 36, 'control plan')
     receipt['controls'] = []
     receipt['controlsPassed'] = False
 

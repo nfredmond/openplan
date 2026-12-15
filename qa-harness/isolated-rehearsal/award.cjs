@@ -28,7 +28,7 @@ async function run(role){
  const file=byRole[role],cfg=JSON.parse(fs.readFileSync(file,'utf8'));
  const out=path.join(home,role);fs.mkdirSync(out);
  const health=await(await fetch(origin+'/api/health')).json();
- const updated = commit === '1b94ce67ae549069e08177a2161bcdf5e1bdd62e';
+ const updated = commit === '9501af81be724e2c7392bc634c73ef7f9e252c72';
  if(health.deployment.commit!==commit.slice(0,12)||health.deployment.migrations.expected!==(updated?461:459)||health.deployment.migrations.latest!==(updated?'20261215000200':'20261212022752'))throw Error('unidentified build');
  const log=fs.openSync(path.join(out,'run.log'),'wx');
  const done={ended:false},files=[],mailJobs=[];

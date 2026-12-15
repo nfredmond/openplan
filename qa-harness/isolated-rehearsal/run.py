@@ -16,8 +16,8 @@ MIGRATION = VERSION + '_reimbursement_retention_and_ceiling.sql'
 MIGRATION_HASH = '0030d9a0889c965d161ab5dd52e5fdb9547f9552eee7569eab6c7b139c732517'
 COUNT = 459
 if os.environ.get('SCOPE') in ('controls', 'recipient461', 'delivery', 'queue'):
-    PIN = '1b94ce67ae549069e08177a2161bcdf5e1bdd62e'
-    TREE = '771b59485a991d667355247525561d096d423683'
+    PIN = '9501af81be724e2c7392bc634c73ef7f9e252c72'
+    TREE = '5d5d80576e305daefd6e977fd04825427c94c2f5'
     VERSION = '20261215000200'
     MIGRATION = VERSION + '_measure_allocation_cap_custody.sql'
     MIGRATION_HASH = 'b019332389ff526e8269b2e6366a084b9016d343f2a1a1461abeadde69eb913d'
@@ -474,7 +474,7 @@ def check_test_result(data, files):
 
 def joined_tests():
     files=json.loads((CHECKS/'cases.json').read_bytes())['files']
-    require(len(files)==len(set(files))==35 and all((APP/'src/test'/f).is_file() for f in files),'joined file set')
+    require(len(files)==len(set(files))==36 and all((APP/'src/test'/f).is_file() for f in files),'joined file set')
     record('Run the changed application tests serially')
     report=CHECKS/'unit.json'
     rc=launch('node','node_modules/vitest/vitest.mjs','run',*['src/test/'+f for f in files],

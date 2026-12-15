@@ -15,6 +15,7 @@
     "measure-allocation-arithmetic.test.ts",
     "measure-allocation-builder-composition-and-amendments.test.tsx",
     "measure-basis-history-editor.test.tsx",
+    "measure-claim-decision-controls.test.tsx",
     "measure-claim-document-custody.test.tsx",
     "measure-claim-routes.test.ts",
     "measure-oversight-public-page.test.tsx",
@@ -64,6 +65,7 @@
     "src/test/measure-allocate-route.test.ts",
     "src/test/measure-allocation-arithmetic.test.ts",
     "src/test/measure-allocation-builder-composition-and-amendments.test.tsx",
+    "src/test/measure-claim-decision-controls.test.tsx",
     "src/test/measure-claim-document-custody.test.tsx",
     "src/test/measure-oversight-public-page.test.tsx",
     "src/test/measure-oversight-routes.test.ts",
@@ -261,21 +263,21 @@
       "pending && claim.updatedAt && allowed.includes(pending)",
       "pending && claim.updatedAt && claim.periodLabel && allowed.includes(pending)",
       "measure-claim-document-custody.test.tsx",
-      "confirms Withdrawn for a missing period"
+      "confirms Withdraw claim for a missing period"
     ],
     [
       "src/components/measures/claim-decision-controls.tsx",
       "denialReason: next === \"denied\" ? denialReason : undefined,",
       "denialReason: undefined,",
       "measure-claim-document-custody.test.tsx",
-      "confirms Denied for a missing period"
+      "confirms Deny claim for a missing period"
     ],
     [
       "src/components/measures/claim-decision-controls.tsx",
       "expectedUpdatedAt: claim.updatedAt,",
       "expectedUpdatedAt: undefined,",
       "measure-claim-document-custody.test.tsx",
-      "confirms Withdrawn for a missing period"
+      "confirms Withdraw claim for a missing period"
     ],
     [
       "src/app/api/measures/[measureId]/periods/[periodId]/allocate/route.ts",
@@ -724,6 +726,160 @@
       "heldBackFigure.isFloor || takenOutFigure.isFloor",
       "measure-oversight-public-page.test.tsx measure-oversight-routes.test.ts measure-reserve-reconciliation.test.ts",
       ""
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "// Lock before React renders the busy state, including two clicks in one turn.",
+      "// Lock before React renders the busy state, including two clicks in the same turn.",
+      "measure-claim-decision-controls.test.tsx measure-claim-document-custody.test.tsx measure-period-page.test.tsx",
+      ""
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "submitted: { label: \"Submit claim\", confirmation: \"Confirm submission\" }",
+      "submitted: { label: \"Submitted\", confirmation: \"Confirm submission\" }",
+      "measure-claim-decision-controls.test.tsx",
+      "uses two explicit clicks to PATCH draft"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "paid: { label: \"Mark paid\", confirmation: \"Confirm payment\" }",
+      "paid: { label: \"Mark paid\", confirmation: \"Confirm paid\" }",
+      "measure-claim-decision-controls.test.tsx",
+      "uses two explicit clicks to PATCH approved"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "JSON.stringify([props.measureId, props.claim.id, props.claim.updatedAt, props.canDecide, props.canWrite])",
+      "JSON.stringify([props.measureId, props.claim.updatedAt, props.canDecide, props.canWrite])",
+      "measure-claim-decision-controls.test.tsx",
+      "discards an open confirmation when id changes"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "JSON.stringify([props.measureId, props.claim.id, props.claim.updatedAt, props.canDecide, props.canWrite])",
+      "JSON.stringify([props.measureId, props.claim.id, props.canDecide, props.canWrite])",
+      "measure-claim-decision-controls.test.tsx",
+      "discards an open confirmation when updatedAt changes"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "state.busy || transitionInFlight.current || pendingAction.current !== next ||",
+      "state.busy || pendingAction.current !== next ||",
+      "measure-claim-decision-controls.test.tsx",
+      "locks duplicate confirmation synchronously"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "if (transitionInFlight.current) return;",
+      "if (false) return;",
+      "measure-claim-decision-controls.test.tsx",
+      "locks duplicate confirmation synchronously"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "if (pending) confirmationSummary.current?.focus();",
+      "if (false) confirmationSummary.current?.focus();",
+      "measure-claim-decision-controls.test.tsx",
+      "supports keyboard activation and Escape"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "    setPaymentReference(\"\");\n    actionTrigger.current?.focus();\n  }\n\n  function openConfirmation",
+      "    setPaymentReference(\"\");\n  }\n\n  function openConfirmation",
+      "measure-claim-decision-controls.test.tsx",
+      "recovers trigger focus on Cancel"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "aria-expanded={pending === next}",
+      "aria-expanded={false}",
+      "measure-claim-decision-controls.test.tsx",
+      "uses two explicit clicks to PATCH draft"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "if (event.detail > 1) return;",
+      "if (false) return;",
+      "measure-claim-decision-controls.test.tsx",
+      "keeps a mouse double click on the opener"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "                  onKeyDown={(event) => {\n                    if (event.repeat && (event.key === \"Enter\" || event.key === \" \")) event.preventDefault();\n                  }}",
+      "                  onKeyDown={() => {}}",
+      "measure-claim-decision-controls.test.tsx",
+      "supports keyboard activation and Escape"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "              onKeyDown={(event) => {\n                if (event.repeat && (event.key === \"Enter\" || event.key === \" \")) event.preventDefault();\n              }}",
+      "              onKeyDown={() => {}}",
+      "measure-claim-decision-controls.test.tsx",
+      "supports keyboard activation and Escape"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "                (pending === \"denied\" && !denialReason.trim()) ||",
+      "                false ||",
+      "measure-claim-decision-controls.test.tsx",
+      "uses two explicit clicks to PATCH submitted with Deny claim"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "                (pending === \"paid\" && !paidOn)",
+      "                false",
+      "measure-claim-decision-controls.test.tsx",
+      "uses two explicit clicks to PATCH approved"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "              {\" \"}{money(claim.grossAmount)} claimed. {money(claim.netAmount)} net.",
+      "              {\" \"}{money(claim.grossAmount)} claimed. {money(claim.grossAmount)} net.",
+      "measure-claim-decision-controls.test.tsx",
+      "uses two explicit clicks to PATCH draft"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "              {recordMismatch ? \" The period, fiscal year or recipient does not match this fund. This action closes the claim.\" : \"\"}",
+      "              {\"\"}",
+      "measure-claim-decision-controls.test.tsx",
+      "identifies an unreferenced unavailable period"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "          expectedUpdatedAt: claim.updatedAt,",
+      "          expectedUpdatedAt: null,",
+      "measure-claim-decision-controls.test.tsx",
+      "uses two explicit clicks to PATCH draft"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "JSON.stringify([props.measureId, props.claim.id, props.claim.updatedAt, props.canDecide, props.canWrite])",
+      "JSON.stringify([props.measureId, props.claim.id, props.claim.updatedAt])",
+      "measure-claim-decision-controls.test.tsx",
+      "requires a fresh decision after a change in permission"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "aria-controls={pending === next ? confirmationId : undefined}",
+      "aria-controls={confirmationId}",
+      "measure-claim-decision-controls.test.tsx",
+      "uses two explicit clicks to PATCH draft"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "approved: { label: \"Approve claim\", confirmation: \"Confirm approval\" }",
+      "approved: { label: \"Approved\", confirmation: \"Confirm approval\" }",
+      "the-measure-fund-is-reachable.test.tsx",
+      "offers an admin exactly the transitions the lifecycle allows"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "return measureClaimStatusRequiresDecider(next) ? canDecide : canWrite;",
+      "return canWrite;",
+      "the-measure-fund-is-reachable.test.tsx",
+      "shows a member the claim and none of the decision buttons"
     ]
   ]
 }
