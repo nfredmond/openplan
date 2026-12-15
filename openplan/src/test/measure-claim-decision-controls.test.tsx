@@ -291,6 +291,24 @@ function confirmSubmission() {
   return confirm;
 }
 
+describe("the purpose in the decision review", () => {
+  it.each([
+    ["Local streets and roads", "Local streets and roads"],
+    [null, "Purpose unconfirmed (category streets)"],
+    [undefined, "streets"],
+  ] as const)("keeps the supplied purpose or legacy reference visible: %s", (purposeLabel, purpose) => {
+    const request = vi.spyOn(globalThis, "fetch");
+    render(controls({ ...saved, status: "submitted", purposeLabel }));
+    expect(screen.getByText(`${purpose} · FY26 · Q1 · Claim C1`)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Approve claim" }));
+    const review = screen.getByRole("region", { name: "Approve claim" });
+    expect(review).toHaveTextContent(`${purpose} · FY26 · Q1.`);
+    expect(review).toHaveTextContent("$100.00 claimed. $90.00 net.");
+    expect(within(review).getByRole("button", { name: "Confirm approval" })).toBeEnabled();
+    expect(request).not.toHaveBeenCalled();
+  });
+});
+
 describe("saved claim focus across server refresh", () => {
   it.each([
     ["draft", "Submit claim", "Confirm submission", "submitted", "Submitted"],
@@ -341,6 +359,41 @@ describe("saved claim focus across server refresh", () => {
     expect(elsewhere).toHaveFocus();
     expect(record.getByText(`Claim set to ${label}.`)).toBeVisible();
     expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["Cancel", "Escape", "same trigger"])("clears the previous approval when payment review opens and keeps it cleared after %s", async (dismissal) => {
+    const request = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ ok: true }));
+    const original = { ...saved, status: "under_review", purposeLabel: "Local streets and roads" };
+    const view = render(withOtherTask(original));
+    const article = screen.getByRole("article", { name: "Claim C1 for Synthetic City" });
+    const claim = within(article);
+    fireEvent.click(claim.getByRole("button", { name: "Approve claim" }));
+    fireEvent.click(claim.getByRole("button", { name: "Confirm approval" }));
+    await claim.findByText("Claim set to Approved.");
+    const approved = { ...original, status: "approved", updatedAt: refreshedAt };
+    view.rerender(withOtherTask(approved));
+    expect(article).toHaveAccessibleDescription("Claim set to Approved.");
+    const trigger = claim.getByRole("button", { name: "Mark paid" });
+    fireEvent.click(trigger);
+    const review = claim.getByRole("region", { name: "Mark paid" });
+    expect(review).toHaveTextContent("Local streets and roads · FY26 · Q1.");
+    expect(claim.queryByText("Claim set to Approved.")).toBeNull();
+    expect(article).not.toHaveAttribute("aria-describedby");
+    expect(within(review).getByRole("button", { name: "Confirm payment" })).toBeDisabled();
+    if (dismissal === "Cancel") fireEvent.click(within(review).getByRole("button", { name: "Cancel" }));
+    else if (dismissal === "Escape") fireEvent.keyDown(within(review).getByRole("heading").parentElement!, { key: "Escape" });
+    else fireEvent.click(trigger);
+    expect(trigger).toHaveFocus();
+    expect(claim.queryByRole("region")).toBeNull();
+    view.rerender(withOtherTask({ ...approved, updatedAt: "2026-12-14T00:00:03.123456+00:00" }));
+    expect(claim.getByText("Approved", { exact: true })).toBeVisible();
+    expect(claim.queryByText("Claim set to Approved.")).toBeNull();
+    expect(article).not.toHaveAttribute("aria-describedby");
+    fireEvent.click(claim.getByRole("button", { name: "Mark paid" }));
+    expect(claim.getByRole("region", { name: "Mark paid" })).toBeVisible();
+    expect(claim.queryByText("Claim set to Approved.")).toBeNull();
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(mocks.refresh).toHaveBeenCalledTimes(1);
   });
 
   it("keeps the right claim focused when another named claim is also on the page", async () => {

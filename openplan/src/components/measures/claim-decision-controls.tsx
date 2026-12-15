@@ -46,6 +46,8 @@ export type ClaimDecisionClaim = {
   status: string;
   recipientName: string;
   categoryId: string;
+  /** Omitted by legacy callers. Null means the recorded history cannot confirm a purpose. */
+  purposeLabel?: string | null;
   fiscalYearLabel: string;
   grossAmount: number;
   netAmount: number;
@@ -150,7 +152,7 @@ export function ClaimDecisionControls(props: ClaimDecisionControlsProps) {
       className="rounded-[0.5rem] border border-border/70 p-4 focus:outline focus:outline-2 focus:outline-primary"
     >
       <ClaimVersionControls key={JSON.stringify([props.measureId, props.claim.id, props.claim.updatedAt, props.canDecide, props.canWrite])}
-        {...props} beginTransition={beginTransition} />
+        {...props} beginTransition={beginTransition} clearReceipt={() => setReceipt(null)} />
       <div id={feedbackId} className="mt-2">
         <MeasureSubmitFeedback state={{ busy: false, error: null, details: null,
           message: receiptMatches ? `Claim set to ${formatMeasureClaimStatusLabel(receipt.next)}.` : null }} />
@@ -167,7 +169,11 @@ function ClaimVersionControls({
   canWrite,
   attachableDocuments,
   beginTransition,
-}: ClaimDecisionControlsProps & { beginTransition: (next: MeasureClaimStatus) => { onSaved: () => void; finish: () => void } }) {
+  clearReceipt,
+}: ClaimDecisionControlsProps & {
+  beginTransition: (next: MeasureClaimStatus) => { onSaved: () => void; finish: () => void };
+  clearReceipt: () => void;
+}) {
   const { state, submit } = useMeasureSubmit();
   const [pending, setPending] = useState<MeasureClaimStatus | null>(null);
   const [transitionSaved, setTransitionSaved] = useState(false);
@@ -192,6 +198,8 @@ function ClaimVersionControls({
 
   const canEditBackup = canWrite && claim.status === "draft";
   const recordMismatch = !claim.periodLabel || claim.recordMismatch;
+  const purpose = claim.purposeLabel === undefined ? claim.categoryId
+    : claim.purposeLabel ?? `Purpose unconfirmed (category ${claim.categoryId})`;
   const allowed = (MEASURE_CLAIM_TRANSITIONS[claim.status as MeasureClaimStatus] ?? []).filter((next) => {
     // Historical mismatches stay visible. They can be closed, never advanced.
     if (recordMismatch && next !== "withdrawn" && next !== "denied") return false;
@@ -218,6 +226,7 @@ function ClaimVersionControls({
       closeConfirmation();
       return;
     }
+    clearReceipt();
     actionTrigger.current = trigger;
     pendingAction.current = next;
     setPending(next);
@@ -312,7 +321,7 @@ function ClaimVersionControls({
             <StatusBadge tone={tone(claim.status)}>{formatMeasureClaimStatusLabel(claim.status)}</StatusBadge>
           </div>
           <div className="mt-1 text-xs text-muted-foreground">
-            {claim.categoryId} · {claim.fiscalYearLabel} · {claim.periodLabel ?? "Period unavailable"}
+            {purpose} · {claim.fiscalYearLabel} · {claim.periodLabel ?? "Period unavailable"}
             {claim.claimReference ? ` · Claim ${claim.claimReference}` : ""}
             {claim.submittedOn ? ` · submitted ${claim.submittedOn}` : ""}
             {claim.paidOn ? ` · paid ${claim.paidOn}` : ""}
@@ -481,7 +490,7 @@ function ClaimVersionControls({
             <p id={`${confirmationId}-summary`} className="mt-1 text-sm [overflow-wrap:anywhere]">
               {claim.claimReference ? `Claim ${claim.claimReference}` : "Claim without a reference"} for {claim.recipientName}.
               {" "}{money(claim.grossAmount)} claimed. {money(claim.netAmount)} net.
-              {" "}{claim.fiscalYearLabel} · {claim.periodLabel ?? "Period unavailable"}.
+              {" "}{purpose} · {claim.fiscalYearLabel} · {claim.periodLabel ?? "Period unavailable"}.
               {recordMismatch ? " The period, fiscal year or recipient does not match this fund. This action closes the claim." : ""}
             </p>
           </div>

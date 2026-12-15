@@ -36,6 +36,7 @@ import {
 import { categoriesForPeriod, manualCategoriesByPeriod, readPeriodRule } from "@/lib/measures/claim-period";
 import { readFundAllocations, readFundRecipients, readFundRules, readMeasureLinks, readMeasureRows } from "@/lib/measures/fund-reads";
 import { buildMeasureReceiptLedger, toMeasureFundPeriodRead } from "@/lib/measures/receipts";
+import { measurePurposeResolver } from "@/lib/measures/statement-purposes";
 import { createClient } from "@/lib/supabase/server";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
@@ -257,6 +258,7 @@ export default async function MeasureFundPage({ params }: PageProps) {
   const moeSummary = buildMeasureMoeSummary({ records: moeResult.data ?? [] });
 
   const ruleRows = rulesResult.data ?? [];
+  const purposes = measurePurposeResolver({ periods, allocations: allocationRows, rules: ruleRows });
   const manual = manualCategoriesByPeriod(allocationRows);
   const periodRules = new Map(periods.map((period) => [period.id, readPeriodRule(ruleRows, period.period_start)]));
   const claimPeriods = periods.map((period) => ({
@@ -588,6 +590,7 @@ export default async function MeasureFundPage({ params }: PageProps) {
                     status: line.status,
                     recipientName: recipientNameById.get(line.recipientId ?? "") ?? "Unknown recipient",
                     categoryId: line.categoryId,
+                    purposeLabel: record ? purposes?.claimLabel(record) ?? null : null,
                     fiscalYearLabel: line.fiscalYearLabel,
                     grossAmount: line.grossAmount,
                     netAmount: line.netAmount,
