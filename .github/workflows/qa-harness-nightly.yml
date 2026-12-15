@@ -24,7 +24,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 175
     env:
-      PIN: ${{ inputs.scope == 'recipient459' && 'cbcbfdfd4bb1bf3a36e1b3854fa60c1886be7bbd' || inputs.scope == 'report458' && 'c2418c28668fe1619961f72b7a7419306e19ff33' || inputs.scope == 'awards' && '7ce63b7a54a1ab3807afb323349a30d376abae13' || inputs.scope == 'delivery' && 'cbcbfdfd4bb1bf3a36e1b3854fa60c1886be7bbd' || inputs.scope == 'queue' && 'cbcbfdfd4bb1bf3a36e1b3854fa60c1886be7bbd' || 'fd561c7f52381ba9e70b7612227267f4e6924a12' }}
+      PIN: ${{ inputs.scope == 'recipient459' && 'cbcbfdfd4bb1bf3a36e1b3854fa60c1886be7bbd' || inputs.scope == 'report458' && 'c2418c28668fe1619961f72b7a7419306e19ff33' || inputs.scope == 'awards' && '7ce63b7a54a1ab3807afb323349a30d376abae13' || inputs.scope == 'delivery' && 'ef0fb633c4a470b02008f3c36cb3004f9fb53e61' || inputs.scope == 'queue' && 'ef0fb633c4a470b02008f3c36cb3004f9fb53e61' || 'fd561c7f52381ba9e70b7612227267f4e6924a12' }}
     steps:
       - uses: actions/checkout@v6
         with:

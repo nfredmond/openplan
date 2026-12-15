@@ -15,7 +15,7 @@ const STACK = path.resolve(HOME, '../stack/supabase/config.toml');
 const ORIGIN = 'http://localhost:3590';
 const AUTH = 'http://127.0.0.1:58591';
 const MAIL = 'http://127.0.0.1:58594';
-const APP_PIN = 'cbcbfdfd4bb1bf3a36e1b3854fa60c1886be7bbd';
+const APP_PIN = 'ef0fb633c4a470b02008f3c36cb3004f9fb53e61';
 function catalog(commit) {
   assert.equal(commit, APP_PIN, 'Unrecognized queue build');
   return { expected: 459, latest: '20261212022752' };

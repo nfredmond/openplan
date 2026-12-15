@@ -6,7 +6,7 @@ const { compileFunction } = require('node:vm');
 const assert = require('node:assert/strict');
 const sha = data => require('node:crypto').createHash('sha256').update(data).digest('hex');
 const expected = '9942b8b43916007d0c8dd3ca9928834720b6805a8485b3b1c1c4682b0161284d';
-const pin = 'cbcbfdfd4bb1bf3a36e1b3854fa60c1886be7bbd';
+const pin = 'ef0fb633c4a470b02008f3c36cb3004f9fb53e61';
 
 function inspectRows(surface) {
   const visible = el => Boolean(el?.getClientRects().length && el.checkVisibility({ visibilityProperty: true }));
