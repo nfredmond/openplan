@@ -1,0 +1,21 @@
+{
+  "docs/ops/hosted-install-windows/20261215-award-calendar/README.md": "10fd2078a831b78d2408086e4e459f1dfa2cfc28e44dbf571f749b30e9ff07fc",
+  "docs/ops/hosted-install-windows/20261215-award-calendar/VERIFICATION.md": "6f98fa4dc0d1d5faa388f62e011abe1fc1eae156a6553a1b1d38df5859f70bf0",
+  "docs/ops/hosted-install-windows/20261215-award-calendar/allowed_differences.json": "8123a1f0d330b84501e71f828d58e8c671d5a7126ce1e94bd08c99cebae0580a",
+  "docs/ops/hosted-install-windows/20261215-award-calendar/plan.template.json": "1bada92fd7ab9371269b0fd2ecdb13c2e0bb2843151f7934469912becad1aa3d",
+  "docs/ops/hosted-install-windows/20261215-award-calendar/postchecks.sql": "ae45c12276a72add2bb661b2c4a52eecaa3f706a1fe9bd33efab13e92ce5939f",
+  "docs/ops/hosted-install-windows/20261215-award-calendar/prechecks/10-award-calendar.sql": "8e37cbe35b3c91cbf1a5d4b42dad9860208a77f948d552df1f93d7cdf7e218c6",
+  "docs/ops/hosted-install-windows/20261215-award-calendar/prechecks/60-live-traffic.sql": "ce4409abf59586aa1289ff2713f04ebe3eaaa8c1d72ef2d195bd16e17032680c",
+  "docs/ops/hosted-install-windows/20261215-award-calendar/probes/90-award-calendar.sql": "bdcf4b0c6857ac6d5720f2fe445d26e7363a209c27033402eb6a6e9fe6d10f29",
+  "openplan/supabase/migrations/20261215000100_measure_claim_decision_custody.sql": "f86b09ff07ddfe7805f592b0ffc37e3aba4893e5d2a180823331ec1d3111c336",
+  "openplan/supabase/migrations/20261215000200_measure_allocation_cap_custody.sql": "b019332389ff526e8269b2e6366a084b9016d343f2a1a1461abeadde69eb913d",
+  "openplan/supabase/migrations/20261215000300_award_workspace_payment_dates.sql": "720cb75df3c352ddf22196ccef998e73123f0bfa529d395dd2cd47cb6a443a3c",
+  "scripts/ops/hosted-install/build_install.py": "731a913bb9c2060c527b2da62734b3a24ec55b70de9dd80eb6423647808860cb",
+  "scripts/ops/hosted-install/catalog_keys.sql": "6898c41b25d34294d6d84a65d1189b9ab2f5d08b1fbc462619bf57f92dbe7b07",
+  "scripts/ops/hosted-install/kitcommon.py": "e9ab94028d735708deec3460047dae7d826b5da89a3e964e1969735835968db7",
+  "scripts/ops/hosted-install/postverify.py": "4e941ae7e613222e44a178ad3bcdca887cb3a1831196c68ed43df1a956c2e035",
+  "scripts/ops/hosted-install/rehearse_copy.py": "17221fe6d2819fe6157d02f4897a96b18e97897d56c3b328ec42aa66f7a72e6c",
+  "scripts/ops/hosted-install/restore_copy.py": "ecd5bcaf0ec2956aaa4b5110a61e20f7325b9306d7b6e5c9c81a0b31130466e0",
+  "scripts/ops/hosted-install/run_sql.py": "94b340e3b904ba3438de30c752bb400e1a42940071dbcc098c6a22bfa6197b07",
+  "scripts/ops/hosted-install/sqllex.py": "9ec18d268441756242b029d137ad262c38130e195d0bc3e75484f97e77ac5d32"
+}

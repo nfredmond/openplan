@@ -31,13 +31,17 @@ if MEASURE_SQL:
     MIGRATION_HASH = 'b019332389ff526e8269b2e6366a084b9016d343f2a1a1461abeadde69eb913d'
     COUNT = 461
 AWARD_SQL = os.environ.get('SCOPE') == 'datesql'
-if AWARD_SQL:
+AWARD_PACKET = os.environ.get('SCOPE') == 'awardsql'
+if AWARD_SQL or AWARD_PACKET:
     PIN = '4ef6f364a04e10cb4caed61f1a5baaeb1c3a3eae'
     TREE = 'f825dadfaab3d9dcb9a0c23be971414a0ba8ec34'
     VERSION = '20261215000300'
     MIGRATION = VERSION + '_award_workspace_payment_dates.sql'
     MIGRATION_HASH = '720cb75df3c352ddf22196ccef998e73123f0bfa529d395dd2cd47cb6a443a3c'
     COUNT = 462
+if AWARD_PACKET:
+    PIN = 'b81122fea4903976560669bc1f11069bae77cb47'
+    TREE = '8578ad0854e898655dbf646be861878c9d176390'
 if os.environ.get('SCOPE')=='dateapp':
     PIN = '36ecaff014212d55f3591212ade8f23d050a9ea1'
     TREE = '17510c9496f2960a024effc99a32120bba05da4d'
@@ -116,8 +120,11 @@ def prepare():
     config.write_text(local_config((APP/'supabase/config.toml').read_text()))
     migrations=APP/'supabase/migrations'
     destination=STACK/'supabase/migrations'
-    if MEASURE_SQL:
-        from measure_packet import MIGRATIONS, IMAGE
+    if MEASURE_SQL or AWARD_PACKET:
+        if AWARD_PACKET:
+            from award_packet import MIGRATIONS, IMAGE
+        else:
+            from measure_packet import MIGRATIONS, IMAGE
         # Match the hosted capture's PostgreSQL release. Nothing links this disposable project to a host.
         version_pin=STACK/'supabase/.temp/postgres-version'
         version_pin.parent.mkdir()
@@ -125,10 +132,11 @@ def prepare():
         version_pin.write_text(IMAGE.split(':')[-1])
         all_files=sorted(migrations.glob('*.sql'))
         newest=[version+'_'+name+'.sql' for version,name,_ in MIGRATIONS]
-        require(len(all_files)==461 and [p.name for p in all_files[-2:]]==newest,'measure source files')
+        before = 461 if AWARD_PACKET else 459
+        require(len(all_files)==COUNT and [p.name for p in all_files[-len(newest):]]==newest,'catalog source files')
         require(all(p.is_file() and not p.is_symlink() for p in all_files),'ordinary migrations only')
         destination.mkdir()
-        for p in all_files[:-2]:
+        for p in all_files[:before]:
             shutil.copyfile(p,destination/p.name)
             require(digest(p)==digest(destination/p.name),'source migration copy')
         receipt.update(scope='Synthetic database installation and rollback checks on a private copy',
@@ -174,6 +182,8 @@ def check_db():
     sql='select count(*),max(version) from supabase_migrations.schema_migrations'
     result=output('docker','exec','supabase_db_'+PROJECT,'psql','-XAt','-U','postgres','-d','postgres','-c',sql)
     count, version = (459, '20261212022752') if MEASURE_SQL else (COUNT, VERSION)
+    if AWARD_PACKET:
+        count, version = 461, '20261215000200'
     require(result==str(count)+'|'+version,'catalog')
     expected=sorted(p.stem for p in (APP/'supabase/migrations').glob('*.sql'))
     statement="select version || '_' || coalesce(name, '') from supabase_migrations.schema_migrations order by version"
@@ -181,6 +191,9 @@ def check_db():
     if MEASURE_SQL:
         require(len(expected)==461 and expected[-3].startswith('20261212022752_'),'predecessor position')
         expected=expected[:-2]
+    if AWARD_PACKET:
+        require(len(expected)==462 and expected[-2].startswith('20261215000200_'),'award predecessor position')
+        expected=expected[:-1]
     receipt['catalogSha256']=verify_catalog(installed,expected,count,version)
     receipt['catalog']=result
 
@@ -561,14 +574,14 @@ def main():
     require(os.environ.get('GITHUB_REPOSITORY')=='nfredmond/openplan' and os.environ.get('GITHUB_REF')=='refs/heads/work/rehearsal-runner-20261213'
         and os.environ.get('GITHUB_EVENT_NAME')=='workflow_dispatch' and os.environ.get('GITHUB_ACTOR')=='nfredmond','manual run only')
     scope=os.environ.get('SCOPE')
-    required={'all':['report','finance','county','city','tribal-area'],'report':['report'],'report458':['report'],'finance':['finance'],'awards':['county','city','tribal-area'],'rail':['tribal-area'],'queue':['queue'],'delivery':['queue','report','county'],'recipient461':['recipient'],'controls':[],'measuresql':[],'datesql':[],'dateapp':[]}[scope]
+    required={'all':['report','finance','county','city','tribal-area'],'report':['report'],'report458':['report'],'finance':['finance'],'awards':['county','city','tribal-area'],'rail':['tribal-area'],'queue':['queue'],'delivery':['queue','report','county'],'recipient461':['recipient'],'controls':[],'measuresql':[],'datesql':[],'dateapp':[],'awardsql':[]}[scope]
     record('Check application and test boundary')
     source()
     prepare()
     require(not output('docker','ps','-a','--filter','label=com.supabase.cli.project='+PROJECT,'--format','{{.ID}}'),'stack already exists')
     receipt['versions']={tool:output(tool,'--version').splitlines()[0] for tool in ['google-chrome','node','npm']}
     record('Install locked packages')
-    for pkg in ([APP] if MEASURE_SQL or AWARD_SQL else [APP,REPO/'qa-harness']):
+    for pkg in ([APP] if MEASURE_SQL or AWARD_SQL or AWARD_PACKET else [APP,REPO/'qa-harness']):
         require(launch('npm','ci','--no-audit','--no-fund',cwd=pkg,seconds=400)==0,'package install')
     source()
     if scope in ('controls','dateapp'):
@@ -588,7 +601,7 @@ def main():
         source()
     record('Start disposable Supabase and check catalog')
     network=[]
-    if MEASURE_SQL or AWARD_SQL:
+    if MEASURE_SQL or AWARD_SQL or AWARD_PACKET:
         # The CLI normally binds all host addresses. Constrain this new bridge to loopback.
         bridge='measure-job-'+os.environ['GITHUB_RUN_ID']+'-'+os.environ['GITHUB_RUN_ATTEMPT']
         require(re.fullmatch('measure-job-[0-9]+-[0-9]+',bridge),'network label')
@@ -599,6 +612,12 @@ def main():
     check_db()
     if MEASURE_SQL:
         from measure_packet import rehearse
+        rehearse(REPO,CHECKS,OUTPUT,receipt,record,require)
+        source()
+        return
+    if AWARD_PACKET:
+        from award_packet import rehearse
+        receipt['awardPacketPins']=json.loads((CHECKS/'award-pins.json').read_bytes())
         rehearse(REPO,CHECKS,OUTPUT,receipt,record,require)
         source()
         return
