@@ -7,7 +7,7 @@ const TARGETS = {
   kicker: '.public-kicker',
   eyebrow: '.eyebrow',
   posture: '.opacity-75',
-  hint: '.mt-2.text-sm.text-muted-foreground',
+  hint: '.flex-1.min-w-0 > .mt-2.text-sm.text-muted-foreground',
   record: '.module-record-row:nth-child(2) > .module-record-main > .mt-1\\.5.text-label.text-muted-foreground',
 };
 
