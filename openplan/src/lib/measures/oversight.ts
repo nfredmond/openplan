@@ -179,6 +179,10 @@ export const MEASURE_OVERSIGHT_COPY = {
     "new tax adds to local spending instead of replacing it. Where either the required amount or the " +
     "amount actually spent has not been recorded, this page says so rather than guessing.",
 
+  recipientPaymentNote:
+    "Held amounts are shown as recorded on the claims. These records do not establish whether those " +
+    "amounts have been released or when payment is due.",
+
   notDeterminedLabel: "Not enough recorded to say",
 } as const;
 
@@ -354,6 +358,7 @@ export function receiptCoverageSentence(ledger: MeasureReceiptLedger): string {
 export function claimCoverageSentence(
   ledger: MeasureClaimLedger,
   what: "asked" | "paid",
+  currencyCode: string,
   /**
    * The one fiscal year these claims were scoped to, when they were.
    *
@@ -391,7 +396,10 @@ export function claimCoverageSentence(
     );
   }
   if (what === "paid" && ledger.retentionHeld > 0) {
-    parts.push("Amounts the agency is holding back until work is finished are not part of this figure.");
+    parts.push(
+      `${formatOversightMoney(ledger.retentionHeld, currencyCode)} is recorded as held back on paid ` +
+        "claims and is not part of this figure. These records do not establish whether it has been released."
+    );
   }
   if (ledger.allocationsWithUnknownPeriodCount > 0) {
     parts.push(
@@ -418,6 +426,13 @@ export type MeasureRecipientOutcome = {
   /** Σ net over claims recorded as paid. */
   paidNet: number;
   paidCount: number;
+  /** Retention recorded on paid claims, without evidence of a later release. */
+  paidRetention: number;
+  paidRetentionCount: number;
+  approvedUnpaidNet: number;
+  approvedUnpaidCount: number;
+  awaitingDecisionNet: number;
+  unpaidRetention: number;
   /** Filed and still waiting on the agency. */
   awaitingDecisionCount: number;
   /** Drafts, denials and withdrawals — reported, folded into no total. */
@@ -463,6 +478,12 @@ export function summarizeMeasureRecipientOutcomes(
         askedForCount: 0,
         paidNet: 0,
         paidCount: 0,
+        paidRetention: 0,
+        paidRetentionCount: 0,
+        approvedUnpaidNet: 0,
+        approvedUnpaidCount: 0,
+        awaitingDecisionNet: 0,
+        unpaidRetention: 0,
         awaitingDecisionCount: 0,
         notCountedCount: 0,
         fiscalYearLabels: [],
@@ -481,10 +502,18 @@ export function summarizeMeasureRecipientOutcomes(
     if (line.isPaid) {
       row.paidCount += 1;
       row.paidNet = roundCurrencyAmount(row.paidNet + line.netAmount);
-    }
-
-    if (isMeasureClaimAwaitingDecision(line.status)) {
-      row.awaitingDecisionCount += 1;
+      row.paidRetention = roundCurrencyAmount(row.paidRetention + line.retentionWithheld);
+      if (line.retentionWithheld > 0) row.paidRetentionCount += 1;
+    } else if (line.isClaimed) {
+      row.unpaidRetention = roundCurrencyAmount(row.unpaidRetention + line.retentionWithheld);
+      if (isMeasureClaimAwaitingDecision(line.status)) {
+        row.awaitingDecisionCount += 1;
+        row.awaitingDecisionNet = roundCurrencyAmount(row.awaitingDecisionNet + line.netAmount);
+      } else {
+        // The shared claimed partition leaves only approved claims after paid and pending decisions.
+        row.approvedUnpaidCount += 1;
+        row.approvedUnpaidNet = roundCurrencyAmount(row.approvedUnpaidNet + line.netAmount);
+      }
     }
 
     if (line.fiscalYearLabel) yearsSeen.get(recipientId)?.add(line.fiscalYearLabel);
@@ -968,8 +997,9 @@ export function buildMeasureDivisionSummary(input: {
           dividedWithNoTake.length,
           "has",
           "have"
-        )} no amount recorded as taken out. Either those amounts were worked out by hand, or the period ` +
-        "was divided up before this was written down, so this is at least what was taken."
+        )} no amount recorded as taken out. The ordinance may call for no deduction. ` +
+        "Staff may also have calculated a deduction by hand or before the agency began tracking it here. " +
+        "Check the ordinance and period records to confirm which applies."
     );
   }
   if (unreadableTakeCount > 0) {
@@ -1075,8 +1105,9 @@ export function buildMeasureDivisionSummary(input: {
     const difference = roundCurrencyAmount(leftToDivide - input.setAsideShownTotal);
     if (Math.abs(difference) < 0.005) {
       settlement.push(
-        `The purposes below add up to ${shownText}, the same as the amount left for them, so nothing ` +
-          "these periods received is left unexplained on this page."
+        `The purposes below add up to ${shownText}, the same as the amount left for them. ` +
+          "A matching total does not show whether the agency recorded all receipts, deductions " +
+          "and reserves."
       );
     } else if (difference > 0) {
       settlement.push(
@@ -1236,6 +1267,8 @@ export type OversightRecipientRow = {
   kindLabel: string;
   askedForText: string;
   paidText: string;
+  paidNotes: string[];
+  waitingNotes: string[];
   askedForCount: number;
   paidCount: number;
   awaitingDecisionCount: number;
@@ -1442,7 +1475,7 @@ export function buildMeasureOversightModel(input: MeasureOversightInput): Measur
       value: oversightFigure({
         amount: ledger.claimedGrossTotal,
         currencyCode,
-        coverageSentence: claimCoverageSentence(ledger, "asked", input.fiscalYearLabel),
+        coverageSentence: claimCoverageSentence(ledger, "asked", currencyCode, input.fiscalYearLabel),
         isFloor: false,
       }),
     };
@@ -1451,7 +1484,7 @@ export function buildMeasureOversightModel(input: MeasureOversightInput): Measur
       value: oversightFigure({
         amount: ledger.paidNetTotal,
         currencyCode,
-        coverageSentence: claimCoverageSentence(ledger, "paid", input.fiscalYearLabel),
+        coverageSentence: claimCoverageSentence(ledger, "paid", currencyCode, input.fiscalYearLabel),
         isFloor: false,
       }),
     };
@@ -1474,6 +1507,26 @@ export function buildMeasureOversightModel(input: MeasureOversightInput): Measur
           kindLabel: known?.kindLabel ?? "",
           askedForText: formatOversightMoney(outcome.askedForGross, currencyCode),
           paidText: formatOversightMoney(outcome.paidNet, currencyCode),
+          paidNotes: outcome.paidRetentionCount > 0
+            ? [`${formatOversightMoney(outcome.paidRetention, currencyCode)} recorded as held back on ` +
+                `${outcome.paidRetentionCount} paid ${plural(outcome.paidRetentionCount, "claim", "claims")}.`]
+            : [],
+          waitingNotes: [
+            ...(outcome.approvedUnpaidCount > 0
+              ? [`${outcome.approvedUnpaidCount} approved but not yet paid, ` +
+                  `${formatOversightMoney(outcome.approvedUnpaidNet, currencyCode)} after proposed retention.`]
+              : []),
+            ...(outcome.awaitingDecisionCount > 0
+              ? [`${outcome.awaitingDecisionCount} waiting on a decision, ` +
+                  `${formatOversightMoney(outcome.awaitingDecisionNet, currencyCode)} after proposed retention.`]
+              : []),
+            ...(outcome.unpaidRetention > 0
+              ? [`${formatOversightMoney(outcome.unpaidRetention, currencyCode)} in proposed retention on unpaid claims. ` +
+                  "The unpaid amounts above exclude this sum."]
+              : []),
+            ...(outcome.approvedUnpaidCount === 0 && outcome.awaitingDecisionCount === 0
+              ? ["No claims waiting on a decision or payment."] : []),
+          ],
           askedForCount: outcome.askedForCount,
           paidCount: outcome.paidCount,
           awaitingDecisionCount: outcome.awaitingDecisionCount,

@@ -511,6 +511,142 @@ describe("the public-share route", () => {
 });
 
 describe("the annual statement route", () => {
+  function retainedYearClaims() {
+    const base = scenario.claims[1];
+    const claim = (id: string, amount: string, status: string, percent = "0", held = "0") => ({
+      ...base, id, amount, status, retention_percent: percent, retention_amount: held,
+      claim_reference: "PRIVATE-ANNUAL-RETENTION", description: "PRIVATE-ANNUAL-RETENTION",
+      denial_reason: "PRIVATE-ANNUAL-RETENTION",
+    });
+    return [
+      claim("paid", "100.00", "paid", "10"),
+      claim("approved", "40.00", "approved", "25"),
+      claim("pending", "20.00", "submitted", "10"),
+      claim("review", "0.15", "under_review", "90", "0.02"),
+      claim("paid-cent", "0.15", "paid", "90", "0.02"),
+      claim("denied", "50.00", "denied", "90"),
+      claim("draft", "500.00", "draft", "90"),
+      claim("withdrawn", "500.00", "withdrawn", "90"),
+      { ...claim("prior-year", "10.00", "paid", "10"), period_id: "p-2025", fiscal_year_label: "FY 2025" },
+    ];
+  }
+
+  function recipientCells(html: string) {
+    const page = new DOMParser().parseFromString(html, "text/html");
+    const table = page.querySelector(`table[aria-label="${MEASURE_OVERSIGHT_COPY.recipientsHeading}"]`)!;
+    expect(table).not.toBeNull();
+    expect(table.querySelectorAll("thead th")).toHaveLength(4);
+    return [...table.querySelectorAll("tbody tr td .value")].map((node) => node.textContent ?? "");
+  }
+
+  it("reconciles annual paid retention and unpaid decisions without importing another year", async () => {
+    amendYear();
+    scenario.claims = retainedYearClaims();
+    scenario.fund!.currency_code = "EUR";
+    scenario.pageSize = 1;
+    const response = await getStatement(statementGet("?fiscalYearLabel=FY%202026"), measureContext());
+    expect(response.status).toBe(200);
+    const html = (await response.text()).replaceAll("\u00a0", " ");
+    const [asked, paid, waiting] = recipientCells(html);
+    expect(asked).toContain("EUR 160.30");
+    expect(asked).toContain("5 claims");
+    expect(paid).toContain("EUR 90.13");
+    expect(paid).toContain("2 paid");
+    expect(paid).toContain("EUR 10.02 recorded as held back on 2 paid claims.");
+    expect(waiting).toContain("1 approved but not yet paid, EUR 30.00");
+    expect(waiting).toContain("2 waiting on a decision, EUR 18.13");
+    expect(waiting).toContain("EUR 12.02 in proposed retention on unpaid claims");
+    expect(waiting).toContain("3 not counted");
+    const amounts = (text: string) => [...text.matchAll(/[0-9][0-9,]*\.[0-9]{2}/g)]
+      .map((match) => Number(match[0].replaceAll(",", "")));
+    const reconciled = [...amounts(paid), ...amounts(waiting)].reduce((sum, amount) => sum + amount, 0);
+    expect(Number(reconciled.toFixed(2))).toBe(amounts(asked)[0]);
+    expect(figureAmount(html, "What cities and districts asked for")).toBe(160.30);
+    expect(figureAmount(html, "What the fund paid out")).toBe(90.13);
+    expect(html).toContain("EUR 10.02 is recorded as held back on paid claims");
+    expect(html).toContain("do not establish whether those amounts have been released or when payment is due");
+    expect(html).not.toMatch(/PRIVATE-ANNUAL-RETENTION|Nothing outstanding|EUR 170.30|USD/);
+    const reads = capturedSelects.filter((read) => read.table === "measure_claims");
+    expect(reads.length).toBeGreaterThan(1);
+    for (const read of reads) expect(read.columns.split(/,\s*/)).toEqual(expect.arrayContaining([
+      "amount", "status", "retention_amount", "retention_percent", "fiscal_year_label",
+    ]));
+    expect(capturedFilters).toContainEqual({ table: "measure_claims", column: "fiscal_year_label", value: "FY 2026" });
+  });
+
+  it.each(["paid and denied", "approved only", "zero retention", "excluded only", "rounded percentage", "mixed paid retention"])(
+    "states annual %s amounts without clearing recorded holds or unpaid claims", async (shape) => {
+      amendYear();
+      const claims = retainedYearClaims();
+      scenario.claims = shape === "paid and denied" ? [claims[0], claims[5]]
+        : shape === "approved only" ? [claims[1]]
+        : shape === "zero retention" ? [{ ...claims[0], retention_percent: "0" }]
+        : shape === "rounded percentage" ? [{ ...claims[0], amount: "0.15", retention_percent: "10" }]
+        : shape === "mixed paid retention" ? [claims[0], { ...claims[0], id: "paid-no-hold", amount: "20.00", retention_percent: "0" }]
+        : claims.slice(5, 8);
+      const response = await getStatement(statementGet("?fiscalYearLabel=FY%202026"), measureContext());
+      expect(response.status).toBe(200);
+      const html = (await response.text()).replaceAll("\u00a0", " ");
+      const [asked, paid, waiting] = recipientCells(html);
+      if (shape === "paid and denied") {
+        expect(asked).toContain("USD 100.00");
+        expect(paid).toContain("USD 90.00");
+        expect(paid).toContain("USD 10.00 recorded as held back on 1 paid claim.");
+        expect(waiting).toContain("1 not counted");
+      } else if (shape === "approved only") {
+        expect(asked).toContain("USD 40.00");
+        expect(paid).toContain("USD 0.00");
+        expect(waiting).toContain("1 approved but not yet paid, USD 30.00");
+        expect(waiting).toContain("USD 10.00 in proposed retention on unpaid claims");
+        expect(waiting).not.toContain("No claims waiting");
+      } else if (shape === "zero retention") {
+        expect(paid).toContain("USD 100.00");
+        expect(paid).not.toContain("recorded as held back");
+      } else if (shape === "rounded percentage") {
+        expect(asked).toContain("USD 0.15");
+        expect(paid).toContain("USD 0.13");
+        expect(paid).toContain("USD 0.02 recorded as held back on 1 paid claim.");
+      } else if (shape === "mixed paid retention") {
+        expect(asked).toContain("USD 120.00");
+        expect(paid).toContain("USD 110.00");
+        expect(paid).toContain("2 paid");
+        expect(paid).toContain("USD 10.00 recorded as held back on 1 paid claim.");
+      } else {
+        expect(asked).toContain("USD 0.00");
+        expect(asked).toContain("0 claims");
+        expect(paid).toContain("USD 0.00");
+        expect(paid).not.toContain("recorded as held back");
+        expect(waiting).toContain("3 not counted");
+      }
+      if (shape !== "approved only") expect(waiting).toContain("No claims waiting on a decision or payment.");
+      expect(html).not.toContain("Nothing outstanding");
+    }
+  );
+
+  it.each(["measure_claims", "measure_recipients"])(
+    "refuses a retention statement when %s is unreadable", async (table) => {
+      amendYear();
+      scenario.claims = retainedYearClaims();
+      scenario.errors[table] = { message: "PRIVATE-ANNUAL-RETENTION-FAILURE" };
+      const response = await getStatement(statementGet("?fiscalYearLabel=FY%202026"), measureContext());
+      expect(response.status).toBe(500);
+      expect(response.headers.get("content-type")).toContain("application/json");
+      expect(await response.text()).not.toMatch(/<html|Nothing outstanding|PRIVATE-ANNUAL-RETENTION/);
+    }
+  );
+
+  it("explains an automated year with no deduction rows without claiming complete accounting", async () => {
+    amendYear();
+    const response = await getStatement(statementGet("?fiscalYearLabel=FY%202026"), measureContext());
+    expect(response.status).toBe(200);
+    const html = (await response.text()).replaceAll("\u00a0", " ");
+    expect(figureAmount(html, MEASURE_OVERSIGHT_COPY.divisionTakenOutHeading)).toBe(0);
+    expect(html).toContain("The ordinance may call for no deduction.");
+    expect(html).toContain("Check the ordinance and period records to confirm which applies.");
+    expect(html).toContain("A matching total does not show whether the agency recorded all receipts, deductions and reserves.");
+    expect(html).not.toMatch(/Either those amounts were worked out by hand|nothing these periods received is left unexplained/);
+  });
+
   function amendYear() {
     const split = (id: string, label: string) => ({
       version: 1, offTheTop: [], reserves: [], basisDefinitions: [],
