@@ -1238,7 +1238,7 @@ describe("issuance guidance and unknown opportunity counts", () => {
     });
     const preview = buildAssistantPreview(context);
     const response = buildAssistantResponse(context, `${kind}-funding`);
-    expect(response.findings.join(" ")).toContain("No unissued opportunity is available for a pursue decision");
+    expect(response.findings).toContain("No open or upcoming opportunity is awaiting a decision.");
     expect(response.nextSteps[0]).toContain("review issuance and linked award records");
     expect(JSON.stringify([preview.facts, response])).not.toMatch(/Lead decision to advance|lead grant decision to advance|confirm pursue, monitor, or skip|At least one linked.*already marked pursue/);
     expect(response.evidence).toContain("Pursue decisions: 0");
