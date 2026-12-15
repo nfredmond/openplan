@@ -18,7 +18,8 @@ import {
   type MyWorkSourceId,
   type OtherWorkspaceDecisionPackageWork,
 } from "@/lib/my-work/types";
-import { FAILED_RUN_QUEUE_WINDOW_DAYS } from "@/lib/my-work/sources";
+import { FAILED_RUN_QUEUE_WINDOW_DAYS, MY_WORK_SOURCES } from "@/lib/my-work/sources";
+import { MY_WORK_LOADER_SOURCES } from "@/lib/my-work/stale-evidence";
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import { OperatorDetail } from "@/components/ui/read-failure-notice";
 import { WorkspaceSwitchButton } from "@/components/workspaces/workspace-switcher";
@@ -80,23 +81,25 @@ const BLOCK_HEADINGS: Record<MyWorkBlockId, string> = {
 
 const BLOCK_NOTES: Record<MyWorkBlockId, string> = {
   deadlines: "Overdue first, then soonest.",
-  undated: "Project issues and plan actions without a due date. Set a date in the original record when one is known.",
+  undated: "Open issues, tasks, plan actions and work program items without a due date.",
   blocked_projects:
-    "Stage gates whose latest decision was a hold. A hold is a fact about the project, not an item on one person's list, so this block reads the same for everyone here.",
+    "These projects have a review step on hold. Everyone in the workspace sees the same holds.",
   needs_review:
     "Work awaiting a review or decision. Contract items appear only when your designated role can take that next step.",
   workspace_deadlines:
-    "Grant decisions, application due dates, award obligations and invoice windows. Nobody is assigned to these, so nothing here is shown as belonging to anyone.",
+    "Plan reviews and process steps, grant applications and decisions, award obligations and invoice deadlines.",
 };
 
-/** Which sources feed which block — used to answer "empty, or unreadable?". */
-const BLOCK_SOURCES: Record<MyWorkBlockId, readonly MyWorkSourceId[]> = {
-  deadlines: ["deliverables", "milestones", "submittals", "land_use_plan_actions", "contract_tasks"],
-  undated: ["issues", "land_use_plan_actions", "contract_tasks"],
-  blocked_projects: ["stage_gate_holds"],
-  needs_review: ["engagement_moderation", "failed_model_runs", "stalled_model_runs", "failed_county_runs", "aerial_processing", "stale_report_packets", "stale_ss4a_seeds", "narrative_drafts", "decision_package_reviews", "contract_work_reviews", "contract_pending_reviews"],
-  workspace_deadlines: ["grant_decisions", "grant_application_due", "award_obligations", "invoice_windows"],
-};
+// Use the same sources as the loader, including reports that require several reads.
+// A task or review with an optional due date can appear in either personal list.
+function sourcesForBlock(block: MyWorkBlockId): MyWorkSourceId[] {
+  return [
+    ...MY_WORK_SOURCES.filter((source) =>
+      source.block === block || (source.dueColumn && (block === "deadlines" || block === "undated"))
+    ),
+    ...MY_WORK_LOADER_SOURCES.filter((source) => source.block === block),
+  ].map((source) => source.id);
+}
 
 /**
  * What each review-queue lane is called when its read fails. Three separate
@@ -113,7 +116,7 @@ const NEEDS_REVIEW_SOURCE_LABELS: Record<string, string> = {
   failed_county_runs: "county runs",
   aerial_processing: "aerial processing jobs",
   stale_report_packets: "report packets",
-  stale_ss4a_seeds: "seeded SS4A applications",
+  stale_ss4a_seeds: "SS4A applications with linked safety evidence",
   narrative_drafts: "narrative drafts awaiting review",
   decision_package_reviews: "decision packages awaiting review or replacement",
 };
@@ -177,7 +180,7 @@ export function MyWorkBoard({
     return Boolean(outcome?.failed || outcome?.pending);
   };
   const blockHasUnreadableSource = (blockId: MyWorkBlockId) =>
-    BLOCK_SOURCES[blockId].some(sourceUnavailable);
+    sourcesForBlock(blockId).some(sourceUnavailable);
 
   // A deployment behind 20260811000006 has no assignee_user_id column, so the
   // four person-scoped reads fail as "pending schema". That is an operator move
@@ -189,15 +192,15 @@ export function MyWorkBoard({
 
   const personalIsUnreadable = blockHasUnreadableSource("deadlines");
 
-  const unreadableReviewLanes = BLOCK_SOURCES.needs_review
+  const unreadableReviewLanes = sourcesForBlock("needs_review")
     .filter(sourceUnavailable)
-    .map((sourceId) => NEEDS_REVIEW_SOURCE_LABELS[sourceId] ?? sourceId);
+    .map((sourceId) => NEEDS_REVIEW_SOURCE_LABELS[sourceId] ?? "additional reviews");
 
   return (
     <section className="module-page">
       <PageHeader
         title={navLabel("/my-work")}
-        description="Assignments and deadlines across this workspace, including plan actions without a due date, unassigned work, held stage gates, and shared grant and invoice deadlines."
+        description="Assignments, reviews and deadlines in this workspace."
       >
         <p className="module-section-description">{describeMyWorkOrdering(limitPerSource)}</p>
         {readFailureSummary ? (
@@ -256,14 +259,14 @@ export function MyWorkBoard({
         <p className="module-section-description">{BLOCK_NOTES.deadlines}</p>
         {blocks.deadlines.length > 0 ? (
           <div className="module-record-list">
-            {blocks.deadlines.map((item) => (
+            {blockHasUnreadableSource("deadlines") ? <p className="module-note">Some due dates are unavailable.</p> : null}
+              {blocks.deadlines.map((item) => (
               <WorkItemRow key={`${item.sourceId}-${item.id}`} item={item} roster={roster} timeZone={timeZone} />
             ))}
           </div>
         ) : personalIsUnreadable ? (
           <p className="module-empty-state">
-            This list could not be read, so it is shown as unavailable rather than as empty. An
-            empty list here would not mean there is nothing due.
+            We could not check all due dates. You may still have work due.
           </p>
         ) : (
           <div className="module-empty-state">
@@ -296,13 +299,14 @@ export function MyWorkBoard({
           <p className="module-section-description">{BLOCK_NOTES.undated}</p>
           {blocks.undated.length > 0 ? (
             <div className="module-record-list">
-              {blocks.undated.map((item) => (
+              {blockHasUnreadableSource("undated") ? <p className="module-note">Some work without a due date is unavailable.</p> : null}
+                {blocks.undated.map((item) => (
                 <WorkItemRow key={`${item.sourceId}-${item.id}`} item={item} roster={roster} timeZone={timeZone} />
               ))}
             </div>
           ) : blockHasUnreadableSource("undated") ? (
             <p className="module-empty-state">
-              Undated work could not be fully read, so this block is unavailable rather than empty.
+              We could not check all work without a due date.
             </p>
           ) : (
             <p className="module-empty-state">No undated work is on this list.</p>
@@ -321,13 +325,11 @@ export function MyWorkBoard({
           </div>
         ) : blockHasUnreadableSource("blocked_projects") ? (
           <p className="module-empty-state">
-            The stage-gate decision log could not be read. Whether any project is held is unknown,
-            not that none is.
+            The decision history is unavailable. We could not check for holds.
           </p>
         ) : (
           <p className="module-empty-state">
-            No stage gate is currently held. A gate with no recorded decision is not a hold, and is
-            not counted here.
+            No review step has a recorded hold in effect.
           </p>
         )}
       </article>
@@ -346,16 +348,12 @@ export function MyWorkBoard({
           <p className="module-empty-state" data-testid="my-work-needs-review-unreadable">
             {`${unreadableReviewLanes.join(" and ")} could not be read, so `}
             {blocks.needs_review.length > 0
-              ? "this list is incomplete rather than complete."
-              : "whether anything is waiting is unknown, not that nothing is."}
+              ? "this list is incomplete."
+              : "we could not check for pending reviews."}
           </p>
         ) : blocks.needs_review.length === 0 ? (
           <p className="module-empty-state">
-            No items are listed in this review section: no comment is pending moderation, no model run failed
-            in the last {FAILED_RUN_QUEUE_WINDOW_DAYS} days or stopped, no county run or aerial processing job
-            failed, no report packet needs a refresh, no seeded SS4A application has changed or unchecked Safety
-            evidence, no drafted narrative is awaiting a decision, and no contract approval, remaining-work update,
-            accounting import or invoice review is pending.
+            No items are listed for review. Failed model runs appear here for {FAILED_RUN_QUEUE_WINDOW_DAYS} days.
           </p>
         ) : null}
       </article>
@@ -365,17 +363,18 @@ export function MyWorkBoard({
         <p className="module-section-description">{BLOCK_NOTES.workspace_deadlines}</p>
         {blocks.workspace_deadlines.length > 0 ? (
           <div className="module-record-list">
-            {blocks.workspace_deadlines.map((item) => (
+            {blockHasUnreadableSource("workspace_deadlines") ? <p className="module-note">Some shared deadlines are unavailable.</p> : null}
+              {blocks.workspace_deadlines.map((item) => (
               <WorkItemRow key={`${item.sourceId}-${item.id}`} item={item} roster={roster} timeZone={timeZone} />
             ))}
           </div>
         ) : blockHasUnreadableSource("workspace_deadlines") ? (
           <p className="module-empty-state">
-            These deadlines could not be read, so this block is unavailable rather than empty.
+            We could not check all shared deadlines.
           </p>
         ) : (
           <p className="module-empty-state">
-            No grant decision, award obligation or invoice window has a date pending.
+            No shared deadlines are listed.
           </p>
         )}
       </article>

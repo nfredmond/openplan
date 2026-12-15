@@ -71,6 +71,26 @@ describe("ReportCreator", () => {
     expect(screen.getByLabelText("Project")).toHaveValue("project-2");
   });
 
+  it("shows the full selected project name and changes it with the selection", () => {
+    const first = "Highway 20 crossing improvements near the library and community center";
+    const second = "Highway 20 crossing improvements near the library and medical offices";
+    render(
+      <ReportCreator
+        projects={[
+          { id: "project-1", workspace_id: "workspace-1", name: first },
+          { id: "project-2", workspace_id: "workspace-1", name: second },
+        ]}
+        runs={[]}
+      />
+    );
+    openFlow();
+    const field = screen.getByLabelText("Project");
+    expect(field).toHaveAccessibleDescription(`This report and its history stay with ${first}.`);
+    fireEvent.change(field, { target: { value: "project-2" } });
+    expect(field).toHaveAccessibleDescription(`This report and its history stay with ${second}.`);
+    expect(document.getElementById("report-creator-selected-project")).toHaveClass("[overflow-wrap:anywhere]");
+  });
+
   it("does not trust an initial project outside the available workspace list", () => {
     render(
       <ReportCreator
@@ -100,7 +120,7 @@ describe("ReportCreator", () => {
             reportCount: 2,
             refreshRecommendedCount: 1,
             noPacketCount: 1,
-            comparisonBackedCount: 0,
+            comparisonBackedCount: 1,
             recommendedReportId: "report-1",
             recommendedReportTitle: "Downtown Safety Packet",
           },
@@ -111,12 +131,33 @@ describe("ReportCreator", () => {
     openFlow();
 
     expect(screen.getByText(/This project already has 2 report records\./i)).toBeInTheDocument();
-    expect(screen.getByText(/1 refresh recommended and 1 without packet\./i)).toBeInTheDocument();
+    expect(screen.getByText(/1 packet needs a refresh\. 1 report has no packet\. 1 report includes a comparison\./i)).toBeInTheDocument();
     expect(screen.getByText(/Review Downtown Safety Packet before creating another packet/i)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Open existing report/i })).toHaveAttribute(
       "href",
       "/reports/report-1"
     );
+  });
+
+  it("keeps comparison evidence alongside missing and outdated packets", () => {
+    render(
+      <ReportCreator
+        projects={[{ id: "project-1", workspace_id: "workspace-1", name: "Tribal transit plan" }]}
+        runs={[]}
+        reportGuidanceByProject={{
+          "project-1": {
+            reportCount: 6,
+            refreshRecommendedCount: 2,
+            noPacketCount: 2,
+            comparisonBackedCount: 2,
+            recommendedReportId: "report-1",
+            recommendedReportTitle: "Service options",
+          },
+        }}
+      />
+    );
+    openFlow();
+    expect(screen.getByText(/2 packets need a refresh\. 2 reports have no packet\. 2 reports include a comparison\./)).toBeInTheDocument();
   });
 
   it("shows calm guidance when the latest packet is current", () => {

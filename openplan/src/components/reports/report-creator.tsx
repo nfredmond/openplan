@@ -113,26 +113,22 @@ function formatGuidanceCounts({
   const parts: string[] = [];
 
   if (refreshRecommendedCount > 0) {
-    parts.push(`${refreshRecommendedCount} refresh recommended`);
+    parts.push(`${refreshRecommendedCount} ${refreshRecommendedCount === 1 ? "packet needs" : "packets need"} a refresh.`);
   }
 
   if (noPacketCount > 0) {
-    parts.push(`${noPacketCount} without packet`);
+    parts.push(`${noPacketCount} ${noPacketCount === 1 ? "report has" : "reports have"} no packet.`);
   }
 
   if (comparisonBackedCount > 0) {
-    parts.push(`${comparisonBackedCount} comparison-backed`);
+    parts.push(`${comparisonBackedCount} ${comparisonBackedCount === 1 ? "report includes" : "reports include"} a comparison.`);
   }
 
   if (parts.length === 0) {
     return "Latest packet looks current.";
   }
 
-  if (parts.length === 1) {
-    return `${parts[0]}.`;
-  }
-
-  return `${parts[0]} and ${parts[1]}.`;
+  return parts.join(" ");
 }
 
 function pickDefaultModelingCountyRunId(
@@ -266,7 +262,6 @@ export function ReportCreator({
       {
         id: "project",
         title: "Which project is this report about?",
-        hint: "Reports live on a project, so the packet and its history stay with the work.",
         fields: [
           {
             name: "projectId",
@@ -276,6 +271,9 @@ export function ReportCreator({
           },
         ],
         render: (flowState) => {
+          const selected = projectFor(flowState.values);
+          const field = flowState.fieldProps("projectId");
+          const descriptionId = "report-creator-selected-project";
           const guidance = flowState.values.projectId
             ? reportGuidanceByProject[flowState.values.projectId] ?? null
             : null;
@@ -284,7 +282,10 @@ export function ReportCreator({
             <>
               <GuidedFlowRow flow={flowState} name="projectId" label="Project">
                 <select
-                  {...flowState.fieldProps("projectId")}
+                  {...field}
+                  aria-describedby={
+                    [field["aria-describedby"], selected && descriptionId].filter(Boolean).join(" ") || undefined
+                  }
                   className={SELECT_CLASS}
                   value={flowState.values.projectId}
                   onChange={(event) => chooseProject(flowState, event.target.value)}
@@ -295,6 +296,11 @@ export function ReportCreator({
                     </option>
                   ))}
                 </select>
+                {selected ? (
+                  <p id={descriptionId} className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
+                    This report and its history stay with <strong>{selected.name}</strong>.
+                  </p>
+                ) : null}
               </GuidedFlowRow>
 
               {guidance ? (

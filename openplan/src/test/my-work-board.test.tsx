@@ -92,7 +92,7 @@ function blockNamed(heading: string) {
 describe("my work — the board", () => {
   it("discloses unreadable plan actions in both dated and undated blocks", async () => {
     await renderBoard({ empty: true, failures: { land_use_plan_implementation_actions: "permission denied" } });
-    expect(blockNamed("Work without a due date").getByText(/Undated work could not be fully read/)).toBeVisible();
+    expect(blockNamed("Work without a due date").getByText(/We could not check all work without a due date/)).toBeVisible();
     expect(blockNamed("Dated work").queryByText("Nothing dated is assigned to you right now.")).toBeNull();
   });
   it("names and links directly to decision-package work in another workspace", async () => {
@@ -156,6 +156,7 @@ describe("my work — the board", () => {
   it("names the blocked project and the gate holding it", async () => {
     await renderBoard();
     const blocked = blockNamed("Blocked projects");
+    expect(blocked.getByText(/Everyone in the workspace sees the same holds/)).toBeInTheDocument();
 
     // Twice: the block's row is titled with the project, and the row's chip
     // links to it — the item IS the project here, not a record inside it.
@@ -165,6 +166,13 @@ describe("my work — the board", () => {
     expect(blocked.getAllByRole("link", { name: "Corridor Rehabilitation" }).map((link) => link.getAttribute("href")))
       .toEqual(["/projects/" + P1 + "#project-governance", "/projects/" + P1]);
     expect(blocked.getByText(/Cultural resources survey outstanding/)).toBeInTheDocument();
+  });
+
+  it("withholds a clear status when project holds could not be checked", async () => {
+    await renderBoard({ empty: true, failures: { stage_gate_decisions: "Unavailable" } });
+    const blocked = blockNamed("Blocked projects");
+    expect(blocked.getByText(/could not check for holds/)).toBeInTheDocument();
+    expect(blocked.queryByText(/No review step has a recorded hold/)).toBeNull();
   });
 
   it("offers the other views from the empty state instead of stopping there", async () => {
@@ -205,11 +213,47 @@ describe("my work — the board", () => {
     const dated = blockNamed("Dated work");
 
     expect(
-      dated.getByText(/could not be read, so it is shown as unavailable rather than as empty/)
+      dated.getByText(/We could not check all due dates. You may still have work due/)
     ).toBeInTheDocument();
     expect(dated.queryByText("Nothing dated is assigned to you right now.")).toBeNull();
     // And the disclosure names the lanes, so the reader knows what to disbelieve.
     expect(screen.getByText(/could not read project deliverables/)).toBeInTheDocument();
+  });
+
+  it.each(["legacy_calendar_funding_awards", "land_use_plan_process_records", "land_use_plan_review_releases"])(
+    "does not rule out deadlines when %s is unreadable",
+    async (table) => {
+      await renderBoard({ empty: true, failures: { [table]: "permission denied" } });
+      const shared = blockNamed("Shared deadlines");
+      expect(shared.getByText(/We could not check all shared deadlines/)).toBeInTheDocument();
+      expect(shared.queryByText(/No shared deadlines are listed/)).toBeNull();
+    }
+  );
+
+  it("checks both lists when work program reviews cannot be read", async () => {
+    await renderBoard({ empty: true, failures: { program_work_program_reviews: "permission denied" } });
+    expect(blockNamed("Dated work").getByText(/We could not check all due dates/)).toBeVisible();
+    expect(blockNamed("Work without a due date").getByText(/We could not check all work/)).toBeVisible();
+  });
+
+  it("keeps a missing work program period separate from dated reviews", async () => {
+    await renderBoard({ empty: true, failures: { work_program_reporting_periods: "permission denied" } });
+    expect(blockNamed("Dated work").getByText("Nothing dated is assigned to you right now.")).toBeInTheDocument();
+    expect(blockNamed("Work without a due date").getByText(/We could not check all work/)).toBeVisible();
+  });
+
+  it("shows incomplete deadlines alongside records that still loaded", async () => {
+    await renderBoard({
+      failures: {
+        program_work_program_reviews: "permission denied",
+        land_use_plan_review_releases: "permission denied",
+      },
+    });
+    expect(blockNamed("Dated work").getByText("Some due dates are unavailable.")).toBeVisible();
+    expect(blockNamed("Work without a due date").getByText("Some work without a due date is unavailable.")).toBeVisible();
+    const shared = blockNamed("Shared deadlines");
+    expect(shared.getByText("Some shared deadlines are unavailable.")).toBeVisible();
+    expect(shared.getByText("Invoice 2026-004")).toBeInTheDocument();
   });
 
   it("names the migration when the assignee column is not deployed yet", async () => {
@@ -260,18 +304,28 @@ describe("my work — the review queue on screen", () => {
     // The lane is NAMED: three modules feed this block, and "could not be read"
     // without saying which one is a sentence nobody can act on.
     expect(waiting.getByText(/comments to moderate could not be read/)).toBeInTheDocument();
-    expect(waiting.getByText(/whether anything is waiting is unknown/)).toBeInTheDocument();
-    expect(waiting.queryByText(/No items are listed in this review section/)).toBeNull();
+    expect(waiting.getByText(/we could not check for pending reviews/)).toBeInTheDocument();
+    expect(waiting.queryByText(/No items are listed for review/)).toBeNull();
   });
 
-  it("says the queue is clear only when all three lanes actually read clear", async () => {
+  it("keeps other reviews visible when comments are unavailable", async () => {
+    await renderBoard({ failures: { engagement_items: "permission denied" } });
+    const waiting = blockNamed("Waiting on a person");
+    expect(waiting.getByText(/comments to moderate could not be read, so this list is incomplete/)).toBeInTheDocument();
+    expect(waiting.getByText("Draft narrative: Existing conditions")).toBeInTheDocument();
+    expect(waiting.queryByText(/No items are listed for review/)).toBeNull();
+  });
+
+  it("says the queue is clear only when all sources read clear", async () => {
     await renderBoard({ empty: true });
     const waiting = blockNamed("Waiting on a person");
 
-    expect(waiting.getByText(/No items are listed in this review section/)).toBeInTheDocument();
+    expect(waiting.getByText(/No items are listed for review/)).toHaveTextContent("Failed model runs appear here for 30 days.");
+    expect(blockNamed("Blocked projects").getByText("No review step has a recorded hold in effect.")).toBeInTheDocument();
+    expect(blockNamed("Shared deadlines").getByText("No shared deadlines are listed.")).toBeInTheDocument();
   });
 });
 
 it.each(["contract_work_reviews","contract_pending_reviews"])("does not claim an empty contract review section when %s fails",async(source)=>{
- await renderBoard({empty:true,failures:{[source==="contract_work_reviews"?"contract_delivery_my_work":"contract_pending_my_work"]:"Synthetic missing review lane"}});const block=screen.getByTestId("my-work-needs-review");expect(within(block).getByTestId("my-work-needs-review-unreadable")).toHaveTextContent("whether anything is waiting is unknown");expect(within(block).queryByText(/No items are listed/)).toBeNull();
+ await renderBoard({empty:true,failures:{[source==="contract_work_reviews"?"contract_delivery_my_work":"contract_pending_my_work"]:"Synthetic missing review lane"}});const block=screen.getByTestId("my-work-needs-review");expect(within(block).getByTestId("my-work-needs-review-unreadable")).toHaveTextContent("we could not check for pending reviews");expect(within(block).queryByText(/No items are listed/)).toBeNull();
 });
