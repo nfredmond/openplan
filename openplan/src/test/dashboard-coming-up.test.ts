@@ -93,14 +93,15 @@ describe("dashboard lists", () => {
   it("says in words when a source returned its cap, and says nothing otherwise", () => {
     expect(cappedSourcesSentence([])).toBeNull();
     expect(cappedSourcesSentence([{ label: "deliverables", shown: 10 }])).toBe(
-      "More deliverables may be due than are shown here. My Work lists them all."
+      "More deliverables may be due than are shown here. Check My Work for additional items."
     );
   });
 
   it("counts deadlines into calendar months from the start month", () => {
     const counts = deadlinesByMonth(
       [
-        { key: "a", kind: "grant", title: "A", dueOn: "2026-10-14", href: "/", projectName: null, overdue: false },
+        { key: "past", kind: "grant", title: "Past", dueOn: "2026-10-09", href: "/", projectName: null, overdue: true },
+        { key: "a", kind: "grant", title: "A", dueOn: "2026-10-10", href: "/", projectName: null, overdue: false },
         { key: "b", kind: "invoice", title: "B", dueOn: "2026-10-30", href: "/", projectName: null, overdue: false },
         { key: "c", kind: "invoice", title: "C", dueOn: "2026-12-01", href: "/", projectName: null, overdue: false },
         { key: "d", kind: "invoice", title: "D", dueOn: "2027-03-01", href: "/", projectName: null, overdue: false },

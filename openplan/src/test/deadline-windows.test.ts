@@ -82,6 +82,18 @@ describe("dashboard workspace dates", () => {
     });
     expect(result.failed).toEqual([]);
     expect(result.capped).toEqual([]);
+    expect(result.pending).toEqual([]);
+  });
+
+  it("separates missing calendar tables from failed reads", async () => {
+    const fake = createFakeSupabase({}, {
+      rtp_cycles: 'relation "public.rtp_cycles" does not exist',
+      engagement_campaigns: "permission denied",
+    });
+    const result = await loadWorkspaceDates(fake.client as unknown as WorkspaceDatesSupabaseLike, WS_A, BOUNDARY, UNTIL, NOW, "UTC");
+    expect(result.pending).toEqual(["RTP public review dates", "RTP adoption targets"]);
+    expect(result.failed).toEqual(["comment periods"]);
+    expect(result.capped).toEqual([]);
   });
 
   it("bounds the missed read to the year before the boundary, ending where the window ahead starts", async () => {

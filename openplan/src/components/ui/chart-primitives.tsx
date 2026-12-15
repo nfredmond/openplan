@@ -431,13 +431,13 @@ export function ChartBarPlot({
 export function ChartRowBars({ series }: { series: InsightSeries }) {
   const max = Math.max(1, series.max);
   return (
-    <ul className="space-y-2">
+    <ul className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-2 gap-y-3">
       {series.points.map((point, index) => (
         <li
           key={`${point.label}-${index}`}
-          className="grid grid-cols-[minmax(5rem,8.5rem)_1fr_2.75rem] items-center gap-2"
+          className="col-span-full grid grid-cols-subgrid items-center"
         >
-          <span className="truncate text-xs text-foreground/85" title={point.label}>
+          <span className="text-xs text-foreground" title={point.label}>
             {point.label}
           </span>
           <span className="h-3 overflow-hidden rounded-full bg-secondary" title={point.detail}>
@@ -446,12 +446,14 @@ export function ChartRowBars({ series }: { series: InsightSeries }) {
               style={{
                 // A zero stays a zero. A minimum-width sliver for an empty lane
                 // would draw "a little" where the measurement said "none".
-                width: `${point.value === 0 ? 0 : Math.max(3, (point.value / max) * 100)}%`,
+                width: `${(point.value / max) * 100}%`,
                 background: "var(--chart-1)",
               }}
             />
           </span>
-          <span className="text-right text-xs tabular-nums text-foreground">{point.value}</span>
+          <span className="text-right text-xs font-medium tabular-nums text-foreground">
+            {point.formattedValue ?? point.value}
+          </span>
         </li>
       ))}
     </ul>

@@ -687,7 +687,7 @@ export default async function GrantsPage({
         isExactRelink: true,
       };
     },
-  }).filter((entry) => entry.record.status !== "paid" && entry.record.status !== "rejected");
+  });
   const exactRelinkReadyCount = fundingInvoices.filter((invoice) =>
     Boolean(resolveExactBillingInvoiceAwardMatch(invoice, fundingInvoices, fundingAwardProjectRows))
   ).length;
