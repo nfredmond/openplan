@@ -32,8 +32,8 @@ if MEASURE_SQL:
     COUNT = 461
 AWARD_SQL = os.environ.get('SCOPE') == 'datesql'
 if AWARD_SQL:
-    PIN = '4041010e7b2eda5eb614fa7871561910736f4d7a'
-    TREE = 'a0fe14ccc3368beac2d8e17dd06fc43ec37ec822'
+    PIN = '42fe168137586e13f2e48cd827c188a0d69b13b7'
+    TREE = '82837ed0e204cbc326bdb8613b610f49977b0cf7'
     VERSION = '20261215000300'
     MIGRATION = VERSION + '_award_workspace_payment_dates.sql'
     MIGRATION_HASH = '1f3f944b838f9d4260dc6c29b6875697c733a26c9f65fb6251e9b282dcbd283e'

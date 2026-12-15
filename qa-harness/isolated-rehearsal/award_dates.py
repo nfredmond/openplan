@@ -49,7 +49,7 @@ def test_calendar(app, stack, out, env, source, record, receipt, require):
                                        failures=len(errors),reason=reason))
         record(('Verified ' if good else 'Inspect ')+label)
         return good
-    ok=exercise('baseline',[live,test],minimum=35)
+    ok=exercise('baseline',[live,test],minimum=42)
     exercise('compatibility',legacy,minimum=12)
     if ok:
         anchor="      CREATE FUNCTION pg_temp.assert_calendar("
@@ -78,14 +78,14 @@ def test_calendar(app, stack, out, env, source, record, receipt, require):
             try:
                 file.write_text(raw.decode().replace(anchor,replacement+'\n'+anchor))
                 require(file.read_bytes()!=raw,'mutation')
-                exercise('db-'+label,[live],reason,minimum=34)
+                exercise('db-'+label,[live],reason,minimum=41)
             finally:
                 file.write_bytes(raw)
                 require(file.read_bytes()==raw,'restore')
             source()
         # A country-map change must reach the actual application comparison.
         for label, old, new, reason in [('space','"JP":"Asia/Tokyo"','"JP": "Asia/Tokyo"',''),
-            ('zone','"JP":"Asia/Tokyo"','"JP":"Europe/Paris"','Asia/Tokyo')]:
+            ('zone','"JP":"Asia/Tokyo"','"JP":"Europe/Paris"','Calendar mismatch for JP. Expected Asia/Tokyo.')]:
             require(sql.count(old)==1,'country anchor')
             try:
                 sqlfile.write_text(sql.replace(old,new))
@@ -93,7 +93,7 @@ def test_calendar(app, stack, out, env, source, record, receipt, require):
             finally:
                 sqlfile.write_text(sql)
             source()
-        exercise('restored',[live,test],minimum=35)
+        exercise('restored',[live,test],minimum=42)
     source()
     receipt['calendarPassed']=(receipt['lint']==receipt['tsc']==0 and len(receipt['calendar'])==19 and
             all(x['ok'] for x in receipt['calendar']))
