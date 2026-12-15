@@ -90,9 +90,73 @@ type ClaimDecisionControlsProps = {
   attachableDocuments: ClaimAttachableDocument[];
 };
 
-/** A new saved version requires a fresh review and new confirmation. */
+/** Keep the named claim and save feedback while a new version resets its controls. */
 export function ClaimDecisionControls(props: ClaimDecisionControlsProps) {
-  return <ClaimVersionControls key={JSON.stringify([props.measureId, props.claim.id, props.claim.updatedAt, props.canDecide, props.canWrite])} {...props} />;
+  const article = useRef<HTMLElement | null>(null);
+  const stopWatching = useRef<(() => void) | null>(null);
+  const [receipt, setReceipt] = useState<{
+    measureId: string; claimId: string; updatedAt: string | null; previousStatus: string; next: MeasureClaimStatus;
+  } | null>(null);
+  const { claim } = props;
+  const feedbackId = `claim-saved-${claim.id}`;
+  const receiptMatches = receipt && receipt.measureId === props.measureId && receipt.claimId === claim.id && (
+    (receipt.updatedAt === claim.updatedAt && receipt.previousStatus === claim.status) ||
+    (claim.updatedAt !== null && receipt.next === claim.status)
+  );
+
+  // Clear a superseded status before showing a different claim or decision.
+  if (receipt && !receiptMatches) setReceipt(null);
+
+  // Only a request in progress needs to watch for a move to another claim.
+  useEffect(() => () => stopWatching.current?.(), []);
+
+  function beginTransition(next: MeasureClaimStatus) {
+    stopWatching.current?.();
+    const intent = { restore: Boolean(article.current?.contains(document.activeElement)) };
+    function movedOutside(event: Event) {
+      if (event.target instanceof Node && !article.current?.contains(event.target)) intent.restore = false;
+    }
+    function finish() {
+      document.removeEventListener("focusin", movedOutside);
+      document.removeEventListener("pointerdown", movedOutside);
+      if (stopWatching.current === finish) stopWatching.current = null;
+    }
+    document.addEventListener("focusin", movedOutside);
+    document.addEventListener("pointerdown", movedOutside);
+    stopWatching.current = finish;
+    setReceipt(null);
+
+    function onSaved() {
+      setReceipt({ measureId: props.measureId, claimId: claim.id, updatedAt: claim.updatedAt, previousStatus: claim.status, next });
+      const active = document.activeElement;
+      if (intent.restore && (active === document.body || article.current?.contains(active))) {
+        article.current?.focus();
+      }
+    }
+
+    return { onSaved, finish };
+  }
+
+  return (
+    <article
+      ref={article}
+      tabIndex={-1}
+      aria-label={
+        claim.claimReference
+          ? `Claim ${claim.claimReference} for ${claim.recipientName}`
+          : `Claim for ${claim.recipientName}, ${claim.fiscalYearLabel}, ${claim.periodLabel ?? "period unavailable"}`
+      }
+      aria-describedby={receiptMatches ? feedbackId : undefined}
+      className="rounded-[0.5rem] border border-border/70 p-4 focus:outline focus:outline-2 focus:outline-primary"
+    >
+      <ClaimVersionControls key={JSON.stringify([props.measureId, props.claim.id, props.claim.updatedAt, props.canDecide, props.canWrite])}
+        {...props} beginTransition={beginTransition} />
+      <div id={feedbackId} className="mt-2">
+        <MeasureSubmitFeedback state={{ busy: false, error: null, details: null,
+          message: receiptMatches ? `Claim set to ${formatMeasureClaimStatusLabel(receipt.next)}.` : null }} />
+      </div>
+    </article>
+  );
 }
 
 function ClaimVersionControls({
@@ -102,9 +166,11 @@ function ClaimVersionControls({
   canDecide,
   canWrite,
   attachableDocuments,
-}: ClaimDecisionControlsProps) {
+  beginTransition,
+}: ClaimDecisionControlsProps & { beginTransition: (next: MeasureClaimStatus) => { onSaved: () => void; finish: () => void } }) {
   const { state, submit } = useMeasureSubmit();
   const [pending, setPending] = useState<MeasureClaimStatus | null>(null);
+  const [transitionSaved, setTransitionSaved] = useState(false);
   const pendingAction = useRef<MeasureClaimStatus | null>(null);
   const transitionInFlight = useRef(false);
   const actionTrigger = useRef<HTMLButtonElement | null>(null);
@@ -169,11 +235,14 @@ function ClaimVersionControls({
     ) return;
     // Lock before React renders the busy state, including two clicks in one turn.
     transitionInFlight.current = true;
+    const { onSaved, finish } = beginTransition(next);
+    let saved = false;
     try {
-      const saved = await submit({
+      saved = await submit({
         url: `/api/measures/${measureId}/claims/${claim.id}`,
         method: "PATCH",
-        successMessage: `Claim set to ${formatMeasureClaimStatusLabel(next)}.`,
+        // The stable claim owns this message across the controls' version remount.
+        successMessage: "",
         body: {
           status: next,
           expectedUpdatedAt: claim.updatedAt,
@@ -182,18 +251,23 @@ function ClaimVersionControls({
           paidOn: next === "paid" ? paidOn : undefined,
           paymentReference: next === "paid" ? paymentReference || undefined : undefined,
         },
+      }, () => {
+        // A response from replaced controls cannot confirm or focus the new version.
+        if (pendingAction.current === next) onSaved();
       });
-      if (saved) {
+      if (saved && pendingAction.current === next) {
         pendingAction.current = null;
+        setTransitionSaved(true);
         setPending(null);
         setDecisionNote("");
         setDenialReason("");
         setPaidOn("");
         setPaymentReference("");
-        actionTrigger.current?.focus();
       }
     } finally {
-      transitionInFlight.current = false;
+      finish();
+      // A saved version cannot be submitted again while its refresh is arriving.
+      transitionInFlight.current = saved;
     }
   }
 
@@ -230,14 +304,7 @@ function ClaimVersionControls({
   }
 
   return (
-    <article
-      aria-label={
-        claim.claimReference
-          ? `Claim ${claim.claimReference} for ${claim.recipientName}`
-          : `Claim for ${claim.recipientName}, ${claim.fiscalYearLabel}, ${claim.periodLabel ?? "period unavailable"}`
-      }
-      className="rounded-[0.5rem] border border-border/70 p-4"
-    >
+    <div>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 [overflow-wrap:anywhere]">
           <div className="flex flex-wrap items-center gap-2">
@@ -264,7 +331,7 @@ function ClaimVersionControls({
             {claim.documentCount === null
               ? "Backup records unavailable. Refresh the page before reviewing this claim."
               : claim.documentCount > 0
-              ? `${claim.documentCount} backup document(s) attached`
+              ? `${claim.documentCount} backup ${claim.documentCount === 1 ? "document" : "documents"} attached`
               : "No backup attached"}
           </div>
           {claim.denialReason ? (
@@ -283,7 +350,7 @@ function ClaimVersionControls({
                   type="button"
                   size="sm"
                   variant={next === "denied" ? "outline" : "default"}
-                  disabled={state.busy}
+                  disabled={state.busy || transitionSaved}
                   aria-expanded={pending === next}
                   aria-controls={pending === next ? confirmationId : undefined}
                   onKeyDown={(event) => {
@@ -500,6 +567,6 @@ function ClaimVersionControls({
           <MeasureSubmitFeedback state={state} />
         </div>
       ) : null}
-    </article>
+    </div>
   );
 }

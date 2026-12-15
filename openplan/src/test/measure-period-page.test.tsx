@@ -268,6 +268,47 @@ describe("filing and allocating under the same period rule", () => {
     expect(screen.queryByRole("button", { name: "Attach backup" })).toBeNull();
   });
 
+  it("preserves the named claim and saved feedback across the page's server rerender", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ ok: true })));
+    const view = render(await MeasureFundPage({ params: Promise.resolve({ programId: program }) }));
+    const article = screen.getByRole("article", { name: "Claim ST-302 for Agency" });
+    const claim = within(article);
+    fireEvent.click(claim.getByRole("button", { name: "Start review" }));
+    const confirm = claim.getByRole("button", { name: "Confirm review" });
+    confirm.focus();
+    fireEvent.click(confirm);
+    await claim.findByText("Claim set to Under review.");
+    Object.assign(records.measure_claims[0], { status: "under_review", updated_at: "2025-10-15T11:01:00.000123+00:00" });
+    view.rerender(await MeasureFundPage({ params: Promise.resolve({ programId: program }) }));
+    expect(screen.getByRole("article", { name: "Claim ST-302 for Agency" })).toBe(article);
+    expect(article).toHaveFocus();
+    expect(claim.getByText("Under review", { exact: true })).toBeVisible();
+    expect(claim.getByRole("status")).toHaveTextContent("Claim set to Under review.");
+    expect(claim.getByText(/Quarter 1 · Claim ST-302/)).toBeVisible();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([null, "2026-12-14"])("offers correction advice only for a paid claim missing its date: %s", async (paidOn) => {
+    Object.assign(records.measure_claims[0], { status: "paid", paid_on: paidOn });
+    await showFund();
+    const advice = screen.queryByText(/paid claims? (?:has|have) no payment date/);
+    if (paidOn === null) {
+      expect(advice).toBeVisible();
+      expect(advice).toHaveTextContent("One paid claim has no payment date. Check the original payment records before reporting payment dates.");
+    } else expect(advice).toBeNull();
+    expect(screen.queryByText(/should make that impossible/)).toBeNull();
+  });
+
+  it("counts all paid claims missing dates without assuming when the fund paid", async () => {
+    Object.assign(records.measure_claims[0], { status: "paid", paid_on: null });
+    records.measure_claims.push({ ...records.measure_claims[0], id: "claim-2", claim_reference: "ST-303" });
+    await showFund();
+    expect(screen.getByText(/2 paid claims have no payment date/)).toHaveTextContent(
+      "Check the original payment records before reporting payment dates."
+    );
+    expect(screen.getByText("2 claims")).toBeVisible();
+  });
+
   it("lets staff add backup to a draft before they submit it", async () => {
     Object.assign(records.measure_claims[0], { status: "draft", submitted_on: null });
     await showFund();
