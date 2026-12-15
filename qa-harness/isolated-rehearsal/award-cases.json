@@ -42,7 +42,9 @@
     "overdue-waits-for-the-due-day-to-end.test.ts",
     "workspace-operations-summary.test.ts",
     "guided-flow-primitive.test.tsx",
-    "guided-flow-invariants-guard.test.ts"
+    "guided-flow-invariants-guard.test.ts",
+    "assistant-context-load.test.ts",
+    "assistant-project-funding-operations.test.ts"
   ],
   "lint": [
     "src/app/(app)/grants/(overview)/page.tsx",
@@ -100,7 +102,10 @@
     "src/test/invoicing-read-failures.test.tsx",
     "src/test/overdue-waits-for-the-due-day-to-end.test.ts",
     "src/test/the-register-caption-matches-its-figure.test.tsx",
-    "src/test/workspace-operations-summary.test.ts"
+    "src/test/workspace-operations-summary.test.ts",
+    "src/lib/assistant/context.ts",
+    "src/test/assistant-context-load.test.ts",
+    "src/test/assistant-project-funding-operations.test.ts"
   ],
   "cases": [
     [
