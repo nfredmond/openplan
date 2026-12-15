@@ -564,7 +564,10 @@ describe("amending an ordinance that is already in force", () => {
       />
     );
 
-    expect(screen.getByText(/could not be read back into this form, so it starts empty/)).toBeInTheDocument();
+    const warning = screen.getByText(/could not be read back into this form, so it starts empty/);
+    expect(warning).toBeVisible();
+    expect(warning).toHaveTextContent("Check the ordinance before adding a new version.");
+    expect(warning).not.toHaveTextContent(/descriptor|undefined|invalid input/i);
   });
 
   /** A narrative ordinance opens on its own words, in the tab that holds them. */

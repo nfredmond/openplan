@@ -88,12 +88,11 @@ function startingPoint(ruleInForce: unknown): {
   let parsed;
   try {
     parsed = parseMeasureAllocationRule(ruleInForce);
-  } catch (error) {
+  } catch {
     return {
       ...blank,
       startingPointNote:
-        "The latest recorded version could be read back into this form, so it starts empty. Check it " +
-        `before recording a replacement: ${error instanceof Error ? error.message : "the recorded rule could not be read."}`,
+        "The latest recorded version could not be read back into this form, so it starts empty. Check the ordinance before adding a new version.",
     };
   }
 
@@ -124,7 +123,6 @@ export function MeasureFundSetup({
   measureId,
   ruleInForce = null,
   filedCategoryReferences = NOTHING_FILED,
-  historyAvailable = true,
 }: {
   programId: string;
   measureId: string | null;
@@ -141,7 +139,6 @@ export function MeasureFundSetup({
    * warning at all.
    */
   filedCategoryReferences?: readonly MeasureFiledCategoryReference[];
-  historyAvailable?: boolean;
 }) {
   const { state, submit } = useMeasureSubmit();
 
@@ -202,17 +199,17 @@ export function MeasureFundSetup({
   // An older period may already use a different split. Opening the page
   // alone does not propose a change to that period.
   const omittedReferences = useMemo(
-    () => historyAvailable && ruleMode === "builder" && effectiveFromRule
+    () => ruleMode === "builder" && effectiveFromRule
       ? orphanedFiledReferences(ruleDraft, filedCategoryReferences)
       : [],
-    [historyAvailable, ruleMode, effectiveFromRule, ruleDraft, filedCategoryReferences]
+    [ruleMode, effectiveFromRule, ruleDraft, filedCategoryReferences]
   );
   const reviewKey = JSON.stringify([effectiveFromRule, omittedReferences]);
   const reviewRequired = omittedReferences.length > 0 && reviewedOmissions !== reviewKey;
 
   async function recordRule() {
     if (!measureId) return;
-    if (!historyAvailable || !effectiveFromRule || reviewRequired) return;
+    if (!effectiveFromRule || reviewRequired) return;
     setRuleError(null);
 
     let rule: unknown;
@@ -491,12 +488,6 @@ export function MeasureFundSetup({
         </div>
       </div>
 
-      {!historyAvailable ? (
-        <p role="status" className="mt-3 text-sm">
-          Refresh the page to check the earlier rules, allocations and claims before recording a new version.
-        </p>
-      ) : null}
-
       {omittedReferences.length > 0 ? (
         <div
           role="group"
@@ -547,7 +538,7 @@ export function MeasureFundSetup({
             (ruleMode === "builder" && !builderResult.rule) ||
             // A category with allocations or claims filed against it may be
             // retired, but not by accident.
-            !historyAvailable || reviewRequired
+            reviewRequired
           }
         >
           {state.busy ? "Recording…" : "Record this version"}

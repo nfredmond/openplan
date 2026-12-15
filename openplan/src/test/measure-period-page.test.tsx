@@ -201,14 +201,10 @@ describe("filing and allocating under the same period rule", () => {
     async (table) => {
       failure = table;
       await showFund();
-      expect(screen.getByText(/Refresh the page to check the earlier rules/)).toBeVisible();
-      const save = screen.getByRole("button", { name: "Record this version" });
-      // Enter a complete narrative so an empty builder cannot explain the refusal.
-      fireEvent.click(screen.getByRole("button", { name: /record it as text/ }));
-      fireEvent.change(screen.getByLabelText(/in its own words/), { target: { value: "Allocate by board resolution." } });
-      fireEvent.change(screen.getByLabelText("This version takes effect"), { target: { value: "2026-01-01" } });
-      fireEvent.change(screen.getByLabelText("Where this reading comes from"), { target: { value: "Board record B" } });
-      expect(save).toBeDisabled();
+      expect(screen.getByText("The fund records are incomplete")).toBeVisible();
+      expect(screen.getByText(/before filing a claim, reviewing balances or changing the ordinance/)).toBeVisible();
+      expect(screen.queryByRole("button", { name: "Record this version" })).toBeNull();
+      expect(screen.queryByLabelText("This version takes effect")).toBeNull();
     },
   );
 
