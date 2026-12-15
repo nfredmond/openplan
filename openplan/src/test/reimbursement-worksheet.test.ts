@@ -739,7 +739,7 @@ describe("the packet's honesty furniture", () => {
     expect(html).toContain("Only requests marked paid count toward payments. Approval alone does not confirm payment.");
     expect(html).toContain("Retention on paid requests counts as withheld. On unpaid requests it is proposed.");
     expect(html).toContain("OpenPlan does not record later retention payments or release dates.");
-    expect(html).toContain("internal review, submitted, approved for payment, and paid");
+    expect(html).toContain("Claimed totals include invoices under internal review and those submitted, approved for payment or paid.");
   });
 
   it("renders an assembly notice verbatim — a degradation nobody sees is the defect", () => {

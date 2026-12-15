@@ -392,8 +392,8 @@
         {
           "kind": "worksheet-open",
           "path": "docs/product/capability-evidence/synthetic-example/county-worksheet-open.pdf",
-          "sha256": "8c3c2f9ef074ca157aac49cf427ad4ab4bcb224c3ccfee6bf8f0c15b54da2a29",
-          "bytes": 5108,
+          "sha256": "d5a5feb299e4207ba1ca9eff2b8806b3023fccbc88b288e81d32f54459f715ca",
+          "bytes": 5101,
           "pages": 2,
           "draftStamp": false,
           "items": [
@@ -414,8 +414,8 @@
         {
           "kind": "worksheet-closed",
           "path": "docs/product/capability-evidence/synthetic-example/county-worksheet-closed.pdf",
-          "sha256": "36ca6c3601d8dc5030e99b5b21b043734370da0a22a589805995e128a426b8e5",
-          "bytes": 5595,
+          "sha256": "33971cc596cb880809afc950b7e7e5855cc25add817e369e6839e691b83ea659",
+          "bytes": 5588,
           "pages": 2,
           "draftStamp": false,
           "items": [
@@ -1128,8 +1128,8 @@
         {
           "kind": "worksheet-open",
           "path": "docs/product/capability-evidence/synthetic-example/city-worksheet-open.pdf",
-          "sha256": "c7c1f1b8c5d1c6ac7b7da8b3b4ea4f0d95d795fc8b660b3cc0d31ed6a7e9b767",
-          "bytes": 6140,
+          "sha256": "96aa57263d05f826af7cafc6f9f7593fa3bc899d1d3141512e4255146c73c9e1",
+          "bytes": 6133,
           "pages": 2,
           "draftStamp": false,
           "items": [
@@ -1150,8 +1150,8 @@
         {
           "kind": "worksheet-closed",
           "path": "docs/product/capability-evidence/synthetic-example/city-worksheet-closed.pdf",
-          "sha256": "fef9b6cddf727b81ae77bc8b929c2e5efe63500550c8309e5b9605cd7fa85718",
-          "bytes": 6641,
+          "sha256": "0271df7ed17408d1df2ede2bf394fc3a2c1ad5609e8d048b764fcc5dc55f448f",
+          "bytes": 6634,
           "pages": 2,
           "draftStamp": false,
           "items": [
@@ -1865,8 +1865,8 @@
         {
           "kind": "worksheet-open",
           "path": "docs/product/capability-evidence/synthetic-example/tribal-area-worksheet-open.pdf",
-          "sha256": "9f47f6dfbb24f48f91edb05302e69a719ab878a74070579440ac1d543ea15cb1",
-          "bytes": 6151,
+          "sha256": "7e74c3713425d96f2aaa276ca64425e66d5170c7960c370e251f57007a0f9225",
+          "bytes": 6144,
           "pages": 2,
           "draftStamp": false,
           "items": [
@@ -1887,8 +1887,8 @@
         {
           "kind": "worksheet-closed",
           "path": "docs/product/capability-evidence/synthetic-example/tribal-area-worksheet-closed.pdf",
-          "sha256": "3622777a3b6f2b75d926634e9cc5ab0fcff6b2b5a403bea0609a72e2474aaa43",
-          "bytes": 6652,
+          "sha256": "d33cf767289870cab230cc70e9c45ca8a05269dab94387beb036d6166cbc0738",
+          "bytes": 6645,
           "pages": 2,
           "draftStamp": false,
           "items": [
