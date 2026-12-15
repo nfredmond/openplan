@@ -29,6 +29,7 @@ import type { AwardTerms } from "@/lib/grants/award-handoff";
 
 const createClientMock = vi.fn();
 const createApiAuditLoggerMock = vi.fn();
+const auditWarnMock = vi.fn();
 const renderReportPdfMock = vi.fn();
 const buildWorksheetHtmlMock = vi.fn();
 const authGetUserMock = vi.fn();
@@ -212,7 +213,7 @@ beforeEach(() => {
   });
   createApiAuditLoggerMock.mockReturnValue({
     info: vi.fn(),
-    warn: vi.fn(),
+    warn: auditWarnMock,
     error: vi.fn(),
   });
   renderReportPdfMock.mockResolvedValue({
@@ -854,6 +855,9 @@ describe("worksheet completeness at the award and selected period", () => {
       if (fault === "fractional cent") rows[0].amount = "15.007";
       const response = await GET(request(`workspaceId=${WORKSPACE_ID}&periodStart=2026-01-01&periodEnd=2026-02-28`), context());
       expect(response.status).toBe(200);
+      expect(auditWarnMock).toHaveBeenCalledWith(
+        "worksheet_cost_ledger_read_failed", expect.objectContaining({ awardId: AWARD_ID, projectId: PROJECT_ID })
+      );
       expect(renderedHtml()).toContain("cost ledger could not be read");
       expect(renderedHtml()).toContain("$76,000.00");
       expect(renderedHtml()).not.toMatch(/Traffic counts|Sierra Counts|No cost entries recorded/);

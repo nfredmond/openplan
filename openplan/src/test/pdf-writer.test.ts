@@ -195,6 +195,8 @@ describe("writeTextPdf typesetting", () => {
         expect(Number(line[1])).toBeGreaterThan(76);
       }
     }
+    const pairs = drawnStrings(result.bytes).filter((line) => /^(Record|Amount) \d+$/.test(line));
+    expect(pairs).toEqual(records.flatMap((_, index) => ["Record " + index, "Amount " + index]));
     expect((pages.join("").match(/WORD/g) ?? [])).toHaveLength(1600);
     expect(pages.join("")).toContain("LAST");
     expect(pages.join("")).toContain("(Other 94)");

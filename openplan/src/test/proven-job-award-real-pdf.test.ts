@@ -121,73 +121,95 @@ function readPages(file: string): string[] {
 const check = (record: Json) => validateProvenJobRecord(record, { repoRoot: root, readPdfPages: readPages });
 const ROLES = ["county", "city", "tribal-area"];
 
-describe.skipIf(!POPPLER || !CHROME)("real worksheets printed by Chrome", () => {
-  it.each(["chrome", "builtin"] as const)("retains invoice identity and exact cents in the %s versioned worksheet", async (engine) => {
-    const award = {
-      id: "11111111-1111-4111-8111-111111111111", current_handoff_revision_id: "22222222-2222-4222-8222-222222222222",
-      latest_handoff_revision_id: "22222222-2222-4222-8222-222222222222", currency_code: "EUR",
-      awarded_amount: "15000.00", match_amount: "0.00", title: "North Bank planning agreement", spending_status: "active",
-    };
-    const invoices = Array.from({ length: 5 }, (_, index) => ({
-      id: `33333333-3333-4333-8333-33333333333${index + 1}`, invoice_number: `SYN-BANK-${index + 1}`,
-      funding_award_id: award.id, award_handoff_revision_id: award.current_handoff_revision_id, currency_code: "EUR",
-      status: index === 4 ? "submitted" : "paid", amount: "100.01", retention_amount: "10.00", net_amount: "90.01",
-      invoice_date: index === 4 ? "2026-11-08" : "2026-10-08", paid_date: index === 4 ? null : "2026-10-29",
-    }));
-    const result = buildAwardDrawdownLedger({ award, invoiceRead: { ok: true, invoices } });
-    if (!result.ok) throw new Error("Missing synthetic managed ledger");
-    const html = buildReimbursementWorksheetHtml({
-      award, period: { start: "2026-11-01", end: "2026-11-30" }, ledger: result.ledger,
-      workspace: { name: "Synthetic public works agency" }, profile: profileForPlace(EXAMPLE.journeys[1].place),
-      costs: { ok: false, pending: false, unassessed: true, message: "No currency link" },
-    });
-    const footer = buildWorksheetFooterLabel(award, "B3537BBB273E");
-    const bytes = await printPdf(html, engine, footer);
-    const file = path.join(root, `managed-${engine}.pdf`);
-    writeFileSync(file, bytes);
-    const pages = pdftotextPages(file);
-    expect(pages.length).toBeGreaterThan(2);
-    const text = pages.join(" ").replace(/\s+/g, " ");
-    // Five claims at 100.01, four payments at 90.01. All five belong in the award total.
-    for (const amount of ["500.05", "360.04", "90.01", "40.00", "10.00", "14,499.95"]) {
-      expect(text).toContain(`EUR ${amount}`);
-    }
-    expect(text).toContain("Inside selected invoice-date range");
-    expect(text).toContain("Outside selected invoice-date range");
-    for (const invoice of invoices) {
-      expect(text).toContain(invoice.invoice_number);
-      expect(text).not.toContain(invoice.id);
-    }
-    expect(text).not.toContain(award.current_handoff_revision_id);
-    expect(text).not.toContain(award.id);
-    const references = ["B2C54EDD203A5B594FCE", "9784BF78EA4134B94AF7", "E0224F2641759F4A7FC6", "C99885CDE4022F9C642B", "5C574416187589D76985"];
-    const labels = ["Recorded status", "Amount currency", "Gross amount", "Retention amount", "Net amount", "Invoice date", "Due date", "Payment date",
-      "Invoice-date range", "Original terms", "Current award terms", "Retained reconciliation to terms", "Applicability to current terms", "Invoice award"];
-    const expected = invoices.flatMap((invoice) => labels.map((label) => [invoice.invoice_number, label]));
-    const observed: string[][] = [];
-    for (const page of pages) {
-      expect(page).toContain("[B3537BBB273E] Open");
-      expect(page).toContain(WORKSHEET_FOOTER_NOTE);
-      // Start each page without a current invoice. A later header cannot
-      // supply the missing identity for a continuation at the top of a page.
-      const lines = page.replace(/\s+/g, " ");
-      let current = "";
-      for (const token of lines.matchAll(/Invoice (SYN-BANK-([1-5])) Invoice reference ([A-F0-9]{20})|Recorded status|Amount currency|Gross amount|Retention amount|Net amount|Invoice date\b|Due date\b|Payment date\b|Invoice-date range\b|Original terms|Current award terms|Retained reconciliation to terms|Applicability to current terms|Invoice award\b/g)) {
-        if (token[1]) {
-          current = token[1];
-          expect(token[3]).toBe(references[Number(token[2]) - 1]);
-        } else {
-          observed.push([current, token[0]]);
+describe.skipIf(!POPPLER)("award-to-date invoice tables", () => {
+  for (const engine of ["chrome", "builtin"] as const) {
+    it.skipIf(engine === "chrome" && !CHROME)(`retains invoice identity and exact cents in the ${engine} versioned worksheet`, async () => {
+      const award = {
+        id: "11111111-1111-4111-8111-111111111111", current_handoff_revision_id: "22222222-2222-4222-8222-222222222222",
+        latest_handoff_revision_id: "22222222-2222-4222-8222-222222222222", currency_code: "EUR",
+        awarded_amount: "15000.00", match_amount: "0.00", title: "North Bank planning agreement", spending_status: "active",
+      };
+      const charges = [
+        ["80.12", "5.12", "75.00"],
+        ["110.23", "11.22", "99.01"],
+        ["140.40", "15.30", "125.10"],
+        ["69.29", "8.36", "60.93"],
+        ["100.01", "10.00", "90.01"],
+      ];
+      const invoices = charges.map(([amount, retention, net], index) => ({
+        id: `33333333-3333-4333-8333-33333333333${index + 1}`, invoice_number: `SYN-BANK-${index + 1}`,
+        funding_award_id: award.id, award_handoff_revision_id: award.current_handoff_revision_id, currency_code: "EUR",
+        status: index === 4 ? "submitted" : "paid", amount, retention_amount: retention, net_amount: net,
+        invoice_date: index === 4 ? "2026-11-08" : "2026-10-08", paid_date: index === 4 ? null : "2026-10-29",
+      }));
+      const result = buildAwardDrawdownLedger({ award, invoiceRead: { ok: true, invoices } });
+      if (!result.ok) throw new Error("Missing synthetic managed ledger");
+      const html = buildReimbursementWorksheetHtml({
+        award, period: { start: "2026-11-01", end: "2026-11-30" }, ledger: result.ledger,
+        workspace: { name: "Synthetic public works agency" }, profile: profileForPlace(EXAMPLE.journeys[1].place),
+        costs: { ok: false, pending: false, unassessed: true, message: "No currency link" },
+      });
+      const footer = buildWorksheetFooterLabel(award, "B3537BBB273E");
+      const bytes = await printPdf(html, engine, footer);
+      const file = path.join(root, `managed-${engine}.pdf`);
+      writeFileSync(file, bytes);
+      const pages = pdftotextPages(file);
+      expect(pages.length).toBeGreaterThan(2);
+      const text = pages.join(" ").replace(/\s+/g, " ");
+      // The first four gross amounts total 400.04, with 40.00 retained.
+      // Only the last request falls within November. All five count for the award.
+      for (const amount of ["500.05", "360.04", "90.01", "40.00", "10.00", "14,499.95"]) {
+        expect(text).toContain(`EUR ${amount}`);
+      }
+      expect(text).toContain("Inside selected invoice-date range");
+      expect(text).toContain("Outside selected invoice-date range");
+      // A line break inside a long identifier must not defeat the privacy check.
+      const compact = text.replace(/\s+/g, "").toLowerCase();
+      for (const invoice of invoices) {
+        expect(text).toContain(invoice.invoice_number);
+        expect(compact).not.toContain(invoice.id);
+      }
+      expect(compact).not.toContain(award.current_handoff_revision_id);
+      expect(compact).not.toContain(award.id);
+      expect(compact).not.toMatch(/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}/);
+      // Test every individual amount as well as the totals. A missing detail
+      // must not borrow a matching amount from the summary or its neighbor.
+      const figures = [...text.matchAll(/\bEUR ([\d,]+\.\d{2})\b/g)].map((match) => match[1]);
+      expect(figures).toEqual([
+        "15,000.00", "0.00", "500.05", "360.04", "90.01", "40.00", "10.00",
+        "0.00", "0.00", "14,499.95", ...charges.flat(),
+      ]);
+      const references = ["B2C54EDD203A5B594FCE", "9784BF78EA4134B94AF7", "E0224F2641759F4A7FC6", "C99885CDE4022F9C642B", "5C574416187589D76985"];
+      const labels = ["Recorded status", "Amount currency", "Gross amount", "Retention amount", "Net amount", "Invoice date", "Due date", "Payment date",
+        "Invoice-date range", "Original terms", "Current award terms", "Retained reconciliation to terms", "Applicability to current terms", "Invoice award"];
+      const expected = invoices.flatMap((invoice) => labels.map((label) => [invoice.invoice_number, label]));
+      const observed: string[][] = [];
+      for (const page of pages) {
+        expect(page).toContain("[B3537BBB273E] Open");
+        expect(page).toContain(WORKSHEET_FOOTER_NOTE);
+        // Start each page without a current invoice. A later header cannot
+        // supply the missing identity for a continuation at the top of a page.
+        const lines = page.replace(/\s+/g, " ");
+        let current = "";
+        for (const token of lines.matchAll(/Invoice (SYN-BANK-([1-5])) Invoice reference ([A-F0-9]{20})|Recorded status|Amount currency|Gross amount|Retention amount|Net amount|Invoice date\b|Due date\b|Payment date\b|Invoice-date range\b|Original terms|Current award terms|Retained reconciliation to terms|Applicability to current terms|Invoice award\b/g)) {
+          if (token[1]) {
+            current = token[1];
+            expect(token[3]).toBe(references[Number(token[2]) - 1]);
+          } else {
+            observed.push([current, token[0]]);
+          }
         }
       }
-    }
-    expect(observed).toEqual(expected);
-    if (engine === "builtin") {
-      expect(text).toContain("[ ] Itemized cost ledger");
-      expect(text).not.toContain("? Itemized cost ledger");
-    }
-  }, 120_000);
+      expect(observed).toEqual(expected);
+      if (engine === "builtin") {
+        expect(text).toContain("[ ] Itemized cost ledger");
+        expect(text).not.toContain("? Itemized cost ledger");
+      }
+    }, 120_000);
+  }
+});
 
+describe.skipIf(!POPPLER || !CHROME)("real worksheets printed by Chrome", () => {
   it("accepts every role's two worksheets, each on its own profile", async () => {
     const record = await recordWithRealPdfs("chrome", ROLES);
     expect(() => check(record)).not.toThrow();
