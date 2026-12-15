@@ -288,6 +288,20 @@ describe("summarizeWorksheetCostEntries — the one sum in this module", () => {
     expect(section.lines[2].vendorLabel).toBeNull();
   });
 
+  it("keeps cents across large cost ledgers and refuses missing or invalid costs", () => {
+    const entries = [...Array.from({ length: 100 }, () => ({ amount: "999999999999.99" })), { amount: "0.01" }];
+    const totals = summarizeWorksheetCostEntries({ ok: true, entries });
+    expect(totals.ok && totals.recordedTotal).toBe("99999999999999.01");
+    expect(renderFixture({ costs: totals, currencyCode: "USD" })).toContain("$99,999,999,999,999.01");
+    for (const amount of [null, undefined, "invalid", -1, Number.NaN]) {
+      const costs = summarizeWorksheetCostEntries({ ok: true, entries: [{ amount: "13.50" }, { amount }] });
+      expect(costs.ok).toBe(false);
+      const html = renderFixture({ costs });
+      expect(html).toContain("project cost ledger could not be read");
+      expect(html).not.toContain("No cost entries recorded for this period");
+    }
+  });
+
   it("accumulates to the cent rather than to float residue", () => {
     const section = summarizeWorksheetCostEntries({
       ok: true,
@@ -458,6 +472,21 @@ describe("the worksheet prints the ledger's figures and computes none of its own
     expect(closed).not.toContain("Check the award terms for spending authority.");
     expect(open).toContain("OpenPlan does not record later retention payments or release dates.");
     expect(open).not.toMatch(/inventing one|funder&#39;s promise/);
+  });
+
+  it("groups the closeout decision with the exact release and keeps checklist guidance together", () => {
+    const closure = { basis: "reconciled_with_balance", closedOn: "2026-12-10", note: "Confirmed by staff", releasedAmount: "99999999999999.01" };
+    const html = renderFixture({ award: { closure }, currencyCode: "X<Y" });
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const group = doc.querySelector("table.figures tbody.closeout");
+    expect(group?.querySelectorAll("tr")).toHaveLength(2);
+    expect(group?.textContent).toContain("Closed with balance released");
+    expect(group?.textContent).toContain("Confirmed by staff");
+    expect(group?.textContent).toContain("99999999999999.01 X<Y");
+    expect(html).not.toContain("X<Y");
+    expect(html).toContain(".closeout, .checklist { break-inside: avoid; page-break-inside: avoid; }");
+    const zero = renderFixture({ award: { closure: { ...closure, releasedAmount: "0.00" } }, currencyCode: "USD" });
+    expect(positionRow(zero, "Balance released at close-out")).toContain("$0.00");
   });
 
   it("does not infer a release from an imported close or an unknown balance", () => {
@@ -712,9 +741,9 @@ describe("the packet's honesty furniture", () => {
 
   it("renders an assembly notice verbatim — a degradation nobody sees is the defect", () => {
     const html = renderFixture({
-      assemblyNotices: ["OpenPlan does not record a payment date on reimbursement invoice records, so no invoice shows one."],
+      assemblyNotices: ["Payment dates are unavailable on this installation. Paid status is shown without a payment date."],
     });
-    expect(html).toContain("OpenPlan does not record a payment date on reimbursement invoice records");
+    expect(html).toContain("Payment dates are unavailable on this installation.");
   });
 
   it("escapes user-entered text so markup arrives as characters", () => {

@@ -262,14 +262,23 @@ export function buildAwardDrawdownLedger({
   }
 
   if (award?.latest_handoff_revision_id || award?.current_handoff_revision_id) {
-    const funding = comparableAwardFunding([award]); const invoices = managedInvoiceTotals(invoiceRead.invoices, award);
-    // Numeric legacy projections remain unassessed. Exact values are carried in
-    // managed, including explicit zero. No Number accumulation runs in this branch.
-    return { ok:true, ledger: { managed:{ funding,invoices }, recordedAwardCeiling:null,matchAmount:null,matchPosture:null,
-      claimedGrossToDate:Number.NaN,claimedCount:invoiceRead.invoices.filter((i) => isClaimedInvoiceStatus(i.status ?? '')).length,
-      paidToDate:Number.NaN,paidCount:invoiceRead.invoices.filter((i) => i.status === 'paid').length,paidWithNoDateCount:0,
-      outstandingClaimed:Number.NaN,outstandingCount:0,retentionHeld:Number.NaN,retentionPendingOnUnpaid:Number.NaN,
-      draftedNotClaimed:Number.NaN,draftedCount:0,rejectedGross:Number.NaN,rejectedCount:0,remainingAgainstCeiling:null,lines:[],
+    const rows = invoiceRead.invoices;
+    const funding = comparableAwardFunding([award]);
+    const invoices = managedInvoiceTotals(rows, award);
+    const paid = rows.filter((invoice) => invoice.status === "paid");
+    const claimed = rows.filter((invoice) => isClaimedInvoiceStatus(invoice.status ?? ""));
+    // Use the exact amounts in managed. The legacy numeric fields cannot represent
+    // totals in an unknown currency. Status and missing-date counts remain observable.
+    return { ok: true, ledger: {
+      managed: { funding, invoices }, recordedAwardCeiling: null, matchAmount: null, matchPosture: null,
+      claimedGrossToDate: Number.NaN, claimedCount: claimed.length,
+      paidToDate: Number.NaN, paidCount: paid.length,
+      paidWithNoDateCount: paid.filter((invoice) => !invoice.paid_date?.trim()).length,
+      outstandingClaimed: Number.NaN, outstandingCount: claimed.length - paid.length,
+      retentionHeld: Number.NaN, retentionPendingOnUnpaid: Number.NaN,
+      draftedNotClaimed: Number.NaN, draftedCount: rows.filter((invoice) => invoice.status === "draft").length,
+      rejectedGross: Number.NaN, rejectedCount: rows.filter((invoice) => invoice.status === "rejected").length,
+      remainingAgainstCeiling: null, lines: [],
     } };
   }
   const recordedAwardCeiling = recordedAwardAmount(award?.awarded_amount);
