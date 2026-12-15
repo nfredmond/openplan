@@ -839,7 +839,6 @@ const DOCUMENT_STYLES = `
   table.lines th { text-align: left; font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; color: #6a7690; border-bottom: 1px solid #c6cdda; padding: 5px 8px; }
   table.lines td { border-bottom: 1px solid #e4e8ef; padding: 6px 8px; vertical-align: top; }
   table.lines time { white-space: nowrap; }
-  .invoices table.lines :is(th, td) { padding-inline: 5px; }
   .invoices table.lines td:nth-child(-n+2) { overflow-wrap: anywhere; }
   table.lines tr.ceiling-explanation { break-inside: avoid; page-break-inside: avoid; }
   table.lines tr.ceiling-explanation td { white-space: pre-wrap; overflow-wrap: anywhere; }
