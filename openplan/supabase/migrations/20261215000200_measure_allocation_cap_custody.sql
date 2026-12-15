@@ -74,7 +74,7 @@ DECLARE
   v_count bigint;
   v_cap numeric;
   v_basis text;
-  v_prior numeric := 0;
+  v_replaced_id uuid;
 BEGIN
   -- Auth's ON DELETE SET NULL and other attribution-only changes must remain
   -- possible even for historic records that predate cap custody.
@@ -132,19 +132,41 @@ BEGIN
     RAISE EXCEPTION 'The deduction cap must match its governing rule'
       USING ERRCODE = 'P0CAP', CONSTRAINT = 'measure_allocation_cap_custody';
   END IF;
-  IF v_basis = 'fiscal_year' THEN
-    -- Clause identity survives rule amendments. Fiscal years reset it. There
-    -- is no lifetime cap in the descriptor and no rule-version reset here.
-    SELECT coalesce(sum(t.amount), 0) INTO v_prior
-      FROM public.measure_period_off_the_top t
-      JOIN public.measure_fund_periods p ON p.id = t.period_id
-     WHERE t.measure_fund_id = NEW.measure_fund_id
-       AND p.measure_fund_id = NEW.measure_fund_id
-       AND p.fiscal_year_label = v_period.fiscal_year_label
-       AND t.off_the_top_id = NEW.off_the_top_id AND t.id <> NEW.id;
+  IF v_cap IS NOT NULL AND (NEW.amount > v_cap OR NEW.cap_status = 'not_evaluable') THEN
+    RAISE EXCEPTION 'The deduction must fit its recorded limit'
+      USING ERRCODE = 'P0CAP', CONSTRAINT = 'measure_allocation_cap_custody';
   END IF;
-  IF v_cap IS NOT NULL AND (NEW.amount + v_prior > v_cap OR NEW.cap_status = 'not_evaluable') THEN
-    RAISE EXCEPTION 'The allocation cap window changed or its recorded limit would be exceeded; refresh and allocate again'
+
+  -- Check the running year at the changed period and every later recorded
+  -- annual limit. A lower amendment may bind even when its own take was zero.
+  -- A later increase never expands the room available on an earlier date.
+  -- The replacement RPC has already removed this period's old rows. A direct
+  -- update still has its OLD row, which must not be counted a second time.
+  IF TG_OP = 'UPDATE' THEN
+    v_replaced_id := OLD.id;
+  END IF;
+  IF EXISTS (
+    WITH recorded AS (
+      SELECT p.period_start, t.amount, t.cap_basis, t.cap_amount
+        FROM public.measure_period_off_the_top t
+        JOIN public.measure_fund_periods p ON p.id = t.period_id
+       WHERE t.measure_fund_id = NEW.measure_fund_id
+         AND p.measure_fund_id = NEW.measure_fund_id
+         AND p.fiscal_year_label = v_period.fiscal_year_label
+         AND t.off_the_top_id = NEW.off_the_top_id
+         AND t.id IS DISTINCT FROM v_replaced_id
+      UNION ALL
+      SELECT v_period.period_start, NEW.amount, v_basis, v_cap
+    ), yearly AS (
+      SELECT period_start, cap_basis, cap_amount,
+             sum(amount) OVER (ORDER BY period_start RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS taken
+        FROM recorded
+    )
+    SELECT 1 FROM yearly
+     WHERE period_start >= v_period.period_start AND cap_basis = 'fiscal_year'
+       AND (cap_amount IS NULL OR taken > cap_amount)
+  ) THEN
+    RAISE EXCEPTION 'The deduction would exceed an annual limit in this or a later recorded period'
       USING ERRCODE = 'P0CAP', CONSTRAINT = 'measure_allocation_cap_custody';
   END IF;
   RETURN NEW;

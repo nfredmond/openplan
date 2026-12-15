@@ -234,6 +234,44 @@ type Fixture = { fund: string; rule: string; amendment: string; periods: string[
     }
   }, 30_000);
 
+  it("checks an earlier correction against a later lower limit, including a zero deduction", async () => {
+    const f = await fixture(100, "fiscal_year", 80);
+    expect((await replacement(owner, f, 0, 80)).error).toBeNull();
+    expect((await replacement(owner, f, 1, 0, 80)).error).toBeNull();
+    const before = await snapshot(f);
+    expect((await replacement(owner, f, 0, 80.01)).error?.code).toBe("P0CAP");
+    expect((await service.from("measure_period_off_the_top").update({ amount: 80.01 })
+      .eq("period_id", f.periods[0])).error?.code).toBe("P0CAP");
+    expect(await snapshot(f)).toEqual(before);
+    expect((await replacement(owner, f, 0, 79.99)).error).toBeNull();
+    expect((await replacement(owner, f, 1, 0.01, 80)).error).toBeNull();
+    expect((await replacement(owner, f, 0, 80)).error?.code).toBe("P0CAP");
+    expect((await replacement(owner, f, 4, 80, 80)).error).toBeNull();
+  });
+
+  it("preserves the earlier cap and checks all later totals when a limit increases", async () => {
+    const f = await fixture(80, "fiscal_year", 130);
+    expect((await replacement(owner, f, 0, 79, 80)).error).toBeNull();
+    expect((await replacement(owner, f, 1, 50, 130)).error).toBeNull();
+    // The later $50 must not be subtracted from Q1's $80 cap.
+    expect((await replacement(owner, f, 0, 80, 80)).error).toBeNull();
+    expect((await replacement(owner, f, 1, 49, 130)).error).toBeNull();
+    expect((await replacement(owner, f, 0, 80.01, 80)).error?.code).toBe("P0CAP");
+    expect((await replacement(owner, f, 2, 1, 130)).error).toBeNull();
+    const before = await snapshot(f);
+    expect((await replacement(owner, f, 1, 49.01, 130)).error?.code).toBe("P0CAP");
+    expect(await snapshot(f)).toEqual(before);
+  });
+
+  it("retains a later annual limit when a prior uncapped deduction is corrected", async () => {
+    const f = await fixture(null, "fiscal_year", 80);
+    expect((await replacement(owner, f, 0, 60, null)).error).toBeNull();
+    expect((await replacement(owner, f, 1, 20, 80)).error).toBeNull();
+    expect((await replacement(owner, f, 0, 60.01, null)).error?.code).toBe("P0CAP");
+    expect((await service.from("measure_period_off_the_top").update({ amount: 59.99 })
+      .eq("period_id", f.periods[0]).select("amount")).data).toEqual([{ amount: 59.99 }]);
+  });
+
   it("holds the same annual clause across vintages, resets by fiscal year, and separates funds", async () => {
     const f = await fixture(), other = await fixture();
     expect((await replacement(owner, f, 0, 100)).error).toBeNull();
