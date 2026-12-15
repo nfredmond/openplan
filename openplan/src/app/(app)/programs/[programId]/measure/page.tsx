@@ -221,7 +221,7 @@ export default async function MeasureFundPage({ params }: PageProps) {
         <StateBlock
           tone="danger"
           title="The fund records are incomplete"
-          description={`${reads.describe()} Refresh the page before filing a claim or reviewing balances.`}
+          description={`${reads.describe()} Refresh the page before filing a claim, reviewing balances or changing the ordinance.`}
         />
       </div>
     );
@@ -665,7 +665,6 @@ export default async function MeasureFundPage({ params }: PageProps) {
           measureId={fund.id}
           ruleInForce={latestRuleRow?.rule ?? null}
           filedCategoryReferences={filedCategoryReferences}
-          historyAvailable={!rulesResult.error && !allocationsResult.error && !claimsResult.error}
         />
       ) : null}
     </div>
