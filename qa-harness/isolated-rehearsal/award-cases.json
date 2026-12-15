@@ -72,7 +72,8 @@
     "src/test/reimbursement-worksheet.test.ts",
     "src/test/workspace-calendar.test.ts",
     "src/components/grants/grants-page-intro-header.tsx",
-    "src/test/proven-job-award-real-pdf.test.ts"
+    "src/test/proven-job-award-real-pdf.test.ts",
+    "src/components/grants/grants-award-conversion-section.tsx"
   ],
   "cases": [
     [
@@ -938,14 +939,14 @@
     ],
     [
       "src/components/grants/grants-page-intro-header.tsx",
-      "label: \"Opportunities marked awarded\",",
-      "label: \"Opportunities marked awarded\" /* Opportunity status count. */,",
+      "label: \"Opportunities with award status or notice\",",
+      "label: \"Opportunities with award status or notice\" /* Count each opportunity once. */,",
       "grants-page.test.tsx",
       ""
     ],
     [
       "src/components/grants/grants-page-intro-header.tsx",
-      "label: \"Opportunities marked awarded\",",
+      "label: \"Opportunities with award status or notice\",",
       "label: \"Awarded\",",
       "grants-page.test.tsx",
       "distinguishes"
@@ -1355,6 +1356,69 @@
       "    if (row.countNote && row.figure !== \"released\") {",
       "proven-job-award.test.ts",
       "refuses a misleading worksheet-closed note on Balance released at close-out"
+    ],
+    [
+      "src/app/(app)/grants/(overview)/page.tsx",
+      "const awardedCount = opportunities.filter((opportunity) => (opportunity.has_source_backed_issuance || opportunity.opportunity_status === \"awarded\")).length;",
+      "const awardedCount = opportunities.filter((opportunity) => (opportunity.opportunity_status === \"awarded\" || opportunity.has_source_backed_issuance)).length;",
+      "grants-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/grants/(overview)/page.tsx",
+      "const awardedCount = opportunities.filter((opportunity) => (opportunity.has_source_backed_issuance || opportunity.opportunity_status === \"awarded\")).length;",
+      "const awardedCount = opportunities.filter((opportunity) => (opportunity.opportunity_status === \"awarded\")).length;",
+      "grants-page.test.tsx",
+      "distinguishes award status 0 and notice 1"
+    ],
+    [
+      "src/app/(app)/grants/(overview)/page.tsx",
+      "const awardedCount = opportunities.filter((opportunity) => (opportunity.has_source_backed_issuance || opportunity.opportunity_status === \"awarded\")).length;",
+      "const awardedCount = opportunities.filter((o) => o.has_source_backed_issuance).length + opportunities.filter((o) => o.opportunity_status === \"awarded\").length;",
+      "grants-page.test.tsx",
+      "distinguishes award status 1 and notice 1"
+    ],
+    [
+      "src/app/(app)/grants/(overview)/page.tsx",
+      "const awardedCount = opportunities.filter((opportunity) => (opportunity.has_source_backed_issuance || opportunity.opportunity_status === \"awarded\")).length;",
+      "const awardedCount = opportunities.filter((opportunity) => (opportunity.has_source_backed_issuance)).length;",
+      "grants-page.test.tsx",
+      "distinguishes award status 1 and notice 0"
+    ],
+    [
+      "src/components/grants/grants-award-conversion-section.tsx",
+      "Check the latest notice before recording a commitment. This list includes opportunities marked awarded or with an award notice on file.",
+      "Check the latest  notice before recording a commitment. This list includes opportunities marked awarded or with an award notice on file.",
+      "grants-page.test.tsx",
+      ""
+    ],
+    [
+      "src/components/grants/grants-award-conversion-section.tsx",
+      "Check the latest notice before recording a commitment. This list includes opportunities marked awarded or with an award notice on file.",
+      "Only opportunities marked awarded appear here.",
+      "grants-page.test.tsx",
+      "distinguishes award status"
+    ],
+    [
+      "src/components/grants/grants-award-conversion-section.tsx",
+      "No award record is linked to this opportunity.",
+      "No award record is linked  to this opportunity.",
+      "grants-page.test.tsx",
+      ""
+    ],
+    [
+      "src/components/grants/grants-award-conversion-section.tsx",
+      "No award record is linked to this opportunity.",
+      "This opportunity has a committed award record.",
+      "grants-page.test.tsx",
+      "distinguishes award status 1 and notice 0"
+    ],
+    [
+      "src/components/grants/grants-page-intro-header.tsx",
+      "label: \"Opportunities with award status or notice\",",
+      "label: \"Opportunities marked awarded\",",
+      "grants-page.test.tsx",
+      "distinguishes award status 0 and notice 1"
     ]
   ]
 }
