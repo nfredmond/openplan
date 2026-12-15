@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const APP = '3d139bd2ceb454241cde39011297e9b5e31498a4';
+const APP = '122c77b337d3771e3751823cdbd6c17352afb4bc';
 const OPERATOR_REFERENCE = 'c7547483fd67be5028b27ff3e007a6215bc95e35';
 const sha = value => crypto.createHash('sha256').update(value).digest('hex');
 const normalizedSha = value => sha(Buffer.from(value.toString('utf8').replace(/\r\n/g, '\n')));
