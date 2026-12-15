@@ -26,6 +26,7 @@ import { BILLING_INVOICE_STATUSES, CLAIMED_INVOICE_STATUSES } from "@/lib/invoic
 import { US_CA_LAPM_REIMBURSEMENT_PROFILE } from "@/lib/invoicing/profiles/us-ca-lapm";
 import { US_FEDERAL_GENERIC_REIMBURSEMENT_PROFILE } from "@/lib/invoicing/profiles/us-federal-generic";
 import {
+  buildWorksheetFooterLabel,
   WORKSHEET_DOCUMENT_TITLE,
   WORKSHEET_FOOTER_NOTE,
   WORKSHEET_NO_FORM_PACK_NOTE,
@@ -184,7 +185,12 @@ describe("the fourth job's worksheet words are the product's", () => {
   it("names the title, the prepared note, the footer and the fallback notice", () => {
     expect(sheet.title).toBe(WORKSHEET_DOCUMENT_TITLE);
     expect(sheet.preparedNote).toBe(WORKSHEET_PREPARED_NOTE);
-    expect(new RegExp(sheet.pageFooter).test(`   ${WORKSHEET_FOOTER_NOTE} · Page 3 of 4`)).toBe(true);
+    const footer = new RegExp(sheet.pageFooter);
+    const award = { title: "Canal bank", spending_status: "active" };
+    const label = buildWorksheetFooterLabel(award, "B3537BBB273E");
+    expect(label).toBe(`${WORKSHEET_FOOTER_NOTE} | Canal bank [B3537BBB273E] Open`);
+    expect(footer.exec(`   ${label} · Page 3 of 4`)?.slice(1)).toEqual(["Canal bank", "B3537BBB273E", "Open", "3", "4"]);
+    expect(footer.test(`   ${WORKSHEET_FOOTER_NOTE} · Page 3 of 4`)).toBe(false);
     expect(code("openplan/src/lib/reports/pdf.ts")).toContain("} · Page <span class=\"pageNumber\"></span> of <span class=\"totalPages\"></span></div>`");
     expect(BUILTIN_PDF_NOTICE.startsWith(sheet.fallbackNotice)).toBe(true);
     expect(sheet.currencyNote).toBe(worksheetCurrencyNote({ code: "USD", declared: true }));

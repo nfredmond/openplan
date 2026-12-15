@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { htmlToPdfBlocks } from "@/lib/reports/pdf-text";
-import { writeTextPdf } from "@/lib/reports/pdf-writer";
+import { measureText, writeTextPdf } from "@/lib/reports/pdf-writer";
 import {
   buildAwardDrawdownLedger,
   type AwardDrawdownLedger,
@@ -8,6 +8,8 @@ import {
 } from "@/lib/invoicing/drawdown-ledger";
 import {
   buildReimbursementWorksheetHtml,
+  buildWorksheetFooterLabel,
+  WORKSHEET_FOOTER_NOTE,
   selectWorksheetInvoiceLines,
   summarizeWorksheetCostEntries,
   WORKSHEET_NO_FORM_PACK_NOTE,
@@ -956,4 +958,61 @@ it("keeps managed terms and worksheet text unchanged by an ordinary dedicated ex
   expect(original).toContain("Keep the award open while the funder holds retention.");
   expect(original).toContain("Award ceiling minus gross claims");
   expect(original).toContain("Check the award terms for spending authority.");
+});
+
+// These checks cover the built-in streams and the formatter. Chrome layout,
+// text extraction and the route's identity input need their separate suites.
+describe("award identity on loose worksheet pages", () => {
+  const reference = "A1B2C3D4E5F6";
+
+  it("keeps the full disclaimer and a readable short award title", () => {
+    expect(buildWorksheetFooterLabel({ title: "Canal bank" }, reference)).toBe(
+      `${WORKSHEET_FOOTER_NOTE} | Canal bank [A1B2C3D4E5F6]`
+    );
+    expect(buildWorksheetFooterLabel({ title: null }, reference)).toContain("Untitled award");
+  });
+
+  it("bounds wide and huge repeated titles within the narrower A4 footer", () => {
+    for (const title of ["W".repeat(10000), "Long corridor safety improvements ".repeat(500)]) {
+      const footer = buildWorksheetFooterLabel({ title, spending_status: "fully_spent" }, "DDDDDDDDDDDD");
+      expect(footer).toContain(WORKSHEET_FOOTER_NOTE);
+      expect(footer).toContain("... [DDDDDDDDDDDD] Closed");
+      expect(footer.length).toBeLessThan(140);
+      expect(measureText(`Page 2001 of 2001 · ${footer}`, "F1", 8)).toBeLessThanOrEqual(490);
+    }
+  });
+
+  it("uses printable title text and preserves the full escaped original in the body", () => {
+    const title = "Café <script>alert('x')</script> & 漢字 \u0001 " + "Long name ".repeat(100);
+    const footer = buildWorksheetFooterLabel({ title }, reference);
+    expect(footer).toMatch(/^[\x20-\x7e]+$/);
+    expect(footer).toContain("Cafe");
+    expect(footer).not.toMatch(/[<>&]/);
+    expect(buildWorksheetFooterLabel({ title: "漢字" }, reference)).toContain(" | Award [");
+    const doc = new DOMParser().parseFromString(renderFixture({ award: { title } }), "text/html");
+    expect(doc.querySelector("script")).toBeNull();
+    expect(doc.querySelector(".header-meta span")?.textContent).toBe(`Award: ${title.trim()}`);
+  });
+
+  it("refuses raw IDs and malformed filing references", () => {
+    for (const bad of ["", "11111111-1111-4111-8111-111111111111", "a1b2c3d4e5f6", "A".repeat(500), "<script>oops</script>"]) {
+      expect(() => buildWorksheetFooterLabel({ title: "Canal bank" }, bad)).toThrow("Invalid worksheet filing reference");
+    }
+  });
+
+  it("prints the filing reference and disclaimer on every built-in page with page numbers", () => {
+    const footerLabel = buildWorksheetFooterLabel({ title: "Canal bank" }, reference);
+    const blocks = htmlToPdfBlocks(renderFixture({ award: { title: "Canal bank" } }));
+    blocks.push(...Array.from({ length: 180 }, (_, index) => ({
+      kind: "paragraph" as const, text: `Continuation ${index}: recorded worksheet evidence.`,
+    })));
+    const pdf = writeTextPdf({ title: "Reimbursement worksheet", generatedAt: null, blocks }, { footerLabel, pageSize: "a4" });
+    expect(pdf.pageCount).toBeGreaterThan(2);
+    const streams = [...new TextDecoder().decode(pdf.bytes).matchAll(/stream\n([\s\S]*?)\nendstream/g)];
+    expect(streams).toHaveLength(pdf.pageCount);
+    for (const [index, stream] of streams.entries()) {
+      expect(stream[1]).toContain(`Page ${index + 1} of ${pdf.pageCount}`);
+      expect(stream[1]).toContain(`${WORKSHEET_FOOTER_NOTE} | Canal bank [A1B2C3D4E5F6]`);
+    }
+  });
 });

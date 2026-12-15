@@ -10,7 +10,7 @@
  * (buildAwardDrawdownLedger, resolveReimbursementProfile and
  * buildReimbursementWorksheetHtml, through fixtures/proven-job-award.ts),
  * printed by Chrome with the footer the download route sets
- * (WORKSHEET_FOOTER_NOTE), and read through the checker's default reader
+ * (the disclaimer, short award title, filing reference and status), and read through the checker's default reader
  * (Poppler's pdftotext). The checker must accept all six: the county's
  * Caltrans LAPM worksheets and the city's and tribal area's generic federal
  * worksheets, with the fixed demonstration amounts. Set
@@ -38,7 +38,7 @@ import { WORKSHEET_FOOTER_NOTE } from "@/lib/invoicing/reimbursement-worksheet";
 import { renderHtmlToPdf, renderReportPdf } from "@/lib/reports/pdf";
 import { pdftotextPages, validateProvenJobRecord } from "../../scripts/ops/capability-evidence.mjs";
 import { pdfTextHasPhrase } from "../../scripts/lib/pdf-text-match.mjs";
-import { SYNTHETIC_PDF_HEADER, screenFiguresAt, syntheticPdfPages, syntheticWorksheetPdfText, worksheetHtmlAt } from "./fixtures/proven-job-award";
+import { SYNTHETIC_PDF_HEADER, screenFiguresAt, syntheticPdfPages, syntheticWorksheetPdfText, worksheetFooterAt, worksheetHtmlAt } from "./fixtures/proven-job-award";
 
 const read = (file: string) => JSON.parse(readFileSync(fileURLToPath(new URL(file, import.meta.url)), "utf8"));
 const EXAMPLE = read("../../../schemas/examples/proven_job_record.v1.award.synthetic.json");
@@ -66,14 +66,14 @@ afterAll(() => {
 });
 
 type Engine = "builtin" | "chrome";
-async function printPdf(html: string, engine: Engine): Promise<Uint8Array> {
+async function printPdf(html: string, engine: Engine, footerLabel: string): Promise<Uint8Array> {
   if (engine === "chrome") {
     process.env.CHROME_EXECUTABLE_PATH = CHROME;
     // The download route renders with this footer (drawdown-worksheet/route.ts).
-    return renderHtmlToPdf(html, { footerLabel: WORKSHEET_FOOTER_NOTE });
+    return renderHtmlToPdf(html, { footerLabel });
   }
   process.env.CHROME_EXECUTABLE_PATH = path.join(root, "no-browser-here");
-  const result = await renderReportPdf(html, { title: "Reimbursement worksheet", generatedAt: null, footerLabel: WORKSHEET_FOOTER_NOTE });
+  const result = await renderReportPdf(html, { title: "Reimbursement worksheet", generatedAt: null, footerLabel });
   expect(result.engine).toBe("builtin");
   return result.bytes;
 }
@@ -94,7 +94,7 @@ async function recordWithRealPdfs(engine: Engine, roles: string[]): Promise<Json
   for (const entry of record.journeys.filter((journey: Json) => roles.includes(journey.role))) {
     for (const pdf of entry.pdfs) {
       const download = entry.downloads.find((item: Json) => item.pdf === pdf.kind);
-      const bytes = await printPdf(worksheetHtmlAt(entry, download.at), engine);
+      const bytes = await printPdf(worksheetHtmlAt(entry, download.at), engine, worksheetFooterAt(entry, download.at));
       pdf.path = `real/${engine}-${entry.role}-${pdf.kind}.pdf`;
       mkdirSync(path.dirname(path.join(root, pdf.path)), { recursive: true });
       writeFileSync(path.join(root, pdf.path), bytes);
@@ -127,7 +127,15 @@ describe.skipIf(!POPPLER || !CHROME)("real worksheets printed by Chrome", () => 
     // The process each worksheet names is its role's, read back from the PDF.
     for (const entry of record.journeys) {
       for (const pdf of entry.pdfs) {
-        const rows = pdftotextPages(path.join(root, pdf.path)).join("\n").split(/\r?\n/);
+        const pages = pdftotextPages(path.join(root, pdf.path));
+        const hash = createHash("sha256").update("openplan:reimbursement-worksheet:award:v1\0" + entry.award.awardId).digest("hex");
+        const ending = `[${hash.slice(0, 12).toUpperCase()}] ${pdf.kind === "worksheet-open" ? "Open" : "Closed"}`;
+        for (const [index, page] of pages.entries()) {
+          const lines = page.split(/\r?\n/).filter((line) => line.includes(WORKSHEET_FOOTER_NOTE));
+          expect(lines, pdf.kind).toHaveLength(1);
+          expect(lines[0].trimEnd().endsWith(`${ending} · Page ${index + 1} of ${pages.length}`)).toBe(true);
+        }
+        const rows = pages.join("\n").split(/\r?\n/);
         const paid = rows.filter((line) => /^\s*INV-(?:1|2A)\s+Paid\s/.test(line));
         expect(paid, pdf.kind).toHaveLength(pdf.kind === "worksheet-open" ? 1 : 2);
         for (const line of paid) {

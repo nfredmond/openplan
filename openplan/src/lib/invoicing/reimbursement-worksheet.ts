@@ -49,6 +49,7 @@ import { parseCurrencyAmount, roundCurrencyAmount } from "@/lib/invoicing/invoic
 import type { AwardDrawdownLedger, LedgerInvoiceLine } from "@/lib/invoicing/drawdown-ledger";
 import type { ReimbursementProfileBinding } from "@/lib/invoicing/reimbursement-profile-binding";
 import { formatMoney, isSupportedCurrency } from "@/lib/money/format";
+import { measureText } from "@/lib/reports/pdf-writer";
 
 /**
  * The sentence that keeps this document from being mistaken for the funder's
@@ -104,6 +105,47 @@ export const WORKSHEET_DOCUMENT_TITLE = "Reimbursement worksheet";
  */
 export const WORKSHEET_FOOTER_NOTE =
   "Reimbursement worksheet prepared by OpenPlan - not a funder's form";
+
+/**
+ * Identify loose pages without printing the private award ID. The route supplies
+ * a short hash reference that stays fixed when an award is renamed. This is an
+ * OpenPlan filing reference, not a funder form or agreement number.
+ *
+ * Keep the full disclaimer. Only the repeated title is shortened and converted
+ * to printable ASCII; the body retains the complete escaped original title.
+ * The built-in footer does not wrap. Its 8pt line must fit A4's narrower column,
+ * including the writer's page count through its safety-limit disclosure page.
+ */
+export function buildWorksheetFooterLabel(
+  award: Pick<WorksheetAward, "title"> & { spending_status?: string | null },
+  reference: string
+): string {
+  if (!/^[A-F0-9]{12}$/.test(reference)) throw new Error("Invalid worksheet filing reference");
+  const title = (award.title?.trim() || "Untitled award")
+    .slice(0, 256)
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
+    .replace(/[^\x20-\x7e]|[<>&]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim() || "Award";
+  // A loose page can also belong to a different download of this same award.
+  // Leave the status off if the register does not establish it.
+  const status = award.spending_status === "fully_spent"
+    ? " Closed"
+    : ["active", "delayed", "not_started"].includes(award.spending_status ?? "") ? " Open" : "";
+  const label = (shortTitle: string) => `${WORKSHEET_FOOTER_NOTE} | ${shortTitle} [${reference}]${status}`;
+  let shortTitle = title.slice(0, 48);
+  while (shortTitle && measureText(`Page 2001 of 2001 · ${label(shortTitle + "...")}`, "F1", 8) > 490) {
+    shortTitle = shortTitle.slice(0, -1);
+  }
+  if (!shortTitle) throw new Error("Worksheet filing reference does not fit the page");
+  if (shortTitle.length < title.length || (award.title?.trim().length ?? 0) > 256) {
+    const wordEnd = shortTitle.lastIndexOf(" ");
+    if (wordEnd >= shortTitle.length / 2) shortTitle = shortTitle.slice(0, wordEnd);
+    shortTitle = shortTitle.trimEnd() + "...";
+  }
+  return label(shortTitle);
+}
 
 export type WorksheetPeriod = {
   start: string | null;
