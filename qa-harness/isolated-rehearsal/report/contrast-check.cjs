@@ -7,7 +7,7 @@ const TARGETS = {
   kicker: '.public-kicker',
   eyebrow: '.eyebrow',
   posture: '.opacity-75',
-  hint: '.mt-1.text-sm.text-muted-foreground',
+  hint: '.mt-2.text-sm.text-muted-foreground',
   record: '.module-record-row:nth-child(2) > .module-record-main > .mt-1\\.5.text-label.text-muted-foreground',
 };
 
@@ -335,6 +335,50 @@ async function controls(page, sharp) {
   return rows;
 }
 
+// Inspect the existing step with its own keyboard outline. Exercise each side
+// separately so a larger lower gap cannot mask a collision above the heading.
+async function headingSpace(hint) {
+  const title = hint.previousElementSibling, before = title?.previousElementSibling;
+  if (!hint.matches('dialog[open] h2 + p') || !before?.matches('p')) return {matched:false};
+  const originals = [...document.adoptedStyleSheets], sheet = new CSSStyleSheet();
+  const active = document.activeElement;
+  const styleBefore = [before, title, hint].map(el=>el.getAttribute('style'));
+  const styles = () => [before, title, hint].every((el,i)=>el.getAttribute('style')===styleBefore[i]);
+  const frame = () => new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  const selector = 'dialog[open] h2[tabindex="-1"]';
+  if (document.querySelectorAll(selector).length !== 1 || document.querySelector(selector)!==title) return {matched:false};
+  function sample() {
+    const s = getComputedStyle(title);
+    const stroke = parseFloat(s.outlineWidth), offset = parseFloat(s.outlineOffset);
+    const top = before.getBoundingClientRect(), box = title.getBoundingClientRect(), bottom = hint.getBoundingClientRect();
+    const above = box.top - top.bottom - stroke - offset, below = bottom.top - box.bottom - stroke - offset;
+    const focused = document.activeElement===title && title.matches(':focus-visible') && stroke>0 && s.outlineStyle!=='none';
+    const visible = [top, box, bottom].every(rect => rect.width>0 && rect.height>0 && rect.left>=0 && rect.right<=innerWidth &&
+      rect.top>=0 && rect.bottom<=innerHeight);
+    return { focused, visible, stroke, offset, above, below, clear:focused && visible && above>0 && below>0 };
+  }
+  const normal=sample(), out={ normal };
+  try {
+    document.adoptedStyleSheets=[...originals,sheet];
+    for (const [mode,upper,lower] of [['harmless',9,9],['tightAbove',4,8],['tightBelow',8,4]]) {
+      sheet.replaceSync(selector+' { margin-top:'+upper+'px !important } '+selector+' + p { margin-top:'+lower+'px !important }');
+      await frame();
+      out[mode]=sample();
+    }
+  } finally {
+    document.adoptedStyleSheets=originals;
+    await frame();
+    out.restored=sample();
+    out.sameDocument = document.adoptedStyleSheets.length===originals.length &&
+      originals.every((value,i)=>document.adoptedStyleSheets[i]===value) && styles() && active===document.activeElement &&
+      [before,title,hint].every(el=>el.isConnected) && JSON.stringify(out.restored)===JSON.stringify(normal);
+  }
+  out.matched=out.sameDocument && normal.clear && out.harmless.clear && out.restored.clear &&
+    out.tightAbove.focused && out.tightAbove.visible && !out.tightAbove.clear && out.tightAbove.above<0 && out.tightAbove.below>0 &&
+    out.tightBelow.focused && out.tightBelow.visible && !out.tightBelow.clear && out.tightBelow.below<0 && out.tightBelow.above>0;
+  return out;
+}
+
 async function collect({ page, results, screen, width, controlWidths }) {
   const nodes = results.incomplete.filter(rule => rule.id === 'color-contrast').flatMap(rule => rule.nodes);
   const expected = expectedTargets(screen, width);
@@ -374,7 +418,21 @@ async function collect({ page, results, screen, width, controlWidths }) {
       try {
         elements = await page.$$(TARGETS[key]);
         if (elements.length !== 1) Object.assign(entry, { status: 'missing', reasons: ['absent-or-ambiguous-target'], matchCount: elements.length });
-        else Object.assign(entry, await measureNode(page, elements[0], sharp));
+        else {
+          Object.assign(entry, await measureNode(page, elements[0], sharp));
+          if (key === 'hint') {
+            entry.headingSpace = await elements[0].evaluate(headingSpace);
+            if (entry.headingSpace.sameDocument === false) {
+              const error = new Error('Heading measurement could not restore the document');
+              error.contrastMeasurement = { status:'fail', reasons:['heading-restoration-failed'] };
+              throw error;
+            }
+            if (!entry.headingSpace.matched) {
+              entry.status = 'fail';
+              entry.reasons.push('heading-clearance-check');
+            }
+          }
+        }
       } catch (error) {
         if (/could not restore the document/.test(error.message)) {
           evidence.status = 'fail';
