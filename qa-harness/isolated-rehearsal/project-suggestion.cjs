@@ -96,6 +96,18 @@ async function identity(o, p) {
     p.workspaceName, 'suggestion rendered workspace');
 }
 
+function checkCommand(argv) {
+  // GitHub places Node under /opt/hostedtoolcache. Check the application arguments only.
+  const args = argv.slice(2);
+  const keys = ['mode', 'base-url', 'role', 'place-kind', 'place-query', 'inputs', 'expected-commit',
+    'executor-agent', 'executor-model', 'out', 'confirm-timeout-minutes', 'email', 'confirm-link-file',
+    'member-email', 'member-confirm-link-file', 'second-email', 'second-confirm-link-file'];
+  assert.equal(args.length, 2 * keys.length, 'suggestion exact flags');
+  assert.ok(keys.every((key, i) => args[i * 2] === '--' + key && args[i * 2 + 1] && !args[i * 2 + 1].startsWith('--')), 'suggestion exact flags');
+  assert.equal(args[1], 'rehearsal', 'suggestion rehearsal only');
+  assert.equal(args[3], ORIGIN, 'suggestion loopback only');
+}
+
 function preflight(o) {
   const { pins: p, options, state, ids, steps, point, out } = o;
   assert.equal(process.platform, 'linux', 'suggestion Linux only');
@@ -104,7 +116,7 @@ function preflight(o) {
   for (const key of ['app', 'operator', 'ciAppSha']) assert.match(p[key] || '', /^[0-9a-f]{40}$/, 'suggestion exact commit pin');
   assert.equal(options.expectedCommit, p.app, 'suggestion build pin');
   assert.equal(p.ciAppSha, p.app, 'suggestion independently verified GitHub CI source');
-  assert.ok(!process.argv.some(s => /hosted|--mode=proof|--mode=local/i.test(s)), 'suggestion no hosted option');
+  checkCommand(process.argv);
   assert.ok(!Object.keys(options).some(k => /hosted/i.test(k)), 'suggestion no hosted configuration');
   assert.ok(['county', 'city', 'tribal-area'].includes(options.role), 'suggestion role');
   assert.ok(['open', 'closed'].includes(point), 'suggestion point');
@@ -523,4 +535,4 @@ async function inspect(o) {
   return report;
 }
 
-module.exports = { REFERENCE_APP, REFERENCE_OPERATOR, ORIGIN, SOURCES, OPERATOR_SOURCES, ANCHORS, CALLS, inject, readDom, inspect };
+module.exports = { REFERENCE_APP, REFERENCE_OPERATOR, ORIGIN, SOURCES, OPERATOR_SOURCES, ANCHORS, CALLS, checkCommand, inject, readDom, inspect };

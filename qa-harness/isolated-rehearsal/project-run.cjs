@@ -56,6 +56,19 @@ if(process.argv.length===3 && process.argv[2]==='--check'){
  const good={app:process.env.OPENPLAN_GRANT_SCREEN_PIN,ciAppSha:process.env.PROJECT_CI_APP,
   operator:process.env.PROJECT_OPERATOR,origin:Project.ORIGIN,sources:Project.SOURCES,operatorSources:Project.OPERATOR_SOURCES};
  validatePins(good);
+ const args=['node','check.cjs','--mode','rehearsal','--base-url',Project.ORIGIN,'--role','county',
+  '--place-kind','county','--place-query','County','--inputs','local.json','--expected-commit',good.app,
+  '--executor-agent','test','--executor-model','none','--out','folder','--confirm-timeout-minutes','8',
+  '--email','owner','--confirm-link-file','a','--member-email','member','--member-confirm-link-file','b',
+  '--second-email','second','--second-confirm-link-file','c'];
+ Project.checkCommand(args);
+ Project.checkCommand(['/opt/hostedtoolcache/node/bin/node',...args.slice(1)]);
+ for(const [from,to] of [['--role','--hosted'],['rehearsal','proof'],['rehearsal','local'],
+   [Project.ORIGIN,'https://example.invalid'],['--out','--mode'],['local.json','--base-url']]) {
+  assert.throws(()=>Project.checkCommand(args.map(s=>s===from?to:s)),{name:'AssertionError'});
+ }
+ assert.throws(()=>Project.checkCommand([...args,'--hosted']),{name:'AssertionError'});
+
  validatePins({...good,other:1});
  for (const values of [{app:'0'.repeat(40)},{ciAppSha:good.app.slice(0,12)},{operator:'invalid'},
   {app:'0'.repeat(40),ciAppSha:'0'.repeat(40)}, {origin:'https://example.invalid'}, {sources:{}}, {operatorSources:{}}]) {
@@ -63,6 +76,7 @@ if(process.argv.length===3 && process.argv[2]==='--check'){
  }
  console.log('Verified project draft injections and source refusals');
 } else {
+ Project.checkCommand(process.argv);
  const {pin,role,out}=g.preflight(filename);
  assert.equal(process.env.CHECK_PROJECT_SUGGESTION,'1');
  assert.equal(process.platform,'linux');
