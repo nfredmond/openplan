@@ -121,6 +121,9 @@ describe("ReportCreator", () => {
             refreshRecommendedCount: 1,
             noPacketCount: 1,
             comparisonBackedCount: 1,
+            currentPacketCount: 0,
+            unassessedPacketCount: 0,
+            unavailablePacketCount: 0,
             recommendedReportId: "report-1",
             recommendedReportTitle: "Downtown Safety Packet",
           },
@@ -150,6 +153,9 @@ describe("ReportCreator", () => {
             refreshRecommendedCount: 2,
             noPacketCount: 2,
             comparisonBackedCount: 2,
+            currentPacketCount: 0,
+            unassessedPacketCount: 2,
+            unavailablePacketCount: 0,
             recommendedReportId: "report-1",
             recommendedReportTitle: "Service options",
           },
@@ -157,10 +163,38 @@ describe("ReportCreator", () => {
       />
     );
     openFlow();
-    expect(screen.getByText(/2 packets need a refresh\. 2 reports have no packet\. 2 reports include a comparison\./)).toBeInTheDocument();
+    expect(screen.getByText(/2 packets need a refresh\. 2 reports have no packet\. 2 reports include a comparison\. Evidence remains unassessed for 2 reports\./)).toBeInTheDocument();
   });
 
-  it("shows calm guidance when the latest packet is current", () => {
+  it.each([
+    { unavailable: 1, unassessed: 0, text: "Evidence is unavailable for 1 report." },
+    { unavailable: 0, unassessed: 1, text: "Evidence remains unassessed for 1 report." },
+  ])("withholds a current finding when $text", ({ unavailable, unassessed, text }) => {
+    render(
+      <ReportCreator
+        projects={[{ id: "project-1", workspace_id: "workspace-1", name: "Transit Access Plan" }]}
+        runs={[]}
+        reportGuidanceByProject={{
+          "project-1": {
+            reportCount: 1,
+            refreshRecommendedCount: 0,
+            noPacketCount: 0,
+            comparisonBackedCount: 0,
+            currentPacketCount: 0,
+            unavailablePacketCount: unavailable,
+            unassessedPacketCount: unassessed,
+            recommendedReportId: "report-1",
+            recommendedReportTitle: "Transit Access Packet",
+          },
+        }}
+      />
+    );
+    openFlow();
+    expect(screen.getByText(/Review Transit Access Packet/)).toHaveTextContent(text);
+    expect(screen.queryByText(/packet (looks|is) current|has no packet/i)).toBeNull();
+  });
+
+  it("acknowledges a packet the registry checked as current", () => {
     render(
       <ReportCreator
         projects={[{ id: "project-2", workspace_id: "workspace-1", name: "Transit Access Plan" }]}
@@ -171,6 +205,9 @@ describe("ReportCreator", () => {
             refreshRecommendedCount: 0,
             noPacketCount: 0,
             comparisonBackedCount: 0,
+            currentPacketCount: 1,
+            unassessedPacketCount: 0,
+            unavailablePacketCount: 0,
             recommendedReportId: "report-2",
             recommendedReportTitle: "Transit Access Packet",
           },
@@ -181,7 +218,7 @@ describe("ReportCreator", () => {
     openFlow();
 
     expect(screen.getByText(/This project already has 1 report record\./i)).toBeInTheDocument();
-    expect(screen.getByText(/Latest packet looks current\./i)).toBeInTheDocument();
+    expect(screen.getByText(/1 packet is current\./i)).toBeInTheDocument();
   });
 
   it("defaults to the latest workspace county run with structured claim evidence and submits it", async () => {

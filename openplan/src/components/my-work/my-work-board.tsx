@@ -18,8 +18,7 @@ import {
   type MyWorkSourceId,
   type OtherWorkspaceDecisionPackageWork,
 } from "@/lib/my-work/types";
-import { FAILED_RUN_QUEUE_WINDOW_DAYS, MY_WORK_SOURCES } from "@/lib/my-work/sources";
-import { MY_WORK_LOADER_SOURCES } from "@/lib/my-work/stale-evidence";
+import { EVIDENCE_REVIEW_SOURCES, FAILED_RUN_QUEUE_WINDOW_DAYS, MY_WORK_SOURCES } from "@/lib/my-work/sources";
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import { OperatorDetail } from "@/components/ui/read-failure-notice";
 import { WorkspaceSwitchButton } from "@/components/workspaces/workspace-switcher";
@@ -97,7 +96,7 @@ function sourcesForBlock(block: MyWorkBlockId): MyWorkSourceId[] {
     ...MY_WORK_SOURCES.filter((source) =>
       source.block === block || (source.dueColumn && (block === "deadlines" || block === "undated"))
     ),
-    ...MY_WORK_LOADER_SOURCES.filter((source) => source.block === block),
+    ...Object.values(EVIDENCE_REVIEW_SOURCES).filter((source) => source.block === block),
   ].map((source) => source.id);
 }
 

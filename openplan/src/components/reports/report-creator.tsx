@@ -86,11 +86,14 @@ type CreateResponse = {
   reportId: string;
 };
 
-type ProjectReportGuidance = {
+export type ProjectReportGuidance = {
   reportCount: number;
   refreshRecommendedCount: number;
   noPacketCount: number;
   comparisonBackedCount: number;
+  currentPacketCount: number;
+  unassessedPacketCount: number;
+  unavailablePacketCount: number;
   recommendedReportId: string | null;
   recommendedReportTitle: string | null;
 };
@@ -106,10 +109,10 @@ function formatGuidanceCounts({
   refreshRecommendedCount,
   noPacketCount,
   comparisonBackedCount,
-}: Pick<
-  ProjectReportGuidance,
-  "refreshRecommendedCount" | "noPacketCount" | "comparisonBackedCount"
->) {
+  currentPacketCount,
+  unassessedPacketCount,
+  unavailablePacketCount,
+}: ProjectReportGuidance) {
   const parts: string[] = [];
 
   if (refreshRecommendedCount > 0) {
@@ -124,8 +127,14 @@ function formatGuidanceCounts({
     parts.push(`${comparisonBackedCount} ${comparisonBackedCount === 1 ? "report includes" : "reports include"} a comparison.`);
   }
 
-  if (parts.length === 0) {
-    return "Latest packet looks current.";
+  if (unavailablePacketCount > 0) {
+    parts.push(`Evidence is unavailable for ${unavailablePacketCount} ${unavailablePacketCount === 1 ? "report" : "reports"}.`);
+  }
+  if (unassessedPacketCount > 0) {
+    parts.push(`Evidence remains unassessed for ${unassessedPacketCount} ${unassessedPacketCount === 1 ? "report" : "reports"}.`);
+  }
+  if (currentPacketCount > 0) {
+    parts.push(`${currentPacketCount} ${currentPacketCount === 1 ? "packet is" : "packets are"} current.`);
   }
 
   return parts.join(" ");
@@ -306,7 +315,8 @@ export function ReportCreator({
               {guidance ? (
                 <div
                   className={`rounded-[0.5rem] border px-4 py-3 text-sm ${
-                    guidance.refreshRecommendedCount > 0 || guidance.noPacketCount > 0
+                    guidance.refreshRecommendedCount > 0 || guidance.noPacketCount > 0 ||
+                    guidance.unavailablePacketCount > 0 || guidance.unassessedPacketCount > 0
                       ? "border-amber-300/70 bg-amber-50 text-amber-950 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100"
                       : guidance.comparisonBackedCount > 0
                         ? "border-sky-300/70 bg-sky-50 text-sky-950 dark:border-sky-900 dark:bg-sky-950/30 dark:text-sky-100"
@@ -319,7 +329,7 @@ export function ReportCreator({
                       <p className="font-semibold">
                         This project already has {formatReportCountLabel(guidance.reportCount)}.
                       </p>
-                      <p className="text-xs leading-relaxed text-current/80">
+                      <p className="text-xs leading-relaxed text-current/80 [overflow-wrap:anywhere]">
                         {formatGuidanceCounts(guidance)}
                         {guidance.recommendedReportTitle
                           ? ` Review ${guidance.recommendedReportTitle} before creating another packet unless you need a separate report record.`

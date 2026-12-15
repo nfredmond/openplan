@@ -1339,6 +1339,13 @@ const invoiceWindowsSource: MyWorkSource = {
     }),
 };
 
+// The board needs to know which lists depend on these reads. Keep the
+// database loaders in stale-evidence.ts so the board only imports descriptions.
+export const EVIDENCE_REVIEW_SOURCES = {
+  packets: { id: "stale_report_packets", label: "Report packets to refresh", readLabel: "report packets", block: "needs_review" },
+  applications: { id: "stale_ss4a_seeds", label: "Seeded SS4A applications", readLabel: "seeded SS4A applications", block: "needs_review" },
+} as const satisfies Record<string, Pick<MyWorkSource, "id" | "label" | "readLabel" | "block">>;
+
 /**
  * The sources in presentation order. This array IS the queue's scope: the
  * loader reads exactly these and nothing else.

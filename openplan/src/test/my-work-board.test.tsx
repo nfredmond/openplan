@@ -308,6 +308,16 @@ describe("my work — the review queue on screen", () => {
     expect(waiting.queryByText(/No items are listed for review/)).toBeNull();
   });
 
+  it.each([
+    ["reports", "report packets"],
+    ["funding_opportunity_safety_seeds", "SS4A applications with linked safety evidence"],
+  ])("keeps the review list open when %s cannot be checked", async (table, label) => {
+    await renderBoard({ empty: true, failures: { [table]: "permission denied" } });
+    const reviews = blockNamed("Waiting on a person");
+    expect(reviews.getByTestId("my-work-needs-review-unreadable")).toHaveTextContent(label);
+    expect(reviews.queryByText(/No items are listed for review/)).toBeNull();
+  });
+
   it("keeps other reviews visible when comments are unavailable", async () => {
     await renderBoard({ failures: { engagement_items: "permission denied" } });
     const waiting = blockNamed("Waiting on a person");
