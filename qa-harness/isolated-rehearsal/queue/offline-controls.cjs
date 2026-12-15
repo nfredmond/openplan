@@ -153,10 +153,10 @@ for (const [url, method, body] of [
   ['http://localhost:3590' + scope.write.route, 'POST', '{"recordType":"decision"}'],
   ['http://localhost:3590/api/invoicing/invoices/' + uuid, 'PATCH', '{"status":"paid"}'],
 ]) good(() => assert.equal(S.browserAllowed(url, method, null, scope, body), false));
-good(() => assert.deepEqual(browser.catalog('e85d92fbc74f1d42800ae819ed17d0a7edc5aa3f'), { expected: 461, latest: '20261215000200' }));
+good(() => assert.deepEqual(browser.catalog('dd7007338020f4193607239d69e92562b8519497'), { expected: 461, latest: '20261215000200' }));
 bad(() => browser.catalog('9451604a21e24a62b9738fbe49b1c36e622f2af3'), /build/);
 const env = { actualMigrationCount: 461, actualMigrationLatest: '20261215000200', appOrigin: browser.ORIGIN, buildId: 'synthetic-build', buildTree: browser.HARNESS,
-  commit: 'e85d92fbc74f1d42800ae819ed17d0a7edc5aa3f', mailpitOrigin: browser.MAIL, productionMode: 'next-start', stackApiOrigin: browser.AUTH, stackProjectId: 'award1212' };
+  commit: 'dd7007338020f4193607239d69e92562b8519497', mailpitOrigin: browser.MAIL, productionMode: 'next-start', stackApiOrigin: browser.AUTH, stackProjectId: 'award1212' };
 good(() => browser.validateEnvironment({ ...env, buildId: 'harmless-build-label' }));
 bad(() => browser.validateEnvironment({ ...env, buildTree: path.dirname(browser.HARNESS) }), /adjacent pinned/);
 bad(() => browser.validateEnvironment({ ...env, actualMigrationCount: 459 }));

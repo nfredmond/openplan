@@ -364,6 +364,71 @@ async function recipient(ctx) {
     await ledger({ asked: 100, paid: 90, waiting: 0, remaining: 1900 });
     await claimText(paid.reference, 'Paid', early.name, 'old_streets');
     await claimText(denied.reference, 'Denied', later.name, 'new_access');
+    // Use the actual category control row. Before the wrap fix the main panel
+    // measured 432 px after returning from the project on a 390 px phone.
+    const rowCheck = await page.evaluate(() => {
+      const main = document.querySelector('main');
+      const panel = document.querySelector('[role="group"][aria-label="Category 1"]');
+      const remove = [...panel.querySelectorAll('button')].find(el => el.innerText === 'Remove category');
+      const row = remove.parentElement;
+      const before = row.getAttribute('style');
+      const measure = () => {
+        const bounds = panel.getBoundingClientRect();
+        const buttons = [...row.querySelectorAll('button')].map(el => {
+          const rect = el.getBoundingClientRect();
+          return { label: el.innerText, inside: rect.width > 0 && rect.height > 0 &&
+            rect.left >= bounds.left && rect.right <= bounds.right && rect.left >= 0 && rect.right <= innerWidth &&
+            el.checkVisibility({ visibilityProperty: true }) };
+        });
+        return { buttons, width: main.clientWidth, scroll: main.scrollWidth };
+      };
+      const normal = measure();
+      let harmless, broken;
+      try {
+        row.style.setProperty('outline-offset', '2px');
+        harmless = measure();
+        row.style.setProperty('flex-wrap', 'nowrap');
+        broken = measure();
+      } finally {
+        if (before === null) row.removeAttribute('style');
+        else row.setAttribute('style', before);
+      }
+      return { normal, harmless, broken, restored: measure() };
+    });
+    const fits = row => row.width === 390 && row.scroll <= row.width + 1 &&
+      row.buttons.length === 3 && row.buttons.every(button => button.inside);
+    assert.deepEqual(rowCheck.normal.buttons.map(b => b.label), ['Move up', 'Move down', 'Remove category']);
+    assert.ok(fits(rowCheck.normal), 'Category actions leave the phone panel');
+    assert.deepEqual(rowCheck.normal, rowCheck.harmless, 'Outline changed category geometry');
+    assert.ok(!fits(rowCheck.broken), 'Phone check missed an unwrapped row');
+    assert.deepEqual(rowCheck.normal, rowCheck.restored, 'Category geometry not restored');
+    O.comparisons.push({ kind: 'phone-category-actions', ...rowCheck });
+    assert.equal(await page.$('[role="group"][aria-label="Categories missing from this version"]'), null, 'No proposed amendment on return');
+    // Recheck the received-amount header in view where the full-page scan
+    // could not establish its contrast at the edge of the scrollable table.
+    await page.evaluate(axeSource);
+    const received = await page.evaluate(async () => {
+      const region = document.querySelector('[aria-labelledby="measure-receipts"]');
+      const header = [...region.querySelectorAll('th')].find(el => el.innerText === 'Received');
+      const before = [region.scrollLeft, document.querySelector('main').scrollTop];
+      try {
+        header.scrollIntoView({ block:'center', inline:'center', behavior:'instant' });
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const box = header.getBoundingClientRect(), panel = region.getBoundingClientRect();
+        const visible = header.checkVisibility({visibilityProperty:true, opacityProperty:true}) &&
+          box.width > 0 && box.left >= panel.left && box.right <= panel.right &&
+          header.contains(document.elementFromPoint(box.left+box.width/2,box.top+box.height/2));
+        const result = await window.axe.run(header, { runOnly: { type: 'rule', values: ['color-contrast'] } });
+        return { visible, passes: result.passes.filter(r => r.id==='color-contrast').reduce((n,r) => n+r.nodes.length,0),
+          violations: result.violations.length, incomplete: result.incomplete.length };
+      } finally {
+        region.scrollTo({ left: before[0], behavior: 'instant' });
+        document.querySelector('main').scrollTo({ top:before[1], behavior: 'instant' });
+      }
+    });
+    O.comparisons.push({ kind:'received-header-contrast', ...received });
+    assert.ok(received.visible && received.passes > 0 && !received.violations && !received.incomplete,
+      'Recheck the visible receipt header contrast');
     await screen('phone-navigation-return');
   });
 }

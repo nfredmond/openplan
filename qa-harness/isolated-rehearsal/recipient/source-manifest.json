@@ -1,5 +1,5 @@
 {
-  "candidate": "e85d92fbc74f1d42800ae819ed17d0a7edc5aa3f",
+  "candidate": "dd7007338020f4193607239d69e92562b8519497",
   "sources": {
     "openplan/src/lib/measures/fund.ts": "67928893471c587116c59f341edc5ca071c34b52c75a48167ed38809bb39726f",
     "openplan/src/lib/measures/allocation.ts": "f6ab5595d75cb32114066f119019ab158eecb46cee1e825357c5f911727a8361",
@@ -9,10 +9,10 @@
     "openplan/src/lib/measures/fund-reads.ts": "661fbea7bf297a1be7da2be98267cd819b09546c52b7d44aad5b792784e57c02",
     "openplan/src/lib/supabase/paged-read.ts": "c6e3f63aabd8e76e77ce5868b97f957328b30f893f25008e2ecb59989d034098",
     "openplan/src/components/programs/program-creator.tsx": "1ac0bddec67459f3c31fd47d2ea497c37a355c40434ad34a88ef0eb9deb5e590",
-    "openplan/src/app/(app)/programs/[programId]/measure/page.tsx": "236dcfd32764eda3c5882a98068e6e5c083242ec811ff1782f2d35db78381db7",
+    "openplan/src/app/(app)/programs/[programId]/measure/page.tsx": "cdd066028c5da67673d2fb75316733c86f2ef9b2b6fa70ff75a59f1f9024243a",
     "openplan/src/components/measures/claim-composer.tsx": "d4b9ea19aa50fbc706deb6f4c9421a96c3bb95c15a69bf5baaf22e25a5893c81",
     "openplan/src/components/measures/claim-decision-controls.tsx": "4556fc11892c7210c3b17d0dff153b4ead32b3be233c0ba224cf24eac89a729a",
-    "openplan/src/components/measures/measure-fund-setup.tsx": "e30b78bf88c1adf423d7d6bc6b3abd734dfc2693816547def4bb98c2b1da9bee",
+    "openplan/src/components/measures/measure-fund-setup.tsx": "168ff7f2ec23469988ebfb6e232471179ab66173d3817b8b9565d96a5bf33654",
     "openplan/src/components/measures/measure-fund-panel.tsx": "9955b634a9aa2bc5a35055922164ab4f3849f4cd2c25a60851d2e053e973272e",
     "openplan/src/components/measures/measure-public-share-control.tsx": "5929a8d4f411a2f64a3727b8bf3cc1786a9e93e61d4cbd857fa38567af142565",
     "openplan/src/components/measures/recipient-composer.tsx": "7347b8783c1b010cd3f97b06709450c0c8485e50f09ef4dbf9a448287a7eb4ea",
@@ -30,16 +30,18 @@
     "openplan/src/components/ui/confirm-dialog.tsx": "3000cbb67162b1ba2a8cea6b45ecd51975b17ee2f1ab7e2aa5877e98c45dbe79",
     "openplan/src/components/measures/moe-editor.tsx": "c8e6a85d60ba572b142bcd80e7f895f7e3844d4b323b7e85cb0e20c5ca0054c9",
     "openplan/src/components/measures/basis-value-editor.tsx": "9a33b4d39156d882cca3f33c28c99c81ca773c203bbc4f8ffe7f3daf80a28c09",
-    "openplan/src/test/measure-period-page.test.tsx": "f14bdcad1f4734a225a38a8b76d57db3f7d541d91590fecac60e784df30a812a",
+    "openplan/src/test/measure-period-page.test.tsx": "8d2b65cfcca3e766fbaae09ea563fe391d90054d5832b3c1d249ce85f8c89933",
     "openplan/src/lib/measures/statement-purposes.ts": "156d1e466cffaf6e770c0a09b6438119d10b74cf1b0b6061e8217dd3007670cc",
     "openplan/src/lib/measures/oversight.ts": "60dd56c82f3e1e3d67c30e3155b927fc9d60d28f8792ffdf984211a53a8659ae",
     "openplan/src/lib/measures/receipts.ts": "d0e7d84eb252b429d289f463fe1a6cf0bfe14f3a74b05e2c0a2f7f6073ecf652",
     "openplan/src/app/(published)/measure/[shareToken]/page.tsx": "a1e981e2ac0d657007dc9d2da5d27ca930dfcdfcf8a310df9b62eb6b00d4876d",
     "openplan/src/app/api/measures/[measureId]/claims/[claimId]/documents/route.ts": "f071f02cf618ff4012bdfa63dd6b213220f2d68b1b9420162637cd213ed8bd12",
     "openplan/supabase/migrations/20261215000100_measure_claim_decision_custody.sql": "f86b09ff07ddfe7805f592b0ffc37e3aba4893e5d2a180823331ec1d3111c336",
-    "openplan/supabase/migrations/20261215000200_measure_allocation_cap_custody.sql": "b019332389ff526e8269b2e6366a084b9016d343f2a1a1461abeadde69eb913d"
+    "openplan/supabase/migrations/20261215000200_measure_allocation_cap_custody.sql": "b019332389ff526e8269b2e6366a084b9016d343f2a1a1461abeadde69eb913d",
+    "openplan/src/components/measures/allocation-rule-builder.tsx": "637768ea38ccf892f1c66adf1cfa70dc1d7b231d8890222d29f52bc7103a80ad",
+    "openplan/src/test/measure-allocation-builder-composition-and-amendments.test.tsx": "4846d612b02cd7ab02757758cb3523f601dcfb2e1d0f42f380975404e0e26f2f"
   },
-  "harnessCommit": "e85d92fbc74f1d42800ae819ed17d0a7edc5aa3f",
+  "harnessCommit": "dd7007338020f4193607239d69e92562b8519497",
   "harnessSources": {
     "qa-harness/award-job-journey.js": "9942b8b43916007d0c8dd3ca9928834720b6805a8485b3b1c1c4682b0161284d",
     "qa-harness/journey-browser-lib.js": "aa5462d5aa3e5049f4c7337361908eb8e16e1174fb6a6a3ac4aa8e2d6ad7067a",

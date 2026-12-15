@@ -13,6 +13,7 @@
     "labels-are-sentence-case.test.ts",
     "measure-allocate-route.test.ts",
     "measure-allocation-arithmetic.test.ts",
+    "measure-allocation-builder-composition-and-amendments.test.tsx",
     "measure-basis-history-editor.test.tsx",
     "measure-claim-document-custody.test.tsx",
     "measure-claim-routes.test.ts",
@@ -65,7 +66,10 @@
     "src/components/measures/basis-value-editor.tsx",
     "src/test/the-measure-fund-is-reachable.test.tsx",
     "src/app/(public)/page.tsx",
-    "src/test/public-landing-page.test.tsx"
+    "src/test/public-landing-page.test.tsx",
+    "src/components/measures/measure-fund-setup.tsx",
+    "src/components/measures/allocation-rule-builder.tsx",
+    "src/test/measure-allocation-builder-composition-and-amendments.test.tsx"
   ],
   "cases": [
     [
@@ -382,6 +386,76 @@
       "{formatMeasureClaimStatusLabel(claim.status === \"paid\" ? \"approved\" : claim.status)}</StatusBadge>",
       "measure-claim-document-custody.test.tsx",
       "retains paid backup"
+    ],
+    [
+      "src/components/measures/measure-fund-setup.tsx",
+      "// An older period may already",
+      "// A prior period may already",
+      "measure-period-page.test.tsx measure-allocation-builder-composition-and-amendments.test.tsx",
+      ""
+    ],
+    [
+      "src/components/measures/measure-fund-setup.tsx",
+      "ruleMode === \"builder\" && effectiveFromRule\n      ? orphaned",
+      "ruleMode === \"builder\"\n      ? orphaned",
+      "measure-period-page.test.tsx",
+      "checks earlier categories"
+    ],
+    [
+      "src/components/measures/measure-fund-setup.tsx",
+      "onChange={(draft) => {\n              setReviewedOmissions(null);",
+      "onChange={(draft) => {",
+      "measure-period-page.test.tsx",
+      "checks earlier categories"
+    ],
+    [
+      "src/components/measures/measure-fund-setup.tsx",
+      "!historyAvailable || reviewRequired\n          }",
+      "reviewRequired\n          }",
+      "measure-period-page.test.tsx",
+      "withholds amendments with an incomplete"
+    ],
+    [
+      "src/app/(app)/programs/[programId]/measure/page.tsx",
+      "historyAvailable={!rulesResult.error && !allocationsResult.error && !claimsResult.error}",
+      "historyAvailable={!rulesResult.error && !allocationsResult.error}",
+      "measure-period-page.test.tsx",
+      "withholds amendments with an incomplete measure_claims"
+    ],
+    [
+      "src/app/(app)/programs/[programId]/measure/page.tsx",
+      "historyAvailable={!rulesResult.error && !allocationsResult.error && !claimsResult.error}",
+      "historyAvailable={!rulesResult.error && !claimsResult.error}",
+      "measure-period-page.test.tsx",
+      "withholds amendments with an incomplete measure_allocations"
+    ],
+    [
+      "src/app/(app)/programs/[programId]/measure/page.tsx",
+      "historyAvailable={!rulesResult.error && !allocationsResult.error && !claimsResult.error}",
+      "historyAvailable={!allocationsResult.error && !claimsResult.error}",
+      "measure-period-page.test.tsx",
+      "withholds amendments with an incomplete measure_allocation_rules"
+    ],
+    [
+      "src/components/measures/measure-fund-setup.tsx",
+      "The form starts with the latest recorded version. Saving a new version keeps the earlier ones.\",\n  };",
+      "The form starts with a prior version.\",\n  };",
+      "measure-allocation-builder-composition-and-amendments.test.tsx",
+      "starts from the version in force"
+    ],
+    [
+      "src/components/measures/measure-fund-setup.tsx",
+      "reviewedOmissions !== reviewKey",
+      "false",
+      "measure-allocation-builder-composition-and-amendments.test.tsx",
+      "will not record an amendment"
+    ],
+    [
+      "src/components/measures/measure-fund-setup.tsx",
+      "setReviewedOmissions(null);\n                setEffectiveFromRule(event.target.value);",
+      "setReviewedOmissions(JSON.stringify([event.target.value, omittedReferences]));\n                setEffectiveFromRule(event.target.value);",
+      "measure-period-page.test.tsx",
+      "checks earlier categories"
     ]
   ]
 }

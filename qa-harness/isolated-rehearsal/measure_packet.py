@@ -171,6 +171,17 @@ def _role_flags(roles):
               and flags[6] == (name == "service_role"), "caller-role-flags")
 
 
+def _restored_roles(roles, copy_roles, created):
+    # The kit deliberately gives an absent service identity NOLOGIN and never copies a password.
+    # Only this specific built-in, when created by this restore, needs that narrowing here.
+    expected = dict(roles)
+    name = "supabase_functions_admin"
+    if name in created:
+        _need(roles.get(name) == [False, False, True, False, True, False, False], "function-admin-source-flags")
+        expected[name] = [False, False, True, False, False, False, False]
+    _need(copy_roles == expected, "restored-role-flags")
+
+
 def _boundary(repo, checks, output, receipt):
     _need(sys.platform == "linux" and sys.version_info[:2] == (3, 12), "python-linux-boundary")
     expected = {
@@ -418,7 +429,7 @@ def rehearse(repo, checks, output, receipt, record, require):
             result["failedPrerequisites"] = [row[0] for line in values.splitlines() if len(row := line.split("|")) == 4
                                              and row[0] in PRECHECK_LABELS and row[3] == "fail"]
             result["prechecksPassed"] = _precheck_rows(values)
-            _need(copy_roles == roles, "restored-role-flags")
+            _restored_roles(roles, copy_roles, restored["rolesCreated"])
 
             def policy_checks(after):
                 context = "after" if after else "before"
