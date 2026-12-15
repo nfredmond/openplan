@@ -331,6 +331,48 @@
       "[\"delayed\", \"not_started\"].includes",
       "award-to-reimbursement-definition-pins.test.ts",
       "names the title, the prepared note"
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      ".replace(/(\\p{L})\\p{M}+/gu, \"$1\")",
+      ".replace(/(\\p{L})\\p{M}{1,}/gu, \"$1\")",
+      "reimbursement-worksheet.test.ts",
+      ""
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      ".replace(/(\\p{L})\\p{M}+/gu, \"$1\")",
+      ".replace(/\\p{M}/gu, \"\")",
+      "reimbursement-worksheet.test.ts",
+      "does not join digits across a combining mark"
+    ],
+    [
+      "scripts/ops/capability-evidence.mjs",
+      "amountMarks(shortTitle).some((count) => count > 0)",
+      "amountMarks(shortTitle).some((count) => 0 < count)",
+      "proven-job-award.test.ts",
+      ""
+    ],
+    [
+      "scripts/ops/capability-evidence.mjs",
+      "amountMarks(shortTitle).some((count) => count > 0)",
+      "false",
+      "proven-job-award.test.ts",
+      "accepts an accented title"
+    ],
+    [
+      "scripts/ops/capability-evidence.mjs",
+      "const status = position.closed ? \"Closed\" : \"Open\";",
+      "const status = !position.closed ? \"Open\" : \"Closed\";",
+      "proven-job-award.test.ts",
+      ""
+    ],
+    [
+      "scripts/ops/capability-evidence.mjs",
+      "const status = position.closed ? \"Closed\" : \"Open\";",
+      "const status = \"Closed\";",
+      "proven-job-award.test.ts",
+      "rejects a loose page from the other side"
     ]
   ]
 }
