@@ -438,6 +438,13 @@ def overview_complete(result,folder,build):
     for img in json.loads((original/'pages/report-workspaces.json').read_bytes())['images']:
         require(digest(folder/img['file'])==img['sha256'],'workspace image copy')
     record('Checked four owner visits and the original and second workspace records')
+    path='pages/report-viewer.json'
+    require(digest(original/path)==digest(folder/path),'viewer observation copy')
+    verify_viewer=runpy.run_path(str(CHECKS/'report/report-viewer.py'))['verify']
+    receipt['viewer']=verify_viewer(folder,result,PIN,receipt['operator'],build,LABEL,read)
+    for img in json.loads((original/path).read_bytes())['images']:
+        require(digest(original/img['file'])==digest(folder/img['file'])==img['sha256'],'viewer image copy')
+    record('Checked two viewer visits and two fresh server denials after membership removal')
     return True
 
 def delivery_complete(role,result,folder,build):
@@ -782,6 +789,7 @@ def main():
         for f in ['report/review-nav.cjs','report/review-history.cjs','report/review-pin.cjs','report/report-browser.cjs',
                   'report/report-steps.cjs','report/contrast-check.cjs','queue/queue-browser.cjs',
                   'report/report-workspaces.cjs','report-workspaces.py',
+                  'report/report-viewer.cjs','report/report-viewer.py','report/report-notices.cjs',
                   'queue/queue-steps.cjs','queue/queue-guards.cjs','queue/offline-controls.cjs','review-history.py','run.py']:
             require(digest(CHECKS/f)==digest(ROOT/'operator'/'qa-harness'/'isolated-rehearsal'/f),'review source')
             if f.endswith('.cjs'): require(launch('node','--check',CHECKS/f)==0,'review syntax')
@@ -799,6 +807,8 @@ def main():
         require(digest(active)==digest(reviewed),'test source map')
         receipt['reviewLock']=digest(reviewed)
         require(digest(REPO/'openplan/src/app/globals.css')=='6357564c9c98d8b0026295a0cd3907efccced96ccd9e4b43050b107873a12b1f','focus rules')
+        require(json.loads(output('node',CHECKS/'report/report-notices.cjs'))==dict(allowed=5,rejected=21),'browser notice controls')
+        require(digest(CHECKS/'report/report-notices.cjs')=='82f0da2a548c1ec1109d0d1ab15848fbe75f59dd7e06c80b8222a8720cbfa043','browser notice bytes')
         record('Verified the reserved review inputs')
     if scope in ('queue','delivery','overview461'):
         record('Start standalone queue controls')

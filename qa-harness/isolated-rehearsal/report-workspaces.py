@@ -11,7 +11,7 @@ import json
 import re
 
 APP = 'd1bb2bd7821129d445af1676bdadfc0ebd343a20'
-SOURCE_SHA256 = '66edd1b8518fc6d0606d928d6c8ce11a952a0b92f5e609d25cbbfdc6da5da11d'
+SOURCE_SHA256 = '9659ed086199c14c24117246d290dfe9ceb70baf7c6e84c8cea561c7ae4464f6'
 UUID = r'[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}'
 FLAGS = ('projectLink', 'scope', 'onlyTarget', 'unrelatedAbsent', 'ownerCreator',
          'selectedProject', 'onlyProjectOption', 'cookieStable', 'shellStable',
@@ -128,6 +128,11 @@ def check(folder, result, app, operator, build, label, report, evidence, image_b
     require(report['pins'] == pins, 'source pins')
     require(report['schema'] == 'private.report-workspaces.v1' and report['acceptanceClaim'] is False and
             report['status'] == 'observations-recorded' and report['stage'] == 'checked' and result.get('completed') is True, 'completion')
+    notices = report['policyReports']
+    require(isinstance(notices, list) and len(notices)<=48 and 'refused' not in report and
+            report['noticeControls']==dict(allowed=5,rejected=21) and
+            all(isinstance(n,dict) and n.get('surface') in ('project','list','reports') and
+                n==dict(surface=n['surface'],disposition='report',directive='script-src',blocked='eval') for n in notices), 'policy notices')
     require(report['restored'] is True and report['originalPreserved'] is True and report['unexpectedWrites'] == 0 and
             type(report['initialExplicitSelection']) is bool and type(report['switches']) is int and
             report['switches'] == 6 and
@@ -218,6 +223,10 @@ def verify(folder, result, app, operator, build, label, read):
     harmless['annotation'] = 'Unrelated reviewer annotation.'
     require(validate(harmless) == observed, 'harmless control')
     mutations = [
+        ('policy notices', lambda a: a.update(policyReports=[dict(surface='list',disposition='enforce',directive='script-src',blocked='eval')])),
+        ('policy notices', lambda a: a.update(policyReports=[dict(surface='another',disposition='report',directive='script-src',blocked='eval')])),
+        ('policy notices', lambda a: a.update(refused=[{}])),
+        ('policy notices', lambda a: a['noticeControls'].update(rejected=0)),
         ('source pins', lambda a: a['pins'].update(buildId='different-build')),
         ('restoration', lambda a: a.update(restored=False)),
         ('original preserved', lambda a: a.update(originalSha256='0' * 64)),

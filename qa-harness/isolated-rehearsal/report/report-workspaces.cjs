@@ -1,6 +1,7 @@
 "use strict";
 // Isolated synthetic workspaces on the exact reviewed build. No hosted input.
 const fs = require('node:fs');
+const Notices = require('./report-notices.cjs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
@@ -260,7 +261,7 @@ async function exercise(ctx,pins,gate) {
   const {page,step,out,checkpoint,observations:obs}=ctx;
   const s=bound(ctx,pins,gate), file=path.join(out,'pages/report-workspaces.json');
   need(!fs.existsSync(file),'fresh report');
-  const report={schema:'private.report-workspaces.v1',acceptanceClaim:false,status:'incomplete',
+  const report={policyReports:[],noticeControls:Notices.controls(),schema:'private.report-workspaces.v1',acceptanceClaim:false,status:'incomplete',
     pins:{app:pins.app,operator:pins.operator,buildId:pins.buildId,projectSha256:sha(s.p),workspaceSha256:sha(s.w),actorSha256:s.actorSha256,label:s.label},
     sourceSha256:s.sourceSha256,visits:[],images:[],restored:false,
     skipped:['viewer-in-target-owner-in-active','revoked-membership'],
@@ -272,9 +273,9 @@ async function exercise(ctx,pins,gate) {
   const state={switching:false,switches:0,cookieWrites:0,selectionPosts:0,unexpectedWrites:0};
   const request=req=>{
     const u=new URL(req.url()), method=req.method();
-    if (method==='POST' && u.origin===ORIGIN && u.pathname==='/api/workspaces/active') {
+    if (method==='POST' && u.href===ORIGIN+'/api/workspaces/active' && req.redirectChain().length===0) {
       state.selectionPosts++; if (!state.switching) state.unexpectedWrites++;
-    } else if (!['GET','HEAD'].includes(method)) state.unexpectedWrites++;
+    } else if (!['GET','HEAD'].includes(method) && !Notices.record(req,report,[s.p,f?.p])) state.unexpectedWrites++;
   };
   const response=res=>{
     const h=res.headers()['set-cookie']||'';
