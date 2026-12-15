@@ -1,198 +1,336 @@
 {
-  "files": [
-    "assistant-operations-funding.test.ts",
-    "assistant-respond.test.ts",
-    "assistant-context-load.test.ts",
-    "assistant-project-funding-operations.test.ts",
-    "assistant-chat-tools.test.ts",
-    "assistant-chat-context.test.ts",
-    "assistant-context-route.test.ts",
-    "assistant-context.test.ts",
-    "assistant-module-lane-context.test.ts",
-    "assistant-gate-answers-match-the-decision-log.test.ts"
-  ],
   "lint": [
-    "src/lib/assistant/operations.ts",
-    "src/lib/assistant/respond.ts",
-    "src/test/assistant-operations-funding.test.ts",
-    "src/test/assistant-respond.test.ts",
-    "src/lib/assistant/context.ts",
-    "src/test/assistant-context-load.test.ts",
-    "src/test/assistant-project-funding-operations.test.ts",
-    "src/lib/assistant/chat-context.ts",
-    "src/lib/assistant/chat-tools.ts",
-    "src/test/assistant-chat-context.test.ts",
-    "src/test/assistant-chat-tools.test.ts",
-    "src/test/assistant-gate-answers-match-the-decision-log.test.ts"
+    "src/test/reimbursement-worksheet.test.ts",
+    "src/test/drawdown-worksheet-route.test.ts",
+    "src/test/proven-job-award.test.ts",
+    "src/test/proven-job-award-real-pdf.test.ts",
+    "src/test/the-worksheet-footer-covers-no-figure.test.ts",
+    "src/test/the-worksheet-disclaimer-survives-the-builtin-tier.test.ts",
+    "src/test/award-to-reimbursement-definition-pins.test.ts",
+    "src/test/a-reimbursement-worksheet-is-not-a-funders-form.test.ts",
+    "src/test/fixtures/proven-job-award.ts",
+    "scripts/ops/capability-evidence.mjs",
+    "src/lib/invoicing/reimbursement-worksheet.ts",
+    "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts"
+  ],
+  "files": [
+    "reimbursement-worksheet.test.ts",
+    "drawdown-worksheet-route.test.ts",
+    "proven-job-award.test.ts",
+    "proven-job-award-real-pdf.test.ts",
+    "the-worksheet-footer-covers-no-figure.test.ts",
+    "the-worksheet-disclaimer-survives-the-builtin-tier.test.ts",
+    "award-to-reimbursement-definition-pins.test.ts",
+    "a-reimbursement-worksheet-is-not-a-funders-form.test.ts"
   ],
   "cases": [
     [
-      "src/lib/assistant/context.ts",
-      "      .in(\"funding_award_id\", batch);",
-      "      .in(\"funding_award_id\", batch); /* same result */",
-      "assistant-context-load.test.ts",
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      "let shortTitle = title.slice(0, 48);",
+      "let shortTitle = title.substring(0, 48);",
+      "reimbursement-worksheet.test.ts",
       ""
     ],
     [
-      "src/lib/assistant/context.ts",
-      "      .in(\"funding_award_id\", batch);",
-      "      .in(\"funding_award_id\", []);",
-      "assistant-context-load.test.ts",
-      "keeps the other project"
-    ],
-    [
-      "src/lib/assistant/context.ts",
-      "      .select(\"id, funding_award_id, status, amount, retention_percent, retention_amount, due_date, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, net_amount\", { count: \"exact\" })\n      .eq(\"workspace_id\", workspaceId)\n      .in(\"funding_award_id\", batch);",
-      "      .select(\"id, funding_award_id, status, amount, retention_percent, retention_amount, due_date, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, net_amount\", { count: \"exact\" })\n      .eq(\"workspace_id\", workspaceId) /* same result */\n      .in(\"funding_award_id\", batch);",
-      "assistant-context-load.test.ts",
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      ".digest(\"hex\").slice(0, 12).toUpperCase()),",
+      ".digest(\"hex\").substring(0, 12).toUpperCase()),",
+      "drawdown-worksheet-route.test.ts",
       ""
     ],
     [
-      "src/lib/assistant/context.ts",
-      "      .select(\"id, funding_award_id, status, amount, retention_percent, retention_amount, due_date, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, net_amount\", { count: \"exact\" })\n      .eq(\"workspace_id\", workspaceId)\n      .in(\"funding_award_id\", batch);",
-      "      .select(\"id, funding_award_id, status, amount, retention_percent, retention_amount, due_date, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, net_amount\", { count: \"exact\" })\n      .eq(\"project_id\", workspaceId)\n      .in(\"funding_award_id\", batch);",
-      "assistant-context-load.test.ts",
-      "keeps the other project"
-    ],
-    [
-      "src/lib/assistant/context.ts",
-      "  const batchSize = 100;",
-      "  const batchSize = 100; /* same result */",
-      "assistant-context-load.test.ts",
+      "src/test/reimbursement-worksheet.test.ts",
+      "  const reference = \"A1B2C3D4E5F6\";",
+      "  const reference = \"A1B2C3\" + \"D4E5F6\";",
+      "reimbursement-worksheet.test.ts",
       ""
     ],
     [
-      "src/lib/assistant/context.ts",
-      "  const batchSize = 100;",
-      "  const batchSize = 500;",
-      "assistant-context-load.test.ts",
-      "reads every scoped invoice batch"
-    ],
-    [
-      "src/lib/assistant/context.ts",
-      "      if (!validFundingId(row?.id) || seen.has(row.id) || !batch.includes(row.funding_award_id)) {",
-      "      if (!validFundingId(row?.id) || seen.has(row.id) || !batch.includes(row.funding_award_id)) /* same */ {",
-      "assistant-context-load.test.ts",
+      "src/test/drawdown-worksheet-route.test.ts",
+      "    const secondId = \"55555555-5555-4555-8555-555555555555\";",
+      "    const secondId = \"55555555-5555-4555-8555-555555555555\".toLowerCase();",
+      "drawdown-worksheet-route.test.ts",
       ""
     ],
     [
-      "src/lib/assistant/context.ts",
-      "      if (!validFundingId(row?.id) || seen.has(row.id) || !batch.includes(row.funding_award_id)) {",
-      "      if (!validFundingId(row?.id) || !batch.includes(row.funding_award_id)) {",
-      "assistant-context-load.test.ts",
-      "reads every scoped invoice batch"
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      "const label = (shortTitle: string) => `${WORKSHEET_FOOTER_NOTE} | ${shortTitle} [${reference}]${status}`;",
+      "const label = (shortTitle: string) => `${shortTitle} [${reference}]${status}`;",
+      "reimbursement-worksheet.test.ts",
+      "keeps the full disclaimer and a readable short award title"
     ],
     [
-      "src/lib/assistant/operations.ts",
-      "  const projectForAwards = context.fundingSummary.awardsOnPrimaryProject ? context.project : null;",
-      "  const projectForAwards = context.fundingSummary.awardsOnPrimaryProject ? context.project : null; /* same result */",
-      "assistant-project-funding-operations.test.ts",
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      "return label(shortTitle);",
+      "return `${WORKSHEET_FOOTER_NOTE} | ${shortTitle}`;",
+      "reimbursement-worksheet.test.ts",
+      "prints the filing reference and disclaimer on every built-in page with page numbers"
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      "\"F1\", 8) > 490",
+      "\"F1\", 8) > 800",
+      "reimbursement-worksheet.test.ts",
+      "bounds wide and huge repeated titles within the narrower A4 footer"
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      ".normalize(\"NFKD\")",
+      ".normalize(\"NFC\")",
+      "reimbursement-worksheet.test.ts",
+      "uses printable title text and preserves the full escaped original in the body"
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      ".replace(/[^\\x20-\\x7e]|[<>&]/g, \" \")",
+      ".replace(/[^\\x20-\\x7e]/g, \" \")",
+      "reimbursement-worksheet.test.ts",
+      "uses printable title text and preserves the full escaped original in the body"
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      "if (!/^[A-F0-9]{12}$/.test(reference)) throw new Error(\"Invalid worksheet filing reference\");",
+      "if (false) throw new Error(\"Invalid worksheet filing reference\");",
+      "reimbursement-worksheet.test.ts",
+      "refuses raw IDs and malformed filing references"
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      "<span><strong>Award:</strong> ${esc(awardTitle)}</span>",
+      "<span><strong>Award:</strong> ${esc(awardTitle.slice(0, 48))}</span>",
+      "reimbursement-worksheet.test.ts",
+      "uses printable title text and preserves the full escaped original in the body"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "openplan:reimbursement-worksheet:award:v1\\0",
+      "openplan:reimbursement-worksheet:wrong-domain:v1\\0",
+      "drawdown-worksheet-route.test.ts",
+      "feeds the renderer the disclaimer as its per-page footer"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "${award.id.toLowerCase()}",
+      "${award.title ?? \"Untitled award\"}",
+      "drawdown-worksheet-route.test.ts",
+      "distinguishes duplicate award titles and keeps a reference through a rename"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "footerLabel: buildWorksheetFooterLabel(award, createHash(\"sha256\")",
+      "footerLabel: buildWorksheetFooterLabel({ title: \"Other award\" }, createHash(\"sha256\")",
+      "drawdown-worksheet-route.test.ts",
+      "feeds the renderer the disclaimer as its per-page footer"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "      title: WORKSHEET_DOCUMENT_TITLE,",
+      "      title: `${WORKSHEET_DOCUMENT_TITLE}: ${award.title}`,",
+      "drawdown-worksheet-route.test.ts",
+      "keeps unbounded award titles and private records out of repeated renderer text"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "footerLabel: buildWorksheetFooterLabel(award, createHash(\"sha256\")\n        .update(`openplan:reimbursement-worksheet:award:v1\\0${award.id.toLowerCase()}`)\n        .digest(\"hex\").slice(0, 12).toUpperCase()),",
+      "footerLabel: `PRIVATE-NOTE ${award.closure_note ?? \"\"}`,",
+      "drawdown-worksheet-route.test.ts",
+      "keeps unbounded award titles and private records out of repeated renderer text"
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      "award.spending_status === \"fully_spent\"",
+      "\"fully_spent\" === award.spending_status",
+      "drawdown-worksheet-route.test.ts",
       ""
     ],
     [
-      "src/lib/assistant/operations.ts",
-      "  const projectForAwards = context.fundingSummary.awardsOnPrimaryProject ? context.project : null;",
-      "  const projectForAwards = context.project;",
-      "assistant-project-funding-operations.test.ts",
-      "withholds project actions for other program awards"
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      "award.spending_status === \"fully_spent\"",
+      "award.spending_status === \"closed\"",
+      "drawdown-worksheet-route.test.ts",
+      "prints only the recorded spending status"
     ],
     [
-      "src/lib/assistant/respond.ts",
-      "            ? \"Review each program award in Grants. The primary project alone cannot establish an invoice link.\"",
-      "            ? \"Review each program award in Grants. The primary project alone cannot establish an invoice link. \"",
-      "assistant-respond.test.ts",
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "obligated_on, spending_status, closure_basis",
+      "obligated_on,  spending_status, closure_basis",
+      "drawdown-worksheet-route.test.ts",
       ""
     ],
     [
-      "src/lib/assistant/respond.ts",
-      "            ? \"Review each program award in Grants. The primary project alone cannot establish an invoice link.\"",
-      "            ? \"Review each program award in Grants. Use the primary project to link every invoice.\"",
-      "assistant-respond.test.ts",
-      "does not attach another project"
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "obligated_on, spending_status, closure_basis",
+      "obligated_on, closure_basis",
+      "drawdown-worksheet-route.test.ts",
+      "prints only the recorded spending status"
     ],
     [
-      "src/lib/assistant/chat-context.ts",
-      "      lines.push(\"These award balances cover the program. Review each award in Grants before assigning any amount or packet to a project.\");",
-      "      lines.push(\"These award balances cover the program.  Review each award in Grants before assigning any amount or packet to a project.\");",
-      "assistant-context-load.test.ts",
+      "src/test/fixtures/proven-job-award.ts",
+      "journey.award.awardId.toLowerCase()",
+      "String(journey.award.awardId).toLowerCase()",
+      "proven-job-award.test.ts",
       ""
     ],
     [
-      "src/lib/assistant/chat-context.ts",
-      "      lines.push(\"These award balances cover the program. Review each award in Grants before assigning any amount or packet to a project.\");",
-      "      lines.push(\"These amounts are for the primary project. Review each award in Grants before assigning any amount or packet to a project.\");",
-      "assistant-context-load.test.ts",
-      "keeps the other project"
+      "src/test/fixtures/proven-job-award.ts",
+      "journey.award.awardId.toLowerCase()",
+      "journey.award.title.toLowerCase()",
+      "proven-job-award.test.ts",
+      "pins the bytes the fixture builds"
     ],
     [
-      "src/lib/assistant/respond.ts",
-      "          ? `Committed award dollars are logged, but ${formatCurrency(uninvoicedAwardAmount ?? 0)} is still uninvoiced.${reimbursementPacketCount > 0 ? ` ${reimbursementPacketCount} reimbursement packet${reimbursementPacketCount === 1 ? \" is\" : \"s are\"} already on the project.` : \"\"}`\n          : awardCount > 0 ? \"No uninvoiced balance remains on the linked awards.\" : \"No committed awards are linked.\"),\n        (overdueDecisionCount ?? 0) > 0",
-      "          ? `Committed award dollars are logged, but ${formatCurrency(uninvoicedAwardAmount ?? 0)} is still uninvoiced.${reimbursementPacketCount > 0 ? ` ${reimbursementPacketCount} reimbursement packet${reimbursementPacketCount === 1 ? \" is\" : \"s are\"} already on the project.` : \"\"}`\n          : awardCount > 0 ? \"\" + \"No uninvoiced balance remains on the linked awards.\" : \"No committed awards are linked.\"),\n        (overdueDecisionCount ?? 0) > 0",
-      "assistant-respond.test.ts",
+      "scripts/ops/capability-evidence.mjs",
+      "printedReference !== reference",
+      "reference !== printedReference",
+      "proven-job-award.test.ts",
       ""
     ],
     [
-      "src/lib/assistant/respond.ts",
-      "          ? `Committed award dollars are logged, but ${formatCurrency(uninvoicedAwardAmount ?? 0)} is still uninvoiced.${reimbursementPacketCount > 0 ? ` ${reimbursementPacketCount} reimbursement packet${reimbursementPacketCount === 1 ? \" is\" : \"s are\"} already on the project.` : \"\"}`\n          : awardCount > 0 ? \"No uninvoiced balance remains on the linked awards.\" : \"No committed awards are linked.\"),\n        (overdueDecisionCount ?? 0) > 0",
-      "          ? `Committed award dollars are logged, but ${formatCurrency(uninvoicedAwardAmount ?? 0)} is still uninvoiced.${reimbursementPacketCount > 0 ? ` ${reimbursementPacketCount} reimbursement packet${reimbursementPacketCount === 1 ? \" is\" : \"s are\"} already on the project.` : \"\"}`\n          : awardCount > 0 ? \"A balance remains on the linked awards.\" : \"No committed awards are linked.\"),\n        (overdueDecisionCount ?? 0) > 0",
-      "assistant-respond.test.ts",
-      "distinguishes unknown reimbursement availability from zero"
+      "scripts/ops/capability-evidence.mjs",
+      "printedReference !== reference",
+      "false",
+      "proven-job-award.test.ts",
+      "rejects a loose page from another award"
     ],
     [
-      "src/lib/assistant/respond.ts",
-      "          ? `${formatCurrency(uninvoicedAwardAmount)} of this program's awards remains uninvoiced.${(reimbursementPacketCount ?? 0) > 0 ? ` ${reimbursementPacketCount} reimbursement packet${reimbursementPacketCount === 1 ? \" is\" : \"s are\"} already open on the primary project.` : \"\"}`\n          : awardCount > 0 ? \"No uninvoiced balance remains on the linked awards.\" : \"No committed awards are linked.\"),\n        (overdueDecisionCount ?? 0) > 0",
-      "          ? `${formatCurrency(uninvoicedAwardAmount)} of this program's awards remains uninvoiced.${(reimbursementPacketCount ?? 0) > 0 ? ` ${reimbursementPacketCount} reimbursement packet${reimbursementPacketCount === 1 ? \" is\" : \"s are\"} already open on the primary project.` : \"\"}`\n          : awardCount > 0 ? \"\" + \"No uninvoiced balance remains on the linked awards.\" : \"No committed awards are linked.\"),\n        (overdueDecisionCount ?? 0) > 0",
-      "assistant-respond.test.ts",
+      "scripts/ops/capability-evidence.mjs",
+      "printedStatus !== status",
+      "status !== printedStatus",
+      "proven-job-award.test.ts",
       ""
     ],
     [
-      "src/lib/assistant/respond.ts",
-      "          ? `${formatCurrency(uninvoicedAwardAmount)} of this program's awards remains uninvoiced.${(reimbursementPacketCount ?? 0) > 0 ? ` ${reimbursementPacketCount} reimbursement packet${reimbursementPacketCount === 1 ? \" is\" : \"s are\"} already open on the primary project.` : \"\"}`\n          : awardCount > 0 ? \"No uninvoiced balance remains on the linked awards.\" : \"No committed awards are linked.\"),\n        (overdueDecisionCount ?? 0) > 0",
-      "          ? `${formatCurrency(uninvoicedAwardAmount)} of this program's awards remains uninvoiced.${(reimbursementPacketCount ?? 0) > 0 ? ` ${reimbursementPacketCount} reimbursement packet${reimbursementPacketCount === 1 ? \" is\" : \"s are\"} already open on the primary project.` : \"\"}`\n          : awardCount > 0 ? \"A balance remains on the linked awards.\" : \"No committed awards are linked.\"),\n        (overdueDecisionCount ?? 0) > 0",
-      "assistant-respond.test.ts",
-      "distinguishes unknown reimbursement availability from zero"
+      "scripts/ops/capability-evidence.mjs",
+      "printedStatus !== status",
+      "false",
+      "proven-job-award.test.ts",
+      "rejects a loose page from the other side"
     ],
     [
-      "src/lib/assistant/respond.ts",
-      "          ? \"The gap against the primary project's funding need is unassessed.\"",
-      "          ? \"\" + \"The gap against the primary project's funding need is unassessed.\"",
-      "assistant-respond.test.ts",
+      "scripts/ops/capability-evidence.mjs",
+      "printedTitle !== shortTitle",
+      "shortTitle !== printedTitle",
+      "proven-job-award.test.ts",
       ""
     ],
     [
-      "src/lib/assistant/respond.ts",
-      "          ? \"The gap against the primary project's funding need is unassessed.\"",
-      "          ? \"The project is fully funded.\"",
-      "assistant-respond.test.ts",
-      "distinguishes unknown reimbursement availability from zero"
+      "scripts/ops/capability-evidence.mjs",
+      "printedTitle !== shortTitle",
+      "false",
+      "proven-job-award.test.ts",
+      "rejects a loose page with another award title"
     ],
     [
-      "src/lib/assistant/operations.ts",
-      "    context.stageGateSummary.decisionsRead.readable\n      && !context.stageGateSummary.blockedGate",
-      "    context.stageGateSummary.decisionsRead.readable\n      && !context.stageGateSummary.blockedGate /* same result */",
-      "assistant-context-load.test.ts",
+      "scripts/ops/capability-evidence.mjs",
+      "found[0][4] !== String(index + 1)",
+      "String(index + 1) !== found[0][4]",
+      "proven-job-award.test.ts",
       ""
     ],
     [
-      "src/lib/assistant/operations.ts",
-      "    context.stageGateSummary.decisionsRead.readable\n      && !context.stageGateSummary.blockedGate",
-      "    false\n      && !context.stageGateSummary.blockedGate",
-      "assistant-context-load.test.ts",
-      "keeps a project-only reimbursement answer"
+      "scripts/ops/capability-evidence.mjs",
+      "found[0][4] !== String(index + 1)",
+      "false",
+      "proven-job-award.test.ts",
+      "rejects an unnumbered"
     ],
     [
-      "src/lib/assistant/operations.ts",
-      "    context.stageGateSummary.decisionsRead.readable\n      && !context.stageGateSummary.blockedGate",
-      "    context.stageGateSummary.decisionsRead.readable\n      && !context.stageGateSummary.blockedGate /* same result */",
-      "assistant-context-load.test.ts",
+      "scripts/ops/capability-evidence.mjs",
+      "found[0][5] !== String(pages.length)",
+      "String(pages.length) !== found[0][5]",
+      "proven-job-award.test.ts",
       ""
     ],
     [
-      "src/lib/assistant/operations.ts",
-      "    context.stageGateSummary.decisionsRead.readable\n      && !context.stageGateSummary.blockedGate",
-      "    false\n      && !context.stageGateSummary.blockedGate",
-      "assistant-context-load.test.ts",
-      "withholds retained terms on a failed project opportunity read"
+      "scripts/ops/capability-evidence.mjs",
+      "found[0][5] !== String(pages.length)",
+      "false",
+      "proven-job-award.test.ts",
+      "rejects an unnumbered"
+    ],
+    [
+      "scripts/ops/capability-evidence.mjs",
+      "found.length !== 1 || found[0][4]",
+      "1 !== found.length || found[0][4]",
+      "proven-job-award.test.ts",
+      ""
+    ],
+    [
+      "scripts/ops/capability-evidence.mjs",
+      "found.length !== 1 || found[0][4]",
+      "found.length === 0 || found[0][4]",
+      "proven-job-award.test.ts",
+      "rejects an unnumbered"
+    ],
+    [
+      "scripts/ops/capability-evidence.mjs",
+      "shortTitle !== title && !shortened",
+      "!shortened && shortTitle !== title",
+      "proven-job-award.test.ts",
+      ""
+    ],
+    [
+      "scripts/ops/capability-evidence.mjs",
+      "shortTitle !== title && !shortened",
+      "false",
+      "proven-job-award.test.ts",
+      "rejects a loose page with another award title"
+    ],
+    [
+      "src/test/the-worksheet-disclaimer-survives-the-builtin-tier.test.ts",
+      "      footerLabel,",
+      "      footerLabel: footerLabel,",
+      "the-worksheet-disclaimer-survives-the-builtin-tier.test.ts",
+      ""
+    ],
+    [
+      "src/test/the-worksheet-disclaimer-survives-the-builtin-tier.test.ts",
+      "      footerLabel,",
+      "      footerLabel: WORKSHEET_FOOTER_NOTE,",
+      "the-worksheet-disclaimer-survives-the-builtin-tier.test.ts",
+      "keeps the page numbering"
+    ],
+    [
+      "src/test/the-worksheet-footer-covers-no-figure.test.ts",
+      "thirtyLineWorksheet(), { footerLabel }",
+      "thirtyLineWorksheet(), { footerLabel: footerLabel }",
+      "the-worksheet-footer-covers-no-figure.test.ts",
+      ""
+    ],
+    [
+      "src/test/the-worksheet-footer-covers-no-figure.test.ts",
+      "thirtyLineWorksheet(), { footerLabel }",
+      "thirtyLineWorksheet(), { footerLabel: footerLabel.replace(\"B3537BBB273E\", \"000000000000\") }",
+      "the-worksheet-footer-covers-no-figure.test.ts",
+      "prints every invoice row"
+    ],
+    [
+      "src/test/proven-job-award-real-pdf.test.ts",
+      "return renderHtmlToPdf(html, { footerLabel });",
+      "return renderHtmlToPdf(html, { footerLabel: footerLabel });",
+      "proven-job-award-real-pdf.test.ts",
+      ""
+    ],
+    [
+      "src/test/proven-job-award-real-pdf.test.ts",
+      "return renderHtmlToPdf(html, { footerLabel });",
+      "return renderHtmlToPdf(html, { footerLabel: WORKSHEET_FOOTER_NOTE });",
+      "proven-job-award-real-pdf.test.ts",
+      "accepts every role's two worksheets"
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      "[\"active\", \"delayed\", \"not_started\"].includes",
+      "[\"delayed\", \"active\", \"not_started\"].includes",
+      "award-to-reimbursement-definition-pins.test.ts",
+      ""
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      "[\"active\", \"delayed\", \"not_started\"].includes",
+      "[\"delayed\", \"not_started\"].includes",
+      "award-to-reimbursement-definition-pins.test.ts",
+      "names the title, the prepared note"
     ]
   ]
 }
