@@ -644,6 +644,9 @@ describe("the annual statement route", () => {
     expect(html).toContain("The ordinance may call for no deduction.");
     expect(html).toContain("Check the ordinance and period records to confirm which applies.");
     expect(html).toContain("A matching total does not show whether the agency recorded all receipts, deductions and reserves.");
+    expect(html).toContain("Recorded receipts less recorded deductions and reserves.");
+    expect(html).toContain("If a deduction or reserve is missing from these figures, the amount left could be lower.");
+    expect(html).not.toMatch(/Because not everything taken out|the amount the purposes below were given/);
     expect(html).not.toMatch(/Either those amounts were worked out by hand|nothing these periods received is left unexplained/);
   });
 

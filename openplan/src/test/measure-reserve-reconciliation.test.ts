@@ -210,6 +210,7 @@ const UNLISTED_ALLOCATION = {
 function division(
   overrides: {
     reserves?: readonly MeasureReserveRecord[];
+    takes?: typeof TAKES;
     allocations?: ReturnType<typeof allocationRows>;
     withUnlistedHeading?: boolean;
   } = {}
@@ -234,7 +235,7 @@ function division(
     rule: ORDINANCE,
     ruleUnavailableSentence: null,
     recipients: [],
-    offTheTopRead: { ok: true, takes: TAKES },
+    offTheTopRead: { ok: true, takes: overrides.takes ?? TAKES },
     reserveRead: { ok: true, reserves: [...(overrides.reserves ?? RESERVES)] },
     allocations,
     fiscalYearLabel: null,
@@ -653,8 +654,17 @@ describe("the public chain, built from what those periods stored", () => {
     });
     if (unreadable.kind !== "divided") throw new Error("expected a divided period set");
     expect(unreadable.heldBack.isFloor).toBe(true);
+    expect(unreadable.heldBack.coverageSentence).toContain("may be lower than what was actually kept back");
     expect(unreadable.heldBack.coverageSentence).toContain("could not be read");
     expect(unreadable.leftToDivide.coverageSentence).toContain("could be lower");
+  });
+
+  it("keeps a missing deduction amount distinct from a known additional cost", () => {
+    const result = division({ takes: [{ ...TAKES[0], amount: "-1.00" }, ...TAKES.slice(1)] });
+    if (result.kind !== "divided") throw new Error("expected a divided period set");
+    expect(result.takenOut.isFloor).toBe(true);
+    expect(result.takenOut.coverageSentence).toContain("may be lower than what was actually taken");
+    expect(result.leftToDivide.coverageSentence).toContain("If a deduction or reserve is missing");
   });
 });
 

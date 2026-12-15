@@ -578,6 +578,8 @@ describe("the public measure oversight page", () => {
     await renderPage();
     expect(figureAmount("Taken out first")).toBe(0);
     expect(screen.getByText(/The ordinance may call for no deduction/)).toBeTruthy();
+    expect(screen.getByText(/If a deduction or reserve is missing from these figures, the amount left could be lower/)).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/Because not everything taken out|the amount the purposes below were given/);
     expect(screen.getByText(/Check the ordinance and period records to confirm which applies/)).toBeTruthy();
     expect(screen.getByText(/A matching total does not show whether the agency recorded all receipts, deductions and reserves/)).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/Either those amounts were worked out by hand|nothing these periods received is left unexplained/);
