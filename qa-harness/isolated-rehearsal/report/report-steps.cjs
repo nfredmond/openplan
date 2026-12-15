@@ -4,6 +4,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const assert = require('node:assert/strict');
 const S = require('./safeguards.cjs');
+const C = require('./contrast-check.cjs');
 const ORIGIN = 'http://localhost:3590';
 const ensure = (value, label) => assert.ok(value, label);
 
@@ -224,6 +225,7 @@ async function report(ctx) {
   let reportId;
   const reportRoute = () => '/reports/' + reportId;
   const finding = issue => O.findings.push({ issue });
+  const contrastControlWidths = new Set();
 
   async function answer(route, method, action, status, observation = null) {
     const pending = page.waitForResponse(r => new URL(r.url()).origin === ORIGIN && new URL(r.url()).pathname === route && r.request().method() === method, { timeout: 90000 });
@@ -309,6 +311,25 @@ async function report(ctx) {
       const row = { screen: slug, width, geometryBeforeUnroll: geometry, restored, unrolledForAxe: true, axeEngine: result.results.testEngine, violations, incompleteRules: result.results.incomplete.map(r => r.id) };
       O.screens.push(row);
       fs.writeFileSync(path.join(out, 'pages', `${slug}-${width}-axe.json`), scrub(JSON.stringify(result.results, null, 2)), { flag: 'wx' });
+      // Axe keeps its original classification. Measure the known incomplete
+      // text independently, in the restored 900 px panel, without saving pixels.
+      let supplemental;
+      try {
+        supplemental = await C.collect({ page: target, results: result.results, screen: slug, width, controlWidths: contrastControlWidths });
+      } catch (error) {
+        if (error.contrastEvidence) supplemental = error.contrastEvidence;
+        else supplemental = { screen: slug, width, status: 'missing', missing: ['supplemental-operation-failed'] };
+        // The failed measurement is durable before an unsafe restoration stops.
+        fs.writeFileSync(path.join(out, 'pages', `${slug}-${width}-contrast.json`), JSON.stringify(supplemental, null, 2), { flag: 'wx' });
+        (O.contrast ??= []).push(supplemental);
+        finding('Supplemental contrast measurement requires review at ' + slug + ' ' + width);
+        if (/could not restore the document/.test(error.message)) throw error;
+      }
+      if (supplemental && !(O.contrast || []).includes(supplemental)) {
+        fs.writeFileSync(path.join(out, 'pages', `${slug}-${width}-contrast.json`), JSON.stringify(supplemental, null, 2), { flag: 'wx' });
+        (O.contrast ??= []).push(supplemental);
+        if (supplemental.status !== 'pass') finding('Supplemental contrast measurement requires review at ' + slug + ' ' + width);
+      }
       if (slug === 'disclosure-landing' && [...result.results.violations, ...result.results.incomplete].some(rule => rule.id === 'aria-prohibited-attr'))
         finding('Check the source navigation label at ' + width);
       if (geometry.horizontalScroll) finding(slug + ' has horizontal overflow at ' + width);
@@ -521,7 +542,7 @@ async function report(ctx) {
     await go('/my-work');
     await page.setViewport({ width: 1440, height: 1000 });
   });
-  O.limitations.push('Jurisdiction is cleared only on the newly created synthetic project. It remains unresolved. No real legal applicability or adoption decision is made.', 'Light appearance only. Axe, geometry and rendered text do not establish complete accessibility, screen-reader use or visual quality.', 'My Work lists stale reports, not current or unassessed reports. Absence there is tested as queue behavior, not evidence readiness.', 'Grants and Operations are observations where no report-specific row exists. No missing row establishes parity.', 'Browser and Node boundaries do not govern application-server egress. The lead owns the isolated service configuration.');
+  O.limitations.push('Jurisdiction is cleared only on the newly created synthetic project. It remains unresolved. No real legal applicability or adoption decision is made.', 'Light appearance only. Axe, geometry and rendered text do not establish complete accessibility, screen-reader use or visual quality.', 'Supplemental contrast samples plain text at centered real-panel positions only. It preserves axe incomplete classifications. Unsupported compositing, missing targets or unstable pixels remain missing; it does not cover screen readers, other themes or every scroll position. Occlusion uses a 3 px grid within each non-space character range; sub-grid covers can be missed. Background minima include each whole character rectangle, conservatively including whitespace. No screenshot bytes are retained by the supplement.', 'My Work lists stale reports, not current or unassessed reports. Absence there is tested as queue behavior, not evidence readiness.', 'Grants and Operations are observations where no report-specific row exists. No missing row establishes parity.', 'Browser and Node boundaries do not govern application-server egress. The lead owns the isolated service configuration.');
 }
 
 module.exports = { navigate, report, visibleLink, bounded, buttonClear, jurisdictionButton, validateSavedJurisdiction, clickJurisdiction, observeJurisdictionSave, readDisclosure, sourceNavigation };

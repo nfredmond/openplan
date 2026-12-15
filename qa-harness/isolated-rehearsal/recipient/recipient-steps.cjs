@@ -326,6 +326,31 @@ async function recipient(ctx) {
           return [period.innerText, name, ...values.map(el => el.innerText)];
         });
       });
+      const readPayment = () => popup.evaluate(() => {
+        const tables = [...document.querySelectorAll('table')].filter(el =>
+          el.tHead?.rows[0]?.cells[1]?.textContent?.trim() === 'Asked for');
+        if (tables.length !== 1 || tables[0].tBodies[0].rows.length !== 1) throw Error('Expected one recipient');
+        const row = tables[0].tBodies[0].rows[0];
+        const entries = [...row.querySelectorAll('td > .value')];
+        if (entries.length !== 3 || entries.some(el => !el.checkVisibility({visibilityProperty:true, opacityProperty:true}))) {
+          throw Error('Incomplete or hidden payment figures');
+        }
+        return entries.map(el => el.innerText);
+      });
+      const payment = await readPayment();
+      const checkPayment = values => {
+        const [asked, paid, status] = values.map(S.normalize);
+        assert.deepEqual(asked.match(/USD [0-9.,]+/g), ['USD 100.00'], 'Gross request');
+        assert.deepEqual(paid.match(/USD [0-9.,]+/g), ['USD 90.00', 'USD 10.00'], 'Paid amount and retention');
+        assert.match(paid, /USD 10[.]00 recorded as held back on 1 paid claim[.]/, 'Recorded holdback');
+        assert.match(status, /No claims waiting on a decision or payment[.]/);
+        assert.match(status, /1 not counted/);
+        assert.doesNotMatch(status, /USD|Nothing outstanding/);
+      };
+      checkPayment(payment);
+      checkPayment(payment.map(text => '  ' + text));
+      assert.throws(() => checkPayment(payment.map(text => text.replace('10.00','10.01'))), /Paid amount and retention/);
+      assert.throws(() => checkPayment([payment[0], payment[1], 'Nothing outstanding']), /No claims waiting/);
       const openedPurposes = await readPurposes();
       S.validatePurposeRows(openedPurposes);
       const response = await popup.reload({ waitUntil: 'load', timeout: 45000 });
@@ -348,6 +373,10 @@ async function recipient(ctx) {
         el.checkVisibility({ visibilityProperty: true }) && el.previousElementSibling.checkVisibility({ visibilityProperty: true })
       ).map(el => [el.previousElementSibling.innerText, el.innerText]));
       S.validateFigures(figures);
+      const reloadedPayment = await readPayment();
+      checkPayment(reloadedPayment);
+      assert.deepEqual(reloadedPayment.map(S.normalize), payment.map(S.normalize), 'Payment notes changed on reload');
+      O.comparisons.push({ kind: 'recipient-payment', cells: reloadedPayment.map(S.normalize) });
       const retainedPurposes = await readPurposes();
       S.validatePurposeRows(retainedPurposes);
       assert.deepEqual(retainedPurposes, openedPurposes, 'Purpose rows changed on reload');
@@ -407,28 +436,45 @@ async function recipient(ctx) {
     // Recheck the received-amount header in view where the full-page scan
     // could not establish its contrast at the edge of the scrollable table.
     await page.evaluate(axeSource);
-    const received = await page.evaluate(async () => {
-      const region = document.querySelector('[aria-labelledby="measure-receipts"]');
-      const header = [...region.querySelectorAll('th')].find(el => el.innerText === 'Received');
-      const before = [region.scrollLeft, document.querySelector('main').scrollTop];
-      try {
-        header.scrollIntoView({ block:'center', inline:'center', behavior:'instant' });
-        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        const box = header.getBoundingClientRect(), panel = region.getBoundingClientRect();
-        const visible = header.checkVisibility({visibilityProperty:true, opacityProperty:true}) &&
-          box.width > 0 && box.left >= panel.left && box.right <= panel.right &&
-          header.contains(document.elementFromPoint(box.left+box.width/2,box.top+box.height/2));
-        const result = await window.axe.run(header, { runOnly: { type: 'rule', values: ['color-contrast'] } });
-        return { visible, passes: result.passes.filter(r => r.id==='color-contrast').reduce((n,r) => n+r.nodes.length,0),
-          violations: result.violations.length, incomplete: result.incomplete.length };
-      } finally {
-        region.scrollTo({ left: before[0], behavior: 'instant' });
-        document.querySelector('main').scrollTo({ top:before[1], behavior: 'instant' });
-      }
-    });
-    O.comparisons.push({ kind:'received-header-contrast', ...received });
-    assert.ok(received.visible && received.passes > 0 && !received.violations && !received.incomplete,
-      'Recheck the visible receipt header contrast');
+    for (const label of ['Received', 'Adopted forecast']) {
+      const check = await page.evaluate(async label => {
+        const region = document.querySelector('[aria-labelledby="measure-receipts"]');
+        const headers = [...region.querySelectorAll('th')].filter(el => el.innerText === label);
+        if (headers.length !== 1) throw new Error('Missing receipt column');
+        const header = headers[0], style = header.getAttribute('style');
+        const before = [region.scrollLeft, document.querySelector('main').scrollTop];
+        const restore = () => style === null ? header.removeAttribute('style') : header.setAttribute('style', style);
+        async function inspect() {
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          const box = header.getBoundingClientRect(), panel = region.getBoundingClientRect();
+          const visible = header.checkVisibility({visibilityProperty:true, opacityProperty:true}) &&
+            box.width > 0 && box.left >= panel.left && box.right <= panel.right &&
+            header.contains(document.elementFromPoint(box.left+box.width/2,box.top+box.height/2));
+          const result = await window.axe.run(header, { runOnly: { type: 'rule', values: ['color-contrast'] } });
+          return { visible, passes: result.passes.filter(r => r.id==='color-contrast').reduce((n,r) => n+r.nodes.length,0),
+            violations: result.violations.length, incomplete: result.incomplete.length };
+        }
+        try {
+          header.scrollIntoView({ block:'center', inline:'center', behavior:'instant' });
+          const normal = await inspect();
+          header.style.setProperty('outline-offset', '1px');
+          const harmless = await inspect();
+          header.style.setProperty('color', '#dddddd', 'important');
+          header.style.setProperty('background-color', '#ffffff', 'important');
+          const broken = await inspect();
+          restore();
+          return { normal, harmless, broken, restored: await inspect() };
+        } finally {
+          restore();
+          region.scrollTo({ left: before[0], behavior: 'instant' });
+          document.querySelector('main').scrollTo({ top:before[1], behavior: 'instant' });
+        }
+      }, label);
+      O.comparisons.push({ kind:'receipt-header-contrast', label, ...check });
+      const clear = item => item.visible && item.passes > 0 && !item.violations && !item.incomplete;
+      assert.ok(clear(check.normal) && clear(check.harmless) && clear(check.restored), 'Inspect ' + label + ' contrast');
+      assert.ok(check.broken.visible && check.broken.violations === 1 && !check.broken.incomplete, 'Missed bad contrast for ' + label);
+    }
     await screen('phone-navigation-return');
   });
 }

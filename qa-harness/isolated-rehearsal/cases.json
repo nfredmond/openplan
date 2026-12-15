@@ -37,39 +37,41 @@
     "workspace-summary.test.ts"
   ],
   "lint": [
+    "src/app/(app)/dashboard/page.tsx",
     "src/app/(app)/programs/[programId]/measure/page.tsx",
+    "src/app/(public)/page.tsx",
     "src/app/(published)/measure/[shareToken]/page.tsx",
     "src/app/api/measures/[measureId]/periods/[periodId]/allocate/route.ts",
-    "src/components/measures/claim-decision-controls.tsx",
-    "src/lib/measures/allocation.ts",
-    "src/lib/measures/oversight.ts",
-    "src/lib/measures/receipts.ts",
-    "src/lib/measures/statement-purposes.ts",
-    "src/test/measure-allocate-route.test.ts",
-    "src/test/measure-allocation-arithmetic.test.ts",
-    "src/test/measure-claim-document-custody.test.tsx",
-    "src/test/measure-oversight-public-page.test.tsx",
-    "src/test/measure-oversight-routes.test.ts",
-    "src/test/measure-period-page.test.tsx",
-    "src/test/measure-receipt-ledger.test.ts",
-    "src/app/(app)/dashboard/page.tsx",
     "src/components/dashboard/coming-up-rail.tsx",
     "src/components/dashboard/dashboard-day-refresh.tsx",
+    "src/components/measures/allocation-rule-builder.tsx",
+    "src/components/measures/basis-value-editor.tsx",
+    "src/components/measures/claim-decision-controls.tsx",
+    "src/components/measures/measure-fund-setup.tsx",
     "src/lib/dashboard/coming-up.ts",
     "src/lib/dashboard/deadline-series.ts",
     "src/lib/dashboard/workspace-dates.ts",
+    "src/lib/measures/allocation.ts",
+    "src/lib/measures/oversight-statement.ts",
+    "src/lib/measures/oversight.ts",
+    "src/lib/measures/receipts.ts",
+    "src/lib/measures/statement-purposes.ts",
     "src/test/dashboard-chart-view.test.tsx",
     "src/test/dashboard-coming-up.test.ts",
+    "src/test/dashboard-day-refresh.test.tsx",
     "src/test/dashboard-page.test.tsx",
     "src/test/deadline-windows.test.ts",
-    "src/test/dashboard-day-refresh.test.tsx",
-    "src/components/measures/basis-value-editor.tsx",
-    "src/test/the-measure-fund-is-reachable.test.tsx",
-    "src/app/(public)/page.tsx",
+    "src/test/measure-allocate-route.test.ts",
+    "src/test/measure-allocation-arithmetic.test.ts",
+    "src/test/measure-allocation-builder-composition-and-amendments.test.tsx",
+    "src/test/measure-claim-document-custody.test.tsx",
+    "src/test/measure-oversight-public-page.test.tsx",
+    "src/test/measure-oversight-routes.test.ts",
+    "src/test/measure-oversight-statement.test.ts",
+    "src/test/measure-period-page.test.tsx",
+    "src/test/measure-receipt-ledger.test.ts",
     "src/test/public-landing-page.test.tsx",
-    "src/components/measures/measure-fund-setup.tsx",
-    "src/components/measures/allocation-rule-builder.tsx",
-    "src/test/measure-allocation-builder-composition-and-amendments.test.tsx"
+    "src/test/the-measure-fund-is-reachable.test.tsx"
   ],
   "cases": [
     [
@@ -463,6 +465,209 @@
       "Check the ordinance before adding a new version. Invalid input: descriptor undefined.",
       "measure-allocation-builder-composition-and-amendments.test.tsx",
       "says so when the version in force cannot"
+    ],
+    [
+      "src/lib/measures/oversight.ts",
+      "const currencyCode = input.currencyCode;",
+      "const currencyCode = input.currencyCode; // The fund currency.",
+      "measure-oversight-statement.test.ts measure-oversight-public-page.test.tsx measure-oversight-routes.test.ts",
+      ""
+    ],
+    [
+      "src/lib/measures/oversight.ts",
+      "row.paidRetention = roundCurrencyAmount(row.paidRetention + line.retentionWithheld);",
+      "row.paidRetention = roundCurrencyAmount(row.paidRetention + line.grossAmount);",
+      "measure-oversight-public-page.test.tsx measure-oversight-routes.test.ts",
+      "reconciles paid retention, approved unpaid and pending decisions across public years"
+    ],
+    [
+      "src/lib/measures/oversight.ts",
+      "if (line.retentionWithheld > 0) row.paidRetentionCount += 1;",
+      "if (line.retentionWithheld > 0) row.paidRetentionCount += 0;",
+      "measure-oversight-public-page.test.tsx measure-oversight-routes.test.ts",
+      "reconciles paid retention, approved unpaid and pending decisions across public years"
+    ],
+    [
+      "src/lib/measures/oversight.ts",
+      "} else if (line.isClaimed) {",
+      "} else if (!line.isPaid) {",
+      "measure-oversight-public-page.test.tsx measure-oversight-routes.test.ts",
+      "reconciles paid retention, approved unpaid and pending decisions across public years"
+    ],
+    [
+      "src/lib/measures/oversight.ts",
+      "row.unpaidRetention = roundCurrencyAmount(row.unpaidRetention + line.retentionWithheld);",
+      "row.unpaidRetention = roundCurrencyAmount(row.unpaidRetention + line.grossAmount);",
+      "measure-oversight-public-page.test.tsx measure-oversight-routes.test.ts",
+      "reconciles annual paid retention and unpaid decisions without importing another year"
+    ],
+    [
+      "src/lib/measures/oversight.ts",
+      "if (isMeasureClaimAwaitingDecision(line.status)) {",
+      "if (false) {",
+      "measure-oversight-public-page.test.tsx measure-oversight-routes.test.ts",
+      "reconciles paid retention, approved unpaid and pending decisions across public years"
+    ],
+    [
+      "src/lib/measures/oversight.ts",
+      "row.awaitingDecisionNet = roundCurrencyAmount(row.awaitingDecisionNet + line.netAmount);",
+      "row.awaitingDecisionNet = roundCurrencyAmount(row.awaitingDecisionNet + line.grossAmount);",
+      "measure-oversight-public-page.test.tsx measure-oversight-routes.test.ts",
+      "reconciles annual paid retention and unpaid decisions without importing another year"
+    ],
+    [
+      "src/lib/measures/oversight.ts",
+      "row.approvedUnpaidNet = roundCurrencyAmount(row.approvedUnpaidNet + line.netAmount);",
+      "row.approvedUnpaidNet = roundCurrencyAmount(row.approvedUnpaidNet + line.grossAmount);",
+      "measure-oversight-public-page.test.tsx measure-oversight-routes.test.ts",
+      "reconciles annual paid retention and unpaid decisions without importing another year"
+    ],
+    [
+      "src/lib/measures/oversight.ts",
+      "row.approvedUnpaidCount += 1;",
+      "row.approvedUnpaidCount += 0;",
+      "measure-oversight-public-page.test.tsx measure-oversight-routes.test.ts",
+      "reconciles paid retention, approved unpaid and pending decisions across public years"
+    ],
+    [
+      "src/lib/measures/oversight.ts",
+      "row.awaitingDecisionCount += 1;",
+      "row.awaitingDecisionCount += 0;",
+      "measure-oversight-public-page.test.tsx measure-oversight-routes.test.ts",
+      "reconciles paid retention, approved unpaid and pending decisions across public years"
+    ],
+    [
+      "src/lib/measures/oversight.ts",
+      "row.paidRetention = roundCurrencyAmount(row.paidRetention + line.retentionWithheld);",
+      "row.paidRetention = roundCurrencyAmount(row.paidRetention + Math.floor(line.retentionWithheld));",
+      "measure-oversight-public-page.test.tsx measure-oversight-routes.test.ts",
+      "reconciles paid retention, approved unpaid and pending decisions across public years"
+    ],
+    [
+      "src/lib/measures/oversight.ts",
+      "paidNotes: outcome.paidRetentionCount > 0",
+      "paidNotes: outcome.paidCount > 0",
+      "measure-oversight-public-page.test.tsx measure-oversight-routes.test.ts",
+      "shows the payment facts for"
+    ],
+    [
+      "src/lib/measures/oversight.ts",
+      "...(outcome.approvedUnpaidCount > 0",
+      "...(outcome.approvedUnpaidCount > 1000000",
+      "measure-oversight-public-page.test.tsx measure-oversight-routes.test.ts",
+      "reconciles paid retention, approved unpaid and pending decisions across public years"
+    ],
+    [
+      "src/lib/measures/oversight.ts",
+      "...(outcome.awaitingDecisionCount > 0",
+      "...(outcome.awaitingDecisionCount > 1000000",
+      "measure-oversight-public-page.test.tsx measure-oversight-routes.test.ts",
+      "reconciles annual paid retention and unpaid decisions without importing another year"
+    ],
+    [
+      "src/lib/measures/oversight.ts",
+      "...(outcome.unpaidRetention > 0",
+      "...(outcome.unpaidRetention > 1000000",
+      "measure-oversight-public-page.test.tsx measure-oversight-routes.test.ts",
+      "reconciles paid retention, approved unpaid and pending decisions across public years"
+    ],
+    [
+      "src/lib/measures/oversight.ts",
+      "...(outcome.approvedUnpaidCount === 0 && outcome.awaitingDecisionCount === 0",
+      "...(outcome.approvedUnpaidCount === 0 || outcome.awaitingDecisionCount === 0",
+      "measure-oversight-public-page.test.tsx measure-oversight-routes.test.ts",
+      "shows the payment facts for"
+    ],
+    [
+      "src/lib/measures/oversight.ts",
+      "if (what === \"paid\" && ledger.retentionHeld > 0) {",
+      "if (false) {",
+      "measure-oversight-public-page.test.tsx measure-oversight-routes.test.ts",
+      "reconciles annual paid retention and unpaid decisions without importing another year"
+    ],
+    [
+      "src/lib/measures/oversight.ts",
+      "formatOversightMoney(ledger.retentionHeld, currencyCode)",
+      "formatOversightMoney(ledger.retentionHeld, \"USD\")",
+      "measure-oversight-public-page.test.tsx measure-oversight-routes.test.ts",
+      "reconciles paid retention, approved unpaid and pending decisions across public years"
+    ],
+    [
+      "src/lib/measures/oversight.ts",
+      "recipients = { ok: false, sentence: claimsUnavailable };",
+      "recipients = { ok: true, value: [] };",
+      "measure-oversight-public-page.test.tsx",
+      "keeps payment details unavailable when"
+    ],
+    [
+      "src/lib/measures/oversight.ts",
+      "{ ok: false, sentence: input.recipientsUnavailableSentence }",
+      "{ ok: true, value: [] }",
+      "measure-oversight-public-page.test.tsx",
+      "keeps payment details unavailable when"
+    ],
+    [
+      "src/lib/measures/oversight.ts",
+      "The ordinance may call for no deduction.",
+      "Either those amounts were worked out by hand or the period is older.",
+      "measure-oversight-public-page.test.tsx measure-oversight-routes.test.ts",
+      "explains an automated year with no deduction rows without claiming complete accounting"
+    ],
+    [
+      "src/lib/measures/oversight.ts",
+      "\"A matching total does not show whether the agency recorded all receipts, deductions \" +",
+      "\"Nothing these periods received is left unexplained. This confirms all receipts, deductions \" +",
+      "measure-oversight-public-page.test.tsx measure-oversight-routes.test.ts",
+      "keeps an empty automated deduction record uncertain without declaring the fund fully explained"
+    ],
+    [
+      "src/lib/measures/oversight-statement.ts",
+      "row.paidNotes.map((note) => `<br /><span class=\"note\">${esc(note)}</span>`).join(\"\"),",
+      "row.paidNotes.map((note) => `<br /><span class=\"note\">${note}</span>`).join(\"\"),",
+      "measure-oversight-statement.test.ts measure-oversight-routes.test.ts",
+      "prints supplied payment and waiting notes separately and escapes their text"
+    ],
+    [
+      "src/lib/measures/oversight-statement.ts",
+      "row.waitingNotes.map((note) => `<span class=\"note\">${esc(note)}</span>`).join(\"<br />\") +",
+      "row.waitingNotes.map((note) => `<span class=\"note\">${note}</span>`).join(\"<br />\") +",
+      "measure-oversight-statement.test.ts measure-oversight-routes.test.ts",
+      "prints supplied payment and waiting notes separately and escapes their text"
+    ],
+    [
+      "src/lib/measures/oversight-statement.ts",
+      "`<p class=\"note\">${esc(MEASURE_OVERSIGHT_COPY.recipientPaymentNote)}</p>` +",
+      "`<p class=\"note\"></p>` +",
+      "measure-oversight-statement.test.ts measure-oversight-routes.test.ts",
+      "prints supplied payment and waiting notes separately and escapes their text"
+    ],
+    [
+      "src/app/(published)/measure/[shareToken]/page.tsx",
+      "{row.paidNotes.map((note, noteIndex) => (",
+      "{row.paidNotes.slice(0, 0).map((note, noteIndex) => (",
+      "measure-oversight-public-page.test.tsx",
+      "reconciles paid retention, approved unpaid and pending decisions across public years"
+    ],
+    [
+      "src/app/(published)/measure/[shareToken]/page.tsx",
+      "{row.waitingNotes.map((note, noteIndex) => (",
+      "{row.waitingNotes.slice(0, 0).map((note, noteIndex) => (",
+      "measure-oversight-public-page.test.tsx",
+      "reconciles paid retention, approved unpaid and pending decisions across public years"
+    ],
+    [
+      "src/app/(published)/measure/[shareToken]/page.tsx",
+      "<p className=\"mb-3 text-sm text-muted-foreground\">{MEASURE_OVERSIGHT_COPY.recipientPaymentNote}</p>",
+      "<p className=\"mb-3 text-sm text-muted-foreground\"></p>",
+      "measure-oversight-public-page.test.tsx",
+      "reconciles paid retention, approved unpaid and pending decisions across public years"
+    ],
+    [
+      "src/lib/measures/oversight.ts",
+      "${outcome.paidRetentionCount} paid ${plural(outcome.paidRetentionCount, \"claim\", \"claims\")}",
+      "${outcome.paidCount} paid ${plural(outcome.paidRetentionCount, \"claim\", \"claims\")}",
+      "measure-oversight-public-page.test.tsx measure-oversight-routes.test.ts",
+      "shows the payment facts for"
     ]
   ]
 }

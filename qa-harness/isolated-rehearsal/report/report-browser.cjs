@@ -18,8 +18,8 @@ const MAIL = 'http://127.0.0.1:58594';
 const REPORT_PIN = 'c2418c28668fe1619961f72b7a7419306e19ff33';
 const FINANCE_PIN = 'fd561c7f52381ba9e70b7612227267f4e6924a12';
 function catalog(commit) {
-  assert.ok([REPORT_PIN, FINANCE_PIN, '1e6da9d9506180823fb7e9740f82200c8f68a573'].includes(commit), 'Unrecognized report build');
-  if (commit === '1e6da9d9506180823fb7e9740f82200c8f68a573') return { expected: 461, latest: '20261215000200' };
+  assert.ok([REPORT_PIN, FINANCE_PIN, 'b671d8bb949539e328308f21ecb9700acc8ff583'].includes(commit), 'Unrecognized report build');
+  if (commit === 'b671d8bb949539e328308f21ecb9700acc8ff583') return { expected: 461, latest: '20261215000200' };
   return commit === REPORT_PIN
     ? { expected: 458, latest: '20261117000200' }
     : { expected: 459, latest: '20261212022752' };
@@ -133,7 +133,7 @@ async function main() {
   const generatedSignup = generateSignup(rawHelper);
   fs.writeFileSync(path.join(out, 'generated-setup.cjs.txt'), generated, { flag: 'wx' });
   const observations = { schema: 'private.report-browser.observations.v1', acceptanceClaim: false, startedAt: new Date().toISOString(), environment: env, health: [before], sourcePins: {}, steps: [], screens: [], responses: [], artifacts: [], comparisons: [], console: [], httpErrors: [], blockedRequests: [], findings: [], limitations: ['One synthetic report workspace in Plumas County only.', 'Lead attests to next-start and actual history; public health checks expected history only.', 'No direct database, RLS, concurrency, hosted or three-place proof. No scientific validation or acceptance claim.', 'Automated geometry and axe results require visual review.'] };
-  const pins = [original, helper, STACK, path.join(HARNESS, 'schemas/proven_job_definitions.v1.json'), ...['scripts/lib/poppler-text.mjs', 'scripts/lib/pdf-text-match.mjs', 'src/lib/grants/award-closure-history.ts', 'node_modules/axe-core/axe.min.js'].map((file) => path.join(HARNESS, 'openplan', file)), ...['award-job-journey-lib.js', 'award-job-navigation.js', 'first-job-journey-lib.js', 'journey-campaign-lib.js', 'atp-job-journey-lib.js', 'harness-env.js', 'fixtures/award-job-rehearsal-inputs.json'].map((file) => path.join(HARNESS, 'qa-harness', file)), ...['report-browser.cjs', 'source-adapter.cjs', 'report-steps.cjs', 'safeguards.cjs'].map((file) => path.join(HOME, file))];
+  const pins = [original, helper, STACK, path.join(HARNESS, 'schemas/proven_job_definitions.v1.json'), ...['scripts/lib/poppler-text.mjs', 'scripts/lib/pdf-text-match.mjs', 'src/lib/grants/award-closure-history.ts', 'node_modules/axe-core/axe.min.js'].map((file) => path.join(HARNESS, 'openplan', file)), ...['award-job-journey-lib.js', 'award-job-navigation.js', 'first-job-journey-lib.js', 'journey-campaign-lib.js', 'atp-job-journey-lib.js', 'harness-env.js', 'fixtures/award-job-rehearsal-inputs.json'].map((file) => path.join(HARNESS, 'qa-harness', file)), ...['report-browser.cjs', 'source-adapter.cjs', 'report-steps.cjs', 'safeguards.cjs', 'contrast-check.cjs'].map((file) => path.join(HOME, file))];
   for (const file of pins) observations.sourcePins[file] = sha(fs.readFileSync(file));
   observations.generatedSetupSha256 = sha(generated);
   const secrets = [];
@@ -224,7 +224,7 @@ async function main() {
       };
       return browser;
     } }),
-    report: (ctx) => report({ ...ctx, observations, out, scrub, checkpoint, checkSample: env.commit === '1e6da9d9506180823fb7e9740f82200c8f68a573' }),
+    report: (ctx) => report({ ...ctx, observations, out, scrub, checkpoint, checkSample: env.commit === 'b671d8bb949539e328308f21ecb9700acc8ff583' }),
   };
   for (let i = 0; i < 3; i++) bridge.argv.push(['--email', '--member-email', '--second-email'][i], 'report-' + crypto.randomBytes(12).toString('hex') + '@openplan.test');
   try {

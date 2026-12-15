@@ -24,7 +24,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 175
     env:
-      PIN: ${{ inputs.scope == 'measuresql' && 'ec7f1abc34977b73a58e654651f1f2d01af535fb' || inputs.scope == 'controls' && '1e6da9d9506180823fb7e9740f82200c8f68a573' || inputs.scope == 'recipient461' && '1e6da9d9506180823fb7e9740f82200c8f68a573' || inputs.scope == 'report458' && 'c2418c28668fe1619961f72b7a7419306e19ff33' || inputs.scope == 'awards' && '7ce63b7a54a1ab3807afb323349a30d376abae13' || inputs.scope == 'delivery' && '1e6da9d9506180823fb7e9740f82200c8f68a573' || inputs.scope == 'queue' && '1e6da9d9506180823fb7e9740f82200c8f68a573' || 'fd561c7f52381ba9e70b7612227267f4e6924a12' }}
+      PIN: ${{ inputs.scope == 'measuresql' && 'ec7f1abc34977b73a58e654651f1f2d01af535fb' || inputs.scope == 'controls' && 'b671d8bb949539e328308f21ecb9700acc8ff583' || inputs.scope == 'recipient461' && 'b671d8bb949539e328308f21ecb9700acc8ff583' || inputs.scope == 'report458' && 'c2418c28668fe1619961f72b7a7419306e19ff33' || inputs.scope == 'awards' && '7ce63b7a54a1ab3807afb323349a30d376abae13' || inputs.scope == 'delivery' && 'b671d8bb949539e328308f21ecb9700acc8ff583' || inputs.scope == 'queue' && 'b671d8bb949539e328308f21ecb9700acc8ff583' || 'fd561c7f52381ba9e70b7612227267f4e6924a12' }}
     steps:
       - uses: actions/checkout@v6
         with:

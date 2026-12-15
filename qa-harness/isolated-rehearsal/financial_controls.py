@@ -10,7 +10,7 @@ def controls(app, checks, output, env, source, record, receipt, require):
     suites = plan['files']
     require(len(suites) == len(set(suites)) == 35, 'unit selection')
     require(all((app/'src/test'/test).is_file() for test in suites), 'unit file')
-    require(len(plan['cases']) == 56 and len(plan['lint']) == len(set(plan['lint'])) == 33, 'control plan')
+    require(len(plan['cases']) == 85 and len(plan['lint']) == len(set(plan['lint'])) == 35, 'control plan')
     receipt['controls'] = []
     receipt['controlsPassed'] = False
 
