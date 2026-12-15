@@ -193,7 +193,7 @@ type Fixture = { fund: string; rule: string; amendment: string; periods: string[
       holder.once("close", code => code === 0 ? resolve() : reject(new Error(`Cap mutex holder failed: ${diagnostics}`)));
     });
     void ended.catch(() => undefined);
-    let pending: Promise<unknown>[] = [];
+    let pending: PromiseLike<unknown>[] = [];
     try {
       await new Promise<void>((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error("Cap mutex holder did not become ready")), 5000);
@@ -292,13 +292,17 @@ type Fixture = { fund: string; rule: string; amendment: string; periods: string[
     const f = await fixture(), other = await fixture();
     expect((await replacement(owner, f, 0, 100)).error).toBeNull();
     const before = await snapshot(f);
-    for (const candidate of [take(f, 1, 1),
+    type Candidate = Omit<ReturnType<typeof take>, "allocation_rule_id"> & { allocation_rule_id: string | null };
+    const candidates: Candidate[] = [
+      take(f, 1, 1),
       { ...take(f, 1, 100), cap_amount: null, cap_basis: null, cap_status: "no_cap" },
       { ...take(f, 1, 100), cap_amount: 1000 },
       { ...take(f, 1, 0), allocation_rule_id: other.amendment },
       { ...take(f, 1, 0), allocation_rule_id: f.rule },
       { ...take(f, 1, 0), allocation_rule_id: null },
-      { ...take(f, 1, 0), off_the_top_id: "invented" }]) {
+      { ...take(f, 1, 0), off_the_top_id: "invented" },
+    ];
+    for (const candidate of candidates) {
       expect((await service.from("measure_period_off_the_top").insert(candidate)).error?.code).toBe("P0CAP");
     }
     expect((await owner.from("measure_period_off_the_top").insert(take(f, 1, 1))).error?.code).toBe("P0CAP");
