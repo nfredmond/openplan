@@ -95,9 +95,257 @@
     "src/test/reports-follow-the-project-workspace.test.tsx",
     "src/test/reports-page.test.tsx",
     "src/test/stage-gate-board-distinguishes-unread-from-undecided.test.tsx",
-    "src/test/stage-gate-board-reads-only-this-projects-decisions.test.ts"
+    "src/test/stage-gate-board-reads-only-this-projects-decisions.test.ts",
+    "src/components/my-work/my-work-board.tsx",
+    "src/components/reports/report-creator.tsx",
+    "src/test/report-creator.test.tsx"
   ],
   "cases": [
+    [
+      "src/components/reports/report-creator.tsx",
+      "parts.join(\" \")",
+      "parts.join(' ')",
+      "report-creator.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-creator.tsx",
+      "selected && descriptionId",
+      "false && descriptionId",
+      "report-creator.test.tsx",
+      "shows the full selected project name"
+    ],
+    [
+      "src/components/reports/report-creator.tsx",
+      "<strong>{selected.name}</strong>",
+      "<strong>{projects[0]?.name}</strong>",
+      "report-creator.test.tsx",
+      "shows the full selected project name"
+    ],
+    [
+      "src/components/reports/report-creator.tsx",
+      "text-muted-foreground [overflow-wrap:anywhere]",
+      "text-muted-foreground truncate",
+      "report-creator.test.tsx",
+      "shows the full selected project name"
+    ],
+    [
+      "src/components/reports/report-creator.tsx",
+      "return parts.join(\" \");",
+      "return parts.slice(0,2).join(\" \");",
+      "report-creator.test.tsx",
+      "keeps comparison evidence alongside"
+    ],
+    [
+      "src/components/reports/report-creator.tsx",
+      "\"packet needs\" : \"packets need\"",
+      "\"packets need\" : \"packets need\"",
+      "report-creator.test.tsx",
+      "surfaces existing stale report guidance"
+    ],
+    [
+      "src/components/reports/report-creator.tsx",
+      "\"report has\" : \"reports have\"",
+      "\"reports have\" : \"reports have\"",
+      "report-creator.test.tsx",
+      "surfaces existing stale report guidance"
+    ],
+    [
+      "src/components/reports/report-creator.tsx",
+      "\"report includes\" : \"reports include\"",
+      "\"reports include\" : \"reports include\"",
+      "report-creator.test.tsx",
+      "surfaces existing stale report guidance"
+    ],
+    [
+      "src/components/reports/report-creator.tsx",
+      "if (noPacketCount > 0)",
+      "if (noPacketCount > 2)",
+      "report-creator.test.tsx",
+      "keeps comparison evidence alongside"
+    ],
+    [
+      "src/components/reports/report-creator.tsx",
+      "if (refreshRecommendedCount > 0)",
+      "if (refreshRecommendedCount > 2)",
+      "report-creator.test.tsx",
+      "keeps comparison evidence alongside"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/project-spine-board.tsx",
+      "Keep the status column aligned",
+      "Keep this status column aligned",
+      "project-spine-board.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/project-spine-board.tsx",
+      "min-h-7 max-w-full whitespace-normal [overflow-wrap:anywhere]",
+      "min-h-7 whitespace-nowrap",
+      "project-spine-board.test.tsx",
+      "lets a long status wrap"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/project-spine-board.tsx",
+      "max-w-full whitespace-normal [overflow-wrap:anywhere]",
+      "max-w-full whitespace-normal",
+      "project-spine-board.test.tsx",
+      "lets a long status wrap"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/project-spine-board.tsx",
+      "min-h-7 max-w-full whitespace-normal",
+      "min-h-7 whitespace-normal",
+      "project-spine-board.test.tsx",
+      "lets a long status wrap"
+    ],
+    [
+      "src/components/my-work/my-work-board.tsx",
+      "including reports that require several reads",
+      "including reports with multiple reads",
+      "my-work-board.test.tsx",
+      ""
+    ],
+    [
+      "src/components/my-work/my-work-board.tsx",
+      "Everyone in the workspace sees the same holds.",
+      "Only you can see these holds.",
+      "my-work-board.test.tsx",
+      "names the blocked project"
+    ],
+    [
+      "src/components/my-work/my-work-board.tsx",
+      "We could not check for holds.",
+      "There are no holds.",
+      "my-work-board.test.tsx",
+      "withholds a clear status when"
+    ],
+    [
+      "src/components/my-work/my-work-board.tsx",
+      "blockHasUnreadableSource(\"blocked_projects\")",
+      "false",
+      "my-work-board.test.tsx",
+      "withholds a clear status when"
+    ],
+    [
+      "src/components/my-work/my-work-board.tsx",
+      "No review step has a recorded hold in effect.",
+      "These checks did not run.",
+      "my-work-board.test.tsx",
+      "says the queue is clear only"
+    ],
+    [
+      "src/components/my-work/my-work-board.tsx",
+      "We could not check all due dates. You may still have work due.",
+      "Nothing dated is assigned to you right now.",
+      "my-work-board.test.tsx",
+      "says a block is unavailable"
+    ],
+    [
+      "src/components/my-work/my-work-board.tsx",
+      "We could not check all work without a due date.",
+      "No work without a due date.",
+      "my-work-board.test.tsx",
+      "discloses unreadable plan actions"
+    ],
+    [
+      "src/components/my-work/my-work-board.tsx",
+      "Some due dates are unavailable.",
+      "All due dates checked.",
+      "my-work-board.test.tsx",
+      "shows incomplete deadlines alongside"
+    ],
+    [
+      "src/components/my-work/my-work-board.tsx",
+      "Some work without a due date is unavailable.",
+      "All tasks checked.",
+      "my-work-board.test.tsx",
+      "shows incomplete deadlines alongside"
+    ],
+    [
+      "src/components/my-work/my-work-board.tsx",
+      "Some shared deadlines are unavailable.",
+      "All shared deadlines checked.",
+      "my-work-board.test.tsx",
+      "shows incomplete deadlines alongside"
+    ],
+    [
+      "src/components/my-work/my-work-board.tsx",
+      "No shared deadlines are listed.",
+      "All deadlines are in order.",
+      "my-work-board.test.tsx",
+      "says the queue is clear only"
+    ],
+    [
+      "src/components/my-work/my-work-board.tsx",
+      "source.dueColumn &&",
+      "source.id !== \"work_program_reviews\" && source.dueColumn &&",
+      "my-work-board.test.tsx",
+      "checks both lists when work program reviews"
+    ],
+    [
+      "src/components/my-work/my-work-board.tsx",
+      "source.block === block || (source.dueColumn",
+      "(source.block === block && source.id !== \"work_program_periods\") || (source.dueColumn",
+      "my-work-board.test.tsx",
+      "keeps a missing work program period"
+    ],
+    [
+      "src/components/my-work/my-work-board.tsx",
+      "source.block === block || (source.dueColumn",
+      "(source.block === block && source.id !== \"land_use_plan_process\") || (source.dueColumn",
+      "my-work-board.test.tsx",
+      "does not rule out deadlines when"
+    ],
+    [
+      "src/components/my-work/my-work-board.tsx",
+      "source.block === block || (source.dueColumn",
+      "(source.block === block && source.id !== \"land_use_plan_review_closing\") || (source.dueColumn",
+      "my-work-board.test.tsx",
+      "does not rule out deadlines when"
+    ],
+    [
+      "src/components/my-work/my-work-board.tsx",
+      "source.block === block || (source.dueColumn",
+      "(source.block === block && source.id !== \"award_obligations\") || (source.dueColumn",
+      "my-work-board.test.tsx",
+      "does not rule out deadlines when"
+    ],
+    [
+      "src/components/my-work/my-work-board.tsx",
+      "source.dueColumn &&",
+      "(source.dueColumn || source.id === \"work_program_periods\") &&",
+      "my-work-board.test.tsx",
+      "keeps a missing work program period"
+    ],
+    [
+      "src/components/my-work/my-work-board.tsx",
+      "this list is incomplete.",
+      "all reviews checked.",
+      "my-work-board.test.tsx",
+      "keeps other reviews visible"
+    ],
+    [
+      "src/components/my-work/my-work-board.tsx",
+      "we could not check for pending reviews.",
+      "there are no reviews.",
+      "my-work-board.test.tsx",
+      "names the lane that could not be read"
+    ],
+    [
+      "src/components/my-work/my-work-board.tsx",
+      "we could not check for pending reviews.",
+      "all reviews are complete.",
+      "my-work-board.test.tsx",
+      "does not claim an empty contract review section"
+    ],
+    [
+      "src/components/my-work/my-work-board.tsx",
+      "Failed model runs appear here for {FAILED_RUN_QUEUE_WINDOW_DAYS} days.",
+      "Failed model runs appear here for 90 days.",
+      "my-work-board.test.tsx",
+      "says the queue is clear only"
+    ],
     [
       "src/lib/assistant/context.ts",
       "// Verify the returned row before resolving a binding.",
