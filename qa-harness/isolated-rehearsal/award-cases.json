@@ -32,7 +32,9 @@
     "capability-evidence.test.ts",
     "invoicing-page-helpers.test.ts",
     "receivables-age-on-the-workspace-calendar.test.ts",
-    "receivables-lane-reads-the-workspace-calendar.test.ts"
+    "receivables-lane-reads-the-workspace-calendar.test.ts",
+    "the-register-caption-matches-its-figure.test.tsx",
+    "invoicing-read-failures.test.tsx"
   ],
   "lint": [
     "src/app/(app)/grants/(overview)/page.tsx",
@@ -68,19 +70,21 @@
     "src/test/reimbursement-managed-register-row.test.tsx",
     "src/test/reimbursement-request-custody-screens.test.tsx",
     "src/test/reimbursement-worksheet.test.ts",
-    "src/test/workspace-calendar.test.ts"
+    "src/test/workspace-calendar.test.ts",
+    "src/components/grants/grants-page-intro-header.tsx",
+    "src/test/proven-job-award-real-pdf.test.ts"
   ],
   "cases": [
     [
       "scripts/ops/capability-evidence.mjs",
-      "position.match === null ? sheet.notRecorded : printedDollars(position.match);",
-      "(position.match === null) ? sheet.notRecorded : printedDollars(position.match);",
+      "const value = amount === null ? sheet.notRecorded : printedDollars(amount);",
+      "const value = (amount === null) ? sheet.notRecorded : printedDollars(amount);",
       "proven-job-award.test.ts",
       ""
     ],
     [
       "scripts/ops/capability-evidence.mjs",
-      "if (row.figure === \"match\") {",
+      "if ([\"match\", \"remaining\", \"released\"].includes(row.figure)) {",
       "if (false) {",
       "proven-job-award.test.ts",
       "refuses a contradictory local match note"
@@ -931,6 +935,426 @@
       "if (today !== day) notify.current?.();",
       "reimbursement-dates-on-the-workspace-calendar.test.tsx",
       ""
+    ],
+    [
+      "src/components/grants/grants-page-intro-header.tsx",
+      "label: \"Opportunities marked awarded\",",
+      "label: \"Opportunities marked awarded\" /* Opportunity status count. */,",
+      "grants-page.test.tsx",
+      ""
+    ],
+    [
+      "src/components/grants/grants-page-intro-header.tsx",
+      "label: \"Opportunities marked awarded\",",
+      "label: \"Awarded\",",
+      "grants-page.test.tsx",
+      "distinguishes"
+    ],
+    [
+      "src/components/grants/grants-page-intro-header.tsx",
+      "value: awardedCount,",
+      "value: (awardedCount),",
+      "grants-page.test.tsx",
+      ""
+    ],
+    [
+      "src/components/grants/grants-page-intro-header.tsx",
+      "value: awardedCount,",
+      "value: fundingAwardsCount,",
+      "grants-page.test.tsx",
+      "distinguishes"
+    ],
+    [
+      "src/components/grants/grants-page-intro-header.tsx",
+      "note: `${fundingAwardsCount} recorded award",
+      "note: `${(fundingAwardsCount)} recorded award",
+      "grants-page.test.tsx",
+      ""
+    ],
+    [
+      "src/components/grants/grants-page-intro-header.tsx",
+      "note: `${fundingAwardsCount} recorded award",
+      "note: `${awardedCount} recorded award",
+      "grants-page.test.tsx",
+      "distinguishes"
+    ],
+    [
+      "src/components/grants/grants-page-intro-header.tsx",
+      "fundingAwardsCount === 1 ? \"\" : \"s\"",
+      "1 === fundingAwardsCount ? \"\" : \"s\"",
+      "grants-page.test.tsx",
+      ""
+    ],
+    [
+      "src/components/grants/grants-page-intro-header.tsx",
+      "fundingAwardsCount === 1 ? \"\" : \"s\"",
+      "fundingAwardsCount === 2 ? \"\" : \"s\"",
+      "grants-page.test.tsx",
+      "distinguishes"
+    ],
+    [
+      "src/components/grants/grants-page-intro-header.tsx",
+      "missingAwardRecords > 0",
+      "0 < missingAwardRecords",
+      "grants-page.test.tsx",
+      ""
+    ],
+    [
+      "src/components/grants/grants-page-intro-header.tsx",
+      "missingAwardRecords > 0",
+      "false",
+      "grants-page.test.tsx",
+      "keeps recorded awards visible beside"
+    ],
+    [
+      "src/components/grants/grants-page-intro-header.tsx",
+      "missingAwardRecords === 1 ? \"\" : \"s\"",
+      "1 === missingAwardRecords ? \"\" : \"s\"",
+      "grants-page.test.tsx",
+      ""
+    ],
+    [
+      "src/components/grants/grants-page-intro-header.tsx",
+      "missingAwardRecords === 1 ? \"\" : \"s\"",
+      "missingAwardRecords === 2 ? \"\" : \"s\"",
+      "grants-page.test.tsx",
+      "keeps recorded awards visible beside"
+    ],
+    [
+      "src/components/grants/grants-awards-reimbursement-section.tsx",
+      "const awardProjectsUnavailable = fundingProjectStacks.length === 0 && fundingAwardsCount > 0;",
+      "const awardProjectsUnavailable = fundingAwardsCount > 0 && fundingProjectStacks.length === 0;",
+      "grants-awards-reimbursement-section.test.tsx",
+      ""
+    ],
+    [
+      "src/components/grants/grants-awards-reimbursement-section.tsx",
+      "const awardProjectsUnavailable = fundingProjectStacks.length === 0 && fundingAwardsCount > 0;",
+      "const awardProjectsUnavailable = false;",
+      "grants-awards-reimbursement-section.test.tsx",
+      "keeps an unavailable project summary distinct"
+    ],
+    [
+      "src/components/grants/grants-awards-reimbursement-section.tsx",
+      "const awardProjectsUnavailable = fundingProjectStacks.length === 0 && fundingAwardsCount > 0;",
+      "const awardProjectsUnavailable = (fundingProjectStacks.length === 0) && (fundingAwardsCount > 0);",
+      "grants-awards-reimbursement-section.test.tsx",
+      ""
+    ],
+    [
+      "src/components/grants/grants-awards-reimbursement-section.tsx",
+      "const awardProjectsUnavailable = fundingProjectStacks.length === 0 && fundingAwardsCount > 0;",
+      "const awardProjectsUnavailable = fundingProjectStacks.length === 0;",
+      "grants-awards-reimbursement-section.test.tsx",
+      "shows no recorded awards only after"
+    ],
+    [
+      "src/components/grants/grants-awards-reimbursement-section.tsx",
+      "? \"Projects unavailable\"",
+      "? \"Projects unavailable\" /* Award records exist. */",
+      "grants-awards-reimbursement-section.test.tsx",
+      ""
+    ],
+    [
+      "src/components/grants/grants-awards-reimbursement-section.tsx",
+      "? \"Projects unavailable\"",
+      "? \"0 projects\"",
+      "grants-awards-reimbursement-section.test.tsx",
+      "keeps an unavailable project summary distinct"
+    ],
+    [
+      "src/components/grants/grants-awards-reimbursement-section.tsx",
+      "fundingProjectStacks.length === 1 ? \"\" : \"s\"",
+      "1 === fundingProjectStacks.length ? \"\" : \"s\"",
+      "grants-awards-reimbursement-section.test.tsx",
+      ""
+    ],
+    [
+      "src/components/grants/grants-awards-reimbursement-section.tsx",
+      "fundingProjectStacks.length === 1 ? \"\" : \"s\"",
+      "fundingProjectStacks.length === 1 ? \"s\" : \"\"",
+      "grants-awards-reimbursement-section.test.tsx",
+      "labels"
+    ],
+    [
+      "src/components/grants/grants-awards-reimbursement-section.tsx",
+      "title={awardProjectsUnavailable ? \"Project award summaries unavailable\" : \"No recorded awards yet\"}",
+      "title={(awardProjectsUnavailable) ? \"Project award summaries unavailable\" : \"No recorded awards yet\"}",
+      "grants-awards-reimbursement-section.test.tsx",
+      ""
+    ],
+    [
+      "src/components/grants/grants-awards-reimbursement-section.tsx",
+      "title={awardProjectsUnavailable ? \"Project award summaries unavailable\" : \"No recorded awards yet\"}",
+      "title=\"No recorded awards yet\"",
+      "grants-awards-reimbursement-section.test.tsx",
+      "keeps an unavailable project summary distinct"
+    ],
+    [
+      "src/components/grants/grants-awards-reimbursement-section.tsx",
+      "title={awardProjectsUnavailable ? \"Project award summaries unavailable\" : \"No recorded awards yet\"}",
+      "title={awardProjectsUnavailable ? \"Project award summaries unavailable\" : (\"No recorded awards yet\")}",
+      "grants-awards-reimbursement-section.test.tsx",
+      ""
+    ],
+    [
+      "src/components/grants/grants-awards-reimbursement-section.tsx",
+      "title={awardProjectsUnavailable ? \"Project award summaries unavailable\" : \"No recorded awards yet\"}",
+      "title={awardProjectsUnavailable ? \"Project award summaries unavailable\" : \"No committed award stacks yet\"}",
+      "grants-awards-reimbursement-section.test.tsx",
+      "shows no recorded awards only after"
+    ],
+    [
+      "src/components/grants/grants-awards-reimbursement-section.tsx",
+      "? \"Award records exist in this workspace, but their project summaries are unavailable in this view.\"",
+      "? \"Award records exist in this workspace, but their project summaries are unavailable in this view.\" /* Keep the distinction visible. */",
+      "grants-awards-reimbursement-section.test.tsx",
+      ""
+    ],
+    [
+      "src/components/grants/grants-awards-reimbursement-section.tsx",
+      "? \"Award records exist in this workspace, but their project summaries are unavailable in this view.\"",
+      "? \"No award records exist in this workspace.\"",
+      "grants-awards-reimbursement-section.test.tsx",
+      "keeps an unavailable project summary distinct"
+    ],
+    [
+      "src/components/grants/grants-awards-reimbursement-section.tsx",
+      ": \"Record an award to track its project's reimbursement requests, invoices and obligation dates here.\"",
+      ": (\"Record an award to track its project's reimbursement requests, invoices and obligation dates here.\")",
+      "grants-awards-reimbursement-section.test.tsx",
+      ""
+    ],
+    [
+      "src/components/grants/grants-awards-reimbursement-section.tsx",
+      ": \"Record an award to track its project's reimbursement requests, invoices and obligation dates here.\"",
+      ": \"No project summaries are available.\"",
+      "grants-awards-reimbursement-section.test.tsx",
+      "shows no recorded awards only after"
+    ],
+    [
+      "src/app/(app)/invoicing/_components/reimbursement-lane.tsx",
+      "Supporting documents: {invoice.supporting_docs_status",
+      "Supporting documents: {(invoice.supporting_docs_status)",
+      "reimbursement-managed-register-row.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/invoicing/_components/reimbursement-lane.tsx",
+      "Supporting documents: {invoice.supporting_docs_status",
+      "Documents: {invoice.supporting_docs_status",
+      "reimbursement-managed-register-row.test.tsx",
+      "separates"
+    ],
+    [
+      "src/app/(app)/invoicing/_components/reimbursement-lane.tsx",
+      "titleCase(invoice.supporting_docs_status).toLowerCase()",
+      "(titleCase(invoice.supporting_docs_status)).toLowerCase()",
+      "reimbursement-managed-register-row.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/invoicing/_components/reimbursement-lane.tsx",
+      "titleCase(invoice.supporting_docs_status).toLowerCase()",
+      "\"pending\"",
+      "reimbursement-managed-register-row.test.tsx",
+      "preserves the"
+    ],
+    [
+      "src/app/(app)/invoicing/_components/reimbursement-lane.tsx",
+      "invoice.supporting_docs_status ? titleCase(invoice.supporting_docs_status).toLowerCase() : \"unavailable\"",
+      "(invoice.supporting_docs_status) ? titleCase(invoice.supporting_docs_status).toLowerCase() : \"unavailable\"",
+      "reimbursement-managed-register-row.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/invoicing/_components/reimbursement-lane.tsx",
+      "invoice.supporting_docs_status ? titleCase(invoice.supporting_docs_status).toLowerCase() : \"unavailable\"",
+      "invoice.supporting_docs_status ? titleCase(invoice.supporting_docs_status).toLowerCase() : \"missing\"",
+      "reimbursement-managed-register-row.test.tsx",
+      "shows unavailable for an unread"
+    ],
+    [
+      "src/app/(app)/invoicing/_components/reimbursement-lane.tsx",
+      "billingBasisLabel.charAt(0) + billingBasisLabel.slice(1).toLowerCase()",
+      "billingBasisLabel.slice(0, 1) + billingBasisLabel.slice(1).toLowerCase()",
+      "reimbursement-managed-register-row.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/invoicing/_components/reimbursement-lane.tsx",
+      "billingBasisLabel.charAt(0) + billingBasisLabel.slice(1).toLowerCase()",
+      "billingBasisLabel",
+      "reimbursement-managed-register-row.test.tsx",
+      "uses sentence case for billing basis"
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      "\n    award.closure\n      ?",
+      "\n    (award.closure)\n      ?",
+      "reimbursement-worksheet.test.ts",
+      ""
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      "\n    award.closure\n      ?",
+      "\n    false\n      ?",
+      "reimbursement-worksheet.test.ts",
+      "distinguishes gross claim coverage"
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      "Closed award. This difference is not available for new claims.",
+      "Closed award. This difference is available for new claims.",
+      "reimbursement-worksheet.test.ts",
+      "distinguishes gross claim coverage"
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      "Check the award terms for spending authority.",
+      "Available for further spending.",
+      "reimbursement-worksheet.test.ts",
+      "distinguishes gross claim coverage"
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      "Award ceiling minus net payments at closeout.",
+      "Award ceiling minus gross payments at closeout.",
+      "reimbursement-worksheet.test.ts",
+      "distinguishes gross claim coverage"
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      "closure.basis === \"reconciled_with_balance\"",
+      "Boolean(closure)",
+      "reimbursement-worksheet.test.ts",
+      "does not infer a release from an imported close"
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      "formatNullableAmount(closure.releasedAmount, currency)",
+      "formatNullableAmount(closure.releasedAmount ?? 0, currency)",
+      "reimbursement-worksheet.test.ts",
+      "does not infer a release from an imported close"
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      "data.ledger.managed ? data.ledger.managed.invoices.retentionHeld : data.ledger.retentionHeld",
+      "data.ledger.retentionHeld",
+      "reimbursement-worksheet.test.ts",
+      "keeps managed terms and worksheet text unchanged"
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      "disclosures.push(data.award.closure",
+      "disclosures.push(false",
+      "reimbursement-worksheet.test.ts",
+      "does not infer a release from an imported close"
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      "Only requests marked paid count toward payments. Approval alone does not confirm payment.",
+      "Approval confirms payment.",
+      "reimbursement-worksheet.test.ts",
+      "renders every disclosure"
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      "Retention on paid requests counts as withheld. On unpaid requests it is proposed.",
+      "All retention is withheld.",
+      "reimbursement-worksheet.test.ts",
+      "renders every disclosure"
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      "OpenPlan does not record later retention payments or release dates.",
+      "The funder automatically releases retention.",
+      "reimbursement-worksheet.test.ts",
+      "distinguishes gross claim coverage"
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      "The payment date remains unknown.",
+      "Use today for any missing payment date.",
+      "reimbursement-worksheet.test.ts",
+      "discloses paid invoices whose payment date"
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      "worksheetDate(line.paidDate)",
+      "worksheetDate(line.invoiceDate)",
+      "reimbursement-worksheet.test.ts",
+      "keeps each recorded calendar day together"
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      "worksheetDate(line.entryDate)",
+      "textOr(line.entryDate, \"Not recorded\")",
+      "reimbursement-worksheet.test.ts",
+      "keeps each recorded calendar day together"
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      "table.lines time { white-space: nowrap; }",
+      "table.lines time {  white-space: nowrap; }",
+      "reimbursement-worksheet.test.ts",
+      ""
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      "table.lines time { white-space: nowrap; }",
+      "table.lines time { white-space: normal; }",
+      "reimbursement-worksheet.test.ts",
+      "keeps each recorded calendar day together"
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      "table.lines time { white-space: nowrap; }",
+      "table.lines time { white-space: nowrap; color: inherit; }",
+      "proven-job-award-real-pdf.test.ts",
+      ""
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      "table.lines time { white-space: nowrap; }",
+      "table.lines time { display: inline-block; width: 6ch; white-space: normal; overflow-wrap: anywhere; }",
+      "proven-job-award-real-pdf.test.ts",
+      "accepts every role's two worksheets"
+    ],
+    [
+      "scripts/ops/capability-evidence.mjs",
+      "const template = position.closed && row.closedNote ? row.closedNote : row.countNote;",
+      "const template = (position.closed && row.closedNote) ? row.closedNote : row.countNote;",
+      "proven-job-award.test.ts",
+      ""
+    ],
+    [
+      "scripts/ops/capability-evidence.mjs",
+      "const template = position.closed && row.closedNote ? row.closedNote : row.countNote;",
+      "const template = row.countNote;",
+      "proven-job-award.test.ts",
+      "accepts wrapping in the spending and closeout notes"
+    ],
+    [
+      "scripts/ops/capability-evidence.mjs",
+      "if ([\"match\", \"remaining\", \"released\"].includes(row.figure)) {",
+      "if (row.figure === \"match\") {",
+      "proven-job-award.test.ts",
+      "refuses a misleading worksheet-closed note on Award ceiling minus gross claims"
+    ],
+    [
+      "scripts/ops/capability-evidence.mjs",
+      "    if (row.countNote) {",
+      "    if (row.countNote && row.figure !== \"remaining\") {",
+      "proven-job-award.test.ts",
+      "refuses a misleading worksheet-open note on Award ceiling minus gross claims"
+    ],
+    [
+      "scripts/ops/capability-evidence.mjs",
+      "    if (row.countNote) {",
+      "    if (row.countNote && row.figure !== \"released\") {",
+      "proven-job-award.test.ts",
+      "refuses a misleading worksheet-closed note on Balance released at close-out"
     ]
   ]
 }

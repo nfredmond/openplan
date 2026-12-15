@@ -53,7 +53,7 @@ def harness(app, output, env, source, record, receipt, require):
 
 def controls(app, checks, output, env, source, record, receipt, require, award=False):
     plan = json.loads((checks/('award-cases.json' if award else 'cases.json')).read_bytes())
-    sizes = (33,34,123) if award else (39,37,167)
+    sizes = (35,36,183) if award else (39,37,167)
     if award:
         receipt['scope']='Award calendar and worksheet evidence on synthetic records'
         receipt['harnessPassed']=harness(app,output,env,source,record,receipt,require)
