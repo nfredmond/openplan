@@ -2,29 +2,29 @@ import { notFound } from "next/navigation";
 import { createServiceRoleClient } from "@/lib/supabase/server";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import {
-  MEASURE_ALLOCATION_COLUMNS,
-  MEASURE_ALLOCATION_RULE_COLUMNS,
-  MEASURE_FUND_PERIOD_COLUMNS,
-  MEASURE_OFF_THE_TOP_COLUMNS,
-  MEASURE_RECIPIENT_COLUMNS,
   MEASURE_RECIPIENT_KINDS,
-  MEASURE_RESERVE_COLUMNS,
-  resolveAllocationRuleInForce,
+  type MeasureAllocationRecord,
+  type MeasureAllocationRuleRecord,
+  type MeasureFundPeriodRecord,
+  type MeasureRecipientRecord,
 } from "@/lib/measures/fund";
 import {
-  MEASURE_CLAIM_COLUMNS,
-  MEASURE_MOE_COLUMNS,
+  type MeasureClaimRecord,
+  type MeasureMoeRecord,
   buildMeasureClaimLedger,
   buildMeasureMoeSummary,
   toMeasureClaimRead,
 } from "@/lib/measures/claims";
 import {
+  type MeasureOffTheTopTakeRecord,
+  type MeasureReserveRecord,
   buildMeasureReceiptLedger,
   toMeasureFundPeriodRead,
   toMeasureOffTheTopTakeRead,
   toMeasureReserveRead,
 } from "@/lib/measures/receipts";
-import { parseMeasureAllocationRule, type MeasureAllocationRule } from "@/lib/measures/allocation";
+import { readMeasureRows } from "@/lib/measures/fund-reads";
+import { statementPurposes } from "@/lib/measures/statement-purposes";
 import {
   MEASURE_OVERSIGHT_COPY,
   buildMeasureOversightModel,
@@ -193,8 +193,8 @@ export default async function PublicMeasureOversightPage({
     .from("measure_funds")
     // NOT `MEASURE_FUND_COLUMNS`: the token is a credential and there is no
     // reason for it to travel into a public render, so this surface names the
-    // narrower list it actually shows. Every other read on the page uses the
-    // shared projection constants.
+    // narrower list it actually shows. The other public reads below likewise
+    // omit private descriptions, references, authors and decision notes.
     .select(
       "id, workspace_id, program_id, ordinance_reference, rate_label, adopted_on, sunset_posture, sunset_on, receipt_cadence, currency_code"
     )
@@ -270,28 +270,39 @@ export default async function PublicMeasureOversightPage({
     claimsResult,
     moeResult,
   ] = await Promise.all([
-      supabase.from("programs").select("id, title, summary").eq("id", fund.program_id).maybeSingle(),
-      supabase
-        .from("measure_fund_periods")
-        .select(MEASURE_FUND_PERIOD_COLUMNS)
-        .eq("measure_fund_id", fund.id)
-        .order("period_start", { ascending: true }),
-      supabase.from("measure_recipients").select(MEASURE_RECIPIENT_COLUMNS).eq("measure_fund_id", fund.id),
-      supabase.from("measure_allocation_rules").select(MEASURE_ALLOCATION_RULE_COLUMNS).eq("measure_fund_id", fund.id),
-      supabase.from("measure_allocations").select(MEASURE_ALLOCATION_COLUMNS).eq("measure_fund_id", fund.id),
-      // WHAT THE ORDINANCE TOOK BEFORE THE CATEGORIES WERE CUT. Without this
-      // row set the page showed what came in and what the purposes received and
-      // nothing about the amount in between, so the obvious subtraction did not
-      // come out — see `MEASURE_OVERSIGHT_COPY.divisionExplainer`.
-      supabase.from("measure_period_off_the_top").select(MEASURE_OFF_THE_TOP_COLUMNS).eq("measure_fund_id", fund.id),
-      // WHAT THE ORDINANCE KEPT BACK RATHER THAN DIVIDING. The other half of
-      // the same gap: with only the takes on the page, every fund that holds a
-      // reserve showed a difference between what was left and what the purposes
-      // were given, and the page had to say it could not account for it.
-      supabase.from("measure_period_reserve").select(MEASURE_RESERVE_COLUMNS).eq("measure_fund_id", fund.id),
-      supabase.from("measure_claims").select(MEASURE_CLAIM_COLUMNS).eq("measure_fund_id", fund.id),
-      supabase.from("measure_moe_records").select(MEASURE_MOE_COLUMNS).eq("measure_fund_id", fund.id),
-    ]);
+    supabase.from("programs").select("id, title").eq("id", fund.program_id)
+      .eq("workspace_id", fund.workspace_id).maybeSingle(),
+    readMeasureRows<MeasureFundPeriodRecord & { id: string }>((from, to) =>
+      supabase.from("measure_fund_periods")
+        .select("id, measure_fund_id, period_label, fiscal_year_label, period_start, period_end, forecast_amount, forecast_basis_note, received_amount, received_on, receipt_source_note", { count: "exact" })
+        .eq("measure_fund_id", fund.id).order("period_start").order("id").range(from, to)),
+    readMeasureRows<MeasureRecipientRecord>((from, to) =>
+      supabase.from("measure_recipients").select("id, name, recipient_kind", { count: "exact" })
+        .eq("measure_fund_id", fund.id).order("id").range(from, to)),
+    readMeasureRows<MeasureAllocationRuleRecord>((from, to) =>
+      supabase.from("measure_allocation_rules").select("id, measure_fund_id, rule, effective_from", { count: "exact" })
+        .eq("measure_fund_id", fund.id).order("id").range(from, to)),
+    readMeasureRows<MeasureAllocationRecord>((from, to) =>
+      supabase.from("measure_allocations")
+        .select("id, measure_fund_id, period_id, category_id, recipient_id, allocation_rule_id, amount, computation_basis", { count: "exact" })
+        .eq("measure_fund_id", fund.id).order("id").range(from, to)),
+    readMeasureRows<MeasureOffTheTopTakeRecord>((from, to) =>
+      supabase.from("measure_period_off_the_top")
+        .select("id, measure_fund_id, period_id, off_the_top_id, label, amount, uncapped_amount, cap_amount, cap_basis, cap_status, allocation_rule_id", { count: "exact" })
+        .eq("measure_fund_id", fund.id).order("id").range(from, to)),
+    readMeasureRows<MeasureReserveRecord>((from, to) =>
+      supabase.from("measure_period_reserve")
+        .select("id, measure_fund_id, period_id, reserve_id, label, basis_kind, basis_category_id, basis_category_label, basis_amount, percent, amount, computed_amount, allocation_rule_id", { count: "exact" })
+        .eq("measure_fund_id", fund.id).order("id").range(from, to)),
+    readMeasureRows<MeasureClaimRecord>((from, to) =>
+      supabase.from("measure_claims")
+        .select("id, measure_fund_id, recipient_id, period_id, fiscal_year_label, category_id, amount, retention_percent, retention_amount, status, submitted_on, decided_at, paid_on", { count: "exact" })
+        .eq("measure_fund_id", fund.id).order("id").range(from, to)),
+    readMeasureRows<MeasureMoeRecord>((from, to) =>
+      supabase.from("measure_moe_records")
+        .select("id, recipient_id, fiscal_year_label, required_amount, reported_amount, basis_note, stated_on", { count: "exact" })
+        .eq("measure_fund_id", fund.id).order("id").range(from, to)),
+  ]);
 
   // The measure's own name. Checked like everything else: a failed read here
   // would fall back to "This measure", which reads as an agency that never
@@ -306,7 +317,7 @@ export default async function PublicMeasureOversightPage({
   reads.check("the claims made against it", claimsResult);
   reads.check("the local-spending commitments", moeResult);
 
-  const program = programResult.data as { title: string; summary: string | null } | null;
+  const program = programResult.data as { title: string } | null;
 
   const receiptResult = buildMeasureReceiptLedger({
     periodRead: toMeasureFundPeriodRead(periodsResult as unknown as Parameters<typeof toMeasureFundPeriodRead>[0]),
@@ -348,28 +359,52 @@ export default async function PublicMeasureOversightPage({
 
   const claimResult = buildMeasureClaimLedger({
     claimRead: toMeasureClaimRead(claimsResult as unknown as Parameters<typeof toMeasureClaimRead>[0]),
-    allocations: (allocationsResult.data as never) ?? [],
-    periods: (periodsResult.data as never) ?? [],
+    allocations: allocationsResult.data ?? [],
+    periods: periodsResult.data ?? [],
   });
-  const moeSummary = buildMeasureMoeSummary({ records: (moeResult.data as never) ?? [] });
+  const moeSummary = buildMeasureMoeSummary({ records: moeResult.data ?? [] });
 
-  const ruleRows = ((rulesResult.data as Array<{ id: string; rule: unknown; effective_from: string }> | null) ?? []);
-  const lastPeriodStart = receiptResult.ok
-    ? receiptResult.ledger.lines[receiptResult.ledger.lines.length - 1]?.periodStart ?? null
+  // Each reporting period keeps the purpose and percentage from its saved
+  // allocation rule. A later amendment must not relabel earlier amounts.
+  const purposes = !periodsResult.error && !rulesResult.error
+    ? statementPurposes({
+        periods: periodsResult.data ?? [],
+        allocationsAvailable: !allocationsResult.error,
+        allocations: allocationsResult.data ?? [],
+        claims: claimsResult.data ?? [],
+        rules: rulesResult.data ?? [],
+        currencyCode: fund.currency_code || "USD",
+      })
     : null;
-  const inForce = lastPeriodStart ? resolveAllocationRuleInForce(ruleRows, lastPeriodStart) : null;
-  let rule: MeasureAllocationRule | null = null;
-  let ruleUnavailableSentence: string | null = rulesResult.error
+  const purposeAmountsUnavailable = Boolean(
+    purposes && purposes.rows.length === 0 && (allocationsResult.error || claimsResult.error)
+  );
+  const periodPurposes = purposes && !purposeAmountsUnavailable ? {
+    rows: purposes.rows.map((row) => ({
+      ...row,
+      // The shared staff statement may fall back to a category code. Public
+      // readers get a plain label, never an internal identifier or raw text.
+      label: row.claimPurposeUnconfirmed
+        ? "Claim purpose unconfirmed"
+        : row.purposeUnconfirmed ? "Purpose not named in the recorded rule" : row.label,
+      ruleNote: row.claimPurposeUnconfirmed
+        ? (allocationsResult.error ? "The allocations for this period could not be loaded." : "The allocation and the later rule differ.")
+        : row.purposeUnconfirmed ? "This purpose could not be matched to a recorded rule." : row.ruleNote,
+      setAsideText: allocationsResult.error ? null : row.setAsideText,
+      setAsideUnavailable: Boolean(allocationsResult.error),
+      claimedText: claimsResult.error ? "Could not be loaded" : row.claimedText,
+    })),
+    setAsideShownTotal: allocationsResult.error ? null : purposes.setAsideShownTotal,
+  } : undefined;
+  const ruleUnavailableSentence = rulesResult.error
     ? "What the ordinance says about dividing this money could not be loaded, so it is not shown here. That is a problem loading the page, not an ordinance that says nothing."
-    : null;
-  if (!ruleUnavailableSentence && inForce) {
-    try {
-      rule = parseMeasureAllocationRule(inForce.rule);
-    } catch {
-      ruleUnavailableSentence =
-        "The recorded version of the ordinance's split could not be read, so it is not shown here.";
-    }
-  }
+    : purposeAmountsUnavailable
+      ? "The amounts by purpose could not be loaded, so they are not shown. This does not mean nothing has been set aside or claimed."
+      : periodsResult.error
+        ? "The reporting periods could not be loaded, so the purposes and amounts for each period are not shown. This does not mean nothing has been set aside or claimed."
+        : !purposes
+          ? "The purposes and amounts could not be matched to their reporting periods and recorded rules, so they are not shown. This does not mean nothing has been set aside or claimed."
+          : null;
 
   const model: MeasureOversightModel = buildMeasureOversightModel({
     programTitle: program?.title ?? "This measure",
@@ -382,7 +417,8 @@ export default async function PublicMeasureOversightPage({
     receiptResult,
     claimResult,
     moeSummary,
-    rule,
+    rule: null,
+    periodPurposes,
     ruleUnavailableSentence,
     allocationsUnavailableSentence,
     moeUnavailableSentence,
@@ -401,7 +437,7 @@ export default async function PublicMeasureOversightPage({
     reserveRead: toMeasureReserveRead(
       reservesResult as unknown as Parameters<typeof toMeasureReserveRead>[0]
     ),
-    allocations: (allocationsResult.data as never) ?? [],
+    allocations: allocationsResult.data ?? [],
     // Null: this page spans the fund's whole history. The annual statement,
     // which scopes every read to one year, passes the year.
     fiscalYearLabel: null,
@@ -414,6 +450,10 @@ export default async function PublicMeasureOversightPage({
     ),
   });
 
+  if (model.ordinance.kind === "categories") {
+    model.ordinance.setAsideUnavailableSentence = allocationsUnavailableSentence;
+  }
+
   return (
     <main className="mx-auto w-full max-w-4xl px-4 py-10 sm:py-14">
       <header className="border-b border-border pb-6">
@@ -424,7 +464,6 @@ export default async function PublicMeasureOversightPage({
         {model.subtitleParts.length > 0 ? (
           <p className="mt-2 text-sm text-muted-foreground">{model.subtitleParts.join(" · ")}</p>
         ) : null}
-        {program?.summary ? <p className="mt-3 text-sm text-foreground/90">{program.summary}</p> : null}
         <p className="mt-4 rounded-lg border border-border bg-muted/40 p-3 text-sm text-muted-foreground">
           {MEASURE_OVERSIGHT_COPY.preparedNote}
         </p>
@@ -557,8 +596,8 @@ export default async function PublicMeasureOversightPage({
                       </tr>
                     </thead>
                     <tbody>
-                      {model.division.value.clauses.map((clause) => (
-                        <tr key={clause.offTheTopId} className="border-b border-border/60">
+                      {model.division.value.clauses.map((clause, index) => (
+                        <tr key={index} className="border-b border-border/60">
                           <td className="py-2 pr-3">{clause.label}</td>
                           <td className="py-2 pr-3 text-right tabular-nums">{clause.amountText}</td>
                           <td className="py-2 text-muted-foreground">{clause.noteSentence ?? "—"}</td>
@@ -595,8 +634,8 @@ export default async function PublicMeasureOversightPage({
                       </tr>
                     </thead>
                     <tbody>
-                      {model.division.value.reserves.map((reserve) => (
-                        <tr key={reserve.reserveId} className="border-b border-border/60">
+                      {model.division.value.reserves.map((reserve, index) => (
+                        <tr key={index} className="border-b border-border/60">
                           <td className="py-2 pr-3">{reserve.label}</td>
                           <td className="py-2 pr-3 text-right tabular-nums">{reserve.amountText}</td>
                           <td className="py-2 pr-3 text-muted-foreground">{reserve.heldOutOfText}</td>
@@ -626,7 +665,6 @@ export default async function PublicMeasureOversightPage({
               The ordinance&rsquo;s split is recorded as text rather than as a formula, so the amounts on this
               page were worked out by agency staff and are marked where they appear.
             </p>
-            <p className="mt-3 whitespace-pre-wrap text-sm text-foreground/90">{model.ordinance.text}</p>
           </div>
         ) : (
           <div className="mt-3 overflow-x-auto">
@@ -636,20 +674,25 @@ export default async function PublicMeasureOversightPage({
                 {model.ordinance.setAsideUnavailableSentence}
               </p>
             ) : null}
+            {model.ordinance.rows.length === 0 ? (
+              <p className="mb-3 text-sm text-muted-foreground">No allocations or claims have been recorded by purpose for these periods.</p>
+            ) : null}
             <table className="w-full min-w-[34rem] text-sm">
               <thead>
                 <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                  <th className="py-2 pr-3 font-medium">Purpose</th>
+                  <th className="py-2 pr-3 font-medium">Purpose and period</th>
                   <th className="py-2 pr-3 font-medium">Share</th>
                   <th className="py-2 pr-3 text-right font-medium">Set aside</th>
                   <th className="py-2 text-right font-medium">Claimed against it</th>
                 </tr>
               </thead>
               <tbody>
-                {model.ordinance.rows.map((row) => (
-                  <tr key={row.categoryId} className="border-b border-border/60">
+                {model.ordinance.rows.map((row, index) => (
+                  <tr key={index} className="border-b border-border/60">
                     <td className="py-2 pr-3">
                       {row.label}
+                      {row.periodLabel ? <span className="block text-xs text-muted-foreground">{row.periodLabel}</span> : null}
+                      {row.ruleNote ? <span className="block text-xs text-muted-foreground">{row.ruleNote}</span> : null}
                       {row.isStaffEntered ? (
                         <span className="ml-2 rounded-full border border-border px-2 py-0.5 text-label text-muted-foreground">
                           {MEASURE_OVERSIGHT_COPY.staffEnteredBadge}
@@ -698,8 +741,8 @@ export default async function PublicMeasureOversightPage({
                   </tr>
                 </thead>
                 <tbody>
-                  {model.recipients.value.map((row) => (
-                    <tr key={row.recipientId} className="border-b border-border/60">
+                  {model.recipients.value.map((row, index) => (
+                    <tr key={index} className="border-b border-border/60">
                       <td className="py-2 pr-3">
                         <span className="font-medium text-foreground">{row.name}</span>
                         {row.kindLabel ? (

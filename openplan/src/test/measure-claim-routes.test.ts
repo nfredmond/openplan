@@ -61,6 +61,7 @@ type Scenario = {
   failPage?: { table: string; from: number };
   readCap?: number;
   concurrentChange?: Record<string, unknown>;
+  writeError?: { code: string; message: string };
   /** The workspace row the calendar reads; `"unreadable"` fails the read. */
   workspace?: Record<string, unknown> | "unreadable";
 };
@@ -83,8 +84,8 @@ let capturedUpdates: Array<Record<string, unknown>> = [];
 let capturedFilters: Array<{ table: string; column: string; value: unknown }> = [];
 
 /** A terminal that answers both `.maybeSingle()`/`.single()` and a bare await. */
-function terminal(data: unknown) {
-  const result = { data, error: null };
+function terminal(data: unknown, error: { code: string; message: string } | null = null) {
+  const result = { data: error ? null : data, error };
   return {
     maybeSingle: async () => result,
     single: async () => result,
@@ -170,7 +171,7 @@ const fromMock = vi.fn((table: string) => {
       return {
         select: (columns: string) => {
           capturedSelects.push(columns);
-          return terminal({ id: CLAIM_ID, ...row });
+          return terminal({ id: CLAIM_ID, ...row }, scenario.writeError);
         },
       };
     },
@@ -186,16 +187,21 @@ const fromMock = vi.fn((table: string) => {
         },
         select: (columns: string) => {
           capturedSelects.push(columns);
-          return terminal(matched ? { ...atWrite, ...row } : null);
+          return terminal(matched ? { ...atWrite, ...row } : null, scenario.writeError);
         },
       };
       return builder;
     },
-    delete: () => ({
-      eq: (column: string, value: unknown) => (capturedFilters.push({ table, column, value }), {
+    delete: () => {
+      const builder = {
+        eq: (column: string, value: unknown) => {
+          capturedFilters.push({ table, column, value });
+          return builder;
+        },
         select: () => terminal({ id: CLAIM_ID }),
-      }),
-    }),
+      };
+      return builder;
+    },
   };
 });
 
@@ -603,6 +609,14 @@ describe("deciding a claim", () => {
     expect(capturedUpdates).toEqual([]);
   });
 
+  it.each([["23514", 409], ["23503", 409], ["40001", 409], ["40P01", 409], ["42501", 403]] as const)("reports a database custody refusal %s without confirming a decision", async (code, status) => {
+    scenario.role = "admin";
+    scenario.writeError = { code, message: "Database custody refusal" };
+    const response = await patchClaim(patch({ status: "approved" }), claimContext());
+    expect(response.status).toBe(status);
+    expect(mockAudit.info).not.toHaveBeenCalled();
+  });
+
   it("lets an admin decide", async () => {
     scenario.role = "admin";
     const response = await patchClaim(patch({ status: "approved" }), claimContext());
@@ -679,6 +693,37 @@ describe("deciding a claim", () => {
     expect(capturedUpdates).toHaveLength(0);
   });
 
+  it("keeps a used reference reserved on filing and on draft edits", async () => {
+    scenario.claim = { ...scenario.claim, status: "draft", submitted_on: null };
+    scenario.writeError = { code: "23505", message: "Internal index name" };
+    const reference = { claimReference: "ST-302" };
+    for (const response of [
+      await createClaim(post({ ...VALID_CLAIM, ...reference }), claimsContext()),
+      await patchClaim(patch(reference), claimContext()),
+    ]) {
+      expect(response.status).toBe(409);
+      const body = await response.json();
+      expect(body.error).toMatch(/already.*reference/i);
+      expect(body.details).toMatch(/denied or withdrawn.*new reference.*original.*description/i);
+      expect(JSON.stringify(body)).not.toContain("Internal index name");
+    }
+  });
+
+  it.each(["paid", "denied", "withdrawn"])("does not suggest denying or withdrawing a %s claim", async status => {
+    scenario.claim = { ...scenario.claim, status };
+    for (const response of [
+      await patchClaim(patch({ amount: 999 }), claimContext()),
+      await patchClaim(patch({ status: "submitted" }), claimContext()),
+      await deleteClaim(new NextRequest("http://localhost/x", { method: "DELETE" }), claimContext()),
+    ]) {
+      expect(response.status).toBe(409);
+      const body = await response.json();
+      expect(body.details).not.toMatch(/withdraw or deny|deny it/i);
+      expect(body.details).toMatch(status === "paid" ? /do not file.*again/i : /new reference.*original.*description/i);
+    }
+    expect(capturedUpdates).toHaveLength(0);
+  });
+
   /**
    * WHAT A PUBLIC BODY ASKED FOR IS PART OF THE RECORD.
    *
@@ -703,6 +748,12 @@ describe("deciding a claim", () => {
 
     scenario.claim = { ...scenario.claim, status: "draft", submitted_on: null };
     expect((await deleteClaim(new NextRequest(`http://localhost/x`, { method: "DELETE" }), claimContext())).status).toBe(200);
+    expect(filtersOn("measure_claims").slice(-4)).toEqual([
+      { column: "id", value: CLAIM_ID },
+      { column: "measure_fund_id", value: MEASURE_ID },
+      { column: "status", value: "draft" },
+      { column: "updated_at", value: scenario.claim.updated_at },
+    ]);
 
     for (const status of ["submitted", "approved", "paid", "denied", "withdrawn"]) {
       scenario.claim = { ...scenario.claim, status };

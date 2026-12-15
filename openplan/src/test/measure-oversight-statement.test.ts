@@ -255,6 +255,33 @@ function statementData(overrides: Partial<MeasureAnnualStatementData> = {}): Mea
 }
 
 describe("the measure annual statement", () => {
+  it("keeps each narrow-screen value paired with its table heading and protects supplied labels", () => {
+    const data = statementData();
+    data.categories[0].periodLabel = 'Q1 <img src="bad">';
+    data.categories[0].ruleNote = 'Use <earlier> revision & check.';
+    const page = new DOMParser().parseFromString(buildMeasureAnnualStatementHtml(data), "text/html");
+    expect(page.querySelector("h1")?.textContent).toContain(data.fiscalYearLabel);
+    expect(page.querySelector("main footer")).toBeNull();
+    expect(page.querySelector("footer")?.textContent).toContain("Not an audited financial statement");
+    expect(page.querySelector(".period")?.textContent).toBe(data.categories[0].periodLabel);
+    expect(page.querySelector(".rule-note")?.textContent).toBe(data.categories[0].ruleNote);
+    expect(page.querySelector("img,earlier")).toBeNull();
+    const tables = [...page.querySelectorAll("main table")];
+    expect(tables).toHaveLength(5);
+    for (const table of tables) {
+      expect(table.getAttribute("aria-label")?.trim()).toBeTruthy();
+      const labels = [...table.querySelectorAll("thead th[scope=col]")].map((th) => th.textContent);
+      expect(labels.length).toBeGreaterThanOrEqual(3);
+      const rows = [...table.querySelectorAll("tbody tr")];
+      expect(rows.length).toBeGreaterThan(0);
+      for (const row of rows) {
+        expect(row.querySelector("th[scope=row]")?.textContent?.trim()).toBeTruthy();
+        expect([...row.querySelectorAll('td .cell-label[aria-hidden="true"]')].map((el) => el.textContent))
+          .toEqual(labels.slice(1));
+        expect(row.querySelectorAll("td .value")).toHaveLength(labels.length - 1);
+      }
+    }
+  });
   it("says which reporting periods it has and which it is missing, before any figure", () => {
     const html = plain(buildMeasureAnnualStatementHtml(statementData()));
 

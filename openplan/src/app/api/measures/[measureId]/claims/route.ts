@@ -37,6 +37,7 @@ import { unconfirmedInsertResponse, isWriteFailure, writeMatchedNoRows } from "@
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { createClient } from "@/lib/supabase/server";
 import { MEASURE_CLAIM_COLUMNS } from "@/lib/measures/claims";
+import { claimWriteFailure, duplicateClaimReference } from "@/lib/measures/claim-write-failure";
 import { checkClaimFiling } from "@/lib/measures/claim-filing";
 import { authorizeMeasureWrite } from "@/lib/measures/write-authorization";
 import { todayInWorkspace } from "@/lib/time/workspace-calendar";
@@ -127,15 +128,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ me
       .single();
 
     if (error && isWriteFailure(error)) {
-      if (error.code === POSTGRES_UNIQUE_VIOLATION) {
-        return NextResponse.json(
-          {
-            error: "This recipient already has a claim with that reference number",
-            details: "Two claims sharing a reference could both be paid against one request.",
-          },
-          { status: 409 }
-        );
-      }
+      const refusal = claimWriteFailure(error);
+      if (refusal) return refusal;
+      if (error.code === POSTGRES_UNIQUE_VIOLATION) return duplicateClaimReference();
       audit.error("insert_failed", { error: error.message, code: error.code ?? null });
       return NextResponse.json({ error: "Failed to file the claim" }, { status: 500 });
     }

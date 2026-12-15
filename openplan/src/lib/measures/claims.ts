@@ -226,6 +226,24 @@ export const MEASURE_CLAIM_TRANSITIONS: Record<MeasureClaimStatus, readonly Meas
   withdrawn: [],
 };
 
+/** Only denied or withdrawn claims can safely direct staff to a replacement. */
+export function claimCorrectionAdvice(status: string): string {
+  switch (status) {
+    case "submitted":
+    case "under_review":
+      return "For a correction, withdraw the request before filing a replacement.";
+    case "approved":
+      return "Resolve any error with the approving official before payment.";
+    case "paid":
+      return "The paid claim is final. Report errors to finance staff. Do not file the expense again.";
+    case "denied":
+    case "withdrawn":
+      return "If a correction is allowed, use a new reference and identify the original claim in the description.";
+    default:
+      return "Check the saved claim before taking further action.";
+  }
+}
+
 export function isAllowedMeasureClaimTransition(from: string, to: string): boolean {
   const allowed = MEASURE_CLAIM_TRANSITIONS[from as MeasureClaimStatus];
   return Boolean(allowed) && (allowed as readonly string[]).includes(to);

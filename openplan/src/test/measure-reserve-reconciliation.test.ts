@@ -208,9 +208,14 @@ const UNLISTED_ALLOCATION = {
 };
 
 function division(
-  overrides: { reserves?: readonly MeasureReserveRecord[]; withUnlistedHeading?: boolean } = {}
+  overrides: {
+    reserves?: readonly MeasureReserveRecord[];
+    allocations?: ReturnType<typeof allocationRows>;
+    withUnlistedHeading?: boolean;
+  } = {}
 ): OversightDivision {
-  const allocations = overrides.withUnlistedHeading ? [...ALLOCATIONS, UNLISTED_ALLOCATION] : ALLOCATIONS;
+  const recordedAllocations = overrides.allocations ?? ALLOCATIONS;
+  const allocations = overrides.withUnlistedHeading ? [...recordedAllocations, UNLISTED_ALLOCATION] : recordedAllocations;
   const model = buildMeasureOversightModel({
     programTitle: "Example County Transportation Measure",
     currencyCode: "USD",
@@ -462,29 +467,41 @@ describe("the public chain, built from what those periods stored", () => {
   });
 
   /**
-   * A RATE IS STATED ONLY WHEN EVERY PERIOD USED THE SAME ONE.
-   *
-   * An ordinance amended mid-year produces exactly this: two periods, two
-   * recorded rates, each amount correct under its own. "The ordinance sets this
-   * at 2% of X" over both of them would describe a period the figure does not
-   * come from, and a committee member checking 2% against the total would find
-   * it does not work and have no way to learn why. So the sentence goes and the
-   * amount stays — the rate became unsayable, not the money.
+   * A changed rate gets its own row and period. Recalculate the second period
+   * under the amendment so its reserve, purpose shares and chain still agree.
    */
-  it("states a rate only when every period recorded the same one", () => {
-    const amended = RESERVES.map((row) =>
-      row.reserve_id === "rainy_day" && row.period_id === "p2" ? { ...row, percent: "3.0000" } : row
-    );
-    const value = division({ reserves: amended });
+  it("separates changed rates after a period is recalculated under an amended ordinance", () => {
+    const amendedRule = parseMeasureAllocationRule({
+      ...ORDINANCE,
+      reserves: [
+        { id: "rainy_day", label: "Rainy-day fund", basis: "gross", percent: 3 },
+        { id: "bus_replacement", label: "Bus replacement fund", basis: "category:transit", percent: 10 },
+      ],
+    });
+    const recalculated = allocateMeasureReceipt({ rule: amendedRule, receiptAmount: "5000000.00" });
+    if (!recalculated.ok) throw new Error("amended fixture ordinance refused the receipt");
+    const amended = [...reserveRows(FIRST, "p1"), ...reserveRows(recalculated.allocation, "p2")];
+    const value = division({
+      reserves: amended,
+      allocations: [...allocationRows(FIRST, "p1"), ...allocationRows(recalculated.allocation, "p2")],
+    });
     if (value.kind !== "divided") throw new Error("expected a divided period set");
 
-    const [pool, purpose] = value.reserves;
-    expect(pool.noteSentence).toBeNull();
-    expect(money(pool.amountText)).toBe(196246.8);
-    // The purpose-level reserve was not amended, so its rate is still sayable.
-    // Without this half the assertion above would pass on a builder that had
-    // simply stopped stating rates at all.
+    const pool = value.reserves.filter((row) => row.reserveId === "rainy_day");
+    expect(pool).toHaveLength(2);
+    expect(pool.map((row) => money(row.amountText))).toEqual([96246.8, 150000]);
+    expect(pool[0].noteSentence).toContain("Recorded for FY26 Q1.");
+    expect(pool[0].noteSentence).toContain("The ordinance sets this at 2% of USD");
+    expect(money(pool[0].noteSentence ?? "")).toBe(4812340.17);
+    expect(pool[1].noteSentence).toContain("Recorded for FY26 Q2.");
+    expect(pool[1].noteSentence).toContain("The ordinance sets this at 3% of USD");
+    expect(money(pool[1].noteSentence ?? "")).toBe(5000000);
+    const purpose = value.reserves.find((row) => row.reserveId === "bus_replacement")!;
     expect(purpose.noteSentence).toContain("The ordinance sets this at 10% of USD");
+    expect(money(purpose.amountText)).toBe(284582.8);
+    expect(money(value.heldBack.amountText)).toBe(530829.6);
+    expect(money(value.leftToDivide.amountText)).toBe(9201510.57);
+    expect(value.settlementSentence).toContain("the same as the amount left for them");
   });
 
   /**
@@ -529,10 +546,17 @@ describe("the public chain, built from what those periods stored", () => {
     const value = division({ reserves: missingBase });
     if (value.kind !== "divided") throw new Error("expected a divided period set");
 
-    expect(value.reserves[0].noteSentence).toBeNull();
+    const pool = value.reserves.filter((row) => row.reserveId === "rainy_day");
+    expect(pool).toHaveLength(2);
+    expect(pool[0].noteSentence).toBe("Recorded for FY26 Q1.");
+    expect(pool[0].noteSentence).not.toContain("The ordinance sets this at");
+    expect(pool[1].noteSentence).toContain("Recorded for FY26 Q2.");
+    expect(pool[1].noteSentence).toContain("The ordinance sets this at 2% of USD");
+    expect(money(pool[1].noteSentence ?? "")).toBe(5000000);
     // The amount is unaffected: an unreadable BASE is not an unreadable AMOUNT,
     // and conflating them would drop 196,246.80 out of the chain.
-    expect(money(value.reserves[0].amountText)).toBe(196246.8);
+    expect(pool.map((row) => money(row.amountText))).toEqual([96246.8, 100000]);
+    expect(money(value.heldBack.amountText)).toBe(482329.6);
     expect(value.heldBack.isFloor).toBe(false);
   });
 
@@ -551,7 +575,7 @@ describe("the public chain, built from what those periods stored", () => {
 
     expect(money(value.heldBack.amountText)).toBe(0);
     expect(value.noReservesSentence).toBe(
-      "The ordinance kept nothing back in reserve out of these periods."
+      "No reserves are recorded for these periods."
     );
     // 9,812,340.17 − 80,000.00 = 9,732,340.17 left, against 9,250,010.57 given:
     // 482,329.60 short, which is exactly the reserve nobody wrote down.
