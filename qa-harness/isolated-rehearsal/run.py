@@ -26,8 +26,8 @@ if os.environ.get('SCOPE') in ('controls', 'recipient461', 'delivery', 'queue','
 OVERVIEW = os.environ.get('SCOPE') == 'overview461'
 REVIEW = os.environ.get('SCOPE') == 'review461'
 if OVERVIEW:
-    PIN = '6cd898127203650b183c33f472176c25ec0d59d0'
-    TREE = 'fe3a08e5ec4ea2736b9525687cc67deff086b46c'
+    PIN = 'd1bb2bd7821129d445af1676bdadfc0ebd343a20'
+    TREE = 'f48dfb17f8665c8c12b23a0e291c19bcd93067b1'
 if REVIEW:
     PIN = '9939a0d97ddafa21d5b9b7d0873a92b73351876f'
     TREE = '3548c5151a6684181bf498eb948b75857f19b0b4'
@@ -770,7 +770,8 @@ def main():
         require(os.environ['PIN']==PIN and receipt['operator']==output('git','rev-parse','HEAD',cwd=ROOT/'operator')
                 and re.fullmatch(r'ci[1-9][0-9]+a1',LABEL),'review pins')
         for f in ['report/review-nav.cjs','report/review-history.cjs','report/review-pin.cjs','report/report-browser.cjs',
-                  'report/report-steps.cjs','report/contrast-check.cjs','queue/queue-browser.cjs','review-history.py','run.py']:
+                  'report/report-steps.cjs','report/contrast-check.cjs','queue/queue-browser.cjs',
+                  'queue/queue-steps.cjs','queue/queue-guards.cjs','queue/offline-controls.cjs','review-history.py','run.py']:
             require(digest(CHECKS/f)==digest(ROOT/'operator'/'qa-harness'/'isolated-rehearsal'/f),'review source')
             if f.endswith('.cjs'): require(launch('node','--check',CHECKS/f)==0,'review syntax')
         receipt['scope']='Synthetic project review, 201 decisions, My Work, reports and desktop and phone keyboard checks'
@@ -786,6 +787,7 @@ def main():
         shutil.copyfile(reviewed,active)
         require(digest(active)==digest(reviewed),'test source map')
         receipt['reviewLock']=digest(reviewed)
+        require(digest(REPO/'openplan/src/app/globals.css')=='6357564c9c98d8b0026295a0cd3907efccced96ccd9e4b43050b107873a12b1f','focus rules')
         record('Verified the reserved review inputs')
     if scope in ('queue','delivery','overview461'):
         record('Start standalone queue controls')

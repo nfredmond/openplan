@@ -237,8 +237,44 @@ async function queue(ctx) {
         const y = (Math.max(rect.top, 0) + Math.min(rect.bottom, innerHeight)) / 2;
         return el.contains(document.elementFromPoint(x, y));
       });
+      const style = getComputedStyle(el);
+      const rect = el.getBoundingClientRect();
+      // Native Tab may scroll just the link into view, leaving the outline
+      // behind a toolbar or clipped by the scrollport. Inspect its outer ink.
+      const clip = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+      for (let p = el.parentElement; p; p = p.parentElement) {
+        const cs = getComputedStyle(p), box = p.getBoundingClientRect();
+        if (cs.overflowX !== 'visible') {
+          clip.left = Math.max(clip.left, box.left + p.clientLeft);
+          clip.right = Math.min(clip.right, box.left + p.clientLeft + p.clientWidth);
+        }
+        if (cs.overflowY !== 'visible') {
+          clip.top = Math.max(clip.top, box.top + p.clientTop);
+          clip.bottom = Math.min(clip.bottom, box.top + p.clientTop + p.clientHeight);
+        }
+      }
+      const thickness = parseFloat(style.outlineWidth), offset = parseFloat(style.outlineOffset);
+      const ink = thickness + offset, mid = offset + thickness / 2;
+      const box = { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
+      const gaps = { left: box.left - clip.left - ink, top: box.top - clip.top - ink,
+        right: clip.right - box.right - ink, bottom: clip.bottom - box.bottom - ink };
+      const panel = el.closest('.dashboard-panel');
+      const hits = (x, y, ox, oy) => {
+        const target = document.elementFromPoint(ox, oy);
+        return el.contains(document.elementFromPoint(x, y)) && !!target &&
+          (panel?.contains(target) || target.contains(panel)) &&
+          !target.closest('.op-cart-rail,.op-cart-hdr');
+      };
+      const clear = [0.15, 0.5, 0.85].every(t => {
+        const x = rect.left + rect.width * t, y = rect.top + rect.height * t;
+        return hits(x, rect.top + 1, x, rect.top - mid) &&
+          hits(x, rect.bottom - 1, x, rect.bottom + mid) &&
+          hits(rect.left + 1, y, rect.left - mid, y) &&
+          hits(rect.right - 1, y, rect.right + mid, y);
+      });
       return { visible, focus: el.matches(':focus-visible'), order: el.tabIndex,
-        outline: getComputedStyle(el).outlineStyle, tag: el.tagName };
+        outline: style.outlineStyle, tag: el.tagName, ring: { thickness, offset, box, clip, gaps, clear,
+          color: style.outlineColor, panel: Boolean(panel), width: innerWidth, height: innerHeight } };
     };
     for (let tabs = 1; tabs <= 120; tabs++) {
       await page.keyboard.press('Tab');

@@ -124,6 +124,22 @@ function validateTarget(actual, expected) {
   assert.equal(actual.identity, true, 'Target lost saved identity');
 }
 
+function validateFocusRing(row) {
+  const r = row.ring;
+  assert.ok(r && r.width === row.width && r.height === 900 && r.panel === true &&
+    row.outline === 'solid' && r.thickness === 3 && r.offset === 3 &&
+    typeof r.color === 'string' && r.color.length > 0 && !/transparent|, 0\)$|\/ 0\)$/.test(r.color), 'Missing keyboard outline');
+  for (const edge of ['left','top','right','bottom']) {
+    const gap = (edge === 'left' || edge === 'top' ? r.box[edge] - r.clip[edge] : r.clip[edge] - r.box[edge])
+      - r.thickness - r.offset;
+    assert.ok([r.box[edge], r.clip[edge], r.gaps[edge], gap].every(Number.isFinite) &&
+      r.gaps[edge] === gap && gap >= 0, 'Clipped keyboard outline at ' + edge);
+  }
+  assert.ok(r.clip.left >= 0 && r.clip.top >= 0 && r.clip.right <= r.width &&
+    r.clip.bottom <= r.height && r.box.right > r.box.left && r.box.bottom > r.box.top &&
+    r.clear === true, 'Obscured keyboard outline');
+}
+
 function validateCompletion(o) {
   for (const key of ['blockedRequests', 'httpErrors', 'findings']) assert.equal(o[key].length, 0, 'Retained failure requires review');
   assert.equal(o.console.length, 0, 'Console warnings or errors require review');
@@ -146,6 +162,7 @@ function validateCompletion(o) {
     assert.ok(row.tag === (row.name === 'overflow' ? 'SUMMARY' : 'A') && row.key === 'Enter'
       && Number.isInteger(row.tabs) && row.tabs > 0 && row.tabs <= 120 && row.order >= 0 && row.focus === true
       && row.visible === true && row.image === 'key-'+row.name+'-'+row.width+'.png', 'Inaccessible keyboard action');
+    validateFocusRing(row);
   }
   assert.equal(o.responses.filter(r => r.kind === 'scoped-grant-destination').length, 4);
   assert.equal(o.responses.filter(r => r.kind === 'invoice-destination').length, 2);
@@ -157,4 +174,4 @@ function validateCompletion(o) {
   assert.equal(files.size, 12, 'Duplicated screen evidence');
 }
 
-module.exports = { ...base, browserAllowed, checkSourceLocks, validateQueue, validateTarget, validateCompletion, scrubTree, validateCaptureText, accountMask };
+module.exports = { ...base, browserAllowed, checkSourceLocks, validateQueue, validateTarget, validateCompletion, validateFocusRing, scrubTree, validateCaptureText, accountMask };

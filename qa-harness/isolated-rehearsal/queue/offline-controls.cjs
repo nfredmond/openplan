@@ -173,9 +173,31 @@ const complete = { blockedRequests: [], httpErrors: [], findings: [], console: [
   responses: [...Array.from({ length: 4 }, () => ({ kind: 'scoped-grant-destination' })), ...Array.from({ length: 2 }, () => ({ kind: 'invoice-destination' }))],
   screens: [1440, 390].flatMap(width => ['queue-collapsed', 'queue-expanded', 'grant-project-target', 'grant-opportunity-target', 'invoice-target', 'my-work'].map(screen => ({ screen, width, complete: true, violations: [], incompleteRules: [] }))),
   synthetic: { projectId: uuid, workspaceId: uuid, issueCount: 7 } };
+const ring = width => ({
+  width, height:900, panel:true, thickness:3, offset:3, color:'rgb(23, 114, 99)', clear:true,
+  box:{left:16,top:70,right:width-16,bottom:838},
+  clip:{left:0,top:56,right:width,bottom:844},
+  gaps:{left:10,top:8,right:10,bottom:0}
+});
+const outlineRow = {width:390, outline:'solid', ring:ring(390)};
+good(() => S.validateFocusRing(outlineRow));
+good(() => S.validateFocusRing({...outlineRow,ring:{...ring(390),color:'rgb(0, 0, 0)'}}));
+for (const edge of ['left','top','right','bottom']) {
+  const test = ring(390);
+  const sign = edge === 'top' || edge === 'left' ? 1 : -1;
+  test.box[edge] = test.clip[edge] + sign * 5;
+  test.gaps[edge] = -1;
+  bad(() => S.validateFocusRing({...outlineRow,ring:test}), new RegExp('Clipped keyboard outline at '+edge));
+  test.gaps[edge] = 1;
+  bad(() => S.validateFocusRing({...outlineRow,ring:test}), new RegExp('Clipped keyboard outline at '+edge));
+}
+for (const change of [{clear:false},{offset:0},{thickness:0},{color:'transparent'},{panel:false},{width:1440}]) {
+  bad(() => S.validateFocusRing({...outlineRow,ring:{...ring(390),...change}}), /keyboard outline/);
+}
+bad(() => S.validateFocusRing({...outlineRow,outline:'none'}), /keyboard outline/);
 const keyRows = [1440,390].flatMap(width => ['overflow','project','opportunity','invoice','work'].map(name => ({
   kind: 'keyboard-activation', width, name, key: 'Enter', tag: name === 'overflow' ? 'SUMMARY' : 'A', tabs: 4,
-  order: 0, visible: true, focus: true, image: 'key-'+name+'-'+width+'.png',
+  order: 0, visible: true, focus: true, outline:'solid', ring:ring(width), image: 'key-'+name+'-'+width+'.png',
 })));
 const deadlines = [
   { kind:'deadline', width:1440, offset:720, browserDay:'2026-12-31', utcDay:'2027-01-01', dueOn:'2027-01-08', relative:'In 7 days', visible:true, overdue:false },
@@ -189,7 +211,7 @@ for (const error of [{width:390},{offset:0},{browserDay:'2027-01-01'},{dueOn:'20
 good(() => S.validateCompletion(complete));
 good(() => S.validateCompletion({ ...complete, responses: complete.responses.map(r => ({...r,tabs: 11})) }));
 bad(() => S.validateCompletion({ ...complete, responses: complete.responses.slice(0,-1) }), /keyboard/);
-for (const problem of [{tag:'DIV'},{width:380},{image:'wrong.png'},{key:'click'},{tabs:0},{tabs:121},{order:-1},{focus:false},{visible:false}]) {
+for (const problem of [{tag:'DIV'},{width:380},{image:'wrong.png'},{key:'click'},{tabs:0},{tabs:121},{order:-1},{focus:false},{visible:false},{ring:null}]) {
   bad(() => S.validateCompletion({ ...complete, responses: complete.responses.map(r => r.name === 'opportunity' ? {...r,...problem} : r) }), /keyboard/);
 }
 good(() => S.validateCompletion({ ...complete, harmlessNote: 'no effect' }));
