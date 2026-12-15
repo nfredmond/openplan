@@ -25,7 +25,22 @@
     "atp-evidence-appendices.test.ts",
     "ss4a-evidence-appendices.test.ts",
     "tribal-area-crash-source.test.ts",
-    "billing-invoice-funding-award-linker.test.tsx"
+    "billing-invoice-funding-award-linker.test.tsx",
+    "billing-invoice-detail-route.test.ts",
+    "grants-page.test.tsx",
+    "grants-reimbursement-triage-section.test.tsx",
+    "billing-invoice-composer.test.tsx",
+    "the-register-caption-matches-its-figure.test.tsx",
+    "planner-copy-says-the-plain-thing.test.ts",
+    "write-policy-coverage-guard.test.ts",
+    "write-zero-row-status-guard.test.ts",
+    "atp-earlier-template-application-exports-unchanged.test.ts",
+    "qa-harness-route-contract-guard.test.ts",
+    "invoicing-opens-on-the-current-workspace.test.tsx",
+    "grants-awards-reimbursement-section.test.tsx",
+    "billing-invoices-route.test.ts",
+    "financial-agent-payload-binding.test.ts",
+    "invoicing-read-failures.test.tsx"
   ],
   "lint": [
     "src/test/reimbursement-worksheet.test.ts",
@@ -52,7 +67,16 @@
     "src/components/invoicing/invoice-funding-award-linker.tsx",
     "src/test/billing-invoice-funding-award-linker.test.tsx",
     "src/lib/invoicing/invoice-records.ts",
-    "src/test/billing-invoice-records.test.ts"
+    "src/test/billing-invoice-records.test.ts",
+    "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+    "src/test/billing-invoice-detail-route.test.ts",
+    "src/test/grants-page.test.tsx",
+    "src/test/grants-reimbursement-triage-section.test.tsx",
+    "src/components/grants/grants-reimbursement-triage-section.tsx",
+    "src/components/invoicing/invoice-record-composer.tsx",
+    "src/test/billing-invoice-composer.test.tsx",
+    "src/test/the-register-caption-matches-its-figure.test.tsx",
+    "src/test/planner-copy-says-the-plain-thing.test.ts"
   ],
   "cases": [
     [
@@ -1251,6 +1275,566 @@
       "options?.classifyRecord?.(record, items.slice().reverse(), now) ?? null",
       "billing-invoice-records.test.ts",
       "keeps paid and rejected records out before classification and the queue limit"
+    ],
+    [
+      "src/components/grants/grants-reimbursement-triage-section.tsx",
+      "  return (\n    <article id=\"grants-reimbursement-triage\"",
+      "  // Mutation control: no change to queue rendering.\n  return (\n    <article id=\"grants-reimbursement-triage\"",
+      "grants-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/grants/(overview)/page.tsx",
+      "const reimbursementPriorityQueue = buildBillingInvoicePriorityQueue(fundingInvoices, {\n    limit: 5,",
+      "const reimbursementPriorityQueue = buildBillingInvoicePriorityQueue(fundingInvoices, {\n    limit: 4,",
+      "grants-page.test.tsx",
+      "fills all five follow-ups with active records"
+    ],
+    [
+      "src/components/grants/grants-reimbursement-triage-section.tsx",
+      "{`${reimbursementPriorityQueue.length} follow-up${reimbursementPriorityQueue.length === 1 ? \"\" : \"s\"} shown`}",
+      "{`${reimbursementPriorityQueue.length + 1} follow-up${reimbursementPriorityQueue.length === 1 ? \"\" : \"s\"} shown`}",
+      "grants-page.test.tsx",
+      "fills all five follow-ups with active records"
+    ],
+    [
+      "src/app/(app)/grants/(overview)/page.tsx",
+      "awardLinkedInvoicesCount={awardLinkedInvoices.length}",
+      "awardLinkedInvoicesCount={reimbursementPriorityQueue.length}",
+      "grants-page.test.tsx",
+      "fills all five follow-ups with active records"
+    ],
+    [
+      "src/lib/invoicing/invoice-records.ts",
+      ".filter((record) => record.status !== \"paid\" && record.status !== \"rejected\")",
+      ".filter(() => true)",
+      "grants-page.test.tsx",
+      "fills all five follow-ups with active records"
+    ],
+    [
+      "src/lib/invoicing/invoice-records.ts",
+      "return right.netAmount - left.netAmount;",
+      "return left.netAmount - right.netAmount;",
+      "grants-page.test.tsx",
+      "fills all five follow-ups with active records"
+    ],
+    [
+      "src/components/grants/grants-reimbursement-triage-section.tsx",
+      "currentStatus={invoice.status}\n                        canWrite={canWriteInvoices}",
+      "currentStatus={invoice.status}\n                        canWrite={false}",
+      "grants-page.test.tsx",
+      "fills all five follow-ups with active records"
+    ],
+    [
+      "src/app/(app)/grants/(overview)/page.tsx",
+      "\"id, project_id, funding_award_id, invoice_number, status, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, over_ceiling_note\"",
+      "\"id, project_id, funding_award_id, invoice_number, status, due_date, amount, retention_percent, retention_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, over_ceiling_note\"",
+      "grants-page.test.tsx",
+      "fills all five follow-ups with active records"
+    ],
+    [
+      "src/app/(app)/invoicing/_components/reimbursement-lane.tsx",
+      "const invoicePriorityQueue = buildBillingInvoicePriorityQueue(registerScopedInvoiceRecords, {",
+      "// Mutation control: leave the register queue unchanged.\n  const invoicePriorityQueue = buildBillingInvoicePriorityQueue(registerScopedInvoiceRecords, {",
+      "the-register-caption-matches-its-figure.test.tsx",
+      ""
+    ],
+    [
+      "src/lib/invoicing/invoice-records.ts",
+      ".filter((record) => record.status !== \"paid\" && record.status !== \"rejected\")",
+      ".filter(() => true)",
+      "the-register-caption-matches-its-figure.test.tsx",
+      "keeps settled history and resubmission"
+    ],
+    [
+      "src/lib/invoicing/invoice-records.ts",
+      "return right.netAmount - left.netAmount;",
+      "return left.netAmount - right.netAmount;",
+      "the-register-caption-matches-its-figure.test.tsx",
+      "keeps settled history and resubmission"
+    ],
+    [
+      "src/app/(app)/invoicing/_components/reimbursement-lane.tsx",
+      "{canWriteInvoices ? \"Review in register\" : \"Open in register\"}",
+      "{\"Open in register\"}",
+      "the-register-caption-matches-its-figure.test.tsx",
+      "keeps settled history and resubmission"
+    ],
+    [
+      "src/app/(app)/invoicing/_components/reimbursement-lane.tsx",
+      "{formatCurrency(invoiceSummary.claimedNetAmount)}</p>",
+      "{formatCurrency(invoiceSummary.totalNetAmount)}</p>",
+      "the-register-caption-matches-its-figure.test.tsx",
+      "keeps settled history and resubmission"
+    ],
+    [
+      "src/components/invoicing/invoice-status-advance-button.tsx",
+      "return `/invoicing?resubmit=${encodeURIComponent(invoiceId)}#record-invoice`;",
+      "return `/invoicing?resubmit=wrong-record#record-invoice`;",
+      "the-register-caption-matches-its-figure.test.tsx",
+      "keeps settled history and resubmission"
+    ],
+    [
+      "src/app/(app)/invoicing/_components/reimbursement-lane.tsx",
+      "{canWriteInvoices ? \"Review in register\" : \"Open in register\"}",
+      "{canWriteInvoices === true ? \"Review in register\" : \"Open in register\"}",
+      "the-register-caption-matches-its-figure.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/invoicing/_components/reimbursement-lane.tsx",
+      "{canWriteInvoices ? \"Review in register\" : \"Open in register\"}",
+      "{\"Review in register\"}",
+      "the-register-caption-matches-its-figure.test.tsx",
+      "keeps follow-up links and focused records"
+    ],
+    [
+      "src/app/(app)/invoicing/_components/reimbursement-lane.tsx",
+      "? invoiceRecords.filter((invoice) => invoice.project_id === activeProjectFilterId)\n    : invoiceRecords;",
+      "? invoiceRecords\n    : invoiceRecords;",
+      "the-register-caption-matches-its-figure.test.tsx",
+      "keeps follow-up links and focused records"
+    ],
+    [
+      "src/lib/reports/pdf-writer.ts",
+      "? lines.length * style.leading + STYLES.paragraph.leading",
+      "? (lines.length * style.leading) + STYLES.paragraph.leading",
+      "pdf-writer.test.ts",
+      ""
+    ],
+    [
+      "src/lib/reports/pdf-writer.ts",
+      "? lines.length * style.leading + STYLES.paragraph.leading",
+      "? lines.length * style.leading + 4 * STYLES.paragraph.leading",
+      "pdf-writer.test.ts",
+      "preserves legacy heading pagination without an opt-in"
+    ],
+    [
+      "src/lib/reports/pdf-writer.ts",
+      "&& block.keepWithNext) {",
+      "&& block.keepWithNext === true) {",
+      "pdf-writer.test.ts",
+      ""
+    ],
+    [
+      "src/lib/reports/pdf-writer.ts",
+      "&& block.keepWithNext) {",
+      ") {",
+      "pdf-writer.test.ts",
+      "preserves legacy"
+    ],
+    [
+      "src/lib/reports/pdf-writer.ts",
+      "&& block.keepWithNext) {",
+      "&& block.keepWithNext === false) {",
+      "pdf-writer.test.ts",
+      "keeps a short cost warning with its heading at a page boundary"
+    ],
+    [
+      "src/lib/reports/pdf-text.ts",
+      "let keepHeadingsWithNext = false;",
+      "let keepHeadingsWithNext: boolean = false;",
+      "pdf-html-text.test.ts",
+      ""
+    ],
+    [
+      "src/lib/reports/pdf-text.ts",
+      "let keepHeadingsWithNext = false;",
+      "let keepHeadingsWithNext = true;",
+      "pdf-html-text.test.ts",
+      "maps headings, paragraphs and list items in document order"
+    ],
+    [
+      "src/lib/reports/pdf-text.ts",
+      "keepHeadingsWithNext ? { keepWithNext: true } : {}",
+      "keepHeadingsWithNext === true ? { keepWithNext: true } : {}",
+      "pdf-html-text.test.ts",
+      ""
+    ],
+    [
+      "src/lib/reports/pdf-text.ts",
+      "keepHeadingsWithNext ? { keepWithNext: true } : {}",
+      "false ? { keepWithNext: true } : {}",
+      "pdf-html-text.test.ts",
+      "opts in headings only through the explicit document root"
+    ],
+    [
+      "src/lib/reports/pdf-text.ts",
+      "if (tag === \"html\") {",
+      "if (\"html\" === tag) {",
+      "pdf-html-text.test.ts",
+      ""
+    ],
+    [
+      "src/lib/reports/pdf-text.ts",
+      "if (tag === \"html\") {",
+      "if (tag === \"html\" || tag === \"div\") {",
+      "pdf-html-text.test.ts",
+      "opts in headings only through the explicit document root"
+    ],
+    [
+      "src/lib/reports/pdf-text.ts",
+      "!isClosing && /\\sdata-pdf-keep-headings(?:\\s|>)/i.test(raw)",
+      "isClosing === false && /\\sdata-pdf-keep-headings(?=\\s|>)/i.test(raw)",
+      "pdf-html-text.test.ts",
+      ""
+    ],
+    [
+      "src/lib/reports/pdf-text.ts",
+      "!isClosing && /\\sdata-pdf-keep-headings(?:\\s|>)/i.test(raw)",
+      "isClosing && /\\sdata-pdf-keep-headings(?:\\s|>)/i.test(raw)",
+      "pdf-html-text.test.ts",
+      "opts in headings only through the explicit document root"
+    ],
+    [
+      "src/lib/reports/pdf-text.ts",
+      "/\\sdata-pdf-keep-headings(?:\\s|>)/i.test(raw)",
+      "true",
+      "pdf-html-text.test.ts",
+      "opts in headings only through the explicit document root"
+    ],
+    [
+      "src/lib/reports/pdf-text.ts",
+      "{ kind: \"title\", text, ...headingOptions }",
+      "{ ...headingOptions, kind: \"title\", text }",
+      "pdf-html-text.test.ts",
+      ""
+    ],
+    [
+      "src/lib/reports/pdf-text.ts",
+      "{ kind: \"title\", text, ...headingOptions }",
+      "{ kind: \"title\", text }",
+      "pdf-html-text.test.ts",
+      "opts in headings only through the explicit document root"
+    ],
+    [
+      "src/lib/reports/pdf-text.ts",
+      "{ kind: \"heading\", level: current.level, text, ...headingOptions }",
+      "{ ...headingOptions, kind: \"heading\", level: current.level, text }",
+      "pdf-html-text.test.ts",
+      ""
+    ],
+    [
+      "src/lib/reports/pdf-text.ts",
+      "{ kind: \"heading\", level: current.level, text, ...headingOptions }",
+      "{ kind: \"heading\", level: current.level, text }",
+      "pdf-html-text.test.ts",
+      "opts in headings only through the explicit document root"
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      "<html lang=\"en\" data-pdf-keep-headings>",
+      "<html lang=\"en\" data-pdf-keep-headings >",
+      "pdf-html-text.test.ts",
+      ""
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      "<html lang=\"en\" data-pdf-keep-headings>",
+      "<html lang=\"en\">",
+      "pdf-html-text.test.ts",
+      "carries the worksheet opt-in into its actual cost heading"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      ".filter(\"invoice_date\", invoice.invoice_date == null ? \"is\" : \"eq\", invoice.invoice_date ?? null)",
+      ".filter(\"invoice_date\", (invoice.invoice_date == null) ? \"is\" : \"eq\", invoice.invoice_date ?? null)",
+      "billing-invoice-detail-route.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      ".filter(\"invoice_date\", invoice.invoice_date == null ? \"is\" : \"eq\", invoice.invoice_date ?? null)",
+      "",
+      "billing-invoice-detail-route.test.ts",
+      "requires a reviewed date to match"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      ".filter(\"invoice_date\", invoice.invoice_date == null ? \"is\" : \"eq\", invoice.invoice_date ?? null)",
+      ".filter(\"invoice_date\", invoice.invoice_date == null ? \"is\" : \"is\", invoice.invoice_date ?? null)",
+      "billing-invoice-detail-route.test.ts",
+      "requires a reviewed date to match"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      ".filter(\"invoice_date\", invoice.invoice_date == null ? \"is\" : \"eq\", invoice.invoice_date ?? null)",
+      ".filter(\"invoice_date\", invoice.invoice_date == null ? \"eq\" : \"eq\", invoice.invoice_date ?? null)",
+      "billing-invoice-detail-route.test.ts",
+      "accepts a reviewed ordinary link"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "writeMatchedNoRows(result)",
+      "false",
+      "billing-invoice-detail-route.test.ts",
+      "refuses a reviewed link matching zero rows"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "await guardedUpdate(INVOICE_SELECT_LEGACY)",
+      "await guardedUpdate(INVOICE_SELECT)",
+      "billing-invoice-detail-route.test.ts",
+      "refuses a concurrent invoice_date change"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "if (exception || markingPaid || reviewedLink)",
+      "if (exception || markingPaid)",
+      "billing-invoice-detail-route.test.ts",
+      "refuses a reviewed link matching zero rows"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      ".select(columns)\n          .single();",
+      ".select((columns))\n          .single();",
+      "write-policy-coverage-guard.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      ".select(columns)\n          .single();",
+      ";",
+      "write-policy-coverage-guard.test.ts",
+      "adds no new UPDATE or DELETE"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "if (writeMatchedNoRows(result))",
+      "if (writeMatchedNoRows((result)))",
+      "write-zero-row-status-guard.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "if (writeMatchedNoRows(result))",
+      "if (!result.data && !result.error)",
+      "write-zero-row-status-guard.test.ts",
+      "has every caller UPDATE"
+    ],
+    [
+      "src/test/planner-copy-says-the-plain-thing.test.ts",
+      "  record: 229,",
+      "  record:  229,",
+      "planner-copy-says-the-plain-thing.test.ts",
+      ""
+    ],
+    [
+      "src/test/planner-copy-says-the-plain-thing.test.ts",
+      "  record: 229,",
+      "  record: 230,",
+      "planner-copy-says-the-plain-thing.test.ts",
+      "uses no term from the ledger"
+    ],
+    [
+      "src/test/planner-copy-says-the-plain-thing.test.ts",
+      "  packet: 107,",
+      "  packet:  107,",
+      "planner-copy-says-the-plain-thing.test.ts",
+      ""
+    ],
+    [
+      "src/test/planner-copy-says-the-plain-thing.test.ts",
+      "  packet: 107,",
+      "  packet: 108,",
+      "planner-copy-says-the-plain-thing.test.ts",
+      "uses no term from the ledger"
+    ],
+    [
+      "src/test/planner-copy-says-the-plain-thing.test.ts",
+      "  surface: 9,",
+      "  surface:  9,",
+      "planner-copy-says-the-plain-thing.test.ts",
+      ""
+    ],
+    [
+      "src/test/planner-copy-says-the-plain-thing.test.ts",
+      "  surface: 9,",
+      "  surface: 10,",
+      "planner-copy-says-the-plain-thing.test.ts",
+      "uses no term from the ledger"
+    ],
+    [
+      "src/test/planner-copy-says-the-plain-thing.test.ts",
+      "  posture: 34,",
+      "  posture:  34,",
+      "planner-copy-says-the-plain-thing.test.ts",
+      ""
+    ],
+    [
+      "src/test/planner-copy-says-the-plain-thing.test.ts",
+      "  posture: 34,",
+      "  posture: 35,",
+      "planner-copy-says-the-plain-thing.test.ts",
+      "uses no term from the ledger"
+    ],
+    [
+      "src/components/grants/grants-reimbursement-triage-section.tsx",
+      "Reimbursements to review",
+      "Workspace reimbursement follow-through queue",
+      "planner-copy-says-the-plain-thing.test.ts",
+      "uses no term from the ledger"
+    ],
+    [
+      "src/components/grants/grants-reimbursement-triage-section.tsx",
+      "Reimbursements to review",
+      "Reimbursements  to review",
+      "grants-page.test.tsx",
+      ""
+    ],
+    [
+      "src/components/grants/grants-reimbursement-triage-section.tsx",
+      "Reimbursements to review",
+      "Other claims",
+      "grants-page.test.tsx",
+      "fills all five follow-ups"
+    ],
+    [
+      "src/components/grants/grants-reimbursement-triage-section.tsx",
+      ">Reimbursements to review</h2>",
+      ">Reimbursements to review</h2> ",
+      "qa-harness-route-contract-guard.test.ts",
+      ""
+    ],
+    [
+      "src/components/grants/grants-reimbursement-triage-section.tsx",
+      ">Reimbursements to review</h2>",
+      ">Review your outstanding claims</h2>",
+      "qa-harness-route-contract-guard.test.ts",
+      "every statically-checkable selector matches"
+    ],
+    [
+      "src/components/grants/grants-reimbursement-triage-section.tsx",
+      "{awardLinkedInvoicesCount}",
+      "{(awardLinkedInvoicesCount)}",
+      "grants-reimbursement-triage-section.test.tsx",
+      ""
+    ],
+    [
+      "src/components/grants/grants-reimbursement-triage-section.tsx",
+      "{awardLinkedInvoicesCount}",
+      "{reimbursementPriorityQueue.length}",
+      "grants-reimbursement-triage-section.test.tsx",
+      "keeps the five displayed rows separate"
+    ],
+    [
+      "src/components/grants/grants-reimbursement-triage-section.tsx",
+      "Reimbursements to review",
+      "Workspace reimbursement follow-through queue",
+      "grants-reimbursement-triage-section.test.tsx",
+      "shows one unlinked draft"
+    ],
+    [
+      "src/components/grants/grants-reimbursement-triage-section.tsx",
+      "This list shows up to five invoice follow-ups",
+      "Up to five invoice follow-ups are shown",
+      "grants-reimbursement-triage-section.test.tsx",
+      "keeps the five displayed rows separate"
+    ],
+    [
+      "src/components/grants/grants-reimbursement-triage-section.tsx",
+      "Counts cover all invoices loaded for this page",
+      "Counts below cover all loaded records, not just the rows shown",
+      "grants-reimbursement-triage-section.test.tsx",
+      "keeps the five displayed rows separate"
+    ],
+    [
+      "src/components/grants/grants-reimbursement-triage-section.tsx",
+      "Suggested matches still need a link. Drafts do not count as claims",
+      "A possible match is not a saved link, and drafts are not claimed money",
+      "grants-reimbursement-triage-section.test.tsx",
+      "shows one unlinked draft"
+    ],
+    [
+      "src/components/grants/grants-reimbursement-triage-section.tsx",
+      "Linked invoices in internal review, submitted or approved for payment.",
+      "Award-linked records in internal review, submitted, or approved for payment.",
+      "grants-reimbursement-triage-section.test.tsx",
+      "reports a saved draft award link"
+    ],
+    [
+      "src/components/grants/grants-reimbursement-triage-section.tsx",
+      "Award-linked invoices",
+      "Award-linked records",
+      "grants-reimbursement-triage-section.test.tsx",
+      "shows one unlinked draft"
+    ],
+    [
+      "src/components/grants/grants-reimbursement-triage-section.tsx",
+      "Invoices with a saved award link, including drafts.",
+      "Invoice records with a saved award link, including drafts.",
+      "grants-reimbursement-triage-section.test.tsx",
+      "shows one unlinked draft"
+    ],
+    [
+      "src/components/grants/grants-reimbursement-triage-section.tsx",
+      "Linked invoices past their due date.",
+      "Linked reimbursement records already past due.",
+      "grants-reimbursement-triage-section.test.tsx",
+      "shows one unlinked draft"
+    ],
+    [
+      "src/components/grants/grants-reimbursement-triage-section.tsx",
+      "Draft invoices linked to awards. These amounts remain unclaimed.",
+      "Award-linked drafts. Draft amounts are not claimed money.",
+      "grants-reimbursement-triage-section.test.tsx",
+      "shows one unlinked draft"
+    ],
+    [
+      "src/components/grants/grants-reimbursement-triage-section.tsx",
+      "Awaiting review or payment",
+      "In flight",
+      "grants-reimbursement-triage-section.test.tsx",
+      "reports a saved draft award link"
+    ],
+    [
+      "src/components/grants/grants-reimbursement-triage-section.tsx",
+      "Invoices with one possible award on the same project. The link still needs confirmation.",
+      "Unlinked records with a single possible award match on the same project. No award link is saved yet.",
+      "grants-reimbursement-triage-section.test.tsx",
+      "labels a possible award match separately"
+    ],
+    [
+      "src/components/invoicing/invoice-record-composer.tsx",
+      "Check the workspace, project and reimbursement process before saving.",
+      "Check  the workspace, project and reimbursement process before saving.",
+      "billing-invoice-composer.test.tsx",
+      ""
+    ],
+    [
+      "src/components/invoicing/invoice-record-composer.tsx",
+      "Check the workspace, project and reimbursement process before saving.",
+      "Check the workspace, project and recorded reimbursement process before saving.",
+      "billing-invoice-composer.test.tsx",
+      "guides agency staff"
+    ],
+    [
+      "src/components/invoicing/invoice-record-composer.tsx",
+      "Only workspace owners and administrators can add or change invoices.",
+      "Only  workspace owners and administrators can add or change invoices.",
+      "billing-invoice-composer.test.tsx",
+      ""
+    ],
+    [
+      "src/components/invoicing/invoice-record-composer.tsx",
+      "Only workspace owners and administrators can add or change invoices.",
+      "Only workspace owners and administrators can add or change invoice records.",
+      "billing-invoice-composer.test.tsx",
+      "explains read-only access"
+    ],
+    [
+      "src/lib/reports/pdf-writer.ts",
+      "? lines.length * style.leading + STYLES.paragraph.leading",
+      "? (lines.length) * style.leading + STYLES.paragraph.leading",
+      "atp-earlier-template-application-exports-unchanged.test.ts",
+      ""
+    ],
+    [
+      "src/lib/reports/pdf-writer.ts",
+      "? lines.length * style.leading + STYLES.paragraph.leading",
+      "? lines.length * style.leading + 8 * STYLES.paragraph.leading",
+      "atp-earlier-template-application-exports-unchanged.test.ts",
+      "exports its seven sections"
     ]
   ]
 }
