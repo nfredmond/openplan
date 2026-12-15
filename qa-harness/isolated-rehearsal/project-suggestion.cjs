@@ -26,8 +26,8 @@ const SOURCES = Object.freeze({
 });
 const OPERATOR_SOURCES = Object.freeze({
   'grant-screen-guard.cjs': 'b04d546e159d674318bf4c97ddb03b5adbad5bf21d12e010293534f317bf1ea8',
-  'award_follow_review.cjs': '49e8563cd0797863aeb65420e50aabea5244196f9a944f40c34db504fc06fd83',
-  'award_follow_review.py': '5d98f417b4cb3aa5f4efddf403363673a93b96fedd589d7408f6984acdb6f480',
+  'award_follow_review.cjs': '703eab526ff509a77862efe3aa2d6348e97b9303278dc16a57845a110d7bb5f8',
+  'award_follow_review.py': '10c79dacdaf2a55cfba8c1299682bcc05dd7e4982dbc026acd90b105ad7fa3ce',
 });
 const ANCHORS = Object.freeze(Object.fromEntries(['open', 'closed'].map(point =>
   [point, `    await step('download-${point}-worksheet', () => downloadWorksheet('worksheet-${point}'));`])));

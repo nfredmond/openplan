@@ -63,11 +63,11 @@ if AWARD_PACKET or OVERLAP:
     PIN = 'fb23be3114250103cf8a13e62420f611d3103980'
     TREE = '4423cc6518f2ff25fdc0f292ab0a787d99e2ef61'
 if GRANT_BUILD:
-    PIN = '693adf94768b4ca156bad71037da929d3c4dfd25'
-    TREE = '102c18b731ea592915a8af49c7660d55d651183e'
+    PIN = '548ade796b87a4f0c9fdfd8f481dce82dd296e41'
+    TREE = '2a59c1079c16c12f3a1d1a0e0605788cad96893e'
 if os.environ.get('SCOPE')=='dateapp':
-    PIN = '5c54f2cf877f1b80c66c76b03f4939e476064346'
-    TREE = '8d42aa48de21968917b1a4b7969487683a62dfe0'
+    PIN = '548ade796b87a4f0c9fdfd8f481dce82dd296e41'
+    TREE = '2a59c1079c16c12f3a1d1a0e0605788cad96893e'
 if os.environ.get('SCOPE')=='awards':
     PIN = '7ce63b7a54a1ab3807afb323349a30d376abae13'
     TREE = 'bdd87448069d0d10862942701d8c3d087712eea4'
@@ -660,7 +660,7 @@ def project_verification(role,result):
                          ('i.funding_award_id IS NULL','i.funding_award_id IS NOT NULL'),('i.project_id=a.project_id','i.project_id<>a.project_id')]:
         require(sql.count(anchor)==1 and not read(sql.replace(anchor,value)),'wrong draft comparison')
     subject,email,workspace=answer.split('|')
-    verified=check['verify_files'](OUTPUT/role,role,expected_module_sha256='6cfef4c177e075468765f29f93dc67579ac40584c53390527dc439ead7044afe',
+    verified=check['verify_files'](OUTPUT/role,role,expected_module_sha256='824b9c9c23de2decb675692ddc9a5f550b56a2f8c7d00462e56a783025ee1eb4',
         owner_hashes=dict(ownerSubject=subject,ownerEmail=email),workspace_sha256=workspace,probe_amount_cents=25000000,
         expected_app=PIN,expected_operator=receipt['operator'],expected_ci_app_sha=os.environ['PIN'],
         expected_sources=check['SOURCES'],expected_operator_sources=check['OPERATOR_SOURCES'])
@@ -744,7 +744,7 @@ def exercise(role,web,build):
             from grant_screen import SOURCE
             from award_follow_review import verify_files
             receipt.setdefault('invoiceQueue',{})[role]=verify_files(
-                OUTPUT/role,role,expected_sources=SOURCE,expected_module_sha256='49e8563cd0797863aeb65420e50aabea5244196f9a944f40c34db504fc06fd83')
+                OUTPUT/role,role,expected_sources=SOURCE,expected_module_sha256='703eab526ff509a77862efe3aa2d6348e97b9303278dc16a57845a110d7bb5f8')
             record('Checked '+role+' active queues and saved link IDs before and after closeout')
     if os.environ.get('SCOPE')=='delivery' or OVERVIEW:
         ok=ok and delivery_complete(role,result,OUTPUT/role,build)
