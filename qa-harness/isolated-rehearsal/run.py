@@ -22,6 +22,14 @@ if os.environ.get('SCOPE') in ('controls', 'recipient461', 'delivery', 'queue'):
     MIGRATION = VERSION + '_measure_allocation_cap_custody.sql'
     MIGRATION_HASH = 'b019332389ff526e8269b2e6366a084b9016d343f2a1a1461abeadde69eb913d'
     COUNT = 461
+MEASURE_SQL = os.environ.get('SCOPE') == 'measuresql'
+if MEASURE_SQL:
+    PIN = 'ec7f1abc34977b73a58e654651f1f2d01af535fb'
+    TREE = '24a53544fe765e75a6c1c450fa168bb916478a33'
+    VERSION = '20261215000200'
+    MIGRATION = VERSION + '_measure_allocation_cap_custody.sql'
+    MIGRATION_HASH = 'b019332389ff526e8269b2e6366a084b9016d343f2a1a1461abeadde69eb913d'
+    COUNT = 461
 if os.environ.get('SCOPE')=='awards':
     PIN = '7ce63b7a54a1ab3807afb323349a30d376abae13'
     TREE = 'bdd87448069d0d10862942701d8c3d087712eea4'
@@ -95,7 +103,22 @@ def prepare():
     (STACK/'supabase').mkdir(parents=True)
     config=STACK/'supabase/config.toml'
     config.write_text(local_config((APP/'supabase/config.toml').read_text()))
-    shutil.copytree(APP/'supabase/migrations',STACK/'supabase/migrations')
+    migrations=APP/'supabase/migrations'
+    destination=STACK/'supabase/migrations'
+    if MEASURE_SQL:
+        from measure_packet import MIGRATIONS
+        all_files=sorted(migrations.glob('*.sql'))
+        newest=[version+'_'+name+'.sql' for version,name,_ in MIGRATIONS]
+        require(len(all_files)==461 and [p.name for p in all_files[-2:]]==newest,'measure source files')
+        require(all(p.is_file() and not p.is_symlink() for p in all_files),'ordinary migrations only')
+        destination.mkdir()
+        for p in all_files[:-2]:
+            shutil.copyfile(p,destination/p.name)
+            require(digest(p)==digest(destination/p.name),'source migration copy')
+        receipt.update(scope='Synthetic database installation and rollback checks on a private copy',
+                       executor='GitHub Actions Python and PostgreSQL',configSha256=digest(config),migrationSha256=MIGRATION_HASH)
+        return
+    shutil.copytree(migrations,destination)
     receipt['configSha256']=digest(config)
     receipt['migrationSha256']=MIGRATION_HASH
     county=REPO/'qa-harness/fixtures/award-job-rehearsal-inputs.json'
@@ -128,11 +151,15 @@ def check_db():
             auth_env.get('GOTRUE_SMTP_HOST') in ('supabase_inbucket_award1212','inbucket','mailpit','127.0.0.1'),'mail isolation')
     sql='select count(*),max(version) from supabase_migrations.schema_migrations'
     result=output('docker','exec','supabase_db_'+PROJECT,'psql','-XAt','-U','postgres','-d','postgres','-c',sql)
-    require(result==str(COUNT)+'|'+VERSION,'catalog')
+    count, version = (459, '20261212022752') if MEASURE_SQL else (COUNT, VERSION)
+    require(result==str(count)+'|'+version,'catalog')
     expected=sorted(p.stem for p in (APP/'supabase/migrations').glob('*.sql'))
     statement="select version || '_' || coalesce(name, '') from supabase_migrations.schema_migrations order by version"
     installed=output('docker','exec','supabase_db_'+PROJECT,'psql','-XAt','-v','ON_ERROR_STOP=1','-U','postgres','-d','postgres','-c',statement)
-    receipt['catalogSha256']=verify_catalog(installed,expected,COUNT,VERSION)
+    if MEASURE_SQL:
+        require(len(expected)==461 and expected[-3].startswith('20261212022752_'),'predecessor position')
+        expected=expected[:-2]
+    receipt['catalogSha256']=verify_catalog(installed,expected,count,version)
     receipt['catalog']=result
 
 def app_environment():
@@ -485,14 +512,14 @@ def main():
     require(os.environ.get('GITHUB_REPOSITORY')=='nfredmond/openplan' and os.environ.get('GITHUB_REF')=='refs/heads/work/rehearsal-runner-20261213'
         and os.environ.get('GITHUB_EVENT_NAME')=='workflow_dispatch' and os.environ.get('GITHUB_ACTOR')=='nfredmond','manual run only')
     scope=os.environ.get('SCOPE')
-    required={'all':['report','finance','county','city','tribal-area'],'report':['report'],'report458':['report'],'finance':['finance'],'awards':['county','city','tribal-area'],'rail':['tribal-area'],'queue':['queue'],'delivery':['queue','report','county'],'recipient461':['recipient'],'controls':[]}[scope]
+    required={'all':['report','finance','county','city','tribal-area'],'report':['report'],'report458':['report'],'finance':['finance'],'awards':['county','city','tribal-area'],'rail':['tribal-area'],'queue':['queue'],'delivery':['queue','report','county'],'recipient461':['recipient'],'controls':[],'measuresql':[]}[scope]
     record('Check application and test boundary')
     source()
     prepare()
     require(not output('docker','ps','-a','--filter','label=com.supabase.cli.project='+PROJECT,'--format','{{.ID}}'),'stack already exists')
     receipt['versions']={tool:output(tool,'--version').splitlines()[0] for tool in ['google-chrome','node','npm']}
     record('Install locked packages')
-    for pkg in [APP,REPO/'qa-harness']:
+    for pkg in ([APP] if MEASURE_SQL else [APP,REPO/'qa-harness']):
         require(launch('npm','ci','--no-audit','--no-fund',cwd=pkg,seconds=400)==0,'package install')
     source()
     if scope=='controls':
@@ -511,8 +538,21 @@ def main():
         require(launch('node',CHECKS/'delivery-checks.cjs',seconds=60)==0,'follow-through controls')
         source()
     record('Start disposable Supabase and check catalog')
-    require(launch(CLI,'start','--workdir',STACK,'-x','realtime,imgproxy,edge-runtime,logflare,vector,supavisor,postgres-meta,studio',cwd=APP,seconds=720)==0,'isolated database')
+    network=[]
+    if MEASURE_SQL:
+        # The CLI normally binds all host addresses. Constrain this new bridge to loopback.
+        bridge='measure-job-'+os.environ['GITHUB_RUN_ID']+'-'+os.environ['GITHUB_RUN_ATTEMPT']
+        require(re.fullmatch('measure-job-[0-9]+-[0-9]+',bridge),'network label')
+        ident=output('docker','network','create','--driver','bridge','--opt','com.docker.network.bridge.host_binding_ipv4=127.0.0.1',bridge)
+        require(re.fullmatch('[0-9a-f]{64}',ident),'new network id')
+        network=['--network-id',bridge]
+    require(launch(CLI,'start',*network,'--workdir',STACK,'-x','realtime,imgproxy,edge-runtime,logflare,vector,supavisor,postgres-meta,studio',cwd=APP,seconds=720)==0,'isolated database')
     check_db()
+    if MEASURE_SQL:
+        from measure_packet import rehearse
+        rehearse(REPO,CHECKS,OUTPUT,receipt,record,require)
+        source()
+        return
     env=app_environment()
     record('Build webpack application')
     require(launch('npm','run','build',cwd=APP,env=dict(env,VERCEL='1',NODE_OPTIONS='--max-old-space-size=6144'),seconds=1100)==0,'build')
