@@ -27,6 +27,7 @@
     "palette-text-clears-every-surface.test.ts",
     "planner-copy-says-the-plain-thing.test.ts",
     "project-spine-board.test.tsx",
+    "public-landing-page.test.tsx",
     "published-ceiling.test.tsx",
     "screening-grade-has-one-explanation.test.tsx",
     "the-measure-fund-is-reachable.test.tsx",
@@ -62,7 +63,9 @@
     "src/test/deadline-windows.test.ts",
     "src/test/dashboard-day-refresh.test.tsx",
     "src/components/measures/basis-value-editor.tsx",
-    "src/test/the-measure-fund-is-reachable.test.tsx"
+    "src/test/the-measure-fund-is-reachable.test.tsx",
+    "src/app/(public)/page.tsx",
+    "src/test/public-landing-page.test.tsx"
   ],
   "cases": [
     [
@@ -214,21 +217,21 @@
     ],
     [
       "src/lib/measures/statement-purposes.ts",
-      "const splitClaim = Boolean(category && ruleId && ruleId !== effective?.id && amount?.claimedGross);",
-      "const splitClaim = Boolean(ruleId && category && ruleId !== effective?.id && amount?.claimedGross);",
+      "const splitClaim = Boolean(category && amount?.claimedGross && (\n        (ruleId && ruleId !== effective?.id) || history.ambiguous(id, period.period_start)\n      ));",
+      "const splitClaim = Boolean(amount?.claimedGross && category && (\n        (ruleId && ruleId !== effective?.id) || history.ambiguous(id, period.period_start)\n      ));",
       "measure-oversight-public-page.test.tsx measure-oversight-routes.test.ts",
       ""
     ],
     [
       "src/lib/measures/statement-purposes.ts",
-      "const splitClaim = Boolean(category && ruleId && ruleId !== effective?.id && amount?.claimedGross);",
+      "const splitClaim = Boolean(category && amount?.claimedGross && (\n        (ruleId && ruleId !== effective?.id) || history.ambiguous(id, period.period_start)\n      ));",
       "const splitClaim = false;",
       "measure-oversight-public-page.test.tsx measure-oversight-routes.test.ts",
       "separates a reused category code"
     ],
     [
       "src/lib/measures/statement-purposes.ts",
-      "const splitClaim = Boolean(category && ruleId && ruleId !== effective?.id && amount?.claimedGross);",
+      "const splitClaim = Boolean(category && amount?.claimedGross && (\n        (ruleId && ruleId !== effective?.id) || history.ambiguous(id, period.period_start)\n      ));",
       "const splitClaim = false;",
       "measure-oversight-public-page.test.tsx",
       "uses the saved allocation rule even when a later amendment is backdated"
@@ -277,8 +280,8 @@
     ],
     [
       "src/lib/measures/statement-purposes.ts",
-      "category && ruleId && ruleId !== effective?.id && amount?.claimedGross",
-      "category && ruleId && effective && ruleId !== effective.id && amount?.claimedGross",
+      "(ruleId && ruleId !== effective?.id)",
+      "(ruleId && effective && ruleId !== effective.id)",
       "measure-oversight-public-page.test.tsx",
       "does not assign a claim to an allocation whose rule was not in force yet"
     ],
@@ -288,6 +291,62 @@
       "Record the basis for each figure beside it.",
       "planner-copy-says-the-plain-thing.test.ts",
       "uses no term from the ledger more often than the recorded baseline"
+    ],
+    [
+      "src/app/(public)/page.tsx",
+      "<span>Read the code</span>",
+      "<span>Read the code here</span>",
+      "public-landing-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(public)/page.tsx",
+      "<nav className=\"public-source-proof\"",
+      "<nav role=\"presentation\" className=\"public-source-proof\"",
+      "public-landing-page.test.tsx",
+      "leads with self-serve sign-up"
+    ],
+    [
+      "src/app/(public)/page.tsx",
+      "aria-label=\"Source code and license\"",
+      "aria-label=\"Other resources\"",
+      "public-landing-page.test.tsx",
+      "leads with self-serve sign-up"
+    ],
+    [
+      "src/lib/measures/statement-purposes.ts",
+      "history.ambiguous(id, period.period_start)",
+      "false",
+      "measure-oversight-public-page.test.tsx",
+      "does not relabel an old claim after recalculating"
+    ],
+    [
+      "src/lib/measures/statement-purposes.ts",
+      "change <= start",
+      "change < start",
+      "measure-oversight-routes.test.ts",
+      "keeps the original claim separate after recalculation"
+    ],
+    [
+      "src/lib/measures/statement-purposes.ts",
+      "change <= start",
+      "true",
+      "measure-oversight-public-page.test.tsx",
+      "keeps each amended purpose and percentage"
+    ],
+    [
+      "src/lib/measures/statement-purposes.ts",
+      "prior !== undefined && prior !== category.label",
+      "prior !== undefined",
+      "measure-oversight-public-page.test.tsx",
+      "keeps each amended purpose and percentage"
+    ],
+    [
+      "src/app/(published)/measure/[shareToken]/page.tsx",
+      "The claim does not identify which rule applied.",
+      "The saved allocation rule does not match the rule in effect for the period.",
+      "measure-oversight-public-page.test.tsx",
+      "does not relabel an old claim after recalculating"
     ]
   ]
 }

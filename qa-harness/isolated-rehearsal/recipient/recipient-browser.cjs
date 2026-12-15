@@ -17,7 +17,7 @@ const KIT_FILES = ['recipient-browser.cjs', 'recipient-steps.cjs', 'safeguards.c
 const ORIGIN = 'http://localhost:3590';
 const AUTH = 'http://127.0.0.1:58591';
 const MAIL = 'http://127.0.0.1:58594';
-const LATEST = '20261212022752';
+const LATEST = '20261215000200';
 const sha = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex');
 const ensure = (value, label) => assert.ok(value, label);
 
@@ -43,7 +43,7 @@ function validateEnvironment(env) {
   assert.equal(env.after526, true);
   assert.equal(env.confirmationsRequired, true);
   assert.equal(env.externalSmtp, false);
-  assert.equal(env.actualMigrationCount, 459);
+  assert.equal(env.actualMigrationCount, 461);
   assert.equal(env.actualMigrationLatest, LATEST);
   ensure(/^[a-f0-9]{40}$/.test(env.commit), 'A full committed build pin is required');
   ensure(typeof env.buildTree === 'string' && path.isAbsolute(env.buildTree), 'An absolute build tree is required');
@@ -56,9 +56,9 @@ function validateHealth(body, env) {
   assert.equal(body.status, 'ok');
   assert.equal(body.service, 'openplan');
   assert.equal(body.deployment?.commit, env.commit.slice(0, 12));
-  assert.equal(body.deployment?.migrations?.expected, 459);
+  assert.equal(body.deployment?.migrations?.expected, 461);
   assert.equal(body.deployment?.migrations?.latest, LATEST);
-  return { commit: body.deployment.commit, version: body.deployment.version, expectedMigrations: 459, latest: LATEST, checkedAt: body.checkedAt };
+  return { commit: body.deployment.commit, version: body.deployment.version, expectedMigrations: 461, latest: LATEST, checkedAt: body.checkedAt };
 }
 
 async function localJson(url) {
@@ -239,7 +239,7 @@ async function main() {
     }, readHealth: async (args) => {
       const health = validateHealth(await localJson(ORIGIN + '/api/health'), env);
       observations.health.push(health);
-      return 'Pinned local build, 459 expected migrations';
+      return 'Pinned local build, 461 expected migrations';
     } }),
     wrapPuppeteer: (puppeteer) => ({ launch: async (options) => {
       browser = await puppeteer.launch({ ...options, timeout: 30000 });

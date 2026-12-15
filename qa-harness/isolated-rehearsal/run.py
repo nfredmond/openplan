@@ -15,16 +15,13 @@ VERSION = '20261212022752'
 MIGRATION = VERSION + '_reimbursement_retention_and_ceiling.sql'
 MIGRATION_HASH = '0030d9a0889c965d161ab5dd52e5fdb9547f9552eee7569eab6c7b139c732517'
 COUNT = 459
-if os.environ.get('SCOPE') == 'controls':
-    PIN = 'f72c2730a05496df0e56cba78473b21e33822c0f'
-    TREE = '72fa73b04781f4c1e4671d8a6d8c05a8a7eb0eaa'
+if os.environ.get('SCOPE') in ('controls', 'recipient461'):
+    PIN = '55961bdc4482bb3c168f5ae4c856e86b49ff23c4'
+    TREE = '63f6728f4ee02f8791545122df8763783563cecf'
     VERSION = '20261215000200'
     MIGRATION = VERSION + '_measure_allocation_cap_custody.sql'
     MIGRATION_HASH = 'b019332389ff526e8269b2e6366a084b9016d343f2a1a1461abeadde69eb913d'
     COUNT = 461
-if os.environ.get('SCOPE') =='recipient459':
-    PIN = 'cbcbfdfd4bb1bf3a36e1b3854fa60c1886be7bbd'
-    TREE = 'ab386902568c08d811529b04bab87cbbc1460cd8'
 if os.environ.get('SCOPE') in ('delivery','queue'):
     PIN = 'ef0fb633c4a470b02008f3c36cb3004f9fb53e61'
     TREE = 'b3805d52fe15780e424faadeaa92bbfbe97f8a35'
@@ -75,6 +72,10 @@ def source():
     require(not output('git','status','--porcelain'),'unexpected changes')
     require(not any(p for p in APP.glob('.env*') if not p.name.endswith('.example')),'environment files')
     require(digest(APP/'supabase/migrations'/MIGRATION)==MIGRATION_HASH,'migration hash')
+    if COUNT == 461:
+        claim = APP/'supabase/migrations/20261215000100_measure_claim_decision_custody.sql'
+        require(digest(claim)=='f86b09ff07ddfe7805f592b0ffc37e3aba4893e5d2a180823331ec1d3111c336','claim migration hash')
+        receipt['claimMigrationSha256']=digest(claim)
 
 def local_config(original):
     text='project_id = "award1212"\n'+original
@@ -114,6 +115,13 @@ def prepare():
         fixture.write_text(json.dumps(values,indent=2)+'\n')
         shutil.copyfile(fixture,OUTPUT/(role+'.json'))
 
+def verify_catalog(installed, expected, count, version):
+    require(len(expected)==count and expected[-1].startswith(version+'_'),'migration file count')
+    require(all(re.fullmatch('[0-9]{14}_[a-zA-Z0-9_]+', name) for name in expected)
+            and len({name[:14] for name in expected})==count,'migration file identity')
+    require(installed.splitlines()==expected,'installed migration versions and names')
+    return hashlib.sha256('\n'.join(installed.splitlines()).encode()).hexdigest()
+
 def check_db():
     auth='supabase_auth_'+PROJECT
     names=output('docker','ps','--filter','label=com.supabase.cli.project='+PROJECT,'--format','{{.Names}}').splitlines()
@@ -124,6 +132,10 @@ def check_db():
     sql='select count(*),max(version) from supabase_migrations.schema_migrations'
     result=output('docker','exec','supabase_db_'+PROJECT,'psql','-XAt','-U','postgres','-d','postgres','-c',sql)
     require(result==str(COUNT)+'|'+VERSION,'catalog')
+    expected=sorted(p.stem for p in (APP/'supabase/migrations').glob('*.sql'))
+    statement="select version || '_' || coalesce(name, '') from supabase_migrations.schema_migrations order by version"
+    installed=output('docker','exec','supabase_db_'+PROJECT,'psql','-XAt','-v','ON_ERROR_STOP=1','-U','postgres','-d','postgres','-c',statement)
+    receipt['catalogSha256']=verify_catalog(installed,expected,COUNT,VERSION)
     receipt['catalog']=result
 
 def app_environment():
@@ -149,7 +161,7 @@ def recipient_output_path(rel):
     name = rel.as_posix()
     if name in {'observations.json', 'offline-verification.json',
                 'generated-setup.cjs.txt', 'generated-signup.cjs.txt',
-                'artifacts/annual-statement.html',
+                'artifacts/first-open-dom.html', 'artifacts/annual-statement.html',
                 'artifacts/annual-statement.txt'}:
         return True
     return bool(re.fullmatch(
@@ -171,6 +183,13 @@ def recipient_complete(result, folder, receipt_build):
     if len(items) != 1 or items[0].get('file') != 'artifacts/annual-statement.html':
         return False
     item = items[0]
+    first = item.get('firstDom', {})
+    if first.get('file') != 'artifacts/first-open-dom.html':
+        return False
+    original = folder/first['file']
+    if (not original.is_file() or original.stat().st_size < 1000
+            or original.stat().st_size != first.get('bytes') or digest(original) != first.get('sha256')):
+        return False
     statement = folder/item['file']
     if (not statement.is_file() or statement.stat().st_size < 1000
             or statement.stat().st_size != item.get('bytes')
@@ -187,7 +206,7 @@ def recipient_complete(result, folder, receipt_build):
         return False
     required = {'observations.json', 'offline-verification.json',
                 'generated-setup.cjs.txt', 'generated-signup.cjs.txt',
-                'artifacts/annual-statement.html', 'artifacts/annual-statement.txt'}
+                'artifacts/first-open-dom.html', 'artifacts/annual-statement.html', 'artifacts/annual-statement.txt'}
     for row in result['screens']:
         slug, width = row.get('screen'), row.get('width')
         if (not isinstance(slug, str)
@@ -208,7 +227,7 @@ def recipient_complete(result, folder, receipt_build):
     receipt = json.loads((folder/'offline-verification.json').read_bytes())
     return (receipt.get('passed') is True
             and receipt.get('acceptanceClaim') is False
-            and receipt.get('count', 0) == len(receipt.get('cases', [])) >= 111
+            and receipt.get('count', 0) == len(receipt.get('cases', [])) >= 159
             and all(case.get('passed') is True for case in receipt['cases'])
             and digest(folder/'generated-setup.cjs.txt')
                 == result.get('generatedSetupSha256')
@@ -393,14 +412,8 @@ def check_test_result(data, files):
     return dict(suites=len(suites),tests=passed)
 
 def joined_tests():
-    files="""assistant-chat-context.test.ts billing-invoice-records.test.ts dashboard-page.test.tsx
-first-run-checklist.test.tsx grants-page.test.tsx jurisdiction-readiness-registry.test.ts
-labels-are-sentence-case.test.ts measure-allocate-route.test.ts measure-claim-routes.test.ts
-measure-period-page.test.tsx palette-text-clears-every-surface.test.ts planner-copy-says-the-plain-thing.test.ts
-project-spine-board.test.tsx published-ceiling.test.tsx screening-grade-has-one-explanation.test.tsx
-the-measure-fund-is-reachable.test.tsx the-register-caption-matches-its-figure.test.tsx
-workspace-lane-counts-cannot-fake-a-zero.test.ts workspace-summary.test.ts""".split()
-    require(len(set(files))==19 and all((APP/'src/test'/f).is_file() for f in files),'joined file set')
+    files=json.loads((CHECKS/'cases.json').read_bytes())['files']
+    require(len(files)==len(set(files))==34 and all((APP/'src/test'/f).is_file() for f in files),'joined file set')
     record('Run the changed application tests serially')
     report=CHECKS/'unit.json'
     rc=launch('node','node_modules/vitest/vitest.mjs','run',*['src/test/'+f for f in files],
@@ -457,7 +470,7 @@ def main():
     require(os.environ.get('GITHUB_REPOSITORY')=='nfredmond/openplan' and os.environ.get('GITHUB_REF')=='refs/heads/work/rehearsal-runner-20261213'
         and os.environ.get('GITHUB_EVENT_NAME')=='workflow_dispatch' and os.environ.get('GITHUB_ACTOR')=='nfredmond','manual run only')
     scope=os.environ.get('SCOPE')
-    required={'all':['report','finance','county','city','tribal-area'],'report':['report'],'report458':['report'],'finance':['finance'],'awards':['county','city','tribal-area'],'rail':['tribal-area'],'queue':['queue'],'delivery':['queue','report','county'],'recipient459':['recipient'],'controls':[]}[scope]
+    required={'all':['report','finance','county','city','tribal-area'],'report':['report'],'report458':['report'],'finance':['finance'],'awards':['county','city','tribal-area'],'rail':['tribal-area'],'queue':['queue'],'delivery':['queue','report','county'],'recipient461':['recipient'],'controls':[]}[scope]
     record('Check application and test boundary')
     source()
     prepare()
@@ -471,7 +484,7 @@ def main():
         from financial_controls import controls
         controls(APP, CHECKS, OUTPUT, ENV, source, record, receipt, require)
         return
-    if scope=='recipient459':
+    if scope=='recipient461':
         require(launch('node',CHECKS/'recipient/static-check.cjs',seconds=90)==0,'recipient controls')
         table_checks()
         joined_tests()

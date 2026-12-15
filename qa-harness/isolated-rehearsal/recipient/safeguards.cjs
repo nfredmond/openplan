@@ -122,6 +122,7 @@ function validateOpened(first, reload) {
   assert.equal(first.mime, 'text/html', 'Statement type differs');
   assert.ok(first.bytes >= 1000 && first.bytes === reload.bytes, 'Statement size differs');
   assert.ok(first.text.trim() && first.text === reload.text, 'Statement text changed');
+  assert.ok(first.html?.length >= 1000 && first.html === reload.html, 'Statement markup changed');
 }
 
 function validateFigures(rows) {
@@ -130,6 +131,18 @@ function validateFigures(rows) {
     const found = rows.filter(([name]) => normalize(name).toLowerCase() === heading.toLowerCase());
     assert.equal(found.length, 1, 'Missing or duplicate statement heading: ' + heading);
     assert.equal(normalize(found[0][1]), amount, 'Wrong statement amount: ' + heading);
+  }
+}
+function validatePurposeRows(rows) {
+  const expected = [
+    ['Synthetic first half', 'Synthetic prior streets', '100% of what is left to divide', 'USD 1,000.00', 'USD 100.00'],
+    ['Synthetic second half', 'Synthetic later access', '100% of what is left to divide', 'USD 1,000.00', 'USD 0.00'],
+  ];
+  assert.equal(rows.length, expected.length, 'Unexpected number of statement purposes');
+  for (const row of expected) {
+    const matches = rows.filter(actual => normalize(actual[0]) === row[0]);
+    assert.equal(matches.length, 1, 'Missing or duplicate purpose period');
+    assert.deepEqual(matches[0].map(normalize), row, 'Period, purpose, share or amount differs');
   }
 }
 function validateTables(rows) {
@@ -153,4 +166,4 @@ function validateCompletion(observations) {
   assert.equal(observations.artifacts.length, 1, 'A usable statement is required');
   assert.ok(observations.artifacts[0].bytes >= 1000 && /^[a-f0-9]{64}$/.test(observations.artifacts[0].sha256), 'Statement custody is incomplete');
 }
-module.exports = { browserAllowed, nodeAllowed, validateStack, validateCreatedRecipient, validateProgramDialog, validateGeometry, validateFullBounds, validateLedger, validateDecisionRequest, validateStatement, validateCompletion, validateTables, validateOpened, validateFigures, REQUIRED_STEPS, normalize };
+module.exports = { browserAllowed, nodeAllowed, validateStack, validateCreatedRecipient, validateProgramDialog, validateGeometry, validateFullBounds, validateLedger, validateDecisionRequest, validateStatement, validateCompletion, validateTables, validateOpened, validateFigures, validatePurposeRows, REQUIRED_STEPS, normalize };

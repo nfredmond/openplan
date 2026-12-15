@@ -78,7 +78,7 @@ async function main() {
   const env = { ...JSON.parse(fs.readFileSync(path.join(__dirname, 'environment.example.json'), 'utf8')), after526: true, buildTree: R.HARNESS, buildId: 'synthetic-build', commit: 'a'.repeat(40) };
   await record('fixed local environment passes', () => R.validateEnvironment(env));
   await record('harmless environment field order survives', () => R.validateEnvironment(Object.fromEntries(Object.entries(env).reverse())));
-  for (const [key, value] of Object.entries({ after526: false, appOrigin: 'https://openplan-zeta.vercel.app', stackApiOrigin: 'http://127.0.0.1:54321', mailpitOrigin: 'http://127.0.0.1:54324', actualMigrationCount: 458, actualMigrationLatest: '20261212000000', commit: 'main', externalSmtp: true, confirmationsRequired: false, productionMode: 'next-dev', buildTree: path.join(R.HARNESS, 'wrong-checkout') })) await record('broken environment ' + key + ' fails', () => assert.throws(() => R.validateEnvironment({ ...env, [key]: value })));
+  for (const [key, value] of Object.entries({ after526: false, appOrigin: 'https://openplan-zeta.vercel.app', stackApiOrigin: 'http://127.0.0.1:54321', mailpitOrigin: 'http://127.0.0.1:54324', actualMigrationCount: 459, actualMigrationLatest: '20261212000000', commit: 'main', externalSmtp: true, confirmationsRequired: false, productionMode: 'next-dev', buildTree: path.join(R.HARNESS, 'wrong-checkout') })) await record('broken environment ' + key + ' fails', () => assert.throws(() => R.validateEnvironment({ ...env, [key]: value })));
   const reviewedBytes = Buffer.from('reviewed synthetic source\n');
   const fixturePins = { 'first.cjs': sha(reviewedBytes), 'second.cjs': sha(reviewedBytes) };
   await record('reviewed direct source bytes pass', () => R.verifyPinnedSources(SOURCE, fixturePins, () => reviewedBytes));
@@ -136,8 +136,8 @@ async function main() {
   });
   await record('health and isolated Mailpit reads pass', () => { assert.ok(S.nodeAllowed(env.appOrigin + '/api/health')); assert.ok(S.nodeAllowed(env.mailpitOrigin + '/api/v1/search?query=to%3Asynthetic%40openplan.test')); });
   await record('broken Node boundary refuses application writes', () => assert.equal(S.nodeAllowed(env.appOrigin + '/api/programs'), false));
-  await record('matching public health passes expected-history check', () => R.validateHealth({ status: 'ok', service: 'openplan', deployment: { commit: env.commit.slice(0, 12), migrations: { expected: 459, latest: env.actualMigrationLatest } } }, env));
-  await record('broken public health commit fails', () => assert.throws(() => R.validateHealth({ status: 'ok', service: 'openplan', deployment: { commit: 'b'.repeat(12), migrations: { expected: 459, latest: env.actualMigrationLatest } } }, env)));
+  await record('matching public health passes expected-history check', () => R.validateHealth({ status: 'ok', service: 'openplan', deployment: { commit: env.commit.slice(0, 12), migrations: { expected: 461, latest: env.actualMigrationLatest } } }, env));
+  await record('broken public health commit fails', () => assert.throws(() => R.validateHealth({ status: 'ok', service: 'openplan', deployment: { commit: 'b'.repeat(12), migrations: { expected: 461, latest: env.actualMigrationLatest } } }, env)));
   for (const url of ['https://example.com/', env.stackApiOrigin + '/rest/v1/measure_claims', env.stackApiOrigin + '/auth/v1/admin/users', env.appOrigin + '/api/measures/x/public-share']) await record('forbidden browser boundary fails ' + new URL(url).pathname, () => assert.equal(S.browserAllowed(url, 'POST'), false));
   const link = env.stackApiOrigin + '/auth/v1/verify?type=signup&token=synthetic&redirect_to=' + encodeURIComponent(env.appOrigin + '/auth/callback');
   await record('synthetic confirmation passes in memory', () => assert.equal(R.confirmationUrl({ Text: link }), link));
@@ -170,11 +170,25 @@ async function main() {
   const identity = { title: 'Synthetic recipient statement', fiscalYear: 'Synthetic FY 2026' };
   const html = '<!doctype html><html><body><h1>' + identity.title + '</h1><p>' + identity.fiscalYear + '</p><p>' + 'Synthetic content. '.repeat(80) + '</p></body></html>';
   await record('statement fixture passes', () => S.validateStatement(html, identity));
-  const opened = { href: 'http://localhost:3590/statement', mime: 'text/html', status: 200, redirects: 0, bytes: 14600, text: 'Private annual statement' };
+  const opened = { href: 'http://localhost:3590/statement', mime: 'text/html', status: 200, redirects: 0, bytes: 14600, text: 'Private annual statement', html };
   await record('statement matches its reload', () => S.validateOpened(opened, opened));
   await record('harmless response metadata', () => S.validateOpened({ ...opened, timestamp: 0 }, opened));
-  for (const [key, value] of Object.entries({ href: '/other', mime: 'text/plain', status: 403, redirects: 1, bytes: 15001, text: 'New balance' })) {
+  for (const [key, value] of Object.entries({ href: '/other', mime: 'text/plain', status: 403, redirects: 1, bytes: 15001, text: 'New balance', html: html.replace('<h1>', '<h2>') })) {
     await record('wrong statement response ' + key, () => assert.throws(() => S.validateOpened({ ...opened, [key]: value }, opened), /Statement/));
+  }
+  const purposes = [
+    ['Synthetic first half', 'Synthetic prior streets', '100% of what is left to divide', 'USD 1,000.00', 'USD 100.00'],
+    ['Synthetic second half', 'Synthetic later access', '100% of what is left to divide', 'USD 1,000.00', 'USD 0.00'],
+  ];
+  await record('both periods and purposes reconciled', () => S.validatePurposeRows(purposes));
+  await record('harmless order and nonbreaking money spaces', () =>
+    S.validatePurposeRows(purposes.map(row => row.map(text => text.replace(' ', '\u00a0'))).reverse()));
+  await record('missing second purpose fails', () => assert.throws(() => S.validatePurposeRows(purposes.slice(0, 1)), /number/));
+  for (const [index, value] of [[0,'Synthetic first half'],[1,'Synthetic prior streets'],[2,'50% of what is left to divide'],[3,'USD 999.99'],[4,'USD 50.00']]) {
+    const changed = structuredClone(purposes);
+    changed[1][index] = value;
+    await record('broken second purpose column ' + index, () =>
+      assert.throws(() => S.validatePurposeRows(changed), /duplicate|differs/));
   }
   const headings = [['Where the money came from','USD 2,000.00'],['What cities and districts asked for','USD 100.00'],['What the fund paid out','USD 90.00']];
   await record('three statement headings', () => S.validateFigures(headings));

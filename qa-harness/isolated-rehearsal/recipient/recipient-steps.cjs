@@ -313,6 +313,29 @@ async function recipient(ctx) {
           bytes: nav.decodedBodySize, text: document.body.innerText, html: document.documentElement.outerHTML };
       });
       S.validateStatement(first.html, { title, fiscalYear: fy });
+      assert.equal(scrub(first.html), first.html, 'First statement contains scrubbed secret material');
+      const initial = Buffer.from(first.html, 'utf8');
+      const firstDom = { file: 'artifacts/first-open-dom.html', bytes: initial.length,
+        sha256: crypto.createHash('sha256').update(initial).digest('hex') };
+      fs.writeFileSync(path.join(out, firstDom.file), initial, { flag: 'wx' });
+      const readPurposes = () => popup.evaluate(() => {
+        const tables = [...document.querySelectorAll('table')].filter(table =>
+          table.tHead?.rows[0]?.cells[0]?.textContent?.trim() === 'Purpose');
+        if (tables.length !== 1) throw new Error('Missing or duplicate purpose table');
+        return [...tables[0].tBodies[0].rows].map(row => {
+          const heading = row.cells[0], period = heading.querySelector('.period');
+          const values = [...row.querySelectorAll('td > .value')];
+          const parts = [heading, period, ...values];
+          if (row.cells.length !== 4 || values.length !== 3 || parts.some(el =>
+              !el?.checkVisibility({ visibilityProperty: true, opacityProperty: true }) || !el.getBoundingClientRect().width)) {
+            throw new Error('Incomplete or hidden statement purpose');
+          }
+          const name = [...heading.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.textContent).join(' ');
+          return [period.innerText, name, ...values.map(el => el.innerText)];
+        });
+      });
+      const openedPurposes = await readPurposes();
+      S.validatePurposeRows(openedPurposes);
       const response = await popup.reload({ waitUntil: 'load', timeout: 45000 });
       assert.ok(response && response.url() === href && response.request().method() === 'GET' && !response.request().redirectChain().length);
       assert.equal(response.status(), 200); assert.match(response.headers()['content-type'] || '', /text\/html/i);
@@ -320,7 +343,8 @@ async function recipient(ctx) {
       assert.match(response.headers()['cache-control'] || '', /\bprivate\b.*\bno-store\b/);
       const bytes = await response.buffer();
       const after = await popup.$eval('body', el => el.innerText);
-      S.validateOpened(first, { href, text: after, bytes: bytes.length });
+      const reloaded = await popup.evaluate(() => document.documentElement.outerHTML);
+      S.validateOpened(first, { href, text: after, bytes: bytes.length, html: reloaded });
       O.responses.push({ kind: 'statement-in-new-tab', firstStatus: first.status, bytes: first.bytes, sameDisplayedTextAfterReload: true });
       const html = bytes.toString('utf8'); S.validateStatement(html, { title, fiscalYear: fy });
       assert.equal(scrub(html), html, 'Statement contains scrubbed secret material');
@@ -332,10 +356,14 @@ async function recipient(ctx) {
         el.checkVisibility({ visibilityProperty: true }) && el.previousElementSibling.checkVisibility({ visibilityProperty: true })
       ).map(el => [el.previousElementSibling.innerText, el.innerText]));
       S.validateFigures(figures);
+      const retainedPurposes = await readPurposes();
+      S.validatePurposeRows(retainedPurposes);
+      assert.deepEqual(retainedPurposes, openedPurposes, 'Purpose rows changed on reload');
+      O.comparisons.push({ kind: 'two-purpose-amounts', rows: retainedPurposes });
       assert.ok(text.includes('not an audited financial statement'), 'Statement omitted its audit caveat');
       O.comparisons.push({ kind: 'actual-statement-figures', figures });
       fs.writeFileSync(path.join(out, 'artifacts/annual-statement.txt'), scrub(text), { flag: 'wx' });
-      O.artifacts.push({ file: 'artifacts/annual-statement.html', sha256: crypto.createHash('sha256').update(bytes).digest('hex'), bytes: bytes.length, via: 'Existing link in a new tab. Exact response from one reload with matching initial size and displayed text.', mediaType: response.headers()['content-type'], text: scrub(text) });
+      O.artifacts.push({ file: 'artifacts/annual-statement.html', firstDom, sha256: crypto.createHash('sha256').update(bytes).digest('hex'), bytes: bytes.length, via: 'Existing link in a new tab. First DOM preserved separately. Exact reload response with matching size, DOM and displayed text.', mediaType: response.headers()['content-type'], text: scrub(text) });
     } finally { await popup.close(); }
   });
   await step('phone-visible-navigation', async () => {
