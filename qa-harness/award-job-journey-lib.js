@@ -135,7 +135,7 @@ function printed(amountCents) {
 
 /** A real calendar date in YYYY-MM-DD. */
 function isCalendarDate(value) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value))) return false;
+  if (!/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(String(value))) return false;
   const date = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
@@ -154,8 +154,18 @@ function requireWorkspaceDay(value, timeZone, label, moment = new Date()) {
   }
 }
 
+// A closeout must report the day and calendar used for this decision.
+function confirmedCloseoutDay(body, timeZone) {
+  if (!isTimeZone(timeZone) || body.calendarLabel !== timeZone) {
+    throw new Error('The close-out did not confirm the saved workspace time zone.');
+  }
+  requireWorkspaceDay(body.calendarDate, timeZone, 'Close-out date', new Date(body.closedAt));
+  return body.calendarDate;
+}
+
 /** Whether a time zone name is one this machine's Intl knows. */
 function isTimeZone(value) {
+  if (typeof value !== 'string') return false;
   try {
     new Intl.DateTimeFormat('en-US', { timeZone: String(value) });
     return /\//.test(String(value));
@@ -817,6 +827,7 @@ function buildAwardJourney(state) {
     health: state.health,
     projectName: state.projectName,
     workspaceName: state.workspaceName,
+    workspaceTimeZone: state.workspaceTimeZone,
     reimbursementProfile: state.reimbursementProfile,
     award: state.award,
     requests: state.requests,
@@ -872,6 +883,10 @@ function assertAwardRunAssemblable(run, { file, commit, baseUrl, proofOrigin, jo
   const name = path.basename(file);
   if (run.jobId !== JOB_ID) throw new Error(`${name} is a run of ${run.jobId}, not ${JOB_ID}.`);
   first.assertRunAssemblable(run, { file, commit, baseUrl, proofOrigin });
+  const saved = run.workspacePlace;
+  if (saved?.timeZoneStatus !== 200 || !isTimeZone(saved.timeZone) || saved.timeZone !== run.journey?.workspaceTimeZone) {
+    throw new Error(`${name} does not confirm the journey's workspace time zone.`);
+  }
   if (!Array.isArray(run.probeConsoleErrors) || run.unexpectedConsoleErrors !== 0 ||
       run.consoleErrorsDuringJourney !== run.probeConsoleErrors.length) {
     throw new Error(`${name} has unexpected or unaccounted console errors.`);
@@ -993,6 +1008,7 @@ module.exports = {
   custodyRow,
   dayIn,
   requireWorkspaceDay,
+  confirmedCloseoutDay,
   describeWorksheetPdf,
   expectedScreenFigure,
   isCalendarDate,

@@ -256,10 +256,26 @@ describe.each(lanes)("ordinary close-out payment calendar: %s", (lane) => {
   });
 
   it("retains one decision day when the invoice read crosses workspace midnight", async () => {
+    // The SQL command reports PT409 if the calendar turns after review.
+    const message = "The workspace day changed. Review the closeout again";
+    mocks.command.mockResolvedValueOnce({ outcome: "refused", status: 409, message, detail: null });
     moveClockDuringInvoiceRead = true;
-    expect((await send()).status).toBe(200);
-    expect(mocks.command).toHaveBeenCalledWith(expect.objectContaining({ calendarDate: "2026-12-14" }));
+    const stale = await send();
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({ error: message });
+    expect(mocks.command).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ calendarDate: "2026-12-14" }));
     expect(calendarRead).toHaveBeenCalledTimes(1);
+    expect(mocks.posture).not.toHaveBeenCalled();
+
+    moveClockDuringInvoiceRead = false;
+    const fresh = await send();
+    expect(fresh.status).toBe(200);
+    expect(await fresh.json()).toMatchObject({ calendarDate: "2026-12-15", calendarLabel: "America/Los_Angeles" });
+    expect(mocks.command).toHaveBeenCalledTimes(2);
+    expect(mocks.command).toHaveBeenLastCalledWith(expect.objectContaining({ calendarDate: "2026-12-15" }));
+    expect(calendarRead).toHaveBeenCalledTimes(2);
+    expect(invoiceSelect).toHaveBeenCalledTimes(2);
+    expect(mocks.posture).toHaveBeenCalledTimes(1);
   });
 
   it("does not let an invoice read across midnight rescue a future payment", async () => {

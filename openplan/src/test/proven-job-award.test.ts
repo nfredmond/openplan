@@ -486,6 +486,21 @@ describe("rule 6: the path is the product's", () => {
     refused(record, 'county journey worksheet-open PDF "Local match recorded on the award" does not say "Recorded as partial"');
   });
 
+  it.each(["Recorded as not partial", "Recorded as partial. Recorded as secured"])(
+    "refuses a contradictory local match note (%s)", (note) => {
+      const record = proven();
+      editPdf(record, "city", "worksheet-closed", (text) => swap(text, "Recorded as partial", note));
+      refused(record, 'city journey worksheet-closed PDF "Local match recorded on the award" does not say "Recorded as partial"');
+    },
+  );
+
+  it("reads a wrapped match note with the value in the next column", () => {
+    const record = proven();
+    editPdf(record, "county", "worksheet-open", (text) =>
+      swap(text, /\$50,000\.00\n +Recorded as partial/, "Recorded as    $50,000.00\n  partial"));
+    expect(() => check(record)).not.toThrow();
+  });
+
   it("refuses close-out rows printed on the open worksheet", () => {
     const record = proven();
     editPdf(record, "county", "worksheet-open", afterLine("Recorded as partial", "  Balance released at close-out                 $95,000.00"));
@@ -734,9 +749,51 @@ describe("false records a hostile reviewer would try", () => {
     // At 10:14 UTC on Nov 20 it is already Nov 21 in UTC+14. The existing
     // worldwide time bounds alone would admit this internally inconsistent record.
     const record = proven();
+    journey(record, "county").workspaceTimeZone = "Pacific/Kiritimati";
     request(record, "county", "INV-1").paidDate = "2026-11-21";
     rebuild(record, "county");
     refused(record, "county journey close-out on 2026-11-20 precedes request INV-1's payment date 2026-11-21");
+  });
+
+  it("requires the workspace time zone confirmed by the journey", () => {
+    const missing = proven();
+    delete journey(missing, "county").workspaceTimeZone;
+    refused(missing, "is missing workspaceTimeZone");
+    for (const zone of ["Invalid/Zone", "+14:00", "Pacific"]) {
+      const record = proven();
+      journey(record, "county").workspaceTimeZone = zone;
+      refused(record, "county journey does not name a valid workspace time zone");
+    }
+  });
+
+  it("refuses dates that agree with each other but put a payment on tomorrow in the workspace", () => {
+    const record = proven();
+    journey(record, "county").workspaceTimeZone = "Pacific/Pago_Pago";
+    refused(record, "county journey request INV-1 payment date 2026-11-20 is after the day it was marked paid");
+  });
+
+  it("checks the invoice date against the day the replacement was filed", () => {
+    const record = proven();
+    journey(record, "county").workspaceTimeZone = "Pacific/Pago_Pago";
+    request(record, "county", "INV-1").paidDate = "2026-11-19";
+    rebuild(record, "county");
+    refused(record, "county journey request INV-2A is invoiced after its resubmission day in Pacific/Pago_Pago");
+  });
+
+  it("requires the exact workspace closeout day even when the UTC day is different", () => {
+    const record = proven();
+    const county = journey(record, "county");
+    county.workspaceTimeZone = "Pacific/Kiritimati";
+    refused(record, "county journey close-out is dated 2026-11-20, not the day it was made in Pacific/Kiritimati");
+    county.closeOut.closedOn = "2026-11-21";
+    rebuild(record, "county");
+    expect(() => check(record)).not.toThrow();
+  });
+
+  it("refuses year zero on the worksheet", () => {
+    const record = proven();
+    request(record, "county", "INV-1").periodStart = "0000-01-01";
+    refused(record, "county journey request INV-1 periodStart 0000-01-01 is not a calendar date");
   });
 
   it("allows a payment on an earlier day and a second payment on the closeout day", () => {

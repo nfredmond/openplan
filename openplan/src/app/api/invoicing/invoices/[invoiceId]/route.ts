@@ -35,6 +35,8 @@ function looksLikePendingProfileSchema(message: string | null | undefined): bool
   return /could not find the .* column|column .* does not exist|schema cache/i.test(message ?? "");
 }
 
+const misplacedPaymentDate = "Enter a payment date only when marking a request paid.";
+
 const patchBillingInvoiceSchema = z
   .object({
     workspaceId: z.string().uuid(),
@@ -69,7 +71,7 @@ const patchBillingInvoiceSchema = z
     path: ["rejectionReason"],
   })
   .refine((value) => value.status === "paid" || value.paidDate === undefined, {
-    message: "A payment date belongs to marking a request paid",
+    message: misplacedPaymentDate,
     path: ["paidDate"],
   })
   // A relink of a claimed request to another award can pass that award's
@@ -136,6 +138,13 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     const parsed = patchBillingInvoiceSchema.safeParse(payload);
     if (!parsed.success) {
       audit.warn("validation_failed", { issues: parsed.error.issues });
+      const paymentDateIssue = parsed.error.issues.find((issue) => issue.path[0] === "paidDate");
+      if (paymentDateIssue) {
+        const error = paymentDateIssue.message === misplacedPaymentDate
+          ? misplacedPaymentDate
+          : "Use a valid payment date.";
+        return NextResponse.json({ error }, { status: 400 });
+      }
       return NextResponse.json({ error: "Invalid invoice patch payload" }, { status: 400 });
     }
     if (parsed.data.status === "rejected" && !parsed.data.rejectionReason) {

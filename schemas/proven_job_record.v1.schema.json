@@ -563,7 +563,7 @@
       "description": "One journey of the award job: an account records an award against an opportunity tracked from the catalog, logs reimbursement requests and moves them through review, payment and a rejection with its resubmission, downloads the reimbursement worksheet before and after a reconciled close-out, reads each screen's figures, and records what a member, a second workspace and a direct database write were refused.",
       "required": [
         "role", "mode", "harness", "place", "executor", "accountCreatedAt", "confirmationMethod", "health",
-        "projectName", "workspaceName", "reimbursementProfile", "award", "requests", "closeOut", "downloads",
+        "projectName", "workspaceName", "workspaceTimeZone", "reimbursementProfile", "award", "requests", "closeOut", "downloads",
         "costEntryCount", "screenReadings", "memberAccount", "refusals", "custody", "pdfs", "screens"
       ],
       "additionalProperties": false,
@@ -587,6 +587,7 @@
         "health": { "$ref": "#/$defs/health" },
         "projectName": { "type": "string", "minLength": 1, "description": "The project's name as the journey typed it. It carries the demonstration label." },
         "workspaceName": { "type": "string", "minLength": 1, "description": "The workspace's name as the journey typed it at sign-up: a demonstration name, never a person's or an agency's." },
+        "workspaceTimeZone": { "type": "string", "minLength": 1, "description": "The IANA time zone the workspace confirmed when the journey saved its setting. Payment and closeout dates follow this calendar." },
         "reimbursementProfile": {
           "type": "object",
           "description": "The reimbursement profile the workspace resolved, as each request carried it (reimbursement_profile_id and reimbursement_profile_selection).",

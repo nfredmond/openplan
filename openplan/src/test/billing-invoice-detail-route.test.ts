@@ -377,7 +377,9 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
 
     it("refuses impossible payment dates before attempting a write", async () => {
       for (const day of ["2026-02-29", "2026-11-31", "0000-01-01", "2026-13-01"]) {
-        expect((await pay(day)).status).toBe(400);
+        const response = await pay(day);
+        expect(response.status).toBe(400);
+        expect((await response.json()).error).toBe("Use a valid payment date.");
       }
       expect(billingInvoicesUpdateMock).not.toHaveBeenCalled();
     });
@@ -407,7 +409,11 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
 
   it("refuses a reason or a payment date sent without the move it belongs to", async () => {
     for (const body of [{ ...workspace, status: "submitted", rejectionReason: "Returned" }, { ...workspace, status: "submitted", paidDate: "2026-11-01" }]) {
-      expect((await patchInvoice(jsonRequest(body), invoiceParams)).status).toBe(400);
+      const response = await patchInvoice(jsonRequest(body), invoiceParams);
+      expect(response.status).toBe(400);
+      if ("paidDate" in body) {
+        expect((await response.json()).error).toBe("Enter a payment date only when marking a request paid.");
+      }
     }
     expect(billingInvoicesUpdateMock).not.toHaveBeenCalled();
   });

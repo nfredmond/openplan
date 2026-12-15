@@ -2292,13 +2292,25 @@ function recordTime(value, what) {
 /** Whether a YYYY-MM-DD string names a real calendar day ("2026-02-30" does not). */
 function isCalendarDate(value) {
   const time = Date.parse(`${value}T00:00:00Z`);
-  return /^\d{4}-\d{2}-\d{2}$/.test(String(value)) && !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === value;
+  return /^(?!0000)\d{4}-\d{2}-\d{2}$/.test(String(value)) && !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === value;
 }
 
-/** The calendar days a moment falls on somewhere on Earth (UTC-12 to UTC+14), for a date typed on a workspace's calendar. */
-function daysOfMoment(time) {
-  const day = (offsetHours) => new Date(time + offsetHours * 60 * 60 * 1000).toISOString().slice(0, 10);
-  return { earliest: day(-12), latest: day(14) };
+/** Compare the dates the agency recorded to the instants of its decisions. */
+function awardCalendar(timeZone, label) {
+  let calendar;
+  try {
+    if (typeof timeZone === "string" && timeZone.includes("/")) {
+      calendar = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
+    }
+  } catch {
+    // An unrecognized zone cannot establish the day a payment was made.
+  }
+  if (!calendar) refuse(`${label} does not name a valid workspace time zone`);
+  return (time) => {
+    const parts = calendar.formatToParts(time);
+    const part = (type) => parts.find((item) => item.type === type).value;
+    return `${part("year").padStart(4, "0")}-${part("month")}-${part("day")}`;
+  };
 }
 
 /**
@@ -2387,8 +2399,9 @@ function awardPositionAt(journey, rule, time) {
  */
 function checkAward(journey, job, label, pagesByKind) {
   const rule = job.award;
-  checkAwardRequests(journey, rule, label);
-  checkAwardCloseOut(journey, rule, label);
+  const workspaceDay = awardCalendar(journey.workspaceTimeZone, label);
+  checkAwardRequests(journey, rule, label, workspaceDay);
+  checkAwardCloseOut(journey, rule, label, workspaceDay);
   checkAwardDownloads(journey, rule, label);
   checkAwardScreenReadings(journey, rule, label);
   checkAwardRefusals(journey, rule, label);
@@ -2411,7 +2424,7 @@ function checkAward(journey, job, label, pagesByKind) {
  * created after the rejection. The award title and the project name carry the
  * demonstration label, and every request carries the role's profile.
  */
-function checkAwardRequests(journey, rule, label) {
+function checkAwardRequests(journey, rule, label, workspaceDay) {
   const demonstration = squashPdfText(rule.demonstrationLabel.text);
   for (const [what, name] of [["award title", journey.award.title], ["project name", journey.projectName]]) {
     if (!squashPdfText(name).includes(demonstration)) refuse(`${label} ${what} does not carry the demonstration label "${rule.demonstrationLabel.text}"`);
@@ -2474,6 +2487,9 @@ function checkAwardRequests(journey, rule, label) {
       before = at;
       if (!statuses.all.includes(entry.status)) refuse(`${requestLabel} history holds the status ${entry.status}, which the product does not have`);
       if (step === 0) {
+        if (definition.resubmits && request.invoiceDate > workspaceDay(at)) {
+          refuse(`${requestLabel} is invoiced after its resubmission day in ${journey.workspaceTimeZone}`);
+        }
         const create = definition.resubmits ? controls.resubmit : controls.create;
         if (entry.status !== statuses.order[0]) refuse(`${requestLabel} was created as ${entry.status}; the product creates a request as ${statuses.order[0]}`);
         if (entry.control !== create) refuse(`${requestLabel} was created with ${JSON.stringify(entry.control)}, not the product's ${JSON.stringify(create)}`);
@@ -2501,7 +2517,7 @@ function checkAwardRequests(journey, rule, label) {
     const paidEntry = request.history.find((entry) => statuses.paid.includes(entry.status));
     if (paidEntry) {
       if (request.paidDate === null) refuse(`${requestLabel} is paid with no payment date; the product's Mark paid asks for the date`);
-      if (request.paidDate > daysOfMoment(recordTime(paidEntry.at, requestLabel)).latest) refuse(`${requestLabel} payment date ${request.paidDate} is after the day it was marked paid (${paidEntry.at})`);
+      if (request.paidDate > workspaceDay(recordTime(paidEntry.at, requestLabel))) refuse(`${requestLabel} payment date ${request.paidDate} is after the day it was marked paid (${paidEntry.at})`);
     } else if (request.paidDate !== null) {
       refuse(`${requestLabel} carries a payment date but was not marked paid`);
     }
@@ -2532,7 +2548,7 @@ function checkAwardRequests(journey, rule, label) {
  * ceiling minus net paid at the close-out (funding_award_closeout_command,
  * 20261117000000). A missing released amount is never read as zero.
  */
-function checkAwardCloseOut(journey, rule, label) {
+function checkAwardCloseOut(journey, rule, label, workspaceDay) {
   const { closeOut } = journey;
   const closeLabel = `${label} close-out`;
   if (closeOut.control !== rule.controls.closeOut) refuse(`${closeLabel} was made with ${JSON.stringify(closeOut.control)}, not the product's ${JSON.stringify(rule.controls.closeOut)}`);
@@ -2541,8 +2557,6 @@ function checkAwardCloseOut(journey, rule, label) {
   const closedAt = recordTime(closeOut.closedAt, closeLabel);
   if (!isCalendarDate(closeOut.closedOn)) refuse(`${closeLabel} day ${closeOut.closedOn} is not a calendar date`);
   if (journey.award.obligatedOn !== null && !isCalendarDate(journey.award.obligatedOn)) refuse(`${label} award obligation date ${journey.award.obligatedOn} is not a calendar date`);
-  const { earliest, latest } = daysOfMoment(closedAt);
-  if (closeOut.closedOn < earliest || closeOut.closedOn > latest) refuse(`${closeLabel} is dated ${closeOut.closedOn}, not the day it was made (${closeOut.closedAt})`);
   for (const request of journey.requests) {
     // An instant can fall on several dates worldwide. The worksheet uses one
     // agency calendar for both payment and closeout.
@@ -2551,6 +2565,9 @@ function checkAwardCloseOut(journey, rule, label) {
     }
     const last = request.history.at(-1);
     if (recordTime(last.at, closeLabel) > closedAt) refuse(`${closeLabel} came before request ${request.number}'s last status (${last.at})`);
+  }
+  if (closeOut.closedOn !== workspaceDay(closedAt)) {
+    refuse(`${closeLabel} is dated ${closeOut.closedOn}, not the day it was made in ${journey.workspaceTimeZone} (${closeOut.closedAt})`);
   }
   const position = awardPositionAt(journey, rule, closedAt);
   const open = position.requests.filter(({ status }) => !rule.statuses.paid.includes(status) && !rule.statuses.rejected.includes(status));
@@ -2915,9 +2932,18 @@ function checkWorksheetPosition(journey, rule, pdfLabel, lines, position) {
         if (!Object.hasOwn(fill, name)) throw new Error(`job definition award.worksheet uses the unknown placeholder ${whole}`);
         return fill[name];
       });
-      // Read as words in order: the browser sets a row's value beside its note's first line,
-      // so another column's words can sit inside the note (a real close-out row does this).
-      if (!wordsInOrder(text, note)) refuse(`${rowLabel} does not say "${note}"`);
+      // The match row has only a label, a value and a short status. Read every
+      // word so "not partial" cannot pass as "partial" across a line break.
+      if (row.figure === "match") {
+        const value = position.match === null ? sheet.notRecorded : printedDollars(position.match);
+        const rowText = normalizePdfText(text).replace(/\s+/g, " ").trim()
+          .replace(normalizePdfText(sheet.preparedNote), "")
+          .replace(normalizePdfText(value), "").replace(/ +/g, " ").trim();
+        if (rowText !== normalizePdfText(`${row.label} ${note}`)) refuse(`${rowLabel} does not say "${note}"`);
+      } else if (!wordsInOrder(text, note)) {
+        // Other rows can interleave a wrapped note with the next column.
+        refuse(`${rowLabel} does not say "${note}"`);
+      }
     }
   });
 }

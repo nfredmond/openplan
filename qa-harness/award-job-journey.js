@@ -671,7 +671,8 @@ async function main() {
       const zoneAnswer = await zoneSaved;
       const zoneBody = await B.readJson(zoneAnswer);
       if (zoneAnswer.status() !== 200 || zoneBody?.workspaceId !== workspaceId || zoneBody.timeZone !== inputs.timeZone) throw new Error('The workspace did not save the selected time zone.');
-      ids.workspacePlace = { label, kind: result.kind, geoid: result.geoid, status: placeAnswer.status(), timeZone: inputs.timeZone, timeZoneStatus: zoneAnswer.status() };
+      state.workspaceTimeZone = zoneBody.timeZone;
+      ids.workspacePlace = { label, kind: result.kind, geoid: result.geoid, status: placeAnswer.status(), timeZone: zoneBody.timeZone, timeZoneStatus: zoneAnswer.status() };
       return `${label} ${placeAnswer.status()}; ${inputs.timeZone} ${zoneAnswer.status()}`;
     });
 
@@ -920,7 +921,7 @@ async function main() {
         responseStatus: response.status(),
         releasedAmount: body && typeof body.releasedAmount === 'number' ? lib.money(Math.round(body.releasedAmount * 100)) : null,
         closedAt: new Date(closedAt).toISOString().replace(/\.\d{3}Z$/, 'Z'),
-        closedOn: lib.dayIn(inputs.timeZone, new Date(closedAt)),
+        closedOn: lib.confirmedCloseoutDay(body, state.workspaceTimeZone),
       };
       await B.settle(page, 2000);
       await page.screenshot({ path: path.join(out, 'screens', 'close-out-result.png'), fullPage: false });
