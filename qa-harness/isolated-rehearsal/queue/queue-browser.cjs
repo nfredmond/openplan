@@ -17,7 +17,7 @@ const AUTH = 'http://127.0.0.1:58591';
 const MAIL = 'http://127.0.0.1:58594';
 const APP_PIN = '374216c698dfae0e0caae86ac26a9b3aa3aef6a6';
 function catalog(commit) {
-  assert.equal(commit, APP_PIN, 'Unrecognized queue build');
+  assert.ok([APP_PIN,require('../report/review-pin.cjs')].includes(commit), 'Unrecognized queue build');
   return { expected: 461, latest: '20261215000200' };
 }
 

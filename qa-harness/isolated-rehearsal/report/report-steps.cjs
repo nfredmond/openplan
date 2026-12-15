@@ -413,7 +413,7 @@ async function report(ctx) {
     await B.settle(page, 500);
   }
 
-  async function artifact(label) {
+  async function artifact(label, destination = O.artifacts) {
     await go(reportRoute() + '?tab=packet');
     const before = new Set(fs.readdirSync(downloads));
     const linkPath = await page.evaluate(id => [...document.querySelectorAll('a[href]')].filter(el => el.getClientRects().length && !el.target)
@@ -447,7 +447,7 @@ async function report(ctx) {
       const text = await rendered.$eval('body', el => el.innerText);
       ensure(text.includes(title) && text.includes(inputs.projectName) && text.includes(inputs.projectSummary), 'Rendered download lost report or project content');
       ensure(/evidence|provenance|caveat/i.test(text), 'Rendered download lacks evidence context');
-      O.artifacts.push({ phase: label, artifactId: linkPath.split('/')[5], file: path.relative(out, target), sha256: crypto.createHash('sha256').update(html).digest('hex'), ...facts, rendered: true });
+      destination.push({ phase: label, artifactId: linkPath.split('/')[5], file: path.relative(out, target), sha256: crypto.createHash('sha256').update(html).digest('hex'), ...facts, rendered: true });
       fs.writeFileSync(path.join(out, 'pages', label + '-artifact-text.txt'), scrub(text), { flag: 'wx' });
       // Keep the attachment offline in an empty context. Only enable the
       // scanner's timers after the script-free DOM and text have been read.
@@ -461,7 +461,7 @@ async function report(ctx) {
       ensure(safe, 'Unsafe attachment DOM');
       await rendered.setJavaScriptEnabled(true);
       ensure(await rendered.$eval('body', el => el.innerText) === text, 'Inspection altered the downloaded text');
-      O.artifacts.at(-1).offlineScan = true;
+      destination.at(-1).offlineScan = true;
       await screen(label + '-actual-html', rendered, 'body');
     } finally { await isolated.close(); }
   }
@@ -542,6 +542,7 @@ async function report(ctx) {
     await go('/my-work');
     await page.setViewport({ width: 1440, height: 1000 });
   });
+  if (ctx.review) await require('./review-history.cjs').exercise(ctx,generate,artifact);
   O.limitations.push('Jurisdiction is cleared only on the newly created synthetic project. It remains unresolved. No real legal applicability or adoption decision is made.', 'Light appearance only. Axe, geometry and rendered text do not establish complete accessibility, screen-reader use or visual quality.', 'Supplemental contrast samples plain text at centered real-panel positions only. It preserves axe incomplete classifications. Unsupported compositing, missing targets or unstable pixels remain missing; it does not cover screen readers, other themes or every scroll position. Occlusion uses a 3 px grid within each non-space character range; sub-grid covers can be missed. Background minima include each whole character rectangle, conservatively including whitespace. No screenshot bytes are retained by the supplement.', 'My Work lists stale reports, not current or unassessed reports. Absence there is tested as queue behavior, not evidence readiness.', 'Grants and Operations are observations where no report-specific row exists. No missing row establishes parity.', 'Browser and Node boundaries do not govern application-server egress. The lead owns the isolated service configuration.');
 }
 

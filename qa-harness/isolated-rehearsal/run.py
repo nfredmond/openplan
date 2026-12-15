@@ -16,14 +16,18 @@ MIGRATION = VERSION + '_reimbursement_retention_and_ceiling.sql'
 MIGRATION_HASH = '0030d9a0889c965d161ab5dd52e5fdb9547f9552eee7569eab6c7b139c732517'
 COUNT = 459
 BACKUP = os.environ.get('SCOPE') == 'backup461'
-if os.environ.get('SCOPE') in ('controls', 'recipient461', 'delivery', 'queue','backup461','public461','review461'):
+if os.environ.get('SCOPE') in ('controls', 'recipient461', 'delivery', 'queue','backup461','public461','review461','overview461'):
     PIN = '374216c698dfae0e0caae86ac26a9b3aa3aef6a6'
     TREE = '8b0329cc298c35096014e313505bdeaecc23a6a5'
     VERSION = '20261215000200'
     MIGRATION = VERSION + '_measure_allocation_cap_custody.sql'
     MIGRATION_HASH = 'b019332389ff526e8269b2e6366a084b9016d343f2a1a1461abeadde69eb913d'
     COUNT = 461
+OVERVIEW = os.environ.get('SCOPE') == 'overview461'
 REVIEW = os.environ.get('SCOPE') == 'review461'
+if OVERVIEW:
+    PIN = '47b2dc9187942c2baa85470bf38c08d7b945188d'
+    TREE = 'd02adf6621cb4b84c4ee35fd1ee2550e334035e3'
 if REVIEW:
     PIN = '6a7be32b4b397cf85d58411e7f6ff60174d25953'
     TREE = '36ab190e8de76e8fab0f6d3e22e4a65624d8d24f'
@@ -417,6 +421,17 @@ def queue_complete(result,folder):
                 return False
     return True
 
+
+def overview_complete(result,folder,build):
+    import runpy
+    verify=runpy.run_path(str(CHECKS/'review-history.py'))['verify']
+    def read(sql):
+        return output('docker','exec','supabase_db_award1212','psql','-XAt','-U','postgres','-d','postgres',
+                      '-v','ON_ERROR_STOP=1','-c',sql)
+    receipt['review']=verify(folder,result,PIN,receipt['operator'],build,LABEL,read)
+    record('Checked the owner hold, full history, selected project, downloaded report and navigation controls')
+    return True
+
 def delivery_complete(role,result,folder,build):
     if role=='county':
         for point in ('open','closed'):
@@ -546,6 +561,8 @@ def exercise(role,web,build):
             extra.update(CHECK_GRANT_SCREEN='awards462', OPENPLAN_GRANT_SCREEN_PIN=PIN)
         if PROJECT_RUN:
             extra.update(CHECK_PROJECT_SUGGESTION='1', PROJECT_OPERATOR=receipt['operator'], PROJECT_CI_APP=os.environ['PIN'])
+        if OVERVIEW and role=='report':
+            extra.update(REVIEW_OPERATOR=receipt['operator'],REVIEW_LABEL=LABEL,REVIEW_APP=PIN,REVIEW_SCOPE='overview461')
         rc=launch('node',*args,env=dict(ENV,**extra),seconds=1600)
     except sp.TimeoutExpired:
         save_files(role,folder)
@@ -586,8 +603,10 @@ def exercise(role,web,build):
             receipt.setdefault('invoiceQueue',{})[role]=verify_files(
                 OUTPUT/role,role,expected_sources=SOURCE,expected_module_sha256='d414e72cd0d69c1d789caa1c012ff514384d2616383bbb5a9d971f7b900f608e')
             record('Checked '+role+' active queues and saved link IDs before and after closeout')
-    if os.environ.get('SCOPE')=='delivery':
+    if os.environ.get('SCOPE')=='delivery' or OVERVIEW:
         ok=ok and delivery_complete(role,result,OUTPUT/role,build)
+        if OVERVIEW and role=='report' and ok:
+            ok=overview_complete(result,OUTPUT/role,build)
     if diagnose:
         for mode in ('light','dark'):
             report=OUTPUT/role/'pages'/('invoices-register-1440-'+mode+'-rail.json')
@@ -691,7 +710,7 @@ def main():
     require(os.environ.get('GITHUB_REPOSITORY')=='nfredmond/openplan' and os.environ.get('GITHUB_REF')=='refs/heads/work/rehearsal-runner-20261213'
         and os.environ.get('GITHUB_EVENT_NAME')=='workflow_dispatch' and os.environ.get('GITHUB_ACTOR')=='nfredmond','manual run only')
     scope=os.environ.get('SCOPE')
-    required={'all':['report','finance','county','city','tribal-area'],'report':['report'],'report458':['report'],'finance':['finance'],'awards':['county','city','tribal-area'],'awards462':['county','city','tribal-area'],'projects462':['county','city','tribal-area'],'rail':['tribal-area'],'queue':['queue'],'delivery':['queue','report','county'],'recipient461':['recipient'],'backup461':['recipient'],'controls':[],'measuresql':[],'datesql':[],'public461':[],'review461':[],'dateapp':[],'awardsql':[],'overlap':[]}[scope]
+    required={'all':['report','finance','county','city','tribal-area'],'report':['report'],'report458':['report'],'finance':['finance'],'awards':['county','city','tribal-area'],'awards462':['county','city','tribal-area'],'projects462':['county','city','tribal-area'],'rail':['tribal-area'],'queue':['queue'],'delivery':['queue','report','county'],'recipient461':['recipient'],'backup461':['recipient'],'controls':[],'measuresql':[],'datesql':[],'public461':[],'review461':[],'overview461':['queue','report'],'dateapp':[],'awardsql':[],'overlap':[]}[scope]
     record('Check application and test boundary')
     source()
     prepare()
@@ -747,15 +766,23 @@ def main():
         table_checks()
         joined_tests()
         source()
-    if scope in ('queue','delivery'):
+    if OVERVIEW:
+        require(os.environ['PIN']==PIN and receipt['operator']==output('git','rev-parse','HEAD',cwd=ROOT/'operator')
+                and re.fullmatch(r'ci[1-9][0-9]+a1',LABEL),'review pins')
+        for f in ['report/review-nav.cjs','report/review-history.cjs','report/review-pin.cjs','report/report-browser.cjs',
+                  'report/report-steps.cjs','queue/queue-browser.cjs','review-history.py','run.py']:
+            require(digest(CHECKS/f)==digest(ROOT/'operator'/'qa-harness'/'isolated-rehearsal'/f),'review source')
+            if f.endswith('.cjs'): require(launch('node','--check',CHECKS/f)==0,'review syntax')
+        receipt['scope']='Synthetic project review, 201 decisions, My Work, reports and desktop and phone keyboard checks'
+    if scope in ('queue','delivery','overview461'):
         require(launch('node',CHECKS/'queue/offline-controls.cjs',seconds=60)==0,'queue controls')
         source()
-    if scope=='delivery':
+    if scope=='delivery' or OVERVIEW:
         require(launch('node',CHECKS/'delivery-checks.cjs',seconds=60)==0,'follow-through controls')
         source()
     record('Start disposable Supabase and check catalog')
     network=[]
-    if MEASURE_SQL or AWARD_SQL or AWARD_PACKET or GRANT_BUILD or OVERLAP or BACKUP or PUBLIC:
+    if MEASURE_SQL or AWARD_SQL or AWARD_PACKET or GRANT_BUILD or OVERLAP or BACKUP or PUBLIC or OVERVIEW:
         # The CLI normally binds all host addresses. Constrain this new bridge to loopback.
         bridge='measure-job-'+os.environ['GITHUB_RUN_ID']+'-'+os.environ['GITHUB_RUN_ATTEMPT']
         require(re.fullmatch('measure-job-[0-9]+-[0-9]+',bridge),'network label')
