@@ -28,7 +28,8 @@
     "src/lib/rtp/safety-evidence.ts",
     "src/lib/rtp/priority-scoring.ts",
     "src/test/rtp-priority-scoring.test.ts",
-    "src/test/project-crash-read.test.ts"
+    "src/test/project-crash-read.test.ts",
+    "src/test/project-rtp-linker-empty-states.test.tsx"
   ],
   "cases": [
     [
@@ -618,6 +619,62 @@
       "  } catch (error) {\n    throw error;",
       "project-crash-read.test.ts",
       "withholds evidence for thrown read"
+    ],
+    [
+      "src/components/projects/project-rtp-linker.tsx",
+      "Every available RTP cycle is already linked to this project.",
+      "Every  available RTP cycle is already linked to this project.",
+      "project-rtp-linker-empty-states.test.tsx",
+      ""
+    ],
+    [
+      "src/components/projects/project-rtp-linker.tsx",
+      "Every available RTP cycle is already linked to this project.",
+      "Create an RTP cycle before linking this project.",
+      "project-rtp-linker-empty-states.test.tsx",
+      "still says they are all linked"
+    ],
+    [
+      "src/lib/rtp/priority-scoring.ts",
+      "b.contribution - a.contribution || a.label.localeCompare(b.label)",
+      "b.contribution - a.contribution || (a.label).localeCompare(b.label)",
+      "rtp-priority-scoring.test.ts",
+      ""
+    ],
+    [
+      "src/lib/rtp/priority-scoring.ts",
+      "b.contribution - a.contribution || a.label.localeCompare(b.label)",
+      "b.contribution - a.contribution || b.label.localeCompare(a.label)",
+      "rtp-priority-scoring.test.ts",
+      "quotes leading criterion names"
+    ],
+    [
+      "src/lib/projects/project-spine-crosslinks.ts",
+      "Open Safety to check request status and coverage before citing crash counts.",
+      "Open  Safety to check request status and coverage before citing crash counts.",
+      "project-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/lib/projects/project-spine-crosslinks.ts",
+      "Open Safety to check request status and coverage before citing crash counts.",
+      "Use the totals immediately.",
+      "project-detail-page.test.tsx",
+      "keeps a failed crash request"
+    ],
+    [
+      "src/lib/rtp/priority-scoring.ts",
+      "  const coverage =",
+      "  const coverage  =",
+      "rtp-priority-scoring.test.ts",
+      ""
+    ],
+    [
+      "src/lib/rtp/priority-scoring.ts",
+      "The score includes the weight of every criterion.",
+      "The score proves eligibility.",
+      "rtp-priority-scoring.test.ts",
+      "explains one of eight ratings"
     ]
   ]
 }
