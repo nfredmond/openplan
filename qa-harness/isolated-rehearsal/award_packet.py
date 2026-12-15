@@ -190,6 +190,9 @@ def _catalog_cases(precheck, after):
         ("row-security-setting", "SET LOCAL row_security = off;\n", {"row security setting"}),
         ("closure-guc", "DO $guc$ BEGIN PERFORM pg_catalog.set_config('openplan.award_closure_command','synthetic',true); END $guc$;\n", {"closure command GUC empty"}),
     ]
+    for name in ("guard_handoff_award", "guard_handoff_invoice", "handoff_statement_lock", "workspaces_require_iana_time_zone"):
+        cases.append(("unexpected-service-" + name,
+                      "GRANT EXECUTE ON FUNCTION public." + name + "() TO service_role;\n", {acl}))
     signatures = [old, "public.managed_award_closeout(uuid,uuid,uuid,text,text,text)",
                   "public.guard_reimbursement_request_status()"]
     if after:
@@ -563,7 +566,7 @@ def rehearse(repo, checks, output, receipt, record, require):
                         when=context, case=label, expectedFailures=sorted(failures), passed=True,
                         sha256=_sha(path.read_bytes()), catalogRestored=True, syntheticRows=0))
                     record("Verified award catalog control " + context + "-" + label)
-                _need(len(cases) == (36 if after else 34), "catalog-controls-complete")
+                _need(len(cases) == (40 if after else 38), "catalog-controls-complete")
                 record("Verified award catalog controls " + context + " installation")
 
             def probe_controls():
