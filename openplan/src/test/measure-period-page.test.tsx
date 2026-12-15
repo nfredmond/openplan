@@ -170,6 +170,48 @@ describe("filing and allocating under the same period rule", () => {
     }
   });
 
+  it("checks earlier categories only for a dated proposal and renews confirmation when it changes", async () => {
+    await showFund();
+    const warning = { name: "Categories missing from this version" };
+    expect(screen.queryByRole("group", warning)).toBeNull();
+    const date = screen.getByLabelText("This version takes effect");
+    const save = screen.getByRole("button", { name: "Record this version" });
+    fireEvent.change(screen.getByLabelText("Where this reading comes from"), { target: { value: "Board record B" } });
+    fireEvent.change(date, { target: { value: "2026-01-01" } });
+    const prior = screen.getByRole("group", warning);
+    expect(prior).toHaveTextContent('"streets": 1 claim is filed against it');
+    expect(prior).toHaveTextContent("Each period uses the rule in effect when it starts");
+    expect(save).toBeDisabled();
+    const confirm = within(prior).getByRole("checkbox");
+    fireEvent.click(confirm);
+    expect(save).toBeEnabled();
+    fireEvent.change(date, { target: { value: "2025-09-01" } });
+    expect(confirm).not.toBeChecked();
+    expect(save).toBeDisabled();
+    fireEvent.click(confirm);
+    fireEvent.change(within(screen.getByRole("group", { name: "Category 1" })).getByLabelText(/Short reference/), {
+      target: { value: "bridge" },
+    });
+    expect(confirm).not.toBeChecked();
+    expect(save).toBeDisabled();
+  });
+
+  it.each(["measure_claims", "measure_allocations", "measure_allocation_rules"])(
+    "withholds amendments with an incomplete %s read",
+    async (table) => {
+      failure = table;
+      await showFund();
+      expect(screen.getByText(/Refresh the page to check the earlier rules/)).toBeVisible();
+      const save = screen.getByRole("button", { name: "Record this version" });
+      // Enter a complete narrative so an empty builder cannot explain the refusal.
+      fireEvent.click(screen.getByRole("button", { name: /record it as text/ }));
+      fireEvent.change(screen.getByLabelText(/in its own words/), { target: { value: "Allocate by board resolution." } });
+      fireEvent.change(screen.getByLabelText("This version takes effect"), { target: { value: "2026-01-01" } });
+      fireEvent.change(screen.getByLabelText("Where this reading comes from"), { target: { value: "Board record B" } });
+      expect(save).toBeDisabled();
+    },
+  );
+
   it("reads through the last page and applies the amendment only from its effective date", async () => {
     await showFund();
     expect(quarter(1).getByRole("button", { name: "Apply the ordinance" })).toBeDisabled();

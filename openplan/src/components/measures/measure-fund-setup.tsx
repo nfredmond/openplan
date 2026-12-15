@@ -92,7 +92,7 @@ function startingPoint(ruleInForce: unknown): {
     return {
       ...blank,
       startingPointNote:
-        "The version currently in force could not be read back into this form, so it starts empty. Check it " +
+        "The latest recorded version could be read back into this form, so it starts empty. Check it " +
         `before recording a replacement: ${error instanceof Error ? error.message : "the recorded rule could not be read."}`,
     };
   }
@@ -102,7 +102,7 @@ function startingPoint(ruleInForce: unknown): {
       draft: emptyRuleDraft(),
       mode: "narrative",
       narrativeText: parsed.text,
-      startingPointNote: "This starts from the version currently in force. Edit it, and recording keeps both.",
+      startingPointNote: "The form starts with the latest recorded version. Saving a new version keeps the earlier ones.",
     };
   }
 
@@ -112,7 +112,7 @@ function startingPoint(ruleInForce: unknown): {
     draft,
     mode: "builder",
     narrativeText: "",
-    startingPointNote: "This starts from the version currently in force. Edit it, and recording keeps both.",
+    startingPointNote: "The form starts with the latest recorded version. Saving a new version keeps the earlier ones.",
   };
 }
 
@@ -124,11 +124,12 @@ export function MeasureFundSetup({
   measureId,
   ruleInForce = null,
   filedCategoryReferences = NOTHING_FILED,
+  historyAvailable = true,
 }: {
   programId: string;
   measureId: string | null;
   /**
-   * The rule row currently in force, exactly as it is stored. Absent on a fund
+   * The most recent recorded rule, including a future amendment. Absent on a fund
    * that has never recorded one; present on every amendment, which is what the
    * heading below has always claimed this form is for.
    */
@@ -140,6 +141,7 @@ export function MeasureFundSetup({
    * warning at all.
    */
   filedCategoryReferences?: readonly MeasureFiledCategoryReference[];
+  historyAvailable?: boolean;
 }) {
   const { state, submit } = useMeasureSubmit();
 
@@ -153,12 +155,7 @@ export function MeasureFundSetup({
   const [sunsetOn, setSunsetOn] = useState("");
   const [fiscalYearNote, setFiscalYearNote] = useState("");
 
-  /*
-   * THE FORM OPENS ON THE ORDINANCE THAT IS IN FORCE, not on a blank page.
-   * Computed once, on mount: an amendment is an edit, and a planner retyping a
-   * split from memory is how `local_streets_and_roads` becomes
-   * `local_streets_&_roads` and orphans everything filed under it.
-   */
+  // Start with the latest recorded version. Keep an in-progress draft on refresh.
   const [opening] = useState(() => startingPoint(ruleInForce));
 
   const [ruleMode, setRuleMode] = useState<"builder" | "descriptor" | "narrative">(opening.mode);
@@ -168,7 +165,7 @@ export function MeasureFundSetup({
   const [effectiveFromRule, setEffectiveFromRule] = useState("");
   const [adoptedNote, setAdoptedNote] = useState("");
   const [ruleError, setRuleError] = useState<string | null>(null);
-  const [retirementAcknowledged, setRetirementAcknowledged] = useState(false);
+  const [reviewedOmissions, setReviewedOmissions] = useState<string | null>(null);
 
   async function createFund() {
     await submit({
@@ -200,22 +197,22 @@ export function MeasureFundSetup({
    */
   const builderResult = useMemo(() => composeMeasureRuleDraft(ruleDraft), [ruleDraft]);
 
-  /*
-   * WHAT THIS AMENDMENT WOULD ORPHAN. Only the builder can do this: the
-   * written-out rule and the narrative words are the escape hatches, and this
-   * form does not read a hand-typed descriptor's categories back out to second-
-   * guess them. Retiring a category is a real amendment, so the planner is told
-   * what is filed against it and has to say they mean it.
-   */
-  const retiredReferences = useMemo(
-    () => (ruleMode === "builder" ? orphanedFiledReferences(ruleDraft, filedCategoryReferences) : []),
-    [ruleMode, ruleDraft, filedCategoryReferences]
+  // This comparison covers the builder. Staff must check the references
+  // themselves when entering a rule or narrative as text.
+  // An older period may already use a different split. Opening the page
+  // alone does not propose a change to that period.
+  const omittedReferences = useMemo(
+    () => historyAvailable && ruleMode === "builder" && effectiveFromRule
+      ? orphanedFiledReferences(ruleDraft, filedCategoryReferences)
+      : [],
+    [historyAvailable, ruleMode, effectiveFromRule, ruleDraft, filedCategoryReferences]
   );
-  const retirementBlocks = retiredReferences.length > 0 && !retirementAcknowledged;
+  const reviewKey = JSON.stringify([effectiveFromRule, omittedReferences]);
+  const reviewRequired = omittedReferences.length > 0 && reviewedOmissions !== reviewKey;
 
   async function recordRule() {
     if (!measureId) return;
-    if (retirementBlocks) return;
+    if (!historyAvailable || !effectiveFromRule || reviewRequired) return;
     setRuleError(null);
 
     let rule: unknown;
@@ -252,7 +249,8 @@ export function MeasureFundSetup({
       // The draft is NOT cleared. What was just recorded is now the version in
       // force, and emptying the form would put a planner back in front of the
       // blank page this whole seam exists to remove.
-      setRetirementAcknowledged(false);
+      setReviewedOmissions(null);
+      setEffectiveFromRule("");
     }
   }
 
@@ -432,7 +430,10 @@ export function MeasureFundSetup({
           <AllocationRuleBuilder
             draft={ruleDraft}
             problems={builderResult.problems}
-            onChange={setRuleDraft}
+            onChange={(draft) => {
+              setReviewedOmissions(null);
+              setRuleDraft(draft);
+            }}
           />
         ) : ruleMode === "descriptor" ? (
           <MeasureField
@@ -470,7 +471,10 @@ export function MeasureFundSetup({
               id="measure-rule-effective"
               type="date"
               value={effectiveFromRule}
-              onChange={(event) => setEffectiveFromRule(event.target.value)}
+              onChange={(event) => {
+                setReviewedOmissions(null);
+                setEffectiveFromRule(event.target.value);
+              }}
             />
           </MeasureField>
           <MeasureField
@@ -487,36 +491,38 @@ export function MeasureFundSetup({
         </div>
       </div>
 
-      {retiredReferences.length > 0 ? (
+      {!historyAvailable ? (
+        <p role="status" className="mt-3 text-sm">
+          Refresh the page to check the earlier rules, allocations and claims before recording a new version.
+        </p>
+      ) : null}
+
+      {omittedReferences.length > 0 ? (
         <div
           role="group"
-          aria-label="Categories this amendment retires"
+          aria-label="Categories missing from this version"
           className="mt-3 rounded-[0.5rem] border border-destructive/60 bg-destructive/5 p-3"
         >
           <h3 className="text-sm font-semibold">
-            {retiredReferences.length === 1
-              ? "This amendment drops a category that has money filed against it"
-              : "This amendment drops categories that have money filed against them"}
+            Check the categories missing from this version
           </h3>
-          <ul className="mt-1 space-y-0.5 text-xs">
-            {retiredReferences.map((row) => (
+          <ul className="mt-1 space-y-0.5 text-xs [overflow-wrap:anywhere]">
+            {omittedReferences.map((row) => (
               <li key={row.reference}>{describeFiledReference(row)}</li>
             ))}
           </ul>
           <p className="mt-2 text-xs text-muted-foreground">
-            Those records stay exactly as they are, filed against the version that created them. What changes is
-            that nothing new can be allocated or claimed under the reference. If this is a rename rather than a
-            retirement, put the old short reference back on the category instead. A reference is how a claim
-            finds its clause, and a renamed one starts a different history.
+            Earlier records stay on file. Each period uses the rule in effect when it starts.
+            If only the name changed, keep the original short reference.
           </p>
           <label className="mt-2 flex items-start gap-2 text-xs">
             <input
               type="checkbox"
               className="mt-0.5"
-              checked={retirementAcknowledged}
-              onChange={(event) => setRetirementAcknowledged(event.target.checked)}
+              checked={reviewedOmissions === reviewKey}
+              onChange={(event) => setReviewedOmissions(event.target.checked ? reviewKey : null)}
             />
-            <span>The ordinance retires {retiredReferences.length === 1 ? "this category" : "these categories"}. Record it.</span>
+            <span>I checked the earlier records. Leave {omittedReferences.length === 1 ? "this category" : "these categories"} out of this version.</span>
           </label>
         </div>
       ) : null}
@@ -541,7 +547,7 @@ export function MeasureFundSetup({
             (ruleMode === "builder" && !builderResult.rule) ||
             // A category with allocations or claims filed against it may be
             // retired, but not by accident.
-            retirementBlocks
+            !historyAvailable || reviewRequired
           }
         >
           {state.busy ? "Recording…" : "Record this version"}
