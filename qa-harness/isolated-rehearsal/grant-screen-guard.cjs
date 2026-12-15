@@ -102,7 +102,10 @@ function observe(context) {
   };
   // Text ranges expose wrapping and hidden glyph bounds. Ordinary vertical
   // scrolling is allowed. Expanded targets must also be in view and hit-testable.
+  // Record only geometry, approved target names and bounded CSS, never raw page text.
+  let locationCheck = null;
   const layout = (el, key) => {
+    locationCheck = { target: key, at: 'visible' };
     need(ready(el), 'layout-hidden');
     const r = el.getBoundingClientRect();
     need(r.width > 0 && r.height > 0, 'layout-hidden');
@@ -116,12 +119,18 @@ function observe(context) {
     }
     need(rects.length > 0 && rects.length <= 48, 'layout-range');
     for (const text of rects) {
+      const style = getComputedStyle(el);
+      locationCheck = { target: key, at: 'self', outer: box(r), text: box(text),
+        font: style.fontSize, line: style.lineHeight, ox: style.overflowX, oy: style.overflowY };
       need(text.left >= r.left - 1.5 && text.right <= r.right + 1.5 &&
         text.top >= r.top - 1.5 && text.bottom <= r.bottom + 1.5, 'layout-clipped');
       need(text.left >= -1.5 && text.right <= innerWidth + 1.5, 'layout-width');
       for (let parent = el.parentElement; parent; parent = parent.parentElement) {
         const css = getComputedStyle(parent), p = parent.getBoundingClientRect();
         const left = p.left + parent.clientLeft, top = p.top + parent.clientTop;
+        Object.assign(locationCheck, { at: 'ancestor', parent: parent.tagName.slice(0, 10),
+          bounds: box(p), inner: [round(left), round(top), parent.clientWidth, parent.clientHeight],
+          scroll: [parent.scrollWidth, parent.scrollHeight], parentX: css.overflowX, parentY: css.overflowY });
         if (/^(hidden|clip|auto|scroll)$/.test(css.overflowX)) {
           need(text.left >= left - 1.5 && text.right <= left + parent.clientWidth + 1.5, 'layout-clipped');
         }
@@ -134,11 +143,13 @@ function observe(context) {
         }
       }
     }
+    locationCheck = { target: key, at: 'sibling', outer: box(r) };
     for (const sibling of el.parentElement.children) {
       if (sibling !== el && ready(sibling)) need(!overlaps(r, sibling.getBoundingClientRect()), 'layout-overlap');
     }
     if (context.phase === 'expanded') {
       for (const text of rects) {
+        locationCheck = { target: key, at: 'viewport', outer: box(r), text: box(text), height: innerHeight };
         need(text.top >= -1.5 && text.bottom <= innerHeight + 1.5, 'layout-height');
         const hit = document.elementFromPoint((text.left + text.right) / 2, (text.top + text.bottom) / 2);
         need(Boolean(hit && (el.contains(hit) || hit.contains(el))), 'layout-occluded');
@@ -192,7 +203,7 @@ function observe(context) {
     catch (error) { return { ok: false, code: error.guardCode || 'unexpected-probe' }; }
   };
   const baseline = safeRead();
-  if (!baseline.ok) return { baseline, controls: [], restored: false };
+  if (!baseline.ok) return { baseline, controls: [], restored: false, locationCheck };
   const nodes = select(), controls = [];
   const locationBefore = location.href;
   const undo = [];
@@ -296,7 +307,8 @@ async function scanAwardScreens(options) {
         const result = await page.evaluate(observe, { screen, width, theme, phase, requests,
           projectId: state.award.projectId, awardId: state.award.awardId });
         report.observations.push({ screen, width, theme, phase, ...result });
-        assert.ok(result.baseline.ok && result.restored && !result.code, 'guard rendered assertion/control');
+        // No control runs after a failed baseline. Keep the original captures for diagnosis.
+        if (result.baseline.ok) assert.ok(result.restored && !result.code, 'guard control did not restore');
       };
       await inspect('ordinary');
       return B.readWholeScreen(tab, { ...opts, beforeScreenshot: async () => {
@@ -311,6 +323,8 @@ async function scanAwardScreens(options) {
     const required = ['grants-awards', 'invoices-register'].flatMap(s => [390, 1440].flatMap(w =>
       ['light', 'dark'].flatMap(t => ['ordinary', 'expanded'].map(p => [s, w, t, p].join('/'))))).sort();
     assert.deepEqual(keys, required, 'guard complete observation matrix');
+    assert.ok(report.observations.every(frame => frame.baseline.ok && frame.restored && !frame.code),
+      'guard rendered assertion/control');
     completed = true;
     return rules;
   } finally {
