@@ -616,6 +616,22 @@ describe("rule 8: what the worksheet must and must not say", () => {
     expect(() => check(record)).not.toThrow();
   });
 
+  it("accepts an accented title and refuses an amount created by shortening it for the footer", () => {
+    const accent = proven();
+    journey(accent, "county").award.title = "Café road (Demonstration by an automated OpenPlan proof run)";
+    rebuild(accent, "county");
+    expect(() => check(accent)).not.toThrow();
+
+    const record = proven();
+    // The source holds three decimal places, so the source-text rule does not
+    // see a two-place amount. The shortened text in the PDF does contain one.
+    journey(record, "county").award.title = "105000.001 bridge (Demonstration by an automated OpenPlan proof run)";
+    rebuild(record, "county");
+    editPdf(record, "county", "worksheet-open", (text) =>
+      swap(text, /(\| )[^\n]+(?= \[[A-F0-9]{12}\] Open · Page 1 of 2)/, "105000.00...", true));
+    refused(record, "county journey worksheet-open PDF page 1 prints an amount in the award title in its footer");
+  });
+
   it("rejects a loose page from another award even when its visible title matches", () => {
     const record = proven();
     const other = sha("openplan:reimbursement-worksheet:award:v1\0" + journey(record, "city").award.awardId).slice(0, 12).toUpperCase();
@@ -896,6 +912,16 @@ describe("false records a hostile reviewer would try", () => {
     const record = proven();
     const [open, closed] = journey(record, "county").pdfs;
     repin(closed, `${readFileSync(join(jobRoot, open.path), "utf8")}\n`);
+    refused(record, "county journey worksheet-closed PDF page 1 does not show the award as Closed at download");
+  });
+
+  it("still refuses the missing closeout row if someone relabels an open copy as closed", () => {
+    const record = proven();
+    const [open, closed] = journey(record, "county").pdfs;
+    const original = readFileSync(join(jobRoot, open.path), "utf8");
+    const changed = original.replaceAll("] Open · Page ", "] Closed · Page ");
+    expect(changed).not.toBe(original);
+    repin(closed, changed);
     refused(record, 'county journey worksheet-closed PDF must print the row "Award close-out" exactly once under "Award position", found 0');
   });
 

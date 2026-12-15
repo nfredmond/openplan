@@ -2780,7 +2780,7 @@ function checkWorksheetText(journey, rule, pdfLabel, pages, position) {
   const reference = createHash("sha256")
     .update("openplan:reimbursement-worksheet:award:v1\0" + journey.award.awardId.toLowerCase(), "utf8")
     .digest("hex").slice(0, 12).toUpperCase();
-  const title = journey.award.title.trim().slice(0, 256).normalize("NFKD").replace(/\p{M}/gu, "")
+  const title = journey.award.title.trim().slice(0, 256).normalize("NFKD").replace(/(\p{L})\p{M}+/gu, "$1")
     .replace(/[^\x20-\x7e]|[<>&]/g, " ").replace(/\s+/g, " ").trim() || "Award";
   let printedTitle;
   const status = position.closed ? "Closed" : "Open";
@@ -2790,6 +2790,11 @@ function checkWorksheetText(journey, rule, pdfLabel, pages, position) {
       refuse(`${pdfLabel} page ${index + 1} does not carry the footer that says it is not a funder's form, with page ${index + 1} of ${pages.length}`);
     }
     const [, shortTitle, printedReference, printedStatus] = found[0];
+    // Check the printed title before leaving repeated footers out of the ledger.
+    // Normalization and shortening can turn an interrupted number into an amount.
+    if (amountMarks(shortTitle).some((count) => count > 0)) {
+      refuse(`${pdfLabel} page ${index + 1} prints an amount in the award title in its footer`);
+    }
     const prefix = shortTitle.slice(0, -3);
     const shortened = shortTitle.endsWith("...") && prefix.length >= 3 && prefix.trim() === prefix
       && title.startsWith(prefix) && (prefix.length < title.length || journey.award.title.trim().length > 256);

@@ -124,7 +124,7 @@ export function buildWorksheetFooterLabel(
   const title = (award.title?.trim() || "Untitled award")
     .slice(0, 256)
     .normalize("NFKD")
-    .replace(/\p{M}/gu, "")
+    .replace(/(\p{L})\p{M}+/gu, "$1")
     .replace(/[^\x20-\x7e]|[<>&]/g, " ")
     .replace(/\s+/g, " ")
     .trim() || "Award";

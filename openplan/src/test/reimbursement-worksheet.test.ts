@@ -994,6 +994,13 @@ describe("award identity on loose worksheet pages", () => {
     expect(doc.querySelector(".header-meta span")?.textContent).toBe(`Award: ${title.trim()}`);
   });
 
+  it("does not join digits across a combining mark when shortening a route name", () => {
+    const footer = buildWorksheetFooterLabel({ title: "Route 105000.\u030100" }, reference);
+    expect(footer).toContain("Route 105000. 00");
+    expect(footer).not.toContain("105000.00");
+    expect(buildWorksheetFooterLabel({ title: "Cafe\u0301 road" }, reference)).toContain("Cafe road");
+  });
+
   it("refuses raw IDs and malformed filing references", () => {
     for (const bad of ["", "11111111-1111-4111-8111-111111111111", "a1b2c3d4e5f6", "A".repeat(500), "<script>oops</script>"]) {
       expect(() => buildWorksheetFooterLabel({ title: "Canal bank" }, bad)).toThrow("Invalid worksheet filing reference");
