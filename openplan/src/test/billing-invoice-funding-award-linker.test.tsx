@@ -109,6 +109,7 @@ describe("InvoiceFundingAwardLinker", () => {
     expect(fetchMock.mock.calls[1][1]?.method).toBe("PATCH");
     expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body))).toEqual({
       workspaceId: "workspace-1", fundingAwardId: "award-1",
+      reviewedLink: { projectId: null, fundingAwardId: null, awardProjectId: "project-1" },
       ...(managed ? { awardHandoffRevisionId: "revision-1", currencyCode: "USD" } : {}),
     });
   });
@@ -167,7 +168,7 @@ describe("InvoiceFundingAwardLinker", () => {
       expect(fetchMock).toHaveBeenCalledWith("/api/invoicing/invoices/invoice-1", {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ workspaceId: "workspace-1", fundingAwardId: "award-1", awardHandoffRevisionId: "revision-1", currencyCode: "USD" }),
+        body: JSON.stringify({ workspaceId: "workspace-1", fundingAwardId: "award-1", reviewedLink: { projectId: "project-1", fundingAwardId: null, awardProjectId: "project-1" }, awardHandoffRevisionId: "revision-1", currencyCode: "USD" }),
       });
       expect(refreshMock).toHaveBeenCalled();
     });
@@ -225,7 +226,8 @@ describe("InvoiceFundingAwardLinker", () => {
 
     await waitFor(() => expect(refreshMock).toHaveBeenCalled());
     expect(patches).toHaveLength(2);
-    expect(patches[1]).toEqual({ workspaceId: "workspace-1", fundingAwardId: "award-2", overCeilingReview: review, overCeilingNote: "Moved to the award that funds this phase." });
+    expect(patches[0]).toEqual({ workspaceId: "workspace-1", fundingAwardId: "award-2", reviewedLink: { projectId: "project-1", fundingAwardId: "award-1", awardProjectId: "project-1" } });
+    expect(patches[1]).toEqual({ ...patches[0], overCeilingReview: review, overCeilingNote: "Moved to the award that funds this phase." });
   });
 
   it("offers a suggested award without inferring eligibility or saving it", async () => {
@@ -247,7 +249,7 @@ describe("InvoiceFundingAwardLinker", () => {
     await waitFor(() => expect(refreshMock).toHaveBeenCalledOnce());
     expect(fetchMock).toHaveBeenCalledWith("/api/invoicing/invoices/invoice-1", {
       method: "PATCH", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ workspaceId: "workspace-1", fundingAwardId: "award-1" }),
+      body: JSON.stringify({ workspaceId: "workspace-1", fundingAwardId: "award-1", reviewedLink: { projectId: "project-1", fundingAwardId: null, awardProjectId: "project-1" } }),
     });
     expect(new URL(window.location.href).searchParams.get("focusInvoiceId")).toBe("invoice-1");
     expect(new URL(window.location.href).searchParams.get("relinkedInvoiceId")).toBe("invoice-1");
@@ -334,7 +336,7 @@ describe("InvoiceFundingAwardLinker", () => {
     await waitFor(() => expect(refreshMock).toHaveBeenCalledOnce());
     expect(fetchMock).toHaveBeenCalledWith("/api/invoicing/invoices/invoice-1", {
       method: "PATCH", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ workspaceId: "workspace-1", fundingAwardId: "award-1" }),
+      body: JSON.stringify({ workspaceId: "workspace-1", fundingAwardId: "award-1", reviewedLink: { projectId: "project-1", fundingAwardId: null, awardProjectId: "project-1" } }),
     });
   });
 
@@ -346,7 +348,7 @@ describe("InvoiceFundingAwardLinker", () => {
     await waitFor(() => expect(refreshMock).toHaveBeenCalledOnce());
     expect(fetchMock).toHaveBeenCalledWith("/api/invoicing/invoices/invoice-1", {
       method: "PATCH", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ workspaceId: "workspace-1", fundingAwardId: null }),
+      body: JSON.stringify({ workspaceId: "workspace-1", fundingAwardId: null, reviewedLink: { projectId: "project-1", fundingAwardId: "award-1", awardProjectId: null } }),
     });
   });
 
@@ -422,7 +424,7 @@ describe("InvoiceFundingAwardLinker", () => {
     await waitFor(() => expect(refreshMock).toHaveBeenCalledOnce());
     expect(fetchMock).toHaveBeenCalledWith("/api/invoicing/invoices/invoice-1", {
       method: "PATCH", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ workspaceId: "workspace-1", fundingAwardId: "award-2", awardHandoffRevisionId: "revision-2", currencyCode: "CAD" }),
+      body: JSON.stringify({ workspaceId: "workspace-1", fundingAwardId: "award-2", reviewedLink: { projectId: "project-1", fundingAwardId: null, awardProjectId: "project-1" }, awardHandoffRevisionId: "revision-2", currencyCode: "CAD" }),
     });
   });
 
@@ -527,9 +529,55 @@ describe("InvoiceFundingAwardLinker", () => {
     expect(await screen.findByText("No award conditions are recorded. Reimbursement eligibility remains unassessed.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Save funding link" }));
     expect(await screen.findByText("Award changed. Reload and review.")).toBeInTheDocument();
+    expect(screen.getByText("Reload the invoice and review the saved link before trying again.")).toBeInTheDocument();
+    const staleSave = screen.getByRole("button", { name: "Save funding link" });
+    expect(staleSave).toBeDisabled();
+    fireEvent.click(staleSave);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
     expect(refreshMock).not.toHaveBeenCalled();
     expect(replaceState).not.toHaveBeenCalled();
     expect(screen.queryByText(/Funding link saved/)).not.toBeInTheDocument();
+  });
+
+  it("clears a rejected review and binds the next choice to the newly saved link", async () => {
+    const writes: Array<Record<string, unknown>> = [];
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/handoff")) {
+        const id = url.split("/")[3];
+        return { ok: true, json: async () => id === openAward.id
+          ? handoff("revision-1", "USD") : handoff(null, "USD", otherAward.id) };
+      }
+      writes.push(JSON.parse(String(init?.body)));
+      return { ok: false, status: 409, json: async () => ({ error: "Link changed while you were reviewing." }) };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const input = { ...baseProps, fundingAwards: [openAward, otherAward] };
+    const { rerender } = render(<InvoiceFundingAwardLinker {...input} />);
+    const select = screen.getByLabelText("Funding award link");
+    const save = screen.getByRole("button", { name: "Save funding link" });
+    fireEvent.change(select, { target: { value: openAward.id } });
+    const reviewed = await screen.findByLabelText("I reviewed the current award conditions and currency.");
+    fireEvent.click(reviewed);
+    fireEvent.click(save);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Link changed while you were reviewing.");
+    expect(reviewed).not.toBeChecked();
+    expect(save).toBeDisabled();
+    fireEvent.click(reviewed);
+    fireEvent.click(save);
+    expect(writes).toHaveLength(1);
+    expect(writes[0].reviewedLink).toEqual({ projectId: "project-1", fundingAwardId: null, awardProjectId: "project-1" });
+    rerender(<InvoiceFundingAwardLinker {...input} currentFundingAwardId={openAward.id} />);
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    fireEvent.change(select, { target: { value: otherAward.id } });
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.click(save);
+    await screen.findByRole("alert");
+    expect(writes).toHaveLength(2);
+    expect(writes[1]).toEqual({
+      workspaceId: "workspace-1", fundingAwardId: otherAward.id,
+      reviewedLink: { projectId: "project-1", fundingAwardId: openAward.id, awardProjectId: "project-1" },
+    });
+    expect(refreshMock).not.toHaveBeenCalled();
   });
 
   it("renders no write controls without permission", () => {
