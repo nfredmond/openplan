@@ -49,8 +49,8 @@ if AWARD_PACKET or OVERLAP:
     PIN = 'fb23be3114250103cf8a13e62420f611d3103980'
     TREE = '4423cc6518f2ff25fdc0f292ab0a787d99e2ef61'
 if GRANT_BUILD:
-    PIN = '2f76761008c6ee93bc7617a98c0899e2623631cd'
-    TREE = '7d3795d23f08923b401c585e310594ca8efe1a59'
+    PIN = 'a9a7c8621fec472737588ee7ee002e766061bc1f'
+    TREE = '9f485f2214f84aeb9b608d88da28e4be942453c1'
 if os.environ.get('SCOPE')=='dateapp':
     PIN = '29594fd86b5e9909e99fbd698d3940d9882c6266'
     TREE = 'd8373612686cdd840eebc8e2745f34959a5f53c4'
@@ -536,7 +536,7 @@ def exercise(role,web,build):
         from grant_screen import SOURCE
         from award_follow_review import verify_files
         receipt.setdefault('invoiceQueue',{})[role]=verify_files(
-            OUTPUT/role,role,expected_sources=SOURCE,expected_module_sha256='5713eda55114cdf6e642e2278b37c0092b0634032331798d719ab1dfb7c0c902')
+            OUTPUT/role,role,expected_sources=SOURCE,expected_module_sha256='10d8d5f9775c755c73842302eb20067126fc8552181c774700e94ca5a8e0bc6a')
         record('Checked '+role+' active queues and saved link IDs before and after closeout')
     if os.environ.get('SCOPE')=='delivery':
         ok=ok and delivery_complete(role,result,OUTPUT/role,build)
