@@ -166,7 +166,7 @@ function bindingFor(jurisdiction: { country: string; subdivision?: string | null
 //   D  rejected   gross  9,000.00      -> net 9,000.00
 //
 //   authorized              100,000.00
-//   claimed gross to date    65,000.00   (A + B; C and D are in no total)
+//   claimed gross to date    65,000.00   (A + B, excluding C and D)
 //   paid to date             38,000.00   (A, net)
 //   outstanding claimed      25,000.00   (B, net)
 //   retention held            2,000.00   (paid invoices only)
@@ -518,11 +518,14 @@ describe("the worksheet prints the ledger's figures and computes none of its own
     expect(positionRow(html, "Claimed and not yet paid (net)")).toContain("1 invoice record<");
   });
 
-  it("says drafts and rejected records are in no total, ON those rows", () => {
-    expect(positionRow(html, "Drafted, not yet claimed (net)")).toContain("not included in any total above");
-    expect(positionRow(html, "Rejected by the funder (gross)")).toContain("not included in any total above");
-    // …and NOT on the rows that ARE totals, which would be the opposite lie.
-    expect(positionRow(html, "Claimed to date (gross)")).not.toContain("not included in any total");
+  it("explains why draft and rejected subtotals are outside claimed totals", () => {
+    expect(positionRow(html, "Drafted, not yet claimed (net)")).toContain("excluded from claimed totals");
+    expect(positionRow(html, "Rejected by the funder (gross)")).toContain("excluded from claimed totals");
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    expect(doc.querySelector(".disclosures")?.textContent).toContain("Drafts and rejected invoices are excluded from claimed totals.");
+    expect(doc.body.textContent).not.toContain("in no total");
+    // The claimed row includes the two qualifying invoices.
+    expect(positionRow(html, "Claimed to date (gross)")).not.toContain("excluded from claimed totals");
   });
 
   it("labels retention proposed-versus-held so the two can never trade places", () => {

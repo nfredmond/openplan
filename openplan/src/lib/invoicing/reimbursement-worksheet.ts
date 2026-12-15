@@ -493,12 +493,12 @@ function ledgerSection(data: ReimbursementWorksheetData): string {
     figureRow(
       "Drafted, not yet claimed (net)",
       formatAmount(ledger.draftedNotClaimed, currency),
-      `${ledger.draftedCount} draft${ledger.draftedCount === 1 ? "" : "s"} (not included in any total above)`
+      `${ledger.draftedCount} draft${ledger.draftedCount === 1 ? "" : "s"} (excluded from claimed totals)`
     ),
     figureRow(
       "Rejected by the funder (gross)",
       formatAmount(ledger.rejectedGross, currency),
-      `${ledger.rejectedCount} record${ledger.rejectedCount === 1 ? "" : "s"} (not included in any total above)`
+      `${ledger.rejectedCount} record${ledger.rejectedCount === 1 ? "" : "s"} (excluded from claimed totals)`
     ),
     figureRow(
       "Local match recorded on the award",
@@ -807,7 +807,7 @@ function checklistSection(data: ReimbursementWorksheetData): string {
 function disclosureSection(data: ReimbursementWorksheetData): string {
   const held = data.ledger.managed ? data.ledger.managed.invoices.retentionHeld : data.ledger.retentionHeld;
   const disclosures: string[] = [
-    "Claimed figures cover invoice records at internal review, submitted, approved for payment, and paid. Drafts and rejected records are reported above and are in no total.",
+    "Claimed totals include invoices under internal review and those submitted, approved for payment or paid. Drafts and rejected invoices are excluded from claimed totals.",
     "Only requests marked paid count toward payments. Approval alone does not confirm payment.",
     "Retention on paid requests counts as withheld. On unpaid requests it is proposed.",
     "OpenPlan does not record later retention payments or release dates.",

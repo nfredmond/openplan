@@ -163,6 +163,8 @@ describe.skipIf(!POPPLER)("award-to-date invoice tables", () => {
       }
       expect(text).toContain("Inside selected invoice-date range");
       expect(text).toContain("Outside selected invoice-date range");
+      expect(text).toContain("Drafts and rejected invoices are excluded from claimed totals.");
+      expect(text).not.toContain("in no total");
       // A line break inside a long identifier must not defeat the privacy check.
       const compact = text.replace(/\s+/g, "").toLowerCase();
       for (const invoice of invoices) {
