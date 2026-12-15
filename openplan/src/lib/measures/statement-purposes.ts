@@ -57,41 +57,22 @@ function purposeHistory(rules: readonly MeasureAllocationRuleRecord[]) {
   };
 }
 
-/** A category code can change meaning after an amendment. Never pool it across periods. */
-export function statementPurposes({ periods, allocations, allocationsAvailable = true, claims, rules, currencyCode }: PurposeInput) {
-  const rows: OversightCategoryRow[] = [];
-  const narratives: { periodLabel: string; text: string; linked: boolean }[] = [];
-  let setAsideShownTotal: number | null = null;
-  const groups = new Map(periods.map((period) => [
-    period.id, { allocations: [] as MeasureAllocationRecord[], claims: [] as MeasureClaimRecord[] },
-  ]));
-  for (const line of allocations) {
-    const group = groups.get(line.period_id);
-    if (!group || !line.category_id?.trim()) return null;
-    group.allocations.push(line);
-  }
-  for (const claim of claims) {
-    const group = claim.period_id && groups.get(claim.period_id);
-    if (!group || !claim.category_id?.trim()) return null;
-    group.claims.push(claim);
-  }
-
+/** Resolve the recorded period and history once, including claims excluded from financial totals. */
+export function measurePurposeResolver({
+  periods, allocations, allocationsAvailable = true, rules,
+}: Omit<PurposeInput, "claims" | "currencyCode">) {
   const history = purposeHistory(rules);
-  for (const period of periods) {
-    const group = groups.get(period.id)!;
-    if (group.claims.some((claim) => claim.fiscal_year_label !== period.fiscal_year_label)) return null;
-    const periodLedger = buildMeasureClaimLedger({
-      periods: [period],
-      claimRead: { ok: true, claims: group.claims },
-      allocations: group.allocations,
-    });
-    if (!periodLedger.ok || periodLedger.ledger.allocationsWithUnknownPeriodCount) return null;
-    const totals = new Map(periodLedger.ledger.categoryTotals.map((total) => [total.categoryId, total]));
-    if (!totals.size) continue;
-
+  const allocationsByPeriod = new Map(periods.map((period) => [period.id, [] as MeasureAllocationRecord[]]));
+  for (const line of allocations) {
+    const group = allocationsByPeriod.get(line.period_id);
+    if (!group || !line.category_id?.trim()) return null;
+    group.push(line);
+  }
+  function contextForPeriod(period: StatementPeriod) {
+    const group = allocationsByPeriod.get(period.id)!;
     // A later backdated rule must not relabel a distribution already on file.
-    const saved = new Set(group.allocations.flatMap((line) => line.allocation_rule_id ? [line.allocation_rule_id] : []));
-    const unlinked = group.allocations.some((line) => !line.allocation_rule_id);
+    const saved = new Set(group.flatMap((line) => line.allocation_rule_id ? [line.allocation_rule_id] : []));
+    const unlinked = group.some((line) => !line.allocation_rule_id);
     if (saved.size > 1 || (unlinked && saved.size > 0)) return null;
     const [ruleId] = saved;
     const effective = period.period_start ? resolveAllocationRuleInForce(rules, period.period_start) : null;
@@ -99,14 +80,63 @@ export function statementPurposes({ periods, allocations, allocationsAvailable =
     const versionId = allocationsAvailable ? (ruleId ?? effective?.id) : undefined;
     const rule = versionId ? history.byId.get(versionId) : null;
     if ((ruleId || versionId) && !rule) return null;
+    // An unlinked manual allocation cannot establish a historical label.
+    const categories = !unlinked && rule && !isNarrativeRule(rule) ? rule.categories : [];
+    const known = new Map(categories.map((category) => [category.id, category]));
+    return {
+      period, ruleId, effective, versionId, rule, unlinked, known,
+      claimLabel(categoryId: string) {
+        if (!allocationsAvailable || (ruleId && ruleId !== effective?.id) ||
+            history.ambiguous(categoryId, period.period_start)) return null;
+        return known.get(categoryId)?.label ?? null;
+      },
+    };
+  }
+  const periodContexts = new Map(periods.map((period) => [period.id, contextForPeriod(period)]));
+  return {
+    periods: periodContexts,
+    allocationsByPeriod,
+    claimLabel(claim: Pick<MeasureClaimRecord, "period_id" | "fiscal_year_label" | "category_id">) {
+      const context = claim.period_id ? periodContexts.get(claim.period_id) : null;
+      if (!context || !claim.fiscal_year_label?.trim() || context.period.fiscal_year_label !== claim.fiscal_year_label) return null;
+      return claim.category_id ? context.claimLabel(claim.category_id) : null;
+    },
+  };
+}
+
+/** A category code can change meaning after an amendment. Never pool it across periods. */
+export function statementPurposes({ periods, allocations, allocationsAvailable = true, claims, rules, currencyCode }: PurposeInput) {
+  const rows: OversightCategoryRow[] = [];
+  const narratives: { periodLabel: string; text: string; linked: boolean }[] = [];
+  let setAsideShownTotal: number | null = null;
+  const purposes = measurePurposeResolver({ periods, allocations, allocationsAvailable, rules });
+  if (!purposes) return null;
+  const claimsByPeriod = new Map(periods.map((period) => [period.id, [] as MeasureClaimRecord[]]));
+  for (const claim of claims) {
+    const group = claim.period_id && claimsByPeriod.get(claim.period_id);
+    if (!group || !claim.category_id?.trim()) return null;
+    group.push(claim);
+  }
+
+  for (const period of periods) {
+    const periodClaims = claimsByPeriod.get(period.id)!;
+    if (periodClaims.some((claim) => claim.fiscal_year_label !== period.fiscal_year_label)) return null;
+    const periodLedger = buildMeasureClaimLedger({
+      periods: [period],
+      claimRead: { ok: true, claims: periodClaims },
+      allocations: purposes.allocationsByPeriod.get(period.id)!,
+    });
+    if (!periodLedger.ok || periodLedger.ledger.allocationsWithUnknownPeriodCount) return null;
+    const totals = new Map(periodLedger.ledger.categoryTotals.map((total) => [total.categoryId, total]));
+    if (!totals.size) continue;
+
+    const context = purposes.periods.get(period.id);
+    if (!context) return null;
+    const { ruleId, effective, versionId, rule, unlinked, known } = context;
     const periodLabel = period.period_label || period.period_start || "Unnamed period";
     if (rule && isNarrativeRule(rule)) {
       narratives.push({ periodLabel, text: rule.text, linked: Boolean(ruleId) });
     }
-    // A manually entered line without a rule link remains unverified even
-    // when a later amendment happens to use the same category code.
-    const categories = !unlinked && rule && !isNarrativeRule(rule) ? rule.categories : [];
-    const known = new Map(categories.map((category) => [category.id, category]));
     for (const id of new Set([...known.keys(), ...totals.keys()])) {
       const category = known.get(id);
       const amount = totals.get(id);
@@ -114,9 +144,7 @@ export function statementPurposes({ periods, allocations, allocationsAvailable =
       if (allocated !== null) setAsideShownTotal = roundCurrencyAmount((setAsideShownTotal ?? 0) + allocated);
       // Claims record a category code but no rule version. After a backdated
       // amendment the saved distribution establishes only the set-aside label.
-      const splitClaim = Boolean(category && amount?.claimedGross && (
-        (ruleId && ruleId !== effective?.id) || history.ambiguous(id, period.period_start)
-      ));
+      const splitClaim = Boolean(category && amount?.claimedGross && !context.claimLabel(id));
       rows.push({
         periodLabel,
         categoryId: id,
