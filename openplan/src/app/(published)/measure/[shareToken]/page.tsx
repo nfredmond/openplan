@@ -731,13 +731,14 @@ export default async function PublicMeasureOversightPage({
             </p>
           ) : (
             <div className="mt-3 overflow-x-auto">
+              <p className="mb-3 text-sm text-muted-foreground">{MEASURE_OVERSIGHT_COPY.recipientPaymentNote}</p>
               <table className="w-full min-w-[36rem] text-sm">
                 <thead>
                   <tr className="border-b border-border text-left text-xs text-muted-foreground">
                     <th className="py-2 pr-3 font-medium">Who</th>
                     <th className="py-2 pr-3 text-right font-medium">Asked for</th>
                     <th className="py-2 pr-3 text-right font-medium">Paid</th>
-                    <th className="py-2 font-medium">Still waiting</th>
+                    <th className="py-2 font-medium">Awaiting decision or payment</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -761,11 +762,14 @@ export default async function PublicMeasureOversightPage({
                       <td className="py-2 pr-3 text-right tabular-nums">
                         {row.paidText}
                         <span className="block text-xs text-muted-foreground">{row.paidCount} paid</span>
+                        {row.paidNotes.map((note, noteIndex) => (
+                          <span key={noteIndex} className="block text-xs text-muted-foreground">{note}</span>
+                        ))}
                       </td>
                       <td className="py-2 text-muted-foreground">
-                        {row.awaitingDecisionCount > 0
-                          ? `${row.awaitingDecisionCount} waiting on a decision`
-                          : "Nothing outstanding"}
+                        {row.waitingNotes.map((note, noteIndex) => (
+                          <span key={noteIndex} className="block text-xs">{note}</span>
+                        ))}
                         {row.notCountedCount > 0 ? (
                           <span className="block text-xs">
                             {row.notCountedCount} not counted (being prepared, turned down or withdrawn)

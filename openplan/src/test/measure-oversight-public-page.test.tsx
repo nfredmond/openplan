@@ -443,6 +443,146 @@ beforeEach(() => {
 });
 
 describe("the public measure oversight page", () => {
+  function retentionClaims() {
+    const base = (tableData.measure_claims as Array<Record<string, unknown>>)[1];
+    const claim = (id: string, amount: string, status: string, percent = "0", held = "0") => ({
+      ...base, id, amount, status, retention_percent: percent, retention_amount: held,
+      claim_reference: "PRIVATE-RETENTION-REFERENCE", description: "PRIVATE-RETENTION-DESCRIPTION",
+      denial_reason: "PRIVATE-RETENTION-DENIAL",
+    });
+    return [
+      claim("paid", "100.00", "paid", "10"),
+      claim("approved", "40.00", "approved", "25"),
+      claim("pending", "20.00", "submitted", "10"),
+      claim("review", "0.15", "under_review", "90", "0.02"),
+      claim("paid-cent", "0.15", "paid", "90", "0.02"),
+      claim("denied", "50.00", "denied", "90"),
+      claim("draft", "500.00", "draft", "90"),
+      claim("withdrawn", "500.00", "withdrawn", "90"),
+      { ...claim("prior-year", "10.00", "paid", "10"), period_id: "p0", fiscal_year_label: "FY 2025" },
+    ];
+  }
+
+  function paymentRow() {
+    const section = screen.getByRole("heading", { name: "Who asked for it and what they got" }).closest("section")!;
+    return within(section).getByText("City of Example Falls").closest("tr")!;
+  }
+
+  it("reconciles paid retention, approved unpaid and pending decisions across public years", async () => {
+    tableData.measure_claims = retentionClaims();
+    (tableData.measure_funds as Record<string, unknown>).currency_code = "EUR";
+    pageLimit = 1;
+    const ui = await renderPage();
+    const row = paymentRow();
+    const cells = row.querySelectorAll("td");
+    expect(plain(cells[1].textContent)).toContain("EUR 170.30");
+    expect(plain(cells[1].textContent)).toContain("6 claims");
+    expect(plain(cells[2].textContent)).toContain("EUR 99.13");
+    expect(plain(cells[2].textContent)).toContain("3 paid");
+    expect(plain(cells[2].textContent)).toContain("EUR 11.02 recorded as held back on 3 paid claims.");
+    expect(plain(cells[3].textContent)).toContain("1 approved but not yet paid, EUR 30.00");
+    expect(plain(cells[3].textContent)).toContain("2 waiting on a decision, EUR 18.13");
+    expect(plain(cells[3].textContent)).toContain("EUR 12.02 in proposed retention on unpaid claims");
+    expect(plain(cells[3].textContent)).toContain("3 not counted");
+    expect(plain(row.textContent)).toContain("FY 2025 and FY 2026");
+    const paidNotes = cells[2].querySelectorAll("span");
+    const waitingNotes = cells[3].querySelectorAll("span");
+    const reconciled = money(cells[2].firstChild?.textContent) + money(paidNotes[1].textContent) +
+      money(waitingNotes[0].textContent) + money(waitingNotes[1].textContent) + money(waitingNotes[2].textContent);
+    expect(Number(reconciled.toFixed(2))).toBe(money(cells[1].firstChild?.textContent));
+    expect(screen.getByText(/EUR.11\.02 is recorded as held back on paid claims/)).toBeTruthy();
+    expect(plain(document.body.textContent)).toContain("do not establish whether those amounts have been released or when payment is due");
+    expect(document.body.textContent).not.toMatch(/Nothing outstanding|PRIVATE-RETENTION|USD/);
+    expect(elementKeys(ui).join(" ")).not.toContain("PRIVATE-RETENTION");
+    const projections = readLog.filter((read) => read.table === "measure_claims");
+    expect(projections.length).toBeGreaterThan(1);
+    for (const read of projections) expect(read.columns.split(",").map((column) => column.trim()))
+      .toEqual(expect.arrayContaining(["amount", "retention_percent", "retention_amount", "status", "fiscal_year_label"]));
+    expect(row.closest("table")?.querySelectorAll("thead th")).toHaveLength(4);
+  });
+
+  it.each(["paid and denied", "approved only", "zero retention", "excluded only", "rounded percentage", "mixed paid retention"])(
+    "shows the payment facts for %s without saying nothing is outstanding", async (shape) => {
+      const claims = retentionClaims();
+      tableData.measure_claims = shape === "paid and denied" ? [claims[0], claims[5]]
+        : shape === "approved only" ? [claims[1]]
+        : shape === "zero retention" ? [{ ...claims[0], retention_percent: "0" }]
+        : shape === "rounded percentage" ? [{ ...claims[0], amount: "0.15", retention_percent: "10" }]
+        : shape === "mixed paid retention" ? [claims[0], { ...claims[0], id: "paid-no-hold", amount: "20.00", retention_percent: "0" }]
+        : claims.slice(5, 8);
+      await renderPage();
+      const cells = paymentRow().querySelectorAll("td");
+      const asked = plain(cells[1].textContent);
+      const paid = plain(cells[2].textContent);
+      const waiting = plain(cells[3].textContent);
+      if (shape === "paid and denied") {
+        expect(asked).toContain("USD 100.00");
+        expect(paid).toContain("USD 90.00");
+        expect(paid).toContain("USD 10.00 recorded as held back on 1 paid claim.");
+        expect(waiting).toContain("1 not counted");
+      } else if (shape === "approved only") {
+        expect(asked).toContain("USD 40.00");
+        expect(paid).toContain("USD 0.00");
+        expect(waiting).toContain("1 approved but not yet paid, USD 30.00");
+        expect(waiting).toContain("USD 10.00 in proposed retention on unpaid claims");
+        expect(waiting).not.toContain("No claims waiting");
+      } else if (shape === "zero retention") {
+        expect(paid).toContain("USD 100.00");
+        expect(paid).not.toContain("recorded as held back");
+      } else if (shape === "rounded percentage") {
+        expect(asked).toContain("USD 0.15");
+        expect(paid).toContain("USD 0.13");
+        expect(paid).toContain("USD 0.02 recorded as held back on 1 paid claim.");
+      } else if (shape === "mixed paid retention") {
+        expect(asked).toContain("USD 120.00");
+        expect(paid).toContain("USD 110.00");
+        expect(paid).toContain("2 paid");
+        expect(paid).toContain("USD 10.00 recorded as held back on 1 paid claim.");
+      } else {
+        expect(asked).toContain("USD 0.00");
+        expect(asked).toContain("0 claims");
+        expect(paid).toContain("USD 0.00");
+        expect(paid).not.toContain("recorded as held back");
+        expect(waiting).toContain("3 not counted");
+      }
+      if (shape !== "approved only") expect(waiting).toContain("No claims waiting on a decision or payment.");
+      expect(document.body.textContent).not.toContain("Nothing outstanding");
+    }
+  );
+
+  it.each(["measure_claims", "measure_recipients"])(
+    "keeps payment details unavailable when %s is unreadable", async (table) => {
+      tableData.measure_claims = retentionClaims();
+      tableErrors[table] = { message: "PRIVATE-RETENTION-LOAD-FAILURE" };
+      await renderPage();
+      const section = screen.getByRole("heading", { name: "Who asked for it and what they got" }).closest("section")!;
+      expect(within(section).queryByRole("table")).toBeNull();
+      expect(section.textContent).toMatch(/could not be loaded/i);
+      expect(section.textContent).not.toMatch(/USD|EUR|No claims waiting|Nothing outstanding|PRIVATE-RETENTION/);
+    }
+  );
+
+  it("keeps an empty automated deduction record uncertain without declaring the fund fully explained", async () => {
+    const rules = tableData.measure_allocation_rules as Array<{
+      rule: { offTheTop: unknown[]; reserves: unknown[]; categories: unknown[] };
+    }>;
+    rules[0].rule.offTheTop = [];
+    rules[0].rule.reserves = [];
+    rules[0].rule.categories = [{ id: "local_streets", label: "Local streets and roads", percentOfAllocable: 100,
+      distribution: { kind: "pooled" } }];
+    tableData.measure_claims = [];
+    tableData.measure_period_off_the_top = [];
+    tableData.measure_period_reserve = [];
+    const allocation = (tableData.measure_allocations as Array<Record<string, unknown>>)[1];
+    tableData.measure_allocations = [{ ...allocation, amount: "4812340.17" }];
+    await renderPage();
+    expect(figureAmount("Taken out first")).toBe(0);
+    expect(screen.getByText(/The ordinance may call for no deduction/)).toBeTruthy();
+    expect(screen.getByText(/Check the ordinance and period records to confirm which applies/)).toBeTruthy();
+    expect(screen.getByText(/A matching total does not show whether the agency recorded all receipts, deductions and reserves/)).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/Either those amounts were worked out by hand|nothing these periods received is left unexplained/);
+  });
+
   it("opens only on a token whose fund also has sharing switched on", async () => {
     await renderPage();
 

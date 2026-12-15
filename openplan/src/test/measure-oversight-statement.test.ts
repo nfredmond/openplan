@@ -220,6 +220,8 @@ function statementData(overrides: Partial<MeasureAnnualStatementData> = {}): Mea
         paidText: `USD${NB}1,200,000.00`,
         askedForCount: 2,
         paidCount: 1,
+        paidNotes: ["USD 60,000.00 recorded as held back on 1 paid claim."],
+        waitingNotes: ["1 waiting on a decision, USD 300,000.00 after proposed retention."],
         awaitingDecisionCount: 1,
         notCountedCount: 1,
         yearsText: "FY 2026",
@@ -255,6 +257,28 @@ function statementData(overrides: Partial<MeasureAnnualStatementData> = {}): Mea
 }
 
 describe("the measure annual statement", () => {
+  it("prints supplied payment and waiting notes separately and escapes their text", () => {
+    const data = statementData();
+    data.recipients[0].paidNotes = ["EUR 10.02 recorded as held back on 2 paid claims. <paid>"];
+    data.recipients[0].waitingNotes = [
+      "1 approved but not yet paid, EUR 30.00 after proposed retention. <approved>",
+      "2 waiting on a decision, EUR 18.13 after proposed retention.",
+      "EUR 12.02 in proposed retention on unpaid claims. The unpaid amounts above exclude this sum.",
+    ];
+    const page = new DOMParser().parseFromString(buildMeasureAnnualStatementHtml(data), "text/html");
+    const table = page.querySelector(`table[aria-label="${MEASURE_OVERSIGHT_COPY.recipientsHeading}"]`)!;
+    const cells = table.querySelectorAll("tbody tr td .value");
+    expect(plain(cells[1].textContent ?? "")).toContain(data.recipients[0].paidNotes[0]);
+    for (const note of data.recipients[0].waitingNotes) {
+      expect(plain(cells[2].textContent ?? "")).toContain(note);
+      expect(cells[1].textContent).not.toContain(note);
+    }
+    expect(page.querySelector("paid, approved")).toBeNull();
+    expect(plain(page.body.textContent ?? "")).toContain(MEASURE_OVERSIGHT_COPY.recipientPaymentNote);
+    expect(page.body.textContent).not.toContain("Nothing outstanding");
+    expect(table.querySelectorAll("thead th")).toHaveLength(4);
+  });
+
   it("keeps each narrow-screen value paired with its table heading and protects supplied labels", () => {
     const data = statementData();
     data.categories[0].periodLabel = 'Q1 <img src="bad">';

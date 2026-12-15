@@ -435,10 +435,9 @@ function recipientsSection(data: MeasureAnnualStatementData): string {
   const rows = data.recipients.map((row) => [
     esc(row.name) + (row.kindLabel ? `<br /><span class="note">${esc(row.kindLabel)}</span>` : ""),
     `${esc(row.askedForText)}<br /><span class="note">${row.askedForCount} ${row.askedForCount === 1 ? "claim" : "claims"}</span>`,
-    `${esc(row.paidText)}<br /><span class="note">${row.paidCount} paid</span>`,
-    (row.awaitingDecisionCount > 0
-      ? `${row.awaitingDecisionCount} still waiting on a decision`
-      : '<span class="empty">Nothing outstanding</span>') +
+    `${esc(row.paidText)}<br /><span class="note">${row.paidCount} paid</span>` +
+      row.paidNotes.map((note) => `<br /><span class="note">${esc(note)}</span>`).join(""),
+    row.waitingNotes.map((note) => `<span class="note">${esc(note)}</span>`).join("<br />") +
     (row.notCountedCount > 0
       ? `<br /><span class="note">${row.notCountedCount} not counted (being prepared, turned down or withdrawn)</span>`
       : ""),
@@ -446,7 +445,8 @@ function recipientsSection(data: MeasureAnnualStatementData): string {
   return `<section>
     <h2>${esc(heading)}</h2>
     ${rows.length
-      ? statementTable(heading, [["Who"], ["Asked for", true], ["Paid", true], ["Outstanding"]], rows)
+      ? `<p class="note">${esc(MEASURE_OVERSIGHT_COPY.recipientPaymentNote)}</p>` +
+        statementTable(heading, [["Who"], ["Asked for", true], ["Paid", true], ["Awaiting decision or payment"]], rows)
       : '<p class="empty">No city, district or other body has filed a claim against this measure.</p>'}
   </section>`;
 }
