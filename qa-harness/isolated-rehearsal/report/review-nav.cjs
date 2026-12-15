@@ -285,6 +285,58 @@ async function inspect(ctx) {
       return await check({ id, heading: id === 'project-governance' ? ctx.reviewPins.heading : undefined }, label);
     } finally { await link.dispose(); }
   }
+
+  async function statusSpacing(width) {
+    const facts = await page.$eval('#project-spine-readiness', (root, width) => {
+      const badges = [...root.querySelectorAll('[data-slot="badge"]')];
+      const target = badges.find(el => el.textContent.trim() === 'Missing/not linked');
+      if (badges.length !== 6 || !target) return { count: badges.length, target: !!target };
+      const measure = () => badges.map(badge => {
+        const row = badge.parentElement.parentElement;
+        const [name, column, explanation] = row.children;
+        const bounds = el => el.getBoundingClientRect();
+        const b = bounds(badge), c = bounds(column), n = bounds(name), e = bounds(explanation);
+        const head = row.parentElement.previousElementSibling;
+        const range = document.createRange();
+        range.selectNodeContents(badge);
+        const fragments = [...range.getClientRects()].filter(r => r.width>0);
+        const wide = width===1440;
+        return {
+          name: n.width>0 && name.scrollWidth<=name.clientWidth+1,
+          readable: fragments.length>0 && fragments.every(t => t.left>=b.left-1 && t.right<=b.right+1 &&
+            t.top>=b.top-1 && t.bottom<=b.bottom+1) && badge.checkVisibility({visibilityProperty:true,opacityProperty:true}),
+          contained: b.left>=c.left-1 && b.right<=c.right+1 && b.left>=0 && b.right<=innerWidth &&
+            explanation.scrollWidth<=explanation.clientWidth+1 && row.scrollWidth<=row.clientWidth+1,
+          aligned: !wide || [n,c,e].every((box,i) => Math.abs(box.left-bounds(head.children[i]).left)<1),
+          before: +(b.left-n.right).toFixed(2),
+          after: +((wide ? e.left-b.right : e.top-Math.max(b.bottom,n.bottom))).toFixed(2),
+        };
+      });
+      const ok = rows => rows.every(r=>r.name && r.readable && r.contained && r.aligned && r.before>=5 && r.after>=5);
+      const base = measure(), markup = root.outerHTML, focused = document.activeElement;
+      const original = target.getAttribute('style');
+      const changed = (name,value) => {
+        try {
+          target.style.setProperty(name,value,'important');
+          if (name==='height') {
+            target.style.setProperty('min-height','0','important');
+            target.style.setProperty('overflow','hidden','important');
+          }
+          return measure();
+        }
+        finally { if (original===null) target.removeAttribute('style'); else target.setAttribute('style',original); }
+      };
+      const safe = changed('outline-offset','3px');
+      const overlap = changed('transform',width===1440?'translateX(85px)':'translateY(85px)');
+      const clip = changed('height','2px');
+      return {rows:base, count:base.length, longLabel:true, valid:ok(base), harmless:ok(safe),
+        overlap:!ok(overlap) && overlap.some(r=>r.after<0),
+        clip:!ok(clip) && clip.some(r=>!r.readable),
+        restored:markup===root.outerHTML && document.activeElement===focused && JSON.stringify(base)===JSON.stringify(measure())};
+    },width);
+    return facts;
+  }
+
   async function controls(combo, kind) {
     const isHold = kind === 'hold';
     const args = { id: 'project-governance', heading: ctx.reviewPins.heading, holdText: ctx.reviewPins.holdText,
@@ -442,6 +494,11 @@ async function inspect(ctx) {
         for (const [id] of LINKS) {
           const result = await activate(id, id);
           combo.sections.push({ id, ...result });
+          if (id === 'project-spine-readiness') {
+            combo.spacing=await statusSpacing(width);
+            save();
+            need(['valid','longLabel','harmless','clip','overlap','restored'].every(k=>combo.spacing[k]===true), 'status-spacing');
+          }
           await screen(combo, id);
           if (id === 'project-governance' && !result.errors.length) await controls(combo, 'section');
         }

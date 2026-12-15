@@ -36,6 +36,11 @@ def check(folder,result,app,operator,build,label,read,hist,nav):
     for v in nav['combinations']:
         require([s['id'] for s in v['sections']]==['project-governance','project-reporting','project-spine-crosslinks','project-spine-readiness','project-identity']
             and all(not s['errors'] and s['focused'] and s['topClear'] for s in v['sections']),'sections')
+        s=v['spacing']
+        require(s['count']==len(s['rows'])==6 and all(s[k] is True for k in
+            ('valid','longLabel','harmless','clip','overlap','restored')) and
+            all(all(row[k] is True for k in ('name','readable','contained','aligned')) and
+                min(row['before'],row['after'])>=5 for row in s['rows']), 'status layout')
         require(len(v['disclosures'])==2 and len(v['axe'])==3 and all(not x['violations'] and x['passes']>0 for x in v['axe']),'accessibility')
     wanted={(a,b,c,d) for a,b in combos for c,d in [('section','harmless'),('section','focus'),('section','hidden'),
         ('section','obscured'),('hold','harmless'),('hold','missing-hold')]}
@@ -73,7 +78,7 @@ def check(folder,result,app,operator,build,label,read,hist,nav):
     sample=read(proof)
     require(sample=='201|201|1|t|t|200|1|'+d['holdSha256']+'|'+d['actorSha256'],'database proof')
     require(read(proof+' where true')==sample and read(proof.replace('pos=201','pos=200'))!=sample,'database controls')
-    return dict(decisions=201,holdOrdinal=201,images=len(images),controls=24,printedSha256=item['sha256'],acceptedHosted=False)
+    return dict(decisions=201,holdOrdinal=201,images=len(images),controls=24,spacingRows=24,spacingControls=12,printedSha256=item['sha256'],acceptedHosted=False)
 
 def verify(folder,result,app,operator,build,label,read):
     hist=json.loads((folder/'pages/review-history.json').read_bytes())
@@ -84,6 +89,11 @@ def verify(folder,result,app,operator,build,label,read):
               ('source',lambda a,b:b['pins'].update(projectId=b['pins']['workspaceId'])),
               ('visits',lambda a,b:a['visits'][1].update(selected=False)),
               ('sections',lambda a,b:b['combinations'][0]['sections'][0].update(focused=False)),
+              ('status layout',lambda a,b:b['combinations'][0]['spacing']['rows'][0].update(after=-2)),
+              ('status layout',lambda a,b:b['combinations'][1]['spacing']['rows'][1].update(before=0)),
+              ('status layout',lambda a,b:b['combinations'][2]['spacing']['rows'][2].update(readable=False)),
+              ('status layout',lambda a,b:b['combinations'][3]['spacing'].update(restored=False)),
+              ('status layout',lambda a,b:b['combinations'][0]['spacing'].update(harmless=False)),
               ('controls',lambda a,b:b['controls'][0].update(detected=False)),
               ('controls',lambda a,b:b['controls'][2]['after'].update(sameMarkup=False)),
               ('export bytes',lambda a,b:a['artifacts'][0].update(sha256='0'*64))]

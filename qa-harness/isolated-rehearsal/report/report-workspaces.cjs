@@ -191,12 +191,12 @@ async function screen(ctx, report, row, phase, selector) {
   report.images.push({file,width,height,viewportWidth:row.width,case:row.case,phase,sha256:sha(bytes)});
 }
 function checkVisit(v) {
-  for (const key of ['projectLink','scope','onlyTarget','unrelatedAbsent','ownerCreator','selectedProject','onlyProjectOption','cookieStable','shellStable','noSelectionWrite','noUnexpectedWrite','noOverflow']) need(v[key]===true,'visit '+key);
+  for (const key of ['projectLink','scope','onlyTarget','unrelatedAbsent','ownerCreator','selectedProject','onlyProjectOption','cookieStable','shellStable','noSelectionWrite','noUnexpectedWrite','noOverflow','fullName','described','nameFits','nameControls']) need(v[key]===true,'visit '+key);
 }
 function visitControls(v) {
   checkVisit({...v,harmless:'ignored annotation'});
   let n=1;
-  for (const key of ['projectLink','scope','onlyTarget','unrelatedAbsent','ownerCreator','selectedProject','onlyProjectOption','cookieStable','shellStable','noSelectionWrite','noUnexpectedWrite','noOverflow']) {
+  for (const key of ['projectLink','scope','onlyTarget','unrelatedAbsent','ownerCreator','selectedProject','onlyProjectOption','cookieStable','shellStable','noSelectionWrite','noUnexpectedWrite','noOverflow','fullName','described','nameFits','nameControls']) {
     let reason=''; try {checkVisit({...v,[key]:false});} catch(e){reason=e.message;}
     need(reason==='Workspace supplement: visit '+key,'visit control '+key); n++;
   }
@@ -247,6 +247,70 @@ async function visit(ctx,s,f,report,state,kind,width) {
   row.noOverflow=row.noOverflow && await field.evaluate(el=>{const b=el.getBoundingClientRect();return b.width>0 && b.height>0 && b.left>=0 && b.right<=innerWidth && b.top>=0 && b.bottom<=innerHeight && document.documentElement.scrollWidth<=innerWidth+1;});
   need(row.noOverflow,'creator geometry');
   need(row.selectedProject && row.onlyProjectOption,'scoped creator');
+
+  await B.settle(page,250);
+  const nameRead=await field.evaluate((el,expected)=>{
+    const id='report-creator-selected-project';
+    const text=document.getElementById(id);
+    const bold=text?.querySelector('strong');
+    if (!text || !bold) return {found:false};
+    const dialog=el.closest('dialog[open]');
+    const base=dialog.outerHTML,focus=document.activeElement;
+    const measure=()=>{
+      const rect=text.getBoundingClientRect(), box=dialog.getBoundingClientRect();
+      const r=document.createRange();
+      r.selectNodeContents(bold);
+      const spans=[...r.getClientRects()].filter(x=>x.width>0);
+      const inside=spans.length>0 && spans.every(x=>{
+        const hit=document.elementFromPoint((x.left+x.right)/2,(x.top+x.bottom)/2);
+        return x.left>=Math.max(0,box.left,rect.left)-1 && x.right<=Math.min(innerWidth,box.right,rect.right)+1 &&
+          x.top>=Math.max(0,box.top,rect.top)-1 && x.bottom<=Math.min(innerHeight,box.bottom,rect.bottom)+1 &&
+          !!hit && text.contains(hit);
+      });
+      return {
+        fullName:document.querySelectorAll('#'+id).length===1 && el.selectedOptions[0]?.textContent.trim()===expected &&
+          bold.textContent===expected && text.textContent.trim()==='This report and its history stay with '+expected+'.',
+        described:(el.getAttribute('aria-describedby')||'').split(/\s+/).includes(id),
+        nameFits:inside && text.checkVisibility({opacityProperty:true,visibilityProperty:true}) &&
+          text.scrollWidth<=text.clientWidth+1 && text.scrollHeight<=text.clientHeight+1 &&
+          rect.top>=el.getBoundingClientRect().bottom-1,
+        fragments:spans.length,
+      };
+    };
+    const start=measure(), marker=text.getAttribute('style'), label=el.getAttribute('aria-describedby');
+    const node=bold.firstChild;
+    if (!node || node.nodeType!==Node.TEXT_NODE || !label) return {found:false};
+    const original=node.data;
+    let harmless,partial,untagged,clip;
+    try {
+      text.style.setProperty('outline-offset','3px','important');
+      harmless=JSON.stringify(measure())===JSON.stringify(start);
+      node.data=original.slice(0,-4);
+      partial=!measure().fullName;
+      node.data=original;
+      el.setAttribute('aria-describedby','wrong-project-name');
+      untagged=!measure().described;
+      el.setAttribute('aria-describedby',label);
+      text.style.setProperty('height','3px','important');
+      text.style.setProperty('overflow','hidden','important');
+      clip=!measure().nameFits;
+    } finally {
+      node.data=original;
+      el.setAttribute('aria-describedby',label);
+      if (marker===null) text.removeAttribute('style'); else text.setAttribute('style',marker);
+    }
+    return {...start,harmless,partial,untagged,clip,restored:focus===document.activeElement &&
+      el.getAttribute('aria-describedby')===label && text.getAttribute('style')===marker &&
+      original===node.data && base===dialog.outerHTML && JSON.stringify(start)===JSON.stringify(measure())};
+  },original?ctx.inputs.projectName:f.target);
+  row.nameRead=nameRead;
+  row.fullName=nameRead.fullName===true;
+  row.described=nameRead.described===true;
+  row.nameFits=nameRead.nameFits===true;
+  row.nameControls=['harmless','partial','untagged','clip','restored'].every(k=>nameRead[k]===true);
+  report.lastNameRead=nameRead;
+  need(row.fullName && row.described && row.nameFits && row.nameControls,'project name visible and described');
+
   await screen(ctx,report,row,'creator','dialog[open]');
   await page.keyboard.press('Escape'); await page.waitForSelector('dialog[open]',{hidden:true});
   await B.settle(page,250);

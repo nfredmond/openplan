@@ -287,7 +287,7 @@ def verify(folder, result, app, operator, build, label, read):
     require(folder in (home/'runs'/label, home.parent.parent/'evidence/report'), 'output path')
     pin = (home/'review-pin.cjs').read_text(encoding='utf-8')
     match = re.fullmatch(r"\s*'use strict';\s*module\.exports = '([a-f0-9]{40})';\s*", pin)
-    require(match is not None and match[1] == app == 'd1bb2bd7821129d445af1676bdadfc0ebd343a20', 'review pin')
+    require(match is not None and match[1] == app == '3edf2deee4751ae0ea17a1bf01a789357e999208', 'review pin')
     report = load(folder/'pages/report-viewer.json', 48000)
     source = (home/'report-viewer.cjs').read_bytes()
     require(source == (home.parent.parent/'operator/qa-harness/isolated-rehearsal/report/report-viewer.cjs').read_bytes() and

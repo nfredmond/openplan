@@ -10,12 +10,12 @@ import hashlib
 import json
 import re
 
-APP = 'd1bb2bd7821129d445af1676bdadfc0ebd343a20'
-SOURCE_SHA256 = '9659ed086199c14c24117246d290dfe9ceb70baf7c6e84c8cea561c7ae4464f6'
+APP = '3edf2deee4751ae0ea17a1bf01a789357e999208'
+SOURCE_SHA256 = '952579b5576c083d0366cc8b33bba186621cc6bbbbf20772f5c1b8e8bbed9845'
 UUID = r'[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}'
 FLAGS = ('projectLink', 'scope', 'onlyTarget', 'unrelatedAbsent', 'ownerCreator',
          'selectedProject', 'onlyProjectOption', 'cookieStable', 'shellStable',
-         'noSelectionWrite', 'noUnexpectedWrite', 'noOverflow')
+         'noSelectionWrite', 'noUnexpectedWrite', 'noOverflow', 'fullName', 'described', 'nameFits', 'nameControls')
 
 
 def require(value, reason):
@@ -181,6 +181,10 @@ def check(folder, result, app, operator, build, label, report, evidence, image_b
     require([(v['case'], v['width']) for v in visits] == [(k, w) for k in ('original', 'fixture') for w in (1440, 390)], 'matrix')
     for key in FLAGS:
         require(all(v.get(key) is True for v in visits), 'visit ' + key)
+    for v in visits:
+        facts=v['nameRead']
+        require(all(facts[k] is True for k in ('fullName','described','nameFits','harmless','partial','untagged','clip','restored'))
+                and 1<=facts['fragments']<=8 and (v['width']!=390 or v['case']!='original' or facts['fragments']>=2), 'selected name')
     require(all(v['controls'] == len(FLAGS) + 1 for v in visits), 'runtime controls')
     wanted = {f'screens/report-workspaces-{kind}-{width}-{phase}.png': (kind, width, phase)
               for kind in ('original', 'fixture') for width in (1440, 390) for phase in ('project', 'registry', 'creator')}
@@ -193,7 +197,7 @@ def check(folder, result, app, operator, build, label, report, evidence, image_b
                 int.from_bytes(data[16:20], 'big') == row['width'] and int.from_bytes(data[20:24], 'big') == row['height'] and
                 100 <= row['width'] <= row['viewportWidth'] and 80 <= row['height'] <= (900 if row['viewportWidth'] == 390 else 1000) and
                 (row['case'], row['viewportWidth'], row['phase']) == wanted[row['file']], 'image viewport')
-    return dict(visits=4, images=12, runtimeControls=4 * (len(FLAGS) + 1),
+    return dict(visits=4, images=12, runtimeControls=4 * (len(FLAGS) + 1), nameControls=16,
                 viewerProved=False, revocationProved=False, acceptedHosted=False, acceptanceClaim=False)
 
 
@@ -233,6 +237,10 @@ def verify(folder, result, app, operator, build, label, read):
         ('supplement source', lambda a: a.update(sourceSha256='0' * 64)),
         ('fixture identity', lambda a: a['fixture'].update(role='viewer')),
         ('matrix', lambda a: a['visits'].pop()),
+        ('selected name', lambda a: a['visits'][0]['nameRead'].update(fragments=0)),
+        ('selected name', lambda a: a['visits'][1]['nameRead'].update(fragments=1)),
+        ('selected name', lambda a: a['visits'][2]['nameRead'].update(described=False)),
+        ('selected name', lambda a: a['visits'][3]['nameRead'].update(clip=False)),
         ('runtime controls', lambda a: a['visits'][0].update(controls=0)),
         ('image custody', lambda a: a['images'][0].update(sha256='0' * 64)),
         ('image viewport', lambda a: a['images'][0].update(width=1)),
