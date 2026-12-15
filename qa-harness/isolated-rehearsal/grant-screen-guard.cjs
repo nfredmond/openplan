@@ -6,6 +6,7 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const { createRequire } = require('node:module');
 const { compileFunction } = require('node:vm');
+const Follow = require('./award_follow_review.cjs');
 const sha = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 const normalized = bytes => Buffer.from(bytes.toString('utf8').replace(/\r\n/g, '\n'));
 const SOURCES = Object.freeze({
@@ -13,8 +14,8 @@ const SOURCES = Object.freeze({
   'award-job-navigation.js': '73f31641a801c1961d5777cd307d1a27024098128f68bee5169d3351c4c5138f',
   'journey-browser-lib.js': 'aa5462d5aa3e5049f4c7337361908eb8e16e1174fb6a6a3ac4aa8e2d6ad7067a',
   '../openplan/src/components/grants/grants-page-intro-header.tsx': '896840ed4f0987521cb0b44de80676981be6d6e47c4f7cae7d66ac2582123c91',
-  '../openplan/src/components/grants/grants-awards-reimbursement-section.tsx': '3c4f896fe135e8fbe8edd5da468a08f511c210ae05be2c7bcd565c56984e10f0',
-  '../openplan/src/app/(app)/invoicing/_components/reimbursement-lane.tsx': '33147a8fc60d98ada4c14a9add33826c0df7aa391b0e0e707d70aa9369b85d27',
+  '../openplan/src/components/grants/grants-awards-reimbursement-section.tsx': '6818d2511af2ac9348d8a85ac916bb2f27bf736f73954c3a9af4deed64a9b0bc',
+  '../openplan/src/app/(app)/invoicing/_components/reimbursement-lane.tsx': '832958b2352daf8d7fb34b373db3d941f29a2487d85eef779f8f849cdb89e041',
 });
 const ANCHOR = '      const rules = await N.scanAwardScreens({ page, go, screens, out, secrets, axeSource, rows: state.screens, B });';
 const REPLACEMENT = '      const rules = await grantScreenScan({ page, go, screens, out, secrets, axeSource, rows: state.screens, B, N, state, expectedCommit: options.expectedCommit, role: options.role, mode: options.mode });';
@@ -419,9 +420,9 @@ function compileJourney(source, filename) {
   assert.equal(source.split(ANCHOR).length, 2, 'guard unique scan anchor');
   assert.equal(source.split(PLACE_ANCHOR).length, 2);
   assert.equal(source.split(CLICK_ANCHOR).length, 2);
-  const joined = source.replace(ANCHOR, REPLACEMENT).replace(PLACE_ANCHOR, PLACE_EXTRA).replace(CLICK_ANCHOR, CLICK_EXTRA);
-  assert.equal(joined.replace(REPLACEMENT, ANCHOR).replace(PLACE_EXTRA, PLACE_ANCHOR).replace(CLICK_EXTRA, CLICK_ANCHOR), source, 'guard injection restoration');
-  return compileFunction(joined.replace(/^#![^\n]*/, ''), ['require', 'module', 'grantScreenScan', 'writePlaceOutcome', 'observePlaceField'], { filename });
+  const joined = Follow.injectFollow(source.replace(ANCHOR, REPLACEMENT).replace(PLACE_ANCHOR, PLACE_EXTRA).replace(CLICK_ANCHOR, CLICK_EXTRA));
+  assert.equal(joined.replace(Follow.CALL + '\n', '').replace(REPLACEMENT, ANCHOR).replace(PLACE_EXTRA, PLACE_ANCHOR).replace(CLICK_EXTRA, CLICK_ANCHOR), source, 'guard injection restoration');
+  return compileFunction(joined.replace(/^#![^\n]*/, ''), ['require', 'module', 'grantScreenScan', 'writePlaceOutcome', 'observePlaceField', 'checkAwardFollow'], { filename });
 }
 
 module.exports = { observe, scanAwardScreens, compileJourney, SOURCES, placeOutcome };
@@ -430,5 +431,6 @@ if (require.main === module) {
   preflight(filename);
   const local = createRequire(filename);
   assert.equal(local.main, module, 'guard main module');
-  compileJourney(fs.readFileSync(filename, 'utf8'), filename)(local, module, scanAwardScreens, writePlaceOutcome, observePlaceField);
+  compileJourney(fs.readFileSync(filename, 'utf8'), filename)(local, module, scanAwardScreens, writePlaceOutcome, observePlaceField,
+    opts => Follow.inspect({ ...opts, sourceSha256: SOURCES }));
 }

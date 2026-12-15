@@ -1,0 +1,17 @@
+'use strict';
+const fs = require('node:fs');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const guard = require('./grant-screen-guard.cjs');
+const extra = require('./award_follow_review.cjs');
+const filename = path.resolve('award-job-journey.js');
+const original = fs.readFileSync(filename, 'utf8');
+assert.equal(typeof guard.compileJourney(original, filename), 'function');
+assert.equal(typeof guard.compileJourney(original.replace('\n', '\r\n'), filename), 'function');
+assert.throws(() => guard.compileJourney(original + ' ', filename), /guard journey source/);
+const joined = extra.injectFollow(original);
+assert.equal(joined.replace(extra.CALL + '\n', ''), original);
+assert.equal(extra.injectFollow('// benign change\n' + original), '// benign change\n' + joined);
+assert.throws(() => extra.injectFollow(original.replace(extra.ANCHOR, '')), /unique reading anchor/);
+assert.throws(() => extra.injectFollow(original + '\n' + extra.ANCHOR), /unique reading anchor/);
+assert.throws(() => extra.injectFollow(joined), /not already injected/);

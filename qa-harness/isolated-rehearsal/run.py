@@ -49,8 +49,8 @@ if AWARD_PACKET or OVERLAP:
     PIN = 'fb23be3114250103cf8a13e62420f611d3103980'
     TREE = '4423cc6518f2ff25fdc0f292ab0a787d99e2ef61'
 if GRANT_BUILD:
-    PIN = 'c69c33f508d98944afcb92b2ff029c202574ea78'
-    TREE = '4bff588ba48ce3417eae4b2a4a8bf8aec6f900aa'
+    PIN = '34959ca6b7e11dcc02b412d022f99b0c15bb09db'
+    TREE = '706c7cb812d3b1728fbccbaea3ed91e585321236'
 if os.environ.get('SCOPE')=='dateapp':
     PIN = '844eee63f59a22fabecca574bb19b11fd9b4510f'
     TREE = '5987a675bbd1fec3d2c9be186aca79ba3a53692d'
@@ -533,6 +533,11 @@ def exercise(role,web,build):
         from grant_screen import verify_screens
         receipt.setdefault('grantScreens',{})[role]=verify_screens(role,result,OUTPUT/role,PIN,require)
         record('Checked '+role+' grant counts and request labels at both widths')
+        from grant_screen import SOURCE
+        from award_follow_review import verify_files
+        receipt.setdefault('invoiceQueue',{})[role]=verify_files(
+            OUTPUT/role,role,expected_sources=SOURCE,expected_module_sha256='ca439b352fc2812048498902e4936b3ba8740fa8ec6687ea9efbfea2080eed2c')
+        record('Checked '+role+' active queues and saved link IDs before and after closeout')
     if os.environ.get('SCOPE')=='delivery':
         ok=ok and delivery_complete(role,result,OUTPUT/role,build)
     if diagnose:
@@ -652,6 +657,11 @@ def main():
         from financial_controls import controls
         controls(APP, CHECKS, OUTPUT, ENV, source, record, receipt, require, award=scope=='dateapp')
         return
+    if GRANT_BUILD:
+        for file in ('grant-screen-guard.cjs', 'award_follow_review.cjs'):
+            require(launch('node','--check',CHECKS/file,seconds=30)==0,'browser observer syntax')
+        require(launch('node',CHECKS/'verify-follow.cjs',cwd=REPO/'qa-harness',seconds=60)==0,'observer controls')
+        record('Verified grant observer composition and failed injections')
     if scope in ('recipient461','backup461'):
         if BACKUP:
             from backup_review import validate_controls
