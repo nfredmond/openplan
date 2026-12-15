@@ -1,7 +1,7 @@
 "use client";
 
 import type { AwardCeilingReview } from "@/lib/invoicing/award-ceiling";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Link2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -65,6 +65,9 @@ function InvoiceFundingAwardLinkerSession({
   canWrite,
 }: InvoiceFundingAwardLinkerProps) {
   const router = useRouter();
+  const selectedLabelId = useId();
+  const recoveryId = useId();
+  const conflictAlert = useRef<HTMLParagraphElement>(null);
   const [selectedFundingAwardId, setSelectedFundingAwardId] = useState(currentFundingAwardId ?? "");
   const managedAwards = useRef(new Set<string>());
   const [termsRead, setTermsRead] = useState<{ key: string; data: InvoiceAwardTerms } | null>(null);
@@ -125,6 +128,7 @@ function InvoiceFundingAwardLinkerSession({
     ? visibleFundingAwards.find((award) => award.id === exactMatchFundingAwardId && isOpenAward(award)) ?? null
     : null;
   const exactMatchSelected = Boolean(exactMatchAward && selectedFundingAwardId === exactMatchAward.id);
+  const showSelectedAward = hasChanges && (!exactMatchSelected || Boolean(currentFundingAwardId));
   const savedFundingAwardConfirmed = Boolean(
     lastSavedFundingAwardId && currentFundingAwardId && lastSavedFundingAwardId === currentFundingAwardId
   );
@@ -170,14 +174,21 @@ function InvoiceFundingAwardLinkerSession({
     return () => { cancelled = true; };
   }, [canWrite, selectedFundingAwardId, linkChangeBlocked, workspaceId, projectId, awardProjectId, selectedManaged, termsSourceKey]);
 
+  // The disabled Save button loses focus. Keep the conflict and the next step in view.
+  useEffect(() => {
+    if (!linkConflict || !error) return;
+    const alert = conflictAlert.current;
+    alert?.focus({ preventScroll: true });
+    alert?.scrollIntoView?.({ block: "center", behavior: "instant" });
+  }, [linkConflict, error]);
+
   function selectAward(awardId: string) {
-    if (isSaving || ceilingWhy || currentLinkProtected || currentAwardUnavailable) return;
+    if (linkConflict || isSaving || ceilingWhy || currentLinkProtected || currentAwardUnavailable) return;
     const nextAward = visibleFundingAwards.find((award) => award.id === awardId);
     if (awardId && (!nextAward || isLinkProtected(nextAward))) return;
     setHasManualSelection(true);
     if (awardId === selectedFundingAwardId) return;
     setSelectedFundingAwardId(awardId);
-    setLinkConflict(false);
     setTermsRead(null);
     setReviewedTermsKey(null);
     setError(null);
@@ -280,14 +291,15 @@ function InvoiceFundingAwardLinkerSession({
                 <p className="text-xs">Current version: {terms.award.current_handoff_revision_id}.</p>
                 <p className="text-xs">Currency: {terms.award.currency_code ?? "not recorded"}.</p>
                 <InvoiceAwardTermsReview terms={terms.effectiveTerms} />
-                <label><input type="checkbox" checked={reviewed} onChange={(event) => setReviewedTermsKey(event.target.checked ? termsReviewKey : null)} /> I reviewed the current award conditions and currency.</label>
+                <label><input type="checkbox" checked={reviewed} disabled={linkConflict} onChange={(event) => setReviewedTermsKey(event.target.checked ? termsReviewKey : null)} /> I reviewed the current award conditions and currency.</label>
               </details>
             ) : null}
             <select
               aria-label="Funding award link"
+              aria-describedby={selectedAward ? selectedLabelId : undefined}
               className="module-select md:max-w-sm"
               value={selectedFundingAwardId}
-              disabled={isSaving || Boolean(ceilingWhy) || currentLinkProtected || currentAwardUnavailable}
+              disabled={linkConflict || isSaving || Boolean(ceilingWhy) || currentLinkProtected || currentAwardUnavailable}
               onChange={(event) => selectAward(event.target.value)}
             >
               <option value="">No linked funding award</option>
@@ -312,22 +324,27 @@ function InvoiceFundingAwardLinkerSession({
                 variant="ghost"
                 size="sm"
                 onClick={() => selectAward(exactMatchAward.id)}
-                disabled={isSaving || Boolean(ceilingWhy)}
+                disabled={linkConflict || isSaving || Boolean(ceilingWhy)}
               >
                 Use suggested award
               </Button>
             ) : null}
           </div>
 
+          {selectedAward && showSelectedAward ? (
+            <p id={selectedLabelId} className="text-sm [overflow-wrap:anywhere]">
+              Selected award: <strong>{awardLabel(selectedAward)}</strong>
+            </p>
+          ) : null}
           {exactMatchAward && !currentFundingAwardId ? (
-            <p className="text-xs text-muted-foreground">
+            <p id={exactMatchSelected ? selectedLabelId : undefined} className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
               {exactMatchSelected
                 ? `Suggested award selected: ${exactMatchAward.title}. Review its conditions and save to attach this invoice.`
                 : `Suggested award: ${exactMatchAward.title}. Review its conditions before linking this invoice.`}
             </p>
           ) : null}
 
-          {currentFundingAwardId ? <p className="text-xs">Saved award: {currentAward ? awardLabel(currentAward) : "details unavailable"}.</p> : null}
+          {currentFundingAwardId ? <p id={selectedAward && !hasChanges ? selectedLabelId : undefined} className="text-xs [overflow-wrap:anywhere]">Saved award: {currentAward ? awardLabel(currentAward) : "details unavailable"}.</p> : null}
           {currentAwardUnavailable ? <p className="text-xs text-muted-foreground">Saved award details are unavailable. Reload before changing the funding link.</p> : null}
           {currentLinkProtected ? <p className="text-xs text-muted-foreground">This award is closed. Reopen it before changing the funding link.</p> : null}
           {selectedAward?.spendingStatus === "fully_spent" && !selectedLinkProtected ? <p className="text-xs text-muted-foreground">This award is closed. Use this link only to record historical invoices.</p> : null}
@@ -363,8 +380,18 @@ function InvoiceFundingAwardLinkerSession({
             </form>
           ) : null}
 
-          {linkConflict ? <p className="text-sm">Reload the invoice and review the saved link before trying again.</p> : null}
-          {error ? <p role="alert" className="text-xs text-red-600 dark:text-red-300">{error}</p> : null}
+          {error ? (
+            <p
+              ref={conflictAlert}
+              role="alert"
+              tabIndex={linkConflict ? -1 : undefined}
+              aria-describedby={linkConflict ? recoveryId : undefined}
+              className="text-sm font-semibold text-foreground [overflow-wrap:anywhere] focus:outline-2 focus:outline-offset-2 focus:outline-ring"
+            >
+              {error}
+            </p>
+          ) : null}
+          {linkConflict ? <p id={recoveryId} className="text-sm">Reload the invoice and review the saved link before trying again.</p> : null}
         </div>
       </div>
     </div>

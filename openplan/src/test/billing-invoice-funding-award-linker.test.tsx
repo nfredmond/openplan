@@ -85,6 +85,70 @@ describe("InvoiceFundingAwardLinker", () => {
     vi.restoreAllMocks();
   });
 
+  it("describes the complete manual award name even when a different award is suggested or saved", async () => {
+    const title = "Regional rail access and safe crossings through downtown, continuation phase 2";
+    const choices = [openAward, { ...otherAward, title }];
+    const input = { ...baseProps, fundingAwards: choices, exactMatchFundingAwardId: openAward.id };
+    const fetchMock = vi.fn(async (url: string) => ({
+      ok: true, json: async () => handoff(null, "USD", url.split("/")[3]),
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { rerender } = render(<InvoiceFundingAwardLinker {...input} />);
+    const select = screen.getByRole("combobox", { name: "Funding award link" });
+    const choose = (id: string) => fireEvent.change(select, { target: { value: id } });
+    const description = () => document.getElementById(select.getAttribute("aria-describedby") ?? "");
+    expect(select).not.toHaveAttribute("aria-describedby");
+    choose(otherAward.id);
+    await screen.findByText("No award conditions are recorded. Reimbursement eligibility remains unassessed.");
+    expect(description()).toBeVisible();
+    expect(description()).toHaveTextContent("Selected award: " + title);
+    expect(select).toHaveAccessibleDescription("Selected award: " + title);
+    expect(screen.getByText(/^Suggested award: ATP/)).toBeVisible();
+    choose(openAward.id);
+    expect(select).toHaveAccessibleDescription(/^Suggested award selected: ATP 2026\./);
+    expect(screen.queryByText(/^Selected award:/)).toBeNull();
+    await screen.findByText("No award conditions are recorded. Reimbursement eligibility remains unassessed.");
+    rerender(<InvoiceFundingAwardLinker {...input} currentFundingAwardId={openAward.id} />);
+    await waitFor(() => expect(select).toHaveAccessibleDescription("Saved award: ATP 2026."));
+    choose(otherAward.id);
+    await screen.findByText("No award conditions are recorded. Reimbursement eligibility remains unassessed.");
+    expect(select).toHaveAccessibleDescription("Selected award: " + title);
+    expect(screen.getByText("Saved award: ATP 2026.")).toBeVisible();
+    choose("");
+    expect(select).not.toHaveAttribute("aria-describedby");
+    expect(screen.queryByText(/^Selected award:/)).toBeNull();
+    expect(fetchMock.mock.calls.every(([url]) => url.endsWith("/handoff"))).toBe(true);
+  });
+
+  it("keeps a stale invoice on the conflict notice until its saved link is refreshed", async () => {
+    const fetchMock = vi.fn(async (url: string) => url.endsWith("/handoff")
+      ? { ok: true, json: async () => handoff(null, "USD", url.split("/")[3]) }
+      : { ok: false, status: 409, json: async () => ({ error: "This link has changed." }) });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<InvoiceFundingAwardLinker {...baseProps} fundingAwards={[openAward, otherAward]} exactMatchFundingAwardId={openAward.id} />);
+    const select = screen.getByRole("combobox", { name: "Funding award link" });
+    fireEvent.change(select, { target: { value: otherAward.id } });
+    const save = screen.getByRole("button", { name: "Save funding link" });
+    await waitFor(() => expect(save).toBeEnabled());
+    save.focus();
+    fireEvent.click(save);
+    const conflict = await screen.findByRole("alert");
+    expect(conflict).toHaveFocus();
+    expect(conflict).toHaveTextContent("This link has changed.");
+    expect(conflict).toHaveAccessibleDescription("Reload the invoice and review the saved link before trying again.");
+    const suggestion = screen.getByRole("button", { name: "Use suggested award" });
+    expect(select).toBeDisabled();
+    expect(suggestion).toBeDisabled();
+    fireEvent.click(suggestion);
+    fireEvent.change(select, { target: { value: openAward.id } });
+    expect(select).toHaveValue(otherAward.id);
+    expect(save).toBeDisabled();
+    expect(conflict).toHaveFocus();
+    fireEvent.click(save);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(refreshMock).not.toHaveBeenCalled();
+  });
+
   it("rejects a confirmed award project that conflicts with the invoice project", () => {
     const terms = handoff("revision-1", "USD");
     const selection = { fundingAwardId: openAward.id, awardProjectId: "project-1", projectId: "project-1" };
@@ -572,6 +636,7 @@ describe("InvoiceFundingAwardLinker", () => {
     fireEvent.click(save);
     expect(await screen.findByRole("alert")).toHaveTextContent("Link changed while you were reviewing.");
     expect(reviewed).not.toBeChecked();
+    expect(reviewed).toBeDisabled();
     expect(save).toBeDisabled();
     fireEvent.click(reviewed);
     fireEvent.click(save);
