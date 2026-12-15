@@ -1467,6 +1467,8 @@ describe("ProjectDetailPage", () => {
       screen.getByText(/Interim default gates, not your jurisdiction's/)
     ).toBeInTheDocument();
     expect(screen.getByText(/has not stated where it works/)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "California review checklist" })).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/Stage-Gate Scaffold/);
     expect(screen.getByText(/not authoritative for this agency/)).toBeInTheDocument();
   });
 
@@ -1846,6 +1848,13 @@ describe("ProjectDetailPage", () => {
       await renderPage();
       const reporting = document.getElementById("project-reporting") as HTMLElement;
       expect(within(reporting).getByText("Recent packets current")).toBeInTheDocument();
+      const cards = reporting.querySelectorAll('a[id^="project-report-"]');
+      expect(cards).toHaveLength(2);
+      for (const card of cards) {
+        const detail = card.querySelector("p.mt-3")!.textContent!;
+        expect(detail.trim()).not.toBe("");
+        expect(card.textContent!.split(detail)).toHaveLength(2);
+      }
       expect(within(reporting).getByText("The recent packets are current")).toBeInTheDocument();
       expect(within(reporting).getByText("Showing 2 most recent of 12")).toBeInTheDocument();
       expect(within(reporting).getByRole("link", { name: "Open reports" })).toHaveAttribute(

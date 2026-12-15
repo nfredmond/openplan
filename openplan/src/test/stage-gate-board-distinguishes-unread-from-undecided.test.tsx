@@ -91,6 +91,16 @@ describe("the project review tells an unread log apart from an empty one", () =>
     expect(screen.getByText(/California, United States/)).toBeInTheDocument();
   });
 
+  it("names the selected checklist without the internal template title", () => {
+    const ca = renderBoard();
+    expect(screen.getByText("California review checklist · California, United States")).toBeInTheDocument();
+    expect(ca.container.textContent).not.toMatch(/Scaffold/);
+    ca.unmount();
+    const federal = renderBoard({ templateId: "us_federal_aid_stage_gates_v0_1" });
+    expect(screen.getByText("Federal-aid review checklist · United States")).toBeInTheDocument();
+    expect(federal.container.textContent).not.toMatch(/Delivery Floor|federal-aid floor|California/i);
+  });
+
   it("keeps the review and every gate targetable with unique heading IDs", () => {
     const { container } = renderBoard();
     const review = screen.getByRole("article", { name: "Project review" });

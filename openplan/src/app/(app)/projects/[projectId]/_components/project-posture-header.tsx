@@ -14,6 +14,7 @@ import {
   describeProjectGrantModelingReadiness,
 } from "@/lib/grants/modeling-evidence";
 import type { ProjectControlsSummary } from "@/lib/projects/controls";
+import { projectReviewLabels } from "@/lib/stage-gates/template-registry";
 import {
   describeStageGateBinding,
   type StageGateTemplateBinding,
@@ -150,7 +151,8 @@ export function ProjectPostureHeader({
 }: ProjectPostureHeaderProps) {
   // Rendered unconditionally when a binding exists, so the disclosure cannot be
   // lost by forgetting a branch; `isJurisdictionAssumed` decides how loudly.
-  const stageGateDisclosure = stageGateBinding ? describeStageGateBinding(stageGateBinding) : null;
+  const review = stageGateBinding ? { ...stageGateBinding, ...projectReviewLabels(stageGateBinding) } : null;
+  const stageGateDisclosure = review ? describeStageGateBinding(review) : null;
   const reportListReadable = reportListReadState === "readable";
   const recommendedReportUnassessed = recommendedReport && ![
     PACKET_FRESHNESS_LABELS.CURRENT, PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED,
@@ -274,7 +276,7 @@ export function ProjectPostureHeader({
             </span>
             <div>
               <p className="module-operator-eyebrow">Review process</p>
-              <h2 className="module-operator-title">{stageGateBinding?.templateName ?? "Template unavailable"}</h2>
+              <h2 className="module-operator-title">{review?.templateName ?? "Template unavailable"}</h2>
             </div>
           </div>
           {stageGateDisclosure && stageGateBinding ? (
@@ -562,7 +564,7 @@ export function ProjectPostureHeader({
                         {formatReportTypeLabel(report.report_type)}
                       </StatusBadge>
                     </div>
-                    <p className="mt-1.5 text-label text-muted-foreground">{report.packetFreshness.label} · {report.packetFreshness.detail}</p>
+                    <p className="mt-1.5 text-label text-muted-foreground">{report.packetFreshness.label}</p>
                     <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
                       {report.packetFreshness.detail}
                     </p>
