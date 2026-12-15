@@ -774,11 +774,28 @@ def main():
             require(digest(CHECKS/f)==digest(ROOT/'operator'/'qa-harness'/'isolated-rehearsal'/f),'review source')
             if f.endswith('.cjs'): require(launch('node','--check',CHECKS/f)==0,'review syntax')
         receipt['scope']='Synthetic project review, 201 decisions, My Work, reports and desktop and phone keyboard checks'
+        # The operator checkout stays unchanged. The copied checks use one explicitly committed lock for this build.
+        active=CHECKS/'queue/source-lock.json'
+        reviewed=CHECKS/'queue/overview-lock.json'
+        for path in (active,reviewed):
+            require(digest(path)==digest(ROOT/'operator'/'qa-harness'/'isolated-rehearsal'/'queue'/path.name),'queue source identity')
+        old,current=(json.loads(path.read_bytes()) for path in (active,reviewed))
+        require(current['app']==PIN and current['operatorSources']==old['operatorSources'] and
+            set(old['sha256'])==set(current['sha256']) and len(current['sha256'])==28 and
+            [k for k in old['sha256'] if current['sha256'][k]!=old['sha256'][k]]==['openplan/src/app/(public)/page.tsx'],'review locks')
+        shutil.copyfile(reviewed,active)
+        require(digest(active)==digest(reviewed),'test source map')
+        receipt['reviewLock']=digest(reviewed)
+        record('Verified the reserved review inputs')
     if scope in ('queue','delivery','overview461'):
+        record('Start standalone queue controls')
         require(launch('node',CHECKS/'queue/offline-controls.cjs',seconds=60)==0,'queue controls')
+        record('Checked queue controls')
         source()
     if scope=='delivery' or OVERVIEW:
+        record('Start linked report controls')
         require(launch('node',CHECKS/'delivery-checks.cjs',seconds=60)==0,'follow-through controls')
+        record('Checked linked report controls')
         source()
     record('Start disposable Supabase and check catalog')
     network=[]
@@ -877,5 +894,6 @@ if __name__=='__main__':
     except Exception as exc:
         # Keep messages with URLs and library details out of the Actions log.
         receipt['stopped']={'type':type(exc).__name__,'line':__import__('traceback').extract_tb(exc.__traceback__)[-1].lineno}
+        receipt['stopped']['callers']=[f.lineno for f in __import__('traceback').extract_tb(exc.__traceback__) if Path(f.filename).name=='run.py']
         if OUTPUT.is_dir(): record('Stopped at check line '+str(receipt['stopped']['line']))
         sys.exit(1)
