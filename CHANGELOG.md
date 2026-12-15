@@ -36,6 +36,16 @@ deploying the dependent application. Confirm 461 versions through `2026121500020
    The database serializes these allocation writes across workspaces for the
    duration of each transaction. Schedule the upgrade when edits can pause.
 
+**Grant payment dates and closeout.** After confirming migration 461 and the
+measure application, take a new backup of the database and private files.
+Follow the [grant calendar procedure](docs/ops/hosted-install-windows/20261215-award-calendar/README.md)
+to install `20261215000300_award_workspace_payment_dates.sql` separately.
+Confirm 462 versions through `20261215000300` before deploying the grant changes.
+New payments use the workspace calendar and cannot precede a recorded invoice
+date. Only an owner or administrator can close or reopen an award. If the day
+changes during an ordinary closeout, review the award again. Previous closures
+and payments with unknown dates remain on file without a new certification.
+
 **Award closeout, retention and claims above the award ceiling (KI-2026-11-17-031 and KI-2026-11-17-033).**
 Install `20261212022752_reimbursement_retention_and_ceiling.sql` before deploying the application.
 The [installation procedure](docs/ops/hosted-install-windows/20261212-reimbursement-controls/README.md)
