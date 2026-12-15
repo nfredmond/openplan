@@ -337,15 +337,18 @@ describe("invoice award suggestions and active follow-ups", () => {
     ];
     const classifiedIds: string[] = [];
     const clock = new Date(now);
+    const expectedRegister = records.map((row) => ({ ...row }));
     const queue = buildBillingInvoicePriorityQueue(records, {
       now: clock,
       classifyRecord: (record, allRecords, queueNow) => {
         classifiedIds.push(record.id);
-        expect(allRecords).toBe(records);
-        expect(queueNow).toBe(clock);
+        expect(allRecords).toStrictEqual(expectedRegister);
+        expect(queueNow.toISOString()).toBe(now);
         return null;
       },
     });
+    expect(records).toStrictEqual(expectedRegister);
+    expect(clock.toISOString()).toBe(now);
     expect(classifiedIds).toEqual(["late", "pending", "draft"]);
     expect(queue.map((entry) => entry.record.id)).toEqual(["late", "pending", "draft"]);
     expect(queue.map((entry) => entry.priorityTier)).toEqual([4, 5, 6]);
