@@ -987,6 +987,55 @@
       "No costs were recorded.\"\n      : costs.pending",
       "proven-job-award-real-pdf.test.ts",
       "retains invoice identity and exact cents in the chrome"
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      "    \"Claimed totals include invoices",
+      "    /* scope */ \"Claimed totals include invoices",
+      "proven-job-award-real-pdf.test.ts",
+      ""
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      "Drafts and rejected invoices are excluded from claimed totals.",
+      "Drafts and rejected invoices are in no total.",
+      "proven-job-award-real-pdf.test.ts",
+      "retains invoice identity and exact cents in the chrome"
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      "Drafts and rejected invoices are excluded from claimed totals.",
+      "Drafts and rejected invoices are in no total.",
+      "proven-job-award-real-pdf.test.ts",
+      "retains invoice identity and exact cents in the builtin"
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      "    \"Claimed totals include invoices",
+      "    /* scope */ \"Claimed totals include invoices",
+      "reimbursement-worksheet.test.ts",
+      ""
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      "Drafts and rejected invoices are excluded from claimed totals.",
+      "Drafts and rejected invoices are in no total.",
+      "reimbursement-worksheet.test.ts",
+      "explains why draft and rejected subtotals"
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      "`${ledger.draftedCount} draft${ledger.draftedCount === 1 ? \"\" : \"s\"} (excluded from claimed totals)`",
+      "`${ledger.draftedCount} draft${ledger.draftedCount === 1 ? \"\" : \"s\"} (included in claimed totals)`",
+      "reimbursement-worksheet.test.ts",
+      "explains why draft and rejected subtotals"
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      "`${ledger.rejectedCount} record${ledger.rejectedCount === 1 ? \"\" : \"s\"} (excluded from claimed totals)`",
+      "`${ledger.rejectedCount} record${ledger.rejectedCount === 1 ? \"\" : \"s\"} (included in claimed totals)`",
+      "reimbursement-worksheet.test.ts",
+      "explains why draft and rejected subtotals"
     ]
   ]
 }
