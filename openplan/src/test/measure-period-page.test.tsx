@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import MeasureFundPage from "@/app/(app)/programs/[programId]/measure/page";
 import { readMeasureBatches, readMeasureRows } from "@/lib/measures/fund-reads";
+import { measurePurposeResolver, statementPurposes } from "@/lib/measures/statement-purposes";
 
 const program = "acc81acc-028e-49cb-b41e-701db5a2af0f";
 type Row = Record<string, unknown>;
@@ -51,11 +52,11 @@ function query(table: string, fields: string, counted: boolean) {
   return builder;
 }
 
-function version(category: string, split: boolean) {
+function version(category: string, split: boolean, label = category) {
   return {
     version: 1,
     categories: [{
-      id: category, label: category, percentOfAllocable: 100,
+      id: category, label, percentOfAllocable: 100,
       distribution: split ? { kind: "return_to_source", basisId: "population" } : { kind: "pooled" },
     }],
     basisDefinitions: split ? [{ id: "population", label: "Population", statedSourceNote: "Certified estimate in the synthetic ordinance." }] : [],
@@ -76,8 +77,8 @@ beforeEach(() => {
     })),
     measure_recipients: [{ id: "recipient", measure_fund_id: "fund", name: "Agency", is_active: true, recipient_kind: "city" }],
     measure_allocation_rules: [
-      { id: "a", measure_fund_id: "fund", effective_from: "2025-10-01", rule: version("paths", false) },
-      { id: "b", measure_fund_id: "fund", effective_from: "2025-07-01", rule: version("streets", true) },
+      { id: "a", measure_fund_id: "fund", effective_from: "2025-10-01", rule: version("paths", false, "Off-street paths") },
+      { id: "b", measure_fund_id: "fund", effective_from: "2025-07-01", rule: version("streets", true, "Local streets and roads") },
       { id: "c", measure_fund_id: "elsewhere", effective_from: "2025-08-01", rule: version("unrelated", false) },
     ],
     measure_allocations: [], measure_moe_records: [], measure_recipient_basis_values: [],
@@ -260,7 +261,7 @@ describe("filing and allocating under the same period rule", () => {
 
   it("reports an empty backup list on a submitted claim without inviting changes during review", async () => {
     await showFund();
-    expect(screen.getByText(/streets · FY26 · Quarter 1 · Claim ST-302/)).toBeInTheDocument();
+    expect(screen.getByText(/Local streets and roads · FY26 · Quarter 1 · Claim ST-302/)).toBeInTheDocument();
     expect(screen.getByText("Corrects ST-301 for Pine Street repairs.")).toBeVisible();
     expect(screen.getByText("No backup attached")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Start review" })).toBeEnabled();
@@ -354,6 +355,177 @@ describe("filing and allocating under the same period rule", () => {
     expect(screen.getByText("The fund records are incomplete")).toBeInTheDocument();
     expect(screen.queryByText("File a claim")).toBeNull();
     expect(screen.queryByText("Claims against the fund")).toBeNull();
+  });
+});
+
+// These actions exercise projected records and real controls. They do not prove
+// historical source accuracy, live RLS, browser layout or native keyboard defaults.
+describe("the recorded purpose in a staff claim", () => {
+  it("names both period purposes in complete history and in each decision review", async () => {
+    records.measure_claims.push({ ...records.measure_claims[0], id: "claim-2", period_id: "p1",
+      category_id: "paths", claim_reference: "PA-402" });
+    await showFund();
+    for (const [reference, label, period] of [
+      ["ST-302", "Local streets and roads", "Quarter 1"],
+      ["PA-402", "Off-street paths", "Quarter 2"],
+    ]) {
+      const claim = within(screen.getByRole("article", { name: `Claim ${reference} for Agency` }));
+      expect(claim.getByText(`${label} · FY26 · ${period} · Claim ${reference} · submitted 2025-10-15`)).toBeVisible();
+      fireEvent.click(claim.getByRole("button", { name: "Start review" }));
+      const review = claim.getByRole("region", { name: "Start review" });
+      expect(review).toHaveTextContent(`${label} · FY26 · ${period}.`);
+      expect(review).toHaveTextContent("$312.08 claimed. $312.08 net.");
+      fireEvent.click(within(review).getByRole("button", { name: "Cancel" }));
+    }
+    const projections = {
+      measure_allocation_rules: "id, measure_fund_id, rule, effective_from, adopted_note, stated_by, stated_on",
+      measure_allocations: "id, measure_fund_id, period_id, category_id, recipient_id, allocation_rule_id, amount, computation_basis, rationale, stated_by, stated_on",
+      measure_fund_periods: "id, measure_fund_id, period_label, fiscal_year_label, period_start, period_end, forecast_amount, forecast_basis_note, received_amount, received_on, receipt_source_note, recorded_by, recorded_at",
+      measure_claims: "id, workspace_id, measure_fund_id, recipient_id, period_id, fiscal_year_label, category_id, claim_reference, description, amount, retention_percent, retention_amount, status, submitted_on, decided_by, decided_at, decision_note, denial_reason, paid_on, payment_reference, created_by, created_at, updated_at",
+    };
+    for (const [table, columns] of Object.entries(projections)) {
+      const requests = reads.filter((read) => read.table === table);
+      expect(requests.length).toBeGreaterThan(0);
+      for (const read of requests) {
+        expect(read.columns).toEqual(columns.split(/,\s*/));
+        expect(read.filters).toEqual({ measure_fund_id: "fund" });
+      }
+      expect(requests.map((read) => read.from)).toEqual(table === "measure_allocations" ? [0] : [0, 1]);
+    }
+  });
+
+  it.each(["draft", "denied", "withdrawn", "submitted"])("resolves a %s purpose without relying on claimed totals", async (status) => {
+    Object.assign(records.measure_claims[0], { status, amount: "0" });
+    await showFund();
+    const claim = within(screen.getByRole("article", { name: "Claim ST-302 for Agency" }));
+    expect(claim.getByText(/Local streets and roads/)).toBeVisible();
+    expect(claim.getByText("$0.00 claimed")).toBeVisible();
+    if (status === "draft") {
+      fireEvent.click(claim.getByRole("button", { name: "Submit claim" }));
+      expect(claim.getByRole("region", { name: "Submit claim" })).toHaveTextContent(
+        "Local streets and roads · FY26 · Quarter 1."
+      );
+    }
+  });
+
+  it.each(["submitted", "draft", "denied", "withdrawn"])("does not assign a reused code to a %s claim, including zero amounts", async (status) => {
+    records.measure_allocation_rules[0].rule = version("streets", false, "Transit operations");
+    Object.assign(records.measure_claims[0], { status, period_id: "p1", amount: "0" });
+    await showFund();
+    const claim = within(screen.getByRole("article", { name: "Claim ST-302 for Agency" }));
+    expect(claim.getByText(/Purpose unconfirmed \(category streets\)/)).toBeVisible();
+    expect(claim.queryByText(/Transit operations|Local streets and roads/)).toBeNull();
+    if (status === "submitted" || status === "draft") {
+      fireEvent.click(claim.getByRole("button", { name: "Withdraw claim" }));
+      expect(claim.getByRole("region", { name: "Withdraw claim" })).toHaveTextContent(
+        "Purpose unconfirmed (category streets) · FY26 · Quarter 2."
+      );
+    } else expect(claim.queryByRole("button")).toBeNull();
+  });
+
+  it("keeps an earlier purpose confirmed before a code changes meaning", async () => {
+    records.measure_allocation_rules[0].rule = version("streets", false, "Transit operations");
+    await showFund();
+    const claim = within(screen.getByRole("article", { name: "Claim ST-302 for Agency" }));
+    expect(claim.getByText(/Local streets and roads/)).toBeVisible();
+    fireEvent.click(claim.getByRole("button", { name: "Start review" }));
+    expect(claim.getByRole("region")).toHaveTextContent("Local streets and roads · FY26 · Quarter 1.");
+  });
+
+  it("uses period identity when two periods share a printed label", async () => {
+    records.measure_fund_periods[1].period_label = "Quarter 1";
+    records.measure_claims.push({ ...records.measure_claims[0], id: "claim-2", period_id: "p1",
+      category_id: "paths", claim_reference: "PA-402" });
+    await showFund();
+    expect(within(screen.getByRole("article", { name: "Claim ST-302 for Agency" }))
+      .getByText(/Local streets and roads/)).toBeVisible();
+    expect(within(screen.getByRole("article", { name: "Claim PA-402 for Agency" }))
+      .getByText(/Off-street paths/)).toBeVisible();
+  });
+
+  it.each([
+    "missing period", "foreign period", "wrong fiscal year", "unknown code", "no rule", "narrative rule",
+    "unreadable rule", "unreadable history", "manual history", "conflicting saved rules", "mixed saved history",
+    "missing saved rule", "backdated rule", "missing period date",
+  ])("keeps the reference and withholds a guessed purpose for %s", async (kind) => {
+    const allocation = { id: "allocation-1", measure_fund_id: "fund", period_id: "p0", category_id: "streets",
+      recipient_id: "recipient", amount: "500", computation_basis: "pooled", allocation_rule_id: "b" };
+    if (kind === "missing period") records.measure_claims[0].period_id = null;
+    if (kind === "missing period date") records.measure_fund_periods[0].period_start = null;
+    if (kind === "foreign period") records.measure_claims[0].period_id = "foreign";
+    if (kind === "wrong fiscal year") records.measure_claims[0].fiscal_year_label = "FY25";
+    if (kind === "unknown code") records.measure_claims[0].category_id = "unknown";
+    if (kind === "no rule") records.measure_allocation_rules = [];
+    if (kind === "narrative rule") records.measure_allocation_rules[1].rule = {
+      version: 1, kind: "narrative", text: "Narrative cannot establish the claim purpose.",
+    };
+    if (kind === "unreadable rule" || kind === "unreadable history") records.measure_allocation_rules[1].rule = { version: 99 };
+    if (kind === "unreadable history") Object.assign(records.measure_claims[0], { period_id: "p1", category_id: "paths" });
+    if (kind === "manual history") records.measure_allocations = [{ ...allocation, allocation_rule_id: null, computation_basis: "manual" }];
+    if (kind === "conflicting saved rules") records.measure_allocations = [allocation, { ...allocation, id: "allocation-2", allocation_rule_id: "a" }];
+    if (kind === "mixed saved history") records.measure_allocations = [allocation, { ...allocation, id: "allocation-2", allocation_rule_id: null, computation_basis: "manual" }];
+    if (kind === "missing saved rule") records.measure_allocations = [{ ...allocation, allocation_rule_id: "missing-rule" }];
+    if (kind === "backdated rule") {
+      records.measure_allocations = [allocation];
+      records.measure_allocation_rules.push({ id: "backdated", measure_fund_id: "fund", effective_from: "2025-07-15",
+        rule: version("streets", false, "Local streets and roads") });
+      records.measure_fund_periods[0].period_start = "2025-08-01";
+    }
+    await showFund();
+    const claim = within(screen.getByRole("article", { name: "Claim ST-302 for Agency" }));
+    const code = String(records.measure_claims[0].category_id);
+    expect(claim.getByText(new RegExp(`Purpose unconfirmed \\(category ${code}\\)`))).toBeVisible();
+    expect(claim.queryByText(/Local streets and roads|Off-street paths|Narrative cannot/)).toBeNull();
+    fireEvent.click(claim.getByRole("button", { name: "Withdraw claim" }));
+    expect(claim.getByRole("region", { name: "Withdraw claim" })).toHaveTextContent(`Purpose unconfirmed (category ${code}) ·`);
+  });
+});
+
+function purposeInput(): Parameters<typeof measurePurposeResolver>[0] {
+  return {
+    periods: [{ id: "period", period_start: "2025-07-01", period_label: "Q1", fiscal_year_label: "FY26" }],
+    allocations: [],
+    rules: [{ id: "rule", measure_fund_id: "fund", effective_from: "2025-07-01",
+      rule: version("streets", false, "Local streets and roads"), adopted_note: "Synthetic ordinance",
+      stated_by: "operator", stated_on: "2025-07-01" }],
+  };
+}
+
+describe("shared statement purpose custody", () => {
+  const claim = { period_id: "period", fiscal_year_label: "FY26", category_id: "streets", amount: "100", status: "submitted" };
+
+  it("cannot confirm a purpose when the allocation read is unavailable", () => {
+    const input = { ...purposeInput(), allocationsAvailable: false };
+    expect(measurePurposeResolver(input)?.claimLabel(claim)).toBeNull();
+    const statement = statementPurposes({ ...input, claims: [claim], currencyCode: "USD" });
+    expect(statement?.rows).toEqual([expect.objectContaining({
+      categoryId: "streets", label: "streets", purposeUnconfirmed: true, claimPurposeUnconfirmed: true,
+      shareText: "Could not be loaded", setAsideUnavailable: true, claimedText: expect.stringMatching(/^USD\s100\.00$/),
+    })]);
+  });
+
+  it.each(["unknown period", "blank category"])("withholds purpose resolution for an allocation with %s", (fault) => {
+    const input = purposeInput();
+    input.allocations = [{ id: "allocation", measure_fund_id: "fund", period_id: fault === "unknown period" ? "foreign" : "period",
+      category_id: fault === "blank category" ? " " : "streets", recipient_id: null, allocation_rule_id: "rule",
+      amount: "200", computation_basis: "pooled", rationale: null, stated_by: "operator", stated_on: "2025-07-01" }];
+    expect(measurePurposeResolver(input)).toBeNull();
+    expect(statementPurposes({ ...input, claims: [claim], currencyCode: "USD" })).toBeNull();
+  });
+
+  it("does not infer a claim purpose from two missing fiscal years", () => {
+    const input = purposeInput();
+    const periods = input.periods.map((period) => ({ ...period, fiscal_year_label: null }));
+    expect(measurePurposeResolver({ ...input, periods })?.claimLabel({ ...claim, fiscal_year_label: null })).toBeNull();
+    expect(measurePurposeResolver(input)?.claimLabel(claim)).toBe("Local streets and roads");
+  });
+
+  it("keeps an empty statement empty and does not create financial rows for a draft", () => {
+    const input = purposeInput();
+    expect(statementPurposes({ ...input, claims: [], currencyCode: "USD" })).toEqual({ rows: [], setAsideShownTotal: null, narratives: [] });
+    expect(statementPurposes({ ...input, claims: [{ ...claim, status: "draft" }], currencyCode: "USD" }))
+      .toEqual({ rows: [], setAsideShownTotal: null, narratives: [] });
+    expect(measurePurposeResolver(input)?.claimLabel({ ...claim, category_id: null })).toBeNull();
   });
 });
 
