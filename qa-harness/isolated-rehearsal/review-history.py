@@ -27,6 +27,9 @@ def check(folder,result,app,operator,build,label,read,hist,nav):
     visits=hist['visits']
     require([x['width'] for x in visits]==[1440,390] and all(v['selected'] and v['first'] and v['second'] and
             v['visible'] and not v['overflow'] and v['dates']==['1','1',str(left)] and v['visibleReasons']==1 for v in visits),'visits')
+    records=[n for row in result['contrast'] if row['width']==390 and row['screen'] in ('project-source-now-unresolved','changed-project') for n in row['nodes'] if n['target']=='record']
+    require(len(records)==2 and all(n['disclosureOpen'] and n['disclosureRestored'] and n['status']=='pass' and
+        n['geometry']['glyphCount']>0 and n['minContrast']>=n['requiredContrast'] for n in records),'reference visibility')
     require(nav['restored'] and not nav['failures'] and nav['status']=='observations-recorded','navigation')
     combos=set((w,m) for w in (390,1440) for m in ('light','dark'))
     require(len(nav['combinations'])==4 and {(v['width'],v['mode']) for v in nav['combinations']}==combos,'modes')
@@ -91,6 +94,13 @@ def verify(folder,result,app,operator,build,label,read):
         except ValueError as exc:
             require(str(exc)=='review '+name,'targeted failure')
         else: raise ValueError('review guard missed '+name)
+    for key in ['disclosureOpen','disclosureRestored','minContrast']:
+        altered=copy.deepcopy(result)
+        record=next(n for row in altered['contrast'] if row['screen']=='changed-project' and row['width']==390 for n in row['nodes'] if n['target']=='record')
+        record[key]=0
+        try: check(folder,altered,app,operator,build,label,read,hist,nav)
+        except ValueError as exc:require(str(exc)=='review reference visibility','contrast test reason')
+        else:raise ValueError('missed missing contrast')
     hist['harmless']='unrelated label'
     require(check(*args,hist,nav)==proof,'harmless')
-    return dict(proof,independentControls=len(controls)+1)
+    return dict(proof,independentControls=len(controls)+4)

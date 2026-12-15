@@ -3,12 +3,15 @@ const path = require('node:path');
 
 // Fixed, reviewed CSS targets only. Never emit text, HTML, arbitrary axe
 // selectors, screenshots or image hashes from this supplemental measurement.
+const reviewedProject = process.env.REVIEW_SCOPE === 'overview461' && process.env.REVIEW_APP === require('./review-pin.cjs');
 const TARGETS = {
   kicker: '.public-kicker',
   eyebrow: '.eyebrow',
   posture: '.opacity-75',
   hint: '.flex-1.min-w-0 > .mt-2.text-sm.text-muted-foreground',
-  record: '.module-record-row:nth-child(2) > .module-record-main > .mt-1\\.5.text-label.text-muted-foreground',
+  record: reviewedProject
+    ? '#project-governance .module-record-list > section:nth-child(2) > .module-record-main > details > div > p:nth-child(2)'
+    : '.module-record-row:nth-child(2) > .module-record-main > .mt-1\\.5.text-label.text-muted-foreground',
 };
 
 function expectedTargets(screen, width) {
@@ -379,6 +382,36 @@ async function headingSpace(hint) {
   return out;
 }
 
+// The second review's references moved behind a disclosure. Measure that
+// same paragraph at the real viewport and restore both the disclosure and scroll.
+async function revealReferences(el) {
+  const details = el.closest('details'), gate = el.closest('section'), root = el.closest('#project-governance');
+  const summary = details?.querySelector(':scope > summary');
+  if (!root || !summary || !/^Gate 2 evidence /.test(summary.textContent.trim()) ||
+      !['project-review-gate-G02_AGREEMENTS_PROCUREMENT_CIVIL_RIGHTS','project-review-gate-agreement-pe-authorization'].includes(gate?.id) ||
+      details.open || !el.textContent.trim() || el.checkVisibility()) throw Error('review scope');
+  const before = details.outerHTML, active = document.activeElement, x = scrollX, y = scrollY;
+  const state = [];
+  for (let p = el; p; p = p.parentElement) state.push([p, p.scrollLeft, p.scrollTop]);
+  const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  summary.click();
+  await frame();
+  return {
+    shown: details.open && !!el.getClientRects().length && root.contains(el),
+    async restore() {
+      if (details.open) summary.click();
+      await frame();
+      if (active?.isConnected && active !== document.activeElement) active.focus({ preventScroll: true });
+      for (const [p, left, top] of [...state].reverse()) p.scrollTo({ left, top, behavior: 'instant' });
+      scrollTo({ left: x, top: y, behavior: 'instant' });
+      await frame();
+      return !details.open && details.outerHTML === before && active === document.activeElement &&
+        !el.checkVisibility() && el.isConnected && Math.abs(scrollX - x) <= 1 && Math.abs(scrollY - y) <= 1 &&
+        state.every(([p, left, top]) => Math.abs(p.scrollLeft - left) <= 1 && Math.abs(p.scrollTop - top) <= 1);
+    },
+  };
+}
+
 async function collect({ page, results, screen, width, controlWidths }) {
   const nodes = results.incomplete.filter(rule => rule.id === 'color-contrast').flatMap(rule => rule.nodes);
   const expected = expectedTargets(screen, width);
@@ -419,7 +452,21 @@ async function collect({ page, results, screen, width, controlWidths }) {
         elements = await page.$$(TARGETS[key]);
         if (elements.length !== 1) Object.assign(entry, { status: 'missing', reasons: ['absent-or-ambiguous-target'], matchCount: elements.length });
         else {
-          Object.assign(entry, await measureNode(page, elements[0], sharp));
+          const disclosure = reviewedProject && key === 'record'
+            ? await elements[0].evaluateHandle(revealReferences) : null;
+          try {
+            if (disclosure) {
+              entry.disclosureOpen = await disclosure.evaluate(d => d.shown);
+              if (!entry.disclosureOpen) throw Error('review disclosure');
+            }
+            Object.assign(entry, await measureNode(page, elements[0], sharp));
+          } finally {
+            if (disclosure) {
+              entry.disclosureRestored = await disclosure.evaluate(d => d.restore());
+              await disclosure.dispose();
+              if (!entry.disclosureRestored) throw Error('Disclosure measurement could not restore the document');
+            }
+          }
           if (key === 'hint') {
             entry.headingSpace = await elements[0].evaluate(headingSpace);
             if (entry.headingSpace.sameDocument === false) {

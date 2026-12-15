@@ -26,8 +26,8 @@ if os.environ.get('SCOPE') in ('controls', 'recipient461', 'delivery', 'queue','
 OVERVIEW = os.environ.get('SCOPE') == 'overview461'
 REVIEW = os.environ.get('SCOPE') == 'review461'
 if OVERVIEW:
-    PIN = '29f98beea343b14f0d7bfe5026ccd67abd1244a6'
-    TREE = 'ce5970cb48fcf20ee04c5c6e2ca9bd0c85224110'
+    PIN = '6cd898127203650b183c33f472176c25ec0d59d0'
+    TREE = 'fe3a08e5ec4ea2736b9525687cc67deff086b46c'
 if REVIEW:
     PIN = '40e1311f5e021c4c1cb1eb90844eb50b76b11068'
     TREE = '70f34a8b903eb0daf7a20093c67c50c67b736690'
@@ -770,7 +770,7 @@ def main():
         require(os.environ['PIN']==PIN and receipt['operator']==output('git','rev-parse','HEAD',cwd=ROOT/'operator')
                 and re.fullmatch(r'ci[1-9][0-9]+a1',LABEL),'review pins')
         for f in ['report/review-nav.cjs','report/review-history.cjs','report/review-pin.cjs','report/report-browser.cjs',
-                  'report/report-steps.cjs','queue/queue-browser.cjs','review-history.py','run.py']:
+                  'report/report-steps.cjs','report/contrast-check.cjs','queue/queue-browser.cjs','review-history.py','run.py']:
             require(digest(CHECKS/f)==digest(ROOT/'operator'/'qa-harness'/'isolated-rehearsal'/f),'review source')
             if f.endswith('.cjs'): require(launch('node','--check',CHECKS/f)==0,'review syntax')
         receipt['scope']='Synthetic project review, 201 decisions, My Work, reports and desktop and phone keyboard checks'

@@ -1,2 +1,2 @@
 'use strict';
-module.exports = '29f98beea343b14f0d7bfe5026ccd67abd1244a6';
+module.exports = '6cd898127203650b183c33f472176c25ec0d59d0';
