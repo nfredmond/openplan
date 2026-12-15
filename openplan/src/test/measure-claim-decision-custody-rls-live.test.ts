@@ -59,16 +59,19 @@ const assert = (expression: string, label: string) => `SELECT pg_temp.assert_tru
 
 // Every catalog mutation below rolls back. The fixture intentionally uses real
 // authenticated roles and RLS, not a service-role assertion of member behavior.
-function probe(options: { historical?: "period" | "recipient" | "both"; historicalLink?: boolean; harmless?: boolean; mutation?: "documents" | "decision" | "parent" | "period-parent" | "reject-detach" } = {}) {
+function probe(options: { historical?: "period" | "recipient" | "both" | "year"; historicalLink?: boolean; harmless?: boolean; mutation?: "documents" | "decision" | "parent" | "period-parent" | "reject-detach" | "year" } = {}) {
   const i = ids();
   const pre = `DROP TRIGGER measure_claim_document_custody ON public.measure_claim_documents;
 DROP FUNCTION public.guard_measure_claim_document_custody();
 DROP TRIGGER measure_claim_decision_custody ON public.measure_claims;
 DROP FUNCTION public.guard_measure_claim_decision_custody();
 ALTER TABLE public.measure_claims DROP CONSTRAINT measure_claims_period_fund_fk, DROP CONSTRAINT measure_claims_recipient_fund_fk;
+ALTER TABLE public.measure_fund_periods DROP CONSTRAINT measure_period_claim_year_uniq;
 ALTER TABLE public.measure_recipients DROP CONSTRAINT measure_recipient_fund_workspace_uniq;`;
   const historicalId = randomUUID();
-  const historical = options.historical ? `${claim(i, "", historicalId, options.historical === "recipient" ? i.fund : i.otherFund,
+  const wrongYear = (id: string, submitted = false) =>
+    claim(i, submitted ? "status,submitted_on|'submitted','2026-02-01'" : "", id).replace("'FY26'", "'FY27'");
+  const historical = options.historical === "year" ? `${wrongYear(historicalId)};` : options.historical ? `${claim(i, "", historicalId, options.historical === "recipient" ? i.fund : i.otherFund,
     options.historical === "both" ? i.recipient : i.otherRecipient)};` : "";
   const mutate = options.mutation === "documents" ? "DROP TRIGGER measure_claim_document_custody ON public.measure_claim_documents;"
     : options.mutation === "decision" ? "DROP TRIGGER measure_claim_decision_custody ON public.measure_claims;"
@@ -79,7 +82,11 @@ ALTER TABLE public.measure_recipients DROP CONSTRAINT measure_recipient_fund_wor
     VALUES('${id}','${i.workspace}','${i.claim}','${document}','invoice')`;
   const upgrade = options.mutation === "reject-detach"
     ? migration.replace("TG_OP='INSERT' AND NOT EXISTS (", "NOT EXISTS (")
-    : migration;
+    : options.mutation === "year"
+      ? migration.replace("period_id, measure_fund_id, workspace_id, fiscal_year_label)", "period_id, measure_fund_id, workspace_id)")
+          .replace("REFERENCES public.measure_fund_periods (id, measure_fund_id, workspace_id, fiscal_year_label)",
+            "REFERENCES public.measure_fund_periods (id, measure_fund_id, workspace_id)")
+      : migration;
   const legacyLink = options.historicalLink ? `
 CREATE TEMP TABLE original_documents AS SELECT id,to_jsonb(d) AS payload FROM public.kb_documents d WHERE id IN ('${i.doc}','${i.foreignDoc}');
 ${role(i.member)}
@@ -102,7 +109,7 @@ CREATE TEMP TABLE claim_before AS SELECT id,to_jsonb(c) AS payload FROM public.m
 ${options.harmless ? "-- Harmless SQL comment control.\n" : ""}${upgrade}
 ${assert(`NOT EXISTS (SELECT FROM claim_before b LEFT JOIN public.measure_claims c ON c.id=b.id WHERE b.payload IS DISTINCT FROM to_jsonb(c))`, "Upgrade changed historical claims")}
 ${assert(`SELECT convalidated=${options.historical && options.historical !== "recipient" ? "false" : "true"} FROM pg_constraint WHERE conname='measure_claims_period_fund_fk' AND conrelid='public.measure_claims'::regclass`, "Wrong historical validation state")}
-${assert(`SELECT convalidated=${options.historical && options.historical !== "period" ? "false" : "true"} FROM pg_constraint WHERE conname='measure_claims_recipient_fund_fk' AND conrelid='public.measure_claims'::regclass`, "Wrong historical recipient validation state")}
+${assert(`SELECT convalidated=${options.historical === "both" || options.historical === "recipient" ? "false" : "true"} FROM pg_constraint WHERE conname='measure_claims_recipient_fund_fk' AND conrelid='public.measure_claims'::regclass`, "Wrong historical recipient validation state")}
 ${mutate}
 ${role(i.member)}
 ${detach}
@@ -111,7 +118,13 @@ ${refusal(claim(i, "status,submitted_on,decided_by,decided_at,paid_on|'paid','20
 ${refusal(claim(i, "created_by|'"+i.owner+"'", randomUUID()), "23514", "Member forged claim author")}
 ${refusal(claim(i, "", randomUUID(), i.fund, i.otherRecipient), "23503", "Cross-fund recipient accepted")}
 ${refusal(claim(i, "", randomUUID(), i.otherFund, i.otherRecipient), "23503", "Cross-fund period accepted")}
+${refusal(wrongYear(randomUUID(), true), "23503", "Submitted claim accepted a different fiscal year")}
+${refusal(wrongYear(randomUUID()), "23503", "Draft inserted in a different fiscal year")}
 ${claim(i)};
+${refusal(update("fiscal_year_label='FY27'"), "23503", "Draft changed to a different fiscal year")}
+RESET ROLE;
+${refusal(`UPDATE public.measure_fund_periods SET fiscal_year_label='FY27' WHERE id='${i.period}'`, "23503", "Period changed under an existing claim")}
+${role(i.member)}
 ${update("amount=120,description='SYNTHETIC corrected draft'")};
 ${assert(`SELECT amount=120 AND created_by='${i.member}' FROM public.measure_claims WHERE id='${i.claim}'`, "Draft edit or author failed")}
 CREATE TEMP TABLE reviewed AS SELECT updated_at FROM public.measure_claims WHERE id='${i.claim}';
@@ -180,12 +193,13 @@ describe.skipIf(!LIVE_RLS)("measure claim custody on a disposable database", () 
     try { probe({ historicalLink: true, mutation: "reject-detach" }); } catch (error) { failure = error; }
     expect(String((failure as { stderr?: unknown } | undefined)?.stderr)).toContain("Claim backup must belong to the same workspace");
   });
-  it.each(["period", "recipient", "both"] as const)("retains historical %s mismatches without disabling new parent checks", historical => {
+  it.each(["period", "recipient", "both", "year"] as const)("retains historical %s mismatches without disabling new parent checks", historical => {
     expect(probe({ historical })).toContain("claim-custody-verified");
   });
   it.each([
     ["documents", "Foreign workspace document accepted"], ["decision", "Member inserted a paid claim"],
     ["parent", "Cross-fund recipient accepted"], ["period-parent", "Cross-fund period accepted"],
+    ["year", "Submitted claim accepted a different fiscal year"],
   ] as const)("detects the missing %s guard through a real write", (mutation, message) => {
     let failure: unknown;
     try { probe({ mutation }); } catch (error) { failure = error; }

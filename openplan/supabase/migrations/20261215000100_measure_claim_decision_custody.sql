@@ -5,10 +5,16 @@
 ALTER TABLE public.measure_recipients
   ADD CONSTRAINT measure_recipient_fund_workspace_uniq UNIQUE (id, measure_fund_id, workspace_id);
 
+-- A claim is counted by its own year in exports. Match the period's year
+-- on direct filing, draft edits and period corrections, even when two
+-- transactions write at the same time. Do not move a filed claim across years.
+ALTER TABLE public.measure_fund_periods
+  ADD CONSTRAINT measure_period_claim_year_uniq UNIQUE (id, measure_fund_id, workspace_id, fiscal_year_label);
+
 ALTER TABLE public.measure_claims
   ADD CONSTRAINT measure_claims_period_fund_fk
-    FOREIGN KEY (period_id, measure_fund_id, workspace_id)
-    REFERENCES public.measure_fund_periods (id, measure_fund_id, workspace_id)
+    FOREIGN KEY (period_id, measure_fund_id, workspace_id, fiscal_year_label)
+    REFERENCES public.measure_fund_periods (id, measure_fund_id, workspace_id, fiscal_year_label)
     ON DELETE RESTRICT NOT VALID,
   ADD CONSTRAINT measure_claims_recipient_fund_fk
     FOREIGN KEY (recipient_id, measure_fund_id, workspace_id)
@@ -18,10 +24,11 @@ ALTER TABLE public.measure_claims
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT FROM public.measure_claims c LEFT JOIN public.measure_fund_periods p
-    ON (p.id,p.measure_fund_id,p.workspace_id)=(c.period_id,c.measure_fund_id,c.workspace_id) WHERE p.id IS NULL) THEN
+    ON (p.id,p.measure_fund_id,p.workspace_id,p.fiscal_year_label)
+      =(c.period_id,c.measure_fund_id,c.workspace_id,c.fiscal_year_label) WHERE p.id IS NULL) THEN
     ALTER TABLE public.measure_claims VALIDATE CONSTRAINT measure_claims_period_fund_fk;
   ELSE
-    RAISE WARNING 'Historical claim period/fund mismatches retained; reconcile before validating measure_claims_period_fund_fk';
+    RAISE WARNING 'Historical claim period/fund/fiscal year mismatches retained; reconcile before validating measure_claims_period_fund_fk';
   END IF;
   IF NOT EXISTS (SELECT FROM public.measure_claims c LEFT JOIN public.measure_recipients r
     ON (r.id,r.measure_fund_id,r.workspace_id)=(c.recipient_id,c.measure_fund_id,c.workspace_id) WHERE r.id IS NULL) THEN
