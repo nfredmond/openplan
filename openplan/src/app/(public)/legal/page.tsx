@@ -1,20 +1,20 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import { publishedValidationCeiling } from "@/lib/examples/published-ceiling";
+import { describePublishedComparison } from "@/lib/examples/published-ceiling";
 
 export const metadata: Metadata = {
   // No product name here: the root layout appends it via `title.template`.
   title: "Legal Notice",
   description:
-    "Combined legal notice for OpenPlan: open-source license boundary, hosted-service posture, AI disclosure, and screening-grade limits.",
+    "What the OpenPlan license covers, how AI assists staff and what a screening result can support.",
 };
 
 const operatingPosture = [
   {
-    title: "Internal prototype posture",
+    title: "Internal prototypes",
     description:
-      "Some OpenPlan modules (notably the behavioral modeling runtime) are labeled internal prototype only. Those outputs are shared with caveats, not as planning-grade conclusions.",
+      "Keep results marked “internal prototype only” within the development team. They cannot support a planning decision.",
   },
   {
     title: "Open-source license boundary",
@@ -29,7 +29,7 @@ const operatingPosture = [
   {
     title: "Screening-grade boundary",
     description:
-      "Where a module produces screening-grade output, the platform marks it as such on the surface that shows it. Planning-grade consumption is not permitted until the underlying evidence is promoted by a qualified reviewer.",
+      "Check each result's stated use, coverage and limits. Before relying on a model for a planning decision, staff must check independent validation for the intended use and place. Professional review alone cannot establish accuracy.",
   },
 ];
 
@@ -39,13 +39,9 @@ const aiDisclosure = [
   "AI-drafted content must not be misrepresented as independently verified analysis. The platform is built to surface this distinction, and users of the platform agree to honor it.",
 ];
 
-// Computed from the published example records, never restated: a hardcoded
-// figure here silently went stale the moment a new example published
-// (2026-08-03 review). The date and source run travel with the number.
-const ceiling = publishedValidationCeiling();
-
 const modelLimits = [
-  `Behavioral modeling runtime outputs carry a documented error envelope. The worst published validation figure is max APE ${ceiling.maxApePercent}% (${ceiling.label}, ${ceiling.runDate}), suitable for screening-grade comparison, not for funding-grade conclusions. This ceiling is computed from the published example records and updates when a new one is published.`,
+  describePublishedComparison(),
+  "OpenPlan has not established nationwide accuracy for AequilibraE or ActivitySim. Each model needs separate validation for the proposed use. Agreement between the two models does not establish accuracy.",
   "Aerial imagery outputs (orthos, models, surfaces) produced through the Aerial Operations OS modules are measurable but prototype-grade until the QA bundle for that mission is signed off.",
   "Grants and RTP decision records are authoritative once a packet is adopted by the responsible agency, not before. Drafts, preset packets, and preview surfaces are not substitutes for adopted records.",
 ];
@@ -61,17 +57,16 @@ const covenant = [
 
 export default function LegalPage() {
   return (
-    <main className="public-page">
+    <div className="public-page">
       <div className="public-page-backdrop" />
 
       <section className="public-hero-grid">
         <article className="public-hero">
           <p className="public-kicker">Legal notice</p>
           <div className="public-headline-block">
-            <h1 className="public-title">Combined safety harbor: how OpenPlan is governed as open-source software.</h1>
+            <h1 className="public-title">Using OpenPlan software, data and model results</h1>
             <p className="public-lead max-w-4xl">
-              This page consolidates the open-source license boundary, hosted-service posture, AI disclosures, and model-output limits that govern OpenPlan today.
-              It is the authoritative source for the &ldquo;internal prototype only&rdquo; and screening-grade language that appears elsewhere in the platform.
+              Check what the license covers before reusing code or data. Review the limits on AI drafts, internal prototypes and screening results before using them in a staff report.
             </p>
           </div>
 
@@ -88,11 +83,11 @@ export default function LegalPage() {
 
         <aside className="public-rail">
           <div>
-            <p className="public-rail-kicker">Posture summary</p>
-            <h2 className="public-rail-title">Screening-grade today, planning-grade only where promoted.</h2>
+            <p className="public-rail-kicker">Before citing a result</p>
+            <h2 className="public-rail-title">Check the evidence for the decision at hand.</h2>
           </div>
           <p className="public-rail-copy">
-            OpenPlan distinguishes between planning-grade outputs and modules that are still labeled internal prototype only. The difference is surfaced on the screen, not hidden behind marketing copy.
+            Keep prototype results within the development team. Before citing a result, check which places, years and uses the evidence covers.
           </p>
         </aside>
       </section>
@@ -193,6 +188,6 @@ export default function LegalPage() {
           </div>
         </article>
       </section>
-    </main>
+    </div>
   );
 }

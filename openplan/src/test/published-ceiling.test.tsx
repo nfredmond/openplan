@@ -7,26 +7,30 @@ import {
   worstPublishedRecord,
   PUBLISHED_VALIDATION_RECORDS,
 } from "@/lib/examples/published-ceiling";
-import { NEVADA_COUNTY_MAX_APE_PERCENT } from "@/lib/examples/nevada-county-2026-03-24";
+import {
+  NEVADA_COUNTY_MAX_APE_PERCENT,
+  NEVADA_COUNTY_RUN_CONTEXT,
+  NEVADA_COUNTY_SCREENING_GATE,
+} from "@/lib/examples/nevada-county-2026-03-24";
 import LegalPage from "@/app/(public)/legal/page";
+import PublicLandingPage from "@/app/(public)/page";
 
 /**
- * /legal's "worst published validation figure" is COMPUTED from the example
- * records, never restated. The page previously hardcoded "237.62" as "the
- * current published ceiling" — a sentence that silently becomes false the
- * moment a new example record publishes (2026-08-03 review). Nathaniel's
- * call (2026-08-04): live ceiling + guard, computed from PUBLISHED records
- * only — a public page must never aggregate tenant validation data.
+ * The August 4 decision requires Legal to derive the maximum from published
+ * examples alone. A public page must never aggregate tenant validation data
+ * or imply that another run will stay within the observed maximum.
  */
 
 describe("published validation ceiling", () => {
-  it("picks the worst record (computation, checked with a synthetic set)", () => {
-    const worst = worstPublishedRecord([
-      { label: "a", runDate: "2026-01-01", maxApePercent: 12.5 },
-      { label: "b", runDate: "2026-02-01", maxApePercent: 300.1 },
-      { label: "c", runDate: "2026-03-01", maxApePercent: 55 },
-    ]);
-    expect(worst.label).toBe("b");
+  it("keeps the source, engine and status with the largest observed error", () => {
+    const examples = [
+      { label: "a", runDate: "2026-01-01", maxApePercent: 12.5, engine: "Method A", countsSource: "East", status: "Draft" },
+      { label: "b", runDate: "2026-02-01", maxApePercent: 300.1, engine: "Method B", countsSource: "West", status: "Prototype" },
+      { label: "c", runDate: "2026-03-01", maxApePercent: 55, engine: "Method C", countsSource: "North", status: "Unassessed" },
+    ];
+    const expected = { ...examples[1] };
+    expect(worstPublishedRecord(examples)).toEqual(expected);
+    expect(worstPublishedRecord([...examples].reverse())).toEqual(expected);
     expect(() => worstPublishedRecord([])).toThrow(/cannot state a ceiling/);
   });
 
@@ -37,26 +41,42 @@ describe("published validation ceiling", () => {
     expect(PUBLISHED_VALIDATION_RECORDS.length).toBeGreaterThan(0);
   });
 
-  it("/legal renders the computed figure with its source and date", () => {
-    render(<LegalPage />);
+  it("/legal bounds the computed error to its source, date, sample and prototype status", () => {
+    const { container } = render(<LegalPage />);
     const ceiling = publishedValidationCeiling();
-    const sentence = screen.getByText(
-      new RegExp(`max APE ${String(ceiling.maxApePercent).replace(".", "\\.")}%.*${ceiling.runDate}`)
-    );
-    expect(sentence.textContent).toContain(ceiling.label);
+    const sentence = screen.getByText(/maximum absolute percent error of/i);
+    for (const fact of [`${ceiling.maxApePercent}%`, ceiling.label, ceiling.runDate, NEVADA_COUNTY_RUN_CONTEXT.engine,
+      NEVADA_COUNTY_RUN_CONTEXT.countsSource, NEVADA_COUNTY_SCREENING_GATE.statusLabel, "sets no error bound"]) {
+      expect(sentence.textContent).toContain(fact);
+    }
+    expect(container).toHaveTextContent(/not established nationwide accuracy for AequilibraE or ActivitySim/);
+    expect(container).toHaveTextContent(/agreement between the two models does not establish accuracy/i);
+    expect(container).toHaveTextContent(/professional review alone cannot establish accuracy/i);
+    expect(container).not.toHaveTextContent(/documented error envelope|suitable for screening-grade comparison/i);
   });
 
-  it("no page restates the figure as a literal — the fixture is the only source", () => {
+  it("describes an operator review and source limits without guaranteeing human review or nationwide coverage", () => {
+    const { container } = render(<PublicLandingPage />);
+    expect(container).toHaveTextContent(/approve or withhold/);
+    expect(container).toHaveTextContent(/coverage varies by source and place/i);
+    expect(container).toHaveTextContent(/missing data do not mean/i);
+    expect(container).toHaveTextContent(/cannot establish a forecast, an engineering design or a CEQA determination/);
+    expect(container).not.toHaveTextContent(/person reading it first|good for comparing options, setting priorities/i);
+  });
+
+  it("takes the displayed maximum from the published record", () => {
     // If a new example ships with a worse figure, every surface must follow
     // the computation. A page that hardcodes the number would keep telling
     // the public the old ceiling.
     const pages = [
       path.join(process.cwd(), "src", "app", "(public)", "legal", "page.tsx"),
+      path.join(process.cwd(), "src", "app", "(public)", "page.tsx"),
+      path.join(process.cwd(), "src", "lib", "examples", "published-ceiling.ts"),
       path.join(process.cwd(), "src", "app", "(public)", "examples", "page.tsx"),
     ];
     for (const page of pages) {
       expect(
-        readFileSync(page, "utf8").includes("237.62"),
+        readFileSync(page, "utf8").includes(String(publishedValidationCeiling().maxApePercent)),
         `${path.relative(process.cwd(), page)} restates the ceiling as a literal`
       ).toBe(false);
     }

@@ -4511,6 +4511,12 @@
     align-content: start;
   }
 
+  /* A native Tab scroll can align the link itself with the edge of the
+     scrolling panel. Keep the 3px focus outline and its 3px offset in view. */
+  .dashboard-panel :is(a, summary, button) {
+    scroll-margin-block: 0.75rem;
+  }
+
   .dashboard-panel-header {
     display: flex;
     align-items: baseline;

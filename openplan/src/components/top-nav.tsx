@@ -31,7 +31,7 @@ export async function TopNav() {
   }
 
   return (
-    <header className="sticky top-0 z-40 border-b border-border/70 bg-background/94 backdrop-blur-md">
+    <header className="border-b border-border/70 bg-background">
       <div className="mx-auto grid w-full max-w-[88rem] gap-3 px-4 py-3 sm:px-6 sm:py-4 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,0.9fr)] lg:px-8">
         <Link
           href="/"

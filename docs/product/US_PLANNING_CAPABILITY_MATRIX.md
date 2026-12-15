@@ -55,8 +55,10 @@ The [registry](US_PLANNING_CAPABILITY_REGISTRY.json) has 99 assessments.
 No dimension is proven. No row is classified missing. An unassessed row
 can still have missing functions. The separate [jurisdiction inventory](../../openplan/src/lib/jurisdiction-readiness/registry.v1.json)
 has one supported, 62 partial, 164 unavailable and 53 unassessed job claims.
-Its sources still need a new jurisdiction-by-jurisdiction review. This
-reconciliation leaves its assessment dates and all scope statuses unchanged.
+The [December 13 review](../reviews/2026-12-13-jurisdiction-evidence.md)
+checks all 280 claims against registered implementations and retained work.
+It corrects 64 descriptions or evidence links and preserves every rating.
+Current law, source availability and actual outputs still need checks for each intended use.
 
 [Safety and SS4A](capability-evidence/first-proven-job/README.md),
 [engagement](capability-evidence/second-proven-job/README.md) and
@@ -150,7 +152,7 @@ This is a source inventory of all authenticated application module families, wit
 | Consultancies | Partial | Multi-client authority, confidentiality, records transfer, client review and acceptance. Workspace-home authority is a known counterexample. |
 | Nonprofits, community groups and independent planners | Not assessed | Accessible limited-capacity self-service, permitted data access, durable operation and public/agency handoff. |
 
-All 50 states and DC remain required. California is partial; every other state and DC is not-assessed against the complete contract. The five territory entries remain not-assessed. The readiness registry has an entry for all 56 jurisdictions (November 2, 2026): three California/Oregon/Puerto Rico exemplars and 53 entries derived from the code inventory. They disclose source/adapter/authority limits; they do not prove complete support in any jurisdiction. Source: `openplan/src/lib/jurisdiction-readiness/registry.v1.json` and the capability registry.
+All 50 states and DC remain required. California has partial coverage against the complete contract. The other 49 states, DC and the five inhabited territories remain unassessed at that level. The readiness registry covers five narrower jobs across all 56 jurisdictions. Its California, Oregon and Puerto Rico examples include historical workflow evidence. The other 53 entries start from the code inventory. A case in one place establishes only the work it exercised there.
 
 California needs statewide, metropolitan, suburban, rural, mountain, coastal, border and tribal proof. Nationwide coverage must add island, remote and other contexts California cannot represent. Legal authority may overlap or span boundaries; study geometry, place identity, responsible agency, and applicable legal regime need independent evidence. No neighboring-state result, federal source, national median or geocoder match fills a required jurisdiction cell.
 

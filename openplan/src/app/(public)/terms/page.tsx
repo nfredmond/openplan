@@ -51,7 +51,7 @@ const changeExpectations = [
 
 export default function TermsPage() {
   return (
-    <main className="public-page">
+    <div className="public-page">
       <div className="public-page-backdrop" />
 
       <section className="public-hero-grid">
@@ -77,7 +77,7 @@ export default function TermsPage() {
 
         <aside className="public-rail">
           <div>
-            <p className="public-rail-kicker">Operating posture</p>
+            <p className="public-rail-kicker">What the license covers</p>
             <h2 className="public-rail-title">Open source, with honest limits stated.</h2>
           </div>
           <p className="public-rail-copy">
@@ -182,6 +182,6 @@ export default function TermsPage() {
           </div>
         </article>
       </section>
-    </main>
+    </div>
   );
 }
