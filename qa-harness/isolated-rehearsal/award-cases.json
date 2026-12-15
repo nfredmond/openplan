@@ -1036,6 +1036,13 @@
       "`${ledger.rejectedCount} record${ledger.rejectedCount === 1 ? \"\" : \"s\"} (included in claimed totals)`",
       "reimbursement-worksheet.test.ts",
       "explains why draft and rejected subtotals"
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      "Claimed totals include invoices under internal review and those submitted, approved for payment or paid.",
+      "Only paid invoices count as claimed.",
+      "reimbursement-worksheet.test.ts",
+      "renders every disclosure the ledger"
     ]
   ]
 }
