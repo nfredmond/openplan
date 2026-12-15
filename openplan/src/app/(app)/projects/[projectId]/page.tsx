@@ -54,6 +54,7 @@ import { resolveBoundStageGateTemplate } from "@/lib/stage-gates/bound-template"
 import { buildProjectTimelineItems } from "./_components/_timeline";
 import { loadProjectDocumentsLane } from "./_components/_documents-lane";
 import { ProjectDocumentsPanel } from "./_components/project-documents-panel";
+import { readProjectRtpCycles, recentProjectReports } from "./_components/_overview-reads";
 import { buildProjectReportQueueItems } from "./_components/_report-queue";
 import {
   loadProjectRecordLanes,
@@ -91,47 +92,11 @@ import type {
   ProjectRtpLinkRow,
   ProjectSafetyIngestRow,
   RecentRun,
-  RtpCycleRow,
   TimelineItem,
   WorkspaceRow,
 } from "./_components/_types";
 import { isUuid } from "@/lib/uuid";
 import { loadProjectRecordForRequest } from "./_components/project-record-for-request";
-
-// The project shows up to four reports. Only a complete, scoped response can
-// establish that the list is empty or that every packet in that sample is current.
-async function recentProjectReports(
-  client: Awaited<ReturnType<typeof createClient>>,
-  project: { id: string; workspace_id: string }
-) {
-  const unavailable = { data: [], count: null, error: { message: "The recent report list could not be verified." } };
-  try {
-    const result = await client
-      .from("reports")
-      .select(
-        "id, workspace_id, project_id, title, summary, report_type, status, updated_at, generated_at, latest_artifact_kind",
-        { count: "exact" }
-      )
-      .eq("workspace_id", project.workspace_id)
-      .eq("project_id", project.id)
-      .order("updated_at", { ascending: false })
-      .order("id", { ascending: false })
-      .limit(4);
-    if (result.error) return { ...unavailable, error: result.error };
-    const { data, count } = result;
-    if (count === null || !Number.isSafeInteger(count) || count < 0 || !Array.isArray(data) ||
-        data.length !== Math.min(4, count)) return unavailable;
-    const ids = new Set<string>();
-    for (const row of data) {
-      if (row?.workspace_id !== project.workspace_id || row.project_id !== project.id ||
-          typeof row.id !== "string" || !row.id.trim() || ids.has(row.id)) return unavailable;
-      ids.add(row.id);
-    }
-    return result;
-  } catch {
-    return unavailable;
-  }
-}
 
 // A pending COLUMN is a pending schema too, and looksLikePendingSchema used to
 // recognise only a pending TABLE. PostgREST answers a select naming a column the
@@ -262,35 +227,11 @@ export default async function ProjectDetailPage({
   // Named so an unset project can state the REAL fallback instead of inventing one.
   const workspaceHomeGeographyLabel = homeGeographyLabel(workspaceHomeGeography);
 
-  const projectRtpLinkResult = await supabase
-    .from("project_rtp_cycle_links")
-    .select("id, rtp_cycle_id, portfolio_role, priority_rationale, priority_scores, evidence_model_run_id, horizon_band_id, estimated_cost, cost_basis_year, created_at")
-    .eq("project_id", project.id)
-    .order("created_at", { ascending: false });
-
-  const rtpLinkLane = laneOutcome(reads, "RTP cycles this project is linked to", projectRtpLinkResult);
+  const projectRtpLinkResult = await readProjectRtpCycles(supabase, project);
+  const rtpLinkLane = laneOutcome(reads, "regional plan cycles and this project’s links", projectRtpLinkResult);
   const projectRtpLinkRows = rtpLinkLane.rows as ProjectRtpLinkRow[];
-  const projectRtpLinksPending = rtpLinkLane.pending;
-
   const linkedRtpCycleIds = projectRtpLinkRows.map((item) => item.rtp_cycle_id);
-  const linkedRtpCyclesResult = linkedRtpCycleIds.length
-    ? await supabase
-        .from("rtp_cycles")
-        .select("id, title, status, geography_label, horizon_start_year, horizon_end_year")
-        .in("id", linkedRtpCycleIds)
-    : { data: [], error: null };
-  const linkedRtpCycleLane = laneOutcome(reads, "the linked RTP cycles themselves", linkedRtpCyclesResult);
-  const linkedRtpCyclesPending = linkedRtpCycleLane.pending;
-  const linkedRtpCycles = linkedRtpCycleLane.rows as RtpCycleRow[];
-
-  const workspaceRtpCyclesResult = await supabase
-    .from("rtp_cycles")
-    .select("id, title, status, geography_label, horizon_start_year, horizon_end_year")
-    .eq("workspace_id", project.workspace_id)
-    .order("updated_at", { ascending: false });
-  const workspaceRtpCycleLane = laneOutcome(reads, "this workspace's RTP cycles", workspaceRtpCyclesResult);
-  const workspaceRtpCyclesPending = workspaceRtpCycleLane.pending;
-  const workspaceRtpCycles = workspaceRtpCycleLane.rows as RtpCycleRow[];
+  const workspaceRtpCycles = projectRtpLinkResult.cycles;
 
   // RTP "why" engine: attributed modeling evidence. Load the workspace's succeeded
   // runs for the evidence-run picker, plus the VMT/GHG KPIs of any run already
@@ -336,7 +277,7 @@ export default async function ProjectDetailPage({
   );
   laneOutcome(reads, "the horizon periods of the linked plans", rtpHorizonBands.result);
 
-  const rtpCycleById = new Map(linkedRtpCycles.map((cycle) => [cycle.id, cycle]));
+  const rtpCycleById = new Map(workspaceRtpCycles.map((cycle) => [cycle.id, cycle]));
   const existingRtpLinks = projectRtpLinkRows
     .map((link) => {
       const cycle = rtpCycleById.get(link.rtp_cycle_id);
@@ -1050,7 +991,7 @@ export default async function ProjectDetailPage({
   // keys are `ProjectSpineReadinessLaneKey`, which the rollup takes verbatim;
   // the crosslink board maps them onto its own eight lanes below.
   const lanePendingSchema = {
-    rtp: projectRtpLinksPending || linkedRtpCyclesPending || workspaceRtpCyclesPending,
+    rtp: rtpLinkLane.pending,
     reports: projectReportsPending || reportArtifactsPending,
     grants: projectFundingProfilePending || fundingAwardsPending || fundingOpportunitiesPending || projectInvoicesPending,
     engagement: engagementCampaignLane.pending,
@@ -1058,7 +999,7 @@ export default async function ProjectDetailPage({
     aerial: aerialEvidencePending,
   };
   const laneUnreadable = {
-    rtp: rtpLinkLane.failed || linkedRtpCycleLane.failed || workspaceRtpCycleLane.failed,
+    rtp: rtpLinkLane.failed,
     reports: projectReportLane.failed || reportPacketsReadFailed,
     grants:
       projectFundingProfileReadFailed || fundingAwardsReadFailed || fundingOpportunitiesReadFailed || projectInvoicesReadFailed,
@@ -1307,7 +1248,7 @@ export default async function ProjectDetailPage({
             constrainedRtpLinkCount,
             illustrativeRtpLinkCount,
             candidateRtpLinkCount,
-            projectRtpLinksPending,
+            rtpReadState: rtpLinkLane.pending ? "pending" : rtpLinkLane.failed ? "unreadable" : "readable",
             workspaceRtpCycles,
             existingRtpLinks,
             availableModelRuns,

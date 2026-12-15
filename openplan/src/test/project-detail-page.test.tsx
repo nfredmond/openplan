@@ -295,12 +295,23 @@ const datasetLinksSelectMock = vi.fn(() => ({ eq: datasetLinksEqMock }));
 
 const projectRtpLinksOrderMock = vi.fn();
 const projectRtpLinksEqMock = vi.fn(() => ({ order: projectRtpLinksOrderMock }));
-const projectRtpLinksSelectMock = vi.fn(() => ({ eq: projectRtpLinksEqMock }));
+const projectRtpLinksWorkspaceMock = vi.fn(() => ({ eq: projectRtpLinksEqMock }));
+const projectRtpLinksSelectMock = vi.fn(() => ({ eq: projectRtpLinksWorkspaceMock }));
 
 const rtpCyclesOrderMock = vi.fn();
 const rtpCyclesEqMock = vi.fn(() => ({ order: rtpCyclesOrderMock }));
-const rtpCyclesInMock = vi.fn();
-const rtpCyclesSelectMock = vi.fn(() => ({ eq: rtpCyclesEqMock, in: rtpCyclesInMock }));
+const rtpCyclesSelectMock = vi.fn(() => ({ eq: rtpCyclesEqMock }));
+
+const rtpCycle = {
+  id: "cycle-1", workspace_id: "workspace-1", title: "Regional plan 2050", status: "draft",
+  geography_label: "Study area", horizon_start_year: 2026, horizon_end_year: 2050,
+};
+const rtpLink = {
+  id: "link-1", workspace_id: rtpCycle.workspace_id, project_id: "70000000-0000-4000-8000-000000000001",
+  rtp_cycle_id: rtpCycle.id, portfolio_role: "constrained", priority_rationale: null, priority_scores: {},
+  evidence_model_run_id: null, created_at: "2026-07-01T00:00:00.000Z", horizon_band_id: null,
+  estimated_cost: null, cost_basis_year: null,
+};
 
 const projectFundingProfileMaybeSingleMock = vi.fn();
 const projectFundingProfileLimitMock = vi.fn();
@@ -786,6 +797,8 @@ function retainedReportJurisdiction(baseline: "current" | "missing" | "invalid")
 describe("ProjectDetailPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    projectRtpLinksOrderMock.mockReset();
+    rtpCyclesOrderMock.mockReset();
     kbEstimateSingleMock.mockResolvedValue({ data: null, error: null });
 
     authGetUserMock.mockResolvedValue({
@@ -927,9 +940,8 @@ describe("ProjectDetailPage", () => {
     meetingsLimitMock.mockResolvedValue({ data: [], error: null });
     invoicesLimitMock.mockResolvedValue({ data: [], error: null });
     datasetLinksOrderMock.mockResolvedValue({ data: [], error: null });
-    projectRtpLinksOrderMock.mockResolvedValue({ data: [], error: null });
-    rtpCyclesOrderMock.mockResolvedValue({ data: [], error: null });
-    rtpCyclesInMock.mockResolvedValue({ data: [], error: null });
+    projectRtpLinksOrderMock.mockResolvedValue({ data: [], count: 0, error: null });
+    rtpCyclesOrderMock.mockResolvedValue({ data: [], count: 0, error: null });
     projectFundingProfileMaybeSingleMock.mockResolvedValue({ data: null, error: null });
     projectFundingProfileLimitMock.mockResolvedValue({ data: [], error: null });
     fundingAwardsLimitMock.mockResolvedValue({ data: [], error: null });
@@ -1279,19 +1291,9 @@ describe("ProjectDetailPage", () => {
   it("asks the database for geometry_ref on model_run_kpis (the run-level filter's load-bearing column)", async () => {
     // The KPI read fires only when a link cites an evidence run, so seed one.
     projectRtpLinksOrderMock.mockResolvedValueOnce({
-      data: [
-        {
-          id: "link-1",
-          rtp_cycle_id: "cycle-1",
-          portfolio_role: "constrained",
-          priority_rationale: null,
-          priority_scores: {},
-          evidence_model_run_id: "run-9",
-          created_at: "2026-07-01T00:00:00.000Z",
-        },
-      ],
-      error: null,
+      data: [{ ...rtpLink, evidence_model_run_id: "run-9" }], count: 1, error: null,
     });
+    rtpCyclesOrderMock.mockResolvedValueOnce({ data: [rtpCycle], count: 1, error: null });
     render(await ProjectDetailPage({ params: Promise.resolve({ projectId: "70000000-0000-4000-8000-000000000001" }) }));
 
     // The mocked client returns the fixture whatever columns are asked for,
@@ -1890,11 +1892,87 @@ describe("ProjectDetailPage", () => {
       expect(reportList.queryByText(/1 most recent reports|recent packets current/i)).toBeNull();
     });
 
+    function checkRegionalCounts(values: string[]) {
+      const plan = within(screen.getByRole("heading", { name: "This project in the regional plan" }).closest("article")!);
+      const counts = ["Linked cycles", "Constrained", "Illustrative", "Candidate"].map(
+        (label) => plan.getByText(label).closest(".module-summary-card")!.querySelector(".module-summary-value")!.textContent
+      );
+      expect(counts).toEqual(values);
+      const summary = screen.getByText("RTP cycles").closest(".module-summary-card")!;
+      expect(summary.querySelector(".module-summary-value")!.textContent).toBe(values[0]);
+    }
+
     it("gives staff a setup step for unavailable regional plan links", async () => {
-      projectRtpLinksOrderMock.mockResolvedValueOnce({ data: null, error: { code: "42P01", message: 'relation "project_rtp_links" does not exist' } });
+      projectRtpLinksOrderMock.mockResolvedValueOnce({ data: null, error: { code: "42P01", message: 'relation "project_rtp_cycle_links" does not exist' } });
       await renderPage();
-      expect(screen.getByText("An administrator needs to finish setting up regional plan links.")).toBeVisible();
+      expect(screen.getByText(/Regional plan links and counts are unavailable until setup is complete/)).toBeVisible();
+      expect(screen.getByText(/Whoever runs this OpenPlan can turn it on/)).toBeVisible();
       expect(document.body.textContent).not.toContain("Run the latest migration");
+      checkRegionalCounts(Array(4).fill("Unavailable"));
+      expect(screen.queryByTestId("project-rtp-linker")).toBeNull();
+    });
+
+    it("counts regional plan roles within the project and workspace", async () => {
+      projectRtpLinksOrderMock.mockResolvedValueOnce({ data: [rtpLink], count: 1, error: null });
+      rtpCyclesOrderMock.mockResolvedValueOnce({ data: [rtpCycle], count: 1, error: null });
+      await renderPage();
+      checkRegionalCounts(["1", "1", "0", "0"]);
+      expect(screen.getByTestId("project-rtp-linker")).toBeVisible();
+      expect(projectRtpLinksSelectMock).toHaveBeenCalledWith(
+        "id, workspace_id, project_id, rtp_cycle_id, portfolio_role, priority_rationale, priority_scores, evidence_model_run_id, horizon_band_id, estimated_cost, cost_basis_year, created_at",
+        { count: "exact" }
+      );
+      expect(projectRtpLinksWorkspaceMock).toHaveBeenCalledWith("workspace_id", "workspace-1");
+      expect(projectRtpLinksEqMock).toHaveBeenCalledWith("project_id", rtpLink.project_id);
+      expect(rtpCyclesSelectMock).toHaveBeenCalledWith(
+        "id, workspace_id, title, status, geography_label, horizon_start_year, horizon_end_year", { count: "exact" }
+      );
+      expect(rtpCyclesEqMock).toHaveBeenCalledWith("workspace_id", "workspace-1");
+    });
+
+    it("shows genuine zero regional links when both lists are empty", async () => {
+      await renderPage();
+      checkRegionalCounts(["0", "0", "0", "0"]);
+      expect(screen.getByTestId("project-rtp-linker")).toBeVisible();
+    });
+
+    it.each([
+      "link error", "cycle error", "link rejection", "cycle rejection", "missing count", "short list",
+      "short cycles", "missing cycle", "foreign link", "foreign project", "foreign cycle", "unknown role",
+      "empty link ID", "empty cycle ID", "duplicate cycle", "duplicate link ID", "duplicate assignment",
+    ])("withholds regional counts and editing on %s", async (fault) => {
+      const denial = { message: "Read failed", code: "42501" };
+      const links = [{ ...rtpLink }];
+      const cycles = [{ ...rtpCycle }];
+      switch (fault) {
+        case "missing cycle": cycles.length = 0; break;
+        case "foreign link": links[0].workspace_id = "foreign"; break;
+        case "foreign project": links[0].project_id = "foreign"; break;
+        case "foreign cycle": cycles[0].workspace_id = "foreign"; break;
+        case "unknown role": links[0].portfolio_role = "invalid"; break;
+        case "empty link ID": links[0].id = " "; break;
+        case "empty cycle ID": cycles[0].id = links[0].rtp_cycle_id = " "; break;
+        case "duplicate cycle": cycles.push({ ...rtpCycle }); break;
+        case "duplicate link ID":
+          cycles.push({ ...rtpCycle, id: "cycle-2" });
+          links.push({ ...rtpLink, rtp_cycle_id: "cycle-2" });
+          break;
+        case "duplicate assignment": links.push({ ...rtpLink, id: "link-2" }); break;
+      }
+      if (fault === "link rejection") projectRtpLinksOrderMock.mockRejectedValueOnce(new Error("link rejection"));
+      else projectRtpLinksOrderMock.mockResolvedValueOnce({
+        data: links, count: fault === "missing count" ? null : fault === "short list" ? 2 : links.length,
+        error: fault === "link error" ? denial : null,
+      });
+      if (fault === "cycle rejection") rtpCyclesOrderMock.mockRejectedValueOnce(new Error("cycle rejection"));
+      else rtpCyclesOrderMock.mockResolvedValueOnce({
+        data: cycles, count: fault === "short cycles" ? 2 : cycles.length, error: fault === "cycle error" ? denial : null,
+      });
+      await renderPage();
+      checkRegionalCounts(Array(4).fill("Unavailable"));
+      expect(screen.getByText(/Regional plan links could not be read/)).toBeVisible();
+      expect(screen.queryByTestId("project-rtp-linker")).toBeNull();
+      expect(screen.queryByText(/RTP 1 linked/)).toBeNull();
     });
 
     it("keeps the four-report scope visible when all recent reports are current", async () => {
