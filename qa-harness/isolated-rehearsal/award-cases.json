@@ -8227,6 +8227,132 @@
       "      `Funding opportunities: ${opportunityCount} total · ${openCount} open or upcoming · ${closingSoonCount} closing soon · ${overdueDecisionCount} overdue decision${overdueDecisionCount === 1 ? \"\" : \"s\"} · ${pursueCount} marked pursue · ${pursueCount} active pursuit${activePursueCount === 1 ? \"\" : \"s\"}`",
       "assistant-chat-context.test.ts",
       "serializes project context"
+    ],
+    [
+      "src/lib/assistant/respond.ts",
+      "      ...(reimbursement ? [reimbursement] : []),",
+      "      ...(reimbursement ? [reimbursement] : []) /* same result */,",
+      "assistant-context-load.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/respond.ts",
+      "      ...(reimbursement ? [reimbursement] : []),",
+      "      ...[],",
+      "assistant-context-load.test.ts",
+      "keeps independent reimbursement evidence"
+    ],
+    [
+      "src/lib/assistant/respond.ts",
+      "  const reimbursement = reimbursementNote(context.fundingSummary);",
+      "  const reimbursement = reimbursementNote(context.fundingSummary); /* same result */",
+      "assistant-context-load.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/respond.ts",
+      "  const reimbursement = reimbursementNote(context.fundingSummary);",
+      "  const reimbursement = \"No errors.\";",
+      "assistant-context-load.test.ts",
+      "keeps independent reimbursement evidence"
+    ],
+    [
+      "src/lib/assistant/respond.ts",
+      "      \"Gap after likely dollars: Unknown\",\n      `Uninvoiced awards: ${uninvoicedEvidence(context.fundingSummary)}`,\n    ],",
+      "      \"Gap after likely dollars: Unknown\",\n      `Uninvoiced awards: ${uninvoicedEvidence(context.fundingSummary) /* same result */}`,\n    ],",
+      "assistant-context-load.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/respond.ts",
+      "      \"Gap after likely dollars: Unknown\",\n      `Uninvoiced awards: ${uninvoicedEvidence(context.fundingSummary)}`,\n    ],",
+      "      \"Gap after likely dollars: Unknown\",\n      `Uninvoiced awards: ${\"Unassessed\"}`,\n    ],",
+      "assistant-context-load.test.ts",
+      "keeps independent reimbursement evidence"
+    ],
+    [
+      "src/lib/assistant/respond.ts",
+      "      \"Gap after likely dollars: Unknown\",\n      `Uninvoiced awards: ${uninvoicedEvidence(context.fundingSummary)}`,\n    ],",
+      "      \"Gap after likely dollars: Unknown\",\n      `Uninvoiced awards: ${uninvoicedEvidence(context.fundingSummary) /* same result */}`,\n    ],",
+      "assistant-context-load.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/respond.ts",
+      "      \"Gap after likely dollars: Unknown\",\n      `Uninvoiced awards: ${uninvoicedEvidence(context.fundingSummary)}`,\n    ],",
+      "      \"Gap after likely dollars: Unknown\",\n      `Uninvoiced awards: ${\"$0\"}`,\n    ],",
+      "assistant-context-load.test.ts",
+      "keeps independent reimbursement evidence"
+    ],
+    [
+      "src/lib/assistant/context.ts",
+      "      .from(\"funding_opportunities\")\n      .select(\"id, title, opportunity_status, decision_state, expected_award_amount, closes_at, decision_due_at, updated_at, has_source_backed_issuance\", { count: \"exact\" })\n      .eq(\"program_id\", program.id),",
+      "      .from(\"funding_opportunities\")\n      .select(\"id, title, opportunity_status, decision_state, expected_award_amount, closes_at, decision_due_at, updated_at, has_source_backed_issuance\", { count: \"exact\" }) /* same result */\n      .eq(\"program_id\", program.id),",
+      "assistant-context-load.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/context.ts",
+      "      .from(\"funding_opportunities\")\n      .select(\"id, title, opportunity_status, decision_state, expected_award_amount, closes_at, decision_due_at, updated_at, has_source_backed_issuance\", { count: \"exact\" })\n      .eq(\"program_id\", program.id),",
+      "      .from(\"funding_opportunities\")\n      .select(\"id, title, opportunity_status, decision_state, expected_award_amount, closes_at, decision_due_at, updated_at, has_source_backed_issuance\")\n      .eq(\"program_id\", program.id),",
+      "assistant-context-load.test.ts",
+      "preserves award evidence in program answers"
+    ],
+    [
+      "src/lib/assistant/context.ts",
+      "      .from(\"funding_opportunities\")\n      .select(\"id, title, opportunity_status, decision_state, expected_award_amount, closes_at, decision_due_at, updated_at, has_source_backed_issuance\", { count: \"exact\" })\n      .eq(\"program_id\", program.id),",
+      "      .from(\"funding_opportunities\")\n      .select(\"id, title, opportunity_status, decision_state, expected_award_amount, closes_at, decision_due_at, updated_at, has_source_backed_issuance\", { count: \"exact\" }) /* same result */\n      .eq(\"program_id\", program.id),",
+      "assistant-context-load.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/context.ts",
+      "      .from(\"funding_opportunities\")\n      .select(\"id, title, opportunity_status, decision_state, expected_award_amount, closes_at, decision_due_at, updated_at, has_source_backed_issuance\", { count: \"exact\" })\n      .eq(\"program_id\", program.id),",
+      "      .from(\"funding_opportunities\")\n      .select(\"id, title, opportunity_status, decision_state, expected_award_amount, closes_at, decision_due_at, updated_at\", { count: \"exact\" })\n      .eq(\"program_id\", program.id),",
+      "assistant-context-load.test.ts",
+      "preserves award evidence in program answers"
+    ],
+    [
+      "src/lib/assistant/context.ts",
+      "    ),\n  ]);\n\n  const fundingOpportunitiesResult = checkedAssistantOpportunities(rawOpportunities);\n  const opportunitiesAvailable = !fundingOpportunitiesResult.error;\n  const fundingAwardsResult = checkedFundingRead(rawAwards);\n  const fundingInvoicesResult = checkedFundingRead(rawInvoices);",
+      "    ),\n  ]);\n\n  const fundingOpportunitiesResult = checkedAssistantOpportunities(rawOpportunities); /* same result */\n  const opportunitiesAvailable = !fundingOpportunitiesResult.error;\n  const fundingAwardsResult = checkedFundingRead(rawAwards);\n  const fundingInvoicesResult = checkedFundingRead(rawInvoices);",
+      "assistant-context-load.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/context.ts",
+      "    ),\n  ]);\n\n  const fundingOpportunitiesResult = checkedAssistantOpportunities(rawOpportunities);\n  const opportunitiesAvailable = !fundingOpportunitiesResult.error;\n  const fundingAwardsResult = checkedFundingRead(rawAwards);\n  const fundingInvoicesResult = checkedFundingRead(rawInvoices);",
+      "    ),\n  ]);\n\n  const fundingOpportunitiesResult = rawOpportunities;\n  const opportunitiesAvailable = !fundingOpportunitiesResult.error;\n  const fundingAwardsResult = checkedFundingRead(rawAwards);\n  const fundingInvoicesResult = checkedFundingRead(rawInvoices);",
+      "assistant-context-load.test.ts",
+      "keeps independent reimbursement evidence"
+    ],
+    [
+      "src/lib/assistant/context.ts",
+      "    },\n    fundingSummary: {\n      opportunityCount: opportunitiesAvailable ? fundingOpportunities.length : null,\n      opportunitiesUnavailable: !opportunitiesAvailable,\n      openCount: opportunitiesAvailable ? fundingOpenCount : null,",
+      "    },\n    fundingSummary: {\n      opportunityCount: opportunitiesAvailable ? fundingOpportunities.length : null /* same result */,\n      opportunitiesUnavailable: !opportunitiesAvailable,\n      openCount: opportunitiesAvailable ? fundingOpenCount : null,",
+      "assistant-context-load.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/context.ts",
+      "    },\n    fundingSummary: {\n      opportunityCount: opportunitiesAvailable ? fundingOpportunities.length : null,\n      opportunitiesUnavailable: !opportunitiesAvailable,\n      openCount: opportunitiesAvailable ? fundingOpenCount : null,",
+      "    },\n    fundingSummary: {\n      opportunityCount: fundingOpportunities.length,\n      opportunitiesUnavailable: !opportunitiesAvailable,\n      openCount: opportunitiesAvailable ? fundingOpenCount : null,",
+      "assistant-context-load.test.ts",
+      "keeps independent reimbursement evidence"
+    ],
+    [
+      "src/lib/assistant/context.ts",
+      "    },\n    fundingSummary: {\n      opportunityCount: opportunitiesAvailable ? fundingOpportunities.length : null,\n      opportunitiesUnavailable: !opportunitiesAvailable,\n      openCount: opportunitiesAvailable ? fundingOpenCount : null,",
+      "    },\n    fundingSummary: {\n      opportunityCount: opportunitiesAvailable ? fundingOpportunities.length : null /* same result */,\n      opportunitiesUnavailable: !opportunitiesAvailable,\n      openCount: opportunitiesAvailable ? fundingOpenCount : null,",
+      "assistant-context-load.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/context.ts",
+      "    },\n    fundingSummary: {\n      opportunityCount: opportunitiesAvailable ? fundingOpportunities.length : null,\n      opportunitiesUnavailable: !opportunitiesAvailable,\n      openCount: opportunitiesAvailable ? fundingOpenCount : null,",
+      "    },\n    fundingSummary: {\n      opportunityCount: null,\n      opportunitiesUnavailable: !opportunitiesAvailable,\n      openCount: opportunitiesAvailable ? fundingOpenCount : null,",
+      "assistant-context-load.test.ts",
+      "preserves award evidence in program answers"
     ]
   ]
 }
