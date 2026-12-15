@@ -3,7 +3,6 @@ import {
   BILLING_INVOICE_STATUSES,
   buildBillingInvoicePriorityQueue,
   classifyBillingInvoiceAwardSuggestion,
-  resolveExactBillingInvoiceAwardMatch,
   CLAIMED_INVOICE_STATUSES,
   computeInvoiceRetentionWithheld,
   computeNetInvoiceAmount,
@@ -286,11 +285,12 @@ describe("billing invoice record helpers", () => {
       { invoice_number: "ACTIVE-DRAFT", status: "draft", funding_award_id: "award-1", amount: 100 },
     ];
     const classifyRecord = vi.fn(() => ({ priorityTier: 0 }));
-    const queue = buildBillingInvoicePriorityQueue(records, { limit: 1, classifyRecord });
+    const now = new Date("2026-03-15T12:00:00.000Z");
+    const queue = buildBillingInvoicePriorityQueue(records, { limit: 1, classifyRecord, now });
 
     expect(queue.map(({ record }) => record.invoice_number)).toEqual(["ACTIVE-DRAFT"]);
     // Classification sees only active rows, but its match context is the full scoped register.
-    expect(classifyRecord.mock.calls).toEqual([[records[2], records]]);
+    expect(classifyRecord.mock.calls).toEqual([[records[2], records, now]]);
     expect(records.map((record) => record.status)).toEqual([status, status, "draft"]);
   });
 
