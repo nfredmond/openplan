@@ -44,7 +44,11 @@
     "guided-flow-primitive.test.tsx",
     "guided-flow-invariants-guard.test.ts",
     "assistant-context-load.test.ts",
-    "assistant-project-funding-operations.test.ts"
+    "assistant-project-funding-operations.test.ts",
+    "a-claim-above-the-award-needs-a-note.test.ts",
+    "financial-agent-payload-binding.test.ts",
+    "one-pending-schema-classifier.test.ts",
+    "service-role-client-guard.test.ts"
   ],
   "lint": [
     "src/app/(app)/grants/(overview)/page.tsx",
@@ -105,7 +109,9 @@
     "src/test/workspace-operations-summary.test.ts",
     "src/lib/assistant/context.ts",
     "src/test/assistant-context-load.test.ts",
-    "src/test/assistant-project-funding-operations.test.ts"
+    "src/test/assistant-project-funding-operations.test.ts",
+    "src/test/a-claim-above-the-award-needs-a-note.test.ts",
+    "src/test/financial-agent-payload-binding.test.ts"
   ],
   "cases": [
     [
@@ -670,42 +676,42 @@
     ],
     [
       "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
-      "if (exception || markingPaid) {\n        write = write",
-      "if (exception) {\n        write = write",
+      "if (markingPaid) {\n          write = write.filter",
+      "if (exception) {\n          write = write.filter",
       "billing-invoice-detail-route.test.ts",
       "checks the invoice date and keeps"
     ],
     [
       "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
-      ".eq(\"workspace_id\", invoice.workspace_id)",
-      ".eq(\"workspace_id\", invoice.id)",
+      "\"eq\", invoice.workspace_id ?? null)",
+      "\"eq\", invoice.id)",
       "billing-invoice-detail-route.test.ts",
       "checks the invoice date and keeps"
     ],
     [
       "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
-      "invoice.invoice_date === null ? \"is\" : \"eq\"",
+      "invoice.invoice_date == null ? \"is\" : \"eq\"",
       "\"eq\"",
       "billing-invoice-detail-route.test.ts",
       "accepts a genuine new day"
     ],
     [
       "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
-      ".eq(\"amount\", invoice.amount)",
-      ".eq(\"amount\", 0)",
+      "\"eq\", invoice.amount ?? null)",
+      "\"eq\", 0)",
       "billing-invoice-detail-route.test.ts",
       "checks the invoice date and keeps"
     ],
     [
       "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
-      ".eq(\"status\", invoice.status)",
-      ".eq(\"status\", \"paid\")",
+      "\"eq\", invoice.status ?? null)",
+      "\"eq\", \"paid\")",
       "billing-invoice-detail-route.test.ts",
       "checks the invoice date and keeps"
     ],
     [
       "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
-      "invoice.funding_award_id === null ? \"is\" : \"eq\"",
+      "invoice.funding_award_id == null ? \"is\" : \"eq\"",
       "\"eq\"",
       "billing-invoice-detail-route.test.ts",
       "checks the invoice date and keeps"
@@ -1465,6 +1471,664 @@
       "table.lines time { white-space: nowrap; }\n  .invoices table.lines :is(th, td) { padding-inline: 5px; }",
       "proven-job-award-real-pdf.test.ts",
       "accepts the honest variations"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "      projectId: z.string().uuid().nullable(),",
+      "      projectId: z.string().uuid().nullable(), ",
+      "billing-invoice-detail-route.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "      projectId: z.string().uuid().nullable(),",
+      "      projectId: z.string().uuid().nullable().optional(),",
+      "billing-invoice-detail-route.test.ts",
+      "requires a strict complete reviewed link"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "      projectId: z.string().uuid().nullable(),",
+      "      projectId: z.string().uuid().nullable(), ",
+      "billing-invoice-detail-route.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "      projectId: z.string().uuid().nullable(),",
+      "      projectId: z.string().nullable(),",
+      "billing-invoice-detail-route.test.ts",
+      "requires a strict complete reviewed link"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "      fundingAwardId: z.string().uuid().nullable(),",
+      "      fundingAwardId: z.string().uuid().nullable(), ",
+      "billing-invoice-detail-route.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "      fundingAwardId: z.string().uuid().nullable(),",
+      "      fundingAwardId: z.string().uuid().nullable().optional(),",
+      "billing-invoice-detail-route.test.ts",
+      "requires a strict complete reviewed link"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "      fundingAwardId: z.string().uuid().nullable(),",
+      "      fundingAwardId: z.string().uuid().nullable(), ",
+      "billing-invoice-detail-route.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "      fundingAwardId: z.string().uuid().nullable(),",
+      "      fundingAwardId: z.string().nullable(),",
+      "billing-invoice-detail-route.test.ts",
+      "requires a strict complete reviewed link"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "      awardProjectId: z.string().uuid().nullable(),",
+      "      awardProjectId: z.string().uuid().nullable(), ",
+      "billing-invoice-detail-route.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "      awardProjectId: z.string().uuid().nullable(),",
+      "      awardProjectId: z.string().uuid().nullable().optional(),",
+      "billing-invoice-detail-route.test.ts",
+      "requires a strict complete reviewed link"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "      awardProjectId: z.string().uuid().nullable(),",
+      "      awardProjectId: z.string().uuid().nullable(), ",
+      "billing-invoice-detail-route.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "      awardProjectId: z.string().uuid().nullable(),",
+      "      awardProjectId: z.string().nullable(),",
+      "billing-invoice-detail-route.test.ts",
+      "requires a strict complete reviewed link"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "      awardProjectId: z.string().uuid().nullable(),\n    }).strict().optional(),",
+      "      awardProjectId: z.string().uuid().nullable(),\n    }).strict().optional(), ",
+      "billing-invoice-detail-route.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "      awardProjectId: z.string().uuid().nullable(),\n    }).strict().optional(),",
+      "      awardProjectId: z.string().uuid().nullable(),\n    }).optional(),",
+      "billing-invoice-detail-route.test.ts",
+      "requires a strict complete reviewed link"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "value.reviewedLink === undefined || value.fundingAwardId !== undefined",
+      "value.reviewedLink === undefined || value.fundingAwardId !== undefined ",
+      "billing-invoice-detail-route.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "value.reviewedLink === undefined || value.fundingAwardId !== undefined",
+      "true",
+      "billing-invoice-detail-route.test.ts",
+      "requires a strict complete reviewed link"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "reviewedLink.projectId !== invoice.project_id",
+      "reviewedLink.projectId !== invoice.project_id ",
+      "billing-invoice-detail-route.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "reviewedLink.projectId !== invoice.project_id",
+      "false",
+      "billing-invoice-detail-route.test.ts",
+      "refuses a stale reviewed invoice"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "reviewedLink.fundingAwardId !== invoice.funding_award_id",
+      "reviewedLink.fundingAwardId !== invoice.funding_award_id ",
+      "billing-invoice-detail-route.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "reviewedLink.fundingAwardId !== invoice.funding_award_id",
+      "false",
+      "billing-invoice-detail-route.test.ts",
+      "refuses a stale reviewed invoice"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "(parsed.data.fundingAwardId === null && reviewedLink.awardProjectId !== null)",
+      "(parsed.data.fundingAwardId === null && reviewedLink.awardProjectId !== null) ",
+      "billing-invoice-detail-route.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "(parsed.data.fundingAwardId === null && reviewedLink.awardProjectId !== null)",
+      "false",
+      "billing-invoice-detail-route.test.ts",
+      "refuses an ambiguous reviewed destination"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "if (parsed.data.fundingAwardId === null && hasReviewedTerms) return staleLinkResponse();",
+      "if (parsed.data.fundingAwardId === null && hasReviewedTerms) return staleLinkResponse(); ",
+      "billing-invoice-detail-route.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "if (parsed.data.fundingAwardId === null && hasReviewedTerms) return staleLinkResponse();",
+      "if (false) return staleLinkResponse();",
+      "billing-invoice-detail-route.test.ts",
+      "refuses supplied managed terms after a destination downgrade"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "        if (reviewedLink) return staleLinkResponse();\n        return NextResponse.json({ error: \"Funding award is not available in the requested workspace\" }, { status: 400 });",
+      "        if (reviewedLink) return staleLinkResponse();\n        return NextResponse.json({ error: \"Funding award is not available in the requested workspace\" }, { status: 400 }); ",
+      "billing-invoice-detail-route.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "        if (reviewedLink) return staleLinkResponse();\n        return NextResponse.json({ error: \"Funding award is not available in the requested workspace\" }, { status: 400 });",
+      "        return NextResponse.json({ error: \"Funding award is not available in the requested workspace\" }, { status: 400 });",
+      "billing-invoice-detail-route.test.ts",
+      "refuses an ambiguous reviewed destination"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "if (reviewedLink && reviewedLink.awardProjectId !== fundingAward.project_id) return staleLinkResponse();",
+      "if (reviewedLink && reviewedLink.awardProjectId !== fundingAward.project_id) return staleLinkResponse(); ",
+      "billing-invoice-detail-route.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "if (reviewedLink && reviewedLink.awardProjectId !== fundingAward.project_id) return staleLinkResponse();",
+      "if (false) return staleLinkResponse();",
+      "billing-invoice-detail-route.test.ts",
+      "refuses a stale or missing destination project"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "      if (hasReviewedTerms && (!fundingAward.latest_handoff_revision_id ||\n          !fundingAward.current_handoff_revision_id ||\n          parsed.data.awardHandoffRevisionId !== fundingAward.current_handoff_revision_id ||\n          parsed.data.currencyCode !== fundingAward.currency_code)) return staleLinkResponse();",
+      "      if (hasReviewedTerms && (!fundingAward.latest_handoff_revision_id ||\n          !fundingAward.current_handoff_revision_id ||\n          parsed.data.awardHandoffRevisionId !== fundingAward.current_handoff_revision_id ||\n          parsed.data.currencyCode !== fundingAward.currency_code)) return staleLinkResponse(); ",
+      "billing-invoice-detail-route.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "      if (hasReviewedTerms && (!fundingAward.latest_handoff_revision_id ||\n          !fundingAward.current_handoff_revision_id ||\n          parsed.data.awardHandoffRevisionId !== fundingAward.current_handoff_revision_id ||\n          parsed.data.currencyCode !== fundingAward.currency_code)) return staleLinkResponse();",
+      "      // Mutant ignores the supplied managed terms.",
+      "billing-invoice-detail-route.test.ts",
+      "refuses supplied managed terms after a destination downgrade"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "      if (effectiveProjectId && fundingAward.project_id && effectiveProjectId !== fundingAward.project_id) {\n        if (reviewedLink) return staleLinkResponse();",
+      "      if (effectiveProjectId && fundingAward.project_id && effectiveProjectId !== fundingAward.project_id) {\n        if (reviewedLink) return staleLinkResponse(); ",
+      "billing-invoice-detail-route.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "      if (effectiveProjectId && fundingAward.project_id && effectiveProjectId !== fundingAward.project_id) {\n        if (reviewedLink) return staleLinkResponse();",
+      "      if (effectiveProjectId && fundingAward.project_id && effectiveProjectId !== fundingAward.project_id) {",
+      "billing-invoice-detail-route.test.ts",
+      "refuses an ambiguous reviewed destination"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      ".filter(\"project_id\", invoice.project_id == null ? \"is\" : \"eq\", invoice.project_id ?? null)",
+      ".filter(\"project_id\", invoice.project_id == null ? \"is\" : \"eq\", invoice.project_id ?? null) ",
+      "billing-invoice-detail-route.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      ".filter(\"project_id\", invoice.project_id == null ? \"is\" : \"eq\", invoice.project_id ?? null)",
+      "",
+      "billing-invoice-detail-route.test.ts",
+      "refuses a concurrent"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      ".filter(\"project_id\", invoice.project_id == null ? \"is\" : \"eq\", invoice.project_id ?? null)",
+      ".filter(\"project_id\", invoice.project_id == null ? \"is\" : \"eq\", invoice.project_id ?? null) ",
+      "billing-invoice-detail-route.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      ".filter(\"project_id\", invoice.project_id == null ? \"is\" : \"eq\", invoice.project_id ?? null)",
+      ".filter(\"project_id\", \"eq\", invoice.project_id)",
+      "billing-invoice-detail-route.test.ts",
+      "normalizes absent old invoice fields"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      ".filter(\"funding_award_id\", invoice.funding_award_id == null ? \"is\" : \"eq\", invoice.funding_award_id ?? null)",
+      ".filter(\"funding_award_id\", invoice.funding_award_id == null ? \"is\" : \"eq\", invoice.funding_award_id ?? null) ",
+      "billing-invoice-detail-route.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      ".filter(\"funding_award_id\", invoice.funding_award_id == null ? \"is\" : \"eq\", invoice.funding_award_id ?? null)",
+      "",
+      "billing-invoice-detail-route.test.ts",
+      "refuses a concurrent"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      ".filter(\"funding_award_id\", invoice.funding_award_id == null ? \"is\" : \"eq\", invoice.funding_award_id ?? null)",
+      ".filter(\"funding_award_id\", invoice.funding_award_id == null ? \"is\" : \"eq\", invoice.funding_award_id ?? null) ",
+      "billing-invoice-detail-route.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      ".filter(\"funding_award_id\", invoice.funding_award_id == null ? \"is\" : \"eq\", invoice.funding_award_id ?? null)",
+      ".filter(\"funding_award_id\", \"eq\", invoice.funding_award_id)",
+      "billing-invoice-detail-route.test.ts",
+      "normalizes absent old invoice fields"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      ".filter(\"status\", invoice.status == null ? \"is\" : \"eq\", invoice.status ?? null)",
+      ".filter(\"status\", invoice.status == null ? \"is\" : \"eq\", invoice.status ?? null) ",
+      "billing-invoice-detail-route.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      ".filter(\"status\", invoice.status == null ? \"is\" : \"eq\", invoice.status ?? null)",
+      "",
+      "billing-invoice-detail-route.test.ts",
+      "refuses a concurrent"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      ".filter(\"status\", invoice.status == null ? \"is\" : \"eq\", invoice.status ?? null)",
+      ".filter(\"status\", invoice.status == null ? \"is\" : \"eq\", invoice.status ?? null) ",
+      "billing-invoice-detail-route.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      ".filter(\"status\", invoice.status == null ? \"is\" : \"eq\", invoice.status ?? null)",
+      ".filter(\"status\", \"eq\", invoice.status)",
+      "billing-invoice-detail-route.test.ts",
+      "normalizes absent old invoice fields"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      ".filter(\"workspace_id\", invoice.workspace_id == null ? \"is\" : \"eq\", invoice.workspace_id ?? null)",
+      ".filter(\"workspace_id\", invoice.workspace_id == null ? \"is\" : \"eq\", invoice.workspace_id ?? null) ",
+      "billing-invoice-detail-route.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      ".filter(\"workspace_id\", invoice.workspace_id == null ? \"is\" : \"eq\", invoice.workspace_id ?? null)",
+      "",
+      "billing-invoice-detail-route.test.ts",
+      "refuses a concurrent"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      ".filter(\"amount\", invoice.amount == null ? \"is\" : \"eq\", invoice.amount ?? null)",
+      ".filter(\"amount\", invoice.amount == null ? \"is\" : \"eq\", invoice.amount ?? null) ",
+      "billing-invoice-detail-route.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      ".filter(\"amount\", invoice.amount == null ? \"is\" : \"eq\", invoice.amount ?? null)",
+      "",
+      "billing-invoice-detail-route.test.ts",
+      "refuses a concurrent"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      ".filter(\"amount\", invoice.amount == null ? \"is\" : \"eq\", invoice.amount ?? null)",
+      ".filter(\"amount\", invoice.amount == null ? \"is\" : \"eq\", invoice.amount ?? null) ",
+      "billing-invoice-detail-route.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      ".filter(\"amount\", invoice.amount == null ? \"is\" : \"eq\", invoice.amount ?? null)",
+      ".filter(\"amount\", \"eq\", invoice.amount)",
+      "billing-invoice-detail-route.test.ts",
+      "normalizes absent old invoice fields"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "await guardedUpdate().select(INVOICE_SELECT).single()",
+      "await guardedUpdate().select(INVOICE_SELECT).single() ",
+      "billing-invoice-detail-route.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "await guardedUpdate().select(INVOICE_SELECT).single()",
+      "await supabase.from(\"billing_invoice_records\").update(updatePayload).eq(\"id\", invoice.id).select(INVOICE_SELECT).single()",
+      "billing-invoice-detail-route.test.ts",
+      "refuses a concurrent"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "await guardedUpdate().select(INVOICE_SELECT_LEGACY).single()",
+      "await guardedUpdate().select(INVOICE_SELECT_LEGACY).single() ",
+      "billing-invoice-detail-route.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "await guardedUpdate().select(INVOICE_SELECT_LEGACY).single()",
+      "await supabase.from(\"billing_invoice_records\").update(updatePayload).eq(\"id\", invoice.id).select(INVOICE_SELECT_LEGACY).single()",
+      "billing-invoice-detail-route.test.ts",
+      "refuses a concurrent"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "if (exception || markingPaid || reviewedLink) {",
+      "if (exception || markingPaid || reviewedLink) { ",
+      "billing-invoice-detail-route.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "if (exception || markingPaid || reviewedLink) {",
+      "if (exception || markingPaid) {",
+      "billing-invoice-detail-route.test.ts",
+      "refuses a reviewed link matching zero rows"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      ".filter(\"invoice_date\", invoice.invoice_date == null ? \"is\" : \"eq\", invoice.invoice_date ?? null)",
+      ".filter(\"invoice_date\", invoice.invoice_date == null ? \"is\" : \"eq\", invoice.invoice_date ?? null) ",
+      "billing-invoice-detail-route.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      ".filter(\"invoice_date\", invoice.invoice_date == null ? \"is\" : \"eq\", invoice.invoice_date ?? null)",
+      "",
+      "billing-invoice-detail-route.test.ts",
+      "checks the invoice date and keeps the reviewed date through the update"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "if (markingPaid) throw new InvoiceUpdateRefusedError(\"The payment could not be saved. Check the installed database version.\", 409);",
+      "if (markingPaid) throw new InvoiceUpdateRefusedError(\"The payment could not be saved. Check the installed database version.\", 409); ",
+      "billing-invoice-detail-route.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "if (markingPaid) throw new InvoiceUpdateRefusedError(\"The payment could not be saved. Check the installed database version.\", 409);",
+      "if (false) throw new InvoiceUpdateRefusedError(\"The payment could not be saved. Check the installed database version.\", 409);",
+      "billing-invoice-detail-route.test.ts",
+      "refuses a changed payment without retrying"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "if (exception) throw new InvoiceUpdateRefusedError(\"The award explanation could not be saved. Check the installed database version.\", 409);",
+      "if (exception) throw new InvoiceUpdateRefusedError(\"The award explanation could not be saved. Check the installed database version.\", 409); ",
+      "a-claim-above-the-award-needs-a-note.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "if (exception) throw new InvoiceUpdateRefusedError(\"The award explanation could not be saved. Check the installed database version.\", 409);",
+      "if (false) throw new InvoiceUpdateRefusedError(\"The award explanation could not be saved. Check the installed database version.\", 409);",
+      "a-claim-above-the-award-needs-a-note.test.ts",
+      "refuses a stale explanation and never silently drops it on a schema retry"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "allowedKeys: [\"workspaceId\", \"fundingAwardId\"],",
+      "allowedKeys: [\"workspaceId\", \"fundingAwardId\"], ",
+      "financial-agent-payload-binding.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "allowedKeys: [\"workspaceId\", \"fundingAwardId\"],",
+      "allowedKeys: [\"workspaceId\", \"fundingAwardId\", \"reviewedLink\"],",
+      "financial-agent-payload-binding.test.ts",
+      "refuses invoice extra fields"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "if (invoice.award_handoff_revision_id && executionSource !== \"manual\")",
+      "if (invoice.award_handoff_revision_id && executionSource !== \"manual\") ",
+      "financial-agent-payload-binding.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "if (invoice.award_handoff_revision_id && executionSource !== \"manual\")",
+      "if (false)",
+      "financial-agent-payload-binding.test.ts",
+      "refuses an agent link involving a managed"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "if (executionSource !== \"manual\") return NextResponse.json({error:\"Managed award binding has no registered agent action.\"},{status:403});",
+      "if (executionSource !== \"manual\") return NextResponse.json({error:\"Managed award binding has no registered agent action.\"},{status:403}); ",
+      "financial-agent-payload-binding.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "if (executionSource !== \"manual\") return NextResponse.json({error:\"Managed award binding has no registered agent action.\"},{status:403});",
+      "if (false) return NextResponse.json({error:\"Managed award binding has no registered agent action.\"},{status:403});",
+      "financial-agent-payload-binding.test.ts",
+      "refuses an agent link involving a managed"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      ".select(\"id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount, invoice_date\")",
+      ".select(\"id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount, invoice_date\") ",
+      "billing-invoice-detail-route.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      ".select(\"id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount, invoice_date\")",
+      ".select(\"id, workspace_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount, invoice_date\")",
+      "billing-invoice-detail-route.test.ts",
+      "accepts a reviewed ordinary link"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "effectiveProjectId = effectiveProjectId ?? fundingAward.project_id ?? null;",
+      "effectiveProjectId = effectiveProjectId ?? fundingAward.project_id ?? null; ",
+      "billing-invoice-detail-route.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "effectiveProjectId = effectiveProjectId ?? fundingAward.project_id ?? null;",
+      "effectiveProjectId = fundingAward.project_id ?? null;",
+      "billing-invoice-detail-route.test.ts",
+      "preserves the current invoice project on a reviewed"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "if (!fundingAward.current_handoff_revision_id || parsed.data.awardHandoffRevisionId !== fundingAward.current_handoff_revision_id || parsed.data.currencyCode !== fundingAward.currency_code) return NextResponse.json({error:\"Review current award terms before binding this invoice.\"},{status:409});",
+      "if (!fundingAward.current_handoff_revision_id || parsed.data.awardHandoffRevisionId !== fundingAward.current_handoff_revision_id || parsed.data.currencyCode !== fundingAward.currency_code) return NextResponse.json({error:\"Review current award terms before binding this invoice.\"},{status:409}); ",
+      "billing-invoice-detail-route.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "if (!fundingAward.current_handoff_revision_id || parsed.data.awardHandoffRevisionId !== fundingAward.current_handoff_revision_id || parsed.data.currencyCode !== fundingAward.currency_code) return NextResponse.json({error:\"Review current award terms before binding this invoice.\"},{status:409});",
+      "if (false) return NextResponse.json({error:\"Review current award terms before binding this invoice.\"},{status:409});",
+      "billing-invoice-detail-route.test.ts",
+      "requires both current managed terms before linking"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      ".filter(\"project_id\", invoice.project_id == null ? \"is\" : \"eq\", invoice.project_id ?? null)",
+      ".filter(\"project_id\", invoice.project_id == null ? \"is\" : \"eq\", invoice.project_id ?? null) ",
+      "billing-invoice-detail-route.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      ".filter(\"project_id\", invoice.project_id == null ? \"is\" : \"eq\", invoice.project_id ?? null)",
+      "",
+      "billing-invoice-detail-route.test.ts",
+      "refuses a concurrent managed link"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "reviewedLink.awardProjectId !== fundingAward.project_id",
+      "reviewedLink.awardProjectId !== fundingAward.project_id ",
+      "billing-invoice-detail-route.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "reviewedLink.awardProjectId !== fundingAward.project_id",
+      "reviewedLink.awardProjectId === fundingAward.project_id",
+      "billing-invoice-detail-route.test.ts",
+      "accepts a reviewed link when both projects are explicitly null"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      ".filter(\"amount\", invoice.amount == null ? \"is\" : \"eq\", invoice.amount ?? null)",
+      ".filter(\"amount\", invoice.amount == null ? \"is\" : \"eq\", invoice.amount ?? null) ",
+      "billing-invoice-detail-route.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      ".filter(\"amount\", invoice.amount == null ? \"is\" : \"eq\", invoice.amount ?? null)",
+      ".filter(\"amount\", \"eq\", invoice.amount)",
+      "billing-invoice-detail-route.test.ts",
+      "supports an unreviewed old caller with null invoice fields"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "if (isWriteFailure(error)) {",
+      "if (isWriteFailure(error)) { ",
+      "billing-invoice-detail-route.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "if (isWriteFailure(error)) {",
+      "if (isWriteFailure(error) && !reviewedLink) {",
+      "billing-invoice-detail-route.test.ts",
+      "preserves a real reviewed-link write failure"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      ".filter(\"workspace_id\", invoice.workspace_id == null ? \"is\" : \"eq\", invoice.workspace_id ?? null)",
+      ".filter(\"workspace_id\", invoice.workspace_id == null ? \"is\" : \"eq\", invoice.workspace_id ?? null) ",
+      "billing-invoice-detail-route.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      ".filter(\"workspace_id\", invoice.workspace_id == null ? \"is\" : \"eq\", invoice.workspace_id ?? null)",
+      "",
+      "billing-invoice-detail-route.test.ts",
+      "checks the invoice date and keeps the reviewed date through the update"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      ".filter(\"workspace_id\", invoice.workspace_id == null ? \"is\" : \"eq\", invoice.workspace_id ?? null)",
+      ".filter(\"workspace_id\", invoice.workspace_id == null ? \"is\" : \"eq\", invoice.workspace_id ?? null) ",
+      "a-claim-above-the-award-needs-a-note.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      ".filter(\"workspace_id\", invoice.workspace_id == null ? \"is\" : \"eq\", invoice.workspace_id ?? null)",
+      "",
+      "a-claim-above-the-award-needs-a-note.test.ts",
+      "saves a scoped exception without copying or overwriting general notes"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      ".filter(\"project_id\", invoice.project_id == null ? \"is\" : \"eq\", invoice.project_id ?? null)",
+      ".filter(\"project_id\", invoice.project_id == null ? \"is\" : \"eq\", invoice.project_id ?? null) ",
+      "a-claim-above-the-award-needs-a-note.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      ".filter(\"project_id\", invoice.project_id == null ? \"is\" : \"eq\", invoice.project_id ?? null)",
+      "",
+      "a-claim-above-the-award-needs-a-note.test.ts",
+      "checks a claimed request relinked to another award"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "await guardedUpdate().select(INVOICE_SELECT_LEGACY).single()",
+      "await guardedUpdate().select(INVOICE_SELECT_LEGACY).single() ",
+      "a-claim-above-the-award-needs-a-note.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "await guardedUpdate().select(INVOICE_SELECT_LEGACY).single()",
+      "await supabase.from(\"billing_invoice_records\").update(updatePayload).eq(\"id\", invoice.id).select(INVOICE_SELECT_LEGACY).single()",
+      "a-claim-above-the-award-needs-a-note.test.ts",
+      "uses the legacy projection only for an ordinary update"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      ".select(\"id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount, invoice_date\")",
+      ".select(\"id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount, invoice_date\") ",
+      "a-claim-above-the-award-needs-a-note.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      ".select(\"id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount, invoice_date\")",
+      ".select(\"id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount\")",
+      "a-claim-above-the-award-needs-a-note.test.ts",
+      "refuses a move into review that passes the ceiling"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      ".filter(\"amount\", invoice.amount == null ? \"is\" : \"eq\", invoice.amount ?? null)",
+      ".filter(\"amount\", invoice.amount == null ? \"is\" : \"eq\", invoice.amount ?? null) ",
+      "financial-agent-payload-binding.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      ".filter(\"amount\", invoice.amount == null ? \"is\" : \"eq\", invoice.amount ?? null)",
+      "",
+      "financial-agent-payload-binding.test.ts",
+      "executes the real invoice registry body through the real route and verifier"
     ]
   ]
 }
