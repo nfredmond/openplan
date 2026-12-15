@@ -14,7 +14,7 @@ SOURCE = {
     "../openplan/src/components/grants/grants-awards-reimbursement-section.tsx": "3c4f896fe135e8fbe8edd5da468a08f511c210ae05be2c7bcd565c56984e10f0",
     "../openplan/src/app/(app)/invoicing/_components/reimbursement-lane.tsx": "33147a8fc60d98ada4c14a9add33826c0df7aa391b0e0e707d70aa9369b85d27"
 }
-MODULE = 'cde734ede4401d8e653f4b4539411a3fba7d836760863a5add9cb02641c7fccb'
+MODULE = 'caeb9b722d8983b60deea2c48a8e1e81ce8f168c0ecec5368f6c585f981a39f0'
 FILE = 'pages/grant-screen-guard.json'
 VIEWS = ('grants-awards','invoices-register')
 FRAMES = set(itertools.product(VIEWS,(390,1440),('light','dark'),('ordinary','expanded')))
@@ -38,6 +38,9 @@ def controls(grants):
             cases.extend([(f'wrong-{name}-{i}',f'request-{field}-{i}') for name,field in [
                 ('request','reference'),('status','status'),('documents','documents'),
                 ('document-state','documents'),('basis','basis')]])
+    if grants:
+        cases.extend([('harmless-digit-decoration','pass'), ('clipped-opportunities','layout-clipped'),
+                      ('clipped-records','layout-clipped')])
     cases.extend([('clipped-label','layout-clipped'), ('overlapping-label','layout-overlap')])
     return [dict(name=n,expected=c,observed=c,restored=True) for n,c in cases]
 
@@ -80,9 +83,21 @@ def assess(report,role,journey,pin,require):
                     and all(type(n) in (float,int) and math.isfinite(n) for n in rect)
                     and rect[2]>0 and rect[3]>0 and rect[0]+rect[2]>0 and rect[0]<frame['width']
                     and (frame['phase']=='ordinary' or rect[1]+rect[3]>0),'guard geometry')
+            if g['target'] in ('opportunities','records'):
+                m=g['glyph']
+                ink=m['ink']
+                line=m['range']
+                require(all(type(n) in (int,float) and math.isfinite(n) for n in
+                        [*ink,*line,m['up'],m['down'],m['asc'],m['desc'],m['font']])
+                        and len(ink)==len(line)==4 and ink[0]==line[0] and ink[2]==line[2] and ink[2]>0
+                        and m['up']>0 and m['down']>=0 and m['font']>0 and m['asc']+m['desc']>=m['font']*.4
+                        and abs(line[3]-m['up']-m['down'])<=1.01
+                        and abs(ink[1]-line[1]-m['up']+m['asc'])<.03
+                        and abs(ink[1]+ink[3]-line[1]-line[3]+m['down']-m['desc'])<.04
+                        and ink[1]>=rect[1]-.01 and ink[3]>0 and ink[1]+ink[3]<=rect[1]+rect[3]+.02,'guard digit ink')
         require(same(frame['controls'],controls(grants)),'guard controls')
         total+=len(frame['controls'])
-    require(total==232,'guard total')
+    require(total==256,'guard total')
     return total
 
 
@@ -131,6 +146,9 @@ def verify_screens(role,result,folder,pin,require):
         (fi+['baseline','geometry',0,'target'],'none','guard targets'),
         (fg+['baseline','geometry',0,'rect',2],0,'guard geometry'),
         (fi+['baseline','geometry',0,'lines'],0,'guard geometry'),
+        (fg+['baseline','geometry',1,'glyph','ink',1],-10000,'guard digit ink'),
+        (fg+['baseline','geometry',4,'glyph','asc'],0,'guard digit ink'),
+        (fg+['baseline','geometry',1,'glyph','up'],0,'guard digit ink'),
         (fi+['controls',0,'observed'],'fault','guard controls'),
         (fg+['controls',2,'expected'],'pass','guard controls'),
         (fg+['controls',2,'observed'],'pass','guard controls'),
@@ -145,5 +163,5 @@ def verify_screens(role,result,folder,pin,require):
             node=node[key]
         node[path[-1]]=value
         refuses(lambda: assess(other,role,j,pin,require),reason)
-    return dict(frames=16,controls=total,harmless=32,readerFaults=len(bad)+2,
+    return dict(frames=16,controls=total,harmless=40,readerFaults=len(bad)+2,
                 reportSha256=sha(raw),acceptedHosted=False)

@@ -118,6 +118,30 @@ function observe(context) {
       rects.push(...[...range.getClientRects()].filter(p => p.width > 0 && p.height > 0));
     }
     need(rects.length > 0 && rects.length <= 48, 'layout-range');
+    let glyph;
+    // A DOM range spans font ascent and descent. For the two one-digit figures
+    // compare actual vertical ink against both the value box and its ancestors.
+    // Keep the original width and preserve the unadjusted range in the report.
+    if (key === 'opportunities' || key === 'records') {
+      const css = getComputedStyle(el);
+      const digits = norm(el);
+      need(rects.length === 1 && el.childElementCount === 0 && /^[01]$/.test(digits), 'number-structure');
+      const ctx = document.createElement('canvas').getContext('2d');
+      ctx.font = css.fontStyle + ' ' + css.fontWeight + ' ' + css.fontSize + ' ' + css.fontFamily;
+      ctx.textBaseline = 'alphabetic';
+      const m = ctx.measureText(digits), original = rects[0];
+      const { fontBoundingBoxAscent: up, fontBoundingBoxDescent: down,
+        actualBoundingBoxAscent: asc, actualBoundingBoxDescent: desc } = m;
+      glyph = { range: box(original), up, down, asc, desc, font: parseFloat(css.fontSize) };
+      locationCheck.glyph = glyph;
+      need([up, down, asc, desc, glyph.font].every(Number.isFinite) && up > 0 && down >= 0 &&
+        Math.abs(up + down - original.height) <= 1 && asc + desc >= glyph.font * 0.4, 'number-metrics');
+      const top = original.top + up - asc;
+      const bottom = original.bottom - down + desc;
+      rects[0] = new DOMRect(original.left, top, original.width, bottom - top);
+      glyph.ink = box(rects[0]);
+      need(glyph.ink[3] > 0 && top >= r.top && bottom <= r.bottom, 'layout-clipped');
+    }
     for (const text of rects) {
       const style = getComputedStyle(el);
       locationCheck = { target: key, at: 'self', outer: box(r), text: box(text),
@@ -155,7 +179,7 @@ function observe(context) {
         need(Boolean(hit && (el.contains(hit) || hit.contains(el))), 'layout-occluded');
       }
     }
-    return { target: key, rect: box(r), lines: new Set(rects.map(p => Math.round(p.top))).size };
+    return { target: key, rect: box(r), ...(glyph ? {glyph} : {}), lines: new Set(rects.map(p => Math.round(p.top))).size };
   };
   const read = () => {
     need(location.origin === 'http://localhost:3590', 'page-origin');
@@ -249,6 +273,14 @@ function observe(context) {
         control('wrong-documents-' + i, 'request-documents-' + i, () => text(nodes['documents' + i], 'Pending'));
         control('wrong-document-state-' + i, 'request-documents-' + i, () => text(nodes['documents' + i], 'Supporting documents: complete'));
         control('wrong-basis-' + i, 'request-basis-' + i, () => text(nodes['basis' + i], 'Time And Materials'));
+      }
+    }
+    if (nodes.opportunities) {
+      control('harmless-digit-decoration', null, () => style(nodes.opportunities, { 'text-decoration': 'none' }));
+      for (const name of ['opportunities', 'records']) {
+        control('clipped-' + name, 'layout-clipped', () => style(nodes[name], {
+          'line-height': '2px', height: '2px', 'min-height': '0px', overflow: 'hidden',
+        }));
       }
     }
     const target = nodes.label || nodes.documents0;
