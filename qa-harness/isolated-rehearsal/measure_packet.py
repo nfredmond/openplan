@@ -362,7 +362,19 @@ def rehearse(repo, checks, output, receipt, record, require):
             _history(read(history_sql), expected[:-2])
             copy_roles = json.loads(read(roles_sql))
             _role_flags(copy_roles)
-            _need(copy_roles == roles, "restored-role-flags")
+            # Compare only role names from this synthetic image and boolean attributes, never login data.
+            result["roleDifferences"] = {name: [roles.get(name), copy_roles.get(name)]
+                for name in sorted(set(roles) | set(copy_roles)) if roles.get(name) != copy_roles.get(name)}
+            comparison = ("SELECT json_agg(json_build_array(p.polname, pg_catalog.pg_get_expr(p.polqual,p.polrelid,false),"
+                          "pg_catalog.pg_get_expr(p.polwithcheck,p.polrelid,false)) ORDER BY p.polname) "
+                          "FROM pg_catalog.pg_policy p WHERE p.polrelid IN "
+                          "('public.measure_claims'::regclass,'public.measure_claim_documents'::regclass);")
+            expected_census = json.loads(read(comparison))
+            if (len(expected_census)==7 and all(all(item is None or
+                    re.fullmatch(r"[a-z_0-9 .:()'=\n\t,]+", item, re.I) and len(item)<350
+                    for item in row) for row in expected_census)):
+                result["syntheticPolicies"] = expected_census
+            result["sourcePgVersion"] = rc.major_minor(server)
             result["restore"] = dict(exit=0, seconds=round(time.monotonic() - started, 3),
                 tocEntries=restored["tocEntries"], rolesCreated=len(restored["rolesCreated"]),
                 eventTriggers=len(restored["eventTriggers"]), image=IMAGE)
@@ -406,6 +418,7 @@ def rehearse(repo, checks, output, receipt, record, require):
             result["failedPrerequisites"] = [row[0] for line in values.splitlines() if len(row := line.split("|")) == 4
                                              and row[0] in PRECHECK_LABELS and row[3] == "fail"]
             result["prechecksPassed"] = _precheck_rows(values)
+            _need(copy_roles == roles, "restored-role-flags")
 
             def policy_checks(after):
                 context = "after" if after else "before"
@@ -488,6 +501,9 @@ def rehearse(repo, checks, output, receipt, record, require):
                 mutation = private / (label + ".sql")
                 mutation.write_text(_control_body(label, prefix, probe_body))
                 code, envelope = execute("probe", mutation)
+                failure = re.search(r"MEASURE PROBE FAILED at ([a-zA-Z0-9 ,._/-]+) \(SQLSTATE ([0-9A-Z]{5})\);", envelope.get("stderrTail", ""))
+                if failure and failure.group(1) in probe_body:
+                    result["lastPhase"] = [label, failure.group(1), failure.group(2)]
                 # Always check physical rollback and schema restoration, including
                 # after a failure at an unexpected phase.
                 restored_catalog = catalog()["result"]
