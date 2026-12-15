@@ -2250,14 +2250,35 @@ async function loadProjectContext(
   // built as EXPLICITLY UNREADABLE below — every gate state unknown, with the
   // reason — because the copilot restates this board as claims about the
   // planner's own project ("no stage gate is currently on hold").
-  const workspaceBindingResult = await supabase
-    .from("workspaces")
-    .select(STAGE_GATE_BINDING_WORKSPACE_COLUMNS)
-    .eq("id", project.workspace_id)
-    .maybeSingle();
-  reads.check(ASSISTANT_READ_SUBJECTS.stageGateBinding, workspaceBindingResult);
+  // Verify the returned row before resolving a binding. Diagnostics from this
+  // read must not become assistant guidance or hide the rest of the project.
+  const bindingReadFailure = {
+    message: "The workspace row that names the bound stage-gate template could not be read. Try again later.",
+  };
+  let workspaceBindingRow: unknown = null;
+  let workspaceBindingError: { message: string } | null = null;
+  try {
+    const result = await supabase
+      .from("workspaces")
+      .select(`id, ${STAGE_GATE_BINDING_WORKSPACE_COLUMNS}`)
+      .eq("id", project.workspace_id)
+      .maybeSingle();
+    if (
+      result.error ||
+      !result.data ||
+      typeof result.data !== "object" ||
+      result.data.id !== project.workspace_id
+    ) {
+      workspaceBindingError = bindingReadFailure;
+    } else {
+      workspaceBindingRow = result.data;
+    }
+  } catch {
+    workspaceBindingError = bindingReadFailure;
+  }
+  reads.check(ASSISTANT_READ_SUBJECTS.stageGateBinding, { error: workspaceBindingError });
   const { templateId: boundStageGateTemplateId, unavailableReason: stageGateBindingUnavailableReason } =
-    resolveBoundStageGateTemplate(workspaceBindingResult.data, workspaceBindingResult.error);
+    resolveBoundStageGateTemplate(workspaceBindingRow, workspaceBindingError);
 
   const [
     deliverablesResult,

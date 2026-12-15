@@ -128,13 +128,13 @@ describe("Project Overview linked outputs", () => {
   it("shows the next action for empty links and points first to the missing RTP cycle", () => {
     renderBoard();
     expect(screen.getByText("Nothing linked yet")).toBeInTheDocument();
-    expect(screen.getByText(/No downstream outputs are linked yet/i)).toBeInTheDocument();
-    expect(screen.getByText(/clean setup queue, not a broken board/i)).toBeInTheDocument();
+    expect(screen.getByText(/No project outputs are linked yet/i)).toBeInTheDocument();
+    expect(screen.getByText(/Each row names the first step to prepare/i)).toBeInTheDocument();
     expect(screen.getAllByText(/Attach this project to the right RTP cycle/i).length).toBeGreaterThan(0);
     expect(screen.getAllByText("No evidence yet").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Not linked").length).toBeGreaterThan(0);
     expect(screen.queryByText(/^(Unavailable|Could not be read|Could not load|failed)$/)).toBeNull();
-    const first = screen.getByText("First operator check").parentElement;
+    const first = screen.getByText("Check first").parentElement;
     expect(first).toHaveTextContent("RTP portfolio");
     expect(first).toHaveTextContent("Attach this project to the relevant RTP cycle");
     expect(document.querySelector("#project-spine-crosslinks #project-spine-readiness")).toContainElement(first);
@@ -143,23 +143,36 @@ describe("Project Overview linked outputs", () => {
 
   it("preserves the limits on using each output", () => {
     renderBoard();
-    expect(screen.getAllByText(/Caveat:/i).length).toBeGreaterThanOrEqual(6);
+    expect(screen.getAllByText(/^Limits\.$/i).length).toBeGreaterThanOrEqual(6);
     const text = renderedText();
-    for (const caveat of requiredCaveats) expect(text).toContain(caveat);
+    for (const caveat of requiredCaveats) {
+      expect(text).toContain(caveat);
+      const warnings = Array.from(document.querySelectorAll("#project-spine-crosslinks article p"));
+      const visible = warnings.find((p) => p.textContent?.includes(caveat));
+      expect(visible).toBeDefined();
+      expect(visible?.closest("details, a, [hidden]")).toBeNull();
+    }
+    const sources = document.querySelectorAll("#project-spine-crosslinks article details");
+    expect(sources.length).toBeGreaterThanOrEqual(7);
+    for (const source of sources) {
+      expect(source.closest("a")).toBeNull();
+      expect(source.querySelector("summary")).toHaveTextContent(/for ./);
+      expect(source).not.toHaveAttribute("open");
+    }
     expectNoUnsupportedClaims(text);
   });
 
   it("shows setup instructions and the count for only the affected links", () => {
     renderBoard({ pendingSchema: { scenario_sets: true, aerial_evidence: true } });
     expect(screen.getByText("Not set up yet")).toBeInTheDocument();
-    expect(screen.getByText(/Some spine lanes are waiting on schema setup/i)).toBeInTheDocument();
-    expect(screen.getAllByRole("heading", { name: "Schema setup pending" })).toHaveLength(2);
+    expect(screen.getByRole("heading", { name: "Some project records need setup" })).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { name: "Setup pending" })).toHaveLength(2);
     const summary = within(document.getElementById("project-spine-readiness")!);
-    expect(summary.getByText(/Aerial evidence is waiting on schema setup/)).toBeInTheDocument();
-    expect(screen.getAllByText("Setup needed")).toHaveLength(2);
+    expect(summary.getByText(/Aerial evidence setup is pending/)).toBeInTheDocument();
+    expect(screen.getAllByText("Setup needed", { selector: "summary" })).toHaveLength(2);
     expect(screen.getAllByText(/did not treat this as missing evidence/i)).toHaveLength(2);
-    expect(screen.getAllByText(/Apply the scenario spine tables/i).length).toBeGreaterThan(0);
-    expect(screen.getByText("setup").parentElement).toHaveTextContent("2");
+    expect(screen.getAllByText(/Ask an administrator to finish scenario setup/i).length).toBeGreaterThan(0);
+    expect(screen.getByText("Pending setup").parentElement).toHaveTextContent("2");
   });
 
   it("keeps the setup warning on each affected row and refuses unsupported claims", () => {
@@ -167,10 +180,10 @@ describe("Project Overview linked outputs", () => {
       rtp_packets: true, scenario_sets: true, funding_profile: true,
       engagement_evidence: true, analysis_modeling: true, aerial_evidence: true,
     } });
-    expect(screen.getAllByRole("heading", { name: "Schema setup pending" })).toHaveLength(6);
-    expect(screen.getAllByText("Setup needed")).toHaveLength(6);
-    expect(screen.getAllByText(/Do not cite this lane as empty or complete/i)).toHaveLength(8);
-    expect(renderedText()).toContain("showing setup actions instead of pretending those lanes are empty");
+    expect(screen.getAllByRole("heading", { name: "Setup pending" })).toHaveLength(6);
+    expect(screen.getAllByText("Setup needed", { selector: "summary" })).toHaveLength(6);
+    expect(screen.getAllByText(/Do not describe these records as empty or complete/i)).toHaveLength(6);
+    expect(renderedText()).toContain("Setup is needed before these records can be described as empty");
     expectNoUnsupportedClaims(renderedText());
   });
 
@@ -178,10 +191,10 @@ describe("Project Overview linked outputs", () => {
     renderBoard({ reportRecordCount: 1, reportAttentionCount: 1 }, 1);
     expect(screen.getByText("Packet review needed")).toBeInTheDocument();
     expect(screen.queryByText("Regeneration needed")).toBeNull();
-    expect(renderedText()).toMatch(/1 packet need refresh, generation, or governance review before reuse/i);
+    expect(renderedText()).toMatch(/1 packet needs refresh, generation, or governance review before reuse/i);
     expect(renderedText()).toMatch(/Refresh, generate, or clear the governance hold on the lead project report before citing it/i);
     expect(screen.getByText("At least one report packet has a governance hold to review.")).toBeInTheDocument();
-    const first = screen.getByText("First operator check").parentElement;
+    const first = screen.getByText("Check first").parentElement;
     expect(first).toHaveTextContent("Report packets");
     expect(first).toHaveTextContent("1 governance hold.");
   });
@@ -195,24 +208,27 @@ describe("Project Overview linked outputs", () => {
 
   it("keeps a failed aerial read ahead of a setup warning in the link and the freshness summary", () => {
     renderBoard({ unreadable: { aerial_evidence: true }, pendingSchema: { aerial_evidence: true } });
-    expect(screen.getByRole("link", { name: /Aerial evidence.*Could not be read/i })).toHaveTextContent("Counts unavailable");
+    expect(screen.getByRole("link", { name: /Aerial evidence.*Could not be read/i }).closest("article")).toHaveTextContent("Counts unavailable");
     const summary = within(document.getElementById("project-spine-readiness")!);
-    expect(summary.getByText(/Aerial evidence could not be read, so this rollup/)).toBeInTheDocument();
+    expect(summary.getByText(/Aerial evidence could not be read, so whether it is linked remains unknown/)).toBeInTheDocument();
     expect(summary.getByText("Count unavailable")).toBeInTheDocument();
-    expect(summary.queryByText(/No aerial mission|0 missions|waiting on schema setup/)).toBeNull();
+    expect(summary.queryByText(/No aerial mission|0 missions|setup is pending/)).toBeNull();
   });
 
   it("distinguishes a failed safety read from a confirmed empty scenario list", () => {
     renderBoard({ unreadable: { safety_evidence: true } });
     expect(screen.getByText("Could not load")).toBeInTheDocument();
-    expect(screen.getByText(/Some spine lanes could not be read/i)).toBeInTheDocument();
-    const safety = within(screen.getByText("Could not be read").closest("a")!);
+    expect(screen.getByRole("heading", { name: "Some project records could not be read" })).toBeInTheDocument();
+    const safety = within(screen.getByText("Could not be read").closest("article")!);
     expect(safety.getByText("Unavailable")).toBeInTheDocument();
     expect(safety.getByText("Read failed")).toBeInTheDocument();
-    expect(safety.getByText(/an unreadable lane is not an empty one/i)).toBeInTheDocument();
+    const detail = safety.getByText("These records could not be read, so nothing shown here is a count of what exists.");
+    expect(detail.closest("details")).toBe(safety.getByText("Read failed").closest("details"));
+    expect(detail.closest("details")).not.toBeNull();
+    expect(safety.getByText(/Unreadable records are not evidence of an empty result/i)).toBeInTheDocument();
     expect(safety.queryByText(/Not linked|0 acquisitions|0 ingested/)).toBeNull();
     expect(safety.getByText(/Counts unavailable/i)).toBeInTheDocument();
-    expect(screen.getByText("No scenario set").closest("a")).toHaveTextContent("0 scenario sets");
-    expect(within(screen.getByRole("complementary")).getByText("failed").parentElement).toHaveTextContent("1");
+    expect(screen.getByText("No scenario set").closest("article")).toHaveTextContent("0 scenario sets");
+    expect(within(screen.getByRole("complementary")).getByText("Unreadable").parentElement).toHaveTextContent("1");
   });
 });

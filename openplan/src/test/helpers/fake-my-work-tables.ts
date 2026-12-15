@@ -42,6 +42,7 @@ export type Db = Record<string, Row[]>;
 /** FK graph the embeds resolve through — child table → embed name → relation. */
 const RELATIONS: Record<string, Record<string, { fk: string; parent: string }>> = {
   projects: { workspaces: { fk: "workspace_id", parent: "workspaces" } },
+  workspace_members: { workspaces: { fk: "workspace_id", parent: "workspaces" } },
   land_use_plan_implementation_actions: {
     land_use_plan_versions: { fk: "version_id", parent: "land_use_plan_versions" },
   },
@@ -283,7 +284,8 @@ function runQuery(
   orders: readonly OrderKey[],
   limitCount: number | null,
   range: { from: number; to: number } | null = null,
-  shaping: ChildShaping = {}
+  shaping: ChildShaping = {},
+  maxRows = FAKE_POSTGREST_MAX_ROWS
 ): Row[] {
   const nodes = parseSelect(select);
   const kept: Row[] = [];
@@ -366,7 +368,7 @@ function runQuery(
   let rows = sortRows(kept, orders);
   if (range) rows = rows.slice(range.from, range.to + 1);
   if (limitCount !== null) rows = rows.slice(0, limitCount);
-  return rows.slice(0, FAKE_POSTGREST_MAX_ROWS);
+  return rows.slice(0, maxRows);
 }
 
 /** Model the three security-invoker views without replacing their base history. */
@@ -383,18 +385,24 @@ function withAwardCalendarViews(db: Db): Db {
   };
 }
 
-type FakeResult = { data: unknown; error: { message: string } | null };
+type FakeResult = { data: unknown; error: { message: string } | null; count?: number | null };
 
-export function createFakeSupabase(db: Db, failures: Record<string, string> = {}) {
+export function createFakeSupabase(
+  db: Db,
+  failures: Record<string, string> = {},
+  intercept?: (result: FakeResult, query: { table: string; range: { from: number; to: number } | null }) => FakeResult
+) {
   const selects: Record<string, string> = {};
   const limits: Record<string, number> = {};
+  const countSelects: Record<string, string> = {};
   /** Every read, with each chained call in order, so a test can assert the filter it relies on. */
   const queries: Array<{ table: string; ops: Array<{ verb: string; args: unknown[] }> }> = [];
   const client = {
     from(table: string) {
       return {
-        select(select: string) {
+        select(select: string, options?: { count?: "exact" }) {
           selects[table] = select;
+          if (options?.count) countSelects[table] = options.count;
           const ops: Array<{ verb: string; args: unknown[] }> = [];
           queries.push({ table, ops });
           const filters: Filter[] = [];
@@ -486,12 +494,23 @@ export function createFakeSupabase(db: Db, failures: Record<string, string> = {}
               range = { from, to };
               return builder;
             },
+            maybeSingle(): Promise<FakeResult> {
+              ops.push({ verb: "maybeSingle", args: [] });
+              return builder.then((result) => {
+                if (!Array.isArray(result.data)) return result;
+                if (result.data.length > 1) return { data: null, error: { message: "Multiple rows returned" } };
+                return { ...result, data: result.data[0] ?? null };
+              });
+            },
             then<T>(resolve: (result: FakeResult) => T, reject?: (reason: unknown) => T): Promise<T> {
               const failure = failures[table];
               const result: FakeResult = failure
                 ? { data: null, error: { message: failure } }
                 : { data: runQuery(withAwardCalendarViews(db), table, select, filters, orders, limitCount, range, shaping), error: null };
-              return Promise.resolve(result).then(resolve, reject);
+              if (options?.count === "exact" && !failure) {
+                result.count = runQuery(withAwardCalendarViews(db), table, select, filters, [], null, null, shaping, Infinity).length;
+              }
+              return Promise.resolve().then(() => intercept ? intercept(result, { table, range }) : result).then(resolve, reject);
             },
           };
           return builder;
@@ -499,7 +518,7 @@ export function createFakeSupabase(db: Db, failures: Record<string, string> = {}
       };
     },
   };
-  return { client, selects, limits, queries };
+  return { client, selects, limits, queries, countSelects };
 }
 
 // ── Fixtures ────────────────────────────────────────────────────────────────
@@ -721,7 +740,8 @@ export function buildDb(): Db {
         id: "g-hold-p1",
         workspace_id: WS_A,
         project_id: P1,
-        gate_id: "environmental_clearance",
+        template_id: "ca_stage_gates_v0_1",
+        gate_id: "G03_ENVIRONMENTAL_CEQA_VMT_METHOD",
         decision: "HOLD",
         rationale: "Cultural resources survey outstanding",
         decided_at: "2026-08-05T00:00:00Z",

@@ -49,11 +49,8 @@ import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { loadProjectAssigneeRoster } from "@/lib/projects/assignee-roster";
 import { resolveRtpPriorityFrameworkForWorkspace } from "@/lib/rtp/priority-framework-binding";
 import { loadRtpHorizonBandsByCycle } from "@/lib/rtp/financial-element-queries";
-import {
-  loadProjectStageGateBoard,
-  type StageGateDecisionQuerySupabaseLike,
-} from "@/lib/stage-gates/decision-queries";
-import { resolveWorkspaceStageGateBinding } from "@/lib/stage-gates/template-loader";
+import { loadProjectStageGateBoard, type StageGateDecisionQuerySupabaseLike } from "@/lib/stage-gates/decision-queries";
+import { resolveBoundStageGateTemplate } from "@/lib/stage-gates/bound-template";
 import { buildProjectTimelineItems } from "./_components/_timeline";
 import { loadProjectDocumentsLane } from "./_components/_documents-lane";
 import { ProjectDocumentsPanel } from "./_components/project-documents-panel";
@@ -191,40 +188,22 @@ export default async function ProjectDetailPage({
   const reads = new ReadFailureLog();
   reads.check("your role in this project's workspace", projectMembershipResult);
 
-  // The home-geography columns come along because the stage-gate binding is only
-  // honest next to them: the stored template id has a database default, so
-  // whether it was matched to this agency or merely assumed for it can be told
-  // apart only by asking where the workspace works. A deployment that predates
-  // those columns rejects the extended select, so the read falls back to the
-  // original list — the binding then resolves as "jurisdiction unknown", a
-  // disclosed fallback rather than a guess. Label and bbox come too, or an unset
-  // study area claims the workspace has no home geography (and no map view).
+  // Older installations can still identify their template without the home
+  // geography columns. Never infer one from an unreadable or unrelated row.
   const workspaceCoreColumns = "id, name, slug, stage_gate_template_id, stage_gate_template_version, created_at";
-  const workspaceRead = await supabase
-    .from("workspaces")
-    .select(
-      `${workspaceCoreColumns}, stage_gate_template_selection, ${HOME_GEOGRAPHY_VIEW_COLUMNS}`
-    )
-    .eq("id", project.workspace_id)
-    .single();
-  const workspaceFallbackRead = workspaceRead.error
-    ? await supabase.from("workspaces").select(workspaceCoreColumns).eq("id", project.workspace_id).single()
-    : null;
-  const workspaceData = (workspaceRead.error ? workspaceFallbackRead?.data : workspaceRead.data) as
-    | WorkspaceRow
-    | null;
-
-  // Which stage-gate template this workspace is actually on, and whether anyone
-  // chose it. Everything gate-shaped below renders from this one answer so the
-  // board and the disclosure above it can never describe different templates.
-  const stageGateResolution = resolveWorkspaceStageGateBinding(workspaceData);
-  const stageGateBinding = stageGateResolution.kind === "resolved" ? stageGateResolution.binding : null;
-
-  // The same jurisdiction answers a second question: which policy bases this
-  // workspace's RTP priority criteria may cite. Resolved from the row already
-  // read above rather than a second query — and note it selects
-  // `home_subdivision_code`, without which every workspace resolves as
-  // subdivision-unknown and no state framework can ever match.
+  const readWorkspace = async (columns: string) => {
+    try {
+      return await supabase.from("workspaces").select(columns).eq("id", project.workspace_id).single();
+    } catch {
+      return { data: null, error: { message: "Workspace details unavailable" } };
+    }
+  };
+  const extended = await readWorkspace(`${workspaceCoreColumns}, stage_gate_template_selection, ${HOME_GEOGRAPHY_VIEW_COLUMNS}`);
+  const workspaceRead = extended.error ? await readWorkspace(workspaceCoreColumns) : extended;
+  const row = workspaceRead.data as WorkspaceRow | null;
+  const workspaceData = !workspaceRead.error && row?.id === project.workspace_id ? row : null;
+  const { binding: stageGateBinding, unavailableReason: reviewUnavailableReason } =
+    resolveBoundStageGateTemplate(workspaceData, workspaceRead.error);
 
   // The project's own corridors, for the backdrop-presence panel. Read through
   // the pending-schema fallback like every other optional table on this page, so
@@ -451,15 +430,15 @@ export default async function ProjectDetailPage({
       }>;
   const scenarioEntriesPending = scenarioEntryLane.pending;
 
-  // The gate cockpit: this project's decisions and the board built from them.
-  // Both the project scoping and the read-failure disclosure live in the loader —
-  // see src/lib/stage-gates/decision-queries.ts for why each one is load-bearing.
-  const stageGateBoard = await loadProjectStageGateBoard(supabase as unknown as StageGateDecisionQuerySupabaseLike, {
-    workspaceId: project.workspace_id,
-    projectId: project.id,
-    templateId: stageGateBinding?.templateId ?? null,
-  });
-  const { decisions: recentGateDecisions, summary: stageGateSummary } = stageGateBoard;
+  const stageGateBoard = stageGateBinding
+    ? await loadProjectStageGateBoard(supabase as unknown as StageGateDecisionQuerySupabaseLike, {
+        workspaceId: project.workspace_id,
+        projectId: project.id,
+        templateId: stageGateBinding.templateId,
+      })
+    : null;
+  const recentGateDecisions = stageGateBoard?.decisions ?? [];
+  const stageGateSummary = stageGateBoard?.summary ?? null;
 
   // The two dated control lanes. Projections, caps and the pending-vs-failed
   // distinction all live in the loader — see _record-lanes.ts.
@@ -1241,7 +1220,7 @@ export default async function ProjectDetailPage({
     : issues.filter((issue) => issue.status !== "resolved").length;
 
   const projectTabs = buildProjectTabs({
-    overview: { reports: projectReportLane.failed, stageGates: stageGateSummary.decisionsRead.readable === false },
+    overview: { reports: projectReportLane.failed, stageGates: !stageGateSummary?.decisionsRead.readable },
     delivery: { milestones: projectMilestonesReadFailed, submittals: projectSubmittalsReadFailed },
     funding: { profile: projectFundingProfileReadFailed, awards: fundingAwardsReadFailed, opportunities: fundingOpportunitiesReadFailed, invoices: projectInvoicesReadFailed },
     evidence: { datasets: datasetLinkLane.failed, runs: recentRunLane.failed, aerial: Boolean(aerialUnreadableReason) },
@@ -1294,7 +1273,7 @@ export default async function ProjectDetailPage({
         <ProjectOverviewTab contractSection={await ProjectContracts({projectId:project.id,workspaceId:project.workspace_id})}
           postureHeader={{
             project,
-            workspaceData,
+            workspaceName: workspaceData?.name ?? null,
             stageGateBinding,
             projectControlsSummary,
             linkedRtpCycleCount,
@@ -1306,7 +1285,7 @@ export default async function ProjectDetailPage({
             existingRtpLinks,
             availableModelRuns,
             rtpSafetyEvidence,
-            rtpPriorityCriteria: resolveRtpPriorityFrameworkForWorkspace(parseWorkspaceHomeGeography(workspaceData)).criteria,
+            rtpPriorityCriteria: resolveRtpPriorityFrameworkForWorkspace(workspaceHomeGeography).criteria,
             canWriteProjects: canAccessWorkspaceAction("plans.write", projectRole),
             deliverableCount: deliverableReadState === "readable" ? budgetInputs.deliverables.length : null,
             deliverableReadState,
@@ -1333,8 +1312,9 @@ export default async function ProjectDetailPage({
           spineSummary={projectSpineCrosslinkSummary}
           spineRollup={projectSpineReadiness}
           stageGateSummary={stageGateSummary}
+          reviewUnavailableReason={reviewUnavailableReason}
           stageGateRunOptions={buildStageGateRunOptions(availableRunRows, recentRuns)}
-          canRecordDecision={canAccessWorkspaceAction("stage_gates.decisions.write", projectRole)}
+          canRecordDecision={Boolean(stageGateBinding) && canAccessWorkspaceAction("stage_gates.decisions.write", projectRole)}
           identity={{
             id: project.id,
             name: project.name,

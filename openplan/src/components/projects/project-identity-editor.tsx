@@ -334,7 +334,7 @@ export function ProjectIdentityEditor({
   }
 
   return (
-    <article id="project-identity" className="module-section-surface scroll-mt-24">
+    <article id="project-identity" tabIndex={-1} className="module-section-surface scroll-mt-24">
       {project.jurisdiction && <ProjectJurisdictionEditor projectId={project.id} context={project.jurisdiction.context} revision={project.jurisdiction.revision} userId={project.jurisdiction.userId} workspaceId={project.jurisdiction.workspaceId} canWrite={canWrite} />}
       <div className="module-section-header">
         <div className="flex items-center gap-3">

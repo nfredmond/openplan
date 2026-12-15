@@ -58,6 +58,7 @@ describe("project spine readiness rollup", () => {
 
     expect(rollup.status).toBe("stale_needs_review");
     expect(rollup.staleCount).toBe(3);
+    expect(rollup.headline).toBe("Some linked project outputs need review before reuse.");
     expect(rollup.lanes.find((lane) => lane.key === "grants")?.status).toBe("stale_needs_review");
     expect(rollup.lanes.find((lane) => lane.key === "engagement")?.detail).toContain("latest campaign status");
     expect(rollup.detail).toContain("not automatically certifying");

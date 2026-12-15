@@ -7,14 +7,14 @@ export const metadata: Metadata = {
   // No product name here: the root layout appends it via `title.template`.
   title: "Legal Notice",
   description:
-    "Combined legal notice for OpenPlan: open-source license boundary, hosted-service posture, AI disclosure, and screening-grade limits.",
+    "What the OpenPlan license covers, how AI assists staff and what a screening result can support.",
 };
 
 const operatingPosture = [
   {
-    title: "Internal prototype posture",
+    title: "Internal prototypes",
     description:
-      "Some OpenPlan modules (notably the behavioral modeling runtime) are labeled internal prototype only. Those outputs are shared with caveats, not as planning-grade conclusions.",
+      "Keep results marked “internal prototype only” within the development team. They cannot support a planning decision.",
   },
   {
     title: "Open-source license boundary",
@@ -57,17 +57,16 @@ const covenant = [
 
 export default function LegalPage() {
   return (
-    <main className="public-page">
+    <div className="public-page">
       <div className="public-page-backdrop" />
 
       <section className="public-hero-grid">
         <article className="public-hero">
           <p className="public-kicker">Legal notice</p>
           <div className="public-headline-block">
-            <h1 className="public-title">Combined safety harbor: how OpenPlan is governed as open-source software.</h1>
+            <h1 className="public-title">Using OpenPlan software, data and model results</h1>
             <p className="public-lead max-w-4xl">
-              This page consolidates the open-source license boundary, hosted-service posture, AI disclosures, and model-output limits that govern OpenPlan today.
-              It is the authoritative source for the &ldquo;internal prototype only&rdquo; and screening-grade language that appears elsewhere in the platform.
+              Check what the license covers before reusing code or data. Review the limits on AI drafts, internal prototypes and screening results before using them in a staff report.
             </p>
           </div>
 
@@ -84,7 +83,7 @@ export default function LegalPage() {
 
         <aside className="public-rail">
           <div>
-            <p className="public-rail-kicker">Posture summary</p>
+            <p className="public-rail-kicker">Before citing a result</p>
             <h2 className="public-rail-title">Check the evidence for the decision at hand.</h2>
           </div>
           <p className="public-rail-copy">
@@ -189,6 +188,6 @@ export default function LegalPage() {
           </div>
         </article>
       </section>
-    </main>
+    </div>
   );
 }

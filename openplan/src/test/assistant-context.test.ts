@@ -56,8 +56,9 @@ import {
 } from "@/lib/assistant/context";
 import { buildAssistantPreview, buildAssistantResponse } from "@/lib/assistant/respond";
 import { describeRtpFiscalConstraint } from "@/lib/rtp/fiscal-constraint";
+import { STAGE_GATE_BINDING_WORKSPACE_COLUMNS } from "@/lib/stage-gates/rebind";
 
-type TableResult = { data: unknown; error: { message: string } | null };
+type TableResult = { data: unknown; error: { message: string } | null; count?: number | null };
 
 /**
  * The top-level column names of a PostgREST projection.
@@ -155,7 +156,10 @@ function createSupabase(
       from(table: string) {
         asked.push(table);
         const result = results[table] ?? { data: [], error: null };
-        let answer = result;
+        // A readable empty decision history has an exact count of zero.
+        let answer: TableResult = table === "stage_gate_decisions" && !result.error
+          ? { ...result, count: result.count ?? (Array.isArray(result.data) ? result.data.length : null) }
+          : result;
         const node: Record<string, unknown> = {
           select: (columns?: string) => {
             const projection = columns ?? "*";
@@ -891,11 +895,14 @@ describe("the project copilot's gate board renders under the workspace's BOUND t
       workspace_members: MEMBERSHIP,
       projects: PROJECT_ROW,
       workspaces: CA_BOUND_WORKSPACE_ROW,
-    }).client;
+    }, { projectFixtureColumns: ["workspaces"] });
 
-    const context = await loadAssistantContext(supabase, "user-1", PROJECT_TARGET);
+    const context = await loadAssistantContext(supabase.client, "user-1", PROJECT_TARGET);
     if (!context || context.kind !== "project") throw new Error("Expected a project context");
 
+    expect(supabase.selects.find((read) => read.table === "workspaces")?.columns).toBe(
+      `id, ${STAGE_GATE_BINDING_WORKSPACE_COLUMNS}`
+    );
     expect(context.stageGateSummary.templateId).toBe("ca_stage_gates_v0_1");
     expect(context.stageGateSummary.decisionsRead).toEqual({ readable: true });
     // CA's nine gates, under the CA template's own ids — the fixture stores the
@@ -952,7 +959,7 @@ describe("the project copilot's gate board renders under the workspace's BOUND t
     expect(context.stageGateSummary.decisionsRead.readable).toBe(false);
     if (context.stageGateSummary.decisionsRead.readable) throw new Error("unreachable");
     expect(context.stageGateSummary.decisionsRead.reason).toContain(
-      "the workspace row that names the bound stage-gate template could not be read"
+      "the workspace review template could not be read"
     );
     expect(context.stageGateSummary.unknownCount).toBe(context.stageGateSummary.totalGateCount);
     expect(context.stageGateSummary.blockedGate).toBeNull();
@@ -982,7 +989,10 @@ describe("the project copilot's gate board renders under the workspace's BOUND t
 
     expect(context.stageGateSummary.decisionsRead.readable).toBe(false);
     if (context.stageGateSummary.decisionsRead.readable) throw new Error("unreachable");
-    expect(context.stageGateSummary.decisionsRead.reason).toContain("not_a_registered_template_v9");
+    expect(context.stageGateSummary.decisionsRead.reason).toBe(
+      "the workspace uses a review template that is unavailable here"
+    );
+    expect(context.stageGateSummary.decisionsRead.reason).not.toContain("not_a_registered_template_v9");
     expect(context.stageGateSummary.passCount).toBe(0);
     expect(context.stageGateSummary.blockedGate).toBeNull();
   });

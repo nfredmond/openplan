@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildAssistantPreview, buildAssistantResponse } from "@/lib/assistant/respond";
 import type { ProjectAssistantContext } from "@/lib/assistant/context";
+import { PROJECT_STAGE_GATE_DECISIONS_UNAVAILABLE } from "@/lib/stage-gates/decision-queries";
 
 /**
  * The assistant restates the gate board out loud, so it may not say more about
@@ -117,7 +118,7 @@ describe("an unreadable gate log is not answered as a clean gate board", () => {
     holdCount: 0,
     notStartedCount: 0,
     unknownCount: 9,
-    decisionsRead: { readable: false as const, reason: 'permission denied for table "stage_gate_decisions"' },
+    decisionsRead: { readable: false as const, reason: PROJECT_STAGE_GATE_DECISIONS_UNAVAILABLE },
     blockedGate: null,
     nextGate: null,
   };
@@ -127,7 +128,8 @@ describe("an unreadable gate log is not answered as a clean gate board", () => {
     const spoken = [response.summary, ...response.findings].join(" ");
 
     expect(spoken).toContain("could not be read");
-    expect(spoken).toContain('permission denied for table "stage_gate_decisions"');
+    expect(spoken).toContain(PROJECT_STAGE_GATE_DECISIONS_UNAVAILABLE);
+    expect(spoken).not.toContain("permission denied");
     expect(spoken).not.toContain("No stage gate is currently recorded on HOLD.");
     expect(spoken).not.toContain("does not show a formal held stage gate");
     // The same finding list also reported the missing-artifact list as absent,
