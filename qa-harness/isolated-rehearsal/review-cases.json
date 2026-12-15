@@ -106,9 +106,255 @@
     "src/lib/projects/controls.ts",
     "src/lib/projects/funding.ts",
     "src/test/project-controls-summary.test.ts",
-    "src/test/project-funding-profile-scan.test.ts"
+    "src/test/project-funding-profile-scan.test.ts",
+    "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts"
   ],
   "cases": [
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "// Use the same workspace list",
+      "// Read the same workspace list",
+      "project-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/page.tsx",
+      "rtp: rtpLinkLane.failed,",
+      "rtp: (rtpLinkLane.failed),",
+      "project-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/project-posture-header.tsx",
+      "const rtpReadable = rtpReadState === \"readable\";",
+      "const rtpReadable = \"readable\" === rtpReadState;",
+      "project-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/project-posture-header.tsx",
+      "This project in the regional plan",
+      "This project in its regional plan",
+      "planner-copy-says-the-plain-thing.test.ts",
+      ""
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/project-posture-header.tsx",
+      "This project in the regional plan",
+      "This project in the regional plan packet",
+      "planner-copy-says-the-plain-thing.test.ts",
+      "uses no term from the ledger more often"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/project-posture-header.tsx",
+      "rtpReadable ? constrainedRtpLinkCount : \"Unavailable\"",
+      "constrainedRtpLinkCount",
+      "project-detail-page.test.tsx",
+      "withholds regional counts and editing on link error"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/project-posture-header.tsx",
+      "rtpReadable ? candidateRtpLinkCount : \"Unavailable\"",
+      "candidateRtpLinkCount",
+      "project-detail-page.test.tsx",
+      "gives staff a setup step"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/project-posture-header.tsx",
+      "const rtpReadable = rtpReadState === \"readable\";",
+      "const rtpReadable = false;",
+      "project-detail-page.test.tsx",
+      "shows genuine zero regional links"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/project-posture-header.tsx",
+      ") : !rtpReadable ? (",
+      ") : false ? (",
+      "project-detail-page.test.tsx",
+      "withholds regional counts and editing on missing cycle"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/page.tsx",
+      "rtpReadState: rtpLinkLane.pending ? \"pending\" : rtpLinkLane.failed ? \"unreadable\" : \"readable\",",
+      "rtpReadState: rtpLinkLane.pending ? \"pending\" : \"readable\",",
+      "project-detail-page.test.tsx",
+      "withholds regional counts and editing on cycle error"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/page.tsx",
+      "rtpReadState: rtpLinkLane.pending ? \"pending\" :",
+      "rtpReadState: false ? \"pending\" :",
+      "project-detail-page.test.tsx",
+      "gives staff a setup step"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "    const links = await client\n      .from(\"project_rtp_cycle_links\")\n      .select(\n        \"id, workspace_id, project_id, rtp_cycle_id, portfolio_role, priority_rationale, priority_scores, evidence_model_run_id, horizon_band_id, estimated_cost, cost_basis_year, created_at\",\n        { count: \"exact\" }\n      )\n      .eq(\"workspace_id\", project.workspace_id)\n      .eq(\"project_id\", project.id)\n      .order(\"created_at\", { ascending: false });\n",
+      "    const links = await client\n      .from(\"project_rtp_cycle_links\")\n      .select(\n        \"id, project_id, rtp_cycle_id, portfolio_role, priority_rationale, priority_scores, evidence_model_run_id, horizon_band_id, estimated_cost, cost_basis_year, created_at\",\n        { count: \"exact\" }\n      )\n      .eq(\"workspace_id\", project.workspace_id)\n      .eq(\"project_id\", project.id)\n      .order(\"created_at\", { ascending: false });\n",
+      "project-detail-page.test.tsx",
+      "counts regional plan roles within the project and workspace"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "    const links = await client\n      .from(\"project_rtp_cycle_links\")\n      .select(\n        \"id, workspace_id, project_id, rtp_cycle_id, portfolio_role, priority_rationale, priority_scores, evidence_model_run_id, horizon_band_id, estimated_cost, cost_basis_year, created_at\",\n        { count: \"exact\" }\n      )\n      .eq(\"workspace_id\", project.workspace_id)\n      .eq(\"project_id\", project.id)\n      .order(\"created_at\", { ascending: false });\n",
+      "    const links = await client\n      .from(\"project_rtp_cycle_links\")\n      .select(\n        \"id, workspace_id, project_id, rtp_cycle_id, portfolio_role, priority_rationale, priority_scores, evidence_model_run_id, horizon_band_id, estimated_cost, cost_basis_year, created_at\",\n        { count: \"planned\" }\n      )\n      .eq(\"workspace_id\", project.workspace_id)\n      .eq(\"project_id\", project.id)\n      .order(\"created_at\", { ascending: false });\n",
+      "project-detail-page.test.tsx",
+      "counts regional plan roles within the project and workspace"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "    const links = await client\n      .from(\"project_rtp_cycle_links\")\n      .select(\n        \"id, workspace_id, project_id, rtp_cycle_id, portfolio_role, priority_rationale, priority_scores, evidence_model_run_id, horizon_band_id, estimated_cost, cost_basis_year, created_at\",\n        { count: \"exact\" }\n      )\n      .eq(\"workspace_id\", project.workspace_id)\n      .eq(\"project_id\", project.id)\n      .order(\"created_at\", { ascending: false });\n",
+      "    const links = await client\n      .from(\"project_rtp_cycle_links\")\n      .select(\n        \"id, workspace_id, project_id, rtp_cycle_id, portfolio_role, priority_rationale, priority_scores, evidence_model_run_id, horizon_band_id, estimated_cost, cost_basis_year, created_at\",\n        { count: \"exact\" }\n      )\n      .eq(\"workspace_id\", project.id)\n      .eq(\"project_id\", project.id)\n      .order(\"created_at\", { ascending: false });\n",
+      "project-detail-page.test.tsx",
+      "counts regional plan roles within the project and workspace"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "    const links = await client\n      .from(\"project_rtp_cycle_links\")\n      .select(\n        \"id, workspace_id, project_id, rtp_cycle_id, portfolio_role, priority_rationale, priority_scores, evidence_model_run_id, horizon_band_id, estimated_cost, cost_basis_year, created_at\",\n        { count: \"exact\" }\n      )\n      .eq(\"workspace_id\", project.workspace_id)\n      .eq(\"project_id\", project.id)\n      .order(\"created_at\", { ascending: false });\n",
+      "    const links = await client\n      .from(\"project_rtp_cycle_links\")\n      .select(\n        \"id, workspace_id, project_id, rtp_cycle_id, portfolio_role, priority_rationale, priority_scores, evidence_model_run_id, horizon_band_id, estimated_cost, cost_basis_year, created_at\",\n        { count: \"exact\" }\n      )\n      .eq(\"workspace_id\", project.workspace_id)\n      .eq(\"project_id\", project.workspace_id)\n      .order(\"created_at\", { ascending: false });\n",
+      "project-detail-page.test.tsx",
+      "counts regional plan roles within the project and workspace"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "    const cycles = await client\n      .from(\"rtp_cycles\")\n      .select(\"id, workspace_id, title, status, geography_label, horizon_start_year, horizon_end_year\", { count: \"exact\" })\n      .eq(\"workspace_id\", project.workspace_id)\n      .order(\"updated_at\", { ascending: false });\n",
+      "    const cycles = await client\n      .from(\"rtp_cycles\")\n      .select(\"id, title, status, geography_label, horizon_start_year, horizon_end_year\", { count: \"exact\" })\n      .eq(\"workspace_id\", project.workspace_id)\n      .order(\"updated_at\", { ascending: false });\n",
+      "project-detail-page.test.tsx",
+      "counts regional plan roles within the project and workspace"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "    const cycles = await client\n      .from(\"rtp_cycles\")\n      .select(\"id, workspace_id, title, status, geography_label, horizon_start_year, horizon_end_year\", { count: \"exact\" })\n      .eq(\"workspace_id\", project.workspace_id)\n      .order(\"updated_at\", { ascending: false });\n",
+      "    const cycles = await client\n      .from(\"rtp_cycles\")\n      .select(\"id, workspace_id, title, status, geography_label, horizon_start_year, horizon_end_year\", { count: \"planned\" })\n      .eq(\"workspace_id\", project.workspace_id)\n      .order(\"updated_at\", { ascending: false });\n",
+      "project-detail-page.test.tsx",
+      "counts regional plan roles within the project and workspace"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "    const cycles = await client\n      .from(\"rtp_cycles\")\n      .select(\"id, workspace_id, title, status, geography_label, horizon_start_year, horizon_end_year\", { count: \"exact\" })\n      .eq(\"workspace_id\", project.workspace_id)\n      .order(\"updated_at\", { ascending: false });\n",
+      "    const cycles = await client\n      .from(\"rtp_cycles\")\n      .select(\"id, workspace_id, title, status, geography_label, horizon_start_year, horizon_end_year\", { count: \"exact\" })\n      .eq(\"workspace_id\", project.id)\n      .order(\"updated_at\", { ascending: false });\n",
+      "project-detail-page.test.tsx",
+      "counts regional plan roles within the project and workspace"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "if (links.error) return",
+      "if (false) return",
+      "project-detail-page.test.tsx",
+      "withholds regional counts and editing on link error"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "if (cycles.error) return",
+      "if (false) return",
+      "project-detail-page.test.tsx",
+      "withholds regional counts and editing on cycle error"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "links.count !== links.data.length",
+      "(links.count ?? links.data.length) !== links.data.length",
+      "project-detail-page.test.tsx",
+      "withholds regional counts and editing on missing count"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "links.count !== links.data.length",
+      "links.count < links.data.length",
+      "project-detail-page.test.tsx",
+      "withholds regional counts and editing on short list"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "cycles.count !== cycles.data.length",
+      "cycles.count < cycles.data.length",
+      "project-detail-page.test.tsx",
+      "withholds regional counts and editing on short cycles"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "!available.has(link.rtp_cycle_id) || linked.has(link.rtp_cycle_id)",
+      "linked.has(link.rtp_cycle_id)",
+      "project-detail-page.test.tsx",
+      "withholds regional counts and editing on missing cycle"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "link?.workspace_id !== project.workspace_id || link.project_id !== project.id",
+      "link.project_id !== project.id",
+      "project-detail-page.test.tsx",
+      "withholds regional counts and editing on foreign link"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "link?.workspace_id !== project.workspace_id || link.project_id !== project.id",
+      "link?.workspace_id !== project.workspace_id",
+      "project-detail-page.test.tsx",
+      "withholds regional counts and editing on foreign project"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "cycle?.workspace_id !== project.workspace_id || typeof cycle.id",
+      "typeof cycle.id",
+      "project-detail-page.test.tsx",
+      "withholds regional counts and editing on foreign cycle"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "[\"constrained\", \"illustrative\", \"candidate\"]",
+      "[\"constrained\", \"illustrative\", \"candidate\", \"invalid\"]",
+      "project-detail-page.test.tsx",
+      "withholds regional counts and editing on unknown role"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "!link.id.trim() || ids.has(link.id)",
+      "ids.has(link.id)",
+      "project-detail-page.test.tsx",
+      "withholds regional counts and editing on empty link ID"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "!cycle.id.trim() || available.has(cycle.id)",
+      "available.has(cycle.id)",
+      "project-detail-page.test.tsx",
+      "withholds regional counts and editing on empty cycle ID"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "!cycle.id.trim() || available.has(cycle.id)",
+      "!cycle.id.trim()",
+      "project-detail-page.test.tsx",
+      "withholds regional counts and editing on duplicate cycle"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "!link.id.trim() || ids.has(link.id)",
+      "!link.id.trim()",
+      "project-detail-page.test.tsx",
+      "withholds regional counts and editing on duplicate link ID"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "!available.has(link.rtp_cycle_id) || linked.has(link.rtp_cycle_id)",
+      "!available.has(link.rtp_cycle_id)",
+      "project-detail-page.test.tsx",
+      "withholds regional counts and editing on duplicate assignment"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "cycles: cycles.data as RtpCycleRow[], error: null };\n  } catch {\n    return unavailable;",
+      "cycles: cycles.data as RtpCycleRow[], error: null };\n  } catch {\n    return { data: [], cycles: [], error: null };",
+      "project-detail-page.test.tsx",
+      "withholds regional counts and editing on link rejection"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "cycles: cycles.data as RtpCycleRow[], error: null };\n  } catch {\n    return unavailable;",
+      "cycles: cycles.data as RtpCycleRow[], error: null };\n  } catch {\n    return { ...unavailable, error: null };",
+      "project-detail-page.test.tsx",
+      "withholds regional counts and editing on cycle rejection"
+    ],
     [
       "src/lib/projects/spine-readiness.ts",
       "import { reportReviewCountLabel, reportReviewScope } from \"@/lib/projects/report-review-scope\";",
@@ -383,7 +629,7 @@
       "distinguishes no linked reports"
     ],
     [
-      "src/app/(app)/projects/[projectId]/page.tsx",
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
       "The project shows up to four reports.",
       "The project lists up to four reports.",
       "project-detail-page.test.tsx",
@@ -426,8 +672,8 @@
     ],
     [
       "src/app/(app)/projects/[projectId]/_components/project-posture-header.tsx",
-      "An administrator needs to finish setting up regional plan links.",
-      "Run the latest migration.",
+      "Regional plan links and counts are unavailable until setup is complete.",
+      "Regional plan setup finished.",
       "project-detail-page.test.tsx",
       "gives staff a setup step"
     ],
@@ -439,147 +685,147 @@
       "keeps the four-report scope visible"
     ],
     [
-      "src/app/(app)/projects/[projectId]/page.tsx",
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
       "      .from(\"reports\")\n      .select(\n        \"id, workspace_id, project_id, title, summary, report_type, status, updated_at, generated_at, latest_artifact_kind\",\n        { count: \"exact\" }\n      )\n      .eq(\"workspace_id\", project.workspace_id)\n      .eq(\"project_id\", project.id)\n      .order(\"updated_at\", { ascending: false })\n      .order(\"id\", { ascending: false })\n      .limit(4);\n",
       "      .from(\"reports\")\n      .select(\n        \"id, project_id, title, summary, report_type, status, updated_at, generated_at, latest_artifact_kind\",\n        { count: \"exact\" }\n      )\n      .eq(\"workspace_id\", project.workspace_id)\n      .eq(\"project_id\", project.id)\n      .order(\"updated_at\", { ascending: false })\n      .order(\"id\", { ascending: false })\n      .limit(4);\n",
       "project-detail-page.test.tsx",
       "keeps the four-report scope visible"
     ],
     [
-      "src/app/(app)/projects/[projectId]/page.tsx",
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
       "      .from(\"reports\")\n      .select(\n        \"id, workspace_id, project_id, title, summary, report_type, status, updated_at, generated_at, latest_artifact_kind\",\n        { count: \"exact\" }\n      )\n      .eq(\"workspace_id\", project.workspace_id)\n      .eq(\"project_id\", project.id)\n      .order(\"updated_at\", { ascending: false })\n      .order(\"id\", { ascending: false })\n      .limit(4);\n",
       "      .from(\"reports\")\n      .select(\n        \"id, workspace_id, project_id, title, summary, report_type, status, updated_at, generated_at, latest_artifact_kind\",\n        { count: \"planned\" }\n      )\n      .eq(\"workspace_id\", project.workspace_id)\n      .eq(\"project_id\", project.id)\n      .order(\"updated_at\", { ascending: false })\n      .order(\"id\", { ascending: false })\n      .limit(4);\n",
       "project-detail-page.test.tsx",
       "keeps the four-report scope visible"
     ],
     [
-      "src/app/(app)/projects/[projectId]/page.tsx",
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
       "      .from(\"reports\")\n      .select(\n        \"id, workspace_id, project_id, title, summary, report_type, status, updated_at, generated_at, latest_artifact_kind\",\n        { count: \"exact\" }\n      )\n      .eq(\"workspace_id\", project.workspace_id)\n      .eq(\"project_id\", project.id)\n      .order(\"updated_at\", { ascending: false })\n      .order(\"id\", { ascending: false })\n      .limit(4);\n",
       "      .from(\"reports\")\n      .select(\n        \"id, workspace_id, project_id, title, summary, report_type, status, updated_at, generated_at, latest_artifact_kind\",\n        { count: \"exact\" }\n      )\n      .eq(\"workspace_id\", project.id)\n      .eq(\"project_id\", project.id)\n      .order(\"updated_at\", { ascending: false })\n      .order(\"id\", { ascending: false })\n      .limit(4);\n",
       "project-detail-page.test.tsx",
       "keeps the four-report scope visible"
     ],
     [
-      "src/app/(app)/projects/[projectId]/page.tsx",
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
       "      .from(\"reports\")\n      .select(\n        \"id, workspace_id, project_id, title, summary, report_type, status, updated_at, generated_at, latest_artifact_kind\",\n        { count: \"exact\" }\n      )\n      .eq(\"workspace_id\", project.workspace_id)\n      .eq(\"project_id\", project.id)\n      .order(\"updated_at\", { ascending: false })\n      .order(\"id\", { ascending: false })\n      .limit(4);\n",
       "      .from(\"reports\")\n      .select(\n        \"id, workspace_id, project_id, title, summary, report_type, status, updated_at, generated_at, latest_artifact_kind\",\n        { count: \"exact\" }\n      )\n      .eq(\"workspace_id\", project.workspace_id)\n      .eq(\"project_id\", project.workspace_id)\n      .order(\"updated_at\", { ascending: false })\n      .order(\"id\", { ascending: false })\n      .limit(4);\n",
       "project-detail-page.test.tsx",
       "keeps the four-report scope visible"
     ],
     [
-      "src/app/(app)/projects/[projectId]/page.tsx",
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
       "      .from(\"reports\")\n      .select(\n        \"id, workspace_id, project_id, title, summary, report_type, status, updated_at, generated_at, latest_artifact_kind\",\n        { count: \"exact\" }\n      )\n      .eq(\"workspace_id\", project.workspace_id)\n      .eq(\"project_id\", project.id)\n      .order(\"updated_at\", { ascending: false })\n      .order(\"id\", { ascending: false })\n      .limit(4);\n",
       "      .from(\"reports\")\n      .select(\n        \"id, workspace_id, project_id, title, summary, report_type, status, updated_at, generated_at, latest_artifact_kind\",\n        { count: \"exact\" }\n      )\n      .eq(\"workspace_id\", project.workspace_id)\n      .eq(\"project_id\", project.id)\n      .order(\"updated_at\", { ascending: true })\n      .order(\"id\", { ascending: false })\n      .limit(4);\n",
       "project-detail-page.test.tsx",
       "keeps the four-report scope visible"
     ],
     [
-      "src/app/(app)/projects/[projectId]/page.tsx",
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
       "      .from(\"reports\")\n      .select(\n        \"id, workspace_id, project_id, title, summary, report_type, status, updated_at, generated_at, latest_artifact_kind\",\n        { count: \"exact\" }\n      )\n      .eq(\"workspace_id\", project.workspace_id)\n      .eq(\"project_id\", project.id)\n      .order(\"updated_at\", { ascending: false })\n      .order(\"id\", { ascending: false })\n      .limit(4);\n",
       "      .from(\"reports\")\n      .select(\n        \"id, workspace_id, project_id, title, summary, report_type, status, updated_at, generated_at, latest_artifact_kind\",\n        { count: \"exact\" }\n      )\n      .eq(\"workspace_id\", project.workspace_id)\n      .eq(\"project_id\", project.id)\n      .order(\"updated_at\", { ascending: false })\n      .order(\"id\", { ascending: true })\n      .limit(4);\n",
       "project-detail-page.test.tsx",
       "keeps the four-report scope visible"
     ],
     [
-      "src/app/(app)/projects/[projectId]/page.tsx",
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
       "      .from(\"reports\")\n      .select(\n        \"id, workspace_id, project_id, title, summary, report_type, status, updated_at, generated_at, latest_artifact_kind\",\n        { count: \"exact\" }\n      )\n      .eq(\"workspace_id\", project.workspace_id)\n      .eq(\"project_id\", project.id)\n      .order(\"updated_at\", { ascending: false })\n      .order(\"id\", { ascending: false })\n      .limit(4);\n",
       "      .from(\"reports\")\n      .select(\n        \"id, workspace_id, project_id, title, summary, report_type, status, updated_at, generated_at, latest_artifact_kind\",\n        { count: \"exact\" }\n      )\n      .eq(\"workspace_id\", project.workspace_id)\n      .eq(\"project_id\", project.id)\n      .order(\"updated_at\", { ascending: false })\n      .order(\"id\", { ascending: false })\n      .limit(3);\n",
       "project-detail-page.test.tsx",
       "keeps the four-report scope visible"
     ],
     [
-      "src/app/(app)/projects/[projectId]/page.tsx",
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
       "data.length !== Math.min(4, count)",
       "data.length !== count",
       "project-detail-page.test.tsx",
       "keeps the four-report scope visible"
     ],
     [
-      "src/app/(app)/projects/[projectId]/page.tsx",
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
       "count < 0 || !Array.isArray(data)",
       "count <= 0 || !Array.isArray(data)",
       "project-detail-page.test.tsx",
       "shows an empty reporting state"
     ],
     [
-      "src/app/(app)/projects/[projectId]/page.tsx",
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
       "    if (count === null || !Number.isSafeInteger(count) || count < 0 || !Array.isArray(data) ||\n        data.length !== Math.min(4, count)) return unavailable;\n",
       "    if (count !== null && data.length !== Math.min(4, count)) return unavailable;\n",
       "project-detail-page.test.tsx",
       "withholds recent report conclusions on a missing count"
     ],
     [
-      "src/app/(app)/projects/[projectId]/page.tsx",
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
       "    if (count === null || !Number.isSafeInteger(count) || count < 0 || !Array.isArray(data) ||\n        data.length !== Math.min(4, count)) return unavailable;\n",
       "    if (count >= 0 && data.length !== Math.min(4, count)) return unavailable;\n",
       "project-detail-page.test.tsx",
       "withholds recent report conclusions on a negative count"
     ],
     [
-      "src/app/(app)/projects/[projectId]/page.tsx",
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
       "    if (count === null || !Number.isSafeInteger(count) || count < 0 || !Array.isArray(data) ||\n        data.length !== Math.min(4, count)) return unavailable;\n",
       "    if (data.length !== Math.min(4, Math.floor(count))) return unavailable;\n",
       "project-detail-page.test.tsx",
       "withholds recent report conclusions on a fractional count"
     ],
     [
-      "src/app/(app)/projects/[projectId]/page.tsx",
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
       "    if (count === null || !Number.isSafeInteger(count) || count < 0 || !Array.isArray(data) ||\n        data.length !== Math.min(4, count)) return unavailable;\n",
       "    if (!data) return { ...result, data: [] };\n    if (count === null || !Number.isSafeInteger(count) || count < 0 || !Array.isArray(data) ||\n        data.length !== Math.min(4, count)) return unavailable;\n",
       "project-detail-page.test.tsx",
       "withholds recent report conclusions on a missing rows"
     ],
     [
-      "src/app/(app)/projects/[projectId]/page.tsx",
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
       "data.length !== Math.min(4, count)",
       "data.length > Math.min(4, count)",
       "project-detail-page.test.tsx",
       "withholds recent report conclusions on a short page"
     ],
     [
-      "src/app/(app)/projects/[projectId]/page.tsx",
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
       "    if (count === null || !Number.isSafeInteger(count) || count < 0 || !Array.isArray(data) ||\n        data.length !== Math.min(4, count)) return unavailable;\n",
       "    if (data?.length === 0) return result;\n    if (count === null || !Number.isSafeInteger(count) || count < 0 || !Array.isArray(data) ||\n        data.length !== Math.min(4, count)) return unavailable;\n",
       "project-detail-page.test.tsx",
       "withholds recent report conclusions on a empty page"
     ],
     [
-      "src/app/(app)/projects/[projectId]/page.tsx",
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
       "data.length !== Math.min(4, count)",
       "data.length < Math.min(4, count)",
       "project-detail-page.test.tsx",
       "withholds recent report conclusions on a too many rows"
     ],
     [
-      "src/app/(app)/projects/[projectId]/page.tsx",
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
       "row?.workspace_id !== project.workspace_id || row.project_id !== project.id",
       "row?.workspace_id !== project.workspace_id",
       "project-detail-page.test.tsx",
       "withholds recent report conclusions on a wrong project"
     ],
     [
-      "src/app/(app)/projects/[projectId]/page.tsx",
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
       "row?.workspace_id !== project.workspace_id || row.project_id !== project.id",
       "row.project_id !== project.id",
       "project-detail-page.test.tsx",
       "withholds recent report conclusions on a wrong workspace"
     ],
     [
-      "src/app/(app)/projects/[projectId]/page.tsx",
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
       "!row.id.trim() || ids.has(row.id)",
       "ids.has(row.id)",
       "project-detail-page.test.tsx",
       "withholds recent report conclusions on a missing ID"
     ],
     [
-      "src/app/(app)/projects/[projectId]/page.tsx",
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
       "!row.id.trim() || ids.has(row.id)",
       "!row.id.trim()",
       "project-detail-page.test.tsx",
       "withholds recent report conclusions on a duplicate ID"
     ],
     [
-      "src/app/(app)/projects/[projectId]/page.tsx",
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
       "    return result;\n  } catch {\n    return unavailable;",
       "    return result;\n  } catch {\n    return { data: [], count: 0, error: null };",
       "project-detail-page.test.tsx",
