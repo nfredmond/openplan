@@ -45,8 +45,8 @@ if AWARD_PACKET or OVERLAP:
     PIN = 'fb23be3114250103cf8a13e62420f611d3103980'
     TREE = '4423cc6518f2ff25fdc0f292ab0a787d99e2ef61'
 if GRANT_BUILD:
-    PIN = 'f6217c15f2a88664f822a0f33d9b65fa750d92c8'
-    TREE = '303716eb053e4342603969b7eea63b56573ff669'
+    PIN = '39100ba2cfaaefe69ae2f37b58170ca64948930f'
+    TREE = '19cd08aedfc94ec43e00ab0349c1b989be8c3752'
 if os.environ.get('SCOPE')=='dateapp':
     PIN = '4b576c59d5deaa7dac05bb9c28621e911fe79061'
     TREE = '8523e1fe7a5a22daa7c6a631046043e180ba3d85'
@@ -489,6 +489,8 @@ def exercise(role,web,build):
     try:
         diagnose=os.environ.get('SCOPE')=='rail' and role=='tribal-area'
         extra=dict(CHECK_RAIL='1') if diagnose else dict(CHECK_FOLLOW='1') if role=='county' and os.environ.get('SCOPE')=='delivery' else {}
+        if GRANT_BUILD:
+            extra.update(CHECK_GRANT_SCREEN='awards462', OPENPLAN_GRANT_SCREEN_PIN=PIN)
         rc=launch('node',*args,env=dict(ENV,**extra),seconds=1600)
     except sp.TimeoutExpired:
         save_files(role,folder)
@@ -517,6 +519,9 @@ def exercise(role,web,build):
         from award_join import verify
         receipt.setdefault('observedClosures',{})[role]=verify(role,result,OUTPUT/role,PIN,output,require)
         record('Checked '+role+' grant dates, access, PDFs, milestone and amounts against isolated rows')
+        from grant_screen import verify_screens
+        receipt.setdefault('grantScreens',{})[role]=verify_screens(role,result,OUTPUT/role,PIN,require)
+        record('Checked '+role+' grant counts and request labels at both widths')
     if os.environ.get('SCOPE')=='delivery':
         ok=ok and delivery_complete(role,result,OUTPUT/role,build)
     if diagnose:

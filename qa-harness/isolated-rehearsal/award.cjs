@@ -28,7 +28,7 @@ async function run(role){
  const file=byRole[role],cfg=JSON.parse(fs.readFileSync(file,'utf8'));
  const out=path.join(home,role);fs.mkdirSync(out);
  const health=await(await fetch(origin+'/api/health')).json();
- const calendar = commit === 'f6217c15f2a88664f822a0f33d9b65fa750d92c8';
+ const calendar = commit === '39100ba2cfaaefe69ae2f37b58170ca64948930f';
  const updated = commit === '374216c698dfae0e0caae86ac26a9b3aa3aef6a6';
  if(health.deployment.commit!==commit.slice(0,12)||health.deployment.migrations.expected!==(calendar?462:updated?461:459)||health.deployment.migrations.latest!==(calendar?'20261215000300':updated?'20261215000200':'20261212022752'))throw Error('unidentified build');
  const log=fs.openSync(path.join(out,'run.log'),'wx');
@@ -42,6 +42,7 @@ async function run(role){
  }
  if (process.env.CHECK_RAIL === '1' && role === 'tribal-area') cli.unshift('--require',path.join(__dirname,'rail.cjs'));
  if (process.env.CHECK_FOLLOW === '1' && role === 'county') cli[0]=path.join(__dirname,'follow.cjs');
+ if (process.env.CHECK_GRANT_SCREEN === 'awards462') cli[0]=path.join(__dirname,'grant-screen-guard.cjs');
  const proc=spawn(process.execPath,cli,{cwd:path.join(root,'qa-harness'),env:{...process.env,OPENPLAN_JOURNEY_IDLE_TIMEOUT_MS:'60000'},stdio:['ignore',log,log]});
  console.log(role,commit,new Date().toISOString(),'started',proc.pid);
  const code=await new Promise(resolve=>proc.on('exit',resolve));
