@@ -614,6 +614,10 @@ def main():
     for pkg in ([APP] if MEASURE_SQL or AWARD_SQL or AWARD_PACKET or OVERLAP else [APP,REPO/'qa-harness']):
         require(launch('npm','ci','--no-audit','--no-fund',cwd=pkg,seconds=400)==0,'package install')
     source()
+    if scope=='dateapp':
+        from pdf_diagnose import inspect
+        inspect(APP,OUTPUT,ENV,source,record,receipt,require)
+        return
     if scope in ('controls','dateapp'):
         from financial_controls import controls
         controls(APP, CHECKS, OUTPUT, ENV, source, record, receipt, require, award=scope=='dateapp')
