@@ -334,7 +334,7 @@ beforeEach(() => {
 });
 
 describe("allocate route — the replacement is one transaction", () => {
-  it.each(["P0CAP", "40001"])("reports a retryable cap refusal (%s) without claiming success", async (code) => {
+  it.each(["P0CAP", "40001", "40P01"])("reports a retryable cap refusal (%s) without claiming success", async (code) => {
     scenario.rpcResult = { data: null, error: { code, message: "Database custody refusal" } };
     const response = await allocate(post({ mode: "descriptor" }), context(QUARTER_IDS[0]));
     expect(response.status).toBe(409);
@@ -618,6 +618,38 @@ describe("allocate route — the annual cap is evaluated against what was alread
 
     expect(taken).toEqual([200000, 0, 0, 0]);
     expect(taken.reduce((sum, value) => sum + value, 0)).toBe(200000);
+  });
+
+  it("stops before writing when a lower annual cap is already exceeded by one cent", async () => {
+    scenario.takes = [
+      { id: "prior", period_id: QUARTER_IDS[0], measure_fund_id: MEASURE_ID, off_the_top_id: "administration", amount: "200000.01" },
+    ];
+    const response = await allocate(post({ mode: "descriptor" }), context(QUARTER_IDS[1]));
+    expect(response.status).toBe(409);
+    const body = await response.json();
+    expect(body.reason).toBe("annual_cap_exceeded");
+    expect(body.error).toMatch(/Measure administration.*annual limit.*reconcile/i);
+    expect(capturedRpc).toEqual([]);
+  });
+
+  it("keeps earlier deductions when an amendment raises the annual limit", async () => {
+    scenario.takes = [
+      { id: "prior", period_id: QUARTER_IDS[0], measure_fund_id: MEASURE_ID, off_the_top_id: "administration", amount: "200000.00" },
+    ];
+    scenario.rule = { ...CAPPED_RULE, offTheTop: [{ ...CAPPED_RULE.offTheTop[0], capAmount: 230000.01 }] };
+    const response = await allocate(post({ mode: "descriptor" }), context(QUARTER_IDS[1]));
+    expect(response.status).toBe(201);
+    expect(offTheTopRowsSent()[0]?.amount).toBe(30000.01);
+  });
+
+  it("never treats a damaged prior deduction as a smaller amount", async () => {
+    scenario.takes = [
+      { id: "prior", period_id: QUARTER_IDS[0], measure_fund_id: MEASURE_ID, off_the_top_id: "administration", amount: "200.55unknown" },
+    ];
+    const response = await allocate(post({ mode: "descriptor" }), context(QUARTER_IDS[1]));
+    expect(response.status).toBe(500);
+    expect((await response.json()).details).toMatch(/nothing was allocated/i);
+    expect(capturedRpc).toEqual([]);
   });
 
   /**

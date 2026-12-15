@@ -356,6 +356,33 @@ describe("measure receipt ledger — the fiscal-year window for an annual cap", 
   const takeRead = (takes: Array<{ period_id: string; off_the_top_id: string; amount: string }>) =>
     ({ ok: true as const, takes });
 
+  it.each([
+    ["", "administration", "1"],
+    ["period-FY2030 Q1", "", "1"],
+    ["period-FY2030 Q1", "audit", "100USD"],
+    ["period-FY2030 Q1", "audit", "-1.00"],
+    ["period-FY2030 Q1", "audit", "1.001"],
+    ["period-FY2030 Q1", "audit", ""],
+  ])("refuses an unreadable prior deduction (%s, %s, %s)", (periodId, clause, amount) => {
+    const result = buildMeasureCapWindow({
+      periodRead: { ok: true, periods: QUARTERS }, fiscalYearLabel: FY,
+      takeRead: takeRead([{ period_id: periodId, off_the_top_id: clause, amount }]),
+    });
+    expect(result).toMatchObject({ ok: false, pending: false });
+  });
+
+  it("sums exact cents under a clause name that is also an object property", () => {
+    const result = buildMeasureCapWindow({
+      periodRead: { ok: true, periods: QUARTERS }, fiscalYearLabel: FY,
+      takeRead: takeRead([
+        { period_id: "period-FY2030 Q1", off_the_top_id: "constructor", amount: "11.01" },
+        { period_id: "period-FY2030 Q2", off_the_top_id: "constructor", amount: "25.06" },
+      ]),
+    });
+    if (!result.ok) throw new Error(result.message);
+    expect(result.window.priorTakenByOffTheTopId).toEqual({ constructor: 36.07 });
+  });
+
   it("sums what each clause has already taken across the year's periods", () => {
     const window = buildMeasureCapWindow({
       periodRead: { ok: true, periods: QUARTERS },

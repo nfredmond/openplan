@@ -916,7 +916,7 @@ export type MeasureAllocationOutcome =
   | { ok: true; allocation: MeasureAllocationResult }
   | {
       ok: false;
-      reason: "receipt_not_recorded" | "narrative_rule" | "basis_vintage_not_stated";
+      reason: "receipt_not_recorded" | "narrative_rule" | "basis_vintage_not_stated" | "annual_cap_exceeded" | "prior_deductions_invalid";
       message: string;
     };
 
@@ -1067,8 +1067,25 @@ export function allocateMeasureReceipt(input: MeasureAllocationInput): MeasureAl
             `was limited to the full annual cap on its own; the year's total may still exceed it.`,
         });
       } else {
-        const priorTaken = amountToCents(input.capWindow.priorTakenByOffTheTopId?.[item.id] ?? 0) ?? BIG_ZERO;
-        const remainingCap = capCents > priorTaken ? capCents - priorTaken : BIG_ZERO;
+        const totals = input.capWindow.priorTakenByOffTheTopId ?? {};
+        const priorTaken = Object.hasOwn(totals, item.id) ? amountToCents(totals[item.id]) : BIG_ZERO;
+        if (priorTaken === null) {
+          return {
+            ok: false,
+            reason: "prior_deductions_invalid",
+            message: `Check the recorded deductions for ${item.label} before allocating this period.`,
+          };
+        }
+        // A lower limit can leave prior periods over the amended cap. Even a
+        // zero deduction would fail the same check when the allocation is saved.
+        if (priorTaken > capCents) {
+          return {
+            ok: false,
+            reason: "annual_cap_exceeded",
+            message: `Other deductions for ${item.label} exceed the annual limit. Reconcile the year's deductions before allocating this period.`,
+          };
+        }
+        const remainingCap = capCents - priorTaken;
         capStatus = uncapped > remainingCap ? "capped" : "within_cap";
         taken = uncapped > remainingCap ? remainingCap : uncapped;
       }

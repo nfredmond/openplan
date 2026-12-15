@@ -693,12 +693,6 @@ describe("deciding a claim", () => {
     expect(capturedUpdates).toHaveLength(0);
   });
 
-  /**
-   * WHAT A PUBLIC BODY ASKED FOR IS PART OF THE RECORD.
-   *
-   * Editing a submitted claim's amount would let a reviewer quietly reshape the
-   * request they are deciding on.
-   */
   it("keeps a used reference reserved on filing and on draft edits", async () => {
     scenario.claim = { ...scenario.claim, status: "draft", submitted_on: null };
     scenario.writeError = { code: "23505", message: "Internal index name" };
@@ -730,6 +724,12 @@ describe("deciding a claim", () => {
     expect(capturedUpdates).toHaveLength(0);
   });
 
+  /**
+   * WHAT A PUBLIC BODY ASKED FOR IS PART OF THE RECORD.
+   *
+   * Editing a submitted claim's amount would let a reviewer quietly reshape the
+   * request they are deciding on.
+   */
   it("refuses to edit the amount of a claim that has left draft", async () => {
     scenario.role = "owner";
     const refused = await patchClaim(patch({ amount: 999 }), claimContext());

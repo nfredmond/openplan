@@ -774,6 +774,20 @@ describe("measure allocation — the annual administration cap", () => {
     expect(cents(result.allocableAmount) + cents(30000)).toBe(cents(4812340.17));
   });
 
+  it("refuses an unreadable known total instead of restarting the annual cap", () => {
+    const outcome = allocateCedar({
+      capWindow: { priorTakesKnown: true, priorTakenByOffTheTopId: { administration: "unreadable" } },
+    });
+    expect(outcome).toMatchObject({ ok: false, reason: "prior_deductions_invalid" });
+  });
+
+  it("accepts an empty year with no earlier deductions", () => {
+    const outcome = unwrap(allocateCedar({ capWindow: { priorTakesKnown: true } }));
+    // 1 percent of 4,812,340.17 is 48,123.4017 before rounding to cents.
+    expect(outcome.offTheTop[0]?.amount).toBe(48123.4);
+    expect(outcome.offTheTop[0]?.capStatus).toBe("within_cap");
+  });
+
   it("takes nothing more once the cap is exhausted", () => {
     const result = unwrap(
       allocateCedar({

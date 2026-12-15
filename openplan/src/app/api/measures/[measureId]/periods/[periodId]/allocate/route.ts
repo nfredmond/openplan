@@ -375,7 +375,7 @@ export async function POST(
         return NextResponse.json(
           {
             error: "Could not read this fiscal year's periods and what has already been taken from them",
-            hint: "This is a read failure, not an empty result. The ordinance's annual cap cannot be applied without it, so nothing was allocated.",
+            details: "Nothing was allocated. Check the period, purpose and amount of each deduction before trying again.",
           },
           { status: capWindow.pending ? 503 : 500 }
         );
@@ -545,11 +545,10 @@ export async function POST(
       audit.error("replace_failed", { error: error.message, code: error.code ?? null });
       // The database rechecks cap custody after serializing writers. A stale
       // preflight calculation must be recomputed, not reported as recorded.
-      const capConflict = error.code === "40001" ||
-        error.code === "P0CAP";
+      const capConflict = error.code === "40001" || error.code === "40P01" || error.code === "P0CAP";
       return NextResponse.json(
         {
-          error: capConflict ? "The allocation cap or its governing rule changed. Refresh the fund and allocate again." : "Failed to record the allocation",
+          error: capConflict ? "Check the annual limit and the latest deductions. Refresh the fund and allocate again if they agree." : "Failed to record the allocation",
           // The one thing worth telling the caller, because it is the fact the
           // old two-statement path could not offer: nothing was lost.
           details: "This period's previous allocation was left exactly as it was; nothing was replaced.",

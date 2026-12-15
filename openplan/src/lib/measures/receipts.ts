@@ -1,4 +1,4 @@
-import { parseOptionalAmount } from "@/lib/money/optional-amount";
+import { decimalUnitsAtScale, moneyFromCents, parseExactDecimal, parseOptionalAmount } from "@/lib/money/optional-amount";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import type { MeasureFundPeriodRecord } from "@/lib/measures/fund";
 
@@ -434,29 +434,24 @@ export function buildMeasureCapWindow({
     result.ledger.lines.map((line) => line.periodId).filter((id): id is string => Boolean(id))
   );
 
-  const priorTakenByOffTheTopId: Record<string, number | string> = {};
+  const totals = new Map<string, bigint>();
+  const unreadable = { ok: false, pending: false, message: "Check the period, purpose and amount of each recorded deduction." } as const;
   for (const take of takeRead.takes) {
-    const periodId = text(take.period_id ?? null);
-    const offTheTopId = text(take.off_the_top_id ?? null);
-    if (!periodId || !offTheTopId) continue;
-    if (!periodIdsInYear.has(periodId)) continue;
-    if (excludePeriodId && periodId === excludePeriodId) continue;
+    const periodId = text(take.period_id);
+    if (!periodId) return unreadable;
+    if (!periodIdsInYear.has(periodId) || periodId === excludePeriodId) continue;
 
-    // `parseOptionalAmount` refuses a negative, and the column's CHECK refuses
-    // one too. A take that arrives unreadable is skipped rather than counted as
-    // zero — but the two are the same number here, and that is worth naming:
-    // an unreadable take UNDERSTATES prior-taken, in the direction that
-    // overtakes. It cannot happen through this product's own writes (the column
-    // is NOT NULL with a `>= 0` CHECK), and the honest place to catch it if it
-    // ever does is the read, not the sum.
-    const amount = parseOptionalAmount(take.amount ?? null);
-    if (amount === null) continue;
-
-    const running = priorTakenByOffTheTopId[offTheTopId];
-    priorTakenByOffTheTopId[offTheTopId] = roundToCent(
-      (typeof running === "number" ? running : Number(running ?? 0)) + amount
-    );
+    // An unreadable take would understate the year's total. The database
+    // stores whole cents. Require that same precision before adding a row.
+    const offTheTopId = text(take.off_the_top_id);
+    const amount = parseExactDecimal(take.amount);
+    const cents = amount && decimalUnitsAtScale(amount, 2, false);
+    if (!offTheTopId || cents === null || cents < BigInt(0)) return unreadable;
+    totals.set(offTheTopId, (totals.get(offTheTopId) ?? BigInt(0)) + cents);
   }
 
+  const priorTakenByOffTheTopId = Object.fromEntries(
+    Array.from(totals, ([id, cents]) => [id, moneyFromCents(cents)])
+  );
   return { ok: true, window: { priorTakenByOffTheTopId, priorTakesKnown: true } };
 }
