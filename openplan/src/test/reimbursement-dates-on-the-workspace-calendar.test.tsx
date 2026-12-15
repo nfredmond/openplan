@@ -89,6 +89,20 @@ describe("reimbursement payment dates use the workspace calendar", () => {
     expect(date).toHaveAttribute("max", "2026-12-15");
   });
 
+  it("refreshes the payment date when staff focus the field before the next clock tick", () => {
+    vi.setSystemTime(new Date("2026-12-15T07:59:59Z"));
+    render(payment());
+    const date = openPayment();
+    act(() => date.blur());
+    vi.setSystemTime(new Date("2026-12-15T08:00:01Z"));
+    expect(date).toHaveValue("2026-12-14");
+    act(() => date.focus());
+    expect(date).toHaveFocus();
+    expect(date).toHaveValue("2026-12-15");
+    expect(date).toHaveAttribute("max", "2026-12-15");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("reads a changed workspace zone without waiting for the clock", () => {
     const view = render(payment());
     const date = openPayment();
@@ -210,6 +224,19 @@ describe("resubmission invoice dates use the workspace calendar", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save the invoice record" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     expect(postBody()).toMatchObject({ invoiceDate: day, resubmitsInvoiceId: INVOICE });
+  });
+
+  it("refreshes the resubmission date when staff focus the field before the next clock tick", () => {
+    vi.setSystemTime(new Date("2026-12-15T07:59:59Z"));
+    render(composer());
+    const date = reachInvoiceDate();
+    act(() => date.blur());
+    vi.setSystemTime(new Date("2026-12-15T08:00:01Z"));
+    expect(date).toHaveValue("2026-12-14");
+    act(() => date.focus());
+    expect(date).toHaveFocus();
+    expect(date).toHaveValue("2026-12-15");
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("updates an open automatic resubmission at workspace midnight", () => {
