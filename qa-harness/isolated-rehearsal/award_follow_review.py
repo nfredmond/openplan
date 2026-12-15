@@ -6,7 +6,7 @@ import itertools
 import json
 import re
 
-APP = "a9a7c8621fec472737588ee7ee002e766061bc1f"
+APP = "3d139bd2ceb454241cde39011297e9b5e31498a4"
 OPERATOR_REFERENCE = "c7547483fd67be5028b27ff3e007a6215bc95e35"
 VIEWS = ("grants-awards", "invoices-register")
 FRAMES = set(itertools.product(VIEWS, (390, 1440), ("light", "dark")))
