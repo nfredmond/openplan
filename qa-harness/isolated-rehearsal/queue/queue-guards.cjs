@@ -131,6 +131,14 @@ function validateCompletion(o) {
   assert.deepEqual(o.steps.map(s => s.step), names, 'Missing or reordered step');
   assert.ok(o.steps.every(s => s.status === 'passed'), 'Incomplete step');
   assert.deepEqual(o.queueWidths, [1440, 390]);
+  const activations = o.responses.filter(r => r.kind === 'keyboard-activation');
+  const expected = [1440, 390].flatMap(w => ['overflow','project','opportunity','invoice','work'].map(n => n+'-'+w));
+  assert.deepEqual(activations.map(r => r.name+'-'+r.width), expected, 'Missing or duplicate keyboard evidence');
+  for (const row of activations) {
+    assert.ok(row.tag === (row.name === 'overflow' ? 'SUMMARY' : 'A') && row.key === 'Enter'
+      && Number.isInteger(row.tabs) && row.tabs > 0 && row.tabs <= 120 && row.order >= 0 && row.focus === true
+      && row.visible === true && row.image === 'key-'+row.name+'-'+row.width+'.png', 'Inaccessible keyboard action');
+  }
   assert.equal(o.responses.filter(r => r.kind === 'scoped-grant-destination').length, 4);
   assert.equal(o.responses.filter(r => r.kind === 'invoice-destination').length, 2);
   assert.equal(o.screens.length, 12, 'Missing desktop or phone screen evidence');

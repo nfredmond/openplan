@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const S = require('./queue-guards.cjs');
-const { navigate, visibleLink } = require('../report/report-steps.cjs');
+const { navigate } = require('../report/report-steps.cjs');
 const ORIGIN = 'http://localhost:3590';
 const tags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
 
@@ -175,8 +175,7 @@ async function queue(ctx) {
           .concat(['.op-cart-account', 'a[href*="jurisdiction-readiness?download"]', '#grants-funding-need-editor .font-medium.text-xs',
             'li[data-emphasis="true"] span[aria-hidden="true"]']));
         expanded = await waitForLayout(page, width, true);
-        // Compare the same unrolled window before and after Chrome captures
-        // beyond its viewport. Preserve each original, including any clipping.
+        // Keep framing controls for the same expanded viewport on either side of capture.
         if (width === 1440) {
           await save({ path: path.join(out, 'screens', slug + '-window-before.png'), fullPage: false });
         }
@@ -190,7 +189,7 @@ async function queue(ctx) {
     };
     try {
       reading = await B.readWholeScreen(proxy, { width, height: 900, axeSource, tags,
-        screenshotPath: path.join(out, 'screens', slug + '-full.png'), restoreLayout: true });
+        screenshotPath: path.join(out, 'screens', slug + '-full.png'), restoreLayout: true, captureViewport: true });
     } finally {
       await page.evaluate(() => {
         for (const { el, style, x, y } of window.__queueLayout || []) {
@@ -224,15 +223,52 @@ async function queue(ctx) {
   async function rows() {
     return page.$$eval('section[aria-labelledby="dashboard-needs-you"] li.dashboard-needs-item', queueReceipts);
   }
+  async function fromKeyboard(name, route) {
+    const width = page.viewport().width;
+    const reached = want => {
+      const el = document.activeElement;
+      const matched = want
+        ? el?.matches('a[href]') && el.href === new URL(want, location.origin).href
+        : el?.matches('section[aria-labelledby="dashboard-needs-you"] details > summary');
+      if (!matched) return null;
+      const visible = [...el.getClientRects()].some(rect => {
+        const x = (Math.max(rect.left, 0) + Math.min(rect.right, innerWidth)) / 2;
+        const y = (Math.max(rect.top, 0) + Math.min(rect.bottom, innerHeight)) / 2;
+        return el.contains(document.elementFromPoint(x, y));
+      });
+      return { visible, focus: el.matches(':focus-visible'), order: el.tabIndex,
+        outline: getComputedStyle(el).outlineStyle, tag: el.tagName };
+    };
+    for (let tabs = 1; tabs <= 120; tabs++) {
+      await page.keyboard.press('Tab');
+      if (!await page.evaluate(reached, route)) continue;
+      await B.sleep(300);
+      const match = await page.evaluate(reached, route);
+      assert.ok(match?.visible && match.focus && match.order >= 0, 'Obscured or lost keyboard focus: ' + name);
+      const image = 'key-' + name + '-' + width + '.png';
+      await save({ path: path.join(out, 'screens', image), fullPage: false });
+      assert.deepEqual(await page.evaluate(reached, route), match, 'Keyboard focus changed');
+      await page.keyboard.press('Enter');
+      O.responses.push({ kind: 'keyboard-activation', name, width, tabs, key: 'Enter', image, ...match });
+      return;
+    }
+    throw Error('Tab sequence did not reach ' + name);
+  }
   async function openOverflow() {
     const handle = await page.$('section[aria-labelledby="dashboard-needs-you"] details');
     assert.ok(handle, 'Known seventh issue requires overflow');
     if (!await handle.evaluate(el => el.open)) {
-      const summary = await handle.$('summary'); await summary.click();
+      const again = O.responses.some(r => r.kind === 'keyboard-activation' && r.width === page.viewport().width && r.name === 'overflow');
+      if (again) { const summary = await handle.$('summary'); await summary.click(); }
+      else await fromKeyboard('overflow', null);
+      assert.ok(await handle.evaluate(el => el.open), 'More work remained hidden');
     }
   }
   async function exactLink(route, finalTab) {
-    assert.ok(await visibleLink(page, u => u.origin === ORIGIN && u.pathname + u.search + u.hash === route), 'Exact visible queue link missing');
+    const name = route.startsWith('/grants?focusProjectId=') ? 'project'
+      : route.startsWith('/grants?focusOpportunityId=') ? 'opportunity'
+      : route.startsWith('/projects/') ? 'invoice' : 'work';
+    await fromKeyboard(name, route);
     const wanted = new URL(route, ORIGIN);
     if (finalTab) wanted.searchParams.set('tab', finalTab);
     await page.waitForFunction(({ path, query, hash }) => location.pathname === path && location.search === query && location.hash === hash,

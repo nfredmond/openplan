@@ -15,15 +15,12 @@ VERSION = '20261212022752'
 MIGRATION = VERSION + '_reimbursement_retention_and_ceiling.sql'
 MIGRATION_HASH = '0030d9a0889c965d161ab5dd52e5fdb9547f9552eee7569eab6c7b139c732517'
 COUNT = 459
-if os.environ.get('SCOPE')=='recipient459':
+if os.environ.get('SCOPE') in ('recipient459','delivery','queue'):
     PIN = 'cbcbfdfd4bb1bf3a36e1b3854fa60c1886be7bbd'
     TREE = 'ab386902568c08d811529b04bab87cbbc1460cd8'
 if os.environ.get('SCOPE')=='awards':
     PIN = '7ce63b7a54a1ab3807afb323349a30d376abae13'
     TREE = 'bdd87448069d0d10862942701d8c3d087712eea4'
-if os.environ.get('SCOPE')=='queue':
-    PIN = 'a71022cf73772e76d714f085a13bb5d520242b39'
-    TREE = 'a032343de73395e22c325da73c806a164f03c88f'
 if os.environ.get('SCOPE')=='report458':
     # The report-only deployment candidate runs against its own predecessor catalog.
     PIN = 'c2418c28668fe1619961f72b7a7419306e19ff33'
@@ -266,6 +263,64 @@ def queue_complete(result,folder):
                 return False
     return True
 
+def delivery_complete(role,result,folder,build):
+    if role=='county':
+        for point in ('open','closed'):
+            file=folder/'pages'/('follow-'+point+'.json')
+            if not file.is_file():return False
+            sample=json.loads(file.read_bytes())
+            if (sample.get('ok') is not True or sample.get('claim') is not False or sample.get('point')!=point
+                    or sample.get('app')!=PIN or sample.get('operator')!=digest(CHECKS/'follow.cjs')
+                    or sample.get('source')!=digest(REPO/'qa-harness/award-job-journey.js') or sample.get('rules')!=[]):return False
+            wanted={(s,w,m) for s in ('grants-awards','invoices-register') for w in (390,1440) for m in ('light','dark')}
+            obs=sample.get('observed',[])
+            if len(obs)!=8 or {(x.get('surface'),x.get('width'),x.get('mode')) for x in obs}!=wanted:return False
+            for o in obs:
+                expected=['INV-2A','PROBE-OVER-CEILING'] if point=='open' else ['PROBE-OVER-CEILING']
+                if sorted(r.get('number') for r in o['active'])!=expected:return False
+                if o['surface']=='invoices-register' and sorted(r['number'] for r in o['history'])!=['INV-1','INV-2','INV-2A','PROBE-OVER-CEILING']:return False
+                slug='follow-'+point+'-'+o['surface']+'-'+str(o['width'])+'-'+o['mode']
+                screen=folder/'screens'/(slug+'.png')
+                if not image_size(screen,o['width']):return False
+                log=folder/'console'/(slug+'.txt')
+                if not log.is_file() or log.read_bytes():return False
+        return True
+    identity=result.get('environment',{})
+    if (identity.get('commit')!=PIN or identity.get('buildId')!=build or result.get('blockedRequests')!=[]
+            or result.get('httpErrors')!=[] or any(row.get('kind') in ('error','pageerror') for row in result.get('console',[]))):
+        return False
+    if role=='queue':
+        expected={'key-'+name+'-'+str(w)+'.png':w for w in (1440,390) for name in ('overflow','project','opportunity','invoice','work')}
+        observed=[r.get('image') for r in result['responses'] if r.get('kind')=='keyboard-activation']
+        return (queue_complete(result,folder) and len(observed)==10 and set(observed)==set(expected)
+                and all(image_size(folder/'screens'/name,w) for name,w in expected.items()))
+    if role!='report':return False
+    names={'landing','legal','help'}
+    rows=[r for r in result.get('comparisons',[]) if r.get('kind')=='disclosure']
+    if len(rows)!=6 or {(r.get('surface'),r.get('width')) for r in rows}!={(n,w) for n in names for w in (1440,390)}:return False
+    if len([s for s in result['steps'] if s['step']=='public-and-help-limitations' and s['status']=='passed'])!=1:return False
+    pictures=[(p['screen'],p['width']) for p in result['screens']]
+    pairs={(n,w) for n in ['disclosure-'+s for s in names]+['initial-actual-html','regenerated-actual-html','changed-project','changed-projects'] for w in (1440,390)}
+    if len(pictures)!=len(set(pictures)) or not pairs.issubset(pictures):return False
+    for name,w in pictures:
+        if not re.fullmatch('[a-z0-9-]+',name) or w not in (390,1440):return False
+        for suffix in ('normal','unrolled'):
+            if not image_size(folder/'screens'/f'{name}-{w}-{suffix}.png',w):return False
+        for item in ('axe','bounds'):
+            if not (folder/'pages'/f'{name}-{w}-{item}.json').is_file():return False
+    reports=result.get('artifacts',[])
+    if len(reports)!=2 or {r.get('phase') for r in reports}!={'initial','regenerated'}:return False
+    for r in reports:
+        file='downloads/'+r['phase']+'.html'
+        if r.get('file')!=file or not (folder/file).is_file() or digest(folder/file)!=r.get('sha256') or r.get('rendered') is not True:return False
+    return len({r['sha256'] for r in reports})==2
+
+def image_size(path,width):
+    if not path.is_file() or path.stat().st_size<1800:return False
+    with path.open('rb') as stream:head=stream.read(24)
+    return (head[:8]==b'\x89PNG\r\n\x1a\n' and int.from_bytes(head[16:20],'big')==width
+            and int.from_bytes(head[20:24],'big')>=900)
+
 def exercise(role,web,build):
     source()
     health(web,build)
@@ -288,7 +343,8 @@ def exercise(role,web,build):
     record('Start '+role)
     try:
         diagnose=os.environ.get('SCOPE')=='rail' and role=='tribal-area'
-        rc=launch('node',*args,env=dict(ENV,CHECK_RAIL='1') if diagnose else ENV,seconds=1600)
+        extra=dict(CHECK_RAIL='1') if diagnose else dict(CHECK_FOLLOW='1') if role=='county' and os.environ.get('SCOPE')=='delivery' else {}
+        rc=launch('node',*args,env=dict(ENV,**extra),seconds=1600)
     except sp.TimeoutExpired:
         save_files(role,folder)
         raise
@@ -303,6 +359,8 @@ def exercise(role,web,build):
         ok=(result.get('mode')=='rehearsal' and result.get('expectedCommit')==PIN and result.get('furthestStep')=='health-end'
             and result.get('baseUrl')==ORIGIN and not result.get('findings') and not result.get('unexpectedConsoleErrors')
             and len(result.get('steps',[]))==32 and len(result.get('journey',{}).get('screens',[]))==16)
+    if os.environ.get('SCOPE')=='delivery':
+        ok=ok and delivery_complete(role,result,OUTPUT/role,build)
     if diagnose:
         for mode in ('light','dark'):
             report=OUTPUT/role/'pages'/('invoices-register-1440-'+mode+'-rail.json')
@@ -389,7 +447,7 @@ def main():
     require(os.environ.get('GITHUB_REPOSITORY')=='nfredmond/openplan' and os.environ.get('GITHUB_REF')=='refs/heads/work/rehearsal-runner-20261213'
         and os.environ.get('GITHUB_EVENT_NAME')=='workflow_dispatch' and os.environ.get('GITHUB_ACTOR')=='nfredmond','manual run only')
     scope=os.environ.get('SCOPE')
-    required={'all':['report','finance','county','city','tribal-area'],'report':['report'],'report458':['report'],'finance':['finance'],'awards':['county','city','tribal-area'],'rail':['tribal-area'],'queue':['queue'],'recipient459':['recipient']}[scope]
+    required={'all':['report','finance','county','city','tribal-area'],'report':['report'],'report458':['report'],'finance':['finance'],'awards':['county','city','tribal-area'],'rail':['tribal-area'],'queue':['queue'],'delivery':['queue','report','county'],'recipient459':['recipient']}[scope]
     record('Check application and test boundary')
     source()
     prepare()
@@ -404,8 +462,11 @@ def main():
         table_checks()
         joined_tests()
         source()
-    if scope=='queue':
+    if scope in ('queue','delivery'):
         require(launch('node',CHECKS/'queue/offline-controls.cjs',seconds=60)==0,'queue controls')
+        source()
+    if scope=='delivery':
+        require(launch('node',CHECKS/'delivery-checks.cjs',seconds=60)==0,'follow-through controls')
         source()
     record('Start disposable Supabase and check catalog')
     require(launch(CLI,'start','--workdir',STACK,'-x','realtime,imgproxy,edge-runtime,logflare,vector,supavisor,postgres-meta,studio',cwd=APP,seconds=720)==0,'isolated database')

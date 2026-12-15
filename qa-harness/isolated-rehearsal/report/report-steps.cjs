@@ -182,6 +182,21 @@ async function navigate({ page, route, ids, B, observations }) {
   observations.responses.push({ kind: 'navigation', path: wanted.pathname, tab, width: page.viewport().width, via: 'visible existing link or tab' });
 }
 
+function readDisclosure(surface, raw) {
+  const text = raw.replace(/\s+/g, ' ');
+  assert.ok(['landing', 'legal', 'help'].includes(surface));
+  const phrases = surface === 'landing'
+    ? ['A screening result can guide a closer look.', 'It cannot establish a forecast, an engineering design or a CEQA determination.',
+       'Coverage varies by source and place.', 'Missing data do not mean that no crashes, trips or other events occurred.']
+    : ['Nevada County screening run on 2026-03-24 had a maximum absolute percent error of 237.62%',
+       'AequilibraE screening runtime', 'Caltrans 2023 priority counts (five-station subset)',
+       'internal prototype only', 'This sample sets no error bound for another run.'];
+  if (surface === 'legal') phrases.push('OpenPlan has not established nationwide accuracy for AequilibraE or ActivitySim.',
+    'Agreement between the two models does not establish accuracy.');
+  for (const phrase of phrases) assert.ok(text.includes(phrase), 'Missing visible limitation in ' + surface + ': ' + phrase);
+  return phrases;
+}
+
 async function report(ctx) {
   const { page, B, ids, inputs, state, step, go, downloads, observations: O, out, axeSource, scrub } = ctx;
   const title = 'Synthetic report standing ' + path.basename(out);
@@ -237,7 +252,7 @@ async function report(ctx) {
           await B.settle(target, 300);
         }
         const measured = await scanTarget(target, { width }, selector, scan);
-        result = await B.readWholeScreen(measured, { width, height, axeSource, tags: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'], screenshotPath: path.join(out, 'screens', `${slug}-${width}-unrolled.png`), restoreLayout: true });
+        result = await B.readWholeScreen(measured, { width, height, axeSource, tags: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'], screenshotPath: path.join(out, 'screens', `${slug}-${width}-unrolled.png`), restoreLayout: true, captureViewport: true });
       } finally {
         fs.writeFileSync(path.join(out, 'pages', `${slug}-${width}-bounds.json`), JSON.stringify(scan, null, 2), { flag: 'wx' });
         if (target.viewport().height !== 900) {
@@ -263,6 +278,12 @@ async function report(ctx) {
         return value;
       });
       S.validateGeometry(geometry, restored);
+      if (slug.startsWith('disclosure-')) {
+        const surface = slug.slice('disclosure-'.length);
+        const content = await target.$eval(selector, el => el.innerText);
+        const phrases = readDisclosure(surface, content);
+        O.comparisons.push({ kind: 'disclosure', surface, width, phrases });
+      }
       const violations = result.results.violations.map(v => ({ id: v.id, impact: v.impact, nodes: v.nodes.map(n => ({ target: n.target, failureSummary: n.failureSummary })) }));
       const row = { screen: slug, width, geometryBeforeUnroll: geometry, restored, unrolledForAxe: true, axeEngine: result.results.testEngine, violations, incompleteRules: result.results.incomplete.map(r => r.id) };
       O.screens.push(row);
@@ -401,6 +422,29 @@ async function report(ctx) {
     } finally { await isolated.close(); }
   }
 
+  if (ctx.checkSample) await step('public-and-help-limitations', async () => {
+    // The new context gets the same request, console and dialog guards, without the owner's session.
+    const guest = await ctx.browser.createBrowserContext();
+    try {
+      const tab = await guest.newPage();
+      const response = await tab.goto(ORIGIN + '/', { waitUntil: 'domcontentloaded' });
+      assert.equal(response.status(), 200);
+      assert.equal(tab.url(), ORIGIN + '/');
+      await tab.waitForSelector('footer a[href="/legal"]', { visible: true });
+      await screen('disclosure-landing', tab, '#main-content');
+      const legal = await tab.$('footer a[href="/legal"]');
+      await legal.evaluate(el => el.scrollIntoView({ block: 'center' }));
+      await legal.click();
+      await tab.waitForFunction(() => location.pathname === '/legal' && document.querySelector('#main-content')?.innerText.includes('Nevada County'));
+      assert.equal(tab.url(), ORIGIN + '/legal');
+      await screen('disclosure-legal', tab, '#main-content');
+    } finally { await guest.close(); }
+    await go('/dashboard');
+    await go('/help');
+    const article = await page.waitForSelector('#screening-grade', { visible: true });
+    await article.evaluate(el => el.scrollIntoView({ block: 'start' }));
+    await screen('disclosure-help', page, '#screening-grade');
+  });
   await step('report-guided-create', async () => {
     await go('/reports');
     await page.click('[data-testid="report-creator-open"]');
@@ -457,4 +501,4 @@ async function report(ctx) {
   O.limitations.push('Jurisdiction is cleared only on the newly created synthetic project. It remains unresolved. No real legal applicability or adoption decision is made.', 'Light appearance only. Axe, geometry and rendered text do not establish complete accessibility, screen-reader use or visual quality.', 'My Work lists stale reports, not current or unassessed reports. Absence there is tested as queue behavior, not evidence readiness.', 'Grants and Operations are observations where no report-specific row exists. No missing row establishes parity.', 'Browser and Node boundaries do not govern application-server egress. The lead owns the isolated service configuration.');
 }
 
-module.exports = { navigate, report, visibleLink, bounded, buttonClear, jurisdictionButton, validateSavedJurisdiction, clickJurisdiction, observeJurisdictionSave };
+module.exports = { navigate, report, visibleLink, bounded, buttonClear, jurisdictionButton, validateSavedJurisdiction, clickJurisdiction, observeJurisdictionSave, readDisclosure };

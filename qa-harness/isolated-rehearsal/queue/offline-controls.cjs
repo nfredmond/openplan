@@ -153,10 +153,10 @@ for (const [url, method, body] of [
   ['http://localhost:3590' + scope.write.route, 'POST', '{"recordType":"decision"}'],
   ['http://localhost:3590/api/invoicing/invoices/' + uuid, 'PATCH', '{"status":"paid"}'],
 ]) good(() => assert.equal(S.browserAllowed(url, method, null, scope, body), false));
-good(() => assert.deepEqual(browser.catalog('a71022cf73772e76d714f085a13bb5d520242b39'), { expected: 459, latest: '20261212022752' }));
+good(() => assert.deepEqual(browser.catalog('cbcbfdfd4bb1bf3a36e1b3854fa60c1886be7bbd'), { expected: 459, latest: '20261212022752' }));
 bad(() => browser.catalog('9451604a21e24a62b9738fbe49b1c36e622f2af3'), /build/);
 const env = { actualMigrationCount: 459, actualMigrationLatest: '20261212022752', appOrigin: browser.ORIGIN, buildId: 'synthetic-build', buildTree: browser.HARNESS,
-  commit: 'a71022cf73772e76d714f085a13bb5d520242b39', mailpitOrigin: browser.MAIL, productionMode: 'next-start', stackApiOrigin: browser.AUTH, stackProjectId: 'award1212' };
+  commit: 'cbcbfdfd4bb1bf3a36e1b3854fa60c1886be7bbd', mailpitOrigin: browser.MAIL, productionMode: 'next-start', stackApiOrigin: browser.AUTH, stackProjectId: 'award1212' };
 good(() => browser.validateEnvironment({ ...env, buildId: 'harmless-build-label' }));
 bad(() => browser.validateEnvironment({ ...env, buildTree: path.dirname(browser.HARNESS) }), /adjacent pinned/);
 bad(() => browser.validateEnvironment({ ...env, actualMigrationCount: 458 }));
@@ -173,7 +173,17 @@ const complete = { blockedRequests: [], httpErrors: [], findings: [], console: [
   responses: [...Array.from({ length: 4 }, () => ({ kind: 'scoped-grant-destination' })), ...Array.from({ length: 2 }, () => ({ kind: 'invoice-destination' }))],
   screens: [1440, 390].flatMap(width => ['queue-collapsed', 'queue-expanded', 'grant-project-target', 'grant-opportunity-target', 'invoice-target', 'my-work'].map(screen => ({ screen, width, complete: true, violations: [], incompleteRules: [] }))),
   synthetic: { projectId: uuid, workspaceId: uuid, issueCount: 7 } };
+const keyRows = [1440,390].flatMap(width => ['overflow','project','opportunity','invoice','work'].map(name => ({
+  kind: 'keyboard-activation', width, name, key: 'Enter', tag: name === 'overflow' ? 'SUMMARY' : 'A', tabs: 4,
+  order: 0, visible: true, focus: true, image: 'key-'+name+'-'+width+'.png',
+})));
+complete.responses.push(...keyRows);
 good(() => S.validateCompletion(complete));
+good(() => S.validateCompletion({ ...complete, responses: complete.responses.map(r => ({...r,tabs: 11})) }));
+bad(() => S.validateCompletion({ ...complete, responses: complete.responses.slice(0,-1) }), /keyboard/);
+for (const problem of [{tag:'DIV'},{width:380},{image:'wrong.png'},{key:'click'},{tabs:0},{tabs:121},{order:-1},{focus:false},{visible:false}]) {
+  bad(() => S.validateCompletion({ ...complete, responses: complete.responses.map(r => r.name === 'opportunity' ? {...r,...problem} : r) }), /keyboard/);
+}
 good(() => S.validateCompletion({ ...complete, harmlessNote: 'no effect' }));
 for (const key of ['blockedRequests', 'httpErrors', 'findings', 'console']) bad(() => S.validateCompletion({ ...complete, [key]: [{}] }), /review/);
 bad(() => S.validateCompletion({ ...complete, steps: complete.steps.slice(0, -1) }), /step/);
