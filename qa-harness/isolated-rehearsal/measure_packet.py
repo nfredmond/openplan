@@ -272,6 +272,13 @@ def rehearse(repo, checks, output, receipt, record, require):
 
         def inspect_source():
             info = json.loads(command("docker", "inspect", "--format", projection, SOURCE))
+            image_name = info["image"]
+            result["sourceChecks"] = dict(name=info["name"] == "/" + SOURCE, running=info["running"] is True,
+                project=info["labels"].get("com.supabase.cli.project") == PROJECT,
+                image=image_name if re.fullmatch(r"(?:[a-z0-9./_-]+/)?supabase/postgres:\d+(?:\.\d+){2,4}", image_name) else "unrecognized",
+                imageTagMatches=image_name==IMAGE, imageDigest=_sha(image_name.encode()),
+                loopback=all(binding["HostIp"] in ("127.0.0.1", "::1") and binding["HostPort"]=="58592"
+                             for binding in (info["ports"].get("5432/tcp") or [{}]) if "HostIp" in binding))
             _need(info["name"] == "/" + SOURCE and info["running"] is True
                   and info["image"] == IMAGE
                   and info["labels"].get("com.supabase.cli.project") == PROJECT, "source-container-identity")
