@@ -202,6 +202,25 @@ describe("writeTextPdf typesetting", () => {
     expect(pages.join("")).toContain("(Other 94)");
   });
 
+  it("keeps a short cost warning with its heading at a page boundary", () => {
+    const pagesWithWarning = new Set<number>();
+    for (let i = 0; i <= 36; i += 1) {
+      const result = writeTextPdf(doc([
+        ...Array.from({ length: i }, (): PdfBlock => ({ kind: "paragraph", text: "Record" })),
+        { kind: "heading", level: 1, text: "Recorded costs" },
+        { kind: "paragraph", text: "Unassessed. " + "costs ".repeat(42) + "See terms." },
+      ]));
+      const pages = [...asText(result.bytes).matchAll(/\nstream\n([\s\S]*?)\nendstream/g)].map((match) => match[1]);
+      const pageIndex = pages.findIndex((page) => page.includes("(Recorded costs)"));
+      expect(pageIndex).toBeGreaterThanOrEqual(0);
+      pagesWithWarning.add(pageIndex);
+      expect(pages[pageIndex]).toContain("(Unassessed.");
+      expect(pages[pageIndex]).toContain("See terms.)");
+      expect((pages[pageIndex].match(/costs\b/g) ?? [])).toHaveLength(43);
+    }
+    expect([...pagesWithWarning]).toEqual([0, 1]);
+  });
+
   it("preserves the empty checklist box and its measured width", () => {
     expect(toPdfLiteral("☐ Backup")).toBe("[ ] Backup");
     expect(measureText("☐", "F1", 10)).toBeCloseTo(measureText("[ ]", "F1", 10), 5);

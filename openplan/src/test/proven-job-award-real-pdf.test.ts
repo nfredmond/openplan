@@ -201,6 +201,11 @@ describe.skipIf(!POPPLER)("award-to-date invoice tables", () => {
         }
       }
       expect(observed).toEqual(expected);
+      const costPages = pages.filter((page) => /Recorded project costs in this period/i.test(page));
+      expect(costPages).toHaveLength(1);
+      expect(costPages[0].replace(/\s+/g, " ")).toContain(
+        "applicability to this claim is unassessed. No cost detail or total is included. This is not a statement that no costs were recorded."
+      );
       if (engine === "builtin") {
         expect(text).toContain("[ ] Itemized cost ledger");
         expect(text).not.toContain("? Itemized cost ledger");

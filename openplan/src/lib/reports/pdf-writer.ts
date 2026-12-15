@@ -423,11 +423,19 @@ function layout(
 
     if (lines.length === 0) continue;
 
-    // A heading must not be orphaned at the foot of a page.
-    const needed =
-      block.kind === "heading" || block.kind === "title"
-        ? lines.length * style.leading + STYLES.paragraph.leading
-        : style.leading;
+    // A short explanation can reverse the meaning of the figures above it.
+    // Keep up to three lines with its heading, including the intervening space.
+    let needed = style.leading;
+    if (block.kind === "heading" || block.kind === "title") {
+      const next = doc.blocks[index + 1];
+      const paragraph = STYLES.paragraph;
+      const following = next?.kind === "paragraph"
+        ? wrapByWidth(next.text, paragraph.font, paragraph.size, contentWidth - paragraph.indent).length
+        : 1;
+      const together = lines.length * style.leading + style.spaceAfter +
+        Math.min(3, following) * paragraph.leading;
+      if (together <= topY - 14 - floorY) needed = together;
+    }
     if (y - needed < floorY) newPage();
 
     for (let line = 0; line < lines.length; line += 1) {
