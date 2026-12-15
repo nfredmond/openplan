@@ -250,9 +250,11 @@ describe("the reimbursement lane's 'Net requested' tile", () => {
       // Both are linked and overdue. The larger draft ranks first without becoming claimed money.
       expect(followUps.map((row) => within(row).getByText(/^RB-/).textContent)).toEqual(["RB-004", "RB-002"]);
       expect(within(followUps[0]).getByText("$50,000.00")).toBeInTheDocument();
-      expect(within(followUps[0]).getByText("Draft")).toBeInTheDocument();
+      expect(within(followUps[0]).getByText("Draft")).toBeVisible();
       expect(within(followUps[1]).getByText("$29,999.83")).toBeInTheDocument();
-      expect(within(followUps[1]).getByText("Submitted")).toBeInTheDocument();
+      expect(within(followUps[1]).getByText("Submitted")).toBeVisible();
+      expect(within(followUps[0]).queryByText("Outstanding")).toBeNull();
+      expect(within(followUps[1]).getByText("Outstanding")).toBeVisible();
       expect(within(queue).queryByText("RB-001")).toBeNull();
       expect(within(queue).queryByText("RB-003")).toBeNull();
       for (const [position, invoiceId] of [[0, "invoice-4"], [1, "invoice-2"]] as const) {
@@ -268,7 +270,7 @@ describe("the reimbursement lane's 'Net requested' tile", () => {
       expect(within(queue).queryByRole("link", { name: "Open in register" })).toBeNull();
       // Follow-up priority does not put the draft or refused request into claimed totals.
       expect(screen.getByText("Net requested").parentElement).toHaveTextContent("$130,000.33");
-      expect(screen.getByText("Outstanding").parentElement).toHaveTextContent("$29,999.83");
+      expect(screen.getByText("Outstanding", { selector: "p" }).parentElement).toHaveTextContent("$29,999.83");
       expect(screen.getByText("Net requested against awards").parentElement).toHaveTextContent("$130,000.33");
       const paid = document.querySelector<HTMLElement>("#invoice-record-invoice-1");
       const rejected = document.querySelector<HTMLElement>("#invoice-record-invoice-3");

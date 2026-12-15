@@ -566,7 +566,10 @@ export async function ReimbursementLane({
                   return (
                     <li key={invoice.id} className="border border-border/50 bg-background/80 px-3 py-3">
                       <div className="flex flex-wrap items-center gap-2">
-                        <p className="text-sm font-semibold text-foreground">{invoice.invoice_number}</p>
+                        <p className="min-w-0 text-sm font-semibold text-foreground [overflow-wrap:anywhere]">{invoice.invoice_number}</p>
+                        <StatusBadge tone={toneForInvoiceStatus(invoice.status)} className="max-w-full whitespace-normal">
+                          {titleCase(invoice.status)}
+                        </StatusBadge>
                         <StatusBadge tone={entry.isLinked ? "neutral" : "warning"}>
                           {entry.isLinked ? "Award-linked" : "Unlinked"}
                         </StatusBadge>

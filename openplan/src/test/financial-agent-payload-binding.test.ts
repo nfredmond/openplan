@@ -110,6 +110,7 @@ describe("financial routes bind the complete agent write to the registered actio
         ["billing_invoice_records", "id", "eq", invoiceId], ["billing_invoice_records", "project_id", "eq", projectId],
         ["billing_invoice_records", "funding_award_id", "is", null], ["billing_invoice_records", "status", "eq", "draft"],
         ["billing_invoice_records", "workspace_id", "eq", workspaceId], ["billing_invoice_records", "amount", "eq", "400.00"],
+        ["billing_invoice_records", "invoice_date", "is", null],
       ]);
       expect(f.selects).toContainEqual({ table: "billing_invoice_records", columns: "id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount, invoice_date" });
       expect(f.selects).toContainEqual({ table: "funding_awards", columns: "id, workspace_id, project_id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, spending_status" });
