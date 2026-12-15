@@ -271,7 +271,18 @@ const literal = (value: string | null) => value === null ? "NULL" : `'${value.re
     DO $test$ DECLARE who uuid; changed integer; BEGIN
       FOREACH who IN ARRAY ARRAY['__member__'::uuid,'__viewer__'::uuid,'__outsider__'::uuid] LOOP
         PERFORM pg_temp.as_user(who);
-        PERFORM pg_temp.expect_state('SELECT pg_temp.draft(0)','42501','non-writer insert');
+        -- Do not SELECT the hidden parent to construct this insert. All
+        -- three callers must reach the invoice policy with a real row.
+        PERFORM pg_temp.assert_calendar(
+          (SELECT count(*) FROM public.billing_invoice_records WHERE funding_award_id='__award__') =
+          CASE WHEN who='__outsider__'::uuid THEN 0 ELSE 2 END, 'unexpected request visibility');
+        PERFORM pg_temp.expect_state($insert$
+          INSERT INTO public.billing_invoice_records(workspace_id,project_id,funding_award_id,invoice_number,
+            status,amount,retention_amount,retention_percent,net_amount,currency_code)
+          VALUES('__workspace__','__project__','__award__',gen_random_uuid()::text,'draft',1,0,0,1,'USD')
+        $insert$,'42501','non-writer insert');
+        -- Only member and viewer see the rows. For the outsider this also
+        -- depends on read visibility. The operator checks both records below.
         UPDATE public.billing_invoice_records SET notes='Unauthorized' WHERE funding_award_id='__award__';
         GET DIAGNOSTICS changed=ROW_COUNT;
         PERFORM pg_temp.assert_calendar(changed=0,'non-writer updated request');
