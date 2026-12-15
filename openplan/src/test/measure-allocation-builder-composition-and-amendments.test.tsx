@@ -461,7 +461,7 @@ describe("amending an ordinance that is already in force", () => {
       />
     );
 
-    expect(screen.getByText(/starts from the version currently in force/)).toBeInTheDocument();
+    expect(screen.getByText(/starts with the latest recorded version/)).toBeInTheDocument();
 
     const category = screen.getByRole("group", { name: "Category 1" });
     // The reference on the record, NOT the one this label would derive.
@@ -523,7 +523,7 @@ describe("amending an ordinance that is already in force", () => {
     fillVersionFields();
 
     // Nothing is retired yet, so nothing is claimed to be.
-    expect(screen.queryByRole("group", { name: "Categories this amendment retires" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Categories missing from this version" })).toBeNull();
     expect(recordButton()).toBeEnabled();
 
     // The rename that looks harmless: the label is tidied and the reference
@@ -533,7 +533,7 @@ describe("amending an ordinance that is already in force", () => {
       target: { value: "local_streets_roads" },
     });
 
-    const warning = screen.getByRole("group", { name: "Categories this amendment retires" });
+    const warning = screen.getByRole("group", { name: "Categories missing from this version" });
     expect(
       within(warning).getByText(/"local_streets_and_roads": 12 recorded allocations and 3 claims are filed against it/)
     ).toBeInTheDocument();
@@ -544,7 +544,7 @@ describe("amending an ordinance that is already in force", () => {
     fireEvent.click(recordButton());
     expect(fetchMock).not.toHaveBeenCalled();
 
-    fireEvent.click(within(warning).getByLabelText(/The ordinance retires this category/));
+    fireEvent.click(within(warning).getByLabelText(/Leave this category out of this version/));
     expect(recordButton()).toBeEnabled();
     fireEvent.click(recordButton());
     expect(descriptorSubmitted().categories[0].id).toBe("local_streets_roads");

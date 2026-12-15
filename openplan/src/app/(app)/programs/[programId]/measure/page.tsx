@@ -295,8 +295,8 @@ export default async function MeasureFundPage({ params }: PageProps) {
    * `filedCategoryReferences` is every category reference the fund's recorded
    * allocations and claims already point at. A category reference is the only
    * link between a recorded figure and the ordinance clause it came from, so a
-   * reference that disappears from a new version silently stops being
-   * claimable; the setup form warns before that can be saved. The count is made
+   * reference missing from a new version can still apply to earlier periods.
+   * The form asks staff to check those omissions before saving. The count is made
    * here because it is a count of rows, and a browser cannot count rows it was
    * never sent.
    */
@@ -665,6 +665,7 @@ export default async function MeasureFundPage({ params }: PageProps) {
           measureId={fund.id}
           ruleInForce={latestRuleRow?.rule ?? null}
           filedCategoryReferences={filedCategoryReferences}
+          historyAvailable={!rulesResult.error && !allocationsResult.error && !claimsResult.error}
         />
       ) : null}
     </div>
