@@ -123,6 +123,76 @@
       "      lines.push(\"These amounts are for the primary project. Review each award in Grants before assigning any amount or packet to a project.\");",
       "assistant-context-load.test.ts",
       "keeps the other project"
+    ],
+    [
+      "src/lib/assistant/respond.ts",
+      "          ? `Committed award dollars are logged, but ${formatCurrency(uninvoicedAwardAmount ?? 0)} is still uninvoiced.${reimbursementPacketCount > 0 ? ` ${reimbursementPacketCount} reimbursement packet${reimbursementPacketCount === 1 ? \" is\" : \"s are\"} already on the project.` : \"\"}`\n          : awardCount > 0 ? \"No uninvoiced balance remains on the linked awards.\" : \"No committed awards are linked.\"),\n        (overdueDecisionCount ?? 0) > 0",
+      "          ? `Committed award dollars are logged, but ${formatCurrency(uninvoicedAwardAmount ?? 0)} is still uninvoiced.${reimbursementPacketCount > 0 ? ` ${reimbursementPacketCount} reimbursement packet${reimbursementPacketCount === 1 ? \" is\" : \"s are\"} already on the project.` : \"\"}`\n          : awardCount > 0 ? \"\" + \"No uninvoiced balance remains on the linked awards.\" : \"No committed awards are linked.\"),\n        (overdueDecisionCount ?? 0) > 0",
+      "assistant-respond.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/respond.ts",
+      "          ? `Committed award dollars are logged, but ${formatCurrency(uninvoicedAwardAmount ?? 0)} is still uninvoiced.${reimbursementPacketCount > 0 ? ` ${reimbursementPacketCount} reimbursement packet${reimbursementPacketCount === 1 ? \" is\" : \"s are\"} already on the project.` : \"\"}`\n          : awardCount > 0 ? \"No uninvoiced balance remains on the linked awards.\" : \"No committed awards are linked.\"),\n        (overdueDecisionCount ?? 0) > 0",
+      "          ? `Committed award dollars are logged, but ${formatCurrency(uninvoicedAwardAmount ?? 0)} is still uninvoiced.${reimbursementPacketCount > 0 ? ` ${reimbursementPacketCount} reimbursement packet${reimbursementPacketCount === 1 ? \" is\" : \"s are\"} already on the project.` : \"\"}`\n          : awardCount > 0 ? \"A balance remains on the linked awards.\" : \"No committed awards are linked.\"),\n        (overdueDecisionCount ?? 0) > 0",
+      "assistant-respond.test.ts",
+      "distinguishes unknown reimbursement availability from zero"
+    ],
+    [
+      "src/lib/assistant/respond.ts",
+      "          ? `${formatCurrency(uninvoicedAwardAmount)} of this program's awards remains uninvoiced.${(reimbursementPacketCount ?? 0) > 0 ? ` ${reimbursementPacketCount} reimbursement packet${reimbursementPacketCount === 1 ? \" is\" : \"s are\"} already open on the primary project.` : \"\"}`\n          : awardCount > 0 ? \"No uninvoiced balance remains on the linked awards.\" : \"No committed awards are linked.\"),\n        (overdueDecisionCount ?? 0) > 0",
+      "          ? `${formatCurrency(uninvoicedAwardAmount)} of this program's awards remains uninvoiced.${(reimbursementPacketCount ?? 0) > 0 ? ` ${reimbursementPacketCount} reimbursement packet${reimbursementPacketCount === 1 ? \" is\" : \"s are\"} already open on the primary project.` : \"\"}`\n          : awardCount > 0 ? \"\" + \"No uninvoiced balance remains on the linked awards.\" : \"No committed awards are linked.\"),\n        (overdueDecisionCount ?? 0) > 0",
+      "assistant-respond.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/respond.ts",
+      "          ? `${formatCurrency(uninvoicedAwardAmount)} of this program's awards remains uninvoiced.${(reimbursementPacketCount ?? 0) > 0 ? ` ${reimbursementPacketCount} reimbursement packet${reimbursementPacketCount === 1 ? \" is\" : \"s are\"} already open on the primary project.` : \"\"}`\n          : awardCount > 0 ? \"No uninvoiced balance remains on the linked awards.\" : \"No committed awards are linked.\"),\n        (overdueDecisionCount ?? 0) > 0",
+      "          ? `${formatCurrency(uninvoicedAwardAmount)} of this program's awards remains uninvoiced.${(reimbursementPacketCount ?? 0) > 0 ? ` ${reimbursementPacketCount} reimbursement packet${reimbursementPacketCount === 1 ? \" is\" : \"s are\"} already open on the primary project.` : \"\"}`\n          : awardCount > 0 ? \"A balance remains on the linked awards.\" : \"No committed awards are linked.\"),\n        (overdueDecisionCount ?? 0) > 0",
+      "assistant-respond.test.ts",
+      "distinguishes unknown reimbursement availability from zero"
+    ],
+    [
+      "src/lib/assistant/respond.ts",
+      "          ? \"The gap against the primary project's funding need is unassessed.\"",
+      "          ? \"\" + \"The gap against the primary project's funding need is unassessed.\"",
+      "assistant-respond.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/respond.ts",
+      "          ? \"The gap against the primary project's funding need is unassessed.\"",
+      "          ? \"The project is fully funded.\"",
+      "assistant-respond.test.ts",
+      "distinguishes unknown reimbursement availability from zero"
+    ],
+    [
+      "src/lib/assistant/operations.ts",
+      "    context.stageGateSummary.decisionsRead.readable\n      && !context.stageGateSummary.blockedGate",
+      "    context.stageGateSummary.decisionsRead.readable\n      && !context.stageGateSummary.blockedGate /* same result */",
+      "assistant-context-load.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/operations.ts",
+      "    context.stageGateSummary.decisionsRead.readable\n      && !context.stageGateSummary.blockedGate",
+      "    false\n      && !context.stageGateSummary.blockedGate",
+      "assistant-context-load.test.ts",
+      "keeps a project-only reimbursement answer"
+    ],
+    [
+      "src/lib/assistant/operations.ts",
+      "    context.stageGateSummary.decisionsRead.readable\n      && !context.stageGateSummary.blockedGate",
+      "    context.stageGateSummary.decisionsRead.readable\n      && !context.stageGateSummary.blockedGate /* same result */",
+      "assistant-context-load.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/operations.ts",
+      "    context.stageGateSummary.decisionsRead.readable\n      && !context.stageGateSummary.blockedGate",
+      "    false\n      && !context.stageGateSummary.blockedGate",
+      "assistant-context-load.test.ts",
+      "withholds retained terms on a failed project opportunity read"
     ]
   ]
 }
