@@ -88,8 +88,8 @@ const QUARTERS = ["Q1", "Q2", "Q3", "Q4"].map((label, index) => ({
   measure_fund_id: MEASURE_ID,
   period_label: `FY2030 ${label}`,
   fiscal_year_label: "FY2030",
-  period_start: `2029-${String(7 + index * 3).padStart(2, "0")}-01`,
-  period_end: `2029-${String(9 + index * 3).padStart(2, "0")}-30`,
+  period_start: new Date(Date.UTC(2029, 6 + index * 3, 1)).toISOString().slice(0, 10),
+  period_end: new Date(Date.UTC(2029, 9 + index * 3, 0)).toISOString().slice(0, 10),
   received_amount: "25000000.00",
 }));
 
@@ -166,6 +166,9 @@ type Scenario = {
   rule: Record<string, unknown>;
   recipients: Array<Record<string, unknown>>;
   basisValues: Array<Record<string, unknown>>;
+  incomplete?: string;
+  missingTarget?: boolean;
+  pageLimit?: number;
   /** The workspace row the calendar reads. */
   workspace?: Record<string, unknown>;
 };
@@ -173,6 +176,7 @@ type Scenario = {
 let scenario: Scenario;
 let capturedFilters: Array<{ table: string; column: string; value: unknown }> = [];
 let capturedSelects: Array<{ table: string; columns: string }> = [];
+let pages: Array<{ table: string; order: string[]; from: number; to: number }> = [];
 let capturedRpc: Array<{ fn: string; args: Record<string, unknown> }> = [];
 let capturedDeletes: string[] = [];
 let capturedInserts: Array<{ table: string; rows: unknown }> = [];
@@ -198,7 +202,7 @@ function rowsFor(table: string): unknown {
   }
 }
 
-function chain(table: string, rows: unknown): Record<string, unknown> {
+function chain(table: string, rows: unknown, exact = false, order: string[] = []): Record<string, unknown> {
   const error = scenario.errors[table] ?? null;
   const result = { data: error ? null : rows, error };
   const node: Record<string, unknown> = {
@@ -211,23 +215,35 @@ function chain(table: string, rows: unknown): Record<string, unknown> {
     const next = Array.isArray(rows)
       ? (rows as Array<Record<string, unknown>>).filter((row) => !(column in row) || row[column] === value)
       : rows;
-    return chain(table, next);
+    return chain(table, next, exact, order);
   };
   node.in = (column: string, values: readonly unknown[]) => {
     capturedFilters.push({ table, column, value: values });
     const next = Array.isArray(rows)
       ? (rows as Array<Record<string, unknown>>).filter((row) => !(column in row) || values.includes(row[column]))
       : rows;
-    return chain(table, next);
+    return chain(table, next, exact, order);
   };
-  node.order = () => chain(table, rows);
+  node.order = (column: string) => chain(table, rows, exact, [...order, column]);
+  node.range = async (from: number, to: number) => {
+    pages.push({ table, order, from, to });
+    if (error || !Array.isArray(rows)) return { data: null, error, count: null };
+    const available = scenario.missingTarget && table === "measure_fund_periods"
+      ? rows.filter((row) => row.id !== QUARTER_IDS[0])
+      : rows;
+    return {
+      data: available.slice(from, Math.min(to + 1, from + (scenario.pageLimit ?? 1000))),
+      error: null,
+      count: exact ? available.length + Number(scenario.incomplete === table) : null,
+    };
+  };
   return node;
 }
 
 const fromMock = vi.fn((table: string) => ({
-  select: (columns: string) => {
+  select: (columns: string, options?: { count?: string }) => {
     capturedSelects.push({ table, columns });
-    return chain(table, rowsFor(table));
+    return chain(table, rowsFor(table), options?.count === "exact");
   },
   // Present ON PURPOSE, and expected never to be reached. If the route goes
   // back to a two-statement replacement this records it rather than throwing an
@@ -290,6 +306,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   capturedFilters = [];
   capturedSelects = [];
+  pages = [];
   capturedRpc = [];
   capturedDeletes = [];
   capturedInserts = [];
@@ -317,6 +334,24 @@ beforeEach(() => {
 });
 
 describe("allocate route — the replacement is one transaction", () => {
+  it.each(["P0CAP", "40001", "40P01"])("reports a retryable cap refusal (%s) without claiming success", async (code) => {
+    scenario.rpcResult = { data: null, error: { code, message: "Database custody refusal" } };
+    const response = await allocate(post({ mode: "descriptor" }), context(QUARTER_IDS[0]));
+    expect(response.status).toBe(409);
+    const body = await response.json();
+    expect(body.error).toContain("Refresh the fund and allocate again");
+    expect(body.details).toContain("nothing was replaced");
+    expect(body).not.toHaveProperty("allocations");
+    expect(mockAudit.info).not.toHaveBeenCalledWith("allocated", expect.anything());
+  });
+
+  it("keeps an unrelated constraint refusal as a server failure", async () => {
+    scenario.rpcResult = { data: null, error: { code: "23514", message: "amount check" } };
+    const response = await allocate(post({ mode: "descriptor" }), context(QUARTER_IDS[0]));
+    expect(response.status).toBe(500);
+    expect((await response.json()).details).toContain("nothing was replaced");
+  });
+
   it("replaces the period through the atomic RPC and never through a bare DELETE", async () => {
     const response = await allocate(post({ mode: "descriptor" }), context(QUARTER_IDS[0]));
 
@@ -469,6 +504,54 @@ describe("allocate route — the replacement is one transaction", () => {
   });
 });
 
+describe("complete sources for the allocation decision", () => {
+  it.each([
+    "measure_allocation_rules", "measure_recipients", "measure_recipient_basis_values",
+    "measure_fund_periods", "measure_period_off_the_top",
+  ])("refuses to replace the ledger when %s is incomplete", async (table) => {
+    if (table === "measure_recipient_basis_values") scenario.rule = RETURN_TO_SOURCE_RULE;
+    scenario.recipients = [{ id: RECIPIENT_ID, measure_fund_id: MEASURE_ID, is_active: true }];
+    scenario.incomplete = table;
+    const response = await allocate(post({ mode: "descriptor" }), context(QUARTER_IDS[0]));
+    expect(response.status).toBe(500);
+    expect(capturedRpc).toEqual([]);
+    expect(pages.some((page) => page.table === table)).toBe(true);
+  });
+
+  it("stops if the selected period disappeared from the fiscal year", async () => {
+    scenario.missingTarget = true;
+    const response = await allocate(post({ mode: "descriptor" }), context(QUARTER_IDS[0]));
+    expect(response.status).toBe(409);
+    expect((await response.json()).error).toMatch(/no longer matches the fiscal year/);
+    expect(capturedRpc).toEqual([]);
+  });
+
+  it("counts prior deductions on later pages before applying the annual cap", async () => {
+    scenario.pageLimit = 1;
+    scenario.recipients = [{ id: RECIPIENT_ID, measure_fund_id: MEASURE_ID, is_active: true }];
+    scenario.takes = [0, 1].map((i) => ({
+      id: `prior-${i}`, period_id: QUARTER_IDS[i], measure_fund_id: MEASURE_ID,
+      off_the_top_id: "administration", cap_basis: "fiscal_year", cap_amount: "200000.00", amount: "87500.00",
+    }));
+    const response = await allocate(post({ mode: "descriptor" }), context(QUARTER_IDS[2]));
+    expect(response.status).toBe(201);
+    expect(offTheTopRowsSent()[0]?.amount).toBe(25000);
+    const takes = pages.filter((entry) => entry.table === "measure_period_off_the_top");
+    expect(takes.map(({ from }) => from)).toEqual([0, 1]);
+    expect(pages.every(({ order }) => order.at(-1) === "id")).toBe(true);
+    for (const [table, columns] of Object.entries({
+      measure_allocation_rules: ["id", "measure_fund_id", "rule", "effective_from"],
+      measure_recipients: ["id", "measure_fund_id", "is_active"],
+      measure_fund_periods: ["id", "measure_fund_id", "period_start", "fiscal_year_label", "received_amount"],
+      measure_period_off_the_top: ["id", "measure_fund_id", "period_id", "off_the_top_id", "amount", "cap_basis", "cap_amount"],
+    })) {
+      const calls = capturedSelects.filter((call) => call.table === table);
+      expect(calls.length).toBeGreaterThan(0);
+      for (const call of calls) expect(call.columns.split(/,\s*/)).toEqual(expect.arrayContaining(columns));
+    }
+  });
+});
+
 describe("allocate route — the annual cap is evaluated against what was already taken", () => {
   it("reads this fiscal year's recorded takes, scoped to the fund and the year's periods", async () => {
     await allocate(post({ mode: "descriptor" }), context(QUARTER_IDS[0]));
@@ -525,15 +608,127 @@ describe("allocate route — the annual cap is evaluated against what was alread
       const line = offTheTopRowsSent()[0];
       taken.push(line.amount as number);
       recorded.push({
+        id: `take-${quarter.id}`,
         period_id: quarter.id,
         measure_fund_id: MEASURE_ID,
         off_the_top_id: line.off_the_top_id,
         amount: String(line.amount),
+        cap_basis: line.cap_basis,
+        cap_amount: line.cap_amount,
       });
     }
 
     expect(taken).toEqual([200000, 0, 0, 0]);
     expect(taken.reduce((sum, value) => sum + value, 0)).toBe(200000);
+  });
+
+  it("stops before writing when a lower annual cap is already exceeded by one cent", async () => {
+    scenario.takes = [
+      { id: "prior", period_id: QUARTER_IDS[0], measure_fund_id: MEASURE_ID, off_the_top_id: "administration", cap_basis: "fiscal_year", cap_amount: "200000.00", amount: "200000.01" },
+    ];
+    const response = await allocate(post({ mode: "descriptor" }), context(QUARTER_IDS[1]));
+    expect(response.status).toBe(409);
+    const body = await response.json();
+    expect(body.reason).toBe("annual_cap_exceeded");
+    expect(body.error).toMatch(/Measure administration.*annual limit.*reconcile/i);
+    expect(capturedRpc).toEqual([]);
+  });
+
+  it("keeps earlier deductions when an amendment raises the annual limit", async () => {
+    scenario.takes = [
+      { id: "prior", period_id: QUARTER_IDS[0], measure_fund_id: MEASURE_ID, off_the_top_id: "administration", cap_basis: "fiscal_year", cap_amount: "200000.00", amount: "200000.00" },
+    ];
+    scenario.rule = { ...CAPPED_RULE, offTheTop: [{ ...CAPPED_RULE.offTheTop[0], capAmount: 230000.01 }] };
+    const response = await allocate(post({ mode: "descriptor" }), context(QUARTER_IDS[1]));
+    expect(response.status).toBe(201);
+    expect(offTheTopRowsSent()[0]?.amount).toBe(30000.01);
+  });
+
+  it("keeps Q1 at 80 when Q2 took 50 under a later annual limit of 130", async () => {
+    scenario.rule = { ...CAPPED_RULE, offTheTop: [{ ...CAPPED_RULE.offTheTop[0], percent: 100, capAmount: 80 }] };
+    scenario.periods = QUARTERS.map((period) => ({ ...period, received_amount: "100.00" })).reverse();
+    scenario.takes = [
+      { id: "take-1", measure_fund_id: MEASURE_ID, period_id: QUARTER_IDS[1], off_the_top_id: "administration", amount: "50.00", cap_basis: "fiscal_year", cap_amount: "130.00" },
+      { id: "take-0", measure_fund_id: MEASURE_ID, period_id: QUARTER_IDS[0], off_the_top_id: "administration", amount: "80.00", cap_basis: "fiscal_year", cap_amount: "80.00" },
+    ];
+    const response = await allocate(post({ mode: "descriptor" }), context(QUARTER_IDS[0]));
+    expect(response.status).toBe(201);
+    expect(offTheTopRowsSent()[0]).toMatchObject({ amount: 80, cap_amount: 80 });
+    expect(allocationRowsSent().reduce((total, row) => total + Number(row.amount), 0)).toBe(20);
+  });
+
+  it.each(["80.00", "80.01"])("checks a Q1 correction of %s against Q2's lower recorded annual limit", async (receipt) => {
+    scenario.rule = { ...CAPPED_RULE, offTheTop: [{ ...CAPPED_RULE.offTheTop[0], percent: 100, capAmount: 100 }] };
+    scenario.periods = QUARTERS.map((period) => ({ ...period, received_amount: receipt }));
+    scenario.takes = [
+      { id: "take-0", measure_fund_id: MEASURE_ID, period_id: QUARTER_IDS[0], off_the_top_id: "administration", amount: "80.00", cap_basis: "fiscal_year", cap_amount: "100.00" },
+      { id: "take-1", measure_fund_id: MEASURE_ID, period_id: QUARTER_IDS[1], off_the_top_id: "administration", amount: "0.00", cap_basis: "fiscal_year", cap_amount: "80.00" },
+    ];
+    const response = await allocate(post({ mode: "descriptor" }), context(QUARTER_IDS[0]));
+    if (receipt === "80.00") {
+      expect(response.status).toBe(201);
+      expect(offTheTopRowsSent()[0]?.amount).toBe(80);
+    } else {
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ reason: "annual_cap_exceeded", error: expect.stringMatching(/FY2030 Q2.*reconcile.*nothing was allocated/i) });
+      expect(capturedRpc).toEqual([]);
+      expect(capturedDeletes).toEqual([]);
+      expect(capturedInserts).toEqual([]);
+    }
+  });
+
+  it.each(["80.00", "80.01"])("checks intervening uncapped and per-period takes against the future annual limit for %s", async (receipt) => {
+    scenario.rule = { ...CAPPED_RULE, offTheTop: [{ ...CAPPED_RULE.offTheTop[0], percent: 100, capAmount: 100 }] };
+    scenario.periods = QUARTERS.map((period) => ({ ...period, received_amount: receipt }));
+    scenario.takes = [
+      { id: "take-3", measure_fund_id: MEASURE_ID, period_id: QUARTER_IDS[3], off_the_top_id: "administration", amount: "0.00", cap_basis: "fiscal_year", cap_amount: "116.07" },
+      { id: "take-1", measure_fund_id: MEASURE_ID, period_id: QUARTER_IDS[1], off_the_top_id: "administration", amount: "11.01", cap_basis: null, cap_amount: null },
+      { id: "take-2", measure_fund_id: MEASURE_ID, period_id: QUARTER_IDS[2], off_the_top_id: "administration", amount: "25.06", cap_basis: "per_period", cap_amount: "30.00" },
+    ];
+    const response = await allocate(post({ mode: "descriptor" }), context(QUARTER_IDS[0]));
+    if (receipt === "80.00") {
+      expect(response.status).toBe(201);
+      expect(offTheTopRowsSent()[0]?.amount).toBe(80);
+    } else {
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ reason: "annual_cap_exceeded", error: expect.stringContaining("FY2030 Q4") });
+      expect(capturedRpc).toEqual([]);
+    }
+  });
+
+  it.each(["cap_basis", "cap_amount"])("refuses a future deduction whose %s was not read", async (field) => {
+    const take: Record<string, unknown> = {
+      id: "take-1", measure_fund_id: MEASURE_ID, period_id: QUARTER_IDS[1], off_the_top_id: "administration", amount: "0.00", cap_basis: "fiscal_year", cap_amount: "80.00",
+    };
+    delete take[field];
+    scenario.takes = [take];
+    const response = await allocate(post({ mode: "descriptor" }), context(QUARTER_IDS[0]));
+    expect(response.status).toBe(500);
+    const failure = await response.json();
+    expect(failure.reason).toBe("prior_deductions_invalid");
+    expect(failure.details).toMatch(/recorded limit/i);
+    expect(capturedRpc).toEqual([]);
+  });
+
+  it("refuses an unidentified row before using its amount in the annual limit", async () => {
+    scenario.takes = [{
+      period_id: QUARTER_IDS[1], measure_fund_id: MEASURE_ID, off_the_top_id: "administration",
+      amount: "0.00", cap_basis: "fiscal_year", cap_amount: "80.00",
+    }];
+    const response = await allocate(post({ mode: "descriptor" }), context(QUARTER_IDS[0]));
+    expect(response.status).toBe(500);
+    expect((await response.json()).reason).toBe("deductions_unavailable");
+    expect(capturedRpc).toEqual([]);
+  });
+
+  it("never treats a damaged prior deduction as a smaller amount", async () => {
+    scenario.takes = [
+      { id: "prior", period_id: QUARTER_IDS[0], measure_fund_id: MEASURE_ID, off_the_top_id: "administration", cap_basis: "fiscal_year", cap_amount: "200000.00", amount: "200.55unknown" },
+    ];
+    const response = await allocate(post({ mode: "descriptor" }), context(QUARTER_IDS[1]));
+    expect(response.status).toBe(500);
+    expect((await response.json()).details).toMatch(/nothing was allocated/i);
+    expect(capturedRpc).toEqual([]);
   });
 
   /**
@@ -543,7 +738,7 @@ describe("allocate route — the annual cap is evaluated against what was alread
    */
   it("does not cap a re-allocated period against the take it is replacing", async () => {
     scenario.takes = [
-      { period_id: QUARTER_IDS[0], measure_fund_id: MEASURE_ID, off_the_top_id: "administration", amount: "200000.00" },
+      { id: "prior-take", period_id: QUARTER_IDS[0], measure_fund_id: MEASURE_ID, off_the_top_id: "administration", cap_basis: "fiscal_year", cap_amount: "200000.00", amount: "200000.00" },
     ];
 
     await allocate(post({ mode: "descriptor" }), context(QUARTER_IDS[0]));
@@ -568,6 +763,8 @@ describe("allocate route — the annual cap is evaluated against what was alread
 
     expect(response.status).toBe(500);
     expect(body.error).toMatch(/already been taken/i);
+    expect(body.details).toMatch(/nothing was allocated/i);
+    expect(JSON.stringify(body)).not.toContain("connection reset by peer");
     expect(capturedRpc).toEqual([]);
   });
 
@@ -602,6 +799,7 @@ describe("allocate route — a blank apportionment vintage", () => {
     scenario.recipients = [{ id: RECIPIENT_ID, measure_fund_id: MEASURE_ID, is_active: true }];
     scenario.basisValues = [
       {
+        id: "population-figure",
         recipient_id: RECIPIENT_ID,
         basis_id: "population",
         vintage_label: "2029 certified estimate",
@@ -648,6 +846,13 @@ describe("allocate route — a blank apportionment vintage", () => {
     );
 
     expect(response.status).toBe(201);
+    const basisReads = capturedSelects.filter((call) => call.table === "measure_recipient_basis_values");
+    expect(basisReads.length).toBeGreaterThan(0);
+    for (const call of basisReads) {
+      expect(call.columns.split(/,\s*/)).toEqual(expect.arrayContaining([
+        "id", "recipient_id", "basis_id", "vintage_label", "basis_value",
+      ]));
+    }
     // The whole receipt reached the one recipient through the two
     // return-to-source categories, and the pooled one holds its own share:
     // 55% + 30% of 25,000,000 = 21,250,000 to the recipient, 3,750,000 pooled.
@@ -664,6 +869,16 @@ describe("allocate route — a blank apportionment vintage", () => {
    * has no return-to-source category, so no basis figure is ever read and a
    * blank vintage changes nothing about what is written.
    */
+  it("allocates a pooled period without reading irrelevant apportionment figures for existing recipients", async () => {
+    scenario.rule = CAPPED_RULE;
+    scenario.incomplete = "measure_recipient_basis_values";
+    expect(scenario.recipients.length).toBeGreaterThan(0);
+    const response = await allocate(post({ mode: "descriptor" }), context(QUARTER_IDS[0]));
+    expect(response.status).toBe(201);
+    expect(capturedSelects.some((call) => call.table === "measure_recipient_basis_values")).toBe(false);
+    expect(allocationRowsSent().map((row) => row.category_id).sort()).toEqual(["streets", "transit"]);
+  });
+
   it("allocates on a blank vintage when no category is divided on recorded figures", async () => {
     scenario.rule = CAPPED_RULE;
     scenario.recipients = [];

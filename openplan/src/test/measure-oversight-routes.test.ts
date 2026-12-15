@@ -69,6 +69,9 @@ const ORDINANCE_RULE = {
 
 type Scenario = {
   role: string;
+  rules?: Array<Record<string, unknown>>;
+  pageSize?: number;
+  extraCount?: string;
   fund: Record<string, unknown> | null;
   /** Every period the FUND has. The route is expected to ask for one year. */
   periods: Array<Record<string, unknown>>;
@@ -107,7 +110,7 @@ function rowsFor(table: string): unknown {
     case "measure_recipients":
       return [{ id: "r-1", measure_fund_id: MEASURE_ID, name: "City of Example Falls", recipient_kind: "municipality" }];
     case "measure_allocation_rules":
-      return [{ id: "rule-1", rule: ORDINANCE_RULE, effective_from: "2025-01-01" }];
+      return scenario.rules ?? [{ id: "rule-1", rule: ORDINANCE_RULE, effective_from: "2025-01-01" }];
     case "measure_allocations":
       return scenario.allocations;
     case "measure_period_off_the_top":
@@ -159,6 +162,14 @@ function chain(table: string, rows: unknown): Record<string, unknown> {
   };
   node.order = () => chain(table, rows);
   node.limit = () => chain(table, rows);
+  node.range = (from: number, to: number) => {
+    if (error || !Array.isArray(rows)) return { data: null, count: null, error };
+    return {
+      data: rows.slice(from, Math.min(to + 1, from + (scenario.pageSize ?? rows.length))),
+      count: rows.length + (scenario.extraCount === table ? 1 : 0),
+      error: null,
+    };
+  };
   return node;
 }
 
@@ -297,8 +308,8 @@ function defaultScenario(): Scenario {
       },
     ],
     allocations: [
-      { id: "a-2025", measure_fund_id: MEASURE_ID, period_id: "p-2025", category_id: "streets", recipient_id: null, amount: "700000.00", computation_basis: "descriptor" },
-      { id: "a-2026", measure_fund_id: MEASURE_ID, period_id: "p-2026a", category_id: "streets", recipient_id: null, amount: "1200000.00", computation_basis: "descriptor" },
+      { id: "a-2025", measure_fund_id: MEASURE_ID, period_id: "p-2025", category_id: "streets", recipient_id: null, amount: "700000.00", computation_basis: "descriptor", allocation_rule_id: "rule-1" },
+      { id: "a-2026", measure_fund_id: MEASURE_ID, period_id: "p-2026a", category_id: "streets", recipient_id: null, amount: "1200000.00", computation_basis: "descriptor", allocation_rule_id: "rule-1" },
     ],
     /*
      * NO TAKE RECORDED AGAINST EITHER YEAR by default, which is a real state
@@ -358,9 +369,9 @@ function defaultScenario(): Scenario {
  */
 function seedDividedYear() {
   scenario.allocations = [
-    { id: "a-2025", measure_fund_id: MEASURE_ID, period_id: "p-2025", category_id: "streets", recipient_id: null, amount: "700000.00", computation_basis: "descriptor" },
-    { id: "a-2026s", measure_fund_id: MEASURE_ID, period_id: "p-2026a", category_id: "streets", recipient_id: null, amount: "3267578.98", computation_basis: "descriptor" },
-    { id: "a-2026t", measure_fund_id: MEASURE_ID, period_id: "p-2026a", category_id: "transit", recipient_id: null, amount: "1260351.89", computation_basis: "descriptor" },
+    { id: "a-2025", measure_fund_id: MEASURE_ID, period_id: "p-2025", category_id: "streets", recipient_id: null, amount: "700000.00", computation_basis: "descriptor", allocation_rule_id: "rule-1" },
+    { id: "a-2026s", measure_fund_id: MEASURE_ID, period_id: "p-2026a", category_id: "streets", recipient_id: null, amount: "3267578.98", computation_basis: "descriptor", allocation_rule_id: "rule-1" },
+    { id: "a-2026t", measure_fund_id: MEASURE_ID, period_id: "p-2026a", category_id: "transit", recipient_id: null, amount: "1260351.89", computation_basis: "descriptor", allocation_rule_id: "rule-1" },
   ];
   scenario.takes = [
     { id: "t-2025", measure_fund_id: MEASURE_ID, period_id: "p-2025", off_the_top_id: "admin", label: "Running the programme", amount: "20000.00", uncapped_amount: "20000.00", cap_amount: null, cap_basis: null, cap_status: "within_cap", allocation_rule_id: "rule-1", stated_by: USER_ID, stated_on: "2025-07-20" },
@@ -381,13 +392,23 @@ function figureAmount(html: string, heading: string): number {
   return Number(amount.replace(/[^0-9.-]/g, ""));
 }
 
-/** The "Set aside" column of the ordinance's own table, in row order. */
+function purposeRows(html: string) {
+  const page = new DOMParser().parseFromString(html, "text/html");
+  const table = [...page.querySelectorAll("table")].find((entry) =>
+    entry.getAttribute("aria-label") === MEASURE_OVERSIGHT_COPY.ordinanceHeading);
+  expect(table, "missing the named purpose table").toBeDefined();
+  expect([...table!.querySelectorAll("thead th[scope=col]")].map((cell) => cell.textContent))
+    .toEqual(["Purpose", "Share", "Set aside", "Claimed against it"]);
+  return [...table!.querySelectorAll("tbody tr")];
+}
+
+/** Read the dedicated column, independently of the claimed amount or the table's layout. */
 function setAsideColumn(html: string): number[] {
-  const from = html.indexOf(MEASURE_OVERSIGHT_COPY.ordinanceHeading);
-  const to = html.indexOf(MEASURE_OVERSIGHT_COPY.recipientsHeading);
-  const cells = [...html.slice(from, to).matchAll(/<td class="num">([^<]*)</g)].map((match) => match[1]);
-  // Two numeric cells per row — set aside, then claimed against it.
-  return cells.filter((_, index) => index % 2 === 0).map((cell) => Number(cell.replace(/[^0-9.-]/g, "")));
+  return purposeRows(html).map((row) => {
+    const amount = row.querySelector("td:nth-child(3) .value")?.textContent ?? "";
+    expect(amount).toMatch(/[0-9]+\.[0-9]{2}/);
+    return Number(amount.replace(/[^0-9.-]/g, ""));
+  });
 }
 
 beforeEach(() => {
@@ -490,6 +511,338 @@ describe("the public-share route", () => {
 });
 
 describe("the annual statement route", () => {
+  function retainedYearClaims() {
+    const base = scenario.claims[1];
+    const claim = (id: string, amount: string, status: string, percent = "0", held = "0") => ({
+      ...base, id, amount, status, retention_percent: percent, retention_amount: held,
+      claim_reference: "PRIVATE-ANNUAL-RETENTION", description: "PRIVATE-ANNUAL-RETENTION",
+      denial_reason: "PRIVATE-ANNUAL-RETENTION",
+    });
+    return [
+      claim("paid", "100.00", "paid", "10"),
+      claim("approved", "40.00", "approved", "25"),
+      claim("pending", "20.00", "submitted", "10"),
+      claim("review", "0.15", "under_review", "90", "0.02"),
+      claim("paid-cent", "0.15", "paid", "90", "0.02"),
+      claim("denied", "50.00", "denied", "90"),
+      claim("draft", "500.00", "draft", "90"),
+      claim("withdrawn", "500.00", "withdrawn", "90"),
+      { ...claim("prior-year", "10.00", "paid", "10"), period_id: "p-2025", fiscal_year_label: "FY 2025" },
+    ];
+  }
+
+  function recipientCells(html: string) {
+    const page = new DOMParser().parseFromString(html, "text/html");
+    const table = page.querySelector(`table[aria-label="${MEASURE_OVERSIGHT_COPY.recipientsHeading}"]`)!;
+    expect(table).not.toBeNull();
+    expect(table.querySelectorAll("thead th")).toHaveLength(4);
+    return [...table.querySelectorAll("tbody tr td .value")].map((node) => node.textContent ?? "");
+  }
+
+  it("reconciles annual paid retention and unpaid decisions without importing another year", async () => {
+    amendYear();
+    scenario.claims = retainedYearClaims();
+    scenario.fund!.currency_code = "EUR";
+    scenario.pageSize = 1;
+    const response = await getStatement(statementGet("?fiscalYearLabel=FY%202026"), measureContext());
+    expect(response.status).toBe(200);
+    const html = (await response.text()).replaceAll("\u00a0", " ");
+    const [asked, paid, waiting] = recipientCells(html);
+    expect(asked).toContain("EUR 160.30");
+    expect(asked).toContain("5 claims");
+    expect(paid).toContain("EUR 90.13");
+    expect(paid).toContain("2 paid");
+    expect(paid).toContain("EUR 10.02 recorded as held back on 2 paid claims.");
+    expect(waiting).toContain("1 approved but not yet paid, EUR 30.00");
+    expect(waiting).toContain("2 waiting on a decision, EUR 18.13");
+    expect(waiting).toContain("EUR 12.02 in proposed retention on unpaid claims");
+    expect(waiting).toContain("3 not counted");
+    const amounts = (text: string) => [...text.matchAll(/[0-9][0-9,]*\.[0-9]{2}/g)]
+      .map((match) => Number(match[0].replaceAll(",", "")));
+    const reconciled = [...amounts(paid), ...amounts(waiting)].reduce((sum, amount) => sum + amount, 0);
+    expect(Number(reconciled.toFixed(2))).toBe(amounts(asked)[0]);
+    expect(figureAmount(html, "What cities and districts asked for")).toBe(160.30);
+    expect(figureAmount(html, "What the fund paid out")).toBe(90.13);
+    expect(html).toContain("EUR 10.02 is recorded as held back on paid claims");
+    expect(html).toContain("do not establish whether those amounts have been released or when payment is due");
+    expect(html).not.toMatch(/PRIVATE-ANNUAL-RETENTION|Nothing outstanding|EUR 170.30|USD/);
+    const reads = capturedSelects.filter((read) => read.table === "measure_claims");
+    expect(reads.length).toBeGreaterThan(1);
+    for (const read of reads) expect(read.columns.split(/,\s*/)).toEqual(expect.arrayContaining([
+      "amount", "status", "retention_amount", "retention_percent", "fiscal_year_label",
+    ]));
+    expect(capturedFilters).toContainEqual({ table: "measure_claims", column: "fiscal_year_label", value: "FY 2026" });
+  });
+
+  it.each(["paid and denied", "approved only", "zero retention", "excluded only", "rounded percentage", "mixed paid retention"])(
+    "states annual %s amounts without clearing recorded holds or unpaid claims", async (shape) => {
+      amendYear();
+      const claims = retainedYearClaims();
+      scenario.claims = shape === "paid and denied" ? [claims[0], claims[5]]
+        : shape === "approved only" ? [claims[1]]
+        : shape === "zero retention" ? [{ ...claims[0], retention_percent: "0" }]
+        : shape === "rounded percentage" ? [{ ...claims[0], amount: "0.15", retention_percent: "10" }]
+        : shape === "mixed paid retention" ? [claims[0], { ...claims[0], id: "paid-no-hold", amount: "20.00", retention_percent: "0" }]
+        : claims.slice(5, 8);
+      const response = await getStatement(statementGet("?fiscalYearLabel=FY%202026"), measureContext());
+      expect(response.status).toBe(200);
+      const html = (await response.text()).replaceAll("\u00a0", " ");
+      const [asked, paid, waiting] = recipientCells(html);
+      if (shape === "paid and denied") {
+        expect(asked).toContain("USD 100.00");
+        expect(paid).toContain("USD 90.00");
+        expect(paid).toContain("USD 10.00 recorded as held back on 1 paid claim.");
+        expect(waiting).toContain("1 not counted");
+      } else if (shape === "approved only") {
+        expect(asked).toContain("USD 40.00");
+        expect(paid).toContain("USD 0.00");
+        expect(waiting).toContain("1 approved but not yet paid, USD 30.00");
+        expect(waiting).toContain("USD 10.00 in proposed retention on unpaid claims");
+        expect(waiting).not.toContain("No claims waiting");
+      } else if (shape === "zero retention") {
+        expect(paid).toContain("USD 100.00");
+        expect(paid).not.toContain("recorded as held back");
+      } else if (shape === "rounded percentage") {
+        expect(asked).toContain("USD 0.15");
+        expect(paid).toContain("USD 0.13");
+        expect(paid).toContain("USD 0.02 recorded as held back on 1 paid claim.");
+      } else if (shape === "mixed paid retention") {
+        expect(asked).toContain("USD 120.00");
+        expect(paid).toContain("USD 110.00");
+        expect(paid).toContain("2 paid");
+        expect(paid).toContain("USD 10.00 recorded as held back on 1 paid claim.");
+      } else {
+        expect(asked).toContain("USD 0.00");
+        expect(asked).toContain("0 claims");
+        expect(paid).toContain("USD 0.00");
+        expect(paid).not.toContain("recorded as held back");
+        expect(waiting).toContain("3 not counted");
+      }
+      if (shape !== "approved only") expect(waiting).toContain("No claims waiting on a decision or payment.");
+      expect(html).not.toContain("Nothing outstanding");
+    }
+  );
+
+  it.each(["measure_claims", "measure_recipients"])(
+    "refuses a retention statement when %s is unreadable", async (table) => {
+      amendYear();
+      scenario.claims = retainedYearClaims();
+      scenario.errors[table] = { message: "PRIVATE-ANNUAL-RETENTION-FAILURE" };
+      const response = await getStatement(statementGet("?fiscalYearLabel=FY%202026"), measureContext());
+      expect(response.status).toBe(500);
+      expect(response.headers.get("content-type")).toContain("application/json");
+      expect(await response.text()).not.toMatch(/<html|Nothing outstanding|PRIVATE-ANNUAL-RETENTION/);
+    }
+  );
+
+  it("explains an automated year with no deduction rows without claiming complete accounting", async () => {
+    amendYear();
+    const response = await getStatement(statementGet("?fiscalYearLabel=FY%202026"), measureContext());
+    expect(response.status).toBe(200);
+    const html = (await response.text()).replaceAll("\u00a0", " ");
+    expect(figureAmount(html, MEASURE_OVERSIGHT_COPY.divisionTakenOutHeading)).toBe(0);
+    expect(html).toContain("The ordinance may call for no deduction.");
+    expect(html).toContain("Check the ordinance and period records to confirm which applies.");
+    expect(html).toContain("A matching total does not show whether the agency recorded all receipts, deductions and reserves.");
+    expect(html).toContain("Recorded receipts less recorded deductions and reserves.");
+    expect(html).toContain("If a deduction or reserve is missing from these figures, the amount left could be lower.");
+    expect(html).not.toMatch(/Because not everything taken out|the amount the purposes below were given/);
+    expect(html).not.toMatch(/Either those amounts were worked out by hand|nothing these periods received is left unexplained/);
+  });
+
+  function amendYear() {
+    const split = (id: string, label: string) => ({
+      version: 1, offTheTop: [], reserves: [], basisDefinitions: [],
+      categories: [{ id, label, percentOfAllocable: 100, distribution: { kind: "pooled" } }],
+    });
+    scenario.rules = [
+      { id: "r2", rule: split("access", "Station access"), effective_from: "2025-10-01" },
+      { id: "r1", rule: split("streets", "Street repairs"), effective_from: "2025-07-01" },
+    ];
+    for (const period of scenario.periods.slice(1)) period.received_amount = "1000.00";
+    scenario.allocations = ["streets", "access"].map((category, i) => ({
+      id: "line-" + i, period_id: scenario.periods[i + 1].id, category_id: category,
+      amount: "1000.00", computation_basis: "descriptor", allocation_rule_id: "r" + (i + 1),
+    }));
+    const earlier = { ...scenario.claims[1], amount: "100.00", status: "paid", retention_amount: "10.00" };
+    scenario.claims = [
+      earlier,
+      { ...earlier, id: "denied", period_id: "p-2026b", category_id: "access", amount: "50.00", status: "denied" },
+    ];
+  }
+
+  it("reconciles both period rules with the year even when the server returns only one row per page", async () => {
+    amendYear();
+    scenario.pageSize = 1;
+    const response = await getStatement(statementGet("?fiscalYearLabel=FY%202026"), measureContext());
+    expect(response.status).toBe(200);
+    const html = (await response.text()).replaceAll("\u00a0", " ");
+    expect(setAsideColumn(html)).toEqual([1000, 1000]);
+    expect(html).toContain("The purposes below add up to USD 2,000.00, the same as the amount left for them");
+    expect(figureAmount(html, "What the fund paid out")).toBe(90);
+    const rows = purposeRows(html).map((row) => row.textContent ?? "");
+    const first = rows.find((row) => row.includes("Street repairs"));
+    const second = rows.find((row) => row.includes("Station access"));
+    expect(first).toContain("FY26 Q1");
+    expect(first).toContain("USD 100.00");
+    expect(second).toContain("FY26 Q2");
+    expect(second).toContain("USD 0.00");
+    expect(second).not.toContain("USD 50.00");
+    for (const [table, fields] of Object.entries({
+      measure_fund_periods: ["id", "period_start", "period_label", "fiscal_year_label", "received_amount"],
+      measure_allocation_rules: ["id", "effective_from", "rule"],
+      measure_allocations: ["id", "allocation_rule_id", "period_id", "category_id", "computation_basis", "amount"],
+      measure_claims: ["id", "period_id", "category_id", "fiscal_year_label", "amount", "status", "retention_amount"],
+    })) {
+      const reads = capturedSelects.filter((read) => read.table === table);
+      expect(reads.length).toBeGreaterThanOrEqual(2);
+      for (const read of reads) expect(read.columns.split(/,\s*/)).toEqual(expect.arrayContaining(fields));
+    }
+  });
+
+  it("separates a reused category code and follows the recorded allocation before a backdated change", async () => {
+    amendYear();
+    const revised = { ...ORDINANCE_RULE, reserves: [], offTheTop: [] };
+    scenario.rules = [
+      { ...scenario.rules![1], effective_from: "2025-01-01" },
+      { id: "r2", effective_from: "2025-10-01", rule: revised },
+      { id: "r3", effective_from: "2025-06-01", rule: scenario.rules![0].rule },
+    ];
+    scenario.allocations[1].category_id = "streets";
+    scenario.claims[1] = { ...scenario.claims[1], status: "submitted", category_id: "streets" };
+    const response = await getStatement(statementGet("?fiscalYearLabel=FY%202026"), measureContext());
+    const html = (await response.text()).replaceAll("\u00a0", " ");
+    const rows = purposeRows(html).map((row) => row.textContent ?? "");
+    expect(rows.find((row) => row.includes("Street repairs"))).toContain("Uses the rule saved with the allocation");
+    const original = rows.find((row) => row.includes("Street repairs"));
+    expect(original).toContain("USD 1,000.00");
+    expect(original).not.toContain("USD 100.00");
+    const claim = rows.find((row) => row.includes("Claim purpose unconfirmed"));
+    expect(claim).toContain("USD 100.00");
+    expect(claim).toContain("The claim has no saved rule version");
+    expect(claim).not.toMatch(/Street repairs|Station access/);
+    expect(rows.filter(row => row.includes("USD 100.00"))).toHaveLength(1);
+    expect(rows.find((row) => row.includes("Local streets"))).not.toContain("USD 50.00");
+    const laterClaim = rows.find((row) => row.includes("FY26 Q2") && row.includes("Claim purpose unconfirmed"));
+    expect(laterClaim).toContain("USD 50.00");
+    expect(rows.filter((row) => row.includes("USD 50.00"))).toHaveLength(1);
+    expect(rows.join(" ")).not.toContain("USD 150.00");
+  });
+
+  it("keeps the original claim separate after recalculation replaces the allocation rule", async () => {
+    amendYear();
+    const [later, prior] = scenario.rules!;
+    const amended = { ...ORDINANCE_RULE, offTheTop: [], reserves: [],
+      categories: [{ ...ORDINANCE_RULE.categories[0], label: "Station access", percentOfAllocable: 100 }] };
+    scenario.rules = [later, { id: "recalculated", rule: amended, effective_from: "2025-07-01" },
+      { ...prior, effective_from: "2025-01-01" }];
+    scenario.allocations[0].allocation_rule_id = "recalculated";
+    scenario.pageSize = 1;
+    const response = await getStatement(statementGet("?fiscalYearLabel=FY%202026"), measureContext());
+    expect(response.status).toBe(200);
+    const html = (await response.text()).replaceAll("\u00a0", " ");
+    const all = purposeRows(html).map((row) => row.textContent ?? "");
+    const rows = all.filter((row) => row.includes("FY26 Q1"));
+    expect(rows).toHaveLength(2);
+    const setAside = rows.find((row) => row.includes("Station access"));
+    expect(setAside).toContain("USD 1,000.00");
+    expect(setAside).toContain("See separate claim amount");
+    expect(setAside).not.toContain("USD 100.00");
+    const claim = rows.find((row) => row.includes("Claim purpose unconfirmed"));
+    expect(claim).toContain("USD 100.00");
+    expect(claim).not.toMatch(/Station access|Street repairs/);
+    expect(all.filter((row) => row.includes("USD 100.00"))).toHaveLength(1);
+    expect(figureAmount(html, "What the fund paid out")).toBe(90);
+  });
+
+  it("keeps an unlinked manual allocation separate from a later rule using its code", async () => {
+    amendYear();
+    Object.assign(scenario.allocations[0], { allocation_rule_id: null, computation_basis: "manual" });
+    const response = await getStatement(statementGet("?fiscalYearLabel=FY%202026"), measureContext());
+    expect(response.status).toBe(200);
+    const html = (await response.text()).replaceAll("\u00a0", " ");
+    const manual = purposeRows(html).find((row) => row.textContent?.includes("FY26 Q1"));
+    expect(manual?.textContent).toContain("streets");
+    expect(manual?.textContent).toContain("No rule was saved with this allocation");
+    expect(manual?.textContent).not.toContain("Street repairs");
+    expect(manual?.textContent).not.toContain("100%");
+    expect(manual?.textContent).toContain("USD 1,000.00");
+    expect(manual?.textContent).toContain("USD 100.00");
+    expect(html).toContain("Station access");
+    expect(setAsideColumn(html)).toEqual([1000, 1000]);
+  });
+
+  it("keeps a narrative with the right period and escapes it in the staff statement", async () => {
+    amendYear();
+    const rule = { version: 1, kind: "narrative", text: "Reserve <b>the first block</b> & repair the bridge." };
+    scenario.rules![1].rule = rule;
+    Object.assign(scenario.allocations[0], { allocation_rule_id: null, computation_basis: "manual" });
+    const response = await getStatement(statementGet("?fiscalYearLabel=FY%202026"), measureContext());
+    expect(response.status).toBe(200);
+    const html = await response.text();
+    expect(html).toContain("Reserve &lt;b&gt;the first block&lt;/b&gt; &amp; repair the bridge.");
+    expect(html).not.toContain("<b>the first block</b>");
+    const notes = new DOMParser().parseFromString(html, "text/html").querySelectorAll(".ordinance-text");
+    expect(notes).toHaveLength(1);
+    expect(notes[0].textContent).toContain("FY26 Q1");
+    expect(notes[0].textContent).toContain("recorded for the period");
+    expect(notes[0].textContent).not.toContain("FY26 Q2");
+    expect(purposeRows(html).find((row) => row.textContent?.includes("FY26 Q1"))?.textContent)
+      .toContain("No rule was saved with this allocation");
+  });
+
+  it("refuses to attribute a mixture of linked and unlinked allocations to the same rule", async () => {
+    amendYear();
+    scenario.allocations.push({ ...scenario.allocations[0], id: "manual-extra", computation_basis: "manual",
+      allocation_rule_id: null, amount: "5.00" });
+    const response = await getStatement(statementGet("?fiscalYearLabel=FY%202026"), measureContext());
+    expect(response.status).toBe(409);
+  });
+
+  it.each(["missing rule", "mixed rules", "unmatched claim period", "missing category"])(
+    "stops a statement with a %s before printing any amounts", async (problem) => {
+      amendYear();
+      if (problem === "missing rule") scenario.allocations[0].allocation_rule_id = "not-on-file";
+      if (problem === "mixed rules") scenario.allocations.push({
+        ...scenario.allocations[0], id: "conflicting-line", allocation_rule_id: "r2",
+      });
+      if (problem === "unmatched claim period") scenario.claims[0].period_id = "p-2025";
+      if (problem === "missing category") scenario.allocations[0].category_id = " ";
+      const response = await getStatement(statementGet("?fiscalYearLabel=FY%202026"), measureContext());
+      expect(response.status).toBe(409);
+      expect(response.headers.get("content-type")).toContain("application/json");
+      expect((await response.json()).error).toContain("claim periods and allocation rules");
+    }
+  );
+
+  it("retains a manual purpose when no ordinance defines its share, without inventing a percentage", async () => {
+    amendYear();
+    scenario.rules = [];
+    for (const line of scenario.allocations) {
+      line.allocation_rule_id = null;
+      line.computation_basis = "manual";
+    }
+    const response = await getStatement(statementGet("?fiscalYearLabel=FY%202026"), measureContext());
+    expect(response.status).toBe(200);
+    const html = await response.text();
+    expect(setAsideColumn(html)).toEqual([1000, 1000]);
+    for (const row of purposeRows(html)) {
+      expect(row.textContent).toContain("No percentage on record");
+      expect(row.textContent).toContain(MEASURE_OVERSIGHT_COPY.staffEnteredBadge);
+      expect(row.textContent).not.toContain("%");
+    }
+  });
+
+  it.each(["measure_allocations", "measure_claims", "measure_fund_periods", "measure_allocation_rules",
+    "measure_period_off_the_top", "measure_period_reserve", "measure_moe_records", "measure_recipients"])(
+    "refuses an incomplete %s read instead of filing a partial statement", async (table) => {
+      amendYear();
+      scenario.extraCount = table;
+      const response = await getStatement(statementGet("?fiscalYearLabel=FY%202026"), measureContext());
+      expect(response.status).toBe(500);
+      expect(response.headers.get("content-type")).toContain("application/json");
+    }
+  );
   it("insists on being told which year it covers", async () => {
     const response = await getStatement(statementGet(""), measureContext());
     expect(response.status).toBe(400);
@@ -671,10 +1024,9 @@ describe("the annual statement route", () => {
   /**
    * A YEAR WITH NO RECORDED TAKES IS NOT A YEAR THE ORDINANCE TOOK NOTHING FROM.
    *
-   * The default fixture is a fund whose periods were divided up before this
-   * product began persisting what was taken — the commonest real state. The
-   * figure is genuinely 0.00 because that is what is on the record, and it may
-   * only be printed with the sentence saying the record is what is missing.
+   * No deduction is recorded in the fixture. The ordinance might call for
+   * no deduction, or staff might have calculated one outside this record.
+   * The statement must explain both possibilities beside the recorded zero.
    */
   it("prints a year with no recorded takes as a floor, not as an ordinance that took nothing", async () => {
     const response = await getStatement(statementGet("?fiscalYearLabel=FY%202026"), measureContext());
@@ -684,7 +1036,11 @@ describe("the annual statement route", () => {
     // The zero never stands alone: the caveat, and the flag that says the
     // figure is a lower bound, travel with it.
     expect(html).toContain("no amount recorded as taken out");
-    expect(html).toContain("so this is at least what was taken");
+    expect(html).toContain("The ordinance may call for no deduction.");
+    expect(html).toContain("Staff may also have calculated a deduction by hand or before the agency began tracking it here.");
+    expect(html).toContain("Check the ordinance and period records to confirm which applies.");
+    expect(html).toContain("No deductions are recorded for these periods.");
+    expect(html).not.toContain("The ordinance took nothing out");
     expect(html).toContain("At least this much");
     // And the difference is disclosed rather than the document looking balanced.
     expect(html).toContain("less than the amount left for them");
@@ -709,7 +1065,7 @@ describe("the annual statement route", () => {
     const html = (await response.text()).replaceAll(String.fromCharCode(160), " ");
 
     expect(figureAmount(html, MEASURE_OVERSIGHT_COPY.divisionHeldBackHeading)).toBe(0);
-    expect(html).toContain("The ordinance kept nothing back in reserve out of these periods.");
+    expect(html).toContain("No reserves are recorded for these periods.");
     // The headings do not add up in this fixture, so the cause IS named — by
     // period, not as a standing "some ordinances hold an amount back".
     expect(html).toContain("nothing recorded as kept back in reserve");

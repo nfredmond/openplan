@@ -54,6 +54,24 @@ those records alone. The fourth job has a local three-place rehearsal.
 Its hosted demonstration remains open at this review. Neither model has an
 accepted nationwide use.
 
+**December 15 delivery update through [`50cae09d5`](https://github.com/nfredmond/openplan/commit/50cae09d58462ebd587873b2ce0830a3df718440).**
+Staff can now see which [period and rule](reviews/2026-12-13-recipient-claim-periods.md)
+a local fund claim uses. The [database checks](ops/hosted-install-windows/20261215-measure-controls/README.md)
+cover decision authority, links to supporting documents and annual deductions.
+The [isolated exercise](https://github.com/nfredmond/openplan/actions/runs/49511171640)
+retained the annual statement. One hosted check stopped during claim review.
+A later attempt stopped during setup. Neither establishes a completed hosted
+workflow. Staff still need to verify the original supporting files and confirm
+that the recipient received payment.
+
+The [jurisdiction review](reviews/2026-12-13-jurisdiction-evidence.md)
+corrected 64 descriptions or evidence links and retained all 280 ratings.
+The [crash source inventory](ARCHITECTURE.md) now distinguishes storage
+from coverage. The sequence below stands. Before counting a returned
+period as complete, verify that a previously billed hour cannot enter a
+second invoice. The remaining time-entry issue is
+[KI-2026-10-12-007](ops/KNOWN_ISSUES.md).
+
 ### Earlier amendments
 
 A dated amendment on October 15, 2026 (UTC) placed the reviewed
@@ -171,7 +189,7 @@ means the audit is the latest record. "PR" means a pull request open on October
 | S2 | Model structure experiments | Later, partial | Audit | Experiments after S1 |
 | S2a | TimesFM forecasting research | Later | [Sep 5](reviews/2026-09-04-pre-handoff/TIMESFM_TECHNICAL_RESEARCH.md) | Confirm license permits research |
 | S3 | Untouched nationwide validation | Next, parallel | [Successor draft](modeling/NATIONWIDE_VALIDATION_SUCCESSOR_DRAFT_2026-10-23.md), [December 15 review](reviews/product-direction/2026-12-15-an-agency-year.md) | Prove source fitness and partition custody before a reviewed freeze. Reproduce one observed-period decision independently for each engine. Preserve all national gates. |
-| G1 | Every state and organization type | In progress, partial | [Readiness registry 2026-11-14.1](../openplan/src/lib/jurisdiction-readiness/registry.v1.json), [matrix](product/US_PLANNING_CAPABILITY_MATRIX.md) | Reassess the 280 jurisdiction and job claims against current adapters, controlling sources and usable outputs. Its November assessment is overdue. Test overlapping authorities, California depth and explicit territorial gaps. |
+| G1 | Every state and organization type | In progress, partial | [December evidence review](reviews/2026-12-13-jurisdiction-evidence.md), [registry](../openplan/src/lib/jurisdiction-readiness/registry.v1.json), [matrix](product/US_PLANNING_CAPABILITY_MATRIX.md) | Check current sources and actual outputs for all 280 job and jurisdiction ratings. Test California procedures in depth. Exercise a local injury source through acquisition and export. Keep territory coverage gaps and separate tribal, state and overlapping authorities visible. |
 | G1a | National local-assistance procedures | Later | [Sep 4](reviews/2026-09-04-pre-handoff/NATIONAL_LOCAL_ASSISTANCE_COMPARISON.md) | Read priority state manuals |
 | A0 | Planner Agent provider choice | In progress, partial | [Sep 12](reviews/2026-09-12-api-project-ui/VERIFICATION.md); [Oct 16 reviewed source candidates](reviews/2026-10-16-a0-corrections-and-install-check-independent/REVIEW.md); [Oct 17 capture refusal](reviews/2026-10-17-a0-multiset-native-capture-result/STATUS.md) | Bespoke catalogue captures are deferred under the October 17 delivery instruction. Keep tested CLI versions, honest usage limits and the proven project task usable through ordinary CI and relevant UI checks. Generic Codex resets remain unknown without a reviewed causal binding. Native SQL/RLS, provider recordings and browser proof remain open. Broad chat later (C8) |
 | A1a | Truthful, scoped agent actions | Later, partial | [Sep 10](reviews/2026-09-10-agent-submittal-receipts/VERIFICATION.md) | Recovery for remaining writes; declare caller authority for every agent-reachable read and proposal before any MCP surface |

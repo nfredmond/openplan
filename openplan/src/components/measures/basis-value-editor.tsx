@@ -66,13 +66,14 @@ export type MeasureBasisValueRow = {
   statedOn: string | null;
 };
 
-export function BasisValueEditor({
-  measureId,
-  recipients,
-  basisDefinitions,
-  basisValues,
-  canWrite,
-}: {
+type MeasureBasisDefinition = {
+  id: string;
+  label: string;
+  statedSourceNote: string;
+  vintageInForce?: string | null;
+};
+
+type BasisValueEditorProps = {
   measureId: string;
   recipients: Array<{ id: string; name: string; isActive: boolean }>;
   /**
@@ -81,15 +82,68 @@ export function BasisValueEditor({
    * `vintageInForce` is the ordinance's own answer and is null when the
    * recorded reading does not give one — never inferred from the stored rows.
    */
-  basisDefinitions: Array<{
+  basisDefinitions?: MeasureBasisDefinition[];
+  periods?: Array<{
     id: string;
-    label: string;
-    statedSourceNote: string;
-    vintageInForce?: string | null;
+    periodLabel: string;
+    fiscalYearLabel: string;
+    basisDefinitions: MeasureBasisDefinition[];
+    unavailableMessage?: string;
   }>;
   basisValues: MeasureBasisValueRow[];
   canWrite: boolean;
-}) {
+};
+
+/** Select the period's recorded rule without assigning stored figures to a period. */
+export function BasisValueEditor({ periods = [], basisDefinitions = [], ...props }: BasisValueEditorProps) {
+  const [periodId, setPeriodId] = useState(periods.at(-1)?.id ?? "");
+  const selectedPeriod = periods.find((period) => period.id === periodId) ?? periods.at(-1);
+  const definitions = selectedPeriod?.basisDefinitions ?? basisDefinitions;
+
+  return (
+    <section className="rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
+      <h2 id="measure-apportionment" className="text-base font-semibold">The figures the ordinance apportions on</h2>
+      <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
+        Enter each figure and cite the source named in the ordinance.
+      </p>
+      {selectedPeriod ? (
+        <div className="mt-4 max-w-sm">
+          <MeasureField label="Figures for period" htmlFor="basis-period">
+            <select
+              id="basis-period"
+              className="flex h-10 w-full rounded-xl border border-input bg-background px-3 text-sm"
+              value={selectedPeriod.id}
+              onChange={(event) => setPeriodId(event.target.value)}
+              aria-describedby="basis-period-note"
+            >
+              {periods.map((period) => (
+                <option key={period.id} value={period.id}>{period.periodLabel} · {period.fiscalYearLabel}</option>
+              ))}
+            </select>
+          </MeasureField>
+          <p id="basis-period-note" className="mt-2 text-xs text-muted-foreground">
+            The period determines which figures and editions apply. Periods that use the same figure and edition
+            share the value. Changing periods clears unfinished entries.
+          </p>
+        </div>
+      ) : null}
+      {selectedPeriod?.unavailableMessage ? (
+        <p role="status" className="mt-3 text-sm text-muted-foreground">{selectedPeriod.unavailableMessage}</p>
+      ) : null}
+      <BasisValueFields
+        key={JSON.stringify([selectedPeriod?.id, definitions, selectedPeriod?.unavailableMessage])}
+        {...props}
+        canWrite={props.canWrite && !selectedPeriod?.unavailableMessage}
+        basisDefinitions={definitions}
+      />
+    </section>
+  );
+}
+
+/** Remount on period or rule changes so incompatible drafts and feedback cannot carry over. */
+function BasisValueFields({
+  measureId, recipients, basisDefinitions, basisValues, canWrite,
+}: Omit<BasisValueEditorProps, "periods" | "basisDefinitions"> & { basisDefinitions: MeasureBasisDefinition[] }) {
   const { state, submit } = useMeasureSubmit();
   const [recipientId, setRecipientId] = useState("");
   const [basisId, setBasisId] = useState("");
@@ -127,6 +181,13 @@ export function BasisValueEditor({
 
   const basesWithNoRecordedVintage = gapsByBasis.filter((gap) => gap.vintage === null);
 
+  function changeBasis(nextBasisId: string) {
+    setBasisId(nextBasisId);
+    setVintageLabel("");
+    setBasisValue("");
+    setBasisSourceNote("");
+  }
+
   async function addValue() {
     const created = await submit({
       url: `/api/measures/${measureId}/basis-values`,
@@ -157,13 +218,7 @@ export function BasisValueEditor({
   }
 
   return (
-    <section className="rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
-      <h2 className="text-base font-semibold">The figures the ordinance apportions on</h2>
-      <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
-        OpenPlan does not look these up. The ordinance names its own source, a person states the figure, and the
-        source is recorded beside it.
-      </p>
-
+    <>
       <div className="mt-3 space-y-2">
         {basesWithNoRecordedVintage.length > 0 ? (
           <div className="rounded-[0.5rem] border border-border/70 bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
@@ -190,7 +245,7 @@ export function BasisValueEditor({
           ))}
       </div>
 
-      <div className="mt-4 overflow-x-auto">
+      <div className="mt-4 overflow-x-auto" role="region" aria-labelledby="measure-apportionment" tabIndex={0}>
         <table className="w-full min-w-[44rem] text-sm">
           <thead>
             <tr className="border-b border-border/70 text-left text-label text-muted-foreground">
@@ -270,7 +325,7 @@ export function BasisValueEditor({
                 id="basis-id"
                 className="flex h-10 w-full rounded-xl border border-input bg-background px-3 text-sm"
                 value={basisId}
-                onChange={(event) => setBasisId(event.target.value)}
+                onChange={(event) => changeBasis(event.target.value)}
               >
                 <option value="">Choose…</option>
                 {basisDefinitions.map((definition) => (
@@ -280,7 +335,7 @@ export function BasisValueEditor({
                 ))}
               </select>
             ) : (
-              <Input id="basis-id" value={basisId} onChange={(event) => setBasisId(event.target.value)} />
+              <Input id="basis-id" value={basisId} onChange={(event) => changeBasis(event.target.value)} />
             )}
           </MeasureField>
 
@@ -325,6 +380,6 @@ export function BasisValueEditor({
           </div>
         </div>
       ) : null}
-    </section>
+    </>
   );
 }

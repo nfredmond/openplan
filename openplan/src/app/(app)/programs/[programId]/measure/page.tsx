@@ -4,7 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { BasisValueEditor } from "@/components/measures/basis-value-editor";
 import { ClaimComposer } from "@/components/measures/claim-composer";
 import { ClaimDecisionControls } from "@/components/measures/claim-decision-controls";
-import { MeasureFundPanel } from "@/components/measures/measure-fund-panel";
+import { MeasureFundPanel, type MeasurePanelPeriod } from "@/components/measures/measure-fund-panel";
 import { MeasureFundSetup } from "@/components/measures/measure-fund-setup";
 import { MeasurePublicShareControl } from "@/components/measures/measure-public-share-control";
 import { MoeEditor } from "@/components/measures/moe-editor";
@@ -16,28 +16,27 @@ import { formatMoney } from "@/lib/money/format";
 import {
   isNarrativeRule,
   measureCategoriesNeedingBasisVintage,
-  parseMeasureAllocationRule,
-  type MeasureAllocationRule,
 } from "@/lib/measures/allocation";
 import {
   buildMeasureClaimLedger,
   buildMeasureMoeSummary,
-  resolveMeasureClaimCategories,
+  type MeasureClaimRecord,
+  type MeasureMoeRecord,
   toMeasureClaimRead,
   MEASURE_CLAIM_COLUMNS,
   MEASURE_CLAIM_DOCUMENT_COLUMNS,
   MEASURE_MOE_COLUMNS,
 } from "@/lib/measures/claims";
 import {
-  MEASURE_ALLOCATION_COLUMNS,
-  MEASURE_ALLOCATION_RULE_COLUMNS,
   MEASURE_FUND_COLUMNS,
   MEASURE_FUND_PERIOD_COLUMNS,
   MEASURE_RECIPIENT_BASIS_VALUE_COLUMNS,
-  MEASURE_RECIPIENT_COLUMNS,
-  resolveAllocationRuleInForce,
+  type MeasureFundPeriodRecord,
 } from "@/lib/measures/fund";
+import { categoriesForPeriod, manualCategoriesByPeriod, readPeriodRule } from "@/lib/measures/claim-period";
+import { readFundAllocations, readFundRecipients, readFundRules, readMeasureLinks, readMeasureRows } from "@/lib/measures/fund-reads";
 import { buildMeasureReceiptLedger, toMeasureFundPeriodRead } from "@/lib/measures/receipts";
+import { measurePurposeResolver } from "@/lib/measures/statement-purposes";
 import { createClient } from "@/lib/supabase/server";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
@@ -179,21 +178,32 @@ export default async function MeasureFundPage({ params }: PageProps) {
 
   const currencyCode = fund.currency_code || "USD";
 
+  type Period = MeasureFundPeriodRecord & {
+    id: string;
+    period_label: string;
+    fiscal_year_label: string;
+    period_start: string;
+    period_end: string;
+  };
   const [periodsResult, recipientsResult, rulesResult, allocationsResult, claimsResult, moeResult] = await Promise.all([
-    supabase
+    readMeasureRows<Period>((from, to) => supabase
       .from("measure_fund_periods")
-      .select(MEASURE_FUND_PERIOD_COLUMNS)
+      .select(MEASURE_FUND_PERIOD_COLUMNS, { count: "exact" })
       .eq("measure_fund_id", fund.id)
-      .order("period_start", { ascending: true }),
-    supabase.from("measure_recipients").select(MEASURE_RECIPIENT_COLUMNS).eq("measure_fund_id", fund.id).order("name"),
-    supabase.from("measure_allocation_rules").select(MEASURE_ALLOCATION_RULE_COLUMNS).eq("measure_fund_id", fund.id),
-    supabase.from("measure_allocations").select(MEASURE_ALLOCATION_COLUMNS).eq("measure_fund_id", fund.id),
-    supabase
+      .order("period_start").order("id").range(from, to)),
+    readFundRecipients(supabase, fund.id),
+    readFundRules(supabase, fund.id),
+    readFundAllocations(supabase, fund.id),
+    readMeasureRows<MeasureClaimRecord & { id: string }>((from, to) => supabase
       .from("measure_claims")
-      .select(MEASURE_CLAIM_COLUMNS)
+      .select(MEASURE_CLAIM_COLUMNS, { count: "exact" })
       .eq("measure_fund_id", fund.id)
-      .order("submitted_on", { ascending: false, nullsFirst: false }),
-    supabase.from("measure_moe_records").select(MEASURE_MOE_COLUMNS).eq("measure_fund_id", fund.id),
+      .order("submitted_on", { ascending: false, nullsFirst: false }).order("id").range(from, to)),
+    readMeasureRows<MeasureMoeRecord>((from, to) => supabase
+      .from("measure_moe_records")
+      .select(MEASURE_MOE_COLUMNS, { count: "exact" })
+      .eq("measure_fund_id", fund.id)
+      .order("id").range(from, to)),
   ]);
 
   reads.check("the fund's periods", periodsResult);
@@ -203,36 +213,30 @@ export default async function MeasureFundPage({ params }: PageProps) {
   reads.check("the claims", claimsResult);
   reads.check("the maintenance-of-effort records", moeResult);
 
-  const recipients = ((recipientsResult.data as Array<{
-    id: string;
-    name: string;
-    recipient_kind: string;
-    external_reference: string | null;
-    is_active: boolean;
-    inactive_note: string | null;
-  }> | null) ?? []);
+  // Totals, filing choices and amendment warnings share these reads. A partial
+  // result could show available funds or invite a second entry for a saved claim.
+  if (reads.any) {
+    return (
+      <div className="space-y-6 p-6">
+        <Link href={`/programs/${programId}`}>Back to {program.title}</Link>
+        <StateBlock
+          tone="danger"
+          title="The fund records are incomplete"
+          description={`${reads.describe()} Refresh the page before filing a claim, reviewing balances or changing the ordinance.`}
+        />
+      </div>
+    );
+  }
 
-  const basisValuesResult = recipients.length
-    ? await supabase
-        .from("measure_recipient_basis_values")
-        .select(MEASURE_RECIPIENT_BASIS_VALUE_COLUMNS)
-        .in("recipient_id", recipients.map((recipient) => recipient.id))
-    : { data: [], error: null };
-  reads.check("the apportionment figures", basisValuesResult);
-
-  const periods = ((periodsResult.data as Array<{
-    id: string;
-    period_label: string;
-    fiscal_year_label: string;
-    period_start: string;
-    period_end: string;
-  }> | null) ?? []);
-
-  const claimIds = ((claimsResult.data as Array<{ id: string }> | null) ?? []).map((claim) => claim.id);
-  const [claimDocumentsResult, attachableDocumentsResult] = await Promise.all([
-    claimIds.length
-      ? supabase.from("measure_claim_documents").select(MEASURE_CLAIM_DOCUMENT_COLUMNS).in("claim_id", claimIds)
-      : Promise.resolve({ data: [], error: null }),
+  const periods = periodsResult.data ?? [];
+  const recipients = recipientsResult.data ?? [];
+  const claimsById = new Map((claimsResult.data ?? []).map((claim) => [claim.id, claim]));
+  const claimIds = [...claimsById.keys()];
+  const periodsById = new Map(periods.map((period) => [period.id, period]));
+  const [basisValuesResult, claimDocumentsResult, attachableDocumentsResult] = await Promise.all([
+    readMeasureLinks(supabase, "measure_recipient_basis_values", MEASURE_RECIPIENT_BASIS_VALUE_COLUMNS,
+      recipients.map((recipient) => recipient.id)),
+    readMeasureLinks(supabase, "measure_claim_documents", MEASURE_CLAIM_DOCUMENT_COLUMNS, claimIds),
     supabase
       .from("kb_documents")
       .select("id, title")
@@ -240,38 +244,47 @@ export default async function MeasureFundPage({ params }: PageProps) {
       .order("created_at", { ascending: false })
       .limit(100),
   ]);
+  reads.check("the apportionment figures", basisValuesResult);
   reads.check("the claims' backup documents", claimDocumentsResult);
   reads.check("the workspace's documents", attachableDocumentsResult);
 
-  /* THE LEDGERS — pure, and handed rows the page has already read. */
-  const receiptLedgerResult = buildMeasureReceiptLedger({ periodRead: toMeasureFundPeriodRead(periodsResult as unknown as Parameters<typeof toMeasureFundPeriodRead>[0]) });
+  const receiptLedgerResult = buildMeasureReceiptLedger({ periodRead: toMeasureFundPeriodRead(periodsResult) });
+  const allocationRows = allocationsResult.data ?? [];
   const claimLedgerResult = buildMeasureClaimLedger({
-    claimRead: toMeasureClaimRead(claimsResult as unknown as Parameters<typeof toMeasureClaimRead>[0]),
-    allocations: (allocationsResult.data as never) ?? [],
-    periods: (periodsResult.data as never) ?? [],
+    claimRead: toMeasureClaimRead(claimsResult),
+    allocations: allocationRows,
+    periods,
   });
-  const moeSummary = buildMeasureMoeSummary({ records: (moeResult.data as never) ?? [] });
+  const moeSummary = buildMeasureMoeSummary({ records: moeResult.data ?? [] });
 
-  /* WHAT THE ORDINANCE DECLARES — resolved from the rule in force at the LATEST
-     period, which is the one a new claim will most often be filed against. */
-  const ruleRows = ((rulesResult.data as Array<{ id: string; rule: unknown; effective_from: string }> | null) ?? []);
-  const latestPeriodStart = periods.length ? periods[periods.length - 1].period_start : null;
-  const inForce = latestPeriodStart ? resolveAllocationRuleInForce(ruleRows, latestPeriodStart) : null;
-  let rule: MeasureAllocationRule | null = null;
-  let ruleUnreadableMessage: string | null = null;
-  if (inForce) {
-    try {
-      rule = parseMeasureAllocationRule(inForce.rule);
-    } catch (error) {
-      ruleUnreadableMessage = error instanceof Error ? error.message : "The recorded rule could not be read.";
+  const ruleRows = rulesResult.data ?? [];
+  const purposes = measurePurposeResolver({ periods, allocations: allocationRows, rules: ruleRows });
+  const manual = manualCategoriesByPeriod(allocationRows);
+  const periodRules = new Map(periods.map((period) => [period.id, readPeriodRule(ruleRows, period.period_start)]));
+  const claimPeriods = periods.map((period) => ({
+    id: period.id,
+    periodLabel: period.period_label,
+    fiscalYearLabel: period.fiscal_year_label,
+    categories: categoriesForPeriod(period.id, periodRules.get(period.id)!, manual),
+  }));
+
+  function allocationForPeriod(periodId: string): MeasurePanelPeriod["allocation"] {
+    const result = periodRules.get(periodId);
+    if (!result?.ok) return { available: false, reason: "Check the allocation rule for this period." };
+    if (!result.rule) return { available: false, reason: "No rule is on record for the start of this period." };
+    if (isNarrativeRule(result.rule)) return { available: false, reason: "This period requires manual allocations." };
+    const vintageDependentCategoryLabels = measureCategoriesNeedingBasisVintage(result.rule).map((category) => category.label);
+    if (vintageDependentCategoryLabels.length > 0 && basisValuesResult.error) {
+      return { available: false, reason: "Refresh the apportionment figures before allocating this period." };
     }
+    return { available: true, vintageDependentCategoryLabels };
   }
 
-  const allocationRows = ((allocationsResult.data as Array<{ category_id: string }> | null) ?? []);
-  const categoryResolution = resolveMeasureClaimCategories({
-    rule,
-    recordedAllocationCategoryIds: allocationRows.map((row) => row.category_id),
-  });
+  // Summary notices describe the latest period. The editor retains each period's rule.
+  const latest = periods.at(-1);
+  const latestRule = latest ? periodRules.get(latest.id) : null;
+  const rule = latestRule?.ok ? latestRule.rule : null;
+  const ruleUnreadableMessage = latestRule && !latestRule.ok ? latestRule.message : null;
 
   /*
    * WHAT THE AMENDMENT FORM NEEDS, AND WHY IT IS COUNTED HERE.
@@ -284,8 +297,8 @@ export default async function MeasureFundPage({ params }: PageProps) {
    * `filedCategoryReferences` is every category reference the fund's recorded
    * allocations and claims already point at. A category reference is the only
    * link between a recorded figure and the ordinance clause it came from, so a
-   * reference that disappears from a new version silently stops being
-   * claimable; the setup form warns before that can be saved. The count is made
+   * reference missing from a new version can still apply to earlier periods.
+   * The form asks staff to check those omissions before saving. The count is made
    * here because it is a count of rows, and a browser cannot count rows it was
    * never sent.
    */
@@ -370,16 +383,16 @@ export default async function MeasureFundPage({ params }: PageProps) {
       {ruleUnreadableMessage ? (
         <StateBlock
           tone="warning"
-          title="The recorded ordinance rule could not be read"
-          description={`${ruleUnreadableMessage} Allocations already computed are unaffected; record a corrected rule version before allocating another period.`}
+          title="Check the allocation rule for the latest period"
+          description={ruleUnreadableMessage}
         />
       ) : null}
 
       {rule && isNarrativeRule(rule) ? (
         <StateBlock
           tone="info"
-          title="This ordinance is recorded as text"
-          description="Its split cannot be expressed as a rule, so allocations for this measure are entered by hand and are labelled staff-entered wherever they appear."
+          title="The latest period uses a written description of the allocation rule"
+          description="For that period, enter the allocations by hand. Claims use the categories recorded for the period you select."
         />
       ) : null}
 
@@ -389,17 +402,6 @@ export default async function MeasureFundPage({ params }: PageProps) {
           currencyCode={currencyCode}
           ledger={receiptLedgerResult.ledger}
           canWrite={canWrite}
-          /*
-           * WHICH CATEGORIES CANNOT BE DIVIDED WITHOUT A STATED VINTAGE.
-           *
-           * From the shared `measureCategoriesNeedingBasisVintage`, never from
-           * a second reading of the rule here: the allocate route refuses on
-           * exactly this list, and a panel that disagreed with it would either
-           * offer a button that 409s or block one that would have worked.
-           */
-          vintageDependentCategoryLabels={
-            rule ? measureCategoriesNeedingBasisVintage(rule).map((category) => category.label) : []
-          }
           periods={receiptLedgerResult.ledger.lines.map((line) => ({
             id: line.periodId ?? "",
             periodLabel: line.periodLabel,
@@ -410,6 +412,7 @@ export default async function MeasureFundPage({ params }: PageProps) {
             forecastAmount: line.forecastAmount,
             varianceAmount: line.varianceAmount,
             allocationRowCount: allocationRowCountByPeriod.get(line.periodId ?? "") ?? 0,
+            allocation: allocationForPeriod(line.periodId ?? ""),
           }))}
         />
       ) : (
@@ -433,6 +436,9 @@ export default async function MeasureFundPage({ params }: PageProps) {
         }))}
       />
 
+      {basisValuesResult.error ? (
+        <StateBlock tone="warning" title="Apportionment figures unavailable" description="Refresh the page before editing the figures or relying on a distribution that uses them." />
+      ) : (
       <BasisValueEditor
         measureId={fund.id}
         canWrite={canWrite}
@@ -441,18 +447,18 @@ export default async function MeasureFundPage({ params }: PageProps) {
           name: recipient.name,
           isActive: recipient.is_active,
         }))}
-        /*
-         * STRAIGHT FROM THE RECORDED RULE, `vintageInForce` and all.
-         *
-         * This used to hand the editor `basisValues[0]?.vintage_label` — the
-         * first row of an UNORDERED query — as "the vintage in force". Which
-         * edition of a population figure governs a jurisdiction's share of a
-         * public fund is a legal fact from the ordinance, and it was being
-         * decided by the order Postgres returned rows in. When the ordinance
-         * reading records no vintage the editor now says "not recorded"; it is
-         * not this page's place to supply one.
-         */
-        basisDefinitions={rule && !isNarrativeRule(rule) ? rule.basisDefinitions : []}
+        periods={periods.map((period) => {
+          const result = periodRules.get(period.id)!;
+          return {
+            id: period.id,
+            periodLabel: period.period_label,
+            fiscalYearLabel: period.fiscal_year_label,
+            // The rule supplies the vintage. Stored figures never choose it.
+            basisDefinitions: result.ok && result.rule && !isNarrativeRule(result.rule)
+              ? result.rule.basisDefinitions : [],
+            ...(!result.ok ? { unavailableMessage: "This period's allocation rule could not be read. Check the recorded rule before entering figures." } : {}),
+          };
+        })}
         basisValues={((basisValuesResult.data as Array<{
           id: string;
           recipient_id: string;
@@ -471,6 +477,7 @@ export default async function MeasureFundPage({ params }: PageProps) {
           statedOn: value.stated_on,
         }))}
       />
+      )}
 
       {claimLedgerResult.ok ? (
         <section className="rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
@@ -481,7 +488,7 @@ export default async function MeasureFundPage({ params }: PageProps) {
               <div className="text-lg font-semibold tabular-nums">
                 {money(claimLedgerResult.ledger.claimedGrossTotal)}
               </div>
-              <div className="text-xs text-muted-foreground">{claimLedgerResult.ledger.claimedCount} claim(s)</div>
+              <div className="text-xs text-muted-foreground">{claimLedgerResult.ledger.claimedCount} {claimLedgerResult.ledger.claimedCount === 1 ? "claim" : "claims"}</div>
             </div>
             <div>
               <div className="text-label text-muted-foreground">Paid out</div>
@@ -557,37 +564,48 @@ export default async function MeasureFundPage({ params }: PageProps) {
           ) : null}
 
           <div className="mt-4 space-y-3">
-            {claimLedgerResult.ledger.lines.map((line) => (
-              <ClaimDecisionControls
-                key={line.claimId}
-                measureId={fund.id}
-                currencyCode={currencyCode}
-                canDecide={canDecide}
-                canWrite={canWrite}
-                attachableDocuments={
-                  ((attachableDocumentsResult.data as Array<{ id: string; title: string }> | null) ?? []).map(
-                    (document) => ({ id: document.id, title: document.title })
-                  )
-                }
-                claim={{
-                  id: line.claimId ?? "",
-                  status: line.status,
-                  recipientName: recipientNameById.get(line.recipientId ?? "") ?? "Unknown recipient",
-                  categoryId: line.categoryId,
-                  fiscalYearLabel: line.fiscalYearLabel,
-                  grossAmount: line.grossAmount,
-                  netAmount: line.netAmount,
-                  retentionWithheld: line.retentionWithheld,
-                  submittedOn: line.submittedOn,
-                  paidOn: line.paidOn,
-                  decidedAt: line.decidedAt,
-                  decisionNote: null,
-                  denialReason: line.hasDenialReason ? "Recorded on the claim" : null,
-                  documentCount: (documentsByClaim.get(line.claimId ?? "") ?? []).length,
-                  documents: documentsByClaim.get(line.claimId ?? "") ?? [],
-                }}
-              />
-            ))}
+            {claimLedgerResult.ledger.lines.map((line) => {
+              const record = claimsById.get(line.claimId ?? "");
+              const claimPeriod = periodsById.get(record?.period_id ?? "");
+              return (
+                <ClaimDecisionControls
+                  key={line.claimId}
+                  measureId={fund.id}
+                  currencyCode={currencyCode}
+                  canDecide={canDecide && !claimDocumentsResult.error && !attachableDocumentsResult.error}
+                  canWrite={canWrite && !claimDocumentsResult.error && !attachableDocumentsResult.error}
+                  attachableDocuments={
+                    ((attachableDocumentsResult.data as Array<{ id: string; title: string }> | null) ?? []).map(
+                      (document) => ({ id: document.id, title: document.title })
+                    )
+                  }
+                  claim={{
+                    id: line.claimId ?? "",
+                    updatedAt: record?.updated_at ?? null,
+                    periodLabel: claimPeriod?.period_label ?? null,
+                    recordMismatch: !claimPeriod || claimPeriod.fiscal_year_label !== record?.fiscal_year_label ||
+                      !recipientNameById.has(line.recipientId ?? ""),
+                    claimReference: record?.claim_reference ?? null,
+                    description: record?.description ?? null,
+                    status: line.status,
+                    recipientName: recipientNameById.get(line.recipientId ?? "") ?? "Unknown recipient",
+                    categoryId: line.categoryId,
+                    purposeLabel: record ? purposes?.claimLabel(record) ?? null : null,
+                    fiscalYearLabel: line.fiscalYearLabel,
+                    grossAmount: line.grossAmount,
+                    netAmount: line.netAmount,
+                    retentionWithheld: line.retentionWithheld,
+                    submittedOn: line.submittedOn,
+                    paidOn: line.paidOn,
+                    decidedAt: line.decidedAt,
+                    decisionNote: record?.decision_note ?? null,
+                    denialReason: record?.denial_reason ?? null,
+                    documentCount: claimDocumentsResult.error ? null : (documentsByClaim.get(line.claimId ?? "") ?? []).length,
+                    documents: documentsByClaim.get(line.claimId ?? "") ?? [],
+                  }}
+                />
+              );
+            })}
             {claimLedgerResult.ledger.lines.length === 0 ? (
               <p className="text-sm text-muted-foreground">No claims have been filed against this measure yet.</p>
             ) : null}
@@ -595,8 +613,10 @@ export default async function MeasureFundPage({ params }: PageProps) {
 
           {claimLedgerResult.ledger.paidWithNoDateCount > 0 ? (
             <StatusBadge tone="danger" className="mt-3">
-              {claimLedgerResult.ledger.paidWithNoDateCount} paid claim(s) carry no payment date. The database
-              should make that impossible.
+              {claimLedgerResult.ledger.paidWithNoDateCount === 1
+                ? "One paid claim has no payment date."
+                : `${claimLedgerResult.ledger.paidWithNoDateCount} paid claims have no payment date.`}{" "}
+              Check the original payment records before reporting payment dates.
             </StatusBadge>
           ) : null}
         </section>
@@ -617,13 +637,7 @@ export default async function MeasureFundPage({ params }: PageProps) {
           name: recipient.name,
           isActive: recipient.is_active,
         }))}
-        periods={periods.map((period) => ({
-          id: period.id,
-          periodLabel: period.period_label,
-          fiscalYearLabel: period.fiscal_year_label,
-        }))}
-        categories={categoryResolution.ok ? categoryResolution.categories : []}
-        categorySource={categoryResolution.ok ? categoryResolution.source : "none"}
+        periods={claimPeriods}
       />
 
       <MoeEditor

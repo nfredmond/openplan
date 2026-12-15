@@ -6,30 +6,33 @@ import { todayInWorkspace } from "@/lib/time/workspace-calendar";
 import { classifyRouteReadFailure } from "@/lib/http/read-outcome";
 import {
   MEASURE_ALLOCATION_COLUMNS,
-  MEASURE_ALLOCATION_RULE_COLUMNS,
   MEASURE_FUND_COLUMNS,
   MEASURE_FUND_PERIOD_COLUMNS,
   MEASURE_OFF_THE_TOP_COLUMNS,
   MEASURE_RECEIPT_CADENCES,
-  MEASURE_RECIPIENT_COLUMNS,
   MEASURE_RECIPIENT_KINDS,
   MEASURE_RESERVE_COLUMNS,
-  resolveAllocationRuleInForce,
+  type MeasureFundPeriodRecord,
+  type MeasureAllocationRecord,
 } from "@/lib/measures/fund";
 import {
   MEASURE_CLAIM_COLUMNS,
   MEASURE_MOE_COLUMNS,
   buildMeasureClaimLedger,
   buildMeasureMoeSummary,
-  toMeasureClaimRead,
+  type MeasureClaimRecord,
+  type MeasureMoeRecord,
 } from "@/lib/measures/claims";
 import {
   buildMeasureReceiptLedger,
   toMeasureFundPeriodRead,
+  type MeasureOffTheTopTakeRecord,
+  type MeasureReserveRecord,
   toMeasureOffTheTopTakeRead,
   toMeasureReserveRead,
 } from "@/lib/measures/receipts";
-import { isNarrativeRule, parseMeasureAllocationRule, type MeasureAllocationRule } from "@/lib/measures/allocation";
+import { readFundRecipients, readFundRules, readMeasureBatches, readMeasureRows } from "@/lib/measures/fund-reads";
+import { statementPurposes } from "@/lib/measures/statement-purposes";
 import { buildMeasureOversightModel, formatOversightSpan } from "@/lib/measures/oversight";
 import {
   buildMeasureAnnualStatementHtml,
@@ -60,13 +63,8 @@ import {
  * A FAILED READ REFUSES THE DOCUMENT
  * ============================================================================
  *
- * The drawdown worksheet's rule, and for the same reason: a statement showing
- * "received: 0.00" because a query failed is a database error wearing a number,
- * on a document somebody files. The two load-bearing reads — periods and claims
- * — are hard failures with a 502. The rule version is not: an unreadable
- * ordinance descriptor costs the statement its category table and nothing else,
- * so it degrades to "the agency has not recorded how the ordinance divides this
- * money" rather than blocking the year's figures.
+ * Every list uses an exact count and stable order. An incomplete read or a
+ * rule that cannot be matched to its distribution must stop the export.
  *
  * ============================================================================
  * HTML, NOT PDF, AND DELIBERATELY
@@ -162,16 +160,15 @@ export async function GET(request: NextRequest, context: { params: Promise<{ mea
     if (!fund) return NextResponse.json({ error: "Measure fund not found" }, { status: 404 });
 
     const [periodsResult, programResult, workspaceResult, recipientsResult, rulesResult] = await Promise.all([
-      supabase
-        .from("measure_fund_periods")
-        .select(MEASURE_FUND_PERIOD_COLUMNS)
-        .eq("measure_fund_id", fund.id)
-        .eq("fiscal_year_label", fiscalYearLabel)
-        .order("period_start", { ascending: true }),
+      readMeasureRows<MeasureFundPeriodRecord & { id: string }>((from, to) =>
+        supabase.from("measure_fund_periods").select(MEASURE_FUND_PERIOD_COLUMNS, { count: "exact" })
+          .eq("measure_fund_id", fund.id).eq("fiscal_year_label", fiscalYearLabel)
+          .order("period_start").order("id").range(from, to)
+      ),
       supabase.from("programs").select("id, title").eq("id", fund.program_id).maybeSingle(),
       supabase.from("workspaces").select("id, name").eq("id", fund.workspace_id).maybeSingle(),
-      supabase.from("measure_recipients").select(MEASURE_RECIPIENT_COLUMNS).eq("measure_fund_id", fund.id),
-      supabase.from("measure_allocation_rules").select(MEASURE_ALLOCATION_RULE_COLUMNS).eq("measure_fund_id", fund.id),
+      readFundRecipients(supabase, fund.id),
+      readFundRules(supabase, fund.id),
     ]);
 
     // LOAD-BEARING. Every figure on the statement is scoped by these rows; a
@@ -182,62 +179,33 @@ export async function GET(request: NextRequest, context: { params: Promise<{ mea
       return NextResponse.json(periodsFailure.body, { status: periodsFailure.status });
     }
 
-    const periodRows = ((periodsResult.data as Array<{ id: string; fiscal_year_label: string }> | null) ?? []);
+    const periodRows = periodsResult.data ?? [];
     const periodIds = periodRows.map((period) => period.id);
 
+    // The fiscal year lives on the period for all three parts of the distribution.
     const [claimsResult, allocationsResult, takesResult, reservesResult, moeResult] = await Promise.all([
-      supabase
-        .from("measure_claims")
-        .select(MEASURE_CLAIM_COLUMNS)
-        .eq("measure_fund_id", fund.id)
-        .eq("fiscal_year_label", fiscalYearLabel),
-      periodIds.length
-        ? supabase
-            .from("measure_allocations")
-            .select(MEASURE_ALLOCATION_COLUMNS)
-            .eq("measure_fund_id", fund.id)
-            .in("period_id", periodIds)
-        : Promise.resolve({ data: [], error: null }),
-      /*
-       * WHAT THE ORDINANCE TOOK OUT FIRST, over the SAME year.
-       *
-       * Scoped by `period_id IN (this year's periods)` and not by
-       * `fiscal_year_label`, because `measure_period_off_the_top` has no year
-       * column — a take belongs to a period and the period carries the year.
-       * That is the same join the allocations read above makes, and it must
-       * stay the same: a take scoped one way against receipts scoped another
-       * produces a subtraction between two different years, which is worse
-       * than the missing section it replaced.
-       */
-      periodIds.length
-        ? supabase
-            .from("measure_period_off_the_top")
-            .select(MEASURE_OFF_THE_TOP_COLUMNS)
-            .eq("measure_fund_id", fund.id)
-            .in("period_id", periodIds)
-        : Promise.resolve({ data: [], error: null }),
-      /*
-       * WHAT THE ORDINANCE KEPT BACK, over the SAME year, joined the SAME way.
-       *
-       * `measure_period_reserve` has no year column either — a reserve belongs
-       * to a period and the period carries the year — so it is scoped by
-       * `period_id IN (this year's periods)` exactly like the takes and the
-       * allocations above. Three row sets scoped three different ways would
-       * produce a subtraction across three different spans, which is worse than
-       * the missing line it replaced.
-       */
-      periodIds.length
-        ? supabase
-            .from("measure_period_reserve")
-            .select(MEASURE_RESERVE_COLUMNS)
-            .eq("measure_fund_id", fund.id)
-            .in("period_id", periodIds)
-        : Promise.resolve({ data: [], error: null }),
-      supabase
-        .from("measure_moe_records")
-        .select(MEASURE_MOE_COLUMNS)
-        .eq("measure_fund_id", fund.id)
-        .eq("fiscal_year_label", fiscalYearLabel),
+      readMeasureRows<MeasureClaimRecord>((from, to) =>
+        supabase.from("measure_claims").select(MEASURE_CLAIM_COLUMNS, { count: "exact" })
+          .eq("measure_fund_id", fund.id).eq("fiscal_year_label", fiscalYearLabel)
+          .order("id").range(from, to)
+      ),
+      readMeasureBatches<MeasureAllocationRecord>(periodIds, (batch, from, to) =>
+        supabase.from("measure_allocations").select(MEASURE_ALLOCATION_COLUMNS, { count: "exact" })
+          .eq("measure_fund_id", fund.id).in("period_id", batch).order("id").range(from, to)
+      ),
+      readMeasureBatches<MeasureOffTheTopTakeRecord>(periodIds, (batch, from, to) =>
+        supabase.from("measure_period_off_the_top").select(MEASURE_OFF_THE_TOP_COLUMNS, { count: "exact" })
+          .eq("measure_fund_id", fund.id).in("period_id", batch).order("id").range(from, to)
+      ),
+      readMeasureBatches<MeasureReserveRecord>(periodIds, (batch, from, to) =>
+        supabase.from("measure_period_reserve").select(MEASURE_RESERVE_COLUMNS, { count: "exact" })
+          .eq("measure_fund_id", fund.id).in("period_id", batch).order("id").range(from, to)
+      ),
+      readMeasureRows<MeasureMoeRecord>((from, to) =>
+        supabase.from("measure_moe_records").select(MEASURE_MOE_COLUMNS, { count: "exact" })
+          .eq("measure_fund_id", fund.id).eq("fiscal_year_label", fiscalYearLabel)
+          .order("id").range(from, to)
+      ),
     ]);
 
     /*
@@ -250,6 +218,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ mea
      * or not at all, and the refusal names what failed.
      */
     for (const [subject, event, result] of [
+      ["the allocation rules", "rules_read_failed", rulesResult],
       ["this year's claims", "claims_read_failed", claimsResult],
       ["this year's allocations", "allocations_read_failed", allocationsResult],
       /*
@@ -289,17 +258,17 @@ export async function GET(request: NextRequest, context: { params: Promise<{ mea
 
     /* ---- The ledgers: pure, over rows already scoped to the year ---- */
     const receiptResult = buildMeasureReceiptLedger({
-      periodRead: toMeasureFundPeriodRead(
-        periodsResult as unknown as Parameters<typeof toMeasureFundPeriodRead>[0]
-      ),
+      periodRead: toMeasureFundPeriodRead(periodsResult),
       fiscalYearLabel,
     });
+    const allocations = allocationsResult.data ?? [];
+    const claims = claimsResult.data ?? [];
     const claimResult = buildMeasureClaimLedger({
-      claimRead: toMeasureClaimRead(claimsResult as unknown as Parameters<typeof toMeasureClaimRead>[0]),
-      allocations: (allocationsResult.data as never) ?? [],
-      periods: (periodsResult.data as never) ?? [],
+      claimRead: { ok: true, claims },
+      allocations,
+      periods: periodRows,
     });
-    const moeSummary = buildMeasureMoeSummary({ records: (moeResult.data as never) ?? [] });
+    const moeSummary = buildMeasureMoeSummary({ records: moeResult.data ?? [] });
 
     if (!receiptResult.ok) {
       audit.error("receipt_ledger_failed", { measureId: fund.id, message: receiptResult.message });
@@ -316,28 +285,21 @@ export async function GET(request: NextRequest, context: { params: Promise<{ mea
       );
     }
 
-    /* ---- The rule in force at the year's first period ---- */
-    const ruleRows = ((rulesResult.data as Array<{ id: string; rule: unknown; effective_from: string }> | null) ?? []);
-    const firstPeriodStart = receiptResult.ledger.lines[0]?.periodStart ?? null;
-    const inForce = firstPeriodStart ? resolveAllocationRuleInForce(ruleRows, firstPeriodStart) : null;
-    let rule: MeasureAllocationRule | null = null;
-    let ruleUnavailableSentence: string | null = rulesResult.error
-      ? "The ordinance's own split could not be read, so it is not shown here."
-      : null;
-    if (!ruleUnavailableSentence && inForce) {
-      try {
-        rule = parseMeasureAllocationRule(inForce.rule);
-      } catch {
-        ruleUnavailableSentence =
-          "The recorded version of the ordinance's split could not be read, so it is not shown here.";
-      }
+    const periodPurposes = statementPurposes({
+      periods: periodRows,
+      allocations,
+      claims,
+      rules: rulesResult.data ?? [],
+      currencyCode: fund.currency_code || "USD",
+    });
+    if (!periodPurposes) {
+      audit.warn("period_rule_mismatch", { measureId: fund.id, fiscalYearLabel });
+      return NextResponse.json(
+        { error: "Check this year’s claim periods and allocation rules before preparing the statement." },
+        { status: 409 }
+      );
     }
-
-    const recipients = ((recipientsResult.data as Array<{
-      id: string;
-      name: string;
-      recipient_kind: string;
-    }> | null) ?? []).map((recipient) => ({
+    const recipients = (recipientsResult.data ?? []).map((recipient) => ({
       id: recipient.id,
       name: recipient.name,
       kindLabel: recipientKindLabel(recipient.recipient_kind),
@@ -357,8 +319,9 @@ export async function GET(request: NextRequest, context: { params: Promise<{ mea
       receiptResult,
       claimResult,
       moeSummary,
-      rule,
-      ruleUnavailableSentence,
+      rule: null,
+      ruleUnavailableSentence: null,
+      periodPurposes,
       recipients,
       /*
        * THE YEAR THIS DOCUMENT IS ABOUT, so the coverage sentences say so.
@@ -390,13 +353,9 @@ export async function GET(request: NextRequest, context: { params: Promise<{ mea
        * with it because which of the year's periods have been divided up at all
        * is the scope all three figures span.
        */
-      offTheTopRead: toMeasureOffTheTopTakeRead(
-        takesResult as unknown as Parameters<typeof toMeasureOffTheTopTakeRead>[0]
-      ),
-      reserveRead: toMeasureReserveRead(
-        reservesResult as unknown as Parameters<typeof toMeasureReserveRead>[0]
-      ),
-      allocations: (allocationsResult.data as never) ?? [],
+      offTheTopRead: toMeasureOffTheTopTakeRead(takesResult),
+      reserveRead: toMeasureReserveRead(reservesResult),
+      allocations,
     });
 
     // Both branches are `ok` — the two failures were refused above — but the
@@ -451,6 +410,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ mea
         categories: model.ordinance.kind === "categories" ? model.ordinance.rows : [],
         recipients: model.recipients.value,
         moe: model.moe,
+        narratives: periodPurposes.narratives,
         hasStaffEnteredAmounts: model.hasStaffEnteredAmounts,
         generatedOnText: calendar.today,
       });
@@ -477,7 +437,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ mea
       fiscalYearLabel,
       periodsIncluded: coverage.periodsIncluded.length,
       unreportedPeriods: coverage.unreportedPeriods.length,
-      narrativeOrdinance: rule ? isNarrativeRule(rule) : null,
+      purposeRows: periodPurposes.rows.length,
       durationMs: Date.now() - startedAt,
     });
 

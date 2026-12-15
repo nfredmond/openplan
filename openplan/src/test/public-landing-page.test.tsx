@@ -10,6 +10,13 @@ vi.mock("next/link", () => ({
   ),
 }));
 
+vi.mock("@/components/top-nav", () => ({ TopNav: () => <header /> }));
+
+import PublicLayout from "@/app/(public)/layout";
+import ContactPage from "@/app/(public)/contact/page";
+import LegalPage from "@/app/(public)/legal/page";
+import PrivacyPage from "@/app/(public)/privacy/page";
+import TermsPage from "@/app/(public)/terms/page";
 import PublicLandingPage from "@/app/(public)/page";
 import AuthLayout from "@/app/(auth)/layout";
 
@@ -55,7 +62,7 @@ describe("PublicLandingPage", () => {
     expect(screen.queryByRole("link", { name: /^Request access$/i })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Sign in to existing workspace/i })).toHaveClass("public-secondary-link");
 
-    const proofPath = screen.getByLabelText(/Open-source proof path/i);
+    const proofPath = screen.getByRole("navigation", { name: "Source code and license" });
     expect(within(proofPath).getByText(/read the code/i)).toBeInTheDocument();
     expect(within(proofPath).getByRole("link", { name: /Source repository/i })).toHaveAttribute(
       "href",
@@ -88,9 +95,28 @@ describe("PublicLandingPage", () => {
     expect(screen.queryByText(/operator review/i)).not.toBeInTheDocument();
   });
 
-  it("does not render a nested main landmark inside the public layout main", () => {
-    const { container } = render(<PublicLandingPage />);
+  it("explains the coverage limit at the point where a planner starts a corridor study", () => {
+    render(<PublicLandingPage />);
+    const study = screen.getByRole("link", { name: /Run your first corridor study/i });
+    expect(study).toHaveTextContent(/check which data cover it/i);
+    expect(study).toHaveTextContent(/gaps in coverage may rule out a screening score/i);
+    expect(document.body).not.toHaveTextContent(/get a scored corridor|score (?:it|any corridor)|anywhere in the United States/i);
+  });
 
-    expect(container.querySelector("main")).toBeNull();
+  it.each([
+    ["home", PublicLandingPage],
+    ["contact", ContactPage],
+    ["legal", LegalPage],
+    ["privacy", PrivacyPage],
+    ["terms", TermsPage],
+  ] as const)("keeps the %s page in one main landmark with a working skip target", (_route, Page) => {
+    render(<PublicLayout><Page /></PublicLayout>);
+    const main = screen.getByRole("main");
+    expect(main).toHaveAttribute("id", "main-content");
+    expect(main).toHaveAttribute("tabindex", "-1");
+    expect(within(main).getByRole("heading", { level: 1 })).toBeInTheDocument();
+    expect(main.querySelector("main, [role=main]")).toBeNull();
+    main.focus();
+    expect(main).toHaveFocus();
   });
 });
