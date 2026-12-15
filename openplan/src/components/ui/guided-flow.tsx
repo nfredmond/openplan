@@ -635,12 +635,12 @@ export function GuidedFlow<V extends GuidedFlowValues>({
                 id={titleId}
                 ref={headingRef}
                 tabIndex={-1}
-                className="mt-1 text-base font-semibold tracking-tight outline-none"
+                className="mt-2 text-base font-semibold tracking-tight outline-none"
               >
                 {step?.title ?? flow.title}
               </h2>
               {step?.hint ? (
-                <p className="mt-1 text-sm text-muted-foreground">{step.hint}</p>
+                <p className="mt-2 text-sm text-muted-foreground">{step.hint}</p>
               ) : null}
             </div>
             <Button
