@@ -489,7 +489,9 @@ describe("the public measure oversight page", () => {
     expect(plain(before.textContent)).toContain("40% of what is left to divide");
     expect(plain(before.textContent)).toContain("USD 1,200,000.00");
     expect(plain(after.textContent)).toContain("25% of what is left to divide");
-    expect(plain(after.textContent)).toContain("USD 300,000.00");
+    expect(plain(after.textContent)).not.toContain("USD 300,000.00");
+    expect(plain(purposeRow("Claim purpose unconfirmed", "FY26 Q2").textContent)).toContain("USD 300,000.00");
+    expect(plain(purposeRow("Transit service", "FY26 Q2").textContent)).toContain("USD 750,000.50");
     expect(plain(after.textContent)).not.toContain("USD 1,900,000.00");
   });
 
@@ -510,7 +512,29 @@ describe("the public measure oversight page", () => {
     const claim = purposeRow("Claim purpose unconfirmed", "FY26 Q1");
     expect(plain(claim.textContent)).toContain("USD 1,200,000.00");
     expect(plain(claim.textContent)).not.toMatch(/Local streets and roads|Later purpose|local_streets/);
-    expect(plain(purposeRow("Later purpose", "FY26 Q2").textContent)).toContain("USD 300,000.00");
+    expect(plain(purposeRow("Later purpose", "FY26 Q2").textContent)).not.toContain("USD 300,000.00");
+    expect(plain(purposeRow("Claim purpose unconfirmed", "FY26 Q2").textContent)).toContain("USD 300,000.00");
+  });
+
+  it("does not relabel an old claim after recalculating under the new rule", async () => {
+    const rules = tableData.measure_allocation_rules as Array<{ id: string; effective_from: string; rule: { categories: Array<{ label: string }> } }>;
+    const amendment = structuredClone(rules[0]);
+    amendment.id = "recalculated";
+    amendment.effective_from = "2025-07-01";
+    amendment.rule.categories[0].label = "Station access";
+    rules.unshift(amendment);
+    const allocations = tableData.measure_allocations as Array<{ period_id: string; allocation_rule_id: string }>;
+    for (const line of allocations) if (line.period_id === "p1") line.allocation_rule_id = amendment.id;
+    pageLimit = 1;
+    await renderPage();
+    const distribution = plain(purposeRow("Station access", "FY26 Q1").textContent);
+    expect(distribution).toContain("USD 1,905,686.71");
+    expect(distribution).not.toContain("USD 1,200,000.00");
+    const claim = plain(purposeRow("Claim purpose unconfirmed", "FY26 Q1").textContent);
+    expect(claim).toContain("USD 1,200,000.00");
+    expect(claim).toContain("The claim does not identify which rule applied.");
+    expect(claim).not.toMatch(/local_streets|Local streets and roads|Station access|does not match/);
+    expect(plain(purposeRow("Local streets and roads", "FY25 Q4").textContent)).toContain("USD 400,000.00");
   });
 
   it("does not assign a claim to an allocation whose rule was not in force yet", async () => {
