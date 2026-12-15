@@ -99,6 +99,7 @@ describe("buildProjectSpineCrosslinkSummary", () => {
     expect(summary.readyCount).toBe(5);
     expect(summary.missingCount).toBe(0);
     expect(summary.leadAction.id).toBe("rtp_packets");
+    expect(summary.leadAction.headline).toBe("1 packet needs refresh, generation, or governance review before reuse.");
     expect(summary.rows.find((row) => row.id === "engagement_evidence")?.statusLabel).toBe(
       "Moderation/handoff pending"
     );
@@ -107,7 +108,7 @@ describe("buildProjectSpineCrosslinkSummary", () => {
       "roles 1 constrained / 0 illustrative / 0 candidate"
     );
     expect(summary.rows.find((row) => row.id === "scenario_sets")?.nextAction).toMatch(
-      /confirm downstream report packets/i
+      /confirm report packets/i
     );
     expect(summary.leadAction.caveat).toMatch(/not adopted policy/i);
   });
@@ -171,7 +172,7 @@ describe("buildProjectSpineCrosslinkSummary", () => {
     expect(summary.attentionCount).toBe(0);
     expect(summary.missingCount).toBe(8);
     expect(summary.boardState).toBe("empty");
-    expect(summary.stateHeadline).toMatch(/No downstream outputs/i);
+    expect(summary.stateHeadline).toMatch(/No project outputs/i);
     // With nothing set anywhere, the first move is the study area rather than
     // the RTP cycle: geography is upstream of every other lane, and attaching a
     // project to a cycle before anyone has said where it is only defers the
@@ -309,14 +310,14 @@ describe("buildProjectSpineCrosslinkSummary", () => {
     expect(summary.attentionCount).toBe(2);
     expect(summary.missingCount).toBe(4);
     expect(summary.schemaPendingLanes).toEqual(["Scenario sets", "Grants / funding profile"]);
-    expect(summary.stateDetail).toMatch(/showing setup actions instead of pretending those lanes are empty/i);
+    expect(summary.stateDetail).toMatch(/Setup is needed before these records can be described as empty/i);
     expect(summary.stateNextAction).toMatch(/decide which evidence is genuinely absent/i);
     expect(summary.leadAction.id).toBe("scenario_sets");
-    expect(scenarioRow?.statusLabel).toBe("Schema setup pending");
-    expect(scenarioRow?.sourceLabel).toBe("Schema setup");
+    expect(scenarioRow?.statusLabel).toBe("Setup pending");
+    expect(scenarioRow?.sourceLabel).toBe("Setup needed");
     expect(scenarioRow?.evidence).toMatch(/did not treat this as missing evidence/i);
-    expect(scenarioRow?.nextAction).toMatch(/Apply the scenario spine tables/i);
-    expect(fundingRow?.nextAction).toMatch(/funding profile, award, opportunity, and invoice tables/i);
+    expect(scenarioRow?.nextAction).toMatch(/Ask an administrator to finish scenario setup/i);
+    expect(fundingRow?.nextAction).toMatch(/funding profile, award, opportunity, and invoice setup/i);
   });
 
   /**
@@ -347,8 +348,8 @@ describe("buildProjectSpineCrosslinkSummary", () => {
     expect(summary.unreadableCount).toBe(1);
     expect(summary.unreadableLanes).toEqual(["Safety evidence"]);
     expect(summary.boardState).toBe("unreadable");
-    expect(summary.stateDetail).toMatch(/an empty lane here would not mean the records are absent/i);
-    expect(safetyRow?.caveat).toMatch(/an unreadable lane is not an empty one/i);
+    expect(summary.stateDetail).toMatch(/an empty result here would not mean the records are absent/i);
+    expect(safetyRow?.caveat).toMatch(/Unreadable records are not evidence of an empty result/i);
     expect(safetyRow?.nextAction).toMatch(/read failure disclosed at the top of this page/i);
   });
 
@@ -372,7 +373,7 @@ describe("buildProjectSpineCrosslinkSummary", () => {
     // The exact string that was on screen.
     expect(safetyRow?.detail).not.toContain("0 acquisitions");
     expect(safetyRow?.detail).not.toMatch(/ingested|geocoded/i);
-    expect(safetyRow?.detail).toBe("Counts unavailable: this lane's read failed");
+    expect(safetyRow?.detail).toBe("Counts unavailable: records could not be read");
   });
 
   it("stops printing a zero tally on a schema-pending lane too", () => {
@@ -390,7 +391,7 @@ describe("buildProjectSpineCrosslinkSummary", () => {
     const scenarioRow = summary.rows.find((row) => row.id === "scenario_sets");
 
     expect(scenarioRow?.detail).not.toContain("0 scenario sets");
-    expect(scenarioRow?.detail).toBe("Counts unavailable: schema setup pending");
+    expect(scenarioRow?.detail).toBe("Counts unavailable: setup pending");
   });
 
   it("still prints the real tally on a lane that answered", () => {
@@ -419,7 +420,7 @@ describe("buildProjectSpineCrosslinkSummary", () => {
     expect(summary.unreadableCount).toBe(1);
     expect(summary.boardState).toBe("unreadable");
     // Both states are live, and the operator hears both.
-    expect(summary.stateDetail).toMatch(/Scenario sets is separately waiting on schema setup/i);
+    expect(summary.stateDetail).toMatch(/Scenario sets is separately waiting for setup/i);
   });
 
   it("lets the unreadable state win when a lane is both unreadable and schema-pending", () => {
@@ -436,7 +437,7 @@ describe("buildProjectSpineCrosslinkSummary", () => {
 
     expect(safetyRow?.sourceState).toBe("unreadable");
     expect(safetyRow?.statusLabel).toBe("Could not be read");
-    expect(safetyRow?.nextAction).not.toMatch(/Apply the safety crash tables/i);
+    expect(safetyRow?.nextAction).not.toMatch(/Ask an administrator to finish crash record setup/i);
     expect(summary.schemaPendingCount).toBe(0);
     expect(summary.unreadableCount).toBe(1);
   });
@@ -491,8 +492,8 @@ describe("buildProjectSpineCrosslinkSummary", () => {
     const safetyRow = summary.rows.find((row) => row.id === "safety_evidence");
 
     expect(safetyRow?.sourceState).toBe("schema_pending");
-    expect(safetyRow?.statusLabel).toBe("Schema setup pending");
-    expect(safetyRow?.nextAction).toMatch(/Apply the safety crash tables/i);
+    expect(safetyRow?.statusLabel).toBe("Setup pending");
+    expect(safetyRow?.nextAction).toMatch(/Ask an administrator to finish crash record setup/i);
   });
 
   it("keeps scenario sets in review posture until baseline and ready alternative evidence exist", () => {

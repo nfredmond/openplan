@@ -1,3 +1,5 @@
+import type { ProjectStageGateDecisionRow } from "@/lib/stage-gates/decision-queries";
+import { STAGE_GATE_BINDING_WORKSPACE_COLUMNS } from "@/lib/stage-gates/rebind";
 import { exactCountResult } from "./helpers/exact-count-result";
 import { pagingFake } from "./helpers/paging-fake";
 import { buildProjectJurisdictionReadinessExportPayload } from "@/lib/jurisdiction-readiness/payload";
@@ -132,10 +134,35 @@ const dataRefreshJobsSelectMock = vi.fn(() => ({ in: dataRefreshJobsInMock }));
 // project, and a neighbouring project's verdict would otherwise show up as this
 // packet's drift.
 const stageGateLimitMock = vi.fn();
-const stageGateOrderMock = vi.fn(() => ({ limit: stageGateLimitMock }));
+const stageGateRangeMock = vi.fn();
+const stageGateIdOrderMock = vi.fn(() => ({ limit: stageGateLimitMock, range: stageGateRangeMock }));
+const stageGateOrderMock = vi.fn(() => ({ order: stageGateIdOrderMock }));
 const stageGateEqProjectMock = vi.fn(() => ({ order: stageGateOrderMock }));
 const stageGateEqWorkspaceMock = vi.fn(() => ({ eq: stageGateEqProjectMock }));
-const stageGateSelectMock = vi.fn((_columns: string) => ({ eq: stageGateEqWorkspaceMock }));
+const stageGateSelectMock = vi.fn((_columns: string, _options?: { count: "exact" }) => ({ eq: stageGateEqWorkspaceMock }));
+
+/** Complete, scoped and ordered rows that match the retained CA gate snapshot. */
+function matchingStageGateDecisions(): ProjectStageGateDecisionRow[] {
+  return [
+    { id: "gate-decision-2", workspace_id: "workspace-1", project_id: "project-1",
+      gate_id: "G02_AGREEMENTS_PROCUREMENT_CIVIL_RIGHTS", decision: "HOLD",
+      rationale: "Civil rights plan is still missing.", decided_at: "2026-03-28T18:12:00.000Z",
+      missing_artifacts: ["G02_E03"] },
+    { id: "gate-decision-1", workspace_id: "workspace-1", project_id: "project-1",
+      gate_id: "G01_INITIATION_AUTHORIZATION", decision: "PASS", rationale: "Charter approved.",
+      decided_at: "2026-03-28T16:00:00.000Z", missing_artifacts: [] },
+  ];
+}
+
+/** A gate's latest decision can precede more than the server's row cap. */
+function longStageGateHistory(): ProjectStageGateDecisionRow[] {
+  const [hold, pass] = matchingStageGateDecisions();
+  return [
+    ...Array.from({ length: 1_204 }, (_, index) => ({ ...hold,
+      id: `history-${String(1_205 - index).padStart(5, "0")}` })),
+    pass,
+  ];
+}
 
 const deliverablesOrderMock = vi.fn();
 const deliverablesEqProjectMock = vi.fn(() => ({ order: deliverablesOrderMock }));
@@ -933,27 +960,9 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     });
 
     stageGateLimitMock.mockResolvedValue({
-
-      data: [
-        {
-          id: "gate-decision-1",
-          project_id: "project-1",
-          gate_id: "G01",
-          decision: "pass",
-          rationale: "Ready",
-          decided_at: "2026-03-28T16:00:00.000Z",
-          missing_artifacts: [],
-        },
-        {
-          id: "gate-decision-2",
-          project_id: "project-1",
-          gate_id: "G03",
-          decision: "hold",
-          rationale: "Contracting packet needs signature",
-          decided_at: "2026-03-28T18:12:00.000Z",
-          missing_artifacts: ["G03_E01"],
-        },
-      ],
+      data: matchingStageGateDecisions().map((row) => row.decision === "HOLD"
+        ? { ...row, gate_id: "G03_ENVIRONMENTAL_CEQA_VMT_METHOD", missing_artifacts: ["G03_E01"] } : row),
+      count: 2,
       error: null,
     });
 
@@ -1345,7 +1354,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
         expect(screen.getByText("Review unassessed supporting evidence")).toBeInTheDocument();
         expect(screen.queryByText("Refresh supporting packet before final pursue language")).not.toBeInTheDocument();
         if (state === "gate-failed") {
-          expect(stageGateSelectMock).toHaveBeenCalledWith(expect.stringContaining("project_id"));
+          expect(stageGateSelectMock).toHaveBeenCalledWith("id, workspace_id, project_id, gate_id, decision, rationale, decided_at, missing_artifacts", { count: "exact" });
           expect(stageGateEqProjectMock).toHaveBeenCalledWith("project_id", "project-1");
         }
       }
@@ -1713,8 +1722,78 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
 
     expect(stageGateEqWorkspaceMock).toHaveBeenCalledWith("workspace_id", "workspace-1");
     expect(stageGateEqProjectMock).toHaveBeenCalledWith("project_id", "project-1");
-    expect(stageGateSelectMock.mock.calls[0]?.[0]).toContain("project_id");
+    expect(stageGateSelectMock).toHaveBeenCalledExactlyOnceWith("id, workspace_id, project_id, gate_id, decision, rationale, decided_at, missing_artifacts", { count: "exact" });
+    expect(stageGateOrderMock).toHaveBeenCalledExactlyOnceWith("decided_at", { ascending: false });
+    expect(stageGateIdOrderMock).toHaveBeenCalledExactlyOnceWith("id", { ascending: false });
+    expect(stageGateLimitMock).toHaveBeenCalledExactlyOnceWith(200);
+    expect(stageGateRangeMock).not.toHaveBeenCalled();
+    expect(workspaceSelectMock).toHaveBeenCalledWith(`id, name, slug, ${STAGE_GATE_BINDING_WORKSPACE_COLUMNS}`);
+    expect(workspaceEqMock).toHaveBeenCalledWith("id", "workspace-1");
   });
+
+  it("compares a genuinely empty decision history instead of marking it unreadable", async () => {
+    stageGateLimitMock.mockResolvedValueOnce({ data: [], count: 0, error: null });
+
+    await renderReport("history");
+
+    expect(screen.getByText("Stage gates")).toBeInTheDocument();
+    expect(screen.getByText(/Blocked G02_AGREEMENTS_PROCUREMENT_CIVIL_RIGHTS -> none/)).toBeInTheDocument();
+    expect(screen.getByText(/Next G02_AGREEMENTS_PROCUREMENT_CIVIL_RIGHTS -> G01_INITIATION_AUTHORIZATION/)).toBeInTheDocument();
+    expect(screen.queryByTestId("page-tab-unreadable-history")).not.toBeInTheDocument();
+    expect(stageGateRangeMock).not.toHaveBeenCalled();
+  });
+
+  it("finds a matching gate decision beyond the server row cap and checks every page query", async () => {
+    const rows = longStageGateHistory();
+    stageGateLimitMock.mockResolvedValueOnce({ data: rows.slice(0, 200), count: rows.length, error: null });
+    stageGateRangeMock.mockImplementation((from: number, to: number) =>
+      Promise.resolve({ data: rows.slice(from, to + 1), count: rows.length, error: null }));
+
+    await renderReport("history");
+
+    expect(screen.getByText(/Review counts and next steps still match the saved report snapshot/i)).toBeInTheDocument();
+    expect(stageGateLimitMock).toHaveBeenCalledExactlyOnceWith(200);
+    expect(stageGateRangeMock.mock.calls).toEqual([
+      [200, 399], [400, 599], [600, 799], [800, 999], [1_000, 1_199], [1_200, 1_399],
+    ]);
+    expect(stageGateSelectMock).toHaveBeenCalledTimes(7);
+    expect(stageGateSelectMock.mock.calls).toEqual(Array.from({ length: 7 }, () => [
+      "id, workspace_id, project_id, gate_id, decision, rationale, decided_at, missing_artifacts", { count: "exact" },
+    ]));
+    expect(stageGateEqWorkspaceMock.mock.calls).toEqual(Array.from({ length: 7 }, () => ["workspace_id", "workspace-1"]));
+    expect(stageGateEqProjectMock.mock.calls).toEqual(Array.from({ length: 7 }, () => ["project_id", "project-1"]));
+    expect(stageGateOrderMock.mock.calls).toEqual(Array.from({ length: 7 }, () => ["decided_at", { ascending: false }]));
+    expect(stageGateIdOrderMock.mock.calls).toEqual(Array.from({ length: 7 }, () => ["id", { ascending: false }]));
+    for (let index = 0; index < 7; index += 1) {
+      expect(stageGateOrderMock.mock.invocationCallOrder[index]).toBeLessThan(stageGateIdOrderMock.mock.invocationCallOrder[index]);
+    }
+    expect(screen.queryByTestId("page-tab-unreadable-history")).not.toBeInTheDocument();
+  });
+
+  it.each(["later page failed", "later page truncated", "count missing", "foreign workspace", "unordered page"] as const)(
+    "withholds stage drift when the complete decision history is unavailable: %s", async (failure) => {
+      const rows = failure.startsWith("later page") ? longStageGateHistory() : matchingStageGateDecisions();
+      const firstPage = rows.slice(0, 200);
+      if (failure === "foreign workspace") firstPage[0] = { ...firstPage[0], workspace_id: "other-workspace" };
+      if (failure === "unordered page") [firstPage[0], firstPage[1]] = [firstPage[1], firstPage[0]];
+      stageGateLimitMock.mockResolvedValueOnce({ data: firstPage,
+        count: failure === "count missing" ? null : rows.length, error: null });
+      stageGateRangeMock.mockResolvedValueOnce(failure === "later page failed"
+        ? { data: null, count: null, error: { message: "private stage query diagnostic" } }
+        : { data: rows.slice(200, 399), count: rows.length, error: null });
+
+      await renderReport("history");
+
+      expect(screen.queryByText("Stage gates")).not.toBeInTheDocument();
+      expect(screen.queryByText(/Review counts and next steps still match/i)).not.toBeInTheDocument();
+      expect(screen.getByTestId("page-tabs-unreadable-notice")).toHaveTextContent("History: the live stage-gate board");
+      expect(screen.getAllByText("Project records").length).toBeGreaterThan(0);
+      expect(screen.queryByText(/private stage query diagnostic/)).not.toBeInTheDocument();
+      expect(stageGateLimitMock).toHaveBeenCalledExactlyOnceWith(200);
+      if (failure.startsWith("later page")) expect(stageGateRangeMock).toHaveBeenCalledExactlyOnceWith(200, 399);
+      else expect(stageGateRangeMock).not.toHaveBeenCalled();
+    }
+  );
 
   it("does not report an unreadable live gate log as a packet that still matches", async () => {
     const stageUnreadableGateLog = () =>
@@ -1748,14 +1827,12 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     expect(
       screen.queryByText(/No live source drift is currently visible/i)
     ).not.toBeInTheDocument();
-    // And the gap is named, with the database's own reason, so the reader knows
-    // which check did not run.
+    // Name the unchecked source without exposing database diagnostics.
     expect(
       screen.getAllByText(/live stage-gate board could not be checked/i).length
     ).toBeGreaterThan(0);
-    expect(
-      screen.getAllByText(/permission denied for table "stage_gate_decisions"/i).length
-    ).toBeGreaterThan(0);
+    expect(screen.getAllByText(/complete project stage-gate decision history could not be read/i).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/permission denied for table "stage_gate_decisions"/i)).not.toBeInTheDocument();
   });
 
   it("builds the live drift board on the template the workspace is BOUND to, not the registry default", async () => {
@@ -1764,29 +1841,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     // under the bound template the drift row reports "still match" — while a
     // board built on any OTHER registered template would drop both decisions
     // (its gate ids match neither) and report gates lost since generation.
-    stageGateLimitMock.mockResolvedValueOnce({
-      data: [
-        {
-          id: "gate-decision-1",
-          project_id: "project-1",
-          gate_id: "G01_INITIATION_AUTHORIZATION",
-          decision: "PASS",
-          rationale: "Charter approved.",
-          decided_at: "2026-03-28T16:00:00.000Z",
-          missing_artifacts: [],
-        },
-        {
-          id: "gate-decision-2",
-          project_id: "project-1",
-          gate_id: "G02_AGREEMENTS_PROCUREMENT_CIVIL_RIGHTS",
-          decision: "HOLD",
-          rationale: "Civil rights plan is still missing.",
-          decided_at: "2026-03-28T18:12:00.000Z",
-          missing_artifacts: ["G02_E03"],
-        },
-      ],
-      error: null,
-    });
+    stageGateLimitMock.mockResolvedValueOnce({ data: matchingStageGateDecisions(), count: 2, error: null });
 
     await renderReport("history");
 
@@ -1823,29 +1878,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
       },
       error: null,
     });
-    stageGateLimitMock.mockResolvedValueOnce({
-      data: [
-        {
-          id: "gate-decision-1",
-          project_id: "project-1",
-          gate_id: "G01_INITIATION_AUTHORIZATION",
-          decision: "PASS",
-          rationale: "Charter approved.",
-          decided_at: "2026-03-28T16:00:00.000Z",
-          missing_artifacts: [],
-        },
-        {
-          id: "gate-decision-2",
-          project_id: "project-1",
-          gate_id: "G02_AGREEMENTS_PROCUREMENT_CIVIL_RIGHTS",
-          decision: "HOLD",
-          rationale: "Civil rights plan is still missing.",
-          decided_at: "2026-03-28T18:12:00.000Z",
-          missing_artifacts: ["G02_E03"],
-        },
-      ],
-      error: null,
-    });
+    stageGateLimitMock.mockResolvedValueOnce({ data: matchingStageGateDecisions(), count: 2, error: null });
 
     await renderReport("history");
 
@@ -1896,10 +1929,30 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     // ...and the gap is named: the BINDING row is what failed, not the log.
     expect(screen.getAllByText(/live stage-gate board could not be checked/i).length).toBeGreaterThan(0);
     expect(
-      screen.getAllByText(/workspace row that names the bound stage-gate template could not be read/i)
+      screen.getAllByText(/workspace review template could not be read/i)
         .length
     ).toBeGreaterThan(0);
+    expect(screen.queryByText(/permission denied for table workspaces/i)).not.toBeInTheDocument();
+    expect(stageGateSelectMock).not.toHaveBeenCalled();
   });
+
+  it.each(["missing", "missing identity", "foreign identity"] as const)(
+    "withholds the comparison and decision query for a workspace binding with %s", async (state) => {
+      workspaceMaybeSingleMock.mockResolvedValueOnce({ data: state === "missing" ? null : {
+        ...(state === "foreign identity" ? { id: "foreign-workspace" } : {}),
+        name: "Unusable binding", slug: "unusable", stage_gate_template_id: "ca_stage_gates_v0_1",
+        home_country_code: "US", home_subdivision_code: "CA",
+      }, error: null });
+
+      await renderReport("history");
+
+      expect(screen.queryByText("Stage gates")).not.toBeInTheDocument();
+      expect(screen.getByTestId("page-tabs-unreadable-notice")).toHaveTextContent("History: the live stage-gate board");
+      expect(screen.getAllByText(/workspace review template could not be read/i).length).toBeGreaterThan(0);
+      expect(screen.getAllByText("Project records").length).toBeGreaterThan(0);
+      expect(stageGateSelectMock).not.toHaveBeenCalled();
+    }
+  );
 
   it("refuses to render default gates when the workspace names a template this deployment does not register", async () => {
     const stageUnregisteredTemplate = () =>
@@ -1930,7 +1983,9 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     await renderReport("packet");
 
     expect(screen.getAllByText(/live stage-gate board could not be checked/i).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/not_a_registered_template_v9/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/workspace uses a review template that is unavailable here/i).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/not_a_registered_template_v9/)).not.toBeInTheDocument();
+    expect(stageGateSelectMock).not.toHaveBeenCalled();
   });
 
   /**

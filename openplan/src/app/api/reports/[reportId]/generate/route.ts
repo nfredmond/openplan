@@ -78,8 +78,8 @@ import {
 import { getRtpPacketPresetAlignment } from "@/lib/reports/catalog";
 import {
   looksLikePendingStageGateProjectScope,
-  PROJECT_STAGE_GATE_DECISION_COLUMNS,
-  type ProjectStageGateDecisionRow,
+  readProjectStageGateDecisions,
+  type StageGateDecisionQuerySupabaseLike,
 } from "@/lib/stage-gates/decision-queries";
 import { STAGE_GATE_BINDING_WORKSPACE_COLUMNS } from "@/lib/stage-gates/rebind";
 import { resolveBoundStageGateTemplate } from "@/lib/stage-gates/bound-template";
@@ -1559,25 +1559,12 @@ export async function POST(request: NextRequest, context: RouteContext) {
         .select("id, run_id, model_run_id, county_run_id, sort_order")
         .eq("report_id", report.id)
         .order("sort_order", { ascending: true }),
-      // Scoped to the project, and this is the most consequential of the three
-      // reads that were not: the snapshot built from these rows is frozen into
-      // a packet an agency sends to a funder or a board, where a gate that
-      // passed on a NEIGHBOURING project in the same workspace would be
-      // asserted, permanently, as this project's. `report.project_id` is
-      // non-null here — the RTP and campaign targets returned above.
-      //
-      // The read stays inline rather than going through
-      // `loadProjectStageGateBoard` on purpose: a failure must reach
-      // `loadErrors` below and refuse the whole generation with its audit
-      // event, not be softened into an "unreadable" board that a packet would
-      // then have to decide what to do with.
-      supabase
-        .from("stage_gate_decisions")
-        .select(PROJECT_STAGE_GATE_DECISION_COLUMNS)
-        .eq("workspace_id", report.workspace_id)
-        .eq("project_id", report.project_id)
-        .order("decided_at", { ascending: false })
-        .limit(200),
+      // Freeze the same complete project history that the review board uses.
+      // The reader returns the cause so generation can refuse and audit it.
+      readProjectStageGateDecisions(supabase as unknown as StageGateDecisionQuerySupabaseLike, {
+        workspaceId: report.workspace_id,
+        projectId: report.project_id,
+      }),
       supabase
         .from("project_deliverables")
         .select("id, title, summary, status, due_date, created_at")
@@ -1741,23 +1728,18 @@ export async function POST(request: NextRequest, context: RouteContext) {
       meetingsResult.error,
     ].filter(Boolean);
 
-    // The gate read is scoped by `project_id`, a column 20260728000011 added, and
-    // code deploys ahead of migrations. Refusing generation is still correct in
-    // that window — falling back to a workspace-wide read would freeze another
-    // project's gate verdict into a funder-facing packet — but the refusal names
-    // the missing migration instead of arriving as a generic 500, in the same
-    // shape as the campaign-target branch above.
+    // Retain the installation detail for operators in the audit log.
     if (looksLikePendingStageGateProjectScope(stageGateDecisionsResult.error?.message)) {
       audit.warn("report_stage_gate_project_scope_schema_pending", {
+        migration: "20260728000011_stage_gate_decisions_project_scope",
         reportId: report.id,
         message: stageGateDecisionsResult.error?.message ?? null,
         code: stageGateDecisionsResult.error?.code ?? null,
       });
       return NextResponse.json(
         {
-          error:
-            "This packet's stage-gate snapshot cannot be built yet, because the database cannot say which project a gate decision belongs to.",
-          hint: "Apply migration 20260728000011_stage_gate_decisions_project_scope (or wait for the schema cache to refresh), then generate again. Generating without it could record another project's gate decision as this one's.",
+          error: "OpenPlan cannot verify which decisions belong to this project yet.",
+          hint: "Ask the workspace administrator to check the review records before generating the packet again.",
         },
         { status: 503 }
       );
@@ -1785,11 +1767,12 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
     assertCompleteFundingRead(fundingAwardsResult,fundingOpportunitiesResult,billingInvoicesResult);
 
-    if (loadErrors.length > 0 || !projectResultForPacket.data) {
+    const workspaceMatches = (workspaceResult.data as { id?: unknown } | null)?.id === report.workspace_id;
+    if (loadErrors.length > 0 || !projectResultForPacket.data || !workspaceMatches || !stageGateDecisionsResult.data) {
       const firstError = loadErrors[0];
       audit.error("report_generation_load_failed", {
         reportId: report.id,
-        message: firstError?.message ?? "Project not found",
+        message: firstError?.message ?? (!workspaceMatches ? "Workspace missing or inconsistent" : "Project records unavailable"),
         code: firstError?.code ?? null,
       });
       return NextResponse.json({ error: "Failed to load report source records" }, { status: 500 });
@@ -1822,13 +1805,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
         : ((sourceResult.data as { title?: string | null } | null)?.title ?? null);
     }
 
-    // Which stage-gate template the frozen snapshot is built on is a fact about
-    // the WORKSPACE row (the binding of record reconciled against the
-    // workspace's own geography). The workspace read is guaranteed good here —
-    // a failed one refused generation above — so an unresolved binding can only
-    // mean the workspace names a template this deployment does not register.
-    // Refuse rather than substitute: a packet that freezes another
-    // jurisdiction's gate names as this agency's cannot be corrected once sent.
+    // Substituting another template would change what the packet says the agency reviewed.
     const boundStageGateTemplate = resolveBoundStageGateTemplate(workspaceResult.data);
     if (!boundStageGateTemplate.templateId) {
       const unresolvedTemplateId = boundStageGateTemplate.unregisteredTemplateId;
@@ -1839,10 +1816,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
       });
       return NextResponse.json(
         {
-          error: unresolvedTemplateId
-            ? `This packet's stage-gate snapshot cannot be built: the workspace is bound to stage-gate template "${unresolvedTemplateId}", which this deployment does not register.`
-            : "This packet's stage-gate snapshot cannot be built: no stage-gate template is registered in this deployment.",
-          hint: "Rebind the workspace to a registered stage-gate template from the workspace dashboard, then generate again. Generating anyway would print another template's gate names as this agency's.",
+          error: "The project review template is unavailable. No packet was created.",
+          hint: "Ask the workspace administrator to check the review template, then try again.",
         },
         { status: 409 }
       );
@@ -2244,7 +2219,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     });
     const stageGateSnapshot = buildProjectStageGateSnapshot(
       buildProjectStageGateSummary(
-        (stageGateDecisionsResult.data ?? []) as ProjectStageGateDecisionRow[],
+        stageGateDecisionsResult.data,
         // The workspace's BOUND template, resolved above — never the registry
         // default, which after a second template registered would freeze this
         // workspace's decisions against the wrong gate vocabulary.

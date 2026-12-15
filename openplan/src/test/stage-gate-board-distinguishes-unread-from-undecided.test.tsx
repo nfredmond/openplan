@@ -1,8 +1,8 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ProjectStageGateBoard } from "@/components/projects/project-stage-gate-board";
-import { buildProjectStageGateSummary } from "@/lib/stage-gates/summary";
+import { buildProjectStageGateSummary, type StageGateDecisionRow } from "@/lib/stage-gates/summary";
 
 const refreshMock = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: refreshMock }) }));
@@ -11,14 +11,14 @@ const WORKSPACE_ID = "11111111-1111-4111-8111-111111111111";
 const PROJECT_ID = "44444444-4444-4444-8444-444444444444";
 
 function renderBoard(
-  options: Partial<Parameters<typeof buildProjectStageGateSummary>[1]> & { canRecordDecision?: boolean } = {}
+  options: Partial<Parameters<typeof buildProjectStageGateSummary>[1]> & { canRecordDecision?: boolean; decisions?: StageGateDecisionRow[] } = {}
 ) {
-  const { canRecordDecision = true, ...summaryOptions } = options;
+  const { canRecordDecision = true, decisions = [], ...summaryOptions } = options;
   // Pinned to the CA template: these assertions count its nine gates, and the
   // builder no longer has a registry-default fallback to lean on.
   return render(
     <ProjectStageGateBoard
-      stageGateSummary={buildProjectStageGateSummary([], { templateId: "ca_stage_gates_v0_1", ...summaryOptions })}
+      stageGateSummary={buildProjectStageGateSummary(decisions, { templateId: "ca_stage_gates_v0_1", projectId: PROJECT_ID, ...summaryOptions })}
       workspaceId={WORKSPACE_ID}
       projectId={PROJECT_ID}
       canRecordDecision={canRecordDecision}
@@ -26,7 +26,7 @@ function renderBoard(
   );
 }
 
-describe("the stage-gate cockpit tells an unread log apart from an empty one", () => {
+describe("the project review tells an unread log apart from an empty one", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
@@ -48,8 +48,8 @@ describe("the stage-gate cockpit tells an unread log apart from an empty one", (
     // failed query has not earned. The em dash is the refusal.
     expect(screen.getAllByText("—").length).toBeGreaterThanOrEqual(2);
     expect(screen.getAllByText(/could not be read/i).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/does not exist/).length).toBeGreaterThan(0);
-    expect(screen.getByText(/Nothing below is a finding/i)).toBeInTheDocument();
+    expect(screen.queryByText(/does not exist/)).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Current decisions and holds are unknown.");
     // Every gate row says "Not readable", never "No decision recorded".
     expect(screen.getAllByText("Not readable").length).toBe(9);
     expect(screen.queryByText("No decision recorded")).not.toBeInTheDocument();
@@ -58,29 +58,24 @@ describe("the stage-gate cockpit tells an unread log apart from an empty one", (
   it("does not claim nothing is on hold when it could not look", () => {
     renderBoard({ decisionsUnavailable: { reason: "permission denied" } });
 
-    expect(screen.queryByText("No gate currently on formal hold")).not.toBeInTheDocument();
-    expect(screen.getByText("Whether any gate is on hold is unknown")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Current decisions and holds are unknown.");
   });
 
-  it("does not name a next gate, or hand out its evidence homework, when it could not look", () => {
-    // The readiness cue is derived entirely from which gates have passed. With
-    // the log unread the builder still returns the first gate, so this panel
-    // would have named it and said "Build the evidence pack before expecting a
-    // pass decision" — a work instruction premised on a sequencing fact nothing
-    // established, two rows below a card that refuses to print the same fact.
+  it("does not name a next gate when the decision log is unavailable", () => {
     renderBoard({ decisionsUnavailable: { reason: "permission denied" } });
 
-    expect(screen.getByText("Which gate is next is unknown")).toBeInTheDocument();
-    expect(screen.queryByText(/G01_INITIATION_AUTHORIZATION ·/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Build the evidence pack/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/required evidence item/)).not.toBeInTheDocument();
+    expect(screen.getByText("Next gate unknown.")).toBeInTheDocument();
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+    expect(screen.queryByText(/permission denied/)).not.toBeInTheDocument();
   });
 
-  it("names the next gate normally when the log did load", () => {
-    renderBoard();
+  it("links the next gate by its review name when the decision log loaded", () => {
+    const { container } = renderBoard();
+    const firstGate = container.querySelector("section[id]")!;
 
-    expect(screen.getByText(/G01_INITIATION_AUTHORIZATION ·/)).toBeInTheDocument();
-    expect(screen.getByText(/Build the evidence pack/)).toBeInTheDocument();
+    expect(screen.getByRole("link")).toHaveAttribute("href", `#${firstGate.id}`);
+    expect(screen.getByRole("link")).toHaveTextContent(firstGate.querySelector("h3")!.textContent!);
+    expect(screen.queryByText(/G01_INITIATION_AUTHORIZATION/)).not.toBeInTheDocument();
   });
 
   it("never names a jurisdiction that is not the bound template's", () => {
@@ -95,9 +90,115 @@ describe("the stage-gate cockpit tells an unread log apart from an empty one", (
     expect(jurisdictionMentions.length).toBeGreaterThan(0);
     expect(screen.getByText(/California, United States/)).toBeInTheDocument();
   });
+
+  it("keeps the review and every gate targetable with unique heading IDs", () => {
+    const { container } = renderBoard();
+    const review = screen.getByRole("article", { name: "Project review" });
+    const gates = [...container.querySelectorAll("section[id]")];
+    const ids = [...container.querySelectorAll("[id]")].map((element) => element.id);
+
+    // DOM structure only. Native hash focus and keyboard disclosure need a browser.
+    expect({
+      reviewId: review.id,
+      reviewFocus: review.getAttribute("tabindex"),
+      gateCount: gates.length,
+      gatesTargetable: gates.every((gate) => gate.getAttribute("tabindex") === "-1"),
+      headingsMatch: gates.every((gate) => gate.getAttribute("aria-labelledby") === gate.querySelector("h3")?.id),
+      uniqueIds: new Set(ids).size === ids.length,
+    }).toEqual({
+      reviewId: "project-governance",
+      reviewFocus: "-1",
+      gateCount: 9,
+      gatesTargetable: true,
+      headingsMatch: true,
+      uniqueIds: true,
+    });
+  });
+
+  it("keeps evidence previews in closed disclosures with distinct gate labels and caveats", () => {
+    const { container } = renderBoard();
+    const details = [...container.querySelectorAll("details")];
+    const labels = details.map((detail) => detail.querySelector("summary")?.textContent);
+
+    // No layout or native keyboard behavior is simulated in this test.
+    expect({
+      count: details.length,
+      closed: details.every((detail) => !detail.open),
+      distinctLabels: new Set(labels).size,
+      contextLabels: labels.every((label, index) => label === `Gate ${index + 1} evidence · ${index === 8 ? 5 : 4} required`),
+      caveats: details.every((detail) => detail.textContent?.includes("This preview does not establish that evidence has been submitted or accepted.")),
+      previews: details.every((detail) => detail.querySelector("ul li")?.textContent?.trim()),
+      packetLimit: screen.getByText("Exact exhibit and form packets are not generated automatically.").closest("details") === null,
+    }).toEqual({ count: 9, closed: true, distinctLabels: 9, contextLabels: true, caveats: true, previews: true, packetLimit: true });
+  });
+
+  it("shows a recorded pass without calling an unavailable date an undecided gate", () => {
+    const { container } = renderBoard({ decisions: [{
+      project_id: PROJECT_ID,
+      gate_id: "G01_INITIATION_AUTHORIZATION",
+      decision: "PASS",
+      rationale: "Charter approved and filed.",
+      decided_at: null,
+    }] });
+    const scoped = within(container.querySelector("section[id]") as HTMLElement);
+
+    expect({
+      state: scoped.getByText("Pass").textContent,
+      rationale: scoped.getByText("Charter approved and filed.").textContent,
+      date: scoped.getByText(/Latest decision/).textContent,
+      noDecision: scoped.queryByText("No decision recorded"),
+      nextGate: screen.getByRole("link").textContent?.trim(),
+    }).toEqual({
+      state: "Pass",
+      rationale: "Charter approved and filed.",
+      date: "Latest decision · Date unavailable",
+      noDecision: null,
+      nextGate: "2. Agreements, Procurement, and Civil Rights Setup",
+    });
+  });
+
+  it("keeps the latest hold reason and outstanding evidence visible beside the recording action", () => {
+    const { container } = renderBoard({ decisions: [
+      {
+        project_id: PROJECT_ID,
+        gate_id: "G01_INITIATION_AUTHORIZATION",
+        decision: "HOLD",
+        rationale: "Signed charter is still required.",
+        missing_artifacts: ["Signed charter"],
+        decided_at: "2026-12-15T16:00:00Z",
+      },
+      {
+        project_id: PROJECT_ID,
+        gate_id: "G01_INITIATION_AUTHORIZATION",
+        decision: "PASS",
+        rationale: "Superseded approval.",
+        decided_at: "2026-12-14T16:00:00Z",
+      },
+    ] });
+    const gate = container.querySelector("section[id]")!;
+    const scoped = within(gate as HTMLElement);
+    const reason = scoped.getByText("Signed charter is still required.");
+    const outstanding = scoped.getByText("Missing Signed charter");
+
+    expect({
+      state: scoped.getByText("Hold").textContent,
+      reasonDisclosed: reason.closest("details") !== null,
+      outstandingDisclosed: outstanding.closest("details") !== null,
+      actionDisclosed: scoped.getByRole("button", { name: "Record decision" }).closest("details") !== null,
+      supersededReason: scoped.queryByText("Superseded approval."),
+      date: scoped.getByText(/Latest decision/).textContent,
+    }).toEqual({
+      state: "Hold",
+      reasonDisclosed: false,
+      outstandingDisclosed: false,
+      actionDisclosed: false,
+      supersededReason: null,
+      date: `Latest decision · ${new Date("2026-12-15T16:00:00Z").toLocaleString("en-US")}`,
+    });
+  });
 });
 
-describe("the cockpit can be driven, not only read", () => {
+describe("the project review supports recording decisions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.spyOn(globalThis, "fetch").mockResolvedValue(

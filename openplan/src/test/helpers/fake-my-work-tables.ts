@@ -283,7 +283,8 @@ function runQuery(
   orders: readonly OrderKey[],
   limitCount: number | null,
   range: { from: number; to: number } | null = null,
-  shaping: ChildShaping = {}
+  shaping: ChildShaping = {},
+  maxRows = FAKE_POSTGREST_MAX_ROWS
 ): Row[] {
   const nodes = parseSelect(select);
   const kept: Row[] = [];
@@ -366,7 +367,7 @@ function runQuery(
   let rows = sortRows(kept, orders);
   if (range) rows = rows.slice(range.from, range.to + 1);
   if (limitCount !== null) rows = rows.slice(0, limitCount);
-  return rows.slice(0, FAKE_POSTGREST_MAX_ROWS);
+  return rows.slice(0, maxRows);
 }
 
 /** Model the three security-invoker views without replacing their base history. */
@@ -383,18 +384,24 @@ function withAwardCalendarViews(db: Db): Db {
   };
 }
 
-type FakeResult = { data: unknown; error: { message: string } | null };
+type FakeResult = { data: unknown; error: { message: string } | null; count?: number | null };
 
-export function createFakeSupabase(db: Db, failures: Record<string, string> = {}) {
+export function createFakeSupabase(
+  db: Db,
+  failures: Record<string, string> = {},
+  intercept?: (result: FakeResult, query: { table: string; range: { from: number; to: number } | null }) => FakeResult
+) {
   const selects: Record<string, string> = {};
   const limits: Record<string, number> = {};
+  const countSelects: Record<string, string> = {};
   /** Every read, with each chained call in order, so a test can assert the filter it relies on. */
   const queries: Array<{ table: string; ops: Array<{ verb: string; args: unknown[] }> }> = [];
   const client = {
     from(table: string) {
       return {
-        select(select: string) {
+        select(select: string, options?: { count?: "exact" }) {
           selects[table] = select;
+          if (options?.count) countSelects[table] = options.count;
           const ops: Array<{ verb: string; args: unknown[] }> = [];
           queries.push({ table, ops });
           const filters: Filter[] = [];
@@ -491,7 +498,10 @@ export function createFakeSupabase(db: Db, failures: Record<string, string> = {}
               const result: FakeResult = failure
                 ? { data: null, error: { message: failure } }
                 : { data: runQuery(withAwardCalendarViews(db), table, select, filters, orders, limitCount, range, shaping), error: null };
-              return Promise.resolve(result).then(resolve, reject);
+              if (options?.count === "exact" && !failure) {
+                result.count = runQuery(withAwardCalendarViews(db), table, select, filters, [], null, null, shaping, Infinity).length;
+              }
+              return Promise.resolve().then(() => intercept ? intercept(result, { table, range }) : result).then(resolve, reject);
             },
           };
           return builder;
@@ -499,7 +509,7 @@ export function createFakeSupabase(db: Db, failures: Record<string, string> = {}
       };
     },
   };
-  return { client, selects, limits, queries };
+  return { client, selects, limits, queries, countSelects };
 }
 
 // ── Fixtures ────────────────────────────────────────────────────────────────

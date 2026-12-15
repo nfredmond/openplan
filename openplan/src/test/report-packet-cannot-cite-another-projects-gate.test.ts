@@ -80,16 +80,6 @@ function classifyCall(call: DecisionTableCall): string | null {
   }
 
   if (
-    call.filePath === "src/app/api/reports/[reportId]/generate/route.ts" &&
-    filtersOnProject(call.chain)
-  ) {
-    // The packet generator. Kept inline rather than on the loader so a failed
-    // read refuses generation outright instead of being softened into an
-    // "unreadable" board a packet would then have to interpret.
-    return "report-packet-generator";
-  }
-
-  if (
     call.filePath === "src/app/api/stage-gates/decisions/route.ts" &&
     call.chain.includes(".insert(")
   ) {
@@ -124,10 +114,6 @@ describe("a report packet cannot assert another project's gate decision", () => 
 
     expect(classifications).toEqual([
       {
-        filePath: "src/app/api/reports/[reportId]/generate/route.ts",
-        classification: "report-packet-generator",
-      },
-      {
         filePath: "src/app/api/stage-gates/decisions/route.ts",
         classification: "decision-list-endpoint",
       },
@@ -147,13 +133,14 @@ describe("a report packet cannot assert another project's gate decision", () => 
   });
 
   it("scopes the read that a packet's frozen gate snapshot is built from", () => {
-    const generatorCalls = collectDecisionTableCalls().filter(
-      (call) => call.filePath === "src/app/api/reports/[reportId]/generate/route.ts"
-    );
-
-    expect(generatorCalls).toHaveLength(1);
-    expect(generatorCalls[0].chain).toContain('.eq("workspace_id"');
-    expect(filtersOnProject(generatorCalls[0].chain)).toBe(true);
+    const generator = fs.readFileSync(path.join(SOURCE_ROOT, "app/api/reports/[reportId]/generate/route.ts"), "utf8");
+    const readers = collectDecisionTableCalls().filter((call) => classifyCall(call) === "project-board-loader");
+    expect(readers).toHaveLength(1);
+    expect(readers[0].chain).toContain('.eq("workspace_id", input.workspaceId)');
+    expect(readers[0].chain).toContain('.eq("project_id", input.projectId)');
+    expect(readers[0].chain).toContain('count: "exact"');
+    expect(generator).toMatch(/readProjectStageGateDecisions\([^,]+,\s*\{\s*workspaceId:\s*report\.workspace_id,\s*projectId:\s*report\.project_id,?\s*\}\)/);
+    expect(generator).toMatch(/buildProjectStageGateSummary\(\s*stageGateDecisionsResult\.data,/);
   });
 
   it("leaves the report detail page and the assistant with no decision read of their own", () => {
@@ -163,6 +150,7 @@ describe("a report packet cannot assert another project's gate decision", () => 
     // loader, which is also where an unreadable log stops looking like an empty
     // one.
     const converted = [
+      "src/app/(app)/projects/[projectId]/page.tsx",
       "src/app/(app)/reports/[reportId]/page.tsx",
       "src/lib/assistant/context.ts",
     ];

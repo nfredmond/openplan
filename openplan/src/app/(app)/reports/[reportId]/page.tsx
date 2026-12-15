@@ -209,6 +209,12 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
       : Promise.resolve({ data: [], error: null }),
   ]);
 
+  // A missing or misrouted workspace cannot establish this report's binding.
+  const workspaceRow = workspaceResult.data as { id: string; name: string | null; slug: string | null } | null;
+  const workspaceReadError = workspaceResult.error ?? (
+    !workspaceRow || workspaceRow.id !== report.workspace_id
+      ? { message: "The workspace review template could not be read." } : null);
+  const workspace = workspaceReadError ? null : workspaceRow;
   const {
     artifactsUnreadable,
     sectionsUnreadable,
@@ -218,7 +224,8 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
   } = registerReportDetailReads(reads, {
     project: projectResult,
     rtpCycle: rtpCycleResult,
-    workspace: workspaceResult,
+    workspace: { error: workspaceReadError
+      ? { message: "The workspace review template could not be read." } : null },
     sections: sectionsResult,
     artifacts: artifactsResult,
     rtpChapters: rtpChaptersResult,
@@ -228,31 +235,16 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
 
   const project = projectResult.data;
   const rtpCycle = rtpCycleResult.data;
-  // Cast because the projection is now a template literal (the binding columns
-  // are interpolated from STAGE_GATE_BINDING_WORKSPACE_COLUMNS), which the
-  // client's string-parser cannot type — the repo convention is to cast query
-  // results deliberately (see CLAUDE.md on untyped Supabase clients).
-  const workspace = workspaceResult.data as { id: string; name: string | null; slug: string | null } | null;
   const sections = sectionsResult.data;
   const artifacts = artifactsResult.data;
   const rtpChapters = rtpChaptersResult.data;
   const rtpProjectLinks = rtpProjectLinksResult.data;
   const rtpCampaigns = rtpCampaignsResult.data;
 
-  // Which template the LIVE gate board renders under is a fact about the
-  // workspace row — the binding of record reconciled against the workspace's
-  // own geography — resolved here once from the widened read above. Threading
-  // it into the board loader is what keeps the drift comparison honest when
-  // more than one template is registered: built on the registry default
-  // instead, a differently-bound workspace's recorded decisions would match no
-  // gate and the drift row would report gates lost since generation.
-  //
-  // When the workspace read failed (already registered in `reads` above), or
-  // the stored template is not registered in this deployment, there is no
-  // honest template to render — the stage-gate check below reports itself
-  // uncovered rather than rendering default gates.
+  // Resolve only this workspace's binding. Failed or missing reads cannot use
+  // another template, and planner messages do not expose database diagnostics.
   const { templateId: boundStageGateTemplateId, unavailableReason: stageGateBindingUnavailableReason } =
-    resolveBoundStageGateTemplate(workspace, workspaceResult.error);
+    resolveBoundStageGateTemplate(workspace, workspaceReadError);
 
   const projectFundingRows = await loadProjectFundingSourceRows(supabase, report.project_id);
   // The live funding board behind this project's posture. The loader keeps its

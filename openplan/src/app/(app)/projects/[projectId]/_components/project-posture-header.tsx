@@ -37,7 +37,6 @@ import type {
   ProjectReportRow,
   ProjectRow,
   RtpCycleRow,
-  WorkspaceRow,
 } from "./_types";
 
 type ProjectReportEnriched = ProjectReportRow & {
@@ -62,13 +61,7 @@ type ProjectGrantModelingEvidence = {
 
 type ProjectPostureHeaderProps = {
   project: ProjectRow;
-  workspaceData: WorkspaceRow | null;
-  /**
-   * The workspace's stage-gate binding, already reconciled against its home
-   * geography by `resolveWorkspaceStageGateBinding`. `null` means the stored
-   * template id resolves to nothing this deployment registers — a state the
-   * header states outright rather than dressing up as a template.
-   */
+  /** An unreadable workspace or an unsupported template leaves review unavailable. */
   stageGateBinding: StageGateTemplateBinding | null;
   projectControlsSummary: ProjectControlsSummary;
   linkedRtpCycleCount: number;
@@ -120,7 +113,6 @@ type ProjectPostureHeaderProps = {
 
 export function ProjectPostureHeader({
   project,
-  workspaceData,
   stageGateBinding,
   projectControlsSummary,
   linkedRtpCycleCount,
@@ -279,44 +271,26 @@ export function ProjectPostureHeader({
               <FolderKanban className="h-5 w-5 text-emerald-200" />
             </span>
             <div>
-              <p className="module-operator-eyebrow">Delivery</p>
-              <h2 className="module-operator-title">Milestones, submittals and invoices, in one place</h2>
+              <p className="module-operator-eyebrow">Review process</p>
+              <h2 className="module-operator-title">{stageGateBinding?.templateName ?? "Template unavailable"}</h2>
             </div>
           </div>
-          <p className="module-operator-copy">
-            The dates you have to hit, the packets you have to send, and the money you are owed, tracked on the project itself instead of in someone&apos;s notes.
-          </p>
-          <div className="module-operator-list">
-            <div className="module-operator-item">
-              Stage-gate template:{" "}
-              {stageGateBinding
-                ? `${stageGateBinding.templateName} (${stageGateBinding.templateId})`
-                : workspaceData?.stage_gate_template_id ?? "Not available"}
-            </div>
-            <div className="module-operator-item">
-              Template version: {stageGateBinding?.templateVersion ?? workspaceData?.stage_gate_template_version ?? "Not available"} · Workspace slug: {workspaceData?.slug ?? "Unknown"}
-            </div>
-            {stageGateDisclosure ? (
-              <div className="module-operator-item">
+          {stageGateDisclosure && stageGateBinding ? (
+            <>
+              <p className="module-operator-copy">
                 <strong>{stageGateDisclosure.headline}.</strong> {stageGateDisclosure.detail}
                 {stageGateDisclosure.action ? ` ${stageGateDisclosure.action}` : ""}
-              </div>
-            ) : (
-              <div className="module-operator-item">
-                This workspace is bound to stage-gate template
-                {" "}&ldquo;{workspaceData?.stage_gate_template_id ?? "unknown"}&rdquo;, which this deployment
-                does not register. No gate names, evidence requirements, or exhibit ids can be shown for it
-                here, and none should be inferred from the board below.
-              </div>
-            )}
-            {stageGateBinding?.lapmFormIdsStatus ? (
-              <div className="module-operator-item">
-                Gate domains map to invoice and submittal workflow, but the {stageGateBinding.jurisdictionLabel} pack
-                declares its own exhibit/form ids &ldquo;{stageGateBinding.lapmFormIdsStatus}&rdquo;. The ids shown
-                in this board are not the funder&apos;s.
-              </div>
-            ) : null}
-          </div>
+              </p>
+              <p className="module-operator-copy">Version {stageGateBinding.templateVersion}</p>
+              {stageGateBinding.lapmFormIdsStatus ? (
+                <p className="module-operator-copy">
+                  Check the funding agreement for the required forms. The review steps below use local references.
+                </p>
+              ) : null}
+            </>
+          ) : (
+            <p className="module-operator-copy">Review requirements and decisions are unavailable.</p>
+          )}
         </article>
       </header>
 
@@ -384,7 +358,7 @@ export function ProjectPostureHeader({
         </div>
       </article>
 
-      <article id="project-reporting" className="module-section-surface scroll-mt-24">
+      <article id="project-reporting" tabIndex={-1} className="module-section-surface scroll-mt-24">
         <div className="module-section-header">
           <div className="flex items-center gap-3">
             <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-[color:var(--pine)]/10 text-[color:var(--pine)]">

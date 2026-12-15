@@ -173,7 +173,8 @@ const engagementItemsInMock = vi.fn(() => ({ order: engagementItemsOrderMock }))
 const engagementItemsSelectMock = vi.fn(() => ({ in: engagementItemsInMock }));
 
 const stageGateLimitMock = vi.fn();
-const stageGateOrderMock = vi.fn(() => ({ limit: stageGateLimitMock }));
+const stageGateIdOrderMock = vi.fn(() => ({ limit: stageGateLimitMock }));
+const stageGateOrderMock = vi.fn(() => ({ order: stageGateIdOrderMock }));
 // Two `.eq()` links: workspace_id, then project_id. Gate decisions became
 // project-scoped in 20260728000011 — a workspace-wide read put one project's
 // recorded verdicts on every other project's board.
@@ -911,7 +912,7 @@ describe("ProjectDetailPage", () => {
     campaignProjectsEqMock.mockResolvedValue({ data: [], error: null });
     engagementCampaignsLimitMock.mockResolvedValue({ data: [], error: null });
     engagementItemsLimitMock.mockResolvedValue({ data: [], error: null });
-    stageGateLimitMock.mockResolvedValue({ data: [], error: null });
+    stageGateLimitMock.mockResolvedValue({ data: [], error: null, count: 0 });
     milestonesLimitMock.mockResolvedValue({ data: [], error: null });
     submittalsLimitMock.mockResolvedValue({ data: [], error: null });
     deliverablesLimitMock.mockResolvedValue({ data: [], error: null });
@@ -1374,6 +1375,80 @@ describe("ProjectDetailPage", () => {
     expect(screen.getByRole("option", { name: /Harbor sketch 2050 · succeeded/ })).toBeInTheDocument();
   });
 
+  it("links to every overview section and keeps technical identifiers out of view", async () => {
+    await renderPage("overview");
+    const nav = within(screen.getByRole("navigation", { name: "On this overview" }));
+    for (const [label, id] of [
+      ["Review decisions", "project-governance"],
+      ["Reports", "project-reporting"],
+      ["Linked work", "project-spine-crosslinks"],
+      ["Changes since the last packet", "project-spine-readiness"],
+      ["Project details", "project-identity"],
+    ]) {
+      expect(nav.getByRole("link", { name: label })).toHaveAttribute("href", "#" + id);
+      expect(document.querySelectorAll("#" + id)).toHaveLength(1);
+      const target = document.getElementById(id)!;
+      target.focus();
+      expect(target).toHaveFocus();
+    }
+    expect(document.body).not.toHaveTextContent(/Workspace slug|ca_stage_gates_v0_1|deferred_to_|Continue this pilot story/i);
+    expect(workspaceSelectMock).toHaveBeenCalledWith(expect.stringContaining("stage_gate_template_id, stage_gate_template_version"));
+    expect(workspaceSelectMock).toHaveBeenCalledWith(expect.stringContaining("stage_gate_template_selection"));
+    expect(workspaceSelectMock).toHaveBeenCalledWith(expect.stringContaining("home_subdivision_code"));
+    expect(stageGateSelectMock).toHaveBeenCalledWith(
+      "id, workspace_id, project_id, gate_id, decision, rationale, decided_at, missing_artifacts", { count: "exact" }
+    );
+    expect(stageGateEqMock).toHaveBeenCalledWith("workspace_id", "workspace-1");
+    expect(stageGateEqProjectMock).toHaveBeenCalledWith("project_id", "70000000-0000-4000-8000-000000000001");
+    expect(stageGateOrderMock).toHaveBeenCalledWith("decided_at", { ascending: false });
+    expect(stageGateIdOrderMock).toHaveBeenCalledWith("id", { ascending: false });
+    expect(buildProjectStageGateSummaryMock).toHaveBeenCalledWith([], expect.objectContaining({
+      templateId: "ca_stage_gates_v0_1", projectId: "70000000-0000-4000-8000-000000000001",
+    }));
+  });
+
+  it.each(["unknown template", "no workspace", "different workspace", "two errors", "two throws", "error with stale data"])(
+    "preserves the project but withholds decisions for %s", async (problem) => {
+      const row = { id: "workspace-1", stage_gate_template_id: "ca_stage_gates_v0_1" };
+      const diagnostic = "PRIVATE_READ_DIAGNOSTIC";
+      if (problem === "two throws") {
+        workspaceSingleMock.mockRejectedValueOnce(new Error(diagnostic)).mockRejectedValueOnce(new Error(diagnostic));
+      } else if (problem === "two errors" || problem === "error with stale data") {
+        const failed = { data: problem === "two errors" ? null : row, error: { message: diagnostic } };
+        workspaceSingleMock.mockResolvedValueOnce(failed).mockResolvedValueOnce(failed);
+      } else {
+        workspaceSingleMock.mockResolvedValueOnce({
+          data: problem === "no workspace" ? null : problem === "different workspace"
+            ? { ...row, id: "elsewhere" } : { ...row, stage_gate_template_id: "UNKNOWN_PRIVATE_TEMPLATE" },
+          error: null,
+        });
+      }
+      await renderPage();
+      const section = screen.getByRole("region", { name: "Project review unavailable" });
+      expect(section).toHaveAttribute("id", "project-governance");
+      expect(section).toHaveTextContent(problem === "unknown template"
+        ? "the workspace uses a review template that is unavailable here"
+        : "the workspace review template could not be read");
+      expect(document.body).not.toHaveTextContent(/PRIVATE_READ_DIAGNOSTIC|UNKNOWN_PRIVATE_TEMPLATE|Interim default gates/);
+      expect(within(section).queryByRole("button")).toBeNull();
+      expect(document.getElementById("project-reporting")).toBeInTheDocument();
+      expect(document.getElementById("project-identity")).toBeInTheDocument();
+      expect(stageGateSelectMock).not.toHaveBeenCalled();
+      expect(buildProjectStageGateSummaryMock).not.toHaveBeenCalled();
+      expect(notFoundMock).not.toHaveBeenCalled();
+    }
+  );
+
+  it("uses the narrower successful workspace read with an explicit interim warning", async () => {
+    workspaceSingleMock.mockResolvedValueOnce({ data: null, error: { message: "PRIVATE_READ_DIAGNOSTIC" } });
+    await renderPage();
+    expect(workspaceSelectMock).toHaveBeenNthCalledWith(2, "id, name, slug, stage_gate_template_id, stage_gate_template_version, created_at");
+    expect(workspaceEqMock).toHaveBeenNthCalledWith(2, "id", "workspace-1");
+    expect(screen.getByText(/Interim default gates/)).toBeInTheDocument();
+    expect(stageGateSelectMock).toHaveBeenCalledOnce();
+    expect(document.body).not.toHaveTextContent("PRIVATE_READ_DIAGNOSTIC");
+  });
+
   it("says the stage-gate template was assumed when the workspace has stated no geography", async () => {
     // The default fixture is a trigger-provisioned workspace: it holds the
     // stage_gate_template_id the migration's DEFAULT gave it and has no home
@@ -1787,13 +1862,13 @@ describe("ProjectDetailPage", () => {
     expect(screen.getByText(/Governance holds/i)).toBeInTheDocument();
     expect(screen.getAllByText(/Blocked gate: G02/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/Packet release review/i)).toBeInTheDocument();
-    expect(screen.getByText(/Linked outputs across this project/i)).toBeInTheDocument();
-    expect(screen.getByText(/What this project feeds, and whether each one is current/i)).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: /^Linked outputs across this project/ })).toBeInTheDocument();
+    expect(screen.getByText("Linked project work")).toBeInTheDocument();
+    expect(screen.getByText(/Check the sources and limits before using this work/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /^Linked project work$/ })).toBeInTheDocument();
     expect(screen.getByText(/Evidence needs review/i)).toBeInTheDocument();
     expect(screen.getByText(/Scenario basis visible/i)).toBeInTheDocument();
     expect(screen.getByText(/1 scenario set · 1 active · 1 baseline · 1 ready alternative/i)).toBeInTheDocument();
-    expect(screen.getByText(/Review the scenario set, then confirm downstream report packets reference the same comparison basis/i)).toBeInTheDocument();
+    expect(screen.getByText(/Review the scenario set, then confirm report packets reference the same comparison basis/i)).toBeInTheDocument();
     expect(screen.getAllByText(/Scenario evidence is planning-support context only/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/Funding target missing/i)).toBeInTheDocument();
     expect(screen.getByText(/Set the funding need and local match target before using this project in RTP or grant tables/i)).toBeInTheDocument();
@@ -1803,16 +1878,17 @@ describe("ProjectDetailPage", () => {
     expect(screen.getAllByText(/No aerial evidence/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/4\/9 retained report items ready for handoff/i)).toBeInTheDocument();
     expect(screen.getByText(/Screening\/source-context posture only/i)).toBeInTheDocument();
-    expect(screen.getByText("Continue this pilot story")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Project or county context/i })).toHaveAttribute(
-      "href",
-      "/projects/70000000-0000-4000-8000-000000000001"
+    const related = within(screen.getByRole("navigation", { name: "Related work" }));
+    expect(related.getByRole("link", { name: "Project overview" })).toHaveAttribute(
+      "href", "/projects/70000000-0000-4000-8000-000000000001"
     );
-    expect(screen.getByRole("link", { name: /Engagement signal/i })).toHaveAttribute(
-      "href",
-      "/engagement?projectId=70000000-0000-4000-8000-000000000001"
+    expect(related.getByRole("link", { name: "Public engagement" })).toHaveAttribute(
+      "href", "/engagement?projectId=70000000-0000-4000-8000-000000000001"
     );
-    expectLinkByHref(/Build the report packet/i, "/reports");
+    expect(related.getByRole("link", { name: "Explore this project" })).toHaveAttribute(
+      "href", "/explore?projectId=70000000-0000-4000-8000-000000000001"
+    );
+    expect(related.getByRole("link", { name: "Build the report packet" })).toHaveAttribute("href", "/reports");
     expect(screen.getAllByText(/Refresh recommended/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/Suggested Monitor/i)).toBeInTheDocument();
     expect(
@@ -2567,16 +2643,10 @@ describe("ProjectDetailPage", () => {
       return document.getElementById("project-spine-crosslinks") as HTMLElement;
     }
 
-    /**
-     * The lane NAME appears twice on this board once the lane leads the queue —
-     * once on its own row and once in the "First operator move" aside — so the
-     * row has to be picked by the thing only a row has: it is a link.
-     */
     function crosslinkRow(laneName: string) {
-      return within(crosslinkBoard())
-        .getAllByText(laneName)
-        .map((node) => node.closest("a"))
-        .find((node): node is HTMLAnchorElement => Boolean(node)) as HTMLElement;
+      const link = within(crosslinkBoard()).getAllByText(laneName).find((node) => node.closest("a"));
+      expect(link?.closest("a")).toHaveAttribute("href");
+      return link?.closest("article") as HTMLElement;
     }
 
     it("keeps a linked campaign visible before any report artifact exists", async () => {
@@ -2637,10 +2707,10 @@ describe("ProjectDetailPage", () => {
         within(board).queryByText(/No crash acquisition is linked to this project yet\./i)
       ).toBeNull();
 
-      const safetyRow = within(board).getByText("Could not be read").closest("a") as HTMLElement;
+      const safetyRow = within(board).getByText("Could not be read").closest("article") as HTMLElement;
       expect(within(safetyRow).getByText("Unavailable")).toBeInTheDocument();
       expect(within(safetyRow).queryByText("Not linked")).toBeNull();
-      expect(within(safetyRow).getByText(/an unreadable lane is not an empty one/i)).toBeInTheDocument();
+      expect(within(safetyRow).getByText(/Unreadable records are not evidence of an empty result/i)).toBeInTheDocument();
     });
 
     it("still says the safety lane is empty when the read SUCCEEDS with nothing", async () => {
@@ -2691,7 +2761,7 @@ describe("ProjectDetailPage", () => {
       const rollup = document.getElementById("project-spine-readiness") as HTMLElement;
       expect(
         within(rollup).getByText(
-          "Aerial evidence could not be read, so this rollup cannot say whether it is linked."
+          "Aerial evidence could not be read, so whether it is linked remains unknown."
         )
       ).toBeInTheDocument();
       // The lane's count line goes too: "0 missions · 0 packages" printed beside

@@ -12,6 +12,7 @@ import { FAILED_RUN_QUEUE_WINDOW_DAYS, MY_WORK_SOURCES } from "@/lib/my-work/sou
 import { MY_WORK_SOURCE_IDS, groupMyWorkItemsByBlock } from "@/lib/my-work/types";
 import {
   buildDb,
+  createFakeSupabase,
   AWARD_MIRRORED,
   AWARD_PLAIN,
   CAMPAIGN_A,
@@ -29,6 +30,7 @@ import {
   ROSTER,
   RTP_CHAPTER_A,
   WS_A,
+  WS_B,
 } from "./helpers/fake-my-work-tables";
 
 /**
@@ -223,7 +225,7 @@ describe("my work — the union read", () => {
     // Both project foreign keys exist after the restore correction. The fake
     // does not resolve schema ambiguity, so assert the actual query projection.
     expect(selects.stage_gate_decisions).toBe(
-      "id, project_id, gate_id, decision, rationale, decided_at, projects!stage_gate_decisions_project_id_fkey!inner(id, name)"
+      "id, workspace_id, project_id, gate_id, decision, rationale, decided_at, projects!stage_gate_decisions_project_id_fkey!inner(id, name)"
     );
     expect(idsOf(blocks.blocked_projects)).toEqual(["g-hold-p1"]);
     expect(blocks.blocked_projects[0].title).toBe("Corridor Rehabilitation");
@@ -554,5 +556,253 @@ describe("my work — the cross-module review queue", () => {
       "r-failed-no-cause",
       "n-draft-report",
     ]);
+  });
+});
+
+
+describe("my work gate history paging", () => {
+  function gate(id: string, fields: Record<string, unknown> = {}) {
+    return {
+      id, workspace_id: WS_A, project_id: P1, gate_id: "environmental_clearance",
+      decision: "HOLD", rationale: "Recorded hold", decided_at: "2026-08-01T00:00:00Z",
+      ...fields,
+    };
+  }
+
+  function history(passCount = 200) {
+    return {
+      ...buildDb(),
+      stage_gate_decisions: [
+        ...Array.from({ length: passCount }, (_, index) => gate(`pass-${String(index).padStart(5, "0")}`, {
+          project_id: P2, gate_id: "programming", decision: "PASS", decided_at: "2026-08-10T00:00:00Z",
+        })),
+        gate("old-current-hold"),
+      ],
+    };
+  }
+
+  async function read(
+    db = history(),
+    intercept?: Parameters<typeof createFakeSupabase>[2],
+    limitPerSource = 20
+  ) {
+    const fake = createFakeSupabase(db, {}, intercept);
+    const result = await loadMyWork(fake.client, {
+      workspaceId: WS_A, userId: ME, roster: ROSTER, now: NOW,
+      timeZone: "UTC", limitPerSource,
+    });
+    return { ...fake, result, holds: result.items.filter((item) => item.sourceId === "stage_gate_holds") };
+  }
+
+  it("finds an old hold after 200 newer passes on another project using scoped exact pages", async () => {
+    const db = history();
+    db.stage_gate_decisions.push(gate("foreign-hold", { workspace_id: WS_B, project_id: P_B }));
+    db.stage_gate_decisions.push(gate("orphan-hold", { project_id: null }));
+    const { result, holds, queries, countSelects, selects } = await read(db);
+    expect(idsOf(holds)).toEqual(["old-current-hold"]);
+    expect(result.perSource.stage_gate_holds).toEqual({ count: 1, pending: false, failed: false });
+    expect(result.rowsRead.stage_gate_holds).toBe(201);
+    expect(holds[0]).toMatchObject({ dueOn: null, isOverdue: false, projectId: P1 });
+    expect(holds[0]).not.toHaveProperty("assigneeUserId");
+    expect(selects.stage_gate_decisions).toBe(
+      "id, workspace_id, project_id, gate_id, decision, rationale, decided_at, projects!stage_gate_decisions_project_id_fkey!inner(id, name)"
+    );
+    expect(countSelects).toEqual({ stage_gate_decisions: "exact" });
+    const pages = queries.filter((query) => query.table === "stage_gate_decisions");
+    expect(pages).toHaveLength(2);
+    expect(pages.map((page) => page.ops.filter((op) => op.verb === "range"))).toEqual([
+      [{ verb: "range", args: [0, 199] }], [{ verb: "range", args: [200, 399] }],
+    ]);
+    for (const page of pages) {
+      expect(page.ops).toContainEqual({ verb: "eq", args: ["workspace_id", WS_A] });
+      expect(page.ops.filter((op) => op.verb === "order")).toEqual([
+        { verb: "order", args: ["decided_at", { ascending: false }] },
+        { verb: "order", args: ["id", { ascending: false }] },
+      ]);
+      expect(page.ops).toContainEqual({ verb: "limit", args: [200, undefined] });
+      expect(page.ops.some((op) => op.verb === "eq" && op.args[0] === "decision")).toBe(false);
+    }
+    expect(queries.filter((query) => query.table !== "stage_gate_decisions")
+      .some((query) => query.ops.some((op) => op.verb === "range"))).toBe(false);
+  });
+
+  it("reads beyond the server row cap and keeps a newer pass ahead of an old hold", async () => {
+    const db = history(1200);
+    db.stage_gate_decisions.push(gate("cleared-hold", { gate_id: "programming", decided_at: "2026-07-01T00:00:00Z" }));
+    db.stage_gate_decisions.push(gate("clearing-pass", {
+      gate_id: "programming", decision: "PASS", decided_at: "2026-08-09T00:00:00Z",
+    }));
+    const { result, holds, queries } = await read(db);
+    expect(idsOf(holds)).toEqual(["old-current-hold"]);
+    expect(result.rowsRead.stage_gate_holds).toBe(1203);
+    expect(queries.filter((query) => query.table === "stage_gate_decisions")).toHaveLength(7);
+    expect(result.perSource.stage_gate_holds?.failed).toBe(false);
+  });
+
+  it("keeps a superseded old hold absent after scanning complete history", async () => {
+    const db = history();
+    db.stage_gate_decisions.push(gate("latest-pass", { decision: "PASS", decided_at: "2026-08-11T00:00:00Z" }));
+    const { result, holds } = await read(db);
+    expect(holds).toEqual([]);
+    expect(result.rowsRead.stage_gate_holds).toBe(202);
+    expect(result.perSource.stage_gate_holds).toEqual({ count: 0, pending: false, failed: false });
+  });
+
+  it("uses the descending id to decide equal-time history before filtering holds", async () => {
+    const db = history(0);
+    db.stage_gate_decisions = [
+      gate("a-old-hold"), gate("z-new-pass", { decision: "PASS" }),
+      gate("b-other-hold", { gate_id: "programming" }),
+    ];
+    const { result, holds } = await read(db);
+    expect(idsOf(holds)).toEqual(["b-other-hold"]);
+    expect(result.perSource.stage_gate_holds?.failed).toBe(false);
+  });
+
+  it("keeps current holds separate by both project and gate", async () => {
+    const db = history(0);
+    db.stage_gate_decisions = [
+      gate("project-one-hold"),
+      gate("project-two-pass", { project_id: P2, decision: "PASS", decided_at: "2026-08-10T00:00:00Z" }),
+      gate("project-one-other-pass", { gate_id: "programming", decision: "PASS", decided_at: "2026-08-10T00:00:00Z" }),
+    ];
+    const { holds } = await read(db);
+    expect(idsOf(holds)).toEqual(["project-one-hold"]);
+  });
+
+  it("retains database submillisecond ordering before the id tie breaker", async () => {
+    const db = history(0);
+    db.stage_gate_decisions = [
+      gate("a-micro-pass", { decision: "PASS", decided_at: "2026-08-01T00:00:00.000002Z" }),
+      gate("z-micro-hold", { decided_at: "2026-08-01T00:00:00.000001Z" }),
+    ];
+    const { result, holds } = await read(db);
+    expect(holds).toEqual([]);
+    expect(result.perSource.stage_gate_holds?.failed).toBe(false);
+  });
+
+  it("stops at enough distinct current holds while preserving the normal item cap", async () => {
+    const db = history(400);
+    db.stage_gate_decisions.push(
+      gate("current-a", { gate_id: "gate-a", decided_at: "2026-08-12T00:00:00Z" }),
+      gate("current-b", { gate_id: "gate-b", decided_at: "2026-08-11T00:00:00Z" }),
+      gate("current-c", { gate_id: "gate-c", decided_at: "2026-08-10T12:00:00Z" }),
+    );
+    const { holds, queries } = await read(db, undefined, 2);
+    expect(idsOf(holds)).toEqual(["current-a", "current-b"]);
+    expect(queries.filter((query) => query.table === "stage_gate_decisions")).toHaveLength(1);
+    const repeated = history(400);
+    repeated.stage_gate_decisions.push(...Array.from({ length: 40 }, (_, index) => gate(`same-gate-${index}`, {
+      decided_at: "2026-08-12T00:00:00Z",
+    })));
+    const deeper = await read(repeated, undefined, 2);
+    expect(deeper.holds).toHaveLength(1);
+    expect(deeper.queries.filter((query) => query.table === "stage_gate_decisions")).toHaveLength(3);
+  });
+
+  it("recognizes a counted empty history without changing other source reads", async () => {
+    const db = history(0);
+    db.stage_gate_decisions = [];
+    const { result, holds, queries } = await read(db);
+    expect(holds).toEqual([]);
+    expect(result.perSource.stage_gate_holds).toEqual({ count: 0, pending: false, failed: false });
+    expect(result.rowsRead.stage_gate_holds).toBe(0);
+    expect(idsOf(result.items)).toContain("m-mine");
+    expect(queries.filter((query) => query.table === "stage_gate_decisions")).toHaveLength(1);
+  });
+
+  it.each([
+    ["unknown count", (response: GateResponse) => ({ ...response, count: null })],
+    ["missing count", (response: GateResponse) => ({ ...response, count: undefined })],
+    ["negative count", (response: GateResponse) => ({ ...response, count: -1 })],
+    ["fractional count", (response: GateResponse) => ({ ...response, count: 1.5 })],
+    ["unsafe count", (response: GateResponse) => ({ ...response, count: Number.MAX_SAFE_INTEGER + 1 })],
+    ["non-array data", (response: GateResponse) => ({ ...response, data: null })],
+    ["truncated page", (response: GateResponse) => ({ ...response, data: (response.data as GateRows).slice(0, 1) })],
+    ["empty page with positive count", (response: GateResponse) => ({ ...response, data: [] })],
+    ["excess rows", (response: GateResponse) => ({ ...response, count: 0 })],
+    ["duplicate rows", (response: GateResponse) => {
+      const rows = [...response.data as GateRows];
+      rows[rows.length - 1] = { ...rows[rows.length - 1], id: rows[0].id, decided_at: "2026-08-09T00:00:00Z" };
+      return { ...response, data: rows };
+    }],
+    ["reversed order", (response: GateResponse) => ({ ...response, data: [...response.data as GateRows].reverse() })],
+  ] as const)("rejects an unreliable gate page: %s", async (_name, corrupt) => {
+    const { result, holds } = await read(history(), (response, query) =>
+      query.table === "stage_gate_decisions" ? corrupt(response) : response);
+    expect(holds).toEqual([]);
+    expect(result.perSource.stage_gate_holds).toEqual({ count: 0, pending: false, failed: true });
+    expect(result.reads.describe()).toContain("stage-gate decisions");
+    expect(idsOf(result.items)).toContain("m-mine");
+  });
+
+  type GateResponse = Parameters<NonNullable<Parameters<typeof createFakeSupabase>[2]>>[0];
+  type GateRows = Array<Record<string, unknown>>;
+
+  it.each([
+    ["missing id", { id: undefined }], ["blank id", { id: " " }],
+    ["missing project id", { project_id: undefined }], ["missing gate id", { gate_id: undefined }],
+    ["outside workspace", { workspace_id: WS_B }], ["missing workspace", { workspace_id: undefined }],
+    ["missing embed", { projects: null }], ["mismatched embed", { projects: { id: P_B } }],
+    ["invalid decision date", { decided_at: "unknown" }], ["invalid decision", { decision: "UNKNOWN" }],
+  ] as const)("rejects ineligible gate history rows: %s", async (_name, fields) => {
+    const { result, holds } = await read(history(0), (response, query) =>
+      query.table === "stage_gate_decisions"
+        ? { ...response, data: (response.data as GateRows).map((row) => ({ ...row, ...fields })) }
+        : response);
+    expect(holds).toEqual([]);
+    expect(result.perSource.stage_gate_holds).toEqual({ count: 0, pending: false, failed: true });
+    expect(result.reads.describe()).toContain("stage-gate decisions");
+  });
+
+  it.each([null, [], "unreadable"])("rejects malformed gate row values: %j", async (value) => {
+    const { result } = await read(history(0), (response, query) =>
+      query.table === "stage_gate_decisions" ? { ...response, data: [value] } : response);
+    expect(result.perSource.stage_gate_holds).toEqual({ count: 0, pending: false, failed: true });
+    expect(result.reads.describe()).toContain("stage-gate decisions");
+  });
+
+  it.each(["unknown", "changed", "overlap", "truncated", "throw", "error", "pending"])(
+    "discloses a later gate page failure and discards accumulated holds: %s", async (failure) => {
+      const db = history();
+      // One current hold is already known on page one, but twenty have not
+      // been found. A failure on page two must not turn this partial scan clear.
+      db.stage_gate_decisions.push(gate("known-hold", {
+        gate_id: "programming", decided_at: "2026-08-12T00:00:00Z",
+      }));
+      let firstRow: Record<string, unknown> | undefined;
+      const { result, holds } = await read(db, (response, query) => {
+        if (query.table !== "stage_gate_decisions") return response;
+        const rows = response.data as GateRows;
+        if (query.range?.from === 0) { firstRow = rows[0]; return response; }
+        if (failure === "unknown") return { ...response, count: null };
+        if (failure === "changed") return { ...response, count: (response.count ?? 0) + 1 };
+        if (failure === "overlap") return { ...response, data: [firstRow, ...rows.slice(1)] };
+        if (failure === "truncated") return { ...response, data: [] };
+        if (failure === "throw") throw new Error("gate page connection lost");
+        return { data: null, error: { message: failure === "pending"
+          ? "column stage_gate_decisions.workspace_id does not exist" : "gate page permission denied" } };
+      });
+      expect(holds).toEqual([]);
+      expect(result.rowsRead.stage_gate_holds).toBe(0);
+      expect(result.perSource.stage_gate_holds).toEqual({ count: 0, pending: failure === "pending", failed: failure !== "pending" });
+      if (failure !== "pending") expect(result.reads.describe()).toContain("stage-gate decisions");
+      expect(idsOf(result.items)).toContain("m-mine");
+    }
+  );
+
+  it("the shared fake counts scoped history before range and the server cap", async () => {
+    const db = history(1200);
+    db.stage_gate_decisions.push(gate("foreign-count-decoy", { workspace_id: WS_B, project_id: P_B }));
+    db.stage_gate_decisions.push(gate("orphan-count-decoy", { project_id: null }));
+    const fake = createFakeSupabase(db);
+    const source = MY_WORK_SOURCES.find((candidate) => candidate.id === "stage_gate_holds")!;
+    const response = await fake.client.from(source.table).select(source.select, { count: "exact" })
+      .eq("workspace_id", WS_A).order("decided_at", { ascending: false }).order("id", { ascending: false })
+      .range(1200, 1399).limit(200);
+    expect(response.count).toBe(1201);
+    expect((response.data as GateRows).map((row) => row.id)).toEqual(["old-current-hold"]);
+    const ordinary = await fake.client.from(source.table).select(source.select).eq("workspace_id", WS_A).limit(1);
+    expect(ordinary).not.toHaveProperty("count");
   });
 });
