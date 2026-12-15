@@ -689,6 +689,41 @@
       "if (ledger.retentionHeld > 0 && what === \"paid\") {",
       "measure-oversight-public-page.test.tsx measure-oversight-routes.test.ts",
       ""
+    ],
+    [
+      "src/lib/measures/oversight.ts",
+      "If a deduction or reserve is missing from these figures, the amount left could be lower.",
+      "Some deductions are missing. The amount left could be lower.",
+      "measure-oversight-public-page.test.tsx measure-oversight-routes.test.ts",
+      "keeps an empty automated deduction record uncertain"
+    ],
+    [
+      "src/lib/measures/oversight.ts",
+      "Recorded receipts less recorded deductions and reserves.",
+      "This is the amount the purposes below were given.",
+      "measure-oversight-public-page.test.tsx measure-oversight-routes.test.ts",
+      "explains an automated year with no deduction rows"
+    ],
+    [
+      "src/lib/measures/oversight.ts",
+      "may be lower than what was actually taken.",
+      "is lower than what was actually taken.",
+      "measure-reserve-reconciliation.test.ts",
+      "keeps a missing deduction amount distinct"
+    ],
+    [
+      "src/lib/measures/oversight.ts",
+      "may be lower than what was actually kept back.",
+      "is lower than what was actually kept back.",
+      "measure-reserve-reconciliation.test.ts",
+      "does not flag a zero reserve as a lower bound"
+    ],
+    [
+      "src/lib/measures/oversight.ts",
+      "takenOutFigure.isFloor || heldBackFigure.isFloor",
+      "heldBackFigure.isFloor || takenOutFigure.isFloor",
+      "measure-oversight-public-page.test.tsx measure-oversight-routes.test.ts measure-reserve-reconciliation.test.ts",
+      ""
     ]
   ]
 }

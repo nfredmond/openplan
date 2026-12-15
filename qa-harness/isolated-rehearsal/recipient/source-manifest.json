@@ -1,5 +1,5 @@
 {
-  "candidate": "aa1b7e573d0ef2dc7e4c0916adcc30a1bf7df7a4",
+  "candidate": "1b94ce67ae549069e08177a2161bcdf5e1bdd62e",
   "sources": {
     "openplan/src/lib/measures/fund.ts": "67928893471c587116c59f341edc5ca071c34b52c75a48167ed38809bb39726f",
     "openplan/src/lib/measures/allocation.ts": "f6ab5595d75cb32114066f119019ab158eecb46cee1e825357c5f911727a8361",
@@ -32,7 +32,7 @@
     "openplan/src/components/measures/basis-value-editor.tsx": "9a33b4d39156d882cca3f33c28c99c81ca773c203bbc4f8ffe7f3daf80a28c09",
     "openplan/src/test/measure-period-page.test.tsx": "7dd8d7350e7aa3bd34626e280f40cf5962a5f0592fef06d6d470af4832927b4f",
     "openplan/src/lib/measures/statement-purposes.ts": "156d1e466cffaf6e770c0a09b6438119d10b74cf1b0b6061e8217dd3007670cc",
-    "openplan/src/lib/measures/oversight.ts": "ff0056d8d77d726865ae0c3b287f2403b93b897403cf4e006d6cc740b8a663bc",
+    "openplan/src/lib/measures/oversight.ts": "e785e131f6e1423ac43e2d349faa7baf843b3a296b8152b987fa652d93e0a501",
     "openplan/src/lib/measures/receipts.ts": "d0e7d84eb252b429d289f463fe1a6cf0bfe14f3a74b05e2c0a2f7f6073ecf652",
     "openplan/src/app/(published)/measure/[shareToken]/page.tsx": "ccebd5a1dbdd4662d772e926d90a461f74dfdc9f870642bc0c54340156ea8016",
     "openplan/src/app/api/measures/[measureId]/claims/[claimId]/documents/route.ts": "f071f02cf618ff4012bdfa63dd6b213220f2d68b1b9420162637cd213ed8bd12",
@@ -41,7 +41,7 @@
     "openplan/src/components/measures/allocation-rule-builder.tsx": "637768ea38ccf892f1c66adf1cfa70dc1d7b231d8890222d29f52bc7103a80ad",
     "openplan/src/test/measure-allocation-builder-composition-and-amendments.test.tsx": "12bca9ce9198d53716366caa3e1a2dcfe00fb1356dbc4ed9f21fe2d14207de87"
   },
-  "harnessCommit": "aa1b7e573d0ef2dc7e4c0916adcc30a1bf7df7a4",
+  "harnessCommit": "1b94ce67ae549069e08177a2161bcdf5e1bdd62e",
   "harnessSources": {
     "qa-harness/award-job-journey.js": "9942b8b43916007d0c8dd3ca9928834720b6805a8485b3b1c1c4682b0161284d",
     "qa-harness/journey-browser-lib.js": "aa5462d5aa3e5049f4c7337361908eb8e16e1174fb6a6a3ac4aa8e2d6ad7067a",
