@@ -9,17 +9,17 @@ WITH fallback(zones) AS (
     ('public.funding_award_closeout_command(uuid,uuid,text,text,date,text)','plpgsql',false,'v','jsonb',ARRAY['p_actor','p_award','p_event','p_note','p_calendar_date','p_reopen_spending_status']::text[],1,'NULL::text','29ce09d0614103be3a81eac026e02186',true,false),
     ('public.guard_financial_closeout_retention()','plpgsql',true,'v','trigger',NULL::text[],0,NULL::text,'e158df443471282b9ca18ca88fa71d9b',false,false),
     ('public.guard_funding_award_closure()','plpgsql',true,'v','trigger',NULL::text[],0,NULL::text,'49b1e276e4e4f98ec86befe23b364051',false,false),
-    ('public.guard_handoff_award()','plpgsql',true,'v','trigger',NULL::text[],0,NULL::text,'faa4de561feffc7a3b7431c8b88fe386',true,false),
-    ('public.guard_handoff_invoice()','plpgsql',true,'v','trigger',NULL::text[],0,NULL::text,'27db84e977c8cb7300b144c73b5e2078',true,false),
+    ('public.guard_handoff_award()','plpgsql',true,'v','trigger',NULL::text[],0,NULL::text,'faa4de561feffc7a3b7431c8b88fe386',false,false),
+    ('public.guard_handoff_invoice()','plpgsql',true,'v','trigger',NULL::text[],0,NULL::text,'27db84e977c8cb7300b144c73b5e2078',false,false),
     ('public.guard_reimbursement_request_status()','plpgsql',true,'v','trigger',NULL::text[],0,NULL::text,'4460ae4f67b7ef290541c73ab4924265',false,false),
     ('public.guard_reimbursement_request_terms()','plpgsql',true,'v','trigger',NULL::text[],0,NULL::text,'021000159ac33f58a1e43771d0a06500',false,false),
-    ('public.handoff_statement_lock()','plpgsql',false,'v','trigger',NULL::text[],0,NULL::text,'eedbffc4f609bd8e7ff3ec5d52819009',true,false),
+    ('public.handoff_statement_lock()','plpgsql',false,'v','trigger',NULL::text[],0,NULL::text,'eedbffc4f609bd8e7ff3ec5d52819009',false,false),
     ('public.managed_award_closeout(uuid,uuid,uuid,text,text)','sql',false,'v','jsonb',ARRAY['p_actor','p_award','p_expected','p_event','p_note']::text[],0,NULL::text,'6fea13c21c702cf1691e0c203ee58608',true,false),
     ('public.managed_award_closeout(uuid,uuid,uuid,text,text,text)','plpgsql',false,'v','jsonb',ARRAY['p_actor','p_award','p_expected','p_event','p_note','p_reopen_spending_status']::text[],0,NULL::text,'a78d754bd5839fc159b69df5194ea5c8',true,false),
     ('public.reimbursement_request_net(numeric,numeric,numeric)','sql',false,'i','numeric',ARRAY['p_amount','p_retention_amount','p_retention_percent']::text[],0,NULL::text,'0c174f15043c5ab026a6772b18235fff',true,false),
     ('public.reimbursement_workspace_zone(uuid)','plpgsql',false,'v','text',ARRAY['p_workspace']::text[],0,NULL::text,'7119668d3f837ccb7d0f0b7d04013f96',true,false),
     ('public.set_workspace_time_zone(uuid,text)','plpgsql',true,'v','text',ARRAY['p_workspace_id','p_time_zone']::text[],0,NULL::text,'32564761e29eaf67c274f8dbbd96b353',true,true),
-    ('public.workspaces_require_iana_time_zone()','plpgsql',false,'v','trigger',NULL::text[],0,NULL::text,'6ab49f38dd93514aeec54e3875063d31',true,false)
+    ('public.workspaces_require_iana_time_zone()','plpgsql',false,'v','trigger',NULL::text[],0,NULL::text,'6ab49f38dd93514aeec54e3875063d31',false,false)
 ), actual_functions AS (
   SELECT e.*, p.oid, p.proname, p.proowner, p.proacl,
     ROW(p.prolang, p.prosecdef, p.provolatile::text, p.prorettype, p.proargnames,
@@ -73,7 +73,7 @@ WITH fallback(zones) AS (
   ('public.funding_awards','funding_awards_closure_basis_known','((closure_basis IS NULL) OR (closure_basis = ANY (ARRAY[''earned_coverage''::text, ''reconciled_with_balance''::text, ''recorded_on_import''::text, ''unrecorded_legacy''::text])))'),
   ('public.funding_awards','funding_awards_released_amount_matches_basis','(((NOT (closure_basis IS DISTINCT FROM ''reconciled_with_balance''::text)) = (closure_released_amount IS NOT NULL)) AND ((closure_released_amount IS NULL) OR (closure_released_amount > (0)::numeric)))'),
   ('public.funding_awards','funding_awards_reconciled_closure_states_its_basis','((closure_basis IS DISTINCT FROM ''reconciled_with_balance''::text) OR ((closure_note IS NOT NULL) AND (length(btrim(closure_note)) > 0)))'),
-  ('public.workspaces','workspaces_time_zone_shape','((time_zone IS NULL) OR (((char_length(time_zone) >= 1) AND (char_length(time_zone) <= 64)) AND (time_zone ~ ''^[A-Za-z][A-Za-z0-9_+/-]*$''::text)))'),
+  ('public.workspaces','workspaces_time_zone_shape','((time_zone IS NULL) OR ((char_length(time_zone) >= 1) AND (char_length(time_zone) <= 64) AND (time_zone ~ ''^[A-Za-z][A-Za-z0-9_+/-]*$''::text)))'),
   ('public.workspaces','workspaces_home_country_code_iso','((home_country_code IS NULL) OR (home_country_code ~ ''^[A-Z]{2}$''::text))')
 ), constraint_differences AS (
   SELECT e.name FROM expected_constraints e LEFT JOIN pg_catalog.pg_constraint c

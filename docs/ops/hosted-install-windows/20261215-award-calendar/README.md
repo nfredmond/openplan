@@ -167,17 +167,16 @@ Postchecks pin 15, including the two new helpers and three replacement bodies.
 They check languages, return types, argument names, default expressions,
 volatility, invoker/definer mode, strictness, parallel/leakproof flags, owner,
 empty search paths, exact direct ACL rows and inherited API-role EXECUTE.
-PUBLIC and extra direct grantees fail. Existing handoff and workspace trigger
-functions retain trusted service EXECUTE from the expected Supabase defaults.
-Newer custody guards explicitly revoke it. The setter alone retains authenticated
-EXECUTE. If an installation's predecessor ACL differs, investigate its history
+PUBLIC and extra direct grantees fail. The four handoff and time-zone
+trigger functions accept direct execution only by their owner on the tested
+PostgreSQL 17.11 installation. The setter alone retains authenticated EXECUTE. If an installation's predecessor ACL differs, investigate its history
 and record a reviewed packet revision. Do not change grants just to pass.
 
 Nine enabled trigger definitions include row/statement scope, events, UPDATE OF
 columns, functions, arguments, predicates and transition-table absence. Nine
 prior CHECK expressions retain their validation and enforcement metadata.
-CHECK comparisons collapse whitespace only. Expected PostgreSQL 17 deparsing
-has not been executed during preparation and must pass on the restored copy.
+CHECK comparisons collapse whitespace only. Confirm PostgreSQL 17 expression
+text under the kit search paths on the restored copy.
 Any correction must preserve all expression tokens and grouping and survive
 the broken-expression control in [the verification notes](VERIFICATION.md).
 Enabled unforced RLS on seven relevant tables is checked. Full catalog

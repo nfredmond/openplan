@@ -5,6 +5,21 @@ Prepared on December 15, 2026 against frozen Git source
 No original migration, application source, existing kit or other checkout changed.
 The probe belongs to a separate author and is outside this preparation's results.
 
+## First isolated prerequisite read, December 15, 2026
+
+On the fresh PostgreSQL 17.11 source at 461 and its schema-only restore,
+the first two attempts stopped before installation. The four trigger
+functions for the award, invoice, statement lock and time zone granted
+EXECUTE only to their owner. The service role had no direct or inherited
+EXECUTE. PostgreSQL also grouped the three time-zone conditions under one
+AND. The two check files now require those exact permissions and the
+observed expression. No function, grant or constraint changed.
+
+Run 49502766849 compared both sets of privileges using the migration
+source at `b81122fea4903976560669bc1f11069bae77cb47`. This read establishes
+the prerequisite on the disposable installation only. A different hosted
+result requires its own review.
+
 ## Subsequent change to closeout authority
 
 After the initial review, both commands restricted closeout to current owners
