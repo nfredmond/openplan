@@ -205,7 +205,7 @@ export default function PublicLandingPage() {
               You do not need to be technical to use it, and you do not need permission from us to start.
             </div>
             <div className="public-rail-item">
-              Check the source and year of each figure. Record any gaps before you share your findings.
+              Check the source and year of each figure. Note any gaps before you share your findings.
             </div>
             <div className="public-rail-item">
               Your data stays yours, and you can take it with you.

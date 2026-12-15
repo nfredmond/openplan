@@ -229,7 +229,7 @@ const BASELINE: Readonly<Record<string, number>> = {
   packet: 109,
   payload: 2,
   populate: 1,
-  posture: 38,
+  posture: 37,
   preset: 12,
   provenance: 9,
   readiness: 28,
