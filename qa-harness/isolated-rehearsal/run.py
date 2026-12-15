@@ -43,8 +43,8 @@ if AWARD_PACKET:
     PIN = 'b81122fea4903976560669bc1f11069bae77cb47'
     TREE = '8578ad0854e898655dbf646be861878c9d176390'
 if os.environ.get('SCOPE')=='dateapp':
-    PIN = '36ecaff014212d55f3591212ade8f23d050a9ea1'
-    TREE = '17510c9496f2960a024effc99a32120bba05da4d'
+    PIN = '611f994fad3f6adec3c38350b6aec74550673d08'
+    TREE = '33b675d33ff7d0d0ce5667fe37b49bbeffc6a96a'
 if os.environ.get('SCOPE')=='awards':
     PIN = '7ce63b7a54a1ab3807afb323349a30d376abae13'
     TREE = 'bdd87448069d0d10862942701d8c3d087712eea4'

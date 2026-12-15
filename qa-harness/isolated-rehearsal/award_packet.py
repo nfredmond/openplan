@@ -624,6 +624,17 @@ def rehearse(repo, checks, output, receipt, record, require):
                          LEFT JOIN pg_catalog.pg_constraint c ON c.conrelid=e.rel::regclass AND c.conname=d.name)
                   );""")
                 result["prerequisiteNames"] = json.loads(metadata)
+                acl_focus = """SELECT json_object_agg(f.signature,json_build_object(
+                 'direct', (SELECT json_agg(json_build_array(coalesce(grantee.rolname::text,'PUBLIC'), grantor.rolname, a.is_grantable, a.privilege_type) ORDER BY a.grantee)
+                    FROM pg_catalog.aclexplode(coalesce(f.proacl,pg_catalog.acldefault('f',f.proowner))) a
+                    LEFT JOIN pg_catalog.pg_roles grantee ON grantee.oid=a.grantee
+                    LEFT JOIN pg_catalog.pg_roles grantor ON grantor.oid=a.grantor),
+                 'service',has_function_privilege('service_role',f.oid,'EXECUTE'),
+                 'anon',has_function_privilege('anon',f.oid,'EXECUTE'),
+                 'auth',has_function_privilege('authenticated',f.oid,'EXECUTE')))
+                 FROM actual_functions f JOIN function_acl_differences d ON d.signature=f.signature;"""
+                for target_label, inspect in [('source',source_read),('copy',read)]:
+                    result[target_label+'GrantDifferences'] = json.loads(inspect(focus[0]+") "+acl_focus))
             result["prechecksPassed"] = _precheck_rows(values)
             _restored_roles(roles, copy_roles, restored["rolesCreated"])
 
