@@ -16,13 +16,17 @@ MIGRATION = VERSION + '_reimbursement_retention_and_ceiling.sql'
 MIGRATION_HASH = '0030d9a0889c965d161ab5dd52e5fdb9547f9552eee7569eab6c7b139c732517'
 COUNT = 459
 BACKUP = os.environ.get('SCOPE') == 'backup461'
-if os.environ.get('SCOPE') in ('controls', 'recipient461', 'delivery', 'queue','backup461'):
+if os.environ.get('SCOPE') in ('controls', 'recipient461', 'delivery', 'queue','backup461','public461'):
     PIN = '374216c698dfae0e0caae86ac26a9b3aa3aef6a6'
     TREE = '8b0329cc298c35096014e313505bdeaecc23a6a5'
     VERSION = '20261215000200'
     MIGRATION = VERSION + '_measure_allocation_cap_custody.sql'
     MIGRATION_HASH = 'b019332389ff526e8269b2e6366a084b9016d343f2a1a1461abeadde69eb913d'
     COUNT = 461
+PUBLIC = os.environ.get('SCOPE') == 'public461'
+if PUBLIC:
+    PIN = '2b2be5a4d740c28dad3ed95f055805ee1f123e31'
+    TREE = 'd7138186914be92e12a08a6f25303f5fe9de0bdc'
 if BACKUP:
     PIN = 'f84af3586d03cd62444f156dea8f97873014d970'
     TREE = '15366061c2c7ff8f4077f33d647237ca24434d68'
@@ -683,7 +687,7 @@ def main():
     require(os.environ.get('GITHUB_REPOSITORY')=='nfredmond/openplan' and os.environ.get('GITHUB_REF')=='refs/heads/work/rehearsal-runner-20261213'
         and os.environ.get('GITHUB_EVENT_NAME')=='workflow_dispatch' and os.environ.get('GITHUB_ACTOR')=='nfredmond','manual run only')
     scope=os.environ.get('SCOPE')
-    required={'all':['report','finance','county','city','tribal-area'],'report':['report'],'report458':['report'],'finance':['finance'],'awards':['county','city','tribal-area'],'awards462':['county','city','tribal-area'],'projects462':['county','city','tribal-area'],'rail':['tribal-area'],'queue':['queue'],'delivery':['queue','report','county'],'recipient461':['recipient'],'backup461':['recipient'],'controls':[],'measuresql':[],'datesql':[],'dateapp':[],'awardsql':[],'overlap':[]}[scope]
+    required={'all':['report','finance','county','city','tribal-area'],'report':['report'],'report458':['report'],'finance':['finance'],'awards':['county','city','tribal-area'],'awards462':['county','city','tribal-area'],'projects462':['county','city','tribal-area'],'rail':['tribal-area'],'queue':['queue'],'delivery':['queue','report','county'],'recipient461':['recipient'],'backup461':['recipient'],'controls':[],'measuresql':[],'datesql':[],'public461':[],'dateapp':[],'awardsql':[],'overlap':[]}[scope]
     record('Check application and test boundary')
     source()
     prepare()
@@ -693,6 +697,16 @@ def main():
     for pkg in ([APP] if MEASURE_SQL or AWARD_SQL or AWARD_PACKET or OVERLAP else [APP,REPO/'qa-harness']):
         require(launch('npm','ci','--no-audit','--no-fund',cwd=pkg,seconds=400)==0,'package install')
     source()
+    if PUBLIC:
+        require((os.environ['PIN']==PIN and receipt['operator']==output('git','rev-parse','HEAD',cwd=ROOT/'operator')),'public check pins')
+        require(launch('node','--check',CHECKS/'public-checks.cjs',seconds=30)==0,'public checks syntax')
+        from financial_controls import controls
+        try:
+            controls(APP, CHECKS, OUTPUT, ENV, source, record, receipt, require, public=True)
+        except RuntimeError as exc:
+            if str(exc)!='control result': raise
+            record('Public unit findings retained separately')
+        source()
     if scope in ('controls','dateapp'):
         from financial_controls import controls
         controls(APP, CHECKS, OUTPUT, ENV, source, record, receipt, require, award=scope=='dateapp')
@@ -731,7 +745,7 @@ def main():
         source()
     record('Start disposable Supabase and check catalog')
     network=[]
-    if MEASURE_SQL or AWARD_SQL or AWARD_PACKET or GRANT_BUILD or OVERLAP or BACKUP:
+    if MEASURE_SQL or AWARD_SQL or AWARD_PACKET or GRANT_BUILD or OVERLAP or BACKUP or PUBLIC:
         # The CLI normally binds all host addresses. Constrain this new bridge to loopback.
         bridge='measure-job-'+os.environ['GITHUB_RUN_ID']+'-'+os.environ['GITHUB_RUN_ATTEMPT']
         require(re.fullmatch('measure-job-[0-9]+-[0-9]+',bridge),'network label')
@@ -784,6 +798,33 @@ def main():
             if GRANT_BUILD:
                 require(launch('node', CHECKS/'check-census.cjs', OUTPUT/'place-before.json', LABEL, seconds=36)==0, 'status check')
                 record('Observed public Census service separately before browser input')
+            if PUBLIC:
+                health(web,build)
+                record('Check public pages by keyboard and visible navigation')
+                rc=launch('node',CHECKS/'public-checks.cjs',env=dict(ENV,PUBLIC_PIN=PIN),seconds=800)
+                health(web,build)
+                source()
+                result=json.loads((OUTPUT/'public/checks.json').read_bytes())
+                rows=result['rows']
+                require(result['app']==PIN and not result['acceptedHosted'],'public source')
+                receipt['public']={'complete':result['complete'],'rows':len(rows),'exit':rc,
+                    'sha256':digest(OUTPUT/'public/checks.json')}
+                record('Checked public page receipt')
+                require(rc==0 and result['complete'] and not any(result[k] for k in ['badRequests','errors','blocked']),'public result')
+                require(len(rows)==24 and {(r['surface'],r['width'],r['theme']) for r in rows}=={
+                    (s,w,t) for s in ['landing','legal','terms','privacy','examples','contact'] for w in [390,1440] for t in ['light','dark']},'public coverage')
+                for row in rows:
+                    require(row['actualTheme']==row['theme'] and row['complete'] and row['skip'] and row['focus'] and
+                            row['via']==('entry' if row['surface']=='landing' else 'visible-link') and
+                            not row['horizontalScroll'] and not row['violations'] and
+                            (not row['contrast'] or row['contrast']['status']=='pass'),'public screen')
+                    controls=row['test']['tests']
+                    require(len(controls)==(4 if row['surface']=='landing' else 3) and
+                            [t['got'] for t in controls]==(['pass','landmark','skip']+(['coverage'] if row['surface']=='landing' else [])),'public controls')
+                    for kind in ('normal','unrolled'):
+                        name='disclosure-{surface}-{width}-{theme}-'.format(**row)+kind+'.png'
+                        require(image_size(OUTPUT/'public/screens'/name,row['width']),'public screenshot')
+                require(receipt['controlsPassed'],'public unit results')
             for role in required: exercise(role,web,build)
             if GRANT_BUILD:
                 require(launch('node', CHECKS/'check-census.cjs', OUTPUT/'place-after.json', LABEL, seconds=36)==0, 'status check')

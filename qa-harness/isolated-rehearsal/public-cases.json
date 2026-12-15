@@ -1,0 +1,180 @@
+{
+  "files": [
+    "public-landing-page.test.tsx",
+    "public-open-source-posture-guardrail.test.ts",
+    "published-ceiling.test.tsx",
+    "public-page-claims-guardrails.test.ts",
+    "planner-copy-says-the-plain-thing.test.ts",
+    "public-metadata.test.ts",
+    "no-personal-brand-guard.test.ts",
+    "screening-grade-has-one-explanation.test.tsx",
+    "jurisdiction-readiness-registry.test.ts",
+    "assistant-chat-context.test.ts",
+    "first-run-checklist.test.tsx"
+  ],
+  "lint": [
+    "src/app/(public)/contact/page.tsx",
+    "src/app/(public)/legal/page.tsx",
+    "src/app/(public)/page.tsx",
+    "src/app/(public)/privacy/page.tsx",
+    "src/app/(public)/terms/page.tsx",
+    "src/test/public-landing-page.test.tsx",
+    "src/test/public-open-source-posture-guardrail.test.ts"
+  ],
+  "cases": [
+    [
+      "src/app/(public)/page.tsx",
+      "Gaps in coverage may rule out a screening score.",
+      "Gaps in coverage  may rule out a screening score.",
+      "public-landing-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(public)/page.tsx",
+      "Gaps in coverage may rule out a screening score.",
+      "You can get a scored corridor anywhere in the United States.",
+      "public-landing-page.test.tsx",
+      "explains the coverage limit"
+    ],
+    [
+      "src/app/(public)/page.tsx",
+      "Gaps in coverage may rule out a screening score.",
+      "Gaps in coverage may rule out a screening score. Check the source year.",
+      "public-landing-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(public)/page.tsx",
+      "Gaps in coverage may rule out a screening score.",
+      "Gaps in coverage may rule out a screening score. Get a scored corridor anywhere in the United States.",
+      "public-landing-page.test.tsx",
+      "explains the coverage limit"
+    ],
+    [
+      "src/app/(public)/page.tsx",
+      "<div className=\"public-page\">",
+      "<div data-page=\"public\" className=\"public-page\">",
+      "public-landing-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(public)/page.tsx",
+      "<div className=\"public-page\">",
+      "<div role=\"main\" className=\"public-page\">",
+      "public-landing-page.test.tsx",
+      "keeps the home page in one main landmark"
+    ],
+    [
+      "src/app/(public)/contact/page.tsx",
+      "<div className=\"public-page\">",
+      "<div data-page=\"public\" className=\"public-page\">",
+      "public-landing-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(public)/contact/page.tsx",
+      "<div className=\"public-page\">",
+      "<div role=\"main\" className=\"public-page\">",
+      "public-landing-page.test.tsx",
+      "keeps the contact page in one main landmark"
+    ],
+    [
+      "src/app/(public)/legal/page.tsx",
+      "<div className=\"public-page\">",
+      "<div data-page=\"public\" className=\"public-page\">",
+      "public-landing-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(public)/legal/page.tsx",
+      "<div className=\"public-page\">",
+      "<div role=\"main\" className=\"public-page\">",
+      "public-landing-page.test.tsx",
+      "keeps the legal page in one main landmark"
+    ],
+    [
+      "src/app/(public)/privacy/page.tsx",
+      "<div className=\"public-page\">",
+      "<div data-page=\"public\" className=\"public-page\">",
+      "public-landing-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(public)/privacy/page.tsx",
+      "<div className=\"public-page\">",
+      "<div role=\"main\" className=\"public-page\">",
+      "public-landing-page.test.tsx",
+      "keeps the privacy page in one main landmark"
+    ],
+    [
+      "src/app/(public)/terms/page.tsx",
+      "<div className=\"public-page\">",
+      "<div data-page=\"public\" className=\"public-page\">",
+      "public-landing-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(public)/terms/page.tsx",
+      "<div className=\"public-page\">",
+      "<div role=\"main\" className=\"public-page\">",
+      "public-landing-page.test.tsx",
+      "keeps the terms page in one main landmark"
+    ],
+    [
+      "src/app/(public)/layout.tsx",
+      "id=\"main-content\" tabIndex={-1}",
+      "id=\"main-content\"  tabIndex={-1}",
+      "public-landing-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(public)/layout.tsx",
+      "id=\"main-content\" tabIndex={-1}",
+      "id=\"content-only\" tabIndex={-1}",
+      "public-landing-page.test.tsx",
+      "keeps the terms page in one main landmark"
+    ],
+    [
+      "src/app/(public)/layout.tsx",
+      "id=\"main-content\" tabIndex={-1}",
+      "tabIndex={-1} id=\"main-content\"",
+      "public-landing-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(public)/layout.tsx",
+      "id=\"main-content\" tabIndex={-1}",
+      "id=\"main-content\"",
+      "public-landing-page.test.tsx",
+      "keeps the privacy page in one main landmark"
+    ],
+    [
+      "src/app/(public)/page.tsx",
+      "aria-label=\"Source code and license\"",
+      "data-public=\"true\" aria-label=\"Source code and license\"",
+      "public-open-source-posture-guardrail.test.ts",
+      ""
+    ],
+    [
+      "src/app/(public)/page.tsx",
+      "aria-label=\"Source code and license\"",
+      "aria-label=\"Other links\"",
+      "public-open-source-posture-guardrail.test.ts",
+      "keeps the current open-source/services boundary markers"
+    ],
+    [
+      "src/app/(public)/page.tsx",
+      "aria-label=\"Source code and license\"",
+      "aria-label=\"Source code and license\" data-view=\"home\"",
+      "public-landing-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(public)/page.tsx",
+      "aria-label=\"Source code and license\"",
+      "aria-label=\"Other links\"",
+      "public-landing-page.test.tsx",
+      "leads with self-serve sign-up"
+    ]
+  ]
+}
