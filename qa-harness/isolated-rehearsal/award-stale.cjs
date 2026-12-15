@@ -26,7 +26,7 @@ const OPERATOR_FILES = Object.freeze({
   'project-suggestion.cjs': '88873365a3f397d0b17b43120b4a6cd6f6cac446585fe237d3f377fc077f0433',
   'project-run.cjs': 'f072999bba833206ca65a71c414d0f60ad4145461d85d0fe5d30a2677a31eb45',
   'project-suggestion.py': '6c985c1486327056366379098c4fc025100016456bd8c4e9c3a1eaccca59d4f2',
-  'run.py': '8a73de12aae8ddac86d99806af2dfe179720aff37c641c567b99c5206542c608',
+  'run.py': '07fc92a244944f03f88ab99b417b66d971e7f1290be72603ba4e0fdbb74642c9',
   'award.cjs': '09be38539887122d1ae33b1b90ea8bdd404e03484698f98fda8bdf7adb1762cd',
 });
 const HOOKS = Object.freeze([
