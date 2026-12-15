@@ -69,6 +69,23 @@ if(process.argv.length===3 && process.argv[2]==='--check'){
  }
  assert.throws(()=>Project.checkCommand([...args,'--hosted']),{name:'AssertionError'});
 
+ const csp={'document-uri':Project.ORIGIN+'/invoicing?test=123','effective-directive':'script-src','blocked-uri':'eval',disposition:'report'};
+ const report=(body={},details={})=>Project.policyReport({url:()=>Project.ORIGIN+'/api/csp-report',
+   method:()=>'POST',redirectChain:()=>[],resourceType:()=>'other',headers:()=>({'content-type':'application/csp-report'}),
+   postData:()=>JSON.stringify({'csp-report':{...csp,...body}}),...details});
+ const receipt={surface:'invoices',disposition:'report',directive:'script-src',blocked:'eval'};
+ assert.deepEqual(report(),receipt);
+ assert.deepEqual(report({'script-sample':'sample'}, {resourceType:()=>'cspviolationreport'}),receipt);
+ assert.deepEqual(report({'document-uri':Project.ORIGIN+'/grants'}),{...receipt,surface:'grants'});
+ for (const fields of [{disposition:'enforce'},{disposition:null},{'effective-directive':'img-src'},
+     {'blocked-uri':'other'},{'document-uri':Project.ORIGIN+'/settings'},{'document-uri':'https://example.invalid/invoicing'}]) {
+   assert.equal(report(fields),null);
+ }
+ for (const invalid of [{url:()=>Project.ORIGIN+'/api/csp-report?q=x'},{url:()=>'http://localhost:3591/api/csp-report'},
+      {url:()=>Project.ORIGIN+'/api/invoicing/invoices'},{method:()=>'PATCH'},{redirectChain:()=>[1]},
+      {resourceType:()=>'fetch'},{headers:()=>({'content-type':'application/json'})},
+      {headers:()=>({'content-type':'application/csp-report','next-action':'x'})},{postData:()=>undefined},
+      {postData:()=>'{'},{postData:()=>JSON.stringify({'csp-report':csp,action:1})}]) assert.equal(report({},invalid),null);
  validatePins({...good,other:1});
  for (const values of [{app:'0'.repeat(40)},{ciAppSha:good.app.slice(0,12)},{operator:'invalid'},
   {app:'0'.repeat(40),ciAppSha:'0'.repeat(40)}, {origin:'https://example.invalid'}, {sources:{}}, {operatorSources:{}}]) {

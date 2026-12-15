@@ -122,6 +122,11 @@ def assess(report, run, *, point, role, module_sha256, owner_hashes,
             report["originalStateUnchanged"] is True, "original-evidence")
     require(report["consoleErrors"] == 0 and report["unexpectedWriteCount"] == 0 and
             report["staleConflict"] == "separate-task", "side-effects")
+    policies = report["policyReports"]
+    require(isinstance(policies, list) and len(policies) <= 32 and
+            all(entry in ({"surface": surface, "disposition": "report", "directive": "script-src", "blocked": "eval"}
+                          for surface in ("invoices", "grants")) for entry in policies) and
+            "refusedPolicy" not in report and "unexpectedKinds" not in report, "policy")
     require(isinstance(probe_amount_cents, int) and probe_amount_cents > 0, "probe-pin")
     closed = point == "closed"
     amounts = [cents(r["gross"]) - cents(r["retention"]) for r in requests]
@@ -221,7 +226,7 @@ def assess(report, run, *, point, role, module_sha256, owner_hashes,
     require(report["rules"] == [] and all(r["consoleErrors"] == 0 and r["horizontalScroll"] is False and
             r["paneUnrolled"] is True and r["axe"]["serious"] == 0 and r["axe"]["critical"] == 0 for r in rows), "scan-quality")
     return dict(point=point, frames=8, observations=len(observations),
-                writes=len(writes), domControls=sum(len(f["controls"]) for f in frames), acceptanceClaim=False)
+                writes=len(writes), policyReports=len(policies), domControls=sum(len(f["controls"]) for f in frames), acceptanceClaim=False)
 
 
 def assess_with_controls(report, run, **context):
@@ -249,6 +254,9 @@ def assess_with_controls(report, run, **context):
                (["moduleSha256"], "0" * 64, "sources"), (["refs", "projectId"], "0" * 64, "refs"),
                (["sources", "award-job-journey.js"], "0" * 64, "sources"),
                (["originalStateUnchanged"], False, "original-evidence"), (["consoleErrors"], 1, "side-effects"),
+               (["unexpectedWriteCount"], 1, "side-effects"),
+               (["policyReports"], [{"surface": "invoices", "disposition": "enforce", "directive": "script-src", "blocked": "eval"}], "policy"),
+               (["policyReports"], [{"surface": "invoices", "disposition": "report", "directive": "script-src", "blocked": "eval"}]*33, "policy"),
                (["navigation", 0, "via"], "address bar", "navigation"),
                (g + ["status"], "Paid", "probe-state"), (g + ["scope"], "0" * 64, "project"),
                (g + ["selected"], "0" * 64, "selection"), (g + ["saved"], "0" * 64, "saved"),

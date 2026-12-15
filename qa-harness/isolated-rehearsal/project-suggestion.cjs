@@ -351,6 +351,25 @@ function redact(result) {
   return { ...result, baseline: { ok: true, facts: clean } };
 }
 
+// Chromium can report eval against the stricter report-only script policy.
+// Never log document addresses, script samples or the request body.
+function policyReport(request) {
+  try {
+    if (request.url() !== ORIGIN + '/api/csp-report' || request.method() !== 'POST' ||
+        request.redirectChain().length !== 0 || !['other', 'cspviolationreport'].includes(request.resourceType())) return null;
+    const headers = request.headers();
+    if (headers['content-type']?.toLowerCase() !== 'application/csp-report' || 'next-action' in headers || 'rsc' in headers) return null;
+    const data = request.postData();
+    if (typeof data !== 'string' || Buffer.byteLength(data) > 16384) return null;
+    const parsed = JSON.parse(data), body = parsed['csp-report'];
+    if (Object.keys(parsed).length !== 1 || body?.disposition !== 'report' ||
+        body['effective-directive'] !== 'script-src' || body['blocked-uri'] !== 'eval') return null;
+    const doc = new URL(body['document-uri']);
+    if (doc.origin !== ORIGIN || doc.username || doc.password || !['/invoicing', '/grants'].includes(doc.pathname)) return null;
+    return { surface: doc.pathname === '/invoicing' ? 'invoices' : 'grants', disposition: 'report', directive: 'script-src', blocked: 'eval' };
+  } catch { return null; }
+}
+
 async function inspect(o) {
   preflight(o);
   const { page, go, state, ids, steps, out, B, N, pins: p, point } = o;
@@ -369,16 +388,36 @@ async function inspect(o) {
     moduleSha256: hashFile(__filename), sources: p.sources, operatorSources: p.operatorSources,
     refs: Object.fromEntries(['ownerSubject', 'ownerEmail', 'workspaceId', 'projectId', 'awardId', 'probeId'].map(k => [k, sha(p[k])])),
     requestIds: p.requestIds.map(sha), originalCheckpoints: steps.slice(-2).map(s => s.step),
-    observations: [], navigation: [], writes: [], rows: [], rules: [], consoleErrors: 0, unexpectedWriteCount: 0,
+    observations: [], navigation: [], writes: [], rows: [], rules: [], consoleErrors: 0, unexpectedWriteCount: 0, policyReports: [],
     staleConflict: 'separate-task', originalStateUnchanged: false };
   let authorized = null;
   const pendingWrites = [];
   const onRequest = request => {
     if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method())) {
       const u = new URL(request.url());
-      const expected = authorized && u.origin === ORIGIN && u.pathname === '/api/invoicing/invoices/' + p.probeId && request.method() === 'PATCH';
+      const policy = policyReport(request);
+      if (policy && report.policyReports.length < 32) {
+        report.policyReports.push(policy);
+        return;
+      }
+      const expected = authorized && request.url() === ORIGIN + '/api/invoicing/invoices/' + p.probeId &&
+        request.method() === 'PATCH' && request.redirectChain().length === 0;
       if (!expected) {
         report.unexpectedWriteCount += 1;
+        if (request.url() === ORIGIN + '/api/csp-report') {
+          const refused = { nativeMime: request.headers()['content-type'] === 'application/csp-report', body: 'absent' };
+          try {
+            const raw = JSON.parse(request.postData())['csp-report'];
+            refused.body = raw ? 'present' : 'other';
+            refused.disposition = ['report','enforce'].includes(raw?.disposition) ? raw.disposition : 'other';
+            refused.script = raw?.['effective-directive'] === 'script-src';
+            refused.eval = raw?.['blocked-uri'] === 'eval';
+            const path = new URL(raw?.['document-uri']);
+            refused.local = path.origin === ORIGIN;
+            refused.surface = ['/grants','/invoicing'].includes(path.pathname) ? path.pathname : 'other';
+          } catch { /* Leave missing or unreadable details unclassified. */ }
+          report.refusedPolicy = refused;
+        }
         // Keep the refusal. Only classify fixed public route names and hash other paths.
         report.unexpectedKinds ??= [];
         if (report.unexpectedKinds.length < 4) report.unexpectedKinds.push({
@@ -547,4 +586,4 @@ async function inspect(o) {
   return report;
 }
 
-module.exports = { REFERENCE_APP, REFERENCE_OPERATOR, ORIGIN, SOURCES, OPERATOR_SOURCES, ANCHORS, CALLS, checkCommand, inject, readDom, inspect };
+module.exports = { REFERENCE_APP, REFERENCE_OPERATOR, ORIGIN, SOURCES, OPERATOR_SOURCES, ANCHORS, CALLS, checkCommand, inject, readDom, policyReport, inspect };
