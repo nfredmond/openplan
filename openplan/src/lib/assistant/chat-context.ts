@@ -302,10 +302,13 @@ function operationsSummaryLines(operationsSummary: WorkspaceAssistantContext["op
   const lines = [
     `Operations posture: ${operationsSummary.posture}. ${operationsSummary.headline}`,
     `Portfolio counts: ${counts.projects} projects (${counts.activeProjects} active) · ${counts.plans} plans (${counts.plansNeedingSetup} needing setup) · ${counts.programs} programs (${counts.activePrograms} active) · ${counts.reports} reports (${counts.reportRefreshRecommended} refresh recommended, ${counts.reportNoPacket} without packets)`,
-    `Funding queue: ${counts.fundingOpportunities} opportunities (${counts.openFundingOpportunities} open, ${counts.closingSoonFundingOpportunities} closing soon, ${counts.overdueDecisionFundingOpportunities} overdue decisions) · ${counts.projectFundingGapProjects} projects with funding gaps`,
+    `Funding queue: ${counts.fundingOpportunities} opportunities (${counts.openFundingOpportunities} open, ${counts.closingSoonFundingOpportunities} closing soon, ${counts.overdueDecisionFundingOpportunities} overdue decisions) · ${operationsSummary.fundingGapUnassessed ? "funding gaps unassessed" : `${counts.projectFundingGapProjects} projects with funding gaps`}`,
     `Command queue depth: ${counts.queueDepth} · RTP funding-review packets: ${counts.rtpFundingReviewPackets}`,
   ];
 
+  if (operationsSummary.reimbursementNotice) {
+    lines.push(operationsSummary.reimbursementNotice);
+  }
   if (operationsSummary.nextCommand) {
     lines.push(
       `Next queued command: ${operationsSummary.nextCommand.title}. ${operationsSummary.nextCommand.detail}`

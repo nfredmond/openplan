@@ -295,6 +295,47 @@ describe("rule 4: money recomputed from the record, compared with both worksheet
     refused(record, "city journey worksheet-closed PDF request INV-2A prints");
   });
 
+  it.each([
+    ["worksheet-open", "$0.00  $60,000.00  $60,000.00"],
+    ["worksheet-closed", "$60,000.00  $60,000.00  $0.00"],
+  ])("refuses the right amounts in the wrong columns on %s", (kind, amounts) => {
+    const record = proven();
+    editPdf(record, "county", kind, (text) =>
+      swap(text, /(INV-1[^\n]*?)\$60,000\.00 +\$0\.00 +\$60,000\.00/, amounts, true),
+    );
+    refused(record, /request INV-1 prints .*gross, retention and net/);
+  });
+
+  it.each([
+    ["swapped", "INVOICE  STATUS  INVOICE DATE  DUE  PAID  GROSS  NET  RETENTION"],
+    ["missing", ""],
+    ["contradictory", "INVOICE  STATUS  INVOICE DATE  DUE  PAID  GROSS  RETENTION  NET\n  INVOICE  STATUS  INVOICE DATE  DUE  PAID  NET  RETENTION  GROSS"],
+  ])("refuses %s worksheet headings even when request amounts remain in order", (_fault, header) => {
+    const record = proven();
+    editPdf(record, "tribal-area", "worksheet-closed", (text) =>
+      swap(text, /INVOICE +STATUS +INVOICE DATE +DUE +PAID +GROSS +RETENTION +NET/, header),
+    );
+    refused(record, "tribal-area journey worksheet-closed PDF must label the request columns");
+  });
+
+  it.each([
+    "  STATUS  INVOICE  INVOICE DATE  DUE  PAID  NET  RETENTION  GROSS",
+    "  INVOICE\n  STATUS  INVOICE DATE  DUE  PAID  NET  RETENTION  GROSS",
+  ])("refuses a contradictory repeated heading between rows (%s)", (heading) => {
+    const record = proven();
+    editPdf(record, "county", "worksheet-open", afterLine("INV-1             Paid", heading));
+    refused(record, "county journey worksheet-open PDF must label the request columns");
+  });
+
+  it.each(["Invoice status is incorrect.", "Invoice status"])("keeps rejection text %s with a repeated heading", (reason) => {
+    const record = proven();
+    request(record, "county", "INV-2").rejectionReason = reason;
+    rebuild(record, "county");
+    const heading = "                            Invoice\n  Invoice  Status                          Due  Paid  Gross  Retention  Net\n                            Date";
+    editPdf(record, "county", "worksheet-closed", afterLine("INV-2             Rejected", heading));
+    expect(() => check(record)).not.toThrow();
+  });
+
   it("refuses a row printed twice", () => {
     const record = proven();
     editPdf(record, "county", "worksheet-closed", afterLine("Remaining against recorded award ceiling", "  Recorded award ceiling                $200,000.00"));
@@ -604,6 +645,25 @@ describe("rule 9: screens", () => {
 });
 
 describe("rule 10: limits in the definition's words", () => {
+  it("keeps the historical retention finding separate from what the three zero-retention runs prove", () => {
+    const id = "retention-not-exercised";
+    expect(JOB.limitIdsClosed).toBe(true);
+    expect(JOB.requiredLimits).toHaveLength(13);
+    expect(JOB.requiredLimits).toContain(id);
+    expect(JOB.limitTexts[id]).toContain("All three demonstrations use zero retention.");
+    expect(JOB.limitTexts[id]).toContain("On November 17, 2026");
+    expect(JOB.limitTexts[id]).toContain("KI-2026-11-17-031");
+    expect(JOB.limitTexts[id]).toContain("do not test the safeguard against releasing held retention or show that retention was settled");
+    for (const text of [
+      "No retention was entered. A reconciled close-out today releases the ceiling minus net paid, which would count retention the funder holds as released (KI-2026-11-17-031), so the proof does not exercise retention.",
+      "All three demonstrations established that the funder released retention.",
+    ]) {
+      const record = proven();
+      record.limits.find((limit: Json) => limit.id === id).text = text;
+      refused(record, "record's retention-not-exercised limit does not carry its definition's words");
+    }
+  });
+
   it("refuses a record that leaves out a limit", () => {
     const record = proven();
     record.limits = record.limits.filter((limit: Json) => limit.id !== "paid-is-what-the-workspace-typed");

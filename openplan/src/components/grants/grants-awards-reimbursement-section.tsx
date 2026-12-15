@@ -17,6 +17,7 @@ import {
 } from "@/lib/projects/funding";
 import { buildInvoiceTriageHref } from "@/lib/invoicing/triage-links";
 import type { BillingInvoiceRow, FundingAwardRow } from "@/lib/grants/page-helpers";
+import { summarizeGrantsReimbursement } from "@/lib/grants/reimbursement-summary";
 import {
   formatCurrency,
   formatDateTime,
@@ -26,32 +27,19 @@ import {
   resolveProjectExactBillingTriageTarget,
 } from "@/lib/grants/page-helpers";
 
-/**
- * The award row plus the closure-provenance columns added by 20260729000001.
- *
- * Declared as an optional widening rather than folded into `FundingAwardRow`
- * because whether these arrive depends on the page's own `.select()`, and
- * `undefined` has to stay distinguishable from `null` all the way to the badge:
- * `null` is an award whose row carries no closure basis, `undefined` is a caller
- * that did not ask for the column. The close-out control renders those two
- * differently on purpose, and neither is rendered as "closed out".
- */
-type FundingAwardWithClosureProvenance = FundingAwardRow & {
-  closure_basis?: string | null;
-  closed_at?: string | null;
-  closure_note?: string | null;
-  reopened_at?: string | null;
-};
+
 
 type ProjectFundingStack = {
   project: { id: string; name: string };
-  awards: FundingAwardWithClosureProvenance[];
+  awards: FundingAwardRow[];
   summary: {
     reimbursementStatus: ProjectFundingReimbursementStatus;
     reimbursementLabel: string;
     reimbursementReason: string;
     awardRiskCount: number;
     nextObligationAt: string | null;
+    obligationMetCount?: number;
+    latestObligationMetOn?: string | null;
     committedFundingAmount: number;
     committedMatchAmount: number;
     requestedReimbursementAmount: number;
@@ -61,6 +49,7 @@ type ProjectFundingStack = {
   };
   linkedInvoices: BillingInvoiceRow[];
   nextObligationAward: { id: string; title: string } | null;
+  obligationDatesUnavailable?: boolean;
   latestAwardUpdatedAt: string | null;
 };
 
@@ -70,6 +59,20 @@ export type ReimbursementComposerStack = {
   summary: { uninvoicedAwardAmount: number };
   nextObligationAward: { id: string } | null;
 };
+
+function obligationLabel({ awards, summary, nextObligationAward, obligationDatesUnavailable }: ProjectFundingStack) {
+  if (obligationDatesUnavailable) return "Obligation dates unavailable";
+  if (awards.some((award) => award.latest_handoff_revision_id || award.current_handoff_revision_id)) {
+    return "Check obligation dates in the award conditions";
+  }
+  if (nextObligationAward && summary.nextObligationAt) {
+    return `Next obligation ${nextObligationAward.title} · ${formatDateTime(summary.nextObligationAt)}`;
+  }
+  if (summary.obligationMetCount === awards.length && summary.latestObligationMetOn) {
+    return `${awards.length === 1 ? "Obligated" : "All obligated, latest"} on ${summary.latestObligationMetOn}`;
+  }
+  return "Next obligation date not recorded";
+}
 
 export function GrantsAwardsReimbursementSection({
   fundingAwardsCount,
@@ -81,9 +84,6 @@ export function GrantsAwardsReimbursementSection({
   overClaimedAwardCount = 0,
   awardWatchCount,
   linkedInvoiceSummary,
-  reimbursementNotStartedCount,
-  reimbursementActiveCount,
-  reimbursementPaidCount,
   reimbursementComposerStack,
   reimbursementProfile,
   activeFocusedProjectId,
@@ -114,9 +114,6 @@ export function GrantsAwardsReimbursementSection({
     rejectedNetAmount: number;
     rejectedCount: number;
   };
-  reimbursementNotStartedCount: number;
-  reimbursementActiveCount: number;
-  reimbursementPaidCount: number;
   reimbursementComposerStack: ReimbursementComposerStack | null;
   /**
    * The workspace's resolved reimbursement profile, resolved server-side where
@@ -146,9 +143,32 @@ export function GrantsAwardsReimbursementSection({
   const awards = fundingProjectStacks.flatMap((stack)=>stack.awards);
   const managed = awards.some((award)=>award.latest_handoff_revision_id || award.current_handoff_revision_id);
   const comparable = managed ? comparableAwardFunding(awards) : null;
+  const stacks = fundingProjectStacks.map((stack) => ({ ...stack, reimbursement: summarizeGrantsReimbursement(stack) }));
+  const hasClosedAwards = stacks.some((stack) => stack.reimbursement.hasClosedAwards);
+  const displayedUninvoiced = hasClosedAwards
+    ? managed || awards.length !== fundingAwardsCount ? Number.NaN
+      : stacks.reduce((sum, stack) => sum + stack.reimbursement.uninvoicedAwardAmount, 0)
+    : uninvoicedCommittedAmount;
+  const reimbursementNotStartedCount = stacks.filter((stack) => stack.reimbursement.reimbursementStatus === "not_started").length;
+  const reimbursementActiveCount = stacks.filter((stack) => ["drafting", "in_review", "partially_paid"].includes(stack.reimbursement.reimbursementStatus)).length;
+  const reimbursementPaidCount = stacks.filter((stack) => stack.reimbursement.reimbursementStatus === "paid").length;
+  const financiallyClosedCount = stacks.filter((stack) => stack.reimbursement.financiallyClosed).length;
+  const closureUnassessedCount = stacks.filter((stack) => stack.reimbursement.closureUnassessed).length;
+  const composerStack = reimbursementComposerStack ? (() => {
+    const stack = stacks.find((item) => item.project.id === reimbursementComposerStack.project.id);
+    if (!stack) return reimbursementComposerStack;
+    const openIds = new Set(stack.reimbursement.openAwardIds);
+    const composerAwards = reimbursementComposerStack.awards.filter((award) => openIds.has(award.id));
+    if (!composerAwards.length) return null;
+    return {
+      ...reimbursementComposerStack, awards: composerAwards,
+      nextObligationAward: openIds.has(reimbursementComposerStack.nextObligationAward?.id ?? "")
+        ? reimbursementComposerStack.nextObligationAward : null,
+    };
+  })() : null;
   return (
     <article id="grants-awards-reimbursement" className="module-section-surface">
-      <AwardFundingFacts awards={fundingProjectStacks.flatMap((s) => s.awards)} />
+      {comparable ? <AwardFundingFacts snapshot={comparable} /> : null}
       <div className="module-section-header">
         <div className="module-section-heading">
           <h2 className="module-section-title">Workspace awards and reimbursement status</h2>
@@ -160,6 +180,13 @@ export function GrantsAwardsReimbursementSection({
           {fundingProjectStacks.length > 0 ? `${fundingProjectStacks.length} project stacks` : "No award stacks yet"}
         </StatusBadge>
       </div>
+
+      {!managed && awards.length > 0 ? (
+        <p className="mt-3 text-sm text-muted-foreground">
+          The dollar amounts come from the awards. A ceiling does not establish spending authority or cash on hand.
+          Check currency, cost year and award terms before comparing funding gaps.
+        </p>
+      ) : null}
 
       <div className="module-summary-grid cols-6 mt-5">
         <div className="module-summary-card">
@@ -189,8 +216,8 @@ export function GrantsAwardsReimbursementSection({
         </div>
         <div className="module-summary-card">
           <p className="module-summary-label">Uninvoiced</p>
-          <p className="module-summary-value text-base leading-tight">{formatCurrency(uninvoicedCommittedAmount)}</p>
-          <p className="module-summary-detail">Committed award dollars not yet claimed from a funder, summed award by award. A rejected claim leaves its dollars here, still available to re-invoice.</p>
+          <p className="module-summary-value text-base leading-tight">{formatCurrency(displayedUninvoiced)}</p>
+          <p className="module-summary-detail">Open award ceilings less gross claims, summed award by award. Released balances are excluded. A rejected claim is not counted as requested; any replacement still depends on the award&apos;s open status and terms. Imported or unverified closures leave availability unassessed.</p>
         </div>
         {overClaimedAwardAmount > 0 ? (
           <div className="module-summary-card">
@@ -212,6 +239,8 @@ export function GrantsAwardsReimbursementSection({
         <span className="module-inline-item"><strong>{reimbursementNotStartedCount}</strong> not started</span>
         <span className="module-inline-item"><strong>{reimbursementActiveCount}</strong> active reimbursement</span>
         <span className="module-inline-item"><strong>{reimbursementPaidCount}</strong> fully reimbursed</span>
+        {financiallyClosedCount > 0 ? <span className="module-inline-item"><strong>{financiallyClosedCount}</strong> financially closed</span> : null}
+        {closureUnassessedCount > 0 ? <span className="module-inline-item"><strong>{closureUnassessedCount}</strong> closure needs verification</span> : null}
         <span className="module-inline-item"><strong>{formatCurrency(linkedInvoiceSummary.paidNetAmount)}</strong> paid</span>
         <span className="module-inline-item"><strong>{formatCurrency(linkedInvoiceSummary.outstandingNetAmount)}</strong> outstanding</span>
       </div>
@@ -225,19 +254,19 @@ export function GrantsAwardsReimbursementSection({
         </div>
       ) : (
         <>
-          {reimbursementComposerStack ? (
+          {composerStack ? (
             <div
               id="grants-reimbursement-composer"
               className={`mt-5 scroll-mt-24 rounded-3xl ${
-                activeFocusedProjectId === reimbursementComposerStack.project.id
+                activeFocusedProjectId === composerStack.project.id
                   ? "ring-2 ring-sky-400/80 ring-offset-2 ring-offset-background shadow-[0_0_0_1px_rgba(56,189,248,0.15)]"
                   : ""
               }`}
             >
-              {activeFocusedProjectId === reimbursementComposerStack.project.id ? (
+              {activeFocusedProjectId === composerStack.project.id ? (
                 <div className="mb-3 rounded-2xl border border-sky-300/70 bg-sky-50/80 px-4 py-3 text-sm text-sky-950 dark:border-sky-700/60 dark:bg-sky-950/25 dark:text-sky-100">
                   <p className="font-semibold tracking-tight">Focused from workspace queue</p>
-                  <p className="mt-1">This reimbursement composer is pre-targeted to {reimbursementComposerStack.project.name} so the grants command board can start the exact packet it flagged next.</p>
+                  <p className="mt-1">This reimbursement composer is pre-targeted to {composerStack.project.name} so the grants command board can start the exact packet it flagged next.</p>
                 </div>
               ) : null}
               {reimbursementProfile?.selection === "interim_unconfigured_default" ? (
@@ -248,16 +277,16 @@ export function GrantsAwardsReimbursementSection({
               ) : null}
               <InvoiceRecordComposer
                 workspaceId={workspaceId}
-                projects={[reimbursementComposerStack.project]}
-                fundingAwards={reimbursementComposerStack.awards.map((award) => ({
+                projects={[composerStack.project]}
+                fundingAwards={composerStack.awards.map((award) => ({
                   id: award.id,
                   title: award.title,
-                  projectId: reimbursementComposerStack.project.id,
+                  projectId: composerStack.project.id,
                 }))}
                 canWrite={canWriteInvoices}
-                defaultProjectId={reimbursementComposerStack.project.id}
-                defaultFundingAwardId={reimbursementComposerStack.nextObligationAward?.id ?? reimbursementComposerStack.awards[0]?.id ?? null}
-                defaultInvoiceNumber={`${reimbursementComposerStack.project.name.replace(/\s+/g, " ").trim().slice(0, 32)} reimbursement`}
+                defaultProjectId={composerStack.project.id}
+                defaultFundingAwardId={composerStack.nextObligationAward?.id ?? composerStack.awards[0]?.id ?? null}
+                defaultInvoiceNumber={`${composerStack.project.name.replace(/\s+/g, " ").trim().slice(0, 32)} reimbursement`}
 
                 titleLabel="Start the lead reimbursement record now"
                 description="Record the first invoice against this award right here in Grants, so reimbursement tracking starts immediately. Deeper invoice work can continue from the project's own page."
@@ -267,8 +296,14 @@ export function GrantsAwardsReimbursementSection({
           ) : null}
 
           <div className="mt-5 module-record-list">
-            {fundingProjectStacks.map((item) => {
-              const exactBillingTriageInvoice = resolveProjectExactBillingTriageTarget(item.linkedInvoices);
+            {stacks.map((item) => {
+              const presentation = item.reimbursement;
+              const terms = item.awards.some((award) => award.latest_handoff_revision_id || award.current_handoff_revision_id)
+                ? comparableAwardFunding(item.awards) : null;
+              const exactBillingTriageInvoice = resolveProjectExactBillingTriageTarget(item.linkedInvoices.filter((invoice) => presentation.openAwardIds.includes(invoice.funding_award_id ?? "")));
+              const actionLabel = presentation.financiallyClosed ? "Review closed reimbursement records"
+                : presentation.closureUnassessed && presentation.openAwardIds.length === 0 ? "Review closure records"
+                  : getReimbursementActionLabel(presentation.reimbursementStatus);
               const exactBillingTriageHref = exactBillingTriageInvoice
                 ? buildInvoiceTriageHref({
                     workspaceId,
@@ -291,15 +326,15 @@ export function GrantsAwardsReimbursementSection({
                 >
                   <div className="module-record-main">
                     <div className="module-record-kicker">
-                      <StatusBadge tone={projectFundingReimbursementTone(item.summary.reimbursementStatus)}>
-                        {item.summary.reimbursementLabel}
+                      <StatusBadge tone={presentation.financiallyClosed ? "success" : presentation.closureUnassessed ? "warning" : projectFundingReimbursementTone(presentation.reimbursementStatus)}>
+                        {presentation.reimbursementLabel}
                       </StatusBadge>
                       {activeFocusedProjectId === item.project.id ? <StatusBadge tone="info">Focused from workspace queue</StatusBadge> : null}
                       <StatusBadge tone="info">{item.awards.length} award{item.awards.length === 1 ? "" : "s"}</StatusBadge>
                       {item.summary.awardRiskCount > 0 ? (
                         <StatusBadge tone="warning">{item.summary.awardRiskCount} at risk</StatusBadge>
                       ) : null}
-                      {item.summary.nextObligationAt && isDecisionSoon(item.summary.nextObligationAt) ? (
+                      {item.nextObligationAward && item.summary.nextObligationAt && isDecisionSoon(item.summary.nextObligationAt) ? (
                         <StatusBadge tone="warning">Obligation soon</StatusBadge>
                       ) : null}
                     </div>
@@ -309,19 +344,22 @@ export function GrantsAwardsReimbursementSection({
                         <h3 className="module-record-title">{item.project.name}</h3>
                         <p className="module-record-stamp">Updated {formatDateTime(item.latestAwardUpdatedAt)}</p>
                       </div>
-                      <p className="module-record-summary">{item.summary.reimbursementReason}</p>
+                      <p className="module-record-summary">{presentation.reimbursementReason}</p>
                     </div>
 
-                    <AwardFundingFacts awards={item.awards}/>
+                    {terms ? <AwardFundingFacts snapshot={terms} /> : null}
                     <div className="module-record-meta">
                       {item.awards.map((award) => <Link key={award.id} className="module-record-chip underline" href={`/grants/award-conditions?awardId=${award.id}`}>Conditions: {award.title}</Link>)}
-                      <span className="module-record-chip">Recorded award ceilings {item.awards.some((a)=>a.latest_handoff_revision_id) ? comparableFundingText(comparableAwardFunding(item.awards)) : formatCurrency(item.summary.committedFundingAmount)}</span>
-                      <span className="module-record-chip">Match {item.awards.some((a)=>a.latest_handoff_revision_id) ? comparableFundingText(comparableAwardFunding(item.awards),'match') : formatCurrency(item.summary.committedMatchAmount)}</span>
+                      <span className="module-record-chip">Recorded award ceilings {terms ? comparableFundingText(terms) : formatCurrency(item.summary.committedFundingAmount)}</span>
+                      <span className="module-record-chip">Match {terms ? comparableFundingText(terms, "match") : formatCurrency(item.summary.committedMatchAmount)}</span>
                       <span className="module-record-chip">Requested {formatCurrency(item.summary.requestedReimbursementAmount)}</span>
                       <span className="module-record-chip">Paid {formatCurrency(item.summary.paidReimbursementAmount)}</span>
                       <span className="module-record-chip">Outstanding {formatCurrency(item.summary.outstandingReimbursementAmount)}</span>
-                      <span className="module-record-chip">Uninvoiced {formatCurrency(item.summary.uninvoicedAwardAmount)}</span>
-                      <span className="module-record-chip">Next obligation {item.nextObligationAward ? `${item.nextObligationAward.title} · ${formatDateTime(item.summary.nextObligationAt)}` : "Not set"}</span>
+                      <span className="module-record-chip">Uninvoiced {formatCurrency(presentation.uninvoicedAwardAmount)}</span>
+                      {presentation.retentionHeld ? <span className="module-record-chip">Held from paid requests {formatCurrency(presentation.retentionHeld)}</span> : null}
+                      {presentation.overClaimedAmount ? <span className="module-record-chip">Above individual ceilings {formatCurrency(presentation.overClaimedAmount)}</span> : null}
+                      {presentation.hasReleasedBalance ? <span className="module-record-chip">Released balance {presentation.releasedAmount === null ? "Unassessed" : formatCurrency(presentation.releasedAmount)}</span> : null}
+                      <span className="module-record-chip">{obligationLabel(item)}</span>
                     </div>
 
                     <div className="mt-4 flex flex-wrap gap-3 text-sm font-semibold">
@@ -330,8 +368,8 @@ export function GrantsAwardsReimbursementSection({
                         className="inline-flex items-center gap-2 text-[color:var(--pine)] transition hover:text-[color:var(--pine-deep)]"
                       >
                         {exactBillingTriageHref
-                          ? `${getReimbursementActionLabel(item.summary.reimbursementStatus)} in billing triage`
-                          : getReimbursementActionLabel(item.summary.reimbursementStatus)}
+                          ? `${actionLabel} in billing triage`
+                          : actionLabel}
                         <ArrowRight className="h-4 w-4" />
                       </Link>
                       {exactBillingTriageHref ? <InvoiceTriageLinkCopy href={exactBillingTriageHref} /> : null}

@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { htmlToPdfBlocks } from "@/lib/reports/pdf-text";
+import { writeTextPdf } from "@/lib/reports/pdf-writer";
 import {
   buildAwardDrawdownLedger,
   type AwardDrawdownLedger,
@@ -627,6 +629,20 @@ describe("the packet's honesty furniture", () => {
     expect(html).not.toMatch(/<p class="doc-title">INVOICE/i);
   });
 
+  it("warns against closeout only while a paid invoice carries held retention", () => {
+    const notice = "Keep the award open while the funder holds retention.";
+    const worksheet = (status: "paid" | "submitted", retention: number) => renderFixture({
+      ledger: fixtureLedger({ invoices: [{
+        ...FIXTURE_INVOICES[0], status, amount: 400, net_amount: 400 - retention,
+        retention_percent: 0, retention_amount: retention,
+      }] }),
+      period: null,
+    });
+    expect(worksheet("paid", 40)).toContain(notice);
+    expect(worksheet("paid", 0)).not.toContain(notice);
+    expect(worksheet("submitted", 40)).not.toContain(notice);
+  });
+
   it("renders every disclosure the ledger's partition needs", () => {
     const html = renderFixture();
     expect(html).toContain("Approved for payment is a funder&#39;s promise, not a deposit");
@@ -755,4 +771,128 @@ describe("the currency the packet is denominated in", () => {
     expect(html).toContain("NOTACODE");
     expect(html).toContain("Award position");
   });
+});
+
+
+describe("dedicated ceiling explanations", () => {
+  it("prints escaped explanations under the correct requests without private notes", () => {
+    const invoices = [
+      { ...FIXTURE_INVOICES[0], over_ceiling_note: '  Amendment <A> & "B"  ', notes: "PRIVATE payroll details" },
+      { ...FIXTURE_INVOICES[1], over_ceiling_note: "Different request basis", notes: "PRIVATE second note" },
+    ];
+    const ledger = fixtureLedger({ invoices });
+    expect(ledger.lines[0].overCeilingNote).toBe('Amendment <A> & "B"');
+    const html = renderFixture({ ledger, period: null });
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const rows = Array.from(doc.querySelectorAll("tr.ceiling-explanation"));
+    expect(rows).toHaveLength(2);
+    expect(rows[0].previousElementSibling?.textContent).toContain("RB-2026-001");
+    expect(rows[0].textContent).toContain('Over-ceiling explanation for RB-2026-001: Amendment <A> & "B"');
+    expect(rows[1].previousElementSibling?.textContent).toContain("RB-2026-002");
+    expect(rows[1].textContent).toContain("Different request basis");
+    expect(html).toContain("Amendment &lt;A&gt; &amp; &quot;B&quot;");
+    expect(html).not.toContain("PRIVATE");
+    expect(html).toContain("does not amend the recorded award ceiling or establish funder authorization");
+  });
+
+  it("locates dedicated explanations excluded by dates or a missing invoice date, even in an empty period", () => {
+    const ledger = fixtureLedger({ invoices: [
+      { ...FIXTURE_INVOICES[0], over_ceiling_note: "Earlier basis" },
+      { ...FIXTURE_INVOICES[1], invoice_date: null, over_ceiling_note: "Undated basis" },
+    ] });
+    const html = renderFixture({ ledger, period: { start: "2026-03-01", end: "2026-03-31" } });
+    expect(html).toContain("RB-2026-001 (invoice date 2026-01-15)");
+    expect(html).toContain("RB-2026-002 (invoice date not recorded)");
+    expect(html).toContain("worksheet without period dates");
+    expect(html).not.toContain("Earlier basis");
+    expect(html).not.toContain("Undated basis");
+  });
+
+  it("keeps dedicated explanations inside the selected period and identifies only excluded requests", () => {
+    const ledger = fixtureLedger({ invoices: [
+      { ...FIXTURE_INVOICES[0], over_ceiling_note: "January basis" },
+      { ...FIXTURE_INVOICES[1], over_ceiling_note: "February basis" },
+    ] });
+    const html = renderFixture({ ledger, period: { start: "2026-02-01", end: "2026-02-28" } });
+    expect(html).toContain("Over-ceiling explanation for RB-2026-002:");
+    expect(html).toContain("February basis");
+    expect(html).not.toContain("January basis");
+    expect(html).toContain("excluded from this period table: RB-2026-001");
+    expect(html).not.toContain("RB-2026-002 (invoice date");
+  });
+
+  it("leaves legacy exception evidence unassessed without promoting free-text notes", () => {
+    // Pass a wider legacy row to prove unrelated notes stay outside the worksheet.
+    const legacyInvoice = { ...FIXTURE_INVOICES[0], over_ceiling_note: null, notes: "Over-ceiling: old wording is not dedicated evidence" };
+    const ledger = fixtureLedger({ awardedAmount: "1", invoices: [legacyInvoice] });
+    const html = renderFixture({ ledger });
+    expect(html).toContain("1 claimed request has no dedicated over-ceiling explanation recorded");
+    expect(html).toContain("Historical exception evidence is unassessed");
+    expect(html).toContain("does not establish which request required an explanation when claimed");
+    expect(html).not.toContain("old wording");
+    expect(html).not.toContain("Over-ceiling explanation for");
+    const normal = renderFixture({ ledger: fixtureLedger({ awardedAmount: "1000000" }) });
+    expect(normal).not.toContain("Historical exception evidence");
+    expect(normal).not.toContain("Over-ceiling explanation for");
+  });
+
+  it("keeps whole words and evidence lines together in bounded continuation rows", () => {
+    const sentence = "Staff will reconcile the quantities against the approved change. ";
+    const note = sentence.repeat(14) + Array.from({ length: 40 }, (_, index) => `\nItem ${index + 1} still needs review.`).join("");
+    const html = renderFixture({ ledger: fixtureLedger({ invoices: [
+      { ...FIXTURE_INVOICES[0], over_ceiling_note: note },
+    ] }), period: null });
+    const rows = Array.from(new DOMParser().parseFromString(html, "text/html").querySelectorAll("tr.ceiling-explanation"));
+    const parts = rows.map((row) => row.querySelector("strong")!.nextSibling!.textContent!.slice(1));
+    expect(parts.join("")).toBe(note);
+    expect(parts.length).toBeGreaterThan(3);
+    for (const [index, part] of parts.entries()) {
+      expect(Array.from(part).length).toBeLessThanOrEqual(600);
+      expect(part.match(/\n/g)?.length ?? 0).toBeLessThanOrEqual(10);
+      if (index) expect(`${parts[index - 1].slice(-1)}${part[0]}`).toMatch(/\s/);
+    }
+  });
+
+  it("retains an unbroken identifier without dividing a Unicode character", () => {
+    const note = "A" + "𐐀".repeat(700);
+    const html = renderFixture({ ledger: fixtureLedger({ invoices: [
+      { ...FIXTURE_INVOICES[0], over_ceiling_note: note },
+    ] }), period: null });
+    const rows = Array.from(new DOMParser().parseFromString(html, "text/html").querySelectorAll("tr.ceiling-explanation"));
+    const parts = rows.map((row) => row.querySelector("strong")!.nextSibling!.textContent!.slice(1));
+    expect(parts).toEqual(["A" + "𐐀".repeat(599), "𐐀".repeat(101)]);
+  });
+
+  it("bounds long dedicated explanations and retains their end in a multipage built-in PDF", () => {
+    const note = "Source evidence for this request. ".repeat(700) + "FINAL-EXPLANATION-SENTENCE";
+    const html = renderFixture({ ledger: fixtureLedger({ invoices: [
+      { ...FIXTURE_INVOICES[0], over_ceiling_note: note },
+    ] }), period: null });
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const rows = Array.from(doc.querySelectorAll("tr.ceiling-explanation"));
+    expect(rows.length).toBeGreaterThan(30);
+    expect(rows.every((row) => (row.textContent?.length ?? 0) < 750)).toBe(true);
+    expect(rows[1].textContent).toContain("RB-2026-001 (continued)");
+    const blocks = htmlToPdfBlocks(html);
+    const pdf = writeTextPdf({ title: "Explanation pagination", generatedAt: null, blocks });
+    expect(pdf.pageCount).toBeGreaterThan(2);
+    const source = new TextDecoder().decode(pdf.bytes);
+    expect(source).not.toContain("were not rendered");
+    expect(source).toContain("FINAL-EXPLANATION-SENTENCE");
+    const positions = [...source.matchAll(/1 0 0 1 [\d.]+ (-?[\d.]+) Tm/g)].map((match) => Number(match[1]));
+    expect(positions.length).toBeGreaterThan(100);
+    expect(Math.min(...positions)).toBeGreaterThanOrEqual(54);
+  });
+});
+
+it("keeps managed terms and worksheet text unchanged by an ordinary dedicated explanation", () => {
+  const award = { id: "managed-award", latest_handoff_revision_id: "revision", current_handoff_revision_id: "revision", currency_code: "CAD", awarded_amount: "100000.00", match_amount: "0" };
+  const renderManaged = (note: string | null) => {
+    const built = buildAwardDrawdownLedger({ award, invoiceRead: { ok: true, invoices: [{ ...FIXTURE_INVOICES[0], funding_award_id: "managed-award", award_handoff_revision_id: "revision", handoff_applicable_revision_id: "revision", currency_code: "CAD", over_ceiling_note: note, net_amount: "38000.00", retention_amount: "2000.00" }] } });
+    if (!built.ok) throw new Error("managed fixture failed");
+    expect(built.ledger.lines).toEqual([]);
+    expect(built.ledger.managed?.invoices.state).toBe("exact");
+    return renderFixture({ ledger: built.ledger });
+  };
+  expect(renderManaged("An ordinary note cannot change managed terms")).toBe(renderManaged(null));
 });

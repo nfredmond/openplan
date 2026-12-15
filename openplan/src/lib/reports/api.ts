@@ -1,3 +1,4 @@
+import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 /**
  * Shared report access resolution.
  *
@@ -13,7 +14,7 @@
  * whichever row came back first.
  */
 
-type QueryError = { message: string; code?: string } | null;
+type QueryError = { message: string; code?: string | null } | null;
 
 export type ReportAccessRow = {
   id: string;
@@ -87,21 +88,12 @@ const REPORT_REGISTRY_COLUMNS =
 
 const REPORT_REGISTRY_COLUMNS_WITH_CAMPAIGN = `${REPORT_REGISTRY_COLUMNS}, engagement_campaign_id, engagement_campaigns(id, title), land_use_plan_id, land_use_plans(id, title)`;
 
-type RegistryQueryClientLike = {
-  from: (table: string) => {
-    select: (columns: string) => {
-      eq: (
-        column: string,
-        value: string
-      ) => {
-        order: (
-          column: string,
-          options: { ascending: boolean }
-        ) => Promise<{ data: unknown; error: QueryError }>;
-      };
-    };
-  };
+type RegistryQuery = PromiseLike<{ data: unknown[] | null; error: QueryError }> & {
+  eq(column: string, value: string): RegistryQuery;
+  order(column: string, options: { ascending: boolean }): RegistryQuery;
+  range(from: number, to: number): RegistryQuery;
 };
+type RegistryQueryClientLike = { from(table: string): { select(columns: string): RegistryQuery } };
 
 /**
  * Load the workspace report registry, preferring the campaign-target column
@@ -116,31 +108,17 @@ export async function loadReportRegistryRows(
   workspaceId: string
 ): Promise<{ data: ReportRegistryRow[]; error: QueryError }> {
   const client = supabase as RegistryQueryClientLike;
-  const primary = await client
-    .from("reports")
-    .select(REPORT_REGISTRY_COLUMNS_WITH_CAMPAIGN)
-    .eq("workspace_id", workspaceId)
-    .order("updated_at", { ascending: false });
-
-  if (
-    primary.error &&
-    /column .* does not exist|schema cache/i.test(primary.error.message ?? "")
-  ) {
-    const fallback = await client
-      .from("reports")
-      .select(REPORT_REGISTRY_COLUMNS)
-      .eq("workspace_id", workspaceId)
-      .order("updated_at", { ascending: false });
-    return {
-      data: (fallback.data ?? []) as ReportRegistryRow[],
-      error: fallback.error,
-    };
+  const read = (columns: string) => readEveryPageAsResult<ReportRegistryRow, NonNullable<QueryError>>(
+    (from, to) => client.from("reports").select(columns).eq("workspace_id", workspaceId)
+      .order("updated_at", { ascending: false }).order("id", { ascending: false }).range(from, to) as PromiseLike<{ data: ReportRegistryRow[] | null; error: QueryError }>,
+    "The report registry read stopped before its last page.",
+  );
+  const primary = await read(REPORT_REGISTRY_COLUMNS_WITH_CAMPAIGN);
+  if (primary.error && /column .* does not exist|schema cache/i.test(primary.error.message ?? "")) {
+    const fallback = await read(REPORT_REGISTRY_COLUMNS);
+    return { data: fallback.data ?? [], error: fallback.error };
   }
-
-  return {
-    data: (primary.data ?? []) as ReportRegistryRow[],
-    error: primary.error,
-  };
+  return { data: primary.data ?? [], error: primary.error };
 }
 
 export async function loadReportAccess(supabase: unknown, reportId: string, userId: string) {

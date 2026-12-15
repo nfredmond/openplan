@@ -75,14 +75,15 @@ export function buildGrantEvidenceReadinessCues(
   opportunity: OpportunityEvidenceReadinessInput,
   modelingEvidence: ProjectGrantModelingEvidence | null | undefined,
   bcaScreening?: ProjectBcaScreeningSummary | null,
-  engagementEvidence?: ProjectEngagementEvidence | null
+  engagementEvidence?: ProjectEngagementEvidence | null,
+  modelingReadUnavailable = false
 ): GrantEvidenceReadinessCue[] {
   const fitNotesRecorded = hasText(opportunity.fit_notes);
   const readinessNotesRecorded = hasText(opportunity.readiness_notes);
   const projectLinked = Boolean(opportunity.project?.id ?? opportunity.project_id);
   const programLinked = Boolean(opportunity.program?.id ?? opportunity.program_id);
   const expectedAwardRecorded = hasPositiveAmount(opportunity.expected_award_amount);
-  const modelingReadiness = describeProjectGrantModelingReadiness(modelingEvidence);
+  const modelingReadiness = describeProjectGrantModelingReadiness(modelingEvidence, modelingReadUnavailable);
   const fiscalPostureMentioned = mentionsMatchOrReimbursement(opportunity);
 
   const missingAnchors = [

@@ -2946,15 +2946,32 @@ function checkWorksheetPosition(journey, rule, pdfLabel, lines, position) {
  * reads as other words and refuses an honest record rather than accepting a
  * false one.
  */
-const HEADER_WORDS = new Set(["invoice", "status", "date", "due", "paid", "gross", "retention", "net"]);
-
-/** A line Chrome prints inside a row that splits across a page: the repeated header, or the page's fixed note. */
-function interruptsRow(line, preparedNote) {
-  const bare = bareLine(line);
-  if (!bare) return false;
-  const lineWords = line.trim().toLowerCase().split(/\s+/);
-  if (lineWords.every((word) => HEADER_WORDS.has(word))) return true;
-  return bare.length >= 20 && preparedNote.includes(bare);
+/** Remove only complete table headings. A single cell can say "Invoice status" in a rejection reason. */
+function worksheetRequestLines(sectionLines, preparedNote, pdfLabel) {
+  const lines = sectionLines.filter((line) => {
+    const bare = bareLine(line);
+    return line.trim() && !(bare.length >= 20 && preparedNote.includes(bare));
+  });
+  const labels = lines.map((line) => line.trim().toLowerCase().replace(/\s+/g, " "));
+  const rows = [];
+  const invalid = () => refuse(`${pdfLabel} must label the request columns Due, Paid, Gross, Retention and Net in order`);
+  let sawHeader = false;
+  for (let i = 0; i < lines.length; i++) {
+    const label = labels[i];
+    // Chrome can center the other labels between the two lines of "Invoice date".
+    if (label === "invoice" && labels[i + 1] === "invoice status due paid gross retention net" && labels[i + 2] === "date") {
+      i += 2;
+    } else if (label !== "invoice status invoice date due paid gross retention net") {
+      // A different heading must not disappear before the first row or in a page break.
+      if (!sawHeader || (rows.length === 0 && !printedAmounts(lines[i]).length)) invalid();
+      if (/\bgross\b/.test(label) && /\bretention\b/.test(label) && /\bnet\b/.test(label) && /\s{2,}/.test(lines[i].trim())) invalid();
+      rows.push(lines[i]);
+      continue;
+    }
+    sawHeader = true;
+  }
+  if (!sawHeader) invalid();
+  return rows;
 }
 
 /**
@@ -2985,9 +3002,7 @@ function readRequestRow(rowLines) {
 
 function checkWorksheetRequests(rule, pdfLabel, sectionLines, position) {
   const sheet = rule.worksheet;
-  const preparedNote = bareLine(sheet.preparedNote);
-  // A row that splits across a page carries the repeated header and the page's fixed note; they are not the row's.
-  const lines = sectionLines.filter((line) => !interruptsRow(line, preparedNote));
+  const lines = worksheetRequestLines(sectionLines, bareLine(sheet.preparedNote), pdfLabel);
   const numbers = new Map(position.requests.map((entry) => [entry.request.number, entry]));
   const anchors = [];
   lines.forEach((line, index) => {
@@ -3004,6 +3019,7 @@ function checkWorksheetRequests(rule, pdfLabel, sectionLines, position) {
     refuse(`${pdfLabel} prints ${total} amounts under "${sheet.sections.invoices}"; its ${numbers.size} request rows hold ${numbers.size * 3} (gross, retention and net each)`);
   }
   const byId = new Map(position.requests.map((entry) => [entry.request.invoiceId, entry.request]));
+  const same = (actual, expected) => actual.length === expected.length && actual.every((value, i) => value === expected[i]);
   anchors.forEach((anchor, index) => {
     const { request, status, gross, retention, net } = numbers.get(anchor.number);
     // The last row ends where the table does: the first line after it set at the margin
@@ -3014,16 +3030,15 @@ function checkWorksheetRequests(rule, pdfLabel, sectionLines, position) {
     })();
     const rowLines = lines.slice(anchor.index, rowEnd);
     const rowLabel = `${pdfLabel} request ${request.number}`;
-    const found = printedAmounts(rowLines.join("\n")).sort((a, b) => a - b);
-    const expected = [gross, retention, net].sort((a, b) => a - b);
-    if (JSON.stringify(found) !== JSON.stringify(expected)) {
-      refuse(`${rowLabel} prints ${found.map(printedDollars).join(", ")}; the record's gross, retention and net are ${[gross, retention, net].map(printedDollars).join(", ")}`);
+    const found = printedAmounts(rowLines.join("\n"));
+    const expected = [gross, retention, net];
+    if (!same(found, expected)) {
+      refuse(`${rowLabel} prints ${found.map(printedDollars).join(", ")}. The record lists gross, retention and net as ${expected.map(printedDollars).join(", ")} in that order`);
     }
     const row = readRequestRow(rowLines);
     if (!row) refuse(`${rowLabel} first line does not hold its number, status, three dates and amounts as cells`);
     const { areas } = row;
     const words = (area) => wordsOf(areas[area].map((word) => word.text).join(" "));
-    const same = (found, wanted) => JSON.stringify(found) === JSON.stringify(wanted);
     const paid = rule.statuses.paid.includes(status);
     const rejected = rule.statuses.rejected.includes(status);
     const note = request.resubmitsInvoiceId ? sheet.resubmitsNote.replace("{number}", byId.get(request.resubmitsInvoiceId)?.number ?? "") : "";

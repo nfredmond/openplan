@@ -1,3 +1,5 @@
+vi.mock("server-only", () => ({}));
+import { createFakeSupabase, type Db } from "./helpers/fake-my-work-tables";
 import { render, screen } from "@testing-library/react";
 import { within } from "@testing-library/react";
 import type { ComponentPropsWithoutRef } from "react";
@@ -5,6 +7,26 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { REPORT_EVIDENCE_CASES } from "./helpers/report-evidence-cases";
 
 const createClientMock = vi.fn();
+vi.mock("@/lib/reports/packet-freshness-loader", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/reports/packet-freshness-loader")>();
+  return { ...actual, loadReportPacketFreshness: async (_client: unknown, options: Parameters<typeof actual.loadReportPacketFreshness>[1]) => {
+    const reports = await reportsOrderMock.mock.results[0]?.value;
+    const projects = await projectsOrderMock.mock.results.at(-1)?.value;
+    const artifacts = await reportArtifactsOrderMock();
+    const projectRows = Array.isArray(projects?.data) ? projects.data : projects?.data ? [projects.data] : [];
+    const db: Db = {
+      reports: (reports?.data ?? []).map((row: Record<string, unknown>) => ({
+        report_type: "project_status", metadata_json: {}, ...row,
+        workspace_id: options.workspaceId, project_id: row.project_id ?? options.projectId,
+      })),
+      projects: projectRows,
+      report_artifacts: (artifacts?.data ?? []).map((row: Record<string, unknown>, index: number) => ({ id: `artifact-${index}`, ...row })),
+      safety_crash_ingests: [],
+    };
+    return actual.loadReportPacketFreshness(createFakeSupabase(db, artifacts?.error ? { reports: artifacts.error.message } : {}).client, options);
+  } };
+});
+
 const redirectMock = vi.fn((..._args: unknown[]) => {
   throw new Error("redirect");
 });
@@ -17,7 +39,17 @@ const projectsSelectMock = vi.fn((_columns?: string) => ({ eq: projectsEqMock })
 
 const reportsOrderMock = vi.fn();
 const reportsInMock = vi.fn(() => ({ order: reportsOrderMock }));
-const reportsSelectMock = vi.fn(() => ({ in: reportsInMock }));
+const reportsSelectMock = vi.fn(() => ({
+  in: reportsInMock,
+  eq: () => {
+    let snapshot: { data: unknown[] | null; error: null } | undefined;
+    const query = { order: () => query, range: async (from: number, to: number) => {
+      snapshot ??= await reportsOrderMock();
+      return { ...snapshot, data: snapshot?.data?.slice(from, to + 1) ?? null };
+    } };
+    return query;
+  },
+}));
 
 const projectRtpLinksInMock = vi.fn();
 const projectRtpLinksSelectMock = vi.fn(() => ({ in: projectRtpLinksInMock }));
@@ -423,7 +455,8 @@ describe("ProjectsPage", () => {
       .find((node) => node.className.includes("figure-row-label"))
       ?.closest(".figure-row-item") as HTMLElement;
     expect(reportAttention).toBeTruthy();
-    expect(within(reportAttention).getByText("1")).toBeInTheDocument();
+    // One report changed and the second lacks a comparable jurisdiction baseline.
+    expect(within(reportAttention).getByText("2")).toBeInTheDocument();
     expect(within(reportAttention).getByText("1 on governance hold")).toBeInTheDocument();
 
     expect(screen.getAllByText(/What this project needs next/i).length).toBeGreaterThan(0);
@@ -436,8 +469,9 @@ describe("ProjectsPage", () => {
       screen.getAllByText(/operators should refresh the supporting packet before leaning on it for final pursue language/i).length
     ).toBeGreaterThan(0);
     expect(screen.getAllByText(/Grant release review/i).length).toBeGreaterThan(0);
-    expect(screen.getByText(/Suggested Monitor/i)).toBeInTheDocument();
-    expect(screen.getByText(/Suggested Pursue/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/Suggested Monitor/i)).toHaveLength(2);
+    expect(screen.queryByText(/Suggested Pursue/i)).not.toBeInTheDocument();
+    expect(screen.getAllByText(/Modeling evidence unassessed/i).length).toBeGreaterThan(0);
     expect(
       screen.getAllByText(/not proof of award likelihood or a replacement for funding-source review/i).length
     ).toBeGreaterThan(0);
@@ -604,8 +638,11 @@ describe("ProjectsPage", () => {
 
       expect(screen.getByText(/Part of this page could not be read/i)).toBeInTheDocument();
       expect(
-        screen.getByText(/could not read the report files already generated\./i)
+        screen.getByText(/could not read report packets\./i)
       ).toBeInTheDocument();
+      expect(screen.getAllByText(/The retained packet and its sources could not be checked/i).length).toBeGreaterThan(0);
+      expect(screen.getByText(/Governance holds unassessed/i)).toBeInTheDocument();
+      expect(screen.queryByText("0 on governance hold")).toBeNull();
     });
   });
 });

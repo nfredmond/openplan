@@ -55,6 +55,15 @@ describe("buildRtpReleaseReviewSummary", () => {
     expect(branchOf(null).state).toBe("ready");
     expect(branchOf("Public review active", PACKET_FRESHNESS_LABELS.NO_PACKET).state).toBe("packet-not-generated");
     expect(branchOf("Public review active", PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED).state).toBe("packet-stale");
+    for (const label of ["Source evidence unassessed", "Comparison evidence unassessed", "Unknown packet basis"]) {
+      for (const review of [null, "Comment-response foundation ready", "Public review active"]) {
+        const summary = branchOf(review, label);
+        expect(summary.state).toBe("packet-unassessed");
+        expect(summary.tone).toBe("warning");
+        expect(summary.nextActionLabel).toMatch(/^Review .*evidence/);
+        expect(summary.detail).not.toMatch(/packet is current|release review ready/i);
+      }
+    }
   });
 
   it("treats current packets plus approved comments as release-review ready", () => {

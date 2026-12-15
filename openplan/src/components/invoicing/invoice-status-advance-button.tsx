@@ -1,5 +1,6 @@
 "use client";
 
+import type { AwardCeilingReview } from "@/lib/invoicing/award-ceiling";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -99,14 +100,21 @@ export function InvoiceStatusAdvanceButton({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ workspaceId, ...body }),
       });
-      const payload = (await response.json().catch(() => ({}))) as { error?: string; code?: string };
-      if (response.status === 422 && payload.code === "over_award_ceiling") {
-        setPendingMove({ body, done, why: payload.error ?? "This would bring claims above the award ceiling." });
+      const payload = (await response.json().catch(() => ({}))) as { error?: string; code?: string; overCeilingReview?: AwardCeilingReview };
+      if (response.status === 422 && payload.code === "over_award_ceiling" && payload.overCeilingReview) {
+        setPendingMove({ body: { ...body, overCeilingReview: payload.overCeilingReview }, done, why: payload.error ?? "This would bring claims above the award ceiling." });
         setOverCeilingNote("");
         setMode("overCeiling");
         return;
       }
-      if (!response.ok) throw new Error(payload.error || "Failed to update the request");
+      if (!response.ok) {
+        if (mode === "overCeiling" && (response.status === 409 || response.status === 422)) {
+          setPendingMove(null);
+          setOverCeilingNote("");
+          setMode("idle");
+        }
+        throw new Error(payload.error || "Failed to update the request");
+      }
       setMessage(done);
       setPendingMove(null);
       setMode("idle");
@@ -214,7 +222,7 @@ export function InvoiceStatusAdvanceButton({
         >
           <p role="alert" className="text-xs text-foreground">{pendingMove.why}</p>
           <label className="flex flex-col gap-1 text-xs font-semibold text-muted-foreground" htmlFor={`over-ceiling-note-${invoiceId}`}>
-            Why claim above the award (required)
+            Why claim above the award (required). This explanation appears on the worksheet.
             <Textarea id={`over-ceiling-note-${invoiceId}`} rows={2} maxLength={2000} required value={overCeilingNote} onChange={(event) => setOverCeilingNote(event.target.value)} />
           </label>
           <div className="flex flex-wrap gap-2">

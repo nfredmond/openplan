@@ -71,7 +71,7 @@ export function billingRowRiskState(invoice: InvoiceRegisterRow): {
     return {
       tone: "warning",
       title: "Needs award relink",
-      detail: "This invoice is still unlinked to a funding award, so reimbursement posture is understated until it is attached.",
+      detail: "Check which award this invoice belongs to. Only linked requests appear in an award’s figures.",
       rowClassName: "border-amber-200/80 bg-amber-50/20 dark:border-amber-800/60 dark:bg-amber-950/10",
     };
   }
@@ -112,7 +112,7 @@ export function describeAwardSubstantiation(summary: FundingAwardSubstantiationS
   if (summary.readiness === "unavailable") return "The complete managed occurrence/fulfillment set could not be read. This does not establish that no work was fulfilled.";
   const obligationPart = summary.obligationMilestoneStatus
     ? `Obligation milestone ${titleCase(summary.obligationMilestoneStatus).toLowerCase()}`
-    : "No obligation milestone yet";
+    : "No obligation deadline milestone recorded";
   const milestonePart = `${summary.milestoneCount} award milestone${summary.milestoneCount === 1 ? "" : "s"}`;
   const submittalPart = `${summary.submittalCount} project submittal${summary.submittalCount === 1 ? "" : "s"}${
     summary.latestSubmittalAt ? ` (latest submitted ${summary.latestSubmittalAt.slice(0, 10)})` : ""
@@ -214,6 +214,7 @@ export type InvoiceRegisterRow = import("@/lib/grants/award-handoff").ManagedInv
   paid_date?: string | null;
   rejection_reason?: string | null;
   resubmits_invoice_id?: string | null;
+  over_ceiling_note?: string | null;
   notes: string | null;
   created_at: string | null;
   funding_awards:

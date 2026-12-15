@@ -226,6 +226,24 @@ export const MEASURE_CLAIM_TRANSITIONS: Record<MeasureClaimStatus, readonly Meas
   withdrawn: [],
 };
 
+/** Only denied or withdrawn claims can safely direct staff to a replacement. */
+export function claimCorrectionAdvice(status: string): string {
+  switch (status) {
+    case "submitted":
+    case "under_review":
+      return "For a correction, withdraw the request before filing a replacement.";
+    case "approved":
+      return "Resolve any error with the approving official before payment.";
+    case "paid":
+      return "The paid claim is final. Report errors to finance staff. Do not file the expense again.";
+    case "denied":
+    case "withdrawn":
+      return "If a correction is allowed, use a new reference and identify the original claim in the description.";
+    default:
+      return "Check the saved claim before taking further action.";
+  }
+}
+
 export function isAllowedMeasureClaimTransition(from: string, to: string): boolean {
   const allowed = MEASURE_CLAIM_TRANSITIONS[from as MeasureClaimStatus];
   return Boolean(allowed) && (allowed as readonly string[]).includes(to);
@@ -286,6 +304,7 @@ export const MEASURE_MOE_COLUMNS =
 
 export type MeasureClaimRecord = {
   id?: string | null;
+  updated_at?: string | null;
   measure_fund_id?: string | null;
   recipient_id?: string | null;
   period_id?: string | null;
@@ -425,7 +444,7 @@ export function resolveMeasureClaimCategories({
     ok: false,
     reason: "no_categories_recorded",
     message:
-      "This measure has no categories recorded yet. Record the ordinance's allocation rule, or enter " +
+      "This period has no recorded claim categories. Record the ordinance's allocation rule, or enter " +
       "this period's allocations by hand if the ordinance does not fit the rule form. A claim has to " +
       "be for something the measure says it pays for.",
   };
@@ -476,7 +495,7 @@ export function checkMeasureClaimEligibility({
       ok: false,
       reason: "category_not_in_measure",
       message:
-        `This measure does not have a category called "${categoryId}". It declares: ` +
+        `The selected period has no category called "${categoryId}". Available categories include ` +
         `${declaredCategoryIds.join(", ") || "none"}.`,
       declaredCategoryIds,
     };

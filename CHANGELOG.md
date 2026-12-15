@@ -20,6 +20,33 @@ stable enough to promise smooth upgrades indefinitely.
 
 ## Unreleased
 
+**Local measure claims and annual limits.** Back up the database and private files
+before upgrading. After migration 459, install the following files in order before
+deploying the dependent application. Confirm 461 versions through `20261215000200`.
+
+1. `20261215000100_measure_claim_decision_custody.sql` keeps new claims with
+   the same fund, recipient, period and fiscal year. Only an owner or administrator
+   can decide a claim. Backup links are fixed after submission. The links do not
+   freeze the contents of the original files. Existing discrepancies remain for
+   review. The updated application also checks the version that staff reviewed.
+2. `20261215000200_measure_allocation_cap_custody.sql` checks deductions for
+   the same fund, clause and fiscal year against the recorded limits in date order.
+   Correcting an earlier amount cannot exceed a later recorded annual limit.
+   Check earlier entries if an amendment lowers the limit below prior deductions.
+   The database serializes these allocation writes across workspaces for the
+   duration of each transaction. Schedule the upgrade when edits can pause.
+
+**Award closeout, retention and claims above the award ceiling (KI-2026-11-17-031 and KI-2026-11-17-033).**
+Install `20261212022752_reimbursement_retention_and_ceiling.sql` before deploying the application.
+The [installation procedure](docs/ops/hosted-install-windows/20261212-reimbursement-controls/README.md)
+covers history 458 to 459, backup, restore, rehearsal and verification.
+The database now refuses ordinary financial closeout while a paid request has retained funds.
+OpenPlan cannot record the settlement of retention. The migration leaves prior closures unchanged.
+When a new claim or a transfer raises claims above the award ceiling, the planner must explain
+the excess against the reviewed award, request and amounts. The register and reimbursement
+worksheet show the explanation separately from general notes. Funding summaries distinguish
+net payments, held retention, excess claims and recorded releases across awards.
+
 **The three proven job records say their accessibility reading covered the first screen only (KI-2026-11-17-032):** each record's README now says that its screens' "no serious or critical axe-core findings" covered what was on the first screen, because OpenPlan scrolls an inner pane, and gives the serious colour-contrast counts an agent measured on the same screens with the whole screen read before PR 520's fixes (41, 12 and 43) and after (none). The records, their files and their other findings are unchanged; each README's hash is re-pinned in the capability registry. Nothing to do on upgrade.
 **Agent screen checks read the whole screen, and text on tinted boxes and status badges is easier to read (KI-2026-11-17-032, KI-2026-11-14-111):** the proven-job journeys now unroll OpenPlan's scrolling pane before axe and the screenshot, so colour contrast below the first screen is measured and a screen too tall to read whole is refused. Tinted boxes (`bg-muted/20` and similar, about 190 uses) now tint toward `--secondary` instead of the grey that muted text is drawn in, so the muted text, labels and status badges on invoice rows, award boxes, the close-out box, delivery rows and campaign record cards clear 4.5:1 in every palette, light and dark. The light-mode status colours are about 7 percent darker so badges also clear 4.5:1 on `--secondary`, and twelve faded muted labels (for example "Source not recorded" on the project overview) are no longer faded. In dark mode those tints, hover fills and loading skeletons are now close to the panel colour.
 **Award money on the Funding tab and Grants adds up, and only owners and admins close an award (KI-2026-11-16-131 to -133, -140 to -143):** the project Funding tab, its register badges and the Delivery tab's invoice tiles now sum every invoice, not the six newest, and say "totals withheld" with the count when the read comes back short. Moving a request into review, submission, approval or payment is refused when it would take the award's claims above its ceiling, unless the planner adds a note saying why; the note is saved on the request. Grants' Uninvoiced figure is summed award by award, and claims above an award show as their own "Claimed above awards" figure. Completing an award's obligation milestone asks for the date it was obligated, and the Funding scan then reads "Obligated" instead of "Overdue". Rows bound to award conditions on Invoicing carry the status control, and the entry reads "Log a reimbursement request". The warning and urgent badges are a shade darker so their text clears 4.5:1 in every palette, and each Funding scan figure is labeled. Close-out, reconciled close-out, a closure recorded on import, and reopen now need an owner or admin; a member sees the reason in place of the control and every award creator hides "Already closed?" from a member. Completing an obligation milestone also records its date on the award when none is recorded, and every screen and the worksheet read the award's date. Moving a claimed request to another award asks for the same note when it passes that award's ceiling. No migration.

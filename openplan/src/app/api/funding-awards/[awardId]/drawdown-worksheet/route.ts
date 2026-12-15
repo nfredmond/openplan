@@ -204,6 +204,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
     let invoiceResult = await readInvoices(DRAWDOWN_INVOICE_COLUMNS);
 
     if (invoiceResult.error && looksLikePendingSchema(invoiceResult.error.message ?? "")) {
+      // Retain over_ceiling_note on fallback: unavailable evidence must not become a complete packet.
       const retry = await readInvoices(DRAWDOWN_INVOICE_COLUMNS.replace(", paid_date, rejection_reason, resubmits_invoice_id", ""));
 
       if (!retry.error) {

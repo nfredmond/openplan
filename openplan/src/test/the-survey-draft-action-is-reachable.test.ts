@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { buildAssistantOperations } from "@/lib/assistant/operations";
 import {
@@ -7,6 +7,9 @@ import {
 } from "@/lib/operations/workspace-summary";
 import type { AssistantQuickLink } from "@/lib/assistant/catalog";
 import type { WorkspaceAssistantContext } from "@/lib/assistant/context";
+
+// Keep the actual server loader and its report reads in the workspace summary.
+vi.mock("server-only", () => ({}));
 
 /**
  * CAN A PLANNER ACTUALLY REACH `create_survey_question_draft`? — asked of a
@@ -48,6 +51,10 @@ function createSupabaseStub(dataByTable: Record<string, StubTable>) {
       in: () => self,
       order: () => self,
       limit: () => self,
+      range: (from: number, to: number) => {
+        const result = buildResult(table);
+        return Promise.resolve({ ...result, data: result.data?.slice(from, to + 1) ?? null });
+      },
       then: (
         onfulfilled?: ((value: ReturnType<typeof buildResult>) => unknown) | null,
         onrejected?: ((reason: unknown) => unknown) | null
@@ -114,6 +121,7 @@ describe("the survey-draft offer reaches a planner", () => {
   it("offers to draft a question for an active campaign that asks none", async () => {
     const summary = await summaryWith({ rows: [], count: 0 });
 
+    expect(summary.moduleObservations?.unreadable).toEqual([]);
     // The precondition, asserted against the REAL builder's output rather than
     // assumed: if this stops being 0 the offer below is testing nothing.
     expect(summary.moduleObservations?.engagement.leadActiveCampaignLiveSurveyQuestions).toBe(0);

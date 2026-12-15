@@ -36,7 +36,7 @@ describe("award substantiation presentation helpers", () => {
         latestSubmittalAt: null,
         readiness: "partial",
       })
-    ).toBe("No obligation milestone yet · 1 award milestone · 0 project submittals");
+    ).toBe("No obligation deadline milestone recorded · 1 award milestone · 0 project submittals");
   });
 });
 

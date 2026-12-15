@@ -292,6 +292,7 @@ async function main() {
     // Requests are saved as drafts and move forward one approval at a time
     // (migration 20261117000100); paid needs approval first and a payment date.
     for (const step of [
+      { status: 'internal_review' },
       { status: 'submitted' },
       { status: 'approved_for_payment' },
       { status: 'paid', paidDate: new Date().toISOString().slice(0, 10) },
@@ -309,17 +310,19 @@ async function main() {
     if (closeoutResult.status !== 200) {
       throw new Error(`Funding award closeout failed: ${closeoutResult.status} ${JSON.stringify(closeoutResult.data)}`);
     }
+    assertEqual(closeoutResult.data.coverage?.paidAmount, 500000, 'Closeout did not confirm full payment');
     assertEqual(closeoutResult.data.coverage?.outstandingAmount, 0, 'Closeout returned unexpected outstanding coverage');
     notes.push('Closed out the award after 100% paid invoice coverage.');
 
     const awardAfterCloseout = firstRow(
       await restSelect('funding_awards', {
-        select: 'id,spending_status,awarded_amount',
+        select: 'id,spending_status,awarded_amount,closure_basis',
         id: `eq.${ids.awardId}`,
       }),
       'award after closeout'
     );
-    assertEqual(awardAfterCloseout.spending_status, 'fully_spent', 'Closeout did not mark the award fully spent');
+    assertEqual(awardAfterCloseout.spending_status, 'fully_spent', 'Closeout did not close billing');
+    assertEqual(awardAfterCloseout.closure_basis, 'earned_coverage', 'Closeout did not persist the coverage basis');
 
     const closeoutMilestones = await restSelect('project_milestones', {
       select: 'id,title,milestone_type,phase_code,status,actual_date,funding_award_id',
@@ -340,8 +343,11 @@ async function main() {
       'project after closeout'
     );
     assertEqual(projectAfterCloseout.rtp_posture?.status, 'funded', 'Closeout changed the project funding status unexpectedly');
-    assertEqual(projectAfterCloseout.rtp_posture?.reimbursementStatus, 'paid', 'Closeout did not rebuild project reimbursement posture as paid');
-    notes.push('Verified closeout rebuilt project RTP posture with paid reimbursement status.');
+    // An entirely closed stack has no open reimbursement phase. Require the
+    // affirmative closure label as well as the absence of an active status.
+    assertEqual(projectAfterCloseout.rtp_posture?.reimbursementStatus, 'unknown', 'A closed award re-entered the reimbursement queue');
+    assertEqual(projectAfterCloseout.rtp_posture?.reimbursementLabel, 'Financially closed', 'RTP posture did not confirm financial closeout');
+    notes.push('Verified closeout rebuilt project RTP posture and closed the reimbursement queue.');
 
     await page.goto(`${baseUrl}/projects/${ids.projectId}#project-funding-opportunities`, { waitUntil: 'networkidle' });
     await page.getByText(projectName, { exact: false }).first().waitFor({ timeout: 20000 });
@@ -370,10 +376,11 @@ async function main() {
     */
     const openPanel = page.locator('[data-page-tab-panel="funding"][data-page-tab-panel-state="open"]');
     await openPanel.getByText(/Funded/i).first().waitFor({ timeout: 20000 });
-    await openPanel.getByText(/Awarded dollars reimbursed/i).first().waitFor({ timeout: 20000 });
+    await openPanel.getByText('Financially closed', { exact: true }).first().waitFor({ timeout: 20000 });
     const projectAwardRow = openPanel.locator('.module-record-row').filter({ has: page.getByRole('heading', { name: awardTitle, exact: false }) }).first();
     await projectAwardRow.waitFor({ timeout: 20000 });
-    await projectAwardRow.getByText(/Fully spent/i).waitFor({ timeout: 20000 });
+    await projectAwardRow.getByText('Billing closed', { exact: true }).waitFor({ timeout: 20000 });
+    await projectAwardRow.getByText('Closed out on invoice coverage', { exact: true }).waitFor({ timeout: 20000 });
     await projectAwardRow.getByText(invoiceNumber, { exact: false }).waitFor({ timeout: 20000 });
     await screenshot('local-grants-flow-02-project-closeout');
 

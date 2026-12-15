@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+vi.mock("server-only", () => ({}));
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { LIVE_RLS, getLocalSupabaseEnv, liveClient } from "./local-supabase-env";
 import { loadWorkspaceOperationsSummaryForWorkspace } from "@/lib/operations/workspace-summary";
@@ -80,7 +81,8 @@ describe.skipIf(!LIVE_RLS)("review financial parent and dashboard regressions", 
     return query;
    };
   } });
-  await loadWorkspaceOperationsSummaryForWorkspace(client as unknown as Parameters<typeof loadWorkspaceOperationsSummaryForWorkspace>[0], workspaces[0]);
+  const summary = await loadWorkspaceOperationsSummaryForWorkspace(client as unknown as Parameters<typeof loadWorkspaceOperationsSummaryForWorkspace>[0], workspaces[0]);
+  expect(summary.moduleObservations?.unreadable.map((failure) => failure.label)).not.toContain("report records");
   expect(reads).toHaveLength(1); expect(reads[0].error).toBeNull();
   expect(reads[0].data).toEqual([expect.objectContaining({ project_id: projectIds[0], status: "submitted" })]);
  });

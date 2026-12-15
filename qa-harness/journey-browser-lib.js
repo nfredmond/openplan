@@ -499,7 +499,7 @@ async function unrollScreen(tab, { width, height, restoreLayout = false }) {
  * unroll it (unrollScreen), run axe on the whole screen and take the
  * full-page screenshot. Returns axe's results and horizontalScroll.
  */
-async function readWholeScreen(tab, { width, height, axeSource, tags, screenshotPath, restoreLayout = false }) {
+async function readWholeScreen(tab, { width, height, axeSource, tags, screenshotPath, restoreLayout = false, beforeScreenshot, captureViewport = false }) {
   // Existing callers close their document. Reused pages opt in to restoration.
   const viewport = restoreLayout ? tab.viewport() : null;
   if (restoreLayout) await tab.evaluate(() => {
@@ -508,10 +508,25 @@ async function readWholeScreen(tab, { width, height, axeSource, tags, screenshot
   });
   try {
     const horizontalScroll = await tab.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
-    await unrollScreen(tab, { width, height, restoreLayout });
+    const expandedHeight = await unrollScreen(tab, { width, height, restoreLayout });
     await tab.evaluate(axeSource);
     const results = await tab.evaluate((wanted) => window.axe.run(document, { runOnly: { type: 'tag', values: wanted }, resultTypes: ['violations'] }), tags);
-    if (screenshotPath) await tab.screenshot({ path: screenshotPath, fullPage: true });
+    if (screenshotPath) {
+      await beforeScreenshot?.();
+      // On tall pages Chrome's full-page capture can shift fixed content
+      // under the rail. Use the expanded window only if it still fits after axe.
+      if (captureViewport) {
+        const fits = await tab.evaluate((w, h) => {
+          const root = document.documentElement;
+          if (innerWidth !== w || window.innerHeight !== h) return false;
+          if (root.scrollWidth > w || root.scrollHeight > h) return false;
+          return !Array.from(document.querySelectorAll('*')).some(el =>
+            el.scrollHeight > el.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(el).overflowY));
+        }, width, expandedHeight);
+        if (!fits) throw new Error('The whole screen no longer fits the expanded window.');
+      }
+      await tab.screenshot({ path: screenshotPath, fullPage: !captureViewport });
+    }
     return { results, horizontalScroll };
   } finally {
     if (restoreLayout) {

@@ -2379,7 +2379,7 @@
     },
     {
       "id": "retention-not-exercised",
-      "text": "No retention was entered. A reconciled close-out today releases the ceiling minus net paid, which would count retention the funder holds as released (KI-2026-11-17-031), so the proof does not exercise retention."
+      "text": "All three demonstrations use zero retention. On November 17, 2026, reconciled closeout subtracted net payments from the award ceiling and counted held retention as released (KI-2026-11-17-031). These demonstrations do not test the safeguard against releasing held retention or show that retention was settled."
     },
     {
       "id": "who-acted-is-the-journeys-word",

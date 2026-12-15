@@ -1,7 +1,11 @@
+import { PROJECT_PLACE_SCOPE_COLUMNS } from "@/lib/projects/project-place";
+import { describeReportSourceReviewPosture } from "@/lib/reports/source-review-posture";
+import { safetySeedHash } from "@/lib/reports/safety-plan-snapshot";
+import { FRESH_CRASH_REPORT } from "./helpers/report-freshness-fixtures";
 vi.mock("server-only", () => ({}));
 import { describe, expect, it, vi } from "vitest";
 
-import { PACKET_FRESHNESS_DETAIL, PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
+import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
 import {
   loadReportPacketFreshness,
   PACKET_FRESHNESS_REPORT_SELECT,
@@ -16,10 +20,11 @@ import {
   SS4A_SEED_STANDING_SELECT,
 } from "@/lib/grants/ss4a-seed-fence-standing";
 import { createFakeSupabase, FAKE_POSTGREST_MAX_ROWS, type Db } from "./helpers/fake-my-work-tables";
+import { guidedReportSelectionFixture } from "./fixtures/guided-report-evidence";
 import { loadSchemaInventory } from "./migrations/schema-inventory";
 import {
   BASIS_REASON,
-  buildFreshnessDb,
+  trackRtpCycle, buildFreshnessDb,
   currentArtifactMetadata,
   EARLIER,
   FRESH_P1,
@@ -37,9 +42,9 @@ import {
  * decides whether a packet is handed off), so each rule input is varied here.
  */
 
-async function load(db: Db = buildFreshnessDb(), options: { failures?: Record<string, string>; rule?: "registry" | "project_overview"; projectId?: string } = {}) {
+async function load(db: Db = buildFreshnessDb(), options: { failures?: Record<string, string>; projectId?: string } = {}) {
   const fake = createFakeSupabase(db, options.failures);
-  const result = await loadReportPacketFreshness(fake.client, { workspaceId: FRESH_WS, rule: options.rule, projectId: options.projectId });
+  const result = await loadReportPacketFreshness(fake.client, { workspaceId: FRESH_WS, projectId: options.projectId });
   const byId = new Map(result.entries.map((entry) => [entry.reportId, entry]));
   return { ...fake, result, byId };
 }
@@ -51,11 +56,15 @@ describe("loadReportPacketFreshness", () => {
     const { selects, queries } = await load();
 
     expect(selects.reports).toBe(PACKET_FRESHNESS_REPORT_SELECT);
+    const projectFields = selects.reports.match(/projects\(([^)]+)\)/)?.[1].split(",").map((field) => field.trim());
+    expect(projectFields?.filter((field) => field.startsWith("place_")).sort()).toEqual(
+      PROJECT_PLACE_SCOPE_COLUMNS.split(",").map((field) => field.trim()).sort()
+    );
     // Each column a rule reads. Dropping one would silently change a verdict.
     for (const column of [
       "metadata_json", "updated_at", "generated_at", "latest_artifact_kind", "report_type", "engagement_campaign_id",
-      "rtp_basis_stale", "rtp_basis_stale_reason", "rtp_cycles(updated_at)",
-      "report_artifacts!report_id(generated_at, metadata_json)", "jurisdiction_context", "place_subdivision_code",
+      "rtp_basis_stale", "rtp_basis_stale_reason", "rtp_cycles(id, workspace_id, updated_at)",
+      "report_artifacts!report_id(id, generated_at, metadata_json)", "jurisdiction_context", "place_subdivision_code",
     ]) {
       expect(selects.reports, column).toContain(column);
     }
@@ -79,17 +88,67 @@ describe("loadReportPacketFreshness", () => {
       state: "stale",
       reasons: [expect.stringContaining("does not match a completed generation writeback")],
     });
-    expect(byId.get("r-crash")?.standing).toEqual({ state: "stale", reasons: [PACKET_FRESHNESS_DETAIL.REFRESH_RECOMMENDED] });
+    expect(byId.get(FRESH_CRASH_REPORT)?.standing).toEqual({ state: "stale", reasons: [expect.stringContaining("Selected crash records")] });
     expect(standingOf(byId.get("r-none"))).toBe("no_packet");
   });
 
-  it("adds the upstream model-run flag as its own reason without changing the page label", async () => {
+  it("shows the upstream model-run reason in the shared page label", async () => {
     const { byId } = await load();
     const basis = byId.get("r-basis");
 
-    expect(basis?.freshness.label).toBe(PACKET_FRESHNESS_LABELS.CURRENT);
+    expect(basis?.freshness.label).toBe(PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED);
     expect(basis?.basisStale).toEqual({ reason: BASIS_REASON, markedAt: LATER });
     expect(basis?.standing).toEqual({ state: "stale", reasons: [BASIS_REASON] });
+  });
+
+  it("uses final RTP standing for source review without inventing a changed cycle", async () => {
+    const db = buildFreshnessDb();
+    const basis = (await load(db)).byId.get("r-basis")!;
+    expect(basis.evaluation.sourceReviewDriftSummary.reviewLabels).toContain(BASIS_REASON);
+    expect(basis.evaluation.sourceReviewDriftSummary.labels).not.toContain("RTP cycle");
+    trackRtpCycle(db);
+    db.rtp_cycles = [];
+    const missing = (await load(db)).byId.get("r-current")!;
+    expect(missing.evaluation.sourceReviewDriftSummary.unassessedLabels).toContain("Linked RTP cycle unavailable");
+    for (const entry of [basis, missing]) {
+      const posture = describeReportSourceReviewPosture({ hasGeneratedArtifact: true,
+        evidenceSummary: { headline: "Linked evidence", detail: "Recorded", hasEvidence: true },
+        driftSummary: entry.evaluation.sourceReviewDriftSummary });
+      expect(posture.state).toBe(entry === basis ? "needs-review" : "unassessed");
+      expect(posture.headline).not.toBe("Evidence chain current");
+    }
+  });
+
+  it("compares the selected crash revision and ignores unrelated acquisitions", async () => {
+    const db = buildFreshnessDb();
+    db.safety_crash_ingests[0].evidence_revision = 7;
+    const current = (await load(db)).byId.get(FRESH_CRASH_REPORT)!;
+    expect(current.standing.state).toBe("current");
+    db.safety_crash_ingests.push({ id: "unselected-failed", workspace_id: FRESH_WS,
+      project_id: FRESH_P2, status: "failed", created_at: LATER, evidence_revision: 99 });
+    expect((await load(db)).byId.get(FRESH_CRASH_REPORT)?.standing.state).toBe("current");
+    db.safety_crash_ingests[0].evidence_revision = 8;
+    const changed = (await load(db)).byId.get(FRESH_CRASH_REPORT)!;
+    expect(changed.standing.state).toBe("stale");
+    expect(changed.evaluation.sourceReviewDriftSummary.labels).toContain("Selected crash records");
+  });
+
+  it.each(["unfenced", "missing-acquisition", "bad-revision", "wrong-owner", "place-unread", "place-changed", "selection-changed"])("retains selected Safety limits: %s", async (mode) => {
+    const db = buildFreshnessDb();
+    db.safety_crash_ingests[0].evidence_revision = 7;
+    const metadata = db.report_artifacts.find((row) => row.report_id === FRESH_CRASH_REPORT)!.metadata_json as Record<string, unknown>;
+    const snapshot = metadata.safetyPlanSnapshotV1 as Record<string, unknown>;
+    if (mode === "unfenced") delete snapshot.evidenceFence;
+    if (mode === "missing-acquisition") db.safety_crash_ingests = [];
+    if (mode === "bad-revision") db.safety_crash_ingests[0].evidence_revision = Number.MAX_SAFE_INTEGER + 1;
+    if (mode === "wrong-owner") snapshot.workspaceId = "aaaaaaaa-0000-4000-8000-000000000099";
+    if (mode === "place-unread") delete db.projects[1].place_ref;
+    if (mode === "place-changed") db.projects[1].place_ref = "changed";
+    if (mode === "selection-changed") db.reports.find((row) => row.id === FRESH_CRASH_REPORT)!.metadata_json = { safetyIngestSelections: [{ ingestId: "another" }] };
+    const { hash: _hash, ...payload } = snapshot;
+    metadata.safetyPlanSnapshotV1 = { ...payload, hash: safetySeedHash(payload) };
+    const entry = (await load(db)).byId.get(FRESH_CRASH_REPORT)!;
+    expect(entry.standing.state).toBe(mode === "place-changed" || mode === "selection-changed" ? "stale" : "unassessed");
   });
 
   it("keeps another workspace's reports out", async () => {
@@ -143,35 +202,174 @@ describe("loadReportPacketFreshness", () => {
         id: `ingest-bulk-${String(index).padStart(5, "0")}`, workspace_id: FRESH_WS, project_id: FRESH_P1,
         created_at: "2026-10-20T12:30:00.000Z", evidence_revision: 1,
       })),
-      { id: "ingest-p2", workspace_id: FRESH_WS, project_id: FRESH_P2, created_at: "2026-10-20T12:00:01.000Z", evidence_revision: 2 },
+      { id: String((db.safety_crash_ingests[0]).id), workspace_id: FRESH_WS, project_id: FRESH_P2, created_at: EARLIER, evidence_revision: 8 },
     ];
     const { byId } = await load(db);
-    expect(byId.get("r-crash")?.standing).toEqual({ state: "stale", reasons: [PACKET_FRESHNESS_DETAIL.REFRESH_RECOMMENDED] });
+    expect(byId.get(FRESH_CRASH_REPORT)?.standing).toEqual({ state: "stale", reasons: [expect.stringContaining("Selected crash records")] });
   });
 
-  it("applies the Project page's rule on request, which does not read crash acquisitions", async () => {
-    const { byId, queries } = await load(buildFreshnessDb(), { rule: "project_overview", projectId: FRESH_P2 });
-
-    // The rule difference, recorded: the registry calls this packet stale.
-    expect(byId.get("r-crash")?.freshness.label).toBe(PACKET_FRESHNESS_LABELS.CURRENT);
-    expect(queries.some((query) => query.table === "safety_crash_ingests")).toBe(false);
-    expect([...byId.keys()]).toEqual(["r-crash"]);
+  it("uses the same source-aware rule for a project-scoped read", async () => {
+    const { byId, queries } = await load(buildFreshnessDb(), { projectId: FRESH_P2 });
+    expect(byId.get(FRESH_CRASH_REPORT)?.freshness.label).toBe(PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED);
+    expect(queries.find((query) => query.table === "safety_crash_ingests")?.ops).toContainEqual({ verb: "eq", args: ["project_id", FRESH_P2] });
+    expect([...byId.keys()]).toEqual([FRESH_CRASH_REPORT]);
   });
 
-  it("uses the Project page's no-grace comparison for a legacy artifact", async () => {
+  it("preserves legacy receipt grace but detects a later report edit", async () => {
     const db = buildFreshnessDb();
     const project = freshnessProject(FRESH_P1, FRESH_WS, "Main Street corridor");
     const legacy = currentArtifactMetadata(project, GENERATED);
     delete legacy.generationWriteback;
-    db.reports = [{ ...(db.reports as Array<Record<string, unknown>>)[0], id: "r-legacy", updated_at: "2026-10-20T12:05:00.000Z" }];
-    db.report_artifacts = [{ id: "a-legacy", report_id: "r-legacy", generated_at: GENERATED, metadata_json: legacy }];
-
-    const registry = await load(db);
-    const overview = await load(db, { rule: "project_overview" });
-    // Five minutes after generation: inside the registry's 15-minute grace, outside the Project page's.
-    expect(registry.byId.get("r-legacy")?.freshness.label).not.toBe(PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED);
-    expect(overview.byId.get("r-legacy")?.freshness.label).toBe(PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED);
+    db.reports = [{ ...db.reports[0], id: "r-legacy", updated_at: "2026-10-20T12:05:00.000Z" }];
+    db.report_artifacts = [{ id: "a-legacy", report_id: "r-legacy", generated_at: GENERATED, metadata_json: {
+      ...legacy, sourceContext: { ...legacy.sourceContext as object, projectUpdatedAt: EARLIER },
+    } }];
+    expect((await load(db)).byId.get("r-legacy")?.freshness.label).toBe(PACKET_FRESHNESS_LABELS.CURRENT);
+    db.reports[0].updated_at = LATER;
+    expect((await load(db)).byId.get("r-legacy")?.freshness.label).toBe(PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED);
   });
+
+  it.each(["wrong-id", "other-origin", "missing-receipt", "unmatched-revision", "missing-timestamp", "invalid-clock"])(
+    "keeps a cycle-only packet unassessed without a comparable cycle record: %s", async (mode) => {
+      const db = buildFreshnessDb();
+      const source = trackRtpCycle(db);
+      const artifact = db.report_artifacts[0].metadata_json as Record<string, unknown>;
+      if (mode === "wrong-id") source.rtpCycleId = "another-cycle";
+      if (mode === "other-origin") source.reportOrigin = "project_packet";
+      if (mode === "missing-receipt") delete artifact.generationWriteback;
+      if (mode === "unmatched-revision") db.rtp_cycles[0].updated_at = "2026-10-20T11:59:59.000Z";
+      if (mode === "missing-timestamp") source.rtpCycleUpdatedAt = "";
+      if (mode === "invalid-clock") source.rtpCycleUpdatedAt = db.rtp_cycles[0].updated_at = "corrupt";
+      const row = (await load(db)).byId.get("r-current")!;
+      expect(row.standing.state).toBe("unassessed");
+      expect(row.freshness.detail).toContain("RTP cycle");
+      expect(row.evaluation.sourceReviewDriftSummary.unassessedLabels).toContain("Linked RTP cycle cannot be verified");
+    }
+  );
+
+  it("does not assess a cycle read from another workspace", async () => {
+    const db = buildFreshnessDb();
+    trackRtpCycle(db);
+    db.rtp_cycles[0].workspace_id = "other-workspace";
+    const row = (await load(db)).byId.get("r-current")!;
+    expect(row.standing.state).toBe("unassessed");
+    expect(row.evaluation.sourceReviewDriftSummary.unassessedLabels).toContain("Linked RTP cycle unavailable");
+  });
+
+  it("detects a linked cycle edit without changing unrelated packets", async () => {
+    const db = buildFreshnessDb();
+    trackRtpCycle(db);
+    expect((await load(db)).byId.get("r-current")?.standing.state).toBe("current");
+    db.rtp_cycles[0].updated_at = LATER;
+    const result = await load(db);
+    expect(result.byId.get("r-current")?.standing.state).toBe("stale");
+    expect(result.byId.get("r-current")?.evaluation.sourceReviewDriftSummary.labels).toContain("RTP cycle");
+    expect(result.byId.get(FRESH_CRASH_REPORT)?.freshness.detail).toContain("Selected crash records");
+    db.rtp_cycles = [];
+    expect((await load(db)).byId.get("r-current")?.standing.state).toBe("unassessed");
+  });
+
+  it("bounds a selected report read and never includes an id from another workspace", async () => {
+    const fake = createFakeSupabase(buildFreshnessDb());
+    const result = await loadReportPacketFreshness(fake.client, { workspaceId: FRESH_WS, reportIds: ["r-current", "r-decoy"] });
+    expect(result.entries.map((entry) => entry.reportId)).toEqual(["r-current"]);
+    expect(fake.queries.find((query) => query.table === "reports")?.ops).toContainEqual({ verb: "in", args: ["id", ["r-current", "r-decoy"]] });
+    expect(result.entries[0].latestArtifact?.metadata_json).toHaveProperty("generationWriteback");
+    const empty = createFakeSupabase(buildFreshnessDb());
+    expect(await loadReportPacketFreshness(empty.client, { workspaceId: FRESH_WS, reportIds: [] })).toEqual({
+      entries: [],
+      failures: [],
+      reportsUnavailable: false,
+    });
+    expect(empty.queries).toEqual([]);
+  });
+
+  it("reads selected ids in bounded batches without losing a later batch", async () => {
+    const db = buildFreshnessDb();
+    const template = db.reports[0];
+    db.reports = Array.from({ length: 205 }, (_, index) => ({ ...template, id: `selected-${index}`, generated_at: null, latest_artifact_kind: null }));
+    const ids = db.reports.map((row) => String(row.id));
+    const fake = createFakeSupabase(db);
+    const result = await loadReportPacketFreshness(fake.client, { workspaceId: FRESH_WS, reportIds: ids });
+    expect(result.failures).toEqual([]);
+    expect(result.entries.map((entry) => entry.reportId).sort()).toEqual(ids.sort());
+    const filters = fake.queries.filter((query) => query.table === "reports").flatMap((query) => query.ops.filter((op) => op.verb === "in"));
+    expect(filters).toHaveLength(6);
+    expect(filters.every((op) => (op.args[1] as string[]).length <= 100)).toBe(true);
+  });
+
+  it("keeps thrown and schema-pending evidence reads explicit", async () => {
+    const failures = {};
+    Object.defineProperty(failures, "safety_crash_ingests", { get: () => { throw new Error("transport interrupted"); } });
+    const thrown = await load(buildFreshnessDb(), { failures });
+    expect(thrown.byId.get("r-current")?.standing.state).toBe("unassessed");
+    expect(thrown.result.failures).toEqual([expect.objectContaining({ message: "transport interrupted", pending: false })]);
+    const pending = await load(buildFreshnessDb(), { failures: { reports: "column reports.metadata_json does not exist" } });
+    expect(pending.result.entries).toEqual([]);
+    expect(pending.result.failures).toEqual([expect.objectContaining({ pending: true })]);
+  });
+
+  it("refuses the prefix after a later reports page fails across selected batches", async () => {
+    const db = buildFreshnessDb();
+    const template = db.reports[0];
+    db.reports = Array.from({ length: 101 }, (_, index) => ({ ...template, id: `selected-${index}` }));
+    let reads = 0;
+    const failures = {};
+    Object.defineProperty(failures, "reports", { get: () => ++reads > 2 ? "later batch denied" : undefined });
+    const result = await loadReportPacketFreshness(createFakeSupabase(db, failures).client, {
+      workspaceId: FRESH_WS, reportIds: db.reports.map((row) => String(row.id)),
+    });
+    expect(reads).toBe(3);
+    expect(result.entries).toEqual([]);
+    expect(result.failures).toEqual([expect.objectContaining({ message: "later batch denied" })]);
+  });
+
+  it("checks saved comparison identity and leaves unverified live evidence unassessed", async () => {
+    const selection = guidedReportSelectionFixture();
+    const db = buildFreshnessDb();
+    const project = freshnessProject(selection.payload.projectId, selection.payload.workspaceId, "Comparison project");
+    db.projects = [project];
+    db.reports = [{ ...db.reports[0], workspace_id: selection.payload.workspaceId, project_id: selection.payload.projectId,
+      report_type: "analysis_summary", metadata_json: { guidedComparisonSelectionV1: selection } }];
+    db.report_artifacts = [{ id: "a-guided", report_id: db.reports[0].id, generated_at: GENERATED,
+      metadata_json: { ...currentArtifactMetadata(project, GENERATED), guidedComparisonSelectionV1: selection } }];
+    const read = () => loadReportPacketFreshness(createFakeSupabase(db).client, { workspaceId: selection.payload.workspaceId });
+    expect((await read()).entries[0].freshness.label).toBe("Comparison evidence unassessed");
+    delete (db.report_artifacts[0].metadata_json as Record<string, unknown>).guidedComparisonSelectionV1;
+    expect((await read()).entries[0].freshness).toMatchObject({ label: PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED,
+      detail: "The saved guided comparison differs from the retained artifact." });
+    db.reports[0].metadata_json = { guidedComparisonSelectionV1: { version: 999 } };
+    expect((await read()).entries[0].standing.state).toBe("unassessed");
+  });
+
+  it.each(["reports", "safety_crash_ingests"])("refuses the prefix after a later %s page fails", async (table) => {
+    const db = buildFreshnessDb();
+    db.safety_crash_ingests.push(...Array.from({ length: 501 }, (_, index) => ({
+      id: `i-${index}`, workspace_id: FRESH_WS, project_id: FRESH_P1, created_at: EARLIER,
+    })));
+    let reads = 0;
+    const failures = {};
+    Object.defineProperty(failures, table, { get: () => ++reads > 1 ? "second page denied" : undefined });
+    const { result, byId } = await load(db, { failures });
+    expect(reads).toBe(2);
+    expect(result.failures).toEqual([expect.objectContaining({ message: "second page denied", pending: false })]);
+    if (table === "reports") expect(result.entries).toEqual([]);
+    else {
+      expect(result.entries).toHaveLength(6);
+      expect(byId.get("r-current")?.standing.state).toBe("unassessed");
+      expect(byId.get("r-edited")?.standing.state).toBe("stale");
+    }
+  });
+
+  it("keeps unrelated project timestamps and other-workspace safety acquisitions from changing standing", async () => {
+    const db = buildFreshnessDb();
+    db.projects[0].updated_at = LATER;
+    db.safety_crash_ingests.push({ id: "foreign", workspace_id: "other-workspace", project_id: FRESH_P1, created_at: LATER });
+    expect((await load(db)).byId.get("r-current")?.standing.state).toBe("current");
+    db.safety_crash_ingests.push({ id: "new-local", workspace_id: FRESH_WS, project_id: FRESH_P1, created_at: LATER });
+    expect((await load(db)).byId.get("r-current")?.standing.state).toBe("current");
+  });
+
 });
 
 describe("the freshness projections name real columns", () => {
