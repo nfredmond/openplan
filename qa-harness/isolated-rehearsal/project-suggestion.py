@@ -36,8 +36,8 @@ SOURCES = {
 }
 OPERATOR_SOURCES = {
     "grant-screen-guard.cjs": "b04d546e159d674318bf4c97ddb03b5adbad5bf21d12e010293534f317bf1ea8",
-    "award_follow_review.cjs": "d3b30f770799fc68af09d73775b780f10639b4fcc08f5cfd55e31a35334a2c2f",
-    "award_follow_review.py": "73d2a6a4fead753501a438e7014fce2cb5fa792332d0165ee02d4ea9ef0268c7",
+    "award_follow_review.cjs": "5e2a0a48c0c152b53d0ab7dea55b80fefd2a55635c3f9723b0c3f952a8acee94",
+    "award_follow_review.py": "a2ea7958daed1bb8f655af4feb25168c7fa572045f35af244673bc8cf33ddc61",
 }
 WORKFLOW = ["initial", "manual-selected", "manual-reviewed", "linked-reloaded",
             "unlink-selected", "unlinked-reloaded"]

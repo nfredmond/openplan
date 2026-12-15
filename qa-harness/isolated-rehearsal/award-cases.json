@@ -1209,6 +1209,48 @@
       "setLinkConflict(false);",
       "billing-invoice-funding-award-linker.test.tsx",
       "keeps a stale invoice on the conflict notice"
+    ],
+    [
+      "src/lib/invoicing/invoice-records.ts",
+      "options?.classifyRecord?.(record, items, now) ?? null",
+      "options?.classifyRecord?.(record, items.map(row => ({ ...row })), new Date(now.getTime())) ?? null",
+      "billing-invoice-records.test.ts",
+      ""
+    ],
+    [
+      "src/lib/invoicing/invoice-records.ts",
+      "options?.classifyRecord?.(record, items, now) ?? null",
+      "options?.classifyRecord?.(record, items.filter(row => row.status !== \"paid\"), now) ?? null",
+      "billing-invoice-records.test.ts",
+      "keeps paid and rejected records out before classification and the queue limit"
+    ],
+    [
+      "src/lib/invoicing/invoice-records.ts",
+      "options?.classifyRecord?.(record, items, now) ?? null",
+      "options?.classifyRecord?.(record, items.filter(row => row.status !== \"rejected\"), now) ?? null",
+      "billing-invoice-records.test.ts",
+      "keeps paid and rejected records out before classification and the queue limit"
+    ],
+    [
+      "src/lib/invoicing/invoice-records.ts",
+      "options?.classifyRecord?.(record, items, now) ?? null",
+      "options?.classifyRecord?.(record, items.map(row => ({ ...row, amount: 0 })), now) ?? null",
+      "billing-invoice-records.test.ts",
+      "keeps paid and rejected records out before classification and the queue limit"
+    ],
+    [
+      "src/lib/invoicing/invoice-records.ts",
+      "options?.classifyRecord?.(record, items, now) ?? null",
+      "options?.classifyRecord?.(record, items, new Date(now.getTime() + 1)) ?? null",
+      "billing-invoice-records.test.ts",
+      "keeps paid and rejected records out before classification and the queue limit"
+    ],
+    [
+      "src/lib/invoicing/invoice-records.ts",
+      "options?.classifyRecord?.(record, items, now) ?? null",
+      "options?.classifyRecord?.(record, items.slice().reverse(), now) ?? null",
+      "billing-invoice-records.test.ts",
+      "keeps paid and rejected records out before classification and the queue limit"
     ]
   ]
 }
