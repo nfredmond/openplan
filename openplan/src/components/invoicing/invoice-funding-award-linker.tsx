@@ -133,7 +133,8 @@ function InvoiceFundingAwardLinkerSession({
   }, [autoSelectExactMatch, isFocusedRow, currentFundingAwardId, exactMatchAward, hasManualSelection]);
 
   const selectedManaged = selectedAward?.managed;
-  const termsSourceKey = JSON.stringify([workspaceId, projectId, selectedFundingAwardId, selectedManaged]);
+  const awardProjectId = selectedAward?.projectId ?? null;
+  const termsSourceKey = JSON.stringify([workspaceId, projectId, selectedFundingAwardId, awardProjectId, selectedManaged]);
   const terms = termsRead?.key === termsSourceKey ? termsRead.data : null;
   const termsReviewKey = terms ? JSON.stringify([
     selectedFundingAwardId, terms.award.current_handoff_revision_id,
@@ -154,7 +155,7 @@ function InvoiceFundingAwardLinkerSession({
         .then(async (response) => {
           const data = await response.json();
           if (!response.ok) throw new Error(data.error || "Award conditions could not be loaded.");
-          const validated = readInvoiceAwardTerms(data, workspaceId, { fundingAwardId: selectedFundingAwardId, projectId, managed: selectedManaged === true || managedAwards.current.has(selectedFundingAwardId) });
+          const validated = readInvoiceAwardTerms(data, workspaceId, { fundingAwardId: selectedFundingAwardId, projectId, awardProjectId, managed: selectedManaged === true || managedAwards.current.has(selectedFundingAwardId) });
           if (!cancelled) {
             if (validated.award.latest_handoff_revision_id) managedAwards.current.add(selectedFundingAwardId);
             setTermsRead({ key: termsSourceKey, data: validated });
@@ -165,7 +166,7 @@ function InvoiceFundingAwardLinkerSession({
         });
     }
     return () => { cancelled = true; };
-  }, [canWrite, selectedFundingAwardId, linkChangeBlocked, workspaceId, projectId, selectedManaged, termsSourceKey]);
+  }, [canWrite, selectedFundingAwardId, linkChangeBlocked, workspaceId, projectId, awardProjectId, selectedManaged, termsSourceKey]);
 
   function selectAward(awardId: string) {
     if (isSaving || ceilingWhy || currentLinkProtected || currentAwardUnavailable) return;
@@ -251,6 +252,9 @@ function InvoiceFundingAwardLinkerSession({
             </p>
           </div>
 
+          {!projectId && terms?.award.project_id && hasChanges ? (
+            <p className="text-sm">Saving this link will also assign this invoice to the award’s project.</p>
+          ) : null}
           {selectedFundingAwardId && !linkChangeBlocked && !terms && !error ? <p role="status" className="text-xs text-muted-foreground">Loading award conditions.</p> : null}
           {terms && !terms.award.latest_handoff_revision_id ? <p className="text-xs text-muted-foreground">No award conditions are recorded. Reimbursement eligibility remains unassessed.</p> : null}
           {terms?.award.latest_handoff_revision_id && !terms.effectiveTerms ? <p role="alert">No effective award terms are available. Reimbursement cannot be saved against this managed award.</p> : null}

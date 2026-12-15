@@ -329,7 +329,7 @@ describe("project and program funding operations", () => {
     }
   });
 
-  it("adds a project exact invoice-award relink action when the match is unambiguous", () => {
+  it("offers a project invoice award suggestion subject to human approval", () => {
     const context = buildProjectContext();
     context.fundingSummary.pursueCount = 1;
     context.fundingSummary.awardCount = 1;
@@ -343,7 +343,17 @@ describe("project and program funding operations", () => {
     const action = links.find((link) => link.id === "project-link-invoice-award");
 
     expect(action).toBeDefined();
-    expect(action?.label).toBe("Link exact invoice to award");
+    expect(action?.label).toBe("Review proposed invoice award link");
+    expect(action?.approval).toBe("approval_required");
+    expect(action?.reason).toContain("suggested invoice award link");
+    expect(action?.reason).toContain("Verify eligibility and award terms");
+    expect(action?.reason).toContain("responsible human approval before linking");
+    expect(action?.reason).toContain("does not authorize a link");
+    expect(action?.auditNote).toContain("After human approval");
+    const panel = links.find((link) => link.id === `${context.kind}-funding-agent`);
+    expect(panel?.statusLabel).toBe("1 suggested link");
+    expect(panel?.reason).toContain("suggested invoice award link");
+    expect(panel?.reason).toContain("responsible human approval before linking");
     expect(action?.executeAction?.kind).toBe("link_billing_invoice_funding_award");
     expect(links.find((link) => link.id === "project-create-reimbursement-record")).toBeUndefined();
     if (action?.executeAction?.kind === "link_billing_invoice_funding_award") {
@@ -353,7 +363,7 @@ describe("project and program funding operations", () => {
     }
   });
 
-  it("adds a program exact invoice-award relink action when the linked-project match is unambiguous", () => {
+  it("offers a supplied project suggestion from a program subject to human approval", () => {
     const context = buildProgramContext();
     context.fundingSummary.pursueCount = 1;
     context.fundingSummary.awardCount = 1;
@@ -367,7 +377,17 @@ describe("project and program funding operations", () => {
     const action = links.find((link) => link.id === "program-link-invoice-award");
 
     expect(action).toBeDefined();
-    expect(action?.label).toBe("Link exact invoice to award");
+    expect(action?.label).toBe("Review proposed invoice award link");
+    expect(action?.approval).toBe("approval_required");
+    expect(action?.reason).toContain("suggested invoice award link");
+    expect(action?.reason).toContain("Verify eligibility and award terms");
+    expect(action?.reason).toContain("responsible human approval before linking");
+    expect(action?.reason).toContain("does not authorize a link");
+    expect(action?.auditNote).toContain("After human approval");
+    const panel = links.find((link) => link.id === `${context.kind}-funding-agent`);
+    expect(panel?.statusLabel).toBe("1 suggested link");
+    expect(panel?.reason).toContain("suggested invoice award link");
+    expect(panel?.reason).toContain("responsible human approval before linking");
     expect(action?.executeAction?.kind).toBe("link_billing_invoice_funding_award");
     expect(links.find((link) => link.id === "program-create-reimbursement-record")).toBeUndefined();
     if (action?.executeAction?.kind === "link_billing_invoice_funding_award") {
@@ -409,5 +429,31 @@ describe("project and program funding operations", () => {
     expect(fundingAgent?.reason).toContain("Saved comparison context from Grant Planning Packet can support grant planning language");
     expect(fundingAgent?.reason).toContain("does not prove award likelihood");
     expect(fundingRecord?.reason).toContain("Saved comparison context from Grant Planning Packet can support grant planning language");
+  });
+});
+
+
+describe("program funding review without a project pair", () => {
+  it("preserves a recorded positive balance in project review navigation", () => {
+    const context = buildProgramContext();
+    Object.assign(context.fundingSummary, { awardCount: 1, pursueCount: 1, uninvoicedAwardAmount: 100 });
+    const review = buildAssistantOperations(context).find((link) => link.id === "program-reimbursement-lane");
+    expect(review?.statusLabel).toBe("Uninvoiced $100");
+    expect(review?.executeAction).toBeUndefined();
+  });
+
+  it.each([null, 0])("keeps review navigation with an unassessed or zero uninvoiced balance %s", (uninvoicedAwardAmount) => {
+    const context = buildProgramContext();
+    Object.assign(context.fundingSummary, { awardCount: 1, pursueCount: 1, uninvoicedAwardAmount });
+    const links = buildAssistantOperations(context);
+    const review = links.find((link) => link.id === "program-reimbursement-lane");
+    expect(review?.href).toBe("/projects/project-1#project-invoices");
+    expect(review?.executionMode).toBe("navigate");
+    expect(review?.statusLabel).toBe("Review project invoices");
+    expect(review?.approval).toBe("review");
+    expect(review?.executeAction).toBeUndefined();
+    expect(review?.reason).toContain("do not establish a unique project invoice award link");
+    expect(review?.reason).toContain("without preselecting a pair");
+    expect(links.find((link) => link.id === "program-link-invoice-award")).toBeUndefined();
   });
 });

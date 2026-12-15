@@ -21,13 +21,15 @@ function record(value: unknown): value is Record<string, unknown> {
 export function readInvoiceAwardTerms(value: unknown, workspaceId: string, selection: {
   fundingAwardId: string;
   projectId: string | null;
+  awardProjectId: string | null;
   managed?: boolean;
 }): InvoiceAwardTerms {
   if (!record(value) || !record(value.award) || !Array.isArray(value.history)) throw new Error("Award terms response is unavailable.");
   const award = value.award;
   if (award.id !== selection.fundingAwardId || award.workspace_id !== workspaceId ||
     !(award.project_id === null || (typeof award.project_id === "string" && award.project_id.length > 0)) ||
-    (award.project_id !== null && award.project_id !== selection.projectId)) {
+    award.project_id !== selection.awardProjectId ||
+    (selection.projectId && award.project_id !== null && award.project_id !== selection.projectId)) {
     throw new Error("Award terms do not match the selected workspace and project.");
   }
   for (const key of ["current_handoff_revision_id", "latest_handoff_revision_id", "currency_code"]) {

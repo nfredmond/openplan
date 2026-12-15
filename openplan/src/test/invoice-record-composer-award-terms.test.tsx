@@ -41,6 +41,40 @@ afterEach(()=>{vi.unstubAllGlobals();});
 // pointer interception still require root's identified desktop/390px journey.
 
 describe("invoice award review lifecycle, prepared and unrun",()=>{
+  it("explains the award project before saving an invoice without a separate project choice", async () => {
+    const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => response(url === invoicesUrl ? {} : terms()));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<InvoiceRecordComposer {...props} defaultProjectId={null} defaultFundingAwardId={null} />);
+    open();
+    fireEvent.change(within(dialog()).getByLabelText("Funding award"), { target: { value: a1 } });
+    await within(dialog()).findByText("Saving will assign this invoice to the award’s project, Synthetic project.");
+    expect(within(dialog()).getByLabelText("Project")).toHaveValue("");
+    review();
+    toSubmit();
+    await waitFor(() => expect(urls(fetchMock)).toEqual([handoffUrl, handoffUrl, invoicesUrl]));
+    const request = fetchMock.mock.calls[2][1]!;
+    expect(request.method).toBe("POST");
+    const body = JSON.parse(String(request.body));
+    expect(body).toMatchObject({ workspaceId, fundingAwardId: a1, awardHandoffRevisionId: r1, currencyCode: "EUR", amount: "100.01" });
+    expect(body).not.toHaveProperty("projectId");
+  });
+
+  it.each([null, handoffId(51)])("refuses a changed award project %s on the final read of a projectless invoice", async (returnedProject) => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(response(terms())).mockResolvedValueOnce(
+      response({ ...terms(), award: { ...terms().award, project_id: returnedProject } })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    render(<InvoiceRecordComposer {...props} defaultProjectId={null} />);
+    open();
+    await within(dialog()).findByRole("checkbox", { name: reviewName });
+    review();
+    toSubmit();
+    await waitFor(() => expect(dialog()).toHaveTextContent("Award terms do not match the selected workspace and project."));
+    expect(saveButton()).toBeDisabled();
+    expect(within(dialog()).queryByRole("checkbox", { name: reviewName })).toBeNull();
+    expect(urls(fetchMock)).toEqual([handoffUrl, handoffUrl]);
+  });
+
   it("selects project and award normally, reviews inside the active dialog, and preserves exact request binding", async () => {
     const fetchMock = vi.fn(async (url: unknown, _init?: RequestInit) =>
       response(String(url) === "/api/invoicing/invoices" ? {} : terms()));
@@ -196,7 +230,7 @@ describe("invoice award review lifecycle, prepared and unrun",()=>{
   it("clears review after project selection changes even when the award remains available", async () => {
     const data = { ...terms(), award: { ...terms().award, project_id: null } };
     vi.stubGlobal("fetch", vi.fn(async () => response(data)));
-    render(<InvoiceRecordComposer {...props} />);open();
+    render(<InvoiceRecordComposer {...props} fundingAwards={[{ ...props.fundingAwards[0], projectId: null }]} />);open();
     await screen.findByRole("checkbox", { name: reviewName });review();
     fireEvent.change(screen.getByLabelText("Project"), { target: { value: "" } });
     expect(await screen.findByRole("checkbox", { name: reviewName })).not.toBeChecked();

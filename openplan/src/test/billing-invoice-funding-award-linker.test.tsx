@@ -52,7 +52,7 @@ function invalidHandoff(kind: string) {
     case "missing latest version": data.award.latest_handoff_revision_id = "unavailable"; break;
     case "inconsistent version pointers": data.award.latest_handoff_revision_id = null; break;
     case "missing current version": data.award.current_handoff_revision_id = "unavailable"; break;
-    case "incomplete current terms": delete (data.history[0].terms as Partial<typeof data.history[0].terms>).recipient; break;
+    case "incomplete current terms": delete (data.history[0].terms as Partial<ReturnType<typeof awardTermsFixture>>).recipient; break;
     case "ineffective current terms": data.history[0].terms.effective = false; break;
     case "wrong currency": data.history[0].terms.currency.code = "CAD"; break;
     case "missing currency": data.award.currency_code = null; break;
@@ -82,6 +82,48 @@ describe("InvoiceFundingAwardLinker", () => {
   beforeEach(() => {
     refreshMock.mockReset();
     vi.restoreAllMocks();
+  });
+
+  it.each([false, true])("can assign the selected award’s project to a projectless invoice (managed %s)", async (managed) => {
+    const data = managed ? handoff("revision-1", "USD") : handoff();
+    const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => ({
+      ok: true,
+      json: async () => url.endsWith("/handoff") ? data : { invoice: { id: "invoice-1", project_id: "project-1" } },
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<InvoiceFundingAwardLinker {...baseProps} projectId={null} fundingAwards={[{ ...openAward, managed }]} />);
+    fireEvent.change(screen.getByLabelText("Funding award link"), { target: { value: openAward.id } });
+    await screen.findByText("Saving this link will also assign this invoice to the award’s project.");
+    const save = screen.getByRole("button", { name: "Save funding link" });
+    if (managed) {
+      expect(save).toBeDisabled();
+      fireEvent.click(screen.getByText("Review current award conditions"));
+      fireEvent.click(screen.getByLabelText("I reviewed the current award conditions and currency."));
+    }
+    expect(save).toBeEnabled();
+    fireEvent.click(save);
+    await waitFor(() => expect(refreshMock).toHaveBeenCalledTimes(1));
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      "/api/funding-awards/award-1/handoff", "/api/invoicing/invoices/invoice-1",
+    ]);
+    expect(fetchMock.mock.calls[1][1]?.method).toBe("PATCH");
+    expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body))).toEqual({
+      workspaceId: "workspace-1", fundingAwardId: "award-1",
+      ...(managed ? { awardHandoffRevisionId: "revision-1", currencyCode: "USD" } : {}),
+    });
+  });
+
+  it.each(["other-project", null])("blocks an unexpected award project %s even when the invoice has none", async (returnedProject) => {
+    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => handoff(null, null, openAward.id, returnedProject) }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<InvoiceFundingAwardLinker {...baseProps} projectId={null} />);
+    fireEvent.change(screen.getByLabelText("Funding award link"), { target: { value: openAward.id } });
+    expect(await screen.findByRole("alert")).toHaveTextContent("Award terms do not match the selected workspace and project.");
+    const save = screen.getByRole("button", { name: "Save funding link" });
+    expect(save).toBeDisabled();
+    fireEvent.click(save);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(refreshMock).not.toHaveBeenCalled();
   });
 
   it("filters award options to the linked project and patches the invoice link", async () => {

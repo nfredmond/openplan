@@ -84,7 +84,7 @@ function invalidComposerHandoff(kind: string) {
     case "missing latest version": data.award.latest_handoff_revision_id = handoffId(50); break;
     case "inconsistent version pointers": data.award.latest_handoff_revision_id = null; break;
     case "missing current version": data.award.current_handoff_revision_id = handoffId(50); break;
-    case "incomplete current terms": delete (data.history[0].terms as Partial<typeof data.history[0].terms>).recipient; break;
+    case "incomplete current terms": delete (data.history[0].terms as Partial<ReturnType<typeof awardTermsFixture>>).recipient; break;
     case "ineffective current terms": data.history[0].terms.effective = false; break;
     case "wrong currency": data.history[0].terms.currency.code = "EUR"; break;
     case "missing currency": data.award.currency_code = null; break;

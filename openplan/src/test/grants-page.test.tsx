@@ -1250,14 +1250,16 @@ describe("GrantsPage", () => {
     expect(invoiceRecordsSelectMock).toHaveBeenCalledWith(expect.stringContaining("project_id, funding_award_id, invoice_number, status, due_date"), { count: "exact" });
   });
 
-  it("passes retained terms to the Grants composer when only the current reference remains", async () => {
+  it("keeps the Grants composer closed when a current reference leaves reimbursement unassessed", async () => {
     seedComposerStackAward();
     const sample = (await fundingAwardsOrderMock()).data[0];
     fundingAwardsOrderMock.mockResolvedValue({ data: [{ ...sample, current_handoff_revision_id: "current" }], error: null });
     await renderPage({ tab: "awards" });
-    expect(invoiceRecordComposerMock).toHaveBeenCalledWith(expect.objectContaining({
-      fundingAwards: [expect.objectContaining({ id: "award-1", managed: true, projectId: "project-1" })],
-    }));
+    expect(invoiceRecordComposerMock).not.toHaveBeenCalled();
+    const register = document.getElementById("grants-awards-reimbursement")!;
+    const uninvoiced = within(register).getByText("Uninvoiced", { selector: "p.module-summary-label" });
+    expect(uninvoiced.parentElement!.querySelector(".module-summary-value")).toHaveTextContent(/^Unassessed$/);
+    expect(register.querySelector("#grants-reimbursement-composer")).toBeNull();
   });
 
   it("requests complete version-bound funding sources and refuses a truncated successful read", async () => {

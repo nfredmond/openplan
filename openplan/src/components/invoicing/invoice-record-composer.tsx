@@ -192,8 +192,11 @@ function InvoiceRecordComposerSession({
     }
     const current = termsFor(values);
     if (!current) return <p role="status">Loading current award terms. Review is pending.</p>;
+    const projectNotice = !values.projectId && current.award.project_id ? (
+      <p>Saving will assign this invoice to the award’s project, {projects.find((project) => project.id === current.award.project_id)?.name ?? "name unavailable"}.</p>
+    ) : null;
     if (!current.award.latest_handoff_revision_id) {
-      return <p>No retained award conditions are recorded. Award applicability remains unassessed.</p>;
+      return <>{projectNotice}<p>No retained award conditions are recorded. Award applicability remains unassessed.</p></>;
     }
     if (!current.award.current_handoff_revision_id) {
       return <p role="alert">No effective award terms are available. Reimbursement cannot be saved against this managed award.</p>;
@@ -202,6 +205,7 @@ function InvoiceRecordComposerSession({
     return (
       <details open>
         <summary>Current award terms for reimbursement</summary>
+        {projectNotice}
         <p className="text-sm break-words">
           Current version: {current.award.current_handoff_revision_id}. Currency: {current.award.currency_code}.
         </p>
@@ -216,7 +220,7 @@ function InvoiceRecordComposerSession({
         </label>
       </details>
     );
-  }, [selectionKey, termsRead, termsFor, reviewKeyFor, reviewedTermsKey]);
+  }, [selectionKey, termsRead, termsFor, reviewKeyFor, reviewedTermsKey, projects]);
 
   const steps = useMemo<GuidedFlowStep<InvoiceValues>[]>(
     () => [
@@ -585,7 +589,12 @@ function InvoiceRecordComposerSession({
         let fresh:InvoiceAwardTerms;
         try {
           if(!response.ok)throw new Error(data.error??"Award terms unavailable");
-          fresh=readInvoiceAwardTerms(data,workspaceId,{...values,managed:fundingAwards.find((award)=>award.id===values.fundingAwardId)?.managed === true || managedAwards.current.has(values.fundingAwardId) || Boolean(bound.award.latest_handoff_revision_id)});
+          fresh = readInvoiceAwardTerms(data, workspaceId, {
+            ...values,
+            awardProjectId: bound.award.project_id,
+            managed: fundingAwards.find((award) => award.id === values.fundingAwardId)?.managed === true ||
+              managedAwards.current.has(values.fundingAwardId) || Boolean(bound.award.latest_handoff_revision_id),
+          });
         } catch(error){setTermsRead({key:selectionKey(values),status:"error",message:String(error)});setReviewedTermsKey(null);throw error;}
         if(fresh.award.current_handoff_revision_id!==bound.award.current_handoff_revision_id || fresh.award.currency_code!==bound.award.currency_code || fresh.award.latest_handoff_revision_id!==bound.award.latest_handoff_revision_id || JSON.stringify(fresh.effectiveTerms)!==JSON.stringify(bound.effectiveTerms)){
           setTermsRead({key:selectionKey(values),status:"ready",data:fresh});setReviewedTermsKey(null);throw new Error("Award terms changed. Review the current version before saving.");
@@ -663,7 +672,9 @@ function InvoiceRecordComposerSession({
   }, [resubmits, canWrite, flow, invalidateSelection, workspaceCalendar]);
 
   const selectedAwardId=flow.values.fundingAwardId; const selectedProjectId=flow.values.projectId;
-  const selectedManaged=fundingAwards.find((award)=>award.id===selectedAwardId)?.managed;
+  const selectedAward = fundingAwards.find((award) => award.id === selectedAwardId);
+  const selectedManaged = selectedAward?.managed;
+  const awardProjectId = selectedAward?.projectId ?? null;
   const requestKey=selectionKey(flow.values); const flowOpen=flow.isOpen;
   useEffect(()=>{
     if(!canWrite || !flowOpen || !selectedAwardId)return;
@@ -672,12 +683,12 @@ function InvoiceRecordComposerSession({
       const data=await response.json();
       if(controller.signal.aborted || !active.current || epoch.current!==requestEpoch)return;
       if(!response.ok)throw new Error(data.error??"Award terms unavailable");
-      const current=readInvoiceAwardTerms(data,workspaceId,{fundingAwardId:selectedAwardId,projectId:selectedProjectId,managed:selectedManaged === true || managedAwards.current.has(selectedAwardId)});
+      const current=readInvoiceAwardTerms(data,workspaceId,{fundingAwardId:selectedAwardId,projectId:selectedProjectId,awardProjectId,managed:selectedManaged === true || managedAwards.current.has(selectedAwardId)});
       if(current.award.latest_handoff_revision_id)managedAwards.current.add(selectedAwardId);
       setTermsRead({key:requestKey,status:"ready",data:current});
     }).catch((error)=>{if(!controller.signal.aborted && active.current && epoch.current===requestEpoch)setTermsRead({key:requestKey,status:"error",message:String(error)});});
     return ()=>controller.abort();
-  },[canWrite,flowOpen,selectedAwardId,selectedProjectId,selectionEpoch,workspaceId,requestKey,selectedManaged]);
+  },[canWrite,flowOpen,selectedAwardId,selectedProjectId,selectionEpoch,workspaceId,requestKey,selectedManaged,awardProjectId]);
   if (!canWrite) {
     return (
       <article className="border border-border/70 bg-[linear-gradient(180deg,rgba(255,255,255,0.74),rgba(246,248,244,0.96))] px-5 py-5 shadow-[0_18px_40px_rgba(15,23,42,0.04)] dark:bg-[linear-gradient(180deg,rgba(15,23,32,0.86),rgba(11,18,26,0.96))]">

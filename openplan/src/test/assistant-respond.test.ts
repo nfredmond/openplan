@@ -1183,3 +1183,41 @@ describe("the workspace funding answers count projects in plain words", () => {
     }
   });
 });
+
+
+describe("project and program invoice award suggestion wording", () => {
+  it.each(["project", "program"] as const)("keeps %s proposed links subject to review and human approval", (kind) => {
+    const context = kind === "project" ? buildProjectContextWithOverdue(0) : buildProgramContextWithOverdue(0);
+    Object.assign(context.fundingSummary, {
+      closingSoonCount: 0, pursueCount: 1, leadOpportunity: null, awardCount: 1,
+      exactInvoiceAwardRelink: { invoiceId: "invoice-suggested", fundingAwardId: "award-suggested" },
+    });
+    const preview = buildAssistantPreview(context);
+    const response = buildAssistantResponse(context, `${kind}-funding`);
+    const surfaces = [
+      preview.facts.join(" "), preview.operatorCue?.detail ?? "", response.summary,
+      response.findings.join(" "), ...response.nextSteps,
+    ];
+    expect(preview.operatorCue?.title).toBe("Review proposed invoice award link");
+    expect(response.summary).toContain("suggested invoice award link");
+    expect(response.nextSteps.join(" ")).toContain("suggested invoice award link");
+    for (const surface of surfaces.filter((text) => /suggested invoice award link/.test(text))) {
+      expect(surface).toContain("human approval before linking");
+    }
+    expect(preview.facts.join(" ")).toContain("Verify eligibility and award terms");
+    expect(preview.operatorCue?.detail).toContain("Verify eligibility and award terms");
+    expect(response.findings.join(" ")).toContain("Verify eligibility and award terms");
+    expect(response.nextSteps.join(" ")).toContain("Verify eligibility and award terms");
+    expect(response.evidence).toContain("Suggested invoice award link: Review and human approval required");
+    const shown = JSON.stringify([preview, response]);
+    expect(shown).not.toMatch(/exact (?:invoice|match|relink)|relink is ready|repaired directly|safe enough to auto-execute|eligible invoice/i);
+  });
+
+  it.each(["project", "program"] as const)("describes absent %s suggestions without claiming execution eligibility", (kind) => {
+    const context = kind === "project" ? buildProjectContextWithOverdue(0) : buildProgramContextWithOverdue(0);
+    const response = buildAssistantResponse(context, `${kind}-funding`);
+    expect(response.findings.join(" ")).toContain("Review the project register without preselecting a pair");
+    expect(response.evidence).toContain("Suggested invoice award link: None from this context");
+    expect(JSON.stringify(response)).not.toMatch(/exact invoice relink ready|safe enough to auto-execute/i);
+  });
+});
