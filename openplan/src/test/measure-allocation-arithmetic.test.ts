@@ -774,6 +774,20 @@ describe("measure allocation — the annual administration cap", () => {
     expect(cents(result.allocableAmount) + cents(30000)).toBe(cents(4812340.17));
   });
 
+  it("refuses an unreadable known total instead of restarting the annual cap", () => {
+    const outcome = allocateCedar({
+      capWindow: { priorTakesKnown: true, priorTakenByOffTheTopId: { administration: "unreadable" } },
+    });
+    expect(outcome).toMatchObject({ ok: false, reason: "prior_deductions_invalid" });
+  });
+
+  it("accepts an empty year with no earlier deductions", () => {
+    const outcome = unwrap(allocateCedar({ capWindow: { priorTakesKnown: true } }));
+    // 1 percent of 4,812,340.17 is 48,123.4017 before rounding to cents.
+    expect(outcome.offTheTop[0]?.amount).toBe(48123.4);
+    expect(outcome.offTheTop[0]?.capStatus).toBe("within_cap");
+  });
+
   it("takes nothing more once the cap is exhausted", () => {
     const result = unwrap(
       allocateCedar({
@@ -972,4 +986,79 @@ describe("recipient rounding stays nonnegative", () => {
  it("retains exact ordinary shares", () => {
   expect(allocate("4.00", [1, 1, 1, 1]).shares.map(share => share.amount)).toEqual([1, 1, 1, 1]);
  });
+});
+
+
+describe("measure allocation chronological annual limits", () => {
+  function proposed({ receipt = "80.00", cap = 100, basis = "fiscal_year", other = "0.00", future = "80.00" } = {}) {
+    const rule = parseMeasureAllocationRule({
+      version: 1,
+      offTheTop: [{ id: "admin", label: "Administration", percent: 100, ...(basis ? { capAmount: cap, capBasis: basis } : {}) }],
+      categories: [{ id: "all", label: "All uses", percentOfAllocable: 100, distribution: { kind: "pooled" } }],
+    });
+    return allocateMeasureReceipt({
+      rule, receiptAmount: receipt,
+      capWindow: {
+        priorTakesKnown: true, priorTakenByOffTheTopId: {},
+        subsequentAnnualLimitsByOffTheTopId: { admin: [{ periodLabel: "Q2", capAmount: future, otherTakenAmount: other }] },
+      },
+    });
+  }
+
+  it("keeps an earlier 80 deduction when a later 130 limit has already allowed 50", () => {
+    const result = unwrap(proposed({ receipt: "100.00", cap: 80, other: "50.00", future: "130.00" }));
+    expect(result.offTheTop[0]).toMatchObject({ amount: 80, capAmount: 80, capStatus: "capped" });
+    expect(result.allocableAmount).toBe(20);
+  });
+
+  it("does not apply a later increase early", () => {
+    expect(unwrap(proposed({ receipt: "100.00", cap: 80, future: "130.00" })).offTheTopTotal).toBe(80);
+  });
+
+  it("accepts exact equality against a later lower limit", () => {
+    expect(unwrap(proposed()).offTheTopTotal).toBe(80);
+  });
+
+  it.each(["fiscal_year", "per_period", ""])("refuses an earlier correction exceeding a later annual limit by one cent under %s", (basis) => {
+    expect(proposed({ receipt: "80.01", basis })).toMatchObject({
+      ok: false, reason: "annual_cap_exceeded", message: expect.stringMatching(/Q2.*reconcile.*nothing was allocated/i),
+    });
+  });
+
+  it("requires reconciliation even if the later cap is below other takes and the proposal is zero", () => {
+    expect(proposed({ receipt: "0.00", other: "80.01" })).toMatchObject({ ok: false, reason: "annual_cap_exceeded" });
+  });
+
+  it("checks each future limit even when a later increase would accommodate the correction", () => {
+    const result = allocateCedar({
+      receiptAmount: "8001.00",
+      capWindow: {
+        priorTakesKnown: true,
+        subsequentAnnualLimitsByOffTheTopId: { administration: [
+          { periodLabel: "Q4", capAmount: "150.00", otherTakenAmount: "25.01" },
+          { periodLabel: "Q3", capAmount: "130.00", otherTakenAmount: "20.01" },
+          { periodLabel: "Q2", capAmount: "80.00", otherTakenAmount: "0.00" },
+        ] },
+      },
+    });
+    expect(result).toMatchObject({ ok: false, reason: "annual_cap_exceeded", message: expect.stringContaining("Q2") });
+  });
+
+  it("uses the final receipt-clamped take in the future check", () => {
+    const rule = parseMeasureAllocationRule({
+      version: 1, offTheTop: [{ id: "admin", label: "Administration", amount: 100 }],
+      categories: [{ id: "all", label: "All uses", percentOfAllocable: 100, distribution: { kind: "pooled" } }],
+    });
+    const result = unwrap(allocateMeasureReceipt({
+      rule, receiptAmount: "80.00", capWindow: {
+        priorTakesKnown: true,
+        subsequentAnnualLimitsByOffTheTopId: { admin: [{ periodLabel: "Q2", capAmount: "80.00", otherTakenAmount: "0.00" }] },
+      },
+    }));
+    expect(result.offTheTopTotal).toBe(80);
+  });
+
+  it.each([{ future: "unknown" }, { other: "unknown" }])("refuses damaged annual-window amounts: %j", (changed) => {
+    expect(proposed(changed)).toMatchObject({ ok: false, reason: "prior_deductions_invalid" });
+  });
 });

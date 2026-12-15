@@ -5,6 +5,7 @@ import { ComingUpRail } from "@/components/dashboard/coming-up-rail";
 import { DashboardFigures, type DashboardFigure } from "@/components/dashboard/dashboard-figures";
 import { DashboardInsights } from "@/components/dashboard/dashboard-insights";
 import { DashboardProjects, type DashboardProjectRow } from "@/components/dashboard/dashboard-projects";
+import { DashboardDayRefresh } from "@/components/dashboard/dashboard-day-refresh";
 import {
   DashboardScopeSwitch,
   normalizeDashboardScope,
@@ -27,6 +28,7 @@ import {
   cappedSourcesSentence,
   comingUpFromMyWork,
   deadlinesByMonth,
+  isCalendarDayPast,
   needsYouFromMyWork,
   sortComingUp,
   withCommandActions,
@@ -37,8 +39,10 @@ import { deadlinesByMonthSeries } from "@/lib/dashboard/deadline-series";
 import { loadWorkspaceDates, type WorkspaceDatesSupabaseLike } from "@/lib/dashboard/workspace-dates";
 import {
   loadWorkspaceOperationsSummaryForWorkspace,
+  workspaceReadNotice,
   type WorkspaceOperationsSupabaseLike,
 } from "@/lib/operations/workspace-summary";
+import { resolveWorkspaceCommandHref } from "@/lib/operations/grants-links";
 import { hasAnthropicAccess } from "@/lib/integrations/anthropic-access";
 import { withWorkspaceIntegrationContext } from "@/lib/integrations/workspace-keys";
 import { formatMoney } from "@/lib/money/format";
@@ -63,6 +67,11 @@ const DEADLINE_CHART_MONTHS = 3;
 const NEEDS_YOU_LIMIT = 6;
 const UPCOMING_CAP_PER_SOURCE = 10;
 const BACKLOG_CAP_PER_SOURCE = 20;
+const DATED_READ_LABELS = new Set(
+  Object.values(MY_WORK_SOURCES_BY_ID)
+    .filter((source) => source.block === "deadlines" || source.block === "workspace_deadlines")
+    .map((source) => source.readLabel)
+);
 
 /**
  * Sources that returned their full cap: more rows may exist than were read.
@@ -76,9 +85,21 @@ function cappedLabels(result: MyWorkResult, cap: number, blocks: readonly string
   });
 }
 
+function pendingLabels(result: MyWorkResult, datedOnly = false): string[] {
+  return Object.entries(result.perSource).flatMap(([id, outcome]) => {
+    const source = MY_WORK_SOURCES_BY_ID[id as keyof typeof MY_WORK_SOURCES_BY_ID];
+    return outcome?.pending && source && (!datedOnly || DATED_READ_LABELS.has(source.readLabel))
+      ? [source.readLabel] : [];
+  });
+}
+
+function unavailableSentence(labels: readonly string[]): string | null {
+  return labels.length ? `This installation does not yet include ${[...new Set(labels)].join(", ")}.` : null;
+}
+
 function failedSentence(labels: readonly string[]): string | null {
   if (labels.length === 0) return null;
-  return `Could not check ${labels.join(", ")}. Anything due there is not shown.`;
+  return `Could not check ${[...new Set(labels)].join(", ")}. Anything due there is not shown.`;
 }
 
 export default async function DashboardPage({
@@ -124,19 +145,16 @@ export default async function DashboardPage({
   // where it starts and every date lands on the workspace's day.
   const now = new Date();
   const { timeZone } = await loadWorkspaceCalendar(supabase, workspaceId);
+  const workspaceToday = todayIn(timeZone, now);
   // A day more than the chart's weeks: its first week starts at midnight on
   // the workspace's calendar, which a daylight-saving hour can put just
   // before an exact twelve-week cut.
   const commentWindowStart = new Date(now);
   commentWindowStart.setUTCDate(commentWindowStart.getUTCDate() - (COMMENT_WINDOW_WEEKS * 7 + 1));
-  // A day of margin either side of the server's date. The browser places
-  // "today" in the reader's own time zone; these bounds only decide which
-  // read an item arrives in, and no item falls between them. No zone is
-  // behind UTC by more than twelve hours, so today in every zone is on or
-  // after this boundary and nothing due today is read as missed.
-  const boundary = addDays(now.toISOString().slice(0, 10), -1);
-  const windowEnd = addDays(boundary, COMING_UP_DAYS + 1);
-  const chartEnd = addDays(boundary, DEADLINE_CHART_MONTHS * 31 + 1);
+  // Both reads meet on the same workspace day that the rail and chart show.
+  const boundary = workspaceToday;
+  const windowEnd = addDays(boundary, COMING_UP_DAYS);
+  const chartEnd = addDays(boundary, DEADLINE_CHART_MONTHS * 31);
   const myWorkScope = scope === "mine" ? "assigned" : "all_projects";
   // The roster only matters to the unassigned scope, which the dashboard does not offer.
   const roster = { ok: true as const, members: [] };
@@ -215,8 +233,18 @@ export default async function DashboardPage({
   });
 
   // ── Needs you ──
-  const needsYou = withCommandActions(needsYouFromMyWork(backlog.items), operationsSummary.commandQueue);
-  const needsYouFailed = failedSentence(backlog.reads.all.map((failure) => failure.label));
+  const needsYou = withCommandActions(
+    needsYouFromMyWork(backlog.items),
+    operationsSummary.fullCommandQueue.map((action) => ({ ...action, href: resolveWorkspaceCommandHref(action) }))
+  );
+  const needsYouFailed = [
+    failedSentence(backlog.reads.all.map((failure) => failure.label)),
+    unavailableSentence(pendingLabels(backlog)),
+    operationsSummary.moduleObservations
+      ? workspaceReadNotice(operationsSummary.moduleObservations)
+      : "Workspace actions were not checked.",
+    operationsSummary.reimbursementNotice,
+  ].filter(Boolean).join(" ") || null;
   const needsYouCapped = cappedSourcesSentence(
     cappedLabels(backlog, BACKLOG_CAP_PER_SOURCE, ["blocked_projects", "needs_review", "undated"]).map((label) => ({
       label,
@@ -225,8 +253,13 @@ export default async function DashboardPage({
   );
 
   // ── Coming up ──
-  const overdue = sortComingUp([...comingUpFromMyWork(backlog.items, timeZone), ...workspaceDates.missed]);
-  const allUpcoming = sortComingUp([...comingUpFromMyWork(upcoming.items, timeZone), ...workspaceDates.items]);
+  const datedItems = sortComingUp([
+    ...comingUpFromMyWork([...backlog.items, ...upcoming.items], timeZone),
+    ...workspaceDates.missed,
+    ...workspaceDates.items,
+  ]);
+  const overdue = datedItems.filter((item) => isCalendarDayPast(item.dueOn, workspaceToday));
+  const allUpcoming = datedItems.filter((item) => !isCalendarDayPast(item.dueOn, workspaceToday));
   const nextDays = withinWindow(allUpcoming, windowEnd);
   const comingUpCapped = cappedSourcesSentence(
     [
@@ -236,10 +269,17 @@ export default async function DashboardPage({
     ].map((label) => ({ label, shown: UPCOMING_CAP_PER_SOURCE }))
   );
   const comingUpFailed = failedSentence([
+    ...backlog.reads.all.filter((failure) => DATED_READ_LABELS.has(failure.label)).map((failure) => failure.label),
     ...upcoming.reads.all.map((failure) => failure.label),
     ...workspaceDates.failed,
   ]);
 
+  const pendingUpcoming = pendingLabels(upcoming);
+  const comingUpUnavailable = unavailableSentence([
+    ...pendingLabels(backlog, true),
+    ...pendingUpcoming,
+    ...workspaceDates.pending,
+  ]);
   const nextDateByProject = new Map<string, ComingUpItem>();
   for (const entry of comingUpFromMyWork(upcoming.items, timeZone)) {
     const projectId = upcoming.items.find((row) => `${row.sourceId}:${row.id}` === entry.key)?.projectId;
@@ -250,7 +290,7 @@ export default async function DashboardPage({
   const drawdown = awardDrawdownTotals(chartRows.awards, chartRows.invoices);
   const moderation = operationsSummary.moduleObservations?.engagement.moderationActionableItems ?? null;
   // The year on the workspace's calendar, and each run counted in the year of its own day there.
-  const [thisYear] = todayIn(timeZone, now).split("-");
+  const [thisYear] = workspaceToday.split("-");
   const runsThisYear = runsRead.failed || runsRead.pending
     ? null
     : runsRead.rows.filter((row) => calendarDayOf(row.created_at, timeZone)?.startsWith(`${thisYear}-`)).length;
@@ -280,7 +320,8 @@ export default async function DashboardPage({
     },
   ];
 
-  const deadlineCounts = deadlinesByMonth(allUpcoming, boundary, DEADLINE_CHART_MONTHS);
+  // The chart starts on the same workspace day as the dated reads and rail.
+  const deadlineCounts = deadlinesByMonth(allUpcoming, workspaceToday, DEADLINE_CHART_MONTHS);
 
   // ── Setup ──
   // The operations summary reads every project in the workspace, whatever its
@@ -309,6 +350,7 @@ export default async function DashboardPage({
 
   return (
     <section className="module-page dashboard">
+      <DashboardDayRefresh today={workspaceToday} timeZone={timeZone} />
       <header className="dashboard-head">
         <div>
           <h1 className="dashboard-title">Dashboard</h1>
@@ -358,12 +400,13 @@ export default async function DashboardPage({
           moreHref="/my-work?scope=all_projects"
         />
         <ComingUpRail
+          today={workspaceToday}
           overdue={overdue.slice(0, 3)}
           overdueTotal={overdue.length}
           upcoming={nextDays}
           windowDays={COMING_UP_DAYS}
           incompleteSentence={comingUpCapped}
-          failedSentence={comingUpFailed}
+          failedSentence={[comingUpFailed, comingUpUnavailable].filter(Boolean).join(" ") || null}
           moreHref="/my-work?scope=all_projects"
         />
       </div>
@@ -371,7 +414,7 @@ export default async function DashboardPage({
       <DashboardProjects
         projects={projects}
         nextDates={nextDateByProject}
-        datesKnown={!upcoming.reads.any}
+        datesKnown={!upcoming.reads.any && !pendingUpcoming.length && !comingUpCapped}
         unreadable={projectsUnreadable}
       />
 
@@ -383,7 +426,9 @@ export default async function DashboardPage({
         series={{
           "award-drawdown": awardDrawdown(chartRows.awards, chartRows.invoices),
           "comments-received": commentsReceivedOverTime(chartRows.comments, now, timeZone),
-          "deadlines-by-month": deadlinesByMonthSeries(deadlineCounts, Boolean(comingUpFailed), Boolean(comingUpCapped)),
+          "deadlines-by-month": deadlinesByMonthSeries(
+            deadlineCounts, Boolean(comingUpFailed), Boolean(comingUpCapped), Boolean(comingUpUnavailable)
+          ),
           "runs-per-month": runsPerMonth(runsRead),
           "composite-scores": recentOverallScores(runsRead),
         }}

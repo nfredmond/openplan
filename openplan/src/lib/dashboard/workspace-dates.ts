@@ -44,6 +44,7 @@ export type WorkspaceDatesResult = {
   /** Dates before `from` on records still open, within the lookback. */
   missed: ComingUpItem[];
   failed: string[];
+  pending: string[];
   capped: string[];
 };
 
@@ -53,7 +54,7 @@ const WORKSPACE_DATES_CAP = 10;
 export const MISSED_DATES_LOOKBACK_DAYS = 365;
 
 type Row = Record<string, unknown>;
-type ReadOutcome = { rows: Row[]; failed: boolean; capped: boolean };
+type ReadOutcome = { rows: Row[]; failed: boolean; pending: boolean; capped: boolean };
 
 /**
  * Calendar-day bounds as a column compares them. A DATE column takes the day
@@ -79,15 +80,15 @@ async function boundedRead(
     // Through the end of `until`: before the next day starts.
     if (bounds.until) bounded = bounded.lt(column, dayStart(addDays(bounds.until, 1), instant, timeZone));
     const result = await bounded.order(column, { ascending }).limit(WORKSPACE_DATES_CAP);
-    // A deployment behind the migration simply has no such dates yet.
+    // Missing tables cannot establish an empty calendar.
     if (result.error && looksLikePendingSchema(result.error.message)) {
-      return { rows: [], failed: false, capped: false };
+      return { rows: [], failed: false, pending: true, capped: false };
     }
-    if (result.error) return { rows: [], failed: true, capped: false };
+    if (result.error) return { rows: [], failed: true, pending: false, capped: false };
     const rows = (result.data ?? []) as Row[];
-    return { rows, failed: false, capped: rows.length >= WORKSPACE_DATES_CAP };
+    return { rows, failed: false, pending: false, capped: rows.length >= WORKSPACE_DATES_CAP };
   } catch {
-    return { rows: [], failed: true, capped: false };
+    return { rows: [], failed: true, pending: false, capped: false };
   }
 }
 
@@ -197,6 +198,7 @@ export async function loadWorkspaceDates(
     items: reads.flatMap(({ source, ahead }) => toItems(source, ahead.rows)),
     missed: reads.flatMap(({ source, missed }) => toItems(source, missed.rows)),
     failed: reads.filter(({ ahead, missed }) => ahead.failed || missed.failed).map(({ source }) => source.label),
+    pending: reads.filter(({ ahead, missed }) => ahead.pending || missed.pending).map(({ source }) => source.label),
     capped: reads.filter(({ ahead, missed }) => ahead.capped || missed.capped).map(({ source }) => source.label),
   };
 }

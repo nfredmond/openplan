@@ -1,5 +1,6 @@
-import { parseOptionalAmount } from "@/lib/money/optional-amount";
+import { decimalUnitsAtScale, moneyFromCents, parseExactDecimal, parseOptionalAmount } from "@/lib/money/optional-amount";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
+import type { MeasureCapWindow } from "@/lib/measures/allocation";
 import type { MeasureFundPeriodRecord } from "@/lib/measures/fund";
 
 /**
@@ -297,14 +298,12 @@ export function buildMeasureReceiptLedger({
 /**
  * One recorded off-the-top take, as `measure_period_off_the_top` stores it.
  *
- * `buildMeasureCapWindow` needs only the first three: which period, which
- * clause, how much. The rest are what an oversight surface needs in order to
- * SHOW the take — the clause's own name, what the ordinance's formula called
- * for before any limit applied, and whether a limit bit. All optional in the
- * type, because a caller reading the narrow shape for a cap must not be forced
- * to fabricate a `cap_status` it did not select (the `MeasureAllocationLike`
- * convention); every real read uses `MEASURE_OFF_THE_TOP_COLUMNS`, which has
- * them.
+ * A selected period's cap window needs period, clause, amount and explicit
+ * cap metadata, including nulls for an uncapped take. Other fields describe
+ * the recorded calculation for oversight surfaces. Fields stay optional to
+ * represent narrower reads honestly. The cap-window builder refuses missing
+ * metadata rather than treating it as an uncapped take. Every route read uses
+ * `MEASURE_OFF_THE_TOP_COLUMNS`.
  */
 export type MeasureOffTheTopTakeRecord = {
   period_id?: string | null;
@@ -379,36 +378,10 @@ export function toMeasureReserveRead(result: {
 }
 
 /**
- * The fiscal-year window an off-the-top cap is evaluated over: what each clause
- * has ALREADY TAKEN in this year, summed from the recorded takes.
- *
- * ============================================================================
- * WHY THIS READS TAKES AND NOT RECEIPTS
- * ============================================================================
- *
- * An annual cap limits what the agency may TAKE, so the only figure that can
- * evaluate it is what the agency has taken. Until 20260812000014 nothing
- * persisted that, and this function's `priorTakenByOffTheTopId` was whatever
- * the caller passed — which, at the one call site there was, was nothing. Every
- * period's prior-taken was therefore 0, and a 1% take capped at 200,000/year
- * over four 25,000,000 quarters produced four 200,000 takes against a 200,000
- * cap, each labelled `capped`.
- *
- * `excludePeriodId` is the period being re-allocated. Its own recorded take is
- * about to be replaced, so counting it would cap this period against itself and
- * every recompute would take less than the one before it.
- *
- * ============================================================================
- * BOTH READS ARE LOAD-BEARING, AND THE PERIODS ONE IS THE SUBTLE ONE
- * ============================================================================
- *
- * The takes are addressed by period, and which periods belong to the fiscal
- * year comes from `periodRead`. A failed periods read would therefore hand this
- * function a SHORT list of period ids, the missing periods' takes would be
- * absent from the sum, prior-taken would be understated, and the cap would let
- * the agency take more than the ordinance allows — the same failure, arriving
- * by a different door. So a failure of either read refuses the window rather
- * than degrading it, and the caller refuses the allocation.
+ * Read exact recorded deductions for the selected period's chronological cap
+ * window. Later annual limits are checked separately, with all intervening
+ * deductions included. Without a selected period, return the full year's sum
+ * for callers that only need that total.
  */
 export function buildMeasureCapWindow({
   periodRead,
@@ -421,42 +394,93 @@ export function buildMeasureCapWindow({
   takeRead: MeasureOffTheTopTakeRead;
   excludePeriodId?: string | null;
 }):
-  | { ok: true; window: { priorTakenByOffTheTopId: Record<string, number | string>; priorTakesKnown: true } }
+  | { ok: true; window: MeasureCapWindow & { priorTakenByOffTheTopId: Record<string, number | string>; priorTakesKnown: true } }
   | { ok: false; pending: boolean; message: string } {
-  const result = buildMeasureReceiptLedger({ periodRead, fiscalYearLabel });
-  if (!result.ok) return result;
-  if (!takeRead.ok) return { ok: false, pending: takeRead.pending, message: takeRead.message };
+  if (!periodRead.ok) return periodRead;
+  if (!takeRead.ok) return takeRead;
+  const unreadable = {
+    ok: false, pending: false,
+    message: "Check each deduction's period, fund, fiscal year, start date, purpose, amount and recorded limit before allocating.",
+  } as const;
+  const selected = excludePeriodId ? periodRead.periods.find((period) => period.id === excludePeriodId) : null;
+  const selectedStart = text(selected?.period_start);
+  const selectedFund = text(selected?.measure_fund_id);
+  if (excludePeriodId && (!selectedStart || !selectedFund || selected?.fiscal_year_label !== fiscalYearLabel)) return unreadable;
 
-  // Only the periods this fiscal year holds. The caller queries by period id,
-  // but filtering here as well means a caller that widened its query cannot
-  // quietly fold another year's takes into this year's cap.
-  const periodIdsInYear = new Set(
-    result.ledger.lines.map((line) => line.periodId).filter((id): id is string => Boolean(id))
-  );
-
-  const priorTakenByOffTheTopId: Record<string, number | string> = {};
-  for (const take of takeRead.takes) {
-    const periodId = text(take.period_id ?? null);
-    const offTheTopId = text(take.off_the_top_id ?? null);
-    if (!periodId || !offTheTopId) continue;
-    if (!periodIdsInYear.has(periodId)) continue;
-    if (excludePeriodId && periodId === excludePeriodId) continue;
-
-    // `parseOptionalAmount` refuses a negative, and the column's CHECK refuses
-    // one too. A take that arrives unreadable is skipped rather than counted as
-    // zero — but the two are the same number here, and that is worth naming:
-    // an unreadable take UNDERSTATES prior-taken, in the direction that
-    // overtakes. It cannot happen through this product's own writes (the column
-    // is NOT NULL with a `>= 0` CHECK), and the honest place to catch it if it
-    // ever does is the read, not the sum.
-    const amount = parseOptionalAmount(take.amount ?? null);
-    if (amount === null) continue;
-
-    const running = priorTakenByOffTheTopId[offTheTopId];
-    priorTakenByOffTheTopId[offTheTopId] = roundToCent(
-      (typeof running === "number" ? running : Number(running ?? 0)) + amount
-    );
+  const periods = new Map<string, MeasureFundPeriodRecord>();
+  for (const period of periodRead.periods) {
+    // Missing metadata must not silently remove a deduction from the window.
+    if (excludePeriodId && (!text(period.fiscal_year_label) || !text(period.measure_fund_id))) return unreadable;
+    if (period.fiscal_year_label !== fiscalYearLabel || (selectedFund && period.measure_fund_id !== selectedFund)) continue;
+    const id = text(period.id);
+    if (!id || (excludePeriodId && !text(period.period_start)) || periods.has(id)) return unreadable;
+    periods.set(id, period);
   }
 
-  return { ok: true, window: { priorTakenByOffTheTopId, priorTakesKnown: true } };
+  const records: Array<{
+    clause: string; cents: bigint; start: string; label: string;
+    capBasis: string | null | undefined; capCents: bigint | null;
+  }> = [];
+  for (const take of takeRead.takes) {
+    const periodId = text(take.period_id);
+    if (!periodId) return unreadable;
+    const period = periods.get(periodId);
+    if (!period || periodId === excludePeriodId) continue;
+    const clause = text(take.off_the_top_id);
+    const amount = parseExactDecimal(take.amount);
+    const cents = amount && decimalUnitsAtScale(amount, 2, false);
+    if (!clause || cents === null || cents < BigInt(0)) return unreadable;
+
+    const cap = parseExactDecimal(take.cap_amount);
+    const capCents = cap && decimalUnitsAtScale(cap, 2, false);
+    if (excludePeriodId) {
+      // Explicit nulls mean uncapped. Absent fields mean the read is incomplete.
+      const uncapped = take.cap_basis === null && take.cap_amount === null;
+      const capped = (take.cap_basis === "per_period" || take.cap_basis === "fiscal_year") && capCents !== null && capCents >= BigInt(0);
+      if (!uncapped && !capped) return unreadable;
+    }
+    records.push({
+      clause, cents, start: period.period_start ?? "", label: text(period.period_label) ?? periodId,
+      capBasis: take.cap_basis, capCents,
+    });
+  }
+
+  records.sort((left, right) => left.start.localeCompare(right.start));
+  const totals = new Map<string, bigint>();
+  const running = new Map<string, bigint>();
+  const subsequent = new Map<string, Array<{ periodLabel: string; capAmount: number | string; otherTakenAmount: number | string }>>();
+  // Sum every peer on the same date before evaluating any of its annual
+  // limits. This matches the database window and visits each row twice.
+  for (let first = 0; first < records.length;) {
+    const day = records[first].start;
+    let end = first;
+    while (end < records.length && records[end].start === day) {
+      const { clause, cents } = records[end++];
+      const total = (running.get(clause) ?? BigInt(0)) + cents;
+      running.set(clause, total);
+      if (!selectedStart || day <= selectedStart) totals.set(clause, total);
+    }
+    if (selectedStart && day >= selectedStart) {
+      for (const record of records.slice(first, end)) {
+        if (record.capBasis !== "fiscal_year" || record.capCents === null) continue;
+        const limits = subsequent.get(record.clause) ?? [];
+        limits.push({
+          periodLabel: record.label,
+          capAmount: moneyFromCents(record.capCents),
+          otherTakenAmount: moneyFromCents(running.get(record.clause)!),
+        });
+        subsequent.set(record.clause, limits);
+      }
+    }
+    first = end;
+  }
+
+  return {
+    ok: true,
+    window: {
+      priorTakenByOffTheTopId: Object.fromEntries(Array.from(totals, ([id, cents]) => [id, moneyFromCents(cents)])),
+      priorTakesKnown: true,
+      subsequentAnnualLimitsByOffTheTopId: Object.fromEntries(subsequent),
+    },
+  };
 }

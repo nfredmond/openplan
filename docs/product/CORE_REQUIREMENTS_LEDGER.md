@@ -4,6 +4,18 @@ September 4, 2026 review proposal. These requirements record Nathaniel's directi
 
 ## Scope traceability
 
+### December 15, 2026 evidence reconciliation
+
+The [agency-year review](../reviews/product-direction/2026-12-15-an-agency-year.md)
+preserves the full contract. The [roadmap](../ROADMAP.md#active-checkpoints-december-15-2026)
+sets the order. These requirements remain open.
+
+| Requirements | What the next case must establish |
+| --- | --- |
+| CORE-OWP-01, CORE-PM-01, CORE-FUNDADMIN-01 | Start from the [restored two-cycle case](../reviews/2026-09-09-owp-full-recovery/VERIFICATION.md). Have another operator reconcile the approved amendment, a returned cost, its replacement, the claim and actual receipt. Keep an unpaid amount visible. Trace one cost through the year without billing it twice. |
+| CORE-GEO-01, CORE-DOCUMENTS-01, CORE-HOST-01 | Distinguish the adopting body, work area and funding partner. Carry only permitted evidence into the partner copy. Restore the original, revoke the former operator and verify access to the corrected record and its predecessor. |
+| CORE-MODEL-01 | Establish source fitness, independent geographic samples and custody before a new observation comparison. Record an independent result and its permitted use for each engine. |
+
 ### December 12, 2026 evidence reconciliation
 
 The [direction review](../reviews/product-direction/2026-12-12-from-applications-to-delivery.md)

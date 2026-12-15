@@ -85,7 +85,7 @@ export function MoeEditor({
 
   return (
     <section className="rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
-      <h2 className="text-base font-semibold">Maintenance of effort</h2>
+      <h2 id="measure-moe" className="text-base font-semibold">Maintenance of effort</h2>
       <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
         Whether each recipient kept spending its own money alongside the measure&rsquo;s. Compared only where both
         figures are recorded: {summary.comparableCount} of {summary.recordCount} records can be compared,
@@ -97,7 +97,7 @@ export function MoeEditor({
             : ""}
       </p>
 
-      <div className="mt-4 overflow-x-auto">
+      <div className="mt-4 overflow-x-auto" role="region" aria-labelledby="measure-moe" tabIndex={0}>
         <table className="w-full min-w-[46rem] text-sm">
           <thead>
             <tr className="border-b border-border/70 text-left text-label text-muted-foreground">

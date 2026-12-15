@@ -27,7 +27,7 @@ evidence. The application is in `openplan/` beneath the repository root.
 | What must v1 deliver? | [V1 product contract](product/V1_PRODUCT_CONTRACT.md) |
 | What is next, and what establishes completion? | [Roadmap](ROADMAP.md), the sole active queue, and [milestone definitions](product/MILESTONES.md) |
 | What works, and what remains unproved? | [Capability matrix](product/US_PLANNING_CAPABILITY_MATRIX.md) and [known limitations](ops/KNOWN_ISSUES.md) |
-| Why this direction? | [December 12 application and delivery review](reviews/product-direction/2026-12-12-from-applications-to-delivery.md) and its two independent reports. Earlier decisions remain in the [October 6 integration and v1 review](reviews/product-direction/2026-10-06-integration-review.md) and [September OWP review](reviews/product-direction/2026-09-07-work-program-review.md). |
+| Why this direction? | [December 15 agency-year review](reviews/product-direction/2026-12-15-an-agency-year.md) and its two independent reports. The [December 12 review](reviews/product-direction/2026-12-12-from-applications-to-delivery.md) explains the earlier delivery sequence. Earlier decisions remain in the [October 6 integration and v1 review](reviews/product-direction/2026-10-06-integration-review.md) and [September OWP review](reviews/product-direction/2026-09-07-work-program-review.md). |
 | How is it implemented? | [Architecture](ARCHITECTURE.md) and current source |
 | What shipped? | [Changelog](../CHANGELOG.md), Git tags and the release's actual CI/acceptance evidence |
 

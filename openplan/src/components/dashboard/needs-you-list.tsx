@@ -40,28 +40,42 @@ export function NeedsYouList({
       ) : null}
 
       {shown.length > 0 ? (
-        <ul className="dashboard-needs">
-          {shown.map((item) => (
-            <li key={item.key} className="dashboard-needs-item">
-              <Link href={item.href} className="dashboard-needs-title">
-                {item.title}
-              </Link>
-              <span className="dashboard-needs-meta">
-                <span>{item.label}</span>
-                {item.projectName ? <span className="truncate">{item.projectName}</span> : null}
-              </span>
-            </li>
-          ))}
-        </ul>
-      ) : failedSentence ? null : (
+        <>
+          <Actions items={shown} />
+          {remaining > 0 ? (
+            <details>
+              <summary>Show {remaining} more {remaining === 1 ? "action" : "actions"}</summary>
+              <Actions items={items.slice(limit)} />
+            </details>
+          ) : null}
+        </>
+      ) : failedSentence || incompleteSentence ? null : (
         <p className="dashboard-empty">Nothing is waiting on anyone here.</p>
       )}
 
       {incompleteSentence ? <p className="dashboard-note">{incompleteSentence}</p> : null}
 
       <Link href={moreHref} className="dashboard-more-link">
-        {remaining > 0 ? `${remaining} more in My Work` : "Everything in My Work"}
+        Open My Work
       </Link>
     </section>
+  );
+}
+
+function Actions({ items }: { items: readonly NeedsYouItem[] }) {
+  return (
+    <ul className="dashboard-needs">
+      {items.map((item) => (
+        <li key={item.key} className="dashboard-needs-item">
+          <Link href={item.href} className="dashboard-needs-title">
+            {item.title}
+          </Link>
+          <span className="dashboard-needs-meta">
+            <span>{item.label}</span>
+            {item.projectName ? <span className="truncate">{item.projectName}</span> : null}
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }

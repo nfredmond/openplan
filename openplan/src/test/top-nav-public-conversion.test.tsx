@@ -27,6 +27,13 @@ vi.mock("@/lib/supabase/server", () => ({
 import { TopNav } from "@/components/top-nav";
 
 describe("TopNav public conversion posture", () => {
+  it("lets the public header scroll out of the way of the next heading", async () => {
+    render(await TopNav());
+    const header = screen.getByRole("banner");
+    expect(header.className).not.toMatch(/(?:^|[:\s])(?:sticky|fixed)(?:\s|$)/);
+    expect(header.style.position).not.toMatch(/^(?:sticky|fixed)$/);
+  });
+
   it("uses free sign-up as the public primary action and does not link gated previews from the unauthenticated nav", async () => {
     render(await TopNav());
 
