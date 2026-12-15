@@ -59,7 +59,10 @@
     "assistant-context.test.ts",
     "assistant-module-lane-context.test.ts",
     "an-agent-may-not-promote-a-tier.test.ts",
-    "refused-award-deadline-actions-stay-refused.test.ts"
+    "refused-award-deadline-actions-stay-refused.test.ts",
+    "the-gate-hold-action-is-reachable.test.ts",
+    "the-agent-can-hold-a-gate-but-never-pass-one.test.ts",
+    "assistant-gate-answers-match-the-decision-log.test.ts"
   ],
   "lint": [
     "src/app/(app)/grants/(overview)/page.tsx",
@@ -127,7 +130,10 @@
     "src/lib/assistant/chat-context.ts",
     "src/lib/assistant/chat-tools.ts",
     "src/test/assistant-chat-context.test.ts",
-    "src/test/assistant-chat-tools.test.ts"
+    "src/test/assistant-chat-tools.test.ts",
+    "src/test/the-gate-hold-action-is-reachable.test.ts",
+    "src/test/the-agent-can-hold-a-gate-but-never-pass-one.test.ts",
+    "src/test/assistant-gate-answers-match-the-decision-log.test.ts"
   ],
   "cases": [
     [
@@ -6614,43 +6620,43 @@
     ],
     [
       "src/lib/assistant/context.ts",
-      "  const fundingStackSummary = buildProjectFundingStackSummary(projectFundingProfile, fundingAwards, fundingOpportunities, fundingInvoices);\n  const actionableFundingOpportunities = fundingOpportunities.filter(\n    (opportunity) => !opportunity.has_source_backed_issuance && ![\"awarded\", \"archived\"].includes(opportunity.opportunity_status ?? \"\")\n  );\n  const leadFundingOpportunity = [...actionableFundingOpportunities].sort((left, right) => {",
-      "   const fundingStackSummary = buildProjectFundingStackSummary(projectFundingProfile, fundingAwards, fundingOpportunities, fundingInvoices);\n  const actionableFundingOpportunities = fundingOpportunities.filter(\n    (opportunity) => !opportunity.has_source_backed_issuance && ![\"awarded\", \"archived\"].includes(opportunity.opportunity_status ?? \"\")\n  );\n  const leadFundingOpportunity = [...actionableFundingOpportunities].sort((left, right) => {",
+      "  const nowForDecisions = new Date();\n  const actionableFundingOpportunities = currentFundingCalls(fundingOpportunities, nowForDecisions);\n  const leadFundingOpportunity = pendingFundingLead(actionableFundingOpportunities);",
+      "  const nowForDecisions = new Date();\n  const actionableFundingOpportunities = currentFundingCalls(fundingOpportunities, nowForDecisions) /* same result */;\n  const leadFundingOpportunity = pendingFundingLead(actionableFundingOpportunities);",
       "assistant-context-load.test.ts",
       ""
     ],
     [
       "src/lib/assistant/context.ts",
-      "  const fundingStackSummary = buildProjectFundingStackSummary(projectFundingProfile, fundingAwards, fundingOpportunities, fundingInvoices);\n  const actionableFundingOpportunities = fundingOpportunities.filter(\n    (opportunity) => !opportunity.has_source_backed_issuance && ![\"awarded\", \"archived\"].includes(opportunity.opportunity_status ?? \"\")\n  );\n  const leadFundingOpportunity = [...actionableFundingOpportunities].sort((left, right) => {",
-      "  const fundingStackSummary = buildProjectFundingStackSummary(projectFundingProfile, fundingAwards, fundingOpportunities, fundingInvoices);\n  const actionableFundingOpportunities = fundingOpportunities.filter(\n    (opportunity) => ![\"awarded\", \"archived\"].includes(opportunity.opportunity_status ?? \"\")\n  );\n  const leadFundingOpportunity = [...actionableFundingOpportunities].sort((left, right) => {",
+      "  const nowForDecisions = new Date();\n  const actionableFundingOpportunities = currentFundingCalls(fundingOpportunities, nowForDecisions);\n  const leadFundingOpportunity = pendingFundingLead(actionableFundingOpportunities);",
+      "  const nowForDecisions = new Date();\n  const actionableFundingOpportunities = fundingOpportunities;\n  const leadFundingOpportunity = pendingFundingLead(actionableFundingOpportunities);",
       "assistant-context-load.test.ts",
       "preserves actual"
     ],
     [
       "src/lib/assistant/context.ts",
-      "    !opportunity.has_source_backed_issuance && isOverdueFundingDecision(fundingDeadlineFacts(opportunity), deadlineNow)",
-      "     !opportunity.has_source_backed_issuance && isOverdueFundingDecision(fundingDeadlineFacts(opportunity), deadlineNow)",
+      "    .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;\n  const overdueMonitoredFundingOpportunities = actionableFundingOpportunities.filter((opportunity) =>\n    isOverdueFundingDecision(fundingDeadlineFacts(opportunity), nowForDecisions)",
+      "    .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;\n  const overdueMonitoredFundingOpportunities = actionableFundingOpportunities.filter /* same result */((opportunity) =>\n    isOverdueFundingDecision(fundingDeadlineFacts(opportunity), nowForDecisions)",
       "assistant-context-load.test.ts",
       ""
     ],
     [
       "src/lib/assistant/context.ts",
-      "    !opportunity.has_source_backed_issuance && isOverdueFundingDecision(fundingDeadlineFacts(opportunity), deadlineNow)",
-      "    isOverdueFundingDecision(fundingDeadlineFacts(opportunity), deadlineNow)",
+      "    .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;\n  const overdueMonitoredFundingOpportunities = actionableFundingOpportunities.filter((opportunity) =>\n    isOverdueFundingDecision(fundingDeadlineFacts(opportunity), nowForDecisions)",
+      "    .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;\n  const overdueMonitoredFundingOpportunities = fundingOpportunities.filter((opportunity) =>\n    isOverdueFundingDecision(fundingDeadlineFacts(opportunity), nowForDecisions)",
       "assistant-context-load.test.ts",
       "preserves actual"
     ],
     [
       "src/lib/assistant/context.ts",
-      "    !opportunity.has_source_backed_issuance && isClosingSoonFundingOpportunity(fundingDeadlineFacts(opportunity), deadlineNow)",
-      "     !opportunity.has_source_backed_issuance && isClosingSoonFundingOpportunity(fundingDeadlineFacts(opportunity), deadlineNow)",
+      "  })[0] ?? null;\n  const closingSoonFundingOpportunities = actionableFundingOpportunities.filter((opportunity) =>\n    isClosingSoonFundingOpportunity(fundingDeadlineFacts(opportunity), nowForDecisions)",
+      "  })[0] ?? null;\n  const closingSoonFundingOpportunities = actionableFundingOpportunities.filter /* same result */((opportunity) =>\n    isClosingSoonFundingOpportunity(fundingDeadlineFacts(opportunity), nowForDecisions)",
       "assistant-context-load.test.ts",
       ""
     ],
     [
       "src/lib/assistant/context.ts",
-      "    !opportunity.has_source_backed_issuance && isClosingSoonFundingOpportunity(fundingDeadlineFacts(opportunity), deadlineNow)",
-      "    isClosingSoonFundingOpportunity(fundingDeadlineFacts(opportunity), deadlineNow)",
+      "  })[0] ?? null;\n  const closingSoonFundingOpportunities = actionableFundingOpportunities.filter((opportunity) =>\n    isClosingSoonFundingOpportunity(fundingDeadlineFacts(opportunity), nowForDecisions)",
+      "  })[0] ?? null;\n  const closingSoonFundingOpportunities = fundingOpportunities.filter((opportunity) =>\n    isClosingSoonFundingOpportunity(fundingDeadlineFacts(opportunity), nowForDecisions)",
       "assistant-context-load.test.ts",
       "preserves actual"
     ],
@@ -6698,85 +6704,85 @@
     ],
     [
       "src/lib/assistant/context.ts",
-      "  })[0] ?? null;\n  const actionableFundingOpportunities = fundingOpportunities.filter(\n    (opportunity) => !opportunity.has_source_backed_issuance && ![\"awarded\", \"archived\"].includes(opportunity.opportunity_status ?? \"\")\n  );\n  const fundingPursueCount = fundingOpportunities.filter((opportunity) => opportunity.decision_state === \"pursue\").length;",
-      "   })[0] ?? null;\n  const actionableFundingOpportunities = fundingOpportunities.filter(\n    (opportunity) => !opportunity.has_source_backed_issuance && ![\"awarded\", \"archived\"].includes(opportunity.opportunity_status ?? \"\")\n  );\n  const fundingPursueCount = fundingOpportunities.filter((opportunity) => opportunity.decision_state === \"pursue\").length;",
+      "  const nowForDecisions = new Date();\n  const actionableFundingOpportunities = currentFundingCalls(fundingOpportunities, nowForDecisions);\n  const closingSoonFundingOpportunities = actionableFundingOpportunities.filter((opportunity) =>",
+      "  const nowForDecisions = new Date();\n  const actionableFundingOpportunities = currentFundingCalls(fundingOpportunities, nowForDecisions) /* same result */;\n  const closingSoonFundingOpportunities = actionableFundingOpportunities.filter((opportunity) =>",
       "assistant-context-load.test.ts",
       ""
     ],
     [
       "src/lib/assistant/context.ts",
-      "  })[0] ?? null;\n  const actionableFundingOpportunities = fundingOpportunities.filter(\n    (opportunity) => !opportunity.has_source_backed_issuance && ![\"awarded\", \"archived\"].includes(opportunity.opportunity_status ?? \"\")\n  );\n  const fundingPursueCount = fundingOpportunities.filter((opportunity) => opportunity.decision_state === \"pursue\").length;",
-      "  })[0] ?? null;\n  const actionableFundingOpportunities = fundingOpportunities.filter(\n    (opportunity) => ![\"awarded\", \"archived\"].includes(opportunity.opportunity_status ?? \"\")\n  );\n  const fundingPursueCount = fundingOpportunities.filter((opportunity) => opportunity.decision_state === \"pursue\").length;",
+      "  const nowForDecisions = new Date();\n  const actionableFundingOpportunities = currentFundingCalls(fundingOpportunities, nowForDecisions);\n  const closingSoonFundingOpportunities = actionableFundingOpportunities.filter((opportunity) =>",
+      "  const nowForDecisions = new Date();\n  const actionableFundingOpportunities = fundingOpportunities;\n  const closingSoonFundingOpportunities = actionableFundingOpportunities.filter((opportunity) =>",
       "assistant-context-load.test.ts",
       "preserves actual"
     ],
     [
       "src/lib/assistant/context.ts",
-      "    !opportunity.has_source_backed_issuance && isOverdueFundingDecision(fundingDeadlineFacts(opportunity), fundingDeadlineNow)",
-      "     !opportunity.has_source_backed_issuance && isOverdueFundingDecision(fundingDeadlineFacts(opportunity), fundingDeadlineNow)",
+      "  })[0] ?? null;\n  const overdueMonitoredFundingOpportunities = actionableFundingOpportunities.filter((opportunity) =>\n    isOverdueFundingDecision(fundingDeadlineFacts(opportunity), nowForDecisions)",
+      "  })[0] ?? null;\n  const overdueMonitoredFundingOpportunities = actionableFundingOpportunities.filter /* same result */((opportunity) =>\n    isOverdueFundingDecision(fundingDeadlineFacts(opportunity), nowForDecisions)",
       "assistant-context-load.test.ts",
       ""
     ],
     [
       "src/lib/assistant/context.ts",
-      "    !opportunity.has_source_backed_issuance && isOverdueFundingDecision(fundingDeadlineFacts(opportunity), fundingDeadlineNow)",
-      "    isOverdueFundingDecision(fundingDeadlineFacts(opportunity), fundingDeadlineNow)",
+      "  })[0] ?? null;\n  const overdueMonitoredFundingOpportunities = actionableFundingOpportunities.filter((opportunity) =>\n    isOverdueFundingDecision(fundingDeadlineFacts(opportunity), nowForDecisions)",
+      "  })[0] ?? null;\n  const overdueMonitoredFundingOpportunities = fundingOpportunities.filter((opportunity) =>\n    isOverdueFundingDecision(fundingDeadlineFacts(opportunity), nowForDecisions)",
       "assistant-context-load.test.ts",
       "preserves actual"
     ],
     [
       "src/lib/assistant/context.ts",
-      "    !opportunity.has_source_backed_issuance && isClosingSoonFundingOpportunity(fundingDeadlineFacts(opportunity), fundingDeadlineNow)",
-      "     !opportunity.has_source_backed_issuance && isClosingSoonFundingOpportunity(fundingDeadlineFacts(opportunity), fundingDeadlineNow)",
+      "  const actionableFundingOpportunities = currentFundingCalls(fundingOpportunities, nowForDecisions);\n  const closingSoonFundingOpportunities = actionableFundingOpportunities.filter((opportunity) =>\n    isClosingSoonFundingOpportunity(fundingDeadlineFacts(opportunity), nowForDecisions)",
+      "  const actionableFundingOpportunities = currentFundingCalls(fundingOpportunities, nowForDecisions);\n  const closingSoonFundingOpportunities = actionableFundingOpportunities.filter /* same result */((opportunity) =>\n    isClosingSoonFundingOpportunity(fundingDeadlineFacts(opportunity), nowForDecisions)",
       "assistant-context-load.test.ts",
       ""
     ],
     [
       "src/lib/assistant/context.ts",
-      "    !opportunity.has_source_backed_issuance && isClosingSoonFundingOpportunity(fundingDeadlineFacts(opportunity), fundingDeadlineNow)",
-      "    isClosingSoonFundingOpportunity(fundingDeadlineFacts(opportunity), fundingDeadlineNow)",
+      "  const actionableFundingOpportunities = currentFundingCalls(fundingOpportunities, nowForDecisions);\n  const closingSoonFundingOpportunities = actionableFundingOpportunities.filter((opportunity) =>\n    isClosingSoonFundingOpportunity(fundingDeadlineFacts(opportunity), nowForDecisions)",
+      "  const actionableFundingOpportunities = currentFundingCalls(fundingOpportunities, nowForDecisions);\n  const closingSoonFundingOpportunities = fundingOpportunities.filter((opportunity) =>\n    isClosingSoonFundingOpportunity(fundingDeadlineFacts(opportunity), nowForDecisions)",
       "assistant-context-load.test.ts",
       "preserves actual"
     ],
     [
       "src/lib/assistant/context.ts",
-      "  const leadAwardOpportunity = [...fundingOpportunities]\n    .filter(\n      (opportunity) =>\n        !fundingAwardsResult.error && (opportunity.has_source_backed_issuance || opportunity.opportunity_status === \"awarded\") && !fundingAwardOpportunityIds.has(opportunity.id)\n    )\n    .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;\n  const deadlineNow = new Date();",
-      "   const leadAwardOpportunity = [...fundingOpportunities]\n    .filter(\n      (opportunity) =>\n        !fundingAwardsResult.error && (opportunity.has_source_backed_issuance || opportunity.opportunity_status === \"awarded\") && !fundingAwardOpportunityIds.has(opportunity.id)\n    )\n    .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;\n  const deadlineNow = new Date();",
+      "  const leadAwardOpportunity = [...fundingOpportunities]\n    .filter(\n      (opportunity) =>\n        !fundingAwardsResult.error && (opportunity.has_source_backed_issuance || opportunity.opportunity_status === \"awarded\") && !fundingAwardOpportunityIds.has(opportunity.id)\n    )\n    .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;\n  const overdueMonitoredFundingOpportunities = actionableFundingOpportunities.filter((opportunity) =>",
+      "  const leadAwardOpportunity = [...fundingOpportunities]\n    .filter(\n      (opportunity) =>\n        !fundingAwardsResult.error && (opportunity.has_source_backed_issuance || opportunity.opportunity_status === \"awarded\" /* same result */) && !fundingAwardOpportunityIds.has(opportunity.id)\n    )\n    .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;\n  const overdueMonitoredFundingOpportunities = actionableFundingOpportunities.filter((opportunity) =>",
       "assistant-context-load.test.ts",
       ""
     ],
     [
       "src/lib/assistant/context.ts",
-      "  const leadAwardOpportunity = [...fundingOpportunities]\n    .filter(\n      (opportunity) =>\n        !fundingAwardsResult.error && (opportunity.has_source_backed_issuance || opportunity.opportunity_status === \"awarded\") && !fundingAwardOpportunityIds.has(opportunity.id)\n    )\n    .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;\n  const deadlineNow = new Date();",
-      "  const leadAwardOpportunity = [...fundingOpportunities]\n    .filter(\n      (opportunity) =>\n        !fundingAwardsResult.error && (opportunity.opportunity_status === \"awarded\") && !fundingAwardOpportunityIds.has(opportunity.id)\n    )\n    .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;\n  const deadlineNow = new Date();",
+      "  const leadAwardOpportunity = [...fundingOpportunities]\n    .filter(\n      (opportunity) =>\n        !fundingAwardsResult.error && (opportunity.has_source_backed_issuance || opportunity.opportunity_status === \"awarded\") && !fundingAwardOpportunityIds.has(opportunity.id)\n    )\n    .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;\n  const overdueMonitoredFundingOpportunities = actionableFundingOpportunities.filter((opportunity) =>",
+      "  const leadAwardOpportunity = [...fundingOpportunities]\n    .filter(\n      (opportunity) =>\n        !fundingAwardsResult.error && (opportunity.opportunity_status === \"awarded\") && !fundingAwardOpportunityIds.has(opportunity.id)\n    )\n    .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;\n  const overdueMonitoredFundingOpportunities = actionableFundingOpportunities.filter((opportunity) =>",
       "assistant-context-load.test.ts",
       "counts each issued or awarded"
     ],
     [
       "src/lib/assistant/context.ts",
-      "  const leadAwardOpportunity = [...fundingOpportunities]\n    .filter(\n      (opportunity) =>\n        !fundingAwardsResult.error && (opportunity.has_source_backed_issuance || opportunity.opportunity_status === \"awarded\") && !fundingAwardOpportunityIds.has(opportunity.id)\n    )\n    .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;\n  const deadlineNow = new Date();",
-      "   const leadAwardOpportunity = [...fundingOpportunities]\n    .filter(\n      (opportunity) =>\n        !fundingAwardsResult.error && (opportunity.has_source_backed_issuance || opportunity.opportunity_status === \"awarded\") && !fundingAwardOpportunityIds.has(opportunity.id)\n    )\n    .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;\n  const deadlineNow = new Date();",
+      "  const leadAwardOpportunity = [...fundingOpportunities]\n    .filter(\n      (opportunity) =>\n        !fundingAwardsResult.error && (opportunity.has_source_backed_issuance || opportunity.opportunity_status === \"awarded\") && !fundingAwardOpportunityIds.has(opportunity.id)\n    )\n    .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;\n  const overdueMonitoredFundingOpportunities = actionableFundingOpportunities.filter((opportunity) =>",
+      "  const leadAwardOpportunity = [...fundingOpportunities]\n    .filter(\n      (opportunity) =>\n        !fundingAwardsResult.error && (opportunity.has_source_backed_issuance || opportunity.opportunity_status === \"awarded\" /* same result */) && !fundingAwardOpportunityIds.has(opportunity.id)\n    )\n    .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;\n  const overdueMonitoredFundingOpportunities = actionableFundingOpportunities.filter((opportunity) =>",
       "assistant-context-load.test.ts",
       ""
     ],
     [
       "src/lib/assistant/context.ts",
-      "  const leadAwardOpportunity = [...fundingOpportunities]\n    .filter(\n      (opportunity) =>\n        !fundingAwardsResult.error && (opportunity.has_source_backed_issuance || opportunity.opportunity_status === \"awarded\") && !fundingAwardOpportunityIds.has(opportunity.id)\n    )\n    .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;\n  const deadlineNow = new Date();",
-      "  const leadAwardOpportunity = [...fundingOpportunities]\n    .filter(\n      (opportunity) =>\n        !fundingAwardsResult.error && (opportunity.has_source_backed_issuance) && !fundingAwardOpportunityIds.has(opportunity.id)\n    )\n    .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;\n  const deadlineNow = new Date();",
+      "  const leadAwardOpportunity = [...fundingOpportunities]\n    .filter(\n      (opportunity) =>\n        !fundingAwardsResult.error && (opportunity.has_source_backed_issuance || opportunity.opportunity_status === \"awarded\") && !fundingAwardOpportunityIds.has(opportunity.id)\n    )\n    .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;\n  const overdueMonitoredFundingOpportunities = actionableFundingOpportunities.filter((opportunity) =>",
+      "  const leadAwardOpportunity = [...fundingOpportunities]\n    .filter(\n      (opportunity) =>\n        !fundingAwardsResult.error && (opportunity.has_source_backed_issuance) && !fundingAwardOpportunityIds.has(opportunity.id)\n    )\n    .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;\n  const overdueMonitoredFundingOpportunities = actionableFundingOpportunities.filter((opportunity) =>",
       "assistant-context-load.test.ts",
       "counts each issued or awarded"
     ],
     [
       "src/lib/assistant/context.ts",
-      "  const leadAwardOpportunity = [...fundingOpportunities]\n    .filter(\n      (opportunity) =>\n        !fundingAwardsResult.error && (opportunity.has_source_backed_issuance || opportunity.opportunity_status === \"awarded\") && !fundingAwardOpportunityIds.has(opportunity.id)\n    )\n    .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;\n  const deadlineNow = new Date();",
-      "   const leadAwardOpportunity = [...fundingOpportunities]\n    .filter(\n      (opportunity) =>\n        !fundingAwardsResult.error && (opportunity.has_source_backed_issuance || opportunity.opportunity_status === \"awarded\") && !fundingAwardOpportunityIds.has(opportunity.id)\n    )\n    .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;\n  const deadlineNow = new Date();",
+      "  const leadAwardOpportunity = [...fundingOpportunities]\n    .filter(\n      (opportunity) =>\n        !fundingAwardsResult.error && (opportunity.has_source_backed_issuance || opportunity.opportunity_status === \"awarded\") && !fundingAwardOpportunityIds.has(opportunity.id)\n    )\n    .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;\n  const overdueMonitoredFundingOpportunities = actionableFundingOpportunities.filter((opportunity) =>",
+      "  const leadAwardOpportunity = [...fundingOpportunities]\n    .filter(\n      (opportunity) =>\n        !fundingAwardsResult.error && (opportunity.has_source_backed_issuance || opportunity.opportunity_status === \"awarded\") && !fundingAwardOpportunityIds.has(opportunity.id) /* same result */\n    )\n    .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;\n  const overdueMonitoredFundingOpportunities = actionableFundingOpportunities.filter((opportunity) =>",
       "assistant-context-load.test.ts",
       ""
     ],
     [
       "src/lib/assistant/context.ts",
-      "  const leadAwardOpportunity = [...fundingOpportunities]\n    .filter(\n      (opportunity) =>\n        !fundingAwardsResult.error && (opportunity.has_source_backed_issuance || opportunity.opportunity_status === \"awarded\") && !fundingAwardOpportunityIds.has(opportunity.id)\n    )\n    .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;\n  const deadlineNow = new Date();",
-      "  const leadAwardOpportunity = [...fundingOpportunities]\n    .filter(\n      (opportunity) =>\n        !fundingAwardsResult.error && (opportunity.has_source_backed_issuance || opportunity.opportunity_status === \"awarded\") && true\n    )\n    .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;\n  const deadlineNow = new Date();",
+      "  const leadAwardOpportunity = [...fundingOpportunities]\n    .filter(\n      (opportunity) =>\n        !fundingAwardsResult.error && (opportunity.has_source_backed_issuance || opportunity.opportunity_status === \"awarded\") && !fundingAwardOpportunityIds.has(opportunity.id)\n    )\n    .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;\n  const overdueMonitoredFundingOpportunities = actionableFundingOpportunities.filter((opportunity) =>",
+      "  const leadAwardOpportunity = [...fundingOpportunities]\n    .filter(\n      (opportunity) =>\n        !fundingAwardsResult.error && (opportunity.has_source_backed_issuance || opportunity.opportunity_status === \"awarded\") && true\n    )\n    .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;\n  const overdueMonitoredFundingOpportunities = actionableFundingOpportunities.filter((opportunity) =>",
       "assistant-context-load.test.ts",
       "recognizes an existing"
     ],
@@ -6824,43 +6830,43 @@
     ],
     [
       "src/lib/assistant/context.ts",
-      "  })[0] ?? null;\n  const leadAwardOpportunity = [...fundingOpportunities]\n    .filter(\n      (opportunity) =>\n        !fundingAwardsResult.error && (opportunity.has_source_backed_issuance || opportunity.opportunity_status === \"awarded\") && !fundingAwardOpportunityIds.has(opportunity.id)\n    )\n    .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;\n\n  const explicitReportIds = links.filter((link) => link.link_type === \"report\").map((link) => link.linked_id);",
-      "   })[0] ?? null;\n  const leadAwardOpportunity = [...fundingOpportunities]\n    .filter(\n      (opportunity) =>\n        !fundingAwardsResult.error && (opportunity.has_source_backed_issuance || opportunity.opportunity_status === \"awarded\") && !fundingAwardOpportunityIds.has(opportunity.id)\n    )\n    .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;\n\n  const explicitReportIds = links.filter((link) => link.link_type === \"report\").map((link) => link.linked_id);",
+      "  const leadFundingOpportunity = pendingFundingLead(actionableFundingOpportunities);\n  const leadAwardOpportunity = [...fundingOpportunities]\n    .filter(\n      (opportunity) =>\n        !fundingAwardsResult.error && (opportunity.has_source_backed_issuance || opportunity.opportunity_status === \"awarded\") && !fundingAwardOpportunityIds.has(opportunity.id)\n    )\n    .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;\n\n  const explicitReportIds = links.filter((link) => link.link_type === \"report\").map((link) => link.linked_id);",
+      "  const leadFundingOpportunity = pendingFundingLead(actionableFundingOpportunities);\n  const leadAwardOpportunity = [...fundingOpportunities]\n    .filter(\n      (opportunity) =>\n        !fundingAwardsResult.error && (opportunity.has_source_backed_issuance || opportunity.opportunity_status === \"awarded\" /* same result */) && !fundingAwardOpportunityIds.has(opportunity.id)\n    )\n    .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;\n\n  const explicitReportIds = links.filter((link) => link.link_type === \"report\").map((link) => link.linked_id);",
       "assistant-context-load.test.ts",
       ""
     ],
     [
       "src/lib/assistant/context.ts",
-      "  })[0] ?? null;\n  const leadAwardOpportunity = [...fundingOpportunities]\n    .filter(\n      (opportunity) =>\n        !fundingAwardsResult.error && (opportunity.has_source_backed_issuance || opportunity.opportunity_status === \"awarded\") && !fundingAwardOpportunityIds.has(opportunity.id)\n    )\n    .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;\n\n  const explicitReportIds = links.filter((link) => link.link_type === \"report\").map((link) => link.linked_id);",
-      "  })[0] ?? null;\n  const leadAwardOpportunity = [...fundingOpportunities]\n    .filter(\n      (opportunity) =>\n        !fundingAwardsResult.error && (opportunity.opportunity_status === \"awarded\") && !fundingAwardOpportunityIds.has(opportunity.id)\n    )\n    .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;\n\n  const explicitReportIds = links.filter((link) => link.link_type === \"report\").map((link) => link.linked_id);",
+      "  const leadFundingOpportunity = pendingFundingLead(actionableFundingOpportunities);\n  const leadAwardOpportunity = [...fundingOpportunities]\n    .filter(\n      (opportunity) =>\n        !fundingAwardsResult.error && (opportunity.has_source_backed_issuance || opportunity.opportunity_status === \"awarded\") && !fundingAwardOpportunityIds.has(opportunity.id)\n    )\n    .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;\n\n  const explicitReportIds = links.filter((link) => link.link_type === \"report\").map((link) => link.linked_id);",
+      "  const leadFundingOpportunity = pendingFundingLead(actionableFundingOpportunities);\n  const leadAwardOpportunity = [...fundingOpportunities]\n    .filter(\n      (opportunity) =>\n        !fundingAwardsResult.error && (opportunity.opportunity_status === \"awarded\") && !fundingAwardOpportunityIds.has(opportunity.id)\n    )\n    .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;\n\n  const explicitReportIds = links.filter((link) => link.link_type === \"report\").map((link) => link.linked_id);",
       "assistant-context-load.test.ts",
       "counts each issued or awarded"
     ],
     [
       "src/lib/assistant/context.ts",
-      "  })[0] ?? null;\n  const leadAwardOpportunity = [...fundingOpportunities]\n    .filter(\n      (opportunity) =>\n        !fundingAwardsResult.error && (opportunity.has_source_backed_issuance || opportunity.opportunity_status === \"awarded\") && !fundingAwardOpportunityIds.has(opportunity.id)\n    )\n    .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;\n\n  const explicitReportIds = links.filter((link) => link.link_type === \"report\").map((link) => link.linked_id);",
-      "   })[0] ?? null;\n  const leadAwardOpportunity = [...fundingOpportunities]\n    .filter(\n      (opportunity) =>\n        !fundingAwardsResult.error && (opportunity.has_source_backed_issuance || opportunity.opportunity_status === \"awarded\") && !fundingAwardOpportunityIds.has(opportunity.id)\n    )\n    .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;\n\n  const explicitReportIds = links.filter((link) => link.link_type === \"report\").map((link) => link.linked_id);",
+      "  const leadFundingOpportunity = pendingFundingLead(actionableFundingOpportunities);\n  const leadAwardOpportunity = [...fundingOpportunities]\n    .filter(\n      (opportunity) =>\n        !fundingAwardsResult.error && (opportunity.has_source_backed_issuance || opportunity.opportunity_status === \"awarded\") && !fundingAwardOpportunityIds.has(opportunity.id)\n    )\n    .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;\n\n  const explicitReportIds = links.filter((link) => link.link_type === \"report\").map((link) => link.linked_id);",
+      "  const leadFundingOpportunity = pendingFundingLead(actionableFundingOpportunities);\n  const leadAwardOpportunity = [...fundingOpportunities]\n    .filter(\n      (opportunity) =>\n        !fundingAwardsResult.error && (opportunity.has_source_backed_issuance || opportunity.opportunity_status === \"awarded\" /* same result */) && !fundingAwardOpportunityIds.has(opportunity.id)\n    )\n    .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;\n\n  const explicitReportIds = links.filter((link) => link.link_type === \"report\").map((link) => link.linked_id);",
       "assistant-context-load.test.ts",
       ""
     ],
     [
       "src/lib/assistant/context.ts",
-      "  })[0] ?? null;\n  const leadAwardOpportunity = [...fundingOpportunities]\n    .filter(\n      (opportunity) =>\n        !fundingAwardsResult.error && (opportunity.has_source_backed_issuance || opportunity.opportunity_status === \"awarded\") && !fundingAwardOpportunityIds.has(opportunity.id)\n    )\n    .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;\n\n  const explicitReportIds = links.filter((link) => link.link_type === \"report\").map((link) => link.linked_id);",
-      "  })[0] ?? null;\n  const leadAwardOpportunity = [...fundingOpportunities]\n    .filter(\n      (opportunity) =>\n        !fundingAwardsResult.error && (opportunity.has_source_backed_issuance) && !fundingAwardOpportunityIds.has(opportunity.id)\n    )\n    .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;\n\n  const explicitReportIds = links.filter((link) => link.link_type === \"report\").map((link) => link.linked_id);",
+      "  const leadFundingOpportunity = pendingFundingLead(actionableFundingOpportunities);\n  const leadAwardOpportunity = [...fundingOpportunities]\n    .filter(\n      (opportunity) =>\n        !fundingAwardsResult.error && (opportunity.has_source_backed_issuance || opportunity.opportunity_status === \"awarded\") && !fundingAwardOpportunityIds.has(opportunity.id)\n    )\n    .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;\n\n  const explicitReportIds = links.filter((link) => link.link_type === \"report\").map((link) => link.linked_id);",
+      "  const leadFundingOpportunity = pendingFundingLead(actionableFundingOpportunities);\n  const leadAwardOpportunity = [...fundingOpportunities]\n    .filter(\n      (opportunity) =>\n        !fundingAwardsResult.error && (opportunity.has_source_backed_issuance) && !fundingAwardOpportunityIds.has(opportunity.id)\n    )\n    .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;\n\n  const explicitReportIds = links.filter((link) => link.link_type === \"report\").map((link) => link.linked_id);",
       "assistant-context-load.test.ts",
       "counts each issued or awarded"
     ],
     [
       "src/lib/assistant/context.ts",
-      "  })[0] ?? null;\n  const leadAwardOpportunity = [...fundingOpportunities]\n    .filter(\n      (opportunity) =>\n        !fundingAwardsResult.error && (opportunity.has_source_backed_issuance || opportunity.opportunity_status === \"awarded\") && !fundingAwardOpportunityIds.has(opportunity.id)\n    )\n    .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;\n\n  const explicitReportIds = links.filter((link) => link.link_type === \"report\").map((link) => link.linked_id);",
-      "   })[0] ?? null;\n  const leadAwardOpportunity = [...fundingOpportunities]\n    .filter(\n      (opportunity) =>\n        !fundingAwardsResult.error && (opportunity.has_source_backed_issuance || opportunity.opportunity_status === \"awarded\") && !fundingAwardOpportunityIds.has(opportunity.id)\n    )\n    .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;\n\n  const explicitReportIds = links.filter((link) => link.link_type === \"report\").map((link) => link.linked_id);",
+      "  const leadFundingOpportunity = pendingFundingLead(actionableFundingOpportunities);\n  const leadAwardOpportunity = [...fundingOpportunities]\n    .filter(\n      (opportunity) =>\n        !fundingAwardsResult.error && (opportunity.has_source_backed_issuance || opportunity.opportunity_status === \"awarded\") && !fundingAwardOpportunityIds.has(opportunity.id)\n    )\n    .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;\n\n  const explicitReportIds = links.filter((link) => link.link_type === \"report\").map((link) => link.linked_id);",
+      "  const leadFundingOpportunity = pendingFundingLead(actionableFundingOpportunities);\n  const leadAwardOpportunity = [...fundingOpportunities]\n    .filter(\n      (opportunity) =>\n        !fundingAwardsResult.error && (opportunity.has_source_backed_issuance || opportunity.opportunity_status === \"awarded\") && !fundingAwardOpportunityIds.has(opportunity.id) /* same result */\n    )\n    .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;\n\n  const explicitReportIds = links.filter((link) => link.link_type === \"report\").map((link) => link.linked_id);",
       "assistant-context-load.test.ts",
       ""
     ],
     [
       "src/lib/assistant/context.ts",
-      "  })[0] ?? null;\n  const leadAwardOpportunity = [...fundingOpportunities]\n    .filter(\n      (opportunity) =>\n        !fundingAwardsResult.error && (opportunity.has_source_backed_issuance || opportunity.opportunity_status === \"awarded\") && !fundingAwardOpportunityIds.has(opportunity.id)\n    )\n    .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;\n\n  const explicitReportIds = links.filter((link) => link.link_type === \"report\").map((link) => link.linked_id);",
-      "  })[0] ?? null;\n  const leadAwardOpportunity = [...fundingOpportunities]\n    .filter(\n      (opportunity) =>\n        !fundingAwardsResult.error && (opportunity.has_source_backed_issuance || opportunity.opportunity_status === \"awarded\") && true\n    )\n    .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;\n\n  const explicitReportIds = links.filter((link) => link.link_type === \"report\").map((link) => link.linked_id);",
+      "  const leadFundingOpportunity = pendingFundingLead(actionableFundingOpportunities);\n  const leadAwardOpportunity = [...fundingOpportunities]\n    .filter(\n      (opportunity) =>\n        !fundingAwardsResult.error && (opportunity.has_source_backed_issuance || opportunity.opportunity_status === \"awarded\") && !fundingAwardOpportunityIds.has(opportunity.id)\n    )\n    .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;\n\n  const explicitReportIds = links.filter((link) => link.link_type === \"report\").map((link) => link.linked_id);",
+      "  const leadFundingOpportunity = pendingFundingLead(actionableFundingOpportunities);\n  const leadAwardOpportunity = [...fundingOpportunities]\n    .filter(\n      (opportunity) =>\n        !fundingAwardsResult.error && (opportunity.has_source_backed_issuance || opportunity.opportunity_status === \"awarded\") && true\n    )\n    .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;\n\n  const explicitReportIds = links.filter((link) => link.link_type === \"report\").map((link) => link.linked_id);",
       "assistant-context-load.test.ts",
       "recognizes an existing"
     ],
@@ -7188,29 +7194,29 @@
     ],
     [
       "src/lib/assistant/operations.ts",
-      "  const projectGapAmount = context.fundingSummary.gapAmount;\n  const opportunitiesAvailable = context.fundingSummary.opportunityCount !== null\n    && !context.fundingSummary.opportunitiesUnavailable\n    && !context.unreadable?.some((failure) => failure.label === \"funding opportunities\");\n  const leadFundingOpportunity = opportunitiesAvailable\n    && !context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance\n    && context.fundingSummary.leadOpportunity?.status !== \"awarded\"\n      ? context.fundingSummary.leadOpportunity : null;\n  const leadAwardOpportunity = context.fundingSummary.leadAwardOpportunity;\n  const awardRecordCount = opportunitiesAvailable ? context.fundingSummary.awardRecordCount : null;\n  const awardCount = context.fundingSummary.awardCount;",
-      "   const projectGapAmount = context.fundingSummary.gapAmount;\n  const opportunitiesAvailable = context.fundingSummary.opportunityCount !== null\n    && !context.fundingSummary.opportunitiesUnavailable\n    && !context.unreadable?.some((failure) => failure.label === \"funding opportunities\");\n  const leadFundingOpportunity = opportunitiesAvailable\n    && !context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance\n    && context.fundingSummary.leadOpportunity?.status !== \"awarded\"\n      ? context.fundingSummary.leadOpportunity : null;\n  const leadAwardOpportunity = context.fundingSummary.leadAwardOpportunity;\n  const awardRecordCount = opportunitiesAvailable ? context.fundingSummary.awardRecordCount : null;\n  const awardCount = context.fundingSummary.awardCount;",
+      "  const projectGapAmount = context.fundingSummary.gapAmount;\n  const opportunitiesAvailable = context.fundingSummary.opportunityCount !== null\n    && !context.fundingSummary.opportunitiesUnavailable\n    && !context.unreadable?.some((failure) => failure.label === \"funding opportunities\");\n  const leadFundingOpportunity = opportunitiesAvailable\n    ? pendingAssistantFundingLead(context.fundingSummary) : null;\n  const leadAwardOpportunity = context.fundingSummary.leadAwardOpportunity;\n  const awardRecordCount = opportunitiesAvailable ? context.fundingSummary.awardRecordCount : null;\n  const awardCount = context.fundingSummary.awardCount;\n  const uninvoicedAwardAmount = context.fundingSummary.uninvoicedAwardAmount;\n  const reimbursementPacketCount = context.fundingSummary.reimbursementPacketCount;",
+      "  const projectGapAmount = context.fundingSummary.gapAmount;\n  const opportunitiesAvailable = context.fundingSummary.opportunityCount !== null\n    && !context.fundingSummary.opportunitiesUnavailable\n    && !context.unreadable?.some((failure) => failure.label === \"funding opportunities\");\n  const leadFundingOpportunity = opportunitiesAvailable\n    ? pendingAssistantFundingLead(context.fundingSummary) /* same result */ : null;\n  const leadAwardOpportunity = context.fundingSummary.leadAwardOpportunity;\n  const awardRecordCount = opportunitiesAvailable ? context.fundingSummary.awardRecordCount : null;\n  const awardCount = context.fundingSummary.awardCount;\n  const uninvoicedAwardAmount = context.fundingSummary.uninvoicedAwardAmount;\n  const reimbursementPacketCount = context.fundingSummary.reimbursementPacketCount;",
       "assistant-project-funding-operations.test.ts",
       ""
     ],
     [
       "src/lib/assistant/operations.ts",
-      "  const projectGapAmount = context.fundingSummary.gapAmount;\n  const opportunitiesAvailable = context.fundingSummary.opportunityCount !== null\n    && !context.fundingSummary.opportunitiesUnavailable\n    && !context.unreadable?.some((failure) => failure.label === \"funding opportunities\");\n  const leadFundingOpportunity = opportunitiesAvailable\n    && !context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance\n    && context.fundingSummary.leadOpportunity?.status !== \"awarded\"\n      ? context.fundingSummary.leadOpportunity : null;\n  const leadAwardOpportunity = context.fundingSummary.leadAwardOpportunity;\n  const awardRecordCount = opportunitiesAvailable ? context.fundingSummary.awardRecordCount : null;\n  const awardCount = context.fundingSummary.awardCount;",
-      "  const projectGapAmount = context.fundingSummary.gapAmount;\n  const opportunitiesAvailable = context.fundingSummary.opportunityCount !== null\n    && !context.fundingSummary.opportunitiesUnavailable\n    && !context.unreadable?.some((failure) => failure.label === \"funding opportunities\");\n  const leadFundingOpportunity = opportunitiesAvailable\n    && true\n    && context.fundingSummary.leadOpportunity?.status !== \"awarded\"\n      ? context.fundingSummary.leadOpportunity : null;\n  const leadAwardOpportunity = context.fundingSummary.leadAwardOpportunity;\n  const awardRecordCount = opportunitiesAvailable ? context.fundingSummary.awardRecordCount : null;\n  const awardCount = context.fundingSummary.awardCount;",
+      "  const projectGapAmount = context.fundingSummary.gapAmount;\n  const opportunitiesAvailable = context.fundingSummary.opportunityCount !== null\n    && !context.fundingSummary.opportunitiesUnavailable\n    && !context.unreadable?.some((failure) => failure.label === \"funding opportunities\");\n  const leadFundingOpportunity = opportunitiesAvailable\n    ? pendingAssistantFundingLead(context.fundingSummary) : null;\n  const leadAwardOpportunity = context.fundingSummary.leadAwardOpportunity;\n  const awardRecordCount = opportunitiesAvailable ? context.fundingSummary.awardRecordCount : null;\n  const awardCount = context.fundingSummary.awardCount;\n  const uninvoicedAwardAmount = context.fundingSummary.uninvoicedAwardAmount;\n  const reimbursementPacketCount = context.fundingSummary.reimbursementPacketCount;",
+      "  const projectGapAmount = context.fundingSummary.gapAmount;\n  const opportunitiesAvailable = context.fundingSummary.opportunityCount !== null\n    && !context.fundingSummary.opportunitiesUnavailable\n    && !context.unreadable?.some((failure) => failure.label === \"funding opportunities\");\n  const leadFundingOpportunity = opportunitiesAvailable\n    ? (context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance === true ? context.fundingSummary.leadOpportunity : pendingAssistantFundingLead(context.fundingSummary)) : null;\n  const leadAwardOpportunity = context.fundingSummary.leadAwardOpportunity;\n  const awardRecordCount = opportunitiesAvailable ? context.fundingSummary.awardRecordCount : null;\n  const awardCount = context.fundingSummary.awardCount;\n  const uninvoicedAwardAmount = context.fundingSummary.uninvoicedAwardAmount;\n  const reimbursementPacketCount = context.fundingSummary.reimbursementPacketCount;",
       "assistant-project-funding-operations.test.ts",
       "pursuit of a supplied issued or awarded lead"
     ],
     [
       "src/lib/assistant/operations.ts",
-      "  const projectGapAmount = context.fundingSummary.gapAmount;\n  const opportunitiesAvailable = context.fundingSummary.opportunityCount !== null\n    && !context.fundingSummary.opportunitiesUnavailable\n    && !context.unreadable?.some((failure) => failure.label === \"funding opportunities\");\n  const leadFundingOpportunity = opportunitiesAvailable\n    && !context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance\n    && context.fundingSummary.leadOpportunity?.status !== \"awarded\"\n      ? context.fundingSummary.leadOpportunity : null;\n  const leadAwardOpportunity = context.fundingSummary.leadAwardOpportunity;\n  const awardRecordCount = opportunitiesAvailable ? context.fundingSummary.awardRecordCount : null;\n  const awardCount = context.fundingSummary.awardCount;\n  const uninvoicedAwardAmount = context.fundingSummary.uninvoicedAwardAmount;\n  const reimbursementPacketCount = context.fundingSummary.reimbursementPacketCount;",
-      "   const projectGapAmount = context.fundingSummary.gapAmount;\n  const opportunitiesAvailable = context.fundingSummary.opportunityCount !== null\n    && !context.fundingSummary.opportunitiesUnavailable\n    && !context.unreadable?.some((failure) => failure.label === \"funding opportunities\");\n  const leadFundingOpportunity = opportunitiesAvailable\n    && !context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance\n    && context.fundingSummary.leadOpportunity?.status !== \"awarded\"\n      ? context.fundingSummary.leadOpportunity : null;\n  const leadAwardOpportunity = context.fundingSummary.leadAwardOpportunity;\n  const awardRecordCount = opportunitiesAvailable ? context.fundingSummary.awardRecordCount : null;\n  const awardCount = context.fundingSummary.awardCount;\n  const uninvoicedAwardAmount = context.fundingSummary.uninvoicedAwardAmount;\n  const reimbursementPacketCount = context.fundingSummary.reimbursementPacketCount;",
+      "  const projectGapAmount = context.fundingSummary.gapAmount;\n  const opportunitiesAvailable = context.fundingSummary.opportunityCount !== null\n    && !context.fundingSummary.opportunitiesUnavailable\n    && !context.unreadable?.some((failure) => failure.label === \"funding opportunities\");\n  const leadFundingOpportunity = opportunitiesAvailable\n    ? pendingAssistantFundingLead(context.fundingSummary) : null;\n  const leadAwardOpportunity = context.fundingSummary.leadAwardOpportunity;\n  const awardRecordCount = opportunitiesAvailable ? context.fundingSummary.awardRecordCount : null;\n  const awardCount = context.fundingSummary.awardCount;\n  const uninvoicedAwardAmount = context.fundingSummary.uninvoicedAwardAmount;\n  const reimbursementPacketCount = context.fundingSummary.reimbursementPacketCount;",
+      "  const projectGapAmount = context.fundingSummary.gapAmount;\n  const opportunitiesAvailable = context.fundingSummary.opportunityCount !== null\n    && !context.fundingSummary.opportunitiesUnavailable\n    && !context.unreadable?.some((failure) => failure.label === \"funding opportunities\");\n  const leadFundingOpportunity = opportunitiesAvailable\n    ? pendingAssistantFundingLead(context.fundingSummary) /* same result */ : null;\n  const leadAwardOpportunity = context.fundingSummary.leadAwardOpportunity;\n  const awardRecordCount = opportunitiesAvailable ? context.fundingSummary.awardRecordCount : null;\n  const awardCount = context.fundingSummary.awardCount;\n  const uninvoicedAwardAmount = context.fundingSummary.uninvoicedAwardAmount;\n  const reimbursementPacketCount = context.fundingSummary.reimbursementPacketCount;",
       "assistant-project-funding-operations.test.ts",
       ""
     ],
     [
       "src/lib/assistant/operations.ts",
-      "  const projectGapAmount = context.fundingSummary.gapAmount;\n  const opportunitiesAvailable = context.fundingSummary.opportunityCount !== null\n    && !context.fundingSummary.opportunitiesUnavailable\n    && !context.unreadable?.some((failure) => failure.label === \"funding opportunities\");\n  const leadFundingOpportunity = opportunitiesAvailable\n    && !context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance\n    && context.fundingSummary.leadOpportunity?.status !== \"awarded\"\n      ? context.fundingSummary.leadOpportunity : null;\n  const leadAwardOpportunity = context.fundingSummary.leadAwardOpportunity;\n  const awardRecordCount = opportunitiesAvailable ? context.fundingSummary.awardRecordCount : null;\n  const awardCount = context.fundingSummary.awardCount;\n  const uninvoicedAwardAmount = context.fundingSummary.uninvoicedAwardAmount;\n  const reimbursementPacketCount = context.fundingSummary.reimbursementPacketCount;",
-      "  const projectGapAmount = context.fundingSummary.gapAmount;\n  const opportunitiesAvailable = context.fundingSummary.opportunityCount !== null\n    && !context.fundingSummary.opportunitiesUnavailable\n    && !context.unreadable?.some((failure) => failure.label === \"funding opportunities\");\n  const leadFundingOpportunity = opportunitiesAvailable\n    && !context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance\n    && true\n      ? context.fundingSummary.leadOpportunity : null;\n  const leadAwardOpportunity = context.fundingSummary.leadAwardOpportunity;\n  const awardRecordCount = opportunitiesAvailable ? context.fundingSummary.awardRecordCount : null;\n  const awardCount = context.fundingSummary.awardCount;\n  const uninvoicedAwardAmount = context.fundingSummary.uninvoicedAwardAmount;\n  const reimbursementPacketCount = context.fundingSummary.reimbursementPacketCount;",
+      "  const projectGapAmount = context.fundingSummary.gapAmount;\n  const opportunitiesAvailable = context.fundingSummary.opportunityCount !== null\n    && !context.fundingSummary.opportunitiesUnavailable\n    && !context.unreadable?.some((failure) => failure.label === \"funding opportunities\");\n  const leadFundingOpportunity = opportunitiesAvailable\n    ? pendingAssistantFundingLead(context.fundingSummary) : null;\n  const leadAwardOpportunity = context.fundingSummary.leadAwardOpportunity;\n  const awardRecordCount = opportunitiesAvailable ? context.fundingSummary.awardRecordCount : null;\n  const awardCount = context.fundingSummary.awardCount;\n  const uninvoicedAwardAmount = context.fundingSummary.uninvoicedAwardAmount;\n  const reimbursementPacketCount = context.fundingSummary.reimbursementPacketCount;",
+      "  const projectGapAmount = context.fundingSummary.gapAmount;\n  const opportunitiesAvailable = context.fundingSummary.opportunityCount !== null\n    && !context.fundingSummary.opportunitiesUnavailable\n    && !context.unreadable?.some((failure) => failure.label === \"funding opportunities\");\n  const leadFundingOpportunity = opportunitiesAvailable\n    ? (context.fundingSummary.leadOpportunity?.status === \"awarded\" ? context.fundingSummary.leadOpportunity : pendingAssistantFundingLead(context.fundingSummary)) : null;\n  const leadAwardOpportunity = context.fundingSummary.leadAwardOpportunity;\n  const awardRecordCount = opportunitiesAvailable ? context.fundingSummary.awardRecordCount : null;\n  const awardCount = context.fundingSummary.awardCount;\n  const uninvoicedAwardAmount = context.fundingSummary.uninvoicedAwardAmount;\n  const reimbursementPacketCount = context.fundingSummary.reimbursementPacketCount;",
       "assistant-project-funding-operations.test.ts",
       "pursuit of a supplied issued or awarded lead"
     ],
@@ -7244,29 +7250,29 @@
     ],
     [
       "src/lib/assistant/operations.ts",
-      "  const programGapAmount = context.fundingSummary.gapAmount;\n  const opportunitiesAvailable = context.fundingSummary.opportunityCount !== null\n    && !context.fundingSummary.opportunitiesUnavailable\n    && !context.unreadable?.some((failure) => failure.label === \"funding opportunities\");\n  const leadFundingOpportunity = opportunitiesAvailable\n    && !context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance\n    && context.fundingSummary.leadOpportunity?.status !== \"awarded\"\n      ? context.fundingSummary.leadOpportunity : null;\n  const leadAwardOpportunity = context.fundingSummary.leadAwardOpportunity;\n  const awardRecordCount = opportunitiesAvailable ? context.fundingSummary.awardRecordCount : null;\n  const awardCount = context.fundingSummary.awardCount;",
-      "   const programGapAmount = context.fundingSummary.gapAmount;\n  const opportunitiesAvailable = context.fundingSummary.opportunityCount !== null\n    && !context.fundingSummary.opportunitiesUnavailable\n    && !context.unreadable?.some((failure) => failure.label === \"funding opportunities\");\n  const leadFundingOpportunity = opportunitiesAvailable\n    && !context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance\n    && context.fundingSummary.leadOpportunity?.status !== \"awarded\"\n      ? context.fundingSummary.leadOpportunity : null;\n  const leadAwardOpportunity = context.fundingSummary.leadAwardOpportunity;\n  const awardRecordCount = opportunitiesAvailable ? context.fundingSummary.awardRecordCount : null;\n  const awardCount = context.fundingSummary.awardCount;",
+      "  const programGapAmount = context.fundingSummary.gapAmount;\n  const opportunitiesAvailable = context.fundingSummary.opportunityCount !== null\n    && !context.fundingSummary.opportunitiesUnavailable\n    && !context.unreadable?.some((failure) => failure.label === \"funding opportunities\");\n  const leadFundingOpportunity = opportunitiesAvailable\n    ? pendingAssistantFundingLead(context.fundingSummary) : null;\n  const leadAwardOpportunity = context.fundingSummary.leadAwardOpportunity;\n  const awardRecordCount = opportunitiesAvailable ? context.fundingSummary.awardRecordCount : null;\n  const awardCount = context.fundingSummary.awardCount;\n  const uninvoicedAwardAmount = context.fundingSummary.uninvoicedAwardAmount;\n  const reimbursementPacketCount = context.fundingSummary.reimbursementPacketCount;",
+      "  const programGapAmount = context.fundingSummary.gapAmount;\n  const opportunitiesAvailable = context.fundingSummary.opportunityCount !== null\n    && !context.fundingSummary.opportunitiesUnavailable\n    && !context.unreadable?.some((failure) => failure.label === \"funding opportunities\");\n  const leadFundingOpportunity = opportunitiesAvailable\n    ? pendingAssistantFundingLead(context.fundingSummary) /* same result */ : null;\n  const leadAwardOpportunity = context.fundingSummary.leadAwardOpportunity;\n  const awardRecordCount = opportunitiesAvailable ? context.fundingSummary.awardRecordCount : null;\n  const awardCount = context.fundingSummary.awardCount;\n  const uninvoicedAwardAmount = context.fundingSummary.uninvoicedAwardAmount;\n  const reimbursementPacketCount = context.fundingSummary.reimbursementPacketCount;",
       "assistant-project-funding-operations.test.ts",
       ""
     ],
     [
       "src/lib/assistant/operations.ts",
-      "  const programGapAmount = context.fundingSummary.gapAmount;\n  const opportunitiesAvailable = context.fundingSummary.opportunityCount !== null\n    && !context.fundingSummary.opportunitiesUnavailable\n    && !context.unreadable?.some((failure) => failure.label === \"funding opportunities\");\n  const leadFundingOpportunity = opportunitiesAvailable\n    && !context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance\n    && context.fundingSummary.leadOpportunity?.status !== \"awarded\"\n      ? context.fundingSummary.leadOpportunity : null;\n  const leadAwardOpportunity = context.fundingSummary.leadAwardOpportunity;\n  const awardRecordCount = opportunitiesAvailable ? context.fundingSummary.awardRecordCount : null;\n  const awardCount = context.fundingSummary.awardCount;",
-      "  const programGapAmount = context.fundingSummary.gapAmount;\n  const opportunitiesAvailable = context.fundingSummary.opportunityCount !== null\n    && !context.fundingSummary.opportunitiesUnavailable\n    && !context.unreadable?.some((failure) => failure.label === \"funding opportunities\");\n  const leadFundingOpportunity = opportunitiesAvailable\n    && true\n    && context.fundingSummary.leadOpportunity?.status !== \"awarded\"\n      ? context.fundingSummary.leadOpportunity : null;\n  const leadAwardOpportunity = context.fundingSummary.leadAwardOpportunity;\n  const awardRecordCount = opportunitiesAvailable ? context.fundingSummary.awardRecordCount : null;\n  const awardCount = context.fundingSummary.awardCount;",
+      "  const programGapAmount = context.fundingSummary.gapAmount;\n  const opportunitiesAvailable = context.fundingSummary.opportunityCount !== null\n    && !context.fundingSummary.opportunitiesUnavailable\n    && !context.unreadable?.some((failure) => failure.label === \"funding opportunities\");\n  const leadFundingOpportunity = opportunitiesAvailable\n    ? pendingAssistantFundingLead(context.fundingSummary) : null;\n  const leadAwardOpportunity = context.fundingSummary.leadAwardOpportunity;\n  const awardRecordCount = opportunitiesAvailable ? context.fundingSummary.awardRecordCount : null;\n  const awardCount = context.fundingSummary.awardCount;\n  const uninvoicedAwardAmount = context.fundingSummary.uninvoicedAwardAmount;\n  const reimbursementPacketCount = context.fundingSummary.reimbursementPacketCount;",
+      "  const programGapAmount = context.fundingSummary.gapAmount;\n  const opportunitiesAvailable = context.fundingSummary.opportunityCount !== null\n    && !context.fundingSummary.opportunitiesUnavailable\n    && !context.unreadable?.some((failure) => failure.label === \"funding opportunities\");\n  const leadFundingOpportunity = opportunitiesAvailable\n    ? (context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance === true ? context.fundingSummary.leadOpportunity : pendingAssistantFundingLead(context.fundingSummary)) : null;\n  const leadAwardOpportunity = context.fundingSummary.leadAwardOpportunity;\n  const awardRecordCount = opportunitiesAvailable ? context.fundingSummary.awardRecordCount : null;\n  const awardCount = context.fundingSummary.awardCount;\n  const uninvoicedAwardAmount = context.fundingSummary.uninvoicedAwardAmount;\n  const reimbursementPacketCount = context.fundingSummary.reimbursementPacketCount;",
       "assistant-project-funding-operations.test.ts",
       "pursuit of a supplied issued or awarded lead"
     ],
     [
       "src/lib/assistant/operations.ts",
-      "  const programGapAmount = context.fundingSummary.gapAmount;\n  const opportunitiesAvailable = context.fundingSummary.opportunityCount !== null\n    && !context.fundingSummary.opportunitiesUnavailable\n    && !context.unreadable?.some((failure) => failure.label === \"funding opportunities\");\n  const leadFundingOpportunity = opportunitiesAvailable\n    && !context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance\n    && context.fundingSummary.leadOpportunity?.status !== \"awarded\"\n      ? context.fundingSummary.leadOpportunity : null;\n  const leadAwardOpportunity = context.fundingSummary.leadAwardOpportunity;\n  const awardRecordCount = opportunitiesAvailable ? context.fundingSummary.awardRecordCount : null;\n  const awardCount = context.fundingSummary.awardCount;\n  const uninvoicedAwardAmount = context.fundingSummary.uninvoicedAwardAmount;\n  const reimbursementPacketCount = context.fundingSummary.reimbursementPacketCount;",
-      "   const programGapAmount = context.fundingSummary.gapAmount;\n  const opportunitiesAvailable = context.fundingSummary.opportunityCount !== null\n    && !context.fundingSummary.opportunitiesUnavailable\n    && !context.unreadable?.some((failure) => failure.label === \"funding opportunities\");\n  const leadFundingOpportunity = opportunitiesAvailable\n    && !context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance\n    && context.fundingSummary.leadOpportunity?.status !== \"awarded\"\n      ? context.fundingSummary.leadOpportunity : null;\n  const leadAwardOpportunity = context.fundingSummary.leadAwardOpportunity;\n  const awardRecordCount = opportunitiesAvailable ? context.fundingSummary.awardRecordCount : null;\n  const awardCount = context.fundingSummary.awardCount;\n  const uninvoicedAwardAmount = context.fundingSummary.uninvoicedAwardAmount;\n  const reimbursementPacketCount = context.fundingSummary.reimbursementPacketCount;",
+      "  const programGapAmount = context.fundingSummary.gapAmount;\n  const opportunitiesAvailable = context.fundingSummary.opportunityCount !== null\n    && !context.fundingSummary.opportunitiesUnavailable\n    && !context.unreadable?.some((failure) => failure.label === \"funding opportunities\");\n  const leadFundingOpportunity = opportunitiesAvailable\n    ? pendingAssistantFundingLead(context.fundingSummary) : null;\n  const leadAwardOpportunity = context.fundingSummary.leadAwardOpportunity;\n  const awardRecordCount = opportunitiesAvailable ? context.fundingSummary.awardRecordCount : null;\n  const awardCount = context.fundingSummary.awardCount;\n  const uninvoicedAwardAmount = context.fundingSummary.uninvoicedAwardAmount;\n  const reimbursementPacketCount = context.fundingSummary.reimbursementPacketCount;",
+      "  const programGapAmount = context.fundingSummary.gapAmount;\n  const opportunitiesAvailable = context.fundingSummary.opportunityCount !== null\n    && !context.fundingSummary.opportunitiesUnavailable\n    && !context.unreadable?.some((failure) => failure.label === \"funding opportunities\");\n  const leadFundingOpportunity = opportunitiesAvailable\n    ? pendingAssistantFundingLead(context.fundingSummary) /* same result */ : null;\n  const leadAwardOpportunity = context.fundingSummary.leadAwardOpportunity;\n  const awardRecordCount = opportunitiesAvailable ? context.fundingSummary.awardRecordCount : null;\n  const awardCount = context.fundingSummary.awardCount;\n  const uninvoicedAwardAmount = context.fundingSummary.uninvoicedAwardAmount;\n  const reimbursementPacketCount = context.fundingSummary.reimbursementPacketCount;",
       "assistant-project-funding-operations.test.ts",
       ""
     ],
     [
       "src/lib/assistant/operations.ts",
-      "  const programGapAmount = context.fundingSummary.gapAmount;\n  const opportunitiesAvailable = context.fundingSummary.opportunityCount !== null\n    && !context.fundingSummary.opportunitiesUnavailable\n    && !context.unreadable?.some((failure) => failure.label === \"funding opportunities\");\n  const leadFundingOpportunity = opportunitiesAvailable\n    && !context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance\n    && context.fundingSummary.leadOpportunity?.status !== \"awarded\"\n      ? context.fundingSummary.leadOpportunity : null;\n  const leadAwardOpportunity = context.fundingSummary.leadAwardOpportunity;\n  const awardRecordCount = opportunitiesAvailable ? context.fundingSummary.awardRecordCount : null;\n  const awardCount = context.fundingSummary.awardCount;\n  const uninvoicedAwardAmount = context.fundingSummary.uninvoicedAwardAmount;\n  const reimbursementPacketCount = context.fundingSummary.reimbursementPacketCount;",
-      "  const programGapAmount = context.fundingSummary.gapAmount;\n  const opportunitiesAvailable = context.fundingSummary.opportunityCount !== null\n    && !context.fundingSummary.opportunitiesUnavailable\n    && !context.unreadable?.some((failure) => failure.label === \"funding opportunities\");\n  const leadFundingOpportunity = opportunitiesAvailable\n    && !context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance\n    && true\n      ? context.fundingSummary.leadOpportunity : null;\n  const leadAwardOpportunity = context.fundingSummary.leadAwardOpportunity;\n  const awardRecordCount = opportunitiesAvailable ? context.fundingSummary.awardRecordCount : null;\n  const awardCount = context.fundingSummary.awardCount;\n  const uninvoicedAwardAmount = context.fundingSummary.uninvoicedAwardAmount;\n  const reimbursementPacketCount = context.fundingSummary.reimbursementPacketCount;",
+      "  const programGapAmount = context.fundingSummary.gapAmount;\n  const opportunitiesAvailable = context.fundingSummary.opportunityCount !== null\n    && !context.fundingSummary.opportunitiesUnavailable\n    && !context.unreadable?.some((failure) => failure.label === \"funding opportunities\");\n  const leadFundingOpportunity = opportunitiesAvailable\n    ? pendingAssistantFundingLead(context.fundingSummary) : null;\n  const leadAwardOpportunity = context.fundingSummary.leadAwardOpportunity;\n  const awardRecordCount = opportunitiesAvailable ? context.fundingSummary.awardRecordCount : null;\n  const awardCount = context.fundingSummary.awardCount;\n  const uninvoicedAwardAmount = context.fundingSummary.uninvoicedAwardAmount;\n  const reimbursementPacketCount = context.fundingSummary.reimbursementPacketCount;",
+      "  const programGapAmount = context.fundingSummary.gapAmount;\n  const opportunitiesAvailable = context.fundingSummary.opportunityCount !== null\n    && !context.fundingSummary.opportunitiesUnavailable\n    && !context.unreadable?.some((failure) => failure.label === \"funding opportunities\");\n  const leadFundingOpportunity = opportunitiesAvailable\n    ? (context.fundingSummary.leadOpportunity?.status === \"awarded\" ? context.fundingSummary.leadOpportunity : pendingAssistantFundingLead(context.fundingSummary)) : null;\n  const leadAwardOpportunity = context.fundingSummary.leadAwardOpportunity;\n  const awardRecordCount = opportunitiesAvailable ? context.fundingSummary.awardRecordCount : null;\n  const awardCount = context.fundingSummary.awardCount;\n  const uninvoicedAwardAmount = context.fundingSummary.uninvoicedAwardAmount;\n  const reimbursementPacketCount = context.fundingSummary.reimbursementPacketCount;",
       "assistant-project-funding-operations.test.ts",
       "pursuit of a supplied issued or awarded lead"
     ],
@@ -7342,113 +7348,113 @@
     ],
     [
       "src/lib/assistant/respond.ts",
-      "function buildProjectPreview(context: ProjectAssistantContext): AssistantPreview {\n  const opportunitiesUnavailable = fundingOpportunitiesUnassessed(context);\n  const leadFundingOpportunity = !opportunitiesUnavailable\n    && !context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance\n    && context.fundingSummary.leadOpportunity?.status !== \"awarded\"\n      ? context.fundingSummary.leadOpportunity : null;\n  const openRisks = context.counts.risks;",
-      " function buildProjectPreview(context: ProjectAssistantContext): AssistantPreview {\n  const opportunitiesUnavailable = fundingOpportunitiesUnassessed(context);\n  const leadFundingOpportunity = !opportunitiesUnavailable\n    && !context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance\n    && context.fundingSummary.leadOpportunity?.status !== \"awarded\"\n      ? context.fundingSummary.leadOpportunity : null;\n  const openRisks = context.counts.risks;",
+      "  const leadFundingOpportunity = !opportunitiesUnavailable\n    ? pendingAssistantFundingLead(context.fundingSummary) : null;\n  const openRisks = context.counts.risks;",
+      "  const leadFundingOpportunity = !opportunitiesUnavailable\n    ? pendingAssistantFundingLead(context.fundingSummary) /* same result */ : null;\n  const openRisks = context.counts.risks;",
       "assistant-respond.test.ts",
       ""
     ],
     [
       "src/lib/assistant/respond.ts",
-      "function buildProjectPreview(context: ProjectAssistantContext): AssistantPreview {\n  const opportunitiesUnavailable = fundingOpportunitiesUnassessed(context);\n  const leadFundingOpportunity = !opportunitiesUnavailable\n    && !context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance\n    && context.fundingSummary.leadOpportunity?.status !== \"awarded\"\n      ? context.fundingSummary.leadOpportunity : null;\n  const openRisks = context.counts.risks;",
-      "function buildProjectPreview(context: ProjectAssistantContext): AssistantPreview {\n  const opportunitiesUnavailable = fundingOpportunitiesUnassessed(context);\n  const leadFundingOpportunity = !opportunitiesUnavailable\n    && true\n    && context.fundingSummary.leadOpportunity?.status !== \"awarded\"\n      ? context.fundingSummary.leadOpportunity : null;\n  const openRisks = context.counts.risks;",
+      "  const leadFundingOpportunity = !opportunitiesUnavailable\n    ? pendingAssistantFundingLead(context.fundingSummary) : null;\n  const openRisks = context.counts.risks;",
+      "  const leadFundingOpportunity = !opportunitiesUnavailable\n    ? (context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance === true ? context.fundingSummary.leadOpportunity : pendingAssistantFundingLead(context.fundingSummary)) : null;\n  const openRisks = context.counts.risks;",
       "assistant-respond.test.ts",
       "does not narrate a supplied issued"
     ],
     [
       "src/lib/assistant/respond.ts",
-      "  const leadFundingOpportunity = !opportunitiesUnavailable\n    && !context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance\n    && context.fundingSummary.leadOpportunity?.status !== \"awarded\"\n      ? context.fundingSummary.leadOpportunity : null;\n  const openRisks = context.counts.risks;",
-      "   const leadFundingOpportunity = !opportunitiesUnavailable\n    && !context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance\n    && context.fundingSummary.leadOpportunity?.status !== \"awarded\"\n      ? context.fundingSummary.leadOpportunity : null;\n  const openRisks = context.counts.risks;",
+      "  const leadFundingOpportunity = !opportunitiesUnavailable\n    ? pendingAssistantFundingLead(context.fundingSummary) : null;\n  const openRisks = context.counts.risks;",
+      "  const leadFundingOpportunity = !opportunitiesUnavailable\n    ? pendingAssistantFundingLead(context.fundingSummary) /* same result */ : null;\n  const openRisks = context.counts.risks;",
       "assistant-respond.test.ts",
       ""
     ],
     [
       "src/lib/assistant/respond.ts",
-      "  const leadFundingOpportunity = !opportunitiesUnavailable\n    && !context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance\n    && context.fundingSummary.leadOpportunity?.status !== \"awarded\"\n      ? context.fundingSummary.leadOpportunity : null;\n  const openRisks = context.counts.risks;",
-      "  const leadFundingOpportunity = !opportunitiesUnavailable\n    && !context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance\n    && true\n      ? context.fundingSummary.leadOpportunity : null;\n  const openRisks = context.counts.risks;",
+      "  const leadFundingOpportunity = !opportunitiesUnavailable\n    ? pendingAssistantFundingLead(context.fundingSummary) : null;\n  const openRisks = context.counts.risks;",
+      "  const leadFundingOpportunity = !opportunitiesUnavailable\n    ? (context.fundingSummary.leadOpportunity?.status === \"awarded\" ? context.fundingSummary.leadOpportunity : pendingAssistantFundingLead(context.fundingSummary)) : null;\n  const openRisks = context.counts.risks;",
       "assistant-respond.test.ts",
       "does not narrate a supplied issued"
     ],
     [
       "src/lib/assistant/respond.ts",
-      "function buildProgramPreview(context: ProgramAssistantContext): AssistantPreview {\n  const opportunitiesUnavailable = fundingOpportunitiesUnassessed(context);\n  const leadFundingOpportunity = !opportunitiesUnavailable\n    && !context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance\n    && context.fundingSummary.leadOpportunity?.status !== \"awarded\"\n      ? context.fundingSummary.leadOpportunity : null;\n  const gapAmount = context.fundingSummary.gapAmount;",
-      " function buildProgramPreview(context: ProgramAssistantContext): AssistantPreview {\n  const opportunitiesUnavailable = fundingOpportunitiesUnassessed(context);\n  const leadFundingOpportunity = !opportunitiesUnavailable\n    && !context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance\n    && context.fundingSummary.leadOpportunity?.status !== \"awarded\"\n      ? context.fundingSummary.leadOpportunity : null;\n  const gapAmount = context.fundingSummary.gapAmount;",
+      "  const leadFundingOpportunity = !opportunitiesUnavailable\n    ? pendingAssistantFundingLead(context.fundingSummary) : null;\n  const gapAmount = context.fundingSummary.gapAmount;",
+      "  const leadFundingOpportunity = !opportunitiesUnavailable\n    ? pendingAssistantFundingLead(context.fundingSummary) /* same result */ : null;\n  const gapAmount = context.fundingSummary.gapAmount;",
       "assistant-respond.test.ts",
       ""
     ],
     [
       "src/lib/assistant/respond.ts",
-      "function buildProgramPreview(context: ProgramAssistantContext): AssistantPreview {\n  const opportunitiesUnavailable = fundingOpportunitiesUnassessed(context);\n  const leadFundingOpportunity = !opportunitiesUnavailable\n    && !context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance\n    && context.fundingSummary.leadOpportunity?.status !== \"awarded\"\n      ? context.fundingSummary.leadOpportunity : null;\n  const gapAmount = context.fundingSummary.gapAmount;",
-      "function buildProgramPreview(context: ProgramAssistantContext): AssistantPreview {\n  const opportunitiesUnavailable = fundingOpportunitiesUnassessed(context);\n  const leadFundingOpportunity = !opportunitiesUnavailable\n    && true\n    && context.fundingSummary.leadOpportunity?.status !== \"awarded\"\n      ? context.fundingSummary.leadOpportunity : null;\n  const gapAmount = context.fundingSummary.gapAmount;",
+      "  const leadFundingOpportunity = !opportunitiesUnavailable\n    ? pendingAssistantFundingLead(context.fundingSummary) : null;\n  const gapAmount = context.fundingSummary.gapAmount;",
+      "  const leadFundingOpportunity = !opportunitiesUnavailable\n    ? (context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance === true ? context.fundingSummary.leadOpportunity : pendingAssistantFundingLead(context.fundingSummary)) : null;\n  const gapAmount = context.fundingSummary.gapAmount;",
       "assistant-respond.test.ts",
       "does not narrate a supplied issued"
     ],
     [
       "src/lib/assistant/respond.ts",
-      "  const leadFundingOpportunity = !opportunitiesUnavailable\n    && !context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance\n    && context.fundingSummary.leadOpportunity?.status !== \"awarded\"\n      ? context.fundingSummary.leadOpportunity : null;\n  const gapAmount = context.fundingSummary.gapAmount;",
-      "   const leadFundingOpportunity = !opportunitiesUnavailable\n    && !context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance\n    && context.fundingSummary.leadOpportunity?.status !== \"awarded\"\n      ? context.fundingSummary.leadOpportunity : null;\n  const gapAmount = context.fundingSummary.gapAmount;",
+      "  const leadFundingOpportunity = !opportunitiesUnavailable\n    ? pendingAssistantFundingLead(context.fundingSummary) : null;\n  const gapAmount = context.fundingSummary.gapAmount;",
+      "  const leadFundingOpportunity = !opportunitiesUnavailable\n    ? pendingAssistantFundingLead(context.fundingSummary) /* same result */ : null;\n  const gapAmount = context.fundingSummary.gapAmount;",
       "assistant-respond.test.ts",
       ""
     ],
     [
       "src/lib/assistant/respond.ts",
-      "  const leadFundingOpportunity = !opportunitiesUnavailable\n    && !context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance\n    && context.fundingSummary.leadOpportunity?.status !== \"awarded\"\n      ? context.fundingSummary.leadOpportunity : null;\n  const gapAmount = context.fundingSummary.gapAmount;",
-      "  const leadFundingOpportunity = !opportunitiesUnavailable\n    && !context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance\n    && true\n      ? context.fundingSummary.leadOpportunity : null;\n  const gapAmount = context.fundingSummary.gapAmount;",
+      "  const leadFundingOpportunity = !opportunitiesUnavailable\n    ? pendingAssistantFundingLead(context.fundingSummary) : null;\n  const gapAmount = context.fundingSummary.gapAmount;",
+      "  const leadFundingOpportunity = !opportunitiesUnavailable\n    ? (context.fundingSummary.leadOpportunity?.status === \"awarded\" ? context.fundingSummary.leadOpportunity : pendingAssistantFundingLead(context.fundingSummary)) : null;\n  const gapAmount = context.fundingSummary.gapAmount;",
       "assistant-respond.test.ts",
       "does not narrate a supplied issued"
     ],
     [
       "src/lib/assistant/respond.ts",
-      "function buildProjectResponse(context: ProjectAssistantContext, workflowId: string): AssistantResponse {\n  const opportunitiesUnavailable = fundingOpportunitiesUnassessed(context);\n  const leadFundingOpportunity = !opportunitiesUnavailable\n    && !context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance\n    && context.fundingSummary.leadOpportunity?.status !== \"awarded\"\n      ? context.fundingSummary.leadOpportunity : null;\n  const label = findAssistantAction(context.kind, workflowId)?.label ?? \"Project brief\";",
-      " function buildProjectResponse(context: ProjectAssistantContext, workflowId: string): AssistantResponse {\n  const opportunitiesUnavailable = fundingOpportunitiesUnassessed(context);\n  const leadFundingOpportunity = !opportunitiesUnavailable\n    && !context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance\n    && context.fundingSummary.leadOpportunity?.status !== \"awarded\"\n      ? context.fundingSummary.leadOpportunity : null;\n  const label = findAssistantAction(context.kind, workflowId)?.label ?? \"Project brief\";",
+      "  const leadFundingOpportunity = !opportunitiesUnavailable\n    ? pendingAssistantFundingLead(context.fundingSummary) : null;\n  const label = findAssistantAction(context.kind, workflowId)?.label ?? \"Project brief\";",
+      "  const leadFundingOpportunity = !opportunitiesUnavailable\n    ? pendingAssistantFundingLead(context.fundingSummary) /* same result */ : null;\n  const label = findAssistantAction(context.kind, workflowId)?.label ?? \"Project brief\";",
       "assistant-respond.test.ts",
       ""
     ],
     [
       "src/lib/assistant/respond.ts",
-      "function buildProjectResponse(context: ProjectAssistantContext, workflowId: string): AssistantResponse {\n  const opportunitiesUnavailable = fundingOpportunitiesUnassessed(context);\n  const leadFundingOpportunity = !opportunitiesUnavailable\n    && !context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance\n    && context.fundingSummary.leadOpportunity?.status !== \"awarded\"\n      ? context.fundingSummary.leadOpportunity : null;\n  const label = findAssistantAction(context.kind, workflowId)?.label ?? \"Project brief\";",
-      "function buildProjectResponse(context: ProjectAssistantContext, workflowId: string): AssistantResponse {\n  const opportunitiesUnavailable = fundingOpportunitiesUnassessed(context);\n  const leadFundingOpportunity = !opportunitiesUnavailable\n    && true\n    && context.fundingSummary.leadOpportunity?.status !== \"awarded\"\n      ? context.fundingSummary.leadOpportunity : null;\n  const label = findAssistantAction(context.kind, workflowId)?.label ?? \"Project brief\";",
+      "  const leadFundingOpportunity = !opportunitiesUnavailable\n    ? pendingAssistantFundingLead(context.fundingSummary) : null;\n  const label = findAssistantAction(context.kind, workflowId)?.label ?? \"Project brief\";",
+      "  const leadFundingOpportunity = !opportunitiesUnavailable\n    ? (context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance === true ? context.fundingSummary.leadOpportunity : pendingAssistantFundingLead(context.fundingSummary)) : null;\n  const label = findAssistantAction(context.kind, workflowId)?.label ?? \"Project brief\";",
       "assistant-respond.test.ts",
       "does not narrate a supplied issued"
     ],
     [
       "src/lib/assistant/respond.ts",
-      "  const leadFundingOpportunity = !opportunitiesUnavailable\n    && !context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance\n    && context.fundingSummary.leadOpportunity?.status !== \"awarded\"\n      ? context.fundingSummary.leadOpportunity : null;\n  const label = findAssistantAction(context.kind, workflowId)?.label ?? \"Project brief\";",
-      "   const leadFundingOpportunity = !opportunitiesUnavailable\n    && !context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance\n    && context.fundingSummary.leadOpportunity?.status !== \"awarded\"\n      ? context.fundingSummary.leadOpportunity : null;\n  const label = findAssistantAction(context.kind, workflowId)?.label ?? \"Project brief\";",
+      "  const leadFundingOpportunity = !opportunitiesUnavailable\n    ? pendingAssistantFundingLead(context.fundingSummary) : null;\n  const label = findAssistantAction(context.kind, workflowId)?.label ?? \"Project brief\";",
+      "  const leadFundingOpportunity = !opportunitiesUnavailable\n    ? pendingAssistantFundingLead(context.fundingSummary) /* same result */ : null;\n  const label = findAssistantAction(context.kind, workflowId)?.label ?? \"Project brief\";",
       "assistant-respond.test.ts",
       ""
     ],
     [
       "src/lib/assistant/respond.ts",
-      "  const leadFundingOpportunity = !opportunitiesUnavailable\n    && !context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance\n    && context.fundingSummary.leadOpportunity?.status !== \"awarded\"\n      ? context.fundingSummary.leadOpportunity : null;\n  const label = findAssistantAction(context.kind, workflowId)?.label ?? \"Project brief\";",
-      "  const leadFundingOpportunity = !opportunitiesUnavailable\n    && !context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance\n    && true\n      ? context.fundingSummary.leadOpportunity : null;\n  const label = findAssistantAction(context.kind, workflowId)?.label ?? \"Project brief\";",
+      "  const leadFundingOpportunity = !opportunitiesUnavailable\n    ? pendingAssistantFundingLead(context.fundingSummary) : null;\n  const label = findAssistantAction(context.kind, workflowId)?.label ?? \"Project brief\";",
+      "  const leadFundingOpportunity = !opportunitiesUnavailable\n    ? (context.fundingSummary.leadOpportunity?.status === \"awarded\" ? context.fundingSummary.leadOpportunity : pendingAssistantFundingLead(context.fundingSummary)) : null;\n  const label = findAssistantAction(context.kind, workflowId)?.label ?? \"Project brief\";",
       "assistant-respond.test.ts",
       "does not narrate a supplied issued"
     ],
     [
       "src/lib/assistant/respond.ts",
-      "function buildProgramResponse(context: ProgramAssistantContext, workflowId: string): AssistantResponse {\n  const opportunitiesUnavailable = fundingOpportunitiesUnassessed(context);\n  const leadFundingOpportunity = !opportunitiesUnavailable\n    && !context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance\n    && context.fundingSummary.leadOpportunity?.status !== \"awarded\"\n      ? context.fundingSummary.leadOpportunity : null;\n  const label = findAssistantAction(context.kind, workflowId)?.label ?? \"Program brief\";",
-      " function buildProgramResponse(context: ProgramAssistantContext, workflowId: string): AssistantResponse {\n  const opportunitiesUnavailable = fundingOpportunitiesUnassessed(context);\n  const leadFundingOpportunity = !opportunitiesUnavailable\n    && !context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance\n    && context.fundingSummary.leadOpportunity?.status !== \"awarded\"\n      ? context.fundingSummary.leadOpportunity : null;\n  const label = findAssistantAction(context.kind, workflowId)?.label ?? \"Program brief\";",
+      "  const leadFundingOpportunity = !opportunitiesUnavailable\n    ? pendingAssistantFundingLead(context.fundingSummary) : null;\n  const label = findAssistantAction(context.kind, workflowId)?.label ?? \"Program brief\";",
+      "  const leadFundingOpportunity = !opportunitiesUnavailable\n    ? pendingAssistantFundingLead(context.fundingSummary) /* same result */ : null;\n  const label = findAssistantAction(context.kind, workflowId)?.label ?? \"Program brief\";",
       "assistant-respond.test.ts",
       ""
     ],
     [
       "src/lib/assistant/respond.ts",
-      "function buildProgramResponse(context: ProgramAssistantContext, workflowId: string): AssistantResponse {\n  const opportunitiesUnavailable = fundingOpportunitiesUnassessed(context);\n  const leadFundingOpportunity = !opportunitiesUnavailable\n    && !context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance\n    && context.fundingSummary.leadOpportunity?.status !== \"awarded\"\n      ? context.fundingSummary.leadOpportunity : null;\n  const label = findAssistantAction(context.kind, workflowId)?.label ?? \"Program brief\";",
-      "function buildProgramResponse(context: ProgramAssistantContext, workflowId: string): AssistantResponse {\n  const opportunitiesUnavailable = fundingOpportunitiesUnassessed(context);\n  const leadFundingOpportunity = !opportunitiesUnavailable\n    && true\n    && context.fundingSummary.leadOpportunity?.status !== \"awarded\"\n      ? context.fundingSummary.leadOpportunity : null;\n  const label = findAssistantAction(context.kind, workflowId)?.label ?? \"Program brief\";",
+      "  const leadFundingOpportunity = !opportunitiesUnavailable\n    ? pendingAssistantFundingLead(context.fundingSummary) : null;\n  const label = findAssistantAction(context.kind, workflowId)?.label ?? \"Program brief\";",
+      "  const leadFundingOpportunity = !opportunitiesUnavailable\n    ? (context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance === true ? context.fundingSummary.leadOpportunity : pendingAssistantFundingLead(context.fundingSummary)) : null;\n  const label = findAssistantAction(context.kind, workflowId)?.label ?? \"Program brief\";",
       "assistant-respond.test.ts",
       "does not narrate a supplied issued"
     ],
     [
       "src/lib/assistant/respond.ts",
-      "  const leadFundingOpportunity = !opportunitiesUnavailable\n    && !context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance\n    && context.fundingSummary.leadOpportunity?.status !== \"awarded\"\n      ? context.fundingSummary.leadOpportunity : null;\n  const label = findAssistantAction(context.kind, workflowId)?.label ?? \"Program brief\";",
-      "   const leadFundingOpportunity = !opportunitiesUnavailable\n    && !context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance\n    && context.fundingSummary.leadOpportunity?.status !== \"awarded\"\n      ? context.fundingSummary.leadOpportunity : null;\n  const label = findAssistantAction(context.kind, workflowId)?.label ?? \"Program brief\";",
+      "  const leadFundingOpportunity = !opportunitiesUnavailable\n    ? pendingAssistantFundingLead(context.fundingSummary) : null;\n  const label = findAssistantAction(context.kind, workflowId)?.label ?? \"Program brief\";",
+      "  const leadFundingOpportunity = !opportunitiesUnavailable\n    ? pendingAssistantFundingLead(context.fundingSummary) /* same result */ : null;\n  const label = findAssistantAction(context.kind, workflowId)?.label ?? \"Program brief\";",
       "assistant-respond.test.ts",
       ""
     ],
     [
       "src/lib/assistant/respond.ts",
-      "  const leadFundingOpportunity = !opportunitiesUnavailable\n    && !context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance\n    && context.fundingSummary.leadOpportunity?.status !== \"awarded\"\n      ? context.fundingSummary.leadOpportunity : null;\n  const label = findAssistantAction(context.kind, workflowId)?.label ?? \"Program brief\";",
-      "  const leadFundingOpportunity = !opportunitiesUnavailable\n    && !context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance\n    && true\n      ? context.fundingSummary.leadOpportunity : null;\n  const label = findAssistantAction(context.kind, workflowId)?.label ?? \"Program brief\";",
+      "  const leadFundingOpportunity = !opportunitiesUnavailable\n    ? pendingAssistantFundingLead(context.fundingSummary) : null;\n  const label = findAssistantAction(context.kind, workflowId)?.label ?? \"Program brief\";",
+      "  const leadFundingOpportunity = !opportunitiesUnavailable\n    ? (context.fundingSummary.leadOpportunity?.status === \"awarded\" ? context.fundingSummary.leadOpportunity : pendingAssistantFundingLead(context.fundingSummary)) : null;\n  const label = findAssistantAction(context.kind, workflowId)?.label ?? \"Program brief\";",
       "assistant-respond.test.ts",
       "does not narrate a supplied issued"
     ],
@@ -7731,6 +7737,496 @@
       "row.has_source_backed_issuance === \"boolean\" ? row.has_source_backed_issuance : false",
       "assistant-chat-tools.test.ts",
       "keeps a separate funding issuance assessment"
+    ],
+    [
+      "src/lib/assistant/operations.ts",
+      "      : null,\n    opportunitiesAvailable && (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.activePursueCount === 0 && leadFundingOpportunity\n      ? quickLink(\"project-advance-funding-opportunity\", \"Mark lead opportunity pursue\", `/projects/${context.project.id}#project-funding-opportunities`, {",
+      "      : null,\n    opportunitiesAvailable && (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.activePursueCount === 0 /* same result */ && leadFundingOpportunity\n      ? quickLink(\"project-advance-funding-opportunity\", \"Mark lead opportunity pursue\", `/projects/${context.project.id}#project-funding-opportunities`, {",
+      "assistant-context-load.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/operations.ts",
+      "      : null,\n    opportunitiesAvailable && (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.activePursueCount === 0 && leadFundingOpportunity\n      ? quickLink(\"project-advance-funding-opportunity\", \"Mark lead opportunity pursue\", `/projects/${context.project.id}#project-funding-opportunities`, {",
+      "      : null,\n    opportunitiesAvailable && (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.pursueCount === 0 && leadFundingOpportunity\n      ? quickLink(\"project-advance-funding-opportunity\", \"Mark lead opportunity pursue\", `/projects/${context.project.id}#project-funding-opportunities`, {",
+      "assistant-context-load.test.ts",
+      "keeps historical"
+    ],
+    [
+      "src/lib/assistant/operations.ts",
+      "      : null,\n    opportunitiesAvailable && (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.activePursueCount === 0 && leadFundingOpportunity\n      ? quickLink(\"project-advance-funding-opportunity\", \"Mark lead opportunity pursue\", `/projects/${context.project.id}#project-funding-opportunities`, {",
+      "      : null,\n    opportunitiesAvailable && (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.activePursueCount === 0 /* same result */ && leadFundingOpportunity\n      ? quickLink(\"project-advance-funding-opportunity\", \"Mark lead opportunity pursue\", `/projects/${context.project.id}#project-funding-opportunities`, {",
+      "assistant-context-load.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/operations.ts",
+      "      : null,\n    opportunitiesAvailable && (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.activePursueCount === 0 && leadFundingOpportunity\n      ? quickLink(\"project-advance-funding-opportunity\", \"Mark lead opportunity pursue\", `/projects/${context.project.id}#project-funding-opportunities`, {",
+      "      : null,\n    opportunitiesAvailable && (context.fundingSummary.opportunityCount ?? 0) > 0 && true && leadFundingOpportunity\n      ? quickLink(\"project-advance-funding-opportunity\", \"Mark lead opportunity pursue\", `/projects/${context.project.id}#project-funding-opportunities`, {",
+      "assistant-context-load.test.ts",
+      "does not suggest a second active"
+    ],
+    [
+      "src/lib/assistant/operations.ts",
+      "      : null,\n    opportunitiesAvailable && (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.activePursueCount === 0 && leadFundingOpportunity\n      ? quickLink(\"program-advance-funding-opportunity\", \"Mark lead opportunity pursue\", `/programs/${context.program.id}#program-funding-opportunities`, {",
+      "      : null,\n    opportunitiesAvailable && (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.activePursueCount === 0 /* same result */ && leadFundingOpportunity\n      ? quickLink(\"program-advance-funding-opportunity\", \"Mark lead opportunity pursue\", `/programs/${context.program.id}#program-funding-opportunities`, {",
+      "assistant-context-load.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/operations.ts",
+      "      : null,\n    opportunitiesAvailable && (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.activePursueCount === 0 && leadFundingOpportunity\n      ? quickLink(\"program-advance-funding-opportunity\", \"Mark lead opportunity pursue\", `/programs/${context.program.id}#program-funding-opportunities`, {",
+      "      : null,\n    opportunitiesAvailable && (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.pursueCount === 0 && leadFundingOpportunity\n      ? quickLink(\"program-advance-funding-opportunity\", \"Mark lead opportunity pursue\", `/programs/${context.program.id}#program-funding-opportunities`, {",
+      "assistant-context-load.test.ts",
+      "keeps historical"
+    ],
+    [
+      "src/lib/assistant/operations.ts",
+      "      : null,\n    opportunitiesAvailable && (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.activePursueCount === 0 && leadFundingOpportunity\n      ? quickLink(\"program-advance-funding-opportunity\", \"Mark lead opportunity pursue\", `/programs/${context.program.id}#program-funding-opportunities`, {",
+      "      : null,\n    opportunitiesAvailable && (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.activePursueCount === 0 /* same result */ && leadFundingOpportunity\n      ? quickLink(\"program-advance-funding-opportunity\", \"Mark lead opportunity pursue\", `/programs/${context.program.id}#program-funding-opportunities`, {",
+      "assistant-context-load.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/operations.ts",
+      "      : null,\n    opportunitiesAvailable && (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.activePursueCount === 0 && leadFundingOpportunity\n      ? quickLink(\"program-advance-funding-opportunity\", \"Mark lead opportunity pursue\", `/programs/${context.program.id}#program-funding-opportunities`, {",
+      "      : null,\n    opportunitiesAvailable && (context.fundingSummary.opportunityCount ?? 0) > 0 && true && leadFundingOpportunity\n      ? quickLink(\"program-advance-funding-opportunity\", \"Mark lead opportunity pursue\", `/programs/${context.program.id}#program-funding-opportunities`, {",
+      "assistant-context-load.test.ts",
+      "does not suggest a second active"
+    ],
+    [
+      "src/lib/assistant/respond.ts",
+      "        ? `${context.fundingSummary.closingSoonCount} funding opportunit${context.fundingSummary.closingSoonCount === 1 ? \"y closes\" : \"ies close\"} within the next 14 days. ${leadClosingOpportunity.title} is the first deadline to reopen.`\n        : null,\n      (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.activePursueCount === 0 && leadFundingOpportunity\n        ? `${leadFundingOpportunity.title} is the lead grant decision to advance next.`\n        : null,",
+      "        ? `${context.fundingSummary.closingSoonCount} funding opportunit${context.fundingSummary.closingSoonCount === 1 ? \"y closes\" : \"ies close\"} within the next 14 days. ${leadClosingOpportunity.title} is the first deadline to reopen.`\n        : null,\n      (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.activePursueCount === 0 /* same result */ && leadFundingOpportunity\n        ? `${leadFundingOpportunity.title} is the lead grant decision to advance next.`\n        : null,",
+      "assistant-context-load.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/respond.ts",
+      "        ? `${context.fundingSummary.closingSoonCount} funding opportunit${context.fundingSummary.closingSoonCount === 1 ? \"y closes\" : \"ies close\"} within the next 14 days. ${leadClosingOpportunity.title} is the first deadline to reopen.`\n        : null,\n      (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.activePursueCount === 0 && leadFundingOpportunity\n        ? `${leadFundingOpportunity.title} is the lead grant decision to advance next.`\n        : null,",
+      "        ? `${context.fundingSummary.closingSoonCount} funding opportunit${context.fundingSummary.closingSoonCount === 1 ? \"y closes\" : \"ies close\"} within the next 14 days. ${leadClosingOpportunity.title} is the first deadline to reopen.`\n        : null,\n      (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.pursueCount === 0 && leadFundingOpportunity\n        ? `${leadFundingOpportunity.title} is the lead grant decision to advance next.`\n        : null,",
+      "assistant-context-load.test.ts",
+      "keeps historical"
+    ],
+    [
+      "src/lib/assistant/respond.ts",
+      "        ? `${context.fundingSummary.closingSoonCount} funding opportunit${context.fundingSummary.closingSoonCount === 1 ? \"y closes\" : \"ies close\"} within the next 14 days. ${leadClosingOpportunity.title} is the first deadline to reopen.`\n        : null,\n      (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.activePursueCount === 0 && leadFundingOpportunity\n        ? `${leadFundingOpportunity.title} is the lead grant decision to advance next.`\n        : null,",
+      "        ? `${context.fundingSummary.closingSoonCount} funding opportunit${context.fundingSummary.closingSoonCount === 1 ? \"y closes\" : \"ies close\"} within the next 14 days. ${leadClosingOpportunity.title} is the first deadline to reopen.`\n        : null,\n      (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.activePursueCount === 0 /* same result */ && leadFundingOpportunity\n        ? `${leadFundingOpportunity.title} is the lead grant decision to advance next.`\n        : null,",
+      "assistant-context-load.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/respond.ts",
+      "        ? `${context.fundingSummary.closingSoonCount} funding opportunit${context.fundingSummary.closingSoonCount === 1 ? \"y closes\" : \"ies close\"} within the next 14 days. ${leadClosingOpportunity.title} is the first deadline to reopen.`\n        : null,\n      (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.activePursueCount === 0 && leadFundingOpportunity\n        ? `${leadFundingOpportunity.title} is the lead grant decision to advance next.`\n        : null,",
+      "        ? `${context.fundingSummary.closingSoonCount} funding opportunit${context.fundingSummary.closingSoonCount === 1 ? \"y closes\" : \"ies close\"} within the next 14 days. ${leadClosingOpportunity.title} is the first deadline to reopen.`\n        : null,\n      (context.fundingSummary.opportunityCount ?? 0) > 0 && true && leadFundingOpportunity\n        ? `${leadFundingOpportunity.title} is the lead grant decision to advance next.`\n        : null,",
+      "assistant-context-load.test.ts",
+      "does not suggest a second active"
+    ],
+    [
+      "src/lib/assistant/respond.ts",
+      "        ? `${context.fundingSummary.closingSoonCount} package funding opportunit${context.fundingSummary.closingSoonCount === 1 ? \"y closes\" : \"ies close\"} within the next 14 days. ${leadClosingOpportunity.title} is the first deadline to reopen.`\n        : null,\n      (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.activePursueCount === 0 && leadFundingOpportunity\n        ? `${leadFundingOpportunity.title} is the lead grant decision to advance next.`\n        : null,",
+      "        ? `${context.fundingSummary.closingSoonCount} package funding opportunit${context.fundingSummary.closingSoonCount === 1 ? \"y closes\" : \"ies close\"} within the next 14 days. ${leadClosingOpportunity.title} is the first deadline to reopen.`\n        : null,\n      (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.activePursueCount === 0 /* same result */ && leadFundingOpportunity\n        ? `${leadFundingOpportunity.title} is the lead grant decision to advance next.`\n        : null,",
+      "assistant-context-load.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/respond.ts",
+      "        ? `${context.fundingSummary.closingSoonCount} package funding opportunit${context.fundingSummary.closingSoonCount === 1 ? \"y closes\" : \"ies close\"} within the next 14 days. ${leadClosingOpportunity.title} is the first deadline to reopen.`\n        : null,\n      (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.activePursueCount === 0 && leadFundingOpportunity\n        ? `${leadFundingOpportunity.title} is the lead grant decision to advance next.`\n        : null,",
+      "        ? `${context.fundingSummary.closingSoonCount} package funding opportunit${context.fundingSummary.closingSoonCount === 1 ? \"y closes\" : \"ies close\"} within the next 14 days. ${leadClosingOpportunity.title} is the first deadline to reopen.`\n        : null,\n      (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.pursueCount === 0 && leadFundingOpportunity\n        ? `${leadFundingOpportunity.title} is the lead grant decision to advance next.`\n        : null,",
+      "assistant-context-load.test.ts",
+      "keeps historical"
+    ],
+    [
+      "src/lib/assistant/respond.ts",
+      "        ? `${context.fundingSummary.closingSoonCount} package funding opportunit${context.fundingSummary.closingSoonCount === 1 ? \"y closes\" : \"ies close\"} within the next 14 days. ${leadClosingOpportunity.title} is the first deadline to reopen.`\n        : null,\n      (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.activePursueCount === 0 && leadFundingOpportunity\n        ? `${leadFundingOpportunity.title} is the lead grant decision to advance next.`\n        : null,",
+      "        ? `${context.fundingSummary.closingSoonCount} package funding opportunit${context.fundingSummary.closingSoonCount === 1 ? \"y closes\" : \"ies close\"} within the next 14 days. ${leadClosingOpportunity.title} is the first deadline to reopen.`\n        : null,\n      (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.activePursueCount === 0 /* same result */ && leadFundingOpportunity\n        ? `${leadFundingOpportunity.title} is the lead grant decision to advance next.`\n        : null,",
+      "assistant-context-load.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/respond.ts",
+      "        ? `${context.fundingSummary.closingSoonCount} package funding opportunit${context.fundingSummary.closingSoonCount === 1 ? \"y closes\" : \"ies close\"} within the next 14 days. ${leadClosingOpportunity.title} is the first deadline to reopen.`\n        : null,\n      (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.activePursueCount === 0 && leadFundingOpportunity\n        ? `${leadFundingOpportunity.title} is the lead grant decision to advance next.`\n        : null,",
+      "        ? `${context.fundingSummary.closingSoonCount} package funding opportunit${context.fundingSummary.closingSoonCount === 1 ? \"y closes\" : \"ies close\"} within the next 14 days. ${leadClosingOpportunity.title} is the first deadline to reopen.`\n        : null,\n      (context.fundingSummary.opportunityCount ?? 0) > 0 && true && leadFundingOpportunity\n        ? `${leadFundingOpportunity.title} is the lead grant decision to advance next.`\n        : null,",
+      "assistant-context-load.test.ts",
+      "does not suggest a second active"
+    ],
+    [
+      "src/lib/assistant/respond.ts",
+      "            : \"No open or upcoming funding opportunities are visible on this project yet.\",\n        (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.activePursueCount === 0 && leadFundingOpportunity\n          ? `Lead decision to advance: ${leadFundingOpportunity.title}.`",
+      "            : \"No open or upcoming funding opportunities are visible on this project yet.\",\n        (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.activePursueCount === 0 /* same result */ && leadFundingOpportunity\n          ? `Lead decision to advance: ${leadFundingOpportunity.title}.`",
+      "assistant-context-load.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/respond.ts",
+      "            : \"No open or upcoming funding opportunities are visible on this project yet.\",\n        (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.activePursueCount === 0 && leadFundingOpportunity\n          ? `Lead decision to advance: ${leadFundingOpportunity.title}.`",
+      "            : \"No open or upcoming funding opportunities are visible on this project yet.\",\n        (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.pursueCount === 0 && leadFundingOpportunity\n          ? `Lead decision to advance: ${leadFundingOpportunity.title}.`",
+      "assistant-context-load.test.ts",
+      "keeps historical"
+    ],
+    [
+      "src/lib/assistant/respond.ts",
+      "            : \"No open or upcoming funding opportunities are visible on this project yet.\",\n        (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.activePursueCount === 0 && leadFundingOpportunity\n          ? `Lead decision to advance: ${leadFundingOpportunity.title}.`",
+      "            : \"No open or upcoming funding opportunities are visible on this project yet.\",\n        (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.activePursueCount === 0 /* same result */ && leadFundingOpportunity\n          ? `Lead decision to advance: ${leadFundingOpportunity.title}.`",
+      "assistant-context-load.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/respond.ts",
+      "            : \"No open or upcoming funding opportunities are visible on this project yet.\",\n        (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.activePursueCount === 0 && leadFundingOpportunity\n          ? `Lead decision to advance: ${leadFundingOpportunity.title}.`",
+      "            : \"No open or upcoming funding opportunities are visible on this project yet.\",\n        (context.fundingSummary.opportunityCount ?? 0) > 0 && true && leadFundingOpportunity\n          ? `Lead decision to advance: ${leadFundingOpportunity.title}.`",
+      "assistant-context-load.test.ts",
+      "does not suggest a second active"
+    ],
+    [
+      "src/lib/assistant/respond.ts",
+      "            : \"No open or upcoming funding opportunities are visible on this package yet.\",\n        (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.activePursueCount === 0 && leadFundingOpportunity\n          ? `Lead decision to advance: ${leadFundingOpportunity.title}.`",
+      "            : \"No open or upcoming funding opportunities are visible on this package yet.\",\n        (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.activePursueCount === 0 /* same result */ && leadFundingOpportunity\n          ? `Lead decision to advance: ${leadFundingOpportunity.title}.`",
+      "assistant-context-load.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/respond.ts",
+      "            : \"No open or upcoming funding opportunities are visible on this package yet.\",\n        (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.activePursueCount === 0 && leadFundingOpportunity\n          ? `Lead decision to advance: ${leadFundingOpportunity.title}.`",
+      "            : \"No open or upcoming funding opportunities are visible on this package yet.\",\n        (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.pursueCount === 0 && leadFundingOpportunity\n          ? `Lead decision to advance: ${leadFundingOpportunity.title}.`",
+      "assistant-context-load.test.ts",
+      "keeps historical"
+    ],
+    [
+      "src/lib/assistant/respond.ts",
+      "            : \"No open or upcoming funding opportunities are visible on this package yet.\",\n        (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.activePursueCount === 0 && leadFundingOpportunity\n          ? `Lead decision to advance: ${leadFundingOpportunity.title}.`",
+      "            : \"No open or upcoming funding opportunities are visible on this package yet.\",\n        (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.activePursueCount === 0 /* same result */ && leadFundingOpportunity\n          ? `Lead decision to advance: ${leadFundingOpportunity.title}.`",
+      "assistant-context-load.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/respond.ts",
+      "            : \"No open or upcoming funding opportunities are visible on this package yet.\",\n        (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.activePursueCount === 0 && leadFundingOpportunity\n          ? `Lead decision to advance: ${leadFundingOpportunity.title}.`",
+      "            : \"No open or upcoming funding opportunities are visible on this package yet.\",\n        (context.fundingSummary.opportunityCount ?? 0) > 0 && true && leadFundingOpportunity\n          ? `Lead decision to advance: ${leadFundingOpportunity.title}.`",
+      "assistant-context-load.test.ts",
+      "does not suggest a second active"
+    ],
+    [
+      "src/lib/assistant/context.ts",
+      "      overdueDecisionCount: opportunitiesAvailable ? overdueMonitoredFundingOpportunities.length : null,\n      activePursueCount: opportunitiesAvailable ? actionableFundingOpportunities.filter((row) => row.decision_state === \"pursue\").length : null,\n      pursueCount: opportunitiesAvailable ? fundingOpportunities.filter((opportunity) => opportunity.decision_state === \"pursue\").length : null,",
+      "      overdueDecisionCount: opportunitiesAvailable ? overdueMonitoredFundingOpportunities.length : null,\n      activePursueCount: opportunitiesAvailable ? /* same result */ actionableFundingOpportunities.filter((row) => row.decision_state === \"pursue\").length : null,\n      pursueCount: opportunitiesAvailable ? fundingOpportunities.filter((opportunity) => opportunity.decision_state === \"pursue\").length : null,",
+      "assistant-context-load.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/context.ts",
+      "      overdueDecisionCount: opportunitiesAvailable ? overdueMonitoredFundingOpportunities.length : null,\n      activePursueCount: opportunitiesAvailable ? actionableFundingOpportunities.filter((row) => row.decision_state === \"pursue\").length : null,\n      pursueCount: opportunitiesAvailable ? fundingOpportunities.filter((opportunity) => opportunity.decision_state === \"pursue\").length : null,",
+      "      overdueDecisionCount: opportunitiesAvailable ? overdueMonitoredFundingOpportunities.length : null,\n      activePursueCount: true ? actionableFundingOpportunities.filter((row) => row.decision_state === \"pursue\").length : null,\n      pursueCount: opportunitiesAvailable ? fundingOpportunities.filter((opportunity) => opportunity.decision_state === \"pursue\").length : null,",
+      "assistant-context-load.test.ts",
+      "keeps incomplete"
+    ],
+    [
+      "src/lib/assistant/context.ts",
+      "      overdueDecisionCount: opportunitiesAvailable ? overdueMonitoredFundingOpportunities.length : null,\n      activePursueCount: opportunitiesAvailable ? actionableFundingOpportunities.filter((row) => row.decision_state === \"pursue\").length : null,\n      pursueCount: opportunitiesAvailable ? fundingOpportunities.filter((opportunity) => opportunity.decision_state === \"pursue\").length : null,",
+      "      overdueDecisionCount: opportunitiesAvailable ? overdueMonitoredFundingOpportunities.length : null,\n      activePursueCount: opportunitiesAvailable ? actionableFundingOpportunities.filter /* same result */((row) => row.decision_state === \"pursue\").length : null,\n      pursueCount: opportunitiesAvailable ? fundingOpportunities.filter((opportunity) => opportunity.decision_state === \"pursue\").length : null,",
+      "assistant-context-load.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/context.ts",
+      "      overdueDecisionCount: opportunitiesAvailable ? overdueMonitoredFundingOpportunities.length : null,\n      activePursueCount: opportunitiesAvailable ? actionableFundingOpportunities.filter((row) => row.decision_state === \"pursue\").length : null,\n      pursueCount: opportunitiesAvailable ? fundingOpportunities.filter((opportunity) => opportunity.decision_state === \"pursue\").length : null,",
+      "      overdueDecisionCount: opportunitiesAvailable ? overdueMonitoredFundingOpportunities.length : null,\n      activePursueCount: opportunitiesAvailable ? fundingOpportunities.filter((row) => row.decision_state === \"pursue\").length : null,\n      pursueCount: opportunitiesAvailable ? fundingOpportunities.filter((opportunity) => opportunity.decision_state === \"pursue\").length : null,",
+      "assistant-context-load.test.ts",
+      "keeps historical"
+    ],
+    [
+      "src/lib/assistant/respond.ts",
+      "          : (context.fundingSummary.pursueCount ?? 0) > 0 ? \"A linked opportunity is marked pursue.\" : \"No open or upcoming opportunity is awaiting a decision.\",",
+      "          : (context.fundingSummary.pursueCount ?? 0) > 0 ? \"A linked opportunity is marked pursue.\" : \"No open or upcoming opportunity is awaiting a decision\\x2e\",",
+      "assistant-respond.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/respond.ts",
+      "          : (context.fundingSummary.pursueCount ?? 0) > 0 ? \"A linked opportunity is marked pursue.\" : \"No open or upcoming opportunity is awaiting a decision.\",",
+      "          : (context.fundingSummary.pursueCount ?? 0) > 0 ? \"A linked opportunity is marked pursue.\" : \"An opportunity is awaiting a decision.\",",
+      "assistant-respond.test.ts",
+      "does not advise a new"
+    ],
+    [
+      "src/lib/assistant/operations.ts",
+      "          priority: \"primary\",\n          statusLabel: leadFundingOpportunity.status === \"open\" ? \"Decision needed\" : \"Queue next grant\",\n          reason: `Review ${leadFundingOpportunity.title} before deciding whether to pursue it. No other active pursuit is recorded.`,\n          approval: \"approval_required\",\n          auditEvent: \"assistant.operation.project.advance_funding_opportunity\",",
+      "          priority: \"primary\",\n          statusLabel: leadFundingOpportunity.status === \"open\" ? \"Decision needed\" : \"Queue next grant\",\n          reason: `Review ${leadFundingOpportunity.title} before deciding whether to pursue it\\x2e No other active pursuit is recorded.`,\n          approval: \"approval_required\",\n          auditEvent: \"assistant.operation.project.advance_funding_opportunity\",",
+      "assistant-context-load.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/operations.ts",
+      "          priority: \"primary\",\n          statusLabel: leadFundingOpportunity.status === \"open\" ? \"Decision needed\" : \"Queue next grant\",\n          reason: `Review ${leadFundingOpportunity.title} before deciding whether to pursue it. No other active pursuit is recorded.`,\n          approval: \"approval_required\",\n          auditEvent: \"assistant.operation.project.advance_funding_opportunity\",",
+      "          priority: \"primary\",\n          statusLabel: leadFundingOpportunity.status === \"open\" ? \"Decision needed\" : \"Queue next grant\",\n          reason: `An earlier decision should block this grant. No other active pursuit is recorded.`,\n          approval: \"approval_required\",\n          auditEvent: \"assistant.operation.project.advance_funding_opportunity\",",
+      "assistant-context-load.test.ts",
+      "keeps historical"
+    ],
+    [
+      "src/lib/assistant/context.ts",
+      "      overdueDecisionCount: opportunitiesAvailable ? fundingOverdueDecisionCount : null,\n      activePursueCount: opportunitiesAvailable ? actionableFundingOpportunities.filter((row) => row.decision_state === \"pursue\").length : null,\n      pursueCount: opportunitiesAvailable ? fundingPursueCount : null,",
+      "      overdueDecisionCount: opportunitiesAvailable ? fundingOverdueDecisionCount : null,\n      activePursueCount: opportunitiesAvailable ? /* same result */ actionableFundingOpportunities.filter((row) => row.decision_state === \"pursue\").length : null,\n      pursueCount: opportunitiesAvailable ? fundingPursueCount : null,",
+      "assistant-context-load.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/context.ts",
+      "      overdueDecisionCount: opportunitiesAvailable ? fundingOverdueDecisionCount : null,\n      activePursueCount: opportunitiesAvailable ? actionableFundingOpportunities.filter((row) => row.decision_state === \"pursue\").length : null,\n      pursueCount: opportunitiesAvailable ? fundingPursueCount : null,",
+      "      overdueDecisionCount: opportunitiesAvailable ? fundingOverdueDecisionCount : null,\n      activePursueCount: true ? actionableFundingOpportunities.filter((row) => row.decision_state === \"pursue\").length : null,\n      pursueCount: opportunitiesAvailable ? fundingPursueCount : null,",
+      "assistant-context-load.test.ts",
+      "keeps incomplete"
+    ],
+    [
+      "src/lib/assistant/context.ts",
+      "      overdueDecisionCount: opportunitiesAvailable ? fundingOverdueDecisionCount : null,\n      activePursueCount: opportunitiesAvailable ? actionableFundingOpportunities.filter((row) => row.decision_state === \"pursue\").length : null,\n      pursueCount: opportunitiesAvailable ? fundingPursueCount : null,",
+      "      overdueDecisionCount: opportunitiesAvailable ? fundingOverdueDecisionCount : null,\n      activePursueCount: opportunitiesAvailable ? actionableFundingOpportunities.filter /* same result */((row) => row.decision_state === \"pursue\").length : null,\n      pursueCount: opportunitiesAvailable ? fundingPursueCount : null,",
+      "assistant-context-load.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/context.ts",
+      "      overdueDecisionCount: opportunitiesAvailable ? fundingOverdueDecisionCount : null,\n      activePursueCount: opportunitiesAvailable ? actionableFundingOpportunities.filter((row) => row.decision_state === \"pursue\").length : null,\n      pursueCount: opportunitiesAvailable ? fundingPursueCount : null,",
+      "      overdueDecisionCount: opportunitiesAvailable ? fundingOverdueDecisionCount : null,\n      activePursueCount: opportunitiesAvailable ? fundingOpportunities.filter((row) => row.decision_state === \"pursue\").length : null,\n      pursueCount: opportunitiesAvailable ? fundingPursueCount : null,",
+      "assistant-context-load.test.ts",
+      "keeps historical"
+    ],
+    [
+      "src/lib/assistant/respond.ts",
+      "          : (context.fundingSummary.pursueCount ?? 0) > 0 ? \"A linked package opportunity is marked pursue.\" : \"No open or upcoming opportunity is awaiting a decision.\",",
+      "          : (context.fundingSummary.pursueCount ?? 0) > 0 ? \"A linked package opportunity is marked pursue.\" : \"No open or upcoming opportunity is awaiting a decision\\x2e\",",
+      "assistant-respond.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/respond.ts",
+      "          : (context.fundingSummary.pursueCount ?? 0) > 0 ? \"A linked package opportunity is marked pursue.\" : \"No open or upcoming opportunity is awaiting a decision.\",",
+      "          : (context.fundingSummary.pursueCount ?? 0) > 0 ? \"A linked package opportunity is marked pursue.\" : \"An opportunity is awaiting a decision.\",",
+      "assistant-respond.test.ts",
+      "does not advise a new"
+    ],
+    [
+      "src/lib/assistant/operations.ts",
+      "          priority: \"primary\",\n          statusLabel: leadFundingOpportunity.status === \"open\" ? \"Decision needed\" : \"Queue next grant\",\n          reason: `Review ${leadFundingOpportunity.title} before deciding whether to pursue it. No other active pursuit is recorded.`,\n          approval: \"approval_required\",\n          auditEvent: \"assistant.operation.program.advance_funding_opportunity\",",
+      "          priority: \"primary\",\n          statusLabel: leadFundingOpportunity.status === \"open\" ? \"Decision needed\" : \"Queue next grant\",\n          reason: `Review ${leadFundingOpportunity.title} before deciding whether to pursue it\\x2e No other active pursuit is recorded.`,\n          approval: \"approval_required\",\n          auditEvent: \"assistant.operation.program.advance_funding_opportunity\",",
+      "assistant-context-load.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/operations.ts",
+      "          priority: \"primary\",\n          statusLabel: leadFundingOpportunity.status === \"open\" ? \"Decision needed\" : \"Queue next grant\",\n          reason: `Review ${leadFundingOpportunity.title} before deciding whether to pursue it. No other active pursuit is recorded.`,\n          approval: \"approval_required\",\n          auditEvent: \"assistant.operation.program.advance_funding_opportunity\",",
+      "          priority: \"primary\",\n          statusLabel: leadFundingOpportunity.status === \"open\" ? \"Decision needed\" : \"Queue next grant\",\n          reason: `An earlier decision should block this grant. No other active pursuit is recorded.`,\n          approval: \"approval_required\",\n          auditEvent: \"assistant.operation.program.advance_funding_opportunity\",",
+      "assistant-context-load.test.ts",
+      "keeps historical"
+    ],
+    [
+      "src/lib/assistant/context.ts",
+      "    !row.has_source_backed_issuance && [\"open\", \"upcoming\"].includes(row.opportunity_status ?? \"\")",
+      "    !row.has_source_backed_issuance && [\"open\", \"upcoming\"].includes(row.opportunity_status ?? \"\") /* same result */",
+      "assistant-context-load.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/context.ts",
+      "    !row.has_source_backed_issuance && [\"open\", \"upcoming\"].includes(row.opportunity_status ?? \"\")",
+      "    [\"open\", \"upcoming\"].includes(row.opportunity_status ?? \"\")",
+      "assistant-context-load.test.ts",
+      "keeps historical"
+    ],
+    [
+      "src/lib/assistant/context.ts",
+      "    !row.has_source_backed_issuance && [\"open\", \"upcoming\"].includes(row.opportunity_status ?? \"\")",
+      "    !row.has_source_backed_issuance && [\"open\", \"upcoming\"].includes(row.opportunity_status ?? \"\") /* same result */",
+      "assistant-context-load.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/context.ts",
+      "    !row.has_source_backed_issuance && [\"open\", \"upcoming\"].includes(row.opportunity_status ?? \"\")",
+      "    !row.has_source_backed_issuance && true",
+      "assistant-context-load.test.ts",
+      "keeps historical"
+    ],
+    [
+      "src/lib/assistant/context.ts",
+      "    && !isDeadlinePast(row.closes_at, now)",
+      "    && !isDeadlinePast(row.closes_at, now) /* same result */",
+      "assistant-context-load.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/context.ts",
+      "    && !isDeadlinePast(row.closes_at, now)",
+      "    && true",
+      "assistant-context-load.test.ts",
+      "only proposes pending"
+    ],
+    [
+      "src/lib/assistant/context.ts",
+      "  return current.filter((row) => isPendingFundingDecision(fundingDeadlineFacts(row))).sort((left, right) => {",
+      "  return current.filter((row) => isPendingFundingDecision(fundingDeadlineFacts(row))) /* same result */.sort((left, right) => {",
+      "assistant-context-load.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/context.ts",
+      "  return current.filter((row) => isPendingFundingDecision(fundingDeadlineFacts(row))).sort((left, right) => {",
+      "  return current.slice().sort((left, right) => {",
+      "assistant-context-load.test.ts",
+      "only proposes pending"
+    ],
+    [
+      "src/lib/assistant/context.ts",
+      "    !row.has_source_backed_issuance && [\"open\", \"upcoming\"].includes(row.opportunity_status ?? \"\")",
+      "    !row.has_source_backed_issuance && [\"open\", \"upcoming\"].includes(row.opportunity_status ?? \"\") /* same result */",
+      "assistant-context-load.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/context.ts",
+      "    !row.has_source_backed_issuance && [\"open\", \"upcoming\"].includes(row.opportunity_status ?? \"\")",
+      "    !row.has_source_backed_issuance && row.opportunity_status === \"open\"",
+      "assistant-context-load.test.ts",
+      "only proposes pending"
+    ],
+    [
+      "src/lib/assistant/operations.ts",
+      "  return lead && lead.hasSourceBackedIssuance === false && !isDeadlinePast(lead.closesAt, new Date())",
+      "  return lead && lead.hasSourceBackedIssuance === false /* same result */ && !isDeadlinePast(lead.closesAt, new Date())",
+      "assistant-project-funding-operations.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/operations.ts",
+      "  return lead && lead.hasSourceBackedIssuance === false && !isDeadlinePast(lead.closesAt, new Date())",
+      "  return lead && !lead.hasSourceBackedIssuance && !isDeadlinePast(lead.closesAt, new Date())",
+      "assistant-project-funding-operations.test.ts",
+      "pursuit of a supplied issued or awarded lead"
+    ],
+    [
+      "src/lib/assistant/operations.ts",
+      "  return lead && lead.hasSourceBackedIssuance === false && !isDeadlinePast(lead.closesAt, new Date())",
+      "  return lead && lead.hasSourceBackedIssuance === false /* same result */ && !isDeadlinePast(lead.closesAt, new Date())",
+      "assistant-project-funding-operations.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/operations.ts",
+      "  return lead && lead.hasSourceBackedIssuance === false && !isDeadlinePast(lead.closesAt, new Date())",
+      "  return lead && true && !isDeadlinePast(lead.closesAt, new Date())",
+      "assistant-project-funding-operations.test.ts",
+      "pursuit of a supplied issued or awarded lead"
+    ],
+    [
+      "src/lib/assistant/operations.ts",
+      "  return lead && lead.hasSourceBackedIssuance === false && !isDeadlinePast(lead.closesAt, new Date())",
+      "  return lead && lead.hasSourceBackedIssuance === false && !isDeadlinePast(lead.closesAt, new Date()) /* same result */",
+      "assistant-project-funding-operations.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/operations.ts",
+      "  return lead && lead.hasSourceBackedIssuance === false && !isDeadlinePast(lead.closesAt, new Date())",
+      "  return lead && lead.hasSourceBackedIssuance === false && true",
+      "assistant-project-funding-operations.test.ts",
+      "pursuit of a supplied issued or awarded lead"
+    ],
+    [
+      "src/lib/assistant/operations.ts",
+      "    && isPendingFundingDecision({ opportunityStatus: lead.status, decisionState: lead.decisionState })",
+      "    && isPendingFundingDecision({ opportunityStatus: lead.status, decisionState: lead.decisionState }) /* same result */",
+      "assistant-project-funding-operations.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/operations.ts",
+      "    && isPendingFundingDecision({ opportunityStatus: lead.status, decisionState: lead.decisionState })",
+      "    && true",
+      "assistant-project-funding-operations.test.ts",
+      "pursuit of a supplied issued or awarded lead"
+    ],
+    [
+      "src/lib/assistant/operations.ts",
+      "  return lead && lead.hasSourceBackedIssuance === false && !isDeadlinePast(lead.closesAt, new Date())",
+      "  return lead && lead.hasSourceBackedIssuance === false /* same result */ && !isDeadlinePast(lead.closesAt, new Date())",
+      "assistant-respond.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/operations.ts",
+      "  return lead && lead.hasSourceBackedIssuance === false && !isDeadlinePast(lead.closesAt, new Date())",
+      "  return lead && !lead.hasSourceBackedIssuance && !isDeadlinePast(lead.closesAt, new Date())",
+      "assistant-respond.test.ts",
+      "does not narrate a supplied issued"
+    ],
+    [
+      "src/lib/assistant/operations.ts",
+      "  return lead && lead.hasSourceBackedIssuance === false && !isDeadlinePast(lead.closesAt, new Date())",
+      "  return lead && lead.hasSourceBackedIssuance === false /* same result */ && !isDeadlinePast(lead.closesAt, new Date())",
+      "assistant-respond.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/operations.ts",
+      "  return lead && lead.hasSourceBackedIssuance === false && !isDeadlinePast(lead.closesAt, new Date())",
+      "  return lead && true && !isDeadlinePast(lead.closesAt, new Date())",
+      "assistant-respond.test.ts",
+      "does not narrate a supplied issued"
+    ],
+    [
+      "src/lib/assistant/operations.ts",
+      "  return lead && lead.hasSourceBackedIssuance === false && !isDeadlinePast(lead.closesAt, new Date())",
+      "  return lead && lead.hasSourceBackedIssuance === false && !isDeadlinePast(lead.closesAt, new Date()) /* same result */",
+      "assistant-respond.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/operations.ts",
+      "  return lead && lead.hasSourceBackedIssuance === false && !isDeadlinePast(lead.closesAt, new Date())",
+      "  return lead && lead.hasSourceBackedIssuance === false && true",
+      "assistant-respond.test.ts",
+      "does not narrate a supplied issued"
+    ],
+    [
+      "src/lib/assistant/operations.ts",
+      "    && isPendingFundingDecision({ opportunityStatus: lead.status, decisionState: lead.decisionState })",
+      "    && isPendingFundingDecision({ opportunityStatus: lead.status, decisionState: lead.decisionState }) /* same result */",
+      "assistant-respond.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/operations.ts",
+      "    && isPendingFundingDecision({ opportunityStatus: lead.status, decisionState: lead.decisionState })",
+      "    && true",
+      "assistant-respond.test.ts",
+      "does not narrate a supplied issued"
+    ],
+    [
+      "src/lib/assistant/chat-context.ts",
+      "    [opportunityCount, openCount, closingSoonCount, overdueDecisionCount, pursueCount, activePursueCount].every(Number.isSafeInteger);",
+      "    [opportunityCount, openCount, closingSoonCount, overdueDecisionCount, pursueCount, activePursueCount].every /* same result */(Number.isSafeInteger);",
+      "assistant-chat-context.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/chat-context.ts",
+      "    [opportunityCount, openCount, closingSoonCount, overdueDecisionCount, pursueCount, activePursueCount].every(Number.isSafeInteger);",
+      "    [opportunityCount, openCount, closingSoonCount, overdueDecisionCount, pursueCount].every(Number.isSafeInteger);",
+      "assistant-chat-context.test.ts",
+      "withholds an incomplete funding summary"
+    ],
+    [
+      "src/lib/assistant/chat-context.ts",
+      "      `Funding opportunities: ${opportunityCount} total · ${openCount} open or upcoming · ${closingSoonCount} closing soon · ${overdueDecisionCount} overdue decision${overdueDecisionCount === 1 ? \"\" : \"s\"} · ${pursueCount} marked pursue · ${activePursueCount} active pursuit${activePursueCount === 1 ? \"\" : \"s\"}`",
+      "      `Funding opportunities: ${opportunityCount} total · ${openCount} open or upcoming · ${closingSoonCount} closing soon · ${overdueDecisionCount} overdue decision${overdueDecisionCount === 1 ? \"\" : \"s\"} · ${pursueCount} marked pursue · ${(activePursueCount)} active pursuit${activePursueCount === 1 ? \"\" : \"s\"}`",
+      "assistant-chat-context.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/chat-context.ts",
+      "      `Funding opportunities: ${opportunityCount} total · ${openCount} open or upcoming · ${closingSoonCount} closing soon · ${overdueDecisionCount} overdue decision${overdueDecisionCount === 1 ? \"\" : \"s\"} · ${pursueCount} marked pursue · ${activePursueCount} active pursuit${activePursueCount === 1 ? \"\" : \"s\"}`",
+      "      `Funding opportunities: ${opportunityCount} total · ${openCount} open or upcoming · ${closingSoonCount} closing soon · ${overdueDecisionCount} overdue decision${overdueDecisionCount === 1 ? \"\" : \"s\"} · ${pursueCount} marked pursue · ${pursueCount} active pursuit${activePursueCount === 1 ? \"\" : \"s\"}`",
+      "assistant-chat-context.test.ts",
+      "serializes project context"
     ]
   ]
 }
