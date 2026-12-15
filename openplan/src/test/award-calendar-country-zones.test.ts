@@ -23,5 +23,8 @@ it("matches the award calendar fallback to the application for every two-letter 
   expect(expected.JP).toBe("Asia/Tokyo");
   expect(expected.US).toBeUndefined();
   const normalized = Object.fromEntries(Object.entries(zones).map(([code, zone]) => [code, validTimeZone(zone)]));
-  expect(normalized).toEqual(expected);
+  expect(Object.keys(normalized).sort()).toEqual(Object.keys(expected).sort());
+  for (const [code, zone] of Object.entries(expected)) {
+    expect(normalized[code], `Calendar mismatch for ${code}. Expected ${zone}.`).toBe(zone);
+  }
 });

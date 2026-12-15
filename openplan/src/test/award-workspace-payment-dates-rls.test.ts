@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { isAbsolute } from "node:path";
+import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { LIVE_RLS } from "./local-supabase-env";
 import { resolveLocalDbContainer } from "./helpers/live-catalog";
@@ -203,6 +204,18 @@ const literal = (value: string | null) => value === null ? "NULL" : `'${value.re
         current_handoff_revision_id,${paid},${invoiced} FROM public.funding_awards WHERE id='__award__';
     SET LOCAL session_replication_role=origin;
     SELECT pg_temp.assert_calendar((SELECT count(*)=1 FROM public.billing_invoice_records WHERE funding_award_id='__award__' AND status='paid'),'historical fixture absent');`;
+
+  it("resolves all fallback zones in this PostgreSQL installation", () => {
+    const sql = readFileSync("supabase/migrations/20261215000300_award_workspace_payment_dates.sql", "utf8");
+    const map = sql.match(/country_zones constant jsonb := '([^']+)'/);
+    expect(map).toBeTruthy();
+    const expected = Object.values(JSON.parse(map![1]) as Record<string, string>);
+    expect(expected).toContain("Asia/Tokyo");
+    exercise(`SELECT pg_temp.assert_calendar(NOT EXISTS (
+      SELECT FROM unnest(ARRAY[${expected.map(literal).join(",")}]) AS expected(name)
+      WHERE NOT EXISTS (SELECT FROM pg_catalog.pg_timezone_names z WHERE z.name = expected.name)
+    ), 'workspace fallback zone unavailable');`);
+  });
 
   it("rejects reversed and nonfinite request dates on direct owner inserts and edits", () => exercise(`${owner}
     DO $test$ DECLARE request uuid; field text; bad text; BEGIN
