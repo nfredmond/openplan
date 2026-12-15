@@ -111,20 +111,20 @@ describe("claim backup controls", () => {
     render(<ClaimDecisionControls measureId={fund} claim={{ ...saved, status: "submitted", periodLabel: null }}
       currencyCode="USD" canDecide={false} canWrite attachableDocuments={[]} />);
     expect(screen.getByText(/does not match this fund/)).toBeVisible();
-    expect(screen.getByRole("button", { name: "Withdrawn" })).toBeEnabled();
-    for (const name of ["Approved", "Denied", "Under review"]) expect(screen.queryByRole("button", { name })).toBeNull();
+    expect(screen.getByRole("button", { name: "Withdraw claim" })).toBeEnabled();
+    for (const name of ["Approve claim", "Deny claim", "Start review"]) expect(screen.queryByRole("button", { name })).toBeNull();
   });
 
   it.each([
-    ["Withdrawn", "withdrawn", false],
-    ["Denied", "denied", true],
-  ] as const)("confirms %s for a missing period with the exact reviewed claim version", async (label, next, canDecide) => {
+    ["Withdraw claim", "withdrawn", false, "Confirm withdrawal", "Withdrawn"],
+    ["Deny claim", "denied", true, "Confirm denial", "Denied"],
+  ] as const)("confirms %s for a missing period with the exact reviewed claim version", async (label, next, canDecide, confirmation, savedStatus) => {
     const request = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ ok: true }));
     try {
       render(<ClaimDecisionControls measureId={fund} claim={{ ...saved, status: "submitted", periodLabel: null }}
         currencyCode="USD" canDecide={canDecide} canWrite attachableDocuments={[]} />);
       fireEvent.click(screen.getByRole("button", { name: label }));
-      const confirm = screen.getByRole("button", { name: `Confirm: ${label}` });
+      const confirm = screen.getByRole("button", { name: confirmation });
       const reason = "The period belongs to another fund.";
       if (next === "denied") {
         expect(confirm).toBeDisabled();
@@ -138,7 +138,7 @@ describe("claim backup controls", () => {
       expect(request).not.toHaveBeenCalled();
       expect(confirm).toBeEnabled();
       fireEvent.click(confirm);
-      expect(await screen.findByText(`Claim set to ${label}.`)).toBeVisible();
+      expect(await screen.findByText(`Claim set to ${savedStatus}.`)).toBeVisible();
       expect(request).toHaveBeenCalledTimes(1);
       const [url, options] = request.mock.calls[0];
       expect(url).toBe(`/api/measures/${fund}/claims/${claim}`);

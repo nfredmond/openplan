@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -18,13 +18,13 @@ import { MeasureField, MeasureSubmitFeedback, useMeasureSubmit } from "./measure
 import { formatMoney } from "@/lib/money/format";
 
 /**
- * Deciding one claim — the control that moves public money.
+ * Deciding one claim records a decision about public money.
  *
  * WHAT THIS COMPONENT REFUSES TO SHOW is as deliberate as what it shows. The
  * buttons come from `MEASURE_CLAIM_TRANSITIONS`, so a paid or denied claim
  * offers none: reversing either is a new record (a refund, a fresh claim), not
  * an edit of this one. The server refuses the same moves, and the table is
- * shared rather than restated here — two lifecycles is two answers to what a
+ * shared rather than restated here. Two lifecycles give two answers to what a
  * claim can become next.
  *
  * DENYING DEMANDS A REASON and PAYING DEMANDS A DATE, both before the button
@@ -66,14 +66,20 @@ function tone(status: string) {
   return MEASURE_CLAIM_STATUS_OPTIONS.find((option) => option.value === status)?.tone ?? "neutral";
 }
 
-export function ClaimDecisionControls({
-  measureId,
-  claim,
-  currencyCode,
-  canDecide,
-  canWrite,
-  attachableDocuments,
-}: {
+const CLAIM_ACTIONS: Record<Exclude<MeasureClaimStatus, "draft">, { label: string; confirmation: string }> = {
+  submitted: { label: "Submit claim", confirmation: "Confirm submission" },
+  under_review: { label: "Start review", confirmation: "Confirm review" },
+  approved: { label: "Approve claim", confirmation: "Confirm approval" },
+  paid: { label: "Mark paid", confirmation: "Confirm payment" },
+  denied: { label: "Deny claim", confirmation: "Confirm denial" },
+  withdrawn: { label: "Withdraw claim", confirmation: "Confirm withdrawal" },
+};
+
+function claimAction(status: MeasureClaimStatus) {
+  return status === "draft" ? { label: "Save draft", confirmation: "Confirm draft" } : CLAIM_ACTIONS[status];
+}
+
+type ClaimDecisionControlsProps = {
   measureId: string;
   claim: ClaimDecisionClaim;
   currencyCode: string;
@@ -82,9 +88,34 @@ export function ClaimDecisionControls({
   /** True for anyone who may change workspace content: attach backup, discard a draft. */
   canWrite: boolean;
   attachableDocuments: ClaimAttachableDocument[];
-}) {
+};
+
+/** A new saved version requires a fresh review and new confirmation. */
+export function ClaimDecisionControls(props: ClaimDecisionControlsProps) {
+  return <ClaimVersionControls key={JSON.stringify([props.measureId, props.claim.id, props.claim.updatedAt, props.canDecide, props.canWrite])} {...props} />;
+}
+
+function ClaimVersionControls({
+  measureId,
+  claim,
+  currencyCode,
+  canDecide,
+  canWrite,
+  attachableDocuments,
+}: ClaimDecisionControlsProps) {
   const { state, submit } = useMeasureSubmit();
   const [pending, setPending] = useState<MeasureClaimStatus | null>(null);
+  const pendingAction = useRef<MeasureClaimStatus | null>(null);
+  const transitionInFlight = useRef(false);
+  const actionTrigger = useRef<HTMLButtonElement | null>(null);
+  const confirmationSummary = useRef<HTMLDivElement | null>(null);
+  const confirmationId = `claim-confirmation-${claim.id}`;
+
+  useEffect(() => {
+    if (pending) confirmationSummary.current?.focus();
+  }, [pending]);
+
+  useEffect(() => () => { pendingAction.current = null; }, []);
   const [decisionNote, setDecisionNote] = useState("");
   const [denialReason, setDenialReason] = useState("");
   const [paidOn, setPaidOn] = useState("");
@@ -101,29 +132,68 @@ export function ClaimDecisionControls({
     return measureClaimStatusRequiresDecider(next) ? canDecide : canWrite;
   });
   // A claim's gross, retention, and net are what the recipient is paid against.
-  // Cents, in the measure's declared currency — never the browser's locale.
+  // Cents use the measure's declared currency, never the browser's locale.
   const money = (value: number) => formatMoney(value, { precision: "cents", currency: currencyCode });
 
+  function closeConfirmation() {
+    if (transitionInFlight.current) return;
+    pendingAction.current = null;
+    setPending(null);
+    setDecisionNote("");
+    setDenialReason("");
+    setPaidOn("");
+    setPaymentReference("");
+    actionTrigger.current?.focus();
+  }
+
+  function openConfirmation(next: MeasureClaimStatus, trigger: HTMLButtonElement) {
+    if (state.busy || transitionInFlight.current) return;
+    if (pendingAction.current === next) {
+      closeConfirmation();
+      return;
+    }
+    actionTrigger.current = trigger;
+    pendingAction.current = next;
+    setPending(next);
+    setDecisionNote("");
+    setDenialReason("");
+    setPaidOn("");
+    setPaymentReference("");
+  }
+
   async function applyTransition(next: MeasureClaimStatus) {
-    const saved = await submit({
-      url: `/api/measures/${measureId}/claims/${claim.id}`,
-      method: "PATCH",
-      successMessage: `Claim set to ${formatMeasureClaimStatusLabel(next)}.`,
-      body: {
-        status: next,
-        expectedUpdatedAt: claim.updatedAt,
-        decisionNote: measureClaimStatusRequiresDecider(next) && decisionNote ? decisionNote : undefined,
-        denialReason: next === "denied" ? denialReason : undefined,
-        paidOn: next === "paid" ? paidOn : undefined,
-        paymentReference: next === "paid" ? paymentReference || undefined : undefined,
-      },
-    });
-    if (saved) {
-      setPending(null);
-      setDecisionNote("");
-      setDenialReason("");
-      setPaidOn("");
-      setPaymentReference("");
+    if (
+      state.busy || transitionInFlight.current || pendingAction.current !== next ||
+      !claim.updatedAt || !allowed.includes(next) ||
+      (next === "denied" && !denialReason.trim()) || (next === "paid" && !paidOn)
+    ) return;
+    // Lock before React renders the busy state, including two clicks in one turn.
+    transitionInFlight.current = true;
+    try {
+      const saved = await submit({
+        url: `/api/measures/${measureId}/claims/${claim.id}`,
+        method: "PATCH",
+        successMessage: `Claim set to ${formatMeasureClaimStatusLabel(next)}.`,
+        body: {
+          status: next,
+          expectedUpdatedAt: claim.updatedAt,
+          decisionNote: measureClaimStatusRequiresDecider(next) && decisionNote ? decisionNote : undefined,
+          denialReason: next === "denied" ? denialReason : undefined,
+          paidOn: next === "paid" ? paidOn : undefined,
+          paymentReference: next === "paid" ? paymentReference || undefined : undefined,
+        },
+      });
+      if (saved) {
+        pendingAction.current = null;
+        setPending(null);
+        setDecisionNote("");
+        setDenialReason("");
+        setPaidOn("");
+        setPaymentReference("");
+        actionTrigger.current?.focus();
+      }
+    } finally {
+      transitionInFlight.current = false;
     }
   }
 
@@ -214,9 +284,17 @@ export function ClaimDecisionControls({
                   size="sm"
                   variant={next === "denied" ? "outline" : "default"}
                   disabled={state.busy}
-                  onClick={() => setPending(pending === next ? null : next)}
+                  aria-expanded={pending === next}
+                  aria-controls={pending === next ? confirmationId : undefined}
+                  onKeyDown={(event) => {
+                    if (event.repeat && (event.key === "Enter" || event.key === " ")) event.preventDefault();
+                  }}
+                  onClick={(event) => {
+                    if (event.detail > 1) return;
+                    openConfirmation(next, event.currentTarget);
+                  }}
                 >
-                  {formatMeasureClaimStatusLabel(next)}
+                  {claimAction(next).label}
                 </Button>
               ))
             : null}
@@ -318,13 +396,34 @@ export function ClaimDecisionControls({
       ) : null}
 
       {pending && claim.updatedAt && allowed.includes(pending) ? (
-        <div className="mt-3 grid gap-3 border-t border-border/40 pt-3 md:grid-cols-2">
+        <div
+          id={confirmationId}
+          role="region"
+          aria-labelledby={`${confirmationId}-title`}
+          aria-describedby={`${confirmationId}-summary`}
+          className="mt-3 grid gap-3 border-t border-border/40 pt-3 md:grid-cols-2"
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              event.preventDefault();
+              closeConfirmation();
+            }
+          }}
+        >
+          <div ref={confirmationSummary} tabIndex={-1} className="md:col-span-2 rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+            <h4 id={`${confirmationId}-title`} className="font-medium">{claimAction(pending).label}</h4>
+            <p id={`${confirmationId}-summary`} className="mt-1 text-sm [overflow-wrap:anywhere]">
+              {claim.claimReference ? `Claim ${claim.claimReference}` : "Claim without a reference"} for {claim.recipientName}.
+              {" "}{money(claim.grossAmount)} claimed. {money(claim.netAmount)} net.
+              {" "}{claim.fiscalYearLabel} · {claim.periodLabel ?? "Period unavailable"}.
+              {recordMismatch ? " The period, fiscal year or recipient does not match this fund. This action closes the claim." : ""}
+            </p>
+          </div>
           {pending === "denied" ? (
             <div className="md:col-span-2">
               <MeasureField
                 label="Why is this claim denied?"
                 htmlFor={`deny-reason-${claim.id}`}
-                hint="The claimant is a separate public body. A refusal with no reason cannot be appealed or corrected."
+                hint="Explain what the recipient needs to correct."
               >
                 <Textarea
                   id={`deny-reason-${claim.id}`}
@@ -341,7 +440,7 @@ export function ClaimDecisionControls({
               <MeasureField
                 label="Paid on"
                 htmlFor={`paid-on-${claim.id}`}
-                hint="Money leaving a public fund is dated. Required."
+                hint="Enter the payment date."
               >
                 <Input
                   id={`paid-on-${claim.id}`}
@@ -381,11 +480,14 @@ export function ClaimDecisionControls({
                 (pending === "denied" && !denialReason.trim()) ||
                 (pending === "paid" && !paidOn)
               }
+              onKeyDown={(event) => {
+                if (event.repeat && (event.key === "Enter" || event.key === " ")) event.preventDefault();
+              }}
               onClick={() => applyTransition(pending)}
             >
-              Confirm: {formatMeasureClaimStatusLabel(pending)}
+              {claimAction(pending).confirmation}
             </Button>
-            <Button type="button" variant="ghost" onClick={() => setPending(null)}>
+            <Button type="button" variant="ghost" disabled={state.busy} onClick={closeConfirmation}>
               Cancel
             </Button>
             <MeasureSubmitFeedback state={state} />
