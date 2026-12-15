@@ -104,8 +104,7 @@ export function BasisValueEditor({ periods = [], basisDefinitions = [], ...props
     <section className="rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
       <h2 id="measure-apportionment" className="text-base font-semibold">The figures the ordinance apportions on</h2>
       <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
-        OpenPlan does not look these up. The ordinance names its own source, a person states the figure, and the
-        source is recorded beside it.
+        Enter each figure and cite the source named in the ordinance.
       </p>
       {selectedPeriod ? (
         <div className="mt-4 max-w-sm">
@@ -123,8 +122,8 @@ export function BasisValueEditor({ periods = [], basisDefinitions = [], ...props
             </select>
           </MeasureField>
           <p id="basis-period-note" className="mt-2 text-xs text-muted-foreground">
-            This period sets the basis choices and recorded vintage. Figures are shared by basis and vintage.
-            Changing periods clears unfinished entries.
+            The period determines which figures and editions apply. Periods that use the same figure and edition
+            share the value. Changing periods clears unfinished entries.
           </p>
         </div>
       ) : null}

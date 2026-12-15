@@ -310,7 +310,7 @@ export function ClaimDecisionControls({
         </div>
       ) : null}
 
-      {pending && claim.updatedAt && claim.periodLabel && allowed.includes(pending) ? (
+      {pending && claim.updatedAt && allowed.includes(pending) ? (
         <div className="mt-3 grid gap-3 border-t border-border/40 pt-3 md:grid-cols-2">
           {pending === "denied" ? (
             <div className="md:col-span-2">

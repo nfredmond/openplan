@@ -648,8 +648,8 @@ describe("allocate route — the annual cap is evaluated against what was alread
     scenario.rule = { ...CAPPED_RULE, offTheTop: [{ ...CAPPED_RULE.offTheTop[0], percent: 100, capAmount: 80 }] };
     scenario.periods = QUARTERS.map((period) => ({ ...period, received_amount: "100.00" })).reverse();
     scenario.takes = [
-      { period_id: QUARTER_IDS[1], off_the_top_id: "administration", amount: "50.00", cap_basis: "fiscal_year", cap_amount: "130.00" },
-      { period_id: QUARTER_IDS[0], off_the_top_id: "administration", amount: "80.00", cap_basis: "fiscal_year", cap_amount: "80.00" },
+      { id: "take-1", measure_fund_id: MEASURE_ID, period_id: QUARTER_IDS[1], off_the_top_id: "administration", amount: "50.00", cap_basis: "fiscal_year", cap_amount: "130.00" },
+      { id: "take-0", measure_fund_id: MEASURE_ID, period_id: QUARTER_IDS[0], off_the_top_id: "administration", amount: "80.00", cap_basis: "fiscal_year", cap_amount: "80.00" },
     ];
     const response = await allocate(post({ mode: "descriptor" }), context(QUARTER_IDS[0]));
     expect(response.status).toBe(201);
@@ -661,8 +661,8 @@ describe("allocate route — the annual cap is evaluated against what was alread
     scenario.rule = { ...CAPPED_RULE, offTheTop: [{ ...CAPPED_RULE.offTheTop[0], percent: 100, capAmount: 100 }] };
     scenario.periods = QUARTERS.map((period) => ({ ...period, received_amount: receipt }));
     scenario.takes = [
-      { period_id: QUARTER_IDS[0], off_the_top_id: "administration", amount: "80.00", cap_basis: "fiscal_year", cap_amount: "100.00" },
-      { period_id: QUARTER_IDS[1], off_the_top_id: "administration", amount: "0.00", cap_basis: "fiscal_year", cap_amount: "80.00" },
+      { id: "take-0", measure_fund_id: MEASURE_ID, period_id: QUARTER_IDS[0], off_the_top_id: "administration", amount: "80.00", cap_basis: "fiscal_year", cap_amount: "100.00" },
+      { id: "take-1", measure_fund_id: MEASURE_ID, period_id: QUARTER_IDS[1], off_the_top_id: "administration", amount: "0.00", cap_basis: "fiscal_year", cap_amount: "80.00" },
     ];
     const response = await allocate(post({ mode: "descriptor" }), context(QUARTER_IDS[0]));
     if (receipt === "80.00") {
@@ -681,9 +681,9 @@ describe("allocate route — the annual cap is evaluated against what was alread
     scenario.rule = { ...CAPPED_RULE, offTheTop: [{ ...CAPPED_RULE.offTheTop[0], percent: 100, capAmount: 100 }] };
     scenario.periods = QUARTERS.map((period) => ({ ...period, received_amount: receipt }));
     scenario.takes = [
-      { period_id: QUARTER_IDS[3], off_the_top_id: "administration", amount: "0.00", cap_basis: "fiscal_year", cap_amount: "116.07" },
-      { period_id: QUARTER_IDS[1], off_the_top_id: "administration", amount: "11.01", cap_basis: null, cap_amount: null },
-      { period_id: QUARTER_IDS[2], off_the_top_id: "administration", amount: "25.06", cap_basis: "per_period", cap_amount: "30.00" },
+      { id: "take-3", measure_fund_id: MEASURE_ID, period_id: QUARTER_IDS[3], off_the_top_id: "administration", amount: "0.00", cap_basis: "fiscal_year", cap_amount: "116.07" },
+      { id: "take-1", measure_fund_id: MEASURE_ID, period_id: QUARTER_IDS[1], off_the_top_id: "administration", amount: "11.01", cap_basis: null, cap_amount: null },
+      { id: "take-2", measure_fund_id: MEASURE_ID, period_id: QUARTER_IDS[2], off_the_top_id: "administration", amount: "25.06", cap_basis: "per_period", cap_amount: "30.00" },
     ];
     const response = await allocate(post({ mode: "descriptor" }), context(QUARTER_IDS[0]));
     if (receipt === "80.00") {
@@ -698,13 +698,26 @@ describe("allocate route — the annual cap is evaluated against what was alread
 
   it.each(["cap_basis", "cap_amount"])("refuses a future deduction whose %s was not read", async (field) => {
     const take: Record<string, unknown> = {
-      period_id: QUARTER_IDS[1], off_the_top_id: "administration", amount: "0.00", cap_basis: "fiscal_year", cap_amount: "80.00",
+      id: "take-1", measure_fund_id: MEASURE_ID, period_id: QUARTER_IDS[1], off_the_top_id: "administration", amount: "0.00", cap_basis: "fiscal_year", cap_amount: "80.00",
     };
     delete take[field];
     scenario.takes = [take];
     const response = await allocate(post({ mode: "descriptor" }), context(QUARTER_IDS[0]));
     expect(response.status).toBe(500);
-    expect((await response.json()).details).toMatch(/recorded limit/i);
+    const failure = await response.json();
+    expect(failure.reason).toBe("prior_deductions_invalid");
+    expect(failure.details).toMatch(/recorded limit/i);
+    expect(capturedRpc).toEqual([]);
+  });
+
+  it("refuses an unidentified row before using its amount in the annual limit", async () => {
+    scenario.takes = [{
+      period_id: QUARTER_IDS[1], measure_fund_id: MEASURE_ID, off_the_top_id: "administration",
+      amount: "0.00", cap_basis: "fiscal_year", cap_amount: "80.00",
+    }];
+    const response = await allocate(post({ mode: "descriptor" }), context(QUARTER_IDS[0]));
+    expect(response.status).toBe(500);
+    expect((await response.json()).reason).toBe("deductions_unavailable");
     expect(capturedRpc).toEqual([]);
   });
 

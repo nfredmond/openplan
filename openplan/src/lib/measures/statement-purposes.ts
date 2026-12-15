@@ -90,7 +90,8 @@ export function statementPurposes({ periods, allocations, allocationsAvailable =
         claimPurposeUnconfirmed: !allocationsAvailable,
         ruleNote: unlinked ? "No rule was saved with this allocation. Check the original record." :
           !category ? "No matching purpose in a recorded rule" :
-          version && version.id !== effective?.id ? "Uses the rule saved with the allocation. Check the later amendment." : undefined,
+          version && version.id !== effective?.id ? "Uses the rule saved with the allocation. Check its effective date." :
+          !ruleId && amount?.claimedGross ? "Uses the rule now listed for this period. The claim has no saved rule version." : undefined,
         shareText: !allocationsAvailable ? "Could not be loaded" : category ? `${category.percentOfAllocable}% of what is left to divide` : "No percentage on record",
         setAsideText: allocated === null ? null : formatOversightMoney(allocated, currencyCode),
         setAsideUnavailable: !allocationsAvailable,
@@ -104,7 +105,7 @@ export function statementPurposes({ periods, allocations, allocationsAvailable =
           label: `Claim purpose unconfirmed (${id})`,
           purposeUnconfirmed: true,
           claimPurposeUnconfirmed: true,
-          ruleNote: "The claim has no saved rule version. Check the amendment before assigning a purpose.",
+          ruleNote: "The claim has no saved rule version. Check the rule dates before assigning a purpose.",
           shareText: "Unconfirmed",
           setAsideText: "Shown separately",
           setAsideUnavailable: false,

@@ -568,7 +568,12 @@ describe("the claim controls a planner can actually reach", () => {
     render(<ClaimDecisionControls measureId="m" claim={{ ...CLAIM, status: "draft", updatedAt, periodLabel }}
       currencyCode="USD" canDecide={false} canWrite={canWrite} attachableDocuments={[]} />);
     expect(screen.queryByRole("button", { name: "Submitted" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Withdrawn" })).toBeNull();
+    if (periodLabel === null && updatedAt && canWrite) {
+      expect(screen.getByText(/does not match this fund/)).toBeVisible();
+      expect(screen.getByRole("button", { name: "Withdrawn" })).toBeEnabled();
+    } else {
+      expect(screen.queryByRole("button", { name: "Withdrawn" })).toBeNull();
+    }
   });
 
   /** A terminal claim offers nothing, on screen as well as at the route. */

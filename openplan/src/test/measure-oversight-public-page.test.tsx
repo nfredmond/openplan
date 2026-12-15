@@ -239,10 +239,10 @@ function seed() {
       {
         id: "rule-1",
         measure_fund_id: FUND_ID,
-        effective_from: "2025-07-01",
+        effective_from: "2025-01-01",
         adopted_note: "As adopted.",
         stated_by: "user-1",
-        stated_on: "2025-07-05",
+        stated_on: "2025-01-01",
         rule: {
           version: 1,
           // The cap is DECLARED here as well as recorded on the take rows. It
@@ -495,7 +495,6 @@ describe("the public measure oversight page", () => {
 
   it("uses the saved allocation rule even when a later amendment is backdated", async () => {
     const rules = tableData.measure_allocation_rules as Array<{ id: string; effective_from: string; rule: { categories: Array<{ label: string }> } }>;
-    rules[0].effective_from = "2025-01-01";
     const amendment = structuredClone(rules[0]);
     amendment.id = "rule-backdated";
     amendment.effective_from = "2025-06-01";
@@ -512,6 +511,18 @@ describe("the public measure oversight page", () => {
     expect(plain(claim.textContent)).toContain("USD 1,200,000.00");
     expect(plain(claim.textContent)).not.toMatch(/Local streets and roads|Later purpose|local_streets/);
     expect(plain(purposeRow("Later purpose", "FY26 Q2").textContent)).toContain("USD 300,000.00");
+  });
+
+  it("does not assign a claim to an allocation whose rule was not in force yet", async () => {
+    const rules = tableData.measure_allocation_rules as Array<{ effective_from: string }>;
+    rules[0].effective_from = "2025-07-01";
+    await renderPage();
+    const saved = purposeRow("Local streets and roads", "FY25 Q4");
+    expect(plain(saved.textContent)).toContain("USD 800,000.00");
+    expect(plain(saved.textContent)).not.toContain("USD 400,000.00");
+    const claim = purposeRow("Claim purpose unconfirmed", "FY25 Q4");
+    expect(plain(claim.textContent)).toContain("USD 400,000.00");
+    expect(plain(claim.textContent)).not.toMatch(/Local streets and roads|local_streets/);
   });
 
   it("reads past a small server cap with exact counts, stable ordering and fund scopes", async () => {
@@ -1110,8 +1121,9 @@ describe("the public measure oversight page", () => {
     // said the agency had put no money behind its own voter-approved purposes.
     expect(screen.queryByText("Nothing set aside on the record")).toBeNull();
     expect(screen.getAllByText("Could not be loaded").length).toBeGreaterThan(0);
-    // The headings themselves still render — the ordinance read fine.
-    expect(screen.getAllByText("Local streets and roads").length).toBeGreaterThan(0);
+    // A rule can be read even if its association with the money cannot.
+    expect(screen.queryByText("Local streets and roads")).toBeNull();
+    expect(plain(purposeRow("Claim purpose unconfirmed", "FY26 Q1").textContent)).toContain("USD 1,200,000.00");
     expect(screen.getByText(/It does not mean nothing has been set aside/)).toBeTruthy();
   });
 
