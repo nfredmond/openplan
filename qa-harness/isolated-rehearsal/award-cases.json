@@ -1,112 +1,627 @@
 {
   "files": [
-    "billing-invoice-detail-route.test.ts",
-    "billing-invoice-funding-award-linker.test.tsx",
-    "reimbursement-managed-register-row.test.tsx"
+    "reimbursement-worksheet.test.ts",
+    "drawdown-worksheet-route.test.ts",
+    "proven-job-award.test.ts",
+    "proven-job-award-real-pdf.test.ts",
+    "the-worksheet-footer-covers-no-figure.test.ts",
+    "the-worksheet-disclaimer-survives-the-builtin-tier.test.ts",
+    "award-to-reimbursement-definition-pins.test.ts",
+    "a-reimbursement-worksheet-is-not-a-funders-form.test.ts",
+    "managed-worksheet-ledger.test.ts",
+    "award-condition-handoff.test.ts",
+    "invoicing-drawdown-ledger.test.ts",
+    "billing-invoice-records.test.ts",
+    "a-planner-can-download-a-reimbursement-worksheet.test.tsx",
+    "reimbursement-request-custody-screens.test.tsx"
   ],
   "lint": [
-    "src/test/billing-invoice-detail-route.test.ts",
-    "src/test/billing-invoice-funding-award-linker.test.tsx",
-    "src/test/reimbursement-managed-register-row.test.tsx"
+    "src/test/reimbursement-worksheet.test.ts",
+    "src/test/drawdown-worksheet-route.test.ts",
+    "src/test/proven-job-award.test.ts",
+    "src/test/proven-job-award-real-pdf.test.ts",
+    "src/test/the-worksheet-footer-covers-no-figure.test.ts",
+    "src/test/the-worksheet-disclaimer-survives-the-builtin-tier.test.ts",
+    "src/test/award-to-reimbursement-definition-pins.test.ts",
+    "src/test/a-reimbursement-worksheet-is-not-a-funders-form.test.ts",
+    "src/test/fixtures/proven-job-award.ts",
+    "scripts/ops/capability-evidence.mjs",
+    "src/lib/invoicing/reimbursement-worksheet.ts",
+    "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+    "src/test/managed-worksheet-ledger.test.ts",
+    "src/test/award-condition-handoff.test.ts",
+    "src/lib/invoicing/managed-worksheet-ledger.ts",
+    "src/lib/grants/award-handoff.ts",
+    "src/lib/invoicing/drawdown-ledger.ts"
   ],
   "cases": [
     [
-      "src/app/(app)/invoicing/_components/reimbursement-lane.tsx",
-      "? reimbursementProfileRegistry.get(invoice.reimbursement_profile_id)?.postureOptions ?? null",
-      "? (reimbursementProfileRegistry.get(invoice.reimbursement_profile_id)?.postureOptions ?? null)",
-      "reimbursement-managed-register-row.test.tsx",
+      "src/lib/invoicing/managed-worksheet-ledger.ts",
+      "/** Render retained managed-ledger facts without changing their arithmetic or claim tier. */",
+      "/** Render retained managed-ledger facts without changing their arithmetic or claim tier. */\n// Harmless verification mutation: retained source facts remain authoritative.",
+      "managed-worksheet-ledger.test.ts",
       ""
     ],
     [
-      "src/app/(app)/invoicing/_components/reimbursement-lane.tsx",
-      "? reimbursementProfileRegistry.get(invoice.reimbursement_profile_id)?.postureOptions ?? null",
-      "? reimbursementProfile?.postureOptions ?? null",
-      "reimbursement-managed-register-row.test.tsx",
-      "uses the saved record process"
+      "src/lib/invoicing/managed-worksheet-ledger.ts",
+      "row(\"Paid net\", money(invoices.paid, invoiceCode, invoicesExact)),",
+      "row(\"Paid net\", money(invoices.outstanding, invoiceCode, invoicesExact)),",
+      "managed-worksheet-ledger.test.ts",
+      "renders the real award-to-date ledger and each recorded status without changing inputs"
     ],
     [
-      "src/app/(app)/invoicing/_components/reimbursement-lane.tsx",
-      ": null;\n              const rowPostureId =",
-      ": (null);\n              const rowPostureId =",
-      "reimbursement-managed-register-row.test.tsx",
+      "src/lib/invoicing/managed-worksheet-ledger.ts",
+      "esc(formatMoney(value, { precision: \"cents\", currency: code, currencyDisplay: \"code\" }))",
+      "esc(formatMoney(Number(value), { precision: \"cents\", currency: code, currencyDisplay: \"code\" }))",
+      "managed-worksheet-ledger.test.ts",
+      "preserves explicit USD zero and maximum recorded cent amounts"
+    ],
+    [
+      "src/lib/invoicing/managed-worksheet-ledger.ts",
+      "const code = currency(invoice.currency_code);",
+      "const code = currency(invoice.currency_code) ?? \"USD\";",
+      "managed-worksheet-ledger.test.ts",
+      "refuses missing incompatible or unsupported currencies without exchange or USD fallback"
+    ],
+    [
+      "src/lib/invoicing/managed-worksheet-ledger.ts",
+      "return moneyCents(invoice.amount as ExactMoneyAmount) - moneyCents(invoice.retention_amount as ExactMoneyAmount) !== moneyCents(invoice.net_amount as ExactMoneyAmount);",
+      "return false;",
+      "managed-worksheet-ledger.test.ts",
+      "keeps missing malformed and contradictory money visible without coercion or repair"
+    ],
+    [
+      "src/lib/invoicing/managed-worksheet-ledger.ts",
+      "const reconciled = sameIdentity(invoice.handoff_applicable_revision_id, current);",
+      "const reconciled = false;",
+      "managed-worksheet-ledger.test.ts",
+      "distinguishes original terms retained reconciliation and unresolved current applicability"
+    ],
+    [
+      "src/lib/invoicing/managed-worksheet-ledger.ts",
+      "if (invoiceRows.some((value) => { const status = text(record(value).status); return !status || !Object.hasOwn(STATUS, status); })) invoiceReasons.push(\"An invoice status is missing or unrecognized. Aggregate classification is unassessed.\");",
+      "if (false) invoiceReasons.push(\"An invoice status is missing or unrecognized. Aggregate classification is unassessed.\");",
+      "managed-worksheet-ledger.test.ts",
+      "refuses unrecognized status classification and malformed register evidence"
+    ],
+    [
+      "src/lib/invoicing/managed-worksheet-ledger.ts",
+      ": (start && invoiceDay < start) || (end && invoiceDay > end) ? \"Outside selected invoice-date range. Retained in award-to-date detail.\"",
+      ": false ? \"Outside selected invoice-date range. Retained in award-to-date detail.\"",
+      "managed-worksheet-ledger.test.ts",
+      "keeps all invoice details in an explicit date range and reports missing or invalid dates"
+    ],
+    [
+      "src/lib/invoicing/managed-worksheet-ledger.ts",
+      "closureBasis === \"reconciled_with_balance\" ? money(closure.releasedAmount, fundingCode, Boolean(fundingCode))",
+      "(closureBasis === \"recorded_on_import\" || closureBasis === \"reconciled_with_balance\") ? money(closure.releasedAmount, fundingCode, Boolean(fundingCode))",
+      "managed-worksheet-ledger.test.ts",
+      "separates closed awards documented releases imported closure and unknown evidence"
+    ],
+    [
+      "src/lib/invoicing/managed-worksheet-ledger.ts",
+      "return esc((text(value) ?? fallback).replace(UUID, (id) => reference(\"Record\", id)));",
+      "return (text(value) ?? fallback).replace(UUID, (id) => reference(\"Record\", id));",
+      "managed-worksheet-ledger.test.ts",
+      "escapes printable evidence and removes UUIDs from free text and record references"
+    ],
+    [
+      "src/lib/invoicing/managed-worksheet-ledger.ts",
+      ".slice(0, 20).toUpperCase()",
+      ".slice(0, 12).toUpperCase()",
+      "managed-worksheet-ledger.test.ts",
+      "uses stable distinct short references across renaming reordering and identifier families"
+    ],
+    [
+      "src/lib/invoicing/managed-worksheet-ledger.ts",
+      "invoiceRows.map((invoice) => invoiceSection(invoice, version, fundingCode, data.period)).join(\"\")",
+      "invoiceRows.slice(0, 100).map((invoice) => invoiceSection(invoice, version, fundingCode, data.period)).join(\"\")",
+      "managed-worksheet-ledger.test.ts",
+      "retains late records and repeated invoice identity headers for printable continuation"
+    ],
+    [
+      "src/lib/invoicing/managed-worksheet-ledger.ts",
+      "return [...value] as string[];",
+      "return value as string[];",
+      "managed-worksheet-ledger.test.ts",
+      "keeps missing malformed and contradictory money visible without coercion or repair"
+    ],
+    [
+      "src/lib/invoicing/managed-worksheet-ledger.ts",
+      ".maximumFractionDigits === 2 ? value : null;",
+      ".maximumFractionDigits !== undefined ? value : null;",
+      "managed-worksheet-ledger.test.ts",
+      "refuses missing incompatible or unsupported currencies without exchange or USD fallback"
+    ],
+    [
+      "src/lib/invoicing/managed-worksheet-ledger.ts",
+      "money(closure.releasedAmount, fundingCode, Boolean(fundingCode))",
+      "difference",
+      "managed-worksheet-ledger.test.ts",
+      "separates closed awards documented releases imported closure and unknown evidence"
+    ],
+    [
+      "src/lib/invoicing/managed-worksheet-ledger.ts",
+      "row(\"Gross amount\", money(invoice.amount, code, bound, \"invoice\")),",
+      "row(\"Gross amount\", money(invoice.amount ?? 0, code, bound, \"invoice\")),",
+      "managed-worksheet-ledger.test.ts",
+      "keeps missing malformed and contradictory money visible without coercion or repair"
+    ],
+    [
+      "src/lib/invoicing/managed-worksheet-ledger.ts",
+      "const bound = Boolean(original && code);",
+      "const bound = Boolean(code);",
+      "managed-worksheet-ledger.test.ts",
+      "distinguishes original terms retained reconciliation and unresolved current applicability"
+    ],
+    [
+      "src/lib/invoicing/managed-worksheet-ledger.ts",
+      "const canonical = /^[a-f0-9-]{36}$/i.test(id) ? id.toLowerCase() : id;",
+      "const canonical = id;",
+      "managed-worksheet-ledger.test.ts",
+      "uses stable distinct short references across renaming reordering and identifier families"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "// Read the full award register. Period selection belongs to the renderer.",
+      "// Read the complete award register. Period selection belongs to the renderer.",
+      "drawdown-worksheet-route.test.ts",
       ""
     ],
     [
-      "src/app/(app)/invoicing/_components/reimbursement-lane.tsx",
-      ": null;\n              const rowPostureId =",
-      ": reimbursementProfile?.postureOptions ?? null;\n              const rowPostureId =",
-      "reimbursement-managed-register-row.test.tsx",
-      "keeps unavailable process details distinct"
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      ".select(\"id, workspace_id, project_id, award_id, terms\")",
+      ".select(\"id, project_id, award_id, terms\")",
+      "drawdown-worksheet-route.test.ts",
+      "reads the selected current revision and complete supporting source identities"
     ],
     [
-      "src/components/invoicing/invoice-award-terms.tsx",
-      "award.project_id !== null && award.project_id !== selection.projectId",
-      "(award.project_id !== null && award.project_id !== selection.projectId)",
-      "billing-invoice-funding-award-linker.test.tsx",
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      ".select(\"revision_id, family, source_id\", { count: \"exact\" })",
+      ".select(\"revision_id, family, source_id\")",
+      "drawdown-worksheet-route.test.ts",
+      "reads the selected current revision and complete supporting source identities"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "The grant ceiling is the recorded funding limit. It does not establish spending authority.",
+      "The grant ceiling establishes spending authority.",
+      "drawdown-worksheet-route.test.ts",
+      "states authorization and acceptance in plain facts"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "${acceptance} The reimbursement profile is process guidance. Its applicability to this award is unassessed.",
+      "${acceptance} The reimbursement profile establishes applicability to this award.",
+      "drawdown-worksheet-route.test.ts",
+      "states authorization and acceptance in plain facts"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "${authorizationState} ${authorizationAmount} ${acceptance}",
+      "${authorizationState} ${authorizationAmount} ${acceptance} ${JSON.stringify(authorization)}",
+      "drawdown-worksheet-route.test.ts",
+      "states authorization and acceptance in plain facts"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "authorized: \"Spending is authorized in the current recorded terms.\"",
+      "authorized: \"Spending authority is unassessed.\"",
+      "drawdown-worksheet-route.test.ts",
+      "separate from the grant ceiling"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "not_authorized: \"Spending is not authorized in the current recorded terms.\"",
+      "not_authorized: \"Spending is authorized in the current recorded terms.\"",
+      "drawdown-worksheet-route.test.ts",
+      "separate from the grant ceiling"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "not_recorded: \"Current spending authority is not recorded and remains unassessed.\"",
+      "not_recorded: \"Spending is authorized in the current recorded terms.\"",
+      "drawdown-worksheet-route.test.ts",
+      "separate from the grant ceiling"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "const amount = authorization.amount === null ? null : moneyCents(authorization.amount);",
+      "const amount = authorization.amount === null || moneyCents(authorization.amount) === BigInt(0) ? null : moneyCents(authorization.amount);",
+      "drawdown-worksheet-route.test.ts",
+      "separate from the grant ceiling"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "? \"Authorization amount is unassessed.\"",
+      "? \"Recorded authorization amount is 0.00 USD.\"",
+      "drawdown-worksheet-route.test.ts",
+      "separate from the grant ceiling"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "${authorization.amountCurrencyCode}.",
+      "${terms.currency.code}.",
+      "drawdown-worksheet-route.test.ts",
+      "preserves an independently sourced authorization currency"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "declined: \"The recipient has declined the current recorded terms.\"",
+      "declined: \"The recipient has accepted the current recorded terms.\"",
+      "drawdown-worksheet-route.test.ts",
+      "without implying consent"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "pending: \"Recipient acceptance of the current recorded terms is pending.\"",
+      "pending: \"The recipient has accepted the current recorded terms.\"",
+      "drawdown-worksheet-route.test.ts",
+      "without implying consent"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "not_recorded: \"Recipient acceptance of the current recorded terms is not recorded and remains unassessed.\"",
+      "not_recorded: \"The recipient has accepted the current recorded terms.\"",
+      "drawdown-worksheet-route.test.ts",
+      "without implying consent"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "award.latest_handoff_revision_id !== award.current_handoff_revision_id",
+      "award.latest_handoff_revision_id === award.current_handoff_revision_id",
+      "drawdown-worksheet-route.test.ts",
+      "keeps newer retained terms distinct"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "Retained terms have no current applicable version.",
+      "Retained terms are current.",
+      "drawdown-worksheet-route.test.ts",
+      "leaves authority and acceptance unassessed when retained terms have no current pointer"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "id: z.literal(award.current_handoff_revision_id), workspace_id:",
+      "id: z.string().uuid(), workspace_id:",
+      "drawdown-worksheet-route.test.ts",
+      "refuses returned current terms with a mismatched id"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "workspace_id: z.literal(award.workspace_id),\n        project_id:",
+      "workspace_id: z.string().uuid(),\n        project_id:",
+      "drawdown-worksheet-route.test.ts",
+      "refuses returned current terms with a mismatched workspace_id"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "project_id: z.literal(award.project_id), award_id:",
+      "project_id: z.string().uuid(), award_id:",
+      "drawdown-worksheet-route.test.ts",
+      "refuses returned current terms with a mismatched project_id"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "award_id: z.literal(award.id), terms:",
+      "award_id: z.string().uuid(), terms:",
+      "drawdown-worksheet-route.test.ts",
+      "refuses returned current terms with a mismatched award_id"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "const unavailableTerms = () => NextResponse.json({ error: \"Current award terms unavailable\" }, { status: 503 });",
+      "const unavailableTerms = () => NextResponse.json({ error: current.error?.message ?? \"Current award terms unavailable\" }, { status: 503 });",
+      "drawdown-worksheet-route.test.ts",
+      "current terms without disclosing protected read details"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "terms: awardTermsSchema,",
+      "terms: z.custom<z.infer<typeof awardTermsSchema>>(() => true),",
+      "drawdown-worksheet-route.test.ts",
+      "gaps or contradictions"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "if (!terms.effective || terms.issuanceDisposition.state === \"rescinded\" ||",
+      "if (terms.issuanceDisposition.state === \"rescinded\" ||",
+      "drawdown-worksheet-route.test.ts",
+      "refuses current terms with effective gaps or contradictions"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "!terms.effective || terms.issuanceDisposition.state === \"rescinded\" ||",
+      "!terms.effective ||",
+      "drawdown-worksheet-route.test.ts",
+      "refuses current terms with rescinded gaps or contradictions"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "terms.currency.code !== award.currency_code ||",
+      "false ||",
+      "drawdown-worksheet-route.test.ts",
+      "refuses current terms with currency gaps or contradictions"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "moneyCents(terms.ceiling) !== moneyCents(ceiling.data) ||",
+      "false ||",
+      "drawdown-worksheet-route.test.ts",
+      "refuses current terms with ceiling gaps or contradictions"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "moneyCents(terms.match) !== moneyCents(match.data))",
+      "false)",
+      "drawdown-worksheet-route.test.ts",
+      "refuses current terms with match gaps or contradictions"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "exactAmountSchema.safeParse(award.awarded_amount)",
+      "exactAmountSchema.safeParse(award.awarded_amount ?? \"250000.00\")",
+      "drawdown-worksheet-route.test.ts",
+      "refuses invalid recorded award awarded_amount"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "exactAmountSchema.safeParse(award.match_amount)",
+      "exactAmountSchema.safeParse(award.match_amount ?? \"32362.50\")",
+      "drawdown-worksheet-route.test.ts",
+      "refuses invalid recorded award match_amount"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "terms.currency.code !== award.currency_code ||",
+      "terms.currency.code !== (award.currency_code ?? terms.currency.code) ||",
+      "drawdown-worksheet-route.test.ts",
+      "refuses invalid recorded award currency_code"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "if (sources.error || !retained.success || sources.count !== retained.data.length ||\n          retained.data.length !== terms.sources.length ||\n          !terms.sources.every((source) => retained.data.some((row) => row.family === source.family && row.source_id === source.id))) return unavailableTerms();",
+      "if (false) return unavailableTerms();",
+      "drawdown-worksheet-route.test.ts",
+      "current supporting evidence without a partial worksheet"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "if (sources.error || !retained.success || sources.count !== retained.data.length ||",
+      "if (!retained.success || sources.count !== retained.data.length ||",
+      "drawdown-worksheet-route.test.ts",
+      "refuses failed current supporting evidence"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "sources.count !== retained.data.length ||",
+      "false ||",
+      "drawdown-worksheet-route.test.ts",
+      "refuses capped current supporting evidence"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "if (!award.latest_handoff_revision_id && !award.current_handoff_revision_id) {\n      let costQuery",
+      "if (!award.latest_handoff_revision_id) {\n      let costQuery",
+      "drawdown-worksheet-route.test.ts",
+      "keeps project costs unassessed with a current pointer alone"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "releasedAmount: award.closure_released_amount ?? null,",
+      "releasedAmount: award.closure_released_amount == null ? null : Number(award.closure_released_amount),",
+      "drawdown-worksheet-route.test.ts",
+      "released balance unchanged to the worksheet"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "releasedAmount: award.closure_released_amount ?? null,",
+      "releasedAmount: award.closure_released_amount ?? 0,",
+      "drawdown-worksheet-route.test.ts",
+      "passes null released balance unchanged to the worksheet"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "releasedAmount: award.closure_released_amount ?? null,",
+      "releasedAmount: award.closure_released_amount || null,",
+      "drawdown-worksheet-route.test.ts",
+      "passes numeric zero released balance unchanged to the worksheet"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "let invoiceResult = await readInvoices(DRAWDOWN_INVOICE_COLUMNS);",
+      "let invoiceResult = await readInvoices(DRAWDOWN_INVOICE_COLUMNS.replace(\"invoice_number, \", \"\"));",
+      "drawdown-worksheet-route.test.ts",
+      "keeps the full scoped invoice register and date projections"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "let invoiceResult = await readInvoices(DRAWDOWN_INVOICE_COLUMNS);",
+      "let invoiceResult = await readInvoices(DRAWDOWN_INVOICE_COLUMNS.replace(\"invoice_date, \", \"\"));",
+      "drawdown-worksheet-route.test.ts",
+      "keeps the full scoped invoice register and date projections"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "let invoiceResult = await readInvoices(DRAWDOWN_INVOICE_COLUMNS);",
+      "let invoiceResult = await readInvoices(DRAWDOWN_INVOICE_COLUMNS.replace(\"paid_date, \", \"\"));",
+      "drawdown-worksheet-route.test.ts",
+      "keeps the full scoped invoice register and date projections"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      ".eq(\"workspace_id\", award.workspace_id)\n        // Include older award-linked",
+      ".gte(\"invoice_date\", periodStart ?? \"2026-01-01\")\n        .eq(\"workspace_id\", award.workspace_id)\n        // Include older award-linked",
+      "drawdown-worksheet-route.test.ts",
+      "keeps the full scoped invoice register and date projections"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      ".eq(\"workspace_id\", award.workspace_id)\n        // Include older award-linked",
+      "// Include older award-linked",
+      "drawdown-worksheet-route.test.ts",
+      "keeps the full scoped invoice register and date projections"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      ".eq(\"workspace_id\", award.workspace_id)\n        // Include older award-linked",
+      ".eq(\"project_id\", award.project_id)\n        .eq(\"workspace_id\", award.workspace_id)\n        // Include older award-linked",
+      "drawdown-worksheet-route.test.ts",
+      "keeps the full scoped invoice register and date projections"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "award.id !== parsedParams.data.awardId || award.workspace_id !== workspaceId",
+      "award.workspace_id !== workspaceId",
+      "drawdown-worksheet-route.test.ts",
+      "refuses mismatched award identity before reading financial evidence"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      " || access.project.id !== award.project_id ||",
+      " ||",
+      "drawdown-worksheet-route.test.ts",
+      "refuses mismatched project identity before reading financial evidence"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "access.project.workspace_id !== award.workspace_id || access.membership.workspace_id !== award.workspace_id",
+      "access.membership.workspace_id !== award.workspace_id",
+      "drawdown-worksheet-route.test.ts",
+      "refuses mismatched project workspace before reading financial evidence"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "access.project.workspace_id !== award.workspace_id || access.membership.workspace_id !== award.workspace_id",
+      "access.project.workspace_id !== award.workspace_id",
+      "drawdown-worksheet-route.test.ts",
+      "refuses mismatched membership workspace before reading financial evidence"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "if (current.error || !revision.success || !ceiling.success || !match.success)",
+      "if (!revision.success || !ceiling.success || !match.success)",
+      "drawdown-worksheet-route.test.ts",
+      "refuses failed current terms without disclosing protected read details"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "retained.data.length !== terms.sources.length ||",
+      "false ||",
+      "drawdown-worksheet-route.test.ts",
+      "refuses extra current supporting evidence"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "revision_id: z.literal(award.current_handoff_revision_id),",
+      "revision_id: z.string().uuid(),",
+      "drawdown-worksheet-route.test.ts",
+      "refuses wrong revision current supporting evidence"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "row.family === source.family && row.source_id === source.id",
+      "row.source_id === source.id",
+      "drawdown-worksheet-route.test.ts",
+      "refuses wrong family current supporting evidence"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "row.family === source.family && row.source_id === source.id",
+      "row.family === source.family",
+      "drawdown-worksheet-route.test.ts",
+      "refuses wrong source current supporting evidence"
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      "import { decimalUnitsAtScale, moneyCents, moneyFromCents, parseExactDecimal, type ExactMoneyAmount } from \"@/lib/money/optional-amount\";",
+      "// Print verification only.\nimport { decimalUnitsAtScale, moneyCents, moneyFromCents, parseExactDecimal, type ExactMoneyAmount } from \"@/lib/money/optional-amount\";",
+      "reimbursement-worksheet.test.ts",
       ""
     ],
     [
-      "src/components/invoicing/invoice-award-terms.tsx",
-      "award.project_id !== null && award.project_id !== selection.projectId",
-      "false",
-      "billing-invoice-funding-award-linker.test.tsx",
-      "rejects a confirmed award project that conflicts"
-    ],
-    [
-      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
-      "fundingAward.latest_handoff_revision_id === null && fundingAward.current_handoff_revision_id === null;",
-      "fundingAward.latest_handoff_revision_id === null && fundingAward.current_handoff_revision_id === null; ",
-      "billing-invoice-detail-route.test.ts",
+      "src/lib/invoicing/drawdown-ledger.ts",
+      "import { managedInvoiceTotals, comparableAwardFunding, type ManagedInvoiceTotals, type ComparableFunding, type ComparableAward, type ManagedInvoice } from \"@/lib/grants/award-handoff\";",
+      "// Print verification only.\nimport { managedInvoiceTotals, comparableAwardFunding, type ManagedInvoiceTotals, type ComparableFunding, type ComparableAward, type ManagedInvoice } from \"@/lib/grants/award-handoff\";",
+      "managed-worksheet-ledger.test.ts",
       ""
     ],
     [
-      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
-      "fundingAward.latest_handoff_revision_id === null && fundingAward.current_handoff_revision_id === null;",
-      "fundingAward.current_handoff_revision_id === null;",
-      "billing-invoice-detail-route.test.ts",
-      "refuses ambiguous older award currency when retained latest"
-    ],
-    [
-      "src/components/invoicing/invoice-award-terms.tsx",
-      "award.project_id !== selection.awardProjectId",
-      "(award.project_id !== selection.awardProjectId)",
-      "billing-invoice-funding-award-linker.test.tsx",
+      "src/lib/grants/award-handoff.ts",
+      "import { z } from \"zod\";",
+      "// Print verification only.\nimport { z } from \"zod\";",
+      "award-condition-handoff.test.ts",
       ""
     ],
     [
-      "src/components/invoicing/invoice-award-terms.tsx",
-      "award.project_id !== selection.awardProjectId",
-      "false",
-      "billing-invoice-funding-award-linker.test.tsx",
-      "rejects a confirmed award project that conflicts"
-    ],
-    [
-      "src/app/(app)/invoicing/_components/reimbursement-lane.tsx",
-      "\"home_geography_source, home_geography_kind, home_geography_ref, home_country_code, home_subdivision_code\"",
-      "\"home_geography_source, home_geography_kind, home_geography_ref, home_country_code, home_subdivision_code\" ",
-      "reimbursement-managed-register-row.test.tsx",
+      "src/lib/invoicing/managed-worksheet-ledger.ts",
+      "import { createHash } from \"node:crypto\";",
+      "// Print verification only.\nimport { createHash } from \"node:crypto\";",
+      "proven-job-award-real-pdf.test.ts",
       ""
     ],
     [
-      "src/app/(app)/invoicing/_components/reimbursement-lane.tsx",
-      "\"home_geography_source, home_geography_kind, home_geography_ref, home_country_code, home_subdivision_code\"",
-      "\"home_geography_kind, home_geography_ref, home_country_code, home_subdivision_code\"",
-      "reimbursement-managed-register-row.test.tsx",
-      "uses the saved record process"
+      "src/lib/grants/award-handoff.ts",
+      "if (!isClaimed && row.status !== \"draft\" && row.status !== \"rejected\")",
+      "if (false)",
+      "award-condition-handoff.test.ts",
+      "withholds managed totals"
     ],
     [
-      "src/app/(app)/invoicing/_components/reimbursement-lane.tsx",
-      "reimbursementProfile={reimbursementProfile}",
-      "reimbursementProfile={reimbursementProfile} ",
-      "reimbursement-managed-register-row.test.tsx",
-      ""
+      "src/lib/grants/award-handoff.ts",
+      "if (award && (!award.id || !award.current_handoff_revision_id))",
+      "if (false)",
+      "award-condition-handoff.test.ts",
+      "withholds managed totals"
     ],
     [
-      "src/app/(app)/invoicing/_components/reimbursement-lane.tsx",
-      "reimbursementProfile={reimbursementProfile}",
-      "reimbursementProfile={null}",
-      "reimbursement-managed-register-row.test.tsx",
-      "uses the saved record process"
+      "src/lib/invoicing/drawdown-ledger.ts",
+      "paid.filter((invoice) => !invoice.paid_date?.trim()).length",
+      "0",
+      "managed-worksheet-ledger.test.ts",
+      "keeps observed status counts"
+    ],
+    [
+      "src/lib/invoicing/managed-worksheet-ledger.ts",
+      "candidate.startsWith(\"0000-\") || ",
+      "",
+      "managed-worksheet-ledger.test.ts",
+      "does not give a year-zero date"
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      "if (ledger.managed) return renderManagedWorksheetLedger(data);",
+      "if (ledger.managed) return \"\";",
+      "managed-worksheet-ledger.test.ts",
+      "keeps observed status counts"
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      "  total += cents;",
+      "  total += cents + BigInt(1);",
+      "reimbursement-worksheet.test.ts",
+      "keeps cents across large cost ledgers"
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      "<tbody class=\"closeout\">",
+      "<tbody>",
+      "reimbursement-worksheet.test.ts",
+      "groups the closeout decision"
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      "const cents = moneyCents(value);",
+      "const cents = moneyCents(Number(value));",
+      "reimbursement-worksheet.test.ts",
+      "groups the closeout decision"
+    ],
+    [
+      "src/lib/invoicing/managed-worksheet-ledger.ts",
+      "    row(\"Gross amount\", money(invoice.amount, code, bound, \"invoice\")),",
+      "    row(\"Gross amount\", \"PRIVATE-INVOICE-\"+invoice.id),",
+      "proven-job-award-real-pdf.test.ts",
+      "retains invoice identity and exact cents"
     ]
   ]
 }

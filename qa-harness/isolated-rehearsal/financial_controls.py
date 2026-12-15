@@ -53,7 +53,7 @@ def harness(app, output, env, source, record, receipt, require):
 
 def controls(app, checks, output, env, source, record, receipt, require, award=False, public=False):
     plan = json.loads((checks/('public-cases.json' if public else 'award-cases.json' if award else 'cases.json')).read_bytes())
-    sizes = (12,10,30) if public else (3,3,14) if award else (39,37,167)
+    sizes = (12,10,30) if public else (14,17,84) if award else (39,37,167)
     if award:
         receipt['scope']='Award calendar and worksheet evidence on synthetic records'
         receipt['harnessPassed']=harness(app,output,env,source,record,receipt,require)
@@ -66,6 +66,23 @@ def controls(app, checks, output, env, source, record, receipt, require, award=F
 
     def run(label, cmd, limit=300):
         with (output/(label+'.txt')).open('xb') as log:
+            if award and label=='baseline' and "managed-worksheet-ledger.test.ts" in suites:
+                # Keep only the two synthetic versions for print inspection.
+                import tempfile
+                with tempfile.TemporaryDirectory() as folder:
+                    opts = dict(env, TMPDIR=folder, OPENPLAN_KEEP_AWARD_PDFS='1')
+                    rc = sp.run(cmd, cwd=app, env=opts, stdout=log, stderr=sp.STDOUT, stdin=sp.DEVNULL, timeout=limit).returncode
+                    for key in ('chrome', 'builtin'):
+                        name = 'managed-'+key+'.pdf'
+                        found = list(Path(folder).glob('openplan-proven-award-real-*/'+name))
+                        if len(found)==1:
+                            result=found[0]
+                            require(result.is_file() and not result.is_symlink() and result.resolve().is_relative_to(Path(folder).resolve()) and result.stat().st_size<6000000,'bounded PDF')
+                            pdf=result.read_bytes()
+                            require(pdf.startswith(b'%PDF-'),'PDF header')
+                            with (output/name).open('xb') as capture:
+                                capture.write(pdf)
+                    return rc
             return sp.run(cmd, cwd=app, env=env, stdout=log, stderr=sp.STDOUT, stdin=sp.DEVNULL, timeout=limit).returncode
 
     def exercise(label, tests, expected):
