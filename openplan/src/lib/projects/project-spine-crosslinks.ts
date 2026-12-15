@@ -1,3 +1,4 @@
+import { reportReviewCountLabel, reportReviewScope, reportReviewSuffix } from "@/lib/projects/report-review-scope";
 import {
   DRAWN_PLACE_SOURCE,
   UPLOADED_PLACE_SOURCE,
@@ -391,8 +392,9 @@ function buildBoardState(rows: ProjectSpineCrosslinkRow[]): Pick<
 export function buildProjectSpineCrosslinkSummary(
   input: ProjectSpineCrosslinkInput
 ): ProjectSpineCrosslinkSummary {
-  const reportScope = input.reviewedReportCount === undefined ? "" : `Among the ${input.reviewedReportCount} most recent reports, `;
-  const reportReviewNeeded = input.reportAttentionCount > 0;
+  const reportScope = reportReviewScope(input.reviewedReportCount);
+  const missedReview = input.reportRecordCount > 0 && input.reviewedReportCount === 0;
+  const reportReviewNeeded = input.reportAttentionCount > 0 || missedReview;
   const rtpReadiness: ProjectSpineCrosslinkReadiness =
     reportReviewNeeded
       ? "attention"
@@ -529,17 +531,21 @@ export function buildProjectSpineCrosslinkSummary(
           ? `${reportScope}${pluralize(input.unassessedReportCount ?? 0, "report")} ${input.unassessedReportCount === 1 ? "has" : "have"} unassessed evidence. Review it before deciding whether to regenerate or reuse packets.`
           : input.reportAttentionCount > 0
           ? `${reportScope}${pluralize(input.reportAttentionCount, "packet")} ${input.reportAttentionCount === 1 ? "needs" : "need"} refresh, generation, or governance review before reuse.`
-          : input.reportRecordCount > 0
-            ? "Report packets linked to this project are available."
+          : missedReview
+            ? "Review the linked reports before relying on their packets."
+            : input.reportRecordCount > 0
+              ? "Report packets linked to this project are available."
             : input.linkedRtpCycleCount > 0
               ? "RTP placement exists, but no project-linked report packet is visible yet."
               : "Create or link the first RTP cycle and packet before board-ready reuse.",
-      detail: `${pluralize(input.linkedRtpCycleCount, "RTP cycle")} · ${pluralize(input.reportRecordCount, "project report")}${input.reviewedReportCount === undefined ? "" : ` linked; ${input.reviewedReportCount} most recent reviewed`} · roles ${input.rtpLinks.constrainedCount} constrained / ${input.rtpLinks.illustrativeCount} illustrative / ${input.rtpLinks.candidateCount} candidate`,
+      detail: `${pluralize(input.linkedRtpCycleCount, "RTP cycle")} · ${pluralize(input.reportRecordCount, "project report")}${input.reviewedReportCount === undefined ? "" : ` linked; ${reportReviewCountLabel(input.reviewedReportCount)}`} · roles ${input.rtpLinks.constrainedCount} constrained / ${input.rtpLinks.illustrativeCount} illustrative / ${input.rtpLinks.candidateCount} candidate`,
       evidence:
-        input.comparisonBackedReportCount > 0
+        input.reviewedReportCount === 0
+          ? "No recent reports were checked for sources or comparisons."
+          : input.comparisonBackedReportCount > 0
           ? `${reportScope}${pluralize(input.comparisonBackedReportCount, "comparison-backed report")} can inform packet review.`
           : input.evidenceBackedReportCount > 0
-            ? `${reportScope}${pluralize(input.evidenceBackedReportCount, "evidence-backed packet")} carry source context, but no saved scenario comparison is visible yet.`
+            ? `${reportScope}${pluralize(input.evidenceBackedReportCount, "evidence-backed packet")} ${input.evidenceBackedReportCount === 1 ? "carries" : "carry"} source context, but no saved scenario comparison is visible yet.`
             : `${reportScope}no evidence-backed or comparison-backed report packet is visible yet.`,
       nextAction:
         (input.unassessedReportCount ?? 0) > 0
@@ -657,12 +663,16 @@ export function buildProjectSpineCrosslinkSummary(
             ? "Runs need packet linkage"
             : "No analysis link",
       headline:
-        input.analysis.comparisonBackedReportCount > 0
+        missedReview
+          ? "Check the linked reports for a scenario comparison."
+          : input.analysis.comparisonBackedReportCount > 0
           ? "Scenario comparison evidence is visible through linked report packets."
           : input.analysis.recentRunCount > 0
             ? "Runs exist, but no comparison-backed packet is visible yet."
             : "Add a model run or scenario comparison before citing analysis outputs.",
-      detail: `${pluralize(input.analysis.recentRunCount, "recent run")} · ${pluralize(input.analysis.comparisonBackedReportCount, "comparison-backed packet")}${input.reviewedReportCount === undefined ? "" : ` among the ${input.reviewedReportCount} most recent reports`}`,
+      detail: input.reviewedReportCount === 0
+        ? `${pluralize(input.analysis.recentRunCount, "recent run")} · ${missedReview ? "no reports checked for comparisons" : "no linked reports"}`
+        : `${pluralize(input.analysis.recentRunCount, "recent run")} · ${pluralize(input.analysis.comparisonBackedReportCount, "comparison-backed packet")}${reportReviewSuffix(input.reviewedReportCount)}`,
       evidence: "Screening and source context only. No validated behavioral forecast or autonomous model decision is implied.",
       nextAction:
         analysisReadiness === "missing"

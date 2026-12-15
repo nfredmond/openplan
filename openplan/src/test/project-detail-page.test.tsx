@@ -15,7 +15,7 @@ const createClientMock = vi.fn();
 vi.mock("@/lib/reports/packet-freshness-loader", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/reports/packet-freshness-loader")>();
   return { ...actual, loadReportPacketFreshness: async (_client: unknown, options: Parameters<typeof actual.loadReportPacketFreshness>[1]) => {
-    const reports = await reportsLimitMock.mock.results.at(-1)?.value;
+    const reports = options.reportIds?.length ? await reportsLimitMock.mock.results.at(-1)?.value : null;
     const projects = await projectSingleMock.mock.results.at(-1)?.value;
     const artifacts = await reportArtifactsOrderMock();
     const projectRows = Array.isArray(projects?.data) ? projects.data : projects?.data ? [projects.data] : [];
@@ -127,9 +127,11 @@ const modelRunKpisInRunMock = vi.fn(() => ({ in: modelRunKpisInKpiMock }));
 const modelRunKpisSelectMock = vi.fn((_columns: string) => ({ in: modelRunKpisInRunMock }));
 
 const reportsLimitMock = vi.fn();
-const reportsOrderMock = vi.fn(() => ({ limit: reportsLimitMock }));
+const reportsTieMock = vi.fn(() => ({ limit: reportsLimitMock }));
+const reportsOrderMock = vi.fn(() => ({ order: reportsTieMock }));
 const reportsEqMock = vi.fn(() => ({ order: reportsOrderMock }));
-const reportsSelectMock = vi.fn(() => ({ eq: reportsEqMock }));
+const reportsWorkspaceMock = vi.fn(() => ({ eq: reportsEqMock }));
+const reportsSelectMock = vi.fn(() => ({ eq: reportsWorkspaceMock }));
 
 const scenarioSetsLimitMock = vi.fn();
 const scenarioSetsOrderMock = vi.fn(() => ({ limit: scenarioSetsLimitMock }));
@@ -953,6 +955,7 @@ describe("ProjectDetailPage", () => {
       data: [
         {
           id: "report-1",
+          workspace_id: "workspace-1", project_id: "70000000-0000-4000-8000-000000000001",
           title: "Downtown Safety Packet",
           summary: "Packet with corridor safety recommendations.",
           report_type: "project_status",
@@ -963,6 +966,7 @@ describe("ProjectDetailPage", () => {
         },
         {
           id: "report-2",
+          workspace_id: "workspace-1", project_id: "70000000-0000-4000-8000-000000000001",
           title: "Board Packet",
           summary: null,
           report_type: "board_packet",
@@ -1794,7 +1798,7 @@ describe("ProjectDetailPage", () => {
       const reporting = document.getElementById("project-reporting") as HTMLElement;
       expect(within(reporting).getByRole("heading", { name: "Board Packet needs attention" })).toBeInTheDocument();
       expect(within(reporting).getByRole("link", { name: "Open report" })).toHaveAttribute("href", "/reports/report-2#packet-release-review");
-      expect(within(reporting).getByText("1 need attention")).toBeInTheDocument();
+      expect(within(reporting).getByText("1 needs attention")).toBeInTheDocument();
     });
 
     it("keeps the grant advice unassessed when retained packet reads fail", async () => {
@@ -1835,9 +1839,76 @@ describe("ProjectDetailPage", () => {
       expect(summary.getByRole("link", { name: "Open reports" })).toHaveAttribute("href", "/reports?projectId=70000000-0000-4000-8000-000000000001");
     });
 
+    it.each([
+      "missing count", "negative count", "fractional count", "missing rows", "short page", "empty page",
+      "too many rows", "wrong project", "wrong workspace", "missing ID", "duplicate ID", "thrown read",
+    ])("withholds recent report conclusions on a %s", async (fault) => {
+      const answer = await reportsLimitMock();
+      const [first, second] = answer.data;
+      const result = { ...answer };
+      switch (fault) {
+        case "missing count": result.count = null; break;
+        case "negative count": result.count = -1; break;
+        case "fractional count": result.count = 2.25; break;
+        case "missing rows": result.count = 0; result.data = null; break;
+        case "short page": result.count = 12; break;
+        case "empty page": result.data = []; break;
+        case "too many rows": result.count = 1; break;
+        case "wrong project": result.data = [first, { ...second, project_id: "another-project" }]; break;
+        case "wrong workspace": result.data = [first, { ...second, workspace_id: "another-workspace" }]; break;
+        case "missing ID": result.data = [first, { ...second, id: " " }]; break;
+        case "duplicate ID": result.data = [first, { ...second, id: first.id }]; break;
+      }
+      if (fault === "thrown read") reportsLimitMock.mockRejectedValueOnce(new Error("report-list-internal-sentinel"));
+      else reportsLimitMock.mockResolvedValueOnce(result);
+      await renderPage();
+      const reportList = within(document.getElementById("project-reporting") as HTMLElement);
+      expect(reportList.getAllByText("Unavailable")).toHaveLength(5);
+      expect(reportList.getByText(/The report list could not be read/)).toBeVisible();
+      expect(reportList.queryByText(/No reports are linked|packets current|most recent packet current|Downtown Safety Packet|Board Packet/i)).toBeNull();
+      expect(document.body.textContent).not.toContain("report-list-internal-sentinel");
+      expect(packetProjectionMock.mock.calls.at(-1)?.[1]).toMatchObject({ reportIds: [] });
+    });
+
+    it("names one reviewed report and its packet without implying a larger sample", async () => {
+      const answer = await reportsLimitMock();
+      reportsLimitMock.mockResolvedValueOnce({ ...answer, data: [answer.data[0]], count: 1 });
+      packetEvidencePatch.mockImplementationOnce((db) => {
+        db.reports[0].updated_at = GENERATED;
+        db.reports[0].generated_at = GENERATED;
+        db.report_artifacts = db.report_artifacts.filter((a) => a.report_id === db.reports[0].id);
+        db.report_artifacts.forEach((artifact) => {
+          artifact.generated_at = GENERATED;
+          artifact.metadata_json = currentArtifactMetadata(db.projects[0], GENERATED);
+        });
+      });
+      await renderPage();
+      const reportList = within(document.getElementById("project-reporting") as HTMLElement);
+      expect(reportList.getByText("Showing the most recent report")).toBeVisible();
+      expect(reportList.getByText("Most recent packet current")).toBeVisible();
+      expect(reportList.getByText("The most recent packet is current")).toBeVisible();
+      expect(reportList.queryByText(/1 most recent reports|recent packets current/i)).toBeNull();
+    });
+
+    it("gives staff a setup step for unavailable regional plan links", async () => {
+      projectRtpLinksOrderMock.mockResolvedValueOnce({ data: null, error: { code: "42P01", message: 'relation "project_rtp_links" does not exist' } });
+      await renderPage();
+      expect(screen.getByText("An administrator needs to finish setting up regional plan links.")).toBeVisible();
+      expect(document.body.textContent).not.toContain("Run the latest migration");
+    });
+
     it("keeps the four-report scope visible when all recent reports are current", async () => {
       const answer = await reportsLimitMock();
-      reportsLimitMock.mockResolvedValue({ ...answer, count: 12 });
+      const additional = ["3", "4"].map((number) => ({
+        ...answer.data[1], id: "report-" + number, title: "Council report " + number,
+      }));
+      reportsLimitMock.mockResolvedValue({ ...answer, data: [...answer.data, ...additional], count: 12 });
+      const artifacts = await reportArtifactsOrderMock();
+      reportArtifactsOrderMock.mockResolvedValue({
+        ...artifacts, data: [...artifacts.data, ...additional.map((report) => ({
+          ...artifacts.data[1], report_id: report.id, id: "artifact-" + report.id,
+        }))],
+      });
       packetEvidencePatch.mockImplementationOnce((db) => {
         db.reports.forEach((report) => { report.updated_at = GENERATED; report.generated_at = GENERATED; });
         db.report_artifacts.forEach((artifact) => {
@@ -1849,18 +1920,25 @@ describe("ProjectDetailPage", () => {
       const reporting = document.getElementById("project-reporting") as HTMLElement;
       expect(within(reporting).getByText("Recent packets current")).toBeInTheDocument();
       const cards = reporting.querySelectorAll('a[id^="project-report-"]');
-      expect(cards).toHaveLength(2);
+      expect(cards).toHaveLength(4);
       for (const card of cards) {
         const detail = card.querySelector("p.mt-3")!.textContent!;
         expect(detail.trim()).not.toBe("");
         expect(card.textContent!.split(detail)).toHaveLength(2);
       }
       expect(within(reporting).getByText("The recent packets are current")).toBeInTheDocument();
-      expect(within(reporting).getByText("Showing 2 most recent of 12")).toBeInTheDocument();
+      expect(within(reporting).getByText("Showing 4 most recent of 12")).toBeInTheDocument();
       expect(within(reporting).getByRole("link", { name: "Open reports" })).toHaveAttribute(
         "href", "/reports?projectId=70000000-0000-4000-8000-000000000001"
       );
-      expect(within(reporting).getByText(/Checks cover the four most recent reports/)).toBeInTheDocument();
+      expect(within(reporting).getByText(/Checks cover up to four recent reports/)).toBeInTheDocument();
+      expect(reportsSelectMock).toHaveBeenCalledWith(
+        "id, workspace_id, project_id, title, summary, report_type, status, updated_at, generated_at, latest_artifact_kind",
+        { count: "exact" }
+      );
+      expect(reportsWorkspaceMock).toHaveBeenCalledWith("workspace_id", "workspace-1");
+      expect(reportsOrderMock).toHaveBeenCalledWith("updated_at", { ascending: false });
+      expect(reportsTieMock).toHaveBeenCalledWith("id", { ascending: false });
       expect(reportsLimitMock).toHaveBeenCalledWith(4);
       expect(reportsEqMock).toHaveBeenCalledWith("project_id", "70000000-0000-4000-8000-000000000001");
     });
@@ -1978,6 +2056,7 @@ describe("ProjectDetailPage", () => {
       data: [
         {
           id: "report-2",
+          workspace_id: "workspace-1", project_id: "70000000-0000-4000-8000-000000000001",
           title: "Board Packet",
           summary: null,
           report_type: "board_packet",
@@ -1988,6 +2067,7 @@ describe("ProjectDetailPage", () => {
         },
         {
           id: "report-1",
+          workspace_id: "workspace-1", project_id: "70000000-0000-4000-8000-000000000001",
           title: "Downtown Safety Packet",
           summary: "Packet with corridor safety recommendations.",
           report_type: "project_status",
@@ -2077,7 +2157,7 @@ describe("ProjectDetailPage", () => {
     expect(projectSelectMock).toHaveBeenCalledWith(expect.stringContaining("jurisdiction_context"));
     expect(packetProjectionMock).toHaveBeenCalledWith(expect.stringContaining("report_artifacts!report_id(id, generated_at, metadata_json)"), expect.objectContaining({ projectId: "70000000-0000-4000-8000-000000000001", reportIds: expect.arrayContaining(["report-1", "report-2"]) }));
     expect(screen.getAllByText(/Blocked gate: G02/i).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(baseline === "current" ? /1 need attention/i : /2 need attention/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(baseline === "current" ? /1 needs attention/i : /2 need attention/i).length).toBeGreaterThan(0);
   });
 
   it("keeps artifact-backed linked reports in current-packet posture when report generated_at is null", async () => {
@@ -2099,6 +2179,7 @@ describe("ProjectDetailPage", () => {
       data: [
         {
           id: "report-1",
+          workspace_id: "workspace-1", project_id: "70000000-0000-4000-8000-000000000001",
           title: "Downtown Safety Packet",
           summary: "Packet with corridor safety recommendations.",
           report_type: "project_status",
@@ -2109,6 +2190,7 @@ describe("ProjectDetailPage", () => {
         },
         {
           id: "report-2",
+          workspace_id: "workspace-1", project_id: "70000000-0000-4000-8000-000000000001",
           title: "Board Packet",
           summary: null,
           report_type: "board_packet",

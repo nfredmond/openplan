@@ -1,3 +1,4 @@
+import { reportReviewSuffix } from "@/lib/projects/report-review-scope";
 import type { PacketFreshnessStanding } from "@/lib/reports/packet-freshness-rules";
 import { assessedFundingNumber, sumAssessedFunding, comparableAwardFunding, type ComparableFunding, type ComparableAward } from "@/lib/grants/award-handoff";
 import { summarizeAwardBalances, type AwardClosureFacts } from "@/lib/grants/reimbursement-summary";
@@ -758,7 +759,11 @@ export function buildProjectFundingProfileScan(input: {
         : input.comparisonGovernanceHold ? "Review the retained governance hold before reusing comparison evidence."
         : input.hasComparisonEvidence
           ? "A comparison-backed report is available as planning evidence for grant narrative review. It is not an award prediction."
-          : `No comparison-backed report is visible${input.reviewedReportCount === undefined ? "" : ` among the ${input.reviewedReportCount} most recent reports`} for this project funding profile.`,
+          : input.reviewedReportCount === 0
+            ? "No recent reports were reviewed for comparison support in this project funding profile."
+            : input.reviewedReportCount === 1
+              ? "The most recent report has no visible comparison support for this project funding profile."
+              : `No comparison-backed report is visible${reportReviewSuffix(input.reviewedReportCount)} for this project funding profile.`,
     nextAction: input.reportEvidenceUnavailable ? "Retry the report evidence check before deciding whether comparison support is linked."
       : input.comparisonStanding?.state === "unassessed" ? "Review unavailable evidence or missing baselines before deciding whether to regenerate or reuse the comparison packet."
       : input.comparisonStanding?.state === "stale" ? "Refresh the comparison packet before reusing its evidence in a grant package."

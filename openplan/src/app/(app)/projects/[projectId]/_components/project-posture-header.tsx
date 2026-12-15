@@ -339,7 +339,7 @@ export function ProjectPostureHeader({
         <div className="mt-5">
           {projectRtpLinksPending ? (
             <SetupPendingNotice consequence="This project cannot be added to an RTP cycle yet.">
-              RTP linkage schema is not available in this environment. Run the latest migration.
+              An administrator needs to finish setting up regional plan links.
             </SetupPendingNotice>
           ) : (
             <ProjectRtpLinker
@@ -371,7 +371,7 @@ export function ProjectPostureHeader({
             <div className="module-section-heading">
               <h2 className="module-section-title">Are this project’s reports up to date?</h2>
               <p className="module-section-description">
-                Checks cover the four most recent reports. Review the full report list before
+                Checks cover up to four recent reports. Review the full report list before
                 deciding whether the project’s other reports are ready to share.
               </p>
             </div>
@@ -421,7 +421,7 @@ export function ProjectPostureHeader({
           <div className="mt-5 space-y-4">
             <ReportPacketCommandQueue
               title="What to do next on this project’s reports"
-              description="Review actions for the four most recent reports, listed below."
+              description="Review the next steps for the reports listed below."
               items={projectReportQueueItems}
               emptyLabel="Nothing is waiting on this project’s reports right now."
             />
@@ -440,7 +440,9 @@ export function ProjectPostureHeader({
               <h3 className="mt-2 text-sm font-semibold text-foreground">
                 {reportAttentionCount > 0 && recommendedReport
                   ? `${recommendedReport.title} needs attention`
-                  : "The recent packets are current"}
+                  : projectReports.length === 1
+                    ? "The most recent packet is current"
+                    : "The recent packets are current"}
               </h3>
               <p className="mt-2 text-sm text-muted-foreground">
                 {recommendedReportActionLabel}
@@ -526,13 +528,15 @@ export function ProjectPostureHeader({
                   <h3 className="mt-1 text-sm font-semibold text-foreground">
                     {reportRecordCount > projectReports.length
                       ? `Showing ${projectReports.length} most recent of ${reportRecordCount}`
-                      : `Showing ${projectReports.length} most recent reports`}
+                      : projectReports.length === 1
+                        ? "Showing the most recent report"
+                        : `Showing ${projectReports.length} most recent reports`}
                   </h3>
                 </div>
                 {reportAttentionCount > 0 ? (
-                  <StatusBadge tone="warning">{reportAttentionCount} need attention</StatusBadge>
+                  <StatusBadge tone="warning">{reportAttentionCount} {reportAttentionCount === 1 ? "needs" : "need"} attention</StatusBadge>
                 ) : (
-                  <StatusBadge tone="success">Recent packets current</StatusBadge>
+                  <StatusBadge tone="success">{projectReports.length === 1 ? "Most recent packet current" : "Recent packets current"}</StatusBadge>
                 )}
                 {comparisonBackedReportCount > 0 ? (
                   <StatusBadge tone="info">{comparisonBackedReportCount} comparison-backed</StatusBadge>

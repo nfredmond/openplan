@@ -98,6 +98,41 @@ import type {
 import { isUuid } from "@/lib/uuid";
 import { loadProjectRecordForRequest } from "./_components/project-record-for-request";
 
+// The project shows up to four reports. Only a complete, scoped response can
+// establish that the list is empty or that every packet in that sample is current.
+async function recentProjectReports(
+  client: Awaited<ReturnType<typeof createClient>>,
+  project: { id: string; workspace_id: string }
+) {
+  const unavailable = { data: [], count: null, error: { message: "The recent report list could not be verified." } };
+  try {
+    const result = await client
+      .from("reports")
+      .select(
+        "id, workspace_id, project_id, title, summary, report_type, status, updated_at, generated_at, latest_artifact_kind",
+        { count: "exact" }
+      )
+      .eq("workspace_id", project.workspace_id)
+      .eq("project_id", project.id)
+      .order("updated_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(4);
+    if (result.error) return { ...unavailable, error: result.error };
+    const { data, count } = result;
+    if (count === null || !Number.isSafeInteger(count) || count < 0 || !Array.isArray(data) ||
+        data.length !== Math.min(4, count)) return unavailable;
+    const ids = new Set<string>();
+    for (const row of data) {
+      if (row?.workspace_id !== project.workspace_id || row.project_id !== project.id ||
+          typeof row.id !== "string" || !row.id.trim() || ids.has(row.id)) return unavailable;
+      ids.add(row.id);
+    }
+    return result;
+  } catch {
+    return unavailable;
+  }
+}
+
 // A pending COLUMN is a pending schema too, and looksLikePendingSchema used to
 // recognise only a pending TABLE. PostgREST answers a select naming a column the
 // deployed schema lacks with `column funding_awards.closure_basis does not
@@ -384,15 +419,7 @@ export default async function ProjectDetailPage({
     ? 0
     : (projectModelRunsResult.data ?? []).length;
 
-  const projectReportResult = await supabase
-    .from("reports")
-    .select(
-      "id, title, summary, report_type, status, updated_at, generated_at, latest_artifact_kind",
-      { count: "exact" }
-    )
-    .eq("project_id", project.id)
-    .order("updated_at", { ascending: false })
-    .limit(4);
+  const projectReportResult = await recentProjectReports(supabase, project);
   const projectReportLane = laneOutcome(reads, "report packets linked to this project", projectReportResult);
   const projectReportsPending = projectReportLane.pending;
   const projectReportData = projectReportsPending || projectReportLane.failed ? [] : projectReportLane.rows;

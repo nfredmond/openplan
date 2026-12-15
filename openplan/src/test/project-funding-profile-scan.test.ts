@@ -178,3 +178,18 @@ describe("shared report advice funding evidence", () => {
     expect(evidence?.detail).toContain("among the 4 most recent reports");
   });
 });
+
+
+describe("report review scope wording", () => {
+  it.each([
+    { reviewedReportCount: undefined, detail: "No comparison-backed report is visible for this project funding profile." },
+    { reviewedReportCount: 0, detail: "No recent reports were reviewed for comparison support in this project funding profile." },
+    { reviewedReportCount: 1, detail: "The most recent report has no visible comparison support for this project funding profile." },
+    { reviewedReportCount: 4, detail: "No comparison-backed report is visible among the 4 most recent reports for this project funding profile." },
+  ])("labels funding report scope for $reviewedReportCount reviewed reports", ({ reviewedReportCount, detail }) => {
+    const summary = buildProjectFundingStackSummary({ funding_need_amount: 500_000, local_match_need_amount: 0 }, [], [], []);
+    const evidence = buildProjectFundingProfileScan({ summary, reviewedReportCount }).lanes.find((lane) => lane.id === "evidence_support");
+    expect(evidence).toMatchObject({ status: "attention", statusLabel: "Evidence not linked", detail });
+    expect(evidence?.nextAction).toBe("Attach a current report, analysis, or engagement source before using the profile in grant narrative language.");
+  });
+});
