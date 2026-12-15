@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const APP = '122c77b337d3771e3751823cdbd6c17352afb4bc';
+const APP = '693adf94768b4ca156bad71037da929d3c4dfd25';
 const OPERATOR_REFERENCE = 'c7547483fd67be5028b27ff3e007a6215bc95e35';
 const sha = value => crypto.createHash('sha256').update(value).digest('hex');
 const normalizedSha = value => sha(Buffer.from(value.toString('utf8').replace(/\r\n/g, '\n')));
@@ -13,7 +13,7 @@ const APP_SOURCES = Object.freeze({
   '../openplan/src/components/grants/grants-reimbursement-triage-section.tsx': 'bc1638539a1a2414ccc8604dcbfd2991193b32da24dd2370fcbcc0f7d74bb90a',
   '../openplan/src/app/(app)/invoicing/_components/reimbursement-lane.tsx': '832958b2352daf8d7fb34b373db3d941f29a2487d85eef779f8f849cdb89e041',
   '../openplan/src/lib/invoicing/invoice-records.ts': '78dba239b6ba02d2764080f1a558cc1f6f73de087521636aac2f4321504aba9a',
-  '../openplan/src/components/invoicing/invoice-funding-award-linker.tsx': '8c8b9cd75be0ad5f187aecc4c44f3921ff69ccfae02cbeaf5ad2491f6b2e9655',
+  '../openplan/src/components/invoicing/invoice-funding-award-linker.tsx': '63bed3c68a03dd4b2b1eeba6b28ec8e7fbb4b501235107f4b6200016ca683eba',
 });
 const ANCHOR = "    return `${point}: ${said.join(', ')}`;";
 const CALL = '    await checkAwardFollow({ point, page, go, state, probeId: ids.overCeilingDraftId, out, secrets, B, N, routes: screenRoutes(), axeSource: fs.readFileSync(AXE_SOURCE, "utf8"), expectedCommit: options.expectedCommit, role: options.role, mode: options.mode });';

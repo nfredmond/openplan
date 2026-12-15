@@ -15,7 +15,7 @@ const SOURCES = Object.freeze({
   'award-job-journey.js': '7cf1701db3c72ffdf7ce879c90ae804c0183f5fed6d107541e74f01fe38af8e1',
   'award-job-navigation.js': '73f31641a801c1961d5777cd307d1a27024098128f68bee5169d3351c4c5138f',
   'journey-browser-lib.js': 'aa5462d5aa3e5049f4c7337361908eb8e16e1174fb6a6a3ac4aa8e2d6ad7067a',
-  '../openplan/src/components/invoicing/invoice-funding-award-linker.tsx': '8c8b9cd75be0ad5f187aecc4c44f3921ff69ccfae02cbeaf5ad2491f6b2e9655',
+  '../openplan/src/components/invoicing/invoice-funding-award-linker.tsx': '63bed3c68a03dd4b2b1eeba6b28ec8e7fbb4b501235107f4b6200016ca683eba',
   '../openplan/src/components/invoicing/invoice-register-amounts.tsx': 'ea180e32c31eb614ee10c678160f10243a319f199fa1d5710474cba78c44f680',
   '../openplan/src/components/grants/grants-reimbursement-triage-section.tsx': 'bc1638539a1a2414ccc8604dcbfd2991193b32da24dd2370fcbcc0f7d74bb90a',
   '../openplan/src/app/(app)/invoicing/_components/reimbursement-lane.tsx': '832958b2352daf8d7fb34b373db3d941f29a2487d85eef779f8f849cdb89e041',
@@ -26,8 +26,8 @@ const SOURCES = Object.freeze({
 });
 const OPERATOR_SOURCES = Object.freeze({
   'grant-screen-guard.cjs': 'b04d546e159d674318bf4c97ddb03b5adbad5bf21d12e010293534f317bf1ea8',
-  'award_follow_review.cjs': '1765de7f7f811d68f5d2545763256f246ae580ae9dd1a707d98d629223474984',
-  'award_follow_review.py': 'a357c34439f7692eae575e3f3b7228d42198f530187c0954e87e64316b5937cd',
+  'award_follow_review.cjs': '49e8563cd0797863aeb65420e50aabea5244196f9a944f40c34db504fc06fd83',
+  'award_follow_review.py': '5d98f417b4cb3aa5f4efddf403363673a93b96fedd589d7408f6984acdb6f480',
 });
 const ANCHORS = Object.freeze(Object.fromEntries(['open', 'closed'].map(point =>
   [point, `    await step('download-${point}-worksheet', () => downloadWorksheet('worksheet-${point}'));`])));

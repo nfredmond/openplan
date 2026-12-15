@@ -18,15 +18,15 @@ const APP_FILES = Object.freeze({
   'qa-harness/award-job-journey.js': '7cf1701db3c72ffdf7ce879c90ae804c0183f5fed6d107541e74f01fe38af8e1',
   'qa-harness/award-job-navigation.js': '73f31641a801c1961d5777cd307d1a27024098128f68bee5169d3351c4c5138f',
   'qa-harness/journey-browser-lib.js': 'aa5462d5aa3e5049f4c7337361908eb8e16e1174fb6a6a3ac4aa8e2d6ad7067a',
-  'openplan/src/components/invoicing/invoice-funding-award-linker.tsx': '8c8b9cd75be0ad5f187aecc4c44f3921ff69ccfae02cbeaf5ad2491f6b2e9655',
+  'openplan/src/components/invoicing/invoice-funding-award-linker.tsx': '63bed3c68a03dd4b2b1eeba6b28ec8e7fbb4b501235107f4b6200016ca683eba',
   'openplan/src/app/api/invoicing/invoices/[invoiceId]/route.ts': '10bab602bab455331cb4db5d51ab549c61ec47465d38a850ed05d38dfdc63f05',
   'openplan/src/lib/invoicing/invoice-records.ts': '78dba239b6ba02d2764080f1a558cc1f6f73de087521636aac2f4321504aba9a',
 });
 const OPERATOR_FILES = Object.freeze({
-  'project-suggestion.cjs': 'a27f75a453c3a10aa5b23004dfa1feeb90b2396794365c8fb4514e0e9981d9d6',
+  'project-suggestion.cjs': '6cfef4c177e075468765f29f93dc67579ac40584c53390527dc439ead7044afe',
   'project-run.cjs': 'f072999bba833206ca65a71c414d0f60ad4145461d85d0fe5d30a2677a31eb45',
-  'project-suggestion.py': '68dcb88f18a19653b13f2a8144d565a757f72369f5902bfad56741771eb2134a',
-  'run.py': '9283b8786123d78c791840d957001f3aac6fe0b8cdc8e49d17d4e59a7d4f6bcb',
+  'project-suggestion.py': 'be1b819bad1cdf6626b5f698a26c23cc952c9672730f977ee884eb6c0df63fd3',
+  'run.py': 'e5acf0726136dad3452746fa89bb1b0993d3c7460092d7c7470f28a9d9fda08c',
   'award.cjs': '09be38539887122d1ae33b1b90ea8bdd404e03484698f98fda8bdf7adb1762cd',
 });
 const HOOKS = Object.freeze([
@@ -222,7 +222,68 @@ async function pointerClick(page, element) {
   await page.mouse.click(point.x,point.y);
 }
 
+// Inspect text where staff see it. A native save must expose the error without
+// scrolling the test page after the response. Separately observe the reflow.
+function linkGeometry({id,award,error,recovery,refused}) {
+  const root=document.getElementById('invoice-record-'+id);
+  const field=root.querySelector('select[aria-label="Funding award link"]');
+  const label=document.getElementById(field.getAttribute('aria-describedby'));
+  const strong=label?.querySelector('strong');
+  const warning=root.querySelector('[role="alert"]');
+  const next=warning && document.getElementById(warning.getAttribute('aria-describedby'));
+  const inspect=el=>{
+    if (!el || !el.checkVisibility({visibilityProperty:true,opacityProperty:true}) || !root.contains(el))
+      return {clear:false,fragments:0};
+    const range=document.createRange();
+    range.selectNodeContents(el);
+    const pieces=[...range.getClientRects()].filter(r=>r.width>0 && r.height>0);
+    const block=(el.closest('p')||el).getBoundingClientRect();
+    const clear=pieces.length>0 && pieces.every(r=>
+      r.left>=Math.max(0,block.left)-1 && r.right<=Math.min(innerWidth,block.right)+1 &&
+      r.top>=Math.max(0,block.top)-1 && r.bottom<=Math.min(innerHeight,block.bottom)+1 &&
+      [0.06,0.5,0.94].every(k=>el.contains(document.elementFromPoint(r.left+r.width*k,r.top+r.height/2))));
+    return {clear,fragments:pieces.length,top:Math.floor(pieces[0]?.top||0),bottom:Math.ceil(pieces.at(-1)?.bottom||0)};
+  };
+  const read=()=>({
+    manual:!!strong && strong.textContent===award && label.innerText.trim()==='Selected award: '+award &&
+      field.selectedOptions[0]?.textContent.trim()===award && root.contains(label),
+    title:inspect(strong), locked:field.disabled,
+    focused:refused && warning===document.activeElement,
+    message:refused && warning?.innerText.trim()===error && next?.innerText.trim()===recovery,
+    notice:refused?inspect(warning):null, recovery:refused?inspect(next):null,
+  });
+  const baseline=read();
+  const subject=refused?warning:strong;
+  if(!subject)return {baseline};
+  const markup=root.outerHTML, focus=document.activeElement, pos=[scrollX,scrollY];
+  const cover=document.createElement('span');
+  cover.setAttribute('aria-hidden','true');
+  cover.style.cssText='position:fixed;inset:0;z-index:2147483647;display:block;pointer-events:none';
+  let safe,blocked;
+  document.body.append(cover);
+  try {
+    safe=JSON.stringify(read())===JSON.stringify(baseline);
+    cover.style.pointerEvents='auto';
+    const revised=read();
+    blocked=refused ? !revised.notice.clear && !revised.recovery.clear : !revised.title.clear;
+  } finally {cover.remove();}
+  return {baseline,safe,blocked,restored:!cover.isConnected && focus===document.activeElement &&
+    pos[0]===scrollX && pos[1]===scrollY && markup===root.outerHTML && JSON.stringify(read())===JSON.stringify(baseline)};
+}
+
+function requireGeometry(g,stage,width) {
+  const f=g?.baseline;
+  assert.ok(f?.manual && f.title.clear && f.title.fragments>=(width===390?2:1),'stale complete selection');
+  assert.ok(f.locked===(stage==='refused'),'stale choice lock');
+  if(stage==='refused') {
+    assert.ok(f.focused && f.message,'stale conflict focus');
+    assert.ok(f.notice.clear && f.recovery.clear && f.notice.bottom<=f.recovery.top+1,'stale conflict readable');
+  }
+  assert.ok(g.safe && g.blocked && g.restored,'stale geometry controls');
+}
+
 function create({ pins: p, Project, dbCheckpoint }) {
+  const submittedWidth = p.role==="city" ? 1440 : 390;
   validatePins(p); guardSources(p);
   assert.equal(Project.policyReport,require(path.join(p.operatorRoot,'project-suggestion.cjs')).policyReport,'stale original policy helper');
   assert.equal(process.platform, 'linux'); assert.equal(process.env.GITHUB_ACTIONS, 'true');
@@ -295,16 +356,28 @@ function create({ pins: p, Project, dbCheckpoint }) {
     return matches[0];
   };
   const capture = async (o, stage, width) => {
-    await older.setViewport({width,height:900}); await o.B.settle(older,300);
+    const direct = stage==='refused' && width===submittedWidth;
+    if (!direct) await older.setViewport({width,height:900});
+    await o.B.settle(older,300);
     await identity(o);
     const facts = await older.evaluate(readDom, {probeId:p.probeId,recovery:RECOVERY});
     assessDom(facts,stage,p); needClean();
     const relative = 'pages/award-stale-' + stage + '-' + width + '.png';
     const target = path.join(out,relative); assert.ok(!fs.existsSync(target), 'stale new frame');
     const row = await older.$('#invoice-record-' + p.probeId);
-    await row.evaluate(el => el.scrollIntoView({block:'center',behavior:'instant'}));
+    if (!direct) await row.evaluate((el,which)=>{
+      const field=el.querySelector('select[aria-label="Funding award link"]');
+      const target=which==='refused'?el.querySelector('[role="alert"]'):
+        which==='reloaded'?field:document.getElementById(field.getAttribute('aria-describedby'));
+      target.scrollIntoView({block:'center',behavior:'instant'});
+    },stage);
+    await o.B.settle(older,160);
+    const geometry=stage==='reloaded'?null:await older.evaluate(linkGeometry,{
+      id:p.probeId,award:p.awardTitle,error:ERROR,recovery:RECOVERY,refused:stage==='refused'
+    });
     const bytes = await older.screenshot({path:target,fullPage:false});
-    report.frames.push({stage,width,facts,file:relative,sha256:hash(bytes)});
+    report.frames.push({stage,width,facts,file:relative,sha256:hash(bytes),direct,geometry});
+    if (stage!=='reloaded') requireGeometry(geometry,stage,width);
   };
   const persist = () => {
     // Suppress all unexpected content, even in the sealed failed record.
@@ -374,7 +447,8 @@ function create({ pins: p, Project, dbCheckpoint }) {
     await checkpointDB('before-stale');
     // Do not refresh, reselect, or inject a request. Keep the first form's
     // reviewed project and award props until its single real Save click.
-    await capture(o,'before-save',1440);
+    await capture(o,'before-save',submittedWidth);
+    assert.equal(await older.evaluate(()=>innerWidth),submittedWidth,'stale click width');
     authorized=true;
     const answered=older.waitForResponse(r=>r.request().method()==='PATCH' && r.url()===ORIGIN+'/api/invoicing/invoices/'+p.probeId,{timeout:30000}).then(r=>r,()=>null);
     const save=await control(o,'button','Save funding link'); await pointerClick(older,save);
@@ -385,7 +459,8 @@ function create({ pins: p, Project, dbCheckpoint }) {
     await o.B.settle(older,300); await Promise.all(pending); assessTraffic(traffic,p);
     await checkpointDB('after-stale');
     assert.deepEqual(report.db['after-stale'],report.db['before-stale'],'stale database unchanged');
-    await capture(o,'refused',1440); await capture(o,'refused',390);
+    await capture(o,'refused',submittedWidth);
+    await capture(o,'refused',submittedWidth===390 ? 1440 : 390);
     // This source has an instruction, not a reload button. Browser reload is
     // the visible recovery action; never reset React state or rewrite the URL.
     await identity(o); await older.reload({waitUntil:'domcontentloaded'}); await o.B.settle(older,300);

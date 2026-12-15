@@ -22,19 +22,45 @@ APP_FILES = {
     "qa-harness/award-job-journey.js": "7cf1701db3c72ffdf7ce879c90ae804c0183f5fed6d107541e74f01fe38af8e1",
     "qa-harness/award-job-navigation.js": "73f31641a801c1961d5777cd307d1a27024098128f68bee5169d3351c4c5138f",
     "qa-harness/journey-browser-lib.js": "aa5462d5aa3e5049f4c7337361908eb8e16e1174fb6a6a3ac4aa8e2d6ad7067a",
-    "openplan/src/components/invoicing/invoice-funding-award-linker.tsx": "8c8b9cd75be0ad5f187aecc4c44f3921ff69ccfae02cbeaf5ad2491f6b2e9655",
+    "openplan/src/components/invoicing/invoice-funding-award-linker.tsx": "63bed3c68a03dd4b2b1eeba6b28ec8e7fbb4b501235107f4b6200016ca683eba",
     "openplan/src/app/api/invoicing/invoices/[invoiceId]/route.ts": "10bab602bab455331cb4db5d51ab549c61ec47465d38a850ed05d38dfdc63f05",
     "openplan/src/lib/invoicing/invoice-records.ts": "78dba239b6ba02d2764080f1a558cc1f6f73de087521636aac2f4321504aba9a",
 }
 OPERATOR_FILES = {
-    "project-suggestion.cjs": "a27f75a453c3a10aa5b23004dfa1feeb90b2396794365c8fb4514e0e9981d9d6",
+    "project-suggestion.cjs": "6cfef4c177e075468765f29f93dc67579ac40584c53390527dc439ead7044afe",
     "project-run.cjs": "f072999bba833206ca65a71c414d0f60ad4145461d85d0fe5d30a2677a31eb45",
-    "project-suggestion.py": "68dcb88f18a19653b13f2a8144d565a757f72369f5902bfad56741771eb2134a",
-    "run.py": "9283b8786123d78c791840d957001f3aac6fe0b8cdc8e49d17d4e59a7d4f6bcb",
+    "project-suggestion.py": "be1b819bad1cdf6626b5f698a26c23cc952c9672730f977ee884eb6c0df63fd3",
+    "run.py": "e5acf0726136dad3452746fa89bb1b0993d3c7460092d7c7470f28a9d9fda08c",
     "award.cjs": "09be38539887122d1ae33b1b90ea8bdd404e03484698f98fda8bdf7adb1762cd",
 }
-FRAME_ORDER = [("prepared", 1440), ("prepared", 390), ("before-save", 1440),
-               ("refused", 1440), ("refused", 390), ("reloaded", 1440), ("reloaded", 390)]
+def frame_order(role):
+    width = 1440 if role == "city" else 390
+    return [("prepared", 1440), ("prepared", 390), ("before-save", width),
+            ("refused", width), ("refused", 390 if width == 1440 else 1440), ("reloaded", 1440), ("reloaded", 390)]
+
+
+def visible_text(evidence, lines=1):
+    return (evidence["clear"] is True and lines <= evidence["fragments"] <= 14
+            and 0 <= evidence["top"] < evidence["bottom"] <= 900)
+
+
+def check_frame(frame, index):
+    stage = frame["stage"]
+    require(frame["direct"] is (index == 3), "frame-direct")
+    g = frame["geometry"]
+    if stage == "reloaded":
+        require(g is None, "frame-reloaded")
+        return
+    require(all(g[key] is True for key in ("safe", "blocked", "restored")), "geometry-controls")
+    facts = g["baseline"]
+    require(facts["manual"] is True and visible_text(facts["title"], 2 if frame["width"] == 390 else 1), "frame-selection")
+    require(facts["locked"] is (stage == "refused"), "frame-lock")
+    if stage == "refused":
+        require(facts["focused"] is True and facts["message"] is True, "frame-focus")
+        require(visible_text(facts["notice"]) and visible_text(facts["recovery"])
+                and facts["notice"]["bottom"] <= facts["recovery"]["top"] + 1, "frame-uncovered")
+    else:
+        require(facts["notice"] is None and facts["recovery"] is None and not facts["message"], "early-refusal")
 
 
 def require(ok, reason):
@@ -203,8 +229,9 @@ def assess(report, run, projects, *, context):
     require(traffic["consoleErrors"] == [dict(text=CONSOLE, url=route)], "stale-console")
     require(len(traffic["policyReports"]) <= 32 and all(x.get("surface") in ("projects","invoices") and x == dict(surface=x["surface"], disposition="report", directive="script-src", blocked="eval")
             for x in traffic["policyReports"]), "policy")
-    require([(f["stage"], f["width"]) for f in report["frames"]] == FRAME_ORDER, "frames")
-    for frame in report["frames"]:
+    require([(f["stage"], f["width"]) for f in report["frames"]] == frame_order(context["role"]), "frames")
+    for index, frame in enumerate(report["frames"]):
+        check_frame(frame, index)
         assess_dom(frame["facts"], frame["stage"], frame["width"], {**context, "awardId": ids["awardId"]})
         require(frame["file"] == "pages/award-stale-" + frame["stage"] + "-" + str(frame["width"]) + ".png" and SHA.fullmatch(frame["sha256"]), "frame-file")
     require(run.get("mode") == "rehearsal" and run.get("baseUrl") == ORIGIN and run.get("expectedCommit") == context["app"] and
@@ -275,7 +302,7 @@ def assess(report, run, projects, *, context):
                 e["execution_source"] == "manual" and e["actor_kind"] == "user" and
                 digest(e["user_id"]) == context["ownerHashes"]["ownerSubject"] for e in added), "original-audit-writes")
     return dict(scope="award-stale462", staleOperations=1, staleStatus=409, successfulSupplementWrites=2,
-                frames=len(FRAME_ORDER), closed=True, acceptedHosted=False, acceptanceClaim=False)
+                frames=len(frame_order(context["role"])), submittedWidth=report["frames"][3]["width"], checkedViews=5, closed=True, acceptedHosted=False, acceptanceClaim=False)
 
 
 def assess_with_controls(report, run, projects, *, context):
@@ -300,6 +327,16 @@ def assess_with_controls(report, run, projects, *, context):
                (["traffic", "policyReports"], [dict(surface="projects", disposition="enforce", directive="script-src", blocked="eval")], "policy"),
                (["frames"], report["frames"][:-1], "frames"),
                (["frames", 0, "facts", "scope"], "Project " + context["projectName"], "frame-project"),
+               (["frames", 3, "direct"], False, "frame-direct"),
+               (["frames", 2, "geometry", "baseline", "manual"], False, "frame-selection"),
+               (["frames", 1, "geometry", "baseline", "title", "fragments"], 1, "frame-selection"),
+               (["frames", 0, "geometry", "baseline", "title", "clear"], False, "frame-selection"),
+               (["frames", 3, "geometry", "baseline", "focused"], False, "frame-focus"),
+               (["frames", 3, "geometry", "baseline", "locked"], False, "frame-lock"),
+               (["frames", 3, "geometry", "baseline", "recovery", "bottom"], 910, "frame-uncovered"),
+               (["frames", 4, "geometry", "baseline", "notice", "clear"], False, "frame-uncovered"),
+               (["frames", 2, "geometry", "restored"], False, "geometry-controls"),
+               (["frames", 3, "geometry", "blocked"], False, "geometry-controls"),
                (["frames", 3, "facts", "alerts"], [], "frame-refusal"),
                (["frames", 3, "facts", "recovery"], [], "frame-refusal"),
                (["frames", 3, "facts", "saveDisabled"], False, "frame-disabled"),
