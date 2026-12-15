@@ -253,7 +253,7 @@ describe("filing and allocating under the same period rule", () => {
     await showFund();
     expect(screen.getByText(/Backup records unavailable/)).toBeInTheDocument();
     expect(screen.queryByText("No backup attached")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Under review" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Start review" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Attach backup" })).toBeNull();
     expect(screen.getAllByText(/312\.08/).length).toBeGreaterThan(0);
   });
@@ -263,7 +263,7 @@ describe("filing and allocating under the same period rule", () => {
     expect(screen.getByText(/streets · FY26 · Quarter 1 · Claim ST-302/)).toBeInTheDocument();
     expect(screen.getByText("Corrects ST-301 for Pine Street repairs.")).toBeVisible();
     expect(screen.getByText("No backup attached")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Under review" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Start review" })).toBeEnabled();
     expect(screen.getByText(/Backup is fixed after submission/)).toBeVisible();
     expect(screen.queryByRole("button", { name: "Attach backup" })).toBeNull();
   });
@@ -272,7 +272,7 @@ describe("filing and allocating under the same period rule", () => {
     Object.assign(records.measure_claims[0], { status: "draft", submitted_on: null });
     await showFund();
     expect(screen.getByRole("button", { name: "Attach backup" })).toBeEnabled();
-    expect(screen.queryByRole("button", { name: "Under review" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Start review" })).toBeNull();
   });
 
   it.each([
@@ -283,8 +283,8 @@ describe("filing and allocating under the same period rule", () => {
     records.measure_claims[0][field] = value;
     await showFund();
     expect(screen.getByText(/does not match this fund/)).toBeVisible();
-    for (const name of ["Withdrawn", "Denied"]) expect(screen.getByRole("button", { name })).toBeEnabled();
-    for (const name of ["Approved", "Under review", "Paid"]) expect(screen.queryByRole("button", { name })).toBeNull();
+    for (const name of ["Withdraw claim", "Deny claim"]) expect(screen.getByRole("button", { name })).toBeEnabled();
+    for (const name of ["Approve claim", "Start review", "Mark paid"]) expect(screen.queryByRole("button", { name })).toBeNull();
   });
 
   it("shows the actual recorded reason and agency note for the correct period", async () => {
@@ -294,7 +294,7 @@ describe("filing and allocating under the same period rule", () => {
     await showFund();
     expect(screen.getByText(/Denied because: Outside the receipt period/)).toBeInTheDocument();
     expect(screen.getByText(/Note: Check the July invoices/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Approved" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Approve claim" })).toBeNull();
   });
 
   it("keeps the pooled period available when the apportionment figures cannot be read", async () => {

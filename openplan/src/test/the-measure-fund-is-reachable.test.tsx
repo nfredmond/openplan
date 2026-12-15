@@ -9,11 +9,7 @@ import { BasisValueEditor } from "@/components/measures/basis-value-editor";
 import { MeasureFundPanel } from "@/components/measures/measure-fund-panel";
 import { ClaimComposer } from "@/components/measures/claim-composer";
 import { ClaimDecisionControls } from "@/components/measures/claim-decision-controls";
-import {
-  buildMeasureClaimLedger,
-  formatMeasureClaimStatusLabel,
-  MEASURE_CLAIM_TRANSITIONS,
-} from "@/lib/measures/claims";
+import { buildMeasureClaimLedger } from "@/lib/measures/claims";
 import { buildMeasureReceiptLedger } from "@/lib/measures/receipts";
 import {
   isNarrativeRule,
@@ -508,15 +504,10 @@ describe("the claim controls a planner can actually reach", () => {
       <ClaimDecisionControls measureId="m" claim={CLAIM} currencyCode="USD" canDecide canWrite attachableDocuments={[]} />
     );
 
-    // The labels come from the shared catalog, so this cannot drift from what
-    // the button actually renders — a hand-written map here would keep passing
-    // after a label changed and stop proving the button exists.
-    for (const next of MEASURE_CLAIM_TRANSITIONS.submitted) {
-      const label = formatMeasureClaimStatusLabel(next);
-      expect(screen.getByRole("button", { name: label })).toBeInTheDocument();
-    }
-    // Paying is not offered from `submitted` — approval comes first.
-    expect(screen.queryByRole("button", { name: "Paid" })).not.toBeInTheDocument();
+    // Check every offered action independently of the status badge and the transition table.
+    expect(screen.getAllByRole("button").map((button) => button.textContent).sort()).toEqual([
+      "Approve claim", "Deny claim", "Start review", "Withdraw claim",
+    ]);
   });
 
   it("shows a member the claim and none of the decision buttons", () => {
@@ -532,9 +523,9 @@ describe("the claim controls a planner can actually reach", () => {
     );
 
     expect(screen.getByText("Alder")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Withdrawn" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Withdraw claim" })).toBeEnabled();
     expect(screen.getByText(/\$120,000\.00 claimed/)).toBeInTheDocument();
-    for (const label of ["Under review", "Approved", "Denied"]) {
+    for (const label of ["Start review", "Approve claim", "Deny claim", "Mark paid"]) {
       expect(screen.queryByRole("button", { name: label })).not.toBeInTheDocument();
     }
     expect(screen.queryByRole("button", { name: "Attach backup" })).toBeNull();
@@ -547,9 +538,9 @@ describe("the claim controls a planner can actually reach", () => {
     try {
       render(<ClaimDecisionControls measureId="m" claim={{ ...CLAIM, status: "draft", submittedOn: null }}
         currencyCode="USD" canDecide={false} canWrite attachableDocuments={[]} />);
-      fireEvent.click(screen.getByRole("button", { name: "Submitted" }));
+      fireEvent.click(screen.getByRole("button", { name: "Submit claim" }));
       expect(screen.queryByLabelText("Note for the record")).toBeNull();
-      fireEvent.click(screen.getByRole("button", { name: "Confirm: Submitted" }));
+      fireEvent.click(screen.getByRole("button", { name: "Confirm submission" }));
       await waitFor(() => expect(screen.getByText("Claim set to Submitted.")).toBeInTheDocument());
       expect(send).toHaveBeenCalledTimes(1);
       expect(send.mock.calls[0][0]).toBe("/api/measures/m/claims/c1");
@@ -567,12 +558,12 @@ describe("the claim controls a planner can actually reach", () => {
   ])("withholds filing without a version, period or write authority (%j)", ({ updatedAt, periodLabel, canWrite }) => {
     render(<ClaimDecisionControls measureId="m" claim={{ ...CLAIM, status: "draft", updatedAt, periodLabel }}
       currencyCode="USD" canDecide={false} canWrite={canWrite} attachableDocuments={[]} />);
-    expect(screen.queryByRole("button", { name: "Submitted" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Submit claim" })).toBeNull();
     if (periodLabel === null && updatedAt && canWrite) {
       expect(screen.getByText(/does not match this fund/)).toBeVisible();
-      expect(screen.getByRole("button", { name: "Withdrawn" })).toBeEnabled();
+      expect(screen.getByRole("button", { name: "Withdraw claim" })).toBeEnabled();
     } else {
-      expect(screen.queryByRole("button", { name: "Withdrawn" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Withdraw claim" })).toBeNull();
     }
   });
 
@@ -588,10 +579,8 @@ describe("the claim controls a planner can actually reach", () => {
         attachableDocuments={[]}
       />
     );
-    for (const label of ["Under review", "Approved", "Denied", "Withdrawn", "Paid"]) {
-      expect(screen.queryByRole("button", { name: label })).not.toBeInTheDocument();
-    }
-    expect(screen.queryByRole("button", { name: "Discard draft" })).not.toBeInTheDocument();
+    expect(screen.getByText("Paid")).toBeVisible();
+    expect(screen.queryByRole("button")).toBeNull();
   });
 
   /**
