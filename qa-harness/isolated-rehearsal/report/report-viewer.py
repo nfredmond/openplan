@@ -10,10 +10,11 @@ import hashlib
 import json
 import re
 
-SOURCE_SHA256 = 'd7a93135aab4361b06b3a737c63b70a86324561d206401998460394a12da9aeb'
+SOURCE_SHA256 = '87204a1b9289bda85770aa79ce1d55c6b9fadfabac9bf40ec72e57d408c97b10'
 UUID = r'[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}'
 HEX = r'[a-f0-9]{64}'
-VIEW = ('projectLink', 'scope', 'onlyTarget', 'otherDataAbsent', 'noCreator',
+VIEW = ('regionalIdentity', 'savedRating', 'savedCost', 'readOnly', 'readControls', 'readableEvidence', 'keyboardEvidence',
+        'projectLink', 'scope', 'onlyTarget', 'otherDataAbsent', 'noCreator',
         'figuresScoped', 'cookieStable', 'shellStable', 'noSelectionWrite',
         'noUnexpectedWrite', 'noOverflow')
 DENIED = ('freshServer', 'denied', 'noRecords', 'noCounters', 'noCreator',
@@ -155,6 +156,11 @@ def gather(home, folder, result, app, build, label, read):
         ('projects', aggregate('projects', ('id', 'workspace_id', 'name', 'summary', 'created_by'), predicate)),
         ('reports', aggregate('reports', ('id', 'workspace_id', 'project_id', 'created_by', 'title', 'report_type',
                                          'status', 'generated_at', 'latest_artifact_url', 'latest_artifact_kind', 'metadata_json'), predicate)),
+        ('cycles', aggregate('rtp_cycles', ('id','workspace_id','title','status','created_by','geography_label',
+                                             'horizon_start_year','horizon_end_year'), predicate)),
+        ('links', aggregate('project_rtp_cycle_links', ('id','workspace_id','project_id','rtp_cycle_id','portfolio_role',
+                                                       'priority_rationale','priority_scores','estimated_cost','cost_basis_year',
+                                                       'created_by','horizon_band_id','evidence_model_run_id'), predicate)),
         ('older', f'(select f.created_at<o.created_at from public.workspaces f cross join public.workspaces o where f.id={literal(c)} and o.id={literal(w)})'),
     ]
     for child in ('report_artifacts', 'report_sections', 'report_runs'):
@@ -246,10 +252,18 @@ def check(result, report, evidence, images, source, home, app, operator, build, 
             row['report_type'] == 'project_status' and row['status'] == 'draft' and
             all(row[k] is None for k in ('generated_at', 'latest_artifact_url', 'latest_artifact_kind')) and
             row['metadata_json'] == {'syntheticReportViewer': label}, 'C report')
+    require(len(db['cycles']) == len(db['links']) == 1, 'C plan count')
+    cycle,link = db['cycles'][0],db['links'][0]
+    require(re.fullmatch(UUID,cycle['id']) and cycle == dict(id=cycle['id'], workspace_id=e['c'], title='Transit district regional plan '+label,
+            status='draft', created_by=e['second'], geography_label='Synthetic transit district', horizon_start_year=2026, horizon_end_year=2050), 'C cycle')
+    require(re.fullmatch(UUID,link['id']) and link == dict(id=link['id'], workspace_id=e['c'], project_id=project['id'],rtp_cycle_id=cycle['id'],
+            portfolio_role='illustrative', priority_rationale='Review a proposed crossing at the transit stop.', priority_scores={'safety':2},
+            estimated_cost=1200000, cost_basis_year=2026, created_by=e['second'], horizon_band_id=None, evidence_model_run_id=None), 'C plan link')
     ids = [e[k] for k in ('p', 'w', 'r', 'b', 'qp', 'qw', 'c', 'actor', 'second')] + [project['id'], row['id']]
-    require(len(set(ids)) == 11, 'fresh identifiers')
+    require(len(set(ids + [cycle['id'], link['id']])) == 13, 'fresh identifiers')
     fixture = dict(workspaceSha256=text_hash(e['c']), projectSha256=text_hash(project['id']), reportSha256=text_hash(row['id']),
-                   ownerSha256=text_hash(e['second']), viewerSha256=text_hash(e['actor']), workspaces=1, projects=1, reports=1)
+                   ownerSha256=text_hash(e['second']), viewerSha256=text_hash(e['actor']), workspaces=1, projects=1, reports=1,
+                   cycleSha256=text_hash(cycle['id']),linkSha256=text_hash(link['id']),cycles=1,links=1)
     require(report['fixture'] == fixture, 'fixture identity')
     require(report['excludedTitles'] == ['Synthetic report standing '+label, 'Synthetic scoped '+label+' target report',
                                        'Synthetic scoped '+label+' unrelated report', 'Synthetic queue standing '+label+' demonstration project'] and
@@ -264,9 +278,9 @@ def check(result, report, evidence, images, source, home, app, operator, build, 
     require(visits[2]['navigation'] == 'retained real project Reports link, fresh reload' and
             visits[3]['navigation'] == 'real Open projects link, browser Back, fresh reload', 'denial navigation')
     wanted = {f'screens/report-viewer-{kind}-{width}-{phase}.png': (kind, width, phase)
-              for kind, phases in (('viewer', ('project', 'registry')), ('revoked', ('denied',)))
+              for kind, phases in (('viewer', ('project', 'registry', 'cycle', 'rating', 'cost')), ('revoked', ('denied',)))
               for width in (1440, 390) for phase in phases}
-    require(len(report['images']) == 6 and set(images) == set(wanted) and {v['file'] for v in report['images']} == set(wanted), 'images')
+    require(len(report['images']) == 12 and set(images) == set(wanted) and {v['file'] for v in report['images']} == set(wanted), 'images')
     for image in report['images']:
         data = images[image['file']]
         require(24 <= len(data) <= 4*1024*1024 and digest(data) == image['sha256'], 'image custody')
@@ -274,7 +288,7 @@ def check(result, report, evidence, images, source, home, app, operator, build, 
                 int.from_bytes(data[16:20], 'big') == image['width'] and int.from_bytes(data[20:24], 'big') == image['height'] and
                 100 <= image['width'] <= image['viewportWidth'] and 80 <= image['height'] <= (900 if image['viewportWidth'] == 390 else 1000) and
                 (image['case'], image['viewportWidth'], image['phase']) == wanted[image['file']], 'image geometry')
-    return dict(viewerVisits=2, revokedVisits=2, images=6, ownerRetained=True, removedMemberships=1,
+    return dict(viewerVisits=2, revokedVisits=2, images=12, regionalViews=2, illustrative=1, safety=2, dollars2026=1200000, ownerRetained=True, removedMemberships=1,
                 runtimeControls=2*(len(VIEW)+len(DENIED)+2), writeAuthorizationProved=False,
                 acceptedHosted=False, acceptanceClaim=False)
 
@@ -287,14 +301,14 @@ def verify(folder, result, app, operator, build, label, read):
     require(folder in (home/'runs'/label, home.parent.parent/'evidence/report'), 'output path')
     pin = (home/'review-pin.cjs').read_text(encoding='utf-8')
     match = re.fullmatch(r"\s*'use strict';\s*module\.exports = '([a-f0-9]{40})';\s*", pin)
-    require(match is not None and match[1] == app == 'f62c7b294cebf315ab5daf5687993af2166ad633', 'review pin')
+    require(match is not None and match[1] == app == '491daaca8de8894cdf79f5724ee136b92b5864a7', 'review pin')
     report = load(folder/'pages/report-viewer.json', 48000)
     source = (home/'report-viewer.cjs').read_bytes()
     require(source == (home.parent.parent/'operator/qa-harness/isolated-rehearsal/report/report-viewer.cjs').read_bytes() and
             (home/'report-viewer.py').read_bytes() == (home.parent.parent/'operator/qa-harness/isolated-rehearsal/report/report-viewer.py').read_bytes(), 'operator source')
     evidence = gather(home, folder, result, app, build, label, read)
     images = {}
-    for kind, phases in (('viewer', ('project', 'registry')), ('revoked', ('denied',))):
+    for kind, phases in (('viewer', ('project', 'registry', 'cycle', 'rating', 'cost')), ('revoked', ('denied',))):
         for width in (1440, 390):
             for phase in phases:
                 name = f'screens/report-viewer-{kind}-{width}-{phase}.png'
@@ -343,6 +357,12 @@ def verify(folder, result, app, operator, build, label, read):
     for reason, mutate in (
         ('C owner and revoked viewer', lambda e: e['db']['members'][0].update(role='viewer')),
         ('C owner and revoked viewer', lambda e: e['db']['members'][0].update(user_id=e['actor'])),
+        ('C cycle', lambda e: e['db']['cycles'][0].update(workspace_id=e['w'])),
+        ('C plan link', lambda e: e['db']['links'][0].update(portfolio_role='constrained')),
+        ('C plan link', lambda e: e['db']['links'][0].update(priority_scores={'safety':3})),
+        ('C plan link', lambda e: e['db']['links'][0].update(estimated_cost=0)),
+        ('C plan link', lambda e: e['db']['links'][0].update(cost_basis_year=2030)),
+        ('C plan link', lambda e: e['db']['links'][0].update(project_id=e['p'])),
         ('C report', lambda e: e['db']['reports'][0].update(created_by=e['actor'])),
         ('queue prerequisite', lambda e: e['queue'].update(completed=False)),
         ('owner prerequisite', lambda e: e['owner'].update(restored=False)),
@@ -350,4 +370,4 @@ def verify(folder, result, app, operator, build, label, read):
         changed = copy.deepcopy(evidence)
         mutate(changed)
         rejected(reason, report, changed)
-    return dict(observed, independentControls=1+len(mutations)+5, databaseControlPairs=3)
+    return dict(observed, independentControls=1+len(mutations)+11, databaseControlPairs=3)

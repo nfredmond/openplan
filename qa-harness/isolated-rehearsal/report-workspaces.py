@@ -10,7 +10,7 @@ import hashlib
 import json
 import re
 
-APP = 'f62c7b294cebf315ab5daf5687993af2166ad633'
+APP = '491daaca8de8894cdf79f5724ee136b92b5864a7'
 SOURCE_SHA256 = '772d9974f81db1b7d2365ae113aa25d7560a73c1ba4644e124ea692616839920'
 UUID = r'[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}'
 FLAGS = ('projectLink', 'scope', 'onlyTarget', 'unrelatedAbsent', 'ownerCreator',

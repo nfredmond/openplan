@@ -26,8 +26,8 @@ if os.environ.get('SCOPE') in ('controls', 'recipient461', 'delivery', 'queue','
 OVERVIEW = os.environ.get('SCOPE') == 'overview461'
 REVIEW = os.environ.get('SCOPE') == 'review461'
 if OVERVIEW:
-    PIN = 'f62c7b294cebf315ab5daf5687993af2166ad633'
-    TREE = '14cd8541a1c9be37a22edf0afba15735bcbc5582'
+    PIN = '491daaca8de8894cdf79f5724ee136b92b5864a7'
+    TREE = 'c602641ed88387e2930d71572d18099661136392'
 if REVIEW:
     PIN = '65dee0e5f47fdc9b194fa07c490cfa9b96ab1ae0'
     TREE = '90708b3e3bd295e81cb33007d64bc89c83bfcead'
@@ -446,6 +446,13 @@ def overview_complete(result,folder,build):
     for img in json.loads((original/path).read_bytes())['images']:
         require(digest(original/img['file'])==digest(folder/img['file'])==img['sha256'],'viewer image copy')
     record('Checked two viewer visits and two fresh server denials after membership removal')
+    path='pages/report-region.json'
+    require(digest(original/path)==digest(folder/path),'regional observation copy')
+    verify_region=runpy.run_path(str(CHECKS/'report/report-region.py'))['verify']
+    receipt['region']=verify_region(folder,result,PIN,receipt['operator'],build,LABEL,read)
+    for img in json.loads((original/path).read_bytes())['images']:
+        require(digest(original/img['file'])==digest(folder/img['file'])==img['sha256'],'region image copy')
+    record('Checked single report, regional plan evidence and exclusion of another workspace')
     return True
 
 def delivery_complete(role,result,folder,build):
@@ -916,7 +923,7 @@ def main():
         for f in ['report/review-nav.cjs','report/review-history.cjs','report/review-pin.cjs','report/report-browser.cjs',
                   'report/report-steps.cjs','report/contrast-check.cjs','queue/queue-browser.cjs',
                   'report/report-workspaces.cjs','report-workspaces.py',
-                  'report/report-viewer.cjs','report/report-viewer.py','report/report-notices.cjs',
+                  'report/report-viewer.cjs','report/report-viewer.py','report/report-region.cjs','report/report-region.py','report/report-notices.cjs',
                   'queue/queue-steps.cjs','queue/queue-guards.cjs','queue/offline-controls.cjs','review-history.py','run.py']:
             require(digest(CHECKS/f)==digest(ROOT/'operator'/'qa-harness'/'isolated-rehearsal'/f),'review source')
             if f.endswith('.cjs'): require(launch('node','--check',CHECKS/f)==0,'review syntax')

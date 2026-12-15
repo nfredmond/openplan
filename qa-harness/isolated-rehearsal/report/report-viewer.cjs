@@ -14,7 +14,7 @@ const sha = value => crypto.createHash('sha256').update(value).digest('hex');
 const q = value => "'"+String(value).replaceAll("'", "''")+"'";
 const need = (value, reason) => {if (!value) throw Error('Viewer supplement: '+reason);};
 const normalized = bytes => bytes.toString('utf8').replace(/\r\n?/g,'\n');
-const VIEW = ['projectLink','scope','onlyTarget','otherDataAbsent','noCreator','figuresScoped','cookieStable','shellStable','noSelectionWrite','noUnexpectedWrite','noOverflow'];
+const VIEW = ['regionalIdentity','savedRating','savedCost','readOnly','readControls','readableEvidence','keyboardEvidence','projectLink','scope','onlyTarget','otherDataAbsent','noCreator','figuresScoped','cookieStable','shellStable','noSelectionWrite','noUnexpectedWrite','noOverflow'];
 const DENIED = ['freshServer','denied','noRecords','noCounters','noCreator','otherDataAbsent','cookieStable','shellStable','noSelectionWrite','noUnexpectedWrite','noOverflow'];
 function run(command,args,cwd,input) {
   try {return execFileSync(command,args,{cwd,input,encoding:'utf8',timeout:45000,stdio:['pipe','pipe','pipe']}).trim();}
@@ -137,10 +137,11 @@ function bound(ctx,pins,gate) {
   return {root,label,p,w,r,b,actor,second,queue,names,sql,identity,queueIdentity,protectedSql,before,owner};
 }
 function fixture(s) {
-  const [w,p,r]=Array.from({length:3},()=>crypto.randomUUID()), name='Reports '+s.label+' viewer fixture', slug='report-viewer-'+s.label;
+  const [w,p,r,cycleId,linkId]=Array.from({length:5},()=>crypto.randomUUID()), cycle='Transit district regional plan '+s.label, name='Reports '+s.label+' viewer fixture', slug='report-viewer-'+s.label;
   const project='Synthetic viewer '+s.label+' project', title=project+' report';
-  need(new Set([w,p,r,s.w,s.p,s.r,s.b,s.actor,s.second,s.queue.workspace,s.queue.project]).size===11,'fresh fixture identifiers');
+  need(new Set([w,p,r,cycleId,linkId,s.w,s.p,s.r,s.b,s.actor,s.second,s.queue.workspace,s.queue.project]).size===13,'fresh fixture identifiers');
   need(s.sql(`select count(*) from public.workspaces where id=${q(w)} or name=${q(name)} or slug=${q(slug)};`)==='0','fresh C');
+  need(s.sql('select (select count(*) from public.rtp_cycles),(select count(*) from public.project_rtp_cycle_links);')==='0|0','initial empty plan catalog');
   const guard=`if (${s.protectedSql})<>${q(s.before)} or (select count(*) from (${s.identity}) a)<>1 or (select count(*) from (${s.queueIdentity}) a)<>1 then raise exception 'synthetic identity changed'; end if;`;
   s.sql(`begin; set local statement_timeout='20s'; set local lock_timeout='3s'; do $g$ begin ${guard} end $g$;
     insert into public.workspaces(id,name,slug,created_at) select ${q(w)},${q(name)},${q(slug)},created_at-interval '2 seconds' from public.workspaces where id=${q(s.w)};
@@ -148,6 +149,10 @@ function fixture(s) {
     insert into public.projects(id,workspace_id,name,summary,created_by) values (${q(p)},${q(w)},${q(project)},'Disposable viewer fixture. No agency, funding or scientific claim.',${q(s.second)});
     insert into public.reports(id,workspace_id,project_id,title,report_type,created_by,metadata_json) values
       (${q(r)},${q(w)},${q(p)},${q(title)},'project_status',${q(s.second)},jsonb_build_object('syntheticReportViewer',${q(s.label)}));
+    insert into public.rtp_cycles(id,workspace_id,title,status,geography_label,horizon_start_year,horizon_end_year,created_by) values
+      (${q(cycleId)},${q(w)},${q(cycle)},'draft','Synthetic transit district',2026,2050,${q(s.second)});
+    insert into public.project_rtp_cycle_links(id,workspace_id,project_id,rtp_cycle_id,portfolio_role,priority_rationale,priority_scores,estimated_cost,cost_basis_year,created_by) values
+      (${q(linkId)},${q(w)},${q(p)},${q(cycleId)},'illustrative','Review a proposed crossing at the transit stop.',jsonb_build_object('safety',2),1200000,2026,${q(s.second)});
     do $g$ begin ${guard} end $g$; commit;`);
   const immutableSql=snapshot(s.names,[w],[s.actor,s.second],{w,actor:s.actor}), immutable=s.sql(immutableSql+';');
   const proof=(revoked=false)=>`select (select count(*) from public.workspace_members where workspace_id=${q(w)}),
@@ -156,7 +161,7 @@ function fixture(s) {
     (select count(*) from public.projects where workspace_id=${q(w)} and id=${q(p)} and created_by=${q(s.second)} and name=${q(project)}),
     (select count(*) from public.reports where workspace_id=${q(w)} and id=${q(r)} and project_id=${q(p)} and created_by=${q(s.second)} and title=${q(title)} and status='draft');`;
   need(HEX.test(immutable) && s.sql(proof())==='2|1|1|1|1' && s.sql(s.protectedSql+';')===s.before,'seed proof');
-  return {w,p,r,name,slug,project,title,immutableSql,immutable,proof};
+  return {w,p,r,name,slug,project,title,cycle,cycleId,linkId,immutableSql,immutable,proof};
 }
 async function active(page) {
   const cookie=(await page.cookies(ORIGIN)).find(c=>c.name===COOKIE);
@@ -227,11 +232,74 @@ async function stable(ctx,state,start,row) {
   Object.assign(row,{cookieStable:end.value===ctx.ids.workspaceId,shellStable:end.label===ctx.inputs.organization,
     noSelectionWrite:state.posts===start.posts && state.cookies===start.cookies,noUnexpectedWrite:state.bad===start.bad && state.bad===0});
 }
+async function regionViewer(ctx,f,report,row) {
+  const {page}=ctx;
+  const root='article[data-private-rtp-viewer="yes"]';
+  const found=await page.$eval('main',(n,t)=>{
+    const articles=[...n.querySelectorAll('article')].filter(a=>a.querySelector('h2')?.textContent.trim()==='This project in the regional plan');
+    if(articles.length!==1 || !articles[0].textContent.includes(t)) return false;
+    articles[0].setAttribute('data-private-rtp-viewer','yes');
+    return true;
+  },f.cycle);
+  need(found,'viewer regional plan');
+  const toggles=await page.$$(root+' button[aria-expanded="false"]');
+  need(toggles.length===1 && await toggles[0].evaluate(n=>n.innerText.trim()==='Priority scoring and evidence'),'scoring disclosure');
+  const toggle=toggles[0];
+  await toggle.evaluate(n=>n.scrollIntoView({block:'center',behavior:'instant'}));
+  await toggle.focus();
+  need(await toggle.evaluate(n=>{const b=n.getBoundingClientRect();return document.activeElement===n && n.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2));}),'disclosure keyboard focus');
+  await page.keyboard.press('Enter');await ctx.B.settle(page,150);
+  const observed=await page.$eval(root,(n,title)=>{
+    function inspect(section){
+      const norm=n=>n?.textContent.replace(/\s+/g,' ').trim()||'';
+      const cards=[...section.querySelectorAll('.module-record-list > .module-record-row')],c=cards[0],txt=norm(c);
+      const heading=norm(c?.querySelector('h3')), safety=[...(c?.querySelectorAll('li')||[])].filter(el=>norm(el).includes('Improves safety'));
+      const cost=[...(c?.querySelectorAll('span')||[])].find(v=>norm(v).startsWith('$1,200,000 in 2026 dollars'));
+      const role=norm(section).includes('Changing them requires plan editing access');
+      const buttons=[...section.querySelectorAll('button')];
+      const readOnly=role && buttons.length===1 && norm(buttons[0])==='Priority scoring and evidence' && buttons[0].getAttribute('aria-expanded')==='true' &&
+        !section.querySelector('form,input,select,textarea,[role="textbox"],[contenteditable="true"]');
+      const detail=safety.length===1 && norm(safety[0]).includes('Saved rating · Moderate') &&
+        norm(safety[0]).includes('No crash acquisition is linked to this project') && txt.includes('No run cited') &&
+        txt.includes('11/100 ·') && txt.includes('29/100') && (txt.match(/Unrated/g)||[]).length===3 &&
+        (txt.match(/No saved rating/g)||[]).length===7;
+      return {regionalIdentity:cards.length===1 && heading===title && txt.includes('Illustrative') && txt.includes('Review a proposed crossing at the transit stop.') && txt.includes('2026–2050'),
+        savedRating:detail, savedCost:!!cost, readOnly, safety:safety[0], cost};
+    }
+    const actual=inspect(n);
+    const harmless=n.cloneNode(true);harmless.classList.add('probe-note');
+    const wrong=n.cloneNode(true);wrong.append(document.createElement('select'));
+    const bad=n.cloneNode(true);const line=[...bad.querySelectorAll('p')].find(k=>k.textContent.includes('Saved rating · Moderate'));
+    if(line) line.textContent='No saved rating';
+    const controls=inspect(harmless).readOnly && inspect(harmless).savedRating && !inspect(wrong).readOnly && !inspect(bad).savedRating;
+    actual.safety?.setAttribute('data-private-safety','yes');
+    actual.cost?.setAttribute('data-private-cost','yes');
+    delete actual.safety;delete actual.cost;
+    return {...actual,readControls:controls};
+  },f.cycle);
+  Object.assign(row,observed);
+  flags(row,['regionalIdentity','savedRating','savedCost','readOnly','readControls']);
+  const tests=await require('./report-region.cjs').keyText(ctx,root+' .module-record-row h3,'+root+' .module-record-summary,'+
+    root+' button[aria-expanded],'+root+' [data-private-safety] p,'+root+' [data-private-cost]');
+  row.readableEvidence=tests.ok && tests.count>=7 && documentFits(await page.evaluate(()=>[document.documentElement.scrollWidth,innerWidth]));
+  function documentFits([w,v]) {return w<=v+1;}
+  for(const [phase,target] of [['cycle','.module-record-row h3'],['rating','[data-private-safety]'],['cost','[data-private-cost]']]){
+    await page.$eval(root+' '+target,n=>n.scrollIntoView({block:'center',behavior:'instant'}));
+    await image(ctx,report,row,phase);
+  }
+  await toggle.evaluate(n=>n.scrollIntoView({block:'center',behavior:'instant'}));await toggle.focus();
+  await page.keyboard.press('Space');await ctx.B.settle(page,150);
+  row.keyboardEvidence=await toggle.evaluate(n=>document.activeElement===n && n.getAttribute('aria-expanded')==='false') &&
+    await page.$eval(root,n=>!n.querySelector('form,input,select,textarea,[data-private-safety]'));
+  await page.$eval(root,n=>{n.querySelector('[data-private-cost]')?.removeAttribute('data-private-cost');n.removeAttribute('data-private-rtp-viewer');});
+}
+
 async function viewer(ctx,s,f,report,state,width) {
   need(s.sql(f.proof())==='2|1|1|1|1','viewer role');
   await projectPage(ctx,s,f,state,width);
   const row={case:'viewer',width},start=mark(state),route='/reports?projectId='+f.p;
   await image(ctx,report,row,'project');
+  await regionViewer(ctx,f,report,row);
   await link(ctx,'nav[aria-label="Related work"] a[href="'+route+'"]',route,'Reports for this project');row.projectLink=true;
   Object.assign(row,await ctx.page.$eval('main',(n,{p,r,name,title,excluded})=>{
     const cards=[...n.querySelectorAll('a.module-record-row')].filter(a=>a.querySelector('h3.module-record-title'));
@@ -269,7 +337,7 @@ async function deny(ctx,s,f,report,state,width,back=false) {
     noCounters:!n.querySelector('.figure-row,[data-figure],.module-filter-count,.module-filter-rail,.module-inline-list') && !n.innerText.includes('Showing ') && !n.innerText.includes('Report packet queue'),
     noCreator:!n.querySelector('[data-testid="report-creator-open"],#create-report,#report-creator-projectId,dialog[open],a[href="#create-report"]'),
     otherDataAbsent:excluded.every(t=>!n.innerText.includes(t)),noOverflow:document.documentElement.scrollWidth<=innerWidth+1
-  }),[...report.excludedTitles,f.project,f.title,f.name]));
+  }),[...report.excludedTitles,f.project,f.title,f.name,f.cycle]));
   await stable(ctx,state,start,row);flags(row,DENIED);row.controls=controls(row,DENIED);
   await image(ctx,report,row,'denied');report.visits.push(row);
   need(s.sql(f.proof())==='1|1|0|1|1' && s.sql(s.protectedSql+';')===s.before && s.sql(f.immutableSql+';')===f.immutable,'revoked read preserves rows');
@@ -287,14 +355,14 @@ async function exercise(ctx,pins,gate) {
       'Phone denial follows a real Open projects link and browser Back, then a fresh server reload. It cannot use a project link after the project is denied.',
       'Viewport crops need visual review. No full-document, dark theme, screen reader, concurrency or session recovery claim.',
       'Signatures cover all public workspace-keyed tables, workspaces, report children and selected Auth identity fields. They exclude Storage bytes and Auth internals.',
-      'Flag mutations test the checks, not DOM fault injection. Existing browser route guards remain authoritative.']};
+      'Detached view controls check an added editor and a lost rating. Flag controls check remaining observations.']};
   const state={switching:false,switches:0,posts:0,cookies:0,bad:0};
   const request=req=>{const u=new URL(req.url()),m=req.method();if(m==='POST' && u.href===ORIGIN+'/api/workspaces/active' && req.redirectChain().length===0) {state.posts++;if(!state.switching)state.bad++;} else if(!['GET','HEAD'].includes(m) && !Notices.record(req,report,[s.p,f?.p]))state.bad++;};
   const response=res=>{if(new RegExp('(?:^|[\\n,]\\s*)'+COOKIE+'=').test(res.headers()['set-cookie']||''))state.cookies++;};
   const save=()=>{need(Buffer.byteLength(JSON.stringify(report))<=48000,'bounded report');fs.writeFileSync(file,JSON.stringify(report,null,2)+'\n');ctx.checkpoint('Viewer supplement checkpoint');};
   let f=null,failed=false;fs.writeFileSync(file,JSON.stringify(report,null,2)+'\n',{flag:'wx'});page.on('request',request);page.on('response',response);
   try {
-    await ctx.step('report-viewer-seed',async()=>{f=fixture(s);report.fixture={workspaceSha256:sha(f.w),projectSha256:sha(f.p),reportSha256:sha(f.r),ownerSha256:sha(s.second),viewerSha256:sha(s.actor),workspaces:1,projects:1,reports:1};report.fixtureImmutableSha256=f.immutable;
+    await ctx.step('report-viewer-seed',async()=>{f=fixture(s);report.fixture={workspaceSha256:sha(f.w),projectSha256:sha(f.p),reportSha256:sha(f.r),ownerSha256:sha(s.second),viewerSha256:sha(s.actor),cycleSha256:sha(f.cycleId),linkSha256:sha(f.linkId),workspaces:1,projects:1,reports:1,cycles:1,links:1};report.fixtureImmutableSha256=f.immutable;
       await ctx.go('/projects');await page.reload({waitUntil:'domcontentloaded',timeout:45000});await ctx.B.settle(page,350);need((await active(page)).value===s.w,'seed retains A');save();});
     for(const width of [1440,390]) {report.stage='viewer-'+width;await ctx.step('report-viewer-'+width,async()=>{await viewer(ctx,s,f,report,state,width);save();});}
     // Preserve a real, rendered project link before removal. No inserted anchors.
