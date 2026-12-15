@@ -804,6 +804,8 @@ export async function ReimbursementLane({
                 invoice.reimbursement_posture ?? invoice.caltrans_posture
               );
 
+              const billingBasisLabel = titleCase(invoice.billing_basis);
+
               return (
                 <li
                   id={`invoice-record-${invoice.id}`}
@@ -812,8 +814,10 @@ export async function ReimbursementLane({
                 >
                   <div className="flex flex-wrap items-center gap-2">
                     <StatusBadge tone={toneForInvoiceStatus(invoice.status)}>{titleCase(invoice.status)}</StatusBadge>
-                    <StatusBadge tone="info">{titleCase(invoice.billing_basis)}</StatusBadge>
-                    <StatusBadge tone={toneForSupportingDocs(invoice.supporting_docs_status)}>{titleCase(invoice.supporting_docs_status)}</StatusBadge>
+                    <StatusBadge tone="info">{billingBasisLabel.charAt(0) + billingBasisLabel.slice(1).toLowerCase()}</StatusBadge>
+                    <StatusBadge tone={toneForSupportingDocs(invoice.supporting_docs_status)}>
+                      Supporting documents: {invoice.supporting_docs_status ? titleCase(invoice.supporting_docs_status).toLowerCase() : "unavailable"}
+                    </StatusBadge>
                     {invoice.fundingAward ? <StatusBadge tone="neutral" className="max-w-full whitespace-normal [overflow-wrap:anywhere]">Award {invoice.fundingAward.title}</StatusBadge> : null}
                     {isFocusedRow ? <StatusBadge tone="info">Focused from triage</StatusBadge> : null}
                     {isJustRelinkedRow ? <StatusBadge tone="success">Relink just saved</StatusBadge> : null}

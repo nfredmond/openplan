@@ -2929,14 +2929,16 @@ function checkWorksheetPosition(journey, rule, pdfLabel, lines, position) {
         closedOn: journey.closeOut.closedOn,
         closeNote: journey.closeOut.note,
       };
-      const note = row.countNote.replace(/\{(\w+)\}/g, (whole, name) => {
+      const template = position.closed && row.closedNote ? row.closedNote : row.countNote;
+      const note = template.replace(/\{(\w+)\}/g, (whole, name) => {
         if (!Object.hasOwn(fill, name)) throw new Error(`job definition award.worksheet uses the unknown placeholder ${whole}`);
         return fill[name];
       });
-      // The match row has only a label, a value and a short status. Read every
-      // word so "not partial" cannot pass as "partial" across a line break.
-      if (row.figure === "match") {
-        const value = position.match === null ? sheet.notRecorded : printedDollars(position.match);
+      // A change in the status or the authority to spend can turn on a single word.
+      // Compare the entire short note even when the amount interrupts it in print.
+      if (["match", "remaining", "released"].includes(row.figure)) {
+        const amount = position[row.figure];
+        const value = amount === null ? sheet.notRecorded : printedDollars(amount);
         const rowText = normalizePdfText(text).replace(/\s+/g, " ").trim()
           .replace(normalizePdfText(sheet.preparedNote), "")
           .replace(normalizePdfText(value), "").replace(/ +/g, " ").trim();

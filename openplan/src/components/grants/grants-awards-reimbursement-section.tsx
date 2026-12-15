@@ -143,6 +143,7 @@ export function GrantsAwardsReimbursementSection({
    */
   canCloseOutAwards: boolean;
 }) {
+  const awardProjectsUnavailable = fundingProjectStacks.length === 0 && fundingAwardsCount > 0;
   const awards = fundingProjectStacks.flatMap((stack)=>stack.awards);
   const managed = awards.some((award)=>award.latest_handoff_revision_id || award.current_handoff_revision_id);
   const comparable = managed ? comparableAwardFunding(awards) : null;
@@ -180,7 +181,9 @@ export function GrantsAwardsReimbursementSection({
           </p>
         </div>
         <StatusBadge tone={fundingProjectStacks.length > 0 ? "info" : "neutral"}>
-          {fundingProjectStacks.length > 0 ? `${fundingProjectStacks.length} project stacks` : "No award stacks yet"}
+          {awardProjectsUnavailable
+            ? "Projects unavailable"
+            : `${fundingProjectStacks.length} project${fundingProjectStacks.length === 1 ? "" : "s"}`}
         </StatusBadge>
       </div>
 
@@ -251,8 +254,10 @@ export function GrantsAwardsReimbursementSection({
       {fundingProjectStacks.length === 0 ? (
         <div className="mt-5">
           <EmptyState
-            title="No committed award stacks yet"
-            description="Once award records exist, this list will show which projects still need a reimbursement started, an invoice followed up, or attention to obligation deadlines."
+            title={awardProjectsUnavailable ? "Project award summaries unavailable" : "No recorded awards yet"}
+            description={awardProjectsUnavailable
+              ? "Award records exist in this workspace, but their project summaries are unavailable in this view."
+              : "Record an award to track its project's reimbursement requests, invoices and obligation dates here."}
           />
         </div>
       ) : (

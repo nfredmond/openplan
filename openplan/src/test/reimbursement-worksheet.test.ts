@@ -408,7 +408,7 @@ describe("the worksheet prints the ledger's figures and computes none of its own
       ["Claimed and not yet paid (net)", "$25,000.00"],
       ["Retention withheld on paid invoices", "$2,000.00"],
       ["Retention proposed on unpaid claims", "$0.00"],
-      ["Remaining against recorded award ceiling", "$35,000.00"],
+      ["Award ceiling minus gross claims", "$35,000.00"],
       ["Drafted, not yet claimed (net)", "$5,000.00"],
       ["Rejected by the funder (gross)", "$9,000.00"],
       ["Local match recorded on the award", "$12,500.00"],
@@ -435,6 +435,50 @@ describe("the worksheet prints the ledger's figures and computes none of its own
     expect(row).toContain(expected);
     expect(row).toContain('<td class="num">Not recorded</td>');
     expect(row).not.toMatch(/not_required|posture recorded as|\$0\.00/);
+  });
+
+  it("distinguishes gross claim coverage from funds released at closeout", () => {
+    const ledger = fixtureLedger({ invoices: [{ ...FIXTURE_INVOICES[0], retention_percent: 0 }] });
+    const closing = { basis: "reconciled_with_balance", closedOn: "2026-02-20", note: "Final bill", releasedAmount: 60000 };
+    const open = renderFixture({ ledger });
+    const closed = renderFixture({ ledger, award: { closure: closing } });
+
+    const comparison = "Award ceiling minus gross claims";
+    expect(positionRow(open, comparison)).toContain("Check the award terms for spending authority.");
+    expect(positionRow(open, comparison)).toContain("$60,000.00");
+    expect(open).not.toContain("Balance released at close-out");
+    expect(positionRow(closed, comparison)).toContain("Closed award. This difference is not available for new claims.");
+    expect(positionRow(closed, comparison)).toContain("$60,000.00");
+    const released = positionRow(closed, "Balance released at close-out");
+    expect(released).toContain("Award ceiling minus net payments at closeout.");
+    expect(released).toContain("$60,000.00");
+    expect(closed).not.toContain("Remaining against recorded award ceiling");
+    expect(closed).not.toContain("Check the award terms for spending authority.");
+    expect(open).toContain("OpenPlan does not record later retention payments or release dates.");
+    expect(open).not.toMatch(/inventing one|funder&#39;s promise/);
+  });
+
+  it("does not infer a release from an imported close or an unknown balance", () => {
+    const closure = { basis: "recorded_on_import", closedOn: null, note: null, releasedAmount: null };
+    const imported = renderFixture({ award: { closure } });
+    expect(positionRow(imported, "Award ceiling minus gross claims")).toContain("Closed award. This difference is not available for new claims.");
+    expect(positionRow(imported, "Award close-out")).toContain("Recorded as closed on import");
+    expect(imported).not.toContain("Balance released at close-out");
+    expect(imported).toContain("This closed award shows withheld retention. Check the payment records with the funder.");
+    expect(imported).not.toContain("Keep the award open");
+    const unknown = renderFixture({ award: { closure: { ...closure, basis: "reconciled_with_balance" } } });
+    expect(positionRow(unknown, "Balance released at close-out")).toContain("Not recorded");
+    expect(positionRow(unknown, "Balance released at close-out")).not.toContain("$");
+  });
+
+  it("keeps each recorded calendar day together and lets a missing date wrap", () => {
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const cells = (selector: string) => Array.from(doc.querySelectorAll(selector), (el) => el.textContent);
+    expect(cells(".invoices tbody tr:first-child time")).toEqual(["2026-01-15", "2026-02-14", "2026-02-10"]);
+    expect(cells(".invoices tbody tr:nth-child(2) time")).toEqual(["2026-02-20", "2026-03-22"]);
+    expect(cells(".invoices tbody tr:nth-child(2) td:nth-child(5) .empty")).toEqual(["Not recorded"]);
+    expect(cells("table.lines time")).toContain("2026-01-08");
+    expect(doc.querySelector("style")?.textContent).toMatch(/table\.lines time\s*\{\s*white-space:\s*nowrap;/);
   });
 
   it("counts the records behind each figure, on the same row as the figure", () => {
@@ -540,14 +584,14 @@ describe("nothing unrecorded is rendered as a zero", () => {
 
     expect(positionRow(html, "Recorded award ceiling")).toContain("Not recorded");
     expect(positionRow(html, "Recorded award ceiling")).not.toContain("$");
-    expect(positionRow(html, "Remaining against recorded award ceiling")).toContain("Not recorded");
-    expect(positionRow(html, "Remaining against recorded award ceiling")).not.toContain("$");
+    expect(positionRow(html, "Award ceiling minus gross claims")).toContain("Not recorded");
+    expect(positionRow(html, "Award ceiling minus gross claims")).not.toContain("$");
     expect(html).toContain("No award ceiling is recorded on this award");
 
     // …and the same guard proves the rows DO carry figures when they exist.
     const recorded = renderFixture();
     expect(positionRow(recorded, "Recorded award ceiling")).toContain("$100,000.00");
-    expect(positionRow(recorded, "Remaining against recorded award ceiling")).toContain("$35,000.00");
+    expect(positionRow(recorded, "Award ceiling minus gross claims")).toContain("$35,000.00");
   });
 
   it("shows a negative remainder as an over-claim rather than clamping it to zero", () => {
@@ -566,7 +610,7 @@ describe("nothing unrecorded is rendered as a zero", () => {
     expect(undatedPayment.paidWithNoDateCount).toBe(1);
     const html = renderFixture({ ledger: undatedPayment });
     expect(html).toContain("1 invoice record is marked paid with no payment date recorded");
-    expect(html).toContain("has not been substituted");
+    expect(html).toContain("The payment date remains unknown.");
   });
 
   it("does not print the over-claim alert when the award is within its authorization", () => {
@@ -658,9 +702,9 @@ describe("the packet's honesty furniture", () => {
 
   it("renders every disclosure the ledger's partition needs", () => {
     const html = renderFixture();
-    expect(html).toContain("Approved for payment is a funder&#39;s promise, not a deposit");
-    expect(html).toContain("Retention is treated as withheld per invoice");
-    expect(html).toContain("Retention released at closeout is not tracked here");
+    expect(html).toContain("Only requests marked paid count toward payments. Approval alone does not confirm payment.");
+    expect(html).toContain("Retention on paid requests counts as withheld. On unpaid requests it is proposed.");
+    expect(html).toContain("OpenPlan does not record later retention payments or release dates.");
     expect(html).toContain("internal review, submitted, approved for payment, and paid");
   });
 
@@ -907,5 +951,9 @@ it("keeps managed terms and worksheet text unchanged by an ordinary dedicated ex
     expect(built.ledger.managed?.invoices.state).toBe("exact");
     return renderFixture({ ledger: built.ledger });
   };
-  expect(renderManaged("An ordinary note cannot change managed terms")).toBe(renderManaged(null));
+  const original = renderManaged(null);
+  expect(renderManaged("An ordinary note cannot change managed terms")).toBe(original);
+  expect(original).toContain("Keep the award open while the funder holds retention.");
+  expect(original).toContain("Award ceiling minus gross claims");
+  expect(original).toContain("Check the award terms for spending authority.");
 });

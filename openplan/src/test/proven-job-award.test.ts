@@ -133,6 +133,25 @@ describe("the fourth proven job's example", () => {
     }
   });
 
+  it("accepts wrapping in the spending and closeout notes", () => {
+    const record = proven();
+    editPdf(record, "county", "worksheet-open", (text) => swap(text, "Check the award terms for spending authority.", "Check the award terms\n    for spending authority."));
+    editPdf(record, "county", "worksheet-closed", (text) => swap(text, "Closed award. This difference is not available for new claims.", "Closed award. This difference is not\n    available for new claims."));
+    editPdf(record, "county", "worksheet-closed", (text) => swap(text, "Award ceiling minus net payments at closeout.", "Award ceiling minus net\n    payments at closeout."));
+    expect(() => check(record)).not.toThrow();
+  });
+
+  it.each([
+    ["worksheet-open", "Award ceiling minus gross claims", "Check the award terms for spending authority.", "The award terms authorize this amount."],
+    ["worksheet-closed", "Award ceiling minus gross claims", "Closed award. This difference is not available for new claims.", "Closed award. This difference is available for new claims."],
+    ["worksheet-closed", "Award ceiling minus gross claims", "Closed award. This difference is not available for new claims.", "Closed award. This difference is not available for new claims. Available to spend."],
+    ["worksheet-closed", "Balance released at close-out", "Award ceiling minus net payments at closeout.", "Award ceiling minus gross payments at closeout."],
+  ])("refuses a misleading %s note on %s even when the amount agrees (case %#)", (kind, label, expected, wrong) => {
+    const record = proven();
+    editPdf(record, "county", kind, (text) => swap(text, expected, wrong));
+    refused(record, `county journey ${kind} PDF "${label}" does not say "${expected}"`);
+  });
+
   it("is still accepted when the browser sets each amount beside its label, or below its note", () => {
     // No rule reads a fixed line. A row's cell is centred, so Chrome can set
     // its amount beside the label, between the label and its note, or after
@@ -338,7 +357,7 @@ describe("rule 4: money recomputed from the record, compared with both worksheet
 
   it("refuses a row printed twice", () => {
     const record = proven();
-    editPdf(record, "county", "worksheet-closed", afterLine("Remaining against recorded award ceiling", "  Recorded award ceiling                $200,000.00"));
+    editPdf(record, "county", "worksheet-closed", afterLine("Award ceiling minus gross claims", "  Recorded award ceiling                $200,000.00"));
     refused(record, 'county journey worksheet-closed PDF must print the row "Recorded award ceiling" exactly once');
   });
 

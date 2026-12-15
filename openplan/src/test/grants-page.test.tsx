@@ -4,7 +4,7 @@ import { buildProjectJurisdictionReadinessExportPayload } from "@/lib/jurisdicti
 import { jurisdictionReadinessRegistrySha256 } from "@/lib/jurisdiction-readiness/custody";
 import { exactCountResult } from "./helpers/exact-count-result";
 import * as grantModeling from "@/lib/grants/modeling-evidence";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import type { ComponentPropsWithoutRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -40,7 +40,7 @@ const fundingOpportunityDecisionControlsMock = vi.fn();
 
 const fundingOpportunitiesOrderMock = vi.fn();
 const fundingOpportunitiesEqMock = vi.fn(() => ({ order: (...args: unknown[]) => fundingOpportunitiesOrderMock(...args).then(exactCountResult) }));
-const fundingOpportunitiesSelectMock = vi.fn(() => ({ eq: fundingOpportunitiesEqMock }));
+const fundingOpportunitiesSelectMock = vi.fn((_columns: string) => ({ eq: fundingOpportunitiesEqMock }));
 
 const projectsOrderMock = vi.fn();
 const projectsEqMock = vi.fn(() => ({ order: projectsOrderMock }));
@@ -608,6 +608,71 @@ describe("GrantsPage", () => {
       auth: { getUser: authGetUserMock },
       from: fromMock,
     });
+  });
+
+  it.each([
+    [0, 1], [1, 0], [1, 1], [0, 0],
+  ])("distinguishes %i opportunities marked awarded from %i recorded awards", async (markedAwarded, recordedAwards) => {
+    const opportunities = await fundingOpportunitiesOrderMock();
+    fundingOpportunitiesOrderMock.mockResolvedValue({ data: [{
+      ...opportunities.data[0], opportunity_status: markedAwarded ? "awarded" : "open",
+      decision_state: "monitor", has_source_backed_issuance: false,
+    }], error: null });
+    if (recordedAwards) {
+      seedComposerStackAward();
+      const awards = await fundingAwardsOrderMock();
+      fundingAwardsOrderMock.mockResolvedValue({ data: [{
+        ...awards.data[0], funding_opportunity_id: "opp-1", awarded_amount: 200000,
+      }], error: null });
+    }
+    await renderPage({ tab: "awards" });
+    const figures = document.querySelector<HTMLDListElement>('dl[aria-label="Grant figures"]')!;
+    expect(figures).not.toBeNull();
+    const figure = within(figures).getByText("Opportunities marked awarded", { selector: "dt" }).parentElement!;
+    expect(within(figure).getByText(String(markedAwarded), { selector: "dd[data-figure]" })).toBeInTheDocument();
+    expect(within(figure).getByText(`${recordedAwards} recorded award${recordedAwards === 1 ? "" : "s"}`, { selector: "dd.figure-row-note" })).toBeInTheDocument();
+    const opportunityColumns = fundingOpportunitiesSelectMock.mock.calls[0][0];
+    const awardColumns = fundingAwardsSelectMock.mock.calls[0][0];
+    for (const field of ["opportunity_status", "has_source_backed_issuance"]) expect(opportunityColumns.split(/,\s*/)).toContain(field);
+    for (const field of ["id", "funding_opportunity_id", "project_id"]) expect(awardColumns.split(/,\s*/)).toContain(field);
+    if (recordedAwards) {
+      const register = document.getElementById("grants-awards-reimbursement")!;
+      expect(within(register).getByText("Award records").parentElement!.querySelector(".module-summary-value")).toHaveTextContent("1");
+      expect(within(register).getByText("Committed dollars").parentElement!.querySelector(".module-summary-value")).toHaveTextContent("$200,000.00");
+    }
+  });
+
+  it.each([1, 2])("keeps recorded awards visible beside %i projects missing an award record", async (missingProjects) => {
+    seedComposerStackAward();
+    const summary = await loadWorkspaceOperationsSummaryForWorkspaceMock();
+    loadWorkspaceOperationsSummaryForWorkspaceMock.mockResolvedValue({ ...summary, counts: {
+      ...summary.counts, projectFundingAwardRecordProjects: missingProjects,
+    } });
+    await renderPage();
+    const figure = screen.getByText("Opportunities marked awarded", { selector: "dt" }).parentElement!;
+    expect(within(figure).getByText("0", { selector: "dd[data-figure]" })).toBeInTheDocument();
+    expect(within(figure).getByText(`1 recorded award. ${missingProjects} project${missingProjects === 1 ? "" : "s"} missing an award record`)).toBeInTheDocument();
+  });
+
+  it.each(["opportunities", "awards"])("shows unavailable rather than zero when the %s read fails", async (source) => {
+    const query = source === "opportunities" ? fundingOpportunitiesOrderMock : fundingAwardsOrderMock;
+    query.mockResolvedValue({ data: null, count: null, error: { message: "read denied" } });
+    await renderPage({ tab: "awards" });
+    expect(screen.getByRole("status")).toHaveTextContent("Complete grant funding details are unavailable. Totals remain unassessed.");
+    expect(screen.queryByText("Opportunities marked awarded", { selector: "dt" })).toBeNull();
+    expect(document.getElementById("grants-awards-reimbursement")).toBeNull();
+  });
+
+  it("keeps recorded awards distinct from unavailable project summaries", async () => {
+    seedComposerStackAward();
+    projectsOrderMock.mockResolvedValue({ data: null, error: { message: "read denied" } });
+    await renderPage({ tab: "awards" });
+    const register = document.getElementById("grants-awards-reimbursement")!;
+    expect(within(register).getByText("Projects unavailable")).toBeInTheDocument();
+    expect(within(register).getByText("Project award summaries unavailable")).toBeInTheDocument();
+    expect(within(register).queryByText("No recorded awards yet")).toBeNull();
+    const figure = screen.getByText("Opportunities marked awarded", { selector: "dt" }).parentElement!;
+    expect(within(figure).getByText("1 recorded award")).toBeInTheDocument();
   });
 
   it("shows dedicated ceiling explanations without exposing general notes in the grants register", async () => {

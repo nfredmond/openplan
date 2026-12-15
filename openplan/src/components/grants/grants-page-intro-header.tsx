@@ -52,12 +52,13 @@ export function GrantsPageIntroHeader({
           { label: "Closing in 14 days", value: closingSoonCount },
           { label: "Pursuing", value: pursueCount, note: `${monitorCount} being watched` },
           {
-            label: "Awarded",
+            label: "Opportunities marked awarded",
             value: awardedCount,
-            note:
+            note: `${fundingAwardsCount} recorded award${fundingAwardsCount === 1 ? "" : "s"}${
               missingAwardRecords > 0
-                ? `${missingAwardRecords} project${missingAwardRecords === 1 ? "" : "s"} missing an award record`
-                : `${fundingAwardsCount} award record${fundingAwardsCount === 1 ? "" : "s"}`,
+                ? `. ${missingAwardRecords} project${missingAwardRecords === 1 ? "" : "s"} missing an award record`
+                : ""
+            }`,
           },
         ]}
       />

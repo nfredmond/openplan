@@ -126,6 +126,16 @@ describe.skipIf(!POPPLER || !CHROME)("real worksheets printed by Chrome", () => 
     expect(() => check(record)).not.toThrow();
     // The process each worksheet names is its role's, read back from the PDF.
     for (const entry of record.journeys) {
+      for (const pdf of entry.pdfs) {
+        const rows = pdftotextPages(path.join(root, pdf.path)).join("\n").split(/\r?\n/);
+        const paid = rows.filter((line) => /^\s*INV-(?:1|2A)\s+Paid\s/.test(line));
+        expect(paid, pdf.kind).toHaveLength(pdf.kind === "worksheet-open" ? 1 : 2);
+        for (const line of paid) {
+          const number = line.trim().split(/\s+/)[0];
+          const request = entry.requests.find((item: Json) => item.number === number);
+          expect(line.match(/\b\d{4}-\d{2}-\d{2}\b/g), number).toEqual([request.invoiceDate, request.paidDate]);
+        }
+      }
       const text = pdftotextPages(path.join(root, entry.pdfs[1].path)).join("\n");
       expect(text).toContain(`Process: ${JOB.award.profiles.byRole[entry.role].profileName}`);
     }

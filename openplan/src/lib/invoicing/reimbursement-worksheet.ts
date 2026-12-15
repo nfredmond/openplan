@@ -1,4 +1,4 @@
-import { subtractMoney, type ExactMoneyAmount } from "@/lib/money/optional-amount";
+import { compareMoney, subtractMoney, type ExactMoneyAmount } from "@/lib/money/optional-amount";
 /**
  * THE REIMBURSEMENT WORKSHEET — the printable packet an agency takes into a
  * reimbursement claim against its funder.
@@ -359,6 +359,13 @@ function textOr(value: string | null | undefined, fallback: string): string {
   return trimmed && trimmed.length > 0 ? esc(trimmed) : fallback;
 }
 
+// Keep a recorded day together in print. Missing dates can wrap normally.
+function worksheetDate(value: string | null | undefined): string {
+  const date = value?.trim();
+  if (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) return `<time>${esc(date)}</time>`;
+  return textOr(date, '<span class="empty">Not recorded</span>');
+}
+
 function periodLabel(period: WorksheetPeriod | null): string {
   const start = period?.start?.trim();
   const end = period?.end?.trim();
@@ -373,6 +380,16 @@ function figureRow(label: string, value: string, note?: string): string {
       </tr>`;
 }
 
+function ceilingComparison(value: string, award: WorksheetAward): string {
+  return figureRow(
+    "Award ceiling minus gross claims",
+    value,
+    award.closure
+      ? "Closed award. This difference is not available for new claims."
+      : "Check the award terms for spending authority."
+  );
+}
+
 function ledgerSection(data: ReimbursementWorksheetData): string {
   const { ledger } = data;
   if (ledger.managed) {
@@ -382,7 +399,10 @@ function ledgerSection(data: ReimbursementWorksheetData): string {
       figureRow("Claimed gross",fmt(invoices.grossClaimed)),figureRow("Paid net",fmt(invoices.paid)),figureRow("Outstanding net",fmt(invoices.outstanding)),
       figureRow("Retention withheld on paid invoices",fmt(invoices.retentionHeld)),figureRow("Proposed retention on unpaid claims",fmt(invoices.retentionPending)),
       figureRow("Draft net, not claimed",fmt(invoices.draft)),figureRow("Rejected gross",fmt(invoices.rejected)),
-      figureRow("Remaining against recorded award ceiling",fmt(funding.ceiling !== null && invoices.grossClaimed !== null ? subtractMoney(funding.ceiling,invoices.grossClaimed):null))].join("");
+      ceilingComparison(
+        fmt(funding.ceiling !== null && invoices.grossClaimed !== null ? subtractMoney(funding.ceiling, invoices.grossClaimed) : null),
+        data.award
+      )].join("");
     return `<section><h2>Version-bound award ledger</h2><p>${esc(funding.currency ?? "Currency unassessed")}. Amounts compare recorded ceilings, claims and payments. They do not establish spending authorization.</p><table>${rows}</table><p>${esc([...funding.reasons,...invoices.reasons].join("; "))}</p><p>Terms: ${esc(JSON.stringify(funding.versions))}</p><h3>Invoice terms versions</h3><ul>${invoices.rows.map((i) => `<li>${esc(i.id ?? "Invoice")} | ${esc(i.status ?? "unknown")} | original terms ${esc(i.award_handoff_revision_id ?? "unbound")} | current applicability ${esc(i.handoff_applicable_revision_id ?? "not recorded")} | ${esc(i.currency_code ?? "currency unknown")} | gross ${i.currency_code?formatMoney(i.amount,{precision:"cents",currency:i.currency_code,currencyDisplay:"code"}):"Unassessed"} | retention ${i.currency_code?formatMoney(i.retention_amount,{precision:"cents",currency:i.currency_code,currencyDisplay:"code"}):"Unassessed"} | net ${i.currency_code?formatMoney(i.net_amount,{precision:"cents",currency:i.currency_code,currencyDisplay:"code"}):"Unassessed"}</li>`).join("")}</ul></section>`;
   }
   const resolvedCurrency = resolveWorksheetCurrency(data);
@@ -404,7 +424,7 @@ function ledgerSection(data: ReimbursementWorksheetData): string {
               figureRow(
                 "Balance released at close-out",
                 formatNullableAmount(closure.releasedAmount, currency),
-                "the recorded ceiling minus paid requests when the award closed"
+                "Award ceiling minus net payments at closeout."
               ),
             ]
           : []),
@@ -439,7 +459,7 @@ function ledgerSection(data: ReimbursementWorksheetData): string {
       formatAmount(ledger.retentionPendingOnUnpaid, currency),
       "proposed, not yet withheld"
     ),
-    figureRow("Remaining against recorded award ceiling", formatNullableAmount(ledger.remainingAgainstCeiling, currency)),
+    ceilingComparison(formatNullableAmount(ledger.remainingAgainstCeiling, currency), data.award),
     figureRow(
       "Drafted, not yet claimed (net)",
       formatAmount(ledger.draftedNotClaimed, currency),
@@ -461,7 +481,7 @@ function ledgerSection(data: ReimbursementWorksheetData): string {
   ].join("\n");
 
   const overClaimNotice = overClaimed
-    ? `<p class="alert">Claims against this award exceed its recorded award ceiling. The remaining figure above is negative and is shown as recorded, not clamped to zero.</p>`
+    ? `<p class="alert">Claims against this award exceed its recorded award ceiling. The difference above shows the excess as a negative amount.</p>`
     : "";
 
   // The currency, named on the document. Every figure below used to be
@@ -585,9 +605,9 @@ function invoiceSection(data: ReimbursementWorksheetData, selection: WorksheetIn
         <td>${esc(statusLabel(line.status))}${
           line.rejectionReason ? `<span class="row-note">${esc(line.rejectionReason)}</span>` : ""
         }</td>
-        <td>${textOr(line.invoiceDate, "<span class=\"empty\">Not recorded</span>")}</td>
-        <td>${textOr(line.dueDate, "<span class=\"empty\">Not recorded</span>")}</td>
-        <td>${textOr(line.paidDate, "<span class=\"empty\">Not recorded</span>")}</td>
+        <td>${worksheetDate(line.invoiceDate)}</td>
+        <td>${worksheetDate(line.dueDate)}</td>
+        <td>${worksheetDate(line.paidDate)}</td>
         <td class="num">${formatAmount(line.grossAmount, currency)}</td>
         <td class="num">${formatAmount(line.retentionWithheld, currency)}</td>
         <td class="num">${formatAmount(line.netAmount, currency)}</td>
@@ -665,7 +685,7 @@ function costSection(data: ReimbursementWorksheetData): string {
   const rows = costs.lines
     .map(
       (line) => `<tr>
-        <td>${textOr(line.entryDate, "<span class=\"empty\">Not recorded</span>")}</td>
+        <td>${worksheetDate(line.entryDate)}</td>
         <td>${textOr(line.description, "<span class=\"empty\">No description</span>")}</td>
         <td>${textOr(line.vendorLabel, "<span class=\"empty\">Not recorded</span>")}</td>
         <td class="num">${formatAmount(line.amount, currency)}</td>
@@ -755,21 +775,26 @@ function checklistSection(data: ReimbursementWorksheetData): string {
 }
 
 function disclosureSection(data: ReimbursementWorksheetData): string {
+  const held = data.ledger.managed ? data.ledger.managed.invoices.retentionHeld : data.ledger.retentionHeld;
   const disclosures: string[] = [
     "Claimed figures cover invoice records at internal review, submitted, approved for payment, and paid. Drafts and rejected records are reported above and are in no total.",
-    "Approved for payment is a funder's promise, not a deposit. Only records marked paid are counted as paid.",
-    "Retention is treated as withheld per invoice: it counts as held only on invoices marked paid, and is reported as proposed on claims not yet paid.",
-    data.ledger.retentionHeld > 0
-      ? "Retention released at closeout is not tracked here. Keep the award open while the funder holds retention. OpenPlan cannot yet record a later retention payment."
-      : "Retention released at closeout is not tracked here. OpenPlan records no retention release date, and inventing one would be a figure nobody entered.",
+    "Only requests marked paid count toward payments. Approval alone does not confirm payment.",
+    "Retention on paid requests counts as withheld. On unpaid requests it is proposed.",
+    "OpenPlan does not record later retention payments or release dates.",
   ];
+
+  if (held !== null && compareMoney(held, 0) > 0) {
+    disclosures.push(data.award.closure
+      ? "This closed award shows withheld retention. Check the payment records with the funder."
+      : "Keep the award open while the funder holds retention.");
+  }
 
   if (data.ledger.paidWithNoDateCount > 0) {
     const count = data.ledger.paidWithNoDateCount;
     disclosures.push(
       `${count} invoice record${count === 1 ? " is" : "s are"} marked paid with no payment date recorded. ${
         count === 1 ? "It is" : "They are"
-      } counted as paid; the date is simply unknown and has not been substituted.`
+      } included in paid totals. The payment date remains unknown.`
     );
   }
 
@@ -813,6 +838,9 @@ const DOCUMENT_STYLES = `
   .row-note { display: block; color: #6a7690; font-size: 10px; }
   table.lines th { text-align: left; font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; color: #6a7690; border-bottom: 1px solid #c6cdda; padding: 5px 8px; }
   table.lines td { border-bottom: 1px solid #e4e8ef; padding: 6px 8px; vertical-align: top; }
+  table.lines time { white-space: nowrap; }
+  .invoices table.lines :is(th, td) { padding-inline: 5px; }
+  .invoices table.lines td:nth-child(-n+2) { overflow-wrap: anywhere; }
   table.lines tr.ceiling-explanation { break-inside: avoid; page-break-inside: avoid; }
   table.lines tr.ceiling-explanation td { white-space: pre-wrap; overflow-wrap: anywhere; }
   table.lines tfoot th { border-top: 2px solid #1a2330; border-bottom: none; text-align: right; }
