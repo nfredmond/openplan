@@ -33,14 +33,15 @@ if MEASURE_SQL:
 AWARD_SQL = os.environ.get('SCOPE') == 'datesql'
 AWARD_PACKET = os.environ.get('SCOPE') == 'awardsql'
 GRANT_BUILD = os.environ.get('SCOPE') == 'awards462'
-if AWARD_SQL or AWARD_PACKET or GRANT_BUILD:
+OVERLAP = os.environ.get('SCOPE') == 'overlap'
+if AWARD_SQL or AWARD_PACKET or GRANT_BUILD or OVERLAP:
     PIN = '4ef6f364a04e10cb4caed61f1a5baaeb1c3a3eae'
     TREE = 'f825dadfaab3d9dcb9a0c23be971414a0ba8ec34'
     VERSION = '20261215000300'
     MIGRATION = VERSION + '_award_workspace_payment_dates.sql'
     MIGRATION_HASH = '720cb75df3c352ddf22196ccef998e73123f0bfa529d395dd2cd47cb6a443a3c'
     COUNT = 462
-if AWARD_PACKET:
+if AWARD_PACKET or OVERLAP:
     PIN = 'fb23be3114250103cf8a13e62420f611d3103980'
     TREE = '4423cc6518f2ff25fdc0f292ab0a787d99e2ef61'
 if GRANT_BUILD:
@@ -150,11 +151,11 @@ def prepare():
                        executor='GitHub Actions Python and PostgreSQL',configSha256=digest(config),migrationSha256=MIGRATION_HASH)
         return
     shutil.copytree(migrations,destination)
-    if AWARD_SQL or GRANT_BUILD:
+    if AWARD_SQL or GRANT_BUILD or OVERLAP:
         pg=STACK/'supabase/.temp/postgres-version'
         pg.parent.mkdir()
         pg.write_text('17.11.0.006')
-        if AWARD_SQL:
+        if AWARD_SQL or OVERLAP:
             receipt.update(scope='Isolated PostgreSQL reimbursement dates',configSha256=digest(config),migrationSha256=MIGRATION_HASH)
             return
     receipt['configSha256']=digest(config)
@@ -597,14 +598,14 @@ def main():
     require(os.environ.get('GITHUB_REPOSITORY')=='nfredmond/openplan' and os.environ.get('GITHUB_REF')=='refs/heads/work/rehearsal-runner-20261213'
         and os.environ.get('GITHUB_EVENT_NAME')=='workflow_dispatch' and os.environ.get('GITHUB_ACTOR')=='nfredmond','manual run only')
     scope=os.environ.get('SCOPE')
-    required={'all':['report','finance','county','city','tribal-area'],'report':['report'],'report458':['report'],'finance':['finance'],'awards':['county','city','tribal-area'],'awards462':['county','city','tribal-area'],'rail':['tribal-area'],'queue':['queue'],'delivery':['queue','report','county'],'recipient461':['recipient'],'controls':[],'measuresql':[],'datesql':[],'dateapp':[],'awardsql':[]}[scope]
+    required={'all':['report','finance','county','city','tribal-area'],'report':['report'],'report458':['report'],'finance':['finance'],'awards':['county','city','tribal-area'],'awards462':['county','city','tribal-area'],'rail':['tribal-area'],'queue':['queue'],'delivery':['queue','report','county'],'recipient461':['recipient'],'controls':[],'measuresql':[],'datesql':[],'dateapp':[],'awardsql':[],'overlap':[]}[scope]
     record('Check application and test boundary')
     source()
     prepare()
     require(not output('docker','ps','-a','--filter','label=com.supabase.cli.project='+PROJECT,'--format','{{.ID}}'),'stack already exists')
     receipt['versions']={tool:output(tool,'--version').splitlines()[0] for tool in ['google-chrome','node','npm']}
     record('Install locked packages')
-    for pkg in ([APP] if MEASURE_SQL or AWARD_SQL or AWARD_PACKET else [APP,REPO/'qa-harness']):
+    for pkg in ([APP] if MEASURE_SQL or AWARD_SQL or AWARD_PACKET or OVERLAP else [APP,REPO/'qa-harness']):
         require(launch('npm','ci','--no-audit','--no-fund',cwd=pkg,seconds=400)==0,'package install')
     source()
     if scope in ('controls','dateapp'):
@@ -624,7 +625,7 @@ def main():
         source()
     record('Start disposable Supabase and check catalog')
     network=[]
-    if MEASURE_SQL or AWARD_SQL or AWARD_PACKET or GRANT_BUILD:
+    if MEASURE_SQL or AWARD_SQL or AWARD_PACKET or GRANT_BUILD or OVERLAP:
         # The CLI normally binds all host addresses. Constrain this new bridge to loopback.
         bridge='measure-job-'+os.environ['GITHUB_RUN_ID']+'-'+os.environ['GITHUB_RUN_ATTEMPT']
         require(re.fullmatch('measure-job-[0-9]+-[0-9]+',bridge),'network label')
@@ -642,6 +643,17 @@ def main():
         from award_packet import rehearse
         receipt['awardPacketPins']=json.loads((CHECKS/'award-pins.json').read_bytes())
         rehearse(REPO,CHECKS,OUTPUT,receipt,record,require)
+        source()
+        return
+    if OVERLAP:
+        from award_overlap import check_overlap
+        try:
+            check_overlap(APP,OUTPUT,receipt,record,require)
+        except Exception as exc:
+            frames=__import__('traceback').extract_tb(exc.__traceback__)
+            receipt['overlapStop']={'lines':[f.lineno for f in frames if Path(f.filename).name=='award_overlap.py'],
+                'guard':str(exc) if isinstance(exc,RuntimeError) and re.fullmatch(r'overlap [A-Za-z0-9 ._+:-]{1,80}',str(exc)) else type(exc).__name__}
+            raise
         source()
         return
     if AWARD_SQL:
