@@ -30,11 +30,12 @@ const bodies = {
   profile: { notes: "Approved note" }, opportunity: { projectId, title: "Synthetic opportunity" },
   decision: { decisionState: "pursue" }, invoice: { workspaceId, fundingAwardId },
 };
-function fixture(action: AssistantQuickLinkExecuteAction, existingProfile = false) {
+function fixture(action: AssistantQuickLinkExecuteAction, existingProfile = false, managed: "invoice" | "award" | null = null) {
   let consumed = false;
   const writes: { table: string; operation: string; value: Record<string, unknown> }[] = [];
   const audits: Record<string, unknown>[] = [];
   const selects: { table: string; columns: string }[] = [];
+  const filters: [string, string, string, unknown][] = [];
   const inputHash = hashAssistantActionPayload(action);
   h.service = { from(table: string) {
     if (table === "assistant_action_executions") return { insert: async (value: Record<string, unknown>) => { audits.push(value); return { error: null }; } };
@@ -53,20 +54,23 @@ function fixture(action: AssistantQuickLinkExecuteAction, existingProfile = fals
       }
       const data = table === "workspace_members" ? { workspace_id: workspaceId, role: "admin" }
         : table === "projects" ? { id: projectId, workspace_id: workspaceId, name: "Synthetic project" }
-        : table === "billing_invoice_records" ? { id: invoiceId, workspace_id: workspaceId, project_id: projectId, funding_award_id: null }
-        : table === "funding_awards" ? { id: fundingAwardId, workspace_id: workspaceId, project_id: projectId } : null;
+        : table === "workspaces" ? { time_zone: "UTC", home_country_code: "US" }
+        : table === "billing_invoice_records" ? { id: invoiceId, workspace_id: workspaceId, project_id: projectId, funding_award_id: null, status: "draft", amount: "400.00", invoice_date: null, award_handoff_revision_id: managed === "invoice" ? approvalId : null }
+        : table === "funding_awards" ? { id: fundingAwardId, workspace_id: workspaceId, project_id: projectId, latest_handoff_revision_id: managed === "award" ? approvalId : null } : null;
       if (!data) throw new Error(`Unexpected read: ${table}`);
       return { data, error: null };
     };
     const mutate = (operation: string, value: Record<string, unknown>) => { write = { table, operation, value }; writes.push(write); return q; };
     const q = {
-      select: (columns: string) => { selects.push({ table, columns }); return q; }, eq: () => q,
+      select: (columns: string) => { selects.push({ table, columns }); return q; },
+      eq: (column: string, value: unknown) => { if (write) filters.push([table, column, "eq", value]); return q; },
+      filter: (column: string, operator: string, value: unknown) => { filters.push([table, column, operator, value]); return q; },
       insert: (value: Record<string, unknown>) => mutate("insert", value), upsert: (value: Record<string, unknown>) => mutate("upsert", value), update: (value: Record<string, unknown>) => mutate("update", value),
       single: async () => read(), maybeSingle: async () => read(),
     };
     return q;
   } };
-  return { writes, audits, selects, inputHash, get consumed() { return consumed; } };
+  return { writes, audits, selects, filters, inputHash, get consumed() { return consumed; } };
 }
 function route(lane: Lane, request: NextRequest) {
   if (lane === "profile") return profile(request, { params: Promise.resolve({ projectId }) });
@@ -92,7 +96,16 @@ describe("financial routes bind the complete agent write to the registered actio
     expect(f.audits).toMatchObject([{ actor_kind: "planner_agent", outcome: "succeeded", approval_id: approvalId }]);
     expect(f.selects.find(s => s.table === "assistant_action_approvals")?.columns).toBe("id, workspace_id, user_id, action_kind, input_hash, expires_at, consumed_at, created_at");
     if (lane === "profile") expect(f.writes[0]).toMatchObject({ operation: "insert", value: { notes: "Approved note", funding_need_amount: null, local_match_need_amount: null } });
-    if (lane === "invoice") expect(f.writes[0].value).toEqual({ project_id: projectId, funding_award_id: fundingAwardId, status: undefined });
+    if (lane === "invoice") {
+      expect(f.writes[0].value).toEqual({ project_id: projectId, funding_award_id: fundingAwardId, status: undefined });
+      expect(f.filters).toEqual([
+        ["billing_invoice_records", "id", "eq", invoiceId], ["billing_invoice_records", "project_id", "eq", projectId],
+        ["billing_invoice_records", "funding_award_id", "is", null], ["billing_invoice_records", "status", "eq", "draft"],
+        ["billing_invoice_records", "workspace_id", "eq", workspaceId], ["billing_invoice_records", "amount", "eq", "400.00"],
+      ]);
+      expect(f.selects).toContainEqual({ table: "billing_invoice_records", columns: "id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount, invoice_date" });
+      expect(f.selects).toContainEqual({ table: "funding_awards", columns: "id, workspace_id, project_id, latest_handoff_revision_id, current_handoff_revision_id, currency_code" });
+    }
     if (lane === "decision") expect(Object.keys(f.writes[0].value).sort()).toEqual(["decided_at", "decision_state"]);
     if (lane === "opportunity") expect(f.writes[0].value).toMatchObject({ opportunity_status: "upcoming", decision_state: "monitor", expected_award_amount: null });
   });
@@ -131,6 +144,7 @@ describe("financial routes bind the complete agent write to the registered actio
     ...["status", "decisionState", "agencyName", "ownerLabel", "cadenceLabel", "expectedAwardAmount", "opensAt", "decisionDueAt", "fitNotes", "readinessNotes", "decisionRationale", "decidedAt", "summary", "pursuitKind", "solicitationNumber", "submissionFormatNote", "questionsDueAt"].map(key => ["opportunity", { [key]: key === "expectedAwardAmount" ? 9999999 : "unapproved" }] as [Lane, Record<string, unknown>]),
     ...["title", "status", "agencyName", "ownerLabel", "cadenceLabel", "expectedAwardAmount", "opensAt", "closesAt", "decisionDueAt", "fitNotes", "readinessNotes", "decisionRationale", "decidedAt", "summary"].map(key => ["decision", { [key]: key === "expectedAwardAmount" ? 9999999 : "unapproved" }] as [Lane, Record<string, unknown>]),
     ["invoice", { status: "paid" }],
+    ["invoice", { reviewedLink: { projectId, fundingAwardId: null, awardProjectId: projectId } }],
     ...(["profile", "opportunity", "decision", "invoice"] as Lane[]).map(lane => [lane, { unknownFutureField: "must not be stripped first" }] as [Lane, Record<string, unknown>]),
   ];
   it.each(extras)("refuses %s extra fields %j before approval or write", async (lane, extra) => {
@@ -138,6 +152,11 @@ describe("financial routes bind the complete agent write to the registered actio
     const response = await route(lane, request({ ...bodies[lane], ...extra }, f.inputHash));
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({ error: "Planner Agent action carried fields outside its own payload" });
+    expect(f.consumed).toBe(false); expect(f.writes).toEqual([]); expect(f.audits).toEqual([]);
+  });
+  it.each(["invoice", "award"] as const)("refuses an agent link involving a managed %s before consuming approval", async managed => {
+    const f = fixture(actions.invoice, false, managed);
+    expect((await route("invoice", request(bodies.invoice, f.inputHash))).status).toBe(403);
     expect(f.consumed).toBe(false); expect(f.writes).toEqual([]); expect(f.audits).toEqual([]);
   });
   it.each([null, undefined])("refuses agent unlink or missing award %s without falling through to manual update", async fundingAwardId => {

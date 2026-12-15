@@ -59,6 +59,19 @@ describe("invoice award review lifecycle, prepared and unrun",()=>{
     expect(body).not.toHaveProperty("projectId");
   });
 
+  it("rejects conflicting project defaults even when the returned award matches the award option", async () => {
+    const other = handoffId(51);
+    const get = vi.fn(async () => response({ ...terms(), award: { ...terms().award, project_id: other } }));
+    vi.stubGlobal("fetch", get);
+    render(<InvoiceRecordComposer {...props} fundingAwards={[{ ...props.fundingAwards[0], projectId: other }]} />);
+    open();
+    expect(await within(dialog()).findByRole("alert")).toHaveTextContent("Award terms do not match the selected workspace and project.");
+    expect(within(dialog()).queryByRole("checkbox", { name: reviewName })).toBeNull();
+    toSubmit();
+    expect(saveButton()).toBeDisabled();
+    expect(get).toHaveBeenCalledTimes(1);
+  });
+
   it.each([null, handoffId(51)])("refuses a changed award project %s on the final read of a projectless invoice", async (returnedProject) => {
     const fetchMock = vi.fn().mockResolvedValueOnce(response(terms())).mockResolvedValueOnce(
       response({ ...terms(), award: { ...terms().award, project_id: returnedProject } })

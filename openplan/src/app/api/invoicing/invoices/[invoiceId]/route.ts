@@ -43,6 +43,11 @@ const patchBillingInvoiceSchema = z
     awardHandoffRevisionId: z.string().uuid().optional(),
     currencyCode: z.string().regex(/^[A-Z]{3}$/).optional(),
     fundingAwardId: z.union([z.string().uuid(), z.null()]).optional(),
+    reviewedLink: z.object({
+      projectId: z.string().uuid().nullable(),
+      fundingAwardId: z.string().uuid().nullable(),
+      awardProjectId: z.string().uuid().nullable(),
+    }).strict().optional(),
     status: z.enum(["draft", "internal_review", "submitted", "approved_for_payment", "paid", "rejected"]).optional(),
     /** Required with `status: "rejected"`: why the funder returned the request. */
     rejectionReason: z.string().trim().min(1).max(2000).optional(),
@@ -65,6 +70,10 @@ const patchBillingInvoiceSchema = z
   .refine((value) => value.fundingAwardId !== undefined || value.status !== undefined, {
     message: "At least one invoice patch field is required",
     path: ["fundingAwardId"],
+  })
+  .refine((value) => value.reviewedLink === undefined || value.fundingAwardId !== undefined, {
+    message: "A reviewed link requires an award link or unlink",
+    path: ["reviewedLink"],
   })
   .refine((value) => value.status === "rejected" || value.rejectionReason === undefined, {
     message: "A rejection reason belongs to marking a request rejected",
@@ -208,6 +217,20 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "Invoice is not available in the requested workspace" }, { status: 404 });
     }
 
+    const reviewedLink = parsed.data.reviewedLink;
+    const staleLinkResponse = () => NextResponse.json(
+      { error: "The request or award link has changed. Review the current project and award before saving." },
+      { status: 409 }
+    );
+    if (reviewedLink && (
+      reviewedLink.projectId !== invoice.project_id ||
+      reviewedLink.fundingAwardId !== invoice.funding_award_id ||
+      (parsed.data.fundingAwardId === null && reviewedLink.awardProjectId !== null)
+    )) return staleLinkResponse();
+    // Supplied version terms must never silently become an ordinary link or unlink.
+    const hasReviewedTerms = parsed.data.awardHandoffRevisionId !== undefined || parsed.data.currencyCode !== undefined;
+    if (parsed.data.fundingAwardId === null && hasReviewedTerms) return staleLinkResponse();
+
     if (invoice.award_handoff_revision_id && executionSource !== "manual") return NextResponse.json({error:"Managed reimbursement writes require a manual operation."},{status:403});
     const markingPaid = parsed.data.status === "paid";
     if (markingPaid && parsed.data.paidDate) {
@@ -243,10 +266,18 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           fundingAwardId: parsed.data.fundingAwardId,
           message: fundingAwardError?.message ?? null,
         });
+        if (reviewedLink) return staleLinkResponse();
         return NextResponse.json({ error: "Funding award is not available in the requested workspace" }, { status: 400 });
       }
 
+      if (reviewedLink && reviewedLink.awardProjectId !== fundingAward.project_id) return staleLinkResponse();
+      if (hasReviewedTerms && (!fundingAward.latest_handoff_revision_id ||
+          !fundingAward.current_handoff_revision_id ||
+          parsed.data.awardHandoffRevisionId !== fundingAward.current_handoff_revision_id ||
+          parsed.data.currencyCode !== fundingAward.currency_code)) return staleLinkResponse();
+
       if (effectiveProjectId && fundingAward.project_id && effectiveProjectId !== fundingAward.project_id) {
+        if (reviewedLink) return staleLinkResponse();
         return NextResponse.json({ error: "Funding award must match the linked invoice project" }, { status: 400 });
       }
 
@@ -349,30 +380,26 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         rejection_reason: parsed.data.rejectionReason ?? undefined,
         paid_date: parsed.data.paidDate ?? undefined,
       };
-      // A decision is valid only for the request whose dates and award we checked.
-      let write = supabase.from("billing_invoice_records").update(updatePayload).eq("id", invoice.id);
-      if (exception || markingPaid) {
-        write = write
-          .eq("status", invoice.status)
-          .eq("amount", invoice.amount)
-          .filter("funding_award_id", invoice.funding_award_id === null ? "is" : "eq", invoice.funding_award_id);
-      }
-      if (markingPaid) {
-        write = write
-          .eq("workspace_id", invoice.workspace_id)
-          .filter("invoice_date", invoice.invoice_date === null ? "is" : "eq", invoice.invoice_date);
-      }
-      let { data, error } = await write.select(INVOICE_SELECT).single();
+      // Both projections write only the invoice state used to decide this change.
+      const guardedUpdate = () => {
+        let write = supabase.from("billing_invoice_records").update(updatePayload)
+          .eq("id", invoice.id)
+          .filter("project_id", invoice.project_id == null ? "is" : "eq", invoice.project_id ?? null)
+          .filter("funding_award_id", invoice.funding_award_id == null ? "is" : "eq", invoice.funding_award_id ?? null)
+          .filter("status", invoice.status == null ? "is" : "eq", invoice.status ?? null)
+          .filter("workspace_id", invoice.workspace_id == null ? "is" : "eq", invoice.workspace_id ?? null)
+          .filter("amount", invoice.amount == null ? "is" : "eq", invoice.amount ?? null);
+        if (markingPaid) {
+          write = write.filter("invoice_date", invoice.invoice_date == null ? "is" : "eq", invoice.invoice_date ?? null);
+        }
+        return write;
+      };
+      let { data, error } = await guardedUpdate().select(INVOICE_SELECT).single();
       if (error && looksLikePendingProfileSchema(error.message)) {
         if (markingPaid) throw new InvoiceUpdateRefusedError("The payment could not be saved. Check the installed database version.", 409);
         // Never retry an exception against a schema that may lack its custody rules.
         if (exception) throw new InvoiceUpdateRefusedError("The award explanation could not be saved. Check the installed database version.", 409);
-        ({ data, error } = await supabase
-          .from("billing_invoice_records")
-          .update(updatePayload)
-          .eq("id", invoice.id)
-          .select(INVOICE_SELECT_LEGACY)
-          .single());
+        ({ data, error } = await guardedUpdate().select(INVOICE_SELECT_LEGACY).single());
       }
       if (error?.code === "23514" && error.hint === "ceiling_review_changed") {
         throw new InvoiceUpdateRefusedError(error.message, 409);
@@ -388,7 +415,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         throw new Error(error?.message ?? "billing_invoice_update_failed");
       }
       if (writeMatchedNoRows({ data, error })) {
-        if (exception || markingPaid) {
+        if (exception || markingPaid || reviewedLink) {
           throw new InvoiceUpdateRefusedError(
             "The reviewed request no longer matches or cannot be updated. Reload the request and check the award before trying again.",
             409

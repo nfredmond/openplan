@@ -76,6 +76,7 @@ function InvoiceFundingAwardLinkerSession({
   const [ceilingWhy, setCeilingWhy] = useState<{ message: string; review: AwardCeilingReview } | null>(null);
   const [overCeilingNote, setOverCeilingNote] = useState("");
   const [isSaving, setIsSaving] = useState(false);
+  const [linkConflict, setLinkConflict] = useState(false);
   const [lastSavedFundingAwardId, setLastSavedFundingAwardId] = useState<string | null>(null);
   const [lastSavedFundingAwardTitle, setLastSavedFundingAwardTitle] = useState<string | null>(null);
 
@@ -87,6 +88,7 @@ function InvoiceFundingAwardLinkerSession({
   useEffect(() => {
     setSelectedFundingAwardId(currentFundingAwardId ?? "");
     setHasManualSelection(false);
+    setLinkConflict(false);
     setTermsRead(null);
     setReviewedTermsKey(null);
     setError(null);
@@ -141,7 +143,7 @@ function InvoiceFundingAwardLinkerSession({
     terms.award.latest_handoff_revision_id, terms.award.currency_code, terms.effectiveTerms,
   ]) : null;
   const reviewed = Boolean(termsReviewKey && reviewedTermsKey === termsReviewKey);
-  const termsBlocked = Boolean(selectedFundingAwardId && (!terms || (terms.award.latest_handoff_revision_id && (!terms.effectiveTerms || !reviewed))));
+  const termsBlocked = linkConflict || Boolean(selectedFundingAwardId && (!terms || (terms.award.latest_handoff_revision_id && (!terms.effectiveTerms || !reviewed))));
 
   useEffect(() => {
     let cancelled = false;
@@ -175,6 +177,7 @@ function InvoiceFundingAwardLinkerSession({
     setHasManualSelection(true);
     if (awardId === selectedFundingAwardId) return;
     setSelectedFundingAwardId(awardId);
+    setLinkConflict(false);
     setTermsRead(null);
     setReviewedTermsKey(null);
     setError(null);
@@ -183,7 +186,7 @@ function InvoiceFundingAwardLinkerSession({
   }
 
   async function handleSave(note?: string) {
-    if (!canWrite || !hasChanges || isSaving || linkChangeBlocked) return;
+    if (!canWrite || !hasChanges || isSaving || linkChangeBlocked || linkConflict) return;
 
     setError(null);
     setIsSaving(true);
@@ -199,8 +202,15 @@ function InvoiceFundingAwardLinkerSession({
         body: JSON.stringify({
           workspaceId,
           fundingAwardId: selectedFundingAwardId || null,
-          awardHandoffRevisionId:terms?.award.current_handoff_revision_id ?? undefined,
-          currencyCode:terms?.award.currency_code ?? undefined,
+          reviewedLink: {
+            projectId,
+            fundingAwardId: currentFundingAwardId,
+            awardProjectId: terms?.award.project_id ?? null,
+          },
+          ...(terms?.award.current_handoff_revision_id ? {
+            awardHandoffRevisionId: terms.award.current_handoff_revision_id,
+            currencyCode: terms.award.currency_code,
+          } : {}),
           ...(note ? { overCeilingNote: note, overCeilingReview: ceilingWhy?.review } : {}),
         }),
       });
@@ -213,6 +223,10 @@ function InvoiceFundingAwardLinkerSession({
       }
       setCeilingWhy(null);
       if (!response.ok) {
+        if (response.status === 409) {
+          setLinkConflict(true);
+          setReviewedTermsKey(null);
+        }
         throw new Error(payload.error || "Failed to update invoice funding award link");
       }
 
@@ -349,6 +363,7 @@ function InvoiceFundingAwardLinkerSession({
             </form>
           ) : null}
 
+          {linkConflict ? <p className="text-sm">Reload the invoice and review the saved link before trying again.</p> : null}
           {error ? <p role="alert" className="text-xs text-red-600 dark:text-red-300">{error}</p> : null}
         </div>
       </div>

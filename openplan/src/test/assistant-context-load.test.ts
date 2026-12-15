@@ -948,7 +948,16 @@ describe("assistant conservative award suggestions", () => {
     expect(context.fundingSummary.exactInvoiceAwardRelink).toBeNull();
   });
 
-  it.each(["", " ", " project-1 "])("requires reliable project anchor identity %s", async (projectId) => {
+  it("refuses an empty project target before reading any funding records", async () => {
+    const from = vi.fn(() => { throw new Error("Unexpected read for an empty project"); });
+    const context = await loadAssistantContext({ from }, "user-1", {
+      kind: "project", id: "", workspaceId: "workspace-1", runId: null, baselineRunId: null,
+    });
+    expect(context).toBeNull();
+    expect(from).not.toHaveBeenCalled();
+  });
+
+  it.each([" ", " project-1 "])("requires reliable project anchor identity %s", async (projectId) => {
     const context = await loadSuggestionFixture("project", {
       projectId, awards: [{ ...suggestionAward, project_id: projectId }], invoices: [{ ...suggestionInvoice, project_id: projectId }],
     });
