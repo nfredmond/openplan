@@ -7,7 +7,7 @@ const B=require(path.join(here,'qa-harness/journey-browser-lib.js'));
 const {visibleLink,readDisclosure,sourceNavigation}=require('./report/report-steps.cjs');
 const C=require('./report/contrast-check.cjs');
 const origin='http://localhost:3590';
-const pin='2b2be5a4d740c28dad3ed95f055805ee1f123e31';
+const pin='df2466824b9b431944caabd0cecf2b46726dd2ca';
 const getSha=()=>execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
 const routes=['/','/legal','/terms','/privacy','/examples','/contact'];
 const receipts={app:pin,mode:'isolated anonymous',acceptedHosted:false,complete:false,errors:0,blocked:0,badRequests:0,rows:[]};

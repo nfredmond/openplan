@@ -19,7 +19,8 @@
     "src/app/(public)/privacy/page.tsx",
     "src/app/(public)/terms/page.tsx",
     "src/test/public-landing-page.test.tsx",
-    "src/test/public-open-source-posture-guardrail.test.ts"
+    "src/test/public-open-source-posture-guardrail.test.ts",
+    "src/test/planner-copy-says-the-plain-thing.test.ts"
   ],
   "cases": [
     [
@@ -175,6 +176,20 @@
       "aria-label=\"Other links\"",
       "public-landing-page.test.tsx",
       "leads with self-serve sign-up"
+    ],
+    [
+      "src/app/(public)/legal/page.tsx",
+      ">Before citing a result</p>",
+      ">Before you cite a result</p>",
+      "planner-copy-says-the-plain-thing.test.ts",
+      ""
+    ],
+    [
+      "src/app/(public)/legal/page.tsx",
+      ">Before citing a result</p>",
+      ">Posture summary</p>",
+      "planner-copy-says-the-plain-thing.test.ts",
+      "uses no term from the ledger more often than the recorded baseline"
     ]
   ]
 }
