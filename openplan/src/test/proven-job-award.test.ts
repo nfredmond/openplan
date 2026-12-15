@@ -295,6 +295,47 @@ describe("rule 4: money recomputed from the record, compared with both worksheet
     refused(record, "city journey worksheet-closed PDF request INV-2A prints");
   });
 
+  it.each([
+    ["worksheet-open", "$0.00  $60,000.00  $60,000.00"],
+    ["worksheet-closed", "$60,000.00  $60,000.00  $0.00"],
+  ])("refuses the right amounts in the wrong columns on %s", (kind, amounts) => {
+    const record = proven();
+    editPdf(record, "county", kind, (text) =>
+      swap(text, /(INV-1[^\n]*?)\$60,000\.00 +\$0\.00 +\$60,000\.00/, amounts, true),
+    );
+    refused(record, /request INV-1 prints .*gross, retention and net/);
+  });
+
+  it.each([
+    ["swapped", "INVOICE  STATUS  INVOICE DATE  DUE  PAID  GROSS  NET  RETENTION"],
+    ["missing", ""],
+    ["contradictory", "INVOICE  STATUS  INVOICE DATE  DUE  PAID  GROSS  RETENTION  NET\n  INVOICE  STATUS  INVOICE DATE  DUE  PAID  NET  RETENTION  GROSS"],
+  ])("refuses %s worksheet headings even when request amounts remain in order", (_fault, header) => {
+    const record = proven();
+    editPdf(record, "tribal-area", "worksheet-closed", (text) =>
+      swap(text, /INVOICE +STATUS +INVOICE DATE +DUE +PAID +GROSS +RETENTION +NET/, header),
+    );
+    refused(record, "tribal-area journey worksheet-closed PDF must label the request columns");
+  });
+
+  it.each([
+    "  STATUS  INVOICE  INVOICE DATE  DUE  PAID  NET  RETENTION  GROSS",
+    "  INVOICE\n  STATUS  INVOICE DATE  DUE  PAID  NET  RETENTION  GROSS",
+  ])("refuses a contradictory repeated heading between rows (%s)", (heading) => {
+    const record = proven();
+    editPdf(record, "county", "worksheet-open", afterLine("INV-1             Paid", heading));
+    refused(record, "county journey worksheet-open PDF must label the request columns");
+  });
+
+  it.each(["Invoice status is incorrect.", "Invoice status"])("keeps rejection text %s with a repeated heading", (reason) => {
+    const record = proven();
+    request(record, "county", "INV-2").rejectionReason = reason;
+    rebuild(record, "county");
+    const heading = "                            Invoice\n  Invoice  Status                          Due  Paid  Gross  Retention  Net\n                            Date";
+    editPdf(record, "county", "worksheet-closed", afterLine("INV-2             Rejected", heading));
+    expect(() => check(record)).not.toThrow();
+  });
+
   it("refuses a row printed twice", () => {
     const record = proven();
     editPdf(record, "county", "worksheet-closed", afterLine("Remaining against recorded award ceiling", "  Recorded award ceiling                $200,000.00"));

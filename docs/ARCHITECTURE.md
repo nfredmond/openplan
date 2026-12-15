@@ -208,11 +208,13 @@ own key for.
 | Mapbox geocoding, static images and tiles | `src/lib/engagement/place-search.ts`, `src/components/workspace-gis/layer-placement-preview.tsx` |
 | Resend email | `src/lib/notifications/engagement.ts` and Supabase Auth SMTP |
 
-**Crash sources.** The registry picks adapters by the study area's state FIPS
-code, not its bounding box. It holds California CCRS, Oregon DOT, Iowa DOT,
-Ohio DOT, DC DDOT and national NHTSA FARS (fatal only). Only CCRS and FARS
-records can be stored (`OBSERVED_CRASH_SOURCE_IDS`); the four state adapters
-answer live reads and corridor runs only.
+**Crash sources.** The registry selects adapters by the study area's state
+FIPS code. Safety stores California CCRS and fatal crashes from NHTSA FARS.
+With [migration 20261102100000](../openplan/supabase/migrations/20261102100000_persist_state_injury_crashes.sql),
+it can also store observed crashes from Oregon DOT, Iowa DOT, Ohio DOT and
+DC DDOT. The registry derives `OBSERVED_CRASH_SOURCE_IDS` from each adapter's
+storage support. Only CCRS supplies individual party records. A source's
+coverage, missing locations and injury detail still limit each analysis.
 
 **Maps.** All map components start through `src/lib/maps/map-engine.ts`. It uses
 Mapbox when `NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN` holds a public token, otherwise a
@@ -286,7 +288,7 @@ them here. The code-side facts are these:
 | No outbound-service inventory or tested no-egress operation | KL-2026-09-04-012 |
 | Place search needs Mapbox; several maps lack browser checks | KI-2026-10-12-026 |
 | Land-use plan geography can change after context is saved; creation assumes TIGERweb | KI-2026-10-12-025 |
-| Injury crash records outside California cannot be stored | KI-2026-11-02-001 |
+| State and district injury crash sources cover California, Oregon, Iowa, Ohio and DC. Fatal crash records alone cannot establish serious injury totals elsewhere. | KI-2026-11-02-001 |
 | No error tracking or cron failure alerts on the hosted site | KI-2026-10-12-033 |
 | Per-account workspace, storage and AI cost limits are partial | KI-2026-10-12-014 |
 | Local model artifact downloads refuse on non-Linux hosts | KI-2026-10-12-031 |

@@ -27,22 +27,35 @@ async function waitForAwardLayout(page, width, stage) {
   }
 }
 
+// A wrapped project name has one rectangle per line. The center of their
+// combined bounds can fall in the gap, where a click reaches the table cell.
+function awardPointer(el, expected) {
+  if (!el.isConnected || el.matches(':disabled') || el.getAttribute('aria-disabled') === 'true'
+      || el.closest('[inert], [aria-hidden="true"]')
+      || !el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return false;
+  if (expected !== null && (el.href !== expected || el.hasAttribute('download')
+      || (el.target && el.target !== '_self'))) return false;
+  for (const { left, top, width, height } of el.getClientRects()) {
+    const x = left + width / 2, y = top + height / 2;
+    if (width > 0 && height > 0 && x >= 0 && x < innerWidth && y >= 0 && y < innerHeight
+        && el.contains(document.elementFromPoint(x, y))) return { x, y };
+  }
+  return false;
+}
+
 async function clickClearControl(page, control, href = null) {
   await control.evaluate(el => el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' }));
+  let point;
   try {
-    await page.waitForFunction((el, expected) => {
-      if (!el.isConnected || (expected !== null && el.href !== expected) || el.matches(':disabled')
-          || el.closest('[inert], [aria-hidden="true"]') || el.getAttribute('aria-disabled') === 'true'
-          || !el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return false;
-      const { left, top, width, height } = el.getBoundingClientRect();
-      const x = left + width / 2, y = top + height / 2;
-      return width > 0 && height > 0 && x >= 0 && x < innerWidth && y >= 0 && y < innerHeight
-        && el.contains(document.elementFromPoint(x, y));
-    }, { timeout: 5000, polling: 'raf' }, control, href);
+    const hit = await page.waitForFunction(awardPointer, { timeout: 5000, polling: 'raf' }, control, href);
+    try { point = await hit.jsonValue(); } finally { await hit.dispose(); }
+    await page.mouse.move(point.x, point.y);
+    const after = await control.evaluate(awardPointer, href);
+    if (!after || after.x !== point.x || after.y !== point.y) throw new Error('Pointer target moved.');
   } catch {
     throw new Error('The award navigation control was covered or changed before the click.');
   }
-  await control.click();
+  await page.mouse.click(point.x, point.y);
 }
 
 /** Follow a rendered link with Puppeteer's pointer, never a scripted redirect.
@@ -225,7 +238,7 @@ async function scanAwardScreens({ page, go, screens, out, secrets, axeSource, ro
         await screen.assertReady({ tab: page, navigation, expectedUrl: new URL(screen.route, page.url()).href });
         await waitForAwardLayout(page, width, 'the ordinary view');
         const { results, horizontalScroll } = await B.readWholeScreen(page, { width, height: 900, axeSource,
-          beforeScreenshot: () => waitForAwardLayout(page, width, 'the expanded view'),
+          captureViewport: true, beforeScreenshot: () => waitForAwardLayout(page, width, 'the expanded view'),
           tags: first.AXE_TAGS, screenshotPath: path.join(out, 'screens', `${name}.png`), restoreLayout: true });
         const summary = first.summarizeAxe(results);
         rows.push({ screen: screen.slug, width, mode, axe: summary.axe, consoleErrors: errors.length, horizontalScroll, paneUnrolled: true });

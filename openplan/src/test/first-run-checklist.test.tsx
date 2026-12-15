@@ -129,7 +129,7 @@ describe("FirstRunChecklist", () => {
     );
 
     expect(
-      screen.getByText(/Results are screening-grade\. They support prioritization and narrative, not final engineering\./)
+      screen.getByText(/Check coverage before comparing options\. A screening-grade score can guide further study\. It cannot establish a forecast or replace engineering design\./)
     ).toBeInTheDocument();
   });
 

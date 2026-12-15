@@ -1,45 +1,28 @@
 "use client";
 
 import { useState } from "react";
+import type { PeriodClaimCategories } from "@/lib/measures/claim-period";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { MeasureField, MeasureSubmitFeedback, useMeasureSubmit } from "./measure-form-shell";
 
-/**
- * Filing a claim against the fund.
- *
- * THE CATEGORY LIST IS THE MEASURE'S OWN. It is passed in from the allocation
- * rule in force (or, for an ordinance recorded as narrative text, from the
- * categories somebody has actually allocated to). There is no category list in
- * this file and none anywhere else in the product — every ordinance slices
- * differently, so the split is data.
- *
- * WHEN THE MEASURE HAS DECLARED NOTHING, this form refuses to render a claim
- * box and says what is missing instead. A free-text category would make the
- * server's eligibility check decorative, and the first thing a decorative check
- * costs is a claim paid out of a category the ordinance does not fund.
- *
- * THIS FORM CANNOT APPROVE ANYTHING. It files a draft or submits it; every
- * state past that needs an owner or admin and lives in the decision controls.
- */
-
-export type ClaimComposerCategory = { id: string; label: string };
-
+/** Staff choose a period before a category. Only the server authorizes filing. */
 export function ClaimComposer({
   measureId,
   recipients,
   periods,
-  categories,
-  categorySource,
   currencyCode,
   canWrite,
 }: {
   measureId: string;
   recipients: Array<{ id: string; name: string; isActive: boolean }>;
-  periods: Array<{ id: string; periodLabel: string; fiscalYearLabel: string }>;
-  categories: ClaimComposerCategory[];
-  categorySource: "ordinance_rule" | "recorded_allocations" | "none";
+  periods: Array<{
+    id: string;
+    periodLabel: string;
+    fiscalYearLabel: string;
+    categories: PeriodClaimCategories;
+  }>;
   currencyCode: string;
   canWrite: boolean;
 }) {
@@ -53,8 +36,21 @@ export function ClaimComposer({
   const [description, setDescription] = useState("");
 
   const activeRecipients = recipients.filter((recipient) => recipient.isActive);
+  const selection = periods.find((period) => period.id === periodId)?.categories;
+  const categories = selection?.ok ? selection.categories : [];
+  const currentCategory = categories.some((category) => category.id === categoryId) ? categoryId : "";
+  const canFile = canWrite && !state.busy && activeRecipients.some((recipient) => recipient.id === recipientId)
+    && Boolean(currentCategory && amount);
+  const guidance = !selection
+    ? "Choose the period when the spending occurred to see its categories."
+    : !selection.ok
+      ? selection.message
+      : selection.source === "ordinance_rule"
+        ? "These categories come from the ordinance rule in effect at the start of this period."
+        : "These categories come from allocations staff entered for this period. Check the recipient's funding before filing.";
 
   async function fileClaim(status: "draft" | "submitted") {
+    if (!canFile) return;
     const created = await submit({
       url: `/api/measures/${measureId}/claims`,
       method: "POST",
@@ -79,14 +75,12 @@ export function ClaimComposer({
 
   if (!canWrite) return null;
 
-  if (categorySource === "none" || categories.length === 0) {
+  if (!periods.length) {
     return (
       <section className="rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
         <h2 className="text-base font-semibold">File a claim</h2>
         <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-          This measure has not recorded what its money may be spent on yet. Record the ordinance&rsquo;s allocation
-          rule, or, if the ordinance does not fit the rule form, enter a period&rsquo;s allocations by hand. A
-          claim has to be for something the measure says it pays for.
+          Open a period for the spending before filing a claim.
         </p>
       </section>
     );
@@ -95,11 +89,12 @@ export function ClaimComposer({
   return (
     <section className="rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
       <h2 className="text-base font-semibold">File a claim</h2>
-      <p className="mt-1 text-sm text-muted-foreground">
-        {categorySource === "ordinance_rule"
-          ? "The categories below come from the ordinance rule in force for the period you pick."
-          : "This measure's ordinance is recorded as text, so the categories below are the ones staff have already allocated to."}
+      <p id="claim-category-source" role="status" className="mt-1 text-sm text-muted-foreground">
+        {guidance}
       </p>
+      {activeRecipients.length === 0 ? (
+        <p className="mt-1 text-sm text-muted-foreground">An active recipient is required to file a claim.</p>
+      ) : null}
 
       <div className="mt-4 grid gap-3 md:grid-cols-3">
         <MeasureField label="Recipient" htmlFor="claim-recipient">
@@ -123,7 +118,10 @@ export function ClaimComposer({
             id="claim-period"
             className="flex h-10 w-full rounded-xl border border-input bg-background px-3 text-sm"
             value={periodId}
-            onChange={(event) => setPeriodId(event.target.value)}
+            onChange={(event) => {
+              setPeriodId(event.target.value);
+              setCategoryId("");
+            }}
           >
             <option value="">Choose…</option>
             {periods.map((period) => (
@@ -138,7 +136,9 @@ export function ClaimComposer({
           <select
             id="claim-category"
             className="flex h-10 w-full rounded-xl border border-input bg-background px-3 text-sm"
-            value={categoryId}
+            value={currentCategory}
+            disabled={categories.length === 0}
+            aria-describedby="claim-category-source"
             onChange={(event) => setCategoryId(event.target.value)}
           >
             <option value="">Choose…</option>
@@ -201,14 +201,14 @@ export function ClaimComposer({
         <Button
           type="button"
           variant="outline"
-          disabled={state.busy || !recipientId || !periodId || !categoryId || !amount}
+          disabled={!canFile}
           onClick={() => fileClaim("draft")}
         >
           Save as draft
         </Button>
         <Button
           type="button"
-          disabled={state.busy || !recipientId || !periodId || !categoryId || !amount}
+          disabled={!canFile}
           onClick={() => fileClaim("submitted")}
         >
           Submit the claim

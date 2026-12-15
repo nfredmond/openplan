@@ -11,6 +11,7 @@ import { STATE_FIPS_TO_USPS, stateFipsFromUsps } from "@/lib/geographies/state-f
 import { crashSourcesForStudyArea } from "@/lib/safety/sources/registry";
 import { FARS_EARLIEST_YEAR, FARS_PUBLISHED_CUTOFF, FARS_SOURCE_ID } from "@/lib/safety/sources/fars";
 import { describeGrantProgramCoverage } from "@/lib/grants/programs/coverage";
+import { reimbursementProfileRegistry } from "@/lib/invoicing/reimbursement-profiles";
 import { recommendJurisdictionPlanDescriptor } from "@/lib/land-use-plans/registry";
 import stateInjuryReview from "../../../docs/research/STATE_INJURY_CRASH_SOURCES_2026-11-01.json";
 
@@ -64,6 +65,8 @@ describe("jurisdiction readiness registry", () => {
       "grant-program-registry",
       "federal-grant-adapter",
       "oregon-grant-adapter",
+      "reimbursement-profile-registry",
+      "us-federal-generic-reimbursement",
     ]);
     expect(report?.authorities).toEqual(expect.arrayContaining([
       expect.objectContaining({
@@ -215,6 +218,21 @@ describe("readiness entries for every state, DC and inhabited territory", () => 
       }
       if (candidates.some((adapter) => !adapter.persistable)) {
         expect(claim.limitations.join(" "), jurisdiction.id).toMatch(/read live and not stored/);
+      } else if (candidates.length) {
+        expect([claim.applicability, ...claim.limitations].join(" "), jurisdiction.id)
+          .not.toMatch(/read live and not stored|still stores fatal-only|does not admit its source id/i);
+      }
+      if (["US-IA", "US-OH", "US-DC", "US-OR"].includes(jurisdiction.id)) {
+        const richer = candidates.find((adapter) => adapter.id !== FARS_SOURCE_ID);
+        expect(richer?.persistable, claim.id).toBe(true);
+        expect(claim.applicability, claim.id).toMatch(/stored Safety acquisitions/);
+        expect(claim.applicability, claim.id).toMatch(/fatal-only fallback/);
+        expect(claim.limitations.join(" "), claim.id).toContain("migration 20261102100000");
+        const migration = citedSourcePaths(claim).find((path) => path.endsWith("20261102100000_persist_state_injury_crashes.sql"));
+        expect(migration, claim.id).toBeDefined();
+        const sql = readFileSync(resolve(REPO_ROOT, migration!), "utf8");
+        const allowed = /CHECK\s*\(source_id IN \(([^)]+)\)\)/.exec(sql)?.[1];
+        expect(allowed, claim.id).toContain(`'${richer!.id}'`);
       }
       const stored = candidates.filter((adapter) => adapter.persistable);
       if (stored.length > 0 && stored.every((adapter) => adapter.severityCompleteness === "fatal_only")) {
@@ -264,6 +282,31 @@ describe("readiness entries for every state, DC and inhabited territory", () => 
         }
       } else {
         expect(claim.adapterIds, jurisdiction.id).toEqual([]);
+      }
+    }
+  });
+
+  it("distinguishes the software's default reimbursement guidance from local program coverage", () => {
+    for (const jurisdiction of US_JURISDICTIONS) {
+      const claim = claimFor(jurisdiction.id, "grants-and-reimbursement");
+      const profile = reimbursementProfileRegistry.findByJurisdiction({ country: "US", subdivision: jurisdiction.subdivision });
+      expect(profile.kind, claim.id).toBe("matched");
+      if (profile.kind !== "matched") throw new Error(claim.id);
+      const sources = citedSourcePaths(claim);
+      expect(sources, claim.id).toContain("openplan/src/lib/invoicing/reimbursement-profiles.ts");
+      const restrictions = claim.limitations.join(" ");
+      expect(restrictions, claim.id).toContain("executed agreement");
+      if (profile.profile.profileId === "us_ca_lapm_reimbursement_v1") {
+        expect(jurisdiction.id).toBe("US-CA");
+        expect(sources).toContain("openplan/src/lib/invoicing/profiles/us-ca-lapm.ts");
+        expect(claim.applicability).toContain("LAPM");
+        expect(restrictions).toContain("does not supply the exact agency forms");
+      } else {
+        expect(profile.profile.profileId, claim.id).toBe("us_federal_generic_reimbursement_v1");
+        expect(sources, claim.id).toContain("openplan/src/lib/invoicing/profiles/us-federal-generic.ts");
+        expect(restrictions, claim.id).toContain("generic U.S. federal profile provides guidance only");
+        expect(restrictions, claim.id).toContain("no funder forms");
+        expect(claim.applicability + " " + restrictions, claim.id).toMatch(/no (?:program bundle or )?reimbursement profile specific to/i);
       }
     }
   });
@@ -420,5 +463,68 @@ describe("rows the first proven job record changes", () => {
       expect(claim.applicability + " " + claim.limitations.join(" "), jurisdictionId).toMatch(/federal SS4A/);
       expect(claim.limitations.join(" "), jurisdictionId).toMatch(/recorded no award or reimbursement/);
     }
+  });
+});
+
+describe("subsequent hosted demonstrations and their distinct jobs", () => {
+  const registry = JSON.parse(readFileSync(resolve(REPO_ROOT, "docs/product/US_PLANNING_CAPABILITY_REGISTRY.json"), "utf8")) as {
+    provenJobs: Array<{ evidence: Array<{ path: string; sha256: string }> }>;
+  };
+
+  function evidence(name: string) {
+    const source = registry.provenJobs.flatMap((job) => job.evidence).find((item) => item.path.endsWith("/" + name));
+    if (!source) throw new Error("Unregistered evidence " + name);
+    const link = JURISDICTION_READINESS_REGISTRY.sources.find((entry) => entry.path === source.path);
+    expect(link?.sha256).toBe(source.sha256);
+    return { text: readFileSync(resolve(REPO_ROOT, source.path), "utf8"), path: source.path };
+  }
+
+  it("keeps the retained engagement project separate from a complete handoff and cites the older proof", () => {
+    const source = evidence("second-proven-job.v1.json");
+    const record = JSON.parse(source.text) as { journeys: Array<{ place: { label: string } }> };
+    for (const [id, place, status] of [["US-WY", "Lander", "unassessed"], ["US-OR", "Coos County", "partial"]]) {
+      const claim = claimFor(id, "project-evidence-handoff");
+      expect(record.journeys.some((journey) => journey.place.label.startsWith(place + ","))).toBe(true);
+      expect(citedSourcePaths(claim)).toContain(source.path);
+      expect(claim.status).toBe(status);
+      const text = [claim.applicability, ...claim.limitations].join(" ");
+      expect(text).toContain(place);
+      expect(text).toMatch(/engagement/i);
+      expect(text).toMatch(/did not (?:test the|assemble a) project evidence package/);
+    }
+    for (const id of ["US-OR", "US-PR"]) {
+      expect(citedSourcePaths(claimFor(id, "project-evidence-handoff")))
+        .toContain("docs/ops/V042_JURISDICTION_READINESS_PROOF_2026-08-28.md");
+    }
+  });
+
+  it("ties the ATP draft limits and crash counts to all three California study areas", () => {
+    const source = evidence("third-proven-job.v1.json");
+    const record = JSON.parse(source.text) as {
+      journeys: Array<{
+        place: { label: string };
+        crashes: { storedCount: number; reportedCount: number };
+        application: { catalogKey: string; outstandingRequiredCount: number };
+      }>;
+    };
+    const safety = claimFor("US-CA", "safety-analysis");
+    const grants = claimFor("US-CA", "grants-and-reimbursement");
+    for (const claim of [safety, grants]) {
+      expect(claim.status).toBe("partial");
+      expect(citedSourcePaths(claim)).toContain(source.path);
+    }
+    expect(record.journeys).toHaveLength(3);
+    const coverage = safety.applicability.replace(/\s+/g, " ").replace(/(?: reported crashes)? in (?:the )?/g, " in ");
+    for (const { place, crashes, application } of record.journeys) {
+      const area = place.label.split(",")[0];
+      expect(coverage).toContain(`${crashes.storedCount} of ${crashes.reportedCount} in ${area}`);
+      expect(grants.applicability).toContain(area);
+      expect(application.catalogKey).toBe("atp");
+      expect(grants.limitations.join(" ")).toContain(`${application.outstandingRequiredCount} required attachments`);
+    }
+    expect(safety.limitations.join(" ")).toContain("may omit tribal reports");
+    expect(grants.limitations.join(" ")).toMatch(/closed 2027 Small Infrastructure call/);
+    expect(grants.limitations.join(" ")).toMatch(/no eligibility.*tribal authority/);
+    expect(grants.limitations.join(" ")).toMatch(/no submission, award or reimbursement/);
   });
 });

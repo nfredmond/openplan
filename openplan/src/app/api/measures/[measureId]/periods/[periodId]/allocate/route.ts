@@ -92,21 +92,30 @@ import { createClient } from "@/lib/supabase/server";
 import {
   allocateMeasureReceipt,
   isNarrativeRule,
+  measureCategoriesNeedingBasisVintage,
   parseMeasureAllocationRule,
   type MeasureAllocationRule,
 } from "@/lib/measures/allocation";
 import {
-  MEASURE_ALLOCATION_RULE_COLUMNS,
   MEASURE_FUND_PERIOD_COLUMNS,
   MEASURE_OFF_THE_TOP_COLUMNS,
   MEASURE_RECIPIENT_BASIS_VALUE_COLUMNS,
-  MEASURE_RECIPIENT_COLUMNS,
+  type MeasureFundPeriodRecord,
+  type MeasureRecipientBasisValueRecord,
   resolveAllocationRuleInForce,
 } from "@/lib/measures/fund";
+import {
+  readFundRecipients,
+  readFundRules,
+  readMeasureBatches,
+  readMeasureLinks,
+  readMeasureRows,
+} from "@/lib/measures/fund-reads";
 import {
   buildMeasureCapWindow,
   toMeasureFundPeriodRead,
   toMeasureOffTheTopTakeRead,
+  type MeasureOffTheTopTakeRecord,
 } from "@/lib/measures/receipts";
 import { authorizeMeasureWrite } from "@/lib/measures/write-authorization";
 import { todayInWorkspace } from "@/lib/time/workspace-calendar";
@@ -230,16 +239,13 @@ export async function POST(
         ...new Set(payload.data.allocations.map((entry) => entry.recipientId).filter((id): id is string => Boolean(id))),
       ];
       if (recipientIds.length > 0) {
-        const recipientsResult = await supabase
-          .from("measure_recipients")
-          .select(MEASURE_RECIPIENT_COLUMNS)
-          .eq("measure_fund_id", authorization.fund.id);
+        const recipientsResult = await readFundRecipients(supabase, authorization.fund.id);
         const recipientFailure = classifyRouteReadFailure("the recipients", recipientsResult);
         if (recipientFailure) {
           audit.error("recipient_lookup_failed", { message: recipientFailure.message });
           return NextResponse.json(recipientFailure.body, { status: recipientFailure.status });
         }
-        const known = new Set(((recipientsResult.data as Array<{ id: string }> | null) ?? []).map((row) => row.id));
+        const known = new Set((recipientsResult.data ?? []).map((row) => row.id));
         const unknown = recipientIds.filter((id) => !known.has(id));
         if (unknown.length > 0) {
           return NextResponse.json(
@@ -264,18 +270,14 @@ export async function POST(
         stated_on: statedOn,
       }));
     } else {
-      const rulesResult = await supabase
-        .from("measure_allocation_rules")
-        .select(MEASURE_ALLOCATION_RULE_COLUMNS)
-        .eq("measure_fund_id", authorization.fund.id);
+      const rulesResult = await readFundRules(supabase, authorization.fund.id);
       const ruleFailure = classifyRouteReadFailure("the allocation rules", rulesResult);
       if (ruleFailure) {
         audit.error("rule_lookup_failed", { message: ruleFailure.message });
         return NextResponse.json(ruleFailure.body, { status: ruleFailure.status });
       }
 
-      const ruleRows = ((rulesResult.data as Array<{ id: string; rule: unknown; effective_from: string }> | null) ?? []);
-      const inForce = resolveAllocationRuleInForce(ruleRows, period.period_start);
+      const inForce = resolveAllocationRuleInForce(rulesResult.data ?? [], period.period_start);
       if (!inForce) {
         return NextResponse.json(
           {
@@ -312,22 +314,18 @@ export async function POST(
         );
       }
 
-      const recipientsResult = await supabase
-        .from("measure_recipients")
-        .select(MEASURE_RECIPIENT_COLUMNS)
-        .eq("measure_fund_id", authorization.fund.id);
+      const recipientsResult = await readFundRecipients(supabase, authorization.fund.id);
       const recipientFailure = classifyRouteReadFailure("the recipients", recipientsResult);
       if (recipientFailure) {
         audit.error("recipient_lookup_failed", { message: recipientFailure.message });
         return NextResponse.json(recipientFailure.body, { status: recipientFailure.status });
       }
-      const recipients = ((recipientsResult.data as Array<{ id: string; is_active: boolean }> | null) ?? []);
-
-      const basisResult = recipients.length
-        ? await supabase
-            .from("measure_recipient_basis_values")
-            .select(MEASURE_RECIPIENT_BASIS_VALUE_COLUMNS)
-            .in("recipient_id", recipients.map((recipient) => recipient.id))
+      const recipients = recipientsResult.data ?? [];
+      const basisResult = measureCategoriesNeedingBasisVintage(rule).length > 0
+        ? await readMeasureLinks<MeasureRecipientBasisValueRecord>(
+            supabase, "measure_recipient_basis_values", MEASURE_RECIPIENT_BASIS_VALUE_COLUMNS,
+            recipients.map((recipient) => recipient.id)
+          )
         : { data: [], error: null };
       const basisFailure = classifyRouteReadFailure("the apportionment figures", basisResult);
       if (basisFailure) {
@@ -342,32 +340,31 @@ export async function POST(
       // clause. A cap evaluated with either one short understates prior-taken,
       // and understating prior-taken is what let four quarters each take the
       // whole annual cap.
-      const yearPeriodsResult = await supabase
+      const yearPeriodsResult = await readMeasureRows<MeasureFundPeriodRecord & { id: string }>((from, to) => supabase
         .from("measure_fund_periods")
-        .select(MEASURE_FUND_PERIOD_COLUMNS)
+        .select(MEASURE_FUND_PERIOD_COLUMNS, { count: "exact" })
         .eq("measure_fund_id", authorization.fund.id)
-        .eq("fiscal_year_label", period.fiscal_year_label);
-      const yearPeriodIds = ((yearPeriodsResult.data as Array<{ id: string }> | null) ?? []).map((row) => row.id);
+        .eq("fiscal_year_label", period.fiscal_year_label)
+        .order("id").range(from, to));
+      const yearPeriodIds = (yearPeriodsResult.data ?? []).map((row) => row.id);
+      if (!yearPeriodsResult.error && !yearPeriodIds.includes(period.id)) {
+        return NextResponse.json({ error: "The period no longer matches the fiscal year. Refresh the fund before allocating." }, { status: 409 });
+      }
 
       // Scoped by BOTH the fund and the year's period ids. `measure_fund_id`
       // alone would sum every year's takes into this year's cap; the period
       // ids alone would trust an id list this route did not itself scope.
-      const takesResult = yearPeriodIds.length
-        ? await supabase
-            .from("measure_period_off_the_top")
-            .select(MEASURE_OFF_THE_TOP_COLUMNS)
-            .eq("measure_fund_id", authorization.fund.id)
-            .in("period_id", yearPeriodIds)
-        : { data: [], error: null };
+      const takesResult = await readMeasureBatches<MeasureOffTheTopTakeRecord>(yearPeriodIds, (batch, from, to) =>
+        supabase.from("measure_period_off_the_top")
+          .select(MEASURE_OFF_THE_TOP_COLUMNS, { count: "exact" })
+          .eq("measure_fund_id", authorization.fund.id)
+          .in("period_id", batch)
+          .order("id").range(from, to));
 
       const capWindow = buildMeasureCapWindow({
-        periodRead: toMeasureFundPeriodRead(
-          yearPeriodsResult as unknown as Parameters<typeof toMeasureFundPeriodRead>[0]
-        ),
+        periodRead: toMeasureFundPeriodRead(yearPeriodsResult),
         fiscalYearLabel: period.fiscal_year_label,
-        takeRead: toMeasureOffTheTopTakeRead(
-          takesResult as unknown as Parameters<typeof toMeasureOffTheTopTakeRead>[0]
-        ),
+        takeRead: toMeasureOffTheTopTakeRead(takesResult),
         // This period's own take is about to be replaced. Counting it would cap
         // the period against itself, so every recompute would take less than
         // the one before it.
@@ -378,7 +375,10 @@ export async function POST(
         return NextResponse.json(
           {
             error: "Could not read this fiscal year's periods and what has already been taken from them",
-            hint: "This is a read failure, not an empty result. The ordinance's annual cap cannot be applied without it, so nothing was allocated.",
+            reason: yearPeriodsResult.error || takesResult.error ? "deductions_unavailable" : "prior_deductions_invalid",
+            details: yearPeriodsResult.error || takesResult.error
+              ? "Nothing was allocated. Refresh the fund and try again."
+              : "Nothing was allocated. Check the period, purpose, amount and recorded limit of each deduction, then try again.",
           },
           { status: capWindow.pending ? 503 : 500 }
         );
@@ -388,12 +388,7 @@ export async function POST(
         rule,
         receiptAmount: period.received_amount,
         recipients,
-        basisValues: (basisResult.data as Array<{
-          recipient_id: string;
-          basis_id: string;
-          vintage_label: string;
-          basis_value: number | string;
-        }> | null) ?? [],
+        basisValues: basisResult.data ?? [],
         basisVintageLabel: payload.data.basisVintageLabel,
         capWindow: capWindow.window,
       });
@@ -551,14 +546,17 @@ export async function POST(
 
     if (error && isWriteFailure(error)) {
       audit.error("replace_failed", { error: error.message, code: error.code ?? null });
+      // The database rechecks cap custody after serializing writers. A stale
+      // preflight calculation must be recomputed, not reported as recorded.
+      const capConflict = error.code === "40001" || error.code === "40P01" || error.code === "P0CAP";
       return NextResponse.json(
         {
-          error: "Failed to record the allocation",
+          error: capConflict ? "Check the annual limit and the latest deductions. Refresh the fund and allocate again if they agree." : "Failed to record the allocation",
           // The one thing worth telling the caller, because it is the fact the
           // old two-statement path could not offer: nothing was lost.
           details: "This period's previous allocation was left exactly as it was; nothing was replaced.",
         },
-        { status: 500 }
+        { status: capConflict ? 409 : 500 }
       );
     }
 

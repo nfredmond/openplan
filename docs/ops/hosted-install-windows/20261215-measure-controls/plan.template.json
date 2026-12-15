@@ -1,0 +1,29 @@
+{
+  "window": "FILL-window-id",
+  "purpose": "window",
+  "capture": "FILL-fresh-capture-stamp",
+  "history": {
+    "count": 459,
+    "newest": "20261212022752"
+  },
+  "historyStatements": "FILL-from-lead-history-read",
+  "postchecks": "postchecks.sql",
+  "files": [
+    {
+      "version": "20261215000100",
+      "name": "measure_claim_decision_custody",
+      "path": "openplan/supabase/migrations/20261215000100_measure_claim_decision_custody.sql",
+      "commit": "FILL-40-character-frozen-integration-head",
+      "sha256": "f86b09ff07ddfe7805f592b0ffc37e3aba4893e5d2a180823331ec1d3111c336",
+      "selfWrapped": false
+    },
+    {
+      "version": "20261215000200",
+      "name": "measure_allocation_cap_custody",
+      "path": "openplan/supabase/migrations/20261215000200_measure_allocation_cap_custody.sql",
+      "commit": "FILL-40-character-frozen-integration-head",
+      "sha256": "b019332389ff526e8269b2e6366a084b9016d343f2a1a1461abeadde69eb913d",
+      "selfWrapped": false
+    }
+  ]
+}

@@ -6,13 +6,13 @@ import { APP_NAV_ENTRIES, buildRailGroups } from "@/components/nav/nav-registry"
 import { AI_KEY_FEATURES } from "@/lib/help/ai-key-features";
 import { MODULE_DESCRIPTIONS } from "@/lib/help/module-descriptions";
 import {
-  describePublishedErrorEnvelope,
   SCREENING_GRADE_NOT_SAFE_TO_CONCLUDE,
   SCREENING_GRADE_SAFE_TO_CONCLUDE,
   SCREENING_GRADE_SUMMARY,
   SCREENING_GRADE_TITLE,
   SCREENING_GRADE_YOUR_RUN_NOTE,
 } from "@/lib/help/screening-grade";
+import { describePublishedComparison } from "@/lib/examples/published-ceiling";
 import { NEW_WORKSPACE_GETTING_STARTED_STEPS } from "@/lib/onboarding/getting-started";
 import { moduleMetadata } from "@/lib/ui/page-title";
 
@@ -84,14 +84,7 @@ export default function HelpPage() {
         </ol>
       </article>
 
-      {/*
-        THE ONE DEFINITION OF "SCREENING-GRADE".
-        Every badge, caveat, and popover carrying that phrase links here. The
-        error envelope is COMPUTED from the published example records
-        (`describePublishedErrorEnvelope`) rather than typed, so publishing a
-        new validation example updates this page and /legal together — and no
-        page can quietly keep quoting an old ceiling.
-      */}
+      {/* Every screening badge links to this explanation. Legal cites the same dated example. */}
       <article id="screening-grade" className="mt-8 border-t border-border/60 pt-8 scroll-mt-24">
         <div className="module-section-header">
           <div className="module-section-heading">
@@ -129,10 +122,10 @@ export default function HelpPage() {
 
         <div className="mt-5 border-l-2 border-border pl-4">
           <h3 className="text-xs font-semibold text-muted-foreground">
-            How far off it can be
+            What the published example measured
           </h3>
           <p className="mt-2 text-base leading-6 text-foreground/90">
-            {describePublishedErrorEnvelope()}
+            {describePublishedComparison()}
           </p>
           <p className="mt-2 text-base leading-6 text-muted-foreground">
             {SCREENING_GRADE_YOUR_RUN_NOTE}

@@ -47,7 +47,7 @@ const userRights = [
 
 export default function PrivacyPage() {
   return (
-    <main className="public-page">
+    <div className="public-page">
       <div className="public-page-backdrop" />
 
       <section className="public-hero-grid">
@@ -75,7 +75,7 @@ export default function PrivacyPage() {
 
         <aside className="public-rail">
           <div>
-            <p className="public-rail-kicker">Operating posture</p>
+            <p className="public-rail-kicker">Who can see your data</p>
             <h2 className="public-rail-title">Client data stays with the client.</h2>
           </div>
           <p className="public-rail-copy">
@@ -181,6 +181,6 @@ export default function PrivacyPage() {
           </div>
         </article>
       </section>
-    </main>
+    </div>
   );
 }
