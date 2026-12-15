@@ -16,8 +16,8 @@ MIGRATION = VERSION + '_reimbursement_retention_and_ceiling.sql'
 MIGRATION_HASH = '0030d9a0889c965d161ab5dd52e5fdb9547f9552eee7569eab6c7b139c732517'
 COUNT = 459
 if os.environ.get('SCOPE') in ('controls', 'recipient461', 'delivery', 'queue'):
-    PIN = '9501af81be724e2c7392bc634c73ef7f9e252c72'
-    TREE = '5d5d80576e305daefd6e977fd04825427c94c2f5'
+    PIN = 'cc633995f2ddaac6e4b72b160158ea65f400904a'
+    TREE = '0e23a4b5eb333ed58d8df11547f0596c8072d992'
     VERSION = '20261215000200'
     MIGRATION = VERSION + '_measure_allocation_cap_custody.sql'
     MIGRATION_HASH = 'b019332389ff526e8269b2e6366a084b9016d343f2a1a1461abeadde69eb913d'
@@ -249,6 +249,8 @@ def recipient_complete(result, folder, receipt_build):
     for review,(status,action,confirmation,width) in zip(reviews,expected):
         writes, tabs = review.get('writes',[]), review.get('tabStops',[])
         if (review.get('status') != status or review.get('confirmedWidth') != width
+                or review.get('after') != dict(tag='ARTICLE', sameClaim=True, named=True, scoped=True,
+                    visible=True, feedback=True, badge=status.replace('_', ' ').capitalize(), stable=True)
                 or len(writes) != 1 or writes[0].get('method') != 'PATCH'
                 or review.get('openings') != [dict(width=w,via=via,focused=True,scoped=True,action=action,confirmation=confirmation)
                     for w,via in [(1440,'click'),(390,'Enter'),(390,'Enter')]]
@@ -288,6 +290,15 @@ def recipient_complete(result, folder, receipt_build):
         'earlier-period-categories', 'draft-claim', 'submitted-claims', 'final-ledger',
         'actual-annual-statement', 'phone-navigation-return') for width in (1440, 390)}
     pairs = [(row.get('screen'), row.get('width')) for row in result.get('screens', [])]
+    decision_pairs = [(row['screen'], row['width']) for row in result['screens'] if str(row.get('screen','')).startswith('decision-')]
+    if len(decision_pairs) != 10 or any(row.get('reviewVisible') is not True for row in result['screens']
+                                       if str(row.get('screen','')).startswith('decision-')):
+        return False
+    for status,_,_,_ in expected:
+        lane = 'later' if status == 'denied' else 'prior'
+        widths = sorted(w for slug,w in decision_pairs if slug.startswith('decision-'+lane+'-') and slug.endswith('-'+status.replace('_','-')))
+        if widths != [390,1440]:
+            return False
     if not expected_pairs.issubset(pairs) or len(pairs) != len(set(pairs)):
         return False
     required = {'observations.json', 'offline-verification.json',
@@ -313,7 +324,7 @@ def recipient_complete(result, folder, receipt_build):
     receipt = json.loads((folder/'offline-verification.json').read_bytes())
     return (receipt.get('passed') is True
             and receipt.get('acceptanceClaim') is False
-            and receipt.get('count', 0) == len(receipt.get('cases', [])) >= 183
+            and receipt.get('count', 0) == len(receipt.get('cases', [])) >= 186
             and all(case.get('passed') is True for case in receipt['cases'])
             and digest(folder/'generated-setup.cjs.txt')
                 == result.get('generatedSetupSha256')

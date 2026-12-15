@@ -126,7 +126,10 @@ function validateDisplay(snapshot, expected) {
   assert.ok(Object.hasOwn(figures, amount), 'Unknown claim fixture');
   assert.deepEqual(display.match(/\$[0-9,.]+ (?:claimed|retained|net)\b/g), figures[amount], 'Wrong claim amounts');
   if (['Paid', 'Denied', 'Withdrawn'].includes(status)) assert.equal(buttons, 0, 'Closed claim still has actions');
-  if (status === 'Paid') assert.match(display, /\bpaid 2026-12-12\b/, 'Wrong date of payment');
+  if (status === 'Paid') {
+    assert.match(expected.paidOn || '', /^\d{4}-\d{2}-\d{2}$/, 'Missing saved payment date');
+    assert.deepEqual(display.match(/\bpaid \d{4}-\d{2}-\d{2}\b/g), ['paid ' + expected.paidOn], 'Wrong date of payment');
+  }
   if (status === 'Denied') assert.ok(display.includes('Denied because: Synthetic denial: this expense lacks the requested supporting record.'), 'Wrong denial reason');
 }
 

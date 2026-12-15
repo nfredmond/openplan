@@ -51,7 +51,7 @@ async function main() {
       ['summary',review.summary.replace('A1','A2')],['summary',review.summary.replace('Town','City')]]) {
     await record('wrong decision ' + key + ' ' + String(bad).slice(0,45), () => assert.throws(() => S.validateReview({...review,[key]:bad},expectReview),/Decision review/));
   }
-  const paid = { reference: 'A1', recipient: 'Town', status: 'Paid', period: 'Q1', category: 'roads', amount: 100 };
+  const paid = { reference: 'A1', recipient: 'Town', status: 'Paid', paidOn: '2026-12-12', period: 'Q1', category: 'roads', amount: 100 };
   const card = '<article aria-label="Claim A1 for Town">Town. Claim A1. Q1 roads. <span data-slot="badge" data-tone="success">Paid</span> · paid 2026-12-12 · $100.00 claimed · $10.00 retained · $90.00 net. No backup attached.</article>';
   // JSDOM has no layout. Browser checks exercise actual CSS and geometry.
   function inspectCard(html, expected = paid) {
@@ -80,6 +80,9 @@ async function main() {
     ['net', card.replace('90.00 net','89.99 net'), /Wrong claim amounts/],
     ['action', card.replace('</article>','<button>Paid</button></article>'), /still has actions/],
   ]) await record('broken claim ' + what + ' fails', () => assert.throws(() => inspectCard(html), why));
+  await record('another saved day survives', () => inspectCard(card.replace('2026-12-12','2026-12-15'),{...paid,paidOn:'2026-12-15'}));
+  await record('missing saved day fails', () => assert.throws(() => inspectCard(card,{...paid,paidOn:undefined}),/Missing saved payment date/));
+  await record('two payment dates fail', () => assert.throws(() => inspectCard(card.replace('paid 2026-12-12','paid 2026-12-12 paid 2026-12-13')),/Wrong date/));
   const denial = card.replace('Paid</span>', 'Denied</span>').replace('paid 2026-12-12', 'Denied because: Synthetic denial: this expense lacks the requested supporting record.');
   const denied = { ...paid, status: 'Denied' };
   await record('denial retains reason', () => inspectCard(denial, denied));

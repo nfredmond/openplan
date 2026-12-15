@@ -358,8 +358,8 @@
     ],
     [
       "src/components/measures/claim-decision-controls.tsx",
-      "<article\n      aria-label=",
-      "<article\n      data-layout=\"compact\"\n      aria-label=",
+      "<article\n      ref={article}",
+      "<article\n      data-layout=\"compact\"\n      ref={article}",
       "measure-claim-document-custody.test.tsx",
       ""
     ],
@@ -880,6 +880,209 @@
       "return canWrite;",
       "the-measure-fund-is-reachable.test.tsx",
       "shows a member the claim and none of the decision buttons"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "/** Keep the named claim and save feedback while a new version resets its controls. */",
+      "/** Retain the named claim and save feedback while a new version resets its controls. */",
+      "measure-claim-decision-controls.test.tsx measure-claim-document-custody.test.tsx measure-period-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/programs/[programId]/measure/page.tsx",
+      "key={line.claimId}",
+      "key={`${line.claimId}:${record?.updated_at}`}",
+      "measure-period-page.test.tsx",
+      "preserves the named claim and saved feedback across the page"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "        article.current?.focus();",
+      "        void article.current;",
+      "measure-claim-decision-controls.test.tsx",
+      "keeps focus and named saved status through refreshed"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "      tabIndex={-1}\n      aria-label={",
+      "      tabIndex={undefined}\n      aria-label={",
+      "measure-claim-decision-controls.test.tsx",
+      "keeps focus and named saved status through refreshed"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "      aria-describedby={receiptMatches ? feedbackId : undefined}",
+      "      aria-describedby={undefined}",
+      "measure-claim-decision-controls.test.tsx",
+      "keeps focus and named saved status through refreshed"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "message: receiptMatches ? `Claim set to ${formatMeasureClaimStatusLabel(receipt.next)}.` : null",
+      "message: receiptMatches ? \"Claim saved.\" : null",
+      "measure-claim-decision-controls.test.tsx",
+      "uses two explicit clicks to PATCH draft"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "(claim.updatedAt !== null && receipt.next === claim.status)",
+      "(false)",
+      "measure-claim-decision-controls.test.tsx",
+      "keeps focus and named saved status through refreshed"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "receipt.measureId === props.measureId && receipt.claimId === claim.id",
+      "true && receipt.claimId === claim.id",
+      "measure-claim-decision-controls.test.tsx",
+      "clears saved feedback after changed measure"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "receipt.measureId === props.measureId && receipt.claimId === claim.id",
+      "receipt.measureId === props.measureId && true",
+      "measure-claim-decision-controls.test.tsx",
+      "clears saved feedback after changed claim"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "receipt.updatedAt === claim.updatedAt && receipt.previousStatus === claim.status",
+      "true && receipt.previousStatus === claim.status",
+      "measure-claim-decision-controls.test.tsx",
+      "clears saved feedback after unconfirmed version"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "receipt.updatedAt === claim.updatedAt && receipt.previousStatus === claim.status",
+      "receipt.updatedAt === claim.updatedAt && true",
+      "measure-claim-decision-controls.test.tsx",
+      "clears saved feedback after unchanged timestamp conflict"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "claim.updatedAt !== null && receipt.next === claim.status",
+      "true && receipt.next === claim.status",
+      "measure-claim-decision-controls.test.tsx",
+      "clears saved feedback after unreadable version"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "if (receipt && !receiptMatches) setReceipt(null);",
+      "if (false) setReceipt(null);",
+      "measure-claim-decision-controls.test.tsx",
+      "clears saved feedback after conflicting status"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "document.addEventListener(\"focusin\", movedOutside);",
+      "// Ignore focus moving outside.",
+      "measure-claim-decision-controls.test.tsx",
+      "does not recover focus after leave and return"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "document.addEventListener(\"pointerdown\", movedOutside);",
+      "// Ignore pointer intent outside.",
+      "measure-claim-decision-controls.test.tsx",
+      "does not recover focus after outside pointer"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "const intent = { restore: Boolean(article.current?.contains(document.activeElement)) };",
+      "const intent = { restore: true };",
+      "measure-claim-decision-controls.test.tsx",
+      "does not take focus when submission started outside and the user returns inside"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "if (intent.restore && (active === document.body || article.current?.contains(active))) {",
+      "if (true) {",
+      "measure-claim-decision-controls.test.tsx",
+      "does not recover focus after outside focus"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "if (pendingAction.current === next) onSaved();",
+      "onSaved();",
+      "measure-claim-decision-controls.test.tsx",
+      "ignores a late success after version remount"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "JSON.stringify([props.measureId, props.claim.id, props.claim.updatedAt, props.canDecide, props.canWrite])",
+      "JSON.stringify([props.measureId, props.claim.id, props.claim.updatedAt, props.canWrite])",
+      "measure-claim-decision-controls.test.tsx",
+      "requires a fresh decision after a change in permission"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "JSON.stringify([props.measureId, props.claim.id, props.claim.updatedAt, props.canDecide, props.canWrite])",
+      "JSON.stringify([props.measureId, props.claim.id, props.claim.updatedAt, props.canDecide])",
+      "measure-claim-decision-controls.test.tsx",
+      "requires fresh confirmation when writing permission is lost and restored"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "JSON.stringify([props.measureId, props.claim.id, props.claim.updatedAt, props.canDecide, props.canWrite])",
+      "JSON.stringify([props.claim.id, props.claim.updatedAt, props.canDecide, props.canWrite])",
+      "measure-claim-decision-controls.test.tsx",
+      "ignores a late success after measure remount"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "disabled={state.busy || transitionSaved}",
+      "disabled={state.busy}",
+      "measure-claim-decision-controls.test.tsx",
+      "locks duplicate confirmation synchronously"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "if (recordMismatch && next !== \"withdrawn\" && next !== \"denied\") return false;",
+      "if (recordMismatch) return false;",
+      "measure-claim-decision-controls.test.tsx measure-period-page.test.tsx",
+      "focuses a saved terminal closure"
+    ],
+    [
+      "src/app/(app)/programs/[programId]/measure/page.tsx",
+      "{claimLedgerResult.ledger.paidWithNoDateCount > 0 ? (",
+      "{claimLedgerResult.ledger.paidWithNoDateCount >= 0 ? (",
+      "measure-period-page.test.tsx",
+      "offers correction advice only for a paid claim missing its date"
+    ],
+    [
+      "src/app/(app)/programs/[programId]/measure/page.tsx",
+      "Check the original payment records before reporting payment dates.",
+      "No review is needed.",
+      "measure-period-page.test.tsx",
+      "offers correction advice only for a paid claim missing its date"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "          <div className=\"flex flex-wrap items-center gap-2\">\n            <span className=\"font-medium\">{claim.recipientName}</span>\n            <StatusBadge tone={tone(claim.status)}>{formatMeasureClaimStatusLabel(claim.status)}</StatusBadge>\n          </div>\n          <div className=\"mt-1 text-xs text-muted-foreground\">\n            {claim.categoryId} · {claim.fiscalYearLabel} · {claim.periodLabel ?? \"Period unavailable\"}\n            {claim.claimReference ? ` · Claim ${claim.claimReference}` : \"\"}\n            {claim.submittedOn ? ` · submitted ${claim.submittedOn}` : \"\"}\n            {claim.paidOn ? ` · paid ${claim.paidOn}` : \"\"}\n          </div>\n",
+      "          <div className=\"flex flex-wrap items-center gap-2\">\n            <span className=\"font-medium\">{claim.recipientName}</span>\n          </div>\n          <div className=\"mt-1 text-xs text-muted-foreground\">\n            {claim.categoryId} · {claim.fiscalYearLabel} · {claim.periodLabel ?? \"Period unavailable\"}\n            {claim.claimReference ? ` · Claim ${claim.claimReference}` : \"\"}\n            {claim.submittedOn ? ` · submitted ${claim.submittedOn}` : \"\"}\n            {claim.paidOn ? ` · paid ${claim.paidOn}` : \"\"}\n          </div>\n            <StatusBadge tone={tone(claim.status)}>{formatMeasureClaimStatusLabel(claim.status)}</StatusBadge>\n",
+      "measure-claim-decision-controls.test.tsx",
+      "keeps focus and named saved status through refreshed"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "(receipt.updatedAt === claim.updatedAt && receipt.previousStatus === claim.status)",
+      "(false)",
+      "measure-claim-decision-controls.test.tsx",
+      "uses two explicit clicks to PATCH draft"
+    ],
+    [
+      "src/app/(app)/programs/[programId]/measure/page.tsx",
+      "`${claimLedgerResult.ledger.paidWithNoDateCount} paid claims have no payment date.`",
+      "`One paid claim has no payment date.`",
+      "measure-period-page.test.tsx",
+      "counts all paid claims missing dates"
+    ],
+    [
+      "src/app/(app)/programs/[programId]/measure/page.tsx",
+      "{claimLedgerResult.ledger.claimedCount === 1 ? \"claim\" : \"claims\"}",
+      "claim",
+      "measure-period-page.test.tsx",
+      "counts all paid claims missing dates"
     ]
   ]
 }

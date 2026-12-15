@@ -125,6 +125,25 @@ function createScreen({page, B, observations: O, out, axeSource, scrub}) {
       await target.setViewport({ width, height: 900 });
       await target.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'light' }]);
       await B.settle(target, 300);
+      let reviewVisible;
+      if (label.startsWith('decision-')) {
+        const regions = await target.$$('article [role="region"][id^="claim-confirmation-"]');
+        assert.equal(regions.length,1,'Expected one active confirmation');
+        await regions[0].evaluate(el => el.scrollIntoView({ block:'center', inline:'nearest', behavior:'instant' }));
+        await B.settle(target,180);
+        reviewVisible = await regions[0].evaluate(el => {
+          const visible = node => {
+            if (!node || !el.contains(node) || !node.checkVisibility({visibilityProperty:true,opacityProperty:true})) return false;
+            const r = node.getBoundingClientRect();
+            return r.width > 0 && r.height > 0 && r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth &&
+              node.contains(document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2));
+          };
+          const buttons = [...el.querySelectorAll('button')];
+          return visible(document.getElementById(el.getAttribute('aria-labelledby'))) &&
+            visible(document.getElementById(el.getAttribute('aria-describedby'))) && buttons.length === 2 && buttons.every(visible);
+        });
+        assert.ok(reviewVisible,'Confirmation summary or buttons obscured');
+      }
       const geometry = await target.evaluate(sel => {
         window.__recipientLayout = [...document.querySelectorAll('*')].map(el => ({ el, style: el.getAttribute('style'), x: el.scrollLeft, y: el.scrollTop }));
         window.__recipientWindowScroll = [scrollX, scrollY];
@@ -161,7 +180,7 @@ function createScreen({page, B, observations: O, out, axeSource, scrub}) {
       });
       S.validateGeometry(geometry, restored);
       const violations = result.results.violations.map(v => ({ id: v.id, impact: v.impact, nodes: v.nodes.map(n => ({ target: n.target, failureSummary: n.failureSummary })) }));
-      const row = { screen: slug, width, geometryBeforeUnroll: geometry, restored, unrolledForAxe: true, axeEngine: result.results.testEngine, violations, incompleteRules: result.results.incomplete.map(r => r.id) };
+      const row = { screen: slug, width, reviewVisible, geometryBeforeUnroll: geometry, restored, unrolledForAxe: true, axeEngine: result.results.testEngine, violations, incompleteRules: result.results.incomplete.map(r => r.id) };
       O.screens.push(row);
       fs.writeFileSync(path.join(out, 'pages', `${slug}-${width}-axe.json`), scrub(JSON.stringify(result.results, null, 2)), { flag: 'wx' });
       if (geometry.horizontalScroll) finding(slug + ' has horizontal overflow at ' + width);

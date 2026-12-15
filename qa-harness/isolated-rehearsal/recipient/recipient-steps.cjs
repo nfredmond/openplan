@@ -125,7 +125,7 @@ async function recipient(ctx) {
     const snapshot = await card.evaluate(S.claimSnapshot);
     const entries = O.synthetic.claims.filter(entry => entry.reference === reference);
     assert.equal(entries.length, 1, 'Wrong source claim count');
-    S.validateDisplay(snapshot, { reference, recipient: recipientName, status, period, category, amount: entries[0].amount });
+    S.validateDisplay(snapshot, { reference, recipient: recipientName, status, period, category, amount: entries[0].amount, paidOn: entries[0].paidOn });
     const { text, buttons, badge } = snapshot;
     O.comparisons.push({ kind: 'claim-display', reference, status, period, category, text: scrub(text), buttons, badge });
     return text;
@@ -259,7 +259,8 @@ async function recipient(ctx) {
       }
       if (status === 'denied') await fill('#deny-reason-' + claim.id, 'Synthetic denial: this expense lacks the requested supporting record.');
       if (status === 'paid') {
-        await fill('#paid-on-' + claim.id, '2026-12-12');
+        assert.match(claim.submittedOn || '', /^\d{4}-\d{2}-\d{2}$/);
+        await fill('#paid-on-' + claim.id, claim.submittedOn);
         await fill('#payment-ref-' + claim.id, 'SYNTHETIC-NO-DISBURSEMENT');
       }
       if (['under_review', 'approved', 'paid', 'denied'].includes(status)) await fill('#decision-note-' + claim.id, 'Private synthetic exercise. No public decision or payment.');
@@ -291,8 +292,42 @@ async function recipient(ctx) {
       assert.equal(result.body.claim?.id, claim.id); assert.equal(result.body.claim?.status, status);
       assert.ok(result.body.claim.updated_at && result.body.claim.updated_at !== claim.updatedAt, 'Decision did not advance the record version');
       claim.updatedAt = result.body.claim.updated_at;
+      if (status === 'submitted') {
+        claim.submittedOn = result.body.claim.submitted_on;
+        assert.match(claim.submittedOn || '', /^\d{4}-\d{2}-\d{2}$/);
+      }
+      if (status === 'paid') {
+        assert.equal(result.sent.paidOn, claim.submittedOn, 'Payment entry differs from the chosen day');
+        assert.equal(result.body.claim.paid_on, claim.submittedOn, 'Stored payment day differs');
+        claim.paidOn = claim.submittedOn;
+      }
+      // The saved message can arrive before the refreshed record. Wait for the badge on the original article.
+      await page.waitForFunction((el,wanted) => el.isConnected &&
+        el.querySelector('[data-slot="badge"][data-tone]')?.innerText.trim() === wanted &&
+        !el.querySelector('[id^="claim-confirmation-"][role="region"]'), { timeout:10000 },card,target);
       await claimText(claim.reference,target,claim.period,claim.category);
-      evidence.after = await (await claimCard(claim.reference)).evaluate(el => ({ inside:el.contains(document.activeElement), tag:document.activeElement.tagName }));
+      async function savedState() {
+        return (await claimCard(claim.reference)).evaluate((el,original,feedbackId,name,wanted) => {
+          const box = document.getElementById(feedbackId);
+          const messages = box?.querySelectorAll('[role="status"]') || [];
+          const message = messages[0];
+          return {
+            tag:document.activeElement.tagName, sameClaim:el === original && el === document.activeElement,
+            named:el.getAttribute('aria-label') === name, scoped:el.contains(box) &&
+              el.getAttribute('aria-describedby') === feedbackId && document.querySelectorAll('[id="' + feedbackId + '"]').length === 1,
+            visible:Boolean(message?.checkVisibility({visibilityProperty:true,opacityProperty:true}) &&
+              !message.closest('[hidden],[inert],[aria-hidden="true"]') && message.getClientRects().length),
+            feedback:messages.length === 1 && message.innerText.trim() === 'Claim set to ' + wanted + '.',
+            badge:el.querySelector('[data-slot="badge"][data-tone]')?.innerText.trim(),
+          };
+        },card,'claim-saved-' + claim.id,'Claim ' + claim.reference + ' for ' + recipientName,target);
+      }
+      const refreshed = await savedState();
+      await B.settle(page,400);
+      const retained = await savedState();
+      evidence.after = { ...retained, stable:JSON.stringify(refreshed) === JSON.stringify(retained) };
+      assert.deepEqual(evidence.after, { tag:'ARTICLE', sameClaim:true, named:true, scoped:true, visible:true,
+        feedback:true, badge:target, stable:true }, 'Saved claim lost focus, identity, status or feedback');
       evidence.confirmedWidth = width;
       await page.setViewport({width:1440,height:1000});
     } catch (error) {
