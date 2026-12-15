@@ -161,7 +161,11 @@ describe("claim decision actions", () => {
     expect(screen.getByRole("region", { name: "Submit claim" })).toBeVisible();
     await act(async () => { resolveResponse(Response.json({ ok: true })); });
     await screen.findByText("Claim set to Submitted.");
-    fireEvent.click(confirm);
+    const connectedOpener = screen.getByRole("button", { name: "Submit claim" });
+    expect(connectedOpener).toBeInTheDocument();
+    expect(connectedOpener).toBeDisabled();
+    connectedOpener.click();
+    expect(screen.queryByRole("region")).toBeNull();
     expect(request).toHaveBeenCalledTimes(1);
   });
 
@@ -181,9 +185,10 @@ describe("claim decision actions", () => {
     view.rerender(controls(original));
     expect(screen.queryByRole("region")).toBeNull();
     view.rerender(controls(changed));
-    fireEvent.click(staleConfirm);
-    expect(request).not.toHaveBeenCalled();
+    expect(staleConfirm).not.toBeInTheDocument();
+    // Exercise the connected replacement. Reopening alone cannot submit the old decision.
     fireEvent.click(screen.getByRole("button", { name: "Mark paid" }));
+    expect(request).not.toHaveBeenCalled();
     expect(screen.getByLabelText("Paid on")).toHaveValue("");
     expect(screen.getByLabelText("Note for the record")).toHaveValue("");
     expect(screen.getByRole("button", { name: "Confirm payment" })).toBeDisabled();
@@ -208,6 +213,21 @@ describe("claim decision actions", () => {
     expect(screen.queryByRole("region")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Deny claim" }));
     expect(screen.getByLabelText("Why is this claim denied?")).toHaveValue("");
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it("requires fresh confirmation when writing permission is lost and restored", () => {
+    const request = vi.spyOn(globalThis, "fetch");
+    const submitted = { ...saved, status: "submitted" };
+    const view = render(controls(submitted, false));
+    fireEvent.click(screen.getByRole("button", { name: "Withdraw claim" }));
+    expect(screen.getByRole("region", { name: "Withdraw claim" })).toBeVisible();
+    view.rerender(controls(submitted, false, false));
+    expect(screen.queryByRole("region")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Withdraw claim" })).toBeNull();
+    view.rerender(controls(submitted, false));
+    expect(screen.queryByRole("region")).toBeNull();
+    expect(screen.getByRole("button", { name: "Withdraw claim" })).toHaveAttribute("aria-expanded", "false");
     expect(request).not.toHaveBeenCalled();
   });
 
@@ -253,5 +273,239 @@ describe("claim decision actions", () => {
       expect(screen.getByText(new RegExp(`^${status}$`, "i"))).toBeVisible();
       expect(screen.queryByRole("button")).toBeNull();
     }
+  });
+});
+
+
+const refreshedAt = "2026-12-14T00:00:02.123456+00:00";
+
+function withOtherTask(claim = saved, canDecide = true, canWrite = true) {
+  return <>{controls(claim, canDecide, canWrite)}<button type="button">Other task</button><p>Other details</p></>;
+}
+
+function confirmSubmission() {
+  fireEvent.click(screen.getByRole("button", { name: "Submit claim" }));
+  const confirm = screen.getByRole("button", { name: "Confirm submission" });
+  confirm.focus();
+  fireEvent.click(confirm);
+  return confirm;
+}
+
+describe("saved claim focus across server refresh", () => {
+  it.each([
+    ["draft", "Submit claim", "Confirm submission", "submitted", "Submitted"],
+    ["submitted", "Start review", "Confirm review", "under_review", "Under review"],
+    ["under_review", "Approve claim", "Confirm approval", "approved", "Approved"],
+    ["approved", "Mark paid", "Confirm payment", "paid", "Paid"],
+    ["submitted", "Deny claim", "Confirm denial", "denied", "Denied"],
+    ["submitted", "Withdraw claim", "Confirm withdrawal", "withdrawn", "Withdrawn"],
+  ])("keeps focus and named saved status through refreshed %s with %s", async (status, action, confirmation, next, label) => {
+    const request = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ ok: true }));
+    const original = { ...saved, status };
+    const view = render(withOtherTask(original));
+    const article = screen.getByRole("article", { name: "Claim C1 for Synthetic City" });
+    fireEvent.click(screen.getByRole("button", { name: action }));
+    if (next === "paid") fireEvent.change(screen.getByLabelText("Paid on"), { target: { value: "2026-12-14" } });
+    if (next === "denied") fireEvent.change(screen.getByLabelText("Why is this claim denied?"), { target: { value: "Outside the eligible period." } });
+    const confirm = screen.getByRole("button", { name: confirmation });
+    confirm.focus();
+    fireEvent.click(confirm);
+    await screen.findByText(`Claim set to ${label}.`);
+    expect(article).toHaveFocus();
+    const refreshed = { ...original, status: next, updatedAt: refreshedAt };
+    view.rerender(withOtherTask(refreshed));
+    expect(screen.getByRole("article", { name: "Claim C1 for Synthetic City" })).toBe(article);
+    expect(article).toHaveFocus();
+    expect(article).toHaveClass("focus:outline", "focus:outline-2");
+    const record = within(article);
+    const badge = record.getByText(label, { exact: true });
+    const reference = record.getByText(/streets · FY26 · Q1 · Claim C1/);
+    expect(badge).toBeVisible();
+    expect(reference).toBeVisible();
+    const feedback = record.getByRole("status");
+    expect(feedback).toHaveTextContent(`Claim set to ${label}.`);
+    expect(feedback).toBeVisible();
+    expect(article).toHaveAccessibleDescription(`Claim set to ${label}.`);
+    expect(badge.compareDocumentPosition(reference) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(reference.compareDocumentPosition(feedback) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(record.queryByRole("region")).toBeNull();
+    if (["paid", "denied", "withdrawn"].includes(next)) expect(record.queryByRole("button")).toBeNull();
+    fireEvent.keyDown(article, { key: "Enter" });
+    fireEvent.keyUp(article, { key: "Enter" });
+    fireEvent.click(article, { detail: 0 });
+    expect(record.queryByRole("region")).toBeNull();
+    expect(request).toHaveBeenCalledTimes(1);
+    const elsewhere = screen.getByRole("button", { name: "Other task" });
+    elsewhere.focus();
+    view.rerender(withOtherTask({ ...refreshed, updatedAt: "2026-12-14T00:00:03.123456+00:00" }));
+    expect(elsewhere).toHaveFocus();
+    expect(record.getByText(`Claim set to ${label}.`)).toBeVisible();
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the right claim focused when another named claim is also on the page", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ ok: true }));
+    const other = { ...saved, id: "other-claim", claimReference: "C2" };
+    const view = render(<>{controls(saved)}{controls(other)}</>);
+    const first = screen.getByRole("article", { name: "Claim C1 for Synthetic City" });
+    const second = screen.getByRole("article", { name: "Claim C2 for Synthetic City" });
+    fireEvent.click(within(second).getByRole("button", { name: "Submit claim" }));
+    fireEvent.click(within(second).getByRole("button", { name: "Confirm submission" }));
+    await within(second).findByText("Claim set to Submitted.");
+    view.rerender(<>{controls(saved)}{controls({ ...other, status: "submitted", updatedAt: refreshedAt })}</>);
+    expect(second).toHaveFocus();
+    expect(within(first).queryByText("Claim set to Submitted.")).toBeNull();
+    expect(within(second).getByText("Submitted", { exact: true })).toBeVisible();
+  });
+
+  it("focuses a saved terminal closure while keeping the historical mismatch visible", async () => {
+    const request = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ ok: true }));
+    const original = { ...saved, status: "submitted", claimReference: null, periodLabel: null };
+    const view = render(controls(original, false));
+    const article = screen.getByRole("article", { name: "Claim for Synthetic City, FY26, period unavailable" });
+    fireEvent.click(screen.getByRole("button", { name: "Withdraw claim" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm withdrawal" }));
+    await screen.findByText("Claim set to Withdrawn.");
+    view.rerender(controls({ ...original, status: "withdrawn", updatedAt: refreshedAt }, false));
+    expect(article).toHaveFocus();
+    expect(within(article).getByText("Withdrawn", { exact: true })).toBeVisible();
+    expect(within(article).getByText(/does not match this fund/)).toBeVisible();
+    expect(article).toHaveAccessibleDescription("Claim set to Withdrawn.");
+    expect(within(article).queryByRole("button")).toBeNull();
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it("saves feedback before a refresh replaces the controls during submit completion", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ ok: true }));
+    const view = render(withOtherTask());
+    const article = screen.getByRole("article");
+    mocks.refresh.mockImplementationOnce(() => view.rerender(withOtherTask({ ...saved, status: "submitted", updatedAt: refreshedAt })));
+    confirmSubmission();
+    expect(await screen.findByText("Claim set to Submitted.")).toBeVisible();
+    expect(article).toHaveFocus();
+    expect(within(article).getByText("Submitted", { exact: true })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Confirm submission" })).toBeNull();
+  });
+
+  it("leaves focus alone when the user moves after saving but before the refresh arrives", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ ok: true }));
+    const view = render(withOtherTask());
+    confirmSubmission();
+    await screen.findByText("Claim set to Submitted.");
+    const elsewhere = screen.getByRole("button", { name: "Other task" });
+    elsewhere.focus();
+    view.rerender(withOtherTask({ ...saved, status: "submitted", updatedAt: refreshedAt }));
+    expect(elsewhere).toHaveFocus();
+    expect(screen.getByText("Claim set to Submitted.")).toBeVisible();
+  });
+
+  it.each(["version", "permission"])("does not focus or announce a passive %s refresh", (change) => {
+    const view = render(withOtherTask());
+    const elsewhere = screen.getByRole("button", { name: "Other task" });
+    elsewhere.focus();
+    view.rerender(withOtherTask({ ...saved, status: "submitted", updatedAt: refreshedAt }, change !== "permission"));
+    expect(elsewhere).toHaveFocus();
+    expect(screen.queryByText(/Claim set to/)).toBeNull();
+  });
+
+  it.each(["outside focus", "leave and return", "outside pointer"])("does not recover focus after %s during the request", async (movement) => {
+    let resolveResponse!: (response: Response) => void;
+    vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise<Response>((resolve) => { resolveResponse = resolve; }));
+    const view = render(withOtherTask());
+    confirmSubmission();
+    const summary = within(screen.getByRole("region")).getByRole("heading").parentElement!;
+    const elsewhere = screen.getByRole("button", { name: "Other task" });
+    if (movement === "outside pointer") fireEvent.pointerDown(screen.getByText("Other details"));
+    else elsewhere.focus();
+    if (movement === "leave and return") summary.focus();
+    await act(async () => { resolveResponse(Response.json({ ok: true })); });
+    await screen.findByText("Claim set to Submitted.");
+    expect(screen.getByRole("article")).not.toHaveFocus();
+    if (movement === "outside focus") expect(elsewhere).toHaveFocus();
+    view.rerender(withOtherTask({ ...saved, status: "submitted", updatedAt: refreshedAt }));
+    expect(screen.getByRole("article")).not.toHaveFocus();
+    if (movement === "outside focus") expect(elsewhere).toHaveFocus();
+    expect(screen.getByText("Claim set to Submitted.")).toBeVisible();
+  });
+
+  it.each(["stays outside", "returns inside"])("does not take focus when submission started outside and the user %s", async (movement) => {
+    let resolveResponse!: (response: Response) => void;
+    vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise<Response>((resolve) => { resolveResponse = resolve; }));
+    const view = render(withOtherTask());
+    fireEvent.click(screen.getByRole("button", { name: "Submit claim" }));
+    const elsewhere = screen.getByRole("button", { name: "Other task" });
+    elsewhere.focus();
+    // A connected programmatic activation need not represent keyboard focus intent.
+    fireEvent.click(screen.getByRole("button", { name: "Confirm submission" }));
+    if (movement === "returns inside") within(screen.getByRole("region")).getByRole("heading").parentElement!.focus();
+    await act(async () => { resolveResponse(Response.json({ ok: true })); });
+    await screen.findByText("Claim set to Submitted.");
+    view.rerender(withOtherTask({ ...saved, status: "submitted", updatedAt: refreshedAt }));
+    expect(screen.getByRole("article")).not.toHaveFocus();
+    if (movement === "stays outside") expect(elsewhere).toHaveFocus();
+  });
+
+  it.each(["refusal", "lost response"])("does not announce a save or recover focus after %s", async (outcome) => {
+    const request = vi.spyOn(globalThis, "fetch");
+    if (outcome === "refusal") request.mockResolvedValue(Response.json({ error: "Claim changed." }, { status: 409 }));
+    else request.mockRejectedValue(new Error("Connection lost."));
+    const view = render(withOtherTask());
+    const confirm = confirmSubmission();
+    await screen.findByText(outcome === "refusal" ? "Claim changed." : "Connection lost.");
+    expect(confirm).toHaveFocus();
+    expect(screen.queryByText(/Claim set to/)).toBeNull();
+    expect(mocks.refresh).not.toHaveBeenCalled();
+    const elsewhere = screen.getByRole("button", { name: "Other task" });
+    elsewhere.focus();
+    // A later read may show the write, but cannot establish that this response saved it.
+    view.rerender(withOtherTask({ ...saved, status: "submitted", updatedAt: refreshedAt }));
+    expect(elsewhere).toHaveFocus();
+    expect(screen.queryByText(/Claim set to/)).toBeNull();
+  });
+
+  it.each(["version", "identity", "permission", "measure"])("ignores a late success after %s remount and a return to the original props", async (change) => {
+    let resolveResponse!: (response: Response) => void;
+    const request = vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise<Response>((resolve) => { resolveResponse = resolve; }));
+    const view = render(controls());
+    confirmSubmission();
+    if (change === "measure") view.rerender(<ClaimDecisionControls measureId="other-fund" claim={saved}
+      currencyCode="USD" canDecide canWrite attachableDocuments={[]} />);
+    else view.rerender(controls({ ...saved,
+      ...(change === "version" ? { updatedAt: refreshedAt } : {}),
+      ...(change === "identity" ? { id: "other-claim" } : {}),
+    }, change !== "permission"));
+    view.rerender(controls());
+    fireEvent.click(screen.getByRole("button", { name: "Submit claim" }));
+    const summary = within(screen.getByRole("region")).getByRole("heading").parentElement!;
+    expect(summary).toHaveFocus();
+    await act(async () => { resolveResponse(Response.json({ ok: true })); });
+    expect(summary).toHaveFocus();
+    expect(screen.getByRole("region", { name: "Submit claim" })).toBeVisible();
+    expect(screen.queryByText(/Claim set to/)).toBeNull();
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["conflicting status", "unchanged timestamp conflict", "unconfirmed version", "unreadable version", "changed claim", "changed measure"])("clears saved feedback after %s and does not revive it", async (change) => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ ok: true }));
+    const view = render(withOtherTask());
+    confirmSubmission();
+    await screen.findByText("Claim set to Submitted.");
+    const submitted = { ...saved, status: "submitted", updatedAt: refreshedAt };
+    view.rerender(withOtherTask(submitted));
+    const elsewhere = screen.getByRole("button", { name: "Other task" });
+    elsewhere.focus();
+    if (change === "changed measure") view.rerender(<><ClaimDecisionControls measureId="other-fund" claim={submitted}
+      currencyCode="USD" canDecide canWrite attachableDocuments={[]} /><button type="button">Other task</button><p>Other details</p></>);
+    else view.rerender(withOtherTask({ ...submitted,
+      ...(change === "changed claim" ? { id: "other-claim" } : {}),
+      ...(change === "conflicting status" ? { status: "under_review" } : {}),
+      ...(change === "unchanged timestamp conflict" ? { status: "under_review", updatedAt: saved.updatedAt } : {}),
+      ...(change === "unconfirmed version" ? { status: "draft" } : {}),
+      ...(change === "unreadable version" ? { updatedAt: null } : {}),
+    }));
+    expect(screen.queryByText(/Claim set to/)).toBeNull();
+    view.rerender(withOtherTask(submitted));
+    expect(screen.queryByText(/Claim set to/)).toBeNull();
+    expect(screen.getByRole("article")).not.toHaveFocus();
   });
 });

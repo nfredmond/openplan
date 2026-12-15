@@ -486,7 +486,7 @@ export default async function MeasureFundPage({ params }: PageProps) {
               <div className="text-lg font-semibold tabular-nums">
                 {money(claimLedgerResult.ledger.claimedGrossTotal)}
               </div>
-              <div className="text-xs text-muted-foreground">{claimLedgerResult.ledger.claimedCount} claim(s)</div>
+              <div className="text-xs text-muted-foreground">{claimLedgerResult.ledger.claimedCount} {claimLedgerResult.ledger.claimedCount === 1 ? "claim" : "claims"}</div>
             </div>
             <div>
               <div className="text-label text-muted-foreground">Paid out</div>
@@ -567,7 +567,7 @@ export default async function MeasureFundPage({ params }: PageProps) {
               const claimPeriod = periodsById.get(record?.period_id ?? "");
               return (
                 <ClaimDecisionControls
-                  key={`${line.claimId}:${record?.updated_at}`}
+                  key={line.claimId}
                   measureId={fund.id}
                   currencyCode={currencyCode}
                   canDecide={canDecide && !claimDocumentsResult.error && !attachableDocumentsResult.error}
@@ -610,8 +610,10 @@ export default async function MeasureFundPage({ params }: PageProps) {
 
           {claimLedgerResult.ledger.paidWithNoDateCount > 0 ? (
             <StatusBadge tone="danger" className="mt-3">
-              {claimLedgerResult.ledger.paidWithNoDateCount} paid claim(s) carry no payment date. The database
-              should make that impossible.
+              {claimLedgerResult.ledger.paidWithNoDateCount === 1
+                ? "One paid claim has no payment date."
+                : `${claimLedgerResult.ledger.paidWithNoDateCount} paid claims have no payment date.`}{" "}
+              Check the original payment records before reporting payment dates.
             </StatusBadge>
           ) : null}
         </section>
