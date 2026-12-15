@@ -13,6 +13,9 @@ DO $probe$
 DECLARE
   owner_id uuid := gen_random_uuid();
   member_id uuid := gen_random_uuid();
+  viewer_id uuid := gen_random_uuid();
+  outsider_id uuid := gen_random_uuid();
+  access_actor uuid;
   ws uuid := gen_random_uuid();
   other_ws uuid := gen_random_uuid();
   fund uuid := gen_random_uuid();
@@ -23,6 +26,8 @@ DECLARE
   other_recipient uuid := gen_random_uuid();
   claim uuid := gen_random_uuid();
   denied_claim uuid := gen_random_uuid();
+  draft_claim uuid := gen_random_uuid();
+  draft_link uuid := gen_random_uuid();
   refused_claim uuid := gen_random_uuid();
   doc uuid := gen_random_uuid();
   extra_doc uuid := gen_random_uuid();
@@ -34,6 +39,8 @@ DECLARE
   claim_before jsonb;
   period_before jsonb;
   link_before jsonb;
+  draft_before jsonb;
+  draft_link_before jsonb;
   documents_before jsonb;
   allocations_before jsonb;
   takes_before jsonb;
@@ -52,12 +59,15 @@ BEGIN
   END IF;
   INSERT INTO auth.users(id,aud,role,email) VALUES
     (owner_id,'authenticated','authenticated',owner_id::text || '@example.test'),
-    (member_id,'authenticated','authenticated',member_id::text || '@example.test');
+    (member_id,'authenticated','authenticated',member_id::text || '@example.test'),
+    (viewer_id,'authenticated','authenticated',viewer_id::text || '@example.test'),
+    (outsider_id,'authenticated','authenticated',outsider_id::text || '@example.test');
   INSERT INTO public.workspaces(id,name,slug) VALUES
     (ws,'SYNTHETIC measure custody',ws::text),
     (other_ws,'SYNTHETIC other custody',other_ws::text);
   INSERT INTO public.workspace_members(workspace_id,user_id,role) VALUES
-    (ws,owner_id,'owner'),(ws,member_id,'member');
+    (ws,owner_id,'owner'),(ws,member_id,'member'),
+    (ws,viewer_id,'viewer'),(other_ws,outsider_id,'owner');
   INSERT INTO public.programs(id,workspace_id,title,program_type,cycle_name) VALUES
     (fund,ws,'SYNTHETIC measure','local_measure','FY2030'),
     (other_fund,ws,'SYNTHETIC other measure','local_measure','FY2030');
@@ -185,6 +195,14 @@ BEGIN
   SELECT to_jsonb(c) INTO STRICT claim_before FROM public.measure_claims c WHERE c.id=claim;
   SELECT to_jsonb(a) INTO STRICT link_before FROM public.measure_claim_documents a WHERE a.id=link;
 
+  phase := 'authenticated submitted claim deletion returns zero and preserves link';
+  DELETE FROM public.measure_claims WHERE id=claim;
+  GET DIAGNOSTICS n=ROW_COUNT;
+  IF n<>0 OR NOT EXISTS (SELECT FROM public.measure_claims c WHERE c.id=claim AND to_jsonb(c)=claim_before)
+     OR NOT EXISTS (SELECT FROM public.measure_claim_documents a WHERE a.id=link AND to_jsonb(a)=link_before) THEN
+    RAISE EXCEPTION 'Submitted claim deletion changed the claim or supporting link';
+  END IF;
+
   phase := 'submitted document custody, PT409';
   BEGIN
     DELETE FROM public.measure_claim_documents WHERE id=link;
@@ -212,6 +230,83 @@ BEGIN
   END;
   IF NOT EXISTS (SELECT FROM public.measure_claims c WHERE c.id=claim AND to_jsonb(c)=claim_before) THEN
     RAISE EXCEPTION 'Refused member decision altered row';
+  END IF;
+
+  phase := 'draft access-control fixture';
+  INSERT INTO public.measure_claims
+    (id,workspace_id,measure_fund_id,recipient_id,period_id,fiscal_year_label,category_id,amount)
+    VALUES (draft_claim,ws,fund,recipient,q1,'FY2030','streets',1);
+  INSERT INTO public.measure_claim_documents(id,workspace_id,claim_id,kb_document_id)
+    VALUES (draft_link,ws,draft_claim,doc);
+  SELECT to_jsonb(c) INTO STRICT draft_before FROM public.measure_claims c WHERE c.id=draft_claim;
+  SELECT to_jsonb(a) INTO STRICT draft_link_before FROM public.measure_claim_documents a WHERE a.id=draft_link;
+  EXECUTE 'RESET ROLE';
+  FOR access_actor IN SELECT actor FROM (VALUES (viewer_id),(outsider_id)) actors(actor) LOOP
+    phase := CASE WHEN access_actor=viewer_id THEN 'viewer reads claims and links but cannot write'
+      ELSE 'outside-workspace user cannot read or write claims and links' END;
+    PERFORM set_config('request.jwt.claim.sub',access_actor::text,true);
+    PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',access_actor,'role','authenticated')::text,true);
+    EXECUTE 'SET LOCAL ROLE authenticated';
+    SELECT count(*) INTO n FROM public.measure_claims WHERE id IN (claim,draft_claim);
+    IF n<>(CASE WHEN access_actor=viewer_id THEN 2 ELSE 0 END) THEN
+      RAISE EXCEPTION 'Claim read boundary differs';
+    END IF;
+    SELECT count(*) INTO n FROM public.measure_claim_documents WHERE id IN (link,draft_link);
+    IF n<>(CASE WHEN access_actor=viewer_id THEN 2 ELSE 0 END) THEN
+      RAISE EXCEPTION 'Supporting link read boundary differs';
+    END IF;
+    -- Use a draft so submitted-record triggers cannot mask a missing RLS gate.
+    BEGIN
+      INSERT INTO public.measure_claims
+        (id,workspace_id,measure_fund_id,recipient_id,period_id,fiscal_year_label,category_id,amount)
+        VALUES (refused_claim,ws,fund,recipient,q1,'FY2030','streets',1);
+      RAISE EXCEPTION 'Restricted actor inserted a claim';
+    EXCEPTION WHEN SQLSTATE '42501' THEN NULL;
+    END;
+    UPDATE public.measure_claims SET amount=2 WHERE id=draft_claim;
+    GET DIAGNOSTICS n=ROW_COUNT;
+    IF n<>0 THEN RAISE EXCEPTION 'Restricted actor updated a draft'; END IF;
+    DELETE FROM public.measure_claims WHERE id=draft_claim;
+    GET DIAGNOSTICS n=ROW_COUNT;
+    IF n<>0 THEN RAISE EXCEPTION 'Restricted actor deleted a draft'; END IF;
+    BEGIN
+      INSERT INTO public.measure_claim_documents(id,workspace_id,claim_id,kb_document_id)
+        VALUES (refused_link,ws,draft_claim,extra_doc);
+      RAISE EXCEPTION 'Restricted actor attached a draft link';
+    EXCEPTION WHEN SQLSTATE '42501' THEN NULL;
+    END;
+    BEGIN
+      UPDATE public.measure_claim_documents SET document_role='other' WHERE id=draft_link;
+      RAISE EXCEPTION 'Restricted actor received supporting link UPDATE privilege';
+    EXCEPTION WHEN SQLSTATE '42501' THEN NULL;
+    END;
+    DELETE FROM public.measure_claim_documents WHERE id=draft_link;
+    GET DIAGNOSTICS n=ROW_COUNT;
+    IF n<>0 THEN RAISE EXCEPTION 'Restricted actor detached a draft link'; END IF;
+    EXECUTE 'RESET ROLE';
+    -- Read as the operator so hidden or deleted rows cannot make this vacuous.
+    IF EXISTS (SELECT FROM public.measure_claims WHERE id=refused_claim)
+       OR EXISTS (SELECT FROM public.measure_claim_documents WHERE id=refused_link)
+       OR NOT EXISTS (SELECT FROM public.measure_claims c WHERE c.id=draft_claim AND to_jsonb(c)=draft_before)
+       OR NOT EXISTS (SELECT FROM public.measure_claim_documents a WHERE a.id=draft_link AND to_jsonb(a)=draft_link_before)
+       OR NOT EXISTS (SELECT FROM public.measure_claims c WHERE c.id=claim AND to_jsonb(c)=claim_before)
+       OR NOT EXISTS (SELECT FROM public.measure_claim_documents a WHERE a.id=link AND to_jsonb(a)=link_before) THEN
+      RAISE EXCEPTION 'Restricted actor changed claims or supporting links';
+    END IF;
+  END LOOP;
+  phase := 'authenticated member deletes draft and its link';
+  PERFORM set_config('request.jwt.claim.sub',member_id::text,true);
+  PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',member_id,'role','authenticated')::text,true);
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  DELETE FROM public.measure_claims WHERE id=draft_claim;
+  GET DIAGNOSTICS n=ROW_COUNT;
+  IF n<>1 THEN RAISE EXCEPTION 'Authenticated draft deletion did not delete one row'; END IF;
+  EXECUTE 'RESET ROLE';
+  IF EXISTS (SELECT FROM public.measure_claims WHERE id=draft_claim)
+     OR EXISTS (SELECT FROM public.measure_claim_documents WHERE id=draft_link)
+     OR NOT EXISTS (SELECT FROM public.measure_claims c WHERE c.id=claim AND to_jsonb(c)=claim_before)
+     OR NOT EXISTS (SELECT FROM public.measure_claim_documents a WHERE a.id=link AND to_jsonb(a)=link_before) THEN
+    RAISE EXCEPTION 'Draft deletion or cascade changed the submitted record';
   END IF;
 
   phase := 'owner review and stale decision';
@@ -271,6 +366,18 @@ BEGIN
     RAISE EXCEPTION 'Reasoned owner denial failed';
   END IF;
   EXECUTE 'RESET ROLE';
+  phase := 'service_role trusted DELETE bypass on unlinked denied claim';
+  -- The claim trigger handles INSERT/UPDATE only. BYPASSRLS service_role may
+  -- delete non-draft claims and cascade their links. This is a trusted boundary.
+  -- This fixture has no links; the authenticated deletion check above has one.
+  EXECUTE 'SET LOCAL ROLE service_role';
+  DELETE FROM public.measure_claims WHERE id=denied_claim;
+  GET DIAGNOSTICS n=ROW_COUNT;
+  IF n<>1 THEN RAISE EXCEPTION 'Expected trusted service DELETE bypass differs'; END IF;
+  EXECUTE 'RESET ROLE';
+  IF EXISTS (SELECT FROM public.measure_claims WHERE id=denied_claim) THEN
+    RAISE EXCEPTION 'Trusted service DELETE did not remove its synthetic claim';
+  END IF;
   IF (SELECT jsonb_agg(to_jsonb(d) ORDER BY d.id) FROM public.kb_documents d
       WHERE d.id IN (doc,extra_doc,foreign_doc)) IS DISTINCT FROM documents_before THEN
     RAISE EXCEPTION 'Claim link operations changed source documents';
@@ -365,7 +472,7 @@ BEGIN
   EXECUTE 'RESET ROLE';
   -- Notices and failures contain only fixed labels and SQLSTATE, never UUIDs,
   -- row values, raw database error text or RPC results.
-  RAISE NOTICE 'measure probe: claim roles, years, backup, stale decisions and later annual cap checked';
+  RAISE NOTICE 'measure probe: claim deletion, viewer and outside reads/writes, trusted service DELETE, years, backup, stale decisions and later annual cap checked';
 EXCEPTION WHEN OTHERS THEN
   RAISE EXCEPTION 'MEASURE PROBE FAILED at % (SQLSTATE %); no behavior pass',phase,SQLSTATE;
 END $probe$;

@@ -1,5 +1,47 @@
 -- Run in kit read mode. Require all 14 labeled checks exactly once and passing.
 -- The last row contains aggregate history only. Retain it for reconciliation.
+WITH policy_text AS (
+  -- PG17 deparses IN as IN (SELECT ...), not the older = ANY spelling.
+  -- Respect the caller's effective search_path. Read mode hides public;
+  -- installation restores its entry path before executing postchecks.
+  SELECT '(workspace_id IN ( SELECT wm.workspace_id FROM ' ||
+      CASE WHEN pg_catalog.pg_table_is_visible('public.workspace_members'::regclass)
+        THEN 'workspace_members' ELSE 'public.workspace_members' END ||
+      ' wm WHERE (wm.user_id = ' ||
+      CASE WHEN pg_catalog.pg_function_is_visible('auth.uid()'::regprocedure)
+        THEN 'uid' ELSE 'auth.uid' END || '())))' AS read_expr,
+    CASE WHEN pg_catalog.pg_function_is_visible('public.workspace_member_can_write(uuid)'::regprocedure)
+      THEN 'workspace_member_can_write(workspace_id)'
+      ELSE 'public.workspace_member_can_write(workspace_id)' END AS write_expr
+), expected_policies AS (
+  SELECT e.rel::regclass AS rel, e.name, e.cmd, true AS permissive,
+    ARRAY[0::oid] AS roles, e.using_expr, e.check_expr
+  FROM policy_text t CROSS JOIN LATERAL (VALUES
+    ('public.measure_claims','measure_claims_read','r',t.read_expr,NULL::text),
+    ('public.measure_claims','measure_claims_insert','a',NULL,t.write_expr),
+    ('public.measure_claims','measure_claims_update','w',t.write_expr,t.write_expr),
+    ('public.measure_claims','measure_claims_delete','d',
+      '(' || t.write_expr || ' AND (status = ''draft''::text))',NULL),
+    ('public.measure_claim_documents','measure_claim_documents_read','r',t.read_expr,NULL),
+    ('public.measure_claim_documents','measure_claim_documents_insert','a',NULL,t.write_expr),
+    ('public.measure_claim_documents','measure_claim_documents_delete','d',t.write_expr,NULL)
+  ) e(rel,name,cmd,using_expr,check_expr)
+), actual_policies AS (
+  SELECT p.polrelid AS rel, p.polname::text AS name, p.polcmd::text AS cmd,
+    p.polpermissive AS permissive, p.polroles AS roles,
+    -- Collapse indentation only. No token, cast, qualifier, parenthesis or
+    -- predicate is dropped. Expected literals contain no whitespace.
+    regexp_replace(pg_catalog.pg_get_expr(p.polqual,p.polrelid,false), '[[:space:]]+', ' ', 'g') AS using_expr,
+    regexp_replace(pg_catalog.pg_get_expr(p.polwithcheck,p.polrelid,false), '[[:space:]]+', ' ', 'g') AS check_expr
+  FROM pg_catalog.pg_policy p
+  WHERE p.polrelid IN ('public.measure_claims'::regclass,'public.measure_claim_documents'::regclass)
+), policy_differences AS (
+  -- FULL JOIN rejects missing and extra policies, including permissive ORs.
+  SELECT e.name AS expected_name, a.name AS actual_name
+  FROM expected_policies e FULL JOIN actual_policies a ON (a.rel,a.name)=(e.rel,e.name)
+  WHERE ROW(a.rel,a.name,a.cmd,a.permissive,a.roles,a.using_expr,a.check_expr)
+    IS DISTINCT FROM ROW(e.rel,e.name,e.cmd,e.permissive,e.roles,e.using_expr,e.check_expr)
+)
 SELECT check_name, expected, actual, CASE WHEN actual IS NOT DISTINCT FROM expected THEN 'pass' ELSE 'fail' END AS result
 FROM (
   SELECT 'history count' AS check_name, '459'::text AS expected,
@@ -54,23 +96,25 @@ FROM (
           'public.measure_claims'::regclass, 'public.measure_claim_documents'::regclass,
           'public.measure_allocation_rules'::regclass, 'public.measure_period_off_the_top'::regclass,
           'public.measure_allocations'::regclass, 'public.measure_period_reserve'::regclass)
-        AND relrowsecurity)::text
+        AND relrowsecurity AND NOT relforcerowsecurity)::text
   UNION ALL SELECT 'claim and document grant discrepancies', '0',
     (SELECT count(*) FROM (VALUES ('public.measure_claims'), ('public.measure_claim_documents')) t(rel)
-      CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE')) a(priv)
+      CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE'),
+        ('TRUNCATE'), ('REFERENCES'), ('TRIGGER'), ('MAINTAIN')) a(priv)
       WHERE has_table_privilege('anon',t.rel,a.priv)
          OR has_table_privilege('authenticated',t.rel,a.priv) IS DISTINCT FROM
-            (t.rel <> 'public.measure_claim_documents' OR a.priv <> 'UPDATE')
-         OR (CASE WHEN a.priv='DELETE' THEN false ELSE has_any_column_privilege('anon',t.rel,a.priv) END)
+            (a.priv IN ('SELECT','INSERT','DELETE') OR (t.rel = 'public.measure_claims' AND a.priv = 'UPDATE'))
+         OR (a.priv IN ('SELECT','INSERT','UPDATE','DELETE') AND NOT has_table_privilege('service_role',t.rel,a.priv))
+         OR (CASE WHEN a.priv IN ('SELECT','INSERT','UPDATE','REFERENCES')
+              THEN has_any_column_privilege('anon',t.rel,a.priv) ELSE false END)
+         OR (a.priv='REFERENCES' AND has_any_column_privilege('authenticated',t.rel,'REFERENCES'))
+         OR EXISTS (SELECT FROM pg_catalog.pg_roles r WHERE r.rolname IN ('anon','authenticated')
+              AND (r.rolsuper OR r.rolbypassrls))
+         OR NOT EXISTS (SELECT FROM pg_catalog.pg_roles r WHERE r.rolname='service_role' AND r.rolbypassrls)
          OR (t.rel = 'public.measure_claim_documents' AND a.priv = 'UPDATE'
              AND has_any_column_privilege('authenticated',t.rel,'UPDATE')))::text
-  UNION ALL SELECT 'draft deletion and supporting record policies', '3',
-    (SELECT count(*)::text FROM pg_catalog.pg_policy p WHERE
-      (p.polrelid='public.measure_claims'::regclass AND p.polname='measure_claims_delete' AND p.polcmd='d'
-       AND pg_get_expr(p.polqual,p.polrelid) LIKE '%draft%')
-      OR (p.polrelid='public.measure_claim_documents'::regclass
-          AND ((p.polname='measure_claim_documents_insert' AND p.polcmd='a')
-            OR (p.polname='measure_claim_documents_delete' AND p.polcmd='d'))))
+  UNION ALL SELECT 'exact claim and supporting record policies', '0',
+    (SELECT count(*)::text FROM policy_differences)
 ) checks ORDER BY check_name;
 
 SELECT 'prior counts' AS scope,
