@@ -172,6 +172,40 @@ describe("writeTextPdf typesetting", () => {
     }
   });
 
+  it("repeats the right reference on split rows and stops at the next table", () => {
+    const records = Array.from({ length: 95 }, (_, index): PdfBlock => ({
+      kind: "row", cells: ["Record " + index, "Amount " + index],
+    }));
+    const result = writeTextPdf(doc([
+      { kind: "row", cells: ["First invoice"], repeatOnBreak: true },
+      ...records,
+      { kind: "row", cells: ["Second invoice"], repeatOnBreak: true },
+      { kind: "row", cells: ["Long explanation", "WORD ".repeat(1600) + "LAST"] },
+      { kind: "spacer" },
+      ...records.map((_, index): PdfBlock => ({ kind: "row", cells: ["Other " + index] })),
+    ]));
+    const pages = [...asText(result.bytes).matchAll(/\nstream\n([\s\S]*?)\nendstream/g)].map((match) => match[1]);
+    expect(pages).toHaveLength(result.pageCount);
+    expect(pages.filter((page) => page.includes("(Record ")).length).toBeGreaterThan(2);
+    expect(pages.filter((page) => page.includes("WORD")).length).toBeGreaterThan(1);
+    for (const page of pages) {
+      expect(page.includes("(First invoice)")).toBe(page.includes("(Record "));
+      expect(page.includes("(Second invoice)")).toBe(page.includes("WORD") || page.includes("LAST"));
+      for (const line of page.matchAll(/1 0 0 1 [\d.]+ (-?[\d.]+) Tm\n\((?!Page )/g)) {
+        expect(Number(line[1])).toBeGreaterThan(76);
+      }
+    }
+    expect((pages.join("").match(/WORD/g) ?? [])).toHaveLength(1600);
+    expect(pages.join("")).toContain("LAST");
+    expect(pages.join("")).toContain("(Other 94)");
+  });
+
+  it("preserves the empty checklist box and its measured width", () => {
+    expect(toPdfLiteral("☐ Backup")).toBe("[ ] Backup");
+    expect(measureText("☐", "F1", 10)).toBeCloseTo(measureText("[ ]", "F1", 10), 5);
+    expect(writeTextPdf(doc([{ kind: "listItem", text: "☐ Backup" }])).unsupportedCharacters).toEqual([]);
+  });
+
   it("appends a footer label when one is supplied", () => {
     const drawn = drawnStrings(
       writeTextPdf(doc([{ kind: "paragraph", text: "x" }]), { footerLabel: "Nevada County RTP" }).bytes

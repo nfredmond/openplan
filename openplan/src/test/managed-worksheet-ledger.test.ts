@@ -37,7 +37,7 @@ function fixture(sourceRows = rows(), currency = "EUR", ceiling: string | number
     award: { id: AWARD, current_handoff_revision_id: CURRENT, latest_handoff_revision_id: CURRENT, currency_code: currency, awarded_amount: ceiling, match_amount: "0.00" },
     invoiceRead: { ok: true, invoices: sourceRows },
   });
-  const profile = resolveReimbursementProfile({});
+  const profile = resolveReimbursementProfile({ workspaceJurisdiction: null });
   if (!built.ok || profile.kind !== "resolved") throw new Error("Synthetic managed fixture did not resolve");
   return {
     workspace: { name: "Synthetic agency" }, award: { title: "Synthetic award", obligatedOn: "2026-01-02" },
@@ -98,7 +98,7 @@ describe("managed worksheet ledger", () => {
     expect(cell(position(parse(aggregate)), "Paid net")).toBe("EUR 900,719,925,474,099.99");
     const over = parse(fixture([invoice()], "EUR", "1.00"));
     expect(cell(position(over), "Award ceiling minus gross claims")).toBe("-EUR 99.01");
-    expect(over.body.textContent).toContain("This difference is not spending authority or an eligible balance.");
+    expect(over.body.textContent).toContain("Check the award terms for spending authority. This difference does not establish eligibility.");
   });
 
   it("refuses missing incompatible or unsupported currencies without exchange or USD fallback", () => {
@@ -318,7 +318,9 @@ describe("managed worksheet ledger", () => {
     for (const header of doc.querySelectorAll("tbody th")) expect(header.getAttribute("scope")).toBe("row");
     expect(position(doc).querySelector("caption")!.textContent).toBe("Award position, award to date");
     const blocks = htmlToPdfBlocks(html);
-    expect(blocks.some((block) => block.text.includes("SYN-LATE-119"))).toBe(true);
+    const headers = blocks.filter((block) => block.kind === "row" && block.repeatOnBreak);
+    expect(headers).toHaveLength(120);
+    expect(headers.at(-1)).toMatchObject({ cells: [expect.stringContaining("SYN-LATE-119")] });
     const pdf = writeTextPdf({ title: "Synthetic managed ledger", generatedAt: null, blocks });
     expect(pdf.pageCount).toBeGreaterThan(1);
     expect(Buffer.from(pdf.bytes).toString("latin1")).toContain("SYN-LATE-119");

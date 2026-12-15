@@ -4,6 +4,7 @@ import { esc } from "@/lib/invoicing/html-escape";
 import { formatMoney } from "@/lib/money/format";
 import { moneyCents, subtractMoney, type ExactMoneyAmount } from "@/lib/money/optional-amount";
 import { storageMoney } from "@/lib/grants/award-handoff";
+import { requestDate } from "@/lib/invoicing/request-date-schema";
 
 type RecordValue = Record<string, unknown>;
 const UUID = /[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}/gi;
@@ -64,10 +65,8 @@ function money(value: unknown, code: string | null, assessed: boolean, kind?: "a
 }
 
 function day(value: unknown): string | null {
-  const candidate = text(value);
-  if (!candidate || candidate.startsWith("0000-") || !/^\d{4}-\d{2}-\d{2}$/.test(candidate)) return null;
-  const parsed = new Date(`${candidate}T00:00:00Z`);
-  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === candidate ? candidate : null;
+  const parsed = requestDate.safeParse(text(value));
+  return parsed.success ? parsed.data : null;
 }
 
 function date(value: unknown): string {
@@ -123,7 +122,7 @@ function invoiceSection(value: unknown, version: RecordValue, awardCurrency: str
     : (start && invoiceDay < start) || (end && invoiceDay > end) ? "Outside selected invoice-date range. Retained in award-to-date detail."
     : "Inside selected invoice-date range. Retained in award-to-date detail.";
   const heading = `Invoice ${safeText(invoice.invoice_number, "number not recorded")}<br><span class="managed-identity">${esc(reference("Invoice", invoice.id))}</span>`;
-  return `<section class="managed-invoice"><table class="figures"><thead><tr><th colspan="2"><h3>${heading}</h3></th></tr></thead><tbody>${[
+  return `<section class="managed-invoice"><table class="figures"><thead><tr data-pdf-repeat><th colspan="2"><h3>${heading}</h3></th></tr></thead><tbody>${[
     row("Recorded status", knownStatus && status ? esc(STATUS[status]) : status ? "Unrecognized recorded status" : "Not recorded"),
     row("Amount currency", safeText(invoice.currency_code, "Not recorded"), code ? undefined : "Supported two-decimal currency is not established."),
     row("Gross amount", money(invoice.amount, code, bound, "invoice")),

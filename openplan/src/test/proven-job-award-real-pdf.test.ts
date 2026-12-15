@@ -160,13 +160,31 @@ describe.skipIf(!POPPLER || !CHROME)("real worksheets printed by Chrome", () => 
     }
     expect(text).not.toContain(award.current_handoff_revision_id);
     expect(text).not.toContain(award.id);
+    const references = ["B2C54EDD203A5B594FCE", "9784BF78EA4134B94AF7", "E0224F2641759F4A7FC6", "C99885CDE4022F9C642B", "5C574416187589D76985"];
+    const labels = ["Recorded status", "Amount currency", "Gross amount", "Retention amount", "Net amount", "Invoice date", "Due date", "Payment date",
+      "Invoice-date range", "Original terms", "Current award terms", "Retained reconciliation to terms", "Applicability to current terms", "Invoice award"];
+    const expected = invoices.flatMap((invoice) => labels.map((label) => [invoice.invoice_number, label]));
+    const observed: string[][] = [];
     for (const page of pages) {
       expect(page).toContain("[B3537BBB273E] Open");
       expect(page).toContain(WORKSHEET_FOOTER_NOTE);
-      if (engine === "chrome" && page.includes("Applicability to current terms")) {
-        expect(page).toMatch(/Invoice SYN-BANK-[1-5]/);
-        expect(page).toMatch(/Invoice reference [A-F0-9]{20}/);
+      // Start each page without a current invoice. A later header cannot
+      // supply the missing identity for a continuation at the top of a page.
+      const lines = page.replace(/\s+/g, " ");
+      let current = "";
+      for (const token of lines.matchAll(/Invoice (SYN-BANK-([1-5])) Invoice reference ([A-F0-9]{20})|Recorded status|Amount currency|Gross amount|Retention amount|Net amount|Invoice date\b|Due date\b|Payment date\b|Invoice-date range\b|Original terms|Current award terms|Retained reconciliation to terms|Applicability to current terms|Invoice award\b/g)) {
+        if (token[1]) {
+          current = token[1];
+          expect(token[3]).toBe(references[Number(token[2]) - 1]);
+        } else {
+          observed.push([current, token[0]]);
+        }
       }
+    }
+    expect(observed).toEqual(expected);
+    if (engine === "builtin") {
+      expect(text).toContain("[ ] Itemized cost ledger");
+      expect(text).not.toContain("? Itemized cost ledger");
     }
   }, 120_000);
 

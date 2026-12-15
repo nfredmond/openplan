@@ -55,6 +55,19 @@ describe("htmlToPdfBlocks", () => {
     expect(rows[1].cells).toEqual(["Total Transit Stops", "18"]);
   });
 
+  it("marks only the opted-in table head for continuation", () => {
+    const blocks = htmlToPdfBlocks(`<table><thead><tr data-pdf-repeat><th colspan="2"><h3>Invoice A<br>Reference B</h3></th></tr></thead>
+      <tbody><tr data-pdf-repeat><th>Gross</th><td>EUR 2.00</td></tr></tbody></table>
+      <table><thead><tr><th>Other</th></tr></thead><tr><td>Final</td></tr></table>`);
+    expect(blocks).toEqual([
+      { kind: "row", cells: ["Invoice A Reference B"], repeatOnBreak: true },
+      { kind: "row", cells: ["Gross", "EUR 2.00"] },
+      { kind: "spacer" },
+      { kind: "row", cells: ["Other"] },
+      { kind: "row", cells: ["Final"] },
+    ]);
+  });
+
   it("drops head, style and script content entirely", () => {
     const blocks = htmlToPdfBlocks(`
       <!doctype html><html><head><title>Ignore me</title>
