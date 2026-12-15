@@ -9,6 +9,8 @@
     "deadline-windows.test.ts",
     "first-run-checklist.test.tsx",
     "grants-page.test.tsx",
+    "guided-flow-invariants-guard.test.ts",
+    "guided-flow-primitive.test.tsx",
     "jurisdiction-readiness-registry.test.ts",
     "labels-are-sentence-case.test.ts",
     "measure-allocate-route.test.ts",
@@ -31,6 +33,7 @@
     "project-spine-board.test.tsx",
     "public-landing-page.test.tsx",
     "published-ceiling.test.tsx",
+    "report-creator.test.tsx",
     "screening-grade-has-one-explanation.test.tsx",
     "the-measure-fund-is-reachable.test.tsx",
     "the-register-caption-matches-its-figure.test.tsx",
@@ -49,6 +52,7 @@
     "src/components/measures/basis-value-editor.tsx",
     "src/components/measures/claim-decision-controls.tsx",
     "src/components/measures/measure-fund-setup.tsx",
+    "src/components/ui/guided-flow.tsx",
     "src/lib/dashboard/coming-up.ts",
     "src/lib/dashboard/deadline-series.ts",
     "src/lib/dashboard/workspace-dates.ts",
@@ -225,21 +229,21 @@
     ],
     [
       "src/lib/measures/statement-purposes.ts",
-      "const splitClaim = Boolean(category && amount?.claimedGross && (\n        (ruleId && ruleId !== effective?.id) || history.ambiguous(id, period.period_start)\n      ));",
-      "const splitClaim = Boolean(amount?.claimedGross && category && (\n        (ruleId && ruleId !== effective?.id) || history.ambiguous(id, period.period_start)\n      ));",
+      "const splitClaim = Boolean(category && amount?.claimedGross && !context.claimLabel(id));",
+      "const splitClaim = Boolean(amount?.claimedGross && category && !context.claimLabel(id));",
       "measure-oversight-public-page.test.tsx measure-oversight-routes.test.ts",
       ""
     ],
     [
       "src/lib/measures/statement-purposes.ts",
-      "const splitClaim = Boolean(category && amount?.claimedGross && (\n        (ruleId && ruleId !== effective?.id) || history.ambiguous(id, period.period_start)\n      ));",
+      "const splitClaim = Boolean(category && amount?.claimedGross && !context.claimLabel(id));",
       "const splitClaim = false;",
       "measure-oversight-public-page.test.tsx measure-oversight-routes.test.ts",
       "separates a reused category code"
     ],
     [
       "src/lib/measures/statement-purposes.ts",
-      "const splitClaim = Boolean(category && amount?.claimedGross && (\n        (ruleId && ruleId !== effective?.id) || history.ambiguous(id, period.period_start)\n      ));",
+      "const splitClaim = Boolean(category && amount?.claimedGross && !context.claimLabel(id));",
       "const splitClaim = false;",
       "measure-oversight-public-page.test.tsx",
       "uses the saved allocation rule even when a later amendment is backdated"
@@ -323,7 +327,7 @@
     ],
     [
       "src/lib/measures/statement-purposes.ts",
-      "history.ambiguous(id, period.period_start)",
+      "history.ambiguous(categoryId, period.period_start)",
       "false",
       "measure-oversight-public-page.test.tsx",
       "does not relabel an old claim after recalculating"
@@ -1058,8 +1062,8 @@
     ],
     [
       "src/components/measures/claim-decision-controls.tsx",
-      "          <div className=\"flex flex-wrap items-center gap-2\">\n            <span className=\"font-medium\">{claim.recipientName}</span>\n            <StatusBadge tone={tone(claim.status)}>{formatMeasureClaimStatusLabel(claim.status)}</StatusBadge>\n          </div>\n          <div className=\"mt-1 text-xs text-muted-foreground\">\n            {claim.categoryId} · {claim.fiscalYearLabel} · {claim.periodLabel ?? \"Period unavailable\"}\n            {claim.claimReference ? ` · Claim ${claim.claimReference}` : \"\"}\n            {claim.submittedOn ? ` · submitted ${claim.submittedOn}` : \"\"}\n            {claim.paidOn ? ` · paid ${claim.paidOn}` : \"\"}\n          </div>\n",
-      "          <div className=\"flex flex-wrap items-center gap-2\">\n            <span className=\"font-medium\">{claim.recipientName}</span>\n          </div>\n          <div className=\"mt-1 text-xs text-muted-foreground\">\n            {claim.categoryId} · {claim.fiscalYearLabel} · {claim.periodLabel ?? \"Period unavailable\"}\n            {claim.claimReference ? ` · Claim ${claim.claimReference}` : \"\"}\n            {claim.submittedOn ? ` · submitted ${claim.submittedOn}` : \"\"}\n            {claim.paidOn ? ` · paid ${claim.paidOn}` : \"\"}\n          </div>\n            <StatusBadge tone={tone(claim.status)}>{formatMeasureClaimStatusLabel(claim.status)}</StatusBadge>\n",
+      "          <div className=\"flex flex-wrap items-center gap-2\">\n            <span className=\"font-medium\">{claim.recipientName}</span>\n            <StatusBadge tone={tone(claim.status)}>{formatMeasureClaimStatusLabel(claim.status)}</StatusBadge>\n          </div>\n          <div className=\"mt-1 text-xs text-muted-foreground\">\n            {purpose} · {claim.fiscalYearLabel} · {claim.periodLabel ?? \"Period unavailable\"}\n            {claim.claimReference ? ` · Claim ${claim.claimReference}` : \"\"}\n            {claim.submittedOn ? ` · submitted ${claim.submittedOn}` : \"\"}\n            {claim.paidOn ? ` · paid ${claim.paidOn}` : \"\"}\n          </div>\n",
+      "          <div className=\"flex flex-wrap items-center gap-2\">\n            <span className=\"font-medium\">{claim.recipientName}</span>\n          </div>\n          <div className=\"mt-1 text-xs text-muted-foreground\">\n            {purpose} · {claim.fiscalYearLabel} · {claim.periodLabel ?? \"Period unavailable\"}\n            {claim.claimReference ? ` · Claim ${claim.claimReference}` : \"\"}\n            {claim.submittedOn ? ` · submitted ${claim.submittedOn}` : \"\"}\n            {claim.paidOn ? ` · paid ${claim.paidOn}` : \"\"}\n          </div>\n            <StatusBadge tone={tone(claim.status)}>{formatMeasureClaimStatusLabel(claim.status)}</StatusBadge>\n",
       "measure-claim-decision-controls.test.tsx",
       "keeps focus and named saved status through refreshed"
     ],
@@ -1083,6 +1087,167 @@
       "claim",
       "measure-period-page.test.tsx",
       "counts all paid claims missing dates"
+    ],
+    [
+      "src/app/(app)/programs/[programId]/measure/page.tsx",
+      "  const purposes = measurePurposeResolver({ periods, allocations: allocationRows, rules: ruleRows });",
+      "  // Purpose labels use the completed reads above.\n  const purposes = measurePurposeResolver({ periods, allocations: allocationRows, rules: ruleRows });",
+      "measure-period-page.test.tsx",
+      ""
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "    clearReceipt();\n    actionTrigger.current = trigger;",
+      "    clearReceipt(); // A new review replaces the previous save receipt.\n    actionTrigger.current = trigger;",
+      "measure-claim-decision-controls.test.tsx",
+      ""
+    ],
+    [
+      "src/lib/measures/statement-purposes.ts",
+      "/** Resolve the recorded period and history once, including claims excluded from financial totals. */",
+      "/** Resolve period history once. Claim status does not establish a purpose. */",
+      "measure-period-page.test.tsx measure-claim-decision-controls.test.tsx measure-oversight-public-page.test.tsx measure-oversight-routes.test.ts measure-oversight-statement.test.ts",
+      ""
+    ],
+    [
+      "src/app/(app)/programs/[programId]/measure/page.tsx",
+      "purposeLabel: record ? purposes?.claimLabel(record) ?? null : null,",
+      "purposeLabel: null,",
+      "measure-period-page.test.tsx",
+      "names both period purposes in complete history"
+    ],
+    [
+      "src/app/(app)/programs/[programId]/measure/page.tsx",
+      "purposeLabel: record ? purposes?.claimLabel(record) ?? null : null,",
+      "purposeLabel: undefined,",
+      "measure-period-page.test.tsx",
+      "names both period purposes in complete history"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "\n            {purpose} · {claim.fiscalYearLabel}",
+      "\n            {claim.categoryId} · {claim.fiscalYearLabel}",
+      "measure-claim-decision-controls.test.tsx",
+      "keeps the supplied purpose or legacy reference visible"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "{\" \"}{purpose} · {claim.fiscalYearLabel}",
+      "{\" \"}{claim.categoryId} · {claim.fiscalYearLabel}",
+      "measure-claim-decision-controls.test.tsx",
+      "keeps the supplied purpose or legacy reference visible"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "    clearReceipt();\n    actionTrigger.current = trigger;",
+      "    actionTrigger.current = trigger;",
+      "measure-claim-decision-controls.test.tsx",
+      "clears the previous approval when payment review opens"
+    ],
+    [
+      "src/lib/measures/statement-purposes.ts",
+      "history.ambiguous(categoryId, period.period_start))",
+      "false)",
+      "measure-period-page.test.tsx",
+      "does not assign a reused code to a draft claim"
+    ],
+    [
+      "src/lib/measures/statement-purposes.ts",
+      "return !start || (change !== undefined && change <= start) ||\n        (uncertainFrom !== undefined && uncertainFrom <= start);",
+      "return !start || (change !== undefined && change <= start);",
+      "measure-period-page.test.tsx",
+      "keeps the reference and withholds a guessed purpose for unreadable history"
+    ],
+    [
+      "src/lib/measures/statement-purposes.ts",
+      "const categories = !unlinked && rule && !isNarrativeRule(rule) ? rule.categories : [];",
+      "const categories = rule && !isNarrativeRule(rule) ? rule.categories : [];",
+      "measure-period-page.test.tsx",
+      "keeps the reference and withholds a guessed purpose for manual history"
+    ],
+    [
+      "src/lib/measures/statement-purposes.ts",
+      "(ruleId && ruleId !== effective?.id) ||\n            history.ambiguous",
+      "false ||\n            history.ambiguous",
+      "measure-period-page.test.tsx",
+      "keeps the reference and withholds a guessed purpose for backdated rule"
+    ],
+    [
+      "src/lib/measures/statement-purposes.ts",
+      "if (saved.size > 1 || (unlinked && saved.size > 0)) return null;",
+      "if (unlinked && saved.size > 0) return null;",
+      "measure-period-page.test.tsx",
+      "keeps the reference and withholds a guessed purpose for conflicting saved rules"
+    ],
+    [
+      "src/lib/measures/statement-purposes.ts",
+      "if (!context || !claim.fiscal_year_label?.trim() || context.period.fiscal_year_label !== claim.fiscal_year_label) return null;",
+      "if (!context || !claim.fiscal_year_label?.trim()) return null;",
+      "measure-period-page.test.tsx",
+      "keeps the reference and withholds a guessed purpose for wrong fiscal year"
+    ],
+    [
+      "src/lib/measures/statement-purposes.ts",
+      "const context = claim.period_id ? periodContexts.get(claim.period_id) : null;",
+      "const context = claim.period_id ? periodContexts.get(claim.period_id) ?? periodContexts.values().next().value : null;",
+      "measure-period-page.test.tsx",
+      "keeps the reference and withholds a guessed purpose for foreign period"
+    ],
+    [
+      "src/lib/measures/statement-purposes.ts",
+      "if (!group || !line.category_id?.trim()) return null;\n    group.push(line);",
+      "if (!group || !line.category_id?.trim()) continue;\n    group.push(line);",
+      "measure-period-page.test.tsx",
+      "withholds purpose resolution for an allocation with unknown period"
+    ],
+    [
+      "src/lib/measures/statement-purposes.ts",
+      "const versionId = allocationsAvailable ? (ruleId ?? effective?.id) : undefined;",
+      "const versionId = ruleId ?? effective?.id;",
+      "measure-period-page.test.tsx",
+      "cannot confirm a purpose when the allocation read is unavailable"
+    ],
+    [
+      "src/app/(app)/programs/[programId]/measure/page.tsx",
+      ".select(MEASURE_FUND_PERIOD_COLUMNS, { count: \"exact\" })",
+      ".select(MEASURE_FUND_PERIOD_COLUMNS.replace(\"period_start, \", \"\"), { count: \"exact\" })",
+      "measure-period-page.test.tsx",
+      "names both period purposes in complete history"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "claim.purposeLabel === undefined ? claim.categoryId",
+      "claim.purposeLabel === undefined ? \"Purpose unconfirmed\"",
+      "measure-claim-decision-controls.test.tsx",
+      "keeps the supplied purpose or legacy reference visible: undefined"
+    ],
+    [
+      "src/lib/measures/statement-purposes.ts",
+      "return known.get(categoryId)?.label ?? null;",
+      "return known.get(categoryId)?.label ?? known.values().next().value?.label ?? null;",
+      "measure-period-page.test.tsx",
+      "keeps the reference and withholds a guessed purpose for unknown code"
+    ],
+    [
+      "src/lib/measures/statement-purposes.ts",
+      "if (!context || !claim.fiscal_year_label?.trim() || context.period.fiscal_year_label !== claim.fiscal_year_label) return null;",
+      "if (!context || context.period.fiscal_year_label !== claim.fiscal_year_label) return null;",
+      "measure-period-page.test.tsx",
+      "does not infer a claim purpose from two missing fiscal years"
+    ],
+    [
+      "src/lib/measures/statement-purposes.ts",
+      "allocations: purposes.allocationsByPeriod.get(period.id)!,",
+      "allocations: [],",
+      "measure-oversight-public-page.test.tsx measure-oversight-routes.test.ts",
+      "uses the saved allocation rule even when a later amendment is backdated"
+    ],
+    [
+      "src/components/ui/guided-flow.tsx",
+      "className=\"mt-2 text-sm text-muted-foreground\">{step.hint}",
+      "className=\"text-sm mt-2 text-muted-foreground\">{step.hint}",
+      "guided-flow-primitive.test.tsx guided-flow-invariants-guard.test.ts report-creator.test.tsx",
+      ""
     ]
   ]
 }

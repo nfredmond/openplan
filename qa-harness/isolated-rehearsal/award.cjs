@@ -29,7 +29,7 @@ async function run(role){
  const out=path.join(home,role);fs.mkdirSync(out);
  const health=await(await fetch(origin+'/api/health')).json();
  const calendar = commit === 'f6217c15f2a88664f822a0f33d9b65fa750d92c8';
- const updated = commit === 'cc633995f2ddaac6e4b72b160158ea65f400904a';
+ const updated = commit === '374216c698dfae0e0caae86ac26a9b3aa3aef6a6';
  if(health.deployment.commit!==commit.slice(0,12)||health.deployment.migrations.expected!==(calendar?462:updated?461:459)||health.deployment.migrations.latest!==(calendar?'20261215000300':updated?'20261215000200':'20261212022752'))throw Error('unidentified build');
  const log=fs.openSync(path.join(out,'run.log'),'wx');
  const done={ended:false},files=[],mailJobs=[];
