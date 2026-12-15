@@ -57,8 +57,8 @@ if GRANT_BUILD:
     PIN = '3d139bd2ceb454241cde39011297e9b5e31498a4'
     TREE = '180bf207bd41669d7f5b90500a113d623372e566'
 if os.environ.get('SCOPE')=='dateapp':
-    PIN = '7b0b47b6a00a1a0b2170ceb7a87a980639855e0d'
-    TREE = 'be44997f2731764b292a35a2ca5b6ff40e7d1a7b'
+    PIN = 'af77afc388f72d3e4d7a785133c65c3f375d097f'
+    TREE = '56e93183261490da8088fed8d71757997ad41150'
 if os.environ.get('SCOPE')=='awards':
     PIN = '7ce63b7a54a1ab3807afb323349a30d376abae13'
     TREE = 'bdd87448069d0d10862942701d8c3d087712eea4'
