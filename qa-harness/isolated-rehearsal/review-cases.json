@@ -546,7 +546,7 @@
     [
       "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
       "readyOnly || !Object.hasOwn(REQUEST_ISSUES, row.status)",
-      "false",
+      "!Object.hasOwn(REQUEST_ISSUES, row.status)",
       "project-crash-read.test.ts",
       "refuses a contradictory second read with wrong status"
     ],
@@ -675,6 +675,27 @@
       "The score proves eligibility.",
       "rtp-priority-scoring.test.ts",
       "explains one of eight ratings"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "const row = data[0] as CrashRequest;",
+      "const row = (data[0]) as CrashRequest;",
+      "project-crash-read.test.ts",
+      ""
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "const row = data[0] as CrashRequest;",
+      "const row = { ...data[0], project_id: project.id } as CrashRequest;",
+      "project-crash-read.test.ts",
+      "does not show a different project's pending request"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "const row = data[0] as CrashRequest;",
+      "const row = (readyOnly ? { ...data[0], status: \"ready\" } : data[0]) as CrashRequest;",
+      "project-crash-read.test.ts",
+      "refuses a contradictory second read with wrong status"
     ]
   ]
 }
