@@ -42,7 +42,7 @@ async function run(role){
  }
  if (process.env.CHECK_RAIL === '1' && role === 'tribal-area') cli.unshift('--require',path.join(__dirname,'rail.cjs'));
  if (process.env.CHECK_FOLLOW === '1' && role === 'county') cli[0]=path.join(__dirname,'follow.cjs');
- if (process.env.CHECK_GRANT_SCREEN === 'awards462') cli[0]=path.join(__dirname,'grant-screen-guard.cjs');
+ if (process.env.CHECK_GRANT_SCREEN === 'awards462') cli[0]=path.join(__dirname,process.env.CHECK_PROJECT_SUGGESTION==='1' ? 'project-run.cjs' : 'grant-screen-guard.cjs');
  const proc=spawn(process.execPath,cli,{cwd:path.join(root,'qa-harness'),env:{...process.env,OPENPLAN_JOURNEY_IDLE_TIMEOUT_MS:'60000'},stdio:['ignore',log,log]});
  console.log(role,commit,new Date().toISOString(),'started',proc.pid);
  const code=await new Promise(resolve=>proc.on('exit',resolve));

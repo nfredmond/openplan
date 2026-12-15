@@ -36,7 +36,8 @@ if MEASURE_SQL:
     COUNT = 461
 AWARD_SQL = os.environ.get('SCOPE') == 'datesql'
 AWARD_PACKET = os.environ.get('SCOPE') == 'awardsql'
-GRANT_BUILD = os.environ.get('SCOPE') == 'awards462'
+PROJECT_RUN = os.environ.get('SCOPE') == 'projects462'
+GRANT_BUILD = PROJECT_RUN or os.environ.get('SCOPE') == 'awards462'
 OVERLAP = os.environ.get('SCOPE') == 'overlap'
 if AWARD_SQL or AWARD_PACKET or GRANT_BUILD or OVERLAP:
     PIN = '4ef6f364a04e10cb4caed61f1a5baaeb1c3a3eae'
@@ -475,6 +476,39 @@ def image_size(path,width):
     return (head[:8]==b'\x89PNG\r\n\x1a\n' and int.from_bytes(head[16:20],'big')==width
             and int.from_bytes(head[20:24],'big')>=900)
 
+def project_verification(role,result):
+    import runpy
+    check=runpy.run_path(str(CHECKS/'project-suggestion.py'))
+    keys=[result['ids'][k] for k in ('awardId','projectId','overCeilingDraftId')]
+    require(len(set(keys))==3 and all(check['UUID'].fullmatch(k) for k in keys),'project draft identities')
+    # Cross-check the owner and saved state in this new, isolated database only.
+    # Keep identity fields out of the receipt and logs.
+    award,project,probe=keys
+    sql=f"""SELECT encode(sha256(convert_to(u.id::text,'UTF8')),'hex'),
+        encode(sha256(convert_to(u.email,'UTF8')),'hex'),encode(sha256(convert_to(a.workspace_id::text,'UTF8')),'hex')
+      FROM public.funding_awards a
+      JOIN public.workspace_members m ON m.workspace_id=a.workspace_id AND m.role='owner'
+      JOIN auth.users u ON u.id=m.user_id AND u.email_confirmed_at IS NOT NULL
+      JOIN public.billing_invoice_records i ON i.workspace_id=a.workspace_id AND i.project_id=a.project_id
+      WHERE a.id='{award}' AND a.project_id='{project}' AND a.closed_by=m.user_id
+        AND i.id='{probe}' AND i.funding_award_id IS NULL AND i.status='draft'
+        AND i.invoice_number='PROBE-OVER-CEILING' AND i.amount=250000 AND i.net_amount=250000"""
+    def read(statement):
+        return output('docker','exec','supabase_db_award1212','psql','-XAt','-U','postgres','-d','postgres',
+                      '-v','ON_ERROR_STOP=1','-c',statement)
+    answer=read(sql)
+    require(re.fullmatch('[a-f0-9]{64}(?:[|][a-f0-9]{64}){2}',answer) and read(sql+' AND true')==answer,'one exact draft')
+    for anchor,value in [('i.amount=250000','i.amount=250000.01'),("i.status='draft'","i.status='paid'"),
+                         ('i.funding_award_id IS NULL','i.funding_award_id IS NOT NULL'),('i.project_id=a.project_id','i.project_id<>a.project_id')]:
+        require(sql.count(anchor)==1 and not read(sql.replace(anchor,value)),'wrong draft comparison')
+    subject,email,workspace=answer.split('|')
+    verified=check['verify_files'](OUTPUT/role,role,expected_module_sha256='21a755ca2705429bb2908b0f61b12c95afa093fc469da200188eb294f94c5f80',
+        owner_hashes=dict(ownerSubject=subject,ownerEmail=email),workspace_sha256=workspace,probe_amount_cents=25000000,
+        expected_app=PIN,expected_operator=receipt['operator'],expected_ci_app_sha=os.environ['PIN'],
+        expected_sources=check['SOURCES'],expected_operator_sources=check['OPERATOR_SOURCES'])
+    return dict(verified, database=True, databaseFaults=4)
+
+
 def exercise(role,web,build):
     source()
     health(web,build)
@@ -502,6 +536,8 @@ def exercise(role,web,build):
             extra.update(CLAIM_BACKUP='1')
         if GRANT_BUILD:
             extra.update(CHECK_GRANT_SCREEN='awards462', OPENPLAN_GRANT_SCREEN_PIN=PIN)
+        if PROJECT_RUN:
+            extra.update(CHECK_PROJECT_SUGGESTION='1', PROJECT_OPERATOR=receipt['operator'], PROJECT_CI_APP=os.environ['PIN'])
         rc=launch('node',*args,env=dict(ENV,**extra),seconds=1600)
     except sp.TimeoutExpired:
         save_files(role,folder)
@@ -533,11 +569,15 @@ def exercise(role,web,build):
         from grant_screen import verify_screens
         receipt.setdefault('grantScreens',{})[role]=verify_screens(role,result,OUTPUT/role,PIN,require)
         record('Checked '+role+' grant counts and request labels at both widths')
-        from grant_screen import SOURCE
-        from award_follow_review import verify_files
-        receipt.setdefault('invoiceQueue',{})[role]=verify_files(
-            OUTPUT/role,role,expected_sources=SOURCE,expected_module_sha256='d414e72cd0d69c1d789caa1c012ff514384d2616383bbb5a9d971f7b900f608e')
-        record('Checked '+role+' active queues and saved link IDs before and after closeout')
+        if PROJECT_RUN:
+            receipt.setdefault('projectDraft',{})[role]=project_verification(role,result)
+            record('Checked '+role+' saved and suggested links, closed award and unchanged totals')
+        else:
+            from grant_screen import SOURCE
+            from award_follow_review import verify_files
+            receipt.setdefault('invoiceQueue',{})[role]=verify_files(
+                OUTPUT/role,role,expected_sources=SOURCE,expected_module_sha256='d414e72cd0d69c1d789caa1c012ff514384d2616383bbb5a9d971f7b900f608e')
+            record('Checked '+role+' active queues and saved link IDs before and after closeout')
     if os.environ.get('SCOPE')=='delivery':
         ok=ok and delivery_complete(role,result,OUTPUT/role,build)
     if diagnose:
@@ -643,7 +683,7 @@ def main():
     require(os.environ.get('GITHUB_REPOSITORY')=='nfredmond/openplan' and os.environ.get('GITHUB_REF')=='refs/heads/work/rehearsal-runner-20261213'
         and os.environ.get('GITHUB_EVENT_NAME')=='workflow_dispatch' and os.environ.get('GITHUB_ACTOR')=='nfredmond','manual run only')
     scope=os.environ.get('SCOPE')
-    required={'all':['report','finance','county','city','tribal-area'],'report':['report'],'report458':['report'],'finance':['finance'],'awards':['county','city','tribal-area'],'awards462':['county','city','tribal-area'],'rail':['tribal-area'],'queue':['queue'],'delivery':['queue','report','county'],'recipient461':['recipient'],'backup461':['recipient'],'controls':[],'measuresql':[],'datesql':[],'dateapp':[],'awardsql':[],'overlap':[]}[scope]
+    required={'all':['report','finance','county','city','tribal-area'],'report':['report'],'report458':['report'],'finance':['finance'],'awards':['county','city','tribal-area'],'awards462':['county','city','tribal-area'],'projects462':['county','city','tribal-area'],'rail':['tribal-area'],'queue':['queue'],'delivery':['queue','report','county'],'recipient461':['recipient'],'backup461':['recipient'],'controls':[],'measuresql':[],'datesql':[],'dateapp':[],'awardsql':[],'overlap':[]}[scope]
     record('Check application and test boundary')
     source()
     prepare()
@@ -662,6 +702,12 @@ def main():
             require(launch('node','--check',CHECKS/file,seconds=30)==0,'browser observer syntax')
         require(launch('node',CHECKS/'verify-follow.cjs',cwd=REPO/'qa-harness',env=dict(ENV,OPENPLAN_GRANT_SCREEN_PIN=PIN),seconds=60)==0,'observer controls')
         record('Verified grant observer composition and failed injections')
+        if PROJECT_RUN:
+            require(os.environ['PIN']==PIN and receipt['operator']==output('git','rev-parse','HEAD',cwd=ROOT/'operator'),'supplement pins')
+            require(launch('node',CHECKS/'project-run.cjs','--check',cwd=REPO/'qa-harness',
+                        env=dict(ENV,OPENPLAN_GRANT_SCREEN_PIN=PIN,PROJECT_OPERATOR=receipt['operator'],PROJECT_CI_APP=os.environ['PIN']),seconds=60)==0,
+                        'supplement controls')
+            record('Verified reversible project checks, source, origin and commit refusals')
     if scope in ('recipient461','backup461'):
         if BACKUP:
             from backup_review import validate_controls
