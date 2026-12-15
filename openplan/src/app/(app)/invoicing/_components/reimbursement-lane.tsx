@@ -1,3 +1,4 @@
+import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { ManagedInvoiceFacts } from "@/components/grants/managed-invoice-facts";
 import { InvoiceRegisterAmounts } from "@/components/invoicing/invoice-register-amounts";
 import Link from "next/link";
@@ -95,6 +96,11 @@ export async function ReimbursementLane({
     .select("home_geography_source, home_geography_kind, home_geography_ref, home_country_code, home_subdivision_code")
     .eq("id", workspaceId)
     .maybeSingle();
+
+  const calendar = await loadWorkspaceCalendar(supabase, workspaceId);
+  const workspaceCalendar = !calendar.readError && (!calendar.setting || calendar.source === "workspace_setting")
+    ? { timeZone: calendar.timeZone, source: calendar.source }
+    : null;
 
   const reimbursementProfileResolution = resolveReimbursementProfile({
     workspaceJurisdiction: resolveJurisdiction(
@@ -449,6 +455,7 @@ export async function ReimbursementLane({
             : {})}
           titleLabel="Log a reimbursement request"
           workspaceId={workspaceId}
+          workspaceCalendar={workspaceCalendar}
           projects={workspaceProjects.map((project) => ({ id: project.id, name: project.name }))}
           fundingAwards={workspaceFundingAwards.map((award) => ({ id: award.id, title: award.title, projectId: award.project_id }))}
           canWrite={canWriteInvoices}
@@ -912,6 +919,7 @@ export async function ReimbursementLane({
                     <InvoiceStatusAdvanceButton
                       invoiceId={invoice.id}
                       workspaceId={workspaceId}
+                      workspaceCalendar={workspaceCalendar}
                       currentStatus={invoice.status}
                       canWrite={canWriteInvoices}
                       canResubmit={Boolean(invoice.funding_award_id) && !resubmittedIds.has(invoice.id)}

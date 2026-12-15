@@ -186,8 +186,12 @@ vi.mock("@/components/invoicing/invoice-record-composer", () => ({
   },
 }));
 
+const invoiceStatusAdvanceMock = vi.fn();
 vi.mock("@/components/invoicing/invoice-status-advance-button", () => ({
-  InvoiceStatusAdvanceButton: () => <div data-testid="invoice-status-advance-button" />,
+  InvoiceStatusAdvanceButton: (props: Record<string, unknown>) => {
+    invoiceStatusAdvanceMock(props);
+    return <div data-testid="invoice-status-advance-button" />;
+  },
 }));
 
 vi.mock("@/components/programs/funding-opportunity-creator", () => ({
@@ -312,6 +316,16 @@ function seedComposerStackAward() {
     ],
     error: null,
   });
+}
+
+/** An untouched second project keeps the composer visible beside a payable request. */
+async function seedCalendarCallers() {
+  seedComposerStackAward();
+  const initial = await fundingAwardsOrderMock();
+  fundingAwardsOrderMock.mockResolvedValue({ data: [...initial.data, {
+    ...initial.data[0], id: "calendar-empty-award", project_id: "project-2", title: "Untouched calendar award",
+    projects: { id: "project-2", name: "River Trail" },
+  }], error: null });
 }
 
 describe("GrantsPage", () => {
@@ -824,6 +838,40 @@ describe("GrantsPage", () => {
       "CMAQ 2027",
       "RAISE 2027",
     ]);
+  });
+
+  it.each([
+    ["America/Los_Angeles", "workspace_setting"],
+    ["Asia/Tokyo", "workspace_setting"],
+    [null, "utc_fallback"],
+  ])("passes the resolved workspace calendar %s through both Grants callers", async (timeZone, source) => {
+    await seedCalendarCallers();
+    workspacesMaybeSingleMock.mockResolvedValue({ data: { time_zone: timeZone, home_country_code: "US" }, error: null });
+    invoiceRecordsOrderMock.mockResolvedValue({ data: [{
+      id: "calendar-invoice", project_id: "project-1", funding_award_id: "award-1", invoice_number: "Calendar invoice",
+      status: "approved_for_payment", due_date: null, amount: 100, retention_percent: 0, retention_amount: 0, net_amount: 100,
+    }], error: null });
+    await renderPage({ tab: "awards" });
+    const expected = { timeZone: timeZone ?? "UTC", source };
+    expect(invoiceRecordComposerMock).toHaveBeenCalledWith(expect.objectContaining({ workspaceCalendar: expected }));
+    expect(invoiceStatusAdvanceMock).toHaveBeenCalledWith(expect.objectContaining({ workspaceCalendar: expected }));
+    expect(workspacesSelectMock).toHaveBeenCalledWith("time_zone, home_country_code");
+    expect(workspacesEqMock).toHaveBeenCalledWith("id", "workspace-1");
+  });
+
+  it.each(["error", "missing", "invalid"])("passes an unavailable %s calendar to both Grants callers", async (kind) => {
+    await seedCalendarCallers();
+    workspacesMaybeSingleMock.mockResolvedValue(kind === "error"
+      ? { data: null, error: { message: "Private calendar failure" } }
+      : { data: kind === "invalid" ? { time_zone: "Invalid/Unknown", home_country_code: "US" } : null, error: null });
+    invoiceRecordsOrderMock.mockResolvedValue({ data: [{
+      id: "calendar-invoice", project_id: "project-1", funding_award_id: "award-1", invoice_number: "Calendar invoice",
+      status: "approved_for_payment", due_date: null, amount: 100, retention_percent: 0, retention_amount: 0, net_amount: 100,
+    }], error: null });
+    await renderPage({ tab: "awards" });
+    expect(invoiceRecordComposerMock).toHaveBeenCalledWith(expect.objectContaining({ workspaceCalendar: null }));
+    expect(invoiceStatusAdvanceMock).toHaveBeenCalledWith(expect.objectContaining({ workspaceCalendar: null }));
+    expect(screen.queryByText("Private calendar failure")).toBeNull();
   });
 
   it("threads the workspace-resolved reimbursement profile into the composer, disclosing the interim default", async () => {

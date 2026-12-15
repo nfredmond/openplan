@@ -420,8 +420,21 @@ describe("the worksheet prints the ledger's figures and computes none of its own
     }
 
     expect(positionRow(html, "Local match recorded on the award")).toContain(
-      "posture recorded as &quot;secured&quot;"
+      "Recorded as secured"
     );
+  });
+
+  it.each([
+    ["not_required", "Recorded as not required"],
+    ["partial", "Recorded as partial"],
+    ["unfunded", "Recorded as unfunded"],
+    [null, "Match status not recorded"],
+  ] as const)("prints the match status in plain words for %s", (matchPosture, expected) => {
+    const ledger = { ...fixtureLedger(), matchAmount: null, matchPosture };
+    const row = positionRow(renderFixture({ ledger }), "Local match recorded on the award");
+    expect(row).toContain(expected);
+    expect(row).toContain('<td class="num">Not recorded</td>');
+    expect(row).not.toMatch(/not_required|posture recorded as|\$0\.00/);
   });
 
   it("counts the records behind each figure, on the same row as the figure", () => {

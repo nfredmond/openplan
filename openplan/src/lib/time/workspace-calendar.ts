@@ -305,8 +305,11 @@ export async function loadWorkspaceCalendar(
       .select(WORKSPACE_CALENDAR_COLUMNS)
       .eq("id", workspaceId)
       .maybeSingle();
-    if (error) return { ...UTC_CALENDAR, setting: null, fallback: UTC_CALENDAR, readError: error.message };
-    const row = (data ?? null) as { time_zone?: unknown; home_country_code?: unknown } | null;
+    if (error || !data) {
+      // A missing workspace is different from a workspace that has no saved zone.
+      return { ...UTC_CALENDAR, setting: null, fallback: UTC_CALENDAR, readError: error?.message || "Workspace calendar unavailable" };
+    }
+    const row = data as { time_zone?: unknown; home_country_code?: unknown };
     return {
       ...resolveWorkspaceTimeZone(row),
       setting: typeof row?.time_zone === "string" && row.time_zone ? row.time_zone : null,

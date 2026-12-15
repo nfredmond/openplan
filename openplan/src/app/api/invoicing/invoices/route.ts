@@ -9,6 +9,7 @@ import { createClient } from "@/lib/supabase/server";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { parseWorkspaceHomeGeography, resolveJurisdiction } from "@/lib/workspaces/home-geography";
 import { requestCostsBeforeObligation } from "@/lib/invoicing/request-dates";
+import { optionalRequestDate } from "@/lib/invoicing/request-date-schema";
 
 const createBillingInvoiceSchema = z.object({
   workspaceId: z.string().uuid(),
@@ -21,10 +22,10 @@ const createBillingInvoiceSchema = z.object({
   status: z.enum(["draft", "internal_review", "submitted", "approved_for_payment", "paid", "rejected"]).optional(),
   /** The rejected request on the same award that this one replaces (20261117000100). */
   resubmitsInvoiceId: z.string().uuid().optional(),
-  periodStart: z.string().trim().max(30).optional(),
-  periodEnd: z.string().trim().max(30).optional(),
-  invoiceDate: z.string().trim().max(30).optional(),
-  dueDate: z.string().trim().max(30).optional(),
+  periodStart: optionalRequestDate,
+  periodEnd: optionalRequestDate,
+  invoiceDate: optionalRequestDate,
+  dueDate: optionalRequestDate,
   amount: z.union([z.number(),z.string()]).refine((v) => { try { storageMoney(v,"invoice"); return true; } catch { return false; } }, "Exact invoice NUMERIC(12,2) amount required"),
   awardHandoffRevisionId: z.string().uuid().optional(),
   currencyCode: z.string().regex(/^[A-Z]{3}$/).optional(),
@@ -79,7 +80,18 @@ export async function POST(request: NextRequest) {
 
     if (!parsed.success) {
       audit.warn("validation_failed", { issues: parsed.error.issues });
-      return NextResponse.json({ error: "Invalid invoice payload" }, { status: 400 });
+      const dateIssue = parsed.error.issues.some(({ path }) =>
+        ["periodStart", "periodEnd", "invoiceDate", "dueDate"].includes(String(path[0]))
+      );
+      return NextResponse.json(
+        { error: dateIssue ? "Use a valid calendar date for each invoice and billing period date." : "Invalid invoice payload" },
+        { status: 400 }
+      );
+    }
+
+    const { periodStart, periodEnd } = parsed.data;
+    if (periodStart && periodEnd && periodEnd < periodStart) {
+      return NextResponse.json({ error: "The billing period cannot end before it starts." }, { status: 422 });
     }
 
     // The database creates every request as a draft (20261117000100) and moves

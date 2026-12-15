@@ -22,6 +22,30 @@ const PROOF_ORIGIN = 'https://openplan-zeta.vercel.app';
 const LOCAL_ORIGIN = 'http://localhost:3590';
 const TODAY = '2026-11-17';
 
+test('closeout uses the workspace calendar returned by the server', () => {
+  const zone = 'America/Los_Angeles';
+  const result = { closedAt: '2026-12-15T06:36:00Z', calendarLabel: zone, calendarDate: '2026-12-14' };
+  assert.strictEqual(lib.confirmedCloseoutDay(result, zone), '2026-12-14');
+  for (const calendarLabel of ['Pacific/Kiritimati', undefined]) {
+    assert.throws(() => lib.confirmedCloseoutDay({ ...result, calendarLabel }, zone), /saved workspace time zone/);
+  }
+  for (const calendarDate of ['2026-12-15', undefined]) {
+    assert.throws(() => lib.confirmedCloseoutDay({ ...result, calendarDate }, zone), /does not match the workspace day/);
+  }
+  assert.strictEqual(lib.isCalendarDate('0000-01-01'), false);
+});
+
+test('uses the workspace day for the payment and resubmission fields across midnight', () => {
+  const moment = new Date('2026-12-15T06:36:00Z');
+  for (const field of ['Payment date', 'Resubmission invoice date', 'Saved payment date']) {
+    assert.doesNotThrow(() => lib.requireWorkspaceDay('2026-12-14', 'America/Los_Angeles', field, moment));
+    assert.throws(() => lib.requireWorkspaceDay('2026-12-15', 'America/Los_Angeles', field, moment), /does not match the workspace day/);
+    assert.doesNotThrow(() => lib.requireWorkspaceDay('2026-12-15', 'Pacific/Kiritimati', field, moment));
+    assert.throws(() => lib.requireWorkspaceDay('2026-12-14', 'Pacific/Kiritimati', field, moment), /does not match the workspace day/);
+    assert.throws(() => lib.requireWorkspaceDay(null, 'UTC', field, moment), /does not match the workspace day/);
+  }
+});
+
 /** The fixture with its rehearsal label taken out: inputs a proof would not refuse for being rehearsal text. */
 const unlabel = (inputs) => {
   delete inputs.rehearsal;
@@ -333,6 +357,7 @@ function syntheticRuns(dir, change = () => {}) {
       unexpectedConsoleErrors: 0,
       accessReview: { ownerReceiptCount: 0, distinctWorkspace: true, genericDenials: ['award-history-read', 'worksheet-download'] },
       probeConsoleErrors: [{ account: 'member', action: 'log-request', status: 403, step: 'member-refusals-open' }],
+      workspacePlace: { timeZoneStatus: 200, timeZone: rest.workspaceTimeZone },
       journey: rest,
       crossWorkspace: { checks: own(record.crossWorkspace.checks), ownerChecks: own(record.crossWorkspace.ownerChecks), secondAccounts: own(record.crossWorkspace.secondAccounts) },
     };
@@ -364,6 +389,11 @@ test('three finished proof runs assemble into the record the checker reads, limi
 
 test('the assembler refuses a run that is not a finished proof run on the record\'s origin and commit', () => {
   const refuses = (change, pattern) => assert.throws(() => assemble(syntheticRuns(tempDir(), change)), pattern);
+  refuses((run) => { delete run.workspacePlace; }, /workspace time zone/);
+  refuses((run) => { run.workspacePlace.timeZoneStatus = 503; }, /workspace time zone/);
+  refuses((run) => { run.journey.workspaceTimeZone = 'Asia/Tokyo'; }, /workspace time zone/);
+  refuses((run) => { delete run.journey.workspaceTimeZone; }, /workspace time zone/);
+  refuses((run) => { run.journey.workspaceTimeZone = run.workspacePlace.timeZone = 'Bad/Zone'; }, /workspace time zone/);
   refuses((run) => { delete run.accessReview; }, /lacks verified owner/);
   refuses((run) => { run.accessReview.genericDenials.pop(); }, /lacks verified owner/);
   refuses((run) => { run.unexpectedConsoleErrors = 1; }, /unaccounted console errors/);

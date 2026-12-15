@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { GrantsFundingNeedEditorSection } from "@/components/grants/grants-funding-need-editor-section";
 import { GrantsOpportunityCreatorSection } from "@/components/grants/grants-opportunity-creator-section";
 import { GrantsOpportunityRegistrySection } from "@/components/grants/grants-opportunity-registry-section";
+import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { GrantsAwardsReimbursementSection } from "@/components/grants/grants-awards-reimbursement-section";
 import { GrantsModelingTriageSection } from "@/components/grants/grants-modeling-triage-section";
 import { GrantsReimbursementTriageSection } from "@/components/grants/grants-reimbursement-triage-section";
@@ -183,6 +184,7 @@ export default async function GrantsPage({
     engagementCampaignsRead,
     workspaceGeographyRead,
     operationsSummary,
+    calendar,
   ] = await Promise.all([
     supabase
       .from("funding_opportunities")
@@ -245,7 +247,12 @@ export default async function GrantsPage({
       supabase as unknown as WorkspaceOperationsSupabaseLike,
       membership.workspace_id
     ),
+    loadWorkspaceCalendar(supabase, membership.workspace_id),
   ]);
+
+  const workspaceCalendar = !calendar.readError && (!calendar.setting || calendar.source === "workspace_setting")
+    ? { timeZone: calendar.timeZone, source: calendar.source }
+    : null;
 
   // Pursuit-column tolerance: a deployment that predates migration
   // 20260727000015 rejects the extended select. Fall back to the legacy
@@ -927,6 +934,7 @@ export default async function GrantsPage({
             separate actions in the role matrix and the section takes each.
           */}
           <GrantsAwardsReimbursementSection
+            workspaceCalendar={workspaceCalendar}
             fundingAwardsCount={fundingAwards.length}
             fundingProjectStacks={fundingProjectStacks}
             committedAwardAmount={committedAwardAmount}
@@ -944,6 +952,7 @@ export default async function GrantsPage({
             canCloseOutAwards={canAccessWorkspaceAction("awards.close", membership.role)}
           />
           <GrantsReimbursementTriageSection
+            workspaceCalendar={workspaceCalendar}
             reimbursementPriorityQueue={reimbursementPriorityQueue}
             awardLinkedInvoicesCount={awardLinkedInvoices.length}
             overdueLinkedInvoiceCount={overdueLinkedInvoiceCount}

@@ -841,7 +841,7 @@
             { "figure": "remaining", "label": "Remaining against recorded award ceiling" },
             { "figure": "draftedNet", "label": "Drafted, not yet claimed (net)", "count": "draftedCount", "countNote": "{count} draft{s}" },
             { "figure": "rejectedGross", "label": "Rejected by the funder (gross)", "count": "rejectedCount", "countNote": "{count} record{s}" },
-            { "figure": "match", "label": "Local match recorded on the award", "countNote": "posture recorded as \"{matchPosture}\"" },
+            { "figure": "match", "label": "Local match recorded on the award", "countNote": "Recorded as {matchPosture}" },
             { "figure": "closeBasis", "label": "Award close-out", "kind": "text", "whenClosed": true, "countNote": "closed {closedOn}: {closeNote}" },
             { "figure": "released", "label": "Balance released at close-out", "whenClosed": true }
           ],

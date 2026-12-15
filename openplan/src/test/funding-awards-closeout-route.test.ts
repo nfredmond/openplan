@@ -199,7 +199,7 @@ describe("POST /api/funding-awards/[awardId]/closeout", () => {
     expect(awardUpdateMock).not.toHaveBeenCalled();
     expect(rebuildProjectRtpPostureMock).not.toHaveBeenCalled();
     expect(invoicesSelectMock).toHaveBeenCalledWith(
-      "status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date", { count: "exact" }
+      "status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, paid_date", { count: "exact" }
     );
   });
 

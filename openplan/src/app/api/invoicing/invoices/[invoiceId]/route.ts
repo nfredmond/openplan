@@ -14,6 +14,8 @@ import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
 import { type AwardCeilingReview, checkClaimAgainstAwardCeiling } from "@/lib/invoicing/award-ceiling";
 import { isClaimedInvoiceStatus } from "@/lib/invoicing/invoice-records";
+import { loadWorkspaceCalendar, todayIn } from "@/lib/time/workspace-calendar";
+import { requestDate } from "@/lib/invoicing/request-date-schema";
 import { formatMoney } from "@/lib/money/format";
 
 const paramsSchema = z.object({
@@ -33,6 +35,8 @@ function looksLikePendingProfileSchema(message: string | null | undefined): bool
   return /could not find the .* column|column .* does not exist|schema cache/i.test(message ?? "");
 }
 
+const misplacedPaymentDate = "Enter a payment date only when marking a request paid.";
+
 const patchBillingInvoiceSchema = z
   .object({
     workspaceId: z.string().uuid(),
@@ -43,7 +47,7 @@ const patchBillingInvoiceSchema = z
     /** Required with `status: "rejected"`: why the funder returned the request. */
     rejectionReason: z.string().trim().min(1).max(2000).optional(),
     /** Required with `status: "paid"`: the date the funder paid, YYYY-MM-DD. */
-    paidDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    paidDate: requestDate.optional(),
     /**
      * Why this request is claimed above the award's ceiling. Required only when
      * the move would take the award's claimed gross above its awarded amount
@@ -67,7 +71,7 @@ const patchBillingInvoiceSchema = z
     path: ["rejectionReason"],
   })
   .refine((value) => value.status === "paid" || value.paidDate === undefined, {
-    message: "A payment date belongs to marking a request paid",
+    message: misplacedPaymentDate,
     path: ["paidDate"],
   })
   // A relink of a claimed request to another award can pass that award's
@@ -134,6 +138,13 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     const parsed = patchBillingInvoiceSchema.safeParse(payload);
     if (!parsed.success) {
       audit.warn("validation_failed", { issues: parsed.error.issues });
+      const paymentDateIssue = parsed.error.issues.find((issue) => issue.path[0] === "paidDate");
+      if (paymentDateIssue) {
+        const error = paymentDateIssue.message === misplacedPaymentDate
+          ? misplacedPaymentDate
+          : "Use a valid payment date.";
+        return NextResponse.json({ error }, { status: 400 });
+      }
       return NextResponse.json({ error: "Invalid invoice patch payload" }, { status: 400 });
     }
     if (parsed.data.status === "rejected" && !parsed.data.rejectionReason) {
@@ -184,7 +195,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     const { data: invoice, error: invoiceError } = await supabase
       .from("billing_invoice_records")
-      .select("id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount")
+      .select("id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount, invoice_date")
       .eq("id", parsedParams.data.invoiceId)
       .single();
 
@@ -198,6 +209,22 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     }
 
     if (invoice.award_handoff_revision_id && executionSource !== "manual") return NextResponse.json({error:"Managed reimbursement writes require a manual operation."},{status:403});
+    const markingPaid = parsed.data.status === "paid";
+    if (markingPaid && parsed.data.paidDate) {
+      const calendar = await loadWorkspaceCalendar(supabase, invoice.workspace_id);
+      if (calendar.readError !== null || (calendar.setting && calendar.source !== "workspace_setting")) {
+        return NextResponse.json({ error: "Could not verify the workspace calendar. Check the time zone and try again." }, { status: 503 });
+      }
+      if (parsed.data.paidDate > todayIn(calendar.timeZone)) {
+        return NextResponse.json({ error: "The payment date is in the future on the workspace calendar." }, { status: 422 });
+      }
+      if (invoice.invoice_date != null && !requestDate.safeParse(invoice.invoice_date).success) {
+        return NextResponse.json({ error: "Check the recorded invoice date before marking this request paid." }, { status: 422 });
+      }
+      if (invoice.invoice_date && parsed.data.paidDate < invoice.invoice_date) {
+        return NextResponse.json({ error: "The payment date cannot be before the invoice date." }, { status: 422 });
+      }
+    }
     let handoffBinding: {award_handoff_revision_id:string;currency_code:string} | undefined;
     let effectiveProjectId = invoice.project_id ?? null;
     let effectiveFundingAwardId: string | null =
@@ -322,25 +349,22 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         rejection_reason: parsed.data.rejectionReason ?? undefined,
         paid_date: parsed.data.paidDate ?? undefined,
       };
-      // Bind an exception to the request the planner reviewed. The database
-      // checks all other claims again after acquiring the award writer lock.
-      let { data, error } = exception
-        ? await supabase
-            .from("billing_invoice_records")
-            .update(updatePayload)
-            .eq("id", invoice.id)
-            .eq("status", invoice.status)
-            .eq("amount", invoice.amount)
-            .filter("funding_award_id", invoice.funding_award_id === null ? "is" : "eq", invoice.funding_award_id)
-            .select(INVOICE_SELECT)
-            .single()
-        : await supabase
-            .from("billing_invoice_records")
-            .update(updatePayload)
-            .eq("id", invoice.id)
-            .select(INVOICE_SELECT)
-            .single();
+      // A decision is valid only for the request whose dates and award we checked.
+      let write = supabase.from("billing_invoice_records").update(updatePayload).eq("id", invoice.id);
+      if (exception || markingPaid) {
+        write = write
+          .eq("status", invoice.status)
+          .eq("amount", invoice.amount)
+          .filter("funding_award_id", invoice.funding_award_id === null ? "is" : "eq", invoice.funding_award_id);
+      }
+      if (markingPaid) {
+        write = write
+          .eq("workspace_id", invoice.workspace_id)
+          .filter("invoice_date", invoice.invoice_date === null ? "is" : "eq", invoice.invoice_date);
+      }
+      let { data, error } = await write.select(INVOICE_SELECT).single();
       if (error && looksLikePendingProfileSchema(error.message)) {
+        if (markingPaid) throw new InvoiceUpdateRefusedError("The payment could not be saved. Check the installed database version.", 409);
         // Never retry an exception against a schema that may lack its custody rules.
         if (exception) throw new InvoiceUpdateRefusedError("The award explanation could not be saved. Check the installed database version.", 409);
         ({ data, error } = await supabase
@@ -364,7 +388,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         throw new Error(error?.message ?? "billing_invoice_update_failed");
       }
       if (writeMatchedNoRows({ data, error })) {
-        if (exception) {
+        if (exception || markingPaid) {
           throw new InvoiceUpdateRefusedError(
             "The reviewed request no longer matches or cannot be updated. Reload the request and check the award before trying again.",
             409

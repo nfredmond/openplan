@@ -8,7 +8,8 @@ import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { browserToday } from "@/lib/time/workspace-calendar";
+import { timeZoneInputLabel, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { useReimbursementCalendarDay } from "./use-reimbursement-calendar-day";
 
 /**
  * The next step for a reimbursement request. The database allows only forward
@@ -66,11 +67,13 @@ export function InvoiceStatusAdvanceButton({
   currentStatus,
   canWrite,
   canResubmit = false,
+  workspaceCalendar,
 }: {
   invoiceId: string;
   workspaceId: string;
   currentStatus: string;
   canWrite: boolean;
+  workspaceCalendar: WorkspaceCalendar | null;
   /** A rejected request on an award, with no resubmission yet. */
   canResubmit?: boolean;
 }) {
@@ -79,7 +82,11 @@ export function InvoiceStatusAdvanceButton({
   const [message, setMessage] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [mode, setMode] = useState<Mode>("idle");
-  const [paidDate, setPaidDate] = useState("");
+  const [paidDate, setPaidDate] = useState<string | null>(null);
+  const { today, refreshToday } = useReimbursementCalendarDay(
+    canWrite && currentStatus === "approved_for_payment" ? workspaceCalendar : null,
+    mode === "paid"
+  );
   const [reason, setReason] = useState("");
   // KI-2026-11-16-131: the route refuses a claim above the award ceiling
   // without a note. The refused move waits here while the planner writes one.
@@ -91,6 +98,10 @@ export function InvoiceStatusAdvanceButton({
   const canReject = canMarkInvoiceRejected(currentStatus);
 
   async function send(body: Record<string, unknown>, done: string) {
+    if (body.status === "paid" && !workspaceCalendar) {
+      setError("The workspace calendar is unavailable. Reload before recording payment.");
+      return;
+    }
     setError(null);
     setMessage(null);
     setIsSaving(true);
@@ -153,10 +164,11 @@ export function InvoiceStatusAdvanceButton({
             type="button"
             variant="outline"
             size="sm"
-            disabled={isSaving}
+            disabled={isSaving || (nextStatus === "paid" && !workspaceCalendar)}
             onClick={() => {
               if (nextStatus === "paid") {
-                setPaidDate(browserToday());
+                refreshToday();
+                setPaidDate(null);
                 setMode("paid");
                 return;
               }
@@ -178,15 +190,20 @@ export function InvoiceStatusAdvanceButton({
           className="flex flex-wrap items-end gap-2"
           onSubmit={(event) => {
             event.preventDefault();
-            if (!paidDate) return setError("Enter the payment date.");
-            void send({ status: "paid", paidDate }, `Marked paid on ${paidDate}.`);
+            if (!workspaceCalendar) return setError("The workspace calendar is unavailable. Reload before recording payment.");
+            if (paidDate === null && refreshToday() !== today) {
+              return setError("The workspace day changed. Check the payment date and try again.");
+            }
+            const paymentDay = paidDate ?? today;
+            if (!paymentDay) return setError("Enter the payment date.");
+            void send({ status: "paid", paidDate: paymentDay }, `Marked paid on ${paymentDay}.`);
           }}
         >
           <label className="flex flex-col gap-1 text-xs font-semibold text-muted-foreground" htmlFor={`paid-date-${invoiceId}`}>
             Payment date
-            <Input id={`paid-date-${invoiceId}`} type="date" required value={paidDate} max={browserToday()} onChange={(event) => setPaidDate(event.target.value)} />
+            <Input id={`paid-date-${invoiceId}`} type="date" required value={paidDate ?? today} max={today} aria-describedby={`payment-calendar-${invoiceId}`} onFocus={refreshToday} onChange={(event) => setPaidDate(event.target.value)} />
           </label>
-          <Button type="submit" size="sm" disabled={isSaving}>{isSaving ? spinner : "Mark paid"}</Button>
+          <Button type="submit" size="sm" disabled={isSaving || !workspaceCalendar}>{isSaving ? spinner : "Mark paid"}</Button>
           <Button type="button" variant="ghost" size="sm" disabled={isSaving} onClick={() => setMode("idle")}>Cancel</Button>
         </form>
       ) : null}
@@ -232,6 +249,11 @@ export function InvoiceStatusAdvanceButton({
         </form>
       ) : null}
 
+      {nextStatus === "paid" ? (
+        <p id={`payment-calendar-${invoiceId}`} className="text-xs text-muted-foreground">
+          {workspaceCalendar ? `Dates use ${timeZoneInputLabel(workspaceCalendar)}.` : "The workspace calendar is unavailable. Reload before recording payment."}
+        </p>
+      ) : null}
       {message ? <p role="status" className="text-xs text-emerald-700 dark:text-emerald-300">{message}</p> : null}
       {error ? <p role="alert" className="text-xs text-destructive">{error}</p> : null}
     </div>

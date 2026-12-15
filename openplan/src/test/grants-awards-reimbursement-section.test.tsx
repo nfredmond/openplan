@@ -59,6 +59,7 @@ function props(item = stack()): Props {
     trackedMatchAmount: item.summary.committedMatchAmount, uninvoicedCommittedAmount: item.summary.uninvoicedAwardAmount,
     awardWatchCount: 0, linkedInvoiceSummary: invoices,
     reimbursementComposerStack: null, reimbursementProfile: null, activeFocusedProjectId: null,
+    workspaceCalendar: { timeZone: "UTC", source: "utc_fallback" },
     workspaceId: "workspace-1", canWriteInvoices: true, canCloseOutAwards: true,
   };
 }

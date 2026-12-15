@@ -5,7 +5,7 @@ import { awardTermsFixture, handoffId } from "./fixtures/grants/award-handoff";
 
 vi.mock("next/navigation",()=>({useRouter:()=>({refresh:vi.fn()})}));
 const workspaceId=handoffId(1), projectId=handoffId(2), a1=handoffId(3), a2=handoffId(4), r1=handoffId(11), r2=handoffId(12);
-const props={workspaceId,projects:[{id:projectId,name:"Synthetic project"}],fundingAwards:[{id:a1,title:"First award",projectId},{id:a2,title:"Second award",projectId}],canWrite:true,defaultProjectId:projectId,defaultFundingAwardId:a1,defaultInvoiceNumber:"Synthetic invoice",defaultAmount:"100.01"};
+const props={workspaceCalendar:{timeZone:"UTC",source:"utc_fallback" as const},workspaceId,projects:[{id:projectId,name:"Synthetic project"}],fundingAwards:[{id:a1,title:"First award",projectId},{id:a2,title:"Second award",projectId}],canWrite:true,defaultProjectId:projectId,defaultFundingAwardId:a1,defaultInvoiceNumber:"Synthetic invoice",defaultAmount:"100.01"};
 function terms(award=a1,revision=r1,currency="EUR") {
   const actual=awardTermsFixture();actual.currency.code=currency;
   return {award:{id:award,workspace_id:workspaceId,project_id:projectId,current_handoff_revision_id:revision,latest_handoff_revision_id:revision,currency_code:currency},history:[{id:revision,terms:actual}]};

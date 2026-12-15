@@ -1,3 +1,4 @@
+import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { comparableAwardFunding, comparableFundingText } from "@/lib/grants/award-handoff";
 import { AwardFundingFacts } from "@/components/grants/award-funding-facts";
 import Link from "next/link";
@@ -88,6 +89,7 @@ export function GrantsAwardsReimbursementSection({
   reimbursementProfile,
   activeFocusedProjectId,
   workspaceId,
+  workspaceCalendar,
   canWriteInvoices,
   canCloseOutAwards,
 }: {
@@ -124,6 +126,7 @@ export function GrantsAwardsReimbursementSection({
   reimbursementProfile: ReimbursementProfileBinding | null;
   activeFocusedProjectId: string | null;
   workspaceId: string;
+  workspaceCalendar: WorkspaceCalendar | null;
   canWriteInvoices: boolean;
   /**
    * Whether this reader may record an award close-out — a different permission
@@ -276,6 +279,7 @@ export function GrantsAwardsReimbursementSection({
                 </div>
               ) : null}
               <InvoiceRecordComposer
+                workspaceCalendar={workspaceCalendar}
                 workspaceId={workspaceId}
                 projects={[composerStack.project]}
                 fundingAwards={composerStack.awards.map((award) => ({

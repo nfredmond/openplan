@@ -1,13 +1,13 @@
-import { render, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ReimbursementLane } from "@/app/(app)/invoicing/_components/reimbursement-lane";
 
-const sources=vi.hoisted(()=>({rows:[] as Array<Record<string,unknown>>,awards:[] as Array<Record<string,unknown>>,selects:[] as Array<{table:string;columns:string}>}));
+const sources=vi.hoisted(()=>({rows:[] as Array<Record<string,unknown>>,awards:[] as Array<Record<string,unknown>>,calendarRow:{} as Record<string,unknown>|null,calendarError:null as {message:string}|null,composerCalendars:[] as unknown[],selects:[] as Array<{table:string;columns:string}>}));
 type ReadResult={data:Array<Record<string,unknown>>;error:null;count:number};
-type ReadQuery={select:(columns:string)=>ReadQuery;eq:()=>ReadQuery;in:()=>ReadQuery;order:()=>Promise<ReadResult>;maybeSingle:()=>Promise<{data:null;error:null}>;then:Promise<ReadResult>["then"]};
+type ReadQuery={select:(columns:string)=>ReadQuery;eq:()=>ReadQuery;in:()=>ReadQuery;order:()=>Promise<ReadResult>;maybeSingle:()=>Promise<{data:Record<string,unknown>|null;error:{message:string}|null}>;then:Promise<ReadResult>["then"]};
 vi.mock("server-only",()=>({}));
 vi.mock("next/navigation",()=>({useRouter:()=>({refresh:vi.fn()})}));
-vi.mock("@/components/invoicing/invoice-record-composer",()=>({InvoiceRecordComposer:()=>null}));
+vi.mock("@/components/invoicing/invoice-record-composer",()=>({InvoiceRecordComposer:(props:{workspaceCalendar:unknown})=>{sources.composerCalendars.push(props.workspaceCalendar);return null;}}));
 vi.mock("@/components/invoicing/invoice-funding-award-linker",()=>({InvoiceFundingAwardLinker:()=>null}));
 vi.mock("@/components/invoicing/invoice-triage-link-copy",()=>({InvoiceTriageLinkCopy:()=>null}));
 vi.mock("@/components/operations/workspace-runtime-cue",()=>({WorkspaceRuntimeCue:()=>null}));
@@ -15,7 +15,7 @@ vi.mock("@/lib/operations/workspace-summary",()=>({loadWorkspaceOperationsSummar
 vi.mock("@/lib/supabase/server",()=>({createClient:async()=>({from:(table:string)=>{
   const data=table==="billing_invoice_records" ? sources.rows : table==="funding_awards" ? sources.awards : table==="projects" ? [{id:"p1",name:"Synthetic project",status:"active",delivery_phase:null}] : [];
   const result:ReadResult={data,error:null,count:data.length}; const completed=Promise.resolve(result);
-  const query:ReadQuery={select:(columns:string)=>{sources.selects.push({table,columns});return query;},eq:()=>query,in:()=>query,order:()=>completed,maybeSingle:async()=>({data:null,error:null}),then:completed.then.bind(completed)};
+  const query:ReadQuery={select:(columns:string)=>{sources.selects.push({table,columns});return query;},eq:()=>query,in:()=>query,order:()=>completed,maybeSingle:async()=>({data:table==="workspaces"?sources.calendarRow:null,error:table==="workspaces"?sources.calendarError:null}),then:completed.then.bind(completed)};
   return query;
 }})}));
 
@@ -28,9 +28,36 @@ async function row(overrides:Record<string,unknown>={}) {
   const node=document.getElementById("invoice-record-i1");expect(node).not.toBeNull();
   return within(node!);
 }
-beforeEach(()=>{sources.rows=[];sources.selects=[];sources.awards=[{id:"a1",project_id:"p1",title:"Synthetic award",current_handoff_revision_id:"r2",latest_handoff_revision_id:"r2",currency_code:"EUR"}];});
+afterEach(()=>{cleanup();vi.useRealTimers();});
+beforeEach(()=>{sources.calendarRow={};sources.calendarError=null;sources.composerCalendars=[];sources.rows=[];sources.selects=[];sources.awards=[{id:"a1",project_id:"p1",title:"Synthetic award",current_handoff_revision_id:"r2",latest_handoff_revision_id:"r2",currency_code:"EUR"}];});
 
 describe("actual reimbursement register row, prepared and unrun",()=>{
+  it.each([
+    ["America/Los_Angeles", "2026-12-14", "workspace_setting"],
+    ["Asia/Tokyo", "2026-12-15", "workspace_setting"],
+    [null, "2026-12-15", "utc_fallback"],
+  ])("passes workspace calendar %s to payment and composer",async(timeZone,day,source)=>{
+    vi.useFakeTimers({toFake:["Date"]});vi.setSystemTime(new Date("2026-12-15T06:36:00Z"));
+    sources.calendarRow={time_zone:timeZone,home_country_code:"US"};
+    sources.rows=[invoice({status:"approved_for_payment"})];
+    render(await ReimbursementLane({workspaceId:"w1",canWriteInvoices:true,resolvedParams:{focusInvoiceId:"i1"}}));
+    const item=within(document.getElementById("invoice-record-i1")!);
+    fireEvent.click(item.getByRole("button",{name:"Mark paid"}));
+    const date=await item.findByLabelText("Payment date");
+    expect(date).toHaveValue(day);expect(date).toHaveAttribute("max",day);
+    expect(sources.composerCalendars).toEqual([{timeZone:timeZone??"UTC",source}]);
+    expect(sources.selects).toContainEqual({table:"workspaces",columns:"time_zone, home_country_code"});
+  });
+  it.each(["error","missing","invalid"])("blocks payment for an unavailable %s calendar",async(kind)=>{
+    sources.calendarRow=kind==="missing"?null:kind==="invalid"?{time_zone:"Invalid/Unknown",home_country_code:"US"}:{};
+    sources.calendarError=kind==="error"?{message:"Private calendar failure"}:null;
+    sources.rows=[invoice({status:"approved_for_payment"})];
+    render(await ReimbursementLane({workspaceId:"w1",canWriteInvoices:true,resolvedParams:{focusInvoiceId:"i1"}}));
+    const item=within(document.getElementById("invoice-record-i1")!);
+    expect(item.getByRole("button",{name:"Mark paid"})).toBeDisabled();
+    expect(item.queryByText("Private calendar failure")).toBeNull();
+    expect(sources.composerCalendars).toEqual([null]);
+  });
   it("renders original EUR cents and retained applicability inside the individual row",async()=>{
     const item=await row();
     expect(item.getByText(/Net EUR\s*100\.01/)).toBeInTheDocument();
