@@ -261,9 +261,10 @@ def recipient_complete(result, folder, receipt_build):
                 or review.get('after') != dict(tag='ARTICLE', sameClaim=True, named=True, scoped=True,
                     visible=True, feedback=True, badge=status.replace('_', ' ').capitalize(), stable=True)
                 or len(writes) != 1 or writes[0].get('method') != 'PATCH'
-                or review.get('openings') != [dict(width=w,via=via,focused=True,scoped=True,action=action,confirmation=confirmation)
+                or review.get('openings') != [dict(width=w,via=via,focused=True,scoped=True,action=action,confirmation=confirmation,
+                    purpose='Synthetic later access' if status=='denied' else 'Synthetic prior streets',cleared=True)
                     for w,via in [(1440,'click'),(390,'Enter'),(390,'Enter')]]
-                or review.get('cancellations') != [dict(width=1440,via='Escape',returned=True),dict(width=390,via='Cancel',returned=True)]
+                or review.get('cancellations') != [dict(width=1440,via='Escape',returned=True,cleared=True),dict(width=390,via='Cancel',returned=True,cleared=True)]
                 or not tabs or not all(t.get('inside') is True for t in tabs)
                 or tabs[-1].get('final') is not True or tabs[-1].get('tag') != 'BUTTON'):
             return False
@@ -333,7 +334,7 @@ def recipient_complete(result, folder, receipt_build):
     receipt = json.loads((folder/'offline-verification.json').read_bytes())
     return (receipt.get('passed') is True
             and receipt.get('acceptanceClaim') is False
-            and receipt.get('count', 0) == len(receipt.get('cases', [])) >= 186
+            and receipt.get('count', 0) == len(receipt.get('cases', [])) >= 196
             and all(case.get('passed') is True for case in receipt['cases'])
             and digest(folder/'generated-setup.cjs.txt')
                 == result.get('generatedSetupSha256')

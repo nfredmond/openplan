@@ -116,10 +116,12 @@ function claimSnapshot(record) {
 }
 function validateDisplay(snapshot, expected) {
   const { text, badge, buttons } = snapshot;
-  const { reference, recipient, status, period, category, amount } = expected;
+  const { reference, recipient, status, period, category, purpose, fy, amount } = expected;
   assert.equal(badge, status, 'Wrong saved status');
   const display = normalize(text);
-  for (const required of [recipient, 'Claim ' + reference, period, category, 'No backup attached'])
+  assert.ok(purpose && fy && category && display.includes(purpose + ' · ' + fy + ' · ' + period + ' · Claim ' + reference), 'Wrong recorded purpose or period');
+  assert.ok(!display.includes(category), 'Unexpected internal code on a confirmed claim');
+  for (const required of [recipient, 'Claim ' + reference, period, 'No backup attached'])
     assert.ok(display.includes(required), 'Claim display omitted ' + required);
   assert.ok(!display.includes('Backup records unavailable'), 'Failed backup read is not an empty backup list');
   const figures = { 100: ['$100.00 claimed', '$10.00 retained', '$90.00 net'], 50: ['$50.00 claimed', '$5.00 retained', '$45.00 net'] };
@@ -133,11 +135,15 @@ function validateDisplay(snapshot, expected) {
   if (status === 'Denied') assert.ok(display.includes('Denied because: Synthetic denial: this expense lacks the requested supporting record.'), 'Wrong denial reason');
 }
 
+function validateCleared(state) {
+  assert.deepEqual(state,{ description:null, oldText:false, boxes:1, receipt:'' },'Prior decision feedback survived');
+}
+
 function validateReview(snapshot, expected) {
   assert.equal(snapshot.focused, true, 'Decision review focus');
   assert.equal(snapshot.scoped, true, 'Decision review is outside this claim');
   assert.equal(normalize(snapshot.heading), expected.action, 'Decision review heading');
-  assert.equal(normalize(snapshot.summary), expected.summary, 'Decision review claim, recipient, amounts or period');
+  assert.equal(normalize(snapshot.summary), expected.summary, 'Decision review claim, recipient, purpose, amounts or period');
   assert.deepEqual(snapshot.buttons, [expected.confirmation,'Cancel'], 'Decision review buttons');
 }
 
@@ -211,4 +217,4 @@ function validateCompletion(observations) {
   assert.equal(observations.artifacts.length, 1, 'A usable statement is required');
   assert.ok(observations.artifacts[0].bytes >= 1000 && /^[a-f0-9]{64}$/.test(observations.artifacts[0].sha256), 'Statement custody is incomplete');
 }
-module.exports = { validateReview, claimRecord, claimSnapshot, validateDisplay, browserAllowed, nodeAllowed, validateStack, validateCreatedRecipient, validateProgramDialog, validateGeometry, validateFullBounds, validateLedger, validateDecisionRequest, validateStatement, validateCompletion, validateTables, validateOpened, validateFigures, validatePurposeRows, REQUIRED_STEPS, normalize };
+module.exports = { validateCleared, validateReview, claimRecord, claimSnapshot, validateDisplay, browserAllowed, nodeAllowed, validateStack, validateCreatedRecipient, validateProgramDialog, validateGeometry, validateFullBounds, validateLedger, validateDecisionRequest, validateStatement, validateCompletion, validateTables, validateOpened, validateFigures, validatePurposeRows, REQUIRED_STEPS, normalize };

@@ -40,19 +40,25 @@ async function main() {
   const helper = fs.readFileSync(path.join(R.HARNESS, 'qa-harness/journey-browser-lib.js'), 'utf8');
   const { replaceField, checkRule } = require('./recipient-steps.cjs');
   const { JSDOM } = createRequire(path.join(SOURCE, 'openplan/package.json'))('jsdom');
-  const expectReview = {action:'Mark paid',confirmation:'Confirm payment',summary:'Claim A1 for Town. $100.00 claimed. $90.00 net. FY26 · Q1.'};
+  const expectReview = {action:'Mark paid',confirmation:'Confirm payment',summary:'Claim A1 for Town. $100.00 claimed. $90.00 net. Road repairs · FY26 · Q1.'};
   const review = {heading:'Mark paid',summary:expectReview.summary,focused:true,scoped:true,buttons:['Confirm payment','Cancel']};
   await record('named decision and harmless spacing', () => {
     S.validateReview(review,expectReview);
     S.validateReview({...review,summary:review.summary.replace('Town.', 'Town.  ')},expectReview);
   });
   for(const [key,bad] of [['heading','Paid'],['focused',false],['scoped',false],['buttons',['Confirm denial','Cancel']],
-      ['summary',review.summary.replace('Q1','Q2')],['summary',review.summary.replace('90.00','90.01')],
+      ['summary',review.summary.replace('Road repairs','Station access')],['summary',review.summary.replace('Q1','Q2')],['summary',review.summary.replace('90.00','90.01')],
       ['summary',review.summary.replace('A1','A2')],['summary',review.summary.replace('Town','City')]]) {
     await record('wrong decision ' + key + ' ' + String(bad).slice(0,45), () => assert.throws(() => S.validateReview({...review,[key]:bad},expectReview),/Decision review/));
   }
-  const paid = { reference: 'A1', recipient: 'Town', status: 'Paid', paidOn: '2026-12-12', period: 'Q1', category: 'roads', amount: 100 };
-  const card = '<article aria-label="Claim A1 for Town">Town. Claim A1. Q1 roads. <span data-slot="badge" data-tone="success">Paid</span> · paid 2026-12-12 · $100.00 claimed · $10.00 retained · $90.00 net. No backup attached.</article>';
+  const cleared = {description:null,oldText:false,boxes:1,receipt:''};
+  await record('cleared receipt with reordered fields', () => S.validateCleared({receipt:'',boxes:1,oldText:false,description:null}));
+  for (const [key,wrong] of [['description','claim-saved-a1'],['oldText',true],['boxes',0],['boxes',2],['receipt','Claim set to Approved.']]) {
+    await record('stale review ' + key + ' ' + String(wrong), () =>
+      assert.throws(() => S.validateCleared({...cleared,[key]:wrong}),/Prior decision feedback/));
+  }
+  const paid = { reference: 'A1', recipient: 'Town', status: 'Paid', paidOn: '2026-12-12', period: 'Q1', category: 'old_roads', purpose:'Road repairs', fy:'FY26', amount: 100 };
+  const card = '<article aria-label="Claim A1 for Town">Town. Road repairs · FY26 · Q1 · Claim A1. <span data-slot="badge" data-tone="success">Paid</span> · paid 2026-12-12 · $100.00 claimed · $10.00 retained · $90.00 net. No backup attached.</article>';
   // JSDOM has no layout. Browser checks exercise actual CSS and geometry.
   function inspectCard(html, expected = paid) {
     const { window } = new JSDOM(html);
@@ -68,6 +74,9 @@ async function main() {
   await record('closed claim has a name and needs no action', () => inspectCard(card));
   await record('harmless unrelated claim and padding survive', () => inspectCard(card.replace('A1 for Town','A10 for Town') + card.replace('<article','<article class="small"')));
   for (const [what, html, why] of [
+    ['bare category', card.replace('Road repairs', 'old_roads'), /Wrong recorded purpose/],
+    ['category next to label', card.replace('Town. Road', 'Town. old_roads Road'), /Unexpected internal/],
+    ['purpose outside detail', card.replace('Road repairs', 'Station access').replace('No backup','Road repairs. No backup'), /Wrong recorded purpose/],
     ['recipient', card.replace('for Town', 'for County'), /Missing or duplicate/],
     ['reference', card.replace('A1 for','A10 for'), /Missing or duplicate/],
     ['duplicate', card + card, /Missing or duplicate/],

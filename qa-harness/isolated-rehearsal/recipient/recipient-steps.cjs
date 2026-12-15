@@ -36,6 +36,7 @@ async function recipient(ctx) {
   const label = path.basename(out);
   const title = 'Synthetic recipient periods ' + label;
   const fy = 'Synthetic FY 2026';
+  const purposes = { old_streets:'Synthetic prior streets', new_access:'Synthetic later access' };
   const recipientName = 'Synthetic Example Municipality ' + label;
   const root = () => '/api/measures/' + O.synthetic.measureId;
   const route = () => '/programs/' + O.synthetic.programId + '/measure';
@@ -125,9 +126,9 @@ async function recipient(ctx) {
     const snapshot = await card.evaluate(S.claimSnapshot);
     const entries = O.synthetic.claims.filter(entry => entry.reference === reference);
     assert.equal(entries.length, 1, 'Wrong source claim count');
-    S.validateDisplay(snapshot, { reference, recipient: recipientName, status, period, category, amount: entries[0].amount, paidOn: entries[0].paidOn });
+    S.validateDisplay(snapshot, { reference, recipient: recipientName, status, period, category, purpose:purposes[category], fy, amount: entries[0].amount, paidOn: entries[0].paidOn });
     const { text, buttons, badge } = snapshot;
-    O.comparisons.push({ kind: 'claim-display', reference, status, period, category, text: scrub(text), buttons, badge });
+    O.comparisons.push({ kind: 'claim-display', reference, status, period, category, purpose:purposes[category], text: scrub(text), buttons, badge });
     return text;
   }
   async function ledger(expected) {
@@ -208,6 +209,16 @@ async function recipient(ctx) {
     page.on('request',track);
     const evidence = { kind:'decision-review', status, openings:[], cancellations:[], writes };
     O.comparisons.push(evidence);
+    async function priorFeedbackCleared(card) {
+      const state = await card.evaluate(el => ({
+        description:el.getAttribute('aria-describedby'),
+        oldText:el.textContent.includes('Claim set to '),
+        boxes:el.querySelectorAll('[id^="claim-saved-"]').length,
+        receipt:el.querySelector('[id^="claim-saved-"]')?.textContent.trim(),
+      }));
+      S.validateCleared(state);
+      return true;
+    }
     async function open(via) {
       const card = await claimCard(claim.reference);
       const trigger = await cardButton(card,action,via);
@@ -226,9 +237,10 @@ async function recipient(ctx) {
           buttons:[...region.querySelectorAll('button')].filter(b=>b.checkVisibility()).map(b=>b.innerText.trim()) };
       });
       const amounts = claim.amount === 100 ? '$100.00 claimed. $90.00 net.' : '$50.00 claimed. $45.00 net.';
-      S.validateReview(snapshot, { action, confirmation, summary:'Claim ' + claim.reference + ' for ' + recipientName + '. ' + amounts + ' ' + fy + ' · ' + claim.period + '.' });
+      S.validateReview(snapshot, { action, confirmation, summary:'Claim ' + claim.reference + ' for ' + recipientName + '. ' + amounts + ' ' + purposes[claim.category] + ' · ' + fy + ' · ' + claim.period + '.' });
       assert.deepEqual(writes, [],'Opening a decision changed a claim');
-      evidence.openings.push({ width:page.viewport().width, via, focused:snapshot.focused, scoped:snapshot.scoped, action, confirmation });
+      evidence.openings.push({ width:page.viewport().width, via, focused:snapshot.focused, scoped:snapshot.scoped, action, confirmation,
+        purpose:purposes[claim.category], cleared:await priorFeedbackCleared(card) });
       return { card, trigger };
     }
     async function close(review, via) {
@@ -238,7 +250,7 @@ async function recipient(ctx) {
           !el.closest('article').querySelector('[role="region"]') && el === document.activeElement,
         { timeout:5000 }, review.trigger);
       assert.deepEqual(writes, [],'Canceling a decision changed a claim');
-      evidence.cancellations.push({width:page.viewport().width, via, returned:true});
+      evidence.cancellations.push({width:page.viewport().width, via, returned:true, cleared:await priorFeedbackCleared(review.card)});
     }
     try {
       await page.setViewport({width:1440,height:900});
@@ -585,6 +597,8 @@ async function recipient(ctx) {
     // Recheck the received-amount header in view where the full-page scan
     // could not establish its contrast at the edge of the scrollable table.
     await page.evaluate(axeSource);
+    const { measureNode } = require('../report/contrast-check.cjs');
+    const sharp = require(require.resolve('sharp', { paths:[path.resolve(__dirname,'../../application/openplan')] }));
     for (const label of ['Received', 'Adopted forecast']) {
       const check = await page.evaluate(async label => {
         const region = document.querySelector('[aria-labelledby="measure-receipts"]');
@@ -619,7 +633,11 @@ async function recipient(ctx) {
           document.querySelector('main').scrollTo({ top:before[1], behavior: 'instant' });
         }
       }, label);
-      O.comparisons.push({ kind:'receipt-header-contrast', label, ...check });
+      const header = await page.evaluateHandle(label => [...document.querySelectorAll('[aria-labelledby="measure-receipts"] th')].find(el=>el.innerText===label), label);
+      try {
+        const paint = await measureNode(page, header, sharp);
+        O.comparisons.push({ kind:'receipt-header-contrast', label, ...check, paint });
+      } finally { await header.dispose(); }
       const clear = item => item.visible && item.passes > 0 && !item.violations && !item.incomplete;
       assert.ok(clear(check.normal) && clear(check.harmless) && clear(check.restored), 'Inspect ' + label + ' contrast');
       assert.ok(check.broken.visible && check.broken.violations === 1 && !check.broken.incomplete, 'Missed bad contrast for ' + label);
