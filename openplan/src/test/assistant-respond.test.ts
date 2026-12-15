@@ -845,7 +845,7 @@ describe("assistant response builders", () => {
     );
   });
 
-  it("names the specific lead award opportunity in project preview and project funding narration", () => {
+  it.each(["awarded", "open"])("names the specific lead award opportunity in project preview and project funding narration, status %s", (status) => {
     const baseContext = buildProjectContextWithOverdue(0);
     const context: ProjectAssistantContext = {
       ...baseContext,
@@ -860,7 +860,7 @@ describe("assistant response builders", () => {
         leadAwardOpportunity: {
           id: "opp-awarded",
           title: "HSIP Cycle 11",
-          status: "awarded",
+          status,
           decisionState: "pursue",
           closesAt: null,
           decisionDueAt: null,
@@ -870,6 +870,10 @@ describe("assistant response builders", () => {
 
     const preview = buildAssistantPreview(context);
     const response = buildAssistantResponse(context, "project-funding");
+    expect(preview.operatorCue?.detail).toContain("marked awarded or has documented issuance");
+    expect(preview.operatorCue?.detail).not.toContain("already marked awarded");
+    const conversion = response.quickLinks?.find((link) => link.id === "project-record-awarded-funding");
+    expect(conversion?.reason).toContain("marked awarded or has documented issuance");
 
     expect(preview.facts.join(" ")).toContain("Award record still needed for HSIP Cycle 11.");
     expect(preview.operatorCue?.title).toContain("awarded opportunity needs a record");
@@ -882,7 +886,7 @@ describe("assistant response builders", () => {
     );
   });
 
-  it("names the specific lead award opportunity in program preview and program funding narration", () => {
+  it.each(["awarded", "open"])("names the specific lead award opportunity in program preview and program funding narration, status %s", (status) => {
     const baseContext = buildProgramContextWithOverdue(0);
     const context: ProgramAssistantContext = {
       ...baseContext,
@@ -897,7 +901,7 @@ describe("assistant response builders", () => {
         leadAwardOpportunity: {
           id: "opp-program-awarded",
           title: "Caltrans SCCP",
-          status: "awarded",
+          status,
           decisionState: "pursue",
           closesAt: null,
           decisionDueAt: null,
@@ -907,6 +911,10 @@ describe("assistant response builders", () => {
 
     const preview = buildAssistantPreview(context);
     const response = buildAssistantResponse(context, "program-funding");
+    expect(preview.operatorCue?.detail).toContain("marked awarded or has documented issuance");
+    expect(preview.operatorCue?.detail).not.toContain("already marked awarded");
+    const conversion = response.quickLinks?.find((link) => link.id === "program-record-awarded-funding");
+    expect(conversion?.reason).toContain("marked awarded or has documented issuance");
 
     expect(preview.facts.join(" ")).toContain("Award record still needed for Caltrans SCCP.");
     expect(preview.operatorCue?.detail).toContain(
@@ -1071,13 +1079,13 @@ describe("the workspace funding answers count projects in plain words", () => {
       key: "relink-project-invoice-awards",
       moduleKey: "grants",
       moduleLabel: "Grants",
-      title: "Relink invoice reimbursement records",
-      detail: "Link the invoice to its award.",
+      title: "Review possible invoice award links",
+      detail: "Review the possible invoice award link and confirm eligibility, award terms and responsible approval.",
       href: "/projects/project-relink#project-invoices",
       targetProjectId: "project-relink",
       tone: "warning",
       priority: 4,
-      badges: [{ label: "Exact relinks", value: projectCount }],
+      badges: [{ label: "Possible links", value: projectCount }],
     };
   }
 
@@ -1136,19 +1144,26 @@ describe("the workspace funding answers count projects in plain words", () => {
     );
   });
 
-  it("says which projects have an invoice to link to their award", () => {
+  it("keeps possible workspace invoice award links subject to review", () => {
     const one = fundingWorkspace({}, [relinkCommand(1)]);
     const two = fundingWorkspace({}, [relinkCommand(2)]);
 
     expect(buildAssistantResponse(one, "workspace-funding").summary).toMatch(
-      /^1 project has an invoice that can be linked to its funding award, so /
+      /^1 project has a possible invoice award link to review\. Confirm eligibility, award terms and responsible approval before linking\./
     );
     expect(buildAssistantResponse(two, "workspace-funding").summary).toMatch(
-      /^2 projects have an invoice that can be linked to their funding award, so /
+      /^2 projects have possible invoice award links to review\. Confirm eligibility, award terms and responsible approval before linking\./
     );
     expect(buildAssistantResponse(two, "workspace-overview").findings).toContain(
-      "2 projects have an invoice that can be linked to their funding award."
+      "2 projects have possible invoice award links to review."
     );
+    for (const context of [one, two]) {
+      const response = buildAssistantResponse(context, "workspace-funding");
+      expect(response.summary).toContain("This suggestion does not authorize a link.");
+      expect(response.nextSteps.join(" ")).toContain("responsible approval before linking");
+      expect(buildAssistantPreview(context).summary).toContain("possible invoice award link");
+      expect(everythingShown(context)).not.toMatch(/exact and ready|relinks ready|can be linked|safely relinked/i);
+    }
   });
 
   it("never shows a planner a funding lane or an anchor", () => {

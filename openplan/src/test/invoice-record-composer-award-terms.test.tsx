@@ -17,7 +17,8 @@ const reviewName = /I reviewed this exact current terms version/;
 function dialog(){return screen.getByRole("dialog");}
 function checkbox(){return within(dialog()).getByRole("checkbox",{name:reviewName});}
 function review(){fireEvent.click(checkbox());}
-function save(){fireEvent.click(within(dialog()).getByRole("button",{name:"Save the invoice record"}));}
+function saveButton(){return within(dialog()).getByRole("button",{name:"Save the invoice record"});}
+function save(){fireEvent.click(saveButton());}
 function toSubmit(){next();next();save();}
 /**
  * Click Save in the same task that commits `text`, before React runs passive
@@ -86,6 +87,23 @@ describe("invoice award review lifecycle, prepared and unrun",()=>{
     expect(payload).not.toHaveProperty("reimbursementProfileId");
   });
 
+  it("disables and explains final save until the selected terms are reviewed and again if unchecked", async () => {
+    const get = vi.fn(async () => response(terms()));
+    vi.stubGlobal("fetch", get);
+    render(<InvoiceRecordComposer {...props} />);open();
+    await screen.findByRole("checkbox", { name: reviewName });
+    next();next();
+    expect(saveButton()).toBeDisabled();
+    expect(saveButton()).toHaveAccessibleDescription("Review current effective award conditions before saving reimbursement.");
+    review();
+    expect(saveButton()).toBeEnabled();
+    expect(saveButton()).not.toHaveAttribute("aria-describedby");
+    review();
+    expect(saveButton()).toBeDisabled();
+    save();
+    expect(get).toHaveBeenCalledTimes(1);
+  });
+
   it("refuses unreviewed terms at final save while leaving review reachable inside that dialog", async () => {
     const fetchMock = vi.fn(async () => response(terms()));
     vi.stubGlobal("fetch", fetchMock);
@@ -111,6 +129,7 @@ describe("invoice award review lifecycle, prepared and unrun",()=>{
     toSubmit();
     await within(dialog()).findByText(/Review current effective award conditions before saving reimbursement/);
     expect(clicked()).toBe(true);
+    expect(saveButton()).toBeDisabled();
     expect(urls(fetchMock)).toEqual([handoffUrl, handoffUrl]);
     expect(checkbox()).not.toBeChecked();
     expect(within(dialog()).getByText(`Current version: ${r1}. Currency: USD.`)).toBeInTheDocument();
@@ -129,8 +148,11 @@ describe("invoice award review lifecycle, prepared and unrun",()=>{
     toSubmit();
     await within(dialog()).findByText(/Load and review award terms before saving/);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(saveButton()).toBeDisabled();
+    expect(saveButton()).toHaveAccessibleDescription("Load and review award terms before saving.");
     expect(screen.queryByRole("checkbox", { name: reviewName })).toBeNull();
     await act(async () => resolveRead(response(terms())));
+    expect(saveButton()).toBeDisabled();
     expect(checkbox()).not.toBeChecked();
   });
 
@@ -236,6 +258,7 @@ describe("invoice award review lifecycle, prepared and unrun",()=>{
     toSubmit();
     await within(dialog()).findByText(/Review current effective award conditions before saving reimbursement/);
     expect(clicked()).toBe(true);
+    expect(saveButton()).toBeDisabled();
     expect(urls(fetchMock)).toEqual([handoffUrl,handoffUrl]);
     expect(checkbox()).not.toBeChecked();
     expect(within(dialog()).getByText(`Current version: ${r2}. Currency: EUR.`)).toBeInTheDocument();
@@ -256,6 +279,7 @@ describe("invoice award review lifecycle, prepared and unrun",()=>{
     toSubmit();
     await within(dialog()).findByText(/Review current effective award conditions before saving reimbursement/);
     expect(clicked()).toBe(true);
+    expect(saveButton()).toBeDisabled();
     // The review of r1 was cleared when r2 arrived. A third read returning r1
     // must never turn that cleared review back into an invoice request.
     expect(urls(fetchMock)).toEqual([handoffUrl,handoffUrl]);

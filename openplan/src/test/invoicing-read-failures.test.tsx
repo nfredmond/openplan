@@ -48,7 +48,7 @@ const projectsSelectMock = vi.fn(() => ({ eq: projectsEqMock }));
 
 // funding_awards: .select(...).eq("workspace_id", ...).order(...)
 const fundingAwardsOrderMock = vi.fn();
-const fundingAwardsEqMock = vi.fn(() => ({ order: fundingAwardsOrderMock }));
+const fundingAwardsEqMock = vi.fn(() => ({ order: async () => exactCountResult(await fundingAwardsOrderMock()) }));
 const fundingAwardsSelectMock = vi.fn(() => ({ eq: fundingAwardsEqMock }));
 
 // billing_invoice_records: .select(...).eq("workspace_id", ...).order(...).limit(...)
@@ -177,7 +177,7 @@ describe("the reimbursement lane does not render a failed read as an answer", ()
       error: null,
     });
     fundingAwardsOrderMock.mockResolvedValue({
-      data: [{ id: "award-1", project_id: "project-1", title: "Corridor safety award" }],
+      data: [{ spending_status: "active", closure_basis: null, latest_handoff_revision_id: null, current_handoff_revision_id: null, currency_code: null, id: "award-1", project_id: "project-1", title: "Corridor safety award" }],
       error: null,
     });
     invoicesLimitMock.mockResolvedValue({ data: [INVOICE_ROW], error: null });

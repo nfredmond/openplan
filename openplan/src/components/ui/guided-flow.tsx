@@ -513,15 +513,19 @@ export function useGuidedFlow<V extends GuidedFlowValues>(
 export function GuidedFlow<V extends GuidedFlowValues>({
   flow,
   className,
+  submitDisabledReason,
 }: {
   flow: GuidedFlowController<V>;
   className?: string;
+  /** Explain an outstanding review on the final step. The submit handler still validates the request. */
+  submitDisabledReason?: string | null;
 }) {
   const dialogRef = React.useRef<HTMLDialogElement | null>(null);
   const bodyRef = React.useRef<HTMLDivElement | null>(null);
   const headingRef = React.useRef<HTMLHeadingElement | null>(null);
   const returnFocusRef = React.useRef<HTMLElement | null>(null);
   const titleId = React.useId();
+  const submitReasonId = React.useId();
 
   const { isOpen, step, stepIndex, steps, mode } = flow;
   const isLast = stepIndex >= steps.length - 1;
@@ -700,6 +704,12 @@ export function GuidedFlow<V extends GuidedFlowValues>({
               </p>
             ) : null}
 
+            {canSubmitHere && submitDisabledReason ? (
+              <p id={submitReasonId} role="status" className="text-sm text-muted-foreground">
+                {submitDisabledReason}
+              </p>
+            ) : null}
+
             {flow.submitError ? (
               <p
                 role="alert"
@@ -737,7 +747,12 @@ export function GuidedFlow<V extends GuidedFlowValues>({
                 </Button>
               ) : null}
               {canSubmitHere ? (
-                <Button type="button" onClick={flow.submit} disabled={flow.isSubmitting}>
+                <Button
+                  type="button"
+                  onClick={flow.submit}
+                  disabled={flow.isSubmitting || Boolean(submitDisabledReason)}
+                  aria-describedby={submitDisabledReason ? submitReasonId : undefined}
+                >
                   {flow.isSubmitting ? (
                     <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
                   ) : (

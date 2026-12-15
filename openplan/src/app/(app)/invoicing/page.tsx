@@ -42,9 +42,9 @@ const DIRECTION_DESCRIPTIONS: Record<InvoicingDirection, string> = {
     "Invoices this workspace sends its own clients: the receivable cycle from draft through sent and paid, backed by engagements, rate tables, and the time ledger.",
 };
 
-/** Who can read and write here, and that none of it is a bill from OpenPlan. Same in both directions. */
+/** Explain register access in both invoicing directions. */
 const ACCESS_NOTE =
-  "Reads are workspace-wide; writes are owner/admin only. Nothing here bills you: OpenPlan is free and open source.";
+  "All workspace members can review these records. Only workspace owners and administrators can add or change them.";
 
 export default async function InvoicingPage({
   searchParams,

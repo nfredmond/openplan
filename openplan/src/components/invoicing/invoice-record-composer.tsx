@@ -1,5 +1,5 @@
 "use client";
-import { awardTermsSchema, exactInvoiceAmounts } from "@/lib/grants/award-handoff";
+import { exactInvoiceAmounts } from "@/lib/grants/award-handoff";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -18,6 +18,7 @@ import type { ReimbursementProfileBinding } from "@/lib/invoicing/reimbursement-
 import { formatMoney } from "@/lib/money/format";
 import { todayIn, timeZoneInputLabel, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { useReimbursementCalendarDay } from "./use-reimbursement-calendar-day";
+import { InvoiceAwardTermsReview, readInvoiceAwardTerms, type InvoiceAwardTerms } from "./invoice-award-terms";
 
 type ProjectOption = {
   id: string;
@@ -28,6 +29,7 @@ type FundingAwardOption = {
   id: string;
   title: string;
   projectId: string | null;
+  managed?: boolean;
 };
 
 type InvoiceRecordComposerProps = {
@@ -101,33 +103,11 @@ const SUPPORTING_DOCS_OPTIONS = [
   { value: "accepted", label: "Accepted" },
 ];
 
-type InvoiceAwardTerms = {
-  award:{id:string;workspace_id:string;project_id:string|null;current_handoff_revision_id:string|null;latest_handoff_revision_id:string|null;currency_code:string|null};
-  history:Array<{id:string;terms:unknown}>;
-};
 type TermsRead = {key:string;status:"ready";data:InvoiceAwardTerms}|{key:string;status:"error";message:string};
-function record(value:unknown):value is Record<string,unknown> {return typeof value==="object" && value!==null && !Array.isArray(value);}
-
-/** An incomplete or foreign response cannot become an unmanaged award. */
-function readInvoiceAwardTerms(value:unknown, workspaceId:string, selection:Pick<InvoiceValues,"projectId"|"fundingAwardId">):InvoiceAwardTerms {
-  if(!record(value) || !record(value.award) || !Array.isArray(value.history))throw new Error("Award terms response is unavailable.");
-  const award=value.award;
-  if(award.id!==selection.fundingAwardId || award.workspace_id!==workspaceId || !(award.project_id===null || typeof award.project_id==="string") || (award.project_id!==null && award.project_id!==selection.projectId))throw new Error("Award terms do not match the selected workspace and project.");
-  for(const key of ["current_handoff_revision_id","latest_handoff_revision_id","currency_code"])if(!(award[key]===null || typeof award[key]==="string"))throw new Error("Award terms identity is incomplete.");
-  if(!value.history.every((row)=>record(row) && typeof row.id==="string" && "terms" in row))throw new Error("Award history is incomplete.");
-  if(award.latest_handoff_revision_id!==null && !value.history.some((row)=>row.id===award.latest_handoff_revision_id))throw new Error("Latest retained terms are unavailable.");
-  if(award.latest_handoff_revision_id===null && (award.current_handoff_revision_id!==null || value.history.length>0))throw new Error("Award terms pointers are inconsistent.");
-  if(award.current_handoff_revision_id!==null){
-    const current=value.history.find((row)=>row.id===award.current_handoff_revision_id);
-    const terms=awardTermsSchema.safeParse(current?.terms);
-    if(!terms.success || !terms.data.effective || terms.data.currency.code!==award.currency_code)throw new Error("Current award version or currency is unavailable.");
-  }
-  return value as InvoiceAwardTerms;
-}
 
 /** Changed defaults and scope start a new form with no inherited review. */
 export function InvoiceRecordComposer(props:InvoiceRecordComposerProps) {
-  const scope=JSON.stringify([props.workspaceId,props.canWrite,props.defaultProjectId??"",props.defaultFundingAwardId??"",props.defaultInvoiceNumber??"",props.defaultAmount??"",props.resubmits?.invoiceId??"",props.reimbursementProfile?.defaultPostureId??"",props.projects.map((project)=>project.id),props.fundingAwards?.map((award)=>[award.id,award.projectId])??[]]);
+  const scope=JSON.stringify([props.workspaceId,props.canWrite,props.defaultProjectId??"",props.defaultFundingAwardId??"",props.defaultInvoiceNumber??"",props.defaultAmount??"",props.resubmits?.invoiceId??"",props.reimbursementProfile?.defaultPostureId??"",props.projects.map((project)=>project.id),props.fundingAwards?.map((award)=>[award.id,award.projectId,award.managed])??[]]);
   return <InvoiceRecordComposerSession key={scope} {...props}/>;
 }
 
@@ -169,12 +149,13 @@ function InvoiceRecordComposerSession({
   defaultAmount,
   resubmits = null,
   titleLabel = "Log a consulting invoice record",
-  description = "Capture consulting invoice records with retention, backup posture, and workspace or project linkage.",
+  description = "Record an invoice amount, retention, supporting document status and its project or funding award.",
   reimbursementProfile = null,
 }: InvoiceRecordComposerProps) {
   const router = useRouter();
   const { today, refreshToday } = useReimbursementCalendarDay(resubmits ? workspaceCalendar : null);
   const invoiceDateEntered = useRef(false);
+  const managedAwards=useRef(new Set<string>());
   const [termsRead,setTermsRead] = useState<TermsRead|null>(null);
   const [reviewedTermsKey,setReviewedTermsKey] = useState<string|null>(null);
   const [selectionEpoch,setSelectionEpoch] = useState(0);
@@ -183,7 +164,16 @@ function InvoiceRecordComposerSession({
   const invalidateSelection=useCallback(()=>{epoch.current+=1;setSelectionEpoch(epoch.current);setReviewedTermsKey(null);},[]);
   const selectionKey=useCallback((values:Pick<InvoiceValues,"projectId"|"fundingAwardId">)=>JSON.stringify([workspaceId,selectionEpoch,values.projectId,values.fundingAwardId]),[workspaceId,selectionEpoch]);
   const termsFor=useCallback((values:InvoiceValues)=>termsRead?.key===selectionKey(values) && termsRead.status==="ready" ? termsRead.data : null,[termsRead,selectionKey]);
-  const reviewKeyFor=useCallback((values:InvoiceValues,data:InvoiceAwardTerms)=>JSON.stringify([selectionKey(values),data.award.current_handoff_revision_id,data.award.currency_code]),[selectionKey]);
+  const reviewKeyFor=useCallback((values:InvoiceValues,data:InvoiceAwardTerms)=>JSON.stringify([selectionKey(values),data.award.current_handoff_revision_id,data.award.latest_handoff_revision_id,data.award.currency_code,data.effectiveTerms]),[selectionKey]);
+  function pendingAwardReview(values: InvoiceValues, terms: InvoiceAwardTerms | null) {
+    if (!values.fundingAwardId) return null;
+    if (!terms) return "Load and review award terms before saving.";
+    if (terms.award.latest_handoff_revision_id &&
+        (!terms.award.current_handoff_revision_id || reviewedTermsKey !== reviewKeyFor(values, terms))) {
+      return "Review current effective award conditions before saving reimbursement.";
+    }
+    return null;
+  }
   const moneyFor=useCallback((value:number|string|null,values:InvoiceValues)=>{
     if(!values.fundingAwardId)return formatMoney(value,{precision:"cents"});
     const current=termsFor(values);
@@ -215,9 +205,7 @@ function InvoiceRecordComposerSession({
         <p className="text-sm break-words">
           Current version: {current.award.current_handoff_revision_id}. Currency: {current.award.currency_code}.
         </p>
-        <pre className="whitespace-pre-wrap break-words text-xs">
-          {JSON.stringify(current.history.find((revision) => revision.id === current.award.current_handoff_revision_id)?.terms, null, 2)}
-        </pre>
+        {current.effectiveTerms ? <InvoiceAwardTermsReview terms={current.effectiveTerms} /> : null}
         <label>
           <input
             type="checkbox"
@@ -436,8 +424,8 @@ function InvoiceRecordComposerSession({
                   </div>
                 </dl>
                 <p className="mt-5 border-l-2 border-[color:var(--pine)] bg-[color:var(--pine)]/6 px-3 py-3 text-sm text-foreground">
-                  Save only when the workspace, project link, and reimbursement posture are correct.
-                  This form tracks the record, not the agency-certified packet itself.
+                  Check the workspace, project and recorded reimbursement process before saving.
+                  Staff prepare any required funder forms and certifications separately.
                 </p>
               </aside>
 
@@ -458,7 +446,7 @@ function InvoiceRecordComposerSession({
                 flow={flow}
                 name="supportingDocsStatus"
                 label="Backup documents"
-                hint="What the agency will need alongside the claim."
+                hint="Record the status of supporting documents. Confirm separately which files the funder requires with the claim or retained by the agency."
               >
                 <select className={selectClassName} {...flow.text("supportingDocsStatus")}>
                   {SUPPORTING_DOCS_OPTIONS.map((option) => (
@@ -590,16 +578,16 @@ function InvoiceRecordComposerSession({
       const requestEpoch=selectionEpoch;
       let bound=values.fundingAwardId ? termsFor(values) : null;
       if(values.fundingAwardId){
-        if(!bound)throw new Error("Load and review award terms before saving.");
-        if(bound.award.latest_handoff_revision_id && (!bound.award.current_handoff_revision_id || reviewedTermsKey!==reviewKeyFor(values,bound)))throw new Error("Review current effective award conditions before saving reimbursement.");
+        const pending = pendingAwardReview(values, bound);
+        if (pending || !bound) throw new Error(pending ?? "Award terms are unavailable.");
         const response=await fetch(`/api/funding-awards/${values.fundingAwardId}/handoff`,{cache:"no-store"}); const data=await response.json();
         if(!active.current || epoch.current!==requestEpoch)throw new Error("Invoice selection changed. No invoice was saved.");
         let fresh:InvoiceAwardTerms;
         try {
           if(!response.ok)throw new Error(data.error??"Award terms unavailable");
-          fresh=readInvoiceAwardTerms(data,workspaceId,values);
+          fresh=readInvoiceAwardTerms(data,workspaceId,{...values,managed:fundingAwards.find((award)=>award.id===values.fundingAwardId)?.managed === true || managedAwards.current.has(values.fundingAwardId) || Boolean(bound.award.latest_handoff_revision_id)});
         } catch(error){setTermsRead({key:selectionKey(values),status:"error",message:String(error)});setReviewedTermsKey(null);throw error;}
-        if(fresh.award.current_handoff_revision_id!==bound.award.current_handoff_revision_id || fresh.award.currency_code!==bound.award.currency_code || Boolean(fresh.award.latest_handoff_revision_id)!==Boolean(bound.award.latest_handoff_revision_id)){
+        if(fresh.award.current_handoff_revision_id!==bound.award.current_handoff_revision_id || fresh.award.currency_code!==bound.award.currency_code || fresh.award.latest_handoff_revision_id!==bound.award.latest_handoff_revision_id || JSON.stringify(fresh.effectiveTerms)!==JSON.stringify(bound.effectiveTerms)){
           setTermsRead({key:selectionKey(values),status:"ready",data:fresh});setReviewedTermsKey(null);throw new Error("Award terms changed. Review the current version before saving.");
         }
         bound=fresh;
@@ -675,6 +663,7 @@ function InvoiceRecordComposerSession({
   }, [resubmits, canWrite, flow, invalidateSelection, workspaceCalendar]);
 
   const selectedAwardId=flow.values.fundingAwardId; const selectedProjectId=flow.values.projectId;
+  const selectedManaged=fundingAwards.find((award)=>award.id===selectedAwardId)?.managed;
   const requestKey=selectionKey(flow.values); const flowOpen=flow.isOpen;
   useEffect(()=>{
     if(!canWrite || !flowOpen || !selectedAwardId)return;
@@ -683,11 +672,12 @@ function InvoiceRecordComposerSession({
       const data=await response.json();
       if(controller.signal.aborted || !active.current || epoch.current!==requestEpoch)return;
       if(!response.ok)throw new Error(data.error??"Award terms unavailable");
-      const current=readInvoiceAwardTerms(data,workspaceId,{fundingAwardId:selectedAwardId,projectId:selectedProjectId});
+      const current=readInvoiceAwardTerms(data,workspaceId,{fundingAwardId:selectedAwardId,projectId:selectedProjectId,managed:selectedManaged === true || managedAwards.current.has(selectedAwardId)});
+      if(current.award.latest_handoff_revision_id)managedAwards.current.add(selectedAwardId);
       setTermsRead({key:requestKey,status:"ready",data:current});
     }).catch((error)=>{if(!controller.signal.aborted && active.current && epoch.current===requestEpoch)setTermsRead({key:requestKey,status:"error",message:String(error)});});
     return ()=>controller.abort();
-  },[canWrite,flowOpen,selectedAwardId,selectedProjectId,selectionEpoch,workspaceId,requestKey]);
+  },[canWrite,flowOpen,selectedAwardId,selectedProjectId,selectionEpoch,workspaceId,requestKey,selectedManaged]);
   if (!canWrite) {
     return (
       <article className="border border-border/70 bg-[linear-gradient(180deg,rgba(255,255,255,0.74),rgba(246,248,244,0.96))] px-5 py-5 shadow-[0_18px_40px_rgba(15,23,42,0.04)] dark:bg-[linear-gradient(180deg,rgba(15,23,32,0.86),rgba(11,18,26,0.96))]">
@@ -701,7 +691,7 @@ function InvoiceRecordComposerSession({
           </div>
         </div>
         <p className="mt-4 text-sm text-muted-foreground">
-          Members can review the invoice register, but owner/admin role is required before OpenPlan will write new consulting invoice records.
+          You can review the invoice register. Only workspace owners and administrators can add or change invoice records.
         </p>
       </article>
     );
@@ -737,7 +727,7 @@ function InvoiceRecordComposerSession({
         <ActionFeedback state={{ busy: false, error: null, details: null, message }} />
       </div>
 
-      <GuidedFlow flow={flow} />
+      <GuidedFlow flow={flow} submitDisabledReason={pendingAwardReview(flow.values, termsFor(flow.values))} />
     </article>
   );
 }

@@ -4,6 +4,7 @@ import { AwardFundingFacts } from "@/components/grants/award-funding-facts";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { InvoiceTriageLinkCopy } from "@/components/invoicing/invoice-triage-link-copy";
+import { invoiceAwardOption } from "@/lib/invoicing/invoice-records";
 import { InvoiceRecordComposer } from "@/components/invoicing/invoice-record-composer";
 import { FundingAwardCloseoutPanel } from "@/components/grants/funding-award-closeout-control";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -56,7 +57,7 @@ type ProjectFundingStack = {
 
 export type ReimbursementComposerStack = {
   project: { id: string; name: string };
-  awards: { id: string; title: string }[];
+  awards: FundingAwardRow[];
   summary: { uninvoicedAwardAmount: number };
   nextObligationAward: { id: string } | null;
 };
@@ -128,19 +129,7 @@ export function GrantsAwardsReimbursementSection({
   workspaceId: string;
   workspaceCalendar: WorkspaceCalendar | null;
   canWriteInvoices: boolean;
-  /**
-   * Whether this reader may record an award close-out — a different permission
-   * from `canWriteInvoices`, not a shade of it. The close-out route authorizes
-   * on `programs.write` (owner/admin/member); invoice writing is `invoices.write`
-   * (owner/admin).
-   *
-   * Required — not optional with a fallback to `canWriteInvoices` — because that
-   * fallback is exactly how this shipped broken: the only caller omitted the
-   * prop, the narrower invoice permission quietly stood in, and no member ever
-   * saw the control for an action the server would have accepted from them. A
-   * silent narrowing reads as caution and behaves as a defect; a required prop
-   * makes a caller that has not thought about it fail to compile.
-   */
+  /** The route checks awards.close separately from invoices.write. Both require an owner or administrator. */
   canCloseOutAwards: boolean;
 }) {
   const awardProjectsUnavailable = fundingProjectStacks.length === 0 && fundingAwardsCount > 0;
@@ -287,11 +276,7 @@ export function GrantsAwardsReimbursementSection({
                 workspaceCalendar={workspaceCalendar}
                 workspaceId={workspaceId}
                 projects={[composerStack.project]}
-                fundingAwards={composerStack.awards.map((award) => ({
-                  id: award.id,
-                  title: award.title,
-                  projectId: composerStack.project.id,
-                }))}
+                fundingAwards={composerStack.awards.map(invoiceAwardOption)}
                 canWrite={canWriteInvoices}
                 defaultProjectId={composerStack.project.id}
                 defaultFundingAwardId={composerStack.nextObligationAward?.id ?? composerStack.awards[0]?.id ?? null}

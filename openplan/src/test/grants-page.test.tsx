@@ -174,8 +174,12 @@ vi.mock("@/components/invoicing/invoice-triage-link-copy", () => ({
   InvoiceTriageLinkCopy: () => <div data-testid="billing-triage-link-copy" />,
 }));
 
+const invoiceAwardLinkerMock = vi.fn();
 vi.mock("@/components/invoicing/invoice-funding-award-linker", () => ({
-  InvoiceFundingAwardLinker: () => <div data-testid="invoice-funding-award-linker" />,
+  InvoiceFundingAwardLinker: (props: Record<string, unknown>) => {
+    invoiceAwardLinkerMock(props);
+    return <div data-testid="invoice-funding-award-linker" />;
+  },
 }));
 
 const invoiceRecordComposerMock = vi.fn();
@@ -1213,6 +1217,49 @@ describe("GrantsPage", () => {
 
     expect(screen.getAllByText(/this is the lead step/)).toHaveLength(1);
   });
+  it.each([
+    ["active", true], ["delayed", true], ["not_started", true], ["fully_spent", false], [null, false],
+  ] as const)("uses the recorded spending status %s for a suggestion on Grants", async (status, suggested) => {
+    seedComposerStackAward();
+    const sample = (await fundingAwardsOrderMock()).data[0];
+    fundingAwardsOrderMock.mockResolvedValue({ data: [{
+      ...sample, spending_status: status, closure_basis: status === "fully_spent" ? "reconciled_with_balance" : null,
+      latest_handoff_revision_id: "pending", current_handoff_revision_id: null,
+    }], error: null });
+    invoiceRecordsOrderMock.mockResolvedValue({ data: [{
+      id: "unlinked", project_id: "project-1", funding_award_id: null, invoice_number: "Unlinked example",
+      status: "draft", due_date: null, amount: 120, retention_percent: 0, retention_amount: 0, net_amount: 120,
+    }], error: null });
+    await renderPage({ tab: "awards" });
+    const queue = document.getElementById("grants-reimbursement-triage")!;
+    const row = document.getElementById("invoice-record-unlinked")!;
+    expect(row).toHaveTextContent("Award Not linked");
+    expect(row).not.toHaveTextContent(/only eligible|relink ready|safe funding/i);
+    expect(row.textContent?.includes("Review a possible award link")).toBe(suggested);
+    expect(row.textContent?.includes("Possible award match Safety corridor construction award")).toBe(suggested);
+    expect(queue.querySelectorAll(".module-summary-value")[4]).toHaveTextContent(suggested ? /^1$/ : /^0$/);
+    expect(invoiceAwardLinkerMock).toHaveBeenCalledWith(expect.objectContaining({
+      exactMatchFundingAwardId: suggested ? "award-1" : null,
+      fundingAwards: [expect.objectContaining({
+        id: "award-1", projectId: "project-1", spendingStatus: status, managed: true,
+        closureBasis: status === "fully_spent" ? "reconciled_with_balance" : null,
+      })],
+    }));
+    const columns = fundingAwardsSelectMock.mock.calls[0][0].split(",").map((field) => field.trim());
+    for (const field of ["project_id", "spending_status", "closure_basis", "latest_handoff_revision_id", "current_handoff_revision_id"]) expect(columns).toContain(field);
+    expect(invoiceRecordsSelectMock).toHaveBeenCalledWith(expect.stringContaining("project_id, funding_award_id, invoice_number, status, due_date"), { count: "exact" });
+  });
+
+  it("passes retained terms to the Grants composer when only the current reference remains", async () => {
+    seedComposerStackAward();
+    const sample = (await fundingAwardsOrderMock()).data[0];
+    fundingAwardsOrderMock.mockResolvedValue({ data: [{ ...sample, current_handoff_revision_id: "current" }], error: null });
+    await renderPage({ tab: "awards" });
+    expect(invoiceRecordComposerMock).toHaveBeenCalledWith(expect.objectContaining({
+      fundingAwards: [expect.objectContaining({ id: "award-1", managed: true, projectId: "project-1" })],
+    }));
+  });
+
   it("requests complete version-bound funding sources and refuses a truncated successful read", async () => {
     fundingAwardsOrderMock.mockResolvedValueOnce({ data: [], count: 1, error: null });
     await renderPage();

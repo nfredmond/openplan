@@ -1,7 +1,7 @@
 import { checkedFundingRead } from "@/lib/grants/award-handoff";
 import { buildAerialProjectPosture, type AerialProjectPosture } from "@/lib/aerial/public";
 import { loadWorkspaceAerialPostureInputs } from "@/lib/aerial/queries";
-import { computeNetInvoiceAmount } from "@/lib/invoicing/invoice-records";
+import { computeNetInvoiceAmount, resolveExactBillingInvoiceAwardMatch } from "@/lib/invoicing/invoice-records";
 import { isDeadlinePast } from "@/lib/work/deadlines";
 import {
   isClosingSoonFundingOpportunity,
@@ -1952,23 +1952,34 @@ export function buildWorkspaceOperationsSummary({
   );
   const invoiceAwardRelinkProjects = (fundingReads?.awards === false || fundingReads?.invoices === false ? [] : projects)
     .map((project) => {
-      const awards = fundingAwardsByProjectId.get(project.id) ?? [];
-      const unlinkedInvoices = (fundingInvoicesByProjectId.get(project.id) ?? []).filter(
-        (invoice) => !invoice.fundingAwardId && !["paid", "rejected"].includes(invoice.status ?? "draft")
+      const awards = (fundingAwardsByProjectId.get(project.id) ?? []).map((award) => ({
+        ...award,
+        project_id: award.projectId,
+      }));
+      const invoices = (fundingInvoicesByProjectId.get(project.id) ?? []).map((invoice) => ({
+        ...invoice,
+        project_id: invoice.projectId,
+        funding_award_id: invoice.fundingAwardId,
+      }));
+      const invoice = invoices.find(
+        (candidate) => !candidate.fundingAwardId && !["paid", "rejected"].includes(candidate.status ?? "")
       );
-      if (awards.length !== 1 || unlinkedInvoices.length !== 1 || awards[0].spending_status === "fully_spent"
-        || awards[0].latest_handoff_revision_id || awards[0].current_handoff_revision_id) {
+      const award = invoice ? resolveExactBillingInvoiceAwardMatch(invoice, invoices, awards) : null;
+      // Managed records need their own handoff review. Keep all project awards
+      // in the match so a closed or unknown second award cannot imply a link.
+      if (!award || !invoice || award.latest_handoff_revision_id || award.current_handoff_revision_id
+        || invoice.award_handoff_revision_id || invoice.handoff_applicable_revision_id) {
         return null;
       }
       return {
         project,
-        award: awards[0],
-        invoice: unlinkedInvoices[0],
-        overdue: isDeadlinePast(unlinkedInvoices[0].dueDate, now),
+        award,
+        invoice,
+        overdue: isDeadlinePast(invoice.dueDate, now),
         netAmount: computeNetInvoiceAmount(
-          unlinkedInvoices[0].amount,
-          unlinkedInvoices[0].retentionAmount,
-          unlinkedInvoices[0].retentionPercent
+          invoice.amount,
+          invoice.retentionAmount,
+          invoice.retentionPercent
         ),
       };
     })
@@ -2181,7 +2192,7 @@ export function buildWorkspaceOperationsSummary({
       moduleKey: "grants",
       moduleLabel: "Grants",
       title: "Record awarded funding",
-      detail: `${fundingAwardRecordProjects.length} project funding stack${fundingAwardRecordProjects.length === 1 ? " has" : "s have"} an opportunity already marked awarded but no funding-award record yet.${firstFundingAwardRecordProject ? ` Reopen ${firstFundingAwardRecordProject.project.name} first and convert ${firstFundingAwardRecordProject.awardedOpportunity.title} into a committed award entry.` : ""}`,
+      detail: `${fundingAwardRecordProjects.length} project funding stack${fundingAwardRecordProjects.length === 1 ? " has" : "s have"} an award indication but no funding-award record yet.${firstFundingAwardRecordProject ? ` Reopen ${firstFundingAwardRecordProject.project.name} first and review ${firstFundingAwardRecordProject.awardedOpportunity.title}, ${firstFundingAwardRecordProject.awardedOpportunity.has_source_backed_issuance ? "which has documented issuance" : "which is marked awarded"}, before recording an award entry.` : ""}`,
       href: firstFundingAwardRecordProject
         ? `/projects/${firstFundingAwardRecordProject.project.id}#project-funding-opportunities`
         : "/projects",
@@ -2239,8 +2250,8 @@ export function buildWorkspaceOperationsSummary({
       key: "relink-project-invoice-awards",
       moduleKey: "grants",
       moduleLabel: "Grants",
-      title: "Relink invoice reimbursement records",
-      detail: `${invoiceAwardRelinkProjects.length === 1 ? "1 project has an invoice that can be linked to its funding award." : `${invoiceAwardRelinkProjects.length} projects have an invoice that can be linked to their funding award.`}${firstInvoiceAwardRelinkProject ? ` Start with ${firstInvoiceAwardRelinkProject.project.name}: link its invoice to ${firstInvoiceAwardRelinkProject.award.title}.` : ""}`,
+      title: "Review possible invoice award links",
+      detail: `${invoiceAwardRelinkProjects.length === 1 ? "1 project has a possible invoice award link to review." : `${invoiceAwardRelinkProjects.length} projects have possible invoice award links to review.`}${firstInvoiceAwardRelinkProject ? ` Start with ${firstInvoiceAwardRelinkProject.project.name}: review its invoice against ${firstInvoiceAwardRelinkProject.award.title}.` : ""} Confirm eligibility, award terms and responsible approval before linking. This suggestion does not authorize a link.`,
       href: firstInvoiceAwardRelinkProject
         ? `/projects/${firstInvoiceAwardRelinkProject.project.id}#project-invoices`
         : "/projects",
@@ -2251,7 +2262,7 @@ export function buildWorkspaceOperationsSummary({
       tone: "warning",
       priority: 6.25,
       badges: [
-        { label: "Exact relinks", value: invoiceAwardRelinkProjects.length },
+        { label: "Possible links", value: invoiceAwardRelinkProjects.length },
         {
           label: "Lead invoice",
           value: firstInvoiceAwardRelinkProject ? formatCurrency(firstInvoiceAwardRelinkProject.netAmount) : null,
