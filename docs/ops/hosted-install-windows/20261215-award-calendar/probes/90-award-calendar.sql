@@ -128,7 +128,7 @@ BEGIN
         ELSE CASE lane WHEN 2 THEN owner_id ELSE admin_id END END;
       SELECT role::text INTO STRICT role_name FROM public.workspace_members
         WHERE workspace_id=ws AND user_id=close_actor;
-      IF role_name IS DISTINCT FROM CASE WHEN close_actor=owner_id THEN 'owner' ELSE 'admin' END THEN
+      IF role_name IS DISTINCT FROM (CASE WHEN close_actor=owner_id THEN 'owner' ELSE 'admin' END) THEN
         RAISE EXCEPTION 'Closeout authority fixture differs';
       END IF;
       INSERT INTO public.funding_awards(id,workspace_id,project_id,funding_opportunity_id,title,awarded_amount,spending_status)
@@ -214,7 +214,7 @@ BEGIN
         PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',actor,'role','authenticated')::text,true);
         EXECUTE 'SET LOCAL ROLE authenticated';
         SELECT count(*) INTO n FROM public.billing_invoice_records WHERE id=request;
-        IF n <> CASE WHEN actor=outsider_id THEN 0 ELSE 1 END THEN RAISE EXCEPTION 'Request visibility differs'; END IF;
+        IF n <> (CASE WHEN actor=outsider_id THEN 0 ELSE 1 END) THEN RAISE EXCEPTION 'Request visibility differs'; END IF;
         denied_request := gen_random_uuid();
         BEGIN
           INSERT INTO public.billing_invoice_records(id,workspace_id,project_id,funding_award_id,invoice_number,
@@ -267,7 +267,7 @@ BEGIN
           RAISE EXCEPTION 'Non-authority actor closed award';
         EXCEPTION WHEN insufficient_privilege THEN
           GET STACKED DIAGNOSTICS message=MESSAGE_TEXT;
-          IF message IS DISTINCT FROM 'Current programs writer required' THEN RAISE EXCEPTION 'Wrong actor refusal'; END IF;
+          IF message IS DISTINCT FROM 'Current award administrator required' THEN RAISE EXCEPTION 'Wrong actor refusal'; END IF;
         END;
       END LOOP;
       IF direction=1 THEN
@@ -356,7 +356,7 @@ BEGIN
       IF lane<>3 THEN
         IF milestone.target_date IS DISTINCT FROM milestone.actual_date
            OR result->>'milestoneFiled' IS DISTINCT FROM 'true'
-           OR stored_award.closure_released_amount IS DISTINCT FROM CASE WHEN lane=2 THEN 99.99::numeric ELSE NULL::numeric END
+           OR stored_award.closure_released_amount IS DISTINCT FROM (CASE WHEN lane=2 THEN 99.99::numeric ELSE NULL::numeric END)
            OR EXISTS(SELECT FROM public.funding_award_closure_receipts WHERE award_id=award) THEN
           RAISE EXCEPTION 'Ordinary milestone, released balance or receipt differs';
         END IF;
