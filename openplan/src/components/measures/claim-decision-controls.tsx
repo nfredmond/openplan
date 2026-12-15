@@ -160,7 +160,14 @@ export function ClaimDecisionControls({
   }
 
   return (
-    <div className="rounded-[0.5rem] border border-border/70 p-4">
+    <article
+      aria-label={
+        claim.claimReference
+          ? `Claim ${claim.claimReference} for ${claim.recipientName}`
+          : `Claim for ${claim.recipientName}, ${claim.fiscalYearLabel}, ${claim.periodLabel ?? "period unavailable"}`
+      }
+      className="rounded-[0.5rem] border border-border/70 p-4"
+    >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 [overflow-wrap:anywhere]">
           <div className="flex flex-wrap items-center gap-2">
@@ -391,6 +398,6 @@ export function ClaimDecisionControls({
           <MeasureSubmitFeedback state={state} />
         </div>
       ) : null}
-    </div>
+    </article>
   );
 }
