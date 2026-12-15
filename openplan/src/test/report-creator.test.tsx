@@ -191,7 +191,7 @@ describe("ReportCreator", () => {
     );
     openFlow();
     expect(screen.getByText(/Review Transit Access Packet/)).toHaveTextContent(text);
-    expect(screen.queryByText(/packet (looks|is) current|has no packet/i)).toBeNull();
+    expect(screen.queryByText(/\bcurrent\b|has no packet/i)).toBeNull();
   });
 
   it("acknowledges a packet the registry checked as current", () => {
