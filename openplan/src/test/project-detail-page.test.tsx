@@ -1885,7 +1885,7 @@ describe("ProjectDetailPage", () => {
     expect(screen.getByText(/Source context linked/i)).toBeInTheDocument();
     expect(screen.getAllByText(/No aerial evidence/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/4\/9 retained report items ready for handoff/i)).toBeInTheDocument();
-    expect(screen.getByText(/Screening\/source-context posture only/i)).toBeInTheDocument();
+    expect(screen.getByText(/Screening and source context only\. No validated behavioral forecast or autonomous model decision is implied\./i)).toBeInTheDocument();
     const related = within(screen.getByRole("navigation", { name: "Related work" }));
     expect(related.getByRole("link", { name: "Project overview" })).toHaveAttribute(
       "href", "/projects/70000000-0000-4000-8000-000000000001"

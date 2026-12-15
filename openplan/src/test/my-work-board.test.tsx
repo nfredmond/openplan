@@ -20,7 +20,7 @@ import { MyWorkBoard } from "@/components/my-work/my-work-board";
 import { DEPARTED_ASSIGNEE_SENTENCE } from "@/lib/workspaces/roster";
 import type { MyWorkScope } from "@/lib/my-work/types";
 import type { ProjectAssigneeRoster } from "@/lib/projects/assignee-roster";
-import { buildDb, loadSeededMyWork, ROSTER } from "./helpers/fake-my-work-tables";
+import { buildDb, loadSeededMyWork, P1, ROSTER } from "./helpers/fake-my-work-tables";
 
 /**
  * WHAT THE PLANNER ACTUALLY SEES — rendered from items the REAL loader built
@@ -160,7 +160,10 @@ describe("my work — the board", () => {
     // Twice: the block's row is titled with the project, and the row's chip
     // links to it — the item IS the project here, not a record inside it.
     expect(blocked.getAllByText("Corridor Rehabilitation").length).toBe(2);
-    expect(blocked.getByText(/environmental_clearance/)).toBeInTheDocument();
+    expect(blocked.getByText(/Environmental \+ CEQA VMT Method Gate/)).toBeInTheDocument();
+    expect(blocked.queryByText(/G03_ENVIRONMENTAL/)).toBeNull();
+    expect(blocked.getAllByRole("link", { name: "Corridor Rehabilitation" }).map((link) => link.getAttribute("href")))
+      .toEqual(["/projects/" + P1 + "#project-governance", "/projects/" + P1]);
     expect(blocked.getByText(/Cultural resources survey outstanding/)).toBeInTheDocument();
   });
 
