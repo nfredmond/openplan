@@ -1239,7 +1239,8 @@ describe("program award coverage across projects", () => {
     expect(response.evidence).toContain("Uninvoiced awards: $400");
     expect(response.evidence).toContain("Gap after likely dollars: Unknown");
     expect(response.nextSteps.join(" ")).toContain("/projects/project-1#project-funding-opportunities");
-    expect(response.quickLinks?.some((link) => link.executeAction)).toBe(false);
+    expect(response.quickLinks?.flatMap((link) => link.executeAction ? [link.executeAction.kind] : []))
+      .toEqual(["record_stage_gate_hold"]);
   });
 
   it.each(["program", "project"] as const)("withholds retained terms on a failed %s opportunity read", async (kind) => {
@@ -1251,7 +1252,8 @@ describe("program award coverage across projects", () => {
     const response = buildAssistantResponse(context, `${kind}-funding`);
     expect(response.evidence).toContain("Uninvoiced awards: Unassessed");
     expect(response.findings.join(" ")).toContain("Legacy project-wide totals cannot establish comparable award coverage");
-    expect(response.quickLinks?.some((link) => link.executeAction)).toBe(false);
+    expect(response.quickLinks?.flatMap((link) => link.executeAction ? [link.executeAction.kind] : []))
+      .toEqual(kind === "project" ? ["record_stage_gate_hold"] : []);
   });
 
   it.each(["program", "project"] as const)("keeps other currencies out of ordinary %s dollar balances", async (kind) => {

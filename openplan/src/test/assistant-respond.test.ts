@@ -721,7 +721,11 @@ describe("assistant response builders", () => {
     context.fundingSummary.uninvoicedAwardAmount = 0;
     const assessed = buildAssistantResponse(context, `${kind}-funding`);
     expect(assessed.evidence).toContain("Uninvoiced awards: $0");
-    expect(assessed.findings.join(" ")).not.toContain("unassessed");
+    expect(assessed.findings).toContain("No uninvoiced balance remains on the linked awards.");
+    expect(assessed.findings.join(" ")).not.toContain("Reimbursement availability is unassessed");
+    if (kind === "program") {
+      expect(assessed.findings).toContain("The gap against the primary project's funding need is unassessed.");
+    }
   });
 
   it("leads the project funding response summary with overdue decisions ahead of closing-soon count", () => {
