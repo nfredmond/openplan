@@ -291,7 +291,7 @@ async function inspect(ctx) {
       const badges = [...root.querySelectorAll('[data-slot="badge"]')];
       const target = badges.find(el => el.textContent.trim() === 'Missing/not linked');
       if (badges.length !== 6 || !target) return { count: badges.length, target: !!target };
-      const measure = () => badges.map(badge => {
+      const measure = () => [...root.querySelectorAll('[data-slot="badge"]')].map(badge => {
         const row = badge.parentElement.parentElement;
         const [name, column, explanation] = row.children;
         const bounds = el => el.getBoundingClientRect();
@@ -314,25 +314,28 @@ async function inspect(ctx) {
       });
       const ok = rows => rows.every(r=>r.name && r.readable && r.contained && r.aligned && r.before>=5 && r.after>=5);
       const base = measure(), markup = root.outerHTML, focused = document.activeElement;
-      const original = target.getAttribute('style');
+      // Keep the original badge and all of its attributes intact during the controls.
       const changed = (name,value) => {
-        try {
-          target.style.setProperty(name,value,'important');
-          if (name==='height') {
-            target.style.setProperty('min-height','0','important');
-            target.style.setProperty('overflow','hidden','important');
-          }
-          return measure();
+        const sample = target.cloneNode(true);
+        sample.style.setProperty(name,value,'important');
+        if (name==='height') {
+          sample.style.setProperty('min-height','0','important');
+          sample.style.setProperty('overflow','hidden','important');
         }
-        finally { if (original===null) target.removeAttribute('style'); else target.setAttribute('style',original); }
+        target.replaceWith(sample);
+        try { return measure(); }
+        finally { sample.replaceWith(target); }
       };
       const safe = changed('outline-offset','3px');
       const overlap = changed('transform',width===1440?'translateX(85px)':'translateY(85px)');
       const clip = changed('height','2px');
-      return {rows:base, count:base.length, longLabel:true, valid:ok(base), harmless:ok(safe),
+      const check = {sameMarkup:markup===root.outerHTML,
+        sameFocus:document.activeElement===focused, sameRows:JSON.stringify(base)===JSON.stringify(measure()),
+        sameNodes:badges.every((badge,i)=>badge===root.querySelectorAll('[data-slot="badge"]')[i])};
+      return {rows:base, count:base.length, longLabel:true, valid:ok(base), harmless:ok(safe), check,
         overlap:!ok(overlap) && overlap.some(r=>r.after<0),
         clip:!ok(clip) && clip.some(r=>!r.readable),
-        restored:markup===root.outerHTML && document.activeElement===focused && JSON.stringify(base)===JSON.stringify(measure())};
+        restored:Object.values(check).every(Boolean)};
     },width);
     return facts;
   }

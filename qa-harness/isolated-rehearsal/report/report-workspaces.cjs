@@ -297,6 +297,8 @@ async function visit(ctx,s,f,report,state,kind,width) {
     } finally {
       node.data=original;
       el.setAttribute('aria-describedby',label);
+      // Synchronize the CSSOM before restoring a possibly absent attribute.
+      text.getAttribute('style');
       if (marker===null) text.removeAttribute('style'); else text.setAttribute('style',marker);
     }
     return {...start,harmless,partial,untagged,clip,restored:focus===document.activeElement &&

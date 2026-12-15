@@ -11,7 +11,7 @@ import json
 import re
 
 APP = '3edf2deee4751ae0ea17a1bf01a789357e999208'
-SOURCE_SHA256 = '952579b5576c083d0366cc8b33bba186621cc6bbbbf20772f5c1b8e8bbed9845'
+SOURCE_SHA256 = '772d9974f81db1b7d2365ae113aa25d7560a73c1ba4644e124ea692616839920'
 UUID = r'[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}'
 FLAGS = ('projectLink', 'scope', 'onlyTarget', 'unrelatedAbsent', 'ownerCreator',
          'selectedProject', 'onlyProjectOption', 'cookieStable', 'shellStable',
