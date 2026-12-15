@@ -22,6 +22,17 @@ const PROOF_ORIGIN = 'https://openplan-zeta.vercel.app';
 const LOCAL_ORIGIN = 'http://localhost:3590';
 const TODAY = '2026-11-17';
 
+test('uses the workspace day for the payment and resubmission fields across midnight', () => {
+  const moment = new Date('2026-12-15T06:36:00Z');
+  for (const field of ['Payment date', 'Resubmission invoice date', 'Saved payment date']) {
+    assert.doesNotThrow(() => lib.requireWorkspaceDay('2026-12-14', 'America/Los_Angeles', field, moment));
+    assert.throws(() => lib.requireWorkspaceDay('2026-12-15', 'America/Los_Angeles', field, moment), /does not match the workspace day/);
+    assert.doesNotThrow(() => lib.requireWorkspaceDay('2026-12-15', 'Pacific/Kiritimati', field, moment));
+    assert.throws(() => lib.requireWorkspaceDay('2026-12-14', 'Pacific/Kiritimati', field, moment), /does not match the workspace day/);
+    assert.throws(() => lib.requireWorkspaceDay(null, 'UTC', field, moment), /does not match the workspace day/);
+  }
+});
+
 /** The fixture with its rehearsal label taken out: inputs a proof would not refuse for being rehearsal text. */
 const unlabel = (inputs) => {
   delete inputs.rehearsal;

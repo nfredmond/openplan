@@ -1,3 +1,4 @@
+import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
@@ -54,6 +55,7 @@ export function GrantsReimbursementTriageSection({
   activeFocusedInvoiceId,
   activeRelinkedInvoiceId,
   workspaceId,
+  workspaceCalendar,
   canWriteInvoices,
   reimbursementCommandCallout,
 }: {
@@ -71,6 +73,7 @@ export function GrantsReimbursementTriageSection({
   activeFocusedInvoiceId: string | null;
   activeRelinkedInvoiceId: string | null;
   workspaceId: string;
+  workspaceCalendar: WorkspaceCalendar | null;
   canWriteInvoices: boolean;
   reimbursementCommandCallout: ReactNode | null;
 }) {
@@ -202,6 +205,7 @@ export function GrantsReimbursementTriageSection({
                       </div>
                     ) : (
                       <InvoiceStatusAdvanceButton
+                        workspaceCalendar={workspaceCalendar}
                         invoiceId={invoice.id}
                         workspaceId={workspaceId}
                         currentStatus={invoice.status}

@@ -42,7 +42,7 @@ describe("ordinary award close-out coverage", () => {
     const db = read([]);
     await evaluateFundingAwardCloseoutCoverage({ supabase: db.supabase, award });
     expect(db.select).toHaveBeenCalledWith(
-      "status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date", { count: "exact" }
+      "status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, paid_date", { count: "exact" }
     );
     expect(db.firstEq).toHaveBeenCalledWith("workspace_id", award.workspace_id);
     expect(db.secondEq).toHaveBeenCalledWith("funding_award_id", award.id);

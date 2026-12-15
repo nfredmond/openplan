@@ -16,7 +16,8 @@ import {
 } from "@/components/ui/guided-flow";
 import type { ReimbursementProfileBinding } from "@/lib/invoicing/reimbursement-profile-binding";
 import { formatMoney } from "@/lib/money/format";
-import { browserToday } from "@/lib/time/workspace-calendar";
+import { todayIn, timeZoneInputLabel, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { useReimbursementCalendarDay } from "./use-reimbursement-calendar-day";
 
 type ProjectOption = {
   id: string;
@@ -31,6 +32,7 @@ type FundingAwardOption = {
 
 type InvoiceRecordComposerProps = {
   workspaceId: string;
+  workspaceCalendar: WorkspaceCalendar | null;
   projects: ProjectOption[];
   fundingAwards?: FundingAwardOption[];
   canWrite: boolean;
@@ -157,6 +159,7 @@ export function InvoiceRecordComposer(props:InvoiceRecordComposerProps) {
  */
 function InvoiceRecordComposerSession({
   workspaceId,
+  workspaceCalendar,
   projects,
   fundingAwards = [],
   canWrite,
@@ -170,6 +173,8 @@ function InvoiceRecordComposerSession({
   reimbursementProfile = null,
 }: InvoiceRecordComposerProps) {
   const router = useRouter();
+  const { today, refreshToday } = useReimbursementCalendarDay(resubmits ? workspaceCalendar : null);
+  const invoiceDateEntered = useRef(false);
   const [termsRead,setTermsRead] = useState<TermsRead|null>(null);
   const [reviewedTermsKey,setReviewedTermsKey] = useState<string|null>(null);
   const [selectionEpoch,setSelectionEpoch] = useState(0);
@@ -534,7 +539,8 @@ function InvoiceRecordComposerSession({
             </GuidedFlowRow>
 
             <GuidedFlowRow flow={flow} name="invoiceDate" label="Invoice date">
-              <Input {...flow.text("invoiceDate")} type="date" />
+              <Input {...flow.text("invoiceDate")} type="date" onFocus={refreshToday} onChange={(event) => { invoiceDateEntered.current = true; flow.setValue("invoiceDate", event.target.value); }} />
+              <p className="text-xs text-muted-foreground">{workspaceCalendar ? `Dates use ${timeZoneInputLabel(workspaceCalendar)}.` : "The workspace calendar is unavailable. Enter the invoice date or reload to use today’s date."}</p>
             </GuidedFlowRow>
 
             <GuidedFlowRow flow={flow} name="dueDate" label="Due date">
@@ -551,7 +557,7 @@ function InvoiceRecordComposerSession({
         ),
       },
     ],
-    [fundingAwards, projects, reimbursementProfile, invalidateSelection, moneyFor, renderAwardTermsReview, resubmits]
+    [fundingAwards, projects, reimbursementProfile, invalidateSelection, moneyFor, renderAwardTermsReview, resubmits, workspaceCalendar, refreshToday]
   );
 
   const flow = useGuidedFlow<InvoiceValues>({
@@ -571,7 +577,7 @@ function InvoiceRecordComposerSession({
       reimbursementPosture: reimbursementProfile?.defaultPostureId ?? "",
       periodStart: "",
       periodEnd: "",
-      invoiceDate: resubmits ? browserToday() : "",
+      invoiceDate: resubmits ? today : "",
       dueDate: "",
       notes: "",
     },
@@ -599,6 +605,10 @@ function InvoiceRecordComposerSession({
         bound=fresh;
       }
       if(!active.current || epoch.current!==requestEpoch)throw new Error("Invoice selection changed. No invoice was saved.");
+
+      if (resubmits && !invoiceDateEntered.current && workspaceCalendar && refreshToday() !== values.invoiceDate) {
+        throw new Error("The workspace day changed. Check the invoice date and save again.");
+      }
 
       const response = await fetch("/api/invoicing/invoices", {
         method: "POST",
@@ -648,14 +658,21 @@ function InvoiceRecordComposerSession({
     },
   });
 
+  // Only an automatic resubmission date follows midnight. Typed dates stay put.
+  const setInvoiceValue = flow.setValue;
+  useEffect(() => {
+    if (resubmits && flow.isOpen && !invoiceDateEntered.current) setInvoiceValue("invoiceDate", today);
+  }, [resubmits, flow.isOpen, today, setInvoiceValue]);
+
   // "Resubmit" lands here with the composer prefilled; open it once.
   const openedForResubmit = useRef(false);
   useEffect(() => {
     if (!resubmits || !canWrite || openedForResubmit.current) return;
     openedForResubmit.current = true;
     invalidateSelection();
-    flow.open();
-  }, [resubmits, canWrite, flow, invalidateSelection]);
+    invoiceDateEntered.current = false;
+    flow.openWith({ invoiceDate: workspaceCalendar ? todayIn(workspaceCalendar.timeZone) : "" });
+  }, [resubmits, canWrite, flow, invalidateSelection, workspaceCalendar]);
 
   const selectedAwardId=flow.values.fundingAwardId; const selectedProjectId=flow.values.projectId;
   const requestKey=selectionKey(flow.values); const flowOpen=flow.isOpen;
@@ -709,7 +726,8 @@ function InvoiceRecordComposerSession({
           onClick={() => {
             setMessage(null);
             invalidateSelection();
-            flow.open();
+            invoiceDateEntered.current = false;
+            flow.openWith({ invoiceDate: resubmits && workspaceCalendar ? refreshToday() : "" });
           }}
           data-testid="invoice-record-composer-open"
         >

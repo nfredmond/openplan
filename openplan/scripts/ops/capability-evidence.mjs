@@ -2544,6 +2544,11 @@ function checkAwardCloseOut(journey, rule, label) {
   const { earliest, latest } = daysOfMoment(closedAt);
   if (closeOut.closedOn < earliest || closeOut.closedOn > latest) refuse(`${closeLabel} is dated ${closeOut.closedOn}, not the day it was made (${closeOut.closedAt})`);
   for (const request of journey.requests) {
+    // An instant can fall on several dates worldwide. The worksheet uses one
+    // agency calendar for both payment and closeout.
+    if (request.paidDate !== null && request.paidDate > closeOut.closedOn) {
+      refuse(`${closeLabel} on ${closeOut.closedOn} precedes request ${request.number}'s payment date ${request.paidDate}`);
+    }
     const last = request.history.at(-1);
     if (recordTime(last.at, closeLabel) > closedAt) refuse(`${closeLabel} came before request ${request.number}'s last status (${last.at})`);
   }
@@ -2902,7 +2907,7 @@ function checkWorksheetPosition(journey, rule, pdfLabel, lines, position) {
       const fill = {
         count: count === undefined ? "" : String(count),
         s: count === 1 ? "" : "s",
-        matchPosture: journey.award.matchPosture ?? "",
+        matchPosture: (journey.award.matchPosture ?? "").replaceAll("_", " "),
         closedOn: journey.closeOut.closedOn,
         closeNote: journey.closeOut.note,
       };

@@ -480,9 +480,15 @@ describe("rule 6: the path is the product's", () => {
     refused(record, 'county journey worksheet-closed PDF "Award close-out" does not say "Closed with balance released"');
   });
 
+  it("refuses a worksheet that calls a partial local match secured", () => {
+    const record = proven();
+    editPdf(record, "county", "worksheet-open", (text) => swap(text, /Recorded as partial/, "Recorded as secured"));
+    refused(record, 'county journey worksheet-open PDF "Local match recorded on the award" does not say "Recorded as partial"');
+  });
+
   it("refuses close-out rows printed on the open worksheet", () => {
     const record = proven();
-    editPdf(record, "county", "worksheet-open", afterLine("posture recorded as", "  Balance released at close-out                 $95,000.00"));
+    editPdf(record, "county", "worksheet-open", afterLine("Recorded as partial", "  Balance released at close-out                 $95,000.00"));
     refused(record, 'county journey worksheet-open PDF prints "Balance released at close-out", but the award was not closed when it was downloaded');
   });
 });
@@ -722,6 +728,22 @@ describe("false records a hostile reviewer would try", () => {
     const record = proven();
     request(record, "tribal-area", "INV-1").paidDate = "2026-11-22";
     refused(record, "tribal-area journey request INV-1 payment date 2026-11-22 is after the day it was marked paid");
+  });
+
+  it("does not let time zones excuse a payment dated after closeout on the same worksheet", () => {
+    // At 10:14 UTC on Nov 20 it is already Nov 21 in UTC+14. The existing
+    // worldwide time bounds alone would admit this internally inconsistent record.
+    const record = proven();
+    request(record, "county", "INV-1").paidDate = "2026-11-21";
+    rebuild(record, "county");
+    refused(record, "county journey close-out on 2026-11-20 precedes request INV-1's payment date 2026-11-21");
+  });
+
+  it("allows a payment on an earlier day and a second payment on the closeout day", () => {
+    const record = proven();
+    request(record, "county", "INV-1").paidDate = "2026-11-19";
+    rebuild(record, "county");
+    expect(() => check(record)).not.toThrow();
   });
 
   it("refuses a released amount worked as the ceiling minus gross when the rule is net", () => {

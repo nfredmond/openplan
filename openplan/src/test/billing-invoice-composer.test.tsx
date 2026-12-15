@@ -57,7 +57,7 @@ describe("InvoiceRecordComposer", () => {
 
   it("updates the net request preview live from gross amount and retention", () => {
     render(
-      <InvoiceRecordComposer
+      <InvoiceRecordComposer workspaceCalendar={{ timeZone: "UTC", source: "utc_fallback" }}
         workspaceId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
         canWrite
         projects={[{ id: "project-1", name: "Nevada County ATP" }]}
@@ -87,7 +87,7 @@ describe("InvoiceRecordComposer", () => {
 
   it("shows gross as net when retention is zero", () => {
     render(
-      <InvoiceRecordComposer
+      <InvoiceRecordComposer workspaceCalendar={{ timeZone: "UTC", source: "utc_fallback" }}
         workspaceId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
         canWrite
         projects={[]}
@@ -105,7 +105,7 @@ describe("InvoiceRecordComposer", () => {
     const binding = resolvedBinding();
 
     render(
-      <InvoiceRecordComposer
+      <InvoiceRecordComposer workspaceCalendar={{ timeZone: "UTC", source: "utc_fallback" }}
         workspaceId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
         canWrite
         projects={[]}
@@ -143,7 +143,7 @@ describe("InvoiceRecordComposer", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     render(
-      <InvoiceRecordComposer
+      <InvoiceRecordComposer workspaceCalendar={{ timeZone: "UTC", source: "utc_fallback" }}
         workspaceId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
         canWrite
         projects={[]}
@@ -175,7 +175,7 @@ describe("InvoiceRecordComposer", () => {
     }
 
     render(
-      <InvoiceRecordComposer
+      <InvoiceRecordComposer workspaceCalendar={{ timeZone: "UTC", source: "utc_fallback" }}
         workspaceId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
         canWrite
         projects={[]}
@@ -204,7 +204,7 @@ describe("InvoiceRecordComposer", () => {
     expect(binding.documentationChecklist).toBeNull();
 
     render(
-      <InvoiceRecordComposer
+      <InvoiceRecordComposer workspaceCalendar={{ timeZone: "UTC", source: "utc_fallback" }}
         workspaceId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
         canWrite
         projects={[]}
@@ -219,7 +219,7 @@ describe("InvoiceRecordComposer", () => {
 
   it("omits the posture select and shows a neutral hint when no profile is resolved", () => {
     render(
-      <InvoiceRecordComposer
+      <InvoiceRecordComposer workspaceCalendar={{ timeZone: "UTC", source: "utc_fallback" }}
         workspaceId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
         canWrite
         projects={[]}

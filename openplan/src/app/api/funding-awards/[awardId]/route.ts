@@ -19,7 +19,7 @@ import {
 import {
   CLOSEABLE_FUNDING_AWARD_COLUMNS,
   actOnFundingAwardClosure,
-  evaluateFundingAwardCloseoutCoverage,
+  evaluateFundingAwardFinancialCloseout,
   fundingAwardRetentionRefusal,
   rebuildFundingAwardProjectPosture,
   type CloseableFundingAward,
@@ -45,7 +45,7 @@ import {
  *
  *   2. `spendingStatus: "fully_spent"`. The earned close-out, and it runs
  *      through exactly the gate `POST .../closeout` runs through, because both
- *      call `evaluateFundingAwardCloseoutCoverage` and then
+ *      call `evaluateFundingAwardFinancialCloseout` and then
  *      `actOnFundingAwardClosure`. There is no second definition of
  *      "covered" and no second, lighter way to close an award: a PATCH that set
  *      the status without filing the close-out milestone would be the original
@@ -603,7 +603,7 @@ async function handleEarnedCloseout({
     );
   }
 
-  const evaluation = await evaluateFundingAwardCloseoutCoverage({ supabase, award });
+  const evaluation = await evaluateFundingAwardFinancialCloseout({ supabase, award });
 
   if (evaluation.outcome === "read_failed") {
     audit.error("funding_award_invoice_load_failed", {
@@ -612,6 +612,10 @@ async function handleEarnedCloseout({
       code: evaluation.code,
     });
     return NextResponse.json({ error: "Failed to load linked invoices" }, { status: 500 });
+  }
+
+  if (evaluation.outcome === "refused") {
+    return NextResponse.json({ error: evaluation.message, details: evaluation.detail ?? undefined }, { status: evaluation.status });
   }
 
   const { coverage } = evaluation;
@@ -658,6 +662,7 @@ async function handleEarnedCloseout({
     award,
     userId: user.id,
     event: "earned_coverage",
+    calendarDate: evaluation.calendarDate,
     note,
     audit,
   });
@@ -679,6 +684,8 @@ async function handleEarnedCloseout({
       awardId: award.id,
       closureBasis: "earned_coverage",
       coverage,
+      calendarDate: evaluation.calendarDate,
+      calendarLabel: evaluation.calendarLabel,
       closedAt: act.result.closedAt ?? null,
     },
     { status: 200 }

@@ -43,6 +43,7 @@ import { subtractMoney, type ExactMoneyAmount } from "@/lib/money/optional-amoun
  * $0.00 — a zero on a money document reads as an actionable fact.
  */
 
+import { formatFundingAwardMatchPostureLabel } from "@/lib/programs/catalog";
 import { esc } from "@/lib/invoicing/html-escape";
 import { parseCurrencyAmount, roundCurrencyAmount } from "@/lib/invoicing/invoice-records";
 import type { AwardDrawdownLedger, LedgerInvoiceLine } from "@/lib/invoicing/drawdown-ledger";
@@ -452,7 +453,9 @@ function ledgerSection(data: ReimbursementWorksheetData): string {
     figureRow(
       "Local match recorded on the award",
       formatNullableAmount(ledger.matchAmount, currency),
-      ledger.matchPosture ? `posture recorded as "${ledger.matchPosture}"` : "no match posture recorded"
+      ledger.matchPosture?.trim()
+        ? `Recorded as ${formatFundingAwardMatchPostureLabel(ledger.matchPosture).toLowerCase()}`
+        : "Match status not recorded"
     ),
     ...closureRows,
   ].join("\n");

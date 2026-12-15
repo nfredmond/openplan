@@ -283,7 +283,7 @@ async function main() {
       await clickInRow(row, job.award.controls.moves.paid);
       const dateInput = await page.waitForSelector(`#paid-date-${request.invoiceId}`, { visible: true });
       const prefilled = await dateInput.evaluate((el) => el.value);
-      if (!lib.isCalendarDate(prefilled)) throw new Error(`Mark paid prefilled "${prefilled}", not a date.`);
+      lib.requireWorkspaceDay(prefilled, inputs.timeZone, 'Payment date');
       answered = patchResponse(request.invoiceId);
       await page.evaluate((sel, wanted) => {
         const button = [...document.querySelector(sel).querySelectorAll('form button[type=submit]')].find((el) => el.innerText.trim() === wanted);
@@ -311,7 +311,10 @@ async function main() {
     if (response.status() !== job.award.controls.moveStatus || !invoice || invoice.status !== move.status) {
       throw new Error(`${move.control} on ${request.number} answered ${response.status()}${body && body.error ? `: ${String(body.error).slice(0, 160)}` : ''}${body && body.code ? ` (${body.code})` : ''}.`);
     }
-    if (move.status === 'paid') request.paidDate = invoice.paid_date;
+    if (move.status === 'paid') {
+      lib.requireWorkspaceDay(invoice.paid_date, inputs.timeZone, 'Saved payment date', new Date(at));
+      request.paidDate = invoice.paid_date;
+    }
     if (move.status === 'rejected') request.rejectionReason = invoice.rejection_reason;
     await B.settle(page, 800);
     return `${request.number} ${move.status} ${response.status()}`;
@@ -377,7 +380,7 @@ async function main() {
     if (periodEnd) await typeDate('#log-invoice-record-periodEnd', periodEnd);
     const shownDate = await page.$eval('#log-invoice-record-invoiceDate', (el) => el.value);
     if (invoiceDate === lib.PREFILLED) {
-      if (!lib.isCalendarDate(shownDate)) throw new Error(`Resubmit prefilled the invoice date "${shownDate}", not a date.`);
+      lib.requireWorkspaceDay(shownDate, inputs.timeZone, 'Resubmission invoice date');
     } else if (invoiceDate) {
       await typeDate('#log-invoice-record-invoiceDate', invoiceDate);
     }
@@ -386,6 +389,9 @@ async function main() {
     const response = await created;
     const at = first.utcNow();
     const body = await B.readJson(response);
+    if (invoiceDate === lib.PREFILLED && body?.invoice?.invoice_date !== shownDate) {
+      throw new Error('The saved resubmission invoice date differs from the date on the form.');
+    }
     await B.settle(page, 1500);
     return { response, body, at };
   }

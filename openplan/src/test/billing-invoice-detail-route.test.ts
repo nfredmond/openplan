@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
 const createClientMock = vi.fn();
@@ -11,6 +11,10 @@ const workspaceMembersEqUserMock = vi.fn(() => ({ maybeSingle: workspaceMembersM
 const workspaceMembersEqWorkspaceMock = vi.fn(() => ({ eq: workspaceMembersEqUserMock }));
 const workspaceMembersSelectMock = vi.fn(() => ({ eq: workspaceMembersEqWorkspaceMock }));
 
+const calendarRead = vi.fn();
+const calendarEq = vi.fn(() => ({ maybeSingle: calendarRead }));
+const calendarSelect = vi.fn(() => ({ eq: calendarEq }));
+
 const fundingAwardsSingleMock = vi.fn();
 const fundingAwardsEqMock = vi.fn(() => ({ single: fundingAwardsSingleMock }));
 const fundingAwardsSelectMock = vi.fn(() => ({ eq: fundingAwardsEqMock }));
@@ -21,10 +25,12 @@ const billingInvoicesSelectMock = vi.fn(() => ({ eq: billingInvoicesEqMock }));
 
 const billingInvoicesUpdateSingleMock = vi.fn();
 const billingInvoicesUpdateSelectMock = vi.fn(() => ({ single: billingInvoicesUpdateSingleMock }));
-const billingInvoicesUpdateEqMock = vi.fn(() => ({ select: billingInvoicesUpdateSelectMock }));
+const billingInvoicesUpdateEqMock = vi.fn();
+const billingInvoicesUpdateFilterMock = vi.fn();
 const billingInvoicesUpdateMock = vi.fn(() => ({ eq: billingInvoicesUpdateEqMock }));
 
 const fromMock = vi.fn((table: string) => {
+  if (table === "workspaces") return { select: calendarSelect };
   if (table === "workspace_members") {
     return { select: workspaceMembersSelectMock };
   }
@@ -74,6 +80,10 @@ function jsonRequest(payload: unknown) {
 describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    calendarRead.mockResolvedValue({ data: { time_zone: "America/Los_Angeles", home_country_code: "US" }, error: null });
+    const conditions = { eq: billingInvoicesUpdateEqMock, filter: billingInvoicesUpdateFilterMock, select: billingInvoicesUpdateSelectMock };
+    billingInvoicesUpdateEqMock.mockReturnValue(conditions);
+    billingInvoicesUpdateFilterMock.mockReturnValue(conditions);
     createApiAuditLoggerMock.mockReturnValue(mockAudit);
 
     authGetUserMock.mockResolvedValue({
@@ -94,6 +104,9 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
         workspace_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
         project_id: null,
         funding_award_id: null,
+        invoice_date: null,
+        status: "approved_for_payment",
+        amount: "400.00",
       },
       error: null,
     });
@@ -279,6 +292,110 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
     expect(response.status).toBe(400);
     expect((await response.json()).error).toContain("needs the reason");
     expect(billingInvoicesUpdateMock).not.toHaveBeenCalled();
+  });
+
+  describe("payment on the workspace calendar", () => {
+    const pay = (paidDate: string) => patchInvoice(jsonRequest({ ...workspace, status: "paid", paidDate }), invoiceParams);
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-12-15T06:36:00Z"));
+    });
+    afterEach(() => { vi.useRealTimers(); });
+
+    it("refuses tomorrow in California even when UTC has already turned over", async () => {
+      const response = await pay("2026-12-15");
+      expect(response.status).toBe(422);
+      expect((await response.json()).error).toContain("in the future on the workspace calendar");
+      expect(billingInvoicesUpdateMock).not.toHaveBeenCalled();
+      expect(calendarSelect).toHaveBeenCalledWith("time_zone, home_country_code");
+      expect(calendarEq).toHaveBeenCalledWith("id", workspace.workspaceId);
+    });
+
+    it("refuses a historical invoice with an unreadable date before writing", async () => {
+      billingInvoicesSingleMock.mockResolvedValueOnce({
+        data: {
+          id: "99999999-9999-4999-8999-999999999999", workspace_id: workspace.workspaceId,
+          funding_award_id: null, invoice_date: "-infinity", status: "approved_for_payment", amount: "45.00",
+        }, error: null,
+      });
+      const response = await pay("2026-12-14");
+      expect(response.status).toBe(422);
+      expect((await response.json()).error).toContain("Check the recorded invoice date");
+      expect(billingInvoicesUpdateMock).not.toHaveBeenCalled();
+    });
+
+    it("checks the invoice date and keeps the reviewed date through the update", async () => {
+      const request = {
+        id: "99999999-9999-4999-8999-999999999999", workspace_id: workspace.workspaceId,
+        funding_award_id: null, invoice_date: "2026-12-14", status: "approved_for_payment", amount: "400.00",
+      };
+      billingInvoicesSingleMock.mockResolvedValue({ data: request, error: null });
+      const tooSoon = await pay("2026-12-13");
+      expect(tooSoon.status).toBe(422);
+      expect((await tooSoon.json()).error).toContain("before the invoice date");
+      expect(billingInvoicesUpdateMock).not.toHaveBeenCalled();
+      expect(billingInvoicesSelectMock).toHaveBeenCalledWith(expect.stringMatching(/\binvoice_date\b/));
+      expect((await pay("2026-12-14")).status).toBe(200);
+      expect(billingInvoicesUpdateMock).toHaveBeenCalledWith(expect.objectContaining({ paid_date: "2026-12-14" }));
+      expect(billingInvoicesUpdateFilterMock.mock.calls).toEqual([
+        ["funding_award_id", "is", null], ["invoice_date", "eq", "2026-12-14"],
+      ]);
+      expect(billingInvoicesUpdateEqMock.mock.calls).toEqual([
+        ["id", request.id], ["status", "approved_for_payment"], ["amount", "400.00"], ["workspace_id", workspace.workspaceId],
+      ]);
+    });
+
+    it("accepts a genuine new day east of UTC and preserves a missing invoice date", async () => {
+      vi.setSystemTime(new Date("2026-12-15T11:00:00Z"));
+      calendarRead.mockResolvedValue({ data: { time_zone: "Pacific/Kiritimati", home_country_code: "KI" }, error: null });
+      expect((await pay("2026-12-16")).status).toBe(200);
+      expect(billingInvoicesUpdateFilterMock).toHaveBeenCalledWith("invoice_date", "is", null);
+      expect(billingInvoicesUpdateMock).toHaveBeenCalledWith(expect.objectContaining({ paid_date: "2026-12-16" }));
+    });
+
+    it("uses the normal UTC fallback for an existing workspace without a zone", async () => {
+      calendarRead.mockResolvedValue({ data: { time_zone: null, home_country_code: "US" }, error: null });
+      expect((await pay("2026-12-15")).status).toBe(200);
+      expect((await pay("2026-12-16")).status).toBe(422);
+      expect(billingInvoicesUpdateMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not assume a day for a missing, invalid or unreadable workspace calendar", async () => {
+      for (const result of [
+        { data: null, error: null },
+        { data: null, error: { message: "private calendar error" } },
+        { data: { time_zone: "Unrecognised/Name", home_country_code: "US" }, error: null },
+      ]) {
+        calendarRead.mockResolvedValueOnce(result);
+        const response = await pay("2026-12-14");
+        expect(response.status).toBe(503);
+        expect((await response.json()).error).toBe("Could not verify the workspace calendar. Check the time zone and try again.");
+      }
+      expect(billingInvoicesUpdateMock).not.toHaveBeenCalled();
+    });
+
+    it("refuses impossible payment dates before attempting a write", async () => {
+      for (const day of ["2026-02-29", "2026-11-31", "0000-01-01", "2026-13-01"]) {
+        expect((await pay(day)).status).toBe(400);
+      }
+      expect(billingInvoicesUpdateMock).not.toHaveBeenCalled();
+    });
+
+    it("refuses a changed payment without retrying through the old schema", async () => {
+      billingInvoicesUpdateSingleMock.mockResolvedValueOnce({ data: null, error: null });
+      expect((await pay("2026-12-14")).status).toBe(409);
+      billingInvoicesUpdateSingleMock.mockResolvedValueOnce({ data: null, error: { code: "42703", message: "column paid_date does not exist" } });
+      expect((await pay("2026-12-14")).status).toBe(409);
+      expect(billingInvoicesUpdateMock).toHaveBeenCalledTimes(2);
+    });
+
+    it("refuses member payments without reading the workspace calendar", async () => {
+      workspaceMembersMaybeSingleMock.mockResolvedValueOnce({ data: { workspace_id: workspace.workspaceId, role: "member" }, error: null });
+      expect((await pay("2026-12-14")).status).toBe(403);
+      expect(calendarRead).not.toHaveBeenCalled();
+      expect(billingInvoicesUpdateMock).not.toHaveBeenCalled();
+    });
   });
 
   it("asks for the payment date before marking a request paid", async () => {

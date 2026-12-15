@@ -263,7 +263,7 @@ describe("finding B — a rejected claim is excluded from every 'requested' figu
     const uninvoicedCommittedAmount = uninvoicedCommittedAwardAmount(250000, linkedInvoiceSummary);
 
     render(
-      <GrantsAwardsReimbursementSection
+      <GrantsAwardsReimbursementSection workspaceCalendar={{ timeZone: "UTC", source: "utc_fallback" }}
         fundingAwardsCount={1}
         fundingProjectStacks={[]}
         committedAwardAmount={250000}

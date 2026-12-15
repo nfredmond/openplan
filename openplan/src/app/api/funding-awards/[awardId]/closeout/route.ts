@@ -11,7 +11,7 @@ import { FUNDING_AWARD_CLOSED_SPENDING_STATUS } from "@/lib/programs/catalog";
 import {
   CLOSEABLE_FUNDING_AWARD_COLUMNS,
   actOnFundingAwardClosure,
-  evaluateFundingAwardCloseoutCoverage,
+  evaluateFundingAwardFinancialCloseout,
   fundingAwardRetentionRefusal,
   type CloseableFundingAward,
 } from "../award-closure";
@@ -171,7 +171,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       );
     }
 
-    const evaluation = await evaluateFundingAwardCloseoutCoverage({
+    const evaluation = await evaluateFundingAwardFinancialCloseout({
       supabase,
       award: closeableAward,
     });
@@ -183,6 +183,10 @@ export async function POST(request: NextRequest, context: RouteContext) {
         code: evaluation.code,
       });
       return NextResponse.json({ error: "Failed to load linked invoices" }, { status: 500 });
+    }
+
+    if (evaluation.outcome === "refused") {
+      return NextResponse.json({ error: evaluation.message, details: evaluation.detail ?? undefined }, { status: evaluation.status });
     }
 
     const { coverage } = evaluation;
@@ -259,6 +263,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       award: closeableAward,
       userId: user.id,
       event: basis,
+      calendarDate: evaluation.calendarDate,
       note: notes,
       audit,
     });
@@ -287,6 +292,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
         awardId: closeableAward.id,
         closureBasis: basis,
         coverage,
+        calendarDate: evaluation.calendarDate,
+        calendarLabel: evaluation.calendarLabel,
         closedAt: act.result.closedAt ?? null,
         releasedAmount: typeof act.result.released === "string" ? Number(act.result.released) : null,
         milestoneFiled: act.result.milestoneFiled === true,
