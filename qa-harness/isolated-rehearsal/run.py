@@ -16,13 +16,17 @@ MIGRATION = VERSION + '_reimbursement_retention_and_ceiling.sql'
 MIGRATION_HASH = '0030d9a0889c965d161ab5dd52e5fdb9547f9552eee7569eab6c7b139c732517'
 COUNT = 459
 BACKUP = os.environ.get('SCOPE') == 'backup461'
-if os.environ.get('SCOPE') in ('controls', 'recipient461', 'delivery', 'queue','backup461','public461'):
+if os.environ.get('SCOPE') in ('controls', 'recipient461', 'delivery', 'queue','backup461','public461','review461'):
     PIN = '374216c698dfae0e0caae86ac26a9b3aa3aef6a6'
     TREE = '8b0329cc298c35096014e313505bdeaecc23a6a5'
     VERSION = '20261215000200'
     MIGRATION = VERSION + '_measure_allocation_cap_custody.sql'
     MIGRATION_HASH = 'b019332389ff526e8269b2e6366a084b9016d343f2a1a1461abeadde69eb913d'
     COUNT = 461
+REVIEW = os.environ.get('SCOPE') == 'review461'
+if REVIEW:
+    PIN = '4ef2eda40ec4877ee0f3b712ebba2c0cb2b0b7e5'
+    TREE = 'fcde696a23bd397e92a3b822f82c74277368d683'
 PUBLIC = os.environ.get('SCOPE') == 'public461'
 if PUBLIC:
     PIN = '830e20f9cbe5298858538a954d80a633b3d81dec'
@@ -687,7 +691,7 @@ def main():
     require(os.environ.get('GITHUB_REPOSITORY')=='nfredmond/openplan' and os.environ.get('GITHUB_REF')=='refs/heads/work/rehearsal-runner-20261213'
         and os.environ.get('GITHUB_EVENT_NAME')=='workflow_dispatch' and os.environ.get('GITHUB_ACTOR')=='nfredmond','manual run only')
     scope=os.environ.get('SCOPE')
-    required={'all':['report','finance','county','city','tribal-area'],'report':['report'],'report458':['report'],'finance':['finance'],'awards':['county','city','tribal-area'],'awards462':['county','city','tribal-area'],'projects462':['county','city','tribal-area'],'rail':['tribal-area'],'queue':['queue'],'delivery':['queue','report','county'],'recipient461':['recipient'],'backup461':['recipient'],'controls':[],'measuresql':[],'datesql':[],'public461':[],'dateapp':[],'awardsql':[],'overlap':[]}[scope]
+    required={'all':['report','finance','county','city','tribal-area'],'report':['report'],'report458':['report'],'finance':['finance'],'awards':['county','city','tribal-area'],'awards462':['county','city','tribal-area'],'projects462':['county','city','tribal-area'],'rail':['tribal-area'],'queue':['queue'],'delivery':['queue','report','county'],'recipient461':['recipient'],'backup461':['recipient'],'controls':[],'measuresql':[],'datesql':[],'public461':[],'review461':[],'dateapp':[],'awardsql':[],'overlap':[]}[scope]
     record('Check application and test boundary')
     source()
     prepare()
@@ -707,6 +711,12 @@ def main():
             if str(exc)!='control result': raise
             record('Public unit findings retained separately')
         source()
+    if REVIEW:
+        require(os.environ['PIN']==PIN and receipt['operator']==output('git','rev-parse','HEAD',cwd=ROOT/'operator'),'review pins')
+        receipt['scope']='Project, dashboard, packet and planning advice checks on synthetic data'
+        from financial_controls import controls
+        controls(APP, CHECKS, OUTPUT, ENV, source, record, receipt, require, review=True)
+        return
     if scope in ('controls','dateapp'):
         from financial_controls import controls
         controls(APP, CHECKS, OUTPUT, ENV, source, record, receipt, require, award=scope=='dateapp')
