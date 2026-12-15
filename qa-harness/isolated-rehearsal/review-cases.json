@@ -98,9 +98,157 @@
     "src/test/stage-gate-board-reads-only-this-projects-decisions.test.ts",
     "src/components/my-work/my-work-board.tsx",
     "src/components/reports/report-creator.tsx",
-    "src/test/report-creator.test.tsx"
+    "src/test/report-creator.test.tsx",
+    "src/lib/my-work/stale-evidence.ts"
   ],
   "cases": [
+    [
+      "src/components/reports/report-creator.tsx",
+      "parts.join(\" \")",
+      "parts.join(' ')",
+      "report-creator.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-creator.tsx",
+      "if (unavailablePacketCount > 0)",
+      "if (false)",
+      "report-creator.test.tsx",
+      "withholds a current finding when"
+    ],
+    [
+      "src/components/reports/report-creator.tsx",
+      "if (unassessedPacketCount > 0)",
+      "if (false)",
+      "report-creator.test.tsx",
+      "withholds a current finding when"
+    ],
+    [
+      "src/components/reports/report-creator.tsx",
+      "if (currentPacketCount > 0)",
+      "if (true)",
+      "report-creator.test.tsx",
+      "withholds a current finding when"
+    ],
+    [
+      "src/components/reports/report-creator.tsx",
+      "\"packet is\" : \"packets are\"",
+      "\"packets are\" : \"packets are\"",
+      "report-creator.test.tsx",
+      "acknowledges a packet the registry"
+    ],
+    [
+      "src/components/reports/report-creator.tsx",
+      "Evidence remains unassessed for",
+      "Evidence is current for",
+      "report-creator.test.tsx",
+      "keeps comparison evidence alongside"
+    ],
+    [
+      "src/app/(app)/reports/page.tsx",
+      "Reports are already sorted",
+      "Reports are sorted",
+      "reports-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/page.tsx",
+      "current.unavailablePacketCount += 1",
+      "current.currentPacketCount += 1",
+      "reports-page.test.tsx",
+      "keeps a failed artifact comparison"
+    ],
+    [
+      "src/app/(app)/reports/page.tsx",
+      "current.currentPacketCount += 1",
+      "current.unassessedPacketCount += 1",
+      "reports-page.test.tsx",
+      "carries jurisdiction assessment into the catalog"
+    ],
+    [
+      "src/app/(app)/reports/page.tsx",
+      "current.unassessedPacketCount += 1",
+      "current.currentPacketCount += 1",
+      "reports-page.test.tsx",
+      "carries jurisdiction assessment into the catalog"
+    ],
+    [
+      "src/app/(app)/reports/page.tsx",
+      "current.refreshRecommendedCount += 1",
+      "current.unassessedPacketCount += 1",
+      "reports-page.test.tsx",
+      "carries jurisdiction assessment into the catalog"
+    ],
+    [
+      "src/app/(app)/reports/page.tsx",
+      "current.noPacketCount += 1",
+      "current.currentPacketCount += 1",
+      "reports-page.test.tsx",
+      "summarizes missing and current regeneration posture"
+    ],
+    [
+      "src/app/(app)/reports/page.tsx",
+      "recommendedReportId: report.id,",
+      "recommendedReportId: null,",
+      "reports-page.test.tsx",
+      "summarizes missing and current regeneration posture"
+    ],
+    [
+      "src/components/my-work/my-work-board.tsx",
+      "the same sources as the loader",
+      "the same sources as the query",
+      "my-work-board.test.tsx",
+      ""
+    ],
+    [
+      "src/components/my-work/my-work-board.tsx",
+      "...Object.values(EVIDENCE_REVIEW_SOURCES).filter((source) => source.block === block),",
+      "",
+      "my-work-board.test.tsx",
+      "keeps the review list open when"
+    ],
+    [
+      "src/components/my-work/my-work-board.tsx",
+      "\"SS4A applications with linked safety evidence\"",
+      "\"other applications\"",
+      "my-work-board.test.tsx",
+      "keeps the review list open when"
+    ],
+    [
+      "src/lib/my-work/sources.ts",
+      "only imports descriptions",
+      "imports only descriptions",
+      "my-work-board.test.tsx",
+      ""
+    ],
+    [
+      "src/lib/my-work/sources.ts",
+      "readLabel: \"report packets\", block: \"needs_review\"",
+      "readLabel: \"report packets\", block: \"undated\"",
+      "my-work-board.test.tsx",
+      "keeps the review list open when"
+    ],
+    [
+      "src/lib/my-work/sources.ts",
+      "readLabel: \"seeded SS4A applications\", block: \"needs_review\"",
+      "readLabel: \"seeded SS4A applications\", block: \"deadlines\"",
+      "my-work-board.test.tsx",
+      "keeps the review list open when"
+    ],
+    [
+      "src/lib/my-work/stale-evidence.ts",
+      "...EVIDENCE_REVIEW_SOURCES.packets,",
+      "...(EVIDENCE_REVIEW_SOURCES.packets),",
+      "my-work-board.test.tsx",
+      ""
+    ],
+    [
+      "src/lib/my-work/stale-evidence.ts",
+      "...EVIDENCE_REVIEW_SOURCES.applications,",
+      "...EVIDENCE_REVIEW_SOURCES.packets,",
+      "my-work-board.test.tsx",
+      "keeps the review list open when"
+    ],
     [
       "src/components/reports/report-creator.tsx",
       "parts.join(\" \")",
