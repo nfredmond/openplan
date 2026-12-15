@@ -10,7 +10,7 @@ def controls(app, checks, output, env, source, record, receipt, require):
     suites = plan['files']
     require(len(suites) == len(set(suites)) == 33, 'unit selection')
     require(all((app/'src/test'/test).is_file() for test in suites), 'unit file')
-    require(len(plan['cases']) == 26 and len(plan['lint']) == len(set(plan['lint'])) == 26, 'control plan')
+    require(len(plan['cases']) == 32 and len(plan['lint']) == len(set(plan['lint'])) == 28, 'control plan')
     receipt['controls'] = []
     receipt['controlsPassed'] = False
 
@@ -48,6 +48,9 @@ def controls(app, checks, output, env, source, record, receipt, require):
     record('Check changed source and tests')
     receipt['lint'] = run('lint', ['node','node_modules/eslint/bin/eslint.js','--max-warnings=0',*plan['lint']])
     record('Lint attempted')
+    receipt['tsc'] = run('typescript', ['node','--max-old-space-size=6144','node_modules/typescript/bin/tsc',
+                                        '--noEmit','--pretty','false','--incremental','false'], 600)
+    record('Type checking attempted')
     baseline = exercise('baseline', suites, '')
     execute(baseline)
     if baseline['ok']:
@@ -73,7 +76,7 @@ def controls(app, checks, output, env, source, record, receipt, require):
         source()
         execute(exercise('restored',suites,''))
     source()
-    receipt['controlsPassed'] = bool(receipt['lint']==0 and len(receipt['controls'])==len(plan['cases'])+2
+    receipt['controlsPassed'] = bool(receipt['lint']==receipt['tsc']==0 and len(receipt['controls'])==len(plan['cases'])+2
                                      and all(case['ok'] for case in receipt['controls']))
     record('Completed verification checks')
     require(receipt['controlsPassed'], 'control result')

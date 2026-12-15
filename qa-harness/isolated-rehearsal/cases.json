@@ -60,7 +60,9 @@
     "src/test/dashboard-coming-up.test.ts",
     "src/test/dashboard-page.test.tsx",
     "src/test/deadline-windows.test.ts",
-    "src/test/dashboard-day-refresh.test.tsx"
+    "src/test/dashboard-day-refresh.test.tsx",
+    "src/components/measures/basis-value-editor.tsx",
+    "src/test/the-measure-fund-is-reachable.test.tsx"
   ],
   "cases": [
     [
@@ -163,8 +165,8 @@
     ],
     [
       "src/app/api/measures/[measureId]/periods/[periodId]/allocate/route.ts",
-      "details: \"Nothing was allocated. Check the period, purpose, amount and recorded limit of each deduction, then try again.\",",
-      "details: `Nothing was allocated. ${capWindow.message}`,",
+      "? \"Nothing was allocated. Refresh the fund and try again.\"",
+      "? `Nothing was allocated. ${capWindow.message}`",
       "measure-allocate-route.test.ts",
       "refuses to allocate at all when the recorded takes cannot be read"
     ],
@@ -172,7 +174,7 @@
       "src/components/measures/claim-decision-controls.tsx",
       "const recordMismatch = !claim.periodLabel || claim.recordMismatch;",
       "const recordMismatch = claim.recordMismatch || !claim.periodLabel;",
-      "measure-claim-document-custody.test.tsx measure-period-page.test.tsx",
+      "measure-claim-document-custody.test.tsx measure-period-page.test.tsx the-measure-fund-is-reachable.test.tsx",
       ""
     ],
     [
@@ -186,8 +188,8 @@
       "src/components/measures/claim-decision-controls.tsx",
       "{claim.updatedAt\n            ? allowed.map",
       "{claim.updatedAt && claim.periodLabel\n            ? allowed.map",
-      "measure-claim-document-custody.test.tsx",
-      "lets a writer withdraw a historical mismatch"
+      "measure-claim-document-custody.test.tsx the-measure-fund-is-reachable.test.tsx",
+      "withholds filing without a version, period or write authority"
     ],
     [
       "src/components/measures/claim-decision-controls.tsx",
@@ -244,6 +246,48 @@
       "? row.label",
       "measure-oversight-public-page.test.tsx",
       "uses the saved allocation rule even when a later amendment is backdated"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "pending && claim.updatedAt && allowed.includes(pending)",
+      "pending && claim.updatedAt && claim.periodLabel && allowed.includes(pending)",
+      "measure-claim-document-custody.test.tsx",
+      "confirms Withdrawn for a missing period"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "denialReason: next === \"denied\" ? denialReason : undefined,",
+      "denialReason: undefined,",
+      "measure-claim-document-custody.test.tsx",
+      "confirms Denied for a missing period"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "expectedUpdatedAt: claim.updatedAt,",
+      "expectedUpdatedAt: undefined,",
+      "measure-claim-document-custody.test.tsx",
+      "confirms Withdrawn for a missing period"
+    ],
+    [
+      "src/app/api/measures/[measureId]/periods/[periodId]/allocate/route.ts",
+      "yearPeriodsResult.error || takesResult.error ? \"deductions_unavailable\" : \"prior_deductions_invalid\"",
+      "\"deductions_unavailable\"",
+      "measure-allocate-route.test.ts",
+      "refuses a future deduction whose cap_basis was not read"
+    ],
+    [
+      "src/lib/measures/statement-purposes.ts",
+      "category && ruleId && ruleId !== effective?.id && amount?.claimedGross",
+      "category && ruleId && effective && ruleId !== effective.id && amount?.claimedGross",
+      "measure-oversight-public-page.test.tsx",
+      "does not assign a claim to an allocation whose rule was not in force yet"
+    ],
+    [
+      "src/components/measures/basis-value-editor.tsx",
+      "Enter each figure and cite the source named in the ordinance.",
+      "Record the basis for each figure beside it.",
+      "planner-copy-says-the-plain-thing.test.ts",
+      "uses no term from the ledger more often than the recorded baseline"
     ]
   ]
 }
