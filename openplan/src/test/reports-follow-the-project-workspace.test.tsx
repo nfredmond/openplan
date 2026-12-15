@@ -71,7 +71,7 @@ async function visit(db: Db, requested: string | string[] = P1, intercept?: Inte
     auth: { getUser: async () => ({ data: { user: { id: ME } } }) },
     from(table: string) {
       return { select(columns: string) {
-        (projections[table] ??= []).push(columns);
+        (projections[table] ??= []).push(columns.trim());
         return fake.client.from(table).select(columns);
       } };
     },
@@ -214,7 +214,9 @@ describe("Reports reached through an authorized project in a different workspace
       await visit(db, P1, (answer, { table, range }) => {
         if (table === "projects" && ++projectReads === 2) {
           if (problem === "missing project") return { data: [], error: null };
-          if (problem === "extra choice") return { data: db.projects.slice(1), error: null };
+          // Keep the requested project first. A check of only the first row
+          // must not let a second project appear in the report form.
+          if (problem === "extra choice") return { data: [db.projects[2], db.projects[1]], error: null };
           if (problem === "changed project") return { data: [db.projects[1]], error: null };
           if (problem === "moved project") return { data: [{ ...db.projects[2], workspace_id: WS_B }], error: null };
           if (problem === "stale choice") return { ...answer, error: { message: sentinel } };
