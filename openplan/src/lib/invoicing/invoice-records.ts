@@ -682,6 +682,7 @@ function parseDateValue(dateInput: string | null | undefined): number {
   return Number.isNaN(parsed.getTime()) ? Number.POSITIVE_INFINITY : parsed.getTime();
 }
 
+/** Follow-ups exclude settled history; classifiers retain the full scoped register as match context. */
 export function buildBillingInvoicePriorityQueue<T extends BillingInvoiceLinkageRecordLike>(
   records: T[] | null | undefined,
   options?: {

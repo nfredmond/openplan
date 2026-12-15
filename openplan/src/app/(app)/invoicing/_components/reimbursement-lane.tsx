@@ -396,8 +396,8 @@ export async function ReimbursementLane({
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px] xl:items-end">
         <div className="space-y-2">
-          <p className="text-xs font-semibold text-muted-foreground">Grant reimbursement</p>
-          <h2 className="text-2xl font-semibold tracking-tight text-foreground">Reimbursement requests</h2>
+          <p className="text-xs font-semibold text-muted-foreground">Funder reimbursement</p>
+          <h2 className="text-2xl font-semibold tracking-tight text-foreground">Reimbursement requests to your funders</h2>
           <p className="text-sm text-muted-foreground">
             Review invoice amounts, retention, supporting document status and the award linked to each request.
           </p>
@@ -602,7 +602,7 @@ export async function ReimbursementLane({
       <article className={panelClass()}>
         <div className="space-y-1 border-b border-border/60 pb-4">
           <p className="text-xs font-semibold text-muted-foreground">Invoice register</p>
-          <h3 className="text-lg font-semibold tracking-tight">Consulting invoice records</h3>
+          <h3 className="text-lg font-semibold tracking-tight">Reimbursement invoice records</h3>
         </div>
 
         {!invoiceRegisterUnavailable && activeProjectFilterId && activeProjectFilterName ? (
@@ -747,7 +747,7 @@ export async function ReimbursementLane({
                 ? "No award-linked invoice records are visible in this workspace yet."
                 : linkageFilter === "unlinked"
                   ? "No unlinked invoice records are visible in this workspace right now."
-                  : "This register holds the invoices your agency sends: reimbursement claims to your funders, and bills to your own clients if you consult. Record your first invoice to start tracking what you are owed."}
+                  : "This register holds reimbursement requests your agency sends to its funders. Record your first invoice to start tracking what you are owed."}
             {overdueFilter !== "overdue" && linkageFilter === "all" ? (
               <>
                 {" "}

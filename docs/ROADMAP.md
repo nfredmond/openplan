@@ -1,9 +1,9 @@
-# OpenPlan roadmap to v1
+# OpenPlan roadmap through v1 and beyond
 
 <!-- openplan-active-roadmap
-reviewed_commit: b2f6116a670ab981f8a5558ca580a4a9a2aeccc7
+reviewed_commit: cda7decd0c2be87838c1d9382958c3e1a4a287cf
 current_release: v0.72.0
-review_by: 2027-01-11
+review_by: 2027-01-14
 paths:
 - AGENTS.md
 - CLAUDE.md
@@ -14,6 +14,7 @@ paths:
 - docs/reviews/product-direction/2026-10-06-integration-review.md
 - docs/reviews/product-direction/2026-11-01-first-proven-job-review.md
 - docs/reviews/product-direction/2026-12-12-from-applications-to-delivery.md
+- docs/reviews/product-direction/2026-12-15-an-agency-year.md
 - docs/reviews/2026-10-12-two-month-review/PLAN.md
 - openplan/scripts/ops/product-direction-review.mjs
 - openplan/src/test/product-direction-review-guard.test.ts
@@ -36,11 +37,12 @@ npm_commands:
 - qa:gate
 -->
 
-This is the only active queue. The [December 12 review](reviews/product-direction/2026-12-12-from-applications-to-delivery.md)
-sets the next three outcomes and supersedes the November 1 priorities.
-[Milestones](product/MILESTONES.md) define completion. The
-[evidence log](archive/ROADMAP_EVIDENCE_LOG_2026-08-24_TO_2026-10-12.md)
-and earlier amendments preserve what each decision relied on.
+This is the only active queue. The [December 15 review](reviews/product-direction/2026-12-15-an-agency-year.md)
+replaces the December 12 sequence. Keep the award demonstration. Connect a
+corrected reporting period to a complete agency year and a successor's work.
+Keep nationwide scientific review independent and in progress alongside delivery.
+[Milestones](product/MILESTONES.md) define completion. The [evidence log](archive/ROADMAP_EVIDENCE_LOG_2026-08-24_TO_2026-10-12.md)
+and the dated decisions below preserve the earlier reasoning.
 
 **At the reviewed commit** the registry accepts three bounded hosted jobs.
 [Safety and SS4A](product/capability-evidence/first-proven-job/README.md),
@@ -48,7 +50,27 @@ and earlier amendments preserve what each decision relied on.
 and [California ATP preparation](product/capability-evidence/third-proven-job/README.md)
 each cover three places on their own builds. The original contrast checks
 covered the first screen. No entire state, profession or milestone passes on
-those records alone. Award administration remains in local rehearsal.
+those records alone. The fourth job has a local three-place rehearsal.
+Its hosted demonstration remains open at this review. Neither model has an
+accepted nationwide use.
+
+**December 15 delivery update through [`50cae09d5`](https://github.com/nfredmond/openplan/commit/50cae09d58462ebd587873b2ce0830a3df718440).**
+Staff can now see which [period and rule](reviews/2026-12-13-recipient-claim-periods.md)
+a local fund claim uses. The [database checks](ops/hosted-install-windows/20261215-measure-controls/README.md)
+cover decision authority, links to supporting documents and annual deductions.
+The [isolated exercise](https://github.com/nfredmond/openplan/actions/runs/49511171640)
+retained the annual statement. One hosted check stopped during claim review.
+A later attempt stopped during setup. Neither establishes a completed hosted
+workflow. Staff still need to verify the original supporting files and confirm
+that the recipient received payment.
+
+The [jurisdiction review](reviews/2026-12-13-jurisdiction-evidence.md)
+corrected 64 descriptions or evidence links and retained all 280 ratings.
+The [crash source inventory](ARCHITECTURE.md) now distinguishes storage
+from coverage. The sequence below stands. Before counting a returned
+period as complete, verify that a previously billed hour cannot enter a
+second invoice. The remaining time-entry issue is
+[KI-2026-10-12-007](ops/KNOWN_ISSUES.md).
 
 ### Earlier amendments
 
@@ -111,11 +133,11 @@ release count or model runtime narrows it.
 
 ## Status by milestone
 
-The reviewed rows describe evidence against the full Done lines. Other rows retain the two-month review’s [documentation
-audit](reviews/2026-10-12-two-month-review/reports/docs-audit.md) and
-[plan](reviews/2026-10-12-two-month-review/PLAN.md). "Next" means Stage A or B;
-"later" means Stage C or D. "Partial" and "mostly done" are the audit's
-engineering verdicts. No milestone is currently marked done. Human feedback
+Read the [active checkpoints](#active-checkpoints-december-15-2026) first.
+They supersede the former A to D sequence and estimated version numbers.
+Unreassessed rows retain the dated [documentation audit](reviews/2026-10-12-two-month-review/reports/docs-audit.md)
+and its references for traceability. "Next" identifies work in the checkpoints.
+"Later" carries an outstanding requirement. No milestone is marked done. Human feedback
 never gates OpenPlan development, milestones, merges, releases or v1. Agent-run
 planner, operator and public-participant checks are the acceptance evidence: an
 agent performs the named role's task on permitted records or labeled fixtures,
@@ -130,11 +152,11 @@ means the audit is the latest record. "PR" means a pull request open on October
 |---|---|---|---|---|
 | M0 | Trustworthy releases and documents | In progress | [Oct 12 audit](reviews/2026-10-12-two-month-review/reports/docs-audit.md) | Finish the A3 documents pass |
 | M1 | Plan geography and legal authority | In progress, partial | [Oct 7](reviews/2026-10-07-land-use-authority/IMPLEMENTATION_REPORT_RECOVERY_2026-10-07.md); [Oct 17 held-caller source review](reviews/2026-10-17-m1-operation-caller-independent/REPORT.md); [424 compiler correction](reviews/2026-10-17-migration424-case-parser-correction/STATUS.md) | Confirm current restore/upgrade and isolated RLS CI after the parser correction. Bespoke selected-history and retained-context captures are deferred under the October 17 delivery instruction; their KI-025 proof remains open. Cross-state, MPO and tribal cases remain required (C6). |
-| M2 | One planning case through handoff | Next, partial | [December review](reviews/product-direction/2026-12-12-from-applications-to-delivery.md) | Use one award and recipient period to connect evidence, decisions, reporting, correction, payment, export and reuse. |
+| M2 | One planning case through handoff | Next, partial | [December 15 review](reviews/product-direction/2026-12-15-an-agency-year.md) | Have a recipient correct a period and a successor reconstruct it without the original author's notes. |
 | M2a | Work-plan templates | Later | Audit | Grow 24 templates into a taxonomy |
 | M2b | File library and document writing | Later (C10) | Audit | Drafting and review |
-| M2c | Dashboard, My Work and appearance | In progress, partial | [PR 187](https://github.com/nfredmond/openplan/pull/187); [PR 243, merged Oct 12](https://github.com/nfredmond/openplan/pull/243); November 2 lanes (`work/my-work-stalled-jobs-20261102`, `work/shared-freshness-loader-20261102`) | Use the same packet status and failure advice across My Work, Reports and project views. November 2: My Work and the digest share one closed-award rule (closed before the obligation date is not work; closed on or after it, or with no closure date, stays listed for review and is past due once the date passes). My Work lists interrupted and stalled model runs, failed county runs, and failed or silent aerial processing. It also lists report packets the Reports page would ask to refresh (or that a newer model run flagged) and SS4A applications whose seeded Safety evidence changed or cannot be checked, read through one shared freshness module (`packet-freshness-loader.ts`, `packet-freshness-rules.ts`) that both report pages now use. The Reports and Project pages still judge freshness by different rules (KI-2026-09-05-074); both are kept. Next: decide one packet-freshness rule, move both pages' reads onto the loader, Planner Agent turn failures, synthesis approvals (service-role only today; a caller-readable view needs a migration), and the notification decision journal (T9, needs a journal table). No browser journey or live PostgREST filter check yet. |
-| M2d | Work program (OWP/UPWP) administration | In progress, partial | [Sep 9](reviews/2026-09-09-owp-full-recovery/VERIFICATION.md); [PR 252, merged Oct 13](https://github.com/nfredmond/openplan/pull/252); [PR 410](https://github.com/nfredmond/openplan/pull/410) | PR 410 closes the two limits PR 252 recorded: the database refuses client invoice and line writes from members and viewers (migration `20261102120000`, in the reviewed 458-migration history), and contract exports leave out billing sources of voided drafts. Close the time-entry billed-link gap in KI-2026-10-12-007, then produce M2d.1 to M2d.4 completion evidence, starting with the EDCTC predecessor and amendment reconstruction. |
+| M2c | Dashboard, My Work and appearance | In progress, partial | [Shared reader](../openplan/src/lib/reports/packet-freshness-loader.ts), [November work](reviews/product-direction/2026-11-01-first-proven-job-review.md) | The project list, project detail, report list and My Work share the reader. Verify every entry point and the actual file with a changed source, an expired review, a failed read and an unrelated change. Exercise workspace calendars, a long queue and keyboard return. Retain provider failure, synthesis approval, notification history and appearance work. |
+| M2d | OWP and UPWP administration | Next, partial | [Two-cycle recovery](reviews/2026-09-09-owp-full-recovery/VERIFICATION.md), [PR 410](https://github.com/nfredmond/openplan/pull/410) | Reconstruct the predecessor and amendment. Resolve the time-entry billing risk in KI-2026-10-12-007. Test one corrected period and then a complete year against M2d.1 to M2d.4. |
 | M3 | Free, private, recoverable operation | In progress, partial | [Oct 15 second-secret candidate](reviews/2026-10-15-integration-secret-rotation/STATUS.md); [Oct 14 callback recovery](reviews/2026-10-14-aerial-callback-retry/STATUS.md); [roster recovery](reviews/2026-10-14-aerial-custody-recovery/STATUS.md); [retained access candidate](reviews/2026-10-14-artifact-access/STATUS.md); [terminal journal candidate](reviews/2026-10-14-terminal-delivery/STATUS.md); [explicit artifact HTTP candidate](reviews/2026-10-14-artifact-http/STATUS.md); [original coordinator candidate](reviews/2026-10-14-worker-coordination/STATUS.md); [original input/commit candidate](reviews/2026-10-14-original-pipeline/STATUS.md); [running progress candidate](reviews/2026-10-14-running-progress/STATUS.md); [original outcome repair candidate](reviews/2026-10-14-outcome-recovery/STATUS.md); [original scheduling candidate](reviews/2026-10-14-recovery-execution/STATUS.md); [explicit operator configuration candidate](reviews/2026-10-14-runtime-binding/STATUS.md); [explicit assembly candidate](reviews/2026-10-14-runtime-assembly/STATUS.md); [retained archive storage check](reviews/2026-10-14-gtfs-storage-room/STATUS.md); [owned HTTP candidate](reviews/2026-10-14-owned-worker-service/STATUS.md); [explicit worker command candidate](reviews/2026-10-14-owned-worker-cli/STATUS.md); [Node process observation candidate](reviews/2026-10-14-node-queue-observation/STATUS.md); [PR 258, merged Oct 12](https://github.com/nfredmond/openplan/pull/258) | Stage lease holder columns (rest of KI-018 after PR 258); installation-wide inventory and alignment; all-worker recovery; independent-host recovery; clean install |
 | M3a | Desktop Control and demo recovery | Later, partial | [Sep 9](reviews/2026-09-09-control-main/VERIFICATION.md) | Agent-run acceptance |
 | M4 | Confidentiality and records | Later | Audit | Records-request design |
@@ -156,7 +178,7 @@ means the audit is the latest record. "PR" means a pull request open on October
 | M10 | Capital projects (M10a–d, a.1–d.2) | Later (C3) | Audit | California bridge case |
 | M11 | Contract budgets and forecasts | In progress, partial | [Sep 9](reviews/2026-09-09-v047-release/VERIFICATION.md); [Oct 16 complete summary readers](reviews/2026-10-16-engagement-summary-root-integration/STATUS.md); [current full configured types](reviews/2026-10-16-publication-reviewed-full-types/STATUS.md) | Verify complete budget and billing snapshots through native caller/SDK, financial reconstruction and identified browser/artifact journeys. Agency accounting fit, an agent-run usefulness check and reminder delivery remain open. |
 | M12 | RTP update from the adopted plan | Later (C1) | Audit | Prior-RTP intake without a paid key |
-| M13 | Local tax and grant administration | Next, partial | [December review](reviews/product-direction/2026-12-12-from-applications-to-delivery.md) | Connect a source-backed program and recipient report. Keep recipient disbursements separate from invoices the workspace submits to its own funder. Test two recipients, one denied and corrected claim, and measured project outputs. |
+| M13 | Local tax and grant administration | Next, partial | [December 15 review](reviews/product-direction/2026-12-15-an-agency-year.md) | Connect a source-backed program and recipient report. Keep recipient disbursements separate from invoices the workspace submits to its own funder. Test two recipients, one denied and corrected claim, and measured project outputs. |
 | M13e | Grant discovery and applications | In progress, partial (B4) | [SS4A](product/capability-evidence/first-proven-job/README.md), [ATP](product/capability-evidence/third-proven-job/README.md), [catalog search](https://github.com/nfredmond/openplan/pull/341) | Both application preparation records have bounded hosted evidence. The draft ATP packet retains 17 outstanding attachments. Verify current-cycle sources, catalog search, alerts, external submission receipts, amendments and award-condition handoff, including stored file hashes. |
 | M13f | Agency audits | Later | Audit | Not started |
 | M14 | Procurement, both sides | Later (C4) | Audit | Agency RFP issue and receipt |
@@ -166,8 +188,8 @@ means the audit is the latest record. "PR" means a pull request open on October
 | S1 | Comparable model custody | In progress, partial | [Oct 8](reviews/2026-10-08-model-custody-metadata/DISPLAY_VERIFICATION.md); [Oct 23 county appendix correction](reviews/2026-10-23-s1-county-tier-custody/STATUS.md) | Review and verify the remaining KI-001 appendix correction after merged PR 244. Complete native custody ingestion and exact UI/report/assistant observation accounting. |
 | S2 | Model structure experiments | Later, partial | Audit | Experiments after S1 |
 | S2a | TimesFM forecasting research | Later | [Sep 5](reviews/2026-09-04-pre-handoff/TIMESFM_TECHNICAL_RESEARCH.md) | Confirm license permits research |
-| S3 | Untouched nationwide validation | Next, parallel | [Successor draft](modeling/NATIONWIDE_VALIDATION_SUCCESSOR_DRAFT_2026-10-23.md), [December review](reviews/product-direction/2026-12-12-from-applications-to-delivery.md) | Prove source fitness and partition custody before a reviewed freeze. Reproduce one observed-period decision independently for each engine. Preserve all national gates. |
-| G1 | Every state and organization type | In progress, partial | [Readiness registry 2026-11-14.1](../openplan/src/lib/jurisdiction-readiness/registry.v1.json), [matrix](product/US_PLANNING_CAPABILITY_MATRIX.md) | Reassess the 280 jurisdiction and job claims against current adapters, controlling sources and usable outputs. Its November assessment is overdue. Test overlapping authorities, California depth and explicit territorial gaps. |
+| S3 | Untouched nationwide validation | Next, parallel | [Successor draft](modeling/NATIONWIDE_VALIDATION_SUCCESSOR_DRAFT_2026-10-23.md), [December 15 review](reviews/product-direction/2026-12-15-an-agency-year.md) | Prove source fitness and partition custody before a reviewed freeze. Reproduce one observed-period decision independently for each engine. Preserve all national gates. |
+| G1 | Every state and organization type | In progress, partial | [December evidence review](reviews/2026-12-13-jurisdiction-evidence.md), [registry](../openplan/src/lib/jurisdiction-readiness/registry.v1.json), [matrix](product/US_PLANNING_CAPABILITY_MATRIX.md) | Check current sources and actual outputs for all 280 job and jurisdiction ratings. Test California procedures in depth. Exercise a local injury source through acquisition and export. Keep territory coverage gaps and separate tribal, state and overlapping authorities visible. |
 | G1a | National local-assistance procedures | Later | [Sep 4](reviews/2026-09-04-pre-handoff/NATIONAL_LOCAL_ASSISTANCE_COMPARISON.md) | Read priority state manuals |
 | A0 | Planner Agent provider choice | In progress, partial | [Sep 12](reviews/2026-09-12-api-project-ui/VERIFICATION.md); [Oct 16 reviewed source candidates](reviews/2026-10-16-a0-corrections-and-install-check-independent/REVIEW.md); [Oct 17 capture refusal](reviews/2026-10-17-a0-multiset-native-capture-result/STATUS.md) | Bespoke catalogue captures are deferred under the October 17 delivery instruction. Keep tested CLI versions, honest usage limits and the proven project task usable through ordinary CI and relevant UI checks. Generic Codex resets remain unknown without a reviewed causal binding. Native SQL/RLS, provider recordings and browser proof remain open. Broad chat later (C8) |
 | A1a | Truthful, scoped agent actions | Later, partial | [Sep 10](reviews/2026-09-10-agent-submittal-receipts/VERIFICATION.md) | Recovery for remaining writes; declare caller authority for every agent-reachable read and proposal before any MCP surface |
@@ -185,7 +207,55 @@ and 390 px. Each workflow still needs its own accessible route and artifact
 checks. The December review assigns responsibility without closing either
 milestone.
 
-## Next three, December 12, 2026
+## Active checkpoints, December 15, 2026
+
+1. **Protect payment and demonstrate the award on one build.** Keep the
+   zero-retention exercise confined to Plumas County, Klamath Falls and the
+   Pine Ridge Reservation. Require role refusals, independent review of each
+   place, exact history, all six worksheets, desktop and 390px navigation,
+   console and file review. Test positive retention and stale totals separately.
+   For local funds, protect claim decisions, backup links and annual caps at
+   the database. Reconcile the statement by period and recorded rule. A
+   hosted award does not establish a recipient program or cash settlement.
+2. **Return and correct one period.** Start from an adopted predecessor and
+   amended authority. Connect one work element, consultant task, staff time,
+   project output and funded obligation. Keep the original submission and
+   show which costs and outputs changed. A second authorized recipient must
+   reconstruct fund shares and balances to the cent. Reject duplicate costs,
+   stale decisions and access to the other recipient's records. Reopen the
+   exported files independently. A missing source stays unresolved.
+3. **Close a rural agency year and open the next one.** Use the two-person
+   case in [M2d](product/MILESTONES.md#m2d-complete-agency-owpupwp-administration).
+   Reconcile all periods and distinguish authorized funding, spending, a
+   claim, a receipt and a retained balance. Transfer unfinished work to its
+   actual successor. Have another operator restore the records and continue
+   with a departed account revoked. Record manual re-entry and every
+   unexplained difference. A controlled calendar establishes a rehearsal.
+4. **Test what changes with scale and authority.** Repeat a multiyear UPWP
+   with an MPO, a delegated partner and concurrent corrections outside
+   California. Run a distinct sovereign case with overlapping authority
+   and restricted derivatives. Require a local handoff in each inhabited
+   territory. Assess every core job in every state and DC. Keep California
+   deepest. A place match confers no authority.
+
+**Parallel scientific decision, S1 and S3.** Decide whether the observations
+for one defined road-volume use can support a comparison. Check source rights,
+uncertainty, geography, period, matching, independent samples and coverage
+before outcomes. Stop and record missing inputs when they cannot support a
+decision. Otherwise obtain independent review, freeze the successor study
+and require a trusted, recoverable opening. Reproduce a separate decision
+for AequilibraE and ActivitySim. Extend to each declared use and required
+place. Keep failed and inconclusive results visible. Runtime never sets the
+accuracy target.
+
+**On each checkpoint**, test roles, interruption, accessible participation,
+calendar boundaries, a changed source, public and confidential derivatives,
+and independent reuse. Extend provider choice for proven tasks now (A0).
+Keep a manual path and explicit human approval for consequential acts. When
+a missing prerequisite blocks a task, repair it in its existing product
+home. Revisit this sequence monthly, at each handoff and on contrary evidence.
+
+## Next three, December 12, 2026 (superseded December 15)
 
 1. **Finish award administration and protect the money (M10, M13, M13e).**
    Keep paid, held, rejected, replaced and released amounts distinct. Refuse
@@ -283,10 +353,41 @@ Refill this list when an item closes. Update a row when its status, evidence or
 next action changes, with a dated source. A next-action change does not promote
 its status. Release notes go in the changelog; evidence stays in pull requests.
 
-## Four stages to v1
+## From these checkpoints to v1
 
-The [two-month plan](reviews/2026-10-12-two-month-review/PLAN.md) sets these
-stages. Its version numbers are indicative.
+Complete the remaining practice cases in the [contract](product/V1_PRODUCT_CONTRACT.md)
+and [requirements ledger](product/CORE_REQUIREMENTS_LEDGER.md). Carry an
+adopted predecessor through the complete RTP update. Connect a land-use and
+development decision to conditions and monitoring. Follow an environmental
+alternative and a public response through implementation. Complete regional
+programming, safety, transit, active transportation and freight decisions.
+Carry protected procurement through executed work, construction, acceptance,
+records and audit. Bring any of these forward when a checkpoint depends on it.
+
+Consolidate current evidence on one candidate. Every required profession,
+organization, jurisdiction, outcome, accessible artifact and operating
+environment must meet its completion tests. Rehearse independent installation,
+upgrade, recovery and exit. Keep free operation available without an agent.
+No version estimate or small demonstration closes a larger requirement.
+
+## After v1
+
+- Revisit actual multiyear use and staff turnover. Measure re-entry, missed
+  obligations, correction cycles and recovery time. Use voluntary feedback
+  to decide what to simplify.
+- Maintain current procedures, accessibility, independent upgrades and
+  scientific applicability. A changed source or method triggers review of
+  affected uses while preserving earlier records.
+- Add international adapters with local law, language, authority and data
+  evidence. Evaluate additional specialist methods and optional clients
+  against unmet tasks and their own validation.
+
+## Historical stages, superseded December 15
+
+The [October plan](reviews/2026-10-12-two-month-review/PLAN.md) and its
+amendments explain the stage identifiers still present in the status table.
+Their outstanding product requirements remain in scope. The order and
+version estimates below are historical.
 
 - **Stage A, safe to show (v0.69, section 5).** Operate the live site, fix
   defects that touch money, public input or a model claim, and make the
@@ -319,7 +420,7 @@ agent interface change. Stage D consolidates their independent proof.
 MILESTONES rows T1 to T16 hold scope and proof. Version numbers stay indicative
 and never cap scope.
 
-Section 9 keeps the post-v1 list, including Buzz agentic control.
+Section 9 of the earlier plan retains its post-v1 proposals, including Buzz agentic control.
 
 ## Related documents
 

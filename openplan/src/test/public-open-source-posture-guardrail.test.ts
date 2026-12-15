@@ -28,7 +28,7 @@ const publicPostureSurfaces: PublicPostureSurface[] = [
       /city and county planners, MPOs and RTPAs, tribes, non-profits and consultants/i,
       /No plans, no per-seat pricing, no limit you have to pay to lift/i,
       /no payment step anywhere in the software/i,
-      /Proof path for the Apache-2\.0 claim/i,
+      /<nav\b[^>]*\baria-label="Source code and license"/i,
       /https:\/\/github\.com\/nfredmond\/openplan\/blob\/main\/LICENSE/i,
     ],
   },

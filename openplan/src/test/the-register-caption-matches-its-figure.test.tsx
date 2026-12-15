@@ -1,5 +1,5 @@
 import { exactCountResult } from "./helpers/exact-count-result";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
@@ -44,7 +44,7 @@ const invoicesLimitMock = vi.fn();
 // The production register awaits order directly; count this complete fixture there.
 const invoicesOrderMock = vi.fn(async () => exactCountResult(await invoicesLimitMock()));
 const invoicesEqMock = vi.fn(() => ({ order: invoicesOrderMock }));
-const invoicesSelectMock = vi.fn(() => ({ eq: invoicesEqMock }));
+const invoicesSelectMock = vi.fn((_columns: string) => ({ eq: invoicesEqMock }));
 
 const milestonesInMock = vi.fn(async () => ({ data: [], error: null }));
 const milestonesSelectMock = vi.fn(() => ({ in: milestonesInMock }));
@@ -133,12 +133,12 @@ const INVOICE_ROWS = [
   invoiceRow({ id: "invoice-4", invoice_number: "RB-004", status: "draft", amount: "50000.00", net_amount: "50000.00" }),
 ];
 
-async function renderLane() {
+async function renderLane(resolvedParams: Record<string, string> = {}, canWriteInvoices = true) {
   render(
     await ReimbursementLane({
       workspaceId: "workspace-1",
-      canWriteInvoices: true,
-      resolvedParams: {},
+      canWriteInvoices,
+      resolvedParams,
     })
   );
 }
@@ -235,5 +235,61 @@ describe("the reimbursement lane's 'Net requested' tile", () => {
     const narrative = screen.getByText(/net requested, with/);
     expect(narrative.textContent).toContain("$130,000.33 net requested");
     expect(narrative.textContent).not.toContain("$244,000.33");
+  });
+
+  it("keeps settled history and resubmission while the follow-up queue contains active claims only", async () => {
+    await renderLane();
+    const queue = screen.getByText("Priority cleanup queue").parentElement?.parentElement?.parentElement;
+    if (!queue) throw new Error("Missing follow-up queue");
+    expect(within(queue).getByText("RB-002")).toBeInTheDocument();
+    expect(within(queue).getByText("RB-004")).toBeInTheDocument();
+    expect(within(queue).queryByText("RB-001")).toBeNull();
+    expect(within(queue).queryByText("RB-003")).toBeNull();
+    expect(within(queue).getAllByRole("link", { name: "Fix now in register" })).toHaveLength(2);
+    expect(document.querySelector("#invoice-record-invoice-1")).toHaveTextContent("RB-001");
+    const rejected = document.querySelector<HTMLElement>("#invoice-record-invoice-3");
+    if (!rejected) throw new Error("Missing rejected history");
+    expect(within(rejected).getByRole("link", { name: "Resubmit" })).toHaveAttribute("href", "/invoicing?resubmit=invoice-3#record-invoice");
+  });
+
+  it("uses reimbursement copy on the funder register and its empty state", async () => {
+    invoicesLimitMock.mockResolvedValue({ data: [], error: null });
+    await renderLane();
+    expect(screen.getByText("Funder reimbursement")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Reimbursement requests to your funders" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Reimbursement invoice records" })).toBeInTheDocument();
+    expect(screen.getByText(/This register holds reimbursement requests your agency sends to its funders/)).toBeInTheDocument();
+    expect(screen.queryByText(/Consulting invoices|Consulting invoice records|bills to your own clients/)).toBeNull();
+    expect(screen.getByRole("link", { name: "Record an invoice" })).toHaveAttribute("href", "#record-invoice");
+  });
+
+  it("keeps follow-up links and focused records within the user's project and workspace scope", async () => {
+    projectsOrderMock.mockResolvedValue({ data: [
+      { id: "project-1", name: "Ridge Corridor", status: "active", delivery_phase: null },
+      { id: "project-2", name: "Other Corridor", status: "active", delivery_phase: null },
+    ], error: null });
+    invoicesLimitMock.mockResolvedValue({ data: [
+      ...INVOICE_ROWS,
+      invoiceRow({ id: "outside", project_id: "project-2", invoice_number: "OUTSIDE", amount: "999999.00" }),
+    ], error: null });
+    await renderLane({ projectId: "project-1", focusInvoiceId: "outside" }, false);
+    expect(screen.queryByText("OUTSIDE")).toBeNull();
+    expect(document.querySelector("#invoice-record-outside")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Fix now in register" })).toBeNull();
+    const links = screen.getAllByRole("link", { name: "Open in register" });
+    expect(links).toHaveLength(2);
+    for (const link of links) {
+      const url = new URL(link.getAttribute("href")!, "https://openplan.test");
+      expect(url.searchParams.get("workspaceId")).toBe("workspace-1");
+      expect(url.searchParams.get("projectId")).toBe("project-1");
+      expect(["invoice-2", "invoice-4"]).toContain(url.searchParams.get("focusInvoiceId"));
+      expect(url.hash).toBe(`#invoice-record-${url.searchParams.get("focusInvoiceId")}`);
+    }
+    expect(invoicesEqMock.mock.calls).toEqual([["workspace_id", "workspace-1"]]);
+    expect(fundingAwardsEqMock.mock.calls).toEqual([["workspace_id", "workspace-1"]]);
+    const columns = invoicesSelectMock.mock.calls[0][0].split(", ");
+    for (const column of ["id", "project_id", "funding_award_id", "status", "due_date", "amount", "retention_amount", "retention_percent", "resubmits_invoice_id"]) {
+      expect(columns).toContain(column);
+    }
   });
 });

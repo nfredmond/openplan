@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { pagingFake } from "./helpers/paging-fake";
 
 const createClientMock = vi.fn();
+const routerMock = { refresh: vi.fn() };
 const redirectMock = vi.fn((..._args: unknown[]) => {
   throw new Error("redirect");
 });
@@ -114,6 +115,7 @@ const fromMock = vi.fn((table: string) => {
 
 vi.mock("next/navigation", () => ({
   redirect: (...args: unknown[]) => redirectMock(...args),
+  useRouter: () => routerMock,
 }));
 
 vi.mock("next/link", () => ({
@@ -378,7 +380,7 @@ describe("DashboardPage", () => {
 
     runsLimitMock.mockResolvedValue({ data: [], error: null });
     loadMyWorkMock.mockImplementation(async () => myWorkResult([]));
-    loadWorkspaceDatesMock.mockResolvedValue({ items: [], missed: [], failed: [], capped: [] });
+    loadWorkspaceDatesMock.mockResolvedValue({ items: [], missed: [], failed: [], pending: [], capped: [] });
     homeGeographyRowMock.mockReturnValue({ data: null, error: null });
     commentsChartCalls.length = 0;
     commentsPaging.reset();
@@ -498,6 +500,64 @@ describe("DashboardPage", () => {
     expect(screen.getByRole("link", { name: "Assigned to me" })).toHaveAttribute("aria-current", "page");
   });
 
+  it.each(["unreadable", "limited", "unassessed", "unloaded", "empty"] as const)(
+    "only clears Needs you with complete operations reads (%s)",
+    async (state) => {
+      const summary = emptyWorkspaceSummary();
+      loadWorkspaceOperationsSummaryForWorkspaceMock.mockResolvedValueOnce({
+        ...summary,
+        moduleObservations: state === "unloaded" ? undefined : {
+          engagement: { campaigns: 0, moderationActionableItems: 0 },
+          unreadable: state === "unreadable" ? [{ label: "model runs", message: "private failure detail" }] : [],
+          limited: state === "limited" ? ["knowledge base documents"] : [],
+        },
+        reimbursementNotice: state === "unassessed" ? "Reimbursement availability is unassessed." : null,
+      });
+      await renderPage();
+      const panel = screen.getByRole("region", { name: "Needs you" });
+      if (state === "empty") {
+        expect(panel).toHaveTextContent("Nothing is waiting on anyone here.");
+      } else {
+        expect(panel).not.toHaveTextContent("Nothing is waiting");
+        expect(panel).not.toHaveTextContent("private failure detail");
+        const notice = within(panel).getByRole("status");
+        expect(notice).toHaveTextContent({
+          unreadable: /could not read model runs/i, limited: /part of.*knowledge base documents/i,
+          unassessed: /reimbursement availability is unassessed/i, unloaded: /workspace actions were not checked/i,
+        }[state]);
+      }
+    }
+  );
+
+  it("keeps the seventh action reachable and discloses a failed read alongside visible work", async () => {
+    const actions = [
+      { key: "advance-client-invoice-drafts", title: "Send client bill", href: "/invoicing" },
+      ...Array.from({ length: 5 }, (_, i) => ({
+        key: "review-" + i, title: "Review item " + (i + 1), href: "/reports/r" + (i + 1),
+      })),
+      { key: "advance-project-reimbursement-invoicing", title: "Review claim", targetInvoiceId: "claim", href: "/projects/p#project-invoices" },
+    ].map((action, priority) => ({ ...action, detail: "Review this item.", priority, badges: [], tone: "info" }));
+    loadWorkspaceOperationsSummaryForWorkspaceMock.mockResolvedValueOnce({
+      ...emptyWorkspaceSummary(), nextCommand: actions[0], commandQueue: actions.slice(0, 5), fullCommandQueue: actions,
+      moduleObservations: {
+        engagement: { campaigns: 0, moderationActionableItems: 0 },
+        unreadable: [{ label: "engagement campaigns", message: "sensitive database detail" }],
+      },
+    });
+    await renderPage();
+    const panel = screen.getByRole("region", { name: "Needs you" });
+    expect(within(panel).getByRole("status")).toHaveTextContent(/could not read engagement campaigns/i);
+    expect(panel).not.toHaveTextContent("sensitive database detail");
+    expect(within(panel).getByRole("link", { name: "Send client bill" })).toHaveAttribute("href", "/invoicing");
+    const more = within(panel).getByText("Show 1 more action");
+    expect(more.tagName).toBe("SUMMARY");
+    more.click();
+    expect(more.closest("details")).toHaveAttribute("open");
+    expect(within(panel).getByRole("link", { name: "Review claim" }))
+      .toHaveAttribute("href", "/grants?focusInvoiceId=claim#grants-reimbursement-triage");
+    expect(panel).not.toHaveTextContent("more in My Work");
+  });
+
   it("lists blocked work and workspace next steps in Needs you, and dated work in Coming up", async () => {
     loadMyWorkMock
       .mockResolvedValueOnce(
@@ -537,6 +597,7 @@ describe("DashboardPage", () => {
         },
       ],
       failed: [],
+      pending: [],
       capped: [],
     });
     await renderPage();
@@ -559,6 +620,29 @@ describe("DashboardPage", () => {
     expect(coming).not.toHaveTextContent("Nothing is due");
   });
 
+  it.each(["overdue", "upcoming"])("names unavailable %s sources without claiming that nothing is due", async window => {
+    const partial = myWorkResult([]);
+    partial.perSource.deliverables = { count: 0, failed: false, pending: true };
+    loadMyWorkMock.mockResolvedValueOnce(window === "overdue" ? partial : myWorkResult([]))
+      .mockResolvedValueOnce(window === "upcoming" ? partial : myWorkResult([]));
+    await renderPage();
+    const coming = screen.getByRole("region", { name: "Coming up" });
+    expect(coming).toHaveTextContent(/This installation does not yet include project deliverables/i);
+    expect(coming).not.toHaveTextContent(/Nothing is due|Could not check/);
+    expect(screen.getByText(/Monthly totals are unavailable/)).toBeVisible();
+  });
+
+  it("discloses an unavailable workspace calendar alongside a separate failed read", async () => {
+    loadWorkspaceDatesMock.mockResolvedValueOnce({
+      items: [], missed: [], failed: ["comment periods"], pending: ["RTP adoption targets"], capped: [],
+    });
+    await renderPage();
+    const coming = screen.getByRole("region", { name: "Coming up" });
+    expect(coming).toHaveTextContent(/Could not check comment periods/);
+    expect(coming).toHaveTextContent(/This installation does not yet include RTP adoption targets/);
+    expect(coming).not.toHaveTextContent("Nothing is due");
+  });
+
   it("says so when a source returned its full cap", async () => {
     const capped = myWorkResult([]);
     capped.rowsRead = { deliverables: 10 };
@@ -566,8 +650,40 @@ describe("DashboardPage", () => {
     await renderPage();
 
     expect(screen.getByRole("region", { name: "Coming up" })).toHaveTextContent(
-      "More deliverables may be due than are shown here. My Work lists them all."
+      "More deliverables may be due than are shown here. Check My Work for additional items."
     );
+    expect(screen.getByRole("region", { name: "Coming up" })).not.toHaveTextContent("Nothing is due");
+  });
+
+  it("discloses an overdue read failure even when the upcoming read succeeds", async () => {
+    const failed = myWorkResult([]);
+    failed.reads.check("project deliverables", { error: { message: "private failure" } });
+    loadMyWorkMock.mockResolvedValueOnce(failed).mockResolvedValueOnce(myWorkResult([]));
+    await renderPage();
+    const coming = screen.getByRole("region", { name: "Coming up" });
+    expect(coming).toHaveTextContent("Could not check project deliverables");
+    expect(coming).not.toHaveTextContent("Nothing is due");
+    expect(coming).not.toHaveTextContent("private failure");
+  });
+
+  it("does not let an undated read failure block a complete calendar", async () => {
+    const failed = myWorkResult([]);
+    failed.reads.check("model runs", { error: { message: "private failure" } });
+    loadMyWorkMock.mockResolvedValueOnce(failed).mockResolvedValueOnce(myWorkResult([]));
+    await renderPage();
+    const coming = screen.getByRole("region", { name: "Coming up" });
+    expect(coming).toHaveTextContent("Nothing is due");
+    expect(coming).not.toHaveTextContent("Could not check");
+  });
+
+  it("does not clear the calendar when only the overdue read reaches its cap", async () => {
+    const capped = myWorkResult([]);
+    capped.rowsRead = { deliverables: 20 };
+    loadMyWorkMock.mockResolvedValueOnce(capped).mockResolvedValueOnce(myWorkResult([]));
+    await renderPage();
+    const coming = screen.getByRole("region", { name: "Coming up" });
+    expect(coming).toHaveTextContent("More deliverables may be due");
+    expect(coming).not.toHaveTextContent("Nothing is due");
   });
 
   it("shows a figure as not available when its read failed, never as zero", async () => {
@@ -845,6 +961,69 @@ describe("DashboardPage", () => {
       dueOn.current = "2026-11-02T07:30:00+00:00";
       await renderInZone("America/Los_Angeles");
       expect(projectDate()).toBe("Nov 1");
+    });
+
+    it("keeps the next three calendar months on the workspace clock across New Year", async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2027-01-01T06:00:00Z"));
+      loadMyWorkMock.mockImplementation(async (_client: unknown, options: { datedOnly?: boolean }) =>
+        myWorkResult(options.datedOnly
+          ? ["2026-12-31", "2027-01-01", "2027-01-15", "2027-03-31"].map((dueOn) =>
+              myWorkItem({ id: dueOn, dueOn, title: "Meeting " + dueOn }))
+          : [])
+      );
+      const rows = () => within(screen.getByTestId("dashboard-insights")).getAllByRole("listitem")
+        .map((row) => [
+          within(row).getByText(/^\w+ \d{4}$/).textContent,
+          within(row).getByText(/^\d+ due$/).textContent,
+        ]);
+      await renderInZone("Pacific/Honolulu");
+      expect(rows()).toEqual([["Dec 2026", "1 due"], ["Jan 2027", "2 due"], ["Feb 2027", "0 due"]]);
+      await renderInZone("Pacific/Guam");
+      expect(rows()).toEqual([["Jan 2027", "2 due"], ["Feb 2027", "0 due"], ["Mar 2027", "1 due"]]);
+    });
+
+    it.each([
+      ["America/Los_Angeles", "2026-12-31"],
+      ["Pacific/Guam", "2027-01-01"],
+    ])("bounds both reads and workspace dates on %s's day", async (zone, day) => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2027-01-01T06:00:00Z"));
+      await renderInZone(zone);
+      const [backlog, upcoming] = loadMyWorkMock.mock.calls.map((call) => call[1]);
+      expect(backlog).toMatchObject({ dueBefore: day, timeZone: zone });
+      expect(upcoming).toMatchObject({ dueOnOrAfter: day, timeZone: zone });
+      expect(loadWorkspaceDatesMock.mock.calls[0][2]).toBe(day);
+    });
+
+    it("keeps December 31 due today for LA in a Tokyo browser, in both rail and chart", async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2027-01-01T06:00:00Z"));
+      // Emulate the Tokyo browser's local calendar even when this worker runs in another zone.
+      const localYear = vi.spyOn(Date.prototype, "getFullYear").mockReturnValue(2027);
+      const localMonth = vi.spyOn(Date.prototype, "getMonth").mockReturnValue(0);
+      const localDay = vi.spyOn(Date.prototype, "getDate").mockReturnValue(1);
+      try {
+        loadMyWorkMock.mockImplementation(async (_client: unknown, options: { datedOnly?: boolean }) =>
+          myWorkResult([myWorkItem(options.datedOnly
+            ? { id: "today", dueOn: "2026-12-31", title: "Year end packet" }
+            : { id: "yesterday", dueOn: "2026-12-30", title: "Prior packet", isOverdue: false })])
+        );
+        await renderInZone("America/Los_Angeles");
+        const coming = screen.getByRole("region", { name: "Coming up" });
+        const todayRow = within(coming).getByRole("link", { name: "Year end packet" }).closest("li");
+        const yesterdayRow = within(coming).getByRole("link", { name: "Prior packet" }).closest("li");
+        expect(todayRow).toHaveTextContent("Today");
+        expect(todayRow).not.toHaveAttribute("data-overdue");
+        expect(yesterdayRow).toHaveTextContent("1 day overdue");
+        expect(coming).toHaveTextContent("1 item overdue");
+        const december = within(screen.getByTestId("dashboard-insights")).getByText("Dec 2026").closest("li");
+        expect(december).toHaveTextContent("1 due");
+      } finally {
+        localYear.mockRestore();
+        localMonth.mockRestore();
+        localDay.mockRestore();
+      }
     });
 
     it("counts corridor runs in the workspace's year on New Year's Eve", async () => {

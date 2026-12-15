@@ -1,3 +1,4 @@
+import { fundingCommands, fundingCommandHref, queueDepth, queueNotice } from "@/lib/assistant/workspace-queue";
 import {
   findAssistantAction,
   getAssistantActions,
@@ -254,8 +255,14 @@ function metricLabel(metrics: Record<string, unknown>, key: string): string {
   return value === null ? "N/A" : `${value}`;
 }
 
+function packetPressure(summary: WorkspaceOperationsSummary): string {
+  const count = summary.counts.reportRefreshRecommended + summary.counts.reportNoPacket;
+  if (!summary.readNotice) return String(count);
+  return count > 0 ? `${count} visible` : "Unassessed";
+}
+
 function buildWorkspacePreview(context: WorkspaceAssistantContext): AssistantPreview {
-  const { reimbursementNotice, headline } = context.operationsSummary;
+  const { readNotice, reimbursementNotice, headline } = context.operationsSummary;
   const title = context.kind === "analysis_studio" ? "Analysis Studio copilot" : context.workspace.name ?? "Workspace copilot";
   const rtpFundingReviewCount = context.operationsSummary.counts.rtpFundingReviewPackets;
   const grantsRoutedRtpFundingReview = isRtpFundingReviewRoutedThroughGrants(context);
@@ -269,7 +276,7 @@ function buildWorkspacePreview(context: WorkspaceAssistantContext): AssistantPre
   const reimbursementStartCount = context.operationsSummary.counts.projectFundingReimbursementStartProjects;
   const reimbursementAdvanceCount = context.operationsSummary.counts.projectFundingReimbursementActiveProjects;
   const gapProjectCount = context.operationsSummary.counts.projectFundingGapProjects;
-  const invoiceRelinkCommand = context.operationsSummary.commandQueue.find((item) => item.key === "relink-project-invoice-awards");
+  const { invoiceRelinkCommand } = fundingCommands(context.operationsSummary);
   const invoiceRelinkCount = typeof invoiceRelinkCommand?.badges[0]?.value === "number" ? invoiceRelinkCommand.badges[0].value : 0;
   const leadFundingDecisionDetail = context.operationsSummary.grantModelingSummary?.leadDecisionDetail ?? null;
   const summary = context.currentRun
@@ -290,7 +297,7 @@ function buildWorkspacePreview(context: WorkspaceAssistantContext): AssistantPre
       : context.operationsSummary.nextCommand
       ? `Command queue: ${context.operationsSummary.nextCommand.title}.${fundingDecisionCount > 0 && leadFundingDecisionDetail ? ` ${leadFundingDecisionDetail}` : ""}`
       : headline,
-    ...(reimbursementNotice ? [reimbursementNotice] : []),
+    ...[readNotice, reimbursementNotice].filter((notice): notice is string => Boolean(notice)),
     context.baselineRun
       ? `Baseline attached: ${context.baselineRun.title}`
       : "No baseline run is currently attached.",
@@ -302,10 +309,10 @@ function buildWorkspacePreview(context: WorkspaceAssistantContext): AssistantPre
     summary,
     stats: [
       { label: "Workspace", value: context.workspace.name ?? "Current" },
-      { label: "Queue", value: `${context.operationsSummary.counts.queueDepth}` },
+      { label: "Queue", value: queueDepth(context.operationsSummary) },
       {
         label: "Packet pressure",
-        value: `${context.operationsSummary.counts.reportRefreshRecommended + context.operationsSummary.counts.reportNoPacket}`,
+        value: packetPressure(context.operationsSummary),
       },
       {
         label: rtpFundingReviewCount > 0 ? "RTP funding review" : missingFundingAnchorCount > 0 ? "Missing funding targets" : fundingSourcingCount > 0 ? "Needs sourcing" : fundingDecisionCount > 0 ? "Needs decisions" : fundingAwardRecordCount > 0 ? "Award records" : invoiceRelinkCount > 0 ? "Invoice relinks" : reimbursementStartCount > 0 ? "Need packets" : reimbursementAdvanceCount > 0 ? "Reimbursement" : "Gap projects",
@@ -326,6 +333,7 @@ function buildWorkspacePreview(context: WorkspaceAssistantContext): AssistantPre
               : fundingDecisionCount > 0 && leadFundingDecisionDetail
                 ? leadFundingDecisionDetail
                 : context.operationsSummary.nextCommand.detail,
+            readNotice,
             reimbursementNotice,
           ].filter(Boolean).join(" "),
         }
@@ -830,14 +838,14 @@ function buildPlanPreview(context: PlanAssistantContext): AssistantPreview {
       { label: "Status", value: context.plan.status },
       { label: "Readiness", value: context.readiness.label },
       { label: "Reports", value: `${context.linkageCounts.reports}` },
-      { label: "Queue", value: `${context.operationsSummary.counts.queueDepth}` },
+      { label: "Queue", value: queueDepth(context.operationsSummary) },
     ],
     facts: [
       context.project ? `Primary project: ${context.project.name}` : "No primary project is attached to this plan yet.",
       `${context.linkageCounts.scenarios} scenarios, ${context.linkageCounts.engagementCampaigns} campaigns, and ${context.linkageCounts.reports} reports are visible in the current plan basis.`,
       context.operationsSummary.nextCommand
         ? `Workspace next command: ${context.operationsSummary.nextCommand.title}`
-        : "Workspace command queue is currently clear from this snapshot.",
+        : queueNotice(context.operationsSummary) ?? "Workspace command queue is currently clear from this snapshot.",
     ],
     operatorCue: context.operationsSummary.nextCommand
       ? {
@@ -874,7 +882,7 @@ function buildProgramPreview(context: ProgramAssistantContext): AssistantPreview
       { label: "Status", value: context.program.status },
       { label: "Readiness", value: context.readiness.label },
       { label: "Funding", value: opportunitiesUnavailable ? "Unknown" : `${context.fundingSummary.opportunityCount}` },
-      { label: "Queue", value: `${context.operationsSummary.counts.queueDepth}` },
+      { label: "Queue", value: queueDepth(context.operationsSummary) },
     ],
     facts: [
       context.project ? `Primary project: ${context.project.name}` : "No primary project is attached to this program yet.",
@@ -1131,11 +1139,17 @@ function buildWorkspaceResponse(
   const reimbursementStartCount = context.operationsSummary.counts.projectFundingReimbursementStartProjects;
   const reimbursementAdvanceCount = context.operationsSummary.counts.projectFundingReimbursementActiveProjects;
   const gapProjectCount = context.operationsSummary.counts.projectFundingGapProjects;
-  const invoiceRelinkCommand = context.operationsSummary.commandQueue.find((item) => item.key === "relink-project-invoice-awards");
+  const {
+    fundingAnchorCommand,
+    fundingSourcingCommand,
+    fundingDecisionCommand,
+    fundingAwardRecordCommand,
+    invoiceRelinkCommand,
+    reimbursementStartCommand,
+    reimbursementAdvanceCommand,
+    fundingGapCommand,
+  } = fundingCommands(context.operationsSummary);
   const invoiceRelinkCount = typeof invoiceRelinkCommand?.badges[0]?.value === "number" ? invoiceRelinkCommand.badges[0].value : 0;
-  const reimbursementStartCommand = context.operationsSummary.commandQueue.find((item) => item.key === "start-project-reimbursement-packets");
-  const reimbursementAdvanceCommand = context.operationsSummary.commandQueue.find((item) => item.key === "advance-project-reimbursement-invoicing");
-  const fundingDecisionCommand = context.operationsSummary.commandQueue.find((item) => item.key === "advance-project-funding-decisions");
   const leadFundingDecisionDetail = context.operationsSummary.grantModelingSummary?.leadDecisionDetail ?? null;
 
   if (workflowId === "analysis-focus" && context.currentRun) {
@@ -1169,9 +1183,16 @@ function buildWorkspaceResponse(
     };
   }
 
-  const { reimbursementNotice, headline } = context.operationsSummary;
+  const { readNotice, reimbursementNotice, headline } = context.operationsSummary;
   const gapUnknown = context.operationsSummary.fundingGapUnassessed;
   const fundingEvidence = [
+    ...(readNotice ? [readNotice] : [
+      `Missing funding targets: ${missingFundingAnchorCount}`,
+      `Needs sourcing: ${fundingSourcingCount}`,
+      `Needs decisions: ${fundingDecisionCount}`,
+      `Award records needed: ${fundingAwardRecordCount}`,
+      `Possible invoice award links: ${invoiceRelinkCount}`,
+    ]),
     ...(reimbursementNotice
       ? [reimbursementNotice]
       : [
@@ -1207,12 +1228,12 @@ function buildWorkspaceResponse(
           ? `${gapProjectCount} project funding stack${gapProjectCount === 1 ? " still shows" : "s still show"} uncovered need after current pursued dollars, so closing funding gaps is now real work across the workspace.`
           : gapUnknown
           ? "Funding gaps could not be assessed. Check the complete award and project funding records."
-          : reimbursementNotice ?? "No uncovered project funding gaps are currently visible from the workspace command queue.",
+          : reimbursementNotice ?? readNotice ?? "No uncovered project funding gaps are currently visible from the workspace command queue.",
       findings: [
         context.operationsSummary.nextCommand
           ? `Current queue lead: ${context.operationsSummary.nextCommand.title}. ${context.operationsSummary.nextCommand.detail}`
           : headline,
-        ...(reimbursementNotice ? [reimbursementNotice] : []),
+        ...[readNotice, reimbursementNotice].filter((notice): notice is string => Boolean(notice)),
         missingFundingAnchorCount > 0
           ? `Missing funding targets: ${missingFundingAnchorCount}.`
           : fundingSourcingCount > 0
@@ -1231,41 +1252,36 @@ function buildWorkspaceResponse(
           ? `Projects with reimbursement follow-through still active: ${reimbursementAdvanceCount}.`
           : gapProjectCount > 0
           ? `Project funding gap count: ${gapProjectCount}.`
-          : gapUnknown ? "Funding gaps could not be assessed." : "The current workspace snapshot does not show any project with a flagged funding gap.",
+          : gapUnknown ? "Funding gaps could not be assessed." : readNotice ?? "The current workspace snapshot does not show any project with a flagged funding gap.",
         context.recentProject
           ? `Most recent project: ${context.recentProject.name}.`
           : "No recent project is visible in this workspace.",
       ],
       nextSteps: [
         missingFundingAnchorCount > 0
-          ? `Open ${resolveWorkspaceCommandHref(context.operationsSummary.commandQueue.find((item) => item.key === "anchor-project-funding-needs") ?? { key: "", title: "", detail: "", href: "/projects", tone: "neutral", priority: 0, badges: [] })} and record a funding target before trying to size the gap.`
+          ? `Open ${fundingCommandHref(fundingAnchorCommand)} and record a funding target before trying to size the gap.`
           : fundingSourcingCount > 0
-          ? `Open ${resolveWorkspaceCommandHref(context.operationsSummary.commandQueue.find((item) => item.key === "source-project-funding-opportunities") ?? { key: "", title: "", detail: "", href: "/projects", tone: "neutral", priority: 0, badges: [] })} and source candidate programs before treating the project as a quantified funding gap.`
+          ? `Open ${fundingCommandHref(fundingSourcingCommand)} and source candidate programs before treating the project as a quantified funding gap.`
           : fundingDecisionCount > 0
           ? leadFundingDecisionDetail
-            ? `Open ${resolveWorkspaceCommandHref(fundingDecisionCommand ?? { key: "", title: "", detail: "", href: "/projects", tone: "neutral", priority: 0, badges: [] })} and use this lead grant cue before treating this as real money: ${leadFundingDecisionDetail}`
-            : `Open ${resolveWorkspaceCommandHref(context.operationsSummary.commandQueue.find((item) => item.key === "advance-project-funding-decisions") ?? { key: "", title: "", detail: "", href: "/projects", tone: "neutral", priority: 0, badges: [] })} and mark the lead opportunity pursue before treating this as real money.`
+            ? `Open ${fundingCommandHref(fundingDecisionCommand)} and use this lead grant cue before treating this as real money: ${leadFundingDecisionDetail}`
+            : `Open ${fundingCommandHref(fundingDecisionCommand)} and mark the lead opportunity pursue before treating this as real money.`
           : fundingAwardRecordCount > 0
-          ? `Open ${resolveWorkspaceCommandHref(context.operationsSummary.commandQueue.find((item) => item.key === "record-awarded-funding") ?? { key: "", title: "", detail: "", href: "/projects", tone: "neutral", priority: 0, badges: [] })} and convert the awarded opportunity into a funding-award record before trusting the remaining gap math.`
+          ? `Open ${fundingCommandHref(fundingAwardRecordCommand)} and convert the awarded opportunity into a funding-award record before trusting the remaining gap math.`
           : invoiceRelinkCount > 0
-          ? `Open ${invoiceRelinkCommand ? resolveWorkspaceCommandHref(invoiceRelinkCommand) : "/projects"} and review the possible invoice award link. Confirm eligibility, award terms and responsible approval before linking.`
+          ? `Open ${fundingCommandHref(invoiceRelinkCommand)} and review the possible invoice award link. Confirm eligibility, award terms and responsible approval before linking.`
           : reimbursementStartCount > 0
-          ? `Open ${reimbursementStartCommand ? resolveWorkspaceCommandHref(reimbursementStartCommand) : "/projects"} and start the first reimbursement packet before routine funding-gap cleanup.`
+          ? `Open ${fundingCommandHref(reimbursementStartCommand)} and start the first reimbursement packet before routine funding-gap cleanup.`
           : reimbursementAdvanceCount > 0
-          ? `Open ${reimbursementAdvanceCommand ? resolveWorkspaceCommandHref(reimbursementAdvanceCommand) : "/projects"} and invoice the reimbursement work already started, before the closeout record falls behind.`
+          ? `Open ${fundingCommandHref(reimbursementAdvanceCommand)} and invoice the reimbursement work already started, before the closeout record falls behind.`
           : gapProjectCount > 0
-          ? `Open ${resolveWorkspaceCommandHref(context.operationsSummary.commandQueue.find((item) => item.key === "close-project-funding-gaps") ?? { key: "", title: "", detail: "", href: "/projects", tone: "neutral", priority: 0, badges: [] })} and reopen the thinnest-funded project first.`
+          ? `Open ${fundingCommandHref(fundingGapCommand)} and reopen the thinnest-funded project first.`
           : "Keep funding need amounts, pursue decisions, and awarded funding records current so the gap stays trustworthy.",
         "Close the gap between scope and funding in the project's funding section, not in a note somewhere.",
       ],
       evidence: [
-        `Missing funding targets: ${missingFundingAnchorCount}`,
-        `Needs sourcing: ${fundingSourcingCount}`,
-        `Needs decisions: ${fundingDecisionCount}`,
-        `Award records needed: ${fundingAwardRecordCount}`,
-        `Possible invoice award links: ${invoiceRelinkCount}`,
         ...fundingEvidence,
-        `Queue depth: ${context.operationsSummary.counts.queueDepth}`,
+        `Queue depth: ${queueDepth(context.operationsSummary)}`,
       ],
       quickLinks: buildAssistantOperations(context),
     };
@@ -1283,7 +1299,7 @@ function buildWorkspaceResponse(
       context.operationsSummary.nextCommand
         ? `Next command: ${grantsRoutedRtpFundingReview && context.operationsSummary.nextCommand.key === "review-current-report-packets" ? "Open RTP grants follow-through" : context.operationsSummary.nextCommand.title}. ${rtpFundingReviewCount > 0 ? rtpFundingReviewPressure : fundingDecisionCount > 0 && leadFundingDecisionDetail ? leadFundingDecisionDetail : context.operationsSummary.nextCommand.detail}`
         : headline,
-      ...(reimbursementNotice ? [reimbursementNotice] : []),
+      ...[readNotice, reimbursementNotice].filter((notice): notice is string => Boolean(notice)),
       rtpFundingReviewCount > 0
         ? rtpFundingReviewPressure
         : missingFundingAnchorCount > 0
@@ -1323,14 +1339,9 @@ function buildWorkspaceResponse(
     ],
     evidence: [
       `Role: ${context.workspace.role ?? "Unknown"}`,
-      `Queue depth: ${context.operationsSummary.counts.queueDepth}`,
-      `Packet pressure: ${context.operationsSummary.counts.reportRefreshRecommended + context.operationsSummary.counts.reportNoPacket}`,
-      `RTP funding review packets: ${rtpFundingReviewCount}`,
-      `Missing funding targets: ${missingFundingAnchorCount}`,
-      `Needs sourcing: ${fundingSourcingCount}`,
-      `Needs decisions: ${fundingDecisionCount}`,
-      `Award records needed: ${fundingAwardRecordCount}`,
-      `Possible invoice award links: ${invoiceRelinkCount}`,
+      `Queue depth: ${queueDepth(context.operationsSummary)}`,
+      `Packet pressure: ${packetPressure(context.operationsSummary)}`,
+      ...(readNotice ? [] : [`RTP funding review packets: ${rtpFundingReviewCount}`]),
       ...fundingEvidence,
     ],
     quickLinks: buildAssistantOperations(context),
@@ -1595,7 +1606,7 @@ function buildRtpRegistryResponse(context: RtpRegistryAssistantContext, workflow
         `${context.counts.packetReports} RTP board-packet record${context.counts.packetReports === 1 ? " is" : "s are"} currently linked across the registry.`,
         context.operationsSummary.nextCommand
           ? `Workspace queue pressure: ${context.operationsSummary.nextCommand.title}. ${context.operationsSummary.nextCommand.detail}`
-          : "No broader workspace queue pressure is currently outranking first-packet work in the RTP registry.",
+          : queueNotice(context.operationsSummary) ?? "No broader workspace queue pressure is currently outranking first-packet work in the RTP registry.",
       ],
       nextSteps: [
         context.recommendedCycle
@@ -1627,7 +1638,7 @@ function buildRtpRegistryResponse(context: RtpRegistryAssistantContext, workflow
         `${context.counts.packetReports} RTP board-packet record${context.counts.packetReports === 1 ? " is" : "s are"} currently linked across the registry.`,
         context.operationsSummary.nextCommand
           ? `Workspace queue pressure: ${context.operationsSummary.nextCommand.title}. ${context.operationsSummary.nextCommand.detail}`
-          : "No broader workspace queue pressure is currently outranking RTP refresh work in the registry.",
+          : queueNotice(context.operationsSummary) ?? "No broader workspace queue pressure is currently outranking RTP refresh work in the registry.",
       ],
       nextSteps: [
         context.recommendedCycle
@@ -1663,7 +1674,7 @@ function buildRtpRegistryResponse(context: RtpRegistryAssistantContext, workflow
           : "No RTP cycle exists yet to review for release.",
         context.operationsSummary.nextCommand
           ? `Workspace queue pressure: ${context.operationsSummary.nextCommand.title}. ${context.operationsSummary.nextCommand.detail}`
-          : "No broader workspace queue pressure is currently outranking release-review work in the RTP registry.",
+          : queueNotice(context.operationsSummary) ?? "No broader workspace queue pressure is currently outranking release-review work in the RTP registry.",
       ],
       nextSteps: [
         context.recommendedCycle
@@ -1699,7 +1710,7 @@ function buildRtpRegistryResponse(context: RtpRegistryAssistantContext, workflow
           : "No RTP cycle exists yet to hang a packet on.",
         context.operationsSummary.nextCommand
           ? `Workspace queue pressure: ${grantsRoutedRtpFundingReview && context.operationsSummary.nextCommand.key === "review-current-report-packets" ? "Open RTP grants follow-through" : context.operationsSummary.nextCommand.title}. ${rtpFundingReviewCount > 0 ? rtpFundingReviewPressure : context.operationsSummary.nextCommand.detail}`
-          : "No broader workspace queue pressure is currently outranking the RTP registry from the current snapshot.",
+          : queueNotice(context.operationsSummary) ?? "No broader workspace queue pressure is currently outranking the RTP registry from the current snapshot.",
       ],
       nextSteps: [
         context.recommendedCycle
@@ -1716,7 +1727,7 @@ function buildRtpRegistryResponse(context: RtpRegistryAssistantContext, workflow
       evidence: [
         `Cycles: ${context.counts.cycles}`,
         `Packet reports: ${context.counts.packetReports}`,
-        `Workspace queue depth: ${context.operationsSummary.counts.queueDepth}`,
+        `Workspace queue depth: ${queueDepth(context.operationsSummary)}`,
       ],
       quickLinks: buildAssistantOperations(context),
     };
@@ -1736,7 +1747,7 @@ function buildRtpRegistryResponse(context: RtpRegistryAssistantContext, workflow
         : "No RTP cycle is visible yet from the registry snapshot.",
       context.operationsSummary.nextCommand
         ? `Workspace next command: ${context.operationsSummary.nextCommand.title}.`
-        : "No broader workspace queue currently outranks the RTP registry.",
+        : queueNotice(context.operationsSummary) ?? "No broader workspace queue currently outranks the RTP registry.",
     ],
     nextSteps: [
       context.recommendedCycle
@@ -1748,7 +1759,7 @@ function buildRtpRegistryResponse(context: RtpRegistryAssistantContext, workflow
     ],
     evidence: [
       `Workspace role: ${context.workspace.role ?? "Unknown"}`,
-      `Queue depth: ${context.operationsSummary.counts.queueDepth}`,
+      `Queue depth: ${queueDepth(context.operationsSummary)}`,
     ],
     quickLinks: buildAssistantOperations(context),
   };
@@ -1814,7 +1825,7 @@ function buildRtpResponse(context: RtpAssistantContext, workflowId: string): Ass
           : "No linked packet record is available yet, so refresh is not possible until packet generation exists.",
         context.operationsSummary.nextCommand
           ? `Workspace queue pressure: ${context.operationsSummary.nextCommand.title}. ${context.operationsSummary.nextCommand.detail}`
-          : "No broader workspace queue pressure is currently outranking packet refresh for this cycle.",
+          : queueNotice(context.operationsSummary) ?? "No broader workspace queue pressure is currently outranking packet refresh for this cycle.",
       ],
       nextSteps: [
         context.packetSummary.recommendedReport
@@ -1892,7 +1903,7 @@ function buildRtpResponse(context: RtpAssistantContext, workflowId: string): Ass
           : "No linked packet record is available to refresh or review yet.",
         context.operationsSummary.nextCommand
           ? `Workspace queue pressure: ${context.operationsSummary.nextCommand.title}. ${context.operationsSummary.nextCommand.detail}`
-          : "No broader workspace queue pressure is currently outranking this RTP cycle from the current snapshot.",
+          : queueNotice(context.operationsSummary) ?? "No broader workspace queue pressure is currently outranking this RTP cycle from the current snapshot.",
       ],
       nextSteps: [
         hasRtpFundingBackedReleaseReviewPressure(context)
@@ -1928,7 +1939,7 @@ function buildRtpResponse(context: RtpAssistantContext, workflowId: string): Ass
         ? `Workspace next command: ${context.operationsSummary.nextCommand.title}.`
         : context.packetSummary.recommendedReport
           ? `Suggested packet: ${context.packetSummary.recommendedReport.title ?? "board packet"}.`
-          : "Nothing in the queue and no packet to work on beyond the cycle record itself.",
+          : queueNotice(context.operationsSummary) ?? "Nothing in the queue and no packet to work on beyond the cycle record itself.",
     ],
     nextSteps: [
       context.readiness.ready
@@ -1963,7 +1974,7 @@ function buildPlanResponse(context: PlanAssistantContext, workflowId: string): A
           : "No explicit setup gaps are currently flagged on this plan.",
         context.operationsSummary.nextCommand
           ? `Workspace queue pressure: ${context.operationsSummary.nextCommand.title}. ${context.operationsSummary.nextCommand.detail}`
-          : "No broader workspace queue pressure is currently outranking this plan from the current snapshot.",
+          : queueNotice(context.operationsSummary) ?? "No broader workspace queue pressure is currently outranking this plan from the current snapshot.",
       ],
       nextSteps: [
         context.readiness.nextSteps[0] ?? "Tighten the missing plan basis before treating this as handoff-ready.",
@@ -1988,7 +1999,7 @@ function buildPlanResponse(context: PlanAssistantContext, workflowId: string): A
       context.artifactCoverage.detail,
       context.operationsSummary.nextCommand
         ? `Workspace next command: ${context.operationsSummary.nextCommand.title}.`
-        : "Workspace command queue is currently clear from this snapshot.",
+        : queueNotice(context.operationsSummary) ?? "Workspace command queue is currently clear from this snapshot.",
     ],
     nextSteps: [
       context.readiness.missingCheckCount > 0
@@ -2141,7 +2152,7 @@ function buildProgramResponse(context: ProgramAssistantContext, workflowId: stri
           : "No linked report packet is available to refresh or review yet.",
         context.operationsSummary.nextCommand
           ? `Workspace queue pressure: ${context.operationsSummary.nextCommand.title}. ${context.operationsSummary.nextCommand.detail}`
-          : "No broader workspace queue pressure is currently outranking this package from the current snapshot.",
+          : queueNotice(context.operationsSummary) ?? "No broader workspace queue pressure is currently outranking this package from the current snapshot.",
       ],
       nextSteps: [
         context.packetSummary.recommendedReport
@@ -2190,7 +2201,7 @@ function buildProgramResponse(context: ProgramAssistantContext, workflowId: stri
     evidence: [
       `Cycle: ${context.program.cycleName}`,
       `Sponsor agency: ${context.program.sponsorAgency ?? "Missing"}`,
-      `Queue depth: ${context.operationsSummary.counts.queueDepth}`,
+      `Queue depth: ${queueDepth(context.operationsSummary)}`,
     ],
     quickLinks: buildAssistantOperations(context),
   };

@@ -1,3 +1,4 @@
+import { fundingCommands } from "@/lib/assistant/workspace-queue";
 import { getAssistantActions, type AssistantQuickLink } from "@/lib/assistant/catalog";
 import { getActionMetadata } from "@/lib/runtime/action-metadata";
 import { isRelaunchableRunStatus, isWorkerExecutedRunMode } from "@/lib/models/run-modes";
@@ -204,26 +205,16 @@ function describeWorkspaceNextCommandLink(context: {
 }
 
 function buildWorkspaceOperations(context: WorkspaceAssistantContext): AssistantQuickLink[] {
-  const fundingAnchorCommand = context.operationsSummary.commandQueue.find((item) => item.key === "anchor-project-funding-needs");
-  const fundingSourcingCommand = context.operationsSummary.commandQueue.find(
-    (item) => item.key === "source-project-funding-opportunities"
-  );
-  const fundingDecisionCommand = context.operationsSummary.commandQueue.find(
-    (item) => item.key === "advance-project-funding-decisions"
-  );
-  const fundingAwardRecordCommand = context.operationsSummary.commandQueue.find(
-    (item) => item.key === "record-awarded-funding"
-  );
-  const invoiceRelinkCommand = context.operationsSummary.commandQueue.find(
-    (item) => item.key === "relink-project-invoice-awards"
-  );
-  const reimbursementStartCommand = context.operationsSummary.commandQueue.find(
-    (item) => item.key === "start-project-reimbursement-packets"
-  );
-  const reimbursementAdvanceCommand = context.operationsSummary.commandQueue.find(
-    (item) => item.key === "advance-project-reimbursement-invoicing"
-  );
-  const fundingGapCommand = context.operationsSummary.commandQueue.find((item) => item.key === "close-project-funding-gaps");
+  const {
+    fundingAnchorCommand,
+    fundingSourcingCommand,
+    fundingDecisionCommand,
+    fundingAwardRecordCommand,
+    invoiceRelinkCommand,
+    reimbursementStartCommand,
+    reimbursementAdvanceCommand,
+    fundingGapCommand,
+  } = fundingCommands(context.operationsSummary);
   const invoiceRelinkCount = typeof invoiceRelinkCommand?.badges[0]?.value === "number" ? invoiceRelinkCommand.badges[0].value : 0;
   const reimbursementStartCount = context.operationsSummary.counts.projectFundingReimbursementStartProjects;
   const reimbursementAdvanceCount = context.operationsSummary.counts.projectFundingReimbursementActiveProjects;
@@ -2211,9 +2202,7 @@ function buildGrantsLaneOperations(context: WorkspaceAssistantContext): Assistan
    * awards with no reimbursement packet started. Reuse it rather than
    * re-deriving a second version of the same judgement.
    */
-  const reimbursementStartCommand = context.operationsSummary.commandQueue.find(
-    (item) => item.key === "start-project-reimbursement-packets"
-  );
+  const { reimbursementStartCommand } = fundingCommands(context.operationsSummary);
   const primaryWorkflow =
     deadlineCount > 0 ? laneWorkflow("grants", "grants-decision-queue") : laneWorkflow("grants", "grants-brief");
 

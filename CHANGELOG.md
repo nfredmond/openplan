@@ -20,6 +20,32 @@ stable enough to promise smooth upgrades indefinitely.
 
 ## Unreleased
 
+**Local measure claims and annual limits.** Back up the database and private files
+before upgrading. After migration 459, install the following files in order before
+deploying the dependent application. Confirm 461 versions through `20261215000200`.
+
+1. `20261215000100_measure_claim_decision_custody.sql` keeps new claims with
+   the same fund, recipient, period and fiscal year. Only an owner or administrator
+   can decide a claim. Backup links are fixed after submission. The links do not
+   freeze the contents of the original files. Existing discrepancies remain for
+   review. The updated application also checks the version that staff reviewed.
+2. `20261215000200_measure_allocation_cap_custody.sql` checks deductions for
+   the same fund, clause and fiscal year against the recorded limits in date order.
+   Correcting an earlier amount cannot exceed a later recorded annual limit.
+   Check earlier entries if an amendment lowers the limit below prior deductions.
+   The database serializes these allocation writes across workspaces for the
+   duration of each transaction. Schedule the upgrade when edits can pause.
+
+**Grant payment dates and closeout.** After confirming migration 461 and the
+measure application, take a new backup of the database and private files.
+Follow the [grant calendar procedure](docs/ops/hosted-install-windows/20261215-award-calendar/README.md)
+to install `20261215000300_award_workspace_payment_dates.sql` separately.
+Confirm 462 versions through `20261215000300` before deploying the grant changes.
+New payments use the workspace calendar and cannot precede a recorded invoice
+date. Only an owner or administrator can close or reopen an award. If the day
+changes during an ordinary closeout, review the award again. Previous closures
+and payments with unknown dates remain on file without a new certification.
+
 **Award closeout, retention and claims above the award ceiling (KI-2026-11-17-031 and KI-2026-11-17-033).**
 Install `20261212022752_reimbursement_retention_and_ceiling.sql` before deploying the application.
 The [installation procedure](docs/ops/hosted-install-windows/20261212-reimbursement-controls/README.md)

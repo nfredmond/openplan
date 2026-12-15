@@ -48,12 +48,15 @@ import { createApiAuditLogger } from "@/lib/observability/audit";
 import { createClient } from "@/lib/supabase/server";
 import {
   formatMeasureClaimStatusLabel,
+  claimCorrectionAdvice,
   isAllowedMeasureClaimTransition,
   measureClaimStatusRequiresDecider,
   MEASURE_CLAIM_COLUMNS,
   MEASURE_CLAIM_TRANSITIONS,
   type MeasureClaimStatus,
 } from "@/lib/measures/claims";
+import { claimWriteFailure, duplicateClaimReference } from "@/lib/measures/claim-write-failure";
+import { checkClaimFiling } from "@/lib/measures/claim-filing";
 import { authorizeMeasureWrite } from "@/lib/measures/write-authorization";
 import { todayInWorkspace } from "@/lib/time/workspace-calendar";
 
@@ -70,6 +73,7 @@ const MEMBER_SETTABLE_STATUSES = ["submitted", "withdrawn"] as const satisfies r
 const patchClaimSchema = z
   .object({
     status: z.enum(["submitted", "under_review", "approved", "paid", "denied", "withdrawn"]).optional(),
+    expectedUpdatedAt: z.string().datetime({ offset: true }).optional(),
     decisionNote: z.string().trim().max(4000).optional(),
     denialReason: z.string().trim().max(4000).optional(),
     paidOn: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
@@ -87,7 +91,11 @@ type StoredClaim = {
   id: string;
   status: string;
   amount: number | string;
+  retention_percent: number | string;
+  retention_amount: number | string;
+  updated_at: string;
   recipient_id: string;
+  period_id: string;
   category_id: string;
   fiscal_year_label: string;
   submitted_on: string | null;
@@ -115,6 +123,12 @@ export async function PATCH(
     }
 
     const nextStatus = payload.data.status;
+    if (payload.data.decisionNote !== undefined && !measureClaimStatusRequiresDecider(nextStatus ?? "")) {
+      return NextResponse.json(
+        { error: "Record a decision note when reviewing, approving, denying or paying a claim." },
+        { status: 400 }
+      );
+    }
     const editsTheRequest =
       payload.data.amount !== undefined ||
       payload.data.retentionPercent !== undefined ||
@@ -151,6 +165,19 @@ export async function PATCH(
     const existing = existingResult.data as StoredClaim | null;
     if (!existing) return NextResponse.json({ error: "Claim not found" }, { status: 404 });
 
+    if (nextStatus && payload.data.expectedUpdatedAt === undefined) {
+      return NextResponse.json(
+        { error: "Review the current claim and include its saved version before changing its status." },
+        { status: 428 }
+      );
+    }
+    if (payload.data.expectedUpdatedAt !== undefined && payload.data.expectedUpdatedAt !== existing.updated_at) {
+      return NextResponse.json(
+        { error: "The claim changed. Refresh the page and review the current request before continuing." },
+        { status: 409 }
+      );
+    }
+
     const updates: Record<string, unknown> = {};
 
     /* EDITING THE REQUEST ITSELF ------------------------------------- */
@@ -158,11 +185,8 @@ export async function PATCH(
       if (existing.status !== "draft") {
         return NextResponse.json(
           {
-            error: "A submitted claim's amount cannot be edited",
-            details:
-              `This claim is ${formatMeasureClaimStatusLabel(existing.status)}. What a public body asked ` +
-              "for is part of the record. Deny it with a reason and have a corrected claim filed, or " +
-              "have the recipient withdraw it.",
+            error: "A submitted claim cannot be edited.",
+            details: claimCorrectionAdvice(existing.status),
           },
           { status: 409 }
         );
@@ -186,13 +210,27 @@ export async function PATCH(
             error: `A ${formatMeasureClaimStatusLabel(existing.status)} claim cannot become ${formatMeasureClaimStatusLabel(nextStatus)}`,
             details:
               allowed.length === 0
-                ? `${formatMeasureClaimStatusLabel(existing.status)} is final. Reversing it is a new record (` +
-                  "a refund, or a fresh claim), not an edit of this one."
+                ? claimCorrectionAdvice(existing.status)
                 : `From here it can become: ${allowed.map(formatMeasureClaimStatusLabel).join(", ")}.`,
             allowedNextStatuses: allowed,
           },
           { status: 409 }
         );
+      }
+
+      if (nextStatus === "submitted") {
+        const filing = await checkClaimFiling(supabase, audit, authorization.fund.id, {
+          periodId: existing.period_id,
+          recipientId: existing.recipient_id,
+          categoryId: existing.category_id,
+        });
+        if (!filing.ok) return filing.response;
+        if (filing.period.fiscal_year_label !== existing.fiscal_year_label) {
+          return NextResponse.json(
+            { error: "The fiscal year on this draft differs from its period. Check the period and file a corrected draft." },
+            { status: 409 }
+          );
+        }
       }
 
       if (nextStatus === "denied" && !payload.data.denialReason?.trim()) {
@@ -254,19 +292,34 @@ export async function PATCH(
     }
     updates.updated_at = new Date().toISOString();
 
+    // Recheck the request itself at write time. A second editor can change
+    // the amount or retention without advancing the draft to another status.
     const { data, error } = await supabase
       .from("measure_claims")
       .update(updates)
       .eq("id", existing.id)
+      .eq("measure_fund_id", authorization.fund.id)
+      .eq("status", existing.status)
+      .eq("period_id", existing.period_id)
+      .eq("fiscal_year_label", existing.fiscal_year_label)
+      .eq("category_id", existing.category_id)
+      .eq("recipient_id", existing.recipient_id)
+      .eq("updated_at", existing.updated_at)
+      .eq("amount", existing.amount)
+      .eq("retention_percent", existing.retention_percent)
+      .eq("retention_amount", existing.retention_amount)
       .select(MEASURE_CLAIM_COLUMNS)
-      .maybeSingle();
+      .maybeSingle<StoredClaim>();
 
     if (error && isWriteFailure(error)) {
+      const refusal = claimWriteFailure(error);
+      if (refusal) return refusal;
+      if (error.code === "23505") return duplicateClaimReference();
       audit.error("update_failed", { error: error.message, code: error.code ?? null });
       return NextResponse.json({ error: "Failed to update the claim" }, { status: 500 });
     }
 
-    if (writeMatchedNoRows({ data, error })) {
+    if (!data || writeMatchedNoRows({ data, error })) {
       audit.error("update_matched_no_rows", { claimId: existing.id });
       return noRowsMatchedResponse({ subject: "claim", targetWasVerified: true });
     }
@@ -282,7 +335,7 @@ export async function PATCH(
       fiscalYearLabel: existing.fiscal_year_label,
       fromStatus: existing.status,
       toStatus: nextStatus ?? existing.status,
-      amount: existing.amount,
+      amount: data.amount,
       decidedBy: measureClaimStatusRequiresDecider(nextStatus ?? "") ? authorization.userId : null,
       role: authorization.role,
       durationMs: Date.now() - startedAt,
@@ -330,9 +383,7 @@ export async function DELETE(
       return NextResponse.json(
         {
           error: "A submitted claim cannot be deleted",
-          details:
-            `This claim is ${formatMeasureClaimStatusLabel(existing.status)}. Withdraw or deny it instead. ` +
-            "Both leave the claim and its reason on the record, which is what an oversight committee reads.",
+          details: claimCorrectionAdvice(existing.status),
         },
         { status: 409 }
       );
@@ -342,10 +393,15 @@ export async function DELETE(
       .from("measure_claims")
       .delete()
       .eq("id", existing.id)
+      .eq("measure_fund_id", authorization.fund.id)
+      .eq("status", "draft")
+      .eq("updated_at", existing.updated_at)
       .select("id")
       .maybeSingle();
 
     if (error && isWriteFailure(error)) {
+      const refusal = claimWriteFailure(error);
+      if (refusal) return refusal;
       audit.error("delete_failed", { error: error.message, code: error.code ?? null });
       return NextResponse.json({ error: "Failed to delete the draft claim" }, { status: 500 });
     }

@@ -408,7 +408,16 @@ export type WorkspaceReceivablesObservation = {
 };
 
 export type WorkspaceModuleObservations = {
-  fundingReads?: { awards: boolean; invoices: boolean; packets: boolean; profiles?: boolean };
+  /** A successful row read can still omit work beyond its limit. */
+  limited?: string[];
+  fundingReads?: {
+    awards: boolean;
+    invoices: boolean;
+    packets: boolean;
+    profiles?: boolean;
+    projects?: boolean;
+    opportunities?: boolean;
+  };
   engagement: WorkspaceEngagementObservation;
   safety: WorkspaceSafetyObservation;
   modeling: WorkspaceModelingObservation;
@@ -422,6 +431,7 @@ export type WorkspaceModuleObservations = {
 };
 
 export type WorkspaceOperationsSummary = {
+  readNotice?: string | null;
   /** Preserve a withheld reimbursement decision even if another command leads. */
   reimbursementNotice?: string | null;
   fundingGapUnassessed?: boolean;
@@ -887,44 +897,16 @@ function recordWorkspaceModuleReadFailure(
   });
 }
 
-/**
- * The failure log as one sentence, for the summary's own `detail`.
- *
- * `WorkspaceCommandBoard` builds the same sentence from the same labels, which
- * is why they are written as a planner's name for the missing thing. The board
- * can only say this on a page that renders the board; `summary.detail` travels
- * to the Dashboard, `/api/analysis/context` and the assistant's runtime cue,
- * none of which read `unreadable` themselves.
- */
-function describeUnreadableWorkspaceReads(failures: WorkspaceModuleReadFailure[]): string {
-  const labels = [...new Set(failures.map((failure) => failure.label))];
-  const named =
-    labels.length === 1
-      ? labels[0]
-      : `${labels.slice(0, -1).join(", ")} and ${labels[labels.length - 1]}`;
-
-  return `This snapshot could not read ${named}, so those records were not counted at all.`;
-}
-
-function readWorkspaceModuleRows<Row>(
-  label: string,
-  result: WorkspaceOperationsQueryResult | undefined,
-  unreadable: WorkspaceModuleReadFailure[]
-): WorkspaceModuleRowRead<Row> {
-  if (!result || result.error) {
-    recordWorkspaceModuleReadFailure(label, result, unreadable);
-    return { rows: [], total: null, clipped: true };
-  }
-
-  const rows = (result.data ?? []) as Row[];
-  const reportedTotal =
-    typeof result.count === "number" && Number.isFinite(result.count) ? result.count : null;
-  // A capped read that came back short is its own proof of completeness: the
-  // filter matched fewer rows than the cap, so nothing was left behind. Only a
-  // read that filled the cap without a reported count is genuinely unbounded.
-  const total = reportedTotal ?? (rows.length < WORKSPACE_MODULE_ROW_CAP ? rows.length : null);
-
-  return { rows, total, clipped: total === null || total > rows.length };
+/** Name affected sources without exposing database error messages to planners. */
+export function workspaceReadNotice(observations?: WorkspaceModuleObservations): string | null {
+  if (!observations) return null;
+  const failed = [...new Set(observations.unreadable.map(({ label }) => label))];
+  const limited = observations.limited ?? [];
+  const list = new Intl.ListFormat("en-US");
+  return [
+    failed.length ? `This snapshot could not read ${list.format(failed)}.` : null,
+    limited.length ? `OpenPlan checked only part of the records for ${list.format(limited)}.` : null,
+  ].filter(Boolean).join(" ") || null;
 }
 
 function readWorkspaceModuleCount(
@@ -932,12 +914,11 @@ function readWorkspaceModuleCount(
   result: WorkspaceOperationsQueryResult | undefined,
   unreadable: WorkspaceModuleReadFailure[]
 ): number | null {
-  if (!result || result.error) {
+  if (!result || result.error || typeof result.count !== "number" || !Number.isSafeInteger(result.count) || result.count < 0) {
     recordWorkspaceModuleReadFailure(label, result, unreadable);
     return null;
   }
-
-  return typeof result.count === "number" && Number.isFinite(result.count) ? result.count : null;
+  return result.count;
 }
 
 /**
@@ -1052,52 +1033,52 @@ export async function loadWorkspaceOperationsSummaryForWorkspace(
   ] = await Promise.all([
     supabase
       .from("projects")
-      .select("id, name, status, delivery_phase, updated_at")
+      .select("id, name, status, delivery_phase, updated_at", { count: "exact" })
       .eq("workspace_id", workspaceId)
       .order("updated_at", { ascending: false })
-      .limit(200),
+      .limit(WORKSPACE_MODULE_ROW_CAP),
     supabase
       .from("plans")
-      .select("id, title, status, geography_label, horizon_year, project_id, updated_at")
+      .select("id, title, status, geography_label, horizon_year, project_id, updated_at", { count: "exact" })
       .eq("workspace_id", workspaceId)
       .order("updated_at", { ascending: false })
-      .limit(200),
+      .limit(WORKSPACE_MODULE_ROW_CAP),
     supabase
       .from("programs")
-      .select("id, title, status, nomination_due_at, adoption_target_at, updated_at")
+      .select("id, title, status, nomination_due_at, adoption_target_at, updated_at", { count: "exact" })
       .eq("workspace_id", workspaceId)
       .order("updated_at", { ascending: false })
-      .limit(200),
+      .limit(WORKSPACE_MODULE_ROW_CAP),
     loadReportPacketFreshness(supabase, { workspaceId }),
     supabase
       .from("funding_opportunities")
-      .select("id, title, has_source_backed_issuance, opportunity_status, decision_state, expected_award_amount, closes_at, decision_due_at, program_id, project_id, updated_at")
+      .select("id, title, has_source_backed_issuance, opportunity_status, decision_state, expected_award_amount, closes_at, decision_due_at, program_id, project_id, updated_at", { count: "exact" })
       .eq("workspace_id", workspaceId)
       .order("updated_at", { ascending: false })
-      .limit(200),
+      .limit(WORKSPACE_MODULE_ROW_CAP),
     supabase
       .from("funding_awards")
       .select("id, project_id, funding_opportunity_id, title, awarded_amount, match_amount, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, updated_at, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at", { count: "exact" })
       .eq("workspace_id", workspaceId)
       .order("updated_at", { ascending: false })
-      .limit(200),
+      .limit(WORKSPACE_MODULE_ROW_CAP),
     supabase
       .from("billing_invoice_records")
       .select("id, project_id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, due_date", { count: "exact" })
       .eq("workspace_id", workspaceId)
       .order("due_date", { ascending: true })
-      .limit(200),
+      .limit(WORKSPACE_MODULE_ROW_CAP),
     supabase
       .from("project_submittals")
       .select("id, project_id, submittal_type, status, updated_at, projects!inner(workspace_id)", { count: "exact" })
       .eq("projects.workspace_id", workspaceId)
       .order("updated_at", { ascending: false })
-      .limit(200),
+      .limit(WORKSPACE_MODULE_ROW_CAP),
     supabase
       .from("project_funding_profiles")
       .select("project_id, funding_need_amount, local_match_need_amount", { count: "exact" })
       .eq("workspace_id", workspaceId)
-      .limit(200),
+      .limit(WORKSPACE_MODULE_ROW_CAP),
     supabase
       .from("engagement_campaigns")
       .select("id, title, status, updated_at", { count: "exact" })
@@ -1163,27 +1144,33 @@ export async function loadWorkspaceOperationsSummaryForWorkspace(
       .limit(WORKSPACE_MODULE_ROW_CAP),
   ]);
 
-  // Every read this loader makes is folded into ONE failure log, declared here
-  // rather than beside the lane reads below because the spine needs it first.
-  // Past this point the builder sees rows and numbers, and any gap it is handed
-  // is already known to mean "not measured" rather than "none".
   const unreadable: WorkspaceModuleReadFailure[] = [];
+  const limited: string[] = [];
+
+  function readRows<Row>(
+    label: string,
+    result: WorkspaceOperationsQueryResult | undefined
+  ): WorkspaceModuleRowRead<Row> {
+    if (!result || result.error || !Array.isArray(result.data)) {
+      recordWorkspaceModuleReadFailure(label, result, unreadable);
+      return { rows: [], total: null, clipped: true };
+    }
+    const rows = result.data as Row[];
+    // Even a short response can be truncated by a lower database row limit.
+    const total = result.count != null && Number.isSafeInteger(result.count) && result.count >= rows.length
+      ? result.count : null;
+    const clipped = total !== rows.length;
+    if (clipped) limited.push(label);
+    return { rows, total, clipped };
+  }
 
   // ── The spine reads ─────────────────────────────────────────────────────────
   // The report reader pages through the workspace and embeds the latest artifact.
   // Funding actions require complete award and invoice reads. Other modules
   // disclose their read failures and retain their own row limits.
-  const projects = readWorkspaceModuleRows<WorkspaceOperationsProjectSourceRow>(
-    "projects",
-    projectsResult,
-    unreadable
-  );
-  const plans = readWorkspaceModuleRows<WorkspaceOperationsPlanSourceRow>("plans", plansResult, unreadable);
-  const programs = readWorkspaceModuleRows<WorkspaceOperationsProgramSourceRow>(
-    "programs",
-    programsResult,
-    unreadable
-  );
+  const projects = readRows<WorkspaceOperationsProjectSourceRow>("projects", projectsResult);
+  const plans = readRows<WorkspaceOperationsPlanSourceRow>("plans", plansResult);
+  const programs = readRows<WorkspaceOperationsProgramSourceRow>("programs", programsResult);
   for (const failure of reportsResult.failures) {
     unreadable.push({
       label: failure.label === "report packets" ? "report records" : failure.label,
@@ -1205,50 +1192,36 @@ export async function loadWorkspaceOperationsSummaryForWorkspace(
       packet_evidence_unavailable: unavailable,
     };
   });
-  const fundingOpportunities = readWorkspaceModuleRows<WorkspaceOperationsFundingOpportunitySourceRow>(
+  const fundingOpportunities = readRows<WorkspaceOperationsFundingOpportunitySourceRow>(
     "funding opportunities",
-    fundingOpportunitiesResult,
-    unreadable
+    fundingOpportunitiesResult
   );
-  const fundingAwards = readWorkspaceModuleRows<WorkspaceOperationsFundingAwardSourceRow>(
+  const fundingAwards = readRows<WorkspaceOperationsFundingAwardSourceRow>(
     "funding awards",
-    checkedFundingRead(fundingAwardsResult),
-    unreadable
+    checkedFundingRead(fundingAwardsResult)
   );
-  const fundingInvoices = readWorkspaceModuleRows<WorkspaceOperationsBillingInvoiceSourceRow>(
+  const fundingInvoices = readRows<WorkspaceOperationsBillingInvoiceSourceRow>(
     "grant reimbursement invoices",
-    checkedFundingRead(fundingInvoicesResult),
-    unreadable
+    checkedFundingRead(fundingInvoicesResult)
   );
-  const projectSubmittals = readWorkspaceModuleRows<WorkspaceOperationsProjectSubmittalSourceRow>(
+  const projectSubmittals = readRows<WorkspaceOperationsProjectSubmittalSourceRow>(
     "project submittals",
-    checkedFundingRead(projectSubmittalsResult),
-    unreadable
+    checkedFundingRead(projectSubmittalsResult)
   );
-  const projectFundingProfiles = readWorkspaceModuleRows<WorkspaceOperationsProjectFundingProfileSourceRow>(
+  const projectFundingProfiles = readRows<WorkspaceOperationsProjectFundingProfileSourceRow>(
     "project funding profiles",
-    checkedFundingRead(projectFundingProfilesResult),
-    unreadable
+    checkedFundingRead(projectFundingProfilesResult)
   );
 
-  const safetyCrashIngests = readWorkspaceModuleRows<WorkspaceSafetyIngestSourceRow>(
-    "safety crash data pulls",
-    safetyCrashIngestsResult,
-    unreadable
-  );
+  const safetyCrashIngests = readRows<WorkspaceSafetyIngestSourceRow>("safety crash data pulls", safetyCrashIngestsResult);
   const { missions: aerialMissions, packages: aerialPackages } =
     await loadWorkspaceAerialPostureInputs(supabase, workspaceId);
 
   const aerialProjectPosture = buildAerialProjectPosture(aerialMissions, aerialPackages);
 
-  // Every lane read joins the same failure log, HERE in the loader, because this
-  // is the only place the `error` half of each result exists. Past this point
-  // the builder sees numbers or nulls, and a null it is handed is already known
-  // to mean "not measured" rather than "none".
-  const engagementCampaigns = readWorkspaceModuleRows<WorkspaceEngagementCampaignSourceRow>(
+  const engagementCampaigns = readRows<WorkspaceEngagementCampaignSourceRow>(
     "engagement campaigns",
-    engagementCampaignsResult,
-    unreadable
+    engagementCampaignsResult
   );
   const leadActiveCampaignRow =
     engagementCampaigns.rows.find((campaign) => campaign.status === "active") ?? null;
@@ -1273,43 +1246,22 @@ export async function loadWorkspaceOperationsSummaryForWorkspace(
         .eq("is_active", true)
         .eq("status", "published")
     : null;
-  const modelRuns = readWorkspaceModuleRows<WorkspaceStatusOnlySourceRow>(
-    "model runs",
-    modelRunsResult,
-    unreadable
-  );
-  const scenarioSets = readWorkspaceModuleRows<WorkspaceStatusOnlySourceRow>(
-    "scenario sets",
-    scenarioSetsResult,
-    unreadable
-  );
-  const countyRuns = readWorkspaceModuleRows<WorkspaceCountyRunSourceRow>(
-    "county validation runs",
-    countyRunsResult,
-    unreadable
-  );
-  const dataDatasets = readWorkspaceModuleRows<WorkspaceStatusOnlySourceRow>(
-    "data hub datasets",
-    dataDatasetsResult,
-    unreadable
-  );
-  const knowledgeDocuments = readWorkspaceModuleRows<WorkspaceStatusOnlySourceRow>(
-    "knowledge base documents",
-    knowledgeDocumentsResult,
-    unreadable
-  );
-  const clientInvoices = readWorkspaceModuleRows<WorkspaceStatusOnlySourceRow>(
-    "client invoices",
-    clientInvoicesResult,
-    unreadable
-  );
+  const modelRuns = readRows<WorkspaceStatusOnlySourceRow>("model runs", modelRunsResult);
+  const scenarioSets = readRows<WorkspaceStatusOnlySourceRow>("scenario sets", scenarioSetsResult);
+  const countyRuns = readRows<WorkspaceCountyRunSourceRow>("county validation runs", countyRunsResult);
+  const dataDatasets = readRows<WorkspaceStatusOnlySourceRow>("data hub datasets", dataDatasetsResult);
+  const knowledgeDocuments = readRows<WorkspaceStatusOnlySourceRow>("knowledge base documents", knowledgeDocumentsResult);
+  const clientInvoices = readRows<WorkspaceStatusOnlySourceRow>("client invoices", clientInvoicesResult);
 
   const moduleObservations: WorkspaceModuleObservations = {
+    limited,
     fundingReads: {
       awards: !fundingAwards.clipped,
       invoices: !fundingInvoices.clipped,
       packets: !projectSubmittals.clipped,
       profiles: !projectFundingProfiles.clipped,
+      projects: !projects.clipped,
+      opportunities: !fundingOpportunities.clipped,
     },
     engagement: {
       campaigns: engagementCampaigns.total,
@@ -1674,7 +1626,10 @@ export function buildWorkspaceOperationsSummary({
       }
       return new Date(right.project.updatedAt ?? 0).getTime() - new Date(left.project.updatedAt ?? 0).getTime();
     });
-  const awardProfiles = fundingReads?.awards === false ? [] : projectFundingProfiles;
+  // Outstanding claims do not change an award's contribution to the funding target.
+  const fundingGapUnassessed = fundingReads?.awards === false || fundingReads?.profiles === false ||
+    fundingReads?.projects === false || fundingReads?.opportunities === false;
+  const awardProfiles = fundingGapUnassessed ? [] : projectFundingProfiles;
   const fundingGapProjects = awardProfiles
     .map((profile) => {
       const project = projects.find((item) => item.id === profile.project_id);
@@ -1745,7 +1700,8 @@ export function buildWorkspaceOperationsSummary({
     })
     .filter((item): item is { project: WorkspaceOperationsProjectRow; summary: ReturnType<typeof buildProjectFundingStackSummary> } => Boolean(item))
     .sort((left, right) => right.summary.fundingNeedAmount - left.summary.fundingNeedAmount);
-  const fundingDecisionProjects = projectFundingProfiles
+  // The omitted part of the list could contain a decision to pursue.
+  const fundingDecisionProjects = (fundingReads?.opportunities === false ? [] : projectFundingProfiles)
     .map((profile) => {
       const project = projects.find((item) => item.id === profile.project_id);
       if (!project) return null;
@@ -2593,44 +2549,26 @@ export function buildWorkspaceOperationsSummary({
     : reimbursementUnassessed
       ? "Reimbursement availability is unassessed for some awards. Verify the project, closeout records, award terms and request links before billing."
       : null;
-  const posture = reimbursementNotice || nextCommand?.tone === "warning" || nextCommand?.tone === "danger"
+  const readNotice = workspaceReadNotice(moduleObservations);
+  const posture = readNotice || reimbursementNotice || nextCommand?.tone === "warning" || nextCommand?.tone === "danger"
     ? "attention"
     : nextCommand ? "active" : "stable";
-
-  // An empty queue is the loudest claim this summary makes — it is the sentence
-  // the Dashboard, the Command Center and the assistant's runtime cue all lead
-  // with when nothing needs attention. It may only be spoken when every read
-  // behind it actually completed. A failed read produces no queue item (see the
-  // `> 0` discipline above), so "clear" and "we could not look" arrive here
-  // indistinguishable unless the failure log is consulted.
-  //
-  // Deliberately NOT split by which read failed. The counts sentence names
-  // project and report totals, and one failed spine read makes both wrong; a
-  // failed LANE read means a queue item may be missing, which unmakes "clear"
-  // just as completely. Both are the same sentence to a planner: this snapshot
-  // is incomplete, and its silence is not evidence.
-  const unreadableReads = moduleObservations?.unreadable ?? [];
-  const headline = nextCommand
-    ? nextCommand.title
-    : unreadableReads.length > 0
-      ? "Workspace command queue could not be read in full"
-      : reimbursementNotice
-        ? "Reimbursement follow-up needs review"
-        : "Workspace command queue is clear";
-  const commandDetail = nextCommand
-    ? nextCommand.detail
-    : unreadableReads.length > 0
-      ? `${describeUnreadableWorkspaceReads(unreadableReads)} Nothing needing attention turned up in the records this snapshot could read, which is not the same as nothing needing attention. The unreadable records were not counted at all.`
-      : reimbursementNotice ? null : reports.length > 0
-        ? `The current workspace has ${reports.length} report record${reports.length === 1 ? "" : "s"}, ${projects.length} project${projects.length === 1 ? "" : "s"}, and no immediate packet or funding-window pressure visible from this snapshot.`
-        : "Create the next project, plan, program, or report record so the operations runtime has a real command surface to prioritize.";
+  const headline = nextCommand?.title ?? (readNotice
+    ? "Workspace command queue could not be read in full"
+    : reimbursementNotice ? "Reimbursement follow-up needs review" : "Workspace command queue is clear");
+  const commandDetail = nextCommand?.detail ?? (readNotice
+    ? "No action appeared in the records checked. That is not the same as nothing needing attention."
+    : reimbursementNotice ? null : reports.length > 0
+      ? `The current workspace has ${reports.length} report record${reports.length === 1 ? "" : "s"}, ${projects.length} project${projects.length === 1 ? "" : "s"}, and no immediate packet or funding-window pressure visible from this snapshot.`
+      : "Create the next project, plan, program, or report record to start tracking work here.");
 
   return {
     posture,
     headline,
-    detail: [commandDetail, reimbursementNotice].filter(Boolean).join(" "),
+    detail: [commandDetail, readNotice, reimbursementNotice].filter(Boolean).join(" "),
+    readNotice,
     reimbursementNotice,
-    fundingGapUnassessed: fundingReads?.awards === false || fundingReads?.profiles === false,
+    fundingGapUnassessed,
     counts: {
       projects: projects.length,
       activeProjects,
