@@ -69,7 +69,7 @@ ALTER TABLE public.measure_claims DROP CONSTRAINT measure_claims_period_fund_fk,
 ALTER TABLE public.measure_fund_periods DROP CONSTRAINT measure_period_claim_year_uniq;
 ALTER TABLE public.measure_recipients DROP CONSTRAINT measure_recipient_fund_workspace_uniq;`;
   const historicalId = randomUUID();
-  const wrongYear = (id: string, submitted = false) =>
+  const wrongYear = (id: Ids["claim"], submitted = false) =>
     claim(i, submitted ? "status,submitted_on|'submitted','2026-02-01'" : "", id).replace("'FY26'", "'FY27'");
   const historical = options.historical === "year" ? `${wrongYear(historicalId)};` : options.historical ? `${claim(i, "", historicalId, options.historical === "recipient" ? i.fund : i.otherFund,
     options.historical === "both" ? i.recipient : i.otherRecipient)};` : "";
