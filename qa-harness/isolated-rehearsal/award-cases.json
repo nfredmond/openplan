@@ -13,7 +13,18 @@
     "invoicing-drawdown-ledger.test.ts",
     "billing-invoice-records.test.ts",
     "a-planner-can-download-a-reimbursement-worksheet.test.tsx",
-    "reimbursement-request-custody-screens.test.tsx"
+    "reimbursement-request-custody-screens.test.tsx",
+    "calendar-day-slices-guard.test.ts",
+    "pdf-writer.test.ts",
+    "pdf-html-text.test.ts",
+    "pdf-writer-confinement-guard.test.ts",
+    "report-guided-comparison-rendering.test.ts",
+    "packet-geography-section.test.ts",
+    "atp-application-states-recorded-facts.test.ts",
+    "atp-equity-appendix-says-what-it-counts.test.ts",
+    "atp-evidence-appendices.test.ts",
+    "ss4a-evidence-appendices.test.ts",
+    "tribal-area-crash-source.test.ts"
   ],
   "lint": [
     "src/test/reimbursement-worksheet.test.ts",
@@ -32,7 +43,11 @@
     "src/test/award-condition-handoff.test.ts",
     "src/lib/invoicing/managed-worksheet-ledger.ts",
     "src/lib/grants/award-handoff.ts",
-    "src/lib/invoicing/drawdown-ledger.ts"
+    "src/lib/invoicing/drawdown-ledger.ts",
+    "src/lib/reports/pdf-writer.ts",
+    "src/lib/reports/pdf-text.ts",
+    "src/test/pdf-writer.test.ts",
+    "src/test/pdf-html-text.test.ts"
   ],
   "cases": [
     [
@@ -583,8 +598,8 @@
     ],
     [
       "src/lib/invoicing/managed-worksheet-ledger.ts",
-      "candidate.startsWith(\"0000-\") || ",
-      "",
+      "const parsed = requestDate.safeParse(text(value));",
+      "const parsed = value === \"0000-02-01\" ? { success: true, data: value } : requestDate.safeParse(text(value));",
       "managed-worksheet-ledger.test.ts",
       "does not give a year-zero date"
     ],
@@ -622,6 +637,272 @@
       "    row(\"Gross amount\", \"PRIVATE-INVOICE-\"+invoice.id),",
       "proven-job-award-real-pdf.test.ts",
       "retains invoice identity and exact cents"
+    ],
+    [
+      "src/lib/reports/pdf-writer.ts",
+      "  const encoder = new TextEncoder();",
+      "  const encoder = new TextEncoder();\n// Whitespace and comment only.",
+      "pdf-writer.test.ts",
+      ""
+    ],
+    [
+      "src/lib/reports/pdf-text.ts",
+      "import type { PdfBlock } from \"./pdf-writer\";",
+      "import type { PdfBlock } from \"./pdf-writer\";\n// Whitespace and comment only.",
+      "pdf-html-text.test.ts",
+      ""
+    ],
+    [
+      "src/lib/invoicing/managed-worksheet-ledger.ts",
+      "import { createHash } from \"node:crypto\";",
+      "import { createHash } from \"node:crypto\";\n// Whitespace and comment only.",
+      "calendar-day-slices-guard.test.ts",
+      ""
+    ],
+    [
+      "src/lib/invoicing/managed-worksheet-ledger.ts",
+      "import { createHash } from \"node:crypto\";",
+      "import { createHash } from \"node:crypto\";\n// Whitespace and comment only.",
+      "managed-worksheet-ledger.test.ts",
+      ""
+    ],
+    [
+      "src/lib/reports/pdf-writer.ts",
+      "  const encoder = new TextEncoder();",
+      "  const encoder = new TextEncoder();\n// Whitespace and comment only.",
+      "proven-job-award-real-pdf.test.ts",
+      ""
+    ],
+    [
+      "src/lib/invoicing/managed-worksheet-ledger.ts",
+      "  const parsed = requestDate.safeParse(text(value));",
+      "  const timestamp = new Date().toISOString().slice(0, 10);\n  const parsed = requestDate.safeParse(text(value));",
+      "calendar-day-slices-guard.test.ts",
+      "allows no slice outside the list"
+    ],
+    [
+      "src/lib/invoicing/managed-worksheet-ledger.ts",
+      "Check the award terms for spending authority. This difference does not establish eligibility.",
+      "You may spend this.",
+      "managed-worksheet-ledger.test.ts",
+      "preserves explicit USD zero"
+    ],
+    [
+      "src/lib/invoicing/managed-worksheet-ledger.ts",
+      "<tr data-pdf-repeat>",
+      "<tr>",
+      "managed-worksheet-ledger.test.ts",
+      "retains late records and repeated invoice identity"
+    ],
+    [
+      "src/lib/invoicing/managed-worksheet-ledger.ts",
+      "<tr data-pdf-repeat>",
+      "<tr>",
+      "proven-job-award-real-pdf.test.ts",
+      "retains invoice identity and exact cents in the builtin"
+    ],
+    [
+      "src/lib/reports/pdf-text.ts",
+      "current.tag === \"thead\" && ",
+      "",
+      "pdf-html-text.test.ts",
+      "marks only the opted-in table head"
+    ],
+    [
+      "src/lib/reports/pdf-text.ts",
+      "...(repeatOnBreak ? { repeatOnBreak: true } : {})",
+      "...{}",
+      "pdf-html-text.test.ts",
+      "marks only the opted-in table head"
+    ],
+    [
+      "src/lib/reports/pdf-writer.ts",
+      "      if (repeat) tableHeading = wrapped[0];",
+      "      if (repeat) tableHeading = [];",
+      "pdf-writer.test.ts",
+      "repeats the right reference"
+    ],
+    [
+      "src/lib/reports/pdf-writer.ts",
+      "    if (block.kind !== \"row\" || block.repeatOnBreak) tableHeading = [];",
+      "    if (block.kind === \"row\" && block.repeatOnBreak) tableHeading = [];",
+      "pdf-writer.test.ts",
+      "repeats the right reference"
+    ],
+    [
+      "src/lib/reports/pdf-writer.ts",
+      "        if (y - style.leading < floorY) continueTable();",
+      "        // drop continued rows below the footer",
+      "pdf-writer.test.ts",
+      "repeats the right reference"
+    ],
+    [
+      "src/lib/reports/pdf-writer.ts",
+      "  \"☐\": \"[ ]\",",
+      "",
+      "pdf-writer.test.ts",
+      "preserves the empty checklist box"
+    ],
+    [
+      "src/lib/reports/pdf-writer.ts",
+      "  \"☐\": \"[ ]\",",
+      "  \"☐\": \"?\",",
+      "proven-job-award-real-pdf.test.ts",
+      "retains invoice identity and exact cents in the builtin"
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      "  if (heldCents === null || heldCents < BigInt(0)) {",
+      "  if (heldCents !== null && heldCents < BigInt(0)) {",
+      "managed-worksheet-ledger.test.ts",
+      "keeps observed status counts"
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      ".closeout, .checklist { break-inside: avoid; page-break-inside: avoid; }",
+      ".checklist { break-inside: avoid; page-break-inside: avoid; }",
+      "reimbursement-worksheet.test.ts",
+      "groups the closeout decision"
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      ".closeout, .checklist { break-inside: avoid; page-break-inside: avoid; }",
+      ".closeout { break-inside: avoid; page-break-inside: avoid; }",
+      "reimbursement-worksheet.test.ts",
+      "groups the closeout decision"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "periodStart: requestDate.optional(),",
+      "periodStart: z.string().optional(),",
+      "drawdown-worksheet-route.test.ts",
+      "rejects a nonexistent calendar day"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "periodEnd: requestDate.optional(),",
+      "periodEnd: z.string().optional(),",
+      "drawdown-worksheet-route.test.ts",
+      "rejects a nonexistent calendar day"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "project_id: z.literal(award.project_id).nullable(),",
+      "project_id: z.literal(award.project_id),",
+      "drawdown-worksheet-route.test.ts",
+      "includes a projectless historical invoice"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "project_id: z.literal(award.project_id).nullable(),",
+      "project_id: z.literal(award.project_id).nullish(),",
+      "drawdown-worksheet-route.test.ts",
+      "refuses a worksheet with invalid invoice evidence for missing"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "project_id: z.literal(award.project_id).nullable(),",
+      "project_id: z.string().nullable(),",
+      "drawdown-worksheet-route.test.ts",
+      "refuses a worksheet with invalid invoice evidence for project_id"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "workspace_id: z.literal(award.workspace_id), funding_award_id: z.literal(award.id),",
+      "workspace_id: z.string(), funding_award_id: z.literal(award.id),",
+      "drawdown-worksheet-route.test.ts",
+      "refuses a worksheet with invalid invoice evidence for workspace_id"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "funding_award_id: z.literal(award.id),",
+      "funding_award_id: z.string(),",
+      "drawdown-worksheet-route.test.ts",
+      "refuses a worksheet with invalid invoice evidence for funding_award_id"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "new Set(rows.data.map((row) => row.id)).size !== rows.data.length) {",
+      "false) {",
+      "drawdown-worksheet-route.test.ts",
+      "refuses a worksheet with invalid invoice evidence for duplicate"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "status: z.enum(BILLING_INVOICE_STATUSES), amount: exactAmountSchema",
+      "status: z.string(), amount: exactAmountSchema",
+      "drawdown-worksheet-route.test.ts",
+      "refuses a worksheet with invalid invoice evidence for status"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "status: z.enum(BILLING_INVOICE_STATUSES), amount: exactAmountSchema",
+      "status: z.enum(BILLING_INVOICE_STATUSES), amount: exactAmountSchema.nullable()",
+      "drawdown-worksheet-route.test.ts",
+      "refuses a worksheet with invalid invoice evidence for amount"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "/\\bpaid_date\\b/i.test(invoiceResult.error.message ?? \"\")",
+      "true",
+      "drawdown-worksheet-route.test.ts",
+      "as a missing payment date"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "costResult.count !== rows.data.length ||",
+      "false ||",
+      "drawdown-worksheet-route.test.ts",
+      "withholds period costs for capped"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "costResult.count !== rows.data.length ||",
+      "(costResult.count !== null && costResult.count !== rows.data.length) ||",
+      "drawdown-worksheet-route.test.ts",
+      "withholds period costs for uncounted"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "new Set(rows.data.map((row) => row.id)).size !== rows.data.length ||",
+      "false ||",
+      "drawdown-worksheet-route.test.ts",
+      "withholds period costs for duplicate"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "project_id: z.literal(award.project_id), entry_date: requestDate",
+      "project_id: z.string(), entry_date: requestDate",
+      "drawdown-worksheet-route.test.ts",
+      "withholds period costs for project"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "(periodStart && row.entry_date < periodStart)",
+      "false",
+      "drawdown-worksheet-route.test.ts",
+      "withholds period costs for before"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "(periodEnd && row.entry_date > periodEnd)",
+      "false",
+      "drawdown-worksheet-route.test.ts",
+      "withholds period costs for after"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "vendor_label: z.string().nullable(), amount: exactAmountSchema,",
+      "vendor_label: z.string().nullable(), amount: z.unknown(),",
+      "drawdown-worksheet-route.test.ts",
+      "withholds period costs for missing amount"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "vendor_label: z.string().nullable(), amount: exactAmountSchema,",
+      "vendor_label: z.string().nullable(), amount: z.coerce.string(),",
+      "drawdown-worksheet-route.test.ts",
+      "withholds period costs for fractional cent"
     ]
   ]
 }
