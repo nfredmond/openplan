@@ -55,7 +55,9 @@
     "report-artifacts-gate.test.ts",
     "report-pdf-pipeline.test.ts",
     "project-budget-complete-inputs-corrections.test.ts",
-    "project-budget-panel.test.tsx"
+    "project-budget-panel.test.tsx",
+    "project-controls-summary.test.ts",
+    "project-funding-profile-scan.test.ts"
   ],
   "lint": [
     "src/app/(app)/projects/[projectId]/_components/project-overview-tab.tsx",
@@ -99,9 +101,490 @@
     "src/components/my-work/my-work-board.tsx",
     "src/components/reports/report-creator.tsx",
     "src/test/report-creator.test.tsx",
-    "src/lib/my-work/stale-evidence.ts"
+    "src/lib/my-work/stale-evidence.ts",
+    "src/lib/projects/report-review-scope.ts",
+    "src/lib/projects/controls.ts",
+    "src/lib/projects/funding.ts",
+    "src/test/project-controls-summary.test.ts",
+    "src/test/project-funding-profile-scan.test.ts"
   ],
   "cases": [
+    [
+      "src/lib/projects/spine-readiness.ts",
+      "import { reportReviewCountLabel, reportReviewScope } from \"@/lib/projects/report-review-scope\";",
+      "// Harmless report wording mutation control.\nimport { reportReviewCountLabel, reportReviewScope } from \"@/lib/projects/report-review-scope\";",
+      "project-spine-readiness.test.ts",
+      ""
+    ],
+    [
+      "src/lib/projects/spine-readiness.ts",
+      "const reportScope = reportReviewScope(input.reports.reviewedCount);",
+      "const reportScope = \"\";",
+      "project-spine-readiness.test.ts",
+      "keeps singular report warnings scoped"
+    ],
+    [
+      "src/lib/projects/controls.ts",
+      "import { reportReviewScope } from \"@/lib/projects/report-review-scope\";",
+      "// Harmless report wording mutation control.\nimport { reportReviewScope } from \"@/lib/projects/report-review-scope\";",
+      "project-controls-summary.test.ts",
+      ""
+    ],
+    [
+      "src/lib/projects/controls.ts",
+      "detail: reportSummary?.reviewedReportCount === 0",
+      "detail: reportSummary?.reviewedReportCount === 99",
+      "project-controls-summary.test.ts",
+      "labels control report scope"
+    ],
+    [
+      "src/lib/projects/controls.ts",
+      "const reportScope = reportReviewScope(reportSummary?.reviewedReportCount);",
+      "const reportScope = \"\";",
+      "project-controls-summary.test.ts",
+      "keeps singular control advice scoped"
+    ],
+    [
+      "src/lib/projects/project-spine-crosslinks.ts",
+      "import { reportReviewCountLabel, reportReviewScope, reportReviewSuffix } from \"@/lib/projects/report-review-scope\";",
+      "// Harmless report wording mutation control.\nimport { reportReviewCountLabel, reportReviewScope, reportReviewSuffix } from \"@/lib/projects/report-review-scope\";",
+      "project-spine-crosslinks.test.ts",
+      ""
+    ],
+    [
+      "src/lib/projects/project-spine-crosslinks.ts",
+      "? \"No recent reports were checked for sources or comparisons.\"",
+      "? \"No evidence-backed or comparison-backed packet exists.\"",
+      "project-spine-crosslinks.test.ts",
+      "labels crosslink report scope"
+    ],
+    [
+      "src/lib/projects/project-spine-crosslinks.ts",
+      "input.evidenceBackedReportCount === 1 ? \"carries\" : \"carry\"",
+      "input.evidenceBackedReportCount === 1 ? \"carry\" : \"carry\"",
+      "project-spine-crosslinks.test.ts",
+      "evidence-backed packets"
+    ],
+    [
+      "src/lib/projects/project-spine-crosslinks.ts",
+      "const reportScope = reportReviewScope(input.reviewedReportCount);",
+      "const reportScope = \"\";",
+      "project-spine-crosslinks.test.ts",
+      "scopes unassessed crosslink advice"
+    ],
+    [
+      "src/lib/projects/funding.ts",
+      "import { reportReviewSuffix } from \"@/lib/projects/report-review-scope\";",
+      "// Harmless report wording mutation control.\nimport { reportReviewSuffix } from \"@/lib/projects/report-review-scope\";",
+      "project-funding-profile-scan.test.ts",
+      ""
+    ],
+    [
+      "src/lib/projects/funding.ts",
+      "? \"The most recent report has no visible comparison support for this project funding profile.\"",
+      "? \"No comparison-backed report is visible among the 1 most recent reports for this project funding profile.\"",
+      "project-funding-profile-scan.test.ts",
+      "labels funding report scope"
+    ],
+    [
+      "src/lib/projects/report-review-scope.ts",
+      "/** Labels the recent report sample without extending findings to all linked reports. */",
+      "/** Labels the recent report sample without extending findings to all linked reports. */\n// Harmless helper mutation control.",
+      "project-spine-readiness.test.ts",
+      ""
+    ],
+    [
+      "src/lib/projects/report-review-scope.ts",
+      "export function reportReviewScope(reviewedCount: number | undefined): string {\n  if (reviewedCount === undefined) return \"\";",
+      "export function reportReviewScope(reviewedCount: number | undefined): string {\n  if (reviewedCount === undefined) return \"Among all reports, \";",
+      "project-controls-summary.test.ts",
+      "labels control report scope"
+    ],
+    [
+      "src/lib/projects/report-review-scope.ts",
+      "if (reviewedCount === 0) return \"No recent reports were reviewed. \";",
+      "if (reviewedCount === 0) return \"Among the 0 most recent reports, \";",
+      "project-spine-readiness.test.ts",
+      "labels an empty linked report set"
+    ],
+    [
+      "src/lib/projects/report-review-scope.ts",
+      "if (reviewedCount === 1) return \"In the most recent report, \";",
+      "if (reviewedCount === 1) return \"Among the 1 most recent reports, \";",
+      "project-controls-summary.test.ts",
+      "keeps singular control advice scoped"
+    ],
+    [
+      "src/lib/projects/report-review-scope.ts",
+      "return `Among the ${reviewedCount} most recent reports, `;",
+      "return `Among all ${reviewedCount} linked reports, `;",
+      "project-controls-summary.test.ts",
+      "labels control report scope"
+    ],
+    [
+      "src/lib/projects/report-review-scope.ts",
+      "if (reviewedCount === 0) return \"no recent reports reviewed\";",
+      "if (reviewedCount === 0) return \"0 most recent reviewed\";",
+      "project-spine-crosslinks.test.ts",
+      "labels crosslink report scope"
+    ],
+    [
+      "src/lib/projects/report-review-scope.ts",
+      "if (reviewedCount === 1) return \"most recent report reviewed\";",
+      "if (reviewedCount === 1) return \"1 most recent reviewed\";",
+      "project-spine-readiness.test.ts",
+      "labels the reviewed report sample"
+    ],
+    [
+      "src/lib/projects/report-review-scope.ts",
+      "return `${reviewedCount} most recent reviewed`;",
+      "return `${reviewedCount} reviewed`;",
+      "project-spine-readiness.test.ts",
+      "labels the reviewed report sample"
+    ],
+    [
+      "src/lib/projects/report-review-scope.ts",
+      "if (reviewedCount === 1) return \" in the most recent report\";",
+      "if (reviewedCount === 1) return \" among the 1 most recent reports\";",
+      "project-spine-crosslinks.test.ts",
+      "labels crosslink report scope"
+    ],
+    [
+      "src/lib/projects/report-review-scope.ts",
+      "return ` among the ${reviewedCount} most recent reports`;",
+      "return ` among all ${reviewedCount} linked reports`;",
+      "project-funding-profile-scan.test.ts",
+      "labels funding report scope"
+    ],
+    [
+      "src/lib/projects/spine-readiness.ts",
+      ": input.reports.reviewedCount === 0\n          ? \"Check the reports before reusing a packet.\"",
+      ": input.reports.reviewedCount === 99\n          ? \"Check the reports before reusing a packet.\"",
+      "project-spine-readiness.test.ts",
+      "labels the reviewed report sample"
+    ],
+    [
+      "src/lib/projects/spine-readiness.ts",
+      ": (input.reports.reviewedCount ?? input.reports.count) === 1",
+      ": input.reports.count === 1",
+      "project-spine-readiness.test.ts",
+      "labels the reviewed report sample"
+    ],
+    [
+      "src/lib/projects/spine-readiness.ts",
+      ": input.reports.reviewedCount === 0\n            ? \"Review the recent reports before assessing packet evidence or freshness.\"",
+      ": input.reports.reviewedCount === 99\n            ? \"Review the recent reports before assessing packet evidence or freshness.\"",
+      "project-spine-readiness.test.ts",
+      "labels the reviewed report sample"
+    ],
+    [
+      "src/lib/projects/project-spine-crosslinks.ts",
+      "input.reviewedReportCount === 0\n          ? \"No recent reports were checked for sources or comparisons.\"",
+      "input.reviewedReportCount === 99\n          ? \"No recent reports were checked for sources or comparisons.\"",
+      "project-spine-crosslinks.test.ts",
+      "labels crosslink report scope"
+    ],
+    [
+      "src/lib/projects/funding.ts",
+      ": input.reviewedReportCount === 0\n            ? \"No recent reports were reviewed for comparison support in this project funding profile.\"",
+      ": input.reviewedReportCount === 99\n            ? \"No recent reports were reviewed for comparison support in this project funding profile.\"",
+      "project-funding-profile-scan.test.ts",
+      "labels funding report scope"
+    ],
+    [
+      "src/lib/projects/funding.ts",
+      ": input.reviewedReportCount === 1\n              ? \"The most recent report has no visible comparison support for this project funding profile.\"",
+      ": input.reviewedReportCount === 99\n              ? \"The most recent report has no visible comparison support for this project funding profile.\"",
+      "project-funding-profile-scan.test.ts",
+      "labels funding report scope"
+    ],
+    [
+      "src/lib/projects/report-review-scope.ts",
+      "/** Labels the recent report sample without extending findings to all linked reports. */",
+      "/** Labels the recent report sample without extending findings to all linked reports. */\n// Harmless helper mutation control.",
+      "project-controls-summary.test.ts",
+      ""
+    ],
+    [
+      "src/lib/projects/report-review-scope.ts",
+      "/** Labels the recent report sample without extending findings to all linked reports. */",
+      "/** Labels the recent report sample without extending findings to all linked reports. */\n// Harmless helper mutation control.",
+      "project-spine-crosslinks.test.ts",
+      ""
+    ],
+    [
+      "src/lib/projects/report-review-scope.ts",
+      "/** Labels the recent report sample without extending findings to all linked reports. */",
+      "/** Labels the recent report sample without extending findings to all linked reports. */\n// Harmless helper mutation control.",
+      "project-funding-profile-scan.test.ts",
+      ""
+    ],
+    [
+      "src/lib/projects/spine-readiness.ts",
+      "The most recent packet looks current based on the recorded checks.",
+      "The linked packets look current.",
+      "project-spine-readiness.test.ts",
+      "labels the reviewed report sample"
+    ],
+    [
+      "src/lib/projects/spine-readiness.ts",
+      "? reportScope + reportHeadline",
+      "? reportHeadline",
+      "project-spine-readiness.test.ts",
+      "labels an empty linked report set"
+    ],
+    [
+      "src/lib/projects/spine-readiness.ts",
+      "reportStatus === \"ready_current\" && input.reports.reviewedCount === 0 ? \"stale_needs_review\" : reportStatus",
+      "reportStatus",
+      "project-spine-readiness.test.ts",
+      "labels the reviewed report sample"
+    ],
+    [
+      "src/lib/projects/spine-readiness.ts",
+      "!reportScope || recentPacketIsCurrent",
+      "!reportScope",
+      "project-spine-readiness.test.ts",
+      "labels the reviewed report sample"
+    ],
+    [
+      "src/lib/projects/report-review-scope.ts",
+      "if (reviewedCount === undefined || reviewedCount === 0) return \"\";",
+      "if (reviewedCount === undefined || reviewedCount === 0) return \" reported for all\";",
+      "project-spine-crosslinks.test.ts",
+      "labels crosslink report scope"
+    ],
+    [
+      "src/lib/projects/project-spine-crosslinks.ts",
+      "const missedReview = input.reportRecordCount > 0 && input.reviewedReportCount === 0;",
+      "const missedReview = false;",
+      "project-spine-crosslinks.test.ts",
+      "labels crosslink report scope"
+    ],
+    [
+      "src/lib/projects/project-spine-crosslinks.ts",
+      "input.reportAttentionCount > 0 || missedReview",
+      "input.reportAttentionCount > 0",
+      "project-spine-crosslinks.test.ts",
+      "labels crosslink report scope"
+    ],
+    [
+      "src/lib/projects/project-spine-crosslinks.ts",
+      "Check the linked reports for a scenario comparison.",
+      "No scenario comparison exists.",
+      "project-spine-crosslinks.test.ts",
+      "labels crosslink report scope"
+    ],
+    [
+      "src/lib/projects/project-spine-crosslinks.ts",
+      "? \"no reports checked for comparisons\" : \"no linked reports\"",
+      "? \"no reports checked for comparisons\" : \"no packets\"",
+      "project-spine-crosslinks.test.ts",
+      "distinguishes no linked reports"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/page.tsx",
+      "The project shows up to four reports.",
+      "The project lists up to four reports.",
+      "project-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/project-posture-header.tsx",
+      "description=\"Review the next steps for the reports listed below.\"",
+      "description={\"Review the next steps for the reports listed below.\"}",
+      "project-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/project-posture-header.tsx",
+      "Showing the most recent report",
+      "Showing 1 most recent reports",
+      "project-detail-page.test.tsx",
+      "names one reviewed report and its packet"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/project-posture-header.tsx",
+      "Most recent packet current",
+      "Recent packets current",
+      "project-detail-page.test.tsx",
+      "names one reviewed report and its packet"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/project-posture-header.tsx",
+      "The most recent packet is current",
+      "The recent packets are current",
+      "project-detail-page.test.tsx",
+      "names one reviewed report and its packet"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/project-posture-header.tsx",
+      "{reportAttentionCount === 1 ? \"needs\" : \"need\"}",
+      "need",
+      "project-detail-page.test.tsx",
+      "reviews an older unassessed report"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/project-posture-header.tsx",
+      "An administrator needs to finish setting up regional plan links.",
+      "Run the latest migration.",
+      "project-detail-page.test.tsx",
+      "gives staff a setup step"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/project-posture-header.tsx",
+      "Checks cover up to four recent reports.",
+      "Checks cover the four most recent reports.",
+      "project-detail-page.test.tsx",
+      "keeps the four-report scope visible"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/page.tsx",
+      "      .from(\"reports\")\n      .select(\n        \"id, workspace_id, project_id, title, summary, report_type, status, updated_at, generated_at, latest_artifact_kind\",\n        { count: \"exact\" }\n      )\n      .eq(\"workspace_id\", project.workspace_id)\n      .eq(\"project_id\", project.id)\n      .order(\"updated_at\", { ascending: false })\n      .order(\"id\", { ascending: false })\n      .limit(4);\n",
+      "      .from(\"reports\")\n      .select(\n        \"id, project_id, title, summary, report_type, status, updated_at, generated_at, latest_artifact_kind\",\n        { count: \"exact\" }\n      )\n      .eq(\"workspace_id\", project.workspace_id)\n      .eq(\"project_id\", project.id)\n      .order(\"updated_at\", { ascending: false })\n      .order(\"id\", { ascending: false })\n      .limit(4);\n",
+      "project-detail-page.test.tsx",
+      "keeps the four-report scope visible"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/page.tsx",
+      "      .from(\"reports\")\n      .select(\n        \"id, workspace_id, project_id, title, summary, report_type, status, updated_at, generated_at, latest_artifact_kind\",\n        { count: \"exact\" }\n      )\n      .eq(\"workspace_id\", project.workspace_id)\n      .eq(\"project_id\", project.id)\n      .order(\"updated_at\", { ascending: false })\n      .order(\"id\", { ascending: false })\n      .limit(4);\n",
+      "      .from(\"reports\")\n      .select(\n        \"id, workspace_id, project_id, title, summary, report_type, status, updated_at, generated_at, latest_artifact_kind\",\n        { count: \"planned\" }\n      )\n      .eq(\"workspace_id\", project.workspace_id)\n      .eq(\"project_id\", project.id)\n      .order(\"updated_at\", { ascending: false })\n      .order(\"id\", { ascending: false })\n      .limit(4);\n",
+      "project-detail-page.test.tsx",
+      "keeps the four-report scope visible"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/page.tsx",
+      "      .from(\"reports\")\n      .select(\n        \"id, workspace_id, project_id, title, summary, report_type, status, updated_at, generated_at, latest_artifact_kind\",\n        { count: \"exact\" }\n      )\n      .eq(\"workspace_id\", project.workspace_id)\n      .eq(\"project_id\", project.id)\n      .order(\"updated_at\", { ascending: false })\n      .order(\"id\", { ascending: false })\n      .limit(4);\n",
+      "      .from(\"reports\")\n      .select(\n        \"id, workspace_id, project_id, title, summary, report_type, status, updated_at, generated_at, latest_artifact_kind\",\n        { count: \"exact\" }\n      )\n      .eq(\"workspace_id\", project.id)\n      .eq(\"project_id\", project.id)\n      .order(\"updated_at\", { ascending: false })\n      .order(\"id\", { ascending: false })\n      .limit(4);\n",
+      "project-detail-page.test.tsx",
+      "keeps the four-report scope visible"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/page.tsx",
+      "      .from(\"reports\")\n      .select(\n        \"id, workspace_id, project_id, title, summary, report_type, status, updated_at, generated_at, latest_artifact_kind\",\n        { count: \"exact\" }\n      )\n      .eq(\"workspace_id\", project.workspace_id)\n      .eq(\"project_id\", project.id)\n      .order(\"updated_at\", { ascending: false })\n      .order(\"id\", { ascending: false })\n      .limit(4);\n",
+      "      .from(\"reports\")\n      .select(\n        \"id, workspace_id, project_id, title, summary, report_type, status, updated_at, generated_at, latest_artifact_kind\",\n        { count: \"exact\" }\n      )\n      .eq(\"workspace_id\", project.workspace_id)\n      .eq(\"project_id\", project.workspace_id)\n      .order(\"updated_at\", { ascending: false })\n      .order(\"id\", { ascending: false })\n      .limit(4);\n",
+      "project-detail-page.test.tsx",
+      "keeps the four-report scope visible"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/page.tsx",
+      "      .from(\"reports\")\n      .select(\n        \"id, workspace_id, project_id, title, summary, report_type, status, updated_at, generated_at, latest_artifact_kind\",\n        { count: \"exact\" }\n      )\n      .eq(\"workspace_id\", project.workspace_id)\n      .eq(\"project_id\", project.id)\n      .order(\"updated_at\", { ascending: false })\n      .order(\"id\", { ascending: false })\n      .limit(4);\n",
+      "      .from(\"reports\")\n      .select(\n        \"id, workspace_id, project_id, title, summary, report_type, status, updated_at, generated_at, latest_artifact_kind\",\n        { count: \"exact\" }\n      )\n      .eq(\"workspace_id\", project.workspace_id)\n      .eq(\"project_id\", project.id)\n      .order(\"updated_at\", { ascending: true })\n      .order(\"id\", { ascending: false })\n      .limit(4);\n",
+      "project-detail-page.test.tsx",
+      "keeps the four-report scope visible"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/page.tsx",
+      "      .from(\"reports\")\n      .select(\n        \"id, workspace_id, project_id, title, summary, report_type, status, updated_at, generated_at, latest_artifact_kind\",\n        { count: \"exact\" }\n      )\n      .eq(\"workspace_id\", project.workspace_id)\n      .eq(\"project_id\", project.id)\n      .order(\"updated_at\", { ascending: false })\n      .order(\"id\", { ascending: false })\n      .limit(4);\n",
+      "      .from(\"reports\")\n      .select(\n        \"id, workspace_id, project_id, title, summary, report_type, status, updated_at, generated_at, latest_artifact_kind\",\n        { count: \"exact\" }\n      )\n      .eq(\"workspace_id\", project.workspace_id)\n      .eq(\"project_id\", project.id)\n      .order(\"updated_at\", { ascending: false })\n      .order(\"id\", { ascending: true })\n      .limit(4);\n",
+      "project-detail-page.test.tsx",
+      "keeps the four-report scope visible"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/page.tsx",
+      "      .from(\"reports\")\n      .select(\n        \"id, workspace_id, project_id, title, summary, report_type, status, updated_at, generated_at, latest_artifact_kind\",\n        { count: \"exact\" }\n      )\n      .eq(\"workspace_id\", project.workspace_id)\n      .eq(\"project_id\", project.id)\n      .order(\"updated_at\", { ascending: false })\n      .order(\"id\", { ascending: false })\n      .limit(4);\n",
+      "      .from(\"reports\")\n      .select(\n        \"id, workspace_id, project_id, title, summary, report_type, status, updated_at, generated_at, latest_artifact_kind\",\n        { count: \"exact\" }\n      )\n      .eq(\"workspace_id\", project.workspace_id)\n      .eq(\"project_id\", project.id)\n      .order(\"updated_at\", { ascending: false })\n      .order(\"id\", { ascending: false })\n      .limit(3);\n",
+      "project-detail-page.test.tsx",
+      "keeps the four-report scope visible"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/page.tsx",
+      "data.length !== Math.min(4, count)",
+      "data.length !== count",
+      "project-detail-page.test.tsx",
+      "keeps the four-report scope visible"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/page.tsx",
+      "count < 0 || !Array.isArray(data)",
+      "count <= 0 || !Array.isArray(data)",
+      "project-detail-page.test.tsx",
+      "shows an empty reporting state"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/page.tsx",
+      "    if (count === null || !Number.isSafeInteger(count) || count < 0 || !Array.isArray(data) ||\n        data.length !== Math.min(4, count)) return unavailable;\n",
+      "    if (count !== null && data.length !== Math.min(4, count)) return unavailable;\n",
+      "project-detail-page.test.tsx",
+      "withholds recent report conclusions on a missing count"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/page.tsx",
+      "    if (count === null || !Number.isSafeInteger(count) || count < 0 || !Array.isArray(data) ||\n        data.length !== Math.min(4, count)) return unavailable;\n",
+      "    if (count >= 0 && data.length !== Math.min(4, count)) return unavailable;\n",
+      "project-detail-page.test.tsx",
+      "withholds recent report conclusions on a negative count"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/page.tsx",
+      "    if (count === null || !Number.isSafeInteger(count) || count < 0 || !Array.isArray(data) ||\n        data.length !== Math.min(4, count)) return unavailable;\n",
+      "    if (data.length !== Math.min(4, Math.floor(count))) return unavailable;\n",
+      "project-detail-page.test.tsx",
+      "withholds recent report conclusions on a fractional count"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/page.tsx",
+      "    if (count === null || !Number.isSafeInteger(count) || count < 0 || !Array.isArray(data) ||\n        data.length !== Math.min(4, count)) return unavailable;\n",
+      "    if (!data) return { ...result, data: [] };\n    if (count === null || !Number.isSafeInteger(count) || count < 0 || !Array.isArray(data) ||\n        data.length !== Math.min(4, count)) return unavailable;\n",
+      "project-detail-page.test.tsx",
+      "withholds recent report conclusions on a missing rows"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/page.tsx",
+      "data.length !== Math.min(4, count)",
+      "data.length > Math.min(4, count)",
+      "project-detail-page.test.tsx",
+      "withholds recent report conclusions on a short page"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/page.tsx",
+      "    if (count === null || !Number.isSafeInteger(count) || count < 0 || !Array.isArray(data) ||\n        data.length !== Math.min(4, count)) return unavailable;\n",
+      "    if (data?.length === 0) return result;\n    if (count === null || !Number.isSafeInteger(count) || count < 0 || !Array.isArray(data) ||\n        data.length !== Math.min(4, count)) return unavailable;\n",
+      "project-detail-page.test.tsx",
+      "withholds recent report conclusions on a empty page"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/page.tsx",
+      "data.length !== Math.min(4, count)",
+      "data.length < Math.min(4, count)",
+      "project-detail-page.test.tsx",
+      "withholds recent report conclusions on a too many rows"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/page.tsx",
+      "row?.workspace_id !== project.workspace_id || row.project_id !== project.id",
+      "row?.workspace_id !== project.workspace_id",
+      "project-detail-page.test.tsx",
+      "withholds recent report conclusions on a wrong project"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/page.tsx",
+      "row?.workspace_id !== project.workspace_id || row.project_id !== project.id",
+      "row.project_id !== project.id",
+      "project-detail-page.test.tsx",
+      "withholds recent report conclusions on a wrong workspace"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/page.tsx",
+      "!row.id.trim() || ids.has(row.id)",
+      "ids.has(row.id)",
+      "project-detail-page.test.tsx",
+      "withholds recent report conclusions on a missing ID"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/page.tsx",
+      "!row.id.trim() || ids.has(row.id)",
+      "!row.id.trim()",
+      "project-detail-page.test.tsx",
+      "withholds recent report conclusions on a duplicate ID"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/page.tsx",
+      "    return result;\n  } catch {\n    return unavailable;",
+      "    return result;\n  } catch {\n    return { data: [], count: 0, error: null };",
+      "project-detail-page.test.tsx",
+      "withholds recent report conclusions on a thrown read"
+    ],
     [
       "src/components/reports/report-creator.tsx",
       "parts.join(\" \")",
