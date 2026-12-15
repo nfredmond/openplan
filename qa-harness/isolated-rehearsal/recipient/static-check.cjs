@@ -39,6 +39,40 @@ async function main() {
   const raw = fs.readFileSync(path.join(R.HARNESS, 'qa-harness/award-job-journey.js'), 'utf8');
   const helper = fs.readFileSync(path.join(R.HARNESS, 'qa-harness/journey-browser-lib.js'), 'utf8');
   const { replaceField, checkRule } = require('./recipient-steps.cjs');
+  const { JSDOM } = createRequire(path.join(SOURCE, 'openplan/package.json'))('jsdom');
+  const paid = { reference: 'A1', recipient: 'Town', status: 'Paid', period: 'Q1', category: 'roads', amount: 100 };
+  const card = '<article aria-label="Claim A1 for Town">Town. Claim A1. Q1 roads. <span data-slot="badge" data-tone="success">Paid</span> · paid 2026-12-12 · $100.00 claimed · $10.00 retained · $90.00 net. No backup attached.</article>';
+  // JSDOM has no layout. Browser checks exercise actual CSS and geometry.
+  function inspectCard(html, expected = paid) {
+    const { window } = new JSDOM(html);
+    try {
+      const proto = window.HTMLElement.prototype;
+      Object.defineProperty(proto, 'innerText', { get() { return this.textContent; } });
+      proto.getClientRects = function () { return this.hidden ? [] : [1]; };
+      proto.checkVisibility = function () { return !this.hidden; };
+      const found = S.claimRecord(expected.reference, expected.recipient, window.document);
+      S.validateDisplay(S.claimSnapshot(found), expected);
+    } finally { window.close(); }
+  }
+  await record('closed claim has a name and needs no action', () => inspectCard(card));
+  await record('harmless unrelated claim and padding survive', () => inspectCard(card.replace('A1 for Town','A10 for Town') + card.replace('<article','<article class="small"')));
+  for (const [what, html, why] of [
+    ['recipient', card.replace('for Town', 'for County'), /Missing or duplicate/],
+    ['reference', card.replace('A1 for','A10 for'), /Missing or duplicate/],
+    ['duplicate', card + card, /Missing or duplicate/],
+    ['hidden', card.replace('<article','<article hidden'), /Hidden claim/],
+    ['excluded', card.replace('<article','<article aria-hidden="true"'), /Hidden claim/],
+    ['hidden badge', card.replace('<span','<span hidden'), /hidden or duplicate/],
+    ['old badge', card.replace('Paid</span>', 'Approved</span> Paid'), /Wrong saved status/],
+    ['paid date', card.replace('2026-12-12','2026-12-13'), /Wrong date/],
+    ['retention', card.replace('10.00 retained','10.01 retained'), /Wrong claim amounts/],
+    ['net', card.replace('90.00 net','89.99 net'), /Wrong claim amounts/],
+    ['action', card.replace('</article>','<button>Paid</button></article>'), /still has actions/],
+  ]) await record('broken claim ' + what + ' fails', () => assert.throws(() => inspectCard(html), why));
+  const denial = card.replace('Paid</span>', 'Denied</span>').replace('paid 2026-12-12', 'Denied because: Synthetic denial: this expense lacks the requested supporting record.');
+  const denied = { ...paid, status: 'Denied' };
+  await record('denial retains reason', () => inspectCard(denial, denied));
+  await record('broken displayed denial reason fails', () => assert.throws(() => inspectCard(denial.replace('record.', '...'), denied), /Wrong denial reason/));
   function changeNote(previous, mode) {
     const field = { value: previous };
     let ctrl = false, all = false;

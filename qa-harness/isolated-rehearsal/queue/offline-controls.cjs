@@ -153,13 +153,13 @@ for (const [url, method, body] of [
   ['http://localhost:3590' + scope.write.route, 'POST', '{"recordType":"decision"}'],
   ['http://localhost:3590/api/invoicing/invoices/' + uuid, 'PATCH', '{"status":"paid"}'],
 ]) good(() => assert.equal(S.browserAllowed(url, method, null, scope, body), false));
-good(() => assert.deepEqual(browser.catalog('ef0fb633c4a470b02008f3c36cb3004f9fb53e61'), { expected: 459, latest: '20261212022752' }));
+good(() => assert.deepEqual(browser.catalog('e85d92fbc74f1d42800ae819ed17d0a7edc5aa3f'), { expected: 461, latest: '20261215000200' }));
 bad(() => browser.catalog('9451604a21e24a62b9738fbe49b1c36e622f2af3'), /build/);
-const env = { actualMigrationCount: 459, actualMigrationLatest: '20261212022752', appOrigin: browser.ORIGIN, buildId: 'synthetic-build', buildTree: browser.HARNESS,
-  commit: 'ef0fb633c4a470b02008f3c36cb3004f9fb53e61', mailpitOrigin: browser.MAIL, productionMode: 'next-start', stackApiOrigin: browser.AUTH, stackProjectId: 'award1212' };
+const env = { actualMigrationCount: 461, actualMigrationLatest: '20261215000200', appOrigin: browser.ORIGIN, buildId: 'synthetic-build', buildTree: browser.HARNESS,
+  commit: 'e85d92fbc74f1d42800ae819ed17d0a7edc5aa3f', mailpitOrigin: browser.MAIL, productionMode: 'next-start', stackApiOrigin: browser.AUTH, stackProjectId: 'award1212' };
 good(() => browser.validateEnvironment({ ...env, buildId: 'harmless-build-label' }));
 bad(() => browser.validateEnvironment({ ...env, buildTree: path.dirname(browser.HARNESS) }), /adjacent pinned/);
-bad(() => browser.validateEnvironment({ ...env, actualMigrationCount: 458 }));
+bad(() => browser.validateEnvironment({ ...env, actualMigrationCount: 459 }));
 const confirmation = { To: [{ Address: 'synthetic@openplan.test' }], Text: browser.AUTH + '/auth/v1/verify?type=signup&token=synthetic-test-token&redirect_to=' + encodeURIComponent(browser.ORIGIN + '/auth/callback') };
 good(() => assert.equal(new URL(browser.confirmationUrl(confirmation)).origin, browser.AUTH));
 bad(() => browser.confirmationUrl({ ...confirmation, Text: confirmation.Text.replace('type=signup', 'type=recovery') }), /signup/);
@@ -177,7 +177,15 @@ const keyRows = [1440,390].flatMap(width => ['overflow','project','opportunity',
   kind: 'keyboard-activation', width, name, key: 'Enter', tag: name === 'overflow' ? 'SUMMARY' : 'A', tabs: 4,
   order: 0, visible: true, focus: true, image: 'key-'+name+'-'+width+'.png',
 })));
-complete.responses.push(...keyRows);
+const deadlines = [
+  { kind:'deadline', width:1440, offset:720, browserDay:'2026-12-31', utcDay:'2027-01-01', dueOn:'2027-01-08', relative:'In 7 days', visible:true, overdue:false },
+  { kind:'deadline', width:390, offset:-840, browserDay:'2027-01-01', utcDay:'2027-01-01', dueOn:'2027-01-08', relative:'In 7 days', visible:true, overdue:false }
+];
+complete.responses.push(...deadlines, ...keyRows);
+for (const error of [{width:390},{offset:0},{browserDay:'2027-01-01'},{dueOn:'2027-01-07'}, {relative:'In 8 days'},{visible:false},{overdue:true}]) {
+  bad(() => S.validateCompletion({ ...complete, responses: complete.responses.map(row =>
+    row.kind === 'deadline' && row.width === 1440 ? {...row,...error} : row) }), /zones|dates|deadline/);
+}
 good(() => S.validateCompletion(complete));
 good(() => S.validateCompletion({ ...complete, responses: complete.responses.map(r => ({...r,tabs: 11})) }));
 bad(() => S.validateCompletion({ ...complete, responses: complete.responses.slice(0,-1) }), /keyboard/);

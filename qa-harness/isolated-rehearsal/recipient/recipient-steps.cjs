@@ -30,7 +30,7 @@ async function recipient(ctx) {
   O.executor = { agent: 'GitHub Actions Node and Puppeteer', model: null, role: 'scripted synthetic workspace owner', evidence: 'scripted local exercise, no acceptance claim' };
   O.synthetic = { workspaceId: ids.workspaceId, programId: null, measureId: null, recipientId: null, periods: [], claims: [] };
   O.setup = { publicEndpointFallbacks: [], mode: 'All fixture creation uses visible product controls. No direct API setup.' };
-  O.limitations.push('One workspace owner acts as filer and reviewer. No independent municipal recipient access or role isolation.', 'No attached Knowledge Base document is created. The exercise checks the truthful missing-backup state.', 'The statement is an actual HTML response, not PDF. Statements may summarize the first effective rule for the year; review amendments manually.', 'No public sharing, real payment, expenditure report, output report, reconciliation, RLS, concurrency or screen-reader proof.');
+  O.limitations.push('One workspace owner acts as filer and reviewer. No independent municipal recipient access or role isolation.', 'No attached Knowledge Base document is created. The exercise checks the truthful missing-backup state.', 'The annual statement is an HTML response. This exercise covers two recorded purposes in one fiscal year.', 'No public sharing, real payment, expenditure report, output report, reconciliation, RLS, concurrency or screen-reader proof.');
   for (const dir of ['screens', 'pages', 'artifacts']) fs.mkdirSync(path.join(out, dir), { recursive: true });
   const screen = createScreen({ page, B, observations: O, out, scrub, axeSource });
   const label = path.basename(out);
@@ -66,12 +66,7 @@ async function recipient(ctx) {
     return { body, sent };
   }
   async function claimCard(reference) {
-    const handle = await page.evaluateHandle(ref => {
-      const meta = [...document.querySelectorAll('div')].find(el => !el.children.length && el.textContent.includes('Claim ' + ref));
-      let node = meta;
-      while (node && !(node.classList.contains('p-4') && node.querySelector('button'))) node = node.parentElement;
-      return node;
-    }, reference);
+    const handle = await page.evaluateHandle(S.claimRecord, reference, recipientName);
     assert.ok(handle.asElement(), 'Claim card not displayed: ' + reference);
     return handle.asElement();
   }
@@ -97,10 +92,12 @@ async function recipient(ctx) {
   }
   async function claimText(reference, status, period, category) {
     const card = await claimCard(reference);
-    const text = await card.evaluate(el => el.innerText);
-    for (const required of [recipientName, reference, status, period, category, 'No backup attached']) assert.ok(text.includes(required), 'Claim display omitted ' + required);
-    assert.ok(!text.includes('Backup records unavailable'), 'Failed backup read is not an empty backup list');
-    O.comparisons.push({ kind: 'claim-display', reference, status, period, category, text: scrub(text) });
+    const snapshot = await card.evaluate(S.claimSnapshot);
+    const entries = O.synthetic.claims.filter(entry => entry.reference === reference);
+    assert.equal(entries.length, 1, 'Wrong source claim count');
+    S.validateDisplay(snapshot, { reference, recipient: recipientName, status, period, category, amount: entries[0].amount });
+    const { text, buttons, badge } = snapshot;
+    O.comparisons.push({ kind: 'claim-display', reference, status, period, category, text: scrub(text), buttons, badge });
     return text;
   }
   async function ledger(expected) {
@@ -276,13 +273,8 @@ async function recipient(ctx) {
   });
   await step('deny-visible', async () => {
     await transition(denied, 'Denied', 'denied');
-    const text = await claimText(denied.reference, 'Denied', later.name, 'new_access');
-    assert.ok(text.includes('Denied because: Synthetic denial:'));
-    for (const claim of [paid, denied]) {
-      const card = await claimCard(claim.reference);
-      const labels = await card.$$eval('button', buttons => buttons.map(el => el.innerText.trim()));
-      assert.ok(!labels.some(text => ['Approved', 'Paid', 'Denied', 'Submitted', 'Under review'].includes(text)), 'Terminal claim offers another decision');
-    }
+    await claimText(paid.reference, 'Paid', early.name, 'old_streets');
+    await claimText(denied.reference, 'Denied', later.name, 'new_access');
     await ledger({ asked: 100, paid: 90, waiting: 0, remaining: 1900 }); await screen('final-ledger');
   });
   await step('statement-visible-open-and-retain', async () => {
@@ -370,6 +362,8 @@ async function recipient(ctx) {
     await page.setViewport({ width: 390, height: 900 });
     await go('/programs/' + O.synthetic.programId); await go('/programs'); await go('/programs/' + O.synthetic.programId); await go(route());
     await ledger({ asked: 100, paid: 90, waiting: 0, remaining: 1900 });
+    await claimText(paid.reference, 'Paid', early.name, 'old_streets');
+    await claimText(denied.reference, 'Denied', later.name, 'new_access');
     await screen('phone-navigation-return');
   });
 }

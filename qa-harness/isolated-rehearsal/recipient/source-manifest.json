@@ -1,5 +1,5 @@
 {
-  "candidate": "55961bdc4482bb3c168f5ae4c856e86b49ff23c4",
+  "candidate": "e85d92fbc74f1d42800ae819ed17d0a7edc5aa3f",
   "sources": {
     "openplan/src/lib/measures/fund.ts": "67928893471c587116c59f341edc5ca071c34b52c75a48167ed38809bb39726f",
     "openplan/src/lib/measures/allocation.ts": "f6ab5595d75cb32114066f119019ab158eecb46cee1e825357c5f911727a8361",
@@ -11,7 +11,7 @@
     "openplan/src/components/programs/program-creator.tsx": "1ac0bddec67459f3c31fd47d2ea497c37a355c40434ad34a88ef0eb9deb5e590",
     "openplan/src/app/(app)/programs/[programId]/measure/page.tsx": "236dcfd32764eda3c5882a98068e6e5c083242ec811ff1782f2d35db78381db7",
     "openplan/src/components/measures/claim-composer.tsx": "d4b9ea19aa50fbc706deb6f4c9421a96c3bb95c15a69bf5baaf22e25a5893c81",
-    "openplan/src/components/measures/claim-decision-controls.tsx": "956fcebc022d4f8e556ab4f2754082825f750c2456dad3e9ade6a954bbaee64f",
+    "openplan/src/components/measures/claim-decision-controls.tsx": "4556fc11892c7210c3b17d0dff153b4ead32b3be233c0ba224cf24eac89a729a",
     "openplan/src/components/measures/measure-fund-setup.tsx": "e30b78bf88c1adf423d7d6bc6b3abd734dfc2693816547def4bb98c2b1da9bee",
     "openplan/src/components/measures/measure-fund-panel.tsx": "9955b634a9aa2bc5a35055922164ab4f3849f4cd2c25a60851d2e053e973272e",
     "openplan/src/components/measures/measure-public-share-control.tsx": "5929a8d4f411a2f64a3727b8bf3cc1786a9e93e61d4cbd857fa38567af142565",
@@ -39,7 +39,7 @@
     "openplan/supabase/migrations/20261215000100_measure_claim_decision_custody.sql": "f86b09ff07ddfe7805f592b0ffc37e3aba4893e5d2a180823331ec1d3111c336",
     "openplan/supabase/migrations/20261215000200_measure_allocation_cap_custody.sql": "b019332389ff526e8269b2e6366a084b9016d343f2a1a1461abeadde69eb913d"
   },
-  "harnessCommit": "55961bdc4482bb3c168f5ae4c856e86b49ff23c4",
+  "harnessCommit": "e85d92fbc74f1d42800ae819ed17d0a7edc5aa3f",
   "harnessSources": {
     "qa-harness/award-job-journey.js": "9942b8b43916007d0c8dd3ca9928834720b6805a8485b3b1c1c4682b0161284d",
     "qa-harness/journey-browser-lib.js": "aa5462d5aa3e5049f4c7337361908eb8e16e1174fb6a6a3ac4aa8e2d6ad7067a",

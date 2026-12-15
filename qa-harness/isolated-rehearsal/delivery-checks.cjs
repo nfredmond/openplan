@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createRequire } = require('node:module');
 const { verify, compileJourney, inspectRows } = require('./follow.cjs');
-const { readDisclosure } = require('./report/report-steps.cjs');
+const { readDisclosure, sourceNavigation } = require('./report/report-steps.cjs');
 const origin = 'http://localhost:3590';
 const root = process.cwd();
 const file = path.join(root, 'qa-harness/award-job-journey.js');
@@ -24,7 +24,7 @@ function markup(html, surface) {
     proto.getClientRects = function () { return this.hidden ? [] : [1]; };
     proto.checkVisibility = function () { return !this.hidden; };
     global.document = window.document;
-    return inspectRows(surface);
+    return surface === 'source' ? sourceNavigation() : inspectRows(surface);
   } finally { delete global.document; window.close(); }
 }
 for (const point of ['open', 'closed']) {
@@ -61,6 +61,18 @@ for (const point of ['open', 'closed']) {
     }
   }
 }
+const sourceLinks = '<nav aria-label="Source code and license"><a href="https://github.com/nfredmond/openplan">Source repository</a><a href="https://github.com/nfredmond/openplan/blob/main/LICENSE">Apache-2.0 license text</a></nav>';
+const checkLinks = html => markup(html, 'source');
+assert.equal(checkLinks(sourceLinks).length, 2); counts.ordinary++;
+assert.deepEqual(checkLinks('<!-- Comment -->' + sourceLinks), checkLinks(sourceLinks)); counts.harmless++;
+for (const broken of [
+  sourceLinks.replaceAll('nav', 'div'), sourceLinks.replace('license"', 'licenses"'), sourceLinks + sourceLinks,
+  sourceLinks.replace('<nav','<nav hidden'), sourceLinks.replace('<a','<a aria-hidden="true"'),
+  sourceLinks.replace('<a','<a tabindex="-1"'), sourceLinks.replace('/LICENSE','/MISSING'),
+  sourceLinks.replace('Source repository','Source'), sourceLinks.replace('<nav','<nav role="presentation"'),
+]) {
+  assert.throws(() => checkLinks(broken), /source navigation|source links/); counts.faults++;
+}
 const example = 'Nevada County screening run on 2026-03-24 had a maximum absolute percent error of 237.62%, the largest in the published examples. The comparison used modeled traffic volumes from the AequilibraE screening runtime and Caltrans 2023 priority counts (five-station subset). The run remains “internal prototype only”. This sample sets no error bound for another run.';
 const cases = {
   landing: 'A screening result can guide a closer look. It cannot establish a forecast, an engineering design or a CEQA determination. Coverage varies by source and place. Missing data do not mean that no crashes, trips or other events occurred.',
@@ -75,5 +87,5 @@ for (const [surface, raw] of Object.entries(cases)) {
     assert.throws(() => readDisclosure(surface, raw.replace(phrase, '')), /Missing visible/); counts.faults++;
   }
 }
-assert.deepEqual(counts, { ordinary: 7, harmless: 7, faults: 46 });
+assert.deepEqual(counts, { ordinary: 8, harmless: 8, faults: 55 });
 console.log('Queue and disclosure fixtures ' + JSON.stringify(counts));

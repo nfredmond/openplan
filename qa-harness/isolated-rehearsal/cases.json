@@ -347,6 +347,41 @@
       "The saved allocation rule does not match the rule in effect for the period.",
       "measure-oversight-public-page.test.tsx",
       "does not relabel an old claim after recalculating"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "<article\n      aria-label=",
+      "<article\n      data-layout=\"compact\"\n      aria-label=",
+      "measure-claim-document-custody.test.tsx",
+      ""
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "`Claim ${claim.claimReference} for ${claim.recipientName}`",
+      "`Claim for ${claim.recipientName}`",
+      "measure-claim-document-custody.test.tsx",
+      "retains paid backup"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "`Claim for ${claim.recipientName}, ${claim.fiscalYearLabel}, ${claim.periodLabel ?? \"period unavailable\"}`",
+      "`Claim for ${claim.recipientName}`",
+      "measure-claim-document-custody.test.tsx",
+      "identifies a claim without a reference"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "{canWrite && claim.status === \"draft\" ? (",
+      "{canWrite && (claim.status === \"draft\" || claim.status === \"paid\") ? (",
+      "measure-claim-document-custody.test.tsx",
+      "retains paid backup"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "{formatMeasureClaimStatusLabel(claim.status)}</StatusBadge>",
+      "{formatMeasureClaimStatusLabel(claim.status === \"paid\" ? \"approved\" : claim.status)}</StatusBadge>",
+      "measure-claim-document-custody.test.tsx",
+      "retains paid backup"
     ]
   ]
 }

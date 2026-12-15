@@ -78,6 +78,7 @@ async function queue(ctx) {
   const invoiceNumber = `SYN-${label}-DRAFT`;
   const due = offset => new Date(Date.now() + offset * 86400000).toISOString();
   O.queueWidths = [];
+  const dueOn = due(7).slice(0, 10);
   O.setupFindings = ctx.setupFindings;
   O.executor = { agent: 'GitHub Actions Puppeteer', model: 'no-model-scripted-rehearsal', role: 'synthetic planner owner' };
   O.harness = ctx.harness;
@@ -310,8 +311,9 @@ async function queue(ctx) {
     ids.opportunityId = opportunity.opportunityId;
     assert.equal(opportunity.opportunity.project_id, ids.projectId); assert.equal(opportunity.opportunity.workspace_id, ids.workspaceId);
     const invoice = await create('/api/invoicing/invoices', { workspaceId: ids.workspaceId, projectId: ids.projectId, invoiceNumber,
-      amount: '123.45', status: 'draft', dueDate: due(7).slice(0, 10), retentionPercent: '0', supportingDocsStatus: 'pending',
+      amount: '123.45', status: 'draft', dueDate: dueOn, retentionPercent: '0', supportingDocsStatus: 'pending',
       notes: 'Synthetic draft for label and route distinction. Never submit or pay.' });
+    assert.equal(invoice.invoice.due_date, dueOn);
     ids.invoiceId = invoice.invoice.id;
     assert.equal(invoice.invoice.workspace_id, ids.workspaceId); assert.equal(invoice.invoice.project_id, ids.projectId);
     assert.equal(invoice.invoice.status, 'draft'); assert.equal(invoice.invoice.funding_award_id, null);
@@ -320,6 +322,9 @@ async function queue(ctx) {
 
   for (const width of [1440, 390]) await step(width === 1440 ? 'queue-desktop' : 'queue-phone', async () => {
     await page.setViewport({ width, height: 900 });
+    // The browser dates differ by at least one day. The agency day is checked independently.
+    const zone = width === 1440 ? 'Etc/GMT+12' : 'Etc/GMT-14';
+    await page.emulateTimezone(zone);
     await go('/dashboard');
     const currentScope = await page.$eval('nav[aria-label="Whose work to show"] [aria-current="page"]', el => el.innerText);
     assert.equal(currentScope, 'Whole workspace');
@@ -344,6 +349,16 @@ async function queue(ctx) {
     assert.ok(!invoiceRow[0].text.includes('Grant decision'));
     const invoiceRoute = `/projects/${ids.projectId}#project-invoice-${ids.invoiceId}`;
     assert.equal(invoiceRow[0].href, invoiceRoute);
+    const calendar = await page.evaluate(number => {
+      const lines = [...document.querySelectorAll('li.dashboard-rail-item')].filter(el => el.innerText.includes('Invoice ' + number));
+      const label = lines[0]?.querySelector('.dashboard-rail-meta > span:last-child');
+      const when = new Date();
+      return { browserDay: [when.getFullYear(), when.getMonth() + 1, when.getDate()].map(v => String(v).padStart(2, '0')).join('-'),
+        utcDay: when.toISOString().slice(0, 10), offset: when.getTimezoneOffset(), relative: label?.innerText,
+        visible: !!label?.checkVisibility({ visibilityProperty: true, opacityProperty: true }),
+        overdue: lines[0]?.getAttribute('data-overdue') === 'true' };
+    }, invoiceNumber);
+    O.responses.push({ kind: 'deadline', width, zone, dueOn, ...calendar });
     await exactLink(invoiceRoute, 'funding');
     assert.ok(await page.$('a[data-page-tab="funding"][aria-current="page"]'), 'Invoice anchor opened wrong project tab');
     const invoiceTarget = await page.$eval(`#project-invoice-${ids.invoiceId}`, el => ({ text: el.innerText, visible: el.checkVisibility({ visibilityProperty: true }) }));

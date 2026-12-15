@@ -28,7 +28,8 @@ async function run(role){
  const file=byRole[role],cfg=JSON.parse(fs.readFileSync(file,'utf8'));
  const out=path.join(home,role);fs.mkdirSync(out);
  const health=await(await fetch(origin+'/api/health')).json();
- if(health.deployment.commit!==commit.slice(0,12)||health.deployment.migrations.expected!==459||health.deployment.migrations.latest!=='20261212022752')throw Error('unidentified build');
+ const updated = commit === 'e85d92fbc74f1d42800ae819ed17d0a7edc5aa3f';
+ if(health.deployment.commit!==commit.slice(0,12)||health.deployment.migrations.expected!==(updated?461:459)||health.deployment.migrations.latest!==(updated?'20261215000200':'20261212022752'))throw Error('unidentified build');
  const log=fs.openSync(path.join(out,'run.log'),'wx');
  const done={ended:false},files=[],mailJobs=[];
  const cli=['award-job-journey.js','--mode','rehearsal','--base-url',origin,'--role',role,'--place-kind',cfg.placeKind,'--place-query',cfg.placeQuery,'--inputs',file,'--expected-commit',commit,'--executor-agent','GitHub Actions Puppeteer','--executor-model','no-model-scripted-rehearsal','--out',out,'--confirm-timeout-minutes','8'];

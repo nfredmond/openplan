@@ -96,6 +96,40 @@ function validateLedger(values, expected) {
   }
 }
 
+// Chrome receives these two functions directly. Neither depends on a layout class or an action.
+function claimRecord(reference, recipient, root = document) {
+  const name = 'Claim ' + reference + ' for ' + recipient;
+  const matches = [...root.querySelectorAll('article')].filter(el => el.getAttribute('aria-label') === name);
+  if (matches.length !== 1) throw Error('Missing or duplicate named claim');
+  const record = matches[0];
+  if (!record.checkVisibility({ visibilityProperty: true, opacityProperty: true }) ||
+      record.closest('[hidden],[inert],[aria-hidden="true"]') || !record.getClientRects().length)
+    throw Error('Hidden claim');
+  return record;
+}
+function claimSnapshot(record) {
+  const badges = [...record.querySelectorAll('[data-slot="badge"][data-tone]')];
+  if (badges.length !== 1 || !badges[0].checkVisibility({ visibilityProperty: true, opacityProperty: true }) ||
+      badges[0].closest('[hidden],[inert],[aria-hidden="true"]') || !badges[0].getClientRects().length)
+    throw Error('Missing, hidden or duplicate claim status');
+  return { text: record.innerText, badge: badges[0].innerText.trim(), buttons: record.querySelectorAll('button').length };
+}
+function validateDisplay(snapshot, expected) {
+  const { text, badge, buttons } = snapshot;
+  const { reference, recipient, status, period, category, amount } = expected;
+  assert.equal(badge, status, 'Wrong saved status');
+  const display = normalize(text);
+  for (const required of [recipient, 'Claim ' + reference, period, category, 'No backup attached'])
+    assert.ok(display.includes(required), 'Claim display omitted ' + required);
+  assert.ok(!display.includes('Backup records unavailable'), 'Failed backup read is not an empty backup list');
+  const figures = { 100: ['$100.00 claimed', '$10.00 retained', '$90.00 net'], 50: ['$50.00 claimed', '$5.00 retained', '$45.00 net'] };
+  assert.ok(Object.hasOwn(figures, amount), 'Unknown claim fixture');
+  assert.deepEqual(display.match(/\$[0-9,.]+ (?:claimed|retained|net)\b/g), figures[amount], 'Wrong claim amounts');
+  if (['Paid', 'Denied', 'Withdrawn'].includes(status)) assert.equal(buttons, 0, 'Closed claim still has actions');
+  if (status === 'Paid') assert.match(display, /\bpaid 2026-12-12\b/, 'Wrong date of payment');
+  if (status === 'Denied') assert.ok(display.includes('Denied because: Synthetic denial: this expense lacks the requested supporting record.'), 'Wrong denial reason');
+}
+
 function validateDecisionRequest(sent, expected) {
   assert.equal(sent.status, expected.status, 'Decision status differs');
   assert.ok(typeof sent.expectedUpdatedAt === 'string' && sent.expectedUpdatedAt.length > 0, 'Decision omitted the reviewed version');
@@ -166,4 +200,4 @@ function validateCompletion(observations) {
   assert.equal(observations.artifacts.length, 1, 'A usable statement is required');
   assert.ok(observations.artifacts[0].bytes >= 1000 && /^[a-f0-9]{64}$/.test(observations.artifacts[0].sha256), 'Statement custody is incomplete');
 }
-module.exports = { browserAllowed, nodeAllowed, validateStack, validateCreatedRecipient, validateProgramDialog, validateGeometry, validateFullBounds, validateLedger, validateDecisionRequest, validateStatement, validateCompletion, validateTables, validateOpened, validateFigures, validatePurposeRows, REQUIRED_STEPS, normalize };
+module.exports = { claimRecord, claimSnapshot, validateDisplay, browserAllowed, nodeAllowed, validateStack, validateCreatedRecipient, validateProgramDialog, validateGeometry, validateFullBounds, validateLedger, validateDecisionRequest, validateStatement, validateCompletion, validateTables, validateOpened, validateFigures, validatePurposeRows, REQUIRED_STEPS, normalize };

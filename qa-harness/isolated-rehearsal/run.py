@@ -15,16 +15,13 @@ VERSION = '20261212022752'
 MIGRATION = VERSION + '_reimbursement_retention_and_ceiling.sql'
 MIGRATION_HASH = '0030d9a0889c965d161ab5dd52e5fdb9547f9552eee7569eab6c7b139c732517'
 COUNT = 459
-if os.environ.get('SCOPE') in ('controls', 'recipient461'):
-    PIN = '55961bdc4482bb3c168f5ae4c856e86b49ff23c4'
-    TREE = '63f6728f4ee02f8791545122df8763783563cecf'
+if os.environ.get('SCOPE') in ('controls', 'recipient461', 'delivery', 'queue'):
+    PIN = 'e85d92fbc74f1d42800ae819ed17d0a7edc5aa3f'
+    TREE = '040a8bc9f0bf587f16f603af30db38b2e4b86c3c'
     VERSION = '20261215000200'
     MIGRATION = VERSION + '_measure_allocation_cap_custody.sql'
     MIGRATION_HASH = 'b019332389ff526e8269b2e6366a084b9016d343f2a1a1461abeadde69eb913d'
     COUNT = 461
-if os.environ.get('SCOPE') in ('delivery','queue'):
-    PIN = 'ef0fb633c4a470b02008f3c36cb3004f9fb53e61'
-    TREE = 'b3805d52fe15780e424faadeaa92bbfbe97f8a35'
 if os.environ.get('SCOPE')=='awards':
     PIN = '7ce63b7a54a1ab3807afb323349a30d376abae13'
     TREE = 'bdd87448069d0d10862942701d8c3d087712eea4'
@@ -227,7 +224,7 @@ def recipient_complete(result, folder, receipt_build):
     receipt = json.loads((folder/'offline-verification.json').read_bytes())
     return (receipt.get('passed') is True
             and receipt.get('acceptanceClaim') is False
-            and receipt.get('count', 0) == len(receipt.get('cases', [])) >= 159
+            and receipt.get('count', 0) == len(receipt.get('cases', [])) >= 174
             and all(case.get('passed') is True for case in receipt['cases'])
             and digest(folder/'generated-setup.cjs.txt')
                 == result.get('generatedSetupSha256')
@@ -326,6 +323,15 @@ def delivery_complete(role,result,folder,build):
     if role!='report':return False
     names={'landing','legal','help'}
     rows=[r for r in result.get('comparisons',[]) if r.get('kind')=='disclosure']
+    source_links=[r for r in result.get('comparisons',[]) if r.get('kind')=='source-navigation']
+    github='https://github.com/nfredmond/openplan'
+    expected=[['Source repository',github],['Apache-2.0 license text',github+'/blob/main/LICENSE']]
+    if (len(source_links)!=2 or {r.get('width') for r in source_links}!={390,1440}
+            or any(r.get('links')!=expected for r in source_links)):return False
+    for row in result['screens']:
+        if row.get('screen')=='disclosure-landing':
+            if ('aria-prohibited-attr' in row['incompleteRules']
+                    or any(v['id']=='aria-prohibited-attr' for v in row['violations'])):return False
     if len(rows)!=6 or {(r.get('surface'),r.get('width')) for r in rows}!={(n,w) for n in names for w in (1440,390)}:return False
     if len([s for s in result['steps'] if s['step']=='public-and-help-limitations' and s['status']=='passed'])!=1:return False
     pictures=[(p['screen'],p['width']) for p in result['screens']]
@@ -382,7 +388,16 @@ def exercise(role,web,build):
     if role in ('finance','report','queue','recipient'):
         ok=result.get('completed') is True and result.get('acceptanceClaim') is False and not result.get('findings')
         if role=='finance': ok=ok and finance_complete(result,OUTPUT/role)
-        if role=='queue': ok=ok and queue_complete(result,OUTPUT/role)
+        if role=='queue':
+            ok=ok and queue_complete(result,OUTPUT/role)
+            if ok:
+                workspace=result['synthetic']['workspaceId']
+                require(re.fullmatch('[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}',workspace),'queue workspace')
+                sql=("SELECT count(*) FROM public.workspaces WHERE id='"+workspace+"' AND "
+                     "(time_zone='UTC' OR (time_zone IS NULL AND (home_country_code IS NULL OR home_country_code='US')))")
+                require(output('docker','exec','supabase_db_'+PROJECT,'psql','-XAt','-U','postgres','-d','postgres',
+                               '-v','ON_ERROR_STOP=1','-c',sql)=='1','synthetic calendar must use UTC')
+                receipt['verifiedSyntheticCalendar']='UTC'
         if role=='recipient': ok=ok and recipient_complete(result,OUTPUT/role,build)
     else:
         ok=(result.get('mode')=='rehearsal' and result.get('expectedCommit')==PIN and result.get('furthestStep')=='health-end'

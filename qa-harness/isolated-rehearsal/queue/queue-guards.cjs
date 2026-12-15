@@ -131,6 +131,14 @@ function validateCompletion(o) {
   assert.deepEqual(o.steps.map(s => s.step), names, 'Missing or reordered step');
   assert.ok(o.steps.every(s => s.status === 'passed'), 'Incomplete step');
   assert.deepEqual(o.queueWidths, [1440, 390]);
+  const deadlines = o.responses.filter(row => row.kind === 'deadline');
+  assert.deepEqual(deadlines.map(row => [row.width, row.offset]), [[1440, 720], [390, -840]], 'Missing opposite browser zones');
+  assert.notEqual(deadlines[0].browserDay, deadlines[1].browserDay, 'Browser dates must differ');
+  assert.equal(deadlines[0].dueOn, deadlines[1].dueOn, 'Invoice deadline changed');
+  for (const row of deadlines) {
+    const days = (Date.parse(row.dueOn) - Date.parse(row.utcDay)) / 86400000;
+    assert.ok(row.visible && !row.overdue && [6,7].includes(days) && row.relative === 'In ' + days + ' days', 'Workspace deadline differs');
+  }
   const activations = o.responses.filter(r => r.kind === 'keyboard-activation');
   const expected = [1440, 390].flatMap(w => ['overflow','project','opportunity','invoice','work'].map(n => n+'-'+w));
   assert.deepEqual(activations.map(r => r.name+'-'+r.width), expected, 'Missing or duplicate keyboard evidence');

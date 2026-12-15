@@ -20,6 +20,23 @@ async function bounded(label, action, timeout = 30000) {
   } finally { clearTimeout(timer); }
 }
 
+function sourceNavigation() {
+  const nodes = document.querySelectorAll('nav[aria-label="Source code and license"]');
+  const visible = el => !el.closest('[hidden],[inert],[aria-hidden="true"]') &&
+    el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && el.getClientRects().length > 0;
+  if (nodes.length !== 1 || !visible(nodes[0]) || nodes[0].hasAttribute('role'))
+    throw Error('Missing or hidden source navigation');
+  const links = [...nodes[0].querySelectorAll('a[href]')];
+  if (links.length !== 2 || links.some(link => !visible(link) || link.tabIndex !== 0 || link.hasAttribute('role')))
+    throw Error('Unavailable source links');
+  const items = links.map(link => [link.innerText.trim(), link.href]);
+  const base = 'https://github.com/nfredmond/openplan';
+  if (items[0][0] !== 'Source repository' || items[0][1] !== base ||
+      items[1][0] !== 'Apache-2.0 license text' || items[1][1] !== base + '/blob/main/LICENSE')
+    throw Error('Wrong source links');
+  return items;
+}
+
 function jurisdictionButton(label) {
   const matches = [...document.querySelectorAll('#project-jurisdiction button')].filter(el =>
     el.innerText.trim() === label && !el.matches(':disabled') &&
@@ -282,12 +299,18 @@ async function report(ctx) {
         const surface = slug.slice('disclosure-'.length);
         const content = await target.$eval(selector, el => el.innerText);
         const phrases = readDisclosure(surface, content);
+        if (surface === 'landing') {
+          const links = await target.evaluate(sourceNavigation);
+          O.comparisons.push({ kind: 'source-navigation', width, links });
+        }
         O.comparisons.push({ kind: 'disclosure', surface, width, phrases });
       }
       const violations = result.results.violations.map(v => ({ id: v.id, impact: v.impact, nodes: v.nodes.map(n => ({ target: n.target, failureSummary: n.failureSummary })) }));
       const row = { screen: slug, width, geometryBeforeUnroll: geometry, restored, unrolledForAxe: true, axeEngine: result.results.testEngine, violations, incompleteRules: result.results.incomplete.map(r => r.id) };
       O.screens.push(row);
       fs.writeFileSync(path.join(out, 'pages', `${slug}-${width}-axe.json`), scrub(JSON.stringify(result.results, null, 2)), { flag: 'wx' });
+      if (slug === 'disclosure-landing' && [...result.results.violations, ...result.results.incomplete].some(rule => rule.id === 'aria-prohibited-attr'))
+        finding('Check the source navigation label at ' + width);
       if (geometry.horizontalScroll) finding(slug + ' has horizontal overflow at ' + width);
       if (!geometry.subjects.length) finding(slug + ' has no visible subject at ' + width);
       if (geometry.subjects.some(s => s.left < -1 || s.right > width+1 || s.scrollWidth > s.clientWidth+1)) finding(slug + ' subject clips or overflows at ' + width);
@@ -501,4 +524,4 @@ async function report(ctx) {
   O.limitations.push('Jurisdiction is cleared only on the newly created synthetic project. It remains unresolved. No real legal applicability or adoption decision is made.', 'Light appearance only. Axe, geometry and rendered text do not establish complete accessibility, screen-reader use or visual quality.', 'My Work lists stale reports, not current or unassessed reports. Absence there is tested as queue behavior, not evidence readiness.', 'Grants and Operations are observations where no report-specific row exists. No missing row establishes parity.', 'Browser and Node boundaries do not govern application-server egress. The lead owns the isolated service configuration.');
 }
 
-module.exports = { navigate, report, visibleLink, bounded, buttonClear, jurisdictionButton, validateSavedJurisdiction, clickJurisdiction, observeJurisdictionSave, readDisclosure };
+module.exports = { navigate, report, visibleLink, bounded, buttonClear, jurisdictionButton, validateSavedJurisdiction, clickJurisdiction, observeJurisdictionSave, readDisclosure, sourceNavigation };
