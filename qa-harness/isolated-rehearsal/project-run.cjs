@@ -34,6 +34,49 @@ function compose(source) {
  assert.equal(clean,source);
  return compileFunction(full.replace(/^#![^\n]*/,''),['require','module','grantScreenScan','writePlaceOutcome','observePlaceField','checkProjectSuggestion'],{filename});
 }
+
+function attachStale(pins) {
+ const Stale=require('./award-stale.cjs'),net=require('node:net');
+ assert.equal(process.env.STALE_SCOPE,'award-stale462');
+ assert.match(process.env.STALE_SOCKET||'',/^\/tmp\/private-grant-[a-z0-9_]+\/check\.sock$/);
+ assert.ok(fs.lstatSync(process.env.STALE_SOCKET).isSocket());
+ const machine=Object.freeze({database:'supabase_db_award1212',migrationCount:462,migrationLatest:'20261215000300',
+   runId:process.env.GITHUB_RUN_ID,attempt:process.env.GITHUB_RUN_ATTEMPT,buildId:process.env.STALE_BUILD});
+ const specifics=Object.freeze({...pins,scope:'award-stale462',mode:'rehearsal',acceptanceClaim:false,
+   appRoot:path.resolve(process.cwd(),'..'),machine,moduleSha256:process.env.STALE_MODULE,verifierSha256:process.env.STALE_VERIFIER});
+ const {workspaceId,projectId,awardId,probeId,requestIds}=specifics;
+ const dbCheckpoint=label=>new Promise((resolve,reject)=>{
+   const client=net.createConnection(process.env.STALE_SOCKET),parts=[];
+   const fail=()=>{client.destroy();reject(new Error('stale checkpoint refused'));};
+   client.setTimeout(55000,fail);
+   client.on('error',fail);
+   let length=0;
+   client.on('connect',()=>client.write(JSON.stringify({label,role:specifics.role,ids:{workspaceId,projectId,awardId,probeId,requestIds}})+'\n'));
+   client.on('data',bytes=>{length+=bytes.length;if(length>524289)fail();else parts.push(bytes);});
+   client.on('end',()=>{
+    try {
+     const value=Buffer.concat(parts).toString('utf8');
+     assert.ok(value.endsWith('\n') && value.split('\n').length===2);
+     resolve(JSON.parse(value));
+    } catch { fail(); }
+   });
+ });
+ const awardStale=Stale.create({pins:specifics,Project,dbCheckpoint});
+ const sourcePath=path.join(__dirname,'project-suggestion.cjs'),source=input(sourcePath);
+ const injected=Stale.inject(source);
+ const altered={exports:{}};
+ compileFunction(injected,['require','module','__filename','__dirname','awardStale'],{filename:sourcePath})(
+  createRequire(sourcePath),altered,sourcePath,__dirname,awardStale);
+ assert.deepEqual(altered.exports.SOURCES,Project.SOURCES);
+ assert.deepEqual(altered.exports.OPERATOR_SOURCES,Project.OPERATOR_SOURCES);
+ return Object.freeze({inspect:altered.exports.inspect,abort:awardStale.abort,verify:out=>{
+  const report=JSON.parse(input(path.join(out,'pages/award-stale.json')));
+  assert.equal(report.complete,true);
+  const result=Stale.controls({source,pins:specifics,prepared:report.frames[0].facts,traffic:report.traffic});
+  fs.writeFileSync(path.join(out,'pages/award-stale-controls.json'),JSON.stringify(result)+'\n',{flag:'wx',mode:0o600});
+ }});
+}
+
 const original=input(filename);
 const compiled=compose(original);
 function validatePins(p){
@@ -91,6 +134,14 @@ if(process.argv.length===3 && process.argv[2]==='--check'){
   {app:'0'.repeat(40),ciAppSha:'0'.repeat(40)}, {origin:'https://example.invalid'}, {sources:{}}, {operatorSources:{}}]) {
   assert.throws(()=>validatePins({...good,...values}),{name:'AssertionError'});
  }
+ if(process.env.STALE_SCOPE) {
+  assert.equal(process.env.STALE_SCOPE,'award-stale462');
+  const Stale=require('./award-stale.cjs'), file=path.join(__dirname,'project-suggestion.cjs'), src=input(file);
+  const injected=Stale.inject(src);
+  assert.equal(injected,Stale.inject(src.replaceAll('\n','\r\n')));
+  assert.throws(()=>Stale.inject(src+' '),/stale injection source/);
+  compileFunction(injected,['require','module','__filename','__dirname','awardStale'],{filename:file});
+ }
  console.log('Verified project draft injections and source refusals');
 } else {
  Project.checkCommand(process.argv);
@@ -103,7 +154,7 @@ if(process.argv.length===3 && process.argv[2]==='--check'){
   operator:process.env.PROJECT_OPERATOR,origin:Project.ORIGIN,role,operatorRoot:__dirname,
   outputRoot:path.join(__dirname,'rehearsals'),sources:Project.SOURCES,operatorSources:Project.OPERATOR_SOURCES});
  validatePins(options);
- let pins;
+ let pins,stale;
  const check=async o=>{
   assert.equal(o.out,out);
   if(!pins){
@@ -120,13 +171,27 @@ if(process.argv.length===3 && process.argv[2]==='--check'){
     projectName:state.projectName,awardId:state.award.awardId,awardTitle:state.award.title,
     probeId:ids.overCeilingDraftId,requestIds:Object.freeze(state.requests.map(r=>r.invoiceId)),probeAmountCents:25000000});
   }
-  try { await Project.inspect({...o,pins}); }
+  let ok=false;
+  try {
+   if(process.env.STALE_SCOPE && !stale) stale=attachStale(pins);
+   await (stale||Project).inspect({...o,pins});
+   if(stale && o.point==='closed') stale.verify(o.out);
+   ok=true;
+  }
   catch(e) {
    const line=(e.stack||'').match(/project-suggestion\.cjs:(\d+):/);
    const reason=(e.message||'').split('\n')[0];
    const code=/^suggestion [a-zA-Z0-9 -]{1,70}$/.test(reason)?reason:'supplement stopped';
    fs.writeFileSync(path.join(out,'pages','project-stop-'+o.point+'.json'),JSON.stringify({point:o.point,line:line?Number(line[1]):0,code}),{flag:'wx',mode:0o600});
+   if(process.env.STALE_SCOPE) {
+    const frames=(e.stack||'').match(/(?:award-stale|project-run)\.cjs:\d+:\d+/g)||[];
+    const cl=(e.message||'').split('\n')[0];
+    const why=/^stale [a-zA-Z0-9 -]{1,70}$/.test(cl)?cl:'stale step stopped';
+    fs.writeFileSync(path.join(out,'pages','stale-stop-'+o.point+'.json'),JSON.stringify({point:o.point,frames:frames.slice(0,6),why}),{flag:'wx',mode:0o600});
+   }
    throw new Error('Supplement stopped at '+o.point);
+  } finally {
+   if (stale && (!ok || o.point==='closed')) await stale.abort();
   }
  };
  const local=createRequire(filename);

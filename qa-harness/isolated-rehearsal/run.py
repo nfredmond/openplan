@@ -48,7 +48,8 @@ if MEASURE_SQL:
     COUNT = 461
 AWARD_SQL = os.environ.get('SCOPE') == 'datesql'
 AWARD_PACKET = os.environ.get('SCOPE') == 'awardsql'
-PROJECT_RUN = os.environ.get('SCOPE') == 'projects462'
+STALE = os.environ.get('SCOPE') == 'award-stale462'
+PROJECT_RUN = STALE or os.environ.get('SCOPE') == 'projects462'
 GRANT_BUILD = PROJECT_RUN or os.environ.get('SCOPE') == 'awards462'
 OVERLAP = os.environ.get('SCOPE') == 'overlap'
 if AWARD_SQL or AWARD_PACKET or GRANT_BUILD or OVERLAP:
@@ -514,6 +515,120 @@ def image_size(path,width):
     return (head[:8]==b'\x89PNG\r\n\x1a\n' and int.from_bytes(head[16:20],'big')==width
             and int.from_bytes(head[20:24],'big')>=900)
 
+
+def grant_read(statement):
+    # Fixed disposable database. No caller can supply a URL or credentials.
+    return output('docker','exec','supabase_db_award1212','psql','-XAt','-U','postgres','-d','postgres',
+                  '-v','ON_ERROR_STOP=1','-c',statement)
+
+
+def stale_run(role, build, args, extra):
+    """Collect independent snapshots while the actual browser pauses between edits."""
+    import runpy, tempfile, socket, threading
+    require(STALE and PROJECT_RUN and sys.platform=='linux' and os.environ['GITHUB_ACTIONS']=='true'
+            and os.environ['RUNNER_OS']=='Linux' and os.environ['GITHUB_RUN_ATTEMPT']=='1'
+            and LABEL=='ci'+os.environ['GITHUB_RUN_ID']+'a1' and role in ('county','city','tribal-area')
+            and (APP/'.next/BUILD_ID').read_text().strip()==build,'stale scope')
+    mod=runpy.run_path(str(CHECKS/'award-stale.py'))
+    machine=dict(runId=os.environ['GITHUB_RUN_ID'],attempt=os.environ['GITHUB_RUN_ATTEMPT'],buildId=build,
+                 database='supabase_db_award1212',migrationCount=COUNT,migrationLatest=VERSION)
+    module,verifier=[digest(CHECKS/f) for f in ['award-stale.cjs','award-stale.py']]
+    stages=('before-original','before-stale','after-stale','closed')
+    snapshots={}
+    seen={}
+    errors=[]
+    done=threading.Event()
+    def observe(sock):
+        try:
+            while not done.is_set():
+                try:
+                    stream,_=sock.accept()
+                except socket.timeout:
+                    continue
+                with stream:
+                    stream.settimeout(8)
+                    with stream.makefile('rb') as src:
+                        buf=src.readline(2049)
+                        require(0<len(buf)<=2048 and buf.endswith(b'\n'),'stale checkpoint frame')
+                        value=json.loads(buf)
+                        require(set(value)=={'label','role','ids'} and value['role']==role and
+                                len(snapshots)<len(stages) and value['label']==stages[len(snapshots)],'checkpoint order')
+                        ids=value['ids']
+                        mod['checked_ids'](ids)
+                        if not seen: seen.update(ids)
+                        require(ids==seen,'stale identity changed')
+                        data=mod['snapshot'](grant_read,ids)
+                        label=value['label']
+                        require([a['id'] for a in data['awards']]==[ids['awardId']] and
+                            data['awards'][0]['project_id']==ids['projectId'] and
+                            {i['id'] for i in data['invoices']}=={*ids['requestIds'],ids['probeId']},'snapshot identities')
+                        if label=='after-stale':
+                            require(data==snapshots['before-stale'],'stale database change')
+                        snapshots[label]=data
+                        stream.sendall(json.dumps(data,ensure_ascii=False,separators=(',',':')).encode()+b'\n')
+        except Exception as exc:
+            import traceback
+            errors.append([type(exc).__name__,[v.lineno for v in traceback.extract_tb(exc.__traceback__)[-4:]]])
+    with tempfile.TemporaryDirectory(prefix='private-grant-') as directory:
+        target=Path(directory)/'check.sock'
+        with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as sock:
+            require((Path(directory).stat().st_mode&0o777)==0o700 and not target.exists(),'private socket')
+            sock.bind(str(target))
+            target.chmod(0o600)
+            sock.listen(1)
+            sock.settimeout(.25)
+            task=threading.Thread(target=observe,args=(sock,),daemon=True)
+            env=dict(ENV,**extra,GITHUB_ACTIONS='true',GITHUB_RUN_ID=machine['runId'],GITHUB_RUN_ATTEMPT=machine['attempt'],
+                     STALE_SOCKET=str(target),STALE_MODULE=module,STALE_VERIFIER=verifier,STALE_BUILD=build,STALE_SCOPE='award-stale462')
+            task.start()
+            try:
+                rc=launch('node',*args,env=env,seconds=1600)
+            finally:
+                done.set()
+                task.join(50)
+                receipt.setdefault('bridge',{})[role]=dict(reads=list(snapshots),errors=errors,stopped=not task.is_alive())
+                record('Observed '+str(len(snapshots))+' paused database reads in '+role)
+    if rc==0:
+        require(not task.is_alive() and not errors and tuple(snapshots)==stages,'stale checkpoint sequence')
+    return rc,dict(ids=seen,db=snapshots,machine=machine,moduleSha256=module,verifierSha256=verifier)
+
+
+def stale_complete(role, result, obs):
+    import runpy
+    mod=runpy.run_path(str(CHECKS/'award-stale.py'))
+    ids=obs.pop('ids')
+    mod['checked_ids'](ids)
+    journey=result['journey']
+    require([r['invoiceId'] for r in journey['requests']]==ids['requestIds'] and
+            result['ids']['awardId']==ids['awardId'] and result['ids']['projectId']==ids['projectId'] and
+            result['ids']['overCeilingDraftId']==ids['probeId'],'journey identities')
+    statement=f"""SELECT a.workspace_id,encode(sha256(convert_to(u.id::text,'UTF8')),'hex'),
+             encode(sha256(convert_to(u.email,'UTF8')),'hex')
+        FROM public.funding_awards a
+        JOIN public.workspace_members m ON m.workspace_id=a.workspace_id AND m.role='owner'
+        JOIN auth.users u ON u.id=m.user_id AND u.email_confirmed_at IS NOT NULL
+       WHERE a.id='{ids["awardId"]}' AND a.project_id='{ids["projectId"]}' AND a.closed_by=m.user_id"""
+    ws,subject,email=grant_read(statement).split('|')
+    require(ws==ids['workspaceId'] and grant_read(statement+' AND false')=='','stale workspace confirmation')
+    db=obs.pop('db')
+    folder=OUTPUT/role
+    value=json.loads((folder/'pages/award-stale.json').read_bytes())
+    require(value['db']==db,'fresh snapshots')
+    context=dict(**obs,ids=ids,role=role,ownerHashes=dict(ownerSubject=subject,ownerEmail=email),
+                 app=PIN,ciAppSha=os.environ['PIN'],operator=receipt['operator'],
+                 workspaceName=journey['workspaceName'],projectName=journey['projectName'],awardTitle=journey['award']['title'])
+    try:
+        outcome=mod['verify_files'](folder,context=context,read_scalar=grant_read)
+    except RuntimeError as exc:
+        code=str(exc)
+        if re.fullmatch('[a-z0-9:-]{1,64}',code):
+            receipt['staleCheck']=code
+            record('Stopped at an independent stale comparison')
+        raise
+    require(outcome['staleStatus']==409 and outcome['database'] is True and not outcome['acceptanceClaim'],'stale refusals')
+    return outcome
+
+
 def project_verification(role,result):
     import runpy
     check=runpy.run_path(str(CHECKS/'project-suggestion.py'))
@@ -531,9 +646,7 @@ def project_verification(role,result):
       WHERE a.id='{award}' AND a.project_id='{project}' AND a.closed_by=m.user_id
         AND i.id='{probe}' AND i.funding_award_id IS NULL AND i.status='draft'
         AND i.invoice_number='PROBE-OVER-CEILING' AND i.amount=250000 AND i.net_amount=250000"""
-    def read(statement):
-        return output('docker','exec','supabase_db_award1212','psql','-XAt','-U','postgres','-d','postgres',
-                      '-v','ON_ERROR_STOP=1','-c',statement)
+    read=grant_read
     answer=read(sql)
     require(re.fullmatch('[a-f0-9]{64}(?:[|][a-f0-9]{64}){2}',answer) and read(sql+' AND true')==answer,'one exact draft')
     for anchor,value in [('i.amount=250000','i.amount=250000.01'),("i.status='draft'","i.status='paid'"),
@@ -580,7 +693,10 @@ def exercise(role,web,build):
             require(os.environ.get('GITHUB_ACTIONS')=='true' and os.environ.get('RUNNER_OS')=='Linux','isolated Linux runner')
             extra.update(GITHUB_ACTIONS=os.environ['GITHUB_ACTIONS'],RUNNER_OS=os.environ['RUNNER_OS'])
             extra.update(REVIEW_OPERATOR=receipt['operator'],REVIEW_LABEL=LABEL,REVIEW_APP=PIN,REVIEW_SCOPE='overview461')
-        rc=launch('node',*args,env=dict(ENV,**extra),seconds=1600)
+        if STALE:
+            rc,stale_proof=stale_run(role,build,args,extra)
+        else:
+            rc=launch('node',*args,env=dict(ENV,**extra),seconds=1600)
     except sp.TimeoutExpired:
         save_files(role,folder)
         raise
@@ -614,6 +730,9 @@ def exercise(role,web,build):
         if PROJECT_RUN:
             receipt.setdefault('projectDraft',{})[role]=project_verification(role,result)
             record('Checked '+role+' saved and suggested links, closed award and unchanged totals')
+            if STALE:
+                receipt.setdefault('staleDraft',{})[role]=stale_complete(role,result,stale_proof)
+                record('Checked '+role+' stale refusal, saved form, audit and four independent database reads')
         else:
             from grant_screen import SOURCE
             from award_follow_review import verify_files
@@ -727,7 +846,7 @@ def main():
     require(os.environ.get('GITHUB_REPOSITORY')=='nfredmond/openplan' and os.environ.get('GITHUB_REF')=='refs/heads/work/rehearsal-runner-20261213'
         and os.environ.get('GITHUB_EVENT_NAME')=='workflow_dispatch' and os.environ.get('GITHUB_ACTOR')=='nfredmond','manual run only')
     scope=os.environ.get('SCOPE')
-    required={'all':['report','finance','county','city','tribal-area'],'report':['report'],'report458':['report'],'finance':['finance'],'awards':['county','city','tribal-area'],'awards462':['county','city','tribal-area'],'projects462':['county','city','tribal-area'],'rail':['tribal-area'],'queue':['queue'],'delivery':['queue','report','county'],'recipient461':['recipient'],'backup461':['recipient'],'controls':[],'measuresql':[],'datesql':[],'public461':[],'review461':[],'overview461':['queue','report'],'dateapp':[],'awardsql':[],'overlap':[]}[scope]
+    required={'all':['report','finance','county','city','tribal-area'],'report':['report'],'report458':['report'],'finance':['finance'],'awards':['county','city','tribal-area'],'awards462':['county','city','tribal-area'],'projects462':['county','city','tribal-area'],'award-stale462':['county','city','tribal-area'],'rail':['tribal-area'],'queue':['queue'],'delivery':['queue','report','county'],'recipient461':['recipient'],'backup461':['recipient'],'controls':[],'measuresql':[],'datesql':[],'public461':[],'review461':[],'overview461':['queue','report'],'dateapp':[],'awardsql':[],'overlap':[]}[scope]
     record('Check application and test boundary')
     source()
     prepare()
@@ -768,6 +887,14 @@ def main():
                         env=dict(ENV,OPENPLAN_GRANT_SCREEN_PIN=PIN,PROJECT_OPERATOR=receipt['operator'],PROJECT_CI_APP=os.environ['PIN']),seconds=60)==0,
                         'supplement controls')
             record('Verified reversible project checks, source, origin and commit refusals')
+            if STALE:
+                for file in ('run.py','project-run.cjs','award.cjs','project-suggestion.cjs','project-suggestion.py','award-stale.cjs','award-stale.py'):
+                    require(digest(CHECKS/file)==digest(ROOT/'operator'/'qa-harness'/'isolated-rehearsal'/file),'stale source copy')
+                require(launch('node','--check',CHECKS/'award-stale.cjs')==0,'stale syntax')
+                require(launch('node',CHECKS/'project-run.cjs','--check',cwd=REPO/'qa-harness',
+                    env=dict(ENV,OPENPLAN_GRANT_SCREEN_PIN=PIN,PROJECT_OPERATOR=receipt['operator'],PROJECT_CI_APP=os.environ['PIN'],
+                             STALE_SCOPE='award-stale462'),seconds=60)==0,'stale compilation')
+                record('Checked the original and stale operator files and the three reversible hooks')
     if scope in ('recipient461','backup461'):
         if BACKUP:
             from backup_review import validate_controls

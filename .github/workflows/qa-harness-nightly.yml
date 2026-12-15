@@ -11,7 +11,7 @@ on:
       scope:
         description: Synthetic check selection
         type: choice
-        options: [all, report, finance, awards, report458, rail, queue, delivery, recipient461, backup461, controls, measuresql, datesql, dateapp, awardsql, awards462, projects462, public461, review461, overview461, overlap]
+        options: [all, report, finance, awards, report458, rail, queue, delivery, recipient461, backup461, controls, measuresql, datesql, dateapp, awardsql, awards462, projects462, award-stale462, public461, review461, overview461, overlap]
         default: all
 
 permissions:
@@ -24,7 +24,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 175
     env:
-      PIN: ${{ inputs.scope == 'overview461' && 'd1bb2bd7821129d445af1676bdadfc0ebd343a20' || inputs.scope == 'review461' && '9939a0d97ddafa21d5b9b7d0873a92b73351876f' || inputs.scope == 'public461' && '830e20f9cbe5298858538a954d80a633b3d81dec' || inputs.scope == 'backup461' && 'f84af3586d03cd62444f156dea8f97873014d970' || inputs.scope == 'overlap' && 'fb23be3114250103cf8a13e62420f611d3103980' || (inputs.scope == 'awards462' || inputs.scope == 'projects462') && '122c77b337d3771e3751823cdbd6c17352afb4bc' || inputs.scope == 'awardsql' && 'fb23be3114250103cf8a13e62420f611d3103980' || inputs.scope == 'dateapp' && '9e8b3d304aae0e4da0bafcd20f08369b40364ac2' || inputs.scope == 'datesql' && '4ef6f364a04e10cb4caed61f1a5baaeb1c3a3eae' || inputs.scope == 'measuresql' && 'ec7f1abc34977b73a58e654651f1f2d01af535fb' || inputs.scope == 'controls' && '374216c698dfae0e0caae86ac26a9b3aa3aef6a6' || inputs.scope == 'recipient461' && '374216c698dfae0e0caae86ac26a9b3aa3aef6a6' || inputs.scope == 'report458' && 'c2418c28668fe1619961f72b7a7419306e19ff33' || inputs.scope == 'awards' && '7ce63b7a54a1ab3807afb323349a30d376abae13' || inputs.scope == 'delivery' && '374216c698dfae0e0caae86ac26a9b3aa3aef6a6' || inputs.scope == 'queue' && '374216c698dfae0e0caae86ac26a9b3aa3aef6a6' || 'fd561c7f52381ba9e70b7612227267f4e6924a12' }}
+      PIN: ${{ inputs.scope == 'overview461' && 'd1bb2bd7821129d445af1676bdadfc0ebd343a20' || inputs.scope == 'review461' && '9939a0d97ddafa21d5b9b7d0873a92b73351876f' || inputs.scope == 'public461' && '830e20f9cbe5298858538a954d80a633b3d81dec' || inputs.scope == 'backup461' && 'f84af3586d03cd62444f156dea8f97873014d970' || inputs.scope == 'overlap' && 'fb23be3114250103cf8a13e62420f611d3103980' || (inputs.scope == 'awards462' || inputs.scope == 'projects462' || inputs.scope == 'award-stale462') && '122c77b337d3771e3751823cdbd6c17352afb4bc' || inputs.scope == 'awardsql' && 'fb23be3114250103cf8a13e62420f611d3103980' || inputs.scope == 'dateapp' && '9e8b3d304aae0e4da0bafcd20f08369b40364ac2' || inputs.scope == 'datesql' && '4ef6f364a04e10cb4caed61f1a5baaeb1c3a3eae' || inputs.scope == 'measuresql' && 'ec7f1abc34977b73a58e654651f1f2d01af535fb' || inputs.scope == 'controls' && '374216c698dfae0e0caae86ac26a9b3aa3aef6a6' || inputs.scope == 'recipient461' && '374216c698dfae0e0caae86ac26a9b3aa3aef6a6' || inputs.scope == 'report458' && 'c2418c28668fe1619961f72b7a7419306e19ff33' || inputs.scope == 'awards' && '7ce63b7a54a1ab3807afb323349a30d376abae13' || inputs.scope == 'delivery' && '374216c698dfae0e0caae86ac26a9b3aa3aef6a6' || inputs.scope == 'queue' && '374216c698dfae0e0caae86ac26a9b3aa3aef6a6' || 'fd561c7f52381ba9e70b7612227267f4e6924a12' }}
     steps:
       - uses: actions/checkout@v6
         with:
