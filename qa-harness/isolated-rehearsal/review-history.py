@@ -37,7 +37,8 @@ def check(folder,result,app,operator,build,label,read,hist,nav):
     wanted={(a,b,c,d) for a,b in combos for c,d in [('section','harmless'),('section','focus'),('section','hidden'),
         ('section','obscured'),('hold','harmless'),('hold','missing-hold')]}
     require(len(nav['controls'])==24 and {(r['width'],r['mode'],r['kind'],r['type']) for r in nav['controls']}==wanted
-        and all(r['detected'] and r['restored'] and r['observedRejections']==([] if not r['expectedRejection'] else [r['expectedRejection']]) for r in nav['controls']),'controls')
+        and all(r['detected'] and r['restored'] and r['after']==dict.fromkeys(('connected','sameMarkup','headingAttrs','sameFocus','clearOverlay','scroll','window'),True)
+                and r['observedRejections']==([] if not r['expectedRejection'] else [r['expectedRejection']]) for r in nav['controls']),'controls')
     images=nav['screens']+hist['images']
     require(len(hist['images'])==6 and len(images)==len(set(r['file'] for r in images))==50,'image count')
     for row in images:
@@ -81,6 +82,7 @@ def verify(folder,result,app,operator,build,label,read):
               ('visits',lambda a,b:a['visits'][1].update(selected=False)),
               ('sections',lambda a,b:b['combinations'][0]['sections'][0].update(focused=False)),
               ('controls',lambda a,b:b['controls'][0].update(detected=False)),
+              ('controls',lambda a,b:b['controls'][2]['after'].update(sameMarkup=False)),
               ('export bytes',lambda a,b:a['artifacts'][0].update(sha256='0'*64))]
     for name,mutate in controls:
         a,b=copy.deepcopy(hist),copy.deepcopy(nav)

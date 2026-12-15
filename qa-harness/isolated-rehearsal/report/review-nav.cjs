@@ -126,7 +126,7 @@ function installControl({ type, holdText }) {
   let overlay = null, removed = null, parent = null, next = null;
   if (type === 'harmless') heading.setAttribute('data-review-nav-control', 'presentation-only');
   else if (type === 'focus') root.blur();
-  else if (type === 'hidden') heading.style.setProperty('visibility', 'hidden', 'important');
+  else if (type === 'hidden') heading.setAttribute('style', (style || '') + ';visibility:hidden!important;');
   else if (type === 'obscured') {
     const r = heading.getBoundingClientRect();
     overlay = document.createElement('div');
@@ -142,7 +142,7 @@ function installControl({ type, holdText }) {
     removed.remove();
   } else throw Error('control-type');
   return {
-    restore() {
+    async restore() {
       if (style === null) heading.removeAttribute('style'); else heading.setAttribute('style', style);
       if (attribute === null) heading.removeAttribute('data-review-nav-control'); else heading.setAttribute('data-review-nav-control', attribute);
       if (overlay) overlay.remove();
@@ -150,10 +150,16 @@ function installControl({ type, holdText }) {
       if (focus?.isConnected) focus.focus({ preventScroll: true });
       for (const [el, x, y] of scroll) { el.scrollLeft = x; el.scrollTop = y; }
       window.scrollTo({ left: windowScroll[0], top: windowScroll[1], behavior: 'instant' });
-      return root.outerHTML === before && document.activeElement === focus &&
-        !document.querySelector('[data-review-nav-negative-overlay]') &&
-        scroll.every(([el, x, y]) => Math.abs(el.scrollLeft - x) <= 1 && Math.abs(el.scrollTop - y) <= 1) &&
-        Math.abs(scrollX - windowScroll[0]) <= 1 && Math.abs(scrollY - windowScroll[1]) <= 1;
+      await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+      return {
+        connected: root.isConnected && heading.isConnected,
+        sameMarkup: root.outerHTML === before,
+        headingAttrs: heading.getAttribute('style') === style && heading.getAttribute('data-review-nav-control') === attribute,
+        sameFocus: document.activeElement === focus,
+        clearOverlay: !document.querySelector('[data-review-nav-negative-overlay]'),
+        scroll: scroll.every(([el, x, y]) => Math.abs(el.scrollLeft - x) <= 1 && Math.abs(el.scrollTop - y) <= 1),
+        window: Math.abs(scrollX - windowScroll[0]) <= 1 && Math.abs(scrollY - windowScroll[1]) <= 1,
+      };
     },
   };
 }
@@ -300,7 +306,8 @@ async function inspect(ctx) {
         if (!row.detected) rememberFailure('control-not-specific');
       } finally {
         if (handle) {
-          row.restored = await handle.evaluate(control => control.restore());
+          row.after = await handle.evaluate(control => control.restore());
+          row.restored = Object.keys(row.after).length === 7 && Object.values(row.after).every(v => v === true);
           await handle.dispose();
           need(row.restored, 'control-restoration-failed');
         }
