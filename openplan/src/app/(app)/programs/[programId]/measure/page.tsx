@@ -278,7 +278,7 @@ export default async function MeasureFundPage({ params }: PageProps) {
     return { available: true, vintageDependentCategoryLabels };
   }
 
-  // The basis editor shows the latest period. Claim periods retain their own rules above.
+  // Summary notices describe the latest period. The editor retains each period's rule.
   const latest = periods.at(-1);
   const latestRule = latest ? periodRules.get(latest.id) : null;
   const rule = latestRule?.ok ? latestRule.rule : null;
@@ -436,7 +436,7 @@ export default async function MeasureFundPage({ params }: PageProps) {
 
       {basisValuesResult.error ? (
         <StateBlock tone="warning" title="Apportionment figures unavailable" description="Refresh the page before editing the figures or relying on a distribution that uses them." />
-      ) : ruleUnreadableMessage ? null : (
+      ) : (
       <BasisValueEditor
         measureId={fund.id}
         canWrite={canWrite}
@@ -445,18 +445,18 @@ export default async function MeasureFundPage({ params }: PageProps) {
           name: recipient.name,
           isActive: recipient.is_active,
         }))}
-        /*
-         * STRAIGHT FROM THE RECORDED RULE, `vintageInForce` and all.
-         *
-         * This used to hand the editor `basisValues[0]?.vintage_label` — the
-         * first row of an UNORDERED query — as "the vintage in force". Which
-         * edition of a population figure governs a jurisdiction's share of a
-         * public fund is a legal fact from the ordinance, and it was being
-         * decided by the order Postgres returned rows in. When the ordinance
-         * reading records no vintage the editor now says "not recorded"; it is
-         * not this page's place to supply one.
-         */
-        basisDefinitions={rule && !isNarrativeRule(rule) ? rule.basisDefinitions : []}
+        periods={periods.map((period) => {
+          const result = periodRules.get(period.id)!;
+          return {
+            id: period.id,
+            periodLabel: period.period_label,
+            fiscalYearLabel: period.fiscal_year_label,
+            // The rule supplies the vintage. Stored figures never choose it.
+            basisDefinitions: result.ok && result.rule && !isNarrativeRule(result.rule)
+              ? result.rule.basisDefinitions : [],
+            ...(!result.ok ? { unavailableMessage: "This period's allocation rule could not be read. Check the recorded rule before entering figures." } : {}),
+          };
+        })}
         basisValues={((basisValuesResult.data as Array<{
           id: string;
           recipient_id: string;
@@ -581,6 +581,7 @@ export default async function MeasureFundPage({ params }: PageProps) {
                     updatedAt: record?.updated_at ?? null,
                     periodLabel: periodLabels.get(record?.period_id ?? "") ?? null,
                     claimReference: record?.claim_reference ?? null,
+                    description: record?.description ?? null,
                     status: line.status,
                     recipientName: recipientNameById.get(line.recipientId ?? "") ?? "Unknown recipient",
                     categoryId: line.categoryId,

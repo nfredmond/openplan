@@ -543,14 +543,18 @@ export async function POST(
 
     if (error && isWriteFailure(error)) {
       audit.error("replace_failed", { error: error.message, code: error.code ?? null });
+      // The database rechecks cap custody after serializing writers. A stale
+      // preflight calculation must be recomputed, not reported as recorded.
+      const capConflict = error.code === "40001" ||
+        error.code === "P0CAP";
       return NextResponse.json(
         {
-          error: "Failed to record the allocation",
+          error: capConflict ? "The allocation cap or its governing rule changed. Refresh the fund and allocate again." : "Failed to record the allocation",
           // The one thing worth telling the caller, because it is the fact the
           // old two-statement path could not offer: nothing was lost.
           details: "This period's previous allocation was left exactly as it was; nothing was replaced.",
         },
-        { status: 500 }
+        { status: capConflict ? 409 : 500 }
       );
     }
 

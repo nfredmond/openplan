@@ -7,6 +7,7 @@ const program = "acc81acc-028e-49cb-b41e-701db5a2af0f";
 type Row = Record<string, unknown>;
 let records: Record<string, Row[]>;
 let failure: string | null;
+let role: "admin" | "viewer";
 let reads: Array<{ table: string; columns: string[]; order: string[]; from: number; filters: Row }>;
 
 vi.mock("next/navigation", () => ({
@@ -15,7 +16,7 @@ vi.mock("next/navigation", () => ({
   redirect: () => { throw new Error("unexpected anonymous visit"); },
 }));
 vi.mock("@/lib/workspaces/current", () => ({
-  loadCurrentWorkspaceMembership: async () => ({ membership: { workspace_id: "workspace", role: "admin" } }),
+  loadCurrentWorkspaceMembership: async () => ({ membership: { workspace_id: "workspace", role } }),
 }));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
@@ -63,6 +64,7 @@ function version(category: string, split: boolean) {
 
 beforeEach(() => {
   failure = null;
+  role = "admin";
   reads = [];
   records = {
     programs: [{ id: program, workspace_id: "workspace", program_type: "local_measure", title: "Synthetic local measure" }],
@@ -81,7 +83,7 @@ beforeEach(() => {
     measure_allocations: [], measure_moe_records: [], measure_recipient_basis_values: [],
     measure_claims: [{
       id: "claim-1", measure_fund_id: "fund", recipient_id: "recipient", period_id: "p0", category_id: "streets",
-      updated_at: "2025-10-15T11:00:00.000123+00:00", claim_reference: "ST-302",
+      updated_at: "2025-10-15T11:00:00.000123+00:00", claim_reference: "ST-302", description: "Corrects ST-301 for Pine Street repairs.",
       status: "submitted", submitted_on: "2025-10-15", fiscal_year_label: "FY26", amount: "312.08", retention_amount: 0, retention_percent: 0,
     }],
     measure_claim_documents: [], kb_documents: [],
@@ -97,6 +99,68 @@ function quarter(number: number) {
 }
 
 describe("filing and allocating under the same period rule", () => {
+  it("offers the earlier period's actual basis and vintage after an amendment", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) }));
+    records.measure_allocation_rules[0].rule = version("paths", true);
+    records.measure_allocation_rules[1].rule = {
+      version: 1,
+      categories: [{ id: "streets", label: "Streets", percentOfAllocable: 100,
+        distribution: { kind: "return_to_source", basisId: "lane_miles" } }],
+      basisDefinitions: [{ id: "lane_miles", label: "Lane miles", statedSourceNote: "Certified road report",
+        vintageInForce: "2025 road report" }],
+    };
+    await showFund();
+    expect(within(screen.getByLabelText("Basis")).getByRole("option", { name: "Population" })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Figures for period"), { target: { value: "p0" } });
+    const basis = within(screen.getByLabelText("Basis"));
+    expect(basis.getByRole("option", { name: "Lane miles" })).toHaveValue("lane_miles");
+    expect(basis.queryByRole("option", { name: "Population" })).toBeNull();
+    expect(screen.getByText(/has no figure for vintage/)).toHaveTextContent("2025 road report");
+    const editor = within(screen.getByText("The figures the ordinance apportions on").closest("section")!);
+    for (const [label, value] of [["Recipient", "recipient"], ["Basis", "lane_miles"],
+      ["Vintage", "2025 road report"], ["Figure", "12.25"], ["Where it came from", "Certified Q1 report"]]) {
+      fireEvent.change(editor.getByLabelText(label), { target: { value } });
+    }
+    fireEvent.click(editor.getByRole("button", { name: "Record the figure" }));
+    await editor.findByText("Figure recorded.");
+    const [url, request] = vi.mocked(fetch).mock.calls[0];
+    expect(url).toBe("/api/measures/fund/basis-values");
+    expect(JSON.parse(request?.body as string)).toMatchObject({ basisId: "lane_miles",
+      vintageLabel: "2025 road report", basisValue: "12.25", basisSourceNote: "Certified Q1 report" });
+  });
+
+  it.each(["narrative", "no rule", "pooled"])("keeps historical figures accessible when the latest period has %s", async (kind) => {
+    if (kind === "narrative") records.measure_allocation_rules[0].rule = {
+      version: 1, kind: "narrative", text: "Use the adopted schedule for manual allocations.",
+    };
+    if (kind === "no rule") records.measure_allocation_rules = [];
+    await showFund();
+    expect(screen.getByLabelText("Basis").tagName).toBe("INPUT");
+    if (kind === "narrative") {
+      expect(screen.getByText("The latest period uses a written description of the allocation rule")).toBeInTheDocument();
+    }
+    fireEvent.change(screen.getByLabelText("Figures for period"), { target: { value: "p0" } });
+    expect(screen.getByLabelText("Basis").tagName).toBe(kind === "no rule" ? "INPUT" : "SELECT");
+  });
+
+  it("keeps a readable earlier basis accessible when the latest rule is damaged", async () => {
+    records.measure_allocation_rules[0].rule = { version: 99 };
+    await showFund();
+    expect(screen.queryByRole("button", { name: "Record the figure" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Figures for period"), { target: { value: "p0" } });
+    expect(within(screen.getByLabelText("Basis")).getByRole("option", { name: "Population" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Record the figure" })).toBeDisabled();
+  });
+
+  it("lets viewers inspect period figures without offering writes", async () => {
+    role = "viewer";
+    await showFund();
+    fireEvent.change(screen.getByLabelText("Figures for period"), { target: { value: "p0" } });
+    expect(screen.getByText(/Which edition governs/)).toHaveTextContent("Population");
+    expect(screen.queryByRole("button", { name: "Record the figure" })).toBeNull();
+    expect(screen.queryByLabelText("Figure")).toBeNull();
+  });
+
   it("keeps the three wide tables reachable by keyboard, including empty records", async () => {
     await showFund();
     for (const name of ["What the fund has received", "The figures the ordinance apportions on", "Maintenance of effort"]) {
@@ -129,7 +193,7 @@ describe("filing and allocating under the same period rule", () => {
       measure_allocation_rules: ["id", "rule", "effective_from"],
       measure_allocations: ["id", "period_id", "recipient_id", "category_id", "computation_basis", "amount"],
       measure_claims: ["id", "recipient_id", "period_id", "category_id", "status", "amount", "retention_amount",
-        "retention_percent", "updated_at", "decision_note", "denial_reason", "claim_reference"],
+        "retention_percent", "updated_at", "decision_note", "denial_reason", "claim_reference", "description"],
       measure_claim_documents: ["id", "claim_id", "document_role", "kb_document_id"],
       measure_recipient_basis_values: ["id", "recipient_id", "basis_id", "basis_value", "vintage_label", "basis_source_note"],
     })) {
@@ -156,12 +220,21 @@ describe("filing and allocating under the same period rule", () => {
     expect(screen.getAllByText(/312\.08/).length).toBeGreaterThan(0);
   });
 
-  it("shows a real absence and the allowed actions on a complete empty attachment read", async () => {
+  it("reports an empty backup list on a submitted claim without inviting changes during review", async () => {
     await showFund();
     expect(screen.getByText(/streets · FY26 · Quarter 1 · Claim ST-302/)).toBeInTheDocument();
+    expect(screen.getByText("Corrects ST-301 for Pine Street repairs.")).toBeVisible();
     expect(screen.getByText("No backup attached")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Under review" })).toBeEnabled();
+    expect(screen.getByText(/Backup is fixed after submission/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Attach backup" })).toBeNull();
+  });
+
+  it("lets staff add backup to a draft before they submit it", async () => {
+    Object.assign(records.measure_claims[0], { status: "draft", submitted_on: null });
+    await showFund();
     expect(screen.getByRole("button", { name: "Attach backup" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Under review" })).toBeNull();
   });
 
   it("shows the actual recorded reason and agency note for the correct period", async () => {
@@ -178,6 +251,8 @@ describe("filing and allocating under the same period rule", () => {
     failure = "measure_recipient_basis_values";
     await showFund();
     expect(screen.getByText("Apportionment figures unavailable")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Figures for period")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Record the figure" })).toBeNull();
     expect(screen.getByText(/Refresh the apportionment figures before allocating/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Apply the ordinance" })).toBeEnabled();
   });

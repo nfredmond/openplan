@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
+  claimCorrectionAdvice,
   formatMeasureClaimStatusLabel,
   MEASURE_CLAIM_DOCUMENT_ROLES,
   MEASURE_CLAIM_STATUS_OPTIONS,
@@ -40,6 +41,7 @@ export type ClaimDecisionClaim = {
   updatedAt: string | null;
   periodLabel: string | null;
   claimReference: string | null;
+  description?: string | null;
   status: string;
   recipientName: string;
   categoryId: string;
@@ -90,6 +92,7 @@ export function ClaimDecisionControls({
   const [kbDocumentId, setKbDocumentId] = useState("");
   const [documentRole, setDocumentRole] = useState("other");
 
+  const canEditBackup = canWrite && claim.status === "draft";
   const allowed = (MEASURE_CLAIM_TRANSITIONS[claim.status as MeasureClaimStatus] ?? []).filter((next) =>
     measureClaimStatusRequiresDecider(next) ? canDecide : canWrite
   );
@@ -155,7 +158,7 @@ export function ClaimDecisionControls({
   return (
     <div className="rounded-[0.5rem] border border-border/70 p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
+        <div className="min-w-0 [overflow-wrap:anywhere]">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-medium">{claim.recipientName}</span>
             <StatusBadge tone={tone(claim.status)}>{formatMeasureClaimStatusLabel(claim.status)}</StatusBadge>
@@ -166,6 +169,7 @@ export function ClaimDecisionControls({
             {claim.submittedOn ? ` · submitted ${claim.submittedOn}` : ""}
             {claim.paidOn ? ` · paid ${claim.paidOn}` : ""}
           </div>
+          {claim.description ? <p className="mt-2 whitespace-pre-line text-sm">{claim.description}</p> : null}
           <div className="mt-2 text-sm tabular-nums">
             {money(claim.grossAmount)} claimed
             {claim.retentionWithheld > 0 ? (
@@ -205,7 +209,7 @@ export function ClaimDecisionControls({
                 </Button>
               ))
             : null}
-          {canWrite ? (
+          {canEditBackup ? (
             <Button type="button" size="sm" variant="ghost" onClick={() => setAttaching((open) => !open)}>
               {attaching ? "Cancel" : "Attach backup"}
             </Button>
@@ -218,6 +222,12 @@ export function ClaimDecisionControls({
         </div>
       </div>
 
+      {claim.status !== "draft" ? (
+        <p className="mt-2 text-xs text-muted-foreground">
+          Backup is fixed after submission. {claimCorrectionAdvice(claim.status)}
+        </p>
+      ) : null}
+
       {claim.documents.length > 0 ? (
         <ul className="mt-3 space-y-1 border-t border-border/40 pt-3 text-sm">
           {claim.documents.map((document) => (
@@ -229,7 +239,7 @@ export function ClaimDecisionControls({
                     document.documentRole}
                 </span>
               </span>
-              {canWrite ? (
+              {canEditBackup ? (
                 <Button
                   type="button"
                   size="sm"
@@ -245,7 +255,7 @@ export function ClaimDecisionControls({
         </ul>
       ) : null}
 
-      {canWrite && attaching ? (
+      {canEditBackup && attaching ? (
         <div className="mt-3 grid gap-3 border-t border-border/40 pt-3 md:grid-cols-3">
           <div className="md:col-span-2">
             <MeasureField

@@ -44,6 +44,22 @@ import { authorizeMeasureWrite } from "@/lib/measures/write-authorization";
 const POSTGRES_UNIQUE_VIOLATION = "23505";
 const POSTGRES_CHECK_VIOLATION = "23514";
 
+function periodWriteRefusal(code: string | undefined) {
+  if (code === "42501") {
+    return NextResponse.json(
+      { error: "You no longer have permission to change this period. Refresh the fund to check your access." },
+      { status: 403 }
+    );
+  }
+  if (code === "40001" || code === "40P01") {
+    return NextResponse.json(
+      { error: "The period could not be saved. Refresh the fund, check the latest entries and try again." },
+      { status: 409 }
+    );
+  }
+  return null;
+}
+
 const paramsSchema = z.object({ measureId: z.string().uuid() });
 const isoDate = z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, "expected an ISO date (YYYY-MM-DD)");
 
@@ -159,6 +175,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ me
       .single();
 
     if (error && isWriteFailure(error)) {
+      const refusal = periodWriteRefusal(error.code);
+      if (refusal) return refusal;
       if (error.code === POSTGRES_UNIQUE_VIOLATION) {
         return NextResponse.json(
           {
@@ -221,6 +239,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ m
       .select(MEASURE_FUND_PERIOD_COLUMNS)
       .eq("id", payload.data.periodId)
       .eq("measure_fund_id", authorization.fund.id)
+      .eq("workspace_id", authorization.workspaceId)
       .maybeSingle();
 
     const readFailure = classifyRouteReadFailure("the period", existingResult);
@@ -301,13 +320,29 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ m
       .from("measure_fund_periods")
       .update(updates)
       .eq("id", existing.id)
+      .eq("measure_fund_id", authorization.fund.id)
+      .eq("workspace_id", authorization.workspaceId)
       .select(MEASURE_FUND_PERIOD_COLUMNS)
       .maybeSingle();
 
     if (error && isWriteFailure(error)) {
+      const refusal = periodWriteRefusal(error.code);
+      if (refusal) return refusal;
       if (error.code === POSTGRES_UNIQUE_VIOLATION) {
         return NextResponse.json(
           { error: "Another period of this measure already uses that name or start date" },
+          { status: 409 }
+        );
+      }
+      if (error.code === "23503") {
+        return NextResponse.json(
+          { error: "Check the claims linked to this period. Keep their fiscal year when editing the period." },
+          { status: 409 }
+        );
+      }
+      if (error.code === "P0CAP") {
+        return NextResponse.json(
+          { error: "Recorded deductions fix the start date and fiscal year. Review the allocation before changing either." },
           { status: 409 }
         );
       }

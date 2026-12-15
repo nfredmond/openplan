@@ -537,8 +537,8 @@ describe("the claim controls a planner can actually reach", () => {
     for (const label of ["Under review", "Approved", "Denied"]) {
       expect(screen.queryByRole("button", { name: label })).not.toBeInTheDocument();
     }
-    // A member can still attach backup — that is content, not a disbursement.
-    expect(screen.getByRole("button", { name: "Attach backup" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Attach backup" })).toBeNull();
+    expect(screen.getByText(/Backup is fixed after submission/)).toBeVisible();
   });
 
   it("lets a member submit the displayed draft version without writing an agency decision", async () => {

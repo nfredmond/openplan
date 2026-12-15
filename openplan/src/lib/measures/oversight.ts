@@ -7,7 +7,6 @@ import {
 } from "@/lib/measures/claims";
 import { isNarrativeRule, type MeasureAllocationRule } from "@/lib/measures/allocation";
 import { roundCurrencyAmount } from "@/lib/invoicing/invoice-records";
-import { parseOptionalAmount } from "@/lib/money/optional-amount";
 import type {
   MeasureOffTheTopTakeRead,
   MeasureReceiptLedger,
@@ -700,12 +699,22 @@ export function buildMeasureDivisionSummary(input: {
     .filter((line) => line.receivedAmount !== null && !(line.periodId && dividedPeriodIds.has(line.periodId)))
     .map((line) => line.periodLabel);
 
+  // A partial numeric string must not establish an ordinance term or amount.
+  const recordedNumber = (value: number | string | null | undefined): number | null => {
+    if (value == null || String(value).trim() === "") return null;
+    const parsed = Number(value);
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+  };
+
+  const periodNames = new Map(dividedLines.map((line) => [line.periodId, line.periodLabel]));
+
   /* ---- What was taken out of them ---- */
-  const clauseOrder: string[] = [];
-  const byClause = new Map<
-    string,
-    { label: string; amount: number; uncapped: number; hasCapped: boolean; hasNotEvaluable: boolean }
-  >();
+  // The same code can refer to a different deduction after an amendment.
+  const clauseGroupCounts = new Map<string, number>();
+  const byClause = new Map<string, {
+    id: string; label: string; amount: number; uncapped: number | null;
+    hasCapped: boolean; hasNotEvaluable: boolean; periodLabels: Set<string>;
+  }>();
   const periodsWithATake = new Set<string>();
   let takenOut = 0;
   let unreadableTakeCount = 0;
@@ -713,13 +722,13 @@ export function buildMeasureDivisionSummary(input: {
   for (const take of input.takeRead.takes) {
     const periodId = typeof take.period_id === "string" ? take.period_id : null;
     const offTheTopId = typeof take.off_the_top_id === "string" ? take.off_the_top_id.trim() : "";
-    if (!periodId || !offTheTopId) continue;
+    if (!periodId) continue;
     // A take recorded against a period nobody has divided up cannot be set
     // against anything on this page, so it is left out of the subtraction
     // rather than folded into a figure whose scope it does not share.
     if (!dividedPeriodIds.has(periodId)) continue;
 
-    const amount = parseOptionalAmount(take.amount ?? null);
+    const amount = recordedNumber(take.amount);
     if (amount === null) {
       // An unreadable amount is not zero. It cannot be added, and a reader is
       // told rather than shown a total that quietly dropped it.
@@ -728,22 +737,28 @@ export function buildMeasureDivisionSummary(input: {
     }
     periodsWithATake.add(periodId);
 
-    const existing = byClause.get(offTheTopId);
-    const label = typeof take.label === "string" && take.label.trim() ? take.label.trim() : offTheTopId;
-    const uncapped = parseOptionalAmount(take.uncapped_amount ?? null) ?? amount;
+    const label = take.label?.trim() || "Deduction purpose not recorded";
+    const uncapped = recordedNumber(take.uncapped_amount);
+    const hasNotEvaluable = take.cap_status === "not_evaluable";
+    const groupKey = JSON.stringify([
+      offTheTopId || periodId, label, recordedNumber(take.cap_amount), take.cap_basis ?? null,
+      hasNotEvaluable, uncapped !== null,
+    ]);
+    const periodLabel = periodNames.get(periodId) ?? "Unnamed period";
+    const existing = byClause.get(groupKey);
     if (existing) {
+      existing.periodLabels.add(periodLabel);
       existing.amount = roundCurrencyAmount(existing.amount + amount);
-      existing.uncapped = roundCurrencyAmount(existing.uncapped + uncapped);
-      existing.hasCapped = existing.hasCapped || take.cap_status === "capped";
-      existing.hasNotEvaluable = existing.hasNotEvaluable || take.cap_status === "not_evaluable";
+      if (existing.uncapped !== null && uncapped !== null) {
+        existing.uncapped = roundCurrencyAmount(existing.uncapped + uncapped);
+      }
+      existing.hasCapped ||= take.cap_status === "capped";
     } else {
-      clauseOrder.push(offTheTopId);
-      byClause.set(offTheTopId, {
-        label,
-        amount,
-        uncapped,
+      clauseGroupCounts.set(offTheTopId, (clauseGroupCounts.get(offTheTopId) ?? 0) + 1);
+      byClause.set(groupKey, {
+        id: offTheTopId, label, amount, uncapped, hasNotEvaluable,
         hasCapped: take.cap_status === "capped",
-        hasNotEvaluable: take.cap_status === "not_evaluable",
+        periodLabels: new Set([periodLabel]),
       });
     }
     takenOut = roundCurrencyAmount(takenOut + amount);
@@ -753,12 +768,16 @@ export function buildMeasureDivisionSummary(input: {
     .filter((line) => line.periodId && !periodsWithATake.has(line.periodId))
     .map((line) => line.periodLabel);
 
-  const clauses: OversightTakeRow[] = clauseOrder.map((offTheTopId) => {
-    const clause = byClause.get(offTheTopId) as NonNullable<ReturnType<typeof byClause.get>>;
+  const clauses: OversightTakeRow[] = [...byClause.values()].map((clause) => {
     const notes: string[] = [];
-    if (clause.uncapped > clause.amount) {
+    if ((clauseGroupCounts.get(clause.id) ?? 0) > 1) {
+      notes.push(`Recorded for ${joinList([...clause.periodLabels])}.`);
+    }
+    if (clause.uncapped === null) {
+      notes.push("The amount before limits could not be read.");
+    } else if (clause.uncapped > clause.amount) {
       notes.push(
-        `The ordinance's own working came to ${formatOversightMoney(clause.uncapped, currencyCode)}; ` +
+        `The ordinance's own working came to ${formatOversightMoney(clause.uncapped, currencyCode)}. ` +
           `${formatOversightMoney(clause.amount, currencyCode)} was taken` +
           (clause.hasCapped ? ", because the ordinance sets a limit on it." : ", because no more was left to take.")
       );
@@ -770,7 +789,7 @@ export function buildMeasureDivisionSummary(input: {
       );
     }
     return {
-      offTheTopId,
+      offTheTopId: clause.id,
       label: clause.label,
       amountText: formatOversightMoney(clause.amount, currencyCode),
       noteSentence: notes.length > 0 ? notes.join(" ") : null,
@@ -779,23 +798,22 @@ export function buildMeasureDivisionSummary(input: {
 
   /* ---- What was kept back out of them ---- */
   //
-  // The same aggregation as the takes, one clause at a time, with one extra
-  // question: what the percentage was applied to. A committee member checking a
-  // reserve needs the rate AND the figure it was taken of, and stating a rate
-  // over periods that used different ones would be worse than stating none —
-  // so `percents` is a SET and the sentence appears only when it holds one
-  // value. The same for `basisTotal`, which goes null the moment one period's
-  // basis figure cannot be read.
+  // A clause ID can survive an ordinance amendment. Combine only matching
+  // descriptions, rates and sources, and keep incomplete terms separate from
+  // established ones. Every readable amount still belongs in the fund total.
   const reserveOrder: string[] = [];
+  const reserveGroupCounts = new Map<string, number>();
   const byReserve = new Map<
     string,
     {
+      reserveId: string;
       label: string;
       amount: number;
-      computed: number;
+      computed: number | null;
       heldOutOfText: string;
-      percents: Set<number>;
+      percent: number | null;
       basisTotal: number | null;
+      periodLabels: Set<string>;
     }
   >();
   const periodsWithAReserve = new Set<string>();
@@ -805,12 +823,12 @@ export function buildMeasureDivisionSummary(input: {
   for (const reserve of input.reserveRead.reserves) {
     const periodId = typeof reserve.period_id === "string" ? reserve.period_id : null;
     const reserveId = typeof reserve.reserve_id === "string" ? reserve.reserve_id.trim() : "";
-    if (!periodId || !reserveId) continue;
+    if (!periodId) continue;
     // Out of a period nobody has divided up, exactly as a take is: it cannot be
     // set against anything on this page.
     if (!dividedPeriodIds.has(periodId)) continue;
 
-    const amount = parseOptionalAmount(reserve.amount ?? null);
+    const amount = recordedNumber(reserve.amount);
     if (amount === null) {
       // An unreadable amount is not zero. It cannot be added, and a reader is
       // told rather than shown a total that quietly dropped it.
@@ -819,10 +837,14 @@ export function buildMeasureDivisionSummary(input: {
     }
     periodsWithAReserve.add(periodId);
 
-    const label = typeof reserve.label === "string" && reserve.label.trim() ? reserve.label.trim() : reserveId;
-    const computed = parseOptionalAmount(reserve.computed_amount ?? null) ?? amount;
-    const percent = parseOptionalAmount(reserve.percent ?? null);
-    const basisAmount = parseOptionalAmount(reserve.basis_amount ?? null);
+    const label = typeof reserve.label === "string" && reserve.label.trim() ? reserve.label.trim() : null;
+    const computed = recordedNumber(reserve.computed_amount);
+    const parsedPercent = recordedNumber(reserve.percent);
+    const percent = parsedPercent !== null && parsedPercent <= 100
+      ? parsedPercent : null;
+    const basisAmount = recordedNumber(reserve.basis_amount);
+    const categoryId = typeof reserve.basis_category_id === "string" && reserve.basis_category_id.trim()
+      ? reserve.basis_category_id.trim() : null;
     const categoryLabel =
       typeof reserve.basis_category_label === "string" && reserve.basis_category_label.trim()
         ? reserve.basis_category_label.trim()
@@ -831,47 +853,60 @@ export function buildMeasureDivisionSummary(input: {
     // resident cannot use it and it is the agency's internal spelling.
     const heldOutOfText =
       reserve.basis_kind === "category"
-        ? categoryLabel ?? "One of the purposes below"
+        ? categoryId && categoryLabel ? categoryLabel : "Purpose not fully recorded"
         : reserve.basis_kind === "gross"
           ? "Everything that came in"
           : reserve.basis_kind === "after_off_the_top"
             ? "What was left after the amounts taken out first"
             : "Not recorded";
 
-    const existing = byReserve.get(reserveId);
+    const groupKey = JSON.stringify([
+      reserveId, label, percent, reserve.basis_kind ?? null, categoryId, categoryLabel,
+      basisAmount === null, computed === null, reserveId ? null : periodId,
+    ]);
+    const periodLabel = periodNames.get(periodId) ?? "Unnamed period";
+    const existing = byReserve.get(groupKey);
     if (existing) {
       existing.amount = roundCurrencyAmount(existing.amount + amount);
-      existing.computed = roundCurrencyAmount(existing.computed + computed);
-      if (percent !== null) existing.percents.add(percent);
+      existing.computed = existing.computed === null || computed === null
+        ? null : roundCurrencyAmount(existing.computed + computed);
+      existing.periodLabels.add(periodLabel);
       existing.basisTotal =
         existing.basisTotal === null || basisAmount === null
           ? null
           : roundCurrencyAmount(existing.basisTotal + basisAmount);
     } else {
-      reserveOrder.push(reserveId);
-      byReserve.set(reserveId, {
-        label,
+      reserveOrder.push(groupKey);
+      reserveGroupCounts.set(reserveId, (reserveGroupCounts.get(reserveId) ?? 0) + 1);
+      byReserve.set(groupKey, {
+        reserveId,
+        label: label ?? "Reserve purpose not recorded",
         amount,
         computed,
         heldOutOfText,
-        percents: percent === null ? new Set() : new Set([percent]),
+        percent: heldOutOfText === "Not recorded" || (reserve.basis_kind === "category" && !(categoryId && categoryLabel))
+          ? null : percent,
         basisTotal: basisAmount,
+        periodLabels: new Set([periodLabel]),
       });
     }
     heldBack = roundCurrencyAmount(heldBack + amount);
   }
 
-  const reserves: OversightReserveRow[] = reserveOrder.map((reserveId) => {
-    const reserve = byReserve.get(reserveId) as NonNullable<ReturnType<typeof byReserve.get>>;
+  const reserves: OversightReserveRow[] = reserveOrder.map((groupKey) => {
+    const reserve = byReserve.get(groupKey) as NonNullable<ReturnType<typeof byReserve.get>>;
     const notes: string[] = [];
-    const agreedPercent = reserve.percents.size === 1 ? [...reserve.percents][0] : null;
+    if ((reserveGroupCounts.get(reserve.reserveId) ?? 0) > 1) {
+      notes.push(`Recorded for ${joinList([...reserve.periodLabels])}.`);
+    }
+    const agreedPercent = reserve.percent;
     if (agreedPercent !== null && reserve.basisTotal !== null) {
       notes.push(
         `The ordinance sets this at ${agreedPercent}% of ` +
           `${formatOversightMoney(reserve.basisTotal, currencyCode)}.`
       );
     }
-    if (reserve.computed > reserve.amount) {
+    if (reserve.computed !== null && reserve.computed > reserve.amount) {
       notes.push(
         `The ordinance's own working came to ${formatOversightMoney(reserve.computed, currencyCode)}; ` +
           `${formatOversightMoney(reserve.amount, currencyCode)} was kept back, because no more was left ` +
@@ -879,7 +914,7 @@ export function buildMeasureDivisionSummary(input: {
       );
     }
     return {
-      reserveId,
+      reserveId: reserve.reserveId,
       label: reserve.label,
       amountText: formatOversightMoney(reserve.amount, currencyCode),
       heldOutOfText: reserve.heldOutOfText,
@@ -1117,11 +1152,11 @@ export function buildMeasureDivisionSummary(input: {
       reserves,
       noClausesSentence:
         clauses.length === 0
-          ? "The ordinance took nothing out of these periods before the rest was divided."
+          ? "No deductions are recorded for these periods."
           : null,
       noReservesSentence:
         reserves.length === 0
-          ? "The ordinance kept nothing back in reserve out of these periods."
+          ? "No reserves are recorded for these periods."
           : null,
       settlementSentence: settlement.join(" "),
     },
@@ -1154,6 +1189,11 @@ export type OversightReceipts = {
 export type OversightCategoryRow = {
   categoryId: string;
   label: string;
+  /** An annual statement can cover more than one version of the ordinance. */
+  periodLabel?: string;
+  /** Unconfirmed purposes use an internal code. Keep the code off public pages. */
+  purposeUnconfirmed?: boolean;
+  ruleNote?: string;
   /** The ordinance's own share, as the descriptor states it. Null for narrative rules. */
   shareText: string | null;
   /** Σ what has been set aside under this heading. Null when nothing has been. */
@@ -1255,6 +1295,8 @@ export type MeasureOversightInput = {
   claimResult: MeasureClaimLedgerResult;
   moeSummary: MeasureMoeSummary;
   rule: MeasureAllocationRule | null;
+  /** Filed statements reconcile the rows printed for each reporting period. */
+  periodPurposes?: { rows: OversightCategoryRow[]; setAsideShownTotal: number | null };
   /** The reason the rule is absent, when it is. Rendered instead of the split. */
   ruleUnavailableSentence: string | null;
   recipients: ReadonlyArray<{ id: string; name: string; kindLabel: string }>;
@@ -1455,7 +1497,16 @@ export function buildMeasureOversightModel(input: MeasureOversightInput): Measur
    * separately so the gap between them can be disclosed instead of hidden.
    */
   let setAsideShownTotal: number | null = null;
-  if (input.ruleUnavailableSentence) {
+  if (input.periodPurposes) {
+    const { rows } = input.periodPurposes;
+    setAsideShownTotal = input.periodPurposes.setAsideShownTotal;
+    ordinance = {
+      kind: "categories",
+      rows,
+      hasStaffEnteredAmounts: rows.some((row) => row.isStaffEntered),
+      setAsideUnavailableSentence: null,
+    };
+  } else if (input.ruleUnavailableSentence) {
     ordinance = { kind: "unavailable", sentence: input.ruleUnavailableSentence };
   } else if (!input.rule) {
     ordinance = {

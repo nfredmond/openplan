@@ -29,10 +29,12 @@ import {
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { createClient } from "@/lib/supabase/server";
 import {
+  claimCorrectionAdvice,
   MEASURE_CLAIM_COLUMNS,
   MEASURE_CLAIM_DOCUMENT_COLUMNS,
   MEASURE_CLAIM_DOCUMENT_ROLES,
 } from "@/lib/measures/claims";
+import { claimWriteFailure } from "@/lib/measures/claim-write-failure";
 import { authorizeMeasureWrite } from "@/lib/measures/write-authorization";
 
 const POSTGRES_UNIQUE_VIOLATION = "23505";
@@ -83,8 +85,14 @@ export async function POST(
       audit.error("claim_lookup_failed", { message: claimFailure.message });
       return NextResponse.json(claimFailure.body, { status: claimFailure.status });
     }
-    const claim = claimResult.data as { id: string } | null;
+    const claim = claimResult.data as { id: string; status: string } | null;
     if (!claim) return NextResponse.json({ error: "Claim not found" }, { status: 404 });
+    if (claim.status !== "draft") {
+      return NextResponse.json(
+        { error: "Backup is fixed after submission.", details: claimCorrectionAdvice(claim.status) },
+        { status: 409 }
+      );
+    }
 
     // The document must belong to the same workspace. RLS would refuse the read
     // anyway, but checking here turns a foreign-key error into a sentence.
@@ -123,6 +131,8 @@ export async function POST(
       .single();
 
     if (error && isWriteFailure(error)) {
+      const refusal = claimWriteFailure(error);
+      if (refusal) return refusal;
       if (error.code === POSTGRES_UNIQUE_VIOLATION) {
         return NextResponse.json({ error: "That document is already attached to this claim" }, { status: 409 });
       }
@@ -167,6 +177,19 @@ export async function DELETE(
     const authorization = await authorizeMeasureWrite(supabase as unknown as Parameters<typeof authorizeMeasureWrite>[0], audit, parsedParams.data.measureId);
     if (!authorization.ok) return authorization.response;
 
+    const claimResult = await supabase.from("measure_claims").select(MEASURE_CLAIM_COLUMNS)
+      .eq("id", parsedParams.data.claimId).eq("measure_fund_id", authorization.fund.id).maybeSingle();
+    const failure = classifyRouteReadFailure("the claim", claimResult);
+    if (failure) return NextResponse.json(failure.body, { status: failure.status });
+    const claim = claimResult.data as { id: string; status: string } | null;
+    if (!claim) return NextResponse.json({ error: "Claim not found" }, { status: 404 });
+    if (claim.status !== "draft") {
+      return NextResponse.json(
+        { error: "Backup is fixed after submission.", details: claimCorrectionAdvice(claim.status) },
+        { status: 409 }
+      );
+    }
+
     // Detaching removes the LINK, never the document. The bytes stay in the
     // Knowledge Base where they were uploaded and where the library indexes
     // them; nothing here can delete a workspace's file.
@@ -180,6 +203,8 @@ export async function DELETE(
       .maybeSingle();
 
     if (error && isWriteFailure(error)) {
+      const refusal = claimWriteFailure(error);
+      if (refusal) return refusal;
       audit.error("delete_failed", { error: error.message, code: error.code ?? null });
       return NextResponse.json({ error: "Failed to detach the document" }, { status: 500 });
     }

@@ -334,6 +334,24 @@ beforeEach(() => {
 });
 
 describe("allocate route — the replacement is one transaction", () => {
+  it.each(["P0CAP", "40001"])("reports a retryable cap refusal (%s) without claiming success", async (code) => {
+    scenario.rpcResult = { data: null, error: { code, message: "Database custody refusal" } };
+    const response = await allocate(post({ mode: "descriptor" }), context(QUARTER_IDS[0]));
+    expect(response.status).toBe(409);
+    const body = await response.json();
+    expect(body.error).toContain("Refresh the fund and allocate again");
+    expect(body.details).toContain("nothing was replaced");
+    expect(body).not.toHaveProperty("allocations");
+    expect(mockAudit.info).not.toHaveBeenCalledWith("allocated", expect.anything());
+  });
+
+  it("keeps an unrelated constraint refusal as a server failure", async () => {
+    scenario.rpcResult = { data: null, error: { code: "23514", message: "amount check" } };
+    const response = await allocate(post({ mode: "descriptor" }), context(QUARTER_IDS[0]));
+    expect(response.status).toBe(500);
+    expect((await response.json()).details).toContain("nothing was replaced");
+  });
+
   it("replaces the period through the atomic RPC and never through a bare DELETE", async () => {
     const response = await allocate(post({ mode: "descriptor" }), context(QUARTER_IDS[0]));
 

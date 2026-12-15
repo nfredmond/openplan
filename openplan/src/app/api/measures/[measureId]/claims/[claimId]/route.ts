@@ -48,12 +48,14 @@ import { createApiAuditLogger } from "@/lib/observability/audit";
 import { createClient } from "@/lib/supabase/server";
 import {
   formatMeasureClaimStatusLabel,
+  claimCorrectionAdvice,
   isAllowedMeasureClaimTransition,
   measureClaimStatusRequiresDecider,
   MEASURE_CLAIM_COLUMNS,
   MEASURE_CLAIM_TRANSITIONS,
   type MeasureClaimStatus,
 } from "@/lib/measures/claims";
+import { claimWriteFailure, duplicateClaimReference } from "@/lib/measures/claim-write-failure";
 import { checkClaimFiling } from "@/lib/measures/claim-filing";
 import { authorizeMeasureWrite } from "@/lib/measures/write-authorization";
 import { todayInWorkspace } from "@/lib/time/workspace-calendar";
@@ -183,11 +185,8 @@ export async function PATCH(
       if (existing.status !== "draft") {
         return NextResponse.json(
           {
-            error: "A submitted claim's amount cannot be edited",
-            details:
-              `This claim is ${formatMeasureClaimStatusLabel(existing.status)}. What a public body asked ` +
-              "for is part of the record. Deny it with a reason and have a corrected claim filed, or " +
-              "have the recipient withdraw it.",
+            error: "A submitted claim cannot be edited.",
+            details: claimCorrectionAdvice(existing.status),
           },
           { status: 409 }
         );
@@ -211,8 +210,7 @@ export async function PATCH(
             error: `A ${formatMeasureClaimStatusLabel(existing.status)} claim cannot become ${formatMeasureClaimStatusLabel(nextStatus)}`,
             details:
               allowed.length === 0
-                ? `${formatMeasureClaimStatusLabel(existing.status)} is final. Reversing it is a new record (` +
-                  "a refund, or a fresh claim), not an edit of this one."
+                ? claimCorrectionAdvice(existing.status)
                 : `From here it can become: ${allowed.map(formatMeasureClaimStatusLabel).join(", ")}.`,
             allowedNextStatuses: allowed,
           },
@@ -314,6 +312,9 @@ export async function PATCH(
       .maybeSingle<StoredClaim>();
 
     if (error && isWriteFailure(error)) {
+      const refusal = claimWriteFailure(error);
+      if (refusal) return refusal;
+      if (error.code === "23505") return duplicateClaimReference();
       audit.error("update_failed", { error: error.message, code: error.code ?? null });
       return NextResponse.json({ error: "Failed to update the claim" }, { status: 500 });
     }
@@ -382,9 +383,7 @@ export async function DELETE(
       return NextResponse.json(
         {
           error: "A submitted claim cannot be deleted",
-          details:
-            `This claim is ${formatMeasureClaimStatusLabel(existing.status)}. Withdraw or deny it instead. ` +
-            "Both leave the claim and its reason on the record, which is what an oversight committee reads.",
+          details: claimCorrectionAdvice(existing.status),
         },
         { status: 409 }
       );
@@ -394,10 +393,15 @@ export async function DELETE(
       .from("measure_claims")
       .delete()
       .eq("id", existing.id)
+      .eq("measure_fund_id", authorization.fund.id)
+      .eq("status", "draft")
+      .eq("updated_at", existing.updated_at)
       .select("id")
       .maybeSingle();
 
     if (error && isWriteFailure(error)) {
+      const refusal = claimWriteFailure(error);
+      if (refusal) return refusal;
       audit.error("delete_failed", { error: error.message, code: error.code ?? null });
       return NextResponse.json({ error: "Failed to delete the draft claim" }, { status: 500 });
     }

@@ -1,0 +1,97 @@
+import { roundCurrencyAmount } from "@/lib/invoicing/invoice-records";
+import { isNarrativeRule, parseMeasureAllocationRule } from "./allocation";
+import { buildMeasureClaimLedger, type MeasureClaimRecord } from "./claims";
+import {
+  resolveAllocationRuleInForce,
+  type MeasureAllocationRecord,
+  type MeasureAllocationRuleRecord,
+  type MeasureFundPeriodRecord,
+} from "./fund";
+import { formatOversightMoney, type OversightCategoryRow } from "./oversight";
+
+type StatementPeriod = MeasureFundPeriodRecord & { id: string };
+type PurposeInput = {
+  periods: readonly StatementPeriod[];
+  allocations: readonly MeasureAllocationRecord[];
+  claims: readonly MeasureClaimRecord[];
+  rules: readonly MeasureAllocationRuleRecord[];
+  currencyCode: string;
+};
+
+/** A category code can change meaning after an amendment. Never pool it across periods. */
+export function statementPurposes({ periods, allocations, claims, rules, currencyCode }: PurposeInput) {
+  const rows: OversightCategoryRow[] = [];
+  const narratives: { periodLabel: string; text: string; linked: boolean }[] = [];
+  let setAsideShownTotal: number | null = null;
+  const groups = new Map(periods.map((period) => [
+    period.id, { allocations: [] as MeasureAllocationRecord[], claims: [] as MeasureClaimRecord[] },
+  ]));
+  for (const line of allocations) {
+    const group = groups.get(line.period_id);
+    if (!group || !line.category_id?.trim()) return null;
+    group.allocations.push(line);
+  }
+  for (const claim of claims) {
+    const group = claim.period_id && groups.get(claim.period_id);
+    if (!group || !claim.category_id?.trim()) return null;
+    group.claims.push(claim);
+  }
+
+  const byId = new Map(rules.map((rule) => [rule.id, rule]));
+  for (const period of periods) {
+    const group = groups.get(period.id)!;
+    if (group.claims.some((claim) => claim.fiscal_year_label !== period.fiscal_year_label)) return null;
+    const periodLedger = buildMeasureClaimLedger({
+      periods: [period],
+      claimRead: { ok: true, claims: group.claims },
+      allocations: group.allocations,
+    });
+    if (!periodLedger.ok || periodLedger.ledger.allocationsWithUnknownPeriodCount) return null;
+    const totals = new Map(periodLedger.ledger.categoryTotals.map((total) => [total.categoryId, total]));
+    if (!totals.size) continue;
+
+    // A later backdated rule must not relabel a distribution already on file.
+    const saved = new Set(group.allocations.flatMap((line) => line.allocation_rule_id ? [line.allocation_rule_id] : []));
+    const unlinked = group.allocations.some((line) => !line.allocation_rule_id);
+    if (saved.size > 1 || (unlinked && saved.size > 0)) return null;
+    const [ruleId] = saved;
+    const effective = period.period_start ? resolveAllocationRuleInForce(rules, period.period_start) : null;
+    const version = ruleId ? byId.get(ruleId) : effective;
+    if (ruleId && !version) return null;
+    let rule;
+    try {
+      rule = version ? parseMeasureAllocationRule(version.rule) : null;
+    } catch {
+      return null;
+    }
+    const periodLabel = period.period_label || period.period_start || "Unnamed period";
+    if (rule && isNarrativeRule(rule)) {
+      narratives.push({ periodLabel, text: rule.text, linked: Boolean(ruleId) });
+    }
+    // A manually entered line without a rule link remains unverified even
+    // when a later amendment happens to use the same category code.
+    const categories = !unlinked && rule && !isNarrativeRule(rule) ? rule.categories : [];
+    const known = new Map(categories.map((category) => [category.id, category]));
+    for (const id of new Set([...known.keys(), ...totals.keys()])) {
+      const category = known.get(id);
+      const amount = totals.get(id);
+      const allocated = amount?.allocatedAmount ?? null;
+      if (allocated !== null) setAsideShownTotal = roundCurrencyAmount((setAsideShownTotal ?? 0) + allocated);
+      rows.push({
+        periodLabel,
+        categoryId: id,
+        label: category?.label ?? id,
+        purposeUnconfirmed: !category,
+        ruleNote: unlinked ? "No rule was saved with this allocation. Check the original record." :
+          !category ? "No matching purpose in a recorded rule" :
+          version && version.id !== effective?.id ? "Uses the rule saved with the allocation. Check the later amendment." : undefined,
+        shareText: category ? `${category.percentOfAllocable}% of what is left to divide` : "No percentage on record",
+        setAsideText: allocated === null ? null : formatOversightMoney(allocated, currencyCode),
+        setAsideUnavailable: false,
+        claimedText: formatOversightMoney(amount?.claimedGross ?? 0, currencyCode),
+        isStaffEntered: amount?.hasManualAllocation ?? false,
+      });
+    }
+  }
+  return { rows, setAsideShownTotal, narratives };
+}

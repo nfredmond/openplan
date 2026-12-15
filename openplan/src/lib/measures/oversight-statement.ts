@@ -148,6 +148,8 @@ export type MeasureAnnualStatementData = {
    */
   division: OversightDivision;
   categories: OversightCategoryRow[];
+  /** Internal ordinance notes stay with the period and out of the shared view. */
+  narratives?: { periodLabel: string; text: string; linked: boolean }[];
   recipients: OversightRecipientRow[];
   moe: { rows: OversightMoeRow[]; summarySentence: string };
   hasStaffEnteredAmounts: boolean;
@@ -239,30 +241,75 @@ function assertStatementCoverage(coverage: MeasureStatementCoverage): void {
 
 const DOCUMENT_STYLES = `
   * { box-sizing: border-box; }
-  body { font-family: Georgia, 'Times New Roman', serif; color: #1a2330; margin: 0; padding: 40px 48px 96px; font-size: 12px; line-height: 1.55; }
+  body { max-width: 56rem; margin: 0 auto; padding: 2rem; font: 1rem/1.5 Georgia, 'Times New Roman', serif; color: #1a2330; overflow-wrap: anywhere; }
   header { border-bottom: 2px solid #1a2330; padding-bottom: 14px; margin-bottom: 18px; }
-  .doc-title { font-size: 24px; font-weight: 700; margin: 0; letter-spacing: 0.03em; }
-  .measure-name { font-size: 15px; margin: 4px 0 0; }
+  .doc-title { font-size: 1.6em; line-height: 1.25; margin: 0; }
+  .measure-name { font-size: 1.15em; margin: 4px 0 0; }
   .header-meta { margin: 8px 0 0; color: #44506a; }
-  .header-meta span { display: inline-block; margin-right: 18px; }
+  .header-meta span { display: inline-block; max-width: 100%; margin-right: 1em; }
   .coverage { border: 1px solid #1a2330; background: #f2f4f8; padding: 10px 14px; margin: 0 0 16px; }
   .prepared-note { border-left: 3px solid #44506a; background: #f7f8fb; padding: 8px 14px; margin: 0 0 20px; }
-  h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: #6a7690; margin: 0 0 8px; }
-  section { margin-bottom: 22px; }
-  table { width: 100%; border-collapse: collapse; }
-  table th { text-align: left; font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; color: #6a7690; border-bottom: 1px solid #c6cdda; padding: 5px 8px; }
-  table td { border-bottom: 1px solid #e4e8ef; padding: 6px 8px; vertical-align: top; }
-  th.num, td.num { text-align: right; white-space: nowrap; }
+  h2 { font-size: 1.05em; color: #344560; margin: 0 0 8px; break-after: avoid; }
+  section { margin-bottom: 1.5em; }
+  table { width: 100%; border-collapse: collapse; font-size: .94em; margin: 12px 0; }
+  th, td { padding: 7px; text-align: left; vertical-align: top; border-bottom: 1px solid #d3dae5; }
+  thead th { background: #f2f4f8; color: #344560; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .cell-label { display: none; }
+  .period, .rule-note { display: block; font-weight: normal; color: #44506a; }
   .chain-figure { border-left: 3px solid #c6cdda; padding-left: 12px; margin: 0 0 12px; }
-  .figure { font-size: 20px; font-weight: 700; margin: 0; }
+  .figure { font-size: 1.4em; font-weight: bold; margin: 0; break-after: avoid; }
   .figure-note { color: #44506a; margin: 3px 0 0; }
-  .floor-flag { display: inline-block; border: 1px solid #8a3324; color: #8a3324; padding: 1px 6px; font-size: 10px; margin-left: 8px; vertical-align: middle; }
-  .staff-flag { display: inline-block; border: 1px solid #6a7690; color: #44506a; padding: 1px 6px; font-size: 10px; }
-  .note { color: #6a7690; margin: 6px 0 0; }
-  .empty { color: #6a7690; font-style: italic; }
-  .undetermined { color: #44506a; font-style: italic; }
-  .page-footer { position: fixed; bottom: 0; left: 0; right: 0; padding: 8px 48px; border-top: 1px solid #c6cdda; background: #ffffff; color: #44506a; font-size: 9px; }
+  .floor-flag, .staff-flag { display: inline-block; border: 1px solid currentColor; padding: 1px 6px; font-size: .85em; }
+  .floor-flag { color: #8a3324; margin-left: 8px; font-size: .7em; vertical-align: middle; }
+  .staff-flag, .note { color: #44506a; }
+  .note { margin: 6px 0 0; }
+  .empty, .undetermined { color: #44506a; font-style: italic; }
+  .page-footer { padding: 10px 0; border-top: 1px solid #c6cdda; color: #44506a; font-size: .88em; }
+  @media screen and (max-width: 42rem) {
+    body { padding: 1rem; }
+    table, tbody, tr, th[scope="row"] { display: block; }
+    thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    tr { margin: 0 0 1rem; border: 1px solid #c6cdda; }
+    th[scope="row"] { background: #f2f4f8; }
+    td { display: grid; grid-template-columns: 34% minmax(0,1fr); gap: .5rem; }
+    td:last-child { border: 0; }
+    .cell-label { display: block; text-align: left; color: #344560; font-weight: bold; }
+  }
+  @page { margin: 14mm 15mm 24mm; }
+  @media print {
+    body { max-width: none; padding: 0; font-size: 10.5pt; }
+    th, td { padding: 5px; }
+    thead { display: table-header-group; }
+    tr, .chain-figure, header, .coverage, .prepared-note { break-inside: avoid; }
+    .page-footer { position: fixed; bottom: -16mm; left: 0; right: 0; margin: 0; font-size: 9pt; }
+  }
 `;
+
+/** Preserve table roles when a narrow screen stacks each record. The first cell names the row.
+ * Columns contain plain text. Callers escape every value in the formatted cell markup. */
+function statementTable(
+  name: string,
+  columns: Array<[heading: string, amount?: boolean]>,
+  rows: string[][]
+): string {
+  const headings = columns.map(([title, amount]) =>
+    `<th role="columnheader" scope="col"${amount ? ' class="num"' : ""}>${esc(title)}</th>`
+  ).join("");
+  const body = rows.map((values) => {
+    if (values.length !== columns.length) throw new Error("A statement row has an incomplete set of columns.");
+    const cells = values.map((value, index) => {
+      if (index === 0) return `<th role="rowheader" scope="row">${value}</th>`;
+      const [title, amount] = columns[index];
+      return `<td role="cell"${amount ? ' class="num"' : ""}><span class="cell-label" aria-hidden="true">${esc(title)}</span><span class="value">${value}</span></td>`;
+    });
+    return `<tr role="row">${cells.join("")}</tr>`;
+  });
+  return `<table role="table" aria-label="${esc(name)}">
+    <thead role="rowgroup"><tr role="row">${headings}</tr></thead>
+    <tbody role="rowgroup">${body.join("\n")}</tbody>
+  </table>`;
+}
 
 /**
  * A headline figure and the sentence it may not be printed without.
@@ -324,50 +371,24 @@ function divisionSection(data: MeasureAnnualStatementData): string {
     [MEASURE_OVERSIGHT_COPY.divisionLeftHeading, data.division.leftToDivide],
   ] as const;
 
+  const copy = MEASURE_OVERSIGHT_COPY;
   const clauses = data.division.noClausesSentence
     ? `<p class="empty">${esc(data.division.noClausesSentence)}</p>`
-    : `<table>
-          <thead>
-            <tr><th>${esc(MEASURE_OVERSIGHT_COPY.divisionClauseColumn)}</th><th class="num">${esc(
-              MEASURE_OVERSIGHT_COPY.divisionAmountColumn
-            )}</th><th>${esc(MEASURE_OVERSIGHT_COPY.divisionNoteColumn)}</th></tr>
-          </thead>
-          <tbody>${data.division.clauses
-            .map(
-              (clause) => `
-            <tr>
-              <td>${esc(clause.label)}</td>
-              <td class="num">${esc(clause.amountText)}</td>
-              <td>${clause.noteSentence ? esc(clause.noteSentence) : "—"}</td>
-            </tr>`
-            )
-            .join("")}
-          </tbody>
-        </table>`;
+    : statementTable(copy.divisionTakenOutHeading, [
+        [copy.divisionClauseColumn], [copy.divisionAmountColumn, true], [copy.divisionNoteColumn],
+      ], data.division.clauses.map((clause) => [
+        esc(clause.label), esc(clause.amountText), clause.noteSentence ? esc(clause.noteSentence) : "",
+      ]));
 
   const reserves = data.division.noReservesSentence
     ? `<p class="empty">${esc(data.division.noReservesSentence)}</p>`
-    : `<table>
-          <thead>
-            <tr><th>${esc(MEASURE_OVERSIGHT_COPY.divisionReserveClauseColumn)}</th><th class="num">${esc(
-              MEASURE_OVERSIGHT_COPY.divisionReserveAmountColumn
-            )}</th><th>${esc(MEASURE_OVERSIGHT_COPY.divisionReserveSourceColumn)}</th><th>${esc(
-              MEASURE_OVERSIGHT_COPY.divisionNoteColumn
-            )}</th></tr>
-          </thead>
-          <tbody>${data.division.reserves
-            .map(
-              (reserve) => `
-            <tr>
-              <td>${esc(reserve.label)}</td>
-              <td class="num">${esc(reserve.amountText)}</td>
-              <td>${esc(reserve.heldOutOfText)}</td>
-              <td>${reserve.noteSentence ? esc(reserve.noteSentence) : "—"}</td>
-            </tr>`
-            )
-            .join("")}
-          </tbody>
-        </table>`;
+    : statementTable(copy.divisionHeldBackHeading, [
+        [copy.divisionReserveClauseColumn], [copy.divisionReserveAmountColumn, true],
+        [copy.divisionReserveSourceColumn], [copy.divisionNoteColumn],
+      ], data.division.reserves.map((reserve) => [
+        esc(reserve.label), esc(reserve.amountText), esc(reserve.heldOutOfText),
+        reserve.noteSentence ? esc(reserve.noteSentence) : "",
+      ]));
 
   return `
       <section>${head}
@@ -380,139 +401,77 @@ function divisionSection(data: MeasureAnnualStatementData): string {
 }
 
 function categoriesSection(data: MeasureAnnualStatementData): string {
-  if (data.categories.length === 0) {
-    return `
-      <section>
-        <h2>${esc(MEASURE_OVERSIGHT_COPY.ordinanceHeading)}</h2>
-        <p class="empty">The agency has not recorded how the ordinance divides this money.</p>
-      </section>`;
+  const heading = MEASURE_OVERSIGHT_COPY.ordinanceHeading;
+  if (!data.categories.length) {
+    return `<section><h2>${esc(heading)}</h2>
+      <p class="empty">No allocations or claims are recorded by purpose for this year.</p>
+    </section>`;
   }
-
-  const rows = data.categories
-    .map(
-      (row) => `
-          <tr>
-            <td>${esc(row.label)}${
-              row.isStaffEntered
-                ? ` <span class="staff-flag">${esc(MEASURE_OVERSIGHT_COPY.staffEnteredBadge)}</span>`
-                : ""
-            }</td>
-            <td>${row.shareText ? esc(row.shareText) : '<span class="empty">Set out in the ordinance text</span>'}</td>
-            <td class="num">${
-              row.setAsideText
-                ? esc(row.setAsideText)
-                : '<span class="empty">Nothing set aside on the record</span>'
-            }</td>
-            <td class="num">${esc(row.claimedText)}</td>
-          </tr>`
-    )
-    .join("");
-
-  return `
-      <section>
-        <h2>${esc(MEASURE_OVERSIGHT_COPY.ordinanceHeading)}</h2>
-        <table>
-          <thead>
-            <tr><th>Purpose</th><th>Share</th><th class="num">Set aside</th><th class="num">Claimed against it</th></tr>
-          </thead>
-          <tbody>${rows}
-          </tbody>
-        </table>
-        ${
-          data.hasStaffEnteredAmounts
-            ? `<p class="note">${esc(MEASURE_OVERSIGHT_COPY.staffEnteredNote)}</p>`
-            : ""
-        }
-      </section>`;
+  const narratives = (data.narratives ?? []).map(({ periodLabel, text, linked }) => {
+    const source = linked ? "Rule saved with the allocation" : "Rule recorded for the period";
+    return `<p class="ordinance-text"><strong>${esc(periodLabel)}</strong> · ${source}<br />${esc(text)}</p>`;
+  });
+  const rows = data.categories.map((row) => [
+    [
+      row.periodLabel ? `<span class="period">${esc(row.periodLabel)}</span>` : "",
+      esc(row.label),
+      row.isStaffEntered ? `<span class="staff-flag">${esc(MEASURE_OVERSIGHT_COPY.staffEnteredBadge)}</span>` : "",
+      row.ruleNote ? `<span class="rule-note">${esc(row.ruleNote)}</span>` : "",
+    ].filter(Boolean).join(" "),
+    row.shareText ? esc(row.shareText) : '<span class="empty">Set out in the ordinance text</span>',
+    row.setAsideText ? esc(row.setAsideText) : '<span class="empty">Nothing set aside on the record</span>',
+    esc(row.claimedText),
+  ]);
+  return `<section>
+    <h2>${esc(heading)}</h2>
+    ${statementTable(heading, [["Purpose"], ["Share"], ["Set aside", true], ["Claimed against it", true]], rows)}
+    ${narratives.join("")}
+    ${data.hasStaffEnteredAmounts ? `<p class="note">${esc(MEASURE_OVERSIGHT_COPY.staffEnteredNote)}</p>` : ""}
+  </section>`;
 }
 
 function recipientsSection(data: MeasureAnnualStatementData): string {
-  if (data.recipients.length === 0) {
-    return `
-      <section>
-        <h2>${esc(MEASURE_OVERSIGHT_COPY.recipientsHeading)}</h2>
-        <p class="empty">No city, district or other body has filed a claim against this measure.</p>
-      </section>`;
-  }
-
-  const rows = data.recipients
-    .map(
-      (row) => `
-          <tr>
-            <td>${esc(row.name)}${row.kindLabel ? `<br /><span class="note">${esc(row.kindLabel)}</span>` : ""}</td>
-            <td class="num">${esc(row.askedForText)}<br /><span class="note">${row.askedForCount} ${
-              row.askedForCount === 1 ? "claim" : "claims"
-            }</span></td>
-            <td class="num">${esc(row.paidText)}<br /><span class="note">${row.paidCount} paid</span></td>
-            <td>${
-              row.awaitingDecisionCount > 0
-                ? `${row.awaitingDecisionCount} still waiting on a decision`
-                : '<span class="empty">Nothing outstanding</span>'
-            }${
-              row.notCountedCount > 0
-                ? `<br /><span class="note">${row.notCountedCount} not counted (being prepared, turned down or withdrawn)</span>`
-                : ""
-            }</td>
-          </tr>`
-    )
-    .join("");
-
-  return `
-      <section>
-        <h2>${esc(MEASURE_OVERSIGHT_COPY.recipientsHeading)}</h2>
-        <table>
-          <thead>
-            <tr><th>Who</th><th class="num">Asked for</th><th class="num">Paid</th><th>Outstanding</th></tr>
-          </thead>
-          <tbody>${rows}
-          </tbody>
-        </table>
-      </section>`;
+  const heading = MEASURE_OVERSIGHT_COPY.recipientsHeading;
+  const rows = data.recipients.map((row) => [
+    esc(row.name) + (row.kindLabel ? `<br /><span class="note">${esc(row.kindLabel)}</span>` : ""),
+    `${esc(row.askedForText)}<br /><span class="note">${row.askedForCount} ${row.askedForCount === 1 ? "claim" : "claims"}</span>`,
+    `${esc(row.paidText)}<br /><span class="note">${row.paidCount} paid</span>`,
+    (row.awaitingDecisionCount > 0
+      ? `${row.awaitingDecisionCount} still waiting on a decision`
+      : '<span class="empty">Nothing outstanding</span>') +
+    (row.notCountedCount > 0
+      ? `<br /><span class="note">${row.notCountedCount} not counted (being prepared, turned down or withdrawn)</span>`
+      : ""),
+  ]);
+  return `<section>
+    <h2>${esc(heading)}</h2>
+    ${rows.length
+      ? statementTable(heading, [["Who"], ["Asked for", true], ["Paid", true], ["Outstanding"]], rows)
+      : '<p class="empty">No city, district or other body has filed a claim against this measure.</p>'}
+  </section>`;
 }
 
 function moeSection(data: MeasureAnnualStatementData): string {
-  const rows = data.moe.rows
-    .map(
-      (row) => `
-          <tr>
-            <td>${esc(row.recipientName)}</td>
-            <td>${esc(row.fiscalYearLabel)}</td>
-            <td class="num">${
-              row.requiredText ? esc(row.requiredText) : '<span class="empty">Not recorded</span>'
-            }</td>
-            <td class="num">${
-              row.reportedText ? esc(row.reportedText) : '<span class="empty">Not recorded</span>'
-            }</td>
-            <td>${
-              row.notDeterminedSentence
-                ? `<span class="undetermined">${esc(MEASURE_OVERSIGHT_COPY.notDeterminedLabel)}: ${esc(
-                    row.notDeterminedSentence
-                  )}</span>`
-                : row.isShortfall
-                  ? `Spent ${esc(row.differenceText ?? "")} less than required`
-                  : `Spent ${esc(row.differenceText ?? "")} more than required`
-            }</td>
-          </tr>`
-    )
-    .join("");
-
-  return `
-      <section>
-        <h2>${esc(MEASURE_OVERSIGHT_COPY.moeHeading)}</h2>
-        <p class="note">${esc(MEASURE_OVERSIGHT_COPY.moeExplainer)}</p>
-        ${
-          data.moe.rows.length === 0
-            ? `<p class="empty">${esc(data.moe.summarySentence)}</p>`
-            : `<table>
-          <thead>
-            <tr><th>Who</th><th>Year</th><th class="num">Required</th><th class="num">Spent</th><th>Result</th></tr>
-          </thead>
-          <tbody>${rows}
-          </tbody>
-        </table>
-        <p class="note">${esc(data.moe.summarySentence)}</p>`
-        }
-      </section>`;
+  const heading = MEASURE_OVERSIGHT_COPY.moeHeading;
+  const rows = data.moe.rows.map((row) => [
+    esc(row.recipientName),
+    esc(row.fiscalYearLabel),
+    row.requiredText ? esc(row.requiredText) : '<span class="empty">Not recorded</span>',
+    row.reportedText ? esc(row.reportedText) : '<span class="empty">Not recorded</span>',
+    row.notDeterminedSentence
+      ? `<span class="undetermined">${esc(MEASURE_OVERSIGHT_COPY.notDeterminedLabel)}: ${esc(row.notDeterminedSentence)}</span>`
+      : row.isShortfall
+        ? `Spent ${esc(row.differenceText ?? "")} less than required`
+        : `Spent ${esc(row.differenceText ?? "")} more than required`,
+  ]);
+  return `<section>
+    <h2>${esc(heading)}</h2>
+    <p class="note">${esc(MEASURE_OVERSIGHT_COPY.moeExplainer)}</p>
+    ${rows.length
+      ? statementTable(heading, [["Who"], ["Year"], ["Required", true], ["Spent", true], ["Result"]], rows)
+      : ""}
+    <p class="${rows.length ? "note" : "empty"}">${esc(data.moe.summarySentence)}</p>
+  </section>`;
 }
 
 /**
@@ -542,13 +501,14 @@ export function buildMeasureAnnualStatementHtml(data: MeasureAnnualStatementData
   </head>
   <body>
     <header>
-      <p class="doc-title">${esc(STATEMENT_DOCUMENT_TITLE)} · ${esc(data.fiscalYearLabel)}</p>
+      <h1 class="doc-title">${esc(STATEMENT_DOCUMENT_TITLE)} · ${esc(data.fiscalYearLabel)}</h1>
       <p class="measure-name">${esc(data.measureTitle)}${
         data.agencyName ? `, ${esc(data.agencyName)}` : ""
       }</p>
       <p class="header-meta">${meta.map((part) => `<span>${esc(part)}</span>`).join("")}</p>
     </header>
 
+    <main>
     <p class="coverage">${esc(statementCoverageSentence(data.coverage, data.fiscalYearLabel))}</p>
     <p class="prepared-note">${esc(STATEMENT_PREPARED_NOTE)}</p>
 ${figureBlock(MEASURE_OVERSIGHT_COPY.receiptsHeading, data.received)}
@@ -559,7 +519,8 @@ ${categoriesSection(data)}
 ${recipientsSection(data)}
 ${moeSection(data)}
 
-    <p class="page-footer">${esc(STATEMENT_FOOTER_NOTE)}</p>
+    </main>
+    <footer class="page-footer">${esc(STATEMENT_FOOTER_NOTE)}</footer>
   </body>
 </html>`;
 }
