@@ -1005,7 +1005,7 @@ export function buildMeasureDivisionSummary(input: {
   if (unreadableTakeCount > 0) {
     takeCaveats.push(
       `${unreadableTakeCount} recorded ${plural(unreadableTakeCount, "amount", "amounts")} could not be ` +
-        "read and could not be added, so this is lower than what was actually taken."
+        "read and could not be added, so this may be lower than what was actually taken."
     );
   }
 
@@ -1057,7 +1057,7 @@ export function buildMeasureDivisionSummary(input: {
               unreadableReserveCount,
               "amount",
               "amounts"
-            )} could not be read and could not be added, so this is lower than what was actually kept back.`,
+            )} could not be read and could not be added, so this may be lower than what was actually kept back.`,
           ]
         : []),
     ].join(" "),
@@ -1066,12 +1066,11 @@ export function buildMeasureDivisionSummary(input: {
 
   const leftToDivide = roundCurrencyAmount(received - takenOut - heldBack);
   const leftSentences = [
-    "What those periods received, less what the ordinance took out of them and less what it kept back in " +
-      "reserve. This is the amount the purposes below were given.",
+    "Recorded receipts less recorded deductions and reserves. Compare the result with the amounts set aside below.",
   ];
   if (takenOutFigure.isFloor || heldBackFigure.isFloor) {
     leftSentences.push(
-      "Because not everything taken out or kept back is on the record, this could be lower."
+      "If a deduction or reserve is missing from these figures, the amount left could be lower."
     );
   }
   const leftToDivideFigure = oversightFigure({
