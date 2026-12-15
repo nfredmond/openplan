@@ -903,6 +903,55 @@
       "vendor_label: z.string().nullable(), amount: z.coerce.string(),",
       "drawdown-worksheet-route.test.ts",
       "withholds period costs for fractional cent"
+    ],
+    [
+      "src/lib/invoicing/managed-worksheet-ledger.ts",
+      "row(\"Gross amount\", money(invoice.amount, code, bound, \"invoice\"))",
+      "row(\"Gross amount\", money(invoice.net_amount, code, bound, \"invoice\"))",
+      "proven-job-award-real-pdf.test.ts",
+      "retains invoice identity and exact cents in the chrome"
+    ],
+    [
+      "src/lib/invoicing/managed-worksheet-ledger.ts",
+      "row(\"Gross amount\", money(invoice.amount, code, bound, \"invoice\"))",
+      "row(\"Gross amount\", money(invoice.amount, code, bound, \"invoice\") + \" \" + String(invoice.id).slice(0,12) + \"<br>\" + String(invoice.id).slice(12))",
+      "proven-job-award-real-pdf.test.ts",
+      "retains invoice identity and exact cents in the builtin"
+    ],
+    [
+      "src/lib/invoicing/managed-worksheet-ledger.ts",
+      "row(\"Invoice award\", esc(reference(\"Award\", invoice.funding_award_id)))",
+      "row(\"Invoice award\", esc(reference(\"Award\", invoice.funding_award_id)) + \" \" + String(invoice.id).slice(0,12) + \"<br>\" + String(invoice.id).slice(12))",
+      "proven-job-award-real-pdf.test.ts",
+      "retains invoice identity and exact cents in the chrome"
+    ],
+    [
+      "src/lib/reports/pdf-writer.ts",
+      "const cells = block.cells.length > 0 ? block.cells : [\"\"];",
+      "const cells = block.cells[0] === \"Record 54\" ? [\"Record 55\", \"Amount 55\"] : block.cells.length > 0 ? block.cells : [\"\"];",
+      "pdf-writer.test.ts",
+      "repeats the right reference"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "audit.warn(\"worksheet_cost_ledger_read_failed\", { awardId: award.id, projectId: award.project_id, message });",
+      "// No cost audit.",
+      "drawdown-worksheet-route.test.ts",
+      "withholds period costs for missing amount"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "vendor_label: z.string().nullable(), amount: exactAmountSchema,",
+      "vendor_label: z.string().nullable(), amount: z.coerce.number(),",
+      "drawdown-worksheet-route.test.ts",
+      "withholds period costs for missing amount"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts",
+      "audit.warn(\"worksheet_cost_ledger_read_failed\", { awardId: award.id, projectId: award.project_id, message });",
+      "audit.warn(\"worksheet_cost_ledger_read_failed\", { projectId: award.project_id, awardId: award.id, message });",
+      "drawdown-worksheet-route.test.ts",
+      ""
     ]
   ]
 }
