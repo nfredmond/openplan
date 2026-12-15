@@ -59,8 +59,6 @@ const SENTENCE_CASE_FILES = [
   "src/app/(app)/projects/[projectId]/_components/project-posture-unified.tsx",
   "src/app/(app)/projects/[projectId]/_components/project-risk-decision-log.tsx",
   "src/app/(app)/projects/[projectId]/_components/project-spine-board.tsx",
-  "src/app/(app)/projects/[projectId]/_components/project-spine-crosslink-board.tsx",
-  "src/app/(app)/projects/[projectId]/_components/project-spine-readiness-rollup.tsx",
   "src/app/(app)/projects/page.tsx",
   "src/app/(app)/reports/[reportId]/_components/report-composition-audit.tsx",
   "src/app/(app)/reports/[reportId]/_components/report-navigation-preview.tsx",
