@@ -100,7 +100,8 @@ describe("dashboard lists", () => {
   it("counts deadlines into calendar months from the start month", () => {
     const counts = deadlinesByMonth(
       [
-        { key: "a", kind: "grant", title: "A", dueOn: "2026-10-14", href: "/", projectName: null, overdue: false },
+        { key: "past", kind: "grant", title: "Past", dueOn: "2026-10-09", href: "/", projectName: null, overdue: true },
+        { key: "a", kind: "grant", title: "A", dueOn: "2026-10-10", href: "/", projectName: null, overdue: false },
         { key: "b", kind: "invoice", title: "B", dueOn: "2026-10-30", href: "/", projectName: null, overdue: false },
         { key: "c", kind: "invoice", title: "C", dueOn: "2026-12-01", href: "/", projectName: null, overdue: false },
         { key: "d", kind: "invoice", title: "D", dueOn: "2027-03-01", href: "/", projectName: null, overdue: false },

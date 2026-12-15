@@ -202,7 +202,7 @@ export function cappedSourcesSentence(capped: readonly CappedSource[]): string |
   return `More ${named} may be due than are shown here. My Work lists them all.`;
 }
 
-/** Counts by month and kind for the "Deadlines by month" chart. */
+/** Count from the workspace's current day through the last month shown. */
 export function deadlinesByMonth(
   items: readonly ComingUpItem[],
   from: string,
@@ -219,6 +219,7 @@ export function deadlinesByMonth(
   });
   const byMonth = new Map(buckets.map((bucket) => [bucket.month, bucket]));
   for (const item of items) {
+    if (item.dueOn < from) continue;
     const bucket = byMonth.get(item.dueOn.slice(0, 7));
     if (bucket) bucket.count += 1;
   }

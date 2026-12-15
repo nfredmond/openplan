@@ -261,7 +261,8 @@ export default async function DashboardPage({
   const drawdown = awardDrawdownTotals(chartRows.awards, chartRows.invoices);
   const moderation = operationsSummary.moduleObservations?.engagement.moderationActionableItems ?? null;
   // The year on the workspace's calendar, and each run counted in the year of its own day there.
-  const [thisYear] = todayIn(timeZone, now).split("-");
+  const workspaceToday = todayIn(timeZone, now);
+  const [thisYear] = workspaceToday.split("-");
   const runsThisYear = runsRead.failed || runsRead.pending
     ? null
     : runsRead.rows.filter((row) => calendarDayOf(row.created_at, timeZone)?.startsWith(`${thisYear}-`)).length;
@@ -291,7 +292,8 @@ export default async function DashboardPage({
     },
   ];
 
-  const deadlineCounts = deadlinesByMonth(allUpcoming, boundary, DEADLINE_CHART_MONTHS);
+  // The read includes a spare day across time zones. Start the display on the workspace's day.
+  const deadlineCounts = deadlinesByMonth(allUpcoming, workspaceToday, DEADLINE_CHART_MONTHS);
 
   // ── Setup ──
   // The operations summary reads every project in the workspace, whatever its

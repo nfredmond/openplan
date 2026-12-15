@@ -905,6 +905,26 @@ describe("DashboardPage", () => {
       expect(projectDate()).toBe("Nov 1");
     });
 
+    it("keeps the next three calendar months on the workspace clock across New Year", async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2027-01-01T06:00:00Z"));
+      loadMyWorkMock.mockImplementation(async (_client: unknown, options: { datedOnly?: boolean }) =>
+        myWorkResult(options.datedOnly
+          ? ["2026-12-31", "2027-01-01", "2027-01-15", "2027-03-31"].map((dueOn) =>
+              myWorkItem({ id: dueOn, dueOn, title: "Meeting " + dueOn }))
+          : [])
+      );
+      const rows = () => within(screen.getByTestId("dashboard-insights")).getAllByRole("listitem")
+        .map((row) => [
+          within(row).getByText(/^\w+ \d{4}$/).textContent,
+          within(row).getByText(/^\d+ due$/).textContent,
+        ]);
+      await renderInZone("Pacific/Honolulu");
+      expect(rows()).toEqual([["Dec 2026", "1 due"], ["Jan 2027", "2 due"], ["Feb 2027", "0 due"]]);
+      await renderInZone("Pacific/Guam");
+      expect(rows()).toEqual([["Jan 2027", "2 due"], ["Feb 2027", "0 due"], ["Mar 2027", "1 due"]]);
+    });
+
     it("counts corridor runs in the workspace's year on New Year's Eve", async () => {
       vi.useFakeTimers({ toFake: ["Date"] });
       // 10 p.m. Pacific on December 31, 2026; already 2027 in UTC and Tokyo.
