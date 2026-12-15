@@ -57,7 +57,12 @@
     "project-budget-complete-inputs-corrections.test.ts",
     "project-budget-panel.test.tsx",
     "project-controls-summary.test.ts",
-    "project-funding-profile-scan.test.ts"
+    "project-funding-profile-scan.test.ts",
+    "project-rtp-linker-empty-states.test.tsx",
+    "project-rtp-linker-permissions.test.tsx",
+    "rtp-evidence-citation-disclosure.test.tsx",
+    "the-rtp-safety-criterion-cites-observed-crashes.test.tsx",
+    "rtp-priority-scoring.test.ts"
   ],
   "lint": [
     "src/app/(app)/projects/[projectId]/_components/project-overview-tab.tsx",
@@ -107,9 +112,694 @@
     "src/lib/projects/funding.ts",
     "src/test/project-controls-summary.test.ts",
     "src/test/project-funding-profile-scan.test.ts",
-    "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts"
+    "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+    "src/components/projects/project-rtp-linker.tsx",
+    "src/components/projects/rtp-priority-score-editor.tsx",
+    "src/test/project-rtp-linker-empty-states.test.tsx",
+    "src/test/project-rtp-linker-permissions.test.tsx",
+    "src/test/rtp-evidence-citation-disclosure.test.tsx",
+    "src/test/the-rtp-safety-criterion-cites-observed-crashes.test.tsx"
   ],
   "cases": [
+    [
+      "src/components/projects/project-rtp-linker.tsx",
+      "if (!canWrite || !selectedCycleId) return;",
+      "if (!canWrite || !selectedCycleId) { return; }",
+      "project-rtp-linker-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/components/projects/project-rtp-linker.tsx",
+      "if (!canWrite || !selectedCycleId) return;",
+      "if (canWrite || !selectedCycleId) return;",
+      "project-rtp-linker-permissions.test.tsx",
+      "allows a writer to attach a cycle with the selected role and rationale"
+    ],
+    [
+      "src/components/projects/project-rtp-linker.tsx",
+      "async function handleRemove(linkId: string) {\n    if (!canWrite) return;",
+      "async function handleRemove(linkId: string) {\n    if (!canWrite) { return; }",
+      "project-rtp-linker-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/components/projects/project-rtp-linker.tsx",
+      "async function handleRemove(linkId: string) {\n    if (!canWrite) return;",
+      "async function handleRemove(linkId: string) {\n    if (canWrite) return;",
+      "project-rtp-linker-permissions.test.tsx",
+      "allows a writer to remove an existing link"
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "async function saveEvidenceRun(runId: string | null) {\n    if (!canWrite) return;",
+      "async function saveEvidenceRun(runId: string | null) {\n    if (!canWrite) { return; }",
+      "project-rtp-linker-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "async function saveEvidenceRun(runId: string | null) {\n    if (!canWrite) return;",
+      "async function saveEvidenceRun(runId: string | null) {\n    if (canWrite) return;",
+      "project-rtp-linker-permissions.test.tsx",
+      "allows a writer to save priority ratings and change the cited run"
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "async function save() {\n    if (!canWrite) return;",
+      "async function save() {\n    if (!canWrite) { return; }",
+      "project-rtp-linker-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "async function save() {\n    if (!canWrite) return;",
+      "async function save() {\n    if (canWrite) return;",
+      "project-rtp-linker-permissions.test.tsx",
+      "allows a writer to save priority ratings and change the cited run"
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "function setRating(key: string, value: number) {\n    if (!canWrite) return;",
+      "function setRating(key: string, value: number) {\n    if (!canWrite) { return; }",
+      "project-rtp-linker-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "function setRating(key: string, value: number) {\n    if (!canWrite) return;",
+      "function setRating(key: string, value: number) {\n    if (canWrite) return;",
+      "project-rtp-linker-permissions.test.tsx",
+      "allows a writer to save priority ratings and change the cited run"
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "onChange={(event) => {\n                    if (!canWrite) return;",
+      "onChange={(event) => {\n                    if (!canWrite) { return; }",
+      "project-rtp-linker-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "onChange={(event) => {\n                    if (!canWrite) return;",
+      "onChange={(event) => {\n                    if (canWrite) return;",
+      "project-rtp-linker-permissions.test.tsx",
+      "allows a writer to save priority ratings and change the cited run"
+    ],
+    [
+      "src/components/projects/project-rtp-linker.tsx",
+      "\n        {canWrite ? (\n          <form",
+      "\n        {(canWrite) ? (\n          <form",
+      "project-rtp-linker-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/components/projects/project-rtp-linker.tsx",
+      "\n        {canWrite ? (\n          <form",
+      "\n        {true ? (\n          <form",
+      "project-rtp-linker-permissions.test.tsx",
+      "shows an empty project without write controls for a reader with available cycles:"
+    ],
+    [
+      "src/components/projects/project-rtp-linker.tsx",
+      "\n                        {canWrite ? (\n                          <button",
+      "\n                        {(canWrite) ? (\n                          <button",
+      "project-rtp-linker-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/components/projects/project-rtp-linker.tsx",
+      "\n                        {canWrite ? (\n                          <button",
+      "\n                        {true ? (\n                          <button",
+      "project-rtp-linker-permissions.test.tsx",
+      "keeps saved roles, scores, policy bases, evidence, caveats and costs visible to readers"
+    ],
+    [
+      "src/components/projects/project-rtp-linker.tsx",
+      "                    criteria={criteria}\n                    canWrite={canWrite}",
+      "                    criteria={criteria}\n                    canWrite={(canWrite)}",
+      "project-rtp-linker-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/components/projects/project-rtp-linker.tsx",
+      "                    criteria={criteria}\n                    canWrite={canWrite}",
+      "                    criteria={criteria}\n                    canWrite={true}",
+      "project-rtp-linker-permissions.test.tsx",
+      "keeps saved roles, scores, policy bases, evidence, caveats and costs visible to readers"
+    ],
+    [
+      "src/components/projects/project-rtp-linker.tsx",
+      "key={canWrite ? \"write\" : \"read\"}",
+      "key={canWrite ? \"editing\" : \"viewing\"}",
+      "project-rtp-linker-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/components/projects/project-rtp-linker.tsx",
+      "key={canWrite ? \"write\" : \"read\"}",
+      "key=\"unchanging\"",
+      "project-rtp-linker-permissions.test.tsx",
+      "removes every write control when a writer becomes a reader with editors open"
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "const visibleScores = canWrite ? scores : initialScores;",
+      "const visibleScores = (canWrite ? scores : initialScores);",
+      "project-rtp-linker-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "const visibleScores = canWrite ? scores : initialScores;",
+      "const visibleScores = scores;",
+      "project-rtp-linker-permissions.test.tsx",
+      "shows saved scores and citation after direct editor permission changes without making calls"
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "\n            {canWrite ? (\n              <>",
+      "\n            {(canWrite) ? (\n              <>",
+      "project-rtp-linker-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "\n            {canWrite ? (\n              <>",
+      "\n            {true ? (\n              <>",
+      "project-rtp-linker-permissions.test.tsx",
+      "keeps saved roles, scores, policy bases, evidence, caveats and costs visible to readers"
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "\n                {canWrite ? (\n                  <select",
+      "\n                {(canWrite) ? (\n                  <select",
+      "project-rtp-linker-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "\n                {canWrite ? (\n                  <select",
+      "\n                {true ? (\n                  <select",
+      "project-rtp-linker-permissions.test.tsx",
+      "keeps saved roles, scores, policy bases, evidence, caveats and costs visible to readers"
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "\n          {canWrite ? (\n            <Button",
+      "\n          {(canWrite) ? (\n            <Button",
+      "project-rtp-linker-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "\n          {canWrite ? (\n            <Button",
+      "\n          {true ? (\n            <Button",
+      "project-rtp-linker-permissions.test.tsx",
+      "keeps saved roles, scores, policy bases, evidence, caveats and costs visible to readers"
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "RTP_PRIORITY_RATING_SCALE.find((step) => step.value === initialScores[criterion.key])",
+      "RTP_PRIORITY_RATING_SCALE.find((step) => (step.value) === initialScores[criterion.key])",
+      "project-rtp-linker-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "RTP_PRIORITY_RATING_SCALE.find((step) => step.value === initialScores[criterion.key])",
+      "RTP_PRIORITY_RATING_SCALE.find((step) => step.value === scores[criterion.key])",
+      "project-rtp-linker-permissions.test.tsx",
+      "removes every write control when a writer becomes a reader with editors open"
+    ],
+    [
+      "src/components/projects/project-rtp-linker.tsx",
+      "No RTP cycles linked to this project yet.",
+      "No RTP cycles linked to this project yet.{\" \"}",
+      "project-rtp-linker-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/components/projects/project-rtp-linker.tsx",
+      "No RTP cycles linked to this project yet.",
+      "Every RTP cycle is already linked to this project.",
+      "project-rtp-linker-permissions.test.tsx",
+      "shows an empty project without write controls for a reader with available cycles:"
+    ],
+    [
+      "src/components/projects/project-rtp-linker.tsx",
+      "RTP cycles for this project</h2>",
+      "RTP cycles for this project </h2>",
+      "project-rtp-linker-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/components/projects/project-rtp-linker.tsx",
+      "RTP cycles for this project</h2>",
+      "Attach this project to one or more RTP cycles</h2>",
+      "project-rtp-linker-permissions.test.tsx",
+      "keeps saved roles, scores, policy bases, evidence, caveats and costs visible to readers"
+    ],
+    [
+      "src/components/projects/project-rtp-linker.tsx",
+      "            {availableCycles.length === 0 ? (",
+      "            {availableCycles.length < 1 ? (",
+      "project-rtp-linker-empty-states.test.tsx",
+      ""
+    ],
+    [
+      "src/components/projects/project-rtp-linker.tsx",
+      "            {availableCycles.length === 0 ? (",
+      "            {attachableCycles.length === 0 ? (",
+      "project-rtp-linker-empty-states.test.tsx",
+      "still says they are all linked when cycles exist and every one is attached"
+    ],
+    [
+      "src/components/projects/project-rtp-linker.tsx",
+      "Every RTP cycle in this workspace is already linked to this project.",
+      "Every RTP cycle in this workspace is already linked to this project.{\" \"}",
+      "project-rtp-linker-empty-states.test.tsx",
+      ""
+    ],
+    [
+      "src/components/projects/project-rtp-linker.tsx",
+      "Every RTP cycle in this workspace is already linked to this project.",
+      "No RTP cycles exist.",
+      "project-rtp-linker-empty-states.test.tsx",
+      "still says they are all linked when cycles exist and every one is attached"
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "{formatRtpModelingEvidenceLine(modelingEvidence)}",
+      "{(formatRtpModelingEvidenceLine(modelingEvidence))}",
+      "project-rtp-linker-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "{formatRtpModelingEvidenceLine(modelingEvidence)}",
+      "{null}",
+      "project-rtp-linker-permissions.test.tsx",
+      "keeps saved roles, scores, policy bases, evidence, caveats and costs visible to readers"
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "rtpEvidenceRunWarnings(evidenceRunDisclosure).map",
+      "(rtpEvidenceRunWarnings(evidenceRunDisclosure)).map",
+      "project-rtp-linker-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "rtpEvidenceRunWarnings(evidenceRunDisclosure).map",
+      "rtpEvidenceRunWarnings(evidenceRunDisclosure).filter(() => false).map",
+      "project-rtp-linker-permissions.test.tsx",
+      "keeps saved roles, scores, policy bases, evidence, caveats and costs visible to readers"
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "{criterion.policyBasis ? <span className=\"italic\"> ({criterion.policyBasis})</span> : null}",
+      "{criterion.policyBasis ? <span className=\"italic\"> ({(criterion.policyBasis)})</span> : null}",
+      "project-rtp-linker-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "{criterion.policyBasis ? <span className=\"italic\"> ({criterion.policyBasis})</span> : null}",
+      "{null}",
+      "project-rtp-linker-permissions.test.tsx",
+      "keeps saved roles, scores, policy bases, evidence, caveats and costs visible to readers"
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "{formatRtpSafetyEvidenceLine(safetyEvidence)}",
+      "{(formatRtpSafetyEvidenceLine(safetyEvidence))}",
+      "project-rtp-linker-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "{formatRtpSafetyEvidenceLine(safetyEvidence)}",
+      "{null}",
+      "project-rtp-linker-permissions.test.tsx",
+      "keeps saved roles, scores, policy bases, evidence, caveats and costs visible to readers"
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "{safetyEvidence.citationText}",
+      "{(safetyEvidence.citationText)}",
+      "project-rtp-linker-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "{safetyEvidence.citationText}",
+      "{null}",
+      "project-rtp-linker-permissions.test.tsx",
+      "keeps saved roles, scores, policy bases, evidence, caveats and costs visible to readers"
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "safetyEvidence.warnings.map",
+      "(safetyEvidence.warnings).map",
+      "project-rtp-linker-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "safetyEvidence.warnings.map",
+      "safetyEvidence.warnings.filter(() => false).map",
+      "project-rtp-linker-permissions.test.tsx",
+      "keeps saved roles, scores, policy bases, evidence, caveats and costs visible to readers"
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "{RTP_SAFETY_EVIDENCE_INFORMS_ONLY}",
+      "{(RTP_SAFETY_EVIDENCE_INFORMS_ONLY)}",
+      "project-rtp-linker-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "{RTP_SAFETY_EVIDENCE_INFORMS_ONLY}",
+      "{null}",
+      "project-rtp-linker-permissions.test.tsx",
+      "keeps saved roles, scores, policy bases, evidence, caveats and costs visible to readers"
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "{RTP_SAFETY_NO_ACQUISITION_LINE}",
+      "{(RTP_SAFETY_NO_ACQUISITION_LINE)}",
+      "project-rtp-linker-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "{RTP_SAFETY_NO_ACQUISITION_LINE}",
+      "{null}",
+      "project-rtp-linker-permissions.test.tsx",
+      "keeps missing evidence and unpriced cost distinct from zero for a reader"
+    ],
+    [
+      "src/components/projects/project-rtp-linker.tsx",
+      "initialEstimatedCost={link.estimatedCost}",
+      "initialEstimatedCost={(link.estimatedCost)}",
+      "project-rtp-linker-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/components/projects/project-rtp-linker.tsx",
+      "initialEstimatedCost={link.estimatedCost}",
+      "initialEstimatedCost={0}",
+      "project-rtp-linker-permissions.test.tsx",
+      "keeps missing evidence and unpriced cost distinct from zero for a reader"
+    ],
+    [
+      "src/components/projects/project-rtp-linker.tsx",
+      "initialCostBasisYear={link.costBasisYear}",
+      "initialCostBasisYear={(link.costBasisYear)}",
+      "project-rtp-linker-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/components/projects/project-rtp-linker.tsx",
+      "initialCostBasisYear={link.costBasisYear}",
+      "initialCostBasisYear={null}",
+      "project-rtp-linker-permissions.test.tsx",
+      "keeps saved roles, scores, policy bases, evidence, caveats and costs visible to readers"
+    ],
+    [
+      "src/components/projects/project-rtp-linker.tsx",
+      "initialHorizonBandId={link.horizonBandId}",
+      "initialHorizonBandId={(link.horizonBandId)}",
+      "project-rtp-linker-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/components/projects/project-rtp-linker.tsx",
+      "initialHorizonBandId={link.horizonBandId}",
+      "initialHorizonBandId={null}",
+      "project-rtp-linker-permissions.test.tsx",
+      "allows a writer to save cost, basis year and plan period"
+    ],
+    [
+      "src/components/projects/project-rtp-linker.tsx",
+      "            {availableCycles.length === 0 ? (",
+      "            {availableCycles.length < 1 ? (",
+      "project-rtp-linker-empty-states.test.tsx",
+      ""
+    ],
+    [
+      "src/components/projects/project-rtp-linker.tsx",
+      "            {availableCycles.length === 0 ? (",
+      "            {false ? (",
+      "project-rtp-linker-empty-states.test.tsx",
+      "tells a new workspace to create a cycle instead of claiming they are all linked"
+    ],
+    [
+      "src/components/projects/project-rtp-linker.tsx",
+      "                    criteria={criteria}\n                    canWrite={canWrite}",
+      "                    criteria={(criteria)}\n                    canWrite={canWrite}",
+      "project-rtp-linker-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/components/projects/project-rtp-linker.tsx",
+      "                    criteria={criteria}\n                    canWrite={canWrite}",
+      "                    criteria={criteria}\n                    canWrite={false}",
+      "project-rtp-linker-permissions.test.tsx",
+      "restores writer controls when a reader receives plan editing access"
+    ],
+    [
+      "src/test/rtp-evidence-citation-disclosure.test.tsx",
+      "        canWrite",
+      "        canWrite={true}",
+      "rtp-evidence-citation-disclosure.test.tsx",
+      ""
+    ],
+    [
+      "src/test/rtp-evidence-citation-disclosure.test.tsx",
+      "        canWrite",
+      "        canWrite={false}",
+      "rtp-evidence-citation-disclosure.test.tsx",
+      "labels every offered run"
+    ],
+    [
+      "src/test/the-rtp-safety-criterion-cites-observed-crashes.test.tsx",
+      "      canWrite",
+      "      canWrite={true}",
+      "the-rtp-safety-criterion-cites-observed-crashes.test.tsx",
+      ""
+    ],
+    [
+      "src/test/the-rtp-safety-criterion-cites-observed-crashes.test.tsx",
+      "      canWrite",
+      "      canWrite={false}",
+      "the-rtp-safety-criterion-cites-observed-crashes.test.tsx",
+      "leaves the safety rating and the composite untouched"
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "scoredCriteria > 0 ?",
+      "scoredCriteria >= 1 ?",
+      "project-rtp-linker-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "scoredCriteria > 0 ?",
+      "scoredCriteria >= 0 ?",
+      "project-rtp-linker-permissions.test.tsx",
+      "keeps missing evidence and unpriced cost distinct"
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "driver.level === level)",
+      "level === driver.level)",
+      "project-rtp-linker-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "driver.level === level)",
+      "!!driver.level)",
+      "project-rtp-linker-permissions.test.tsx",
+      "keeps saved roles, scores, policy bases"
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "\"Unrated\"",
+      "(\"Unrated\")",
+      "project-rtp-linker-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "\"Unrated\"",
+      "\"0/100\"",
+      "project-rtp-linker-permissions.test.tsx",
+      "keeps missing evidence and unpriced cost distinct"
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "\"No saved rating\"",
+      "(\"No saved rating\")",
+      "project-rtp-linker-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "\"No saved rating\"",
+      "\"Not applicable\"",
+      "project-rtp-linker-permissions.test.tsx",
+      "keeps missing evidence and unpriced cost distinct"
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "\"No run cited\"",
+      "(\"No run cited\")",
+      "project-rtp-linker-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "\"No run cited\"",
+      "\"No runs have been generated\"",
+      "project-rtp-linker-permissions.test.tsx",
+      "keeps missing evidence and unpriced cost distinct"
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "\"Cited run title unavailable\"",
+      "(\"Cited run title unavailable\")",
+      "project-rtp-linker-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "\"Cited run title unavailable\"",
+      "initialEvidenceRunId",
+      "project-rtp-linker-permissions.test.tsx",
+      "keeps a saved citation with an unreadable title"
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "{warning} {canWrite ?",
+      "{warning} {(canWrite) ?",
+      "project-rtp-linker-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "{warning} {canWrite ?",
+      "{warning} {true ?",
+      "project-rtp-linker-permissions.test.tsx",
+      "keeps saved roles, scores, policy bases"
+    ],
+    [
+      "src/components/projects/project-rtp-linker.tsx",
+      "className=\"module-record-summary [overflow-wrap:anywhere]\"",
+      "className=\"[overflow-wrap:anywhere] module-record-summary\"",
+      "project-rtp-linker-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/components/projects/project-rtp-linker.tsx",
+      "className=\"module-record-summary [overflow-wrap:anywhere]\"",
+      "className=\"module-record-summary line-clamp-3\"",
+      "project-rtp-linker-permissions.test.tsx",
+      "keeps saved roles, scores, policy bases"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/project-posture-header.tsx",
+      "const singleReport = reportListReadable && reportRecordCount === 1 && projectReports.length === 1;",
+      "const singleReport = reportListReadable && 1 === reportRecordCount && projectReports.length === 1;",
+      "project-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/project-posture-header.tsx",
+      "const singleReport = reportListReadable && reportRecordCount === 1 && projectReports.length === 1;",
+      "const singleReport = false;",
+      "project-detail-page.test.tsx",
+      "names one reviewed report and its packet"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/project-posture-header.tsx",
+      "const singleReport = reportListReadable && reportRecordCount === 1 && projectReports.length === 1;",
+      "const singleReport = reportListReadable && projectReports[0]?.status !== \"draft\" && reportRecordCount === 1 && projectReports.length === 1;",
+      "project-detail-page.test.tsx",
+      "shows a single draft as needing its first packet"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/project-posture-header.tsx",
+      "\"Is this project’s report up to date?\"",
+      "\"Recent reports\"",
+      "project-detail-page.test.tsx",
+      "names one reviewed report and its packet"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/project-posture-header.tsx",
+      "\"This check covers the only report linked to this project.\"",
+      "\"Recent reports\"",
+      "project-detail-page.test.tsx",
+      "shows a single draft as needing its first packet"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/project-posture-header.tsx",
+      "\"Linked report\"",
+      "\"Recent reports\"",
+      "project-detail-page.test.tsx",
+      "names one reviewed report and its packet"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/project-posture-header.tsx",
+      "\"Next step for this report\"",
+      "\"Recent reports\"",
+      "project-detail-page.test.tsx",
+      "shows a single draft as needing its first packet"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/project-posture-header.tsx",
+      "\"Checks for a hold on this report.\"",
+      "\"Recent reports\"",
+      "project-detail-page.test.tsx",
+      "shows a single draft as needing its first packet"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/project-posture-header.tsx",
+      "\"Check the recommendation before sharing this report.\"",
+      "\"Recent reports\"",
+      "project-detail-page.test.tsx",
+      "shows a single draft as needing its first packet"
+    ],
+    [
+      "src/components/projects/project-rtp-linker.tsx",
+      "RTP cycles for this project</h2>",
+      "This project’s RTP cycles</h2>",
+      "planner-copy-says-the-plain-thing.test.ts",
+      ""
+    ],
+    [
+      "src/components/projects/project-rtp-linker.tsx",
+      "RTP cycles for this project</h2>",
+      "RTP cycles for this project posture</h2>",
+      "planner-copy-says-the-plain-thing.test.ts",
+      "uses no term from the ledger more often"
+    ],
+    [
+      "src/components/projects/project-rtp-linker.tsx",
+      "RTP cycles for this project</h2>",
+      "RTP cycles for this project record</h2>",
+      "planner-copy-says-the-plain-thing.test.ts",
+      "uses no term from the ledger more often"
+    ],
+    [
+      "src/components/projects/project-rtp-linker.tsx",
+      "RTP cycles for this project</h2>",
+      "RTP cycles for this project packet</h2>",
+      "planner-copy-says-the-plain-thing.test.ts",
+      "uses no term from the ledger more often"
+    ],
     [
       "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
       "// Use the same workspace list",
@@ -637,8 +1327,8 @@
     ],
     [
       "src/app/(app)/projects/[projectId]/_components/project-posture-header.tsx",
-      "description=\"Review the next steps for the reports listed below.\"",
-      "description={\"Review the next steps for the reports listed below.\"}",
+      "description={singleReport ? \"Check the recommendation before sharing this report.\" : \"Review the next steps for the reports listed below.\"}",
+      "description={(singleReport) ? \"Check the recommendation before sharing this report.\" : \"Review the next steps for the reports listed below.\"}",
       "project-detail-page.test.tsx",
       ""
     ],
