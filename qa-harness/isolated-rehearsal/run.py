@@ -30,6 +30,14 @@ if MEASURE_SQL:
     MIGRATION = VERSION + '_measure_allocation_cap_custody.sql'
     MIGRATION_HASH = 'b019332389ff526e8269b2e6366a084b9016d343f2a1a1461abeadde69eb913d'
     COUNT = 461
+AWARD_SQL = os.environ.get('SCOPE') == 'datesql'
+if AWARD_SQL:
+    PIN = '4041010e7b2eda5eb614fa7871561910736f4d7a'
+    TREE = 'a0fe14ccc3368beac2d8e17dd06fc43ec37ec822'
+    VERSION = '20261215000300'
+    MIGRATION = VERSION + '_award_workspace_payment_dates.sql'
+    MIGRATION_HASH = '1f3f944b838f9d4260dc6c29b6875697c733a26c9f65fb6251e9b282dcbd283e'
+    COUNT = 462
 if os.environ.get('SCOPE')=='awards':
     PIN = '7ce63b7a54a1ab3807afb323349a30d376abae13'
     TREE = 'bdd87448069d0d10862942701d8c3d087712eea4'
@@ -77,7 +85,7 @@ def source():
     require(not output('git','status','--porcelain'),'unexpected changes')
     require(not any(p for p in APP.glob('.env*') if not p.name.endswith('.example')),'environment files')
     require(digest(APP/'supabase/migrations'/MIGRATION)==MIGRATION_HASH,'migration hash')
-    if COUNT == 461:
+    if COUNT in (461,462):
         claim = APP/'supabase/migrations/20261215000100_measure_claim_decision_custody.sql'
         require(digest(claim)=='f86b09ff07ddfe7805f592b0ffc37e3aba4893e5d2a180823331ec1d3111c336','claim migration hash')
         receipt['claimMigrationSha256']=digest(claim)
@@ -124,6 +132,12 @@ def prepare():
                        executor='GitHub Actions Python and PostgreSQL',configSha256=digest(config),migrationSha256=MIGRATION_HASH)
         return
     shutil.copytree(migrations,destination)
+    if AWARD_SQL:
+        pg=STACK/'supabase/.temp/postgres-version'
+        pg.parent.mkdir()
+        pg.write_text('17.11.0.006')
+        receipt.update(scope='Isolated PostgreSQL reimbursement dates',configSha256=digest(config),migrationSha256=MIGRATION_HASH)
+        return
     receipt['configSha256']=digest(config)
     receipt['migrationSha256']=MIGRATION_HASH
     county=REPO/'qa-harness/fixtures/award-job-rehearsal-inputs.json'
@@ -517,14 +531,14 @@ def main():
     require(os.environ.get('GITHUB_REPOSITORY')=='nfredmond/openplan' and os.environ.get('GITHUB_REF')=='refs/heads/work/rehearsal-runner-20261213'
         and os.environ.get('GITHUB_EVENT_NAME')=='workflow_dispatch' and os.environ.get('GITHUB_ACTOR')=='nfredmond','manual run only')
     scope=os.environ.get('SCOPE')
-    required={'all':['report','finance','county','city','tribal-area'],'report':['report'],'report458':['report'],'finance':['finance'],'awards':['county','city','tribal-area'],'rail':['tribal-area'],'queue':['queue'],'delivery':['queue','report','county'],'recipient461':['recipient'],'controls':[],'measuresql':[]}[scope]
+    required={'all':['report','finance','county','city','tribal-area'],'report':['report'],'report458':['report'],'finance':['finance'],'awards':['county','city','tribal-area'],'rail':['tribal-area'],'queue':['queue'],'delivery':['queue','report','county'],'recipient461':['recipient'],'controls':[],'measuresql':[],'datesql':[]}[scope]
     record('Check application and test boundary')
     source()
     prepare()
     require(not output('docker','ps','-a','--filter','label=com.supabase.cli.project='+PROJECT,'--format','{{.ID}}'),'stack already exists')
     receipt['versions']={tool:output(tool,'--version').splitlines()[0] for tool in ['google-chrome','node','npm']}
     record('Install locked packages')
-    for pkg in ([APP] if MEASURE_SQL else [APP,REPO/'qa-harness']):
+    for pkg in ([APP] if MEASURE_SQL or AWARD_SQL else [APP,REPO/'qa-harness']):
         require(launch('npm','ci','--no-audit','--no-fund',cwd=pkg,seconds=400)==0,'package install')
     source()
     if scope=='controls':
@@ -544,7 +558,7 @@ def main():
         source()
     record('Start disposable Supabase and check catalog')
     network=[]
-    if MEASURE_SQL:
+    if MEASURE_SQL or AWARD_SQL:
         # The CLI normally binds all host addresses. Constrain this new bridge to loopback.
         bridge='measure-job-'+os.environ['GITHUB_RUN_ID']+'-'+os.environ['GITHUB_RUN_ATTEMPT']
         require(re.fullmatch('measure-job-[0-9]+-[0-9]+',bridge),'network label')
@@ -557,6 +571,10 @@ def main():
         from measure_packet import rehearse
         rehearse(REPO,CHECKS,OUTPUT,receipt,record,require)
         source()
+        return
+    if AWARD_SQL:
+        from award_dates import test_calendar
+        test_calendar(APP,STACK,OUTPUT,ENV,source,record,receipt,require)
         return
     env=app_environment()
     record('Build webpack application')

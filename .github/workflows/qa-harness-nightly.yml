@@ -11,7 +11,7 @@ on:
       scope:
         description: Synthetic check selection
         type: choice
-        options: [all, report, finance, awards, report458, rail, queue, delivery, recipient461, controls, measuresql]
+        options: [all, report, finance, awards, report458, rail, queue, delivery, recipient461, controls, measuresql, datesql]
         default: all
 
 permissions:
@@ -24,7 +24,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 175
     env:
-      PIN: ${{ inputs.scope == 'measuresql' && 'ec7f1abc34977b73a58e654651f1f2d01af535fb' || inputs.scope == 'controls' && '1b94ce67ae549069e08177a2161bcdf5e1bdd62e' || inputs.scope == 'recipient461' && '1b94ce67ae549069e08177a2161bcdf5e1bdd62e' || inputs.scope == 'report458' && 'c2418c28668fe1619961f72b7a7419306e19ff33' || inputs.scope == 'awards' && '7ce63b7a54a1ab3807afb323349a30d376abae13' || inputs.scope == 'delivery' && '1b94ce67ae549069e08177a2161bcdf5e1bdd62e' || inputs.scope == 'queue' && '1b94ce67ae549069e08177a2161bcdf5e1bdd62e' || 'fd561c7f52381ba9e70b7612227267f4e6924a12' }}
+      PIN: ${{ inputs.scope == 'datesql' && '4041010e7b2eda5eb614fa7871561910736f4d7a' || inputs.scope == 'measuresql' && 'ec7f1abc34977b73a58e654651f1f2d01af535fb' || inputs.scope == 'controls' && '1b94ce67ae549069e08177a2161bcdf5e1bdd62e' || inputs.scope == 'recipient461' && '1b94ce67ae549069e08177a2161bcdf5e1bdd62e' || inputs.scope == 'report458' && 'c2418c28668fe1619961f72b7a7419306e19ff33' || inputs.scope == 'awards' && '7ce63b7a54a1ab3807afb323349a30d376abae13' || inputs.scope == 'delivery' && '1b94ce67ae549069e08177a2161bcdf5e1bdd62e' || inputs.scope == 'queue' && '1b94ce67ae549069e08177a2161bcdf5e1bdd62e' || 'fd561c7f52381ba9e70b7612227267f4e6924a12' }}
     steps:
       - uses: actions/checkout@v6
         with:
