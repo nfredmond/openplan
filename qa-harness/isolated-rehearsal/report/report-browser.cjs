@@ -18,8 +18,8 @@ const MAIL = 'http://127.0.0.1:58594';
 const REPORT_PIN = 'c2418c28668fe1619961f72b7a7419306e19ff33';
 const FINANCE_PIN = 'fd561c7f52381ba9e70b7612227267f4e6924a12';
 function catalog(commit) {
-  assert.ok([REPORT_PIN, FINANCE_PIN, 'dd7007338020f4193607239d69e92562b8519497'].includes(commit), 'Unrecognized report build');
-  if (commit === 'dd7007338020f4193607239d69e92562b8519497') return { expected: 461, latest: '20261215000200' };
+  assert.ok([REPORT_PIN, FINANCE_PIN, '1e6da9d9506180823fb7e9740f82200c8f68a573'].includes(commit), 'Unrecognized report build');
+  if (commit === '1e6da9d9506180823fb7e9740f82200c8f68a573') return { expected: 461, latest: '20261215000200' };
   return commit === REPORT_PIN
     ? { expected: 458, latest: '20261117000200' }
     : { expected: 459, latest: '20261212022752' };
@@ -224,7 +224,7 @@ async function main() {
       };
       return browser;
     } }),
-    report: (ctx) => report({ ...ctx, observations, out, scrub, checkpoint, checkSample: env.commit === 'dd7007338020f4193607239d69e92562b8519497' }),
+    report: (ctx) => report({ ...ctx, observations, out, scrub, checkpoint, checkSample: env.commit === '1e6da9d9506180823fb7e9740f82200c8f68a573' }),
   };
   for (let i = 0; i < 3; i++) bridge.argv.push(['--email', '--member-email', '--second-email'][i], 'report-' + crypto.randomBytes(12).toString('hex') + '@openplan.test');
   try {

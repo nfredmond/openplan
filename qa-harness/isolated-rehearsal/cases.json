@@ -410,34 +410,6 @@
     ],
     [
       "src/components/measures/measure-fund-setup.tsx",
-      "!historyAvailable || reviewRequired\n          }",
-      "reviewRequired\n          }",
-      "measure-period-page.test.tsx",
-      "withholds amendments with an incomplete"
-    ],
-    [
-      "src/app/(app)/programs/[programId]/measure/page.tsx",
-      "historyAvailable={!rulesResult.error && !allocationsResult.error && !claimsResult.error}",
-      "historyAvailable={!rulesResult.error && !allocationsResult.error}",
-      "measure-period-page.test.tsx",
-      "withholds amendments with an incomplete measure_claims"
-    ],
-    [
-      "src/app/(app)/programs/[programId]/measure/page.tsx",
-      "historyAvailable={!rulesResult.error && !allocationsResult.error && !claimsResult.error}",
-      "historyAvailable={!rulesResult.error && !claimsResult.error}",
-      "measure-period-page.test.tsx",
-      "withholds amendments with an incomplete measure_allocations"
-    ],
-    [
-      "src/app/(app)/programs/[programId]/measure/page.tsx",
-      "historyAvailable={!rulesResult.error && !allocationsResult.error && !claimsResult.error}",
-      "historyAvailable={!allocationsResult.error && !claimsResult.error}",
-      "measure-period-page.test.tsx",
-      "withholds amendments with an incomplete measure_allocation_rules"
-    ],
-    [
-      "src/components/measures/measure-fund-setup.tsx",
       "The form starts with the latest recorded version. Saving a new version keeps the earlier ones.\",\n  };",
       "The form starts with a prior version.\",\n  };",
       "measure-allocation-builder-composition-and-amendments.test.tsx",
@@ -456,6 +428,41 @@
       "setReviewedOmissions(JSON.stringify([event.target.value, omittedReferences]));\n                setEffectiveFromRule(event.target.value);",
       "measure-period-page.test.tsx",
       "checks earlier categories"
+    ],
+    [
+      "src/app/(app)/programs/[programId]/measure/page.tsx",
+      "reads.check(\"the claims\", claimsResult);",
+      "",
+      "measure-period-page.test.tsx",
+      "withholds amendments with an incomplete measure_claims"
+    ],
+    [
+      "src/app/(app)/programs/[programId]/measure/page.tsx",
+      "reads.check(\"the recorded allocations\", allocationsResult);",
+      "",
+      "measure-period-page.test.tsx",
+      "withholds amendments with an incomplete measure_allocations"
+    ],
+    [
+      "src/app/(app)/programs/[programId]/measure/page.tsx",
+      "reads.check(\"the ordinance rule versions\", rulesResult);",
+      "",
+      "measure-period-page.test.tsx",
+      "withholds amendments with an incomplete measure_allocation_rules"
+    ],
+    [
+      "src/components/measures/measure-fund-setup.tsx",
+      "The latest recorded version could not be read back",
+      "The latest recorded version could be read back",
+      "measure-allocation-builder-composition-and-amendments.test.tsx",
+      "says so when the version in force cannot"
+    ],
+    [
+      "src/components/measures/measure-fund-setup.tsx",
+      "Check the ordinance before adding a new version.",
+      "Check the ordinance before adding a new version. Invalid input: descriptor undefined.",
+      "measure-allocation-builder-composition-and-amendments.test.tsx",
+      "says so when the version in force cannot"
     ]
   ]
 }
