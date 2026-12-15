@@ -166,7 +166,7 @@ function bindingFor(jurisdiction: { country: string; subdivision?: string | null
 //   D  rejected   gross  9,000.00      -> net 9,000.00
 //
 //   authorized              100,000.00
-//   claimed gross to date    65,000.00   (A + B; C and D are in no total)
+//   claimed gross to date    65,000.00   (A + B, excluding C and D)
 //   paid to date             38,000.00   (A, net)
 //   outstanding claimed      25,000.00   (B, net)
 //   retention held            2,000.00   (paid invoices only)
@@ -286,6 +286,20 @@ describe("summarizeWorksheetCostEntries — the one sum in this module", () => {
     // A null vendor stays null rather than becoming an empty string that would
     // render as a blank cell indistinguishable from a recorded blank.
     expect(section.lines[2].vendorLabel).toBeNull();
+  });
+
+  it("keeps cents across large cost ledgers and refuses missing or invalid costs", () => {
+    const entries = [...Array.from({ length: 100 }, () => ({ amount: "999999999999.99" })), { amount: "0.01" }];
+    const totals = summarizeWorksheetCostEntries({ ok: true, entries });
+    expect(totals.ok && totals.recordedTotal).toBe("99999999999999.01");
+    expect(renderFixture({ costs: totals, currencyCode: "USD" })).toContain("$99,999,999,999,999.01");
+    for (const amount of [null, undefined, "invalid", -1, Number.NaN]) {
+      const costs = summarizeWorksheetCostEntries({ ok: true, entries: [{ amount: "13.50" }, { amount }] });
+      expect(costs.ok).toBe(false);
+      const html = renderFixture({ costs });
+      expect(html).toContain("project cost ledger could not be read");
+      expect(html).not.toContain("No cost entries recorded for this period");
+    }
   });
 
   it("accumulates to the cent rather than to float residue", () => {
@@ -460,6 +474,21 @@ describe("the worksheet prints the ledger's figures and computes none of its own
     expect(open).not.toMatch(/inventing one|funder&#39;s promise/);
   });
 
+  it("groups the closeout decision with the exact release and keeps checklist guidance together", () => {
+    const closure = { basis: "reconciled_with_balance", closedOn: "2026-12-10", note: "Confirmed by staff", releasedAmount: "99999999999999.01" };
+    const html = renderFixture({ award: { closure }, currencyCode: "X<Y" });
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const group = doc.querySelector("table.figures tbody.closeout");
+    expect(group?.querySelectorAll("tr")).toHaveLength(2);
+    expect(group?.textContent).toContain("Closed with balance released");
+    expect(group?.textContent).toContain("Confirmed by staff");
+    expect(group?.textContent).toContain("99999999999999.01 X<Y");
+    expect(html).not.toContain("X<Y");
+    expect(html).toContain(".closeout, .checklist { break-inside: avoid; page-break-inside: avoid; }");
+    const zero = renderFixture({ award: { closure: { ...closure, releasedAmount: "0.00" } }, currencyCode: "USD" });
+    expect(positionRow(zero, "Balance released at close-out")).toContain("$0.00");
+  });
+
   it("does not infer a release from an imported close or an unknown balance", () => {
     const closure = { basis: "recorded_on_import", closedOn: null, note: null, releasedAmount: null };
     const imported = renderFixture({ award: { closure } });
@@ -489,11 +518,14 @@ describe("the worksheet prints the ledger's figures and computes none of its own
     expect(positionRow(html, "Claimed and not yet paid (net)")).toContain("1 invoice record<");
   });
 
-  it("says drafts and rejected records are in no total, ON those rows", () => {
-    expect(positionRow(html, "Drafted, not yet claimed (net)")).toContain("not included in any total above");
-    expect(positionRow(html, "Rejected by the funder (gross)")).toContain("not included in any total above");
-    // …and NOT on the rows that ARE totals, which would be the opposite lie.
-    expect(positionRow(html, "Claimed to date (gross)")).not.toContain("not included in any total");
+  it("explains why draft and rejected subtotals are outside claimed totals", () => {
+    expect(positionRow(html, "Drafted, not yet claimed (net)")).toContain("excluded from claimed totals");
+    expect(positionRow(html, "Rejected by the funder (gross)")).toContain("excluded from claimed totals");
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    expect(doc.querySelector(".disclosures")?.textContent).toContain("Drafts and rejected invoices are excluded from claimed totals.");
+    expect(doc.body.textContent).not.toContain("in no total");
+    // The claimed row includes the two qualifying invoices.
+    expect(positionRow(html, "Claimed to date (gross)")).not.toContain("excluded from claimed totals");
   });
 
   it("labels retention proposed-versus-held so the two can never trade places", () => {
@@ -707,14 +739,14 @@ describe("the packet's honesty furniture", () => {
     expect(html).toContain("Only requests marked paid count toward payments. Approval alone does not confirm payment.");
     expect(html).toContain("Retention on paid requests counts as withheld. On unpaid requests it is proposed.");
     expect(html).toContain("OpenPlan does not record later retention payments or release dates.");
-    expect(html).toContain("internal review, submitted, approved for payment, and paid");
+    expect(html).toContain("Claimed totals include invoices under internal review and those submitted, approved for payment or paid.");
   });
 
   it("renders an assembly notice verbatim — a degradation nobody sees is the defect", () => {
     const html = renderFixture({
-      assemblyNotices: ["OpenPlan does not record a payment date on reimbursement invoice records, so no invoice shows one."],
+      assemblyNotices: ["Payment dates are unavailable on this installation. Paid status is shown without a payment date."],
     });
-    expect(html).toContain("OpenPlan does not record a payment date on reimbursement invoice records");
+    expect(html).toContain("Payment dates are unavailable on this installation.");
   });
 
   it("escapes user-entered text so markup arrives as characters", () => {

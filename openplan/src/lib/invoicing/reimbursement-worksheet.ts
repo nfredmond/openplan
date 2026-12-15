@@ -1,4 +1,4 @@
-import { compareMoney, subtractMoney, type ExactMoneyAmount } from "@/lib/money/optional-amount";
+import { decimalUnitsAtScale, moneyCents, moneyFromCents, parseExactDecimal, type ExactMoneyAmount } from "@/lib/money/optional-amount";
 /**
  * THE REIMBURSEMENT WORKSHEET — the printable packet an agency takes into a
  * reimbursement claim against its funder.
@@ -45,7 +45,7 @@ import { compareMoney, subtractMoney, type ExactMoneyAmount } from "@/lib/money/
 
 import { formatFundingAwardMatchPostureLabel } from "@/lib/programs/catalog";
 import { esc } from "@/lib/invoicing/html-escape";
-import { parseCurrencyAmount, roundCurrencyAmount } from "@/lib/invoicing/invoice-records";
+import { renderManagedWorksheetLedger } from "@/lib/invoicing/managed-worksheet-ledger";
 import type { AwardDrawdownLedger, LedgerInvoiceLine } from "@/lib/invoicing/drawdown-ledger";
 import type { ReimbursementProfileBinding } from "@/lib/invoicing/reimbursement-profile-binding";
 import { formatMoney, isSupportedCurrency } from "@/lib/money/format";
@@ -175,7 +175,7 @@ export type WorksheetAwardClosure = {
   closedOn: string | null;
   note: string | null;
   /** On a close with the balance released: the ceiling minus paid requests. */
-  releasedAmount: number | null;
+  releasedAmount: ExactMoneyAmount | null;
 };
 
 const CLOSURE_BASIS_LABELS: Record<string, string> = {
@@ -209,7 +209,7 @@ export type WorksheetCostLine = {
   entryDate: string | null;
   description: string | null;
   vendorLabel: string | null;
-  amount: number;
+  amount: ExactMoneyAmount;
 };
 
 export type WorksheetCostSection =
@@ -223,7 +223,7 @@ export type WorksheetCostSection =
        * someone looked and found nothing spent, which is a different claim from
        * "nobody has entered any cost rows for this period".
        */
-      recordedTotal: number | null;
+      recordedTotal: ExactMoneyAmount | null;
     }
   | { ok: false; pending: boolean; message: string; unassessed?: boolean };
 
@@ -234,32 +234,28 @@ export type WorksheetCostSection =
  * separate from the markup so a hand-derived fixture can pin it to the cent and
  * a mutation to the addition changes a number a test names.
  *
- * Rounded after each addition, matching `summarizeBillingInvoiceRecords` and
- * the drawdown ledger, so every money figure in the product accumulates float
- * residue the same way instead of three ways.
+ * Round each nonnegative cost to cents before adding. Keep the sum in integer
+ * cents so a long project ledger never loses a cent to floating point.
  */
 export function summarizeWorksheetCostEntries(read: WorksheetCostEntryRead): WorksheetCostSection {
-  if (!read.ok) {
-    return { ok: false, pending: read.pending, message: read.message };
+  if (!read.ok) return { ok: false, pending: read.pending, message: read.message };
+  const lines: WorksheetCostLine[] = [];
+  let total = BigInt(0);
+  for (const entry of read.entries) {
+    const amount = parseExactDecimal(entry.amount);
+    if (!amount || amount.units < BigInt(0)) {
+      return { ok: false, pending: false, message: "A project cost is missing or invalid." };
+    }
+    const cents = decimalUnitsAtScale(amount, 2, true)!;
+    total += cents;
+    lines.push({
+      entryDate: typeof entry.entry_date === "string" && entry.entry_date ? entry.entry_date : null,
+      description: typeof entry.description === "string" && entry.description ? entry.description : null,
+      vendorLabel: typeof entry.vendor_label === "string" && entry.vendor_label ? entry.vendor_label : null,
+      amount: moneyFromCents(cents),
+    });
   }
-
-  const lines: WorksheetCostLine[] = read.entries.map((entry) => ({
-    entryDate: typeof entry.entry_date === "string" && entry.entry_date ? entry.entry_date : null,
-    description: typeof entry.description === "string" && entry.description ? entry.description : null,
-    vendorLabel: typeof entry.vendor_label === "string" && entry.vendor_label ? entry.vendor_label : null,
-    amount: parseCurrencyAmount(entry.amount),
-  }));
-
-  if (lines.length === 0) {
-    return { ok: true, lines, recordedTotal: null };
-  }
-
-  let recordedTotal = 0;
-  for (const line of lines) {
-    recordedTotal = roundCurrencyAmount(recordedTotal + line.amount);
-  }
-
-  return { ok: true, lines, recordedTotal };
+  return { ok: true, lines, recordedTotal: lines.length ? moneyFromCents(total) : null };
 }
 
 export type WorksheetInvoiceSelection = {
@@ -375,18 +371,22 @@ export function worksheetCurrencyNote(currency: { code: string; declared: boolea
       `declare a currency, so USD is an assumption OpenPlan made, not a fact from your record.`;
 }
 
-function formatAmount(value: number, currencyCode: string | null | undefined): string {
+function formatAmount(value: ExactMoneyAmount, currencyCode: string | null | undefined): string {
   const code = currencyCode?.trim().toUpperCase() || "USD";
   // An unrecognized code must not sink the document. `code` is escaped because
   // it is an input like any other — which is why this fallback stays here
   // rather than inside the shared formatter.
-  if (!isSupportedCurrency(code)) return `${value.toFixed(2)} ${esc(code)}`;
+  if (!isSupportedCurrency(code)) {
+    const cents = moneyCents(value);
+    const magnitude = cents < BigInt(0) ? -cents : cents;
+    return `${cents < BigInt(0) ? "-" : ""}${magnitude / BigInt(100)}.${String(magnitude % BigInt(100)).padStart(2, "0")} ${esc(code)}`;
+  }
   // A reimbursement worksheet is what the funder reconciles: cents, always.
   return formatMoney(value, { precision: "cents", currency: code });
 }
 
 /** A nullable money figure. Null is "Not recorded" — never a zero. */
-function formatNullableAmount(value: number | null, currencyCode: string | null | undefined): string {
+function formatNullableAmount(value: ExactMoneyAmount | null, currencyCode: string | null | undefined): string {
   return value === null ? "Not recorded" : formatAmount(value, currencyCode);
 }
 
@@ -434,19 +434,7 @@ function ceilingComparison(value: string, award: WorksheetAward): string {
 
 function ledgerSection(data: ReimbursementWorksheetData): string {
   const { ledger } = data;
-  if (ledger.managed) {
-    const { funding, invoices } = ledger.managed;
-    const fmt = (v: ExactMoneyAmount | null) => v === null ? "Unassessed" : formatMoney(v,{ precision:"cents",currency:funding.currency,currencyDisplay:"code" });
-    const rows = [figureRow("Recorded award ceiling",fmt(funding.ceiling)),figureRow("Recorded required match",fmt(funding.match)),
-      figureRow("Claimed gross",fmt(invoices.grossClaimed)),figureRow("Paid net",fmt(invoices.paid)),figureRow("Outstanding net",fmt(invoices.outstanding)),
-      figureRow("Retention withheld on paid invoices",fmt(invoices.retentionHeld)),figureRow("Proposed retention on unpaid claims",fmt(invoices.retentionPending)),
-      figureRow("Draft net, not claimed",fmt(invoices.draft)),figureRow("Rejected gross",fmt(invoices.rejected)),
-      ceilingComparison(
-        fmt(funding.ceiling !== null && invoices.grossClaimed !== null ? subtractMoney(funding.ceiling, invoices.grossClaimed) : null),
-        data.award
-      )].join("");
-    return `<section><h2>Version-bound award ledger</h2><p>${esc(funding.currency ?? "Currency unassessed")}. Amounts compare recorded ceilings, claims and payments. They do not establish spending authorization.</p><table>${rows}</table><p>${esc([...funding.reasons,...invoices.reasons].join("; "))}</p><p>Terms: ${esc(JSON.stringify(funding.versions))}</p><h3>Invoice terms versions</h3><ul>${invoices.rows.map((i) => `<li>${esc(i.id ?? "Invoice")} | ${esc(i.status ?? "unknown")} | original terms ${esc(i.award_handoff_revision_id ?? "unbound")} | current applicability ${esc(i.handoff_applicable_revision_id ?? "not recorded")} | ${esc(i.currency_code ?? "currency unknown")} | gross ${i.currency_code?formatMoney(i.amount,{precision:"cents",currency:i.currency_code,currencyDisplay:"code"}):"Unassessed"} | retention ${i.currency_code?formatMoney(i.retention_amount,{precision:"cents",currency:i.currency_code,currencyDisplay:"code"}):"Unassessed"} | net ${i.currency_code?formatMoney(i.net_amount,{precision:"cents",currency:i.currency_code,currencyDisplay:"code"}):"Unassessed"}</li>`).join("")}</ul></section>`;
-  }
+  if (ledger.managed) return renderManagedWorksheetLedger(data);
   const resolvedCurrency = resolveWorksheetCurrency(data);
   const currency = resolvedCurrency.code;
   const overClaimed = ledger.remainingAgainstCeiling !== null && ledger.remainingAgainstCeiling < 0;
@@ -505,12 +493,12 @@ function ledgerSection(data: ReimbursementWorksheetData): string {
     figureRow(
       "Drafted, not yet claimed (net)",
       formatAmount(ledger.draftedNotClaimed, currency),
-      `${ledger.draftedCount} draft${ledger.draftedCount === 1 ? "" : "s"} (not included in any total above)`
+      `${ledger.draftedCount} draft${ledger.draftedCount === 1 ? "" : "s"} (excluded from claimed totals)`
     ),
     figureRow(
       "Rejected by the funder (gross)",
       formatAmount(ledger.rejectedGross, currency),
-      `${ledger.rejectedCount} record${ledger.rejectedCount === 1 ? "" : "s"} (not included in any total above)`
+      `${ledger.rejectedCount} record${ledger.rejectedCount === 1 ? "" : "s"} (excluded from claimed totals)`
     ),
     figureRow(
       "Local match recorded on the award",
@@ -519,7 +507,6 @@ function ledgerSection(data: ReimbursementWorksheetData): string {
         ? `Recorded as ${formatFundingAwardMatchPostureLabel(ledger.matchPosture).toLowerCase()}`
         : "Match status not recorded"
     ),
-    ...closureRows,
   ].join("\n");
 
   const overClaimNotice = overClaimed
@@ -540,6 +527,7 @@ function ledgerSection(data: ReimbursementWorksheetData): string {
         <tbody>
           ${rows}
         </tbody>
+        ${closureRows.length ? `<tbody class="closeout">${closureRows.join("\n")}</tbody>` : ""}
       </table>
       ${overClaimNotice}
     </section>`;
@@ -819,19 +807,29 @@ function checklistSection(data: ReimbursementWorksheetData): string {
 function disclosureSection(data: ReimbursementWorksheetData): string {
   const held = data.ledger.managed ? data.ledger.managed.invoices.retentionHeld : data.ledger.retentionHeld;
   const disclosures: string[] = [
-    "Claimed figures cover invoice records at internal review, submitted, approved for payment, and paid. Drafts and rejected records are reported above and are in no total.",
+    "Claimed totals include invoices under internal review and those submitted, approved for payment or paid. Drafts and rejected invoices are excluded from claimed totals.",
     "Only requests marked paid count toward payments. Approval alone does not confirm payment.",
     "Retention on paid requests counts as withheld. On unpaid requests it is proposed.",
     "OpenPlan does not record later retention payments or release dates.",
   ];
 
-  if (held !== null && compareMoney(held, 0) > 0) {
+  let heldCents: bigint | null = null;
+  try {
+    heldCents = held == null ? null : moneyCents(held);
+  } catch {
+    // An invalid retained aggregate cannot establish whether payment is still due.
+  }
+  if (heldCents === null || heldCents < BigInt(0)) {
+    disclosures.push("Withheld retention is unassessed. Check the invoice amounts and applicable award terms.");
+  } else if (heldCents > BigInt(0)) {
     disclosures.push(data.award.closure
       ? "This closed award shows withheld retention. Check the payment records with the funder."
       : "Keep the award open while the funder holds retention.");
   }
 
-  if (data.ledger.paidWithNoDateCount > 0) {
+  // A managed worksheet identifies each missing date beside the specific invoice.
+  // Its combined payment total may be unassessed, so do not promise inclusion here.
+  if (!data.ledger.managed && data.ledger.paidWithNoDateCount > 0) {
     const count = data.ledger.paidWithNoDateCount;
     disclosures.push(
       `${count} invoice record${count === 1 ? " is" : "s are"} marked paid with no payment date recorded. ${
@@ -871,14 +869,27 @@ const DOCUMENT_STYLES = `
   .header-meta { margin: 8px 0 0; color: #44506a; }
   .header-meta span { display: inline-block; margin-right: 18px; }
   .prepared-note { border: 1px solid #1a2330; background: #f2f4f8; padding: 10px 14px; margin: 0 0 20px; }
-  h2 { break-after: avoid; page-break-after: avoid; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: #6a7690; margin: 0 0 8px; }
+  h2 { break-after: avoid; page-break-after: avoid; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: #52607a; margin: 0 0 8px; }
   section { margin-bottom: 20px; }
   table { width: 100%; border-collapse: collapse; }
   table.figures tr { break-inside: avoid; page-break-inside: avoid; }
+  .closeout, .checklist { break-inside: avoid; page-break-inside: avoid; }
+  .header-meta, .closeout, .managed-ledger, .managed-evidence { overflow-wrap: anywhere; }
+  .managed-ledger h3, .managed-ledger caption { break-after: avoid; page-break-after: avoid; margin: 12px 0 4px; font-size: 13px; text-align: left; font-weight: 700; }
+  .managed-ledger table { table-layout: fixed; }
+  .managed-ledger th, .managed-ledger td { vertical-align: top; }
+  .managed-ledger tbody th { width: 44%; }
+  .managed-ledger time { white-space: nowrap; }
+  .managed-invoice thead { display: table-header-group; break-inside: avoid; page-break-inside: avoid; }
+  .managed-invoice thead th { background: #f2f4f8; border-top: 1px solid #44506a; }
+  .managed-invoice thead h3 { margin: 0; }
+  .managed-identity { font-family: Arial, sans-serif; font-size: 11px; letter-spacing: 0.015em; font-weight: 400; color: #44506a; }
+  .managed-evidence { padding-left: 18px; }
+  .managed-evidence li { margin-bottom: 4px; }
   table.figures th { text-align: left; font-weight: 400; padding: 5px 8px; border-bottom: 1px solid #e4e8ef; }
   table.figures td { padding: 5px 8px; border-bottom: 1px solid #e4e8ef; }
-  .row-note { display: block; color: #6a7690; font-size: 10px; }
-  table.lines th { text-align: left; font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; color: #6a7690; border-bottom: 1px solid #c6cdda; padding: 5px 8px; }
+  .row-note { display: block; color: #52607a; font-size: 10px; }
+  table.lines th { text-align: left; font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; color: #52607a; border-bottom: 1px solid #c6cdda; padding: 5px 8px; }
   table.lines td { border-bottom: 1px solid #e4e8ef; padding: 6px 8px; vertical-align: top; }
   table.lines time { white-space: nowrap; }
   .invoices table.lines td:nth-child(-n+2) { overflow-wrap: anywhere; }
@@ -887,8 +898,8 @@ const DOCUMENT_STYLES = `
   table.lines tfoot th { border-top: 2px solid #1a2330; border-bottom: none; text-align: right; }
   table.lines tfoot td { border-top: 2px solid #1a2330; border-bottom: none; font-weight: 700; }
   th.num, td.num { text-align: right; white-space: nowrap; }
-  .note { color: #6a7690; margin: 6px 0 0; }
-  .empty { color: #6a7690; font-style: italic; }
+  .note { color: #52607a; margin: 6px 0 0; }
+  .empty { color: #52607a; font-style: italic; }
   .alert { border-left: 3px solid #8a3324; background: #f8f2f1; padding: 8px 12px; margin: 8px 0 0; }
   .framing { border-left: 3px solid #44506a; background: #f2f4f8; padding: 8px 12px; margin: 8px 0; }
   .checklist ul { list-style: none; margin: 0; padding: 0; }

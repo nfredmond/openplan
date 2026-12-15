@@ -96,7 +96,7 @@ export function worksheetHtmlAt(journey: Json, at: string): string {
             basis: journey.closeOut.basis,
             closedOn: journey.closeOut.closedOn,
             note: journey.closeOut.note,
-            releasedAmount: journey.closeOut.releasedAmount === null ? null : Number(journey.closeOut.releasedAmount),
+            releasedAmount: journey.closeOut.releasedAmount ?? null,
           }
         : null,
     },

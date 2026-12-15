@@ -136,6 +136,7 @@ export function htmlToPdfBlocks(html: string): PdfBlock[] {
   // Table state. A row collects its cells and emits once, so the columns stay
   // side by side instead of becoming N stray paragraphs.
   let rowCells: string[] | null = null;
+  let repeatOnBreak = false;
 
   const flushText = () => {
     const text = normalize(buffer);
@@ -216,7 +217,9 @@ export function htmlToPdfBlocks(html: string): PdfBlock[] {
 
     if (isClosing) {
       if (tag === "tr" && rowCells !== null) {
-        if (rowCells.length > 0) blocks.push({ kind: "row", cells: rowCells });
+        if (rowCells.length > 0) {
+          blocks.push({ kind: "row", cells: rowCells, ...(repeatOnBreak ? { repeatOnBreak: true } : {}) });
+        }
         rowCells = null;
       }
       if (tag === "table") {
@@ -232,6 +235,8 @@ export function htmlToPdfBlocks(html: string): PdfBlock[] {
 
     if (tag === "tr") {
       rowCells = [];
+      // Only the explicit, single-row print heading supplied by the HTML builder.
+      repeatOnBreak = current.tag === "thead" && /^<tr\s+data-pdf-repeat\s*>$/i.test(raw);
     }
 
     stack.push(current);

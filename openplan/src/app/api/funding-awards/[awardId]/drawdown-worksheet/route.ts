@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { BILLING_INVOICE_STATUSES } from "@/lib/invoicing/invoice-records";
+import { requestDate } from "@/lib/invoicing/request-date-schema";
 import {
   DRAWDOWN_INVOICE_COLUMNS,
   buildAwardDrawdownLedger,
@@ -13,12 +15,13 @@ import {
   summarizeWorksheetCostEntries,
   WORKSHEET_DOCUMENT_TITLE,
   buildWorksheetFooterLabel,
-  type WorksheetCostEntryLike,
 } from "@/lib/invoicing/reimbursement-worksheet";
 import {
   INTERIM_DEFAULT_RATIONALE,
   resolveReimbursementProfile,
 } from "@/lib/invoicing/reimbursement-profile-binding";
+import { awardTermsSchema, exactAmountSchema } from "@/lib/grants/award-handoff";
+import { moneyCents } from "@/lib/money/optional-amount";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { loadProjectAccess } from "@/lib/programs/api";
 import { renderReportPdf } from "@/lib/reports/pdf";
@@ -55,14 +58,10 @@ const paramsSchema = z.object({
   awardId: z.string().uuid(),
 });
 
-const isoDate = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, "Expected an ISO date (YYYY-MM-DD)");
-
 const querySchema = z.object({
   workspaceId: z.string().uuid(),
-  periodStart: isoDate.optional(),
-  periodEnd: isoDate.optional(),
+  periodStart: requestDate.optional(),
+  periodEnd: requestDate.optional(),
 });
 
 type RouteContext = {
@@ -158,7 +157,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
     // The caller names the workspace it believes it is in. A mismatch answers
     // "not found" rather than "wrong workspace": which awards exist in another
     // workspace is not this caller's business.
-    if (award.workspace_id !== workspaceId) {
+    if (award.id !== parsedParams.data.awardId || award.workspace_id !== workspaceId) {
       audit.warn("workspace_mismatch", { awardId: award.id, requestedWorkspaceId: workspaceId });
       return NextResponse.json({ error: "Funding award not found" }, { status: 404 });
     }
@@ -177,46 +176,60 @@ export async function GET(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "Project not found" }, { status: 404 });
     }
 
-    if (!access.membership || !access.allowed) {
+    if (!access.membership || !access.allowed || access.project.id !== award.project_id ||
+        access.project.workspace_id !== award.workspace_id || access.membership.workspace_id !== award.workspace_id) {
       return NextResponse.json({ error: "Workspace access denied" }, { status: 403 });
     }
 
     const assemblyNotices: string[] = [];
 
-    // The invoice read asks for `paid_date`, and no migration has added that
-    // column to `billing_invoice_records` (lane 84, November 16, 2026), so
-    // PostgREST answers "column does not exist" on every install. The read is
-    // retried without the column and the page says plainly that no payment
-    // date is recorded, rather than implying a setup step will bring one. It
-    // is retried only for a pending-schema error, never for a permission or
-    // constraint failure, which would be hiding a real refusal.
-    // One loose result shape for both reads: the two select strings would
-    // otherwise infer different structural types, and this codebase's Supabase
-    // reads are cast deliberately (the clients are untyped by convention).
+    // Some older installations lack the payment date. A missing date column
+    // never permits dropping the rejection, resubmission or ceiling evidence.
     type InvoiceQueryResult = { count:number|null; data: unknown[] | null; error: { message?: string | null } | null };
 
     const readInvoices = (columns: string) =>
       supabase
         .from("billing_invoice_records")
-        .select(`${columns}, award_handoff_revision_id, currency_code, handoff_applicable_revision_id`,{count:"exact"})
+        .select(`${columns}, workspace_id, project_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id`,{count:"exact"})
         .eq("funding_award_id", award.id)
+        .eq("workspace_id", award.workspace_id)
+        // Include older award-linked invoices without a project. Check conflicts below.
+        // Read the full award register. Period selection belongs to the renderer.
         .order("invoice_date", { ascending: true }) as unknown as Promise<InvoiceQueryResult>;
 
     let invoiceResult = await readInvoices(DRAWDOWN_INVOICE_COLUMNS);
 
-    if (invoiceResult.error && looksLikePendingSchema(invoiceResult.error.message ?? "")) {
+    if (invoiceResult.error && looksLikePendingSchema(invoiceResult.error.message ?? "") &&
+        /\bpaid_date\b/i.test(invoiceResult.error.message ?? "")) {
       // Retain over_ceiling_note on fallback: unavailable evidence must not become a complete packet.
-      const retry = await readInvoices(DRAWDOWN_INVOICE_COLUMNS.replace(", paid_date, rejection_reason, resubmits_invoice_id", ""));
+      const retry = await readInvoices(DRAWDOWN_INVOICE_COLUMNS.replace(", paid_date", ""));
 
       if (!retry.error) {
         invoiceResult = retry;
         assemblyNotices.push(
-          "OpenPlan does not record a payment date on reimbursement invoice records, so no invoice shows one. Records marked paid are still counted as paid."
+          "Payment dates are unavailable on this installation. Paid status is shown without a payment date."
         );
       }
     }
 
-    if(!invoiceResult.error && invoiceResult.count!==invoiceResult.data?.length)return NextResponse.json({error:"Complete invoice set unavailable. No partial worksheet total is accepted."},{status:503});
+    if (!invoiceResult.error) {
+      const identity = z.object({
+        id: z.string().uuid(), workspace_id: z.literal(award.workspace_id), funding_award_id: z.literal(award.id),
+        project_id: z.literal(award.project_id).nullable(),
+      });
+      const rows = z.array(identity).safeParse(invoiceResult.data);
+      if (!rows.success || invoiceResult.count !== rows.data.length ||
+          new Set(rows.data.map((row) => row.id)).size !== rows.data.length) {
+        return NextResponse.json({ error: "Complete invoice set unavailable. No partial worksheet total is accepted." }, { status: 503 });
+      }
+      if (!award.latest_handoff_revision_id && !award.current_handoff_revision_id) {
+        // The ordinary ledger cannot classify unknown statuses or assign a value to missing money.
+        const amounts = z.array(z.object({ status: z.enum(BILLING_INVOICE_STATUSES), amount: exactAmountSchema }));
+        if (!amounts.safeParse(invoiceResult.data).success) {
+          return NextResponse.json({ error: "Invoice status or amount unavailable. No partial worksheet total is accepted." }, { status: 503 });
+        }
+      }
+    }
     const invoiceRead = toDrawdownInvoiceRead({
       data: (invoiceResult.data ?? null) as DrawdownInvoiceLike[] | null,
       error: invoiceResult.error,
@@ -242,35 +255,32 @@ export async function GET(request: NextRequest, context: RouteContext) {
       );
     }
 
-    // The project's own cost ledger for the period. Detail rather than the
-    // award position, so a failure is disclosed on the page instead of
-    // blocking the document — but it is never rendered as "no costs".
-    let costQuery = supabase
-      .from("project_spend_entries")
-      .select("entry_date, description, vendor_label, amount")
-      .eq("project_id", award.project_id);
-
-    if (periodStart) costQuery = costQuery.gte("entry_date", periodStart);
-    if (periodEnd) costQuery = costQuery.lte("entry_date", periodEnd);
-
-    const costResult = await costQuery.order("entry_date", { ascending: true });
-
-    const costs = summarizeWorksheetCostEntries(
-      costResult.error
-        ? {
-            ok: false,
-            pending: looksLikePendingSchema(costResult.error.message ?? ""),
-            message: costResult.error.message ?? "Cost ledger read failed.",
-          }
-        : { ok: true, entries: (costResult.data ?? []) as WorksheetCostEntryLike[] }
-    );
-
-    if (costResult.error) {
-      audit.warn("worksheet_cost_ledger_read_failed", {
-        awardId: award.id,
-        projectId: award.project_id,
-        message: costResult.error.message,
-      });
+    // Project spending has no terms or currency link for a versioned award.
+    // For ordinary awards, omit all period costs if even one row cannot be accounted for.
+    let costs: ReturnType<typeof summarizeWorksheetCostEntries> = {
+      ok: false, pending: false, unassessed: true, message: "Project costs lack award terms and currency.",
+    };
+    if (!award.latest_handoff_revision_id && !award.current_handoff_revision_id) {
+      let costQuery = supabase
+        .from("project_spend_entries")
+        .select("id, project_id, entry_date, description, vendor_label, amount", { count: "exact" })
+        .eq("project_id", award.project_id);
+      if (periodStart) costQuery = costQuery.gte("entry_date", periodStart);
+      if (periodEnd) costQuery = costQuery.lte("entry_date", periodEnd);
+      const costResult = await costQuery.order("entry_date", { ascending: true });
+      const rows = z.array(z.object({
+        id: z.string().uuid(), project_id: z.literal(award.project_id), entry_date: requestDate,
+        description: z.string(), vendor_label: z.string().nullable(), amount: exactAmountSchema,
+      })).safeParse(costResult.data);
+      if (costResult.error || !rows.success || costResult.count !== rows.data.length ||
+          new Set(rows.data.map((row) => row.id)).size !== rows.data.length ||
+          rows.data.some((row) => (periodStart && row.entry_date < periodStart) || (periodEnd && row.entry_date > periodEnd))) {
+        const message = costResult.error?.message ?? "Recorded project costs are incomplete.";
+        costs = { ok: false, pending: looksLikePendingSchema(message), message };
+        audit.warn("worksheet_cost_ledger_read_failed", { awardId: award.id, projectId: award.project_id, message });
+      } else {
+        costs = summarizeWorksheetCostEntries({ ok: true, entries: rows.data });
+      }
     }
 
     // Which reimbursement process governs this packet. Every jurisdiction word
@@ -311,9 +321,65 @@ export async function GET(request: NextRequest, context: RouteContext) {
     }
 
     if (award.current_handoff_revision_id) {
-      const current = await supabase.from("funding_award_handoff_revisions").select("id, terms").eq("id",award.current_handoff_revision_id).eq("award_id",award.id).maybeSingle();
-      if (current.error || !current.data) return NextResponse.json({error:"Current award terms unavailable"},{status:503});
-      assemblyNotices.push(`Recorded award ceiling, not authorization. Actual authorization: ${JSON.stringify(current.data.terms.authorization)}. Recipient acceptance: ${current.data.terms.acceptance}. Profile shown is guidance, not established applicability.`);
+      const unavailableTerms = () => NextResponse.json({ error: "Current award terms unavailable" }, { status: 503 });
+      const current = await supabase.from("funding_award_handoff_revisions")
+        .select("id, workspace_id, project_id, award_id, terms")
+        .eq("id", award.current_handoff_revision_id)
+        .eq("award_id", award.id)
+        .eq("workspace_id", award.workspace_id)
+        .eq("project_id", award.project_id)
+        .maybeSingle();
+      const revision = z.object({
+        id: z.literal(award.current_handoff_revision_id), workspace_id: z.literal(award.workspace_id),
+        project_id: z.literal(award.project_id), award_id: z.literal(award.id), terms: awardTermsSchema,
+      }).safeParse(current.data);
+      const ceiling = exactAmountSchema.safeParse(award.awarded_amount);
+      const match = exactAmountSchema.safeParse(award.match_amount);
+      if (current.error || !revision.success || !ceiling.success || !match.success) return unavailableTerms();
+      const terms = revision.data.terms;
+      if (!terms.effective || terms.issuanceDisposition.state === "rescinded" ||
+          terms.currency.code !== award.currency_code ||
+          moneyCents(terms.ceiling) !== moneyCents(ceiling.data) ||
+          moneyCents(terms.match) !== moneyCents(match.data)) return unavailableTerms();
+
+      // Immutable retained source links carry the byte verification performed at handoff.
+      // Check the complete current set without rendering source text or storage identities.
+      const sources = await supabase.from("funding_award_handoff_sources")
+        .select("revision_id, family, source_id", { count: "exact" })
+        .eq("revision_id", award.current_handoff_revision_id);
+      const retained = z.array(z.object({
+        revision_id: z.literal(award.current_handoff_revision_id),
+        family: z.enum(["kb_pdf", "application_pdf"]), source_id: z.string().uuid(),
+      })).safeParse(sources.data);
+      if (sources.error || !retained.success || sources.count !== retained.data.length ||
+          retained.data.length !== terms.sources.length ||
+          !terms.sources.every((source) => retained.data.some((row) => row.family === source.family && row.source_id === source.id))) return unavailableTerms();
+
+      const authorization = terms.authorization;
+      const authorizationState = {
+        authorized: "Spending is authorized in the current recorded terms.",
+        not_authorized: "Spending is not authorized in the current recorded terms.",
+        not_recorded: "Current spending authority is not recorded and remains unassessed.",
+      }[authorization.state];
+      // Exact cents preserve an explicit zero and the independently recorded currency.
+      const amount = authorization.amount === null ? null : moneyCents(authorization.amount);
+      const authorizationAmount = amount === null
+        ? "Authorization amount is unassessed."
+        : `Recorded authorization amount is ${amount / BigInt(100)}.${String(amount % BigInt(100)).padStart(2, "0")} ${authorization.amountCurrencyCode}.`;
+      const acceptance = {
+        accepted: "The recipient has accepted the current recorded terms.",
+        declined: "The recipient has declined the current recorded terms.",
+        pending: "Recipient acceptance of the current recorded terms is pending.",
+        not_recorded: "Recipient acceptance of the current recorded terms is not recorded and remains unassessed.",
+      }[terms.acceptance];
+      assemblyNotices.push(
+        `The grant ceiling is the recorded funding limit. It does not establish spending authority. ${authorizationState} ${authorizationAmount} ${acceptance} The reimbursement profile is process guidance. Its applicability to this award is unassessed.`
+      );
+      if (award.latest_handoff_revision_id && award.latest_handoff_revision_id !== award.current_handoff_revision_id) {
+        assemblyNotices.push("Newer retained terms are not current. This worksheet uses the current recorded terms for spending authority and recipient acceptance.");
+      }
+    } else if (award.latest_handoff_revision_id) {
+      assemblyNotices.push("Retained terms have no current applicable version. Current spending authority, authorization amount and recipient acceptance are unassessed. The grant ceiling does not establish spending authority. The reimbursement profile is process guidance. Its applicability to this award is unassessed.");
     }
     // The close-out date on the workspace's calendar, not the server's UTC day.
     const closedOn =
@@ -332,10 +398,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
                 basis: award.closure_basis ?? null,
                 closedOn,
                 note: award.closure_note ?? null,
-                releasedAmount:
-                  award.closure_released_amount === null || award.closure_released_amount === undefined
-                    ? null
-                    : Number(award.closure_released_amount),
+                releasedAmount: award.closure_released_amount ?? null,
               }
             : null,
       },
@@ -344,7 +407,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
       profile: profileResolution.binding,
       currencyCode: award.currency_code,
       interimDefaultRationale: INTERIM_DEFAULT_RATIONALE,
-      costs: award.latest_handoff_revision_id ? { ok:false, pending:false, unassessed:true, message:"Project cost entries lack award-version and currency binding. Cost total unassessed." } : costs,
+      costs,
       assemblyNotices,
     });
 

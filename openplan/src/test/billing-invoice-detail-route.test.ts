@@ -571,6 +571,9 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
           ...(kind === "explicit revision" ? { awardHandoffRevisionId: revisionId } : {}),
         }), invoiceParams);
         expect(response.status).toBe(409);
+        expect(await response.json()).toEqual({
+          error: "The request or award link has changed. Review the current project and award before saving.",
+        });
         expect(state.saved).toEqual([]);
         expect(billingInvoicesUpdateMock).not.toHaveBeenCalled();
       }

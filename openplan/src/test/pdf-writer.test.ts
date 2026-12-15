@@ -172,6 +172,61 @@ describe("writeTextPdf typesetting", () => {
     }
   });
 
+  it("repeats the right reference on split rows and stops at the next table", () => {
+    const records = Array.from({ length: 95 }, (_, index): PdfBlock => ({
+      kind: "row", cells: ["Record " + index, "Amount " + index],
+    }));
+    const result = writeTextPdf(doc([
+      { kind: "row", cells: ["First invoice"], repeatOnBreak: true },
+      ...records,
+      { kind: "row", cells: ["Second invoice"], repeatOnBreak: true },
+      { kind: "row", cells: ["Long explanation", "WORD ".repeat(1600) + "LAST"] },
+      { kind: "spacer" },
+      ...records.map((_, index): PdfBlock => ({ kind: "row", cells: ["Other " + index] })),
+    ]));
+    const pages = [...asText(result.bytes).matchAll(/\nstream\n([\s\S]*?)\nendstream/g)].map((match) => match[1]);
+    expect(pages).toHaveLength(result.pageCount);
+    expect(pages.filter((page) => page.includes("(Record ")).length).toBeGreaterThan(2);
+    expect(pages.filter((page) => page.includes("WORD")).length).toBeGreaterThan(1);
+    for (const page of pages) {
+      expect(page.includes("(First invoice)")).toBe(page.includes("(Record "));
+      expect(page.includes("(Second invoice)")).toBe(page.includes("WORD") || page.includes("LAST"));
+      for (const line of page.matchAll(/1 0 0 1 [\d.]+ (-?[\d.]+) Tm\n\((?!Page )/g)) {
+        expect(Number(line[1])).toBeGreaterThan(76);
+      }
+    }
+    const pairs = drawnStrings(result.bytes).filter((line) => /^(Record|Amount) \d+$/.test(line));
+    expect(pairs).toEqual(records.flatMap((_, index) => ["Record " + index, "Amount " + index]));
+    expect((pages.join("").match(/WORD/g) ?? [])).toHaveLength(1600);
+    expect(pages.join("")).toContain("LAST");
+    expect(pages.join("")).toContain("(Other 94)");
+  });
+
+  it("keeps a short cost warning with its heading at a page boundary", () => {
+    const pagesWithWarning = new Set<number>();
+    for (let i = 0; i <= 36; i += 1) {
+      const result = writeTextPdf(doc([
+        ...Array.from({ length: i }, (): PdfBlock => ({ kind: "paragraph", text: "Record" })),
+        { kind: "heading", level: 1, text: "Recorded costs" },
+        { kind: "paragraph", text: "Unassessed. " + "costs ".repeat(42) + "See terms." },
+      ]));
+      const pages = [...asText(result.bytes).matchAll(/\nstream\n([\s\S]*?)\nendstream/g)].map((match) => match[1]);
+      const pageIndex = pages.findIndex((page) => page.includes("(Recorded costs)"));
+      expect(pageIndex).toBeGreaterThanOrEqual(0);
+      pagesWithWarning.add(pageIndex);
+      expect(pages[pageIndex]).toContain("(Unassessed.");
+      expect(pages[pageIndex]).toContain("See terms.)");
+      expect((pages[pageIndex].match(/costs\b/g) ?? [])).toHaveLength(43);
+    }
+    expect([...pagesWithWarning]).toEqual([0, 1]);
+  });
+
+  it("preserves the empty checklist box and its measured width", () => {
+    expect(toPdfLiteral("☐ Backup")).toBe("[ ] Backup");
+    expect(measureText("☐", "F1", 10)).toBeCloseTo(measureText("[ ]", "F1", 10), 5);
+    expect(writeTextPdf(doc([{ kind: "listItem", text: "☐ Backup" }])).unsupportedCharacters).toEqual([]);
+  });
+
   it("appends a footer label when one is supplied", () => {
     const drawn = drawnStrings(
       writeTextPdf(doc([{ kind: "paragraph", text: "x" }]), { footerLabel: "Nevada County RTP" }).bytes

@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { awardTermsFixture, handoffId } from "./fixtures/grants/award-handoff";
+import type { AwardTerms } from "@/lib/grants/award-handoff";
 
 /**
  * THE ROUTE THAT ASSEMBLES THE REIMBURSEMENT WORKSHEET.
@@ -27,6 +29,7 @@ import { NextRequest } from "next/server";
 
 const createClientMock = vi.fn();
 const createApiAuditLoggerMock = vi.fn();
+const auditWarnMock = vi.fn();
 const renderReportPdfMock = vi.fn();
 const buildWorksheetHtmlMock = vi.fn();
 const authGetUserMock = vi.fn();
@@ -112,6 +115,7 @@ function setDefaults() {
       data: [
         {
           id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          funding_award_id: AWARD_ID, workspace_id: WORKSPACE_ID, project_id: PROJECT_ID,
           invoice_number: "RB-2026-001",
           status: "paid",
           amount: "80000.00",
@@ -126,7 +130,7 @@ function setDefaults() {
     },
     project_spend_entries: {
       data: [
-        { entry_date: "2026-01-08", description: "Traffic counts", vendor_label: "Sierra Counts", amount: "4210.75" },
+        { id: handoffId(21), project_id: PROJECT_ID, entry_date: "2026-01-08", description: "Traffic counts", vendor_label: "Sierra Counts", amount: "4210.75" },
       ],
       error: null,
     },
@@ -145,6 +149,34 @@ function setDefaults() {
       error: null,
     },
   };
+}
+
+const CURRENT_REVISION_ID = handoffId(101);
+const NEWER_REVISION_ID = handoffId(102);
+
+/** Synthetic current terms, with their complete immutable source-link set. */
+function setManagedTerms(): AwardTerms {
+  const award = tableResults.funding_awards.data as Record<string, unknown>;
+  Object.assign(award, { current_handoff_revision_id: CURRENT_REVISION_ID, latest_handoff_revision_id: CURRENT_REVISION_ID, currency_code: "USD" });
+  const terms = awardTermsFixture();
+  terms.ceiling = "250000.00";
+  terms.match = "32362.50";
+  tableResults.funding_award_handoff_revisions = {
+    data: { id: CURRENT_REVISION_ID, award_id: AWARD_ID, workspace_id: WORKSPACE_ID, project_id: PROJECT_ID, terms }, error: null,
+  };
+  tableResults.funding_award_handoff_sources = {
+    data: terms.sources.map((source) => ({ revision_id: CURRENT_REVISION_ID, family: source.family, source_id: source.id })), error: null,
+  };
+  for (const row of tableResults.billing_invoice_records.data as Record<string, unknown>[]) {
+    Object.assign(row, { funding_award_id: AWARD_ID, workspace_id: WORKSPACE_ID, project_id: PROJECT_ID,
+      award_handoff_revision_id: CURRENT_REVISION_ID, handoff_applicable_revision_id: null, currency_code: "USD", net_amount: "76000.00", retention_amount: "4000.00" });
+  }
+  return terms;
+}
+
+function recordAuthorization(terms: AwardTerms, state: "authorized" | "not_authorized", amount: string | null) {
+  terms.authorization = { state, amount, amountCurrencyCode: amount === null ? null : "USD", sourceId: terms.noticeSourceId,
+    unknownReason: "Amount separately assessed", authority: "PRIVATE-AUTHORITY", scope: "PRIVATE-SCOPE", period: "PRIVATE-PERIOD", evidence: "PRIVATE-AUTHORIZATION-PROVISION" };
 }
 
 function request(query = `workspaceId=${WORKSPACE_ID}`) {
@@ -181,7 +213,7 @@ beforeEach(() => {
   });
   createApiAuditLoggerMock.mockReturnValue({
     info: vi.fn(),
-    warn: vi.fn(),
+    warn: auditWarnMock,
     error: vi.fn(),
   });
   renderReportPdfMock.mockResolvedValue({
@@ -250,6 +282,7 @@ describe("GET the reimbursement worksheet", () => {
     const award = tableResults.funding_awards.data as Record<string, unknown>;
     const secondId = "55555555-5555-4555-8555-555555555555";
     award.id = secondId;
+    (tableResults.billing_invoice_records.data as Record<string, unknown>[])[0].funding_award_id = secondId;
     await GET(new NextRequest(`http://localhost/api/funding-awards/${secondId}/drawdown-worksheet?workspaceId=${WORKSPACE_ID}`), {
       params: Promise.resolve({ awardId: secondId }),
     });
@@ -331,6 +364,10 @@ describe("GET the reimbursement worksheet", () => {
   it("scopes the project cost ledger to the requested period", async () => {
     await GET(request(`workspaceId=${WORKSPACE_ID}&periodStart=2026-01-01&periodEnd=2026-02-28`), context());
 
+    expect(selects.project_spend_entries).toEqual(["id, project_id, entry_date, description, vendor_label, amount"]);
+    expect(selectOptions.project_spend_entries).toEqual([{ count: "exact" }]);
+    expect(renderedHtml()).toContain("Traffic counts");
+    expect(renderedHtml()).toContain("$4,210.75");
     expect(filters.project_spend_entries).toEqual(
       expect.arrayContaining([
         `eq:project_id=${PROJECT_ID}`,
@@ -400,8 +437,7 @@ describe("a failed read never becomes a zero", () => {
   });
 
   it("retries WITHOUT paid_date when the column does not exist, and says no payment date is recorded", async () => {
-    // No migration adds `paid_date` to this table (lane 84), so every install
-    // answers PostgREST's "does not exist" here. The page says what is true.
+    // Only an older deployment missing the payment date takes this fallback.
     let call = 0;
     createClientMock.mockResolvedValue({
       auth: { getUser: authGetUserMock },
@@ -431,9 +467,9 @@ describe("a failed read never becomes a zero", () => {
     expect(selects.billing_invoice_records?.[0]).toContain("paid_date");
     expect(selects.billing_invoice_records?.[1]).not.toContain("paid_date");
     expect(selects.billing_invoice_records?.[1].split(", ")).toContain("over_ceiling_note");
-    expect(renderedHtml()).toContain("OpenPlan does not record a payment date on reimbursement invoice records");
-    // No install has the column (no migration adds it), so the page may not promise a setup step.
-    expect(renderedHtml()).not.toContain("on this deployment yet");
+    expect(selects.billing_invoice_records?.[1].split(", ")).toEqual(expect.arrayContaining(["rejection_reason", "resubmits_invoice_id"]));
+    expect(renderedHtml()).toContain("Payment dates are unavailable on this installation.");
+    expect(renderedHtml()).not.toContain("OpenPlan does not record a payment date");
   });
 
   it("does NOT retry a permission failure as if it were a pending migration", async () => {
@@ -537,4 +573,294 @@ describe("complete worksheet invoice inputs", () => {
     expect((await GET(request(), context())).status).toBe(503);
     expect(renderReportPdfMock).not.toHaveBeenCalled();
   });
+});
+
+
+describe("current recorded worksheet terms", () => {
+  it("reads the selected current revision and complete supporting source identities within the award scope", async () => {
+    setManagedTerms();
+    expect((await GET(request(), context())).status).toBe(200);
+    const awardColumns = selects.funding_awards[0].split(",").map((field) => field.trim());
+    expect(awardColumns).toEqual(expect.arrayContaining(["id", "workspace_id", "project_id", "current_handoff_revision_id", "latest_handoff_revision_id", "currency_code", "awarded_amount", "match_amount"]));
+    expect(selects.funding_award_handoff_revisions).toEqual(["id, workspace_id, project_id, award_id, terms"]);
+    expect(filters.funding_award_handoff_revisions).toEqual([
+      `eq:id=${CURRENT_REVISION_ID}`, `eq:award_id=${AWARD_ID}`, `eq:workspace_id=${WORKSPACE_ID}`, `eq:project_id=${PROJECT_ID}`,
+    ]);
+    expect(selects.funding_award_handoff_sources).toEqual(["revision_id, family, source_id"]);
+    expect(selectOptions.funding_award_handoff_sources).toEqual([{ count: "exact" }]);
+    expect(filters.funding_award_handoff_sources).toEqual([`eq:revision_id=${CURRENT_REVISION_ID}`]);
+  });
+
+  it("states authorization and acceptance in plain facts without source text or serialized records", async () => {
+    const terms = setManagedTerms();
+    recordAuthorization(terms, "authorized", "120000.01");
+    terms.acceptance = "accepted";
+    terms.acceptanceSourceId = terms.noticeSourceId;
+    terms.acceptanceEvidence = "PRIVATE-ACCEPTANCE-PROVISION";
+    terms.applicability = "PRIVATE-APPLICABILITY-TEXT";
+    terms.sources[0].citation = "PRIVATE-SOURCE-CITATION";
+    expect((await GET(request(), context())).status).toBe(200);
+    const html = renderedHtml();
+    expect(html).toContain("Spending is authorized in the current recorded terms.");
+    expect(html).toContain("Recorded authorization amount is 120000.01 USD.");
+    expect(html).toContain("The recipient has accepted the current recorded terms.");
+    expect(html).toContain("The grant ceiling is the recorded funding limit. It does not establish spending authority.");
+    expect(html).toContain("The reimbursement profile is process guidance. Its applicability to this award is unassessed.");
+    expect(html).not.toContain("PRIVATE-");
+    expect(html).not.toContain(terms.noticeSourceId);
+    const notices = buildWorksheetHtmlMock.mock.calls[0][0].assemblyNotices.join(" ");
+    expect(notices).not.toMatch(/[{}]|sourceId|acceptanceEvidence|amountCurrencyCode/);
+  });
+
+  it.each([
+    ["authorized", "0.00", "Spending is authorized in the current recorded terms.", "Recorded authorization amount is 0.00 USD."],
+    ["not_authorized", "0.00", "Spending is not authorized in the current recorded terms.", "Recorded authorization amount is 0.00 USD."],
+    ["authorized", null, "Spending is authorized in the current recorded terms.", "Authorization amount is unassessed."],
+    ["not_authorized", null, "Spending is not authorized in the current recorded terms.", "Authorization amount is unassessed."],
+    ["not_recorded", null, "Current spending authority is not recorded and remains unassessed.", "Authorization amount is unassessed."],
+  ] as const)("keeps %s authority and amount %s separate from the grant ceiling", async (state, amount, authorityText, amountText) => {
+    const terms = setManagedTerms();
+    if (state !== "not_recorded") recordAuthorization(terms, state, amount);
+    expect((await GET(request(), context())).status).toBe(200);
+    expect(renderedHtml()).toContain(authorityText);
+    expect(renderedHtml()).toContain(amountText);
+    expect(renderedHtml()).not.toContain("Recorded authorization amount is 250000.00");
+    expect(renderedHtml()).not.toContain("PRIVATE-");
+  });
+
+  it("preserves an independently sourced authorization currency rather than substituting the award currency", async () => {
+    const terms = setManagedTerms();
+    recordAuthorization(terms, "authorized", "1234.56");
+    terms.authorization.amountCurrencyCode = "CAD";
+    expect((await GET(request(), context())).status).toBe(200);
+    expect(renderedHtml()).toContain("Recorded authorization amount is 1234.56 CAD.");
+    expect(renderedHtml()).not.toContain("Recorded authorization amount is 1234.56 USD.");
+  });
+
+  it.each([
+    ["declined", "The recipient has declined the current recorded terms."],
+    ["pending", "Recipient acceptance of the current recorded terms is pending."],
+    ["not_recorded", "Recipient acceptance of the current recorded terms is not recorded and remains unassessed."],
+  ] as const)("describes recipient acceptance %s without implying consent", async (state, text) => {
+    const terms = setManagedTerms();
+    terms.acceptance = state;
+    if (state === "declined") {
+      terms.acceptanceSourceId = terms.noticeSourceId;
+      terms.acceptanceEvidence = "PRIVATE-DECLINE-PROVISION";
+    }
+    expect((await GET(request(), context())).status).toBe(200);
+    expect(renderedHtml()).toContain(text);
+    expect(renderedHtml()).not.toContain("The recipient has accepted");
+    expect(renderedHtml()).not.toContain("PRIVATE-");
+  });
+
+  it("keeps newer retained terms distinct from the current authority and acceptance", async () => {
+    setManagedTerms();
+    (tableResults.funding_awards.data as Record<string, unknown>).latest_handoff_revision_id = NEWER_REVISION_ID;
+    expect((await GET(request(), context())).status).toBe(200);
+    expect(renderedHtml()).toContain("Newer retained terms are not current.");
+    expect(renderedHtml()).toContain("Current spending authority is not recorded and remains unassessed.");
+    expect(filters.funding_award_handoff_revisions).toContain(`eq:id=${CURRENT_REVISION_ID}`);
+    expect(filters.funding_award_handoff_revisions).not.toContain(`eq:id=${NEWER_REVISION_ID}`);
+    expect(renderedHtml()).not.toContain("The recipient has accepted");
+  });
+
+  it("leaves authority and acceptance unassessed when retained terms have no current pointer", async () => {
+    setManagedTerms();
+    (tableResults.funding_awards.data as Record<string, unknown>).current_handoff_revision_id = null;
+    expect((await GET(request(), context())).status).toBe(200);
+    expect(renderedHtml()).toContain("Retained terms have no current applicable version.");
+    expect(renderedHtml()).toContain("Current spending authority, authorization amount and recipient acceptance are unassessed.");
+    expect(selects.funding_award_handoff_revisions).toBeUndefined();
+    expect(selects.funding_award_handoff_sources).toBeUndefined();
+  });
+
+  it.each(["id", "award_id", "workspace_id", "project_id"])("refuses returned current terms with a mismatched %s", async (field) => {
+    setManagedTerms();
+    (tableResults.funding_award_handoff_revisions.data as Record<string, unknown>)[field] = handoffId(999);
+    const response = await GET(request(), context());
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ error: "Current award terms unavailable" });
+    expect(renderReportPdfMock).not.toHaveBeenCalled();
+  });
+
+  it.each(["missing", "failed"])("refuses %s current terms without disclosing protected read details", async (kind) => {
+    setManagedTerms();
+    const currentRead = tableResults.funding_award_handoff_revisions;
+    if (kind === "missing") currentRead.data = null;
+    else currentRead.error = { message: "PRIVATE-CURRENT-READ-ERROR" };
+    const response = await GET(request(), context());
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ error: "Current award terms unavailable" });
+    expect(renderReportPdfMock).not.toHaveBeenCalled();
+  });
+
+  it.each(["currency", "ceiling", "match", "effective", "rescinded", "malformed", "unsupported precision", "acceptance source", "authorization source", "authorization currency", "authorization provision"])("refuses current terms with %s gaps or contradictions", async (kind) => {
+    const terms = setManagedTerms();
+    if (kind === "currency") terms.currency.code = "CAD";
+    if (kind === "ceiling") terms.ceiling = "250000.01";
+    if (kind === "match") terms.match = "32362.51";
+    if (kind === "effective") terms.effective = false;
+    if (kind === "rescinded") terms.issuanceDisposition.state = "rescinded";
+    if (kind === "malformed") delete (terms as Partial<AwardTerms>).authorization;
+    if (kind === "unsupported precision") { terms.currency.code = "JPY"; (tableResults.funding_awards.data as Record<string, unknown>).currency_code = "JPY"; }
+    if (kind === "acceptance source") { terms.acceptance = "accepted"; terms.acceptanceEvidence = "PRIVATE-ACCEPTANCE"; }
+    if (kind.startsWith("authorization ")) {
+      recordAuthorization(terms, "authorized", "1.00");
+      if (kind === "authorization source") terms.authorization.sourceId = null;
+      if (kind === "authorization currency") terms.authorization.amountCurrencyCode = null;
+      if (kind === "authorization provision") terms.authorization.evidence = "Unresolved";
+    }
+    const response = await GET(request(), context());
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ error: "Current award terms unavailable" });
+    expect(renderReportPdfMock).not.toHaveBeenCalled();
+  });
+
+  it.each(["awarded_amount", "match_amount", "currency_code"])("refuses invalid recorded award %s rather than substituting current terms", async (field) => {
+    setManagedTerms();
+    (tableResults.funding_awards.data as Record<string, unknown>)[field] = null;
+    const response = await GET(request(), context());
+    expect(response.status).toBe(503);
+    expect(renderReportPdfMock).not.toHaveBeenCalled();
+  });
+
+  it.each(["failed", "missing", "empty", "capped", "unknown count", "wrong revision", "wrong source", "wrong family", "duplicate", "extra"])("refuses %s current supporting evidence without a partial worksheet", async (kind) => {
+    const terms = setManagedTerms();
+    const sourceRead = tableResults.funding_award_handoff_sources;
+    const rows = sourceRead.data as Record<string, unknown>[];
+    if (kind === "failed") sourceRead.error = { message: "PRIVATE-SOURCE-READ-ERROR" };
+    if (kind === "missing") sourceRead.data = null;
+    if (kind === "empty") sourceRead.data = [];
+    if (kind === "capped") sourceRead.count = rows.length + 1;
+    if (kind === "unknown count") sourceRead.count = null;
+    if (kind === "wrong revision") rows[0].revision_id = NEWER_REVISION_ID;
+    if (kind === "wrong source") rows[0].source_id = handoffId(999);
+    if (kind === "wrong family") rows[0].family = "application_pdf";
+    if (kind === "extra") rows.push({ ...rows[0], source_id: handoffId(998) });
+    if (kind === "duplicate") {
+      terms.sources.push({ ...terms.sources[0], id: handoffId(998) });
+      rows.push({ ...rows[0] });
+    }
+    const response = await GET(request(), context());
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ error: "Current award terms unavailable" });
+    expect(renderReportPdfMock).not.toHaveBeenCalled();
+  });
+
+  it("keeps project costs unassessed with a current pointer alone", async () => {
+    setManagedTerms();
+    (tableResults.funding_awards.data as Record<string, unknown>).latest_handoff_revision_id = null;
+    expect((await GET(request(), context())).status).toBe(200);
+    expect(selects.project_spend_entries).toBeUndefined();
+    expect(buildWorksheetHtmlMock.mock.calls[0][0].costs).toMatchObject({ ok: false, unassessed: true });
+    expect(renderedHtml()).toContain("applicability to this claim is unassessed");
+  });
+});
+
+describe("worksheet source precision and scope", () => {
+  it.each([
+    ["retained cents", "123456789012.34", "123456789012.34"],
+    ["zero string", "0.00", "0.00"],
+    ["null", null, null], ["absent", undefined, null], ["numeric zero", 0, 0],
+  ])("passes %s released balance unchanged to the worksheet", async (_label, value, expected) => {
+    const award = tableResults.funding_awards.data as Record<string, unknown>;
+    Object.assign(award, { spending_status: "fully_spent", closure_basis: "reconciled_with_balance", closure_released_amount: value,
+      closed_at: "2026-12-15T01:30:00Z" });
+    Object.assign(tableResults.workspaces.data as Record<string, unknown>, { time_zone: "America/Los_Angeles" });
+    expect((await GET(request(), context())).status).toBe(200);
+    expect(buildWorksheetHtmlMock.mock.calls[0][0].award.closure).toMatchObject({ releasedAmount: expected, closedOn: "2026-12-14" });
+  });
+
+  it("keeps the full scoped invoice register and date projections for annual and period rendering", async () => {
+    setManagedTerms();
+    const invoices = tableResults.billing_invoice_records.data as Record<string, unknown>[];
+    invoices.push({ ...invoices[0], id: handoffId(501), invoice_number: "RB-2025-099", invoice_date: "2025-12-31", paid_date: "2026-01-05" });
+    expect((await GET(request(`workspaceId=${WORKSPACE_ID}&periodStart=2026-01-01&periodEnd=2026-02-28`), context())).status).toBe(200);
+    const columns = selects.billing_invoice_records[0].split(",").map((field) => field.trim());
+    for (const field of ["id", "funding_award_id", "workspace_id", "project_id", "invoice_number", "invoice_date", "paid_date", "net_amount", "award_handoff_revision_id", "handoff_applicable_revision_id", "currency_code"]) expect(columns).toContain(field);
+    expect(filters.billing_invoice_records).toEqual([
+      `eq:funding_award_id=${AWARD_ID}`, `eq:workspace_id=${WORKSPACE_ID}`,
+    ]);
+    const rows = buildWorksheetHtmlMock.mock.calls[0][0].ledger.managed.invoices.rows;
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({ invoice_number: "RB-2026-001", invoice_date: "2026-01-15", paid_date: "2026-02-10" });
+    expect(rows[1]).toMatchObject({ invoice_number: "RB-2025-099", invoice_date: "2025-12-31", paid_date: "2026-01-05" });
+    expect(buildWorksheetHtmlMock.mock.calls[0][0].period).toEqual({ start: "2026-01-01", end: "2026-02-28" });
+  });
+
+  it.each(["award identity", "project identity", "project workspace", "membership workspace"])("refuses mismatched %s before reading financial evidence", async (kind) => {
+    if (kind === "award identity") (tableResults.funding_awards.data as Record<string, unknown>).id = handoffId(999);
+    if (kind === "project identity") (tableResults.projects.data as Record<string, unknown>).id = handoffId(999);
+    if (kind === "project workspace") (tableResults.projects.data as Record<string, unknown>).workspace_id = handoffId(999);
+    if (kind === "membership workspace") (tableResults.workspace_members.data as Record<string, unknown>).workspace_id = handoffId(999);
+    expect((await GET(request(), context())).status).toBe(kind === "award identity" ? 404 : 403);
+    expect(selects.billing_invoice_records).toBeUndefined();
+    expect(selects.funding_award_handoff_revisions).toBeUndefined();
+    expect(renderReportPdfMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("worksheet completeness at the award and selected period", () => {
+  it.each(["2026-02-29", "0000-01-01", "2026-06-31"])("rejects a nonexistent calendar day %s before reading", async (date) => {
+    for (const field of ["periodStart", "periodEnd"]) {
+      const result = await GET(request(`workspaceId=${WORKSPACE_ID}&${field}=${date}`), context());
+      expect(result.status).toBe(400);
+    }
+    expect(selects.funding_awards).toBeUndefined();
+  });
+
+  it("includes a projectless historical invoice linked to this award", async () => {
+    (tableResults.billing_invoice_records.data as Record<string, unknown>[])[0].project_id = null;
+    expect((await GET(request(), context())).status).toBe(200);
+    expect(filters.billing_invoice_records).toEqual([`eq:funding_award_id=${AWARD_ID}`, `eq:workspace_id=${WORKSPACE_ID}`]);
+    expect(renderedHtml()).toContain("RB-2026-001");
+    expect(renderedHtml()).toContain("$76,000.00");
+    expect(renderedHtml()).toContain("2026-02-10");
+    expect(renderedHtml()).not.toContain("Payment dates are unavailable");
+  });
+
+  it.each(["workspace_id", "project_id", "funding_award_id", "duplicate", "missing", "status", "amount"])(
+    "refuses a worksheet with invalid invoice evidence for %s", async (field) => {
+      const rows = tableResults.billing_invoice_records.data as Record<string, unknown>[];
+      if (field === "duplicate") rows.push({ ...rows[0] });
+      else if (field === "missing") delete rows[0].project_id;
+      else rows[0][field] = field === "amount" ? null : handoffId(99);
+      expect((await GET(request(), context())).status).toBe(503);
+      expect(buildWorksheetHtmlMock).not.toHaveBeenCalled();
+      expect(renderReportPdfMock).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(["rejection_reason", "resubmits_invoice_id", "over_ceiling_note"])(
+    "does not retry a missing %s as a missing payment date", async (field) => {
+      tableResults.billing_invoice_records = { data: null, error: { message: `column billing_invoice_records.${field} does not exist` } };
+      expect((await GET(request(), context())).status).toBe(503);
+      expect(selects.billing_invoice_records).toHaveLength(1);
+      expect(renderReportPdfMock).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(["capped", "uncounted", "duplicate", "project", "before", "after", "missing amount", "fractional cent"])(
+    "withholds period costs for %s evidence without losing the award ledger", async (fault) => {
+      const result = tableResults.project_spend_entries;
+      const rows = result.data as Record<string, unknown>[];
+      if (fault === "capped") result.count = 2;
+      if (fault === "uncounted") result.count = null;
+      if (fault === "duplicate") rows.push({ ...rows[0] });
+      if (fault === "project") rows[0].project_id = handoffId(999);
+      if (fault === "before") rows[0].entry_date = "2025-12-31";
+      if (fault === "after") rows[0].entry_date = "2026-03-01";
+      if (fault === "missing amount") rows[0].amount = null;
+      if (fault === "fractional cent") rows[0].amount = "15.007";
+      const response = await GET(request(`workspaceId=${WORKSPACE_ID}&periodStart=2026-01-01&periodEnd=2026-02-28`), context());
+      expect(response.status).toBe(200);
+      expect(auditWarnMock).toHaveBeenCalledWith(
+        "worksheet_cost_ledger_read_failed", expect.objectContaining({ awardId: AWARD_ID, projectId: PROJECT_ID })
+      );
+      expect(renderedHtml()).toContain("cost ledger could not be read");
+      expect(renderedHtml()).toContain("$76,000.00");
+      expect(renderedHtml()).not.toMatch(/Traffic counts|Sierra Counts|No cost entries recorded/);
+    }
+  );
 });

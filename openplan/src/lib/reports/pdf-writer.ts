@@ -36,7 +36,7 @@ export type PdfBlock =
   | { kind: "heading"; level: 1 | 2 | 3; text: string }
   | { kind: "paragraph"; text: string }
   | { kind: "listItem"; text: string }
-  | { kind: "row"; cells: string[] }
+  | { kind: "row"; cells: string[]; repeatOnBreak?: boolean }
   | { kind: "note"; text: string }
   | { kind: "spacer" };
 
@@ -133,6 +133,7 @@ const WIN_ANSI_SPECIALS: Record<string, { byte: number; width: number; boldWidth
  * than a typographic downgrade.
  */
 const ASCII_TRANSLITERATIONS: Record<string, string> = {
+  "☐": "[ ]",
   "≥": ">=",
   "≤": "<=",
   "≠": "!=",
@@ -352,6 +353,19 @@ function layout(
     currentPage().push({ text, x, y, font, size, gray });
   };
 
+  // An explicitly marked, full-width heading follows its table rows onto
+  // continuation pages. A spacer, prose or a new heading ends its scope.
+  let tableHeading: string[] = [];
+  const continueTable = () => {
+    newPage();
+    const style = STYLES.paragraph;
+    for (const text of tableHeading) {
+      emit(text, MARGIN_X, "F2", style.size, null);
+      y -= style.leading;
+    }
+    if (tableHeading.length) y -= style.spaceAfter;
+  };
+
   let droppedBlocks = 0;
 
   for (let index = 0; index < doc.blocks.length; index += 1) {
@@ -361,6 +375,7 @@ function layout(
     }
 
     const block = doc.blocks[index];
+    if (block.kind !== "row" || block.repeatOnBreak) tableHeading = [];
 
     if (block.kind === "spacer") {
       y -= 8;
@@ -378,9 +393,18 @@ function layout(
       );
       const rowLines = Math.max(1, ...wrapped.map((lines) => lines.length));
 
-      if (y - rowLines * style.leading < floorY) newPage();
+      const freshHeight = topY - 14 - floorY;
+      const rowHeight = rowLines * style.leading;
+      const headingHeight = tableHeading.length ? tableHeading.length * style.leading + style.spaceAfter : 0;
+      const repeat = block.repeatOnBreak && cells.length === 1 && wrapped[0].length > 0 &&
+        rowHeight + style.spaceAfter + style.leading <= freshHeight;
+      const needed = rowHeight + (repeat ? style.spaceAfter + style.leading : 0);
+      // Keep ordinary rows together when they fit. Very long notes must
+      // continue above a new footer instead of running off the page.
+      if (needed <= freshHeight - headingHeight && y - needed < floorY) continueTable();
 
       for (let line = 0; line < rowLines; line += 1) {
+        if (y - style.leading < floorY) continueTable();
         for (let cellIndex = 0; cellIndex < cells.length; cellIndex += 1) {
           const text = wrapped[cellIndex][line];
           if (!text) continue;
@@ -388,6 +412,7 @@ function layout(
         }
         y -= style.leading;
       }
+      if (repeat) tableHeading = wrapped[0];
       y -= style.spaceAfter;
       continue;
     }
@@ -398,11 +423,19 @@ function layout(
 
     if (lines.length === 0) continue;
 
-    // A heading must not be orphaned at the foot of a page.
-    const needed =
-      block.kind === "heading" || block.kind === "title"
-        ? lines.length * style.leading + STYLES.paragraph.leading
-        : style.leading;
+    // A short explanation can reverse the meaning of the figures above it.
+    // Keep up to three lines with its heading, including the intervening space.
+    let needed = style.leading;
+    if (block.kind === "heading" || block.kind === "title") {
+      const next = doc.blocks[index + 1];
+      const paragraph = STYLES.paragraph;
+      const following = next?.kind === "paragraph"
+        ? wrapByWidth(next.text, paragraph.font, paragraph.size, contentWidth - paragraph.indent).length
+        : 1;
+      const together = lines.length * style.leading + style.spaceAfter +
+        Math.min(3, following) * paragraph.leading;
+      if (together <= topY - 14 - floorY) needed = together;
+    }
     if (y - needed < floorY) newPage();
 
     for (let line = 0; line < lines.length; line += 1) {
