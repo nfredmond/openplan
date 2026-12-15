@@ -22,13 +22,15 @@ import PublicLandingPage from "@/app/(public)/page";
  */
 
 describe("published validation ceiling", () => {
-  it("picks the worst record (computation, checked with a synthetic set)", () => {
-    const worst = worstPublishedRecord([
-      { label: "a", runDate: "2026-01-01", maxApePercent: 12.5 },
-      { label: "b", runDate: "2026-02-01", maxApePercent: 300.1 },
-      { label: "c", runDate: "2026-03-01", maxApePercent: 55 },
-    ]);
-    expect(worst.label).toBe("b");
+  it("keeps the source, engine and status with the largest observed error", () => {
+    const examples = [
+      { label: "a", runDate: "2026-01-01", maxApePercent: 12.5, engine: "Method A", countsSource: "East", status: "Draft" },
+      { label: "b", runDate: "2026-02-01", maxApePercent: 300.1, engine: "Method B", countsSource: "West", status: "Prototype" },
+      { label: "c", runDate: "2026-03-01", maxApePercent: 55, engine: "Method C", countsSource: "North", status: "Unassessed" },
+    ];
+    const expected = { ...examples[1] };
+    expect(worstPublishedRecord(examples)).toEqual(expected);
+    expect(worstPublishedRecord([...examples].reverse())).toEqual(expected);
     expect(() => worstPublishedRecord([])).toThrow(/cannot state a ceiling/);
   });
 
