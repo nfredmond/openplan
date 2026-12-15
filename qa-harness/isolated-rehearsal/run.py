@@ -660,7 +660,7 @@ def main():
     if GRANT_BUILD:
         for file in ('grant-screen-guard.cjs', 'award_follow_review.cjs'):
             require(launch('node','--check',CHECKS/file,seconds=30)==0,'browser observer syntax')
-        require(launch('node',CHECKS/'verify-follow.cjs',cwd=REPO/'qa-harness',seconds=60)==0,'observer controls')
+        require(launch('node',CHECKS/'verify-follow.cjs',cwd=REPO/'qa-harness',env=dict(ENV,OPENPLAN_GRANT_SCREEN_PIN=PIN),seconds=60)==0,'observer controls')
         record('Verified grant observer composition and failed injections')
     if scope in ('recipient461','backup461'):
         if BACKUP:
