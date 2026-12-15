@@ -29,7 +29,7 @@ export const comparisonGenerationReceiptSchema = z.object({
 }).strict();
 
 /** Only database refusal proves rollback. Unknown responses keep the original request and objects. */
-function failed(error: { code?: string; message: string }) {
+function failed(error: { code?: string | null; message: string }) {
   const pending = looksLikePendingSchema(error.message);
   const conflict = ["40001", "55P03"].includes(error.code ?? "");
   const rejected = ["23514", "42501", "P0002"].includes(error.code ?? "");

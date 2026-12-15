@@ -84,7 +84,7 @@ export async function rebuildProjectRtpPosture({
 
   const awardsResult = await supabase
     .from("funding_awards")
-    .select("awarded_amount, match_amount, risk_flag, obligation_due_at, updated_at, created_at, id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance", {count:"exact"})
+    .select("awarded_amount, match_amount, risk_flag, obligation_due_at, updated_at, created_at, id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at", {count:"exact"})
     .eq("workspace_id", workspaceId)
     .eq("project_id", projectId);
 
@@ -118,7 +118,7 @@ export async function rebuildProjectRtpPosture({
 
   const invoicesResult = await supabase
     .from("billing_invoice_records")
-    .select("status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, created_at, award_handoff_revision_id, currency_code, handoff_applicable_revision_id", {count:"exact"})
+    .select("status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, created_at, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, funding_award_id", {count:"exact"})
     .eq("workspace_id", workspaceId)
     .eq("project_id", projectId);
 

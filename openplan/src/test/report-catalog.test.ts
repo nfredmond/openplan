@@ -141,6 +141,12 @@ describe("getReportPacketFreshness", () => {
   it("prioritizes missing packets ahead of stale and current ones", () => {
     expect(getReportPacketPriority("No packet")).toBeLessThan(getReportPacketPriority("Refresh recommended"));
     expect(getReportPacketPriority("Refresh recommended")).toBeLessThan(getReportPacketPriority("Packet current"));
+    for (const label of ["Source evidence unassessed", "Comparison evidence unassessed", "Unknown packet basis"]) {
+      expect(getReportPacketWorkStatus(label).key).toBe("review-evidence");
+      expect(getReportPacketPriority(label)).toBeGreaterThan(getReportPacketPriority("Refresh recommended"));
+      expect(getReportPacketPriority(label)).toBeLessThan(getReportPacketPriority("Packet current"));
+      expect(getReportPacketActionLabel(label)).not.toMatch(/current packet|run release review/);
+    }
   });
 
   it("provides consistent RTP packet action labels for touched surfaces", () => {

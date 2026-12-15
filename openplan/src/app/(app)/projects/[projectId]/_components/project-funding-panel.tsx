@@ -1,3 +1,5 @@
+import type { PacketFreshnessStanding } from "@/lib/reports/packet-freshness-rules";
+import type { ReportPacketFreshness } from "@/lib/reports/catalog";
 import { AwardFundingFacts } from "@/components/grants/award-funding-facts";
 import { ManagedAwardLedgerFacts } from "@/components/grants/managed-award-ledger-facts";
 import Link from "next/link";
@@ -107,6 +109,9 @@ type ComparisonBackedFundingReport = {
   id: string;
   title: string;
   comparisonDigest: { headline: string; detail: string } | null;
+  packetStanding?: PacketFreshnessStanding;
+  packetFreshness?: ReportPacketFreshness;
+  evidenceChainDigest?: { blockedGateDetail?: string | null } | null;
 } | null;
 
 type ProjectFundingPanelProps = {
@@ -167,6 +172,8 @@ type ProjectFundingPanelProps = {
   unlinkedProjectInvoices: BillingInvoice[];
   unlinkedProjectInvoiceSummary: BillingInvoiceSummary;
   comparisonBackedFundingReport: ComparisonBackedFundingReport;
+  reportEvidenceUnavailable?: boolean;
+  reviewedReportCount?: number;
   /** Set when the award invoice read failed or its length differs from its exact count: every award reimbursement figure is withheld with this reason. */
   awardInvoiceTotalsWithheldReason?: string | null;
   /** Owner or admin (awards.close): may record an award as already closed. */
@@ -215,14 +222,32 @@ export function ProjectFundingPanel({
   unlinkedProjectInvoices,
   unlinkedProjectInvoiceSummary,
   comparisonBackedFundingReport,
+  reportEvidenceUnavailable = false,
+  reviewedReportCount,
   awardInvoiceTotalsWithheldReason = null,
   projectInvoiceTotalsWithheldReason = null,
   canCloseAwards = false,
 }: ProjectFundingPanelProps) {
-  const { obligationMetCount, latestObligationMetOn } = fundingStackSummary;
+  const { obligationMetCount, latestObligationMetOn, awardCount, comparableFunding } = fundingStackSummary;
+  const allObligated = obligationMetCount > 0 && obligationMetCount === awardCount;
+  const obligationTitle = comparableFunding ? "Review award conditions"
+    : nextObligationAward?.title ?? (allObligated ? "Obligated" : obligationMetCount > 0 ? "Date missing" : "No obligation date recorded");
+  const obligationDetail = comparableFunding ? "Check the obligation dates for each award version."
+    : nextObligationAward ? `Obligation due ${fmtDateTime(nextObligationAward.obligation_due_at)}.`
+    : allObligated ? `${awardCount === 1 ? "Obligated" : "All obligated, latest"} on ${latestObligationMetOn}. No obligation deadline is ahead.`
+    : obligationMetCount > 0 ? `${obligationMetCount} of ${awardCount} awards obligated. Check the missing obligation date.`
+    : "Add obligation dates to your awards and this will warn you before a deadline passes.";
+  const usage = fundingStackSummary.reimbursementCoverageRatio;
+  const percentOfCeilings = usage === null ? null
+    : usage > 0 && usage < 0.01 ? "Less than 1%"
+      : usage > 0.99 && usage < 1 ? "More than 99%" : `${Math.round(usage * 100)}%`;
   const fundingProfileScan = buildProjectFundingProfileScan({
     summary: fundingStackSummary,
     hasComparisonEvidence: Boolean(comparisonBackedFundingReport?.comparisonDigest),
+    comparisonStanding: comparisonBackedFundingReport?.packetStanding,
+    comparisonGovernanceHold: Boolean(comparisonBackedFundingReport?.evidenceChainDigest?.blockedGateDetail),
+    reportEvidenceUnavailable,
+    reviewedReportCount,
     unlinkedInvoiceCount: unlinkedProjectInvoices.length,
     unlinkedInvoiceAmount: projectInvoiceTotalsWithheldReason ? undefined : unlinkedProjectInvoiceSummary.totalNetAmount,
   });
@@ -342,7 +367,11 @@ export function ProjectFundingPanel({
               </p>
               {comparisonBackedFundingReport?.comparisonDigest ? (
                 <div className="module-note mt-3 text-sm">
-                  Saved comparison context from {comparisonBackedFundingReport.title} can support grant planning language or prioritization framing for this funding stack. It is planning evidence to review against each funding source, not proof of award likelihood.
+                  Saved comparison context from {comparisonBackedFundingReport.title} requires evidence review before reuse. It is planning evidence to review against each funding source, not proof of award likelihood.
+                  {reportEvidenceUnavailable ? <p>Report evidence is unavailable. Retry the check before reuse.</p> : <>
+                    {comparisonBackedFundingReport.packetFreshness ? <p>{comparisonBackedFundingReport.packetFreshness.label}. {comparisonBackedFundingReport.packetFreshness.detail}</p> : null}
+                    {comparisonBackedFundingReport.evidenceChainDigest?.blockedGateDetail ? <p>{comparisonBackedFundingReport.evidenceChainDigest.blockedGateDetail}</p> : null}
+                  </>}
                 </div>
               ) : null}
             </div>
@@ -356,17 +385,31 @@ export function ProjectFundingPanel({
               <h3 className="mt-2 text-sm font-semibold text-foreground">
                 {awardInvoiceTotalsWithheldReason
                   ? "Totals withheld"
-                  : committedFundingAmount > 0
-                  ? `${Math.round((fundingStackSummary.reimbursementCoverageRatio ?? 0) * 100)}% of committed awards invoiced`
-                  : "No committed awards yet"}
+                  : fundingStackSummary.financiallyClosed ? "All awards closed"
+                  : percentOfCeilings !== null
+                    ? `${percentOfCeilings} of award ceilings used by gross claims`
+                    : fundingStackSummary.awardCount ? "Claim coverage unassessed" : "No committed awards yet"}
               </h3>
               <p className="mt-2 text-sm text-muted-foreground">
                 {awardInvoiceTotalsWithheldReason
                   ? awardInvoiceTotalsWithheldReason
-                  : committedFundingAmount > 0
-                  ? `${fmtCurrency(fundingStackSummary.requestedReimbursementAmount)} requested on linked award invoices, ${fmtCurrency(fundingStackSummary.paidReimbursementAmount)} paid, ${fmtCurrency(fundingStackSummary.outstandingReimbursementAmount)} outstanding, and ${fmtCurrency(fundingStackSummary.uninvoicedAwardAmount)} still not yet invoiced.`
-                  : fundingStackSummary.reimbursementReason}
+                  : fundingStackSummary.grossClaimedAmount !== null && committedFundingAmount > 0
+                    ? `${fmtCurrency(fundingStackSummary.grossClaimedAmount)} claimed gross. ${fmtCurrency(fundingStackSummary.requestedReimbursementAmount)} requested net, ${fmtCurrency(fundingStackSummary.paidReimbursementAmount)} paid and ${fmtCurrency(fundingStackSummary.outstandingReimbursementAmount)} outstanding.`
+                    : fundingStackSummary.reimbursementReason}
               </p>
+              {fundingStackSummary.grossClaimedAmount !== null && committedFundingAmount > 0 ? (
+                <p className="mt-2 text-sm text-muted-foreground">
+                  {fundingStackSummary.closureUnassessed
+                    ? "Check the closure records before using the remaining balance."
+                    : `${fmtCurrency(fundingStackSummary.uninvoicedAwardAmount)} uninvoiced on open awards.`}
+                  {fundingStackSummary.retentionHeld ? ` ${fmtCurrency(fundingStackSummary.retentionHeld)} held from paid requests.` : ""}
+                  {fundingStackSummary.overClaimedAmount ? ` ${fmtCurrency(fundingStackSummary.overClaimedAmount)} above individual ceilings, excluded from the percentage.` : ""}
+                  {fundingStackSummary.hasReleasedBalance
+                    ? fundingStackSummary.releasedAmount === null ? " Released balance unassessed."
+                      : ` ${fmtCurrency(fundingStackSummary.releasedAmount)} released at closeout.`
+                    : ""}
+                </p>
+              ) : null}
               {unlinkedProjectInvoices.length > 0 ? (
                 <div className="module-note mt-3 text-sm">
                   {unlinkedProjectInvoices.length} project invoice record{unlinkedProjectInvoices.length === 1 ? " is" : "s are"} still unlinked to a funding award{projectInvoiceTotalsWithheldReason ? "" : `, totaling ${fmtCurrency(unlinkedProjectInvoiceSummary.totalNetAmount)}`}. Until they are linked in the register below, they do not count toward the figures above.
@@ -375,14 +418,8 @@ export function ProjectFundingPanel({
             </div>
             <div className="rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
               <p className="text-xs font-semibold text-muted-foreground">Next obligation</p>
-              <h3 className="mt-2 text-sm font-semibold text-foreground">{nextObligationAward?.title ?? (obligationMetCount > 0 ? "Obligated" : "No obligation date recorded")}</h3>
-              <p className="mt-2 text-sm text-muted-foreground">
-                {nextObligationAward
-                  ? `Obligation due ${fmtDateTime(nextObligationAward.obligation_due_at)}.`
-                  : obligationMetCount > 0
-                  ? `Obligated on ${latestObligationMetOn}. No obligation deadline is ahead.`
-                  : "Add obligation dates to your awards and this will warn you before a deadline passes."}
-              </p>
+              <h3 className="mt-2 text-sm font-semibold text-foreground">{obligationTitle}</h3>
+              <p className="mt-2 text-sm text-muted-foreground">{obligationDetail}</p>
             </div>
           </div>
 
@@ -494,7 +531,9 @@ export function ProjectFundingPanel({
                       </div>
 
                       {award.latest_handoff_revision_id ? <AwardFundingFacts awards={[award]}/> : <p className="mt-1.5 text-label text-muted-foreground">
-                        Awarded {fmtCurrency(award.awarded_amount)} · Match {awardMatchText(award.match_amount, award.match_posture)} · {awardInvoiceTotalsWithheldReason ? "Reimbursed and outstanding withheld" : `Reimbursed ${fmtCurrency(awardInvoiceSummary?.paidNetAmount ?? 0)} · Outstanding ${fmtCurrency(awardInvoiceSummary?.outstandingNetAmount ?? 0)}`} · Obligation {fmtDateTime(award.obligation_due_at)}{award.opportunity?.title ? ` · ${award.opportunity.title}` : ""}
+                        Awarded {fmtCurrency(award.awarded_amount)} · Match {awardMatchText(award.match_amount, award.match_posture)} · {awardInvoiceTotalsWithheldReason ? "Reimbursed and outstanding withheld" : `Reimbursed ${fmtCurrency(awardInvoiceSummary?.paidNetAmount ?? 0)} · Outstanding ${fmtCurrency(awardInvoiceSummary?.outstandingNetAmount ?? 0)}`}
+                        {award.obligation_due_at ? ` · Obligation deadline ${fmtDateTime(award.obligation_due_at)}` : ""}
+                        {award.opportunity?.title ? ` · ${award.opportunity.title}` : ""}
                       </p>}
 
                       {/*
@@ -527,7 +566,9 @@ export function ProjectFundingPanel({
                           Claim progress: recorded award ceiling {drawdownLedger.recordedAwardCeiling !== null ? fmtCurrency(drawdownLedger.recordedAwardCeiling) : "not entered"} · claimed {fmtCurrency(drawdownLedger.claimedGrossToDate)} gross · paid {fmtCurrency(drawdownLedger.paidToDate)} net
                           {drawdownLedger.remainingAgainstCeiling !== null
                             ? drawdownLedger.remainingAgainstCeiling >= 0
-                              ? ` · ${fmtCurrency(drawdownLedger.remainingAgainstCeiling)} not yet claimed`
+                              ? isClosedOut
+                                ? ` · ${fmtCurrency(drawdownLedger.remainingAgainstCeiling)} below the recorded ceiling (closed to new claims)`
+                                : ` · ${fmtCurrency(drawdownLedger.remainingAgainstCeiling)} not yet claimed`
                               : ` · claims exceed the award by ${fmtCurrency(Math.abs(drawdownLedger.remainingAgainstCeiling))}`
                             : ""}
                           {drawdownLedger.draftedCount > 0

@@ -1,27 +1,13 @@
 vi.mock("server-only", () => ({}));
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { render } from "@testing-library/react";
 import type { ComponentPropsWithoutRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { loadReportPacketFreshness } from "@/lib/reports/packet-freshness-loader";
-import { evaluateProjectOverviewPacketFreshness, latestArtifactByReport } from "@/lib/reports/packet-freshness-rules";
 import { createFakeSupabase, type Db } from "./helpers/fake-my-work-tables";
-import { buildFreshnessDb, FRESH_P1, FRESH_WS } from "./helpers/report-freshness-fixtures";
+import { buildFreshnessDb, trackRtpCycle, FRESH_WS, FRESH_P1, EARLIER, LATER } from "./helpers/report-freshness-fixtures";
 
-/**
- * PAGE-OUTPUT PARITY: the shared loader must say what each page says.
- *
- * The Reports page is rendered from the same in-memory database the loader
- * reads, through its own reads and its own markup, and every report card's
- * freshness badge and sentence are compared with the loader's verdict.
- *
- * The Project page reads about forty tables, so it is not rendered here.
- * Instead its two report reads are replayed with the exact projections taken
- * from the page source, and its rule is applied to them as the page does.
- * Its own tests (`project-detail-page.test.tsx`, unchanged) cover the render.
- */
+/** Render consumer output through the same projection-aware fake used by the loader. */
 
 const createClientMock = vi.fn();
 vi.mock("next/navigation", () => ({ redirect: () => { throw new Error("redirect"); } }));
@@ -37,39 +23,81 @@ vi.mock("@/lib/workspaces/current", () => ({
 }));
 vi.mock("@/components/reports/report-creator", () => ({ ReportCreator: () => <div data-testid="report-creator" /> }));
 
+vi.mock("@/components/cartographic/cartographic-selection-link", () => ({
+  CartographicSelectionLink: ({ href, children, className }: { href: string; children: React.ReactNode; className?: string }) => <a href={href} className={className}>{children}</a>,
+}));
+vi.mock("@/components/projects/project-workspace-creator", () => ({ ProjectWorkspaceCreator: () => null }));
+vi.mock("@/components/projects/project-portfolio-importer", () => ({ ProjectPortfolioImporter: () => null }));
+vi.mock("@/components/projects/project-portfolio-table", () => ({ ProjectPortfolioTable: () => null }));
+vi.mock("@/components/projects/work-plan-template-applier", () => ({ WorkPlanTemplateApplier: () => null }));
+import ProjectsPage from "@/app/(app)/projects/page";
 import ReportsPage from "@/app/(app)/reports/page";
 
-async function renderReportsPage(db: Db, failures: Record<string, string> = {}) {
+async function renderReportsPage(db: Db, failures: Record<string, string> = {}, filters: { freshness?: string } = {}) {
   const fake = createFakeSupabase(db, failures);
   createClientMock.mockResolvedValue({
     auth: { getUser: async () => ({ data: { user: { id: "user-1" } } }) },
     from: fake.client.from,
   });
-  const view = render(await ReportsPage({ searchParams: Promise.resolve({}) }));
-  const cards = new Map<string, { label: string; detail: string }>();
+  const view = render(await ReportsPage({ searchParams: Promise.resolve(filters) }));
+  const cards = new Map<string, { label: string; detail: string; text: string }>();
   for (const heading of view.container.querySelectorAll("h3.module-record-title")) {
     const card = heading.closest(".module-record-row")!;
     const badges = [...card.querySelectorAll(".module-record-kicker > *")].map((node) => node.textContent ?? "");
     const detail = card.querySelector("p.text-sm.text-muted-foreground")?.textContent ?? "";
-    cards.set(heading.textContent ?? "", { label: badges[1] ?? "", detail });
+    cards.set(heading.textContent ?? "", { label: badges[1] ?? "", detail, text: card.textContent ?? "" });
   }
   view.unmount();
   return cards;
 }
 
-function sourceOf(relativePath: string): string {
-  return readFileSync(path.join(process.cwd(), ...relativePath.split("/")), "utf8");
-}
-
-/** The projection of the first `.select(` after `.from("<table>")` at or after `from`. */
-function selectAfter(source: string, table: string, from = 0): string {
-  const fromAt = source.indexOf(`.from("${table}")`, from);
-  const selectAt = source.indexOf(".select(", fromAt);
-  const quote = source.indexOf('"', selectAt);
-  return source.slice(quote + 1, source.indexOf('"', quote + 1));
-}
-
 describe("Reports page and the shared loader agree", () => {
+  it("finds an older stale report beyond the initial registry cap", async () => {
+    const db = buildFreshnessDb();
+    const older = db.reports.find((row) => row.id === "r-edited")!;
+    db.reports = [...Array.from({ length: 1001 }, (_, index) => ({ ...db.reports[0],
+      id: `recent-${index}`, title: `Recent draft ${index}`, updated_at: "2026-11-01T00:00:00Z",
+      generated_at: null, latest_artifact_kind: null, status: "draft",
+    })), older];
+    const cards = await renderReportsPage(db, {}, { freshness: "refresh" });
+    expect([...cards.keys()]).toEqual(["Edited corridor packet"]);
+    expect(cards.get("Edited corridor packet")?.label).toBe("Refresh recommended");
+  });
+
+  it.each(["cycle-unavailable", "basis"])("renders final RTP source posture: %s", async (mode) => {
+    const db = buildFreshnessDb();
+    db.reports = [db.reports.find((row) => row.id === (mode === "basis" ? "r-basis" : "r-current"))!];
+    const id = db.reports[0].id;
+    const artifact = db.report_artifacts.find((row) => row.report_id === id)!;
+    const metadata = artifact.metadata_json as { sourceContext: Record<string, unknown> };
+    metadata.sourceContext.evidenceChainSummary = { linkedRunCount: 1 };
+    if (mode === "cycle-unavailable") {
+      trackRtpCycle(db);
+      db.rtp_cycles = [];
+      Object.assign((artifact.metadata_json as { sourceContext: object }).sourceContext, { evidenceChainSummary: { linkedRunCount: 1 } });
+    }
+    const cards = await renderReportsPage(db);
+    const card = cards.get(String(db.reports[0].title))!;
+    expect(card.text).not.toContain("Evidence chain current");
+    expect(card.text).toContain(mode === "basis" ? "Packet freshness needs review" : "Source comparison is incomplete");
+    expect(card.label).toBe(mode === "basis" ? "Refresh recommended" : "Source evidence unassessed");
+  });
+
+  it("keeps the displayed list unassessed after a failed packet read", async () => {
+    let reportReads = 0;
+    const failures = {};
+    Object.defineProperty(failures, "reports", { get: () => ++reportReads > 2 ? "packet evidence denied" : undefined });
+    const cards = await renderReportsPage(buildFreshnessDb(), failures);
+    expect(cards.size).toBe(6);
+    for (const card of cards.values()) {
+      expect(card.label).toBe("Source evidence unassessed");
+      expect(card.detail).toContain("The retained packet and its sources could not be checked");
+      expect(card.text).toContain("Retained packet evidence is unavailable");
+      expect(card.text).not.toContain("No evidence chain captured");
+      expect(card.text).not.toContain("Regenerate it");
+    }
+  });
+
   it.each([
     ["every source readable", {}],
     ["crash evidence unreadable", { safety_crash_ingests: "permission denied for table safety_crash_ingests" }],
@@ -81,40 +109,83 @@ describe("Reports page and the shared loader agree", () => {
     expect(loaded.entries.length).toBeGreaterThan(0);
     expect([...cards.keys()].sort()).toEqual(loaded.entries.map((entry) => entry.title).sort());
     for (const entry of loaded.entries) {
-      expect(cards.get(entry.title), entry.title).toEqual({ label: entry.freshness.label, detail: entry.freshness.detail });
+      expect(cards.get(entry.title), entry.title).toMatchObject({ label: entry.freshness.label, detail: entry.freshness.detail });
     }
   });
 });
 
-describe("Project page and the shared loader agree", () => {
-  const pageSource = sourceOf("src/app/(app)/projects/[projectId]/page.tsx");
-  const reportSelect = selectAfter(pageSource, "reports");
-  const artifactSelect = selectAfter(pageSource, "report_artifacts", pageSource.indexOf("const reportArtifactsResult"));
 
-  it("replays the page's own projections", () => {
-    // No metadata_json: the page's rule skips the guided-comparison checks.
-    expect(reportSelect).toBe("id, title, summary, report_type, status, updated_at, generated_at, latest_artifact_kind");
-    expect(artifactSelect).toBe("report_id, generated_at, metadata_json");
-    expect(pageSource).toContain("evaluateProjectOverviewPacketFreshness({");
+it("keeps a stored public review out of release readiness when the linked RTP cycle is missing", async () => {
+  const db = buildFreshnessDb();
+  db.reports = [db.reports[0]];
+  const context = trackRtpCycle(db);
+  db.rtp_cycles = [];
+  Object.assign(context, {
+    publicReviewSummary: { label: "Comment-response foundation ready", detail: "Responses approved.", tone: "success" },
+    rtpFundingSnapshot: { linkedProjectCount: 2, gapProjectCount: 1 },
+  });
+  const fake = createFakeSupabase(db);
+  createClientMock.mockResolvedValue({ auth: { getUser: async () => ({ data: { user: { id: "user-1" } } }) }, from: fake.client.from });
+  const view = render(await ReportsPage({ searchParams: Promise.resolve({}) }));
+  expect(view.container.textContent).toContain("Source evidence unassessed");
+  expect(view.container.textContent).toMatch(/review source evidence for Current corridor packet/i);
+  expect(view.container.textContent).toContain("Funding gap review");
+  expect(view.container.textContent).not.toMatch(/The packet is current and|Release review ready|run (funding-backed )?release review on Current corridor packet/i);
+  view.unmount();
+});
+
+describe("Project list uses the shared packet decision", () => {
+  it("counts and recommends an older unassessed packet ahead of a recent current one", async () => {
+    const db = buildFreshnessDb();
+    db.projects = [db.projects[0]];
+    db.reports = [db.reports[0], {
+      ...db.reports[0], id: "older", title: "Older planning packet", generated_at: EARLIER,
+      updated_at: EARLIER,
+    }];
+    db.report_artifacts.push({ id: "older-file", report_id: "older", generated_at: EARLIER,
+      metadata_json: { sourceContext: {} } });
+    const fake = createFakeSupabase(db);
+    createClientMock.mockResolvedValue({ auth: { getUser: async () => ({ data: { user: { id: "user-1" } } }) }, from: fake.client.from });
+    const view = render(await ProjectsPage({ searchParams: Promise.resolve({}) }));
+    expect(view.container.textContent).toContain("Need attention1");
+    expect(view.container.textContent).toContain("First action: review Older planning packet");
+    expect(view.container.textContent).toContain("review the unassessed source evidence");
+    expect(view.container.textContent).not.toContain("run release review on the current packet");
+    view.unmount();
   });
 
-  it("gives every project report the loader's verdict", async () => {
+  it("includes an older stale packet in portfolio advice beyond the initial report cap", async () => {
     const db = buildFreshnessDb();
-    const { client } = createFakeSupabase(db);
-    // The page's reads, as the page issues them (four reports, newest first).
-    const reports = (await client.from("reports").select(reportSelect).eq("project_id", FRESH_P1)
-      .order("updated_at", { ascending: false }).limit(4)).data as Array<{ id: string; title: string; latest_artifact_kind: string | null; generated_at: string | null; updated_at: string }>;
-    const artifacts = (await client.from("report_artifacts").select(artifactSelect).in("report_id", reports.map((report) => report.id))
-      .order("generated_at", { ascending: false })).data as Array<{ report_id: string; generated_at: string; metadata_json: Record<string, unknown> | null }>;
-    const project = (db.projects as Array<Record<string, unknown>>).find((row) => row.id === FRESH_P1);
-    const latest = latestArtifactByReport(artifacts);
+    const older = db.reports.find((row) => row.id === "r-edited")!;
+    db.projects = [db.projects[0]];
+    db.reports = [...Array.from({ length: 1001 }, (_, index) => ({ ...db.reports[0],
+      id: `recent-${index}`, title: `Recent draft ${index}`, updated_at: "2026-11-01T00:00:00Z",
+      generated_at: "2026-11-01T00:00:00Z", latest_artifact_kind: "html", status: "generated",
+    })), older];
+    const fake = createFakeSupabase(db);
+    createClientMock.mockResolvedValue({ auth: { getUser: async () => ({ data: { user: { id: "user-1" } } }) }, from: fake.client.from });
+    const view = render(await ProjectsPage({ searchParams: Promise.resolve({}) }));
+    expect(view.container.textContent).toContain("First action: refresh Edited corridor packet");
+    const reportPages = fake.queries.filter((query) => query.table === "reports").flatMap((query) => query.ops.filter((op) => op.verb === "range"));
+    expect(reportPages).toContainEqual({ verb: "range", args: [1000, 1499] });
+    view.unmount();
+  });
 
-    const loaded = await loadReportPacketFreshness(createFakeSupabase(db).client, { workspaceId: FRESH_WS, projectId: FRESH_P1, rule: "project_overview" });
-    const byId = new Map(loaded.entries.map((entry) => [entry.reportId, entry]));
-    expect(reports.length).toBe(4);
-    for (const report of reports) {
-      const pageFreshness = evaluateProjectOverviewPacketFreshness({ report, latestArtifact: latest.get(report.id), project });
-      expect(byId.get(report.id)?.freshness, report.title).toEqual(pageFreshness);
-    }
+  it.each(["jurisdiction", "crash", "unrelated", "failed"])("renders the source-aware command after %s evidence", async (change) => {
+    const db = buildFreshnessDb();
+    db.reports = [db.reports[0]];
+    db.projects = [db.projects[0]];
+    if (change === "jurisdiction") db.projects[0].place_country_code = "US";
+    if (change === "crash") db.safety_crash_ingests.push({ id: "new", project_id: FRESH_P1, workspace_id: FRESH_WS, created_at: LATER });
+    if (change === "unrelated") db.projects[0].updated_at = LATER;
+    const failures: Record<string, string> = change === "failed" ? { safety_crash_ingests: "permission denied" } : {};
+    const fake = createFakeSupabase(db, failures);
+    createClientMock.mockResolvedValue({ auth: { getUser: async () => ({ data: { user: { id: "user-1" } } }) }, from: fake.client.from });
+    const entry = (await loadReportPacketFreshness(createFakeSupabase(db, failures).client, { workspaceId: FRESH_WS })).entries[0];
+    const view = render(await ProjectsPage({ searchParams: Promise.resolve({}) }));
+    expect(view.container.textContent).toContain(entry.freshness.detail);
+    expect(view.container.textContent).toContain(change === "jurisdiction" ? "First action: refresh Current corridor packet" : "First action: review Current corridor packet");
+    expect(fake.selects.reports).toContain("report_artifacts!report_id(id, generated_at, metadata_json)");
+    view.unmount();
   });
 });

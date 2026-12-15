@@ -143,3 +143,32 @@ describe("project spine readiness rollup", () => {
     expect(reports?.detail).toContain("1 refresh recommended; 1 governance hold");
   });
 });
+
+
+describe("shared report advice readiness", () => {
+  it("reviews unassessed evidence without calling it current or changed", () => {
+    const reports = buildProjectSpineReadinessRollup({ ...baseInput,
+      reports: { ...baseInput.reports, unassessedCount: 1 },
+    }).lanes.find((lane) => lane.key === "reports");
+    expect(reports?.status).toBe("stale_needs_review");
+    expect(reports?.headline).toContain("Review unassessed report evidence");
+    expect(reports?.detail).toBe("1 with evidence unassessed.");
+    expect(reports?.headline).not.toMatch(/look current|changed/i);
+  });
+
+  it("keeps unassessed evidence visible beside a governance hold", () => {
+    const reports = buildProjectSpineReadinessRollup({ ...baseInput,
+      reports: { ...baseInput.reports, unassessedCount: 1, governanceHoldCount: 1 },
+    }).lanes.find((lane) => lane.key === "reports");
+    expect(reports?.headline).toContain("Review unassessed report evidence");
+    expect(reports?.detail).toBe("1 with evidence unassessed; 1 governance hold.");
+  });
+
+  it("limits current readiness to the reviewed recent sample", () => {
+    const reports = buildProjectSpineReadinessRollup({ ...baseInput,
+      reports: { ...baseInput.reports, count: 12, reviewedCount: 4 },
+    }).lanes.find((lane) => lane.key === "reports");
+    expect(reports?.headline).toContain("Among the 4 most recent reports");
+    expect(reports?.countLabel).toBe("12 reports linked; 4 most recent reviewed");
+  });
+});

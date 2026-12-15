@@ -350,6 +350,7 @@ function FundingAwardCloseoutRow({
         // server's words.
         const shortfall =
           coverage !== null &&
+          payload?.error === "Closeout requires 100% paid invoice coverage against the awarded amount" &&
           typeof payload?.openCount !== "number" &&
           closeBasis === "earned_coverage" &&
           (coverage.awardedAmount <= 0 || coverage.paidAmount < coverage.awardedAmount);
@@ -363,7 +364,10 @@ function FundingAwardCloseoutRow({
       setOutcome({
         kind: "refused",
         message:
-          [payload?.error, payload?.details].filter((part) => typeof part === "string" && part.trim()).join(" ") ||
+          [payload?.error, payload?.details]
+            .filter((part): part is string => typeof part === "string" && Boolean(part.trim()))
+            .map((part, index, parts) => index < parts.length - 1 && !/[.!?]$/.test(part.trim()) ? `${part.trim()}.` : part.trim())
+            .join(" ") ||
           `Close-out was refused with HTTP ${response.status} and no reason given.`,
       });
     } catch (requestError) {
@@ -461,7 +465,7 @@ function FundingAwardCloseoutRow({
     <li className="border-t border-border/50 pt-3 first:border-t-0 first:pt-0">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
-          <p className="truncate text-sm font-semibold">{award.title}</p>
+          <p className="text-sm font-semibold [overflow-wrap:anywhere]">{award.title}</p>
         </div>
         <div className="flex items-center gap-2">
           {isClosed ? (
@@ -514,8 +518,7 @@ function FundingAwardCloseoutRow({
           <p className="text-sm font-semibold">Re-open {award.title}?</p>
           <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
             <li>
-              Withdraws the close-out: the award stops reading as fully spent, and its closure basis, date
-              and author are cleared from the record.
+              Reopens billing and clears the closure basis, date and author from the current award record.
             </li>
             <li>
               The re-opening itself is kept: date, reason and who did it stay on the award even if it is
@@ -605,10 +608,10 @@ function FundingAwardCloseoutRow({
         <div className="mt-3 rounded-[0.5rem] border border-border/60 bg-background/70 px-3 py-3">
           <p className="text-sm font-semibold">Close out {award.title}?</p>
           <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
-            <li>Marks the award fully spent, and files a close-out milestone on {projectName}.</li>
+            <li>Closes billing. Any balance released is separate from payments.</li>
             <li>
-              Rebuilds {projectName}&rsquo;s RTP funding posture. The funding status this project shows
-              on its own page and in the grants queue is recomputed from the change.
+              OpenPlan also attempts to file a close-out milestone and update the RTP funding posture for {projectName}.
+              After closing, verify the milestone and the RTP funding update.
             </li>
             <li>
               Reversible, but not quietly: re-opening a closed award needs a written reason, and both the
@@ -617,6 +620,10 @@ function FundingAwardCloseoutRow({
             <li>
               The server refuses while any linked request is a draft, in review, submitted or approved
               for payment.
+            </li>
+            <li>
+              Keep the award open while the funder holds back part of a paid request.
+              OpenPlan cannot yet track the payment of that retention.
             </li>
           </ul>
 
@@ -697,7 +704,7 @@ function FundingAwardCloseoutRow({
           <p className="text-sm font-semibold">Closed out {award.title}.</p>
           {outcome.coverage ? (
             <p className="mt-1">
-              Marked fully spent against {formatCurrency(outcome.coverage.paidAmount)} paid on the{" "}
+              {formatCurrency(outcome.coverage.paidAmount)} paid on the{" "}
               {formatCurrency(outcome.coverage.awardedAmount)} awarded.
             </p>
           ) : null}
@@ -763,7 +770,7 @@ function FundingAwardCloseoutRow({
       {outcome?.kind === "refused" ? (
         <div
           role="alert"
-          className="mt-3 rounded-[0.5rem] border border-destructive/40 bg-destructive/10 px-3 py-3 text-destructive"
+          className="mt-3 rounded-[0.5rem] border border-destructive/40 bg-destructive/10 px-3 py-3 text-foreground"
         >
           <p className="text-sm font-semibold">Award update refused.</p>
           <p className="mt-1 text-xs">{outcome.message}</p>
@@ -800,7 +807,7 @@ export function FundingAwardCloseoutPanel({
           sentence and the server agree.
         */}
         {canClose
-          ? "Close an award once its paid invoices cover the awarded amount. Closing marks it fully spent, files a close-out milestone, and updates how this project's funding is counted in the long-range plan. A closed award can be re-opened with a written reason, and each closed award shows how it was closed: earned against invoices, or recorded on import."
+          ? "Keep the award open while the funder holds retention or a request is pending. Check paid invoices against the award. If the project finished under budget, document the unused balance before releasing it. Closing files a close-out milestone and updates funding in the long-range plan. You can reopen a closed award with a written reason."
           : "Only an owner or admin can close out, reconcile or reopen an award."}
       </p>
       <ul className="mt-3 space-y-3">

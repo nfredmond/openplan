@@ -53,6 +53,8 @@ const mockAudit = {
   error: vi.fn(),
 };
 
+// The real Operations loader imports the packet reader behind this Next.js marker.
+vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: (...args: unknown[]) => createClientMock(...args),
 }));
@@ -196,6 +198,10 @@ describe("GET /api/analysis/context", () => {
         return { select: connectorsSelectMock };
       }
 
+      if (table === "plans") {
+        throw new Error("relation plans does not exist");
+      }
+
       throw new Error(`Unexpected table: ${table}`);
     });
 
@@ -242,6 +248,11 @@ describe("GET /api/analysis/context", () => {
     // No projectId param → the project is a recency fallback, and the
     // response says so instead of presenting the guess as a choice.
     expect((payload as { projectSelection?: string }).projectSelection).toBe("defaulted");
+    expect(payload).toHaveProperty("operationsSummary", null);
+    expect(mockAudit.warn).toHaveBeenCalledWith("operations_summary_optional_unavailable", {
+      workspaceId: "11111111-1111-4111-8111-111111111111",
+      message: "relation plans does not exist",
+    });
 
     expect(payload.counts).toMatchObject({
       linkedDatasets: 1,
@@ -256,6 +267,25 @@ describe("GET /api/analysis/context", () => {
       thematicReady: true,
       thematicMetricKey: "pctBelowPoverty",
     });
+  });
+
+  it("does not hide an unexpected Operations failure as a missing schema", async () => {
+    const read = fromMock.getMockImplementation()!;
+    fromMock.mockImplementation((table: string) => {
+      if (table === "plans") throw new Error("Operations connection interrupted");
+      return read(table);
+    });
+
+    const response = await getAnalysisContext(
+      new NextRequest("http://localhost/api/analysis/context?workspaceId=11111111-1111-4111-8111-111111111111")
+    );
+
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({ error: "Unexpected error while loading analysis context" });
+    expect(mockAudit.warn).not.toHaveBeenCalledWith("operations_summary_optional_unavailable", expect.anything());
+    expect(mockAudit.error).toHaveBeenCalledWith("analysis_context_unhandled_error", expect.objectContaining({
+      error: expect.objectContaining({ message: "Operations connection interrupted" }),
+    }));
   });
 
   it("marks corridor-attached datasets as thematic-ready", async () => {

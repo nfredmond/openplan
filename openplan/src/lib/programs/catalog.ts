@@ -83,7 +83,7 @@ export const FUNDING_AWARD_CLOSED_SPENDING_STATUS = "fully_spent";
  */
 export const FUNDING_AWARD_SPENDING_STATUS_OPTIONS = [
   ...FUNDING_AWARD_OPEN_SPENDING_STATUS_OPTIONS,
-  { value: FUNDING_AWARD_CLOSED_SPENDING_STATUS, label: "Fully spent" },
+  { value: FUNDING_AWARD_CLOSED_SPENDING_STATUS, label: "Billing closed" },
 ] as const;
 
 /**

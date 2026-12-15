@@ -7,7 +7,7 @@
  * from a report, its latest artifact, its project and the project's crash
  * acquisitions, so each source calls its shared loader and turns the answer
  * into items. The packet rule is the Reports registry's own
- * (`loadReportPacketFreshness`, rule `registry`), so My Work cannot disagree
+ * (`loadReportPacketFreshness`), so My Work cannot disagree
  * with the page it links to. Both loaders read through the caller's client
  * and report each failed read by name.
  *
@@ -51,7 +51,7 @@ const staleReportPacketsSource: MyWorkLoaderSource = {
   readLabel: "report packets",
   block: "needs_review",
   load: async (supabase, { workspaceId, limitPerSource }) => {
-    const load = await loadReportPacketFreshness(supabase, { workspaceId, rule: "registry" });
+    const load = await loadReportPacketFreshness(supabase, { workspaceId });
     const stale = load.entries
       .filter((entry) => entry.standing.state === "stale" && entry.status !== ARCHIVED_REPORT_STATUS)
       .sort((left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt));

@@ -15,7 +15,8 @@
  * saw only part of the workspace.
  */
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+vi.mock("server-only", () => ({}));
 import {
   loadWorkspaceOperationsSummaryForWorkspace,
   type WorkspaceOperationsSupabaseLike,
@@ -63,6 +64,7 @@ function createSupabaseStub(dataByTable: Record<string, StubTable>) {
       in: () => self,
       order: () => self,
       limit: () => self,
+      range: () => self,
       then: (
         onfulfilled?: ((value: ReturnType<typeof buildResult>) => unknown) | null,
         onrejected?: ((reason: unknown) => unknown) | null

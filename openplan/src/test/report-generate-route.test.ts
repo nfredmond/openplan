@@ -1,5 +1,6 @@
 import { buildSafetySeedPreview } from "@/lib/grants/ss4a-safety-seed";
 import { guidedReportSelectionFixture } from "@/test/fixtures/guided-report-evidence";
+import { sortedSelectColumns } from "./helpers/sorted-select-columns";
 const verifyGuidedReportMock = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/reports/guided-comparison-server", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/reports/guided-comparison-server")>(),
@@ -2641,18 +2642,14 @@ describe("POST /api/reports/[reportId]/generate", () => {
     const generatedArtifact = artifactsInsertMock.mock.calls.at(-1)?.[0];
     const sourceContext = generatedArtifact?.metadata_json?.sourceContext as Record<string, unknown>;
 
-    expect(fundingAwardsSelectMock).toHaveBeenCalledWith(
-      "id, awarded_amount, match_amount, risk_flag, obligation_due_at, updated_at, created_at, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance",
-      { count: "exact" },
-    );
-    expect(fundingOpportunitiesSelectMock).toHaveBeenCalledWith(
-      "id, expected_award_amount, decision_state, opportunity_status, closes_at, updated_at, created_at, has_source_backed_issuance",
-      { count: "exact" },
-    );
-    expect(billingInvoicesSelectMock).toHaveBeenCalledWith(
-      "id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, created_at, award_handoff_revision_id, currency_code, handoff_applicable_revision_id",
-      { count: "exact" },
-    );
+    for (const [select, expected] of [
+      [fundingAwardsSelectMock, "id, awarded_amount, match_amount, risk_flag, obligation_due_at, updated_at, created_at, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at"],
+      [fundingOpportunitiesSelectMock, "id, expected_award_amount, decision_state, opportunity_status, closes_at, updated_at, created_at, has_source_backed_issuance"],
+      [billingInvoicesSelectMock, "id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, created_at, award_handoff_revision_id, currency_code, handoff_applicable_revision_id"],
+    ] as const) {
+      expect(select.mock.calls.map(([columns, options]) => [sortedSelectColumns(columns), options]))
+        .toEqual([[sortedSelectColumns(expected), { count: "exact" }]]);
+    }
     expect(fundingAwardsEqMock).toHaveBeenCalledWith("project_id", "44444444-4444-4444-8444-444444444444");
     expect(fundingOpportunitiesEqMock).toHaveBeenCalledWith("project_id", "44444444-4444-4444-8444-444444444444");
     expect(billingInvoicesEqMock).toHaveBeenCalledWith("project_id", "44444444-4444-4444-8444-444444444444");

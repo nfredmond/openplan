@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { compareFundingOpportunitiesForGrantsQueue } from "@/lib/grants/page-helpers";
 import {
   GRANT_MODELING_PLANNING_CAVEAT,
   buildGrantDecisionModelingSupport,
@@ -48,6 +49,19 @@ function buildEvidence(args: {
 }
 
 describe("buildProjectGrantModelingEvidenceByProjectId", () => {
+  it("uses shared source standing for the comparison-backed grant summary", () => {
+    const report = { id: "report", project_id: "project", title: "Source-aware grant packet", updated_at: "2026-04-14", generated_at: "2026-04-14", latest_artifact_kind: "html" };
+    const artifact = { report_id: report.id, generated_at: report.generated_at, metadata_json: {
+      sourceContext: { scenarioSetLinks: [{ comparisonSnapshots: [{ status: "ready", indicatorDeltaCount: 3, updatedAt: "2026-04-13" }] }] },
+    } };
+    const shared = { label: "Source evidence unassessed", tone: "warning" as const, detail: "Crash evidence could not be checked." };
+    const result = buildProjectGrantModelingEvidenceByProjectId([report], [artifact], new Map([[report.id, shared]]));
+    expect(result.get("project")?.leadComparisonReport.packetFreshness).toEqual(shared);
+    expect(describeProjectGrantModelingReadiness(result.get("project"))?.key).toBe("unassessed");
+    expect(buildProjectGrantModelingEvidenceByProjectId([report], [artifact]).get("project")?.leadComparisonReport.packetFreshness.label).toBe("Source evidence unassessed");
+    expect(buildProjectGrantModelingEvidenceByProjectId([report], [artifact], new Map()).get("project")?.leadComparisonReport.packetFreshness.label).toBe("Source evidence unassessed");
+  });
+
   it("surfaces the lead comparison-backed packet for each project", () => {
     const evidenceByProjectId = buildProjectGrantModelingEvidenceByProjectId(
       [
@@ -124,7 +138,14 @@ describe("buildProjectGrantModelingEvidenceByProjectId", () => {
             },
           },
         },
-      ]
+      ],
+      new Map([
+        ["report-1", { label: "Packet current", tone: "success" as const, detail: "Assessed current fixture" }],
+        ["report-current", { label: "Packet current", tone: "success" as const, detail: "Assessed current fixture" }],
+        ["report-refresh", { label: "Refresh recommended", tone: "warning" as const, detail: "Assessed changed fixture" }],
+        ["report-stale", { label: "Refresh recommended", tone: "warning" as const, detail: "Assessed changed fixture" }],
+        ["report-thin", { label: "Packet current", tone: "success" as const, detail: "Assessed current fixture" }],
+      ])
     );
 
     expect(evidenceByProjectId.size).toBe(1);
@@ -200,7 +221,14 @@ describe("buildProjectGrantModelingEvidenceByProjectId", () => {
             },
           },
         },
-      ]
+      ],
+      new Map([
+        ["report-1", { label: "Packet current", tone: "success" as const, detail: "Assessed current fixture" }],
+        ["report-current", { label: "Packet current", tone: "success" as const, detail: "Assessed current fixture" }],
+        ["report-refresh", { label: "Refresh recommended", tone: "warning" as const, detail: "Assessed changed fixture" }],
+        ["report-stale", { label: "Refresh recommended", tone: "warning" as const, detail: "Assessed changed fixture" }],
+        ["report-thin", { label: "Packet current", tone: "success" as const, detail: "Assessed current fixture" }],
+      ])
     );
 
     expect(evidenceByProjectId.get("project-1")?.leadComparisonReport.title).toBe("Current Packet");
@@ -235,7 +263,14 @@ describe("buildProjectGrantModelingEvidenceByProjectId", () => {
             },
           },
         },
-      ]
+      ],
+      new Map([
+        ["report-1", { label: "Packet current", tone: "success" as const, detail: "Assessed current fixture" }],
+        ["report-current", { label: "Packet current", tone: "success" as const, detail: "Assessed current fixture" }],
+        ["report-refresh", { label: "Refresh recommended", tone: "warning" as const, detail: "Assessed changed fixture" }],
+        ["report-stale", { label: "Refresh recommended", tone: "warning" as const, detail: "Assessed changed fixture" }],
+        ["report-thin", { label: "Packet current", tone: "success" as const, detail: "Assessed current fixture" }],
+      ])
     ).get("project-1");
 
     const staleEvidence = buildProjectGrantModelingEvidenceByProjectId(
@@ -265,7 +300,14 @@ describe("buildProjectGrantModelingEvidenceByProjectId", () => {
             },
           },
         },
-      ]
+      ],
+      new Map([
+        ["report-1", { label: "Packet current", tone: "success" as const, detail: "Assessed current fixture" }],
+        ["report-current", { label: "Packet current", tone: "success" as const, detail: "Assessed current fixture" }],
+        ["report-refresh", { label: "Refresh recommended", tone: "warning" as const, detail: "Assessed changed fixture" }],
+        ["report-stale", { label: "Refresh recommended", tone: "warning" as const, detail: "Assessed changed fixture" }],
+        ["report-thin", { label: "Packet current", tone: "success" as const, detail: "Assessed current fixture" }],
+      ])
     ).get("project-2");
 
     const thinEvidence = buildProjectGrantModelingEvidenceByProjectId(
@@ -295,7 +337,14 @@ describe("buildProjectGrantModelingEvidenceByProjectId", () => {
             },
           },
         },
-      ]
+      ],
+      new Map([
+        ["report-1", { label: "Packet current", tone: "success" as const, detail: "Assessed current fixture" }],
+        ["report-current", { label: "Packet current", tone: "success" as const, detail: "Assessed current fixture" }],
+        ["report-refresh", { label: "Refresh recommended", tone: "warning" as const, detail: "Assessed changed fixture" }],
+        ["report-stale", { label: "Refresh recommended", tone: "warning" as const, detail: "Assessed changed fixture" }],
+        ["report-thin", { label: "Packet current", tone: "success" as const, detail: "Assessed current fixture" }],
+      ])
     ).get("project-3");
 
     expect(describeProjectGrantModelingReadiness(decisionReadyEvidence)).toMatchObject({
@@ -409,6 +458,44 @@ describe("decision-ready requires BOTH signals, and thin evidence recommends not
 });
 
 describe("grants modeling evidence queue posture", () => {
+  it("ties all unassessed evidence even when only some comparison totals are readable", () => {
+    const evidence = [
+      null,
+      buildEvidence({ title: "Two reports", freshnessLabel: "Source evidence unassessed", comparisonBackedCount: 2 }),
+      buildEvidence({ title: "One report", freshnessLabel: "Comparison evidence unassessed" }),
+      buildEvidence({ title: "More snapshots", freshnessLabel: "Source evidence unassessed", readyComparisons: 2 }),
+      buildEvidence({ title: "More deltas", freshnessLabel: "Source evidence unassessed", indicatorDeltas: 9 }),
+    ];
+    for (const left of evidence) {
+      for (const right of evidence) {
+        expect(compareProjectGrantModelingEvidenceForQueue(left, right, {
+          left: left === null, right: right === null,
+        })).toBe(0);
+      }
+    }
+  });
+
+  it.each(["ABC", "ACB", "BAC", "BCA", "CAB", "CBA"])(
+    "orders equally urgent unassessed Grants entries by recency for input %s", (order) => {
+      const evidence = new Map([
+        ["B", buildEvidence({ title: "B", freshnessLabel: "Source evidence unassessed", comparisonBackedCount: 2 })],
+        ["C", buildEvidence({ title: "C", freshnessLabel: "Source evidence unassessed" })],
+      ]);
+      const unavailable = new Set(["A"]);
+      const rows = [...order].map((id) => ({
+        id, project: { id, name: id }, workspace_id: "ws", program_id: null, project_id: id,
+        title: id, opportunity_status: "open" as const, decision_state: "monitor" as const,
+        agency_name: null, owner_label: null, cadence_label: null, expected_award_amount: 10,
+        opens_at: null, closes_at: null, decision_due_at: null, fit_notes: null, readiness_notes: null,
+        decision_rationale: null, decided_at: null, summary: null, programs: null, projects: null,
+        updated_at: id === "C" ? "2026-04-13" : id === "A" ? "2026-04-12" : "2026-04-11",
+        created_at: "2026-04-10",
+      }));
+      rows.sort((left, right) => compareFundingOpportunitiesForGrantsQueue(left, right, evidence, unavailable));
+      expect(rows.map((row) => row.id)).toEqual(["C", "A", "B"]);
+    }
+  );
+
   it("maps readiness into queue posture in grants order", () => {
     const decisionReady = buildEvidence({ title: "Decision-ready packet" });
     const refreshRecommended = buildEvidence({

@@ -73,6 +73,7 @@ const UNREAD_COLUMNS: ReadonlyArray<{
   category: Category;
   reason: string;
 }> = [
+  { column: "billing_invoice_records.over_ceiling_history", category: "READ_IN_SQL", reason: "guard_reimbursement_request_terms compares each prior event list against attempted edits and appends the reviewed claim to that list. Staff see the explanation for the current award. The application does not display prior awards’ explanations." },
   { column: "funding_award_handoff_sources.export_id", category: "READ_IN_SQL", reason: "The source-family CHECK binds an application_pdf reference to its export row. The current state RPC explicitly refuses application exports without immutable upload checksums; this column does not establish export-retention support." },
   { column: "funding_award_handoff_sources.object_name", category: "READ_IN_SQL", reason: "guard_handoff_source_object matches the retained bucket and object name before allowing a storage replacement or deletion. TypeScript verifies newly reconstructed authorized source receipts instead of selecting this ledger field." },
   { column: "funding_award_handoff_sources.object_identity", category: "WRITE_ONLY", reason: "The apply transaction retains the verified storage identity for source audit. Current verification compares the live authorized snapshot with the reviewed receipt; no current reader selects this separate retained column." },
