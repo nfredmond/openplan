@@ -55,7 +55,7 @@ describe("PublicLandingPage", () => {
     expect(screen.queryByRole("link", { name: /^Request access$/i })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Sign in to existing workspace/i })).toHaveClass("public-secondary-link");
 
-    const proofPath = screen.getByLabelText(/Open-source proof path/i);
+    const proofPath = screen.getByRole("navigation", { name: "Source code and license" });
     expect(within(proofPath).getByText(/read the code/i)).toBeInTheDocument();
     expect(within(proofPath).getByRole("link", { name: /Source repository/i })).toHaveAttribute(
       "href",

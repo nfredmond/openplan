@@ -153,14 +153,14 @@ export default function PublicLandingPage() {
             </p>
           </div>
 
-          <div className="public-source-proof" aria-label="Open-source proof path">
-            <span>Do not take our word for it. Read the code:</span>
+          <nav className="public-source-proof" aria-label="Source code and license">
+            <span>Read the code</span>
             {sourceProofLinks.map((link) => (
               <Link key={link.href} href={link.href} className="public-source-proof-link">
                 {link.label}
               </Link>
             ))}
-          </div>
+          </nav>
 
           <div className="public-actions">
             <Link href="/sign-up?source=landing" className="public-primary-link">
