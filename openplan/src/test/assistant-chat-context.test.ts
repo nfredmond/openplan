@@ -120,6 +120,7 @@ function buildProjectContext(): ProjectAssistantContext {
       openCount: 3,
       closingSoonCount: 1,
       overdueDecisionCount: 1,
+      activePursueCount: 1,
       pursueCount: 2,
       awardCount: 1,
       awardRecordCount: 1,
@@ -251,7 +252,7 @@ describe("buildAssistantChatContextLines", () => {
     expect(joined).toContain('Project: "Elm Corridor Study", status active, type corridor_plan, phase analysis');
     expect(joined).toContain("Project counts: 4 deliverables · 2 risks · 1 issues · 3 decisions · 5 meetings");
     expect(joined).toContain(
-      "Funding opportunities: 5 total · 3 open or upcoming · 1 closing soon · 1 overdue decision · 2 marked pursue"
+      "Funding opportunities: 5 total · 3 open or upcoming · 1 closing soon · 1 overdue decision · 2 marked pursue · 1 active pursuit"
     );
     expect(joined).toContain("Award records needed: 1");
     expect(joined).not.toContain("1 award records");
@@ -262,7 +263,7 @@ describe("buildAssistantChatContextLines", () => {
     expect(joined).toContain("Report posture: 3 linked reports (2 evidence-backed, 1 without packets, 1 refresh recommended)");
   });
 
-  it.each(["opportunityCount", "openCount", "closingSoonCount", "overdueDecisionCount", "pursueCount", "opportunitiesUnavailable"] as const)(
+  it.each(["opportunityCount", "openCount", "closingSoonCount", "overdueDecisionCount", "pursueCount", "activePursueCount", "opportunitiesUnavailable"] as const)(
     "withholds an incomplete funding summary and stale leads for %s", field => {
       const context = buildProjectContext();
       if (field === "opportunitiesUnavailable") context.fundingSummary[field] = true;

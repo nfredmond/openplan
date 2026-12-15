@@ -22,7 +22,7 @@ import type {
 import { applyLocalConsoleStateToResponse, type AssistantLocalConsoleState } from "@/lib/assistant/local-console-state";
 import { MANAGED_RUN_MODE_DEFINITIONS } from "@/lib/models/run-modes";
 import { LINK_VALIDATION_NOT_SUPPORTED_CAVEAT } from "@/lib/models/zone-resolution";
-import { buildAssistantOperations } from "@/lib/assistant/operations";
+import { buildAssistantOperations, pendingAssistantFundingLead } from "@/lib/assistant/operations";
 import {
   resolveRtpPacketWorkPostureFromCounts,
   resolveRtpPacketWorkPostureFromFreshnessLabel,
@@ -367,9 +367,7 @@ function unassessedFundingResponse(
 function buildProjectPreview(context: ProjectAssistantContext): AssistantPreview {
   const opportunitiesUnavailable = fundingOpportunitiesUnassessed(context);
   const leadFundingOpportunity = !opportunitiesUnavailable
-    && !context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance
-    && context.fundingSummary.leadOpportunity?.status !== "awarded"
-      ? context.fundingSummary.leadOpportunity : null;
+    ? pendingAssistantFundingLead(context.fundingSummary) : null;
   const openRisks = context.counts.risks;
   const openIssues = context.counts.issues;
   // A stat tile has room for a label, not a caveat, so the unreadable case gets
@@ -444,8 +442,8 @@ function buildProjectPreview(context: ProjectAssistantContext): AssistantPreview
       !opportunitiesUnavailable && (context.fundingSummary.closingSoonCount ?? 0) > 0 && leadClosingOpportunity
         ? `${context.fundingSummary.closingSoonCount} funding opportunit${context.fundingSummary.closingSoonCount === 1 ? "y closes" : "ies close"} within the next 14 days. ${leadClosingOpportunity.title} is the first deadline to reopen.`
         : null,
-      (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.pursueCount === 0 && leadFundingOpportunity
-        ? `No opportunity is marked pursue yet. ${leadFundingOpportunity.title} is the lead grant decision to advance next.`
+      (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.activePursueCount === 0 && leadFundingOpportunity
+        ? `${leadFundingOpportunity.title} is the lead grant decision to advance next.`
         : null,
       (awardRecordCount ?? 0) > 0 && leadAwardOpportunity
         ? `Award record still needed for ${leadAwardOpportunity.title}.`
@@ -846,9 +844,7 @@ function buildPlanPreview(context: PlanAssistantContext): AssistantPreview {
 function buildProgramPreview(context: ProgramAssistantContext): AssistantPreview {
   const opportunitiesUnavailable = fundingOpportunitiesUnassessed(context);
   const leadFundingOpportunity = !opportunitiesUnavailable
-    && !context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance
-    && context.fundingSummary.leadOpportunity?.status !== "awarded"
-      ? context.fundingSummary.leadOpportunity : null;
+    ? pendingAssistantFundingLead(context.fundingSummary) : null;
   const gapAmount = context.fundingSummary.gapAmount;
   const needsFundingSourcing = context.fundingSummary.fundingNeedAmount !== null && context.fundingSummary.opportunityCount === 0;
   const awardRecordCount = opportunitiesUnavailable ? null : context.fundingSummary.awardRecordCount;
@@ -885,8 +881,8 @@ function buildProgramPreview(context: ProgramAssistantContext): AssistantPreview
       !opportunitiesUnavailable && (context.fundingSummary.closingSoonCount ?? 0) > 0 && leadClosingOpportunity
         ? `${context.fundingSummary.closingSoonCount} package funding opportunit${context.fundingSummary.closingSoonCount === 1 ? "y closes" : "ies close"} within the next 14 days. ${leadClosingOpportunity.title} is the first deadline to reopen.`
         : null,
-      (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.pursueCount === 0 && leadFundingOpportunity
-        ? `No package opportunity is marked pursue yet. ${leadFundingOpportunity.title} is the lead grant decision to advance next.`
+      (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.activePursueCount === 0 && leadFundingOpportunity
+        ? `${leadFundingOpportunity.title} is the lead grant decision to advance next.`
         : null,
       (awardRecordCount ?? 0) > 0 && leadAwardOpportunity
         ? `Award record still needed for ${leadAwardOpportunity.title}.`
@@ -1335,9 +1331,7 @@ function buildWorkspaceResponse(
 function buildProjectResponse(context: ProjectAssistantContext, workflowId: string): AssistantResponse {
   const opportunitiesUnavailable = fundingOpportunitiesUnassessed(context);
   const leadFundingOpportunity = !opportunitiesUnavailable
-    && !context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance
-    && context.fundingSummary.leadOpportunity?.status !== "awarded"
-      ? context.fundingSummary.leadOpportunity : null;
+    ? pendingAssistantFundingLead(context.fundingSummary) : null;
   const label = findAssistantAction(context.kind, workflowId)?.label ?? "Project brief";
   const blockedGate = context.stageGateSummary.blockedGate;
   const gapAmount = context.fundingSummary.gapAmount;
@@ -1417,9 +1411,9 @@ function buildProjectResponse(context: ProjectAssistantContext, workflowId: stri
           : needsFundingSourcing
             ? "No funding opportunities are visible yet even though the project funding need is already recorded."
             : "No open or upcoming funding opportunities are visible on this project yet.",
-        (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.pursueCount === 0 && leadFundingOpportunity
+        (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.activePursueCount === 0 && leadFundingOpportunity
           ? `Lead decision to advance: ${leadFundingOpportunity.title}.`
-          : (context.fundingSummary.pursueCount ?? 0) > 0 ? "A linked opportunity is marked pursue." : "No unissued opportunity is available for a pursue decision.",
+          : (context.fundingSummary.pursueCount ?? 0) > 0 ? "A linked opportunity is marked pursue." : "No open or upcoming opportunity is awaiting a decision.",
         context.fundingSummary.awardRecordsUnavailable ? "Award record needs are unassessed until the register is readable."
           : (awardRecordCount ?? 0) > 0 && leadAwardOpportunity
           ? `Award record still needed for ${leadAwardOpportunity.title}.`
@@ -1543,9 +1537,9 @@ function buildProjectResponse(context: ProjectAssistantContext, workflowId: stri
     nextSteps: [
       blockedGate
         ? `Resolve ${blockedGate.gateId} evidence gaps before claiming the project is fully ready.`
-        : context.fundingSummary.(overdueDecisionCount ?? 0) > 0
+        : !opportunitiesUnavailable && (context.fundingSummary.overdueDecisionCount ?? 0) > 0
         ? "Resolve the lapsed monitor decision as pursue or skip first so it does not slip behind grants that close sooner."
-        : (context.fundingSummary.closingSoonCount ?? 0) > 0
+        : !opportunitiesUnavailable && (context.fundingSummary.closingSoonCount ?? 0) > 0
         ? "Recheck the near-term funding windows before less urgent project cleanup so grant timing does not slip."
         : gapAmount !== null && gapAmount > 0
           ? "Tighten the funding strategy next so uncovered scope does not outrun the current grant pipeline."
@@ -2005,9 +1999,7 @@ function buildPlanResponse(context: PlanAssistantContext, workflowId: string): A
 function buildProgramResponse(context: ProgramAssistantContext, workflowId: string): AssistantResponse {
   const opportunitiesUnavailable = fundingOpportunitiesUnassessed(context);
   const leadFundingOpportunity = !opportunitiesUnavailable
-    && !context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance
-    && context.fundingSummary.leadOpportunity?.status !== "awarded"
-      ? context.fundingSummary.leadOpportunity : null;
+    ? pendingAssistantFundingLead(context.fundingSummary) : null;
   const label = findAssistantAction(context.kind, workflowId)?.label ?? "Program brief";
   const gapAmount = context.fundingSummary.gapAmount;
   const needsFundingSourcing = context.fundingSummary.fundingNeedAmount !== null && context.fundingSummary.opportunityCount === 0;
@@ -2042,9 +2034,9 @@ function buildProgramResponse(context: ProgramAssistantContext, workflowId: stri
           : needsFundingSourcing
             ? "No funding opportunities are visible yet even though the linked project funding need is already recorded."
             : "No open or upcoming funding opportunities are visible on this package yet.",
-        (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.pursueCount === 0 && leadFundingOpportunity
+        (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.activePursueCount === 0 && leadFundingOpportunity
           ? `Lead decision to advance: ${leadFundingOpportunity.title}.`
-          : (context.fundingSummary.pursueCount ?? 0) > 0 ? "A linked package opportunity is marked pursue." : "No unissued opportunity is available for a pursue decision.",
+          : (context.fundingSummary.pursueCount ?? 0) > 0 ? "A linked package opportunity is marked pursue." : "No open or upcoming opportunity is awaiting a decision.",
         context.fundingSummary.awardRecordsUnavailable ? "Award record needs are unassessed until the register is readable."
           : (awardRecordCount ?? 0) > 0 && leadAwardOpportunity
           ? `Award record still needed for ${leadAwardOpportunity.title}.`
@@ -2169,7 +2161,7 @@ function buildProgramResponse(context: ProgramAssistantContext, workflowId: stri
     nextSteps: [
       (overdueDecisionCount ?? 0) > 0
         ? "Resolve the lapsed monitor decision as pursue or skip first so it does not slip behind grants that close sooner."
-        : (context.fundingSummary.closingSoonCount ?? 0) > 0
+        : !opportunitiesUnavailable && (context.fundingSummary.closingSoonCount ?? 0) > 0
         ? "Recheck the near-term funding windows first so grant timing does not slip while packet work continues."
         : gapAmount !== null && gapAmount > 0
           ? "Tighten the funding strategy next so the package does not read as more funded than it really is."

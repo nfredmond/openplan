@@ -82,6 +82,7 @@ function projectContext(stageGateSummary: ProjectStageGateSummary): ProjectAssis
       openCount: 0,
       closingSoonCount: 0,
       overdueDecisionCount: 0,
+      activePursueCount: 0,
       pursueCount: 0,
       awardCount: 0,
       awardRecordCount: 0,

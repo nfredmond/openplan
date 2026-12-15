@@ -21,7 +21,8 @@ import {
 } from "@/lib/assistant/rtp-packet-posture";
 import { buildInvoiceTriageHref, buildInvoicingHref } from "@/lib/invoicing/triage-links";
 import { resolveWorkspaceCommandHref } from "@/lib/operations/grants-links";
-import { FUNDING_CLOSING_SOON_WINDOW_DAYS } from "@/lib/operations/funding-decision-status";
+import { isDeadlinePast } from "@/lib/work/deadlines";
+import { FUNDING_CLOSING_SOON_WINDOW_DAYS, isPendingFundingDecision } from "@/lib/operations/funding-decision-status";
 import {
   buildRtpReleaseReviewSummary,
   parseStoredRtpPublicReviewSummary,
@@ -344,7 +345,7 @@ function buildWorkspaceOperations(context: WorkspaceAssistantContext): Assistant
             reason: "The workspace queue already knows the lead funding opportunity that still needs a pursue decision, so Planner Agent can advance it directly from the shared grants board.",
             approval: "approval_required",
             auditEvent: "assistant.operation.workspace.advance_funding_opportunity",
-            auditNote: "Updates the lead funding opportunity decision through the normal route, and the change is recorded in the activity log so the workspace has a a recorded decision to pursue or skip.",
+            auditNote: "Updates the lead funding opportunity decision through the normal route, and the change is recorded in the activity log so the workspace has a recorded decision to pursue or skip.",
             executeAction: {
               kind: "update_funding_opportunity_decision",
               opportunityId: fundingDecisionCommand.targetOpportunityId,
@@ -747,6 +748,14 @@ function buildWorkspaceOperations(context: WorkspaceAssistantContext): Assistant
  */
 const STAGE_GATE_HOLD_ARTIFACT_LIMIT = 50;
 
+// Recheck the decision in supplied contexts before displaying a proposal or building an action.
+export function pendingAssistantFundingLead(summary: ProjectAssistantContext["fundingSummary"] | ProgramAssistantContext["fundingSummary"]) {
+  const lead = summary.leadOpportunity;
+  return lead && lead.hasSourceBackedIssuance === false && !isDeadlinePast(lead.closesAt, new Date())
+    && isPendingFundingDecision({ opportunityStatus: lead.status, decisionState: lead.decisionState })
+    ? lead : null;
+}
+
 function buildProjectOperations(context: ProjectAssistantContext): AssistantQuickLink[] {
   const gateHoldEvidenceIds = (context.stageGateSummary.nextGate?.requiredEvidenceIds ?? []).slice(
     0,
@@ -757,9 +766,7 @@ function buildProjectOperations(context: ProjectAssistantContext): AssistantQuic
     && !context.fundingSummary.opportunitiesUnavailable
     && !context.unreadable?.some((failure) => failure.label === "funding opportunities");
   const leadFundingOpportunity = opportunitiesAvailable
-    && !context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance
-    && context.fundingSummary.leadOpportunity?.status !== "awarded"
-      ? context.fundingSummary.leadOpportunity : null;
+    ? pendingAssistantFundingLead(context.fundingSummary) : null;
   const leadAwardOpportunity = context.fundingSummary.leadAwardOpportunity;
   const awardRecordCount = opportunitiesAvailable ? context.fundingSummary.awardRecordCount : null;
   const awardCount = context.fundingSummary.awardCount;
@@ -829,17 +836,17 @@ function buildProjectOperations(context: ProjectAssistantContext): AssistantQuic
           },
         })
       : null,
-    opportunitiesAvailable && (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.pursueCount === 0 && leadFundingOpportunity
+    opportunitiesAvailable && (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.activePursueCount === 0 && leadFundingOpportunity
       ? quickLink("project-advance-funding-opportunity", "Mark lead opportunity pursue", `/projects/${context.project.id}#project-funding-opportunities`, {
           targetKind: "project",
           actionClass: "review_controls",
           executionMode: "future_agent_action",
           priority: "primary",
           statusLabel: leadFundingOpportunity.status === "open" ? "Decision needed" : "Queue next grant",
-          reason: `No linked opportunity is currently marked pursue, so ${leadFundingOpportunity.title} is the cleanest next grant decision to advance on this project.`,
+          reason: `Review ${leadFundingOpportunity.title} before deciding whether to pursue it. No other active pursuit is recorded.`,
           approval: "approval_required",
           auditEvent: "assistant.operation.project.advance_funding_opportunity",
-          auditNote: "Updates the lead funding opportunity decision through the normal route, and the change is recorded in the activity log so the project has a a recorded decision to pursue or skip.",
+          auditNote: "Updates the lead funding opportunity decision through the normal route, and the change is recorded in the activity log so the project has a recorded decision to pursue or skip.",
           executeAction: {
             kind: "update_funding_opportunity_decision",
             opportunityId: leadFundingOpportunity.id,
@@ -1465,9 +1472,7 @@ function buildProgramOperations(context: ProgramAssistantContext): AssistantQuic
     && !context.fundingSummary.opportunitiesUnavailable
     && !context.unreadable?.some((failure) => failure.label === "funding opportunities");
   const leadFundingOpportunity = opportunitiesAvailable
-    && !context.fundingSummary.leadOpportunity?.hasSourceBackedIssuance
-    && context.fundingSummary.leadOpportunity?.status !== "awarded"
-      ? context.fundingSummary.leadOpportunity : null;
+    ? pendingAssistantFundingLead(context.fundingSummary) : null;
   const leadAwardOpportunity = context.fundingSummary.leadAwardOpportunity;
   const awardRecordCount = opportunitiesAvailable ? context.fundingSummary.awardRecordCount : null;
   const awardCount = context.fundingSummary.awardCount;
@@ -1533,17 +1538,17 @@ function buildProgramOperations(context: ProgramAssistantContext): AssistantQuic
           },
         })
       : null,
-    opportunitiesAvailable && (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.pursueCount === 0 && leadFundingOpportunity
+    opportunitiesAvailable && (context.fundingSummary.opportunityCount ?? 0) > 0 && context.fundingSummary.activePursueCount === 0 && leadFundingOpportunity
       ? quickLink("program-advance-funding-opportunity", "Mark lead opportunity pursue", `/programs/${context.program.id}#program-funding-opportunities`, {
           targetKind: "program",
           actionClass: "review_controls",
           executionMode: "future_agent_action",
           priority: "primary",
           statusLabel: leadFundingOpportunity.status === "open" ? "Decision needed" : "Queue next grant",
-          reason: `No linked package opportunity is currently marked pursue, so ${leadFundingOpportunity.title} is the cleanest next funding decision to advance from this package.`,
+          reason: `Review ${leadFundingOpportunity.title} before deciding whether to pursue it. No other active pursuit is recorded.`,
           approval: "approval_required",
           auditEvent: "assistant.operation.program.advance_funding_opportunity",
-          auditNote: "Updates the lead funding opportunity decision through the normal route, and the change is recorded in the activity log so this package has a a recorded decision to pursue or skip.",
+          auditNote: "Updates the lead funding opportunity decision through the normal route, and the change is recorded in the activity log so this package has a recorded decision to pursue or skip.",
           executeAction: {
             kind: "update_funding_opportunity_decision",
             opportunityId: leadFundingOpportunity.id,
