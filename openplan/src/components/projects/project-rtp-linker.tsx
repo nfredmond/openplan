@@ -348,7 +348,7 @@ export function ProjectRtpLinker({
               </p>
             ) : attachableCycles.length === 0 ? (
               <p className="text-xs text-muted-foreground">
-                Every RTP cycle in this workspace is already linked to this project.
+                Every available RTP cycle is already linked to this project.
               </p>
             ) : null}
           </form>

@@ -2946,7 +2946,12 @@ describe("ProjectDetailPage", () => {
       await renderPage();
       const board = crosslinkBoard();
       expect(within(board).getByText("The latest crash data request failed.")).toBeVisible();
-      expect(within(board).getByText("This request cannot establish how many crashes occurred.")).toBeVisible();
+      const request = crosslinkRow("Safety evidence");
+      expect(within(request).getByText("Open Safety to check request status and coverage before citing crash counts.")).toBeVisible();
+      const disclosure = request.querySelector("summary");
+      expect(disclosure).toBeVisible();
+      fireEvent.click(disclosure!);
+      expect(within(request).getByText("This request cannot establish how many crashes occurred.")).toBeVisible();
       expect(within(board).queryByText(/0 ingested|returned no crash records|No crash acquisition/)).toBeNull();
       expect(screen.getByTestId("project-rtp-linker")).toHaveAttribute(
         "data-crash-notice", "The latest crash data request failed. No completed crash data is available. Crash totals are unknown."

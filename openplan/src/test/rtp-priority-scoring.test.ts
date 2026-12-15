@@ -78,7 +78,7 @@ describe("tierForComposite", () => {
 describe("buildRtpPriorityRationale", () => {
   it("ranks drivers by weighted contribution and writes a narrative citing the top criteria", () => {
     const rationale = buildRtpPriorityRationale({ community_support: 3, vmt_reduction: 3, ghg_reduction: 2 }, CA_CRITERIA);
-    // vmt (3/3*3=3) > ghg (2/3*3=2) > community_support (3/3*2=2, tiebreak alpha)
+    // VMT contributes 3. Community support and GHG each contribute 2, in label order.
     expect(rationale.drivers[0].key).toBe("vmt_reduction");
     expect(rationale.narrative).toMatch(/Scores \d+\/100/);
     expect(rationale.narrative.toLowerCase()).toContain("reduces vmt");
@@ -96,7 +96,7 @@ describe("buildRtpPriorityRationale", () => {
     expect(rationale.narrative).toBe(
       'Scores 11/100 (partial score). Recorded ratings cover 1 of 8 criteria. The score includes the weight of every criterion. Unrated criteria remain unassessed and contribute no points. The largest contribution comes from "Improves safety" (moderate). This criterion addresses federal priorities (23 CFR 450.306(b)(2)).',
     );
-    expect(rationale.narrative).not.toMatch(/strongest contributions|it advances|proves|eligib|complian|[\u2014:;]/i);
+    expect(rationale.narrative).not.toMatch(/strongest contributions|it advances|\bproves\b|eligib|complian|[\u2014:;]/i);
   });
 
   it("reports full coverage without implying any criterion is unrated", () => {
@@ -122,9 +122,9 @@ describe("buildRtpPriorityRationale", () => {
   it("quotes leading criterion names with acronyms, ratings and priority levels intact", () => {
     const rationale = buildRtpPriorityRationale({ vmt_reduction: 3, ghg_reduction: 2, community_support: 3, regional_priority: 1 }, CA_CRITERIA);
     expect(rationale.drivers.map((driver) => driver.key)).toEqual([
-      "vmt_reduction", "ghg_reduction", "community_support", "regional_priority",
+      "vmt_reduction", "community_support", "ghg_reduction", "regional_priority",
     ]);
-    expect(rationale.narrative).toContain('The largest contributions come from "Reduces VMT" (high), "Reduces GHG emissions" (moderate), and "Community-identified priority" (high).');
+    expect(rationale.narrative).toContain('The largest contributions come from "Reduces VMT" (high), "Community-identified priority" (high), and "Reduces GHG emissions" (moderate).');
     expect(rationale.narrative).toContain("These criteria address state and local priorities");
     expect(rationale.narrative).not.toContain('"Regional / county priority"');
     expect(rationale.narrative).not.toContain(US_CA_RTP_PRIORITY_FRAMEWORK.policyBasis.regional_priority);
@@ -137,7 +137,7 @@ describe("buildRtpPriorityRationale", () => {
     const ca = buildRtpPriorityRationale(scores, CA_CRITERIA);
     const federal = buildRtpPriorityRationale(scores, federalCriteria);
     expect(federal.summary).toEqual(ca.summary);
-    expect(ca.narrative).toContain("CEQA §15064.3 · SB 743, SB 375 · CARB Scoping Plan");
+    expect(ca.narrative).toContain("SB 375 · CARB Scoping Plan, CEQA §15064.3 · SB 743");
     expect(federal.narrative).toContain("23 CFR 450.306(b)(5)");
     expect(federal.narrative.split("23 CFR 450.306(b)(5)")).toHaveLength(2);
     expect(federal.narrative).not.toMatch(/CEQA|SB 743|SB 375|CARB/);

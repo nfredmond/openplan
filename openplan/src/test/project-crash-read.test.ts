@@ -3,6 +3,8 @@ import { readProjectSafety } from "@/app/(app)/projects/[projectId]/_components/
 import { SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION } from "@/lib/safety/crash-evidence";
 import { createFakeSupabase } from "./helpers/fake-my-work-tables";
 
+vi.mock("server-only", () => ({}));
+
 const project = { workspace_id: "owner", id: "p1" };
 const ready = {
   id: "completed", workspace_id: project.workspace_id, project_id: project.id,

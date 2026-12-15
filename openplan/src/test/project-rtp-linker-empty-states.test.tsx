@@ -84,7 +84,7 @@ describe("ProjectRtpLinker — an empty cycle list says which emptiness it is", 
       ],
     });
 
-    expect(screen.getByText(/Every RTP cycle in this workspace is already linked/)).toBeInTheDocument();
+    expect(screen.getByText(/Every available RTP cycle is already linked/)).toBeInTheDocument();
     expect(screen.queryByText(/This workspace has no RTP cycles yet/)).not.toBeInTheDocument();
   });
 });
