@@ -377,7 +377,19 @@ async function inspect(o) {
     if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method())) {
       const u = new URL(request.url());
       const expected = authorized && u.origin === ORIGIN && u.pathname === '/api/invoicing/invoices/' + p.probeId && request.method() === 'PATCH';
-      if (!expected) report.unexpectedWriteCount += 1;
+      if (!expected) {
+        report.unexpectedWriteCount += 1;
+        // Keep the refusal. Only classify fixed public route names and hash other paths.
+        report.unexpectedKinds ??= [];
+        if (report.unexpectedKinds.length < 4) report.unexpectedKinds.push({
+          stage: report.observations.at(-1)?.stage || 'before',
+          method: ['POST','PUT','DELETE','PATCH'].includes(request.method()) ? request.method() : 'other',
+          local: u.origin === ORIGIN, sameInvoice: u.pathname === '/api/invoicing/invoices/' + p.probeId,
+          route: ['/invoicing','/grants','/api/client-errors','/api/assistant/context','/auth/v1/token','/api/assistant','/api/assistant/threads'].includes(u.pathname) ? u.pathname : 'other',
+          pathHash: sha(u.pathname), kind: request.resourceType(), hasQuery: Boolean(u.search),
+          hasAction: Boolean(request.headers()['next-action']), rsc: Boolean(request.headers().rsc)
+        });
+      }
       else { pendingWrites.push(request); authorized = null; }
     }
   };
