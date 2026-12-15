@@ -15,6 +15,13 @@ VERSION = '20261212022752'
 MIGRATION = VERSION + '_reimbursement_retention_and_ceiling.sql'
 MIGRATION_HASH = '0030d9a0889c965d161ab5dd52e5fdb9547f9552eee7569eab6c7b139c732517'
 COUNT = 459
+if os.environ.get('SCOPE') == 'controls':
+    PIN = '879f4d544d5709ac3e07a44054869e86e6d7949a'
+    TREE = '89326836e6ad416f3f61ebadca24565cac7579a0'
+    VERSION = '20261215000200'
+    MIGRATION = VERSION + '_measure_allocation_cap_custody.sql'
+    MIGRATION_HASH = 'b019332389ff526e8269b2e6366a084b9016d343f2a1a1461abeadde69eb913d'
+    COUNT = 461
 if os.environ.get('SCOPE') =='recipient459':
     PIN = 'cbcbfdfd4bb1bf3a36e1b3854fa60c1886be7bbd'
     TREE = 'ab386902568c08d811529b04bab87cbbc1460cd8'
@@ -450,7 +457,7 @@ def main():
     require(os.environ.get('GITHUB_REPOSITORY')=='nfredmond/openplan' and os.environ.get('GITHUB_REF')=='refs/heads/work/rehearsal-runner-20261213'
         and os.environ.get('GITHUB_EVENT_NAME')=='workflow_dispatch' and os.environ.get('GITHUB_ACTOR')=='nfredmond','manual run only')
     scope=os.environ.get('SCOPE')
-    required={'all':['report','finance','county','city','tribal-area'],'report':['report'],'report458':['report'],'finance':['finance'],'awards':['county','city','tribal-area'],'rail':['tribal-area'],'queue':['queue'],'delivery':['queue','report','county'],'recipient459':['recipient']}[scope]
+    required={'all':['report','finance','county','city','tribal-area'],'report':['report'],'report458':['report'],'finance':['finance'],'awards':['county','city','tribal-area'],'rail':['tribal-area'],'queue':['queue'],'delivery':['queue','report','county'],'recipient459':['recipient'],'controls':[]}[scope]
     record('Check application and test boundary')
     source()
     prepare()
@@ -460,6 +467,10 @@ def main():
     for pkg in [APP,REPO/'qa-harness']:
         require(launch('npm','ci','--no-audit','--no-fund',cwd=pkg,seconds=400)==0,'package install')
     source()
+    if scope=='controls':
+        from financial_controls import controls
+        controls(APP, CHECKS, OUTPUT, ENV, source, record, receipt, require)
+        return
     if scope=='recipient459':
         require(launch('node',CHECKS/'recipient/static-check.cjs',seconds=90)==0,'recipient controls')
         table_checks()

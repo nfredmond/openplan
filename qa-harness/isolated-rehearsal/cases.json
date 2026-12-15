@@ -1,0 +1,249 @@
+{
+  "files": [
+    "assistant-chat-context.test.ts",
+    "billing-invoice-records.test.ts",
+    "dashboard-chart-view.test.tsx",
+    "dashboard-coming-up.test.ts",
+    "dashboard-day-refresh.test.tsx",
+    "dashboard-page.test.tsx",
+    "deadline-windows.test.ts",
+    "first-run-checklist.test.tsx",
+    "grants-page.test.tsx",
+    "jurisdiction-readiness-registry.test.ts",
+    "labels-are-sentence-case.test.ts",
+    "measure-allocate-route.test.ts",
+    "measure-allocation-arithmetic.test.ts",
+    "measure-basis-history-editor.test.tsx",
+    "measure-claim-document-custody.test.tsx",
+    "measure-claim-routes.test.ts",
+    "measure-oversight-public-page.test.tsx",
+    "measure-oversight-routes.test.ts",
+    "measure-oversight-statement.test.ts",
+    "measure-period-page.test.tsx",
+    "measure-period-write.test.ts",
+    "measure-receipt-ledger.test.ts",
+    "measure-reserve-grouping.test.ts",
+    "measure-reserve-reconciliation.test.ts",
+    "palette-text-clears-every-surface.test.ts",
+    "planner-copy-says-the-plain-thing.test.ts",
+    "project-spine-board.test.tsx",
+    "published-ceiling.test.tsx",
+    "screening-grade-has-one-explanation.test.tsx",
+    "the-measure-fund-is-reachable.test.tsx",
+    "the-register-caption-matches-its-figure.test.tsx",
+    "workspace-lane-counts-cannot-fake-a-zero.test.ts",
+    "workspace-summary.test.ts"
+  ],
+  "lint": [
+    "src/app/(app)/programs/[programId]/measure/page.tsx",
+    "src/app/(published)/measure/[shareToken]/page.tsx",
+    "src/app/api/measures/[measureId]/periods/[periodId]/allocate/route.ts",
+    "src/components/measures/claim-decision-controls.tsx",
+    "src/lib/measures/allocation.ts",
+    "src/lib/measures/oversight.ts",
+    "src/lib/measures/receipts.ts",
+    "src/lib/measures/statement-purposes.ts",
+    "src/test/measure-allocate-route.test.ts",
+    "src/test/measure-allocation-arithmetic.test.ts",
+    "src/test/measure-claim-document-custody.test.tsx",
+    "src/test/measure-oversight-public-page.test.tsx",
+    "src/test/measure-oversight-routes.test.ts",
+    "src/test/measure-period-page.test.tsx",
+    "src/test/measure-receipt-ledger.test.ts",
+    "src/app/(app)/dashboard/page.tsx",
+    "src/components/dashboard/coming-up-rail.tsx",
+    "src/components/dashboard/dashboard-day-refresh.tsx",
+    "src/lib/dashboard/coming-up.ts",
+    "src/lib/dashboard/deadline-series.ts",
+    "src/lib/dashboard/workspace-dates.ts",
+    "src/test/dashboard-chart-view.test.tsx",
+    "src/test/dashboard-coming-up.test.ts",
+    "src/test/dashboard-page.test.tsx",
+    "src/test/deadline-windows.test.ts",
+    "src/test/dashboard-day-refresh.test.tsx"
+  ],
+  "cases": [
+    [
+      "src/lib/dashboard/workspace-dates.ts",
+      "// Missing tables cannot establish an empty calendar.",
+      "// Missing tables cannot establish an empty calendar. (calendar check)",
+      "deadline-windows.test.ts dashboard-coming-up.test.ts dashboard-chart-view.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/dashboard/page.tsx",
+      "function unavailableSentence(",
+      "/* comment only */ function unavailableSentence(",
+      "dashboard-page.test.tsx",
+      ""
+    ],
+    [
+      "src/lib/dashboard/workspace-dates.ts",
+      "return { rows: [], failed: false, pending: true, capped: false };",
+      "return { rows: [], failed: false, pending: false, capped: false };",
+      "deadline-windows.test.ts",
+      "separates missing calendar"
+    ],
+    [
+      "src/lib/dashboard/coming-up.ts",
+      "Check My Work for additional items.",
+      "My Work lists them all.",
+      "dashboard-coming-up.test.ts",
+      "cap"
+    ],
+    [
+      "src/app/(app)/dashboard/page.tsx",
+      "...pendingLabels(backlog, true),",
+      "",
+      "dashboard-page.test.tsx",
+      "names unavailable overdue"
+    ],
+    [
+      "src/app/(app)/dashboard/page.tsx",
+      "...workspaceDates.pending,",
+      "",
+      "dashboard-page.test.tsx",
+      "discloses an unavailable workspace calendar"
+    ],
+    [
+      "src/lib/dashboard/deadline-series.ts",
+      "if (pending) {",
+      "if (false) {",
+      "dashboard-chart-view.test.tsx",
+      "keeps incomplete, failed and genuinely empty reads distinct"
+    ],
+    [
+      "src/lib/measures/receipts.ts",
+      "(running.get(clause) ?? BigInt(0)) + cents",
+      "cents + (running.get(clause) ?? BigInt(0))",
+      "measure-allocate-route.test.ts measure-receipt-ledger.test.ts measure-allocation-arithmetic.test.ts",
+      ""
+    ],
+    [
+      "src/lib/measures/receipts.ts",
+      "!selectedStart || day <= selectedStart",
+      "true",
+      "measure-receipt-ledger.test.ts measure-allocate-route.test.ts",
+      "keeps Q1 at 80"
+    ],
+    [
+      "src/lib/measures/receipts.ts",
+      "if (!uncapped && !capped) return unreadable;",
+      "",
+      "measure-receipt-ledger.test.ts",
+      "refuses unreadable recorded metadata"
+    ],
+    [
+      "src/lib/measures/receipts.ts",
+      "day >= selectedStart",
+      "day > selectedStart",
+      "measure-receipt-ledger.test.ts",
+      "includes peers with the same period start"
+    ],
+    [
+      "src/lib/measures/allocation.ts",
+      "if (otherTaken + taken > laterCap)",
+      "if (false)",
+      "measure-allocation-arithmetic.test.ts measure-allocate-route.test.ts",
+      "refuses an earlier correction exceeding"
+    ],
+    [
+      "src/lib/measures/allocation.ts",
+      "if (otherTaken + taken > laterCap)",
+      "if (otherTaken + taken >= laterCap)",
+      "measure-allocation-arithmetic.test.ts",
+      "accepts exact equality against a later lower limit"
+    ],
+    [
+      "src/lib/measures/fund.ts",
+      "\"cap_amount, cap_basis, cap_status, allocation_rule_id, stated_by, stated_on\"",
+      "\"cap_status, allocation_rule_id, stated_by, stated_on\"",
+      "measure-allocate-route.test.ts",
+      "counts prior deductions on later pages"
+    ],
+    [
+      "src/app/api/measures/[measureId]/periods/[periodId]/allocate/route.ts",
+      "details: \"Nothing was allocated. Check the period, purpose, amount and recorded limit of each deduction, then try again.\",",
+      "details: `Nothing was allocated. ${capWindow.message}`,",
+      "measure-allocate-route.test.ts",
+      "refuses to allocate at all when the recorded takes cannot be read"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "const recordMismatch = !claim.periodLabel || claim.recordMismatch;",
+      "const recordMismatch = claim.recordMismatch || !claim.periodLabel;",
+      "measure-claim-document-custody.test.tsx measure-period-page.test.tsx",
+      ""
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "if (recordMismatch && next !== \"withdrawn\" && next !== \"denied\") return false;",
+      "",
+      "measure-period-page.test.tsx",
+      "allows closing a historical period_id mismatch"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "{claim.updatedAt\n            ? allowed.map",
+      "{claim.updatedAt && claim.periodLabel\n            ? allowed.map",
+      "measure-claim-document-custody.test.tsx",
+      "lets a writer withdraw a historical mismatch"
+    ],
+    [
+      "src/components/measures/claim-decision-controls.tsx",
+      "{claim.updatedAt\n            ? allowed.map",
+      "{true\n            ? allowed.map",
+      "measure-claim-document-custody.test.tsx",
+      "keeps every transition closed without a saved version"
+    ],
+    [
+      "src/app/(app)/programs/[programId]/measure/page.tsx",
+      "!recipientNameById.has(line.recipientId ?? \"\")",
+      "false",
+      "measure-period-page.test.tsx",
+      "allows closing a historical recipient_id mismatch"
+    ],
+    [
+      "src/app/(app)/programs/[programId]/measure/page.tsx",
+      "claimPeriod.fiscal_year_label !== record?.fiscal_year_label ||",
+      "",
+      "measure-period-page.test.tsx",
+      "allows closing a historical fiscal_year_label mismatch"
+    ],
+    [
+      "src/lib/measures/statement-purposes.ts",
+      "const splitClaim = Boolean(category && ruleId && ruleId !== effective?.id && amount?.claimedGross);",
+      "const splitClaim = Boolean(ruleId && category && ruleId !== effective?.id && amount?.claimedGross);",
+      "measure-oversight-public-page.test.tsx measure-oversight-routes.test.ts",
+      ""
+    ],
+    [
+      "src/lib/measures/statement-purposes.ts",
+      "const splitClaim = Boolean(category && ruleId && ruleId !== effective?.id && amount?.claimedGross);",
+      "const splitClaim = false;",
+      "measure-oversight-public-page.test.tsx measure-oversight-routes.test.ts",
+      "separates a reused category code"
+    ],
+    [
+      "src/lib/measures/statement-purposes.ts",
+      "const splitClaim = Boolean(category && ruleId && ruleId !== effective?.id && amount?.claimedGross);",
+      "const splitClaim = false;",
+      "measure-oversight-public-page.test.tsx",
+      "uses the saved allocation rule even when a later amendment is backdated"
+    ],
+    [
+      "src/app/(published)/measure/[shareToken]/page.tsx",
+      "allocationsAvailable: !allocationsResult.error,",
+      "allocationsAvailable: true,",
+      "measure-oversight-public-page.test.tsx",
+      "discards a partial measure_allocations read"
+    ],
+    [
+      "src/app/(published)/measure/[shareToken]/page.tsx",
+      "? \"Claim purpose unconfirmed\"",
+      "? row.label",
+      "measure-oversight-public-page.test.tsx",
+      "uses the saved allocation rule even when a later amendment is backdated"
+    ]
+  ]
+}
