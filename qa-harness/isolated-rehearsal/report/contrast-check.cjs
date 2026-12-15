@@ -52,7 +52,9 @@ function startSession(el) {
   const ancestors = [];
   for (let p = el; p; p = p.parentElement) ancestors.push({ el: p, x: p.scrollLeft, y: p.scrollTop });
   const windowScroll = [scrollX, scrollY];
-  const pointerLedger = new Map();
+  const initialSheets = [...document.adoptedStyleSheets];
+  const sameSheets = sheets => document.adoptedStyleSheets.length === sheets.length &&
+    sheets.every((sheet, i) => document.adoptedStyleSheets[i] === sheet);
   const box = r => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
   const arrival = box(el.getBoundingClientRect());
   const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -100,16 +102,20 @@ function startSession(el) {
       }
     }
     let clippedGlyphs = 0, blockedPoints = 0, samplePoints = 0;
-    // elementFromPoint otherwise ignores a pointer-events:none cover. Make
-    // those boxes hit-testable only during this synchronous measurement. This
-    // changes no paint or layout, and every inline style is restored in finally.
-    const pointerStyles = [];
+    // Include pointerless covers in the synchronous hit test. Touching every
+    // inline style can change SVG serialization and trigger page observers.
+    // Use one private constructable sheet and verify its complete removal.
+    const pointerSheet = new CSSStyleSheet();
+    pointerSheet.replaceSync('* { pointer-events: auto !important; }');
+    const priorSheets = [...document.adoptedStyleSheets];
+    const pointerless = [...document.querySelectorAll('*')].filter(p => getComputedStyle(p).pointerEvents === 'none');
     try {
-      for (const p of document.querySelectorAll('*')) {
+      document.adoptedStyleSheets = [...priorSheets, pointerSheet];
+      for (const p of pointerless) {
         if (getComputedStyle(p).pointerEvents !== 'none') continue;
-        pointerStyles.push({ el: p, style: p.getAttribute('style') });
-        if (!pointerLedger.has(p)) pointerLedger.set(p, p.getAttribute('style'));
-        p.style.setProperty('pointer-events', 'auto', 'important');
+        const b = p.getBoundingClientRect();
+        if (b.width && b.height && glyphs.some(r => b.right > r.left && b.left < r.right &&
+            b.top < r.bottom && b.bottom > r.top)) missing.push('pointerless-cover-not-testable');
       }
       for (const r of glyphs) {
         let clipped = r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight;
@@ -127,11 +133,11 @@ function startSession(el) {
         }
       }
     } finally {
-      for (const row of pointerStyles.reverse()) {
-        if (row.style === null) row.el.removeAttribute('style'); else row.el.setAttribute('style', row.style);
-      }
+      document.adoptedStyleSheets = priorSheets;
     }
-    if (pointerStyles.some(row => row.el.getAttribute('style') !== row.style)) missing.push('pointer-styles-not-restored');
+    if (!sameSheets(priorSheets) || pointerless.some(p => getComputedStyle(p).pointerEvents !== 'none')) {
+      missing.push('pointer-styles-not-restored');
+    }
     const weight = parseFloat(s.fontWeight), fontSize = parseFloat(s.fontSize);
     const panel = ancestors.map(row => row.el).find(p => p.matches('dialog[open]') || /(auto|scroll)/.test(getComputedStyle(p).overflowY));
     return { viewport: { width: innerWidth, height: innerHeight, dpr: devicePixelRatio }, arrival,
@@ -147,16 +153,13 @@ function startSession(el) {
     async hideInk() { el.style.setProperty('-webkit-text-fill-color', 'transparent', 'important'); await frame(); },
     async showInk() { showInk(); await frame(); },
     async restore() {
-      for (const [p, saved] of pointerLedger) {
-        if (saved === null) p.removeAttribute('style'); else p.setAttribute('style', saved);
-      }
       showInk();
       for (const row of [...ancestors].reverse()) row.el.scrollTo({ left: row.x, top: row.y, behavior: 'instant' });
       scrollTo({ left: windowScroll[0], top: windowScroll[1], behavior: 'instant' });
       await frame();
       const final = box(el.getBoundingClientRect());
       return { stylesRestored: el.isConnected && el.getAttribute('style') === style,
-        pointerStylesRestored: [...pointerLedger].every(([p, saved]) => p.isConnected && p.getAttribute('style') === saved),
+        pointerStylesRestored: sameSheets(initialSheets),
         scrollRestored: ancestors.every(row => Math.abs(row.el.scrollLeft - row.x) <= 1 && Math.abs(row.el.scrollTop - row.y) <= 1) && Math.abs(scrollX - windowScroll[0]) <= 1 && Math.abs(scrollY - windowScroll[1]) <= 1,
         positionRestored: Object.keys(arrival).every(key => Math.abs(final[key] - arrival[key]) <= 1) };
     },
@@ -214,7 +217,7 @@ async function paintMetrics(page, session, info, sharp) {
     }
     return { minContrast: Number.isFinite(minContrast) ? minContrast : null, maxContrast, sampledPixels, glyphsWithoutInk,
       effectiveAlpha: alpha, backgroundMin, backgroundMax, maxRepeatDelta,
-      missing: [...(!stableGeometry ? ['geometry-changed-during-pair'] : []), ...(!stablePaint ? ['foreground-changed-during-pair'] : []), ...(maxRepeatDelta > 1 ? ['unstable-visible-pixels'] : []), ...(!sampledPixels ? ['no-background-pixels'] : [])] };
+      missing: [...hiddenInfo.missing, ...after.missing, ...(!stableGeometry ? ['geometry-changed-during-pair'] : []), ...(!stablePaint ? ['foreground-changed-during-pair'] : []), ...(maxRepeatDelta > 1 ? ['unstable-visible-pixels'] : []), ...(!sampledPixels ? ['no-background-pixels'] : [])] };
   } finally {
     // No capture is written to disk or returned. Existing protected captures
     // remain the sole images retained by the runner.
