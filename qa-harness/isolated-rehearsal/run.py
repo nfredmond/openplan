@@ -106,7 +106,12 @@ def prepare():
     migrations=APP/'supabase/migrations'
     destination=STACK/'supabase/migrations'
     if MEASURE_SQL:
-        from measure_packet import MIGRATIONS
+        from measure_packet import MIGRATIONS, IMAGE
+        # Match the hosted capture's PostgreSQL release. Nothing links this disposable project to a host.
+        version_pin=STACK/'supabase/.temp/postgres-version'
+        version_pin.parent.mkdir()
+        require(IMAGE=='public.ecr.aws/supabase/postgres:17.11.0.006','reviewed database image')
+        version_pin.write_text(IMAGE.split(':')[-1])
         all_files=sorted(migrations.glob('*.sql'))
         newest=[version+'_'+name+'.sql' for version,name,_ in MIGRATIONS]
         require(len(all_files)==461 and [p.name for p in all_files[-2:]]==newest,'measure source files')
