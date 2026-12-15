@@ -1048,6 +1048,64 @@ describe("assistant issuance guidance from complete scoped reads", () => {
     expect(response.findings.join(" ")).toContain("3 open or upcoming");
   });
 
+  it.each(["project", "program"] as const)("keeps historical %s decisions without hiding an open grant", async (kind) => {
+    const pending = { ...issuedOpportunity, id: "next", title: "Rural access", has_source_backed_issuance: false, closes_at: null, decision_due_at: null };
+    for (const prior of [
+      { opportunity_status: "archived", has_source_backed_issuance: false },
+      { opportunity_status: "closed", has_source_backed_issuance: false },
+      { opportunity_status: "open", has_source_backed_issuance: false, closes_at: "2000-01-01" },
+      { opportunity_status: "awarded", has_source_backed_issuance: false },
+      { opportunity_status: "open", has_source_backed_issuance: true },
+    ]) {
+      const context = await loadSuggestionFixture(kind, {
+        awards: [], invoices: [], opportunities: [{ ...issuedOpportunity, ...prior, decision_state: "pursue" }, pending],
+      });
+      expect(context.fundingSummary).toMatchObject({ pursueCount: 1, activePursueCount: 0, leadOpportunity: { id: "next" } });
+      expect(buildAssistantChatContextLines(context).join(" ")).toContain("1 marked pursue · 0 active pursuits");
+      const action = buildAssistantOperations(context).find((item) => item.id === `${kind}-advance-funding-opportunity`);
+      expect(action).toMatchObject({
+        approval: "approval_required",
+        executeAction: { kind: "update_funding_opportunity_decision", opportunityId: "next", decisionState: "pursue" },
+      });
+      expect(action?.reason).toContain("Review Rural access before deciding whether to pursue it.");
+      const facts = buildAssistantPreview(context).facts.join(" ");
+      expect(facts).toContain("Rural access is the lead grant decision to advance next.");
+      expect(facts).not.toContain("marked pursue yet");
+      const response = buildAssistantResponse(context, `${kind}-funding`);
+      expect(response.evidence).toContain("Pursue decisions: 1");
+      expect(response.findings).toContain("Lead decision to advance: Rural access.");
+    }
+  });
+
+  it.each(["project", "program"] as const)("does not suggest a second active %s pursuit", async (kind) => {
+    const pending = { ...issuedOpportunity, id: "pending", has_source_backed_issuance: false, closes_at: null, decision_due_at: null };
+    const context = await loadSuggestionFixture(kind, {
+      awards: [], invoices: [], opportunities: [pending, { ...pending, id: "active", decision_state: "pursue" }],
+    });
+    expect(context.fundingSummary).toMatchObject({ pursueCount: 1, activePursueCount: 1, leadOpportunity: { id: "pending" } });
+    expect(buildAssistantOperations(context).some((item) => item.id === `${kind}-advance-funding-opportunity`)).toBe(false);
+    expect(buildAssistantPreview(context).facts.join(" ")).not.toContain("lead grant decision to advance");
+    expect(buildAssistantResponse(context, `${kind}-funding`).findings.join(" ")).not.toContain("Lead decision to advance");
+  });
+
+  it.each(["project", "program"] as const)("only proposes pending %s grants with a current application window", async (kind) => {
+    const pending = { ...issuedOpportunity, has_source_backed_issuance: false, closes_at: null, decision_due_at: null };
+    for (const override of [
+      { opportunity_status: "closed" }, { opportunity_status: null }, { closes_at: "2000-01-01" },
+      ...["denied", "awarded", "skip", "under_review", "pursue", null].map((decision_state) => ({ decision_state })),
+    ]) {
+      const context = await loadSuggestionFixture(kind, { awards: [], invoices: [], opportunities: [{ ...pending, ...override }] });
+      expect(context.fundingSummary.leadOpportunity).toBeNull();
+      expect(buildAssistantOperations(context).some((item) => item.id === `${kind}-advance-funding-opportunity`)).toBe(false);
+    }
+    const expired = await loadSuggestionFixture(kind, {
+      awards: [], invoices: [], opportunities: [{ ...pending, closes_at: "2000-01-02", decision_due_at: "2000-01-01" }],
+    });
+    expect(expired.fundingSummary).toMatchObject({ overdueDecisionCount: 0, leadOverdueOpportunity: null });
+    const upcoming = await loadSuggestionFixture(kind, { awards: [], invoices: [], opportunities: [{ ...pending, opportunity_status: "upcoming" }] });
+    expect(upcoming.fundingSummary.leadOpportunity?.id).toBe("opportunity-issued");
+  });
+
   it.each(["project", "program"] as const)("recognizes an existing %s award link and does not reopen an issued decision", async (kind) => {
     const context = await loadSuggestionFixture(kind, { awards: [{ ...suggestionAward, funding_opportunity_id: "opportunity-issued" }], opportunities: [issuedOpportunity] });
     expect(context.fundingSummary.awardRecordCount).toBe(0);
@@ -1076,7 +1134,7 @@ describe("assistant issuance guidance from complete scoped reads", () => {
       const chatLines = buildAssistantChatContextLines(context);
       expect(chatLines).toContain("Funding opportunities are unassessed. Review the register before recommending a decision.");
       expect(chatLines).toContain("The number of award records needed is unassessed.");
-      expect(context.fundingSummary).toMatchObject({ opportunityCount: null, openCount: null, closingSoonCount: null, overdueDecisionCount: null, pursueCount: null, awardRecordCount: null, gapAmount: null });
+      expect(context.fundingSummary).toMatchObject({ opportunityCount: null, openCount: null, closingSoonCount: null, overdueDecisionCount: null, pursueCount: null, activePursueCount: null, awardRecordCount: null, gapAmount: null });
       expect(context.fundingSummary.leadOpportunity).toBeNull();
       expect(context.fundingSummary.leadAwardOpportunity).toBeNull();
       const actions = buildAssistantOperations(context);

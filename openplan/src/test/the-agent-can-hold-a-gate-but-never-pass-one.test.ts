@@ -352,6 +352,7 @@ describe("the quick link a planner clicks reaches the route it approved", () => 
       },
       fundingSummary: {
         opportunityCount: 0, openCount: 0, closingSoonCount: 0, overdueDecisionCount: 0,
+        activePursueCount: 0,
         pursueCount: 0, awardCount: 0, awardRecordCount: 0, fundingNeedAmount: null,
         gapAmount: null, requestedReimbursementAmount: null, uninvoicedAwardAmount: null,
         reimbursementStatus: null, reimbursementPacketCount: 0, exactInvoiceAwardRelink: null,

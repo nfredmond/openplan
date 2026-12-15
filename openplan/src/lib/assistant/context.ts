@@ -19,6 +19,7 @@ import {
   buildPlanReadiness,
   buildPlanWorkflowSummary,
 } from "@/lib/plans/catalog";
+import { isDeadlinePast } from "@/lib/work/deadlines";
 import { checkedFundingRead } from "@/lib/grants/award-handoff";
 import { resolveExactBillingInvoiceAwardMatch } from "@/lib/invoicing/invoice-records";
 import { buildProjectFundingStackSummary, type FundingAwardLike, type FundingInvoiceLike } from "@/lib/projects/funding";
@@ -617,6 +618,7 @@ export type ProjectAssistantContext = {
     closingSoonCount: number | null;
     overdueDecisionCount: number | null;
     pursueCount: number | null;
+    activePursueCount: number | null;
     awardCount: number;
     awardRecordCount: number | null;
     fundingNeedAmount: number | null;
@@ -879,6 +881,7 @@ export type ProgramAssistantContext = {
     closingSoonCount: number | null;
     overdueDecisionCount: number | null;
     pursueCount: number | null;
+    activePursueCount: number | null;
     awardCount: number;
     awardRecordCount: number | null;
     fundingNeedAmount: number | null;
@@ -1155,6 +1158,41 @@ function fundingDeadlineFacts(row: {
     closesAt: row.closes_at ?? null,
     decisionDueAt: row.decision_due_at ?? null,
   };
+}
+
+type AssistantFundingOpportunity = {
+  id: string;
+  title: string;
+  opportunity_status: string | null;
+  decision_state: string | null;
+  has_source_backed_issuance: boolean;
+  expected_award_amount?: number | null;
+  closes_at: string | null;
+  decision_due_at: string | null;
+  updated_at: string | null;
+};
+
+// Keep historical decisions in the register. A new decision needs an unissued call whose window has not closed.
+function currentFundingCalls(opportunities: AssistantFundingOpportunity[], now: Date) {
+  return opportunities.filter((row) =>
+    !row.has_source_backed_issuance && ["open", "upcoming"].includes(row.opportunity_status ?? "")
+    && !isDeadlinePast(row.closes_at, now)
+  );
+}
+
+function pendingFundingLead(current: AssistantFundingOpportunity[]) {
+  return current.filter((row) => isPendingFundingDecision(fundingDeadlineFacts(row))).sort((left, right) => {
+    const leftStatusPriority = left.opportunity_status === "open" ? 0 : left.opportunity_status === "upcoming" ? 1 : 2;
+    const rightStatusPriority = right.opportunity_status === "open" ? 0 : right.opportunity_status === "upcoming" ? 1 : 2;
+    if (leftStatusPriority !== rightStatusPriority) return leftStatusPriority - rightStatusPriority;
+    const leftDueAt = left.closes_at ?? left.decision_due_at;
+    const rightDueAt = right.closes_at ?? right.decision_due_at;
+    if (leftDueAt && rightDueAt) {
+      const dueDelta = new Date(leftDueAt).getTime() - new Date(rightDueAt).getTime();
+      if (dueDelta !== 0) return dueDelta;
+    }
+    return new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime();
+  })[0] ?? null;
 }
 
 // The existing query must include every row and its issuance assessment before advice is safe.
@@ -2322,17 +2360,7 @@ async function loadProjectContext(
     fundingOpportunitiesResult
   )
     ? []
-    : ((fundingOpportunitiesResult.data ?? []) as Array<{
-        id: string;
-        title: string;
-        opportunity_status: string | null;
-        decision_state: string | null;
-        has_source_backed_issuance: boolean;
-        expected_award_amount?: number | null;
-        closes_at: string | null;
-        decision_due_at: string | null;
-        updated_at: string | null;
-      }>);
+    : ((fundingOpportunitiesResult.data ?? []) as AssistantFundingOpportunity[]);
   const fundingAwards = collectUnlessPending(reads, ASSISTANT_READ_SUBJECTS.fundingAwards, fundingAwardsResult)
     ? []
     : ((fundingAwardsResult.data ?? []) as Array<FundingAwardLike & {
@@ -2365,33 +2393,17 @@ async function loadProjectContext(
     fundingAwards.map((award) => award.funding_opportunity_id).filter((value): value is string => Boolean(value))
   );
   const fundingStackSummary = buildProjectFundingStackSummary(projectFundingProfile, fundingAwards, fundingOpportunities, fundingInvoices);
-  const actionableFundingOpportunities = fundingOpportunities.filter(
-    (opportunity) => !opportunity.has_source_backed_issuance && !["awarded", "archived"].includes(opportunity.opportunity_status ?? "")
-  );
-  const leadFundingOpportunity = [...actionableFundingOpportunities].sort((left, right) => {
-    const leftDecisionPriority = left.decision_state === "skip" ? 2 : left.decision_state === "pursue" ? 1 : 0;
-    const rightDecisionPriority = right.decision_state === "skip" ? 2 : right.decision_state === "pursue" ? 1 : 0;
-    if (leftDecisionPriority !== rightDecisionPriority) return leftDecisionPriority - rightDecisionPriority;
-    const leftStatusPriority = left.opportunity_status === "open" ? 0 : left.opportunity_status === "upcoming" ? 1 : 2;
-    const rightStatusPriority = right.opportunity_status === "open" ? 0 : right.opportunity_status === "upcoming" ? 1 : 2;
-    if (leftStatusPriority !== rightStatusPriority) return leftStatusPriority - rightStatusPriority;
-    const leftDueAt = left.closes_at ?? left.decision_due_at;
-    const rightDueAt = right.closes_at ?? right.decision_due_at;
-    if (leftDueAt && rightDueAt) {
-      const dueDelta = new Date(leftDueAt).getTime() - new Date(rightDueAt).getTime();
-      if (dueDelta !== 0) return dueDelta;
-    }
-    return new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime();
-  })[0] ?? null;
+  const nowForDecisions = new Date();
+  const actionableFundingOpportunities = currentFundingCalls(fundingOpportunities, nowForDecisions);
+  const leadFundingOpportunity = pendingFundingLead(actionableFundingOpportunities);
   const leadAwardOpportunity = [...fundingOpportunities]
     .filter(
       (opportunity) =>
         !fundingAwardsResult.error && (opportunity.has_source_backed_issuance || opportunity.opportunity_status === "awarded") && !fundingAwardOpportunityIds.has(opportunity.id)
     )
     .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;
-  const deadlineNow = new Date();
-  const overdueMonitoredFundingOpportunities = fundingOpportunities.filter((opportunity) =>
-    !opportunity.has_source_backed_issuance && isOverdueFundingDecision(fundingDeadlineFacts(opportunity), deadlineNow)
+  const overdueMonitoredFundingOpportunities = actionableFundingOpportunities.filter((opportunity) =>
+    isOverdueFundingDecision(fundingDeadlineFacts(opportunity), nowForDecisions)
   );
   const leadOverdueFundingOpportunity = [...overdueMonitoredFundingOpportunities].sort((left, right) => {
     const leftDue = left.decision_due_at ? new Date(left.decision_due_at).getTime() : Number.POSITIVE_INFINITY;
@@ -2399,8 +2411,8 @@ async function loadProjectContext(
     if (leftDue !== rightDue) return leftDue - rightDue;
     return new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime();
   })[0] ?? null;
-  const closingSoonFundingOpportunities = fundingOpportunities.filter((opportunity) =>
-    !opportunity.has_source_backed_issuance && isClosingSoonFundingOpportunity(fundingDeadlineFacts(opportunity), deadlineNow)
+  const closingSoonFundingOpportunities = actionableFundingOpportunities.filter((opportunity) =>
+    isClosingSoonFundingOpportunity(fundingDeadlineFacts(opportunity), nowForDecisions)
   );
   const leadClosingFundingOpportunity = [...closingSoonFundingOpportunities].sort((left, right) => {
     const leftDueRaw = left.closes_at ?? left.decision_due_at;
@@ -2574,6 +2586,7 @@ async function loadProjectContext(
       openCount: opportunitiesAvailable ? fundingOpportunities.filter((opportunity) => ["open", "upcoming"].includes(opportunity.opportunity_status ?? "")).length : null,
       closingSoonCount: opportunitiesAvailable ? closingSoonFundingOpportunities.length : null,
       overdueDecisionCount: opportunitiesAvailable ? overdueMonitoredFundingOpportunities.length : null,
+      activePursueCount: opportunitiesAvailable ? actionableFundingOpportunities.filter((row) => row.decision_state === "pursue").length : null,
       pursueCount: opportunitiesAvailable ? fundingOpportunities.filter((opportunity) => opportunity.decision_state === "pursue").length : null,
       awardCount: fundingAwards.length,
       awardRecordCount: opportunitiesAvailable && !fundingAwardsResult.error ? fundingOpportunities.filter(
@@ -3284,17 +3297,7 @@ async function loadProgramContext(
   const explicitProjectCount = links.filter((link) => link.link_type === "project_record").length;
   const planCount = explicitPlanCount + (plansResult.data?.length ?? 0);
   const engagementCampaignCount = explicitCampaignCount + (campaignsResult.data?.length ?? 0);
-  const fundingOpportunities = (fundingOpportunitiesResult.data ?? []) as Array<{
-    id: string;
-    title: string;
-    opportunity_status: string | null;
-    decision_state: string | null;
-    has_source_backed_issuance: boolean;
-    expected_award_amount?: number | null;
-    closes_at: string | null;
-    decision_due_at: string | null;
-    updated_at: string | null;
-  }>;
+  const fundingOpportunities = (fundingOpportunitiesResult.data ?? []) as AssistantFundingOpportunity[];
   const projectFundingProfile = projectFundingProfileResult.data as {
     project_id: string;
     funding_need_amount: number | null;
@@ -3327,9 +3330,10 @@ async function loadProgramContext(
   const fundingOpenCount = fundingOpportunities.filter((opportunity) =>
     ["open", "upcoming"].includes(opportunity.opportunity_status ?? "")
   ).length;
-  const fundingDeadlineNow = new Date();
-  const closingSoonFundingOpportunities = fundingOpportunities.filter((opportunity) =>
-    !opportunity.has_source_backed_issuance && isClosingSoonFundingOpportunity(fundingDeadlineFacts(opportunity), fundingDeadlineNow)
+  const nowForDecisions = new Date();
+  const actionableFundingOpportunities = currentFundingCalls(fundingOpportunities, nowForDecisions);
+  const closingSoonFundingOpportunities = actionableFundingOpportunities.filter((opportunity) =>
+    isClosingSoonFundingOpportunity(fundingDeadlineFacts(opportunity), nowForDecisions)
   );
   const fundingClosingSoonCount = closingSoonFundingOpportunities.length;
   const leadClosingFundingOpportunity = [...closingSoonFundingOpportunities].sort((left, right) => {
@@ -3340,8 +3344,8 @@ async function loadProgramContext(
     if (leftDue !== rightDue) return leftDue - rightDue;
     return new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime();
   })[0] ?? null;
-  const overdueMonitoredFundingOpportunities = fundingOpportunities.filter((opportunity) =>
-    !opportunity.has_source_backed_issuance && isOverdueFundingDecision(fundingDeadlineFacts(opportunity), fundingDeadlineNow)
+  const overdueMonitoredFundingOpportunities = actionableFundingOpportunities.filter((opportunity) =>
+    isOverdueFundingDecision(fundingDeadlineFacts(opportunity), nowForDecisions)
   );
   const fundingOverdueDecisionCount = overdueMonitoredFundingOpportunities.length;
   const leadOverdueFundingOpportunity = [...overdueMonitoredFundingOpportunities].sort((left, right) => {
@@ -3350,25 +3354,8 @@ async function loadProgramContext(
     if (leftDue !== rightDue) return leftDue - rightDue;
     return new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime();
   })[0] ?? null;
-  const actionableFundingOpportunities = fundingOpportunities.filter(
-    (opportunity) => !opportunity.has_source_backed_issuance && !["awarded", "archived"].includes(opportunity.opportunity_status ?? "")
-  );
   const fundingPursueCount = fundingOpportunities.filter((opportunity) => opportunity.decision_state === "pursue").length;
-  const leadFundingOpportunity = [...actionableFundingOpportunities].sort((left, right) => {
-    const leftDecisionPriority = left.decision_state === "skip" ? 2 : left.decision_state === "pursue" ? 1 : 0;
-    const rightDecisionPriority = right.decision_state === "skip" ? 2 : right.decision_state === "pursue" ? 1 : 0;
-    if (leftDecisionPriority !== rightDecisionPriority) return leftDecisionPriority - rightDecisionPriority;
-    const leftStatusPriority = left.opportunity_status === "open" ? 0 : left.opportunity_status === "upcoming" ? 1 : 2;
-    const rightStatusPriority = right.opportunity_status === "open" ? 0 : right.opportunity_status === "upcoming" ? 1 : 2;
-    if (leftStatusPriority !== rightStatusPriority) return leftStatusPriority - rightStatusPriority;
-    const leftDueAt = left.closes_at ?? left.decision_due_at;
-    const rightDueAt = right.closes_at ?? right.decision_due_at;
-    if (leftDueAt && rightDueAt) {
-      const dueDelta = new Date(leftDueAt).getTime() - new Date(rightDueAt).getTime();
-      if (dueDelta !== 0) return dueDelta;
-    }
-    return new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime();
-  })[0] ?? null;
+  const leadFundingOpportunity = pendingFundingLead(actionableFundingOpportunities);
   const leadAwardOpportunity = [...fundingOpportunities]
     .filter(
       (opportunity) =>
@@ -3512,6 +3499,7 @@ async function loadProgramContext(
       openCount: opportunitiesAvailable ? fundingOpenCount : null,
       closingSoonCount: opportunitiesAvailable ? fundingClosingSoonCount : null,
       overdueDecisionCount: opportunitiesAvailable ? fundingOverdueDecisionCount : null,
+      activePursueCount: opportunitiesAvailable ? actionableFundingOpportunities.filter((row) => row.decision_state === "pursue").length : null,
       pursueCount: opportunitiesAvailable ? fundingPursueCount : null,
       awardCount: fundingAwards.length,
       awardRecordCount: opportunitiesAvailable && !fundingAwardsResult.error ? fundingOpportunities.filter(

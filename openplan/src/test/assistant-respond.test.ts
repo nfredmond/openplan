@@ -39,6 +39,7 @@ function buildProjectContextWithOverdue(overdueDecisionCount: number): ProjectAs
       openCount: 2,
       closingSoonCount: 1,
       overdueDecisionCount,
+      activePursueCount: 0,
       pursueCount: 0,
       awardCount: 0,
       awardRecordCount: 0,
@@ -50,6 +51,7 @@ function buildProjectContextWithOverdue(overdueDecisionCount: number): ProjectAs
       reimbursementPacketCount: 0,
       exactInvoiceAwardRelink: null,
       leadOpportunity: {
+        hasSourceBackedIssuance: false,
         id: "opp-overdue",
         title: "ATP Cycle 8",
         status: "open",
@@ -148,6 +150,7 @@ function buildProgramContextWithOverdue(overdueDecisionCount: number): ProgramAs
       openCount: 2,
       closingSoonCount: 1,
       overdueDecisionCount,
+      activePursueCount: 0,
       pursueCount: 0,
       awardCount: 0,
       awardRecordCount: 0,
@@ -159,6 +162,7 @@ function buildProgramContextWithOverdue(overdueDecisionCount: number): ProgramAs
       reimbursementPacketCount: 0,
       exactInvoiceAwardRelink: null,
       leadOpportunity: {
+        hasSourceBackedIssuance: false,
         id: "opp-program-overdue",
         title: "RAISE 2026",
         status: "open",
@@ -262,6 +266,7 @@ describe("assistant response builders", () => {
         openCount: 0,
         closingSoonCount: 0,
         overdueDecisionCount: 0,
+        activePursueCount: 0,
         pursueCount: 0,
         awardCount: 0,
         awardRecordCount: 0,
@@ -1189,7 +1194,7 @@ describe("project and program invoice award suggestion wording", () => {
   it.each(["project", "program"] as const)("keeps %s proposed links subject to review and human approval", (kind) => {
     const context = kind === "project" ? buildProjectContextWithOverdue(0) : buildProgramContextWithOverdue(0);
     Object.assign(context.fundingSummary, {
-      closingSoonCount: 0, pursueCount: 1, leadOpportunity: null, awardCount: 1,
+      closingSoonCount: 0, activePursueCount: 1, pursueCount: 1, leadOpportunity: null, awardCount: 1,
       exactInvoiceAwardRelink: { invoiceId: "invoice-suggested", fundingAwardId: "award-suggested" },
     });
     const preview = buildAssistantPreview(context);
@@ -1244,6 +1249,7 @@ describe("issuance guidance and unknown opportunity counts", () => {
     const context = kind === "project" ? buildProjectContextWithOverdue(0) : buildProgramContextWithOverdue(0);
     Object.assign(context.fundingSummary, {
       opportunityCount: null, openCount: null, closingSoonCount: null, overdueDecisionCount: null,
+      activePursueCount: null,
       pursueCount: null, awardRecordCount: null, gapAmount: null, opportunitiesUnavailable: true,
       leadOpportunity: null, leadClosingOpportunity: null, leadOverdueOpportunity: null, leadAwardOpportunity: null,
     });
@@ -1262,10 +1268,14 @@ describe("issuance guidance and unknown opportunity counts", () => {
 
 describe("supplied issued leads remain administrative facts", () => {
   it.each(["project", "program"] as const)("does not narrate a supplied issued or awarded %s lead as a new decision", (kind) => {
-    for (const issued of [true, false]) {
+    for (const change of [
+      { hasSourceBackedIssuance: true }, { hasSourceBackedIssuance: undefined },
+      { status: "awarded" }, { status: "closed" }, { status: "archived" },
+      { closesAt: "2000-01-01" }, { decisionState: "skip" }, { decisionState: null },
+    ]) {
       const context = kind === "project" ? buildProjectContextWithOverdue(0) : buildProgramContextWithOverdue(0);
       context.fundingSummary.leadOpportunity = {
-        ...context.fundingSummary.leadOpportunity!, status: issued ? "open" : "awarded", hasSourceBackedIssuance: issued,
+        ...context.fundingSummary.leadOpportunity!, ...change,
       };
       context.fundingSummary.closingSoonCount = 0;
       const preview = buildAssistantPreview(context);

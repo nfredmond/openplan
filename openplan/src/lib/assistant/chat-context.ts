@@ -88,15 +88,15 @@ function fundingSummaryLines(
 ): string[] {
   const { fundingSummary } = context;
   const lines: string[] = [];
-  const { opportunityCount, openCount, closingSoonCount, overdueDecisionCount, pursueCount, awardRecordCount } = fundingSummary;
+  const { opportunityCount, openCount, closingSoonCount, overdueDecisionCount, pursueCount, activePursueCount, awardRecordCount } = fundingSummary;
   const opportunitiesKnown = !fundingSummary.opportunitiesUnavailable &&
     !context.unreadable?.some(({ label }) => label === "funding opportunities") &&
-    [opportunityCount, openCount, closingSoonCount, overdueDecisionCount, pursueCount].every(Number.isSafeInteger);
+    [opportunityCount, openCount, closingSoonCount, overdueDecisionCount, pursueCount, activePursueCount].every(Number.isSafeInteger);
   const awardsKnown = opportunitiesKnown && Number.isSafeInteger(awardRecordCount) &&
     !context.unreadable?.some(({ label }) => label === "funding awards");
   if (opportunitiesKnown) {
     lines.push(
-      `Funding opportunities: ${opportunityCount} total · ${openCount} open or upcoming · ${closingSoonCount} closing soon · ${overdueDecisionCount} overdue decision${overdueDecisionCount === 1 ? "" : "s"} · ${pursueCount} marked pursue`
+      `Funding opportunities: ${opportunityCount} total · ${openCount} open or upcoming · ${closingSoonCount} closing soon · ${overdueDecisionCount} overdue decision${overdueDecisionCount === 1 ? "" : "s"} · ${pursueCount} marked pursue · ${activePursueCount} active pursuit${activePursueCount === 1 ? "" : "s"}`
     );
   } else {
     lines.push("Funding opportunities are unassessed. Review the register before recommending a decision.");
