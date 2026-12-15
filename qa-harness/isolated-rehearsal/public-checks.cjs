@@ -7,11 +7,21 @@ const B=require(path.join(here,'qa-harness/journey-browser-lib.js'));
 const {visibleLink,readDisclosure,sourceNavigation}=require('./report/report-steps.cjs');
 const C=require('./report/contrast-check.cjs');
 const origin='http://localhost:3590';
-const pin='df2466824b9b431944caabd0cecf2b46726dd2ca';
+const pin='830e20f9cbe5298858538a954d80a633b3d81dec';
 const getSha=()=>execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
 const routes=['/','/legal','/terms','/privacy','/examples','/contact'];
 const receipts={app:pin,mode:'isolated anonymous',acceptedHosted:false,complete:false,errors:0,blocked:0,badRequests:0,rows:[]};
 const write=(name,value)=>fs.writeFileSync(path.join(root,name),JSON.stringify(value,null,2),{mode:0o600});
+function headingInView(){
+ const h=document.querySelector('main#main-content h1');
+ if(!h||!h.checkVisibility({visibilityProperty:true,opacityProperty:true}))return {ok:false};
+ const range=document.createRange();range.selectNodeContents(h);
+ const lines=Array.from(range.getClientRects()).filter(r=>r.width>0&&r.height>0);
+ const rect=h.getBoundingClientRect();
+ const ok=lines.length>0&&lines.every(r=>r.top>=0&&r.bottom<=innerHeight&&r.left>=0&&r.right<=innerWidth+1&&
+  [0.1,0.5,0.9].every(f=>[0.12,0.5,0.88].every(v=>h.contains(document.elementFromPoint(r.left+r.width*f,r.top+r.height*v)))));
+ return {ok,lines:lines.length,y:Math.round(scrollY),top:Math.round(rect.top),bottom:Math.round(rect.bottom)};
+}
 function inspect(route){
   function read(){
     const main=document.querySelector('main#main-content');
@@ -85,7 +95,10 @@ async function run(){
     }else{
      assert.ok(await visibleLink(page,u=>u.href===origin+route));
      await page.waitForFunction(wanted=>location.href===wanted,{timeout:25000},origin+route);
-     await B.settle(page,200);
+     await B.settle(page,350);
+     row.arrival=await page.evaluate(headingInView);
+     await page.screenshot({path:path.join(root,'screens',name+'-arrival.png')});
+     assert.ok(row.arrival.ok);
      assert.equal((await page.reload({waitUntil:'domcontentloaded'})).status(),200);
     }
     await page.waitForSelector('#main-content h1',{visible:true});
@@ -100,6 +113,18 @@ async function run(){
      if(surface==='landing')row.links=await page.evaluate(sourceNavigation);
     }
     await page.screenshot({path:path.join(root,'screens',name+'-normal.png')});
+    row.onLoad=await page.evaluate(headingInView);
+    assert.ok(row.onLoad.ok);
+    const cover=await page.evaluateHandle(()=>{
+     const box=document.querySelector('#main-content h1').getBoundingClientRect();
+     const el=document.createElement('div');
+     el.style.cssText='position:fixed;left:0;top:0;width:100vw;z-index:2147483647;background:white;pointer-events:auto';
+     el.style.height=Math.ceil(box.bottom)+'px'; document.body.append(el);return el;
+    });
+    try {row.blockedHeading=await page.evaluate(headingInView);}
+    finally {await cover.evaluate(el=>el.remove());await cover.dispose();}
+    assert.equal(row.blockedHeading.ok,false);
+    assert.deepEqual(await page.evaluate(headingInView),row.onLoad);
     await page.keyboard.press('Tab');
     row.skip=await page.evaluate(()=>{
      const a=document.activeElement,b=a.getBoundingClientRect();
@@ -109,6 +134,10 @@ async function run(){
     await page.keyboard.press('Enter');
     await page.waitForFunction(()=>document.activeElement===document.querySelector('main#main-content'),{timeout:5000});
     row.focus=true;
+    await B.settle(page,200);
+    row.afterSkip=await page.evaluate(headingInView);
+    await page.screenshot({path:path.join(root,'screens',name+'-skip.png')});
+    assert.ok(row.afterSkip.ok);
     await page.evaluate(()=>{document.activeElement.blur();window.scrollTo(0,0);});
     await B.settle(page,100);
     const {results,horizontalScroll}=await B.readWholeScreen(page,{width,height:900,axeSource,tags:['wcag2a','wcag2aa','wcag21a','wcag21aa'],

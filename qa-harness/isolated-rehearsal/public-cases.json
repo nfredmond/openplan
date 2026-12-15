@@ -10,7 +10,8 @@
     "screening-grade-has-one-explanation.test.tsx",
     "jurisdiction-readiness-registry.test.ts",
     "assistant-chat-context.test.ts",
-    "first-run-checklist.test.tsx"
+    "first-run-checklist.test.tsx",
+    "top-nav-public-conversion.test.tsx"
   ],
   "lint": [
     "src/app/(public)/contact/page.tsx",
@@ -20,7 +21,9 @@
     "src/app/(public)/terms/page.tsx",
     "src/test/public-landing-page.test.tsx",
     "src/test/public-open-source-posture-guardrail.test.ts",
-    "src/test/planner-copy-says-the-plain-thing.test.ts"
+    "src/test/planner-copy-says-the-plain-thing.test.ts",
+    "src/test/top-nav-public-conversion.test.tsx",
+    "src/components/top-nav.tsx"
   ],
   "cases": [
     [
@@ -188,6 +191,48 @@
       "src/app/(public)/legal/page.tsx",
       ">Before citing a result</p>",
       ">Posture summary</p>",
+      "planner-copy-says-the-plain-thing.test.ts",
+      "uses no term from the ledger more often than the recorded baseline"
+    ],
+    [
+      "src/components/top-nav.tsx",
+      "<header className=\"border-b border-border/70 bg-background\">",
+      "<header className=\"border-b border-border/70 bg-background text-foreground\">",
+      "top-nav-public-conversion.test.tsx",
+      ""
+    ],
+    [
+      "src/components/top-nav.tsx",
+      "<header className=\"border-b border-border/70 bg-background\">",
+      "<header className=\"border-b border-border/70 sticky top-0 z-40 bg-background\">",
+      "top-nav-public-conversion.test.tsx",
+      "lets the public header scroll out"
+    ],
+    [
+      "src/app/(public)/privacy/page.tsx",
+      ">Who can see your data</p>",
+      ">Who can see your data here</p>",
+      "planner-copy-says-the-plain-thing.test.ts",
+      ""
+    ],
+    [
+      "src/app/(public)/privacy/page.tsx",
+      ">Who can see your data</p>",
+      ">Operating posture</p>",
+      "planner-copy-says-the-plain-thing.test.ts",
+      "uses no term from the ledger more often than the recorded baseline"
+    ],
+    [
+      "src/app/(public)/terms/page.tsx",
+      ">What the license covers</p>",
+      ">What the license covers here</p>",
+      "planner-copy-says-the-plain-thing.test.ts",
+      ""
+    ],
+    [
+      "src/app/(public)/terms/page.tsx",
+      ">What the license covers</p>",
+      ">Operating posture</p>",
       "planner-copy-says-the-plain-thing.test.ts",
       "uses no term from the ledger more often than the recorded baseline"
     ]
