@@ -1,0 +1,21 @@
+{
+  "window": "FILL-window-id",
+  "purpose": "window",
+  "capture": "FILL-fresh-capture-stamp",
+  "history": {
+    "count": 461,
+    "newest": "20261215000200"
+  },
+  "historyStatements": "FILL-from-lead-history-read",
+  "postchecks": "postchecks.sql",
+  "files": [
+    {
+      "version": "20261215000300",
+      "name": "award_workspace_payment_dates",
+      "path": "openplan/supabase/migrations/20261215000300_award_workspace_payment_dates.sql",
+      "commit": "FILL-40-character-frozen-integration-head",
+      "sha256": "720cb75df3c352ddf22196ccef998e73123f0bfa529d395dd2cd47cb6a443a3c",
+      "selfWrapped": false
+    }
+  ]
+}
