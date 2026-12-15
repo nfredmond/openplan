@@ -130,6 +130,14 @@ function validateDisplay(snapshot, expected) {
   if (status === 'Denied') assert.ok(display.includes('Denied because: Synthetic denial: this expense lacks the requested supporting record.'), 'Wrong denial reason');
 }
 
+function validateReview(snapshot, expected) {
+  assert.equal(snapshot.focused, true, 'Decision review focus');
+  assert.equal(snapshot.scoped, true, 'Decision review is outside this claim');
+  assert.equal(normalize(snapshot.heading), expected.action, 'Decision review heading');
+  assert.equal(normalize(snapshot.summary), expected.summary, 'Decision review claim, recipient, amounts or period');
+  assert.deepEqual(snapshot.buttons, [expected.confirmation,'Cancel'], 'Decision review buttons');
+}
+
 function validateDecisionRequest(sent, expected) {
   assert.equal(sent.status, expected.status, 'Decision status differs');
   assert.ok(typeof sent.expectedUpdatedAt === 'string' && sent.expectedUpdatedAt.length > 0, 'Decision omitted the reviewed version');
@@ -200,4 +208,4 @@ function validateCompletion(observations) {
   assert.equal(observations.artifacts.length, 1, 'A usable statement is required');
   assert.ok(observations.artifacts[0].bytes >= 1000 && /^[a-f0-9]{64}$/.test(observations.artifacts[0].sha256), 'Statement custody is incomplete');
 }
-module.exports = { claimRecord, claimSnapshot, validateDisplay, browserAllowed, nodeAllowed, validateStack, validateCreatedRecipient, validateProgramDialog, validateGeometry, validateFullBounds, validateLedger, validateDecisionRequest, validateStatement, validateCompletion, validateTables, validateOpened, validateFigures, validatePurposeRows, REQUIRED_STEPS, normalize };
+module.exports = { validateReview, claimRecord, claimSnapshot, validateDisplay, browserAllowed, nodeAllowed, validateStack, validateCreatedRecipient, validateProgramDialog, validateGeometry, validateFullBounds, validateLedger, validateDecisionRequest, validateStatement, validateCompletion, validateTables, validateOpened, validateFigures, validatePurposeRows, REQUIRED_STEPS, normalize };

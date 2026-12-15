@@ -70,25 +70,55 @@ async function recipient(ctx) {
     assert.ok(handle.asElement(), 'Claim card not displayed: ' + reference);
     return handle.asElement();
   }
-  async function cardButton(card, text) {
+  // Wait for layout and hit testing before sending a single native action.
+  async function cardButton(card, text, via = 'click') {
+    const choices = [];
     for (const button of await card.$$('button')) {
-      if (await button.evaluate((el, wanted) => el.innerText.trim() === wanted && !!el.getClientRects().length, text)) {
-        await button.evaluate(el => el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' }));
-        await page.waitForFunction(el => {
-          const r = el.getBoundingClientRect();
-          return el.contains(document.elementFromPoint(r.left + r.width/2, r.top + r.height/2));
-        }, { timeout: 7000 }, button);
-        assert.equal(await button.evaluate(el => el.disabled), false, 'Decision button disabled: ' + text);
-        if (text.startsWith('Confirm: ')) {
-          await button.focus();
-          assert.ok(await button.evaluate(el => document.activeElement === el), 'Decision does not take focus');
-          await page.keyboard.press('Enter');
-        } else await button.click();
-        O.responses.push({ kind: 'visible-action', label: text, via: text.startsWith('Confirm: ') ? 'Enter' : 'click' });
-        return;
-      }
+      if (await button.evaluate((el, wanted) => el.innerText.trim() === wanted &&
+          el.checkVisibility({ visibilityProperty:true, opacityProperty:true }) && !!el.getClientRects().length, text)) choices.push(button);
     }
-    throw Error('No visible claim button: ' + text);
+    assert.equal(choices.length, 1, 'Missing or duplicate visible button: ' + text);
+    const button = choices[0];
+    await button.evaluate(el => el.scrollIntoView({ block:'center', inline:'center', behavior:'instant' }));
+    const state = await button.evaluateHandle(el => {
+      const receipt = { frames:0, activations:0, trusted:0, intended:0, keyboard:0 };
+      const track = event => {
+        receipt.activations++;
+        if (event.isTrusted) receipt.trusted++;
+        if (event.composedPath().includes(el)) receipt.intended++;
+        if (event.detail === 0) receipt.keyboard++;
+      };
+      addEventListener('click', track, true);
+      return { receipt, close:() => removeEventListener('click', track, true) };
+    });
+    let point, record;
+    try {
+      const stable = await page.waitForFunction((el, state) => {
+        const r = el.getBoundingClientRect(), x = r.left + r.width/2, y = r.top + r.height/2;
+        const hit = el.isConnected && !el.disabled && r.width > 0 && r.height > 0 &&
+          el.contains(document.elementFromPoint(x,y)) && el.checkVisibility({ visibilityProperty:true, opacityProperty:true });
+        const current = [x,y,r.width,r.height];
+        state.receipt.frames = hit && state.previous?.every((v,i) => Math.abs(v-current[i]) < .25)
+          ? state.receipt.frames + 1 : 0;
+        state.previous = current;
+        return state.receipt.frames >= 4 && { x, y };
+      }, { timeout:7500, polling:'raf' }, button, state);
+      point = await stable.jsonValue();
+      if (via === 'Enter') {
+        assert.ok(await button.evaluate(el => document.activeElement === el), 'Button did not receive keyboard focus: ' + text);
+        await page.keyboard.press('Enter');
+      } else {
+        assert.equal(via,'click');
+        await page.mouse.click(point.x,point.y);
+      }
+    } finally {
+      record = await state.evaluate(s => { s.close(); return s.receipt; });
+      await state.dispose();
+      O.responses.push({ kind:'visible-action', label:text, via, width:page.viewport().width, ...record });
+    }
+    assert.deepEqual([record.activations,record.trusted,record.intended,record.keyboard],
+      [1,1,1,Number(via==='Enter')], 'Single trusted activation did not reach ' + text);
+    return button;
   }
   async function claimText(reference, status, period, category) {
     const card = await claimCard(reference);
@@ -163,31 +193,115 @@ async function recipient(ctx) {
     return entry;
   }
   async function transition(claim, target, status) {
-    let card = await claimCard(claim.reference);
-    await cardButton(card, target);
-    card = await claimCard(claim.reference);
-    if (status === 'denied') {
-      assert.equal(await card.$eval('button:not([disabled])', () => true), true);
-      const disabled = await card.$$eval('button', buttons => buttons.find(el => el.innerText.trim() === 'Confirm: Denied')?.disabled);
-      assert.equal(disabled, true, 'Denial without a reason must stay disabled');
-      await fill('#deny-reason-' + claim.id, 'Synthetic denial: this expense lacks the requested supporting record.');
+    const [action, confirmation] = {
+      submitted:['Submit claim','Confirm submission'], under_review:['Start review','Confirm review'],
+      approved:['Approve claim','Confirm approval'], paid:['Mark paid','Confirm payment'], denied:['Deny claim','Confirm denial'],
+    }[status];
+    const url = root() + '/claims/' + claim.id;
+    const writes = [];
+    const track = request => {
+      const u = new URL(request.url());
+      if (u.origin === ORIGIN && u.pathname.startsWith(root() + '/claims') && !['GET','HEAD','OPTIONS'].includes(request.method())) {
+        writes.push({ method:request.method(), route:u.pathname });
+      }
+    };
+    page.on('request',track);
+    const evidence = { kind:'decision-review', status, openings:[], cancellations:[], writes };
+    O.comparisons.push(evidence);
+    async function open(via) {
+      const card = await claimCard(claim.reference);
+      const trigger = await cardButton(card,action,via);
+      await page.waitForFunction(el => {
+        const region = document.getElementById(el.getAttribute('aria-controls'));
+        return el.getAttribute('aria-expanded') === 'true' && region?.getAttribute('role') === 'region' &&
+          region.querySelector('[tabindex="-1"]') === document.activeElement;
+      }, { timeout:6500 }, trigger);
+      const snapshot = await trigger.evaluate(el => {
+        const region = document.getElementById(el.getAttribute('aria-controls'));
+        const title = document.getElementById(region.getAttribute('aria-labelledby'));
+        const summary = document.getElementById(region.getAttribute('aria-describedby'));
+        return { heading:title?.innerText, summary:summary?.innerText,
+          focused:document.activeElement.contains(title) && document.activeElement.contains(summary),
+          scoped:el.closest('article').contains(region) && region.contains(title) && region.contains(summary),
+          buttons:[...region.querySelectorAll('button')].filter(b=>b.checkVisibility()).map(b=>b.innerText.trim()) };
+      });
+      const amounts = claim.amount === 100 ? '$100.00 claimed. $90.00 net.' : '$50.00 claimed. $45.00 net.';
+      S.validateReview(snapshot, { action, confirmation, summary:'Claim ' + claim.reference + ' for ' + recipientName + '. ' + amounts + ' ' + fy + ' · ' + claim.period + '.' });
+      assert.deepEqual(writes, [],'Opening a decision changed a claim');
+      evidence.openings.push({ width:page.viewport().width, via, focused:snapshot.focused, scoped:snapshot.scoped, action, confirmation });
+      return { card, trigger };
     }
-    if (status === 'paid') {
-      const disabled = await card.$$eval('button', buttons => buttons.find(el => el.innerText.trim() === 'Confirm: Paid')?.disabled);
-      assert.equal(disabled, true, 'Payment without a date must stay disabled');
-      await fill('#paid-on-' + claim.id, '2026-12-12');
-      await fill('#payment-ref-' + claim.id, 'SYNTHETIC-NO-DISBURSEMENT');
+    async function close(review, via) {
+      if (via === 'Escape') await page.keyboard.press('Escape');
+      else await cardButton(await review.card.$('[role="region"]'), 'Cancel');
+      await page.waitForFunction(el => el.getAttribute('aria-expanded') === 'false' &&
+          !el.closest('article').querySelector('[role="region"]') && el === document.activeElement,
+        { timeout:5000 }, review.trigger);
+      assert.deepEqual(writes, [],'Canceling a decision changed a claim');
+      evidence.cancellations.push({width:page.viewport().width, via, returned:true});
     }
-    if (['under_review', 'approved', 'paid', 'denied'].includes(status)) await fill('#decision-note-' + claim.id, 'Private synthetic exercise. No public decision or payment.');
-    await screen('decision-' + claim.reference + '-' + status);
-    await B.settle(page, 350);
-    card = await claimCard(claim.reference);
-    const result = await answer(root() + '/claims/' + claim.id, 'PATCH', () => cardButton(card, 'Confirm: ' + target), 200);
-    S.validateDecisionRequest(result.sent, { status, updatedAt: claim.updatedAt });
-    assert.equal(result.body.claim?.id, claim.id); assert.equal(result.body.claim?.status, status);
-    assert.ok(result.body.claim.updated_at && result.body.claim.updated_at !== claim.updatedAt, 'Decision did not advance the record version');
-    claim.updatedAt = result.body.claim.updated_at;
-    await claimText(claim.reference, target, claim.period, claim.category);
+    try {
+      await page.setViewport({width:1440,height:900});
+      await close(await open('click'),'Escape');
+      await page.setViewport({width:390,height:900});
+      await B.settle(page,160);
+      const phone = await open('Enter');
+      if (status === 'denied') await fill('#deny-reason-' + claim.id, 'Abandoned reason');
+      if (status === 'paid') await fill('#payment-ref-' + claim.id, 'Abandoned reference');
+      await close(phone,'Cancel');
+      const {card} = await open('Enter');
+      const region = await card.$('[role="region"]');
+      if (status === 'denied' || status === 'paid') {
+        const disabled = await region.$$eval('button', (buttons, name) => buttons.find(el => el.innerText.trim() === name)?.disabled,confirmation);
+        assert.equal(disabled,true,'Missing reason or payment day must prevent confirmation');
+        const abandoned = (status === 'denied' ? '#deny-reason-' : '#payment-ref-') + claim.id;
+        assert.equal(await region.$eval(abandoned, el=>el.value),'','Canceled field retained');
+      }
+      if (status === 'denied') await fill('#deny-reason-' + claim.id, 'Synthetic denial: this expense lacks the requested supporting record.');
+      if (status === 'paid') {
+        await fill('#paid-on-' + claim.id, '2026-12-12');
+        await fill('#payment-ref-' + claim.id, 'SYNTHETIC-NO-DISBURSEMENT');
+      }
+      if (['under_review', 'approved', 'paid', 'denied'].includes(status)) await fill('#decision-note-' + claim.id, 'Private synthetic exercise. No public decision or payment.');
+      await screen('decision-' + claim.reference + '-' + status);
+      const width = ['submitted','paid','denied'].includes(status) ? 390 : 1440;
+      await page.setViewport({ width,height:900 });
+      await B.settle(page,350);
+      // Walk the real Tab sequence from the summary, including native date subfields.
+      const summary = await region.$('[tabindex="-1"]');
+      await summary.focus();
+      assert.ok(await summary.evaluate(el=>document.activeElement===el));
+      let reached = false;
+      evidence.tabStops = [];
+      for (let step = 0; step < 16; step++) {
+        await page.keyboard.press('Tab');
+        const stop = await region.evaluate((el, name) => {
+          const current = document.activeElement;
+          return { inside:el.contains(current), tag:current.tagName, final:current.tagName==='BUTTON' && current.innerText.trim()===name };
+        }, confirmation);
+        evidence.tabStops.push(stop);
+        assert.ok(stop.inside,'Tab left the decision before confirmation');
+        if (stop.final) { reached = true; break; }
+      }
+      assert.ok(reached,'Could not reach the final confirmation by Tab');
+      assert.deepEqual(writes, [],'A write occurred before explicit confirmation');
+      const result = await answer(url, 'PATCH', () => cardButton(region, confirmation, 'Enter'), 200);
+      assert.deepEqual(writes,[{ method:'PATCH',route:url }],'Decision write missing, duplicated or directed at another claim');
+      S.validateDecisionRequest(result.sent,{ status,updatedAt:claim.updatedAt });
+      assert.equal(result.body.claim?.id, claim.id); assert.equal(result.body.claim?.status, status);
+      assert.ok(result.body.claim.updated_at && result.body.claim.updated_at !== claim.updatedAt, 'Decision did not advance the record version');
+      claim.updatedAt = result.body.claim.updated_at;
+      await claimText(claim.reference,target,claim.period,claim.category);
+      evidence.after = await (await claimCard(claim.reference)).evaluate(el => ({ inside:el.contains(document.activeElement), tag:document.activeElement.tagName }));
+      evidence.confirmedWidth = width;
+      await page.setViewport({width:1440,height:1000});
+    } catch (error) {
+      const width = page.viewport().width;
+      if ([390,1440].includes(width)) await page.screenshot({path:path.join(out,'screens','stopped-' + status.replaceAll('_','-') + '-' + width + '-normal.png')}).catch(()=>{});
+      throw error;
+    } finally {
+      page.off('request',track);
+    }
   }
 
   await step('program-visible-create', async () => {

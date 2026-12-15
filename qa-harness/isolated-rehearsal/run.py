@@ -222,6 +222,33 @@ def recipient_complete(result, folder, receipt_build):
             or any(row.get('kind') in ('error', 'pageerror')
                    for row in result.get('console', []))):
         return False
+    reviews = [entry for entry in result.get('comparisons',[]) if entry.get('kind') == 'decision-review']
+    expected = [('submitted','Submit claim','Confirm submission',390),
+                ('under_review','Start review','Confirm review',1440),
+                ('approved','Approve claim','Confirm approval',1440),
+                ('paid','Mark paid','Confirm payment',390),
+                ('denied','Deny claim','Confirm denial',390)]
+    if len(reviews) != len(expected):
+        return False
+    for review,(status,action,confirmation,width) in zip(reviews,expected):
+        writes, tabs = review.get('writes',[]), review.get('tabStops',[])
+        if (review.get('status') != status or review.get('confirmedWidth') != width
+                or len(writes) != 1 or writes[0].get('method') != 'PATCH'
+                or review.get('openings') != [dict(width=w,via=via,focused=True,scoped=True,action=action,confirmation=confirmation)
+                    for w,via in [(1440,'click'),(390,'Enter'),(390,'Enter')]]
+                or review.get('cancellations') != [dict(width=1440,via='Escape',returned=True),dict(width=390,via='Cancel',returned=True)]
+                or not tabs or not all(t.get('inside') is True for t in tabs)
+                or tabs[-1].get('final') is not True or tabs[-1].get('tag') != 'BUTTON'):
+            return False
+    clicks = [entry for entry in result.get('responses',[]) if entry.get('kind') == 'visible-action'
+              and entry.get('label') not in ('Save','Apply the ordinance')]
+    if [(r.get('label'), r.get('via'), r.get('width')) for r in clicks] != [
+            row for _,action,confirm,width in expected for row in [
+                (action,'click',1440), (action,'Enter',390), ('Cancel','click',390), (action,'Enter',390), (confirm,'Enter',width)]]:
+        return False
+    if any([r.get(k) for k in ['activations','trusted','intended','keyboard']] != [1,1,1,int(r.get('via')=='Enter')]
+           or r.get('frames',0) < 4 for r in clicks):
+        return False
     items = result.get('artifacts', [])
     if len(items) != 1 or items[0].get('file') != 'artifacts/annual-statement.html':
         return False
@@ -270,7 +297,7 @@ def recipient_complete(result, folder, receipt_build):
     receipt = json.loads((folder/'offline-verification.json').read_bytes())
     return (receipt.get('passed') is True
             and receipt.get('acceptanceClaim') is False
-            and receipt.get('count', 0) == len(receipt.get('cases', [])) >= 174
+            and receipt.get('count', 0) == len(receipt.get('cases', [])) >= 183
             and all(case.get('passed') is True for case in receipt['cases'])
             and digest(folder/'generated-setup.cjs.txt')
                 == result.get('generatedSetupSha256')

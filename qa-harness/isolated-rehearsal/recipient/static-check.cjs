@@ -40,6 +40,17 @@ async function main() {
   const helper = fs.readFileSync(path.join(R.HARNESS, 'qa-harness/journey-browser-lib.js'), 'utf8');
   const { replaceField, checkRule } = require('./recipient-steps.cjs');
   const { JSDOM } = createRequire(path.join(SOURCE, 'openplan/package.json'))('jsdom');
+  const expectReview = {action:'Mark paid',confirmation:'Confirm payment',summary:'Claim A1 for Town. $100.00 claimed. $90.00 net. FY26 · Q1.'};
+  const review = {heading:'Mark paid',summary:expectReview.summary,focused:true,scoped:true,buttons:['Confirm payment','Cancel']};
+  await record('named decision and harmless spacing', () => {
+    S.validateReview(review,expectReview);
+    S.validateReview({...review,summary:review.summary.replace('Town.', 'Town.  ')},expectReview);
+  });
+  for(const [key,bad] of [['heading','Paid'],['focused',false],['scoped',false],['buttons',['Confirm denial','Cancel']],
+      ['summary',review.summary.replace('Q1','Q2')],['summary',review.summary.replace('90.00','90.01')],
+      ['summary',review.summary.replace('A1','A2')],['summary',review.summary.replace('Town','City')]]) {
+    await record('wrong decision ' + key + ' ' + String(bad).slice(0,45), () => assert.throws(() => S.validateReview({...review,[key]:bad},expectReview),/Decision review/));
+  }
   const paid = { reference: 'A1', recipient: 'Town', status: 'Paid', period: 'Q1', category: 'roads', amount: 100 };
   const card = '<article aria-label="Claim A1 for Town">Town. Claim A1. Q1 roads. <span data-slot="badge" data-tone="success">Paid</span> · paid 2026-12-12 · $100.00 claimed · $10.00 retained · $90.00 net. No backup attached.</article>';
   // JSDOM has no layout. Browser checks exercise actual CSS and geometry.
