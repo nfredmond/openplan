@@ -475,7 +475,12 @@ function createRtpCycleSupabaseStub() {
   };
 }
 
-function createProgramSupabaseStub(funding?: { basis: string; invoiceCount?: number | null; awardCount?: number | null }) {
+function createProgramSupabaseStub(funding?: {
+  basis: string;
+  invoiceCount?: number | null;
+  awardCount?: number | null;
+  opportunityCount?: number | null;
+}) {
   const workspaceMembershipMaybeSingle = async () => ({
     data: {
       workspace_id: "workspace-1",
@@ -584,7 +589,24 @@ function createProgramSupabaseStub(funding?: { basis: string; invoiceCount?: num
           },
         };
       }
-      if (table === "program_links" || table === "plans" || table === "engagement_campaigns" || table === "funding_opportunities") {
+      if (table === "funding_opportunities") {
+        return {
+          select(columns: string, options?: { count?: string }) {
+            expect(columns.split(",").map((field) => field.trim())).toEqual(expect.arrayContaining([
+              "id", "title", "opportunity_status", "decision_state", "expected_award_amount",
+              "closes_at", "decision_due_at", "updated_at", "has_source_backed_issuance",
+            ]));
+            expect(options?.count).toBe("exact");
+            return {
+              eq: async (column: string, value: string) => {
+                expect([column, value]).toEqual(["program_id", "program-1"]);
+                return { data: [], error: null, count: funding?.opportunityCount === undefined ? 0 : funding.opportunityCount };
+              },
+            };
+          },
+        };
+      }
+      if (table === "program_links" || table === "plans" || table === "engagement_campaigns") {
         return {
           select() {
             return {
@@ -734,11 +756,32 @@ describe("loadAssistantContext", () => {
     });
     if (context?.kind !== "program") throw new Error("Expected program context");
     expect(context.fundingSummary.exactInvoiceAwardRelink).toBeNull();
+    expect(context.fundingSummary.opportunityCount).toBe(0);
     expect(context.fundingSummary.uninvoicedAwardAmount).toBe(fixture.assessed ? 0 : null);
     const response = buildAssistantResponse(context, "program-funding");
     expect(response.findings.join(" ").toLowerCase()).toContain(fixture.finding);
     expect(response.findings.join(" ")).not.toContain("No committed award reimbursement gap");
     expect(response.evidence).toContain(`Uninvoiced awards: ${fixture.assessed ? "$0" : "Unassessed"}`);
+  });
+
+  it.each([
+    { basis: "recorded_on_import", opportunityCount: null, finding: "closure", assessed: false },
+    { basis: "reconciled_with_balance", opportunityCount: 1, finding: "financially closed", assessed: true },
+    { basis: "reconciled_with_balance", opportunityCount: null, invoiceCount: 3, finding: "incomplete", assessed: false },
+    { basis: "reconciled_with_balance", opportunityCount: null, awardCount: null, finding: "incomplete", assessed: false },
+  ])("keeps independent reimbursement evidence when opportunities are incomplete for %j", async (fixture) => {
+    const context = await loadAssistantContext(createProgramSupabaseStub(fixture), "user-1", {
+      kind: "program", id: "program-1", workspaceId: "workspace-1", runId: null, baselineRunId: null,
+    });
+    if (context?.kind !== "program") throw new Error("Expected program context");
+    expect(context.fundingSummary.opportunityCount).toBeNull();
+    const response = buildAssistantResponse(context, "program-funding");
+    expect(response.evidence).toContain("Funding opportunities: Unknown");
+    expect(response.evidence).toContain("Award records needed: Unassessed");
+    expect(response.evidence).toContain("Gap after likely dollars: Unknown");
+    expect(response.evidence).toContain(`Uninvoiced awards: ${fixture.assessed ? "$0" : "Unassessed"}`);
+    expect(response.findings.join(" ").toLowerCase()).toContain(fixture.finding);
+    expect(response.quickLinks?.some((link) => link.id === "program-advance-funding-opportunity")).toBe(false);
   });
 
   it("prefers latest artifact timing in program packet posture", async () => {

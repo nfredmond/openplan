@@ -1196,7 +1196,7 @@ function pendingFundingLead(current: AssistantFundingOpportunity[]) {
 }
 
 // The existing query must include every row and its issuance assessment before advice is safe.
-function checkedAssistantOpportunities(read: { data: unknown; error?: unknown; count?: unknown }) {
+function checkedAssistantOpportunities(read: ReadResultLike & { data: unknown; count?: number | null }) {
   const complete = checkedFundingRead(read);
   if (!Array.isArray(complete.data)) return complete;
   if (complete.data.some((row) => typeof row?.has_source_backed_issuance !== "boolean")) {

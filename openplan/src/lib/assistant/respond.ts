@@ -355,11 +355,21 @@ function unassessedFundingResponse(
   const href = context.kind === "project"
     ? `/projects/${context.project.id}#project-funding-opportunities`
     : `/programs/${context.program.id}#program-funding-opportunities`;
+  // The invoice and award reads are independent of the opportunity register.
+  const reimbursement = reimbursementNote(context.fundingSummary);
   return {
     workflowId, label, title: "Review funding register", summary: fundingOpportunityFallback,
-    findings: ["Opportunity counts, pending decisions and missing award records are unknown."],
+    findings: [
+      "Opportunity counts, pending decisions and missing award records are unknown.",
+      ...(reimbursement ? [reimbursement] : []),
+    ],
     nextSteps: [`Open ${href} and check the full opportunity and issuance records.`],
-    evidence: ["Funding opportunities: Unknown", "Award records needed: Unassessed", "Gap after likely dollars: Unknown"],
+    evidence: [
+      "Funding opportunities: Unknown",
+      "Award records needed: Unassessed",
+      "Gap after likely dollars: Unknown",
+      `Uninvoiced awards: ${uninvoicedEvidence(context.fundingSummary)}`,
+    ],
     quickLinks: buildAssistantOperations(context),
   };
 }
