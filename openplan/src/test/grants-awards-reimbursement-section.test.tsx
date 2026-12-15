@@ -11,9 +11,9 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 // Keep the section, money calculations, badges, links and closeout panel real.
 // The composer is a separate write workflow; expose the exact targets passed to it.
 vi.mock("@/components/invoicing/invoice-record-composer", () => ({
-  InvoiceRecordComposer: (props: { fundingAwards: { id: string }[]; defaultFundingAwardId: string }) => (
+  InvoiceRecordComposer: (props: { fundingAwards: { id: string; managed?: boolean }[]; defaultFundingAwardId: string }) => (
     <div data-testid="composer" data-default-award={props.defaultFundingAwardId}>
-      {props.fundingAwards.map((award) => <span key={award.id}>{award.id}</span>)}
+      {props.fundingAwards.map((award) => <span key={award.id} data-managed={String(award.managed)}>{award.id}</span>)}
     </div>
   ),
 }));
@@ -250,6 +250,19 @@ describe("Grants reimbursement closure presentation", () => {
     render(<GrantsAwardsReimbursementSection {...input} />);
     expect(screen.queryByTestId("composer")).not.toBeInTheDocument();
   });
+
+  it.each(["current_handoff_revision_id", "latest_handoff_revision_id"])(
+    "passes retained award identity to a directly supplied composer for %s", (field) => {
+      const retained = award({
+        id: "retained-award", spending_status: "active", closure_basis: null, closed_at: null,
+        closure_note: null, closure_released_amount: null, [field]: "revision-1",
+      });
+      const input = props(stack([retained], []));
+      input.reimbursementComposerStack = { project, awards: [retained], summary: { uninvoicedAwardAmount: Number.NaN }, nextObligationAward: null };
+      render(<GrantsAwardsReimbursementSection {...input} />);
+      expect(within(screen.getByTestId("composer")).getByText("retained-award")).toHaveAttribute("data-managed", "true");
+    }
+  );
 
   it("filters closed awards and the closed default target out of a mixed composer", () => {
     const closed = award();

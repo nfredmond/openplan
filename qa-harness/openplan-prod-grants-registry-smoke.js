@@ -512,7 +512,7 @@ async function main() {
       invoiceNumber: unlinkedInvoiceNumber,
       amount: 120000,
       dueDate: closeIso,
-      notes: 'Production smoke seeded a single unlinked reimbursement invoice so the exact award relink action could be proven from the shared grants queue.',
+      notes: 'Production smoke seeded a single unlinked reimbursement invoice so staff could review a suggested award link from the shared grants queue.',
     });
     if (unlinkedInvoiceResult.status !== 201) {
       throw new Error(`Unlinked invoice creation failed: ${unlinkedInvoiceResult.status} ${JSON.stringify(unlinkedInvoiceResult.data)}`);
@@ -543,20 +543,18 @@ async function main() {
     const refreshedQueueSectionAfterQueueHandoff = page.locator('article').filter({ has: page.getByRole('heading', { name: /Workspace reimbursement follow-through queue/i }) }).first();
     await refreshedQueueSectionAfterQueueHandoff.getByText(unlinkedInvoiceNumber, { exact: false }).waitFor({ timeout: 30000 });
     const exactRelinkRow = refreshedQueueSectionAfterQueueHandoff.locator('.module-record-row').filter({ has: page.getByRole('heading', { name: unlinkedInvoiceNumber, exact: false }) }).first();
-    await exactRelinkRow.getByText(/Exact relink ready/i).waitFor({ timeout: 30000 });
-    const useExactMatchButton = exactRelinkRow.getByRole('button', { name: /Use exact match/i });
-    if (await useExactMatchButton.isVisible().catch(() => false)) {
-      await useExactMatchButton.click();
-    }
-    await exactRelinkRow.getByRole('button', { name: /Save exact funding link|Save funding link/i }).click();
+    await exactRelinkRow.getByText('Possible award link', { exact: true }).waitFor({ timeout: 30000 });
+    await exactRelinkRow.getByRole('button', { name: 'Use suggested award', exact: true }).click();
+    await exactRelinkRow.getByText(/Suggested award selected/i).waitFor({ timeout: 30000 });
+    await exactRelinkRow.getByRole('button', { name: 'Save funding link', exact: true }).click();
     await page.waitForTimeout(2000);
     if (!page.url().includes(`relinkedInvoiceId=${ids.unlinkedInvoiceId}`)) {
-      throw new Error(`Exact relink did not update the grants URL as expected: ${page.url()}`);
+      throw new Error(`Saving the reviewed award link did not update the grants URL as expected: ${page.url()}`);
     }
     const relinkedRow = page.locator('.module-record-row').filter({ has: page.getByRole('heading', { name: unlinkedInvoiceNumber, exact: false }) }).first();
     await relinkedRow.getByText(/Relink just saved/i).waitFor({ timeout: 30000 });
     await relinkedRow.getByText(/Relink saved in this grants queue/i).waitFor({ timeout: 30000 });
-    notes.push('Repaired an exact award relink directly from the shared grants queue without leaving `/grants`, and the queue now confirms the saved relink state inline.');
+    notes.push('Reviewed and saved a suggested award link directly from the shared grants queue without leaving `/grants`, and the queue now confirms the saved relink state inline.');
 
     await screenshot('prod-grants-registry-03-reimbursement-creation');
 
@@ -638,7 +636,7 @@ async function main() {
       ...artifacts.map((artifact) => `- ${artifact}`),
       '',
       '## Verdict',
-      '- PASS: Production rendered smoke confirms the shared `/grants` workspace surface can create a funding opportunity, surface grants queue pressure, retarget the inline award conversion creator to the exact opportunity flagged by the workspace command queue, create the committed funding award from that focused award-conversion lane, retarget the inline reimbursement composer to the exact project flagged for packet start, start the first reimbursement invoice directly from the shared grants surface, route both the workspace grants queue and the award-stack CTA to the exact billing triage row when there is one active invoice, advance that reimbursement queue item in place, surface the exact billing triage row from the workspace command queue when an invoice needs award relink, repair that exact award relink from the shared queue with inline confirmation, land on the exact billing triage row, and still link back into the canonical program funding lane.',
+      '- PASS: Production rendered smoke confirms the shared `/grants` workspace surface can create a funding opportunity, surface grants queue pressure, retarget the inline award conversion creator to the exact opportunity flagged by the workspace command queue, create the committed funding award from that focused award-conversion lane, retarget the inline reimbursement composer to the exact project flagged for packet start, start the first reimbursement invoice directly from the shared grants surface, route both the workspace grants queue and the award-stack CTA to the exact billing triage row when there is one active invoice, advance that reimbursement queue item in place, surface the exact billing triage row from the workspace command queue when an invoice needs award relink, review and save the suggested award link from the shared queue with inline confirmation, land on the exact billing triage row, and still link back into the canonical program funding lane.',
       '',
     ];
     fs.writeFileSync(reportPath, lines.join('\n'));

@@ -1,8 +1,9 @@
 import { buildAssistantPreview, buildAssistantResponse } from "@/lib/assistant/respond";
+import { buildAssistantOperations } from "@/lib/assistant/operations";
 import { buildAssistantChatContextLines } from "@/lib/assistant/chat-context";
 import type { WorkspaceAssistantContext } from "@/lib/assistant/context";
 import { describe, expect, it } from "vitest";
-import { buildWorkspaceOperationsSummaryFromSourceRows } from "@/lib/operations/workspace-summary";
+import { buildWorkspaceOperationsSummary, buildWorkspaceOperationsSummaryFromSourceRows } from "@/lib/operations/workspace-summary";
 
 describe("workspace operations summary", () => {
   function awardFollowThrough(basis: string, withOpenAward = false, withUnlinkedRequest = false, fundingNeed = 0) {
@@ -443,6 +444,7 @@ describe("workspace operations summary", () => {
     expect(summary.nextCommand?.targetProjectId).toBe("project-gap");
     expect(summary.nextCommand?.targetOpportunityId).toBe("opp-gap-1");
     expect(summary.nextCommand?.targetOpportunityTitle).toBe("ATP Cycle 8");
+    expect(summary.nextCommand?.detail).toContain("which is marked awarded");
   });
 
   it("surfaces reimbursement packet creation before generic funding-gap cleanup", () => {
@@ -602,6 +604,7 @@ describe("workspace operations summary", () => {
           funding_opportunity_id: "opp-gap-1",
           title: "Gap award",
           awarded_amount: 100000,
+          spending_status: "active",
           updated_at: "2026-04-11T17:10:00.000Z",
         },
       ],
@@ -857,6 +860,7 @@ describe("the Grants queue counts projects in plain words", () => {
         funding_opportunity_id: null,
         title: `Award ${index + 1}`,
         awarded_amount: 100000,
+        spending_status: "active",
         updated_at: "2026-04-11T09:00:00.000Z",
       })),
       fundingInvoices: projects.map((project, index) => ({
@@ -892,17 +896,17 @@ describe("the Grants queue counts projects in plain words", () => {
     );
   });
 
-  it("says how many projects have an invoice ready to link to their award, for one and for several", () => {
+  it("says how many projects have a possible invoice award link to review, for one and for several", () => {
     const one = invoiceLinkDetail(1);
     expect(one?.detail).toBe(
-      "1 project has an invoice that can be linked to its funding award. Start with Project 1: link its invoice to Award 1."
+      "1 project has a possible invoice award link to review. Start with Project 1: review its invoice against Award 1. Confirm eligibility, award terms and responsible approval before linking. This suggestion does not authorize a link."
     );
     // A record id is not something a planner can read or search for.
     expect(one?.detail).not.toContain("invoice-1");
 
     const several = invoiceLinkDetail(2);
     expect(several?.detail).toMatch(
-      /^2 projects have an invoice that can be linked to their funding award\. Start with Project \d: link its invoice to Award \d\.$/
+      /^2 projects have possible invoice award links to review\. Start with Project \d: review its invoice against Award \d\. Confirm eligibility, award terms and responsible approval before linking\. This suggestion does not authorize a link\.$/
     );
   });
 
@@ -911,5 +915,163 @@ describe("the Grants queue counts projects in plain words", () => {
       expect(item, "the queue item was not produced").toBeDefined();
       expect(item?.detail).not.toMatch(/\blanes?\b/i);
     }
+  });
+});
+
+/** Source-row tests cover advisory selection, not route permissions or legal eligibility. */
+describe("workspace invoice award suggestions stay conservative", () => {
+  type Input = Parameters<typeof buildWorkspaceOperationsSummaryFromSourceRows>[0];
+  const project = { id: "review-project", name: "Bridge planning", status: "active", delivery_phase: "delivery", updated_at: null };
+  const award: NonNullable<Input["fundingAwards"]>[number] = {
+    id: "review-award", project_id: project.id, funding_opportunity_id: null,
+    title: "Planning award", awarded_amount: 100000, spending_status: "active", updated_at: null,
+  };
+  const invoice: NonNullable<Input["fundingInvoices"]>[number] = {
+    id: "review-invoice", project_id: project.id, funding_award_id: null,
+    status: "submitted", amount: 25000, retention_percent: 0, retention_amount: 0, due_date: "2026-12-01",
+  };
+  const build = (overrides: Partial<Input> = {}) => buildWorkspaceOperationsSummaryFromSourceRows({
+    projects: [project], plans: [], programs: [], reports: [], fundingOpportunities: [],
+    fundingAwards: [award], fundingInvoices: [invoice], now: new Date("2026-12-15T12:00:00Z"), ...overrides,
+  });
+  const suggestion = (overrides: Partial<Input> = {}) => build(overrides).commandQueue.find(
+    (item) => item.key === "relink-project-invoice-awards"
+  );
+  const observations = (fundingReads: NonNullable<Input["moduleObservations"]>["fundingReads"]): NonNullable<Input["moduleObservations"]> => ({
+    fundingReads,
+    engagement: { campaigns: null, activeCampaigns: null, moderationActionableItems: null, approvedItems: null, leadActiveCampaign: null, leadActiveCampaignLiveSurveyQuestions: null },
+    safety: { crashIngests: null, readyCrashIngests: null, failedCrashIngests: null, uncoveredCrashIngests: null },
+    modeling: { modelRuns: null, activeModelRuns: null, failedModelRuns: null, succeededModelRuns: null, scenarioSets: null, activeScenarioSets: null, countyRuns: null, validatedScreeningCountyRuns: null },
+    evidence: { datasets: null, datasetsNeedingAttention: null, knowledgeDocuments: null, readyKnowledgeDocuments: null, failedKnowledgeDocuments: null },
+    receivables: { clientInvoices: null, draftClientInvoices: null, awaitingPaymentClientInvoices: null }, unreadable: [],
+  });
+
+  it.each(["active", "not_started", "delayed"])("offers only review for one known open award %s", (spendingStatus) => {
+    for (const status of ["draft", "internal_review", "submitted", "approved_for_payment"]) {
+      const item = suggestion({ fundingAwards: [{ ...award, spending_status: spendingStatus }], fundingInvoices: [{ ...invoice, status }] });
+      expect(item).toMatchObject({
+        targetProjectId: project.id, targetInvoiceId: invoice.id, targetFundingAwardId: award.id,
+        href: `/projects/${project.id}#project-invoices`, priority: 6.25,
+      });
+      expect(item?.detail).toContain("possible invoice award link to review");
+      expect(item?.detail).toContain("Confirm eligibility, award terms and responsible approval before linking.");
+      expect(item?.detail).toContain("This suggestion does not authorize a link.");
+      expect(item?.badges[0]).toEqual({ label: "Possible links", value: 1 });
+    }
+  });
+
+  it("maps the summary fields into the shared matcher without requiring database column aliases", () => {
+    const summary = buildWorkspaceOperationsSummary({
+      projects: [{ id: project.id, name: project.name, status: "active", deliveryPhase: "delivery", updatedAt: null }],
+      plans: [], programs: [], reports: [], fundingOpportunities: [],
+      fundingAwards: [{ id: award.id, projectId: project.id, fundingOpportunityId: null, title: award.title, awardedAmount: 100000, spending_status: "active", updatedAt: null }],
+      fundingInvoices: [{ id: invoice.id, projectId: project.id, fundingAwardId: null, status: "submitted", amount: 25000, retentionPercent: 0, retentionAmount: 0, dueDate: "2026-12-01" }],
+      now: new Date("2026-12-15T12:00:00Z"),
+    });
+    expect(summary.commandQueue.find((item) => item.key === "relink-project-invoice-awards")).toMatchObject({ targetFundingAwardId: award.id, targetInvoiceId: invoice.id });
+  });
+
+  it.each(["fully_spent", "cancelled", "future_status", "", null, undefined])("withholds a closed or unknown sole award %s", (spendingStatus) => {
+    expect(suggestion({ fundingAwards: [{ ...award, spending_status: spendingStatus }] })).toBeUndefined();
+  });
+
+  it.each(["fully_spent", "active", "not_started", "future_status", null])("counts every project award before suggesting a link, second status %s", (spendingStatus) => {
+    expect(suggestion({ fundingAwards: [award, { ...award, id: "second-award", spending_status: spendingStatus }] })).toBeUndefined();
+  });
+
+  it.each(["paid", "rejected", "future_status", "", null])("withholds a settled or unknown sole invoice %s", (status) => {
+    expect(suggestion({ fundingInvoices: [{ ...invoice, status }] })).toBeUndefined();
+  });
+
+  it.each(["draft", "submitted", "future_status", null])("does not hide an ambiguous second unlinked invoice %s", (status) => {
+    expect(suggestion({ fundingInvoices: [invoice, { ...invoice, id: "second-invoice", status }] })).toBeUndefined();
+  });
+
+  it("keeps paid and rejected history from hiding the sole active invoice", () => {
+    const item = suggestion({ fundingInvoices: [
+      { ...invoice, id: "paid-history", status: "paid" },
+      { ...invoice, id: "rejected-history", status: "rejected" }, invoice,
+    ] });
+    expect(item?.targetInvoiceId).toBe(invoice.id);
+  });
+
+  it.each(["", " ", " padded "])("requires reliable project, award and invoice identifiers %s", (id) => {
+    expect(suggestion({ fundingAwards: [{ ...award, id }] })).toBeUndefined();
+    expect(suggestion({ fundingInvoices: [{ ...invoice, id }] })).toBeUndefined();
+    expect(suggestion({ projects: [{ ...project, id }], fundingAwards: [{ ...award, project_id: id }], fundingInvoices: [{ ...invoice, project_id: id }] })).toBeUndefined();
+  });
+
+  it("does not cross project boundaries or suggest an already linked invoice", () => {
+    expect(suggestion({ fundingAwards: [{ ...award, project_id: "another-project" }] })).toBeUndefined();
+    expect(suggestion({ fundingInvoices: [{ ...invoice, project_id: "another-project" }] })).toBeUndefined();
+    expect(suggestion({ fundingInvoices: [{ ...invoice, funding_award_id: award.id }] })).toBeUndefined();
+    expect(suggestion({
+      fundingAwards: [award, { ...award, id: "other-award", project_id: "another-project", spending_status: "future_status" }],
+      fundingInvoices: [{ ...invoice, id: "linked-history", funding_award_id: award.id }, invoice, { ...invoice, id: "other-invoice", project_id: "another-project", status: "future_status" }],
+    })?.targetInvoiceId).toBe(invoice.id);
+  });
+
+  it("keeps managed and applicable handoff records in their own review", () => {
+    for (const key of ["latest_handoff_revision_id", "current_handoff_revision_id"] as const) {
+      expect(suggestion({ fundingAwards: [{ ...award, [key]: "handoff-revision" }] })).toBeUndefined();
+    }
+    for (const key of ["award_handoff_revision_id", "handoff_applicable_revision_id"] as const) {
+      expect(suggestion({ fundingInvoices: [{ ...invoice, [key]: "handoff-revision" }] })).toBeUndefined();
+    }
+  });
+
+  it("requires complete award and invoice reads without adding a packet requirement", () => {
+    for (const key of ["awards", "invoices"] as const) {
+      const fundingReads = { awards: true, invoices: true, packets: true, [key]: false };
+      expect(suggestion({ moduleObservations: observations(fundingReads) })).toBeUndefined();
+    }
+    expect(suggestion({ moduleObservations: observations({ awards: true, invoices: true, packets: false }) })?.targetInvoiceId).toBe(invoice.id);
+  });
+
+  it.each(["owner", "admin", "member", "viewer"])("keeps a possible workspace link subject to approval for role %s", (role) => {
+    const context: WorkspaceAssistantContext = {
+      kind: "workspace", workspace: { id: "workspace-review", name: "Planning", role },
+      recentProject: null, recentRuns: [], currentRun: null, baselineRun: null,
+      transit: { readable: true, feeds: [], staleRefetchableFeed: null }, operationsSummary: build(),
+    };
+    const action = buildAssistantOperations(context).find((item) => item.id === "workspace-link-invoice-award");
+    expect(action).toBeDefined();
+    expect(action?.approval).toBe("approval_required");
+    expect(action?.reason).toContain("This suggestion does not authorize a link.");
+    expect(action?.executeAction).toMatchObject({ kind: "link_billing_invoice_funding_award", workspaceId: "workspace-review", invoiceId: invoice.id, fundingAwardId: award.id });
+    const answer = buildAssistantResponse(context, "workspace-funding");
+    expect(answer.summary).toContain("possible invoice award link to review");
+    expect(answer.summary).toContain("This suggestion does not authorize a link.");
+    expect(answer.nextSteps.join(" ")).toContain("responsible approval before linking");
+  });
+
+  it.each(["monitor", "pursue"])("reports documented issuance while an opportunity remains open without inventing an awarded status, decision %s", (decisionState) => {
+    const summary = build({
+      fundingAwards: [], fundingInvoices: [],
+      fundingOpportunities: [{
+        id: "issued-opportunity", project_id: project.id, title: "Documented planning award",
+        opportunity_status: "open", has_source_backed_issuance: true, decision_state: decisionState,
+        expected_award_amount: 100000, closes_at: null, decision_due_at: null, program_id: null, updated_at: null,
+      }],
+      projectFundingProfiles: [{ project_id: project.id, funding_need_amount: 150000, local_match_need_amount: 0 }],
+    });
+    expect(summary.counts.projectFundingAwardRecordProjects).toBe(1);
+    expect(summary.counts.projectFundingDecisionProjects).toBe(decisionState === "monitor" ? 1 : 0);
+    expect(summary.counts.openFundingOpportunities).toBe(1);
+    const command = summary.commandQueue.find((item) => item.key === "record-awarded-funding");
+    expect(command).toMatchObject({ targetOpportunityId: "issued-opportunity", priority: 6 });
+    expect(command?.detail).toContain("which has documented issuance");
+    expect(command?.detail).not.toContain("marked awarded");
+    const context: WorkspaceAssistantContext = {
+      kind: "workspace", workspace: { id: "workspace-review", name: "Planning", role: "owner" },
+      recentProject: null, recentRuns: [], currentRun: null, baselineRun: null,
+      transit: { readable: true, feeds: [], staleRefetchableFeed: null }, operationsSummary: summary,
+    };
+    const action = buildAssistantOperations({ ...context, operationsSummary: { ...summary, nextCommand: command ?? null } }).find((item) => item.id === "workspace-next-command");
+    expect(action?.reason).toContain("documented issuance");
+    expect(action?.reason).not.toContain("already marked awarded");
+    const answer = buildAssistantResponse(context, "workspace-funding");
+    if (decisionState === "pursue") expect(answer.summary).toContain("documented issuance");
+    expect(answer.summary).not.toContain("an opportunity marked awarded but");
   });
 });

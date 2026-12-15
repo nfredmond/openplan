@@ -281,7 +281,7 @@ function buildWorkspacePreview(context: WorkspaceAssistantContext): AssistantPre
   const leadFundingDecisionDetail = context.operationsSummary.grantModelingSummary?.leadDecisionDetail ?? null;
   const summary = context.currentRun
     ? `Working from ${context.currentRun.title} inside ${context.workspace.name ?? "the current workspace"}. I can brief the run, compare it to baseline, or summarize the surrounding planning context and current queue pressure.`
-    : `Working from ${context.workspace.name ?? "the current workspace"}. I can summarize recent project and analysis activity, plus the shared workspace command queue${rtpFundingReviewCount > 0 ? `, ${rtpFundingReviewPressure}` : missingFundingAnchorCount > 0 ? `, ${missingFundingAnchorCount} project${missingFundingAnchorCount === 1 ? "" : "s"} with no funding target` : fundingSourcingCount > 0 ? `, ${fundingSourcingCount} project${fundingSourcingCount === 1 ? " that still needs" : "s that still need"} grant opportunities` : fundingDecisionCount > 0 ? leadFundingDecisionDetail ? `, lead grant decision cue: ${leadFundingDecisionDetail}` : `, ${fundingDecisionCount} project${fundingDecisionCount === 1 ? " that still needs" : "s that still need"} a pursue decision` : fundingAwardRecordCount > 0 ? `, ${fundingAwardRecordCount} awarded opportunit${fundingAwardRecordCount === 1 ? "y still needs" : "ies still need"} an award record` : invoiceRelinkCount > 0 ? `, ${invoiceRelinkCount} invoice-to-award relink${invoiceRelinkCount === 1 ? " is" : "s are"} exact and ready` : reimbursementStartCount > 0 ? `, ${reimbursementStartCount} project${reimbursementStartCount === 1 ? " still needs" : "s still need"} a first reimbursement packet` : reimbursementAdvanceCount > 0 ? `, ${reimbursementAdvanceCount} project${reimbursementAdvanceCount === 1 ? "" : "s"} with reimbursement under way` : gapProjectCount > 0 ? ` and ${gapProjectCount} visible project funding gap${gapProjectCount === 1 ? "" : "s"}` : ""}, and point you at what to do next.`;
+    : `Working from ${context.workspace.name ?? "the current workspace"}. I can summarize recent project and analysis activity, plus the shared workspace command queue${rtpFundingReviewCount > 0 ? `, ${rtpFundingReviewPressure}` : missingFundingAnchorCount > 0 ? `, ${missingFundingAnchorCount} project${missingFundingAnchorCount === 1 ? "" : "s"} with no funding target` : fundingSourcingCount > 0 ? `, ${fundingSourcingCount} project${fundingSourcingCount === 1 ? " that still needs" : "s that still need"} grant opportunities` : fundingDecisionCount > 0 ? leadFundingDecisionDetail ? `, lead grant decision cue: ${leadFundingDecisionDetail}` : `, ${fundingDecisionCount} project${fundingDecisionCount === 1 ? " that still needs" : "s that still need"} a pursue decision` : fundingAwardRecordCount > 0 ? `, ${fundingAwardRecordCount} awarded opportunit${fundingAwardRecordCount === 1 ? "y still needs" : "ies still need"} an award record` : invoiceRelinkCount > 0 ? `, ${invoiceRelinkCount} possible invoice award link${invoiceRelinkCount === 1 ? "" : "s"} to review` : reimbursementStartCount > 0 ? `, ${reimbursementStartCount} project${reimbursementStartCount === 1 ? " still needs" : "s still need"} a first reimbursement packet` : reimbursementAdvanceCount > 0 ? `, ${reimbursementAdvanceCount} project${reimbursementAdvanceCount === 1 ? "" : "s"} with reimbursement under way` : gapProjectCount > 0 ? ` and ${gapProjectCount} visible project funding gap${gapProjectCount === 1 ? "" : "s"}` : ""}, and point you at what to do next.`;
 
   const facts = [
     context.recentProject
@@ -427,7 +427,7 @@ function buildProjectPreview(context: ProjectAssistantContext): AssistantPreview
         ? `Award record still needed for ${leadAwardOpportunity.title}.`
         : null,
       exactInvoiceAwardRelink
-        ? "One exact invoice-to-award relink is ready on this project, so reimbursement bookkeeping can be repaired without guessing any billing values."
+        ? "One suggested invoice award link needs review on this project. Verify eligibility and award terms and obtain responsible human approval before linking."
         : null,
       reimbursementNote(context.fundingSummary),
       awardRecordCount === 0 && awardCount > 0 && (uninvoicedAwardAmount ?? 0) > 0
@@ -462,13 +462,13 @@ function buildProjectPreview(context: ProjectAssistantContext): AssistantPreview
           ? {
               label: "What to do next",
               title: `${awardRecordCount} awarded opportunit${awardRecordCount === 1 ? "y needs" : "ies need"} a record`,
-              detail: `An opportunity is already marked awarded, but the committed funding record has not been logged yet.${leadAwardOpportunity ? ` Convert ${leadAwardOpportunity.title} into a committed award entry.` : ""}`,
+              detail: `An opportunity is marked awarded or has documented issuance, but the committed funding record has not been logged yet.${leadAwardOpportunity ? ` Convert ${leadAwardOpportunity.title} into a committed award entry.` : ""}`,
             }
           : exactInvoiceAwardRelink
             ? {
                 label: "What to do next",
-                title: "Link exact invoice to award",
-                detail: "One unlinked invoice and one funding-award record are an exact match on this project, so reimbursement linkage can be repaired directly.",
+                title: "Review proposed invoice award link",
+                detail: "Review the suggested invoice award link on this project. Verify eligibility and award terms and obtain responsible human approval before linking.",
               }
           : awardCount > 0 && (uninvoicedAwardAmount ?? 0) > 0
             ? {
@@ -861,7 +861,7 @@ function buildProgramPreview(context: ProgramAssistantContext): AssistantPreview
         ? `Award record still needed for ${leadAwardOpportunity.title}.`
         : null,
       exactInvoiceAwardRelink
-        ? "One exact invoice-to-award relink is ready on the linked project, so reimbursement bookkeeping can be repaired without guessing any billing values."
+        ? "One suggested invoice award link needs review on the linked project. Verify eligibility and award terms and obtain responsible human approval before linking."
         : null,
       reimbursementNote(context.fundingSummary),
       awardRecordCount === 0 && awardCount > 0 && (uninvoicedAwardAmount ?? 0) > 0
@@ -887,13 +887,13 @@ function buildProgramPreview(context: ProgramAssistantContext): AssistantPreview
           ? {
               label: "What to do next",
               title: `${awardRecordCount} awarded opportunit${awardRecordCount === 1 ? "y needs" : "ies need"} a record`,
-              detail: `An opportunity is already marked awarded on this package, but the committed funding record has not been logged yet.${leadAwardOpportunity ? ` Convert ${leadAwardOpportunity.title} into a committed award entry.` : ""}`,
+              detail: `An opportunity is marked awarded or has documented issuance on this package, but the committed funding record has not been logged yet.${leadAwardOpportunity ? ` Convert ${leadAwardOpportunity.title} into a committed award entry.` : ""}`,
             }
           : exactInvoiceAwardRelink
             ? {
                 label: "What to do next",
-                title: "Link exact invoice to award",
-                detail: "The linked project has one unlinked invoice and one funding-award record as an exact match, so reimbursement linkage can be repaired directly.",
+                title: "Review proposed invoice award link",
+                detail: "Review the suggested invoice award link on the linked project. Verify eligibility and award terms and obtain responsible human approval before linking.",
               }
           : awardCount > 0 && (uninvoicedAwardAmount ?? 0) > 0
             ? {
@@ -1145,7 +1145,7 @@ function buildWorkspaceResponse(
       `Needs sourcing: ${fundingSourcingCount}`,
       `Needs decisions: ${fundingDecisionCount}`,
       `Award records needed: ${fundingAwardRecordCount}`,
-      `Exact invoice relinks: ${invoiceRelinkCount}`,
+      `Possible invoice award links: ${invoiceRelinkCount}`,
     ]),
     ...(reimbursementNotice
       ? [reimbursementNotice]
@@ -1171,9 +1171,9 @@ function buildWorkspaceResponse(
             ? `${leadFundingDecisionDetail} Grant-decision work still comes before gap-closing math.`
             : `${fundingDecisionCount} project funding stack${fundingDecisionCount === 1 ? " already has" : "s already have"} linked opportunities but nothing marked pursue yet, so grant-decision work comes before gap-closing math.`
           : fundingAwardRecordCount > 0
-          ? `${fundingAwardRecordCount} project funding stack${fundingAwardRecordCount === 1 ? " already has" : "s already have"} an opportunity marked awarded but still no funding-award record, so committed-dollar reconciliation comes before final gap math.`
+          ? `${fundingAwardRecordCount} project funding stack${fundingAwardRecordCount === 1 ? " already has" : "s already have"} an opportunity marked awarded or backed by documented issuance but still no funding-award record, so committed-dollar reconciliation comes before final gap math.`
           : invoiceRelinkCount > 0
-          ? `${invoiceRelinkCount === 1 ? "1 project has an invoice that can be linked to its funding award" : `${invoiceRelinkCount} projects have an invoice that can be linked to their funding award`}, so reimbursement bookkeeping can move forward without inventing any billing values.`
+          ? `${invoiceRelinkCount === 1 ? "1 project has a possible invoice award link to review" : `${invoiceRelinkCount} projects have possible invoice award links to review`}. Confirm eligibility, award terms and responsible approval before linking. This suggestion does not authorize a link.`
           : reimbursementStartCount > 0
           ? `${reimbursementStartCount} project funding stack${reimbursementStartCount === 1 ? " has" : "s have"} committed awards but still no reimbursement packet started, so the next honest move is opening the audited reimbursement trail before only talking about gap closure.`
           : reimbursementAdvanceCount > 0
@@ -1199,7 +1199,7 @@ function buildWorkspaceResponse(
           : fundingAwardRecordCount > 0
           ? `Awarded opportunities still missing funding-award records: ${fundingAwardRecordCount}.`
           : invoiceRelinkCount > 0
-          ? `Exact invoice-to-award relinks ready: ${invoiceRelinkCount}.`
+          ? `Possible invoice award links to review: ${invoiceRelinkCount}.`
           : reimbursementStartCount > 0
           ? `Projects still needing a first reimbursement packet: ${reimbursementStartCount}.`
           : reimbursementAdvanceCount > 0
@@ -1223,7 +1223,7 @@ function buildWorkspaceResponse(
           : fundingAwardRecordCount > 0
           ? `Open ${fundingCommandHref(fundingAwardRecordCommand)} and convert the awarded opportunity into a funding-award record before trusting the remaining gap math.`
           : invoiceRelinkCount > 0
-          ? `Open ${fundingCommandHref(invoiceRelinkCommand)} and attach the exact unlinked invoice to its funding award before advancing reimbursement closeout.`
+          ? `Open ${fundingCommandHref(invoiceRelinkCommand)} and review the possible invoice award link. Confirm eligibility, award terms and responsible approval before linking.`
           : reimbursementStartCount > 0
           ? `Open ${fundingCommandHref(reimbursementStartCommand)} and start the first reimbursement packet before routine funding-gap cleanup.`
           : reimbursementAdvanceCount > 0
@@ -1267,7 +1267,7 @@ function buildWorkspaceResponse(
         : fundingAwardRecordCount > 0
         ? `${fundingAwardRecordCount} project funding stack${fundingAwardRecordCount === 1 ? " has" : "s have"} an awarded opportunity but still no committed funding-award record.`
         : invoiceRelinkCount > 0
-        ? `${invoiceRelinkCount === 1 ? "1 project has an invoice that can be linked to its funding award." : `${invoiceRelinkCount} projects have an invoice that can be linked to their funding award.`}`
+        ? `${invoiceRelinkCount === 1 ? "1 project has a possible invoice award link to review." : `${invoiceRelinkCount} projects have possible invoice award links to review.`}`
         : reimbursementStartCount > 0
         ? "At least one project already has committed awards but still no reimbursement packet started."
         : reimbursementAdvanceCount > 0
@@ -1368,7 +1368,7 @@ function buildProjectResponse(context: ProjectAssistantContext, workflowId: stri
       title: `Funding for ${context.project.name}`,
       summary:
         context.fundingSummary.opportunityCount > 0
-          ? `${context.project.name} has ${context.fundingSummary.opportunityCount} linked funding opportunit${context.fundingSummary.opportunityCount === 1 ? "y" : "ies"}, with ${context.fundingSummary.closingSoonCount} closing soon and ${context.fundingSummary.pursueCount} marked pursue.${overdueDecisionCount > 0 ? ` ${overdueDecisionCount} monitored funding decision${overdueDecisionCount === 1 ? " has" : "s have"} already lapsed the recorded decision deadline, so those lapsed calls outrank newer closing-soon timing.${leadOverdueOpportunity ? ` ${leadOverdueOpportunity.title} is the lead overdue monitor decision to resolve first.` : ""}` : ""}${awardRecordCount > 0 ? ` ${awardRecordCount} awarded opportunit${awardRecordCount === 1 ? "y still needs" : "ies still need"} an award record.` : ""}${exactInvoiceAwardRelink ? " One exact invoice-to-award relink is ready now." : ""}${awardRecordCount === 0 && awardCount > 0 && (uninvoicedAwardAmount ?? 0) > 0 ? ` ${formatCurrency(uninvoicedAwardAmount ?? 0)} of committed awards is still uninvoiced.${reimbursementPacketCount > 0 ? ` ${reimbursementPacketCount} reimbursement packet${reimbursementPacketCount === 1 ? " is" : "s are"} already open.` : ""}` : ""}${context.fundingSummary.fundingNeedAmount !== null ? ` Target need is ${formatCurrency(context.fundingSummary.fundingNeedAmount)}.` : ""}${gapAmount !== null && gapAmount > 0 ? ` Remaining uncovered after likely dollars is ${formatCurrency(gapAmount)}.` : ""}`
+          ? `${context.project.name} has ${context.fundingSummary.opportunityCount} linked funding opportunit${context.fundingSummary.opportunityCount === 1 ? "y" : "ies"}, with ${context.fundingSummary.closingSoonCount} closing soon and ${context.fundingSummary.pursueCount} marked pursue.${overdueDecisionCount > 0 ? ` ${overdueDecisionCount} monitored funding decision${overdueDecisionCount === 1 ? " has" : "s have"} already lapsed the recorded decision deadline, so those lapsed calls outrank newer closing-soon timing.${leadOverdueOpportunity ? ` ${leadOverdueOpportunity.title} is the lead overdue monitor decision to resolve first.` : ""}` : ""}${awardRecordCount > 0 ? ` ${awardRecordCount} awarded opportunit${awardRecordCount === 1 ? "y still needs" : "ies still need"} an award record.` : ""}${exactInvoiceAwardRelink ? " One suggested invoice award link needs review and human approval before linking." : ""}${awardRecordCount === 0 && awardCount > 0 && (uninvoicedAwardAmount ?? 0) > 0 ? ` ${formatCurrency(uninvoicedAwardAmount ?? 0)} of committed awards is still uninvoiced.${reimbursementPacketCount > 0 ? ` ${reimbursementPacketCount} reimbursement packet${reimbursementPacketCount === 1 ? " is" : "s are"} already open.` : ""}` : ""}${context.fundingSummary.fundingNeedAmount !== null ? ` Target need is ${formatCurrency(context.fundingSummary.fundingNeedAmount)}.` : ""}${gapAmount !== null && gapAmount > 0 ? ` Remaining uncovered after likely dollars is ${formatCurrency(gapAmount)}.` : ""}`
           : needsFundingSourcing
             ? `${context.project.name} already has a recorded funding need of ${formatCurrency(context.fundingSummary.fundingNeedAmount)}, but no linked funding opportunities yet. The next honest move is sourcing candidate programs, not pretending the gap has already been worked.`
             : `${context.project.name} does not yet have linked funding opportunities, so nothing on the project record points at money yet.`,
@@ -1386,8 +1386,8 @@ function buildProjectResponse(context: ProjectAssistantContext, workflowId: stri
           ? `Award record still needed for ${leadAwardOpportunity.title}.`
           : "No awarded opportunity is currently waiting on a project award record.",
         exactInvoiceAwardRelink
-          ? "One exact invoice-to-award relink is ready on this project."
-          : "No exact invoice-to-award relink is currently safe enough to auto-execute from this project surface.",
+          ? "One suggested invoice award link needs review on this project. Verify eligibility and award terms and obtain responsible human approval before linking."
+          : "No invoice award link is suggested from this project context. Review the project register without preselecting a pair.",
         reimbursementNote(context.fundingSummary) ?? (awardCount > 0 && (uninvoicedAwardAmount ?? 0) > 0
           ? `Committed award dollars are logged, but ${formatCurrency(uninvoicedAwardAmount ?? 0)} is still uninvoiced.${reimbursementPacketCount > 0 ? ` ${reimbursementPacketCount} reimbursement packet${reimbursementPacketCount === 1 ? " is" : "s are"} already on the project.` : ""}`
           : awardCount > 0 ? "No uninvoiced balance remains on the linked awards." : "No committed awards are linked."),
@@ -1410,7 +1410,7 @@ function buildProjectResponse(context: ProjectAssistantContext, workflowId: stri
           : awardRecordCount > 0
           ? `Open /projects/${context.project.id}#project-funding-opportunities to convert the awarded opportunity into a funding-award record before trusting the remaining gap math.${leadAwardOpportunity ? ` Convert ${leadAwardOpportunity.title} into a committed award entry.` : ""}`
           : exactInvoiceAwardRelink
-            ? `Open /projects/${context.project.id}#project-invoices and attach the exact unlinked invoice to its funding award before broader reimbursement cleanup.`
+            ? `Open /projects/${context.project.id}#project-invoices to review the suggested invoice award link. Verify eligibility and award terms and obtain responsible human approval before linking.`
           : awardCount > 0 && (uninvoicedAwardAmount ?? 0) > 0
             ? reimbursementPacketCount > 0
               ? `Open /projects/${context.project.id}#project-invoices to carry the existing reimbursement packet into the invoice chain before the closeout record falls behind.`
@@ -1423,7 +1423,7 @@ function buildProjectResponse(context: ProjectAssistantContext, workflowId: stri
         awardRecordCount > 0
           ? "Record the committed award first so the remaining uncovered gap reflects real booked dollars instead of only likely dollars."
           : exactInvoiceAwardRelink
-            ? "Repair the exact invoice-to-award linkage first so reimbursement bookkeeping becomes trustworthy before generic follow-through work."
+            ? "Review the suggested invoice award link first. Verify eligibility and award terms and obtain responsible human approval before linking."
           : awardCount > 0 && (uninvoicedAwardAmount ?? 0) > 0
             ? reimbursementPacketCount > 0
               ? "Advoice the existing reimbursement packet so claims catch up with the awards already committed before routine cleanup."
@@ -1442,7 +1442,7 @@ function buildProjectResponse(context: ProjectAssistantContext, workflowId: stri
         `Overdue monitor decisions: ${overdueDecisionCount}`,
         `Pursue decisions: ${context.fundingSummary.pursueCount}`,
         `Award records needed: ${context.fundingSummary.awardRecordsUnavailable ? "Unassessed" : awardRecordCount}`,
-        `Exact invoice relink ready: ${exactInvoiceAwardRelink ? "Yes" : "No"}`,
+        `Suggested invoice award link: ${exactInvoiceAwardRelink ? "Review and human approval required" : "None from this context"}`,
         `Reimbursement packets: ${reimbursementPacketCount}`,
         `Uninvoiced awards: ${uninvoicedEvidence(context.fundingSummary)}`,
         `Gap after likely dollars: ${gapAmount !== null ? formatCurrency(gapAmount) : "Unknown"}`,
@@ -1982,7 +1982,7 @@ function buildProgramResponse(context: ProgramAssistantContext, workflowId: stri
       title: `Funding for ${context.program.title}`,
       summary:
         context.fundingSummary.opportunityCount > 0
-          ? `${context.program.title} has ${context.fundingSummary.opportunityCount} linked funding opportunit${context.fundingSummary.opportunityCount === 1 ? "y" : "ies"}, with ${context.fundingSummary.closingSoonCount} closing soon and ${context.fundingSummary.pursueCount} marked pursue.${overdueDecisionCount > 0 ? ` ${overdueDecisionCount} monitored funding decision${overdueDecisionCount === 1 ? " has" : "s have"} already lapsed the recorded decision deadline, so those lapsed calls outrank newer closing-soon timing.${leadOverdueOpportunity ? ` ${leadOverdueOpportunity.title} is the lead overdue monitor decision to resolve first.` : ""}` : ""}${awardRecordCount > 0 ? ` ${awardRecordCount} awarded opportunit${awardRecordCount === 1 ? "y still needs" : "ies still need"} an award record.` : ""}${exactInvoiceAwardRelink ? " One exact invoice-to-award relink is ready on the linked project now." : ""}${awardRecordCount === 0 && awardCount > 0 && (uninvoicedAwardAmount ?? 0) > 0 ? ` ${formatCurrency(uninvoicedAwardAmount ?? 0)} of committed awards is still uninvoiced.${reimbursementPacketCount > 0 ? ` ${reimbursementPacketCount} reimbursement packet${reimbursementPacketCount === 1 ? " is" : "s are"} already open on the linked project.` : ""}` : ""}${context.fundingSummary.fundingNeedAmount !== null ? ` Recorded project need is ${formatCurrency(context.fundingSummary.fundingNeedAmount)}.` : ""}${gapAmount !== null && gapAmount > 0 ? ` Remaining uncovered after likely dollars is ${formatCurrency(gapAmount)}.` : ""}`
+          ? `${context.program.title} has ${context.fundingSummary.opportunityCount} linked funding opportunit${context.fundingSummary.opportunityCount === 1 ? "y" : "ies"}, with ${context.fundingSummary.closingSoonCount} closing soon and ${context.fundingSummary.pursueCount} marked pursue.${overdueDecisionCount > 0 ? ` ${overdueDecisionCount} monitored funding decision${overdueDecisionCount === 1 ? " has" : "s have"} already lapsed the recorded decision deadline, so those lapsed calls outrank newer closing-soon timing.${leadOverdueOpportunity ? ` ${leadOverdueOpportunity.title} is the lead overdue monitor decision to resolve first.` : ""}` : ""}${awardRecordCount > 0 ? ` ${awardRecordCount} awarded opportunit${awardRecordCount === 1 ? "y still needs" : "ies still need"} an award record.` : ""}${exactInvoiceAwardRelink ? " One suggested invoice award link needs review on the linked project and human approval before linking." : ""}${awardRecordCount === 0 && awardCount > 0 && (uninvoicedAwardAmount ?? 0) > 0 ? ` ${formatCurrency(uninvoicedAwardAmount ?? 0)} of committed awards is still uninvoiced.${reimbursementPacketCount > 0 ? ` ${reimbursementPacketCount} reimbursement packet${reimbursementPacketCount === 1 ? " is" : "s are"} already open on the linked project.` : ""}` : ""}${context.fundingSummary.fundingNeedAmount !== null ? ` Recorded project need is ${formatCurrency(context.fundingSummary.fundingNeedAmount)}.` : ""}${gapAmount !== null && gapAmount > 0 ? ` Remaining uncovered after likely dollars is ${formatCurrency(gapAmount)}.` : ""}`
           : needsFundingSourcing
             ? `${context.program.title} already sits on a linked project funding need of ${formatCurrency(context.fundingSummary.fundingNeedAmount)}, but no funding opportunities are linked yet. The next honest move is sourcing candidate programs before talking about gap closure.`
             : `${context.program.title} does not yet have linked funding opportunities, so there is little to go on yet.`,
@@ -2000,8 +2000,8 @@ function buildProgramResponse(context: ProgramAssistantContext, workflowId: stri
           ? `Award record still needed for ${leadAwardOpportunity.title}.`
           : "No awarded opportunity is currently waiting on a package award record.",
         exactInvoiceAwardRelink
-          ? "One exact invoice-to-award relink is ready on the linked project."
-          : "No exact invoice-to-award relink is currently safe enough to auto-execute from this package surface.",
+          ? "One suggested invoice award link needs review on the linked project. Verify eligibility and award terms and obtain responsible human approval before linking."
+          : "No invoice award link is suggested from this package context. Review the project register without preselecting a pair.",
         reimbursementNote(context.fundingSummary) ?? (awardCount > 0 && (uninvoicedAwardAmount ?? 0) > 0
           ? `Committed award dollars are logged for the linked project, but ${formatCurrency(uninvoicedAwardAmount ?? 0)} is still uninvoiced.${reimbursementPacketCount > 0 ? ` ${reimbursementPacketCount} reimbursement packet${reimbursementPacketCount === 1 ? " is" : "s are"} already open there.` : ""}`
           : awardCount > 0 ? "No uninvoiced balance remains on the linked awards." : "No committed awards are linked."),
@@ -2024,7 +2024,7 @@ function buildProgramResponse(context: ProgramAssistantContext, workflowId: stri
           : awardRecordCount > 0
           ? `Open /programs/${context.program.id}#program-funding-opportunities and convert the awarded opportunity into a funding-award record before trusting the remaining gap math.${leadAwardOpportunity ? ` Convert ${leadAwardOpportunity.title} into a committed award entry.` : ""}`
           : exactInvoiceAwardRelink && context.project
-            ? `Open /projects/${context.project.id}#project-invoices and attach the exact unlinked invoice to its funding award before broader reimbursement cleanup.`
+            ? `Open /projects/${context.project.id}#project-invoices to review the suggested invoice award link. Verify eligibility and award terms and obtain responsible human approval before linking.`
           : awardCount > 0 && (uninvoicedAwardAmount ?? 0) > 0 && context.project
             ? reimbursementPacketCount > 0
               ? `Open /projects/${context.project.id}#project-invoices to carry the existing reimbursement packet into the invoice chain before the closeout record falls behind.`
@@ -2037,7 +2037,7 @@ function buildProgramResponse(context: ProgramAssistantContext, workflowId: stri
         awardRecordCount > 0 && context.project
           ? `Keep ${context.project.name} aligned with this package while you reconcile the awarded dollars into a committed funding record.`
           : exactInvoiceAwardRelink && context.project
-            ? `Keep ${context.project.name} aligned with this package while you repair the exact invoice-to-award linkage already visible on the linked project.`
+            ? `Keep ${context.project.name} aligned with this package while you review the suggested invoice award link, verify eligibility and award terms, and obtain responsible human approval before linking.`
           : awardCount > 0 && (uninvoicedAwardAmount ?? 0) > 0 && context.project
             ? reimbursementPacketCount > 0
               ? `Keep ${context.project.name} aligned with this package while you invoice the existing reimbursement packet against the awards already committed.`
@@ -2056,7 +2056,7 @@ function buildProgramResponse(context: ProgramAssistantContext, workflowId: stri
         `Overdue monitor decisions: ${overdueDecisionCount}`,
         `Pursue decisions: ${context.fundingSummary.pursueCount}`,
         `Award records needed: ${context.fundingSummary.awardRecordsUnavailable ? "Unassessed" : awardRecordCount}`,
-        `Exact invoice relink ready: ${exactInvoiceAwardRelink ? "Yes" : "No"}`,
+        `Suggested invoice award link: ${exactInvoiceAwardRelink ? "Review and human approval required" : "None from this context"}`,
         `Reimbursement packets: ${reimbursementPacketCount}`,
         `Uninvoiced awards: ${uninvoicedEvidence(context.fundingSummary)}`,
         `Gap after likely dollars: ${gapAmount !== null ? formatCurrency(gapAmount) : "Unknown"}`,

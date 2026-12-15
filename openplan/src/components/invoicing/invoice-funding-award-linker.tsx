@@ -1,16 +1,20 @@
 "use client";
 
 import type { AwardCeilingReview } from "@/lib/invoicing/award-ceiling";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Link2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { InvoiceAwardTermsReview, readInvoiceAwardTerms, type InvoiceAwardTerms } from "./invoice-award-terms";
 
 type FundingAwardOption = {
   id: string;
   title: string;
   projectId: string | null;
+  spendingStatus?: string | null;
+  closureBasis?: string | null;
+  managed?: boolean;
 };
 
 type InvoiceFundingAwardLinkerProps = {
@@ -25,7 +29,31 @@ type InvoiceFundingAwardLinkerProps = {
   canWrite: boolean;
 };
 
-export function InvoiceFundingAwardLinker({
+function isOpenAward(award: FundingAwardOption) {
+  return ["active", "not_started", "delayed"].includes(award.spendingStatus ?? "");
+}
+
+/** Only explicitly historical, unmanaged closures allow manual record entry. */
+function isLinkProtected(award: FundingAwardOption) {
+  return award.spendingStatus === "fully_spent" && (
+    award.managed !== false || !["recorded_on_import", "unrecorded_legacy"].includes(award.closureBasis ?? "")
+  );
+}
+
+function awardLabel(award: FundingAwardOption) {
+  if (award.spendingStatus === "fully_spent") {
+    return `${award.title} (closed${isLinkProtected(award) ? "" : "; historical entry"})`;
+  }
+  return isOpenAward(award) ? award.title : `${award.title} (spending status unknown)`;
+}
+
+/** A different invoice or workspace must not inherit an earlier selection or review. */
+export function InvoiceFundingAwardLinker(props: InvoiceFundingAwardLinkerProps) {
+  const scope = JSON.stringify([props.invoiceId, props.workspaceId, props.projectId, props.canWrite]);
+  return <InvoiceFundingAwardLinkerSession key={scope} {...props} />;
+}
+
+function InvoiceFundingAwardLinkerSession({
   invoiceId,
   workspaceId,
   projectId,
@@ -38,8 +66,10 @@ export function InvoiceFundingAwardLinker({
 }: InvoiceFundingAwardLinkerProps) {
   const router = useRouter();
   const [selectedFundingAwardId, setSelectedFundingAwardId] = useState(currentFundingAwardId ?? "");
-  const [terms,setTerms]=useState<{award:{current_handoff_revision_id:string|null;latest_handoff_revision_id:string|null;currency_code:string|null};history:unknown}|null>(null);
-  const [reviewed,setReviewed]=useState(false);
+  const managedAwards = useRef(new Set<string>());
+  const [termsRead, setTermsRead] = useState<{ key: string; data: InvoiceAwardTerms } | null>(null);
+  const [reviewedTermsKey, setReviewedTermsKey] = useState<string | null>(null);
+  const [hasManualSelection, setHasManualSelection] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Review 95: relinking a claimed request can pass the new award's ceiling.
   // The route then asks why (422 over_award_ceiling); the reason waits here.
@@ -50,19 +80,36 @@ export function InvoiceFundingAwardLinker({
   const [lastSavedFundingAwardTitle, setLastSavedFundingAwardTitle] = useState<string | null>(null);
 
   const visibleFundingAwards = useMemo(
-    () => fundingAwards.filter((award) => !projectId || !award.projectId || award.projectId === projectId),
-    [fundingAwards, projectId]
+    () => fundingAwards.filter((award) => award.id === currentFundingAwardId || !projectId || !award.projectId || award.projectId === projectId),
+    [fundingAwards, projectId, currentFundingAwardId]
   );
 
   useEffect(() => {
     setSelectedFundingAwardId(currentFundingAwardId ?? "");
+    setHasManualSelection(false);
+    setTermsRead(null);
+    setReviewedTermsKey(null);
+    setError(null);
+    setCeilingWhy(null);
+    setOverCeilingNote("");
   }, [currentFundingAwardId]);
 
+  const currentAward = fundingAwards.find((award) => award.id === currentFundingAwardId);
+  const currentAwardUnavailable = Boolean(currentFundingAwardId && !currentAward);
+  const selectedAward = visibleFundingAwards.find((award) => award.id === selectedFundingAwardId);
+  const currentLinkProtected = Boolean(currentAward && isLinkProtected(currentAward));
+  const selectedLinkProtected = Boolean(selectedAward && isLinkProtected(selectedAward));
+  const linkChangeBlocked = currentAwardUnavailable || currentLinkProtected || selectedLinkProtected || Boolean(selectedFundingAwardId && !selectedAward);
+
   useEffect(() => {
-    if (selectedFundingAwardId && !visibleFundingAwards.some((award) => award.id === selectedFundingAwardId)) {
-      setSelectedFundingAwardId("");
+    if (currentLinkProtected || (selectedFundingAwardId !== currentFundingAwardId && selectedFundingAwardId && (!selectedAward || selectedLinkProtected))) {
+      setSelectedFundingAwardId(currentFundingAwardId ?? "");
+      setTermsRead(null);
+      setReviewedTermsKey(null);
+      setCeilingWhy(null);
+      setOverCeilingNote("");
     }
-  }, [selectedFundingAwardId, visibleFundingAwards]);
+  }, [currentFundingAwardId, currentLinkProtected, selectedFundingAwardId, selectedAward, selectedLinkProtected]);
 
   useEffect(() => {
     if ((selectedFundingAwardId || null) !== (lastSavedFundingAwardId || null)) {
@@ -73,7 +120,7 @@ export function InvoiceFundingAwardLinker({
 
   const hasChanges = (selectedFundingAwardId || null) !== (currentFundingAwardId || null);
   const exactMatchAward = exactMatchFundingAwardId
-    ? visibleFundingAwards.find((award) => award.id === exactMatchFundingAwardId) ?? null
+    ? visibleFundingAwards.find((award) => award.id === exactMatchFundingAwardId && isOpenAward(award)) ?? null
     : null;
   const exactMatchSelected = Boolean(exactMatchAward && selectedFundingAwardId === exactMatchAward.id);
   const savedFundingAwardConfirmed = Boolean(
@@ -81,16 +128,62 @@ export function InvoiceFundingAwardLinker({
   );
 
   useEffect(() => {
-    if (!autoSelectExactMatch || currentFundingAwardId || !exactMatchAward || selectedFundingAwardId) {
-      return;
+    if (currentFundingAwardId || hasManualSelection) return;
+    setSelectedFundingAwardId(autoSelectExactMatch && isFocusedRow && exactMatchAward ? exactMatchAward.id : "");
+  }, [autoSelectExactMatch, isFocusedRow, currentFundingAwardId, exactMatchAward, hasManualSelection]);
+
+  const selectedManaged = selectedAward?.managed;
+  const awardProjectId = selectedAward?.projectId ?? null;
+  const termsSourceKey = JSON.stringify([workspaceId, projectId, selectedFundingAwardId, awardProjectId, selectedManaged]);
+  const terms = termsRead?.key === termsSourceKey ? termsRead.data : null;
+  const termsReviewKey = terms ? JSON.stringify([
+    selectedFundingAwardId, terms.award.current_handoff_revision_id,
+    terms.award.latest_handoff_revision_id, terms.award.currency_code, terms.effectiveTerms,
+  ]) : null;
+  const reviewed = Boolean(termsReviewKey && reviewedTermsKey === termsReviewKey);
+  const termsBlocked = Boolean(selectedFundingAwardId && (!terms || (terms.award.latest_handoff_revision_id && (!terms.effectiveTerms || !reviewed))));
+
+  useEffect(() => {
+    let cancelled = false;
+    setTermsRead(null);
+    setReviewedTermsKey(null);
+    setError(null);
+    setCeilingWhy(null);
+    setOverCeilingNote("");
+    if (canWrite && selectedFundingAwardId && !linkChangeBlocked) {
+      void fetch(`/api/funding-awards/${selectedFundingAwardId}/handoff`, { cache: "no-store" })
+        .then(async (response) => {
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || "Award conditions could not be loaded.");
+          const validated = readInvoiceAwardTerms(data, workspaceId, { fundingAwardId: selectedFundingAwardId, projectId, awardProjectId, managed: selectedManaged === true || managedAwards.current.has(selectedFundingAwardId) });
+          if (!cancelled) {
+            if (validated.award.latest_handoff_revision_id) managedAwards.current.add(selectedFundingAwardId);
+            setTermsRead({ key: termsSourceKey, data: validated });
+          }
+        })
+        .catch((loadError) => {
+          if (!cancelled) setError(loadError instanceof Error ? loadError.message : "Award conditions could not be loaded.");
+        });
     }
+    return () => { cancelled = true; };
+  }, [canWrite, selectedFundingAwardId, linkChangeBlocked, workspaceId, projectId, awardProjectId, selectedManaged, termsSourceKey]);
 
-    setSelectedFundingAwardId(exactMatchAward.id);
-  }, [autoSelectExactMatch, currentFundingAwardId, exactMatchAward, selectedFundingAwardId]);
+  function selectAward(awardId: string) {
+    if (isSaving || ceilingWhy || currentLinkProtected || currentAwardUnavailable) return;
+    const nextAward = visibleFundingAwards.find((award) => award.id === awardId);
+    if (awardId && (!nextAward || isLinkProtected(nextAward))) return;
+    setHasManualSelection(true);
+    if (awardId === selectedFundingAwardId) return;
+    setSelectedFundingAwardId(awardId);
+    setTermsRead(null);
+    setReviewedTermsKey(null);
+    setError(null);
+    setCeilingWhy(null);
+    setOverCeilingNote("");
+  }
 
-  useEffect(()=>{let cancelled=false;setTerms(null);setReviewed(false);if(selectedFundingAwardId)void fetch(`/api/funding-awards/${selectedFundingAwardId}/handoff`,{cache:"no-store"}).then(async(r)=>{const data=await r.json();if(!r.ok)throw new Error(data.error);if(!cancelled)setTerms(data);}).catch((e)=>{if(!cancelled)setError(String(e));});return()=>{cancelled=true;};},[selectedFundingAwardId]);
   async function handleSave(note?: string) {
-    if (!canWrite || !hasChanges) return;
+    if (!canWrite || !hasChanges || isSaving || linkChangeBlocked) return;
 
     setError(null);
     setIsSaving(true);
@@ -155,60 +248,75 @@ export function InvoiceFundingAwardLinker({
           <div>
             <p className="text-label font-semibold text-muted-foreground">Funding award link</p>
             <p className="mt-1 text-sm text-muted-foreground">
-              Attach this invoice to the correct award without leaving the billing register.
+              Choose an award, review its conditions, then save the link. A project match does not establish reimbursement eligibility.
             </p>
           </div>
 
+          {!projectId && terms?.award.project_id && hasChanges ? (
+            <p className="text-sm">Saving this link will also assign this invoice to the award’s project.</p>
+          ) : null}
+          {selectedFundingAwardId && !linkChangeBlocked && !terms && !error ? <p role="status" className="text-xs text-muted-foreground">Loading award conditions.</p> : null}
+          {terms && !terms.award.latest_handoff_revision_id ? <p className="text-xs text-muted-foreground">No award conditions are recorded. Reimbursement eligibility remains unassessed.</p> : null}
+          {terms?.award.latest_handoff_revision_id && !terms.effectiveTerms ? <p role="alert">No effective award terms are available. Reimbursement cannot be saved against this managed award.</p> : null}
+
           <div className="flex flex-col gap-3 md:flex-row md:items-center">
-            {terms?.award.latest_handoff_revision_id?<details><summary>Review award terms for this binding</summary><pre className="whitespace-pre-wrap break-words text-xs">{JSON.stringify(terms.history,null,2)}</pre><label><input type="checkbox" checked={reviewed} onChange={(e)=>setReviewed(e.target.checked)}/> I reviewed the current award conditions and currency.</label></details>:null}
-      <select
+            {terms?.effectiveTerms ? (
+              <details>
+                <summary>Review current award conditions</summary>
+                <p className="text-xs">Current version: {terms.award.current_handoff_revision_id}.</p>
+                <p className="text-xs">Currency: {terms.award.currency_code ?? "not recorded"}.</p>
+                <InvoiceAwardTermsReview terms={terms.effectiveTerms} />
+                <label><input type="checkbox" checked={reviewed} onChange={(event) => setReviewedTermsKey(event.target.checked ? termsReviewKey : null)} /> I reviewed the current award conditions and currency.</label>
+              </details>
+            ) : null}
+            <select
               aria-label="Funding award link"
               className="module-select md:max-w-sm"
               value={selectedFundingAwardId}
-              disabled={isSaving || Boolean(ceilingWhy)}
-              onChange={(event) => setSelectedFundingAwardId(event.target.value)}
+              disabled={isSaving || Boolean(ceilingWhy) || currentLinkProtected || currentAwardUnavailable}
+              onChange={(event) => selectAward(event.target.value)}
             >
               <option value="">No linked funding award</option>
+              {currentFundingAwardId && !currentAward ? <option value={currentFundingAwardId}>Saved award details unavailable</option> : null}
               {visibleFundingAwards.map((award) => (
-                <option key={award.id} value={award.id}>
-                  {award.title}
+                <option key={award.id} value={award.id} disabled={isLinkProtected(award)}>
+                  {awardLabel(award)}
                 </option>
               ))}
             </select>
 
-            <Button type="button" variant="outline" size="sm" onClick={() => void handleSave()} disabled={!hasChanges || isSaving || Boolean(ceilingWhy)}>
-              {isSaving ? (
-                <span className="inline-flex items-center gap-2">
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Saving link…
-                </span>
-              ) : (
-                exactMatchSelected && !currentFundingAwardId
-                  ? "Save exact funding link"
-                  : "Save funding link"
-              )}
-            </Button>
+            {!ceilingWhy ? (
+              <Button type="button" variant="outline" size="sm" onClick={() => void handleSave()} disabled={!hasChanges || isSaving || linkChangeBlocked || termsBlocked} aria-busy={isSaving}>
+                {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                Save funding link
+              </Button>
+            ) : null}
 
             {exactMatchAward && !currentFundingAwardId ? (
               <Button
                 type="button"
                 variant="ghost"
                 size="sm"
-                onClick={() => setSelectedFundingAwardId(exactMatchAward.id)}
+                onClick={() => selectAward(exactMatchAward.id)}
                 disabled={isSaving || Boolean(ceilingWhy)}
               >
-                Use exact match
+                Use suggested award
               </Button>
             ) : null}
           </div>
 
           {exactMatchAward && !currentFundingAwardId ? (
-            <p className="text-xs text-emerald-700 dark:text-emerald-300">
-              {autoSelectExactMatch && exactMatchSelected
-                ? `Exact match preloaded: ${exactMatchAward.title} is already selected because this focused invoice is the only active unlinked record on its project.`
-                : `Exact match ready: this invoice is the only active unlinked record on its project, and ${exactMatchAward.title} is the only available funding award.`}
+            <p className="text-xs text-muted-foreground">
+              {exactMatchSelected
+                ? `Suggested award selected: ${exactMatchAward.title}. Review its conditions and save to attach this invoice.`
+                : `Suggested award: ${exactMatchAward.title}. Review its conditions before linking this invoice.`}
             </p>
           ) : null}
+
+          {currentFundingAwardId ? <p className="text-xs">Saved award: {currentAward ? awardLabel(currentAward) : "details unavailable"}.</p> : null}
+          {currentAwardUnavailable ? <p className="text-xs text-muted-foreground">Saved award details are unavailable. Reload before changing the funding link.</p> : null}
+          {currentLinkProtected ? <p className="text-xs text-muted-foreground">This award is closed. Reopen it before changing the funding link.</p> : null}
+          {selectedAward?.spendingStatus === "fully_spent" && !selectedLinkProtected ? <p className="text-xs text-muted-foreground">This award is closed. Use this link only to record historical invoices.</p> : null}
 
           {savedFundingAwardConfirmed && lastSavedFundingAwardTitle && !isFocusedRow ? (
             <p className="text-xs text-emerald-700 dark:text-emerald-300">
@@ -235,7 +343,7 @@ export function InvoiceFundingAwardLinker({
                 <Textarea id={`link-over-ceiling-note-${invoiceId}`} rows={2} maxLength={2000} required value={overCeilingNote} onChange={(event) => setOverCeilingNote(event.target.value)} />
               </label>
               <div className="flex flex-wrap gap-2">
-                <Button type="submit" size="sm" disabled={isSaving}>Save link with note</Button>
+                <Button type="submit" size="sm" disabled={isSaving || linkChangeBlocked || termsBlocked} aria-busy={isSaving}>Save funding link</Button>
                 <Button type="button" variant="ghost" size="sm" disabled={isSaving} onClick={() => setCeilingWhy(null)}>Cancel</Button>
               </div>
             </form>

@@ -253,11 +253,48 @@ export function invoiceNeedsAwardRelink(status: string, fundingAwardId: string |
   return !fundingAwardId && status !== "paid" && status !== "rejected";
 }
 
+function hasReliableIdentifier(value: string | null | undefined): value is string {
+  return typeof value === "string" && value.trim().length > 0 && value === value.trim();
+}
+
+function isActiveInvoiceStatus(status: string | null | undefined): boolean {
+  return status === "draft" || isOutstandingStatus(status ?? "");
+}
+
+/** Keep the same closure and retained-terms information at every invoice entry point. */
+export function invoiceAwardOption(award: {
+  id: string;
+  title: string;
+  project_id: string | null;
+  spending_status: string | null;
+  closure_basis?: string | null;
+  latest_handoff_revision_id?: string | null;
+  current_handoff_revision_id?: string | null;
+}) {
+  const managed = Boolean(award.latest_handoff_revision_id || award.current_handoff_revision_id);
+  return {
+    id: award.id,
+    title: award.title,
+    projectId: award.project_id,
+    spendingStatus: award.spending_status,
+    closureBasis: award.closure_basis,
+    // Missing columns cannot establish that a historical closure is unmanaged.
+    managed: award.latest_handoff_revision_id === null && award.current_handoff_revision_id === null
+      ? false : managed || undefined,
+  };
+}
+
+/** A project suggestion for review, without establishing cost or legal eligibility. */
 export function resolveExactBillingInvoiceAwardMatch<
   TInvoice extends BillingInvoiceLinkageRecordLike & { project_id?: string | null },
-  TAward extends { id: string; project_id?: string | null }
+  TAward extends { id: string; project_id?: string | null; spending_status?: string | null }
 >(invoice: TInvoice, invoices: TInvoice[], fundingAwards: TAward[]): TAward | null {
-  if (!invoice.project_id || !invoiceNeedsAwardRelink(typeof invoice.status === "string" ? invoice.status : "draft", invoice.funding_award_id)) {
+  if (
+    !hasReliableIdentifier(invoice.id) ||
+    !hasReliableIdentifier(invoice.project_id) ||
+    !isActiveInvoiceStatus(invoice.status) ||
+    !invoiceNeedsAwardRelink(invoice.status ?? "", invoice.funding_award_id)
+  ) {
     return null;
   }
 
@@ -266,13 +303,58 @@ export function resolveExactBillingInvoiceAwardMatch<
       candidate.project_id === invoice.project_id &&
       invoiceNeedsAwardRelink(typeof candidate.status === "string" ? candidate.status : "draft", candidate.funding_award_id)
   );
+  // Count every project award before checking status. A closed or unknown second
+  // award still prevents inferring which award belongs to the invoice.
   const projectFundingAwards = fundingAwards.filter((award) => award.project_id === invoice.project_id);
 
-  if (projectUnlinkedInvoices.length !== 1 || projectFundingAwards.length !== 1) {
+  if (
+    projectUnlinkedInvoices.length !== 1 ||
+    projectUnlinkedInvoices[0]?.id !== invoice.id ||
+    !isActiveInvoiceStatus(projectUnlinkedInvoices[0]?.status) ||
+    projectFundingAwards.length !== 1
+  ) {
     return null;
   }
 
-  return projectFundingAwards[0] ?? null;
+  const award = projectFundingAwards[0];
+  if (
+    !hasReliableIdentifier(award.id) ||
+    !["active", "not_started", "delayed"].includes(award.spending_status ?? "")
+  ) {
+    return null;
+  }
+
+  return award;
+}
+
+/** Use the queue's clock so the suggestion tier and overdue flag agree. */
+export function classifyBillingInvoiceAwardSuggestion<
+  TInvoice extends BillingInvoiceLinkageRecordLike & { project_id?: string | null },
+  TAward extends { id: string; project_id?: string | null; spending_status?: string | null; title?: string | null }
+>(
+  invoice: TInvoice,
+  invoices: TInvoice[],
+  fundingAwards: TAward[],
+  nowInput: Date | string = new Date()
+): BillingInvoicePriorityQueueClassifierResult | null {
+  const award = resolveExactBillingInvoiceAwardMatch(invoice, invoices, fundingAwards);
+  if (!award) return null;
+
+  const now = nowInput instanceof Date ? nowInput : new Date(nowInput);
+  const overdue = isOverdue(invoice.status ?? "", invoice.due_date, now);
+  const outstanding = isOutstandingStatus(invoice.status ?? "");
+  const title = award.title?.trim() || "The award";
+  const invoiceReason = overdue
+    ? "This overdue invoice is the only active unlinked invoice on the project."
+    : outstanding
+      ? "This invoice is the only active unlinked invoice on the project and is still in review or payment flow."
+      : "This invoice is the only active unlinked invoice on the project.";
+
+  return {
+    priorityTier: overdue ? 0.5 : outstanding ? 1.5 : 2.5,
+    reason: `Review a possible award link: ${title} is the only award recorded on this project and has an open spending status. ${invoiceReason}`,
+    isExactRelink: true,
+  };
 }
 
 /** Unsettled and past its due date, by the shared {@link isDeadlinePast} rule. */
@@ -590,7 +672,7 @@ function priorityReasonForTier(tier: number): string {
     case 5:
       return "Award-linked and still outstanding in the payment flow.";
     default:
-      return "Lower cleanup priority right now.";
+      return "Award-linked invoice awaiting further review.";
   }
 }
 
@@ -606,7 +688,7 @@ export function buildBillingInvoicePriorityQueue<T extends BillingInvoiceLinkage
   options?: {
     now?: Date | string;
     limit?: number;
-    classifyRecord?: (record: T, records: T[]) => BillingInvoicePriorityQueueClassifierResult | null | undefined;
+    classifyRecord?: (record: T, records: T[], now: Date) => BillingInvoicePriorityQueueClassifierResult | null | undefined;
   }
 ): BillingInvoicePriorityQueueEntry<T>[] {
   const items = records ?? [];
@@ -623,7 +705,7 @@ export function buildBillingInvoicePriorityQueue<T extends BillingInvoiceLinkage
       const overdue = isOverdue(status, record.due_date, now);
       const netAmount = computeNetInvoiceAmount(record.amount, record.retention_amount, record.retention_percent);
       const basePriorityTier = priorityTierForRecord(record, now);
-      const classified = options?.classifyRecord?.(record, items) ?? null;
+      const classified = options?.classifyRecord?.(record, items, now) ?? null;
       const priorityTier = classified?.priorityTier ?? basePriorityTier;
 
       return {

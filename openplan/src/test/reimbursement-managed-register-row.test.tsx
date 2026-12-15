@@ -2,20 +2,31 @@ import { cleanup, fireEvent, render, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ReimbursementLane } from "@/app/(app)/invoicing/_components/reimbursement-lane";
 
+const caller = vi.hoisted(() => ({
+  composer: vi.fn(), linker: vi.fn(), projection: vi.fn(),
+  awardRead: "complete" as "complete" | "capped" | "failed" | "uncounted" | "pending",
+}));
 const sources=vi.hoisted(()=>({rows:[] as Array<Record<string,unknown>>,awards:[] as Array<Record<string,unknown>>,calendarRow:{} as Record<string,unknown>|null,calendarError:null as {message:string}|null,composerCalendars:[] as unknown[],selects:[] as Array<{table:string;columns:string}>}));
-type ReadResult={data:Array<Record<string,unknown>>;error:null;count:number};
-type ReadQuery={select:(columns:string)=>ReadQuery;eq:()=>ReadQuery;in:()=>ReadQuery;order:()=>Promise<ReadResult>;maybeSingle:()=>Promise<{data:Record<string,unknown>|null;error:{message:string}|null}>;then:Promise<ReadResult>["then"]};
+type ReadResult={data:Array<Record<string,unknown>>;error:{message:string}|null;count:number|null};
+type ReadQuery={select:(columns:string,options?:unknown)=>ReadQuery;eq:()=>ReadQuery;in:()=>ReadQuery;order:()=>Promise<ReadResult>;maybeSingle:()=>Promise<{data:Record<string,unknown>|null;error:{message:string}|null}>;then:Promise<ReadResult>["then"]};
 vi.mock("server-only",()=>({}));
 vi.mock("next/navigation",()=>({useRouter:()=>({refresh:vi.fn()})}));
-vi.mock("@/components/invoicing/invoice-record-composer",()=>({InvoiceRecordComposer:(props:{workspaceCalendar:unknown})=>{sources.composerCalendars.push(props.workspaceCalendar);return null;}}));
-vi.mock("@/components/invoicing/invoice-funding-award-linker",()=>({InvoiceFundingAwardLinker:()=>null}));
+vi.mock("@/components/invoicing/invoice-record-composer",()=>({InvoiceRecordComposer:(props:{workspaceCalendar:unknown})=>{caller.composer(props);sources.composerCalendars.push(props.workspaceCalendar);return null;}}));
+vi.mock("@/components/invoicing/invoice-funding-award-linker",()=>({InvoiceFundingAwardLinker:(props: unknown)=>{caller.linker(props);return null;}}));
 vi.mock("@/components/invoicing/invoice-triage-link-copy",()=>({InvoiceTriageLinkCopy:()=>null}));
 vi.mock("@/components/operations/workspace-runtime-cue",()=>({WorkspaceRuntimeCue:()=>null}));
 vi.mock("@/lib/operations/workspace-summary",()=>({loadWorkspaceOperationsSummaryForWorkspace:async()=>({nextCommand:null})}));
 vi.mock("@/lib/supabase/server",()=>({createClient:async()=>({from:(table:string)=>{
   const data=table==="billing_invoice_records" ? sources.rows : table==="funding_awards" ? sources.awards : table==="projects" ? [{id:"p1",name:"Synthetic project",status:"active",delivery_phase:null}] : [];
-  const result:ReadResult={data,error:null,count:data.length}; const completed=Promise.resolve(result);
-  const query:ReadQuery={select:(columns:string)=>{sources.selects.push({table,columns});return query;},eq:()=>query,in:()=>query,order:()=>completed,maybeSingle:async()=>({data:table==="workspaces"?sources.calendarRow:null,error:table==="workspaces"?sources.calendarError:null}),then:completed.then.bind(completed)};
+  const result:ReadResult={data,error:null,count:data.length};
+  if (table === "funding_awards") {
+    if (caller.awardRead === "capped") result.count = data.length + 1;
+    if (caller.awardRead === "uncounted") result.count = null;
+    if (caller.awardRead === "failed") result.error = { message: "Award read unavailable" };
+    if (caller.awardRead === "pending") result.error = { message: "column funding_awards.closure_basis does not exist" };
+  }
+  const completed=Promise.resolve(result);
+  const query:ReadQuery={select:(columns:string,options?:unknown)=>{caller.projection(table,columns,options);sources.selects.push({table,columns});return query;},eq:()=>query,in:()=>query,order:()=>completed,maybeSingle:async()=>({data:table==="workspaces"?sources.calendarRow:null,error:table==="workspaces"?sources.calendarError:null}),then:completed.then.bind(completed)};
   return query;
 }})}));
 
@@ -29,9 +40,121 @@ async function row(overrides:Record<string,unknown>={}) {
   return within(node!);
 }
 afterEach(()=>{cleanup();vi.useRealTimers();});
-beforeEach(()=>{sources.calendarRow={};sources.calendarError=null;sources.composerCalendars=[];sources.rows=[];sources.selects=[];sources.awards=[{id:"a1",project_id:"p1",title:"Synthetic award",current_handoff_revision_id:"r2",latest_handoff_revision_id:"r2",currency_code:"EUR"}];});
+beforeEach(()=>{vi.clearAllMocks();caller.awardRead="complete";sources.calendarRow={};sources.calendarError=null;sources.composerCalendars=[];sources.rows=[];sources.selects=[];sources.awards=[{id:"a1",project_id:"p1",title:"Synthetic award",current_handoff_revision_id:"r2",latest_handoff_revision_id:"r2",currency_code:"EUR"}];});
 
-describe("actual reimbursement register row, prepared and unrun",()=>{
+describe("reviewing award suggestions in the reimbursement register", () => {
+  const draft = {
+    funding_award_id: null, funding_awards: null, status: "draft",
+    currency_code: null, award_handoff_revision_id: null, handoff_applicable_revision_id: null,
+  };
+  const award = {
+    id: "a1", project_id: "p1", title: "Synthetic assistance", spending_status: "active", closure_basis: null,
+    current_handoff_revision_id: null, latest_handoff_revision_id: null, currency_code: null,
+  };
+
+  it.each(["active", "not_started", "delayed"])("shows a review suggestion for one %s award without claiming a saved link", async (status) => {
+    sources.awards = [{ ...award, spending_status: status, latest_handoff_revision_id: "pending" }];
+    const item = await row(draft);
+    expect(caller.projection).toHaveBeenCalledWith("funding_awards",
+      "id, project_id, title, spending_status, closure_basis, current_handoff_revision_id, latest_handoff_revision_id, currency_code", { count: "exact" });
+    expect(caller.projection).toHaveBeenCalledWith("billing_invoice_records", expect.stringContaining("id, project_id, funding_award_id, invoice_number"), { count: "exact" });
+    const options = [{ id: "a1", projectId: "p1", title: "Synthetic assistance", managed: true, spendingStatus: status, closureBasis: null }];
+    expect(caller.linker).toHaveBeenCalledWith(expect.objectContaining({ exactMatchFundingAwardId: "a1", currentFundingAwardId: null, fundingAwards: options }));
+    expect(caller.composer).toHaveBeenCalledWith(expect.objectContaining({ fundingAwards: options }));
+    expect(item.getByText("Possible award link")).toBeInTheDocument();
+    expect(item.getByText("Review the suggested award")).toBeInTheDocument();
+    expect(document.body).toHaveTextContent("Review a possible award link");
+    expect(document.body).toHaveTextContent("This invoice has no saved award link.");
+    expect(document.body).not.toHaveTextContent(/only eligible|only safe|exact relink|exact match ready|link saved for/i);
+  });
+
+  it.each(["failed", "capped", "uncounted", "pending"] as const)("withholds award choices on a %s award read without losing invoice records", async (kind) => {
+    sources.awards = [award];
+    caller.awardRead = kind;
+    sources.rows = [invoice(draft)];
+    render(await ReimbursementLane({ workspaceId: "w1", canWriteInvoices: true, resolvedParams: { focusInvoiceId: "i1" } }));
+    expect(document.getElementById("invoice-record-i1")).toHaveTextContent("Synthetic invoice");
+    expect(document.body).toHaveTextContent("The full award list is unavailable.");
+    expect(document.body).not.toHaveTextContent(/possible award link|suggested award|eligible award/i);
+    expect(caller.composer).not.toHaveBeenCalled();
+    expect(caller.linker).toHaveBeenCalledWith(expect.objectContaining({ exactMatchFundingAwardId: null, fundingAwards: [], canWrite: false }));
+  });
+
+  it.each([["fully_spent", "reconciled_with_balance"], ["fully_spent", "recorded_on_import"], ["unknown", null], [null, null]])(
+    "does not suggest a %s award with basis %s or drop its history", async (status, basis) => {
+      sources.awards = [{ ...award, spending_status: status, closure_basis: basis }];
+      await row(draft);
+      expect(document.body).not.toHaveTextContent(/possible award link|suggested award|eligible award/i);
+      expect(caller.linker).toHaveBeenCalledWith(expect.objectContaining({
+        exactMatchFundingAwardId: null,
+        fundingAwards: [expect.objectContaining({ spendingStatus: status, closureBasis: basis, managed: false })],
+      }));
+    }
+  );
+
+  it("counts a second closed award and keeps an ambiguous request unlinked", async () => {
+    sources.awards = [award, { ...award, id: "a2", spending_status: "fully_spent", current_handoff_revision_id: "retained" }];
+    await row(draft);
+    expect(document.body).not.toHaveTextContent(/possible award link|suggested award|eligible award/i);
+    expect(caller.linker).toHaveBeenCalledWith(expect.objectContaining({ exactMatchFundingAwardId: null, fundingAwards: [
+      expect.objectContaining({ managed: false }), expect.objectContaining({ managed: true }),
+    ] }));
+  });
+
+  it("counts all four suggestions while showing only three follow-ups", async () => {
+    sources.awards = [1,2,3,4].map((n) => ({ ...award, id: "a" + n, project_id: "p" + n }));
+    sources.rows = [1,2,3,4].map((n) => invoice({ ...draft, id: "i" + n, project_id: "p" + n, invoice_number: "SYN-" + n }));
+    render(await ReimbursementLane({ workspaceId: "w1", canWriteInvoices: true, resolvedParams: {} }));
+    expect(document.body).toHaveTextContent("4 invoice records have a possible award link in this register.");
+    expect(within(document.body).getAllByText(/Review a possible award link/)).toHaveLength(3);
+    expect(within(document.body).getAllByText("Review the suggested award")).toHaveLength(4);
+    expect(document.body).toHaveTextContent("Project name unavailable");
+    expect(document.body).not.toHaveTextContent(/in the queue below|Project p2/);
+  });
+});
+
+describe("actual reimbursement register row",()=>{
+  it("describes supporting document status and separately prepared funder forms", async () => {
+    await row();
+    const view = within(document.body);
+    expect(view.getByText("Review invoice amounts, retention, supporting document status and the award linked to each request.")).toBeInTheDocument();
+    expect(view.getByText("This register tracks invoice amounts, retention, supporting document status and staff notes. Staff prepare any required funder forms, exhibits and certified pay applications separately.")).toBeInTheDocument();
+    expect(view.queryByText(/whether the backup documents are attached/)).toBeNull();
+  });
+  it("explains the recorded deferred-forms process instead of its internal label", async () => {
+    const item = await row({ reimbursement_profile_id: "us_ca_lapm_reimbursement_v1", reimbursement_posture: "deferred_exact_forms" });
+    expect(item.getByText("Recorded reimbursement process: The reimbursement record is tracked now; the exact LAPM exhibit and form ids are attached later.")).toBeInTheDocument();
+    expect(item.queryByText(/Reimbursement posture:|Exact forms deferred/)).toBeNull();
+    const projection = sources.selects.find((read) => read.table === "billing_invoice_records")!.columns.split(",").map((part) => part.trim());
+    for (const field of ["notes", "reimbursement_profile_id", "reimbursement_posture", "caltrans_posture"]) expect(projection).toContain(field);
+  });
+  it("uses the saved record process even when workspace guidance differs", async () => {
+    sources.calendarRow = { home_country_code: "US", home_subdivision_code: "CA" };
+    const item = await row({ reimbursement_profile_id: "us_federal_generic_reimbursement_v1", reimbursement_posture: "final_only", caltrans_posture: "deferred_exact_forms" });
+    expect(item.getByText("Recorded reimbursement process: One reimbursement invoice at project completion. Honest for small awards, but the agency carries every cost until closeout. Name that cash-flow risk before choosing this posture.")).toBeInTheDocument();
+    expect(item.queryByText(/exact LAPM exhibit/)).toBeNull();
+  });
+  it.each([
+    { reimbursement_profile_id: "retired_process_v1", reimbursement_posture: "deferred_exact_forms", label: "Deferred exact forms" },
+    { reimbursement_profile_id: null, reimbursement_posture: null, caltrans_posture: "deferred_exact_forms", label: "Deferred exact forms" },
+    { reimbursement_profile_id: "us_ca_lapm_reimbursement_v1", reimbursement_posture: "legacy_process", label: "Legacy process" },
+  ])("keeps unavailable process details distinct without borrowing another process: %j", async ({ label, ...saved }) => {
+    sources.calendarRow = { home_country_code: "US", home_subdivision_code: "CA" };
+    const item = await row(saved);
+    expect(item.getByText(`Recorded reimbursement process: ${label}. Process details are unavailable for this record.`)).toBeInTheDocument();
+    expect(item.queryByText(/exact LAPM exhibit/)).toBeNull();
+  });
+  it.each([null, undefined, ""])("keeps an unrecorded reimbursement process unknown: %s", async (posture) => {
+    const item = await row({ reimbursement_profile_id: "us_ca_lapm_reimbursement_v1", reimbursement_posture: posture, caltrans_posture: null });
+    expect(item.getByText("Reimbursement process not recorded.")).toBeInTheDocument();
+    expect(item.queryByText(/Recorded reimbursement process:/)).toBeNull();
+  });
+  it.each(["us_ca_lapm_reimbursement_v1", "retired_process_v1"])("preserves staff notes ahead of the process explanation for %s", async (profileId) => {
+    const notes = "Staff checked the claim against the executed agreement. Retain the signed worksheet.";
+    const item = await row({ notes, reimbursement_profile_id: profileId, reimbursement_posture: "deferred_exact_forms" });
+    expect(item.getByText(notes, { exact: true })).toBeInTheDocument();
+    expect(item.queryByText(/Recorded reimbursement process:/)).toBeNull();
+  });
   it.each([
     ["America/Los_Angeles", "2026-12-14", "workspace_setting"],
     ["Asia/Tokyo", "2026-12-15", "workspace_setting"],

@@ -190,7 +190,7 @@ function describeWorkspaceNextCommandLink(context: {
     return {
       label: "Open lead awarded opportunity",
       statusLabel: "Workspace command",
-      reason: `An opportunity is already marked awarded but still has no funding-award record, so closing that committed-dollar bookkeeping gap outranks further gap analysis.${leadOpportunityTitle ? ` ${leadOpportunityTitle} is the lead awarded opportunity to convert first.` : ""}`,
+      reason: `An opportunity is marked awarded or has documented issuance but still has no funding-award record, so closing that committed-dollar bookkeeping gap outranks further gap analysis.${leadOpportunityTitle ? ` ${leadOpportunityTitle} is the lead awarded opportunity to convert first.` : ""}`,
       auditNote: `On the Grants page, record the committed dollars before the shortfall math is treated as final.${leadOpportunityTitle ? ` Lead awarded opportunity: ${leadOpportunityTitle}.` : ""}`,
     };
   }
@@ -350,7 +350,7 @@ function buildWorkspaceOperations(context: WorkspaceAssistantContext): Assistant
     invoiceRelinkCommand?.targetInvoiceId && invoiceRelinkCommand?.targetFundingAwardId && context.workspace.id
       ? quickLink(
           "workspace-link-invoice-award",
-          "Link lead invoice to award now",
+          "Review proposed invoice award link",
           buildInvoicingHref({
             workspaceId: context.workspace.id,
             linkage: "unlinked",
@@ -364,10 +364,10 @@ function buildWorkspaceOperations(context: WorkspaceAssistantContext): Assistant
             executionMode: "future_agent_action",
             priority: "primary",
             statusLabel: "Execute action",
-            reason: "The workspace queue found an exact one-invoice, one-award reimbursement relink candidate on the same project, so Planner Agent can attach that invoice to the right award without guessing billing values.",
+            reason: "The workspace queue found one active unlinked invoice and one known open award on the same project. Review eligibility, award terms and responsible approval before linking. This suggestion does not authorize a link.",
             approval: "approval_required",
             auditEvent: "assistant.operation.workspace.link_invoice_award",
-            auditNote: "Updates one existing invoice record to reference one exact funding-award record through the normal billing route, and the change is recorded in the activity log.",
+            auditNote: "After human approval, updates the reviewed invoice award link through the normal billing route and records the change in the activity log.",
             executeAction: {
               kind: "link_billing_invoice_funding_award",
               workspaceId: context.workspace.id,
@@ -514,7 +514,7 @@ function buildWorkspaceOperations(context: WorkspaceAssistantContext): Assistant
                 : context.operationsSummary.counts.projectFundingAwardRecordProjects > 0
                   ? `${context.operationsSummary.counts.projectFundingAwardRecordProjects} award record${context.operationsSummary.counts.projectFundingAwardRecordProjects === 1 ? "" : "s"} missing`
                   : invoiceRelinkCommand
-                    ? `${invoiceRelinkCount} relink${invoiceRelinkCount === 1 ? "" : "s"} ready`
+                    ? `${invoiceRelinkCount} possible link${invoiceRelinkCount === 1 ? "" : "s"}`
                   : reimbursementStartCommand
                     ? `${reimbursementStartCount} need packet${reimbursementStartCount === 1 ? "" : "s"}`
                     : reimbursementAdvanceCommand
@@ -528,9 +528,9 @@ function buildWorkspaceOperations(context: WorkspaceAssistantContext): Assistant
                 : context.operationsSummary.counts.projectFundingDecisionProjects > 0
                 ? "Some projects have grants attached but none marked pursue yet, so making those decisions comes before treating the funding as real."
                 : context.operationsSummary.counts.projectFundingAwardRecordProjects > 0
-                  ? "Some projects already have opportunities marked awarded but still no matching funding-award record, so the assistant should close that committed-dollar bookkeeping gap before treating the remaining shortfall as final."
+                  ? "Some projects have opportunities marked awarded or backed by documented issuance but still no matching funding-award record, so the assistant should close that committed-dollar bookkeeping gap before treating the remaining shortfall as final."
                   : invoiceRelinkCommand
-                    ? "Some projects already have an exact invoice-to-award reimbursement relink available, so the assistant should close that bookkeeping seam before it treats reimbursement follow-through as fully trustworthy."
+                    ? "Some projects have possible invoice award links to review. Confirm eligibility, award terms and responsible approval before making a link."
                   : reimbursementStartCommand
                     ? "Some projects already have committed awards logged but still no reimbursement packet started, so the assistant should open that audited reimbursement trail before it only talks about funding gaps."
                     : reimbursementAdvanceCommand
@@ -550,7 +550,7 @@ function buildWorkspaceOperations(context: WorkspaceAssistantContext): Assistant
                 : context.operationsSummary.counts.projectFundingAwardRecordProjects > 0
                   ? "Which projects already have awarded opportunities but still no funding-award record, and where should I start reconciling committed dollars?"
                   : invoiceRelinkCommand
-                    ? "Which invoice can be safely relinked to a funding award right now, and what reimbursement work should come next?"
+                    ? "Which possible invoice award link needs review, what eligibility and award terms need checking, and what reimbursement work should come next?"
                   : reimbursementStartCommand
                     ? "Which projects already have committed awards but still need their first reimbursement packet, and where should I start?"
                     : reimbursementAdvanceCommand
@@ -832,23 +832,23 @@ function buildProjectOperations(context: ProjectAssistantContext): AssistantQuic
           actionClass: "review_controls",
           priority: "primary",
           statusLabel: "Award record needed",
-          reason: `${leadAwardOpportunity.title} is already marked awarded, but this project still has no linked funding-award record for it.`,
+          reason: `${leadAwardOpportunity.title} is marked awarded or has documented issuance, but this project still has no linked funding-award record for it.`,
           approval: "review",
           auditEvent: "assistant.operation.project.record_awarded_funding",
           auditNote: "Use the project funding section to convert awarded opportunities into committed award records before leaning on the remaining gap math.",
         })
       : null,
     awardRecordCount === 0 && awardCount > 0 && exactInvoiceAwardRelink
-      ? quickLink("project-link-invoice-award", "Link exact invoice to award", `/projects/${context.project.id}#project-invoices`, {
+      ? quickLink("project-link-invoice-award", "Review proposed invoice award link", `/projects/${context.project.id}#project-invoices`, {
           targetKind: "project",
           actionClass: "review_controls",
           executionMode: "future_agent_action",
           priority: "primary",
           statusLabel: "Execute action",
-          reason: "This project has one exact unlinked invoice and one exact funding-award record, so Planner Agent can repair that reimbursement linkage without guessing any billing values.",
+          reason: "This project has a suggested invoice award link. Verify eligibility and award terms and obtain responsible human approval before linking. The suggestion does not authorize a link.",
           approval: "approval_required",
           auditEvent: "assistant.operation.project.link_invoice_award",
-          auditNote: "Updates one existing invoice record to reference one exact funding-award record through the normal billing route, and the change is recorded in the activity log.",
+          auditNote: "After human approval, updates the reviewed invoice award link through the normal billing route and records the change in the activity log.",
           executeAction: {
             kind: "link_billing_invoice_funding_award",
             workspaceId: context.workspace.id,
@@ -931,7 +931,7 @@ function buildProjectOperations(context: ProjectAssistantContext): AssistantQuic
               : awardRecordCount > 0
                 ? `${awardRecordCount} award record${awardRecordCount === 1 ? "" : "s"}`
                 : exactInvoiceAwardRelink
-                  ? "1 exact relink"
+                  ? "1 suggested link"
                 : awardCount > 0 && (uninvoicedAwardAmount ?? 0) > 0
                   ? `Uninvoiced ${formatCurrency(uninvoicedAwardAmount ?? 0)}`
                   : (projectGapAmount ?? 0) > 0
@@ -943,7 +943,7 @@ function buildProjectOperations(context: ProjectAssistantContext): AssistantQuic
               : awardRecordCount > 0
                 ? `This project already has an awarded opportunity without a matching funding-award record, so committed-dollar bookkeeping should be reconciled before remaining gap claims harden.${comparisonEvidenceReason}`
                 : exactInvoiceAwardRelink
-                  ? `This project already has an exact invoice-to-award reimbursement relink available, so that bookkeeping seam should be closed before generic reimbursement follow-through.${comparisonEvidenceReason}`
+                  ? `This project has a suggested invoice award link to review. Verify eligibility and award terms and obtain responsible human approval before linking.${comparisonEvidenceReason}`
                 : awardCount > 0 && (uninvoicedAwardAmount ?? 0) > 0
                   ? `Committed awards are recorded, but reimbursement has not yet caught up to the full awards, so the invoice register deserves attention before routine cleanup.${comparisonEvidenceReason}`
                   : (projectGapAmount ?? 0) > 0
@@ -1521,23 +1521,23 @@ function buildProgramOperations(context: ProgramAssistantContext): AssistantQuic
           actionClass: "review_controls",
           priority: "primary",
           statusLabel: "Award record needed",
-          reason: `${leadAwardOpportunity.title} is already marked awarded, but this package still has no linked funding-award record for it.`,
+          reason: `${leadAwardOpportunity.title} is marked awarded or has documented issuance, but this package still has no linked funding-award record for it.`,
           approval: "review",
           auditEvent: "assistant.operation.program.record_awarded_funding",
           auditNote: "Use the package funding section to convert awarded opportunities into committed award records before leaning on the remaining gap math.",
         })
       : null,
     awardRecordCount === 0 && awardCount > 0 && exactInvoiceAwardRelink && context.project
-      ? quickLink("program-link-invoice-award", "Link exact invoice to award", `/projects/${context.project.id}#project-invoices`, {
+      ? quickLink("program-link-invoice-award", "Review proposed invoice award link", `/projects/${context.project.id}#project-invoices`, {
           targetKind: "project",
           actionClass: "review_controls",
           executionMode: "future_agent_action",
           priority: "primary",
           statusLabel: "Execute action",
-          reason: "This package's linked project has one exact unlinked invoice and one exact funding-award record, so Planner Agent can repair that reimbursement linkage without guessing any billing values.",
+          reason: "The linked project has a suggested invoice award link. Verify eligibility and award terms and obtain responsible human approval before linking. The suggestion does not authorize a link.",
           approval: "approval_required",
           auditEvent: "assistant.operation.program.link_invoice_award",
-          auditNote: "Updates one existing invoice record on the linked project to reference one exact funding-award record through the normal billing route, and the change is recorded in the activity log.",
+          auditNote: "After human approval, updates the reviewed invoice award link on the linked project through the normal billing route and records the change in the activity log.",
           executeAction: {
             kind: "link_billing_invoice_funding_award",
             workspaceId: context.workspace.id,
@@ -1574,14 +1574,18 @@ function buildProgramOperations(context: ProgramAssistantContext): AssistantQuic
           },
         })
       : null,
-    awardRecordCount === 0 && awardCount > 0 && (uninvoicedAwardAmount ?? 0) > 0 && context.project
+    awardRecordCount === 0 && awardCount > 0 && context.project
       ? quickLink("program-reimbursement-lane", reimbursementPacketCount > 0 ? "Open reimbursement invoices" : "Open invoice register", `/projects/${context.project.id}#project-invoices`, {
           targetKind: "project",
           actionClass: "review_controls",
           priority: "primary",
-          statusLabel: `Uninvoiced ${formatCurrency(uninvoicedAwardAmount ?? 0)}`,
+          statusLabel: (uninvoicedAwardAmount ?? 0) > 0
+            ? `Uninvoiced ${formatCurrency(uninvoicedAwardAmount ?? 0)}`
+            : "Review project invoices",
           reason:
-            reimbursementPacketCount > 0
+            !exactInvoiceAwardRelink
+              ? "Package award records do not establish a unique project invoice award link. Review the project register without preselecting a pair. Verify eligibility and award terms and obtain responsible human approval before linking."
+              : reimbursementPacketCount > 0
               ? "A reimbursement packet record exists on the linked project, but committed award dollars are still not fully reflected in the invoice chain yet."
               : "Committed award dollars are now logged for this package's linked project, but part of that awards still has no linked invoice request recorded.",
           approval: "review",
@@ -1620,7 +1624,7 @@ function buildProgramOperations(context: ProgramAssistantContext): AssistantQuic
               : awardRecordCount > 0
                 ? `${awardRecordCount} award record${awardRecordCount === 1 ? "" : "s"}`
                 : exactInvoiceAwardRelink
-                  ? "1 exact relink"
+                  ? "1 suggested link"
                 : awardCount > 0 && (uninvoicedAwardAmount ?? 0) > 0
                   ? `Uninvoiced ${formatCurrency(uninvoicedAwardAmount ?? 0)}`
                   : (programGapAmount ?? 0) > 0
@@ -1632,7 +1636,7 @@ function buildProgramOperations(context: ProgramAssistantContext): AssistantQuic
               : awardRecordCount > 0
                 ? "This package already has an awarded opportunity without a matching funding-award record, so committed-dollar bookkeeping should be reconciled before remaining gap claims harden."
                 : exactInvoiceAwardRelink
-                  ? "This package's linked project already has an exact invoice-to-award reimbursement relink available, so that bookkeeping seam should be closed before generic reimbursement follow-through."
+                  ? "The linked project has a suggested invoice award link to review. Verify eligibility and award terms and obtain responsible human approval before linking."
                 : awardCount > 0 && (uninvoicedAwardAmount ?? 0) > 0
                   ? "Committed awards are recorded for this package's linked project, but reimbursement has not yet caught up to the full awards, so the invoice register deserves attention before routine cleanup."
                   : (programGapAmount ?? 0) > 0

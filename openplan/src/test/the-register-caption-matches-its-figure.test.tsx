@@ -37,7 +37,7 @@ const projectsEqMock = vi.fn(() => ({ order: projectsOrderMock }));
 const projectsSelectMock = vi.fn(() => ({ eq: projectsEqMock }));
 
 const fundingAwardsOrderMock = vi.fn();
-const fundingAwardsEqMock = vi.fn(() => ({ order: fundingAwardsOrderMock }));
+const fundingAwardsEqMock = vi.fn(() => ({ order: async () => exactCountResult(await fundingAwardsOrderMock()) }));
 const fundingAwardsSelectMock = vi.fn(() => ({ eq: fundingAwardsEqMock }));
 
 const invoicesLimitMock = vi.fn();
@@ -176,7 +176,7 @@ describe("the reimbursement lane's 'Net requested' tile", () => {
       error: null,
     });
     fundingAwardsOrderMock.mockResolvedValue({
-      data: [{ id: AWARD_ID, project_id: "project-1", title: "Ridge Corridor Safety Improvements" }],
+      data: [{ spending_status: "active", closure_basis: null, latest_handoff_revision_id: null, current_handoff_revision_id: null, currency_code: null, id: AWARD_ID, project_id: "project-1", title: "Ridge Corridor Safety Improvements" }],
       error: null,
     });
     invoicesLimitMock.mockResolvedValue({ data: INVOICE_ROWS, error: null });

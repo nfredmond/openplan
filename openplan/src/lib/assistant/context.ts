@@ -20,6 +20,7 @@ import {
   buildPlanWorkflowSummary,
 } from "@/lib/plans/catalog";
 import { checkedFundingRead } from "@/lib/grants/award-handoff";
+import { resolveExactBillingInvoiceAwardMatch } from "@/lib/invoicing/invoice-records";
 import { buildProjectFundingStackSummary, type FundingAwardLike, type FundingInvoiceLike } from "@/lib/projects/funding";
 import {
   buildProgramReadiness,
@@ -1193,23 +1194,26 @@ function assistantReimbursement(
   };
 }
 
+// Only complete project reads can establish a candidate. Retained terms need their own review.
 function resolveExactInvoiceAwardRelink(
-  fundingAwards: Array<FundingAwardLike & { id: string }>,
-  fundingInvoices: Array<{ id: string; funding_award_id: string | null; status: string | null }>
+  projectId: string,
+  fundingAwards: Array<FundingAwardLike & { id: string; project_id: string | null }>,
+  fundingInvoices: Array<FundingInvoiceLike & { id: string; project_id: string | null }>
 ): { invoiceId: string; fundingAwardId: string } | null {
-  const unlinkedInvoices = fundingInvoices.filter(
-    (invoice) => !invoice.funding_award_id && !["paid", "rejected"].includes(invoice.status ?? "draft")
-  );
-
-  if (fundingAwards.length !== 1 || unlinkedInvoices.length !== 1 || fundingAwards[0].spending_status === "fully_spent"
-    || fundingAwards[0].latest_handoff_revision_id || fundingAwards[0].current_handoff_revision_id) {
+  if (fundingAwards.some((award) => award.project_id !== projectId)
+    || fundingInvoices.some((invoice) => invoice.project_id !== projectId)) {
     return null;
   }
 
-  return {
-    invoiceId: unlinkedInvoices[0].id,
-    fundingAwardId: fundingAwards[0].id,
-  };
+  const invoice = fundingInvoices.find((row) => !row.funding_award_id && !["paid", "rejected"].includes(row.status ?? ""));
+  const award = invoice ? resolveExactBillingInvoiceAwardMatch(invoice, fundingInvoices, fundingAwards) : null;
+  if (!award || !invoice
+    || award.latest_handoff_revision_id !== null || award.current_handoff_revision_id !== null
+    || invoice.award_handoff_revision_id !== null || invoice.handoff_applicable_revision_id !== null) {
+    return null;
+  }
+
+  return { invoiceId: invoice.id, fundingAwardId: award.id };
 }
 
 type WorkspaceEnvelope = {
@@ -2245,11 +2249,11 @@ async function loadProjectContext(
       .eq("project_id", project.id),
     supabase
       .from("funding_awards")
-      .select("id, funding_opportunity_id, awarded_amount, match_amount, risk_flag, obligation_due_at, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at", { count: "exact" })
+      .select("id, project_id, funding_opportunity_id, awarded_amount, match_amount, risk_flag, obligation_due_at, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at", { count: "exact" })
       .eq("project_id", project.id),
     supabase
       .from("billing_invoice_records")
-      .select("id, funding_award_id, status, amount, retention_percent, retention_amount, due_date, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, net_amount", { count: "exact" })
+      .select("id, project_id, funding_award_id, status, amount, retention_percent, retention_amount, due_date, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, net_amount", { count: "exact" })
       .eq("project_id", project.id),
     supabase.from("project_submittals").select("id").eq("project_id", project.id).eq("submittal_type", "reimbursement"),
     supabase
@@ -2310,6 +2314,7 @@ async function loadProjectContext(
     ? []
     : ((fundingAwardsResult.data ?? []) as Array<FundingAwardLike & {
         id: string;
+        project_id: string | null;
         funding_opportunity_id: string | null;
         awarded_amount: number | null;
         match_amount: number | null;
@@ -2324,6 +2329,7 @@ async function loadProjectContext(
     ? []
     : ((fundingInvoicesResult.data ?? []) as Array<FundingInvoiceLike & {
         id: string;
+        project_id: string | null;
         funding_award_id: string | null;
         status: string | null;
         amount: number | null;
@@ -2331,7 +2337,7 @@ async function loadProjectContext(
         retention_amount: number | null;
         due_date: string | null;
       }>);
-  const exactInvoiceAwardRelink = resolveExactInvoiceAwardRelink(fundingAwards, fundingInvoices);
+  const exactInvoiceAwardRelink = resolveExactInvoiceAwardRelink(project.id, fundingAwards, fundingInvoices);
   const fundingAwardOpportunityIds = new Set(
     fundingAwards.map((award) => award.funding_opportunity_id).filter((value): value is string => Boolean(value))
   );
@@ -3282,7 +3288,9 @@ async function loadProgramContext(
     retention_amount: number | null;
     due_date: string | null;
   }>);
-  const exactInvoiceAwardRelink = resolveExactInvoiceAwardRelink(fundingAwards, fundingInvoices);
+  // Program awards do not establish uniqueness among all awards on the linked project.
+  // Keep project navigation available without preselecting an invoice and award.
+  const exactInvoiceAwardRelink = null;
   const fundingAwardOpportunityIds = new Set(
     fundingAwards.map((award) => award.funding_opportunity_id).filter((value): value is string => Boolean(value))
   );
