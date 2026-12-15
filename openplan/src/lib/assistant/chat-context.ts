@@ -111,6 +111,14 @@ function fundingSummaryLines(
   if (uninvoiced) amounts.push(`uninvoiced awards ${uninvoiced}`);
   if (fundingSummary.reimbursementStatus) amounts.push(`reimbursement ${fundingSummary.reimbursementStatus}`);
   if (amounts.length) lines.push(`Funding amounts: ${amounts.join(" · ")}`);
+  if (context.kind === "program" && fundingSummary.awardCount > 0) {
+    if (!context.fundingSummary.awardsOnPrimaryProject) {
+      lines.push("These award balances cover the program. Review each award in Grants before assigning any amount or packet to a project.");
+    } else if (gap) {
+      lines.push("The gap compares this program's awards and expected funding with the primary project need. Check other project funding separately.");
+    }
+  }
+  if (fundingSummary.reimbursementNote) lines.push(fundingSummary.reimbursementNote);
 
   if (opportunitiesKnown && fundingSummary.leadOpportunity &&
       !fundingSummary.leadOpportunity.hasSourceBackedIssuance && fundingSummary.leadOpportunity.status !== "awarded") {

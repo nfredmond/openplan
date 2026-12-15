@@ -159,6 +159,8 @@ function buildProgramContextWithOverdue(overdueDecisionCount: number): ProgramAs
       requestedReimbursementAmount: null,
       uninvoicedAwardAmount: null,
       reimbursementStatus: null,
+      awardsOnPrimaryProject: true,
+      projectNeedReadable: true,
       reimbursementPacketCount: 0,
       exactInvoiceAwardRelink: null,
       leadOpportunity: {
@@ -1216,6 +1218,25 @@ describe("project and program invoice award suggestion wording", () => {
     expect(response.evidence).toContain("Suggested invoice award link: Review and human approval required");
     const shown = JSON.stringify([preview, response]);
     expect(shown).not.toMatch(/exact (?:invoice|match|relink)|relink is ready|repaired directly|safe enough to auto-execute|eligible invoice/i);
+  });
+
+  it("does not attach another project's award or packet to the primary project in program advice", () => {
+    const context = buildProgramContextWithOverdue(0);
+    Object.assign(context.fundingSummary, {
+      awardCount: 1, awardsOnPrimaryProject: false, reimbursementPacketCount: 9, uninvoicedAwardAmount: 400,
+      exactInvoiceAwardRelink: { invoiceId: "old", fundingAwardId: "elsewhere" }, closingSoonCount: 0,
+    });
+    const preview = buildAssistantPreview(context);
+    const response = buildAssistantResponse(context, "program-funding");
+    expect(preview.facts.join(" ")).toContain("1 committed award is recorded for this program, with $400 not yet invoiced.");
+    expect(preview.operatorCue?.title).toBe("$400 remains uninvoiced");
+    expect(preview.operatorCue?.detail).toContain("each program award and its invoices in Grants");
+    expect(response.summary).toContain("$400 of committed awards is still uninvoiced");
+    expect(response.evidence).toContain("Primary project reimbursement packets: Unassessed");
+    expect(response.evidence).toContain("Suggested invoice award link: None from this context");
+    expect(response.findings.join(" ")).toContain("The primary project alone cannot establish an invoice link.");
+    expect(response.nextSteps.join(" ")).toContain("/grants#grants-awards-reimbursement");
+    expect(JSON.stringify([preview, response])).not.toMatch(/#project-invoices|9 reimbursement packets|suggested invoice award link|No uncovered linked-project/);
   });
 
   it.each(["project", "program"] as const)("describes absent %s suggestions without claiming execution eligibility", (kind) => {

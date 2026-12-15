@@ -892,7 +892,9 @@ export type ProgramAssistantContext = {
     reimbursementNote?: string | null;
     awardRecordsUnavailable?: boolean;
     opportunitiesUnavailable?: boolean;
-    reimbursementPacketCount: number;
+    awardsOnPrimaryProject: boolean;
+    projectNeedReadable: boolean;
+    reimbursementPacketCount: number | null;
     exactInvoiceAwardRelink: {
       invoiceId: string;
       fundingAwardId: string;
@@ -1161,6 +1163,7 @@ function fundingDeadlineFacts(row: {
 }
 
 type AssistantFundingOpportunity = {
+  project_id?: string | null;
   id: string;
   title: string;
   opportunity_status: string | null;
@@ -1220,6 +1223,12 @@ function buildLatestArtifactGeneratedAtByReportId(
   }
 
   return latestByReportId;
+}
+
+// The ordinary register uses dollars for legacy rows without a currency. A
+// recorded different currency cannot be combined with those dollar figures.
+function hasOtherCurrency(rows: Array<{ currency_code?: string | null }>) {
+  return rows.some((row) => row.currency_code != null && row.currency_code !== "USD");
 }
 
 // Preserve the reason for an unavailable amount across JSON serialization.
@@ -2392,7 +2401,11 @@ async function loadProjectContext(
   const fundingAwardOpportunityIds = new Set(
     fundingAwards.map((award) => award.funding_opportunity_id).filter((value): value is string => Boolean(value))
   );
-  const fundingStackSummary = buildProjectFundingStackSummary(projectFundingProfile, fundingAwards, fundingOpportunities, fundingInvoices);
+  const nonDollarAwards = hasOtherCurrency(fundingAwards);
+  const fundingStackSummary = buildProjectFundingStackSummary(projectFundingProfile, fundingAwards, fundingOpportunities, fundingInvoices, {
+    reimbursementWithheldReason: nonDollarAwards || hasOtherCurrency(fundingInvoices.filter((row) => row.funding_award_id))
+      ? "Review currencies separately before reporting a dollar balance." : null,
+  });
   const nowForDecisions = new Date();
   const actionableFundingOpportunities = currentFundingCalls(fundingOpportunities, nowForDecisions);
   const leadFundingOpportunity = pendingFundingLead(actionableFundingOpportunities);
@@ -2593,7 +2606,7 @@ async function loadProjectContext(
         (opportunity) => !fundingAwardsResult.error && (opportunity.has_source_backed_issuance || opportunity.opportunity_status === "awarded") && !fundingAwardOpportunityIds.has(opportunity.id)
       ).length : null,
       fundingNeedAmount: projectFundingProfile?.funding_need_amount ?? null,
-      gapAmount: opportunitiesAvailable && !fundingAwardsResult.error && fundingStackSummary.hasTargetNeed && Number.isFinite(fundingStackSummary.unfundedAfterLikelyAmount)
+      gapAmount: opportunitiesAvailable && !fundingAwardsResult.error && !nonDollarAwards && fundingStackSummary.hasTargetNeed && Number.isFinite(fundingStackSummary.unfundedAfterLikelyAmount)
         ? fundingStackSummary.unfundedAfterLikelyAmount : null,
       ...assistantReimbursement(fundingStackSummary, !fundingAwardsResult.error, !fundingInvoicesResult.error),
       reimbursementPacketCount: reimbursementSubmittalsResult.data?.length ?? 0,
@@ -3208,6 +3221,52 @@ async function loadRtpContext(
   };
 }
 
+type ProgramFundingRead = ReadResultLike & { data: unknown; count?: number | null };
+
+function incompleteProgramRead() {
+  return { data: null, count: null, error: { message: "Check the award and invoice links before using program totals." } };
+}
+
+function validFundingId(id: unknown): id is string {
+  return typeof id === "string" && /^[A-Za-z0-9_-]+$/.test(id);
+}
+
+function checkedProgramAwards(result: ProgramFundingRead) {
+  const read = checkedFundingRead(result);
+  if (!Array.isArray(read.data)) return read;
+  const ids = read.data.map((row) => row?.id);
+  if (!ids.every(validFundingId) || new Set(ids).size !== ids.length) return incompleteProgramRead();
+  return read;
+}
+
+// A program can span several projects or have no primary project. Count invoices by
+// award, and discard the entire read if any batch is incomplete or overlaps another.
+async function readProgramInvoices(supabase: SupabaseLike, workspaceId: string, awards: ProgramFundingRead) {
+  if (awards.error || !Array.isArray(awards.data)) return incompleteProgramRead();
+  const awardIds: string[] = awards.data.map((row) => row.id);
+  const seen = new Set<string>();
+  const invoices: FundingInvoiceLike[] = [];
+  const batchSize = 100;
+  for (let start = 0; start < awardIds.length; start += batchSize) {
+    const batch = awardIds.slice(start, start + batchSize);
+    const result: ProgramFundingRead = await supabase
+      .from("billing_invoice_records")
+      .select("id, funding_award_id, status, amount, retention_percent, retention_amount, due_date, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, net_amount", { count: "exact" })
+      .eq("workspace_id", workspaceId)
+      .in("funding_award_id", batch);
+    const read = checkedFundingRead(result);
+    if (!Array.isArray(read.data)) return read;
+    for (const row of read.data) {
+      if (!validFundingId(row?.id) || seen.has(row.id) || !batch.includes(row.funding_award_id)) {
+        return incompleteProgramRead();
+      }
+      seen.add(row.id);
+      invoices.push(row);
+    }
+  }
+  return { data: invoices, count: invoices.length, error: null };
+}
+
 async function loadProgramContext(
   supabase: SupabaseLike,
   userId: string,
@@ -3232,7 +3291,7 @@ async function loadProgramContext(
   }
 
   const project = Array.isArray(program.projects) ? program.projects[0] ?? null : program.projects ?? null;
-  const [linksResult, plansResult, projectReportsResult, campaignsResult, rawOpportunities, rawAwards, rawInvoices, reimbursementSubmittalsResult, projectFundingProfileResult, operationsSummary] = await Promise.all([
+  const [linksResult, plansResult, projectReportsResult, campaignsResult, rawOpportunities, rawAwards, rawPackets, projectFundingProfileResult, operationsSummary] = await Promise.all([
     supabase.from("program_links").select("program_id, link_type, linked_id").eq("program_id", program.id),
     program.project_id
       ? supabase.from("plans").select("id").eq("project_id", program.project_id)
@@ -3248,21 +3307,15 @@ async function loadProgramContext(
       : Promise.resolve({ data: [], error: null }),
     supabase
       .from("funding_opportunities")
-      .select("id, title, opportunity_status, decision_state, expected_award_amount, closes_at, decision_due_at, updated_at, has_source_backed_issuance", { count: "exact" })
+      .select("id, project_id, title, opportunity_status, decision_state, expected_award_amount, closes_at, decision_due_at, updated_at, has_source_backed_issuance", { count: "exact" })
       .eq("program_id", program.id),
     supabase
       .from("funding_awards")
-      .select("id, funding_opportunity_id, awarded_amount, match_amount, risk_flag, obligation_due_at, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at", { count: "exact" })
+      .select("id, project_id, funding_opportunity_id, awarded_amount, match_amount, risk_flag, obligation_due_at, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at", { count: "exact" })
       .eq("program_id", program.id),
     program.project_id
-      ? supabase
-          .from("billing_invoice_records")
-          .select("id, funding_award_id, status, amount, retention_percent, retention_amount, due_date, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, net_amount", { count: "exact" })
-          .eq("project_id", program.project_id)
+      ? supabase.from("project_submittals").select("id", { count: "exact" }).eq("project_id", program.project_id).eq("submittal_type", "reimbursement")
       : Promise.resolve({ data: [], count: 0, error: null }),
-    program.project_id
-      ? supabase.from("project_submittals").select("id").eq("project_id", program.project_id).eq("submittal_type", "reimbursement")
-      : Promise.resolve({ data: [], error: null }),
     program.project_id
       ? supabase
           .from("project_funding_profiles")
@@ -3278,8 +3331,9 @@ async function loadProgramContext(
 
   const fundingOpportunitiesResult = checkedAssistantOpportunities(rawOpportunities);
   const opportunitiesAvailable = !fundingOpportunitiesResult.error;
-  const fundingAwardsResult = checkedFundingRead(rawAwards);
-  const fundingInvoicesResult = checkedFundingRead(rawInvoices);
+  const fundingAwardsResult = checkedProgramAwards(rawAwards);
+  const fundingInvoicesResult = await readProgramInvoices(supabase, workspace.id, fundingAwardsResult);
+  const reimbursementSubmittalsResult = checkedFundingRead(rawPackets as ProgramFundingRead);
   reads.check(ASSISTANT_READ_SUBJECTS.programLinks, linksResult);
   reads.check(ASSISTANT_READ_SUBJECTS.linkedPlans, plansResult);
   reads.check(ASSISTANT_READ_SUBJECTS.linkedReports, projectReportsResult);
@@ -3305,28 +3359,35 @@ async function loadProgramContext(
   } | null;
   const fundingAwards = (fundingAwardsResult.data ?? []) as Array<FundingAwardLike & {
     id: string;
+    project_id: string | null;
     funding_opportunity_id: string | null;
     awarded_amount: number | null;
     match_amount: number | null;
     risk_flag: string | null;
     obligation_due_at: string | null;
   }>;
-  const fundingInvoices = ((fundingInvoicesResult.data ?? []) as Array<FundingInvoiceLike & {
-    id: string;
-    funding_award_id: string | null;
-    status: string | null;
-    amount: number | null;
-    retention_percent: number | null;
-    retention_amount: number | null;
-    due_date: string | null;
-  }>);
+  const fundingInvoices = (fundingInvoicesResult.data ?? []) as FundingInvoiceLike[];
+  const awardsOnPrimaryProject = Boolean(
+    program.project_id && project?.id === program.project_id && !fundingAwardsResult.error
+    && fundingAwards.every((award) => award.project_id === program.project_id)
+  );
+  const projectNeedReadable = !projectFundingProfileResult.error && (
+    !projectFundingProfile || projectFundingProfile.project_id === program.project_id
+  );
+  const canCompareProjectNeed = awardsOnPrimaryProject && opportunitiesAvailable
+    && projectNeedReadable
+    && fundingOpportunities.every((row) => row.project_id === program.project_id);
   // Program awards do not establish uniqueness among all awards on the linked project.
   // Keep project navigation available without preselecting an invoice and award.
   const exactInvoiceAwardRelink = null;
   const fundingAwardOpportunityIds = new Set(
     fundingAwards.map((award) => award.funding_opportunity_id).filter((value): value is string => Boolean(value))
   );
-  const fundingStackSummary = buildProjectFundingStackSummary(projectFundingProfile, fundingAwards, fundingOpportunities, fundingInvoices);
+  const nonDollarAwards = hasOtherCurrency(fundingAwards);
+  const fundingStackSummary = buildProjectFundingStackSummary(projectFundingProfile, fundingAwards, fundingOpportunities, fundingInvoices, {
+    reimbursementWithheldReason: nonDollarAwards || hasOtherCurrency(fundingInvoices.filter((row) => row.funding_award_id))
+      ? "Review currencies separately before reporting a dollar balance." : null,
+  });
   const fundingOpenCount = fundingOpportunities.filter((opportunity) =>
     ["open", "upcoming"].includes(opportunity.opportunity_status ?? "")
   ).length;
@@ -3505,11 +3566,14 @@ async function loadProgramContext(
       awardRecordCount: opportunitiesAvailable && !fundingAwardsResult.error ? fundingOpportunities.filter(
         (opportunity) => !fundingAwardsResult.error && (opportunity.has_source_backed_issuance || opportunity.opportunity_status === "awarded") && !fundingAwardOpportunityIds.has(opportunity.id)
       ).length : null,
-      fundingNeedAmount: projectFundingProfile?.funding_need_amount ?? null,
-      gapAmount: opportunitiesAvailable && !fundingAwardsResult.error && fundingStackSummary.hasTargetNeed && Number.isFinite(fundingStackSummary.unfundedAfterLikelyAmount)
+      fundingNeedAmount: projectNeedReadable ? projectFundingProfile?.funding_need_amount ?? null : null,
+      projectNeedReadable,
+      gapAmount: canCompareProjectNeed && !nonDollarAwards && fundingStackSummary.hasTargetNeed && Number.isFinite(fundingStackSummary.unfundedAfterLikelyAmount)
         ? fundingStackSummary.unfundedAfterLikelyAmount : null,
       ...assistantReimbursement(fundingStackSummary, !fundingAwardsResult.error, !fundingInvoicesResult.error),
-      reimbursementPacketCount: reimbursementSubmittalsResult.data?.length ?? 0,
+      awardsOnPrimaryProject,
+      reimbursementPacketCount: awardsOnPrimaryProject && Array.isArray(reimbursementSubmittalsResult.data)
+        ? reimbursementSubmittalsResult.data.length : null,
       exactInvoiceAwardRelink,
       leadOpportunity: leadFundingOpportunity
         ? {
