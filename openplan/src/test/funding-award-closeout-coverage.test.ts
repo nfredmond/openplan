@@ -1,0 +1,91 @@
+vi.mock("server-only", () => ({}));
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("@/lib/grants/award-handoff-server", () => ({ runFundingAwardCloseoutCommand: vi.fn() }));
+vi.mock("@/lib/projects/rtp-posture-writeback", () => ({ rebuildProjectRtpPosture: vi.fn() }));
+
+import {
+  evaluateFundingAwardCloseoutCoverage,
+  type CloseableFundingAward,
+  type FundingAwardClosureSupabaseLike,
+} from "@/app/api/funding-awards/[awardId]/award-closure";
+import type { BillingInvoiceRecordLike } from "@/lib/invoicing/invoice-records";
+
+const award: CloseableFundingAward = {
+  id: "award-1", workspace_id: "workspace-1", project_id: "project-1",
+  title: "Synthetic award", awarded_amount: 1000, spending_status: "active",
+};
+
+function read(rows: BillingInvoiceRecordLike[] | null, count: number | null = rows?.length ?? null) {
+  const secondEq = vi.fn().mockResolvedValue({ data: rows, count, error: null });
+  const firstEq = vi.fn(() => ({ eq: secondEq }));
+  const select = vi.fn(() => ({ eq: firstEq }));
+  const from = vi.fn(() => ({ select }));
+  return { supabase: { from } as unknown as FundingAwardClosureSupabaseLike, select, firstEq, secondEq };
+}
+
+describe("ordinary award close-out coverage", () => {
+  it.each([
+    ["explicit retention wins", 400, 25, 10, 25],
+    ["percentage fallback", 400, 0, 10, 40],
+    ["missing explicit retention", 400, null, 10, 40],
+    ["excessive explicit retention is clamped", 400, 500, 10, 400],
+    ["excessive legacy percentage is clamped", 400, 0, 150, 400],
+    ["one cent remains held", 400, 0.01, 0, 0.01],
+  ])("blocks both financial bases when %s", async (_label, amount, retention_amount, retention_percent, held) => {
+    const db = read([{ status: "paid", amount, retention_amount, retention_percent, net_amount: 0 }]);
+    const result = await evaluateFundingAwardCloseoutCoverage({ supabase: db.supabase, award });
+    expect(result).toMatchObject({ outcome: "evaluated", earned: false, reconcilable: false, coverage: { retentionHeld: held } });
+  });
+
+  it("requires every money and status field with an exact count and both scope predicates", async () => {
+    const db = read([]);
+    await evaluateFundingAwardCloseoutCoverage({ supabase: db.supabase, award });
+    expect(db.select).toHaveBeenCalledWith(
+      "status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date", { count: "exact" }
+    );
+    expect(db.firstEq).toHaveBeenCalledWith("workspace_id", award.workspace_id);
+    expect(db.secondEq).toHaveBeenCalledWith("funding_award_id", award.id);
+  });
+
+  it.each([null, 0, 2])("refuses unverified or truncated totals when count is %s", async (count) => {
+    const db = read([{ status: "paid", amount: 1000 }], count);
+    const result = await evaluateFundingAwardCloseoutCoverage({ supabase: db.supabase, award });
+    expect(result).toMatchObject({ outcome: "read_failed", code: "incomplete_invoice_read" });
+    expect(result).not.toHaveProperty("coverage");
+  });
+
+  it("does not treat missing rows as an empty complete set", async () => {
+    const db = read(null, 0);
+    expect(await evaluateFundingAwardCloseoutCoverage({ supabase: db.supabase, award }))
+      .toMatchObject({ outcome: "read_failed" });
+  });
+
+  it("keeps earned zero-retention coverage and ignores retention on rejected requests", async () => {
+    const db = read([{ status: "paid", amount: 1000, net_amount: 0 }, { status: "rejected", amount: 100, retention_amount: 10 }]);
+    expect(await evaluateFundingAwardCloseoutCoverage({ supabase: db.supabase, award })).toMatchObject({
+      outcome: "evaluated", earned: true, reconcilable: false, coverage: { paidAmount: 1000, retentionHeld: 0 },
+    });
+  });
+
+  it("does not earn closure merely because other paid money covers held retention", async () => {
+    const db = read([{ status: "paid", amount: 1100, retention_amount: 100 }]);
+    expect(await evaluateFundingAwardCloseoutCoverage({ supabase: db.supabase, award }))
+      .toMatchObject({ outcome: "evaluated", earned: false, reconcilable: false, coverage: { paidAmount: 1000, retentionHeld: 100 } });
+  });
+
+  it("sums held cents without floating-point drift", async () => {
+    const db = read([
+      { status: "paid", amount: 1, retention_amount: 0.1 },
+      { status: "paid", amount: 1, retention_amount: 0.2 },
+    ]);
+    expect(await evaluateFundingAwardCloseoutCoverage({ supabase: db.supabase, award }))
+      .toMatchObject({ outcome: "evaluated", coverage: { retentionHeld: 0.3 } });
+  });
+
+  it("keeps zero-retention under-ceiling reconciliation available", async () => {
+    const db = read([{ status: "paid", amount: 400 }]);
+    expect(await evaluateFundingAwardCloseoutCoverage({ supabase: db.supabase, award }))
+      .toMatchObject({ outcome: "evaluated", earned: false, reconcilable: true, coverage: { retentionHeld: 0 } });
+  });
+});

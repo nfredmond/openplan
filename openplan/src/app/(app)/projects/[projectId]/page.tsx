@@ -15,7 +15,7 @@ import { loadAerialMissionsAndPackagesForProject, loadAerialProjectPosture } fro
 import { buildProjectBudgetSnapshot, type DeliverableBudgetSummary } from "@/lib/projects/budget";
 import { loadProjectBudgetInputs, projectDeliverableReadState, type ProjectBudgetQuerySupabaseLike } from "@/lib/projects/budget-queries";
 import { buildProjectControlsSummary } from "@/lib/projects/controls";
-import { buildProjectFundingStackSummary } from "@/lib/projects/funding";
+import { awardForNextObligation, buildProjectFundingStackSummary } from "@/lib/projects/funding";
 import { buildProjectSpineCrosslinkSummary, geographyLaneInput } from "@/lib/projects/project-spine-crosslinks";
 import { buildProjectSpineReadinessRollup } from "@/lib/projects/spine-readiness";
 import {
@@ -565,7 +565,7 @@ export default async function ProjectDetailPage({
   // caltrans_posture stays selected as the legacy read fallback for rows that
   // predate the reimbursement-profile backfill (20260727000009).
   const projectInvoiceSelectLegacy =
-    "id, funding_award_id, invoice_number, consultant_name, billing_basis, status, invoice_date, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, supporting_docs_status, submitted_to, caltrans_posture, notes, created_at, funding_awards(id, title)";
+    "id, funding_award_id, invoice_number, consultant_name, billing_basis, status, invoice_date, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, supporting_docs_status, submitted_to, caltrans_posture, notes, over_ceiling_note, created_at, funding_awards(id, title)";
   const projectInvoiceSelect = projectInvoiceSelectLegacy.replace(
     "caltrans_posture,",
     "caltrans_posture, reimbursement_profile_id, reimbursement_posture, reimbursement_profile_selection,"
@@ -802,9 +802,13 @@ export default async function ProjectDetailPage({
       }));
   const awardInvoiceTotalsWithheldReason = countedReadWithheldReason(awardInvoicesResult, awardInvoiceRows.length, { failed: "Award invoice records could not be read, so no reimbursement totals are shown.", withheld: "Reimbursement totals withheld", records: "award invoice records" });
   const obligationCompletedOnByAwardId = await loadObligationCompletedOnByAwardId(supabase, project.id, fundingAwardIds.length > 0, reads);
+  const awardsWithObligations = fundingAwards.map((award) => ({
+    ...award,
+    obligation_completed_on: obligationCompletedOnByAwardId.get(award.id) ?? null,
+  }));
   const fundingStackSummary = buildProjectFundingStackSummary(
     projectFundingProfile,
-    fundingAwards.map((award) => ({ ...award, obligation_completed_on: obligationCompletedOnByAwardId.get(award.id) ?? null })),
+    awardsWithObligations,
     fundingOpportunities,
     awardInvoiceRows,
     { reimbursementWithheldReason: awardInvoiceTotalsWithheldReason }
@@ -814,7 +818,7 @@ export default async function ProjectDetailPage({
   // remaining; `awardRiskCount` is the watch count), which is the only reason
   // the aliases existed at all.
   const { fundingNeedAmount, committedFundingAmount, committedMatchAmount, likelyFundingAmount, unfundedAfterLikelyAmount: remainingFundingGap, awardRiskCount: awardWatchCount } = fundingStackSummary;
-  const nextObligationAward = fundingAwards.find((award) => award.obligation_due_at === fundingStackSummary.nextObligationAt) ?? null;
+  const nextObligationAward = awardForNextObligation(awardsWithObligations, fundingStackSummary.nextObligationAt);
   const pursueFundingCount = fundingOpportunities.filter((item) => item.decision_state === "pursue").length;
   const monitorFundingCount = fundingOpportunities.filter((item) => item.decision_state === "monitor").length;
   const skipFundingCount = fundingOpportunities.filter((item) => item.decision_state === "skip").length;

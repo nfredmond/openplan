@@ -227,6 +227,15 @@ test('the readers take each figure from the words the product prints beside it',
   ].join('\n');
   assert.deepStrictEqual(lib.readFundingTabFigures(fundingRow), { ceiling: '$200,000.00', match: '$50,000.00', claimedGross: '$105,000.00', paidNet: '$60,000.00', outstandingNet: '$45,000.00', rejectedGross: '$45,000.00', remaining: '$95,000.00' });
   assert.strictEqual(lib.readFundingTabFigures(fundingRow.replace(/ \$45,000\.00 rejected, not counted\./, '')).rejectedGross, null, 'a figure the row does not print is null, never zero');
+  const closed = fundingRow.replace('$95,000.00 not yet claimed', '$95,000.00 below the recorded ceiling (closed to new claims)');
+  const readClosed = (text) => lib.readFundingTabFigures(text, { closed: true }).remaining;
+  assert.strictEqual(readClosed(closed), '$95,000.00');
+  assert.strictEqual(readClosed(fundingRow), null, 'an open billing message cannot establish the closed figure');
+  assert.strictEqual(lib.readFundingTabFigures(closed).remaining, null, 'a closed figure cannot establish the open one');
+  assert.strictEqual(readClosed(closed.replace(' (closed to new claims)', '')), null, 'the closed label is required');
+  assert.strictEqual(readClosed(closed.replace('$95,000.00 below', '$94,999.99 below')), '$94,999.99', 'read the amount printed, never subtract or copy the release');
+  assert.strictEqual(readClosed(fundingRow + '\nNotes: $95,000.00 below the recorded ceiling (closed to new claims)'), null);
+  assert.strictEqual(readClosed(closed + '\n' + closed), null, 'ambiguous progress lines cannot identify an award');
   const grants = 'Plumas County safety and walking improvements\nRecorded award ceilings $200,000.00\nMatch $50,000.00\nRequested $105,000.00\nPaid $60,000.00\nOutstanding $45,000.00\nUninvoiced $95,000.00';
   assert.deepStrictEqual(lib.readGrantsAwardsFigures(grants), { ceiling: '$200,000.00', match: '$50,000.00', claimedGross: '$105,000.00', paidNet: '$60,000.00', outstandingNet: '$45,000.00' });
   const register = 'Records\n4\n1 draft, 1 in review or payment flow.\nNet requested\n$105,000.00\nClaimed from funders: in review, submitted, approved, or paid. 1 draft and 1 rejected record are excluded, holding $45,000.00 the funder refused.\nOutstanding\n$45,000.00\nSubmitted, internal-review, or approved-for-payment net amount.\nPaid\n$60,000.00\n0 overdue invoice record(s) still need attention.';
@@ -507,12 +516,14 @@ const directionStart = directionSource.indexOf('  const search = new URLSearchPa
 const directionBody = directionSource.slice(directionStart, directionSource.indexOf('\n}\n', directionStart));
 const directionHref = require('node:vm').runInNewContext('(resolvedParams, direction) => {' + directionBody + '}', { URLSearchParams });
 
-function navigationPage({ phone = false, missing = false, wrongProject = false, wrongTab = false, wrongRecord = false, wrongNumber = false, unsafe = false, streaming = false, afterCreate = false } = {}) {
+function navigationPage({ phone = false, missing = false, wrongProject = false, wrongTab = false, wrongRecord = false, wrongNumber = false, unsafe = false, streaming = false, afterCreate = false, pointer = 'center' } = {}) {
   let url = LOCAL_ORIGIN + (afterCreate ? `/projects/${NAV_PROJECT}` : '/dashboard');
   let width = phone ? 390 : 1440;
   let sheet = false;
   let dom;
   const clicks = [];
+  const moves = [];
+  let hover;
   const events = new Map();
   const hydrationWaits = [];
   const tabLink = (key, label = key) => `<a data-page-tab="${key}" href="?tab=${key}${new URL(url).pathname === '/grants' ? '&focusProjectId=' + NAV_PROJECT : ''}" aria-current="${!wrongTab && new URL(url).searchParams.get('tab') === key ? 'page' : 'false'}">${label}</a>`;
@@ -548,18 +559,60 @@ function navigationPage({ phone = false, missing = false, wrongProject = false, 
     }
     const proto = dom.window.HTMLElement.prototype;
     proto.checkVisibility = function () { return !this.closest('[data-hidden]'); };
-    proto.getBoundingClientRect = function () { return { width: this.checkVisibility() ? 80 : 0, height: 20 }; };
-    proto.getClientRects = function () { return this.checkVisibility() ? [{}] : []; };
-    proto.scrollIntoView = function () {};
+    proto.getBoundingClientRect = function () { return { left: pointer === 'outside' ? width : 10, top: 20, width: this.checkVisibility() ? 80 : 0, height: 20 }; };
+    proto.getClientRects = function () {
+      if (!this.checkVisibility()) return [];
+      if (pointer.startsWith('wrapped')) return [
+        { left: 297, top: 445, width: 516, height: 16 },
+        { left: 297, top: 465, width: 206, height: 16 },
+      ];
+      return [this.getBoundingClientRect()];
+    };
+    if (pointer.startsWith('wrapped')) {
+      proto.getBoundingClientRect = () => ({ left: 297, top: 445, width: 516, height: 36 });
+    }
+    proto.scrollIntoView = function () {
+      const el = this;
+      hover = el;
+      if (pointer === 'changed' && el.tagName === 'A') el.href = '/changed';
+      if (pointer === 'child') el.append(dom.window.document.createElement('span'));
+      dom.window.document.elementFromPoint = (x, y) => {
+        if (pointer === 'hover-moved' && moves.length && x === 60 && y === 30) return el;
+        if (pointer === 'hover-down' && moves.length && x === 50 && y === 40) return el;
+        if (pointer.startsWith('wrapped')) {
+          if ((x === 555 && y === 453 && pointer === 'wrapped')
+            || (x === 400 && y === 473 && pointer !== 'wrapped-covered')) return el;
+          return dom.window.document.body;
+        }
+        if (pointer === 'covered' || x !== 50 || y !== 30) return dom.window.document.body;
+        return pointer === 'child' ? el.lastElementChild : el;
+      };
+    };
     Object.defineProperty(proto, 'innerText', { get() { return this.textContent; } });
   }
   render();
   const evaluate = (fn, args) => require('node:vm').runInNewContext('(' + fn.toString() + ')', {
-    document: dom.window.document, location: { href: url, pathname: new URL(url).pathname }, URL,
+    document: dom.window.document, location: { href: url, pathname: new URL(url).pathname }, URL, innerWidth: width, innerHeight: 900,
   })(...args);
-  const handle = (el) => ({
-    evaluate: async (fn, ...args) => evaluate(fn, [el, ...args]),
-    click: async () => {
+  const mouse = {
+    move: async (x, y) => {
+      moves.push([x, y]);
+      if (pointer === 'hover-changed') hover.href = '/changed';
+      if (pointer === 'hover-hidden') hover.setAttribute('data-hidden', '');
+      if (pointer === 'hover-moved') hover.getBoundingClientRect = () => ({ left: 20, top: 20, width: 80, height: 20 });
+      if (pointer === 'hover-down') hover.getBoundingClientRect = () => ({ left: 10, top: 30, width: 80, height: 20 });
+      if (pointer === 'hover-inert') hover.parentElement.setAttribute('inert', '');
+      if (pointer === 'hover-aria') hover.setAttribute('aria-disabled', 'true');
+      if (pointer === 'hover-disabled') hover.disabled = true;
+      if (pointer === 'hover-lost') hover.remove();
+      if (pointer === 'hover-covered') dom.window.document.elementFromPoint = () => dom.window.document.body;
+      if (pointer === 'hover-download') hover.setAttribute('download', '');
+      if (pointer === 'hover-window') hover.target = '_blank';
+    },
+    click: async (x, y) => {
+      assert.deepStrictEqual(moves.at(-1), [x, y], 'Pointer must click the checked position');
+      const el = dom.window.document.elementFromPoint(x, y)?.closest('a, button');
+      assert.ok(el, 'Pointer must land on an actual link or button');
       assert.ok(el.checkVisibility(), 'Pointer cannot click a hidden control');
       clicks.push(el.tagName === 'A' ? el.href : 'More');
       if (el.tagName === 'A') {
@@ -568,14 +621,21 @@ function navigationPage({ phone = false, missing = false, wrongProject = false, 
       } else sheet = true;
       render();
     },
+  };
+  const handle = (el) => ({
+    element: el,
+    evaluate: async (fn, ...args) => evaluate(fn, [el, ...args]),
+    click: async () => { throw new Error('Cannot recompute an unchecked click point'); },
   });
   return {
-    clicks, hydrationWaits, url: () => url, viewport: () => ({ width, height: 900 }),
+    mouse, moves, clicks, hydrationWaits, url: () => url, viewport: () => ({ width, height: 900 }),
     $$: async (selector) => [...dom.window.document.querySelectorAll(selector)].map(handle),
     $: async (selector) => { const el = dom.window.document.querySelector(selector); return el ? handle(el) : null; },
     evaluate: async (fn, ...args) => evaluate(fn, args),
     waitForFunction: async (fn, options, ...args) => {
-      if (evaluate(fn, args)) return;
+      args = args.map(value => value?.element ?? value);
+      const initial = evaluate(fn, args);
+      if (initial) return { jsonValue: async () => initial, dispose: async () => {} };
       if (streaming) for (const stage of [1, 2]) {
         hydrationWaits.push({ url, stage });
         render(stage);
@@ -638,6 +698,39 @@ test('award navigation follows visible project, grants, invoice and workspace li
       assert.strictEqual(page.clicks.includes('More'), phone);
       assert.ok(page.clicks.every((href) => href === 'More' || !/elsewhere|token=/.test(href)));
       assert.ok(!JSON.stringify(observations).includes('PRIVATE-TOKEN'));
+    } finally { page.close(); }
+  }
+});
+
+test('a wrapped project link uses a visible line, never the empty space between lines', async () => {
+  for (const [pointer, point] of [['wrapped', [555, 453]], ['wrapped-second', [400, 473]]]) {
+    const page = navigationPage({ pointer });
+    const go = N.createAwardNavigator({ page, origin: LOCAL_ORIGIN, ids: { projectId: NAV_PROJECT }, state: navState(), B: { settle: async () => {} }, observations: [] });
+    try {
+      await go(`/projects/${NAV_PROJECT}`);
+      assert.deepStrictEqual(page.clicks, [LOCAL_ORIGIN + '/projects', LOCAL_ORIGIN + '/projects/' + NAV_PROJECT]);
+      assert.deepStrictEqual(page.moves, [point, point]);
+    } finally { page.close(); }
+  }
+});
+
+test('a covered, offscreen or retargeted award control cannot generate a navigation click', async () => {
+  for (const [phone, pointer] of [[false, 'child'], [false, 'covered'], [true, 'covered'], [false, 'outside'], [false, 'changed'],
+    [false, 'wrapped-covered'], [false, 'hover-changed'], [false, 'hover-covered'], [false, 'hover-hidden'],
+    [false, 'hover-download'], [false, 'hover-window'], [false, 'hover-moved'], [false, 'hover-down'],
+    [false, 'hover-inert'], [false, 'hover-aria'], [true, 'hover-disabled'], [false, 'hover-lost']]) {
+    const page = navigationPage({ phone, pointer });
+    const observations = [];
+    const go = N.createAwardNavigator({ page, origin: LOCAL_ORIGIN, ids: { projectId: NAV_PROJECT }, state: navState(), B: { settle: async () => {} }, observations });
+    try {
+      if (pointer === 'child') {
+        await go('/projects');
+        assert.deepStrictEqual(page.clicks, [LOCAL_ORIGIN + '/projects']);
+      } else {
+        await assert.rejects(go('/projects'), /covered or changed/, pointer);
+        assert.deepStrictEqual(page.clicks, []);
+        assert.deepStrictEqual(observations, []);
+      }
     } finally { page.close(); }
   }
 });
@@ -767,6 +860,7 @@ test('the award scanner navigates every required screen at both widths and modes
     setViewport: async (value) => { viewport = value; },
     emulateMediaFeatures: async (features) => { mode = features[0]?.value ?? 'light'; },
     evaluate: async () => wrongMode ? 'wrong-mode' : mode,
+    waitForFunction: async () => {},
     on: (event, fn) => listeners.set(event, fn), off: (event) => listeners.delete(event),
     goto: async () => { throw new Error('Screen address shortcut forbidden.'); },
   };
@@ -782,6 +876,7 @@ test('the award scanner navigates every required screen at both widths and modes
     assert.strictEqual(tab, page);
     assert.strictEqual(options.width, viewport.width);
     assert.strictEqual(options.restoreLayout, true);
+    assert.strictEqual(options.captureViewport, true);
     assert.deepStrictEqual(options.tags, require('./first-job-journey-lib').AXE_TAGS);
     assert.strictEqual(ready, observations.length);
     return { results: { violations: [{ id: 'synthetic-rule', impact: 'serious', nodes: [{}] }] }, horizontalScroll: true };
@@ -812,29 +907,51 @@ test('the award scanner navigates every required screen at both widths and modes
 // Run the real unroll/reader on persistent DOM nodes with declared geometry.
 // Only its 600ms timers are immediate. This does not model Chrome CSS or axe.
 function persistentScreenPage() {
-  const dom = new JSDOM('<main style="height: 100px !important; max-height: 100px; overflow: hidden scroll; color: red"></main><aside></aside>', { url: LOCAL_ORIGIN });
+  const dom = new JSDOM('<nav class="op-cart-rail"></nav><header class="op-cart-hdr"></header><div class="op-cart-surface"><main style="height: 100px !important; max-height: 100px; overflow: hidden scroll; color: red"><h1>Invoices</h1></main></div><aside></aside>', { url: LOCAL_ORIGIN });
   const nodes = [...dom.window.document.querySelectorAll('main, aside')];
   const styles = nodes.map((el) => el.getAttribute('style'));
   let viewport = { width: 1440, height: 1000 };
   let failure = null;
   let mode = 'light';
   const starts = [];
+  const layouts = [];
+  const shots = [];
+  const prototype = dom.window.HTMLElement.prototype;
+  prototype.checkVisibility = () => true;
+  prototype.getAnimations = function () {
+    return failure === 'sliding' && this.matches('.op-cart-hdr') ? [{ playState: 'running' }] : [];
+  };
+  prototype.getBoundingClientRect = function () {
+    if (this.matches('.op-cart-rail')) return { right: viewport.width === 390 ? 390 : 240, width: 240 };
+    const underRail = (failure === 'ordinary' && this.matches('main') && viewport.height === 900)
+      || (failure === 'expanded' && this.matches('h1') && viewport.height > 900)
+      || (failure === 'header' && this.matches('header'));
+    return { width: 170, left: underRail ? 199 : viewport.width === 390 ? 0 : 240 };
+  };
   const listeners = new Map();
   const emit = (event, value) => { for (const fn of listeners.get(event) ?? []) fn(value); };
   for (const el of nodes) {
     Object.defineProperty(el, 'scrollHeight', { get: () => 1100 });
     Object.defineProperty(el, 'clientHeight', { get: () => failure !== 'unroll' && el.style.height === 'auto' ? 1100 : 100 });
   }
+  let measured = false;
   const root = dom.window.document.documentElement;
   Object.defineProperty(root, 'clientWidth', { get: () => viewport.width });
-  Object.defineProperty(root, 'scrollWidth', { get: () => nodes[0].style.height === 'auto' ? viewport.width : viewport.width + 20 });
-  Object.defineProperty(root, 'scrollHeight', { get: () => viewport.height });
+  Object.defineProperty(root, 'scrollWidth', { get: () => nodes[0].style.height === 'auto' && !(failure === 'wider' && measured) ? viewport.width : viewport.width + 20 });
+  Object.defineProperty(root, 'scrollHeight', { get: () => viewport.height + (failure === 'taller' && measured ? 24 : 0) });
   const sandbox = { window: dom.window, document: dom.window.document,
     getComputedStyle: (el) => ({ overflowY: nodes.includes(el) ? (failure === 'unroll' ? 'auto' : el.style.overflowY || (el.style.overflow === 'visible' ? 'visible' : 'auto')) : 'visible' }) };
   const vm = require('node:vm');
   const context = vm.createContext(sandbox);
   dom.window.axe = { run: async () => {
+    measured = true;
+    if (failure === 'viewport') dom.window.innerHeight -= 1;
     assert.ok(nodes.every((el) => el.style.height === 'auto'), 'axe must read the expanded content');
+    if (failure === 'panel') {
+      // Only the side panel collapses. The document and main column still fit.
+      nodes[1].style.setProperty('height', '100px', 'important');
+      nodes[1].style.setProperty('overflow-y', 'auto', 'important');
+    }
     emit('console', { type: () => 'error', text: () => 'Synthetic PRIVATE-SCAN error' });
     if (failure === 'axe') throw new Error('Synthetic axe failure');
     return { violations: [] };
@@ -844,7 +961,16 @@ function persistentScreenPage() {
     setViewport: async (value) => { viewport = { ...value }; dom.window.innerHeight = value.height; },
     emulateMediaFeatures: async (features) => { mode = features[0]?.value ?? 'light'; root.classList.toggle('dark', mode === 'dark'); },
     evaluate: async (fn, ...args) => typeof fn === 'string' ? vm.runInContext(fn, context) : vm.runInContext('(' + fn.toString() + ')', context)(...args),
-    screenshot: async () => { if (failure === 'screenshot') throw new Error('Synthetic screenshot failure'); },
+    waitForFunction: async (fn, options, ...args) => {
+      assert.ok(options.timeout > 0 && options.timeout <= 5000 && options.polling === 'raf');
+      sandbox.innerWidth = failure === 'size' && measured ? viewport.width - 1 : viewport.width;
+      layouts.push([viewport.width, viewport.height, args[1]]);
+      if (!await page.evaluate(fn, ...args)) throw Error('Fixture layout still moving or obstructed');
+    },
+    screenshot: async (options) => {
+      if (failure === 'screenshot') throw new Error('Synthetic screenshot failure');
+      shots.push({ file: path.basename(options.path), fullPage: options.fullPage, height: viewport.height });
+    },
     on: (event, fn) => { const set = listeners.get(event) ?? new Set(); set.add(fn); listeners.set(event, set); },
     off: (event, fn) => listeners.get(event)?.delete(fn),
   };
@@ -852,7 +978,7 @@ function persistentScreenPage() {
   const B = vm.runInNewContext(fs.readFileSync(helperPath, 'utf8') + '\nmodule.exports;', {
     module: { exports: {} }, require: require('node:module').createRequire(helperPath), process: { env: {} }, setTimeout: (fn) => fn(),
   });
-  return { page, B, nodes, dom, styles, starts,
+  return { page, B, nodes, dom, styles, starts, layouts, shots,
     fail: (stage) => { failure = stage; }, mode: () => mode,
     assertClean: () => {
       assert.deepStrictEqual(nodes.map((el) => el.getAttribute('style')), styles, 'all inline style bytes and priorities must be restored');
@@ -860,6 +986,7 @@ function persistentScreenPage() {
       assert.strictEqual(dom.window.__openplanUnrollRestore, undefined, 'style custody must not survive');
     },
     go: async () => {
+      assert.deepStrictEqual(layouts.at(-1), [viewport.width, 900, false], 'width must settle before navigation');
       starts.push({ ...viewport, mode });
       assert.deepStrictEqual(nodes.map((el) => el.getAttribute('style')), styles, 'next sample must start with original styles');
       if (failure === 'navigation') { emit('pageerror', new Error('Synthetic PRIVATE-SCAN navigation failure')); throw new Error('Synthetic navigation failure'); }
@@ -882,10 +1009,35 @@ test('the award scanner restores persistent DOM styles before every width and mo
       { width: 390, height: 900, mode: 'light' }, { width: 390, height: 900, mode: 'dark' },
     ]);
     assert.ok(rows.length === 4 && rows.every((row) => row.horizontalScroll && row.consoleErrors === 1));
+    assert.deepStrictEqual(f.shots.map(s => [s.file, s.fullPage, s.height > 900]),
+      f.starts.map(s => [`fixture-${s.width}-${s.mode}.png`, false, true]));
+    assert.deepStrictEqual(f.layouts.map(([width, height, capture]) => [width, height > 900, capture]),
+      [1440, 1440, 390, 390].flatMap(width => [[width, false, false], [width, false, true], [width, true, true]]));
     assert.deepStrictEqual(f.page.viewport(), { width: 1440, height: 1000 });
     assert.strictEqual(f.mode(), 'light');
     assert.ok([...f.listeners.values()].every((set) => set.size === 0));
   } finally { f.dom.window.close(); }
+});
+
+test('a moving layout or clipped ordinary or expanded view refuses the sample', async () => {
+  for (const [failure, reason] of [['sliding', /before navigation/], ['header', /ordinary view/], ['ordinary', /ordinary view/], ['expanded', /expanded view/],
+    ['taller', /no longer fits/], ['wider', /no longer fits/], ['viewport', /no longer fits/], ['size', /expanded view/], ['panel', /no longer fits/]]) {
+    const f = persistentScreenPage();
+    const dir = tempDir();
+    fs.mkdirSync(path.join(dir, 'console'));
+    const rows = [];
+    f.fail(failure);
+    try {
+      await assert.rejects(N.scanAwardScreens({ page: f.page, B: f.B, go: f.go,
+        screens: [{ slug: 'fixture', route: '/dashboard', assertReady: async () => {} }],
+        out: dir, secrets: [], axeSource: 'void 0', rows }), reason);
+      assert.strictEqual(f.starts.length, failure === 'sliding' ? 0 : 1);
+      assert.deepStrictEqual(f.shots, []);
+      assert.deepStrictEqual(rows, []);
+      assert.deepStrictEqual(f.page.viewport(), { width: 1440, height: 1000 });
+      f.assertClean();
+    } finally { f.dom.window.close(); }
+  }
 });
 
 test('award scan cleanup restores layout and keeps scrubbed console evidence on navigation, readiness, unroll, axe and screenshot failures', async () => {
@@ -926,7 +1078,10 @@ test('opt-in whole-screen reads restore their original viewport on success and r
     try {
       const read = () => f.B.readWholeScreen(f.page, { width: 1440, height: 1000, axeSource: 'void 0', tags: [], screenshotPath: 'unused', restoreLayout: true });
       if (failure) await assert.rejects(read(), failure === 'unroll' ? /twelve rounds/ : new RegExp('Synthetic ' + failure + ' failure'));
-      else await read();
+      else {
+        await read();
+        assert.deepStrictEqual(f.shots.map(s => s.fullPage), [true], 'other jobs retain full page captures');
+      }
       f.assertClean();
       assert.deepStrictEqual(f.page.viewport(), { width: 1440, height: 1000 });
     } finally { f.dom.window.close(); }

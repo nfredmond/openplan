@@ -39,7 +39,7 @@ export const MODULE_DESCRIPTIONS: Record<string, string> = {
   "/invoicing":
     "The invoices your agency sends (reimbursement claims to funders and client invoices), with their status. OpenPlan itself never charges you; it is free.",
   "/models":
-    "Travel-demand models for any place you choose, and the runs behind analysis evidence. Results are screening-grade: they support prioritization and narrative, not final engineering.",
+    "Review the data behind each travel demand model run and compare its results with observations. Check what the run supports before citing it. A prototype result cannot establish a forecast.",
   "/scenarios":
     "Scenario sets and baselines, and the saved comparisons between them that reports can draw on.",
   "/explore":

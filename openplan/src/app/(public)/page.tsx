@@ -48,12 +48,12 @@ const whatYouCanDo = [
   {
     title: "Study a corridor without losing the work",
     description:
-      "Pick a street, a corridor, or a whole city. OpenPlan pulls census, jobs, transit and safety data for that exact area, scores it, and saves the run, so when someone asks in six months where a number came from, you can show them.",
+      "Select a street, corridor or city. Check which census, jobs, transit and safety data cover the area. Save the analysis so you can trace a number back to its source.",
   },
   {
     title: "Ask the public, and keep track of what they said",
     description:
-      "Publish a map where residents drop a pin and tell you what is wrong with an intersection. You read every comment before it counts, and the comments stay attached to the project when you write it up.",
+      "Publish a map where residents can flag a problem at an intersection. Review the comments and keep them with the project when you write the report.",
   },
   {
     title: "Get a first draft of the write-up",
@@ -75,14 +75,14 @@ const whereToStart = [
     label: "Needs a free account",
     title: "Run your first corridor study",
     description:
-      "Make a free account, search for anywhere in the United States, and get a scored corridor with the data behind it. Your own city, not a demo county.",
+      "Choose a corridor and check which data cover it. Gaps in coverage may rule out a screening score.",
   },
   {
     href: "/sign-up?source=landing&intent=engagement",
     label: "For a live project",
     title: "Collect public comments on a map",
     description:
-      "Make a free account and publish a comment map for a project you are working on. Nothing a resident writes appears publicly until you approve it.",
+      "Set up a project map, invite residents to comment and review submissions before publishing them.",
   },
 ];
 
@@ -109,16 +109,16 @@ const theBasics = [
 const whatToExpect = [
   "You can read the code. The software behind a public planning decision should be something the public can inspect.",
   "Everyone gets everything. There is no paid tier that unlocks more of it, and no feature held back.",
-  "You approve public comments before they count. Nothing a resident writes reaches a report without a person reading it first.",
-  "It tells you what it does not know. Results are screening-grade: good for comparing options, setting priorities, and making a case, and not a substitute for engineering design or a CEQA determination.",
-  "It works for your area, not a sample one. Pick any city, county, town or metro area in the United States. Where a data source genuinely does not cover you, it says so instead of showing an empty result.",
+  "Review public comments and record which ones to approve or withhold. Check the record before reporting what residents said.",
+  "Check the stated limits of each result. A screening result can guide a closer look. It cannot establish a forecast, an engineering design or a CEQA determination.",
+  "Coverage varies by source and place. Missing data do not mean that no crashes, trips or other events occurred.",
 ];
 
 const theThreeParts = [
   {
     title: "Maps and analysis",
     description:
-      "Choose a place, pull the public data for it, score it, and keep the run so you can come back to it.",
+      "Map the study area and review the available sources. Save the analysis and its limits with the project.",
     icon: Map,
     accentClass: "text-[color:var(--accent)]",
   },
@@ -149,18 +149,18 @@ export default function PublicLandingPage() {
           <div className="public-headline-block">
             <h1 className="public-title">Your maps, your public comments, and your report, in one place.</h1>
             <p className="public-lead max-w-4xl">
-              OpenPlan is software for the work planners actually do: studying a corridor, asking the public what they think, keeping track of projects and grants, and writing the documents that come out of all of it. It is free, and the code is public. Designed for city and county planners, MPOs and RTPAs, tribes, non-profits and consultants.
+              Study a corridor, review public comments and track grants as you prepare a report. OpenPlan is free, open-source software for city and county planners, MPOs and RTPAs, tribes, non-profits and consultants.
             </p>
           </div>
 
-          <div className="public-source-proof" aria-label="Open-source proof path">
-            <span>Do not take our word for it. Read the code:</span>
+          <nav className="public-source-proof" aria-label="Source code and license">
+            <span>Read the code</span>
             {sourceProofLinks.map((link) => (
               <Link key={link.href} href={link.href} className="public-source-proof-link">
                 {link.label}
               </Link>
             ))}
-          </div>
+          </nav>
 
           <div className="public-actions">
             <Link href="/sign-up?source=landing" className="public-primary-link">
@@ -205,7 +205,7 @@ export default function PublicLandingPage() {
               You do not need to be technical to use it, and you do not need permission from us to start.
             </div>
             <div className="public-rail-item">
-              It says what it does not know. Where a number is uncertain or a data source does not cover your area, it tells you plainly rather than hiding it.
+              Check the source and year of each figure. Note any gaps before you share your findings.
             </div>
             <div className="public-rail-item">
               Your data stays yours, and you can take it with you.

@@ -229,7 +229,7 @@ const BASELINE: Readonly<Record<string, number>> = {
   packet: 109,
   payload: 2,
   populate: 1,
-  posture: 38,
+  posture: 35,
   preset: 12,
   provenance: 9,
   readiness: 28,
@@ -399,8 +399,8 @@ describe("plainer never means weaker", () => {
     // whose OTHER sentences still carry prohibitions.
     const source = readFileSync(path.join(APP_ROOT, "src/lib/help/screening-grade.ts"), "utf8");
     const widenedFile = source.replace(
-      /Screening-grade means the result is good enough to compare options and set priorities[^"]*/,
-      "Screening-grade means the result is good enough to compare options and set priorities."
+      /(export const SCREENING_GRADE_SUMMARY\s*=\s*")[^"]+"/,
+      '$1Use screening to compare options and set priorities."'
     );
     expect(widenedFile, "the mutation must actually change the file").not.toEqual(source);
 

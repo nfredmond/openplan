@@ -10,7 +10,7 @@ import { isUuid } from "@/lib/uuid";
 import { ReportReadFailureDisclosure, ReportUnreadableShell } from "@/components/reports/report-read-failure-notice";
 import { RtpReportDetail } from "@/components/reports/rtp-report-detail";
 import { summarizeEngagementItems } from "@/lib/engagement/summary";
-import { buildPortfolioFundingSnapshot, buildProjectFundingSnapshot } from "@/lib/projects/funding";
+import { buildPortfolioFundingSnapshot, buildProjectFundingSnapshot, type FundingAwardLike, type FundingInvoiceLike } from "@/lib/projects/funding";
 import {
   buildRtpCycleReadiness,
   buildRtpCycleWorkflowSummary,
@@ -315,7 +315,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
             .in("project_id", rtpLinkedProjectIds),
           supabase
             .from("funding_awards")
-            .select("project_id, awarded_amount, match_amount, risk_flag, obligation_due_at, updated_at, created_at, id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance",{count:"exact"})
+            .select("project_id, awarded_amount, match_amount, risk_flag, obligation_due_at, updated_at, created_at, id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at",{count:"exact"})
             .in("project_id", rtpLinkedProjectIds),
           supabase
             .from("funding_opportunities")
@@ -526,10 +526,10 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
     const rtpFundingProfileByProjectId = new Map(
       ((rtpFundingProfilesResult.data ?? []) as Array<{ project_id: string; funding_need_amount: number | null; local_match_need_amount: number | null; updated_at: string | null }>).map((profile) => [profile.project_id, profile])
     );
-    const rtpFundingAwardsByProjectId = new Map<string, Array<{ awarded_amount: number | string | null; match_amount: number | string | null; risk_flag: string | null; obligation_due_at: string | null; updated_at: string | null; created_at: string | null }>>();
+    const rtpFundingAwardsByProjectId = new Map<string, Array<FundingAwardLike & { awarded_amount: number | string | null; match_amount: number | string | null; risk_flag: string | null; obligation_due_at: string | null; updated_at: string | null; created_at: string | null }>>();
     const rtpFundingOpportunitiesByProjectId = new Map<string, Array<{ expected_award_amount: number | string | null; decision_state: string | null; opportunity_status: string | null; closes_at: string | null; updated_at: string | null; created_at: string | null }>>();
-    const rtpFundingInvoicesByProjectId = new Map<string, Array<{ status: string | null; amount: number | string | null; retention_percent: number | string | null; retention_amount: number | string | null; net_amount: number | string | null; due_date: string | null; invoice_date: string | null; created_at: string | null }>>();
-    for (const award of (rtpFundingAwardsResult.data ?? []) as Array<{ project_id: string; awarded_amount: number | string | null; match_amount: number | string | null; risk_flag: string | null; obligation_due_at: string | null; updated_at: string | null; created_at: string | null }>) {
+    const rtpFundingInvoicesByProjectId = new Map<string, Array<FundingInvoiceLike & { status: string | null; amount: number | string | null; retention_percent: number | string | null; retention_amount: number | string | null; net_amount: number | string | null; due_date: string | null; invoice_date: string | null; created_at: string | null }>>();
+    for (const award of (rtpFundingAwardsResult.data ?? []) as Array<FundingAwardLike & { project_id: string; awarded_amount: number | string | null; match_amount: number | string | null; risk_flag: string | null; obligation_due_at: string | null; updated_at: string | null; created_at: string | null }>) {
       const current = rtpFundingAwardsByProjectId.get(award.project_id) ?? [];
       current.push(award);
       rtpFundingAwardsByProjectId.set(award.project_id, current);
@@ -539,7 +539,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
       current.push(opportunity);
       rtpFundingOpportunitiesByProjectId.set(opportunity.project_id, current);
     }
-    for (const invoice of (rtpBillingInvoicesResult.data ?? []) as Array<{ project_id: string; status: string | null; amount: number | string | null; retention_percent: number | string | null; retention_amount: number | string | null; net_amount: number | string | null; due_date: string | null; invoice_date: string | null; created_at: string | null }>) {
+    for (const invoice of (rtpBillingInvoicesResult.data ?? []) as Array<FundingInvoiceLike & { project_id: string; status: string | null; amount: number | string | null; retention_percent: number | string | null; retention_amount: number | string | null; net_amount: number | string | null; due_date: string | null; invoice_date: string | null; created_at: string | null }>) {
       const current = rtpFundingInvoicesByProjectId.get(invoice.project_id) ?? [];
       current.push(invoice);
       rtpFundingInvoicesByProjectId.set(invoice.project_id, current);

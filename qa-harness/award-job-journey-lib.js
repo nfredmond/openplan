@@ -661,17 +661,22 @@ function findAmount(text, pattern) {
  * ceiling $X · claimed $X gross · paid $X net · $X not yet claimed"), the
  * award line ("Match $X", "Outstanding $X") and the linked chain ("$X
  * rejected, not counted"). A figure the row does not print is null, never
- * zero.
+ * zero. At closeout the same difference against the ceiling is historical.
+ * Its printed qualification must remain attached to the amount.
  */
-function readFundingTabFigures(rowText) {
+function readFundingTabFigures(rowText, { closed = false } = {}) {
+  const progress = String(rowText).split(/\r?\n/).filter((line) => /^\s*Claim progress: recorded award ceiling /.test(line));
+  const line = progress.length === 1 ? progress[0] : '';
   return {
-    ceiling: findAmount(rowText, 'recorded award ceiling {A}'),
+    ceiling: findAmount(line, 'recorded award ceiling {A}'),
     match: findAmount(rowText, '\\bMatch {A}'),
-    claimedGross: findAmount(rowText, '\\bclaimed {A} gross'),
-    paidNet: findAmount(rowText, '\\bpaid {A} net'),
+    claimedGross: findAmount(line, '\\bclaimed {A} gross'),
+    paidNet: findAmount(line, '\\bpaid {A} net'),
     outstandingNet: findAmount(rowText, '\\bOutstanding {A}'),
     rejectedGross: findAmount(rowText, '{A} rejected, not counted'),
-    remaining: findAmount(rowText, '{A} not yet claimed'),
+    remaining: findAmount(line, closed
+      ? '{A} below the recorded ceiling \\(closed to new claims\\)'
+      : '{A} not yet claimed'),
   };
 }
 

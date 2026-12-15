@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { posixRelative } from "./helpers/posix-path";
 import { stripSourceComments } from "./helpers/source-text";
@@ -9,11 +9,7 @@ import { BasisValueEditor } from "@/components/measures/basis-value-editor";
 import { MeasureFundPanel } from "@/components/measures/measure-fund-panel";
 import { ClaimComposer } from "@/components/measures/claim-composer";
 import { ClaimDecisionControls } from "@/components/measures/claim-decision-controls";
-import {
-  buildMeasureClaimLedger,
-  formatMeasureClaimStatusLabel,
-  MEASURE_CLAIM_TRANSITIONS,
-} from "@/lib/measures/claims";
+import { buildMeasureClaimLedger } from "@/lib/measures/claims";
 import { buildMeasureReceiptLedger } from "@/lib/measures/receipts";
 import {
   isNarrativeRule,
@@ -281,6 +277,7 @@ describe("the fund panel tells a planner what it does not know", () => {
           forecastAmount: line.forecastAmount,
           varianceAmount: line.varianceAmount,
           allocationRowCount: 0,
+          allocation: { available: true, vintageDependentCategoryLabels: [] },
         }))}
       />
     );
@@ -318,6 +315,7 @@ describe("the fund panel tells a planner what it does not know", () => {
           forecastAmount: line.forecastAmount,
           varianceAmount: line.varianceAmount,
           allocationRowCount: 0,
+          allocation: { available: true, vintageDependentCategoryLabels: [] },
         }))}
       />
     );
@@ -401,7 +399,6 @@ describe("the fund panel refuses an allocation that would distribute nothing", (
         currencyCode="USD"
         canWrite
         ledger={receiptLedger()}
-        vintageDependentCategoryLabels={labels}
         periods={receiptLedger().lines.map((line) => ({
           id: line.periodId ?? "",
           periodLabel: line.periodLabel,
@@ -412,6 +409,7 @@ describe("the fund panel refuses an allocation that would distribute nothing", (
           forecastAmount: line.forecastAmount,
           varianceAmount: line.varianceAmount,
           allocationRowCount: 0,
+          allocation: { available: true, vintageDependentCategoryLabels: labels },
         }))}
       />
     );
@@ -469,14 +467,17 @@ describe("the fund panel refuses an allocation that would distribute nothing", (
       path.join(process.cwd(), "src/app/(app)/programs/[programId]/measure/page.tsx"),
       "utf8"
     );
-    expect(page).toContain("vintageDependentCategoryLabels={");
-    expect(page).toContain("measureCategoriesNeedingBasisVintage(rule)");
+    expect(page).toContain("allocation: allocationForPeriod(line.periodId");
+    expect(page).toContain("measureCategoriesNeedingBasisVintage(result.rule)");
   });
 });
 
 describe("the claim controls a planner can actually reach", () => {
   const CLAIM = {
     id: "c1",
+    updatedAt: "2026-02-01T12:00:00.000045+00:00",
+    periodLabel: "Quarter 1",
+    claimReference: "R-4",
     status: "submitted",
     recipientName: "Alder",
     categoryId: "local_streets",
@@ -503,15 +504,10 @@ describe("the claim controls a planner can actually reach", () => {
       <ClaimDecisionControls measureId="m" claim={CLAIM} currencyCode="USD" canDecide canWrite attachableDocuments={[]} />
     );
 
-    // The labels come from the shared catalog, so this cannot drift from what
-    // the button actually renders — a hand-written map here would keep passing
-    // after a label changed and stop proving the button exists.
-    for (const next of MEASURE_CLAIM_TRANSITIONS.submitted) {
-      const label = formatMeasureClaimStatusLabel(next);
-      expect(screen.getByRole("button", { name: label })).toBeInTheDocument();
-    }
-    // Paying is not offered from `submitted` — approval comes first.
-    expect(screen.queryByRole("button", { name: "Paid" })).not.toBeInTheDocument();
+    // Check every offered action independently of the status badge and the transition table.
+    expect(screen.getAllByRole("button").map((button) => button.textContent).sort()).toEqual([
+      "Approve claim", "Deny claim", "Start review", "Withdraw claim",
+    ]);
   });
 
   it("shows a member the claim and none of the decision buttons", () => {
@@ -527,12 +523,48 @@ describe("the claim controls a planner can actually reach", () => {
     );
 
     expect(screen.getByText("Alder")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Withdraw claim" })).toBeEnabled();
     expect(screen.getByText(/\$120,000\.00 claimed/)).toBeInTheDocument();
-    for (const label of ["Under review", "Approved", "Denied"]) {
+    for (const label of ["Start review", "Approve claim", "Deny claim", "Mark paid"]) {
       expect(screen.queryByRole("button", { name: label })).not.toBeInTheDocument();
     }
-    // A member can still attach backup — that is content, not a disbursement.
-    expect(screen.getByRole("button", { name: "Attach backup" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Attach backup" })).toBeNull();
+    expect(screen.getByText(/Backup is fixed after submission/)).toBeVisible();
+  });
+
+  it("lets a member submit the displayed draft version without writing an agency decision", async () => {
+    const send = vi.fn().mockResolvedValue(Response.json({ claim: { id: CLAIM.id, status: "submitted" } }));
+    vi.stubGlobal("fetch", send);
+    try {
+      render(<ClaimDecisionControls measureId="m" claim={{ ...CLAIM, status: "draft", submittedOn: null }}
+        currencyCode="USD" canDecide={false} canWrite attachableDocuments={[]} />);
+      fireEvent.click(screen.getByRole("button", { name: "Submit claim" }));
+      expect(screen.queryByLabelText("Note for the record")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Confirm submission" }));
+      await waitFor(() => expect(screen.getByText("Claim set to Submitted.")).toBeInTheDocument());
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(send.mock.calls[0][0]).toBe("/api/measures/m/claims/c1");
+      expect(send.mock.calls[0][1].method).toBe("PATCH");
+      expect(JSON.parse(send.mock.calls[0][1].body)).toEqual({ status: "submitted", expectedUpdatedAt: CLAIM.updatedAt });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it.each([
+    { updatedAt: null, periodLabel: "Quarter 1", canWrite: true },
+    { updatedAt: CLAIM.updatedAt, periodLabel: null, canWrite: true },
+    { updatedAt: CLAIM.updatedAt, periodLabel: "Quarter 1", canWrite: false },
+  ])("withholds filing without a version, period or write authority (%j)", ({ updatedAt, periodLabel, canWrite }) => {
+    render(<ClaimDecisionControls measureId="m" claim={{ ...CLAIM, status: "draft", updatedAt, periodLabel }}
+      currencyCode="USD" canDecide={false} canWrite={canWrite} attachableDocuments={[]} />);
+    expect(screen.queryByRole("button", { name: "Submit claim" })).toBeNull();
+    if (periodLabel === null && updatedAt && canWrite) {
+      expect(screen.getByText(/does not match this fund/)).toBeVisible();
+      expect(screen.getByRole("button", { name: "Withdraw claim" })).toBeEnabled();
+    } else {
+      expect(screen.queryByRole("button", { name: "Withdraw claim" })).toBeNull();
+    }
   });
 
   /** A terminal claim offers nothing, on screen as well as at the route. */
@@ -547,33 +579,36 @@ describe("the claim controls a planner can actually reach", () => {
         attachableDocuments={[]}
       />
     );
-    for (const label of ["Under review", "Approved", "Denied", "Withdrawn", "Paid"]) {
-      expect(screen.queryByRole("button", { name: label })).not.toBeInTheDocument();
-    }
-    expect(screen.queryByRole("button", { name: "Discard draft" })).not.toBeInTheDocument();
+    expect(screen.getByText("Paid")).toBeVisible();
+    expect(screen.queryByRole("button")).toBeNull();
   });
 
   /**
    * A CLAIM CANNOT BE FILED FOR A CATEGORY THE MEASURE DOES NOT DECLARE,
    * because the form does not offer one. The options ARE the ordinance's list.
    */
-  it("offers only the measure's own categories, and refuses to render a claim box without them", () => {
+  it("offers only the selected period's categories and requires a reporting period", () => {
     const { unmount } = render(
       <ClaimComposer
         measureId="m"
         canWrite
         currencyCode="USD"
         recipients={[{ id: ALDER, name: "Alder", isActive: true }]}
-        periods={[{ id: PERIOD_A, periodLabel: "FY26 Q1", fiscalYearLabel: "FY26" }]}
-        categories={[
-          { id: "local_streets", label: "Local streets and roads" },
-          { id: "transit", label: "Transit operations" },
-        ]}
-        categorySource="ordinance_rule"
+        periods={[{
+          id: PERIOD_A, periodLabel: "FY26 Q1", fiscalYearLabel: "FY26",
+          categories: { ok: true, source: "ordinance_rule", categories: [
+            { id: "local_streets", label: "Local streets and roads" },
+            { id: "transit", label: "Transit operations" },
+          ] },
+        }]}
       />
     );
 
     const select = screen.getByLabelText("Category") as HTMLSelectElement;
+    expect(select).toBeDisabled();
+    expect(screen.queryByText("Transit operations")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Period"), { target: { value: PERIOD_A } });
+    expect(select).toBeEnabled();
     const options = within(select)
       .getAllByRole("option")
       .map((option) => (option as HTMLOptionElement).value)
@@ -588,12 +623,56 @@ describe("the claim controls a planner can actually reach", () => {
         currencyCode="USD"
         recipients={[]}
         periods={[]}
-        categories={[]}
-        categorySource="none"
       />
     );
     expect(screen.queryByLabelText("Category")).not.toBeInTheDocument();
-    expect(screen.getByText(/has not recorded what its money may be spent on yet/)).toBeInTheDocument();
+    expect(screen.getByText(/Open a period for the spending/)).toBeInTheDocument();
+  });
+
+  it("clears a shared category when a period changes and withholds filing without a declaration", () => {
+    render(
+      <ClaimComposer
+        measureId="m"
+        canWrite
+        currencyCode="USD"
+        recipients={[{ id: ALDER, name: "Alder", isActive: true }]}
+        periods={[
+          { id: "first", periodLabel: "Q1", fiscalYearLabel: "FY26",
+            categories: { ok: true, source: "ordinance_rule", categories: [{ id: "roads", label: "Roads" }] } },
+          { id: "next", periodLabel: "Q2", fiscalYearLabel: "FY26",
+            categories: { ok: true, source: "recorded_allocations", categories: [{ id: "roads", label: "roads" }] } },
+          { id: "empty", periodLabel: "Q3", fiscalYearLabel: "FY26",
+            categories: { ok: false, reason: "no_categories_recorded", message: "Choose a recorded category first." } },
+          { id: "broken", periodLabel: "Q4", fiscalYearLabel: "FY26",
+            categories: { ok: false, reason: "rule_unreadable", message: "Check this period's unreadable rule." } },
+        ]}
+      />
+    );
+    const period = screen.getByLabelText("Period");
+    const category = screen.getByLabelText("Category");
+    const draft = screen.getByRole("button", { name: "Save as draft" });
+    const submit = screen.getByRole("button", { name: "Submit the claim" });
+    fireEvent.change(screen.getByLabelText("Recipient"), { target: { value: ALDER } });
+    fireEvent.change(period, { target: { value: "first" } });
+    fireEvent.change(category, { target: { value: "roads" } });
+    fireEvent.change(screen.getByLabelText(/Amount/), { target: { value: "123" } });
+    expect(draft).toBeEnabled();
+    expect(submit).toBeEnabled();
+    expect(screen.getByRole("status")).toHaveTextContent(/ordinance rule/);
+    fireEvent.change(period, { target: { value: "next" } });
+    expect(screen.getByRole("status")).toHaveTextContent(/allocations staff entered for this period/);
+    expect(category).toHaveValue("");
+    expect(draft).toBeDisabled();
+    expect(submit).toBeDisabled();
+    fireEvent.change(category, { target: { value: "roads" } });
+    expect(submit).toBeEnabled();
+    for (const [id, reason] of [["empty", /recorded category/], ["broken", /unreadable rule/]] as const) {
+      fireEvent.change(period, { target: { value: id } });
+      expect(screen.getByRole("status")).toHaveTextContent(reason);
+      expect(category).toBeDisabled();
+      expect(draft).toBeDisabled();
+      expect(submit).toBeDisabled();
+    }
   });
 
   /** A retired recipient is not offered a claim form. */
@@ -607,9 +686,10 @@ describe("the claim controls a planner can actually reach", () => {
           { id: ALDER, name: "Alder", isActive: true },
           { id: "bbbb", name: "Birch", isActive: false },
         ]}
-        periods={[{ id: PERIOD_A, periodLabel: "FY26 Q1", fiscalYearLabel: "FY26" }]}
-        categories={[{ id: "transit", label: "Transit operations" }]}
-        categorySource="ordinance_rule"
+        periods={[{
+          id: PERIOD_A, periodLabel: "FY26 Q1", fiscalYearLabel: "FY26",
+          categories: { ok: true, source: "ordinance_rule", categories: [{ id: "transit", label: "Transit operations" }] },
+        }]}
       />
     );
 

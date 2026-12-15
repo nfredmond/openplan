@@ -1,10 +1,7 @@
 import type { PacketFreshnessStanding } from "@/lib/reports/packet-freshness-rules";
 import { assessedFundingNumber, sumAssessedFunding, comparableAwardFunding, type ComparableFunding, type ComparableAward } from "@/lib/grants/award-handoff";
-import {
-  summarizeBillingInvoiceRecords,
-  uninvoicedCommittedAwardAmount,
-  type BillingInvoiceRecordLike,
-} from "@/lib/invoicing/invoice-records";
+import { summarizeAwardBalances, type AwardClosureFacts } from "@/lib/grants/reimbursement-summary";
+import { roundCurrencyAmount, type BillingInvoiceRecordLike } from "@/lib/invoicing/invoice-records";
 import { formatMoney } from "@/lib/money/format";
 
 export type ProjectFundingProfileLike = {
@@ -13,7 +10,7 @@ export type ProjectFundingProfileLike = {
   updated_at?: string | null;
 };
 
-export type FundingAwardLike = ComparableAward & {
+export type FundingAwardLike = ComparableAward & AwardClosureFacts & {
   awarded_amount?: number | string | null;
   match_amount?: number | string | null;
   risk_flag?: string | null;
@@ -38,6 +35,12 @@ export function awardObligationMetOn(award: FundingAwardLike): { date: string; s
   if (award.obligated_on) return { date: award.obligated_on, source: "award" };
   if (award.obligation_completed_on) return { date: award.obligation_completed_on, source: "milestone" };
   return null;
+}
+
+/** A missing deadline matches no award. A completed award can share the next deadline. */
+export function awardForNextObligation<T extends FundingAwardLike>(awards: readonly T[], dueAt: string | null) {
+  if (!dueAt) return null;
+  return awards.find((award) => award.obligation_due_at === dueAt && !awardObligationMetOn(award)) ?? null;
 }
 
 export type FundingOpportunityLike = {
@@ -133,6 +136,14 @@ export type ProjectFundingSnapshot = {
   hasTargetNeed: boolean;
   coverageRatio: number | null;
   pipelineCoverageRatio: number | null;
+  /** Older retained summaries have no award-level closure or exception facts. */
+  grossClaimedAmount?: number | null;
+  overClaimedAmount?: number | null;
+  retentionHeld?: number | null;
+  releasedAmount?: number | null;
+  financiallyClosed?: boolean;
+  closureUnassessed?: boolean;
+  hasReleasedBalance?: boolean;
   reimbursementCoverageRatio: number | null;
   paidReimbursementCoverageRatio: number | null;
 };
@@ -196,6 +207,8 @@ export function buildProjectFundingStackSummary(
   if (managed) {
     const comparableFunding = comparableAwardFunding(awards);
     return {
+      grossClaimedAmount: null, overClaimedAmount: null, retentionHeld: null, releasedAmount: null,
+      financiallyClosed: false, closureUnassessed: false, hasReleasedBalance: false,
       comparableFunding, fundingNeedAmount: Number.NaN, localMatchNeedAmount: Number.NaN,
       awardCount: awards.length, opportunityCount: opportunities.length, reimbursementPacketCount: invoices.length,
       committedFundingAmount: Number.NaN, committedMatchAmount: Number.NaN, remainingFundingGap: Number.NaN, remainingMatchGap: Number.NaN,
@@ -213,7 +226,7 @@ export function buildProjectFundingStackSummary(
   }
   const fundingNeedAmount = toNumber(profile?.funding_need_amount);
   const localMatchNeedAmount = toNumber(profile?.local_match_need_amount);
-  const committedFundingAmount = awards.reduce((sum, award) => sum + toNumber(award.awarded_amount), 0);
+  const committedFundingAmount = awards.reduce((sum, award) => roundCurrencyAmount(sum + toNumber(award.awarded_amount)), 0);
   const committedMatchAmount = awards.reduce((sum, award) => sum + toNumber(award.match_amount), 0);
   const remainingFundingGap = Math.max(fundingNeedAmount - committedFundingAmount, 0);
   const remainingMatchGap = Math.max(localMatchNeedAmount - committedMatchAmount, 0);
@@ -231,17 +244,14 @@ export function buildProjectFundingStackSummary(
   const totalPotentialFundingAmount = committedFundingAmount + likelyFundingAmount;
   const unfundedAfterLikelyAmount = Math.max(fundingNeedAmount - totalPotentialFundingAmount, 0);
   const awardRiskCount = awards.filter((award) => award.risk_flag === "watch" || award.risk_flag === "critical").length;
-  const reimbursementSummary = summarizeBillingInvoiceRecords(invoices);
-  // `claimedNetAmount`, never `totalNetAmount`. The total is the whole register
-  // including rejected claims, and subtracting it from the committed award
-  // amount below told an agency that money a funder REFUSED had already been
-  // taken off what it may still invoice — the one direction of error that
-  // causes an award to lapse unspent.
-  const requestedReimbursementAmount = reimbursementSummary.claimedNetAmount;
-  const paidReimbursementAmount = reimbursementSummary.paidNetAmount;
-  const outstandingReimbursementAmount = reimbursementSummary.outstandingNetAmount;
-  const draftReimbursementAmount = reimbursementSummary.draftNetAmount;
-  const uninvoicedAwardAmount = uninvoicedCommittedAwardAmount(committedFundingAmount, reimbursementSummary);
+  const balances = options.reimbursementWithheldReason ? null : summarizeAwardBalances(awards, invoices);
+  const withheld = options.reimbursementWithheldReason ?? (balances ? null
+    : "Check each award ceiling and request link before using reimbursement totals.");
+  const requestedReimbursementAmount = balances?.totals.claimedNetAmount ?? Number.NaN;
+  const paidReimbursementAmount = balances?.totals.paidNetAmount ?? Number.NaN;
+  const outstandingReimbursementAmount = balances?.totals.outstandingNetAmount ?? Number.NaN;
+  const draftReimbursementAmount = balances?.totals.draftNetAmount ?? Number.NaN;
+  const uninvoicedAwardAmount = balances?.uninvoicedAwardAmount ?? Number.NaN;
   const obligationMetDates = awards
     .map((award) => awardObligationMetOn(award)?.date ?? null)
     .filter((value): value is string => Boolean(value))
@@ -306,38 +316,67 @@ export function buildProjectFundingStackSummary(
     pipelineReason = "Funding dollars are recorded in awards or pursued opportunities, but no project funding need exists yet to classify posture.";
   }
 
-  if (committedFundingAmount > 0) {
-    if (paidReimbursementAmount >= committedFundingAmount) {
-      reimbursementStatus = "paid";
-      reimbursementLabel = "Awarded dollars reimbursed";
-      reimbursementReason = "Linked award invoices marked paid now match or exceed the committed award total.";
-    } else if (outstandingReimbursementAmount !== null && outstandingReimbursementAmount > 0) {
+  // Keep historic payments in the totals. Only the open awards determine
+  // whether a planner should start, advance or review a request.
+  if (balances?.financiallyClosed) {
+    reimbursementLabel = "Financially closed";
+    reimbursementReason = "Every award has a financial closeout. Released balances are excluded from uninvoiced funds and payments.";
+  } else if (balances?.closureUnassessed && !balances.openAwardIds.length) {
+    reimbursementLabel = "Closure needs verification";
+    reimbursementReason = "Check the closure records before treating a balance as released or available.";
+  } else if (balances && committedFundingAmount > 0) {
+    const open = balances.openTotals;
+    // Accepted report narratives hash this wording. Keep it when the underlying
+    // facts still agree, and explain closures and exceptions separately.
+    if (open.submittedCount > 0) {
       reimbursementStatus = "in_review";
       reimbursementLabel = "Reimbursement in flight";
       reimbursementReason = "Linked award invoices are currently under review, submitted, or approved for payment.";
-    } else if (paidReimbursementAmount !== null && paidReimbursementAmount > 0) {
-      reimbursementStatus = "partially_paid";
-      reimbursementLabel = "Partially reimbursed";
-      reimbursementReason = "Some linked award invoices are already paid, but additional committed award dollars remain uninvoiced or unpaid.";
-    } else if (draftReimbursementAmount > 0 || requestedReimbursementAmount > 0) {
+    } else if (open.draftCount > 0) {
       reimbursementStatus = "drafting";
       reimbursementLabel = "Invoice drafting started";
-      reimbursementReason = "Linked award invoices exist, but none have reached submitted or paid status yet.";
+      reimbursementReason = open.paidCount > 0 || open.rejectedCount > 0 || balances.hasClosedAwards
+        ? "Review the draft requests before closeout."
+        : "Linked award invoices exist, but none have reached submitted or paid status yet.";
+    } else if (open.paidCount > 0 && balances.closureUnassessed) {
+      // A missing closure record cannot establish full or partial coverage.
+      reimbursementLabel = "Closure needs verification";
+      reimbursementReason = "Payments are recorded on open awards. Check the closure records before assessing the project balance.";
+    } else if (open.paidCount > 0 && balances.retentionHeld === 0 && balances.overClaimedAmount === 0 && uninvoicedAwardAmount === 0) {
+      reimbursementStatus = "paid";
+      reimbursementLabel = "Awarded dollars reimbursed";
+      reimbursementReason = balances.hasClosedAwards
+        ? "Paid requests cover each open award ceiling."
+        : "Linked award invoices marked paid now match or exceed the committed award total.";
+    } else if (open.paidCount > 0) {
+      reimbursementStatus = "partially_paid";
+      reimbursementLabel = "Partially reimbursed";
+      reimbursementReason = balances.hasClosedAwards || balances.overClaimedAmount > 0 || balances.retentionHeld > 0
+        ? "Review payments and the remaining balance on each open award."
+        : "Some linked award invoices are already paid, but additional committed award dollars remain uninvoiced or unpaid.";
     } else {
       reimbursementStatus = "not_started";
-      reimbursementLabel = "No reimbursement requests yet";
-      reimbursementReason = "Committed awards exist, but no linked invoice requests have been recorded against them yet.";
+      reimbursementLabel = open.totalCount ? "No active reimbursement requests" : "No reimbursement requests yet";
+      reimbursementReason = open.totalCount || balances.hasClosedAwards
+        ? "No open award has a draft, outstanding or paid request."
+        : "Committed awards exist, but no linked invoice requests have been recorded against them yet.";
+    }
+    if (balances.retentionHeld > 0) {
+      reimbursementReason += " Keep awards with held retention open until the funder settles it.";
+    }
+    if (balances.overClaimedAmount > 0) {
+      reimbursementReason += " Review excess claims against their own award ceilings.";
+    }
+    if (balances.hasClosedAwards) {
+      reimbursementReason += balances.closureUnassessed
+        ? " Other awards have unverified closure evidence. Their remaining availability is unassessed."
+        : " Closed awards are excluded from follow-up and uninvoiced funds.";
     }
   } else if (requestedReimbursementAmount > 0) {
-    reimbursementStatus = "unknown";
     reimbursementLabel = "Linked invoices recorded";
     reimbursementReason = "Linked invoice requests exist, but no committed award total is available to classify reimbursement posture.";
   }
 
-  // A reimbursement total summed from an incomplete read is a wrong number
-  // shown as fact (KI-2026-11-16-132). Withhold every reimbursement figure and
-  // say why; the award ceilings above still stand on their own read.
-  const withheld = options.reimbursementWithheldReason ?? null;
   if (withheld) {
     reimbursementStatus = "unknown";
     reimbursementLabel = "Reimbursement totals withheld";
@@ -357,11 +396,18 @@ export function buildProjectFundingStackSummary(
     opportunityCount: opportunities.length,
     reimbursementPacketCount: invoices.length,
     awardRiskCount,
-    requestedReimbursementAmount: withheld ? Number.NaN : requestedReimbursementAmount,
-    paidReimbursementAmount: withheld ? Number.NaN : paidReimbursementAmount,
-    outstandingReimbursementAmount: withheld ? Number.NaN : outstandingReimbursementAmount,
-    draftReimbursementAmount: withheld ? Number.NaN : draftReimbursementAmount,
-    uninvoicedAwardAmount: withheld ? Number.NaN : uninvoicedAwardAmount,
+    grossClaimedAmount: balances?.grossClaimedAmount ?? null,
+    overClaimedAmount: balances?.overClaimedAmount ?? null,
+    retentionHeld: balances?.retentionHeld ?? null,
+    releasedAmount: balances?.releasedAmount ?? null,
+    financiallyClosed: balances?.financiallyClosed ?? false,
+    closureUnassessed: balances?.closureUnassessed ?? false,
+    hasReleasedBalance: balances?.hasReleasedBalance ?? false,
+    requestedReimbursementAmount,
+    paidReimbursementAmount,
+    outstandingReimbursementAmount,
+    draftReimbursementAmount,
+    uninvoicedAwardAmount,
     nextObligationAt,
     obligationMetCount: obligationMetDates.length,
     latestObligationMetOn: obligationMetDates[obligationMetDates.length - 1] ?? null,
@@ -379,9 +425,9 @@ export function buildProjectFundingStackSummary(
     coverageRatio: fundingNeedAmount > 0 ? Math.min(committedFundingAmount / fundingNeedAmount, 1) : null,
     pipelineCoverageRatio: fundingNeedAmount > 0 ? Math.min(totalPotentialFundingAmount / fundingNeedAmount, 1) : null,
     reimbursementCoverageRatio:
-      !withheld && committedFundingAmount > 0 ? Math.min(requestedReimbursementAmount / committedFundingAmount, 1) : null,
+      balances && committedFundingAmount > 0 ? balances.coveredGross / committedFundingAmount : null,
     paidReimbursementCoverageRatio:
-      !withheld && committedFundingAmount > 0 ? Math.min(paidReimbursementAmount / committedFundingAmount, 1) : null,
+      balances && committedFundingAmount > 0 ? balances.coveredPaid / committedFundingAmount : null,
   };
 }
 
@@ -586,11 +632,19 @@ export function buildProjectFundingProfileScan(input: {
     });
   }
 
+  const held = summary.retentionHeld ?? 0;
+  const excess = summary.overClaimedAmount ?? 0;
+  const balanceReview = held > 0 || excess > 0 || summary.closureUnassessed;
+  const releaseDetail = summary.hasReleasedBalance
+    ? summary.releasedAmount == null ? " The released amount needs verification."
+      : ` The workspace recorded ${formatMoney(summary.releasedAmount, { precision: "cents" })} in released balances.`
+    : "";
+
   lanes.push({
     id: "reimbursement",
     label: "Reimbursement chain",
     status:
-      summary.reimbursementStatus === "paid"
+      summary.financiallyClosed || (summary.reimbursementStatus === "paid" && !balanceReview)
         ? "ready"
         : summary.reimbursementStatus === "not_started"
           ? "blocked"
@@ -609,13 +663,38 @@ export function buildProjectFundingProfileScan(input: {
     amount:
       input.unlinkedInvoiceAmount && input.unlinkedInvoiceAmount > 0
         ? input.unlinkedInvoiceAmount
-        : summary.outstandingReimbursementAmount + summary.uninvoicedAwardAmount,
+        : balanceReview || summary.financiallyClosed ? null : roundCurrencyAmount(summary.outstandingReimbursementAmount + summary.uninvoicedAwardAmount),
     // KI-2026-11-16-143: outstanding plus not yet invoiced is what the funder
     // has not yet paid; the figure printed bare before.
-    amountLabel: input.unlinkedInvoiceAmount && input.unlinkedInvoiceAmount > 0 ? "on unlinked invoices" : "not yet paid",
+    amountLabel: input.unlinkedInvoiceAmount && input.unlinkedInvoiceAmount > 0 ? "on unlinked invoices"
+      : balanceReview || summary.financiallyClosed ? undefined : "not yet paid",
   });
 
-  if (summary.awardRiskCount > 0) {
+  if (held > 0 || excess > 0) {
+    const detail = [
+      held > 0 ? `The funder still holds ${formatMoney(held, { precision: "cents" })} in retention on paid requests.` : "",
+      excess > 0 ? `Claims exceed individual award ceilings by ${formatMoney(excess, { precision: "cents" })}. Other awards cannot cover the excess.` : "",
+    ].filter(Boolean).join(" ");
+    lanes.push({
+      id: "closeout", label: "Closeout posture", status: "blocked", statusLabel: "Closeout blocked",
+      detail, amount: null,
+      nextAction: held > 0
+        ? "Keep the affected award open. Verify settlement of retention with the funder before closeout."
+        : "Review the excess and reconcile the affected requests with the funder before closeout.",
+    });
+  } else if (summary.closureUnassessed || !Number.isFinite(summary.uninvoicedAwardAmount)) {
+    lanes.push({
+      id: "closeout", label: "Closeout posture", status: "unknown", statusLabel: "Closure needs verification",
+      detail: "The records do not establish the available or released balance.",
+      nextAction: "Check each closure record before using these totals.", amount: null,
+    });
+  } else if (summary.financiallyClosed) {
+    lanes.push({
+      id: "closeout", label: "Closeout posture", status: "ready", statusLabel: "Financially closed",
+      detail: `Every award has a financial closeout.${releaseDetail}`,
+      nextAction: "Keep the payment and closure records with the award file.", amount: null,
+    });
+  } else if (summary.awardRiskCount > 0) {
     lanes.push({
       id: "closeout",
       label: "Closeout posture",
@@ -625,13 +704,13 @@ export function buildProjectFundingProfileScan(input: {
       nextAction: "Resolve or document award risk flags before treating this funding profile as closeout-ready.",
       amount: null,
     });
-  } else if (summary.awardCount > 0 && summary.paidReimbursementAmount >= summary.committedFundingAmount && summary.uninvoicedAwardAmount === 0) {
+  } else if (summary.awardCount > 0 && summary.reimbursementStatus === "paid" && summary.uninvoicedAwardAmount === 0 && summary.outstandingReimbursementAmount === 0) {
     lanes.push({
       id: "closeout",
       label: "Closeout posture",
       status: "ready",
       statusLabel: "Closeout-ready posture",
-      detail: "Committed award dollars are fully paid in linked reimbursement records, with no award risk flags.",
+      detail: `Paid requests cover each open award, with no award risk flags.${releaseDetail}`,
       nextAction: "Attach final evidence and operator review notes before any formal closeout claim.",
       amount: summary.paidReimbursementAmount,
       amountLabel: "paid",
@@ -790,6 +869,13 @@ export function buildProjectFundingSnapshot(input: {
     hasTargetNeed: summary.hasTargetNeed,
     coverageRatio: summary.coverageRatio,
     pipelineCoverageRatio: summary.pipelineCoverageRatio,
+    grossClaimedAmount: summary.grossClaimedAmount,
+    overClaimedAmount: summary.overClaimedAmount,
+    retentionHeld: summary.retentionHeld,
+    releasedAmount: summary.releasedAmount,
+    financiallyClosed: summary.financiallyClosed,
+    closureUnassessed: summary.closureUnassessed,
+    hasReleasedBalance: summary.hasReleasedBalance,
     reimbursementCoverageRatio: summary.reimbursementCoverageRatio,
     paidReimbursementCoverageRatio: summary.paidReimbursementCoverageRatio,
   };
@@ -866,7 +952,18 @@ export function buildPortfolioFundingSnapshot(input: {
   let reimbursementReason = "No reimbursement posture is available for this linked project portfolio yet.";
 
   if (linkedProjectCount > 0) {
-    if (outstandingReimbursementAmount !== null && outstandingReimbursementAmount > 0) {
+    if (projectSnapshots.some((snapshot) => (snapshot.retentionHeld ?? 0) > 0 || (snapshot.overClaimedAmount ?? 0) > 0)) {
+      reimbursementLabel = "Review reimbursement exceptions";
+      reimbursementReason = "Check withheld retention and claims above individual award ceilings before closing the affected awards.";
+    } else if (uninvoicedAwardAmount === null || paidReimbursementAmount === null || outstandingReimbursementAmount === null) {
+      reimbursementLabel = "Reimbursement availability unassessed";
+      reimbursementReason = projectSnapshots.some((snapshot) => snapshot.closureUnassessed)
+        ? "Verify the closeout records before using the remaining balance. Recorded payments alone cannot establish a financial closeout."
+        : "Check individual award links and request amounts before using reimbursement totals.";
+    } else if (projectSnapshots.some((snapshot) => snapshot.financiallyClosed) && projectSnapshots.every((snapshot) => snapshot.financiallyClosed || snapshot.awardCount === 0)) {
+      reimbursementLabel = "Financially closed";
+      reimbursementReason = "All recorded awards have financial closeouts. Paid amounts exclude released balances.";
+    } else if (outstandingReimbursementAmount !== null && outstandingReimbursementAmount > 0) {
       reimbursementLabel = "Reimbursement in flight";
       reimbursementReason = `Linked projects still have reimbursement packets outstanding against committed awards.`;
     } else if (uninvoicedAwardAmount !== null && uninvoicedAwardAmount > 0) {

@@ -83,12 +83,12 @@ export function ProjectInvoiceRegister({
         <div className="mt-5 module-record-list">
           {prioritizedProjectInvoices.map((invoice) => (
             <div key={invoice.id} id={`project-invoice-${invoice.id}`} className="module-record-row scroll-mt-24">
-              <div className="module-record-main">
+              <div className="module-record-main [overflow-wrap:anywhere]">
                 <div className="module-record-kicker">
                   <StatusBadge tone={toneForInvoiceStatus(invoice.status)}>{titleize(invoice.status)}</StatusBadge>
                   <StatusBadge tone="info">{titleize(invoice.billing_basis)}</StatusBadge>
                   <StatusBadge tone="neutral">{titleize(invoice.supporting_docs_status)}</StatusBadge>
-                  {invoice.fundingAward ? <StatusBadge tone="neutral">Award {invoice.fundingAward.title}</StatusBadge> : null}
+                  {invoice.fundingAward ? <StatusBadge tone="neutral" className="max-w-full whitespace-normal [overflow-wrap:anywhere]">Award {invoice.fundingAward.title}</StatusBadge> : null}
                 </div>
                 <div className="space-y-1.5">
                   <div className="flex flex-wrap items-start justify-between gap-3">
@@ -99,6 +99,9 @@ export function ProjectInvoiceRegister({
                     {invoice.notes || `${invoicePostureLabel(invoice)}${invoice.submitted_to ? ` · ${invoice.submitted_to}` : ""}`}
                   </p>
                 </div>
+                {invoice.over_ceiling_note ? (
+                  <p className="mt-3 whitespace-pre-wrap break-words text-xs text-muted-foreground"><strong>Over-ceiling explanation:</strong> {invoice.over_ceiling_note}</p>
+                ) : null}
                 <p className="mt-1.5 text-label text-muted-foreground">
                   {invoice.invoice_date ? `Invoice ${fmtDateTime(invoice.invoice_date)}` : ""}
                   {invoice.due_date ? ` · Due ${fmtDateTime(invoice.due_date)}` : ""}

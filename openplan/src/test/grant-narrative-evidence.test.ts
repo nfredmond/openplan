@@ -201,14 +201,17 @@ function clientFailing(read: (typeof READS)[number], message: string) {
 
 describe("assembleOpportunityEvidence — a failed read is reported, never answered as absence", () => {
   it.each([
-    ["funding_awards", "id, awarded_amount, match_amount, risk_flag, obligation_due_at, updated_at, created_at, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance"],
+    ["funding_awards", "id, awarded_amount, match_amount, risk_flag, obligation_due_at, updated_at, created_at, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at"],
     ["funding_opportunities", "id, expected_award_amount, decision_state, opportunity_status, closes_at, updated_at, created_at, has_source_backed_issuance"],
     ["billing_invoice_records", "id, funding_award_id, status, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id"],
   ])("requests the complete project-scoped funding projection from %s", async (table, columns) => {
     const client = clientResolving(succeeding);
     await assembleOpportunityEvidence(client, opportunity());
-    expect(client.readCalls.filter((read) => read.table === table)).toEqual([
-      { table, columns, count: "exact", filters: [["project_id", PROJECT_ID]] },
+    const selected = client.readCalls.filter((read) => read.table === table).map((read) => ({
+      ...read, columns: read.columns.split(",").map((column) => column.trim()).sort(),
+    }));
+    expect(selected).toEqual([
+      { table, columns: columns.split(",").map((column) => column.trim()).sort(), count: "exact", filters: [["project_id", PROJECT_ID]] },
     ]);
   });
 

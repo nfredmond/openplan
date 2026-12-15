@@ -231,11 +231,30 @@ describe("GET the reimbursement worksheet", () => {
     await GET(request(), context());
 
     const invoiceSelect = selects.billing_invoice_records?.[0] ?? "";
-    for (const column of ["amount", "retention_percent", "retention_amount", "status", "paid_date"]) {
+    for (const column of ["amount", "retention_percent", "retention_amount", "status", "paid_date", "over_ceiling_note"]) {
       expect(invoiceSelect, `the invoice read never asked for ${column}`).toContain(column);
     }
     // Scoped to THIS award, not to the workspace's whole register.
     expect(filters.billing_invoice_records).toContain(`eq:funding_award_id=${AWARD_ID}`);
+  });
+
+  it("carries dedicated ceiling explanations from the database into the rendered packet", async () => {
+    const invoice = (tableResults.billing_invoice_records.data as Record<string, unknown>[])[0];
+    invoice.over_ceiling_note = "Dedicated <amendment> evidence";
+    invoice.notes = "PRIVATE general note";
+    const response = await GET(request(), context());
+    expect(response.status).toBe(200);
+    expect(buildWorksheetHtmlMock.mock.calls[0][0].ledger.lines[0].overCeilingNote).toBe("Dedicated <amendment> evidence");
+    expect(renderedHtml()).toContain("Dedicated &lt;amendment&gt; evidence");
+    expect(renderedHtml()).not.toContain("PRIVATE general note");
+  });
+
+  it("refuses a packet when the dedicated ceiling evidence column is unavailable", async () => {
+    tableResults.billing_invoice_records = { data: null, error: { message: "column billing_invoice_records.over_ceiling_note does not exist" } };
+    const response = await GET(request(), context());
+    expect(response.status).toBe(503);
+    expect(renderReportPdfMock).not.toHaveBeenCalled();
+    for (const columns of selects.billing_invoice_records) expect(columns.split(", ")).toContain("over_ceiling_note");
   });
 
   it("hands the builder the ledger's own figures", async () => {
@@ -353,6 +372,7 @@ describe("a failed read never becomes a zero", () => {
     expect(response.status).toBe(200);
     expect(selects.billing_invoice_records?.[0]).toContain("paid_date");
     expect(selects.billing_invoice_records?.[1]).not.toContain("paid_date");
+    expect(selects.billing_invoice_records?.[1].split(", ")).toContain("over_ceiling_note");
     expect(renderedHtml()).toContain("OpenPlan does not record a payment date on reimbursement invoice records");
     // No install has the column (no migration adds it), so the page may not promise a setup step.
     expect(renderedHtml()).not.toContain("on this deployment yet");

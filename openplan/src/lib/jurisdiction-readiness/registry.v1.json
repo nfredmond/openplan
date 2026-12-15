@@ -1,9 +1,9 @@
 {
   "schema": "openplan.jurisdiction-readiness.v1",
-  "registryVersion": "2026-11-14.1",
+  "registryVersion": "2026-12-13.1",
   "releaseVersion": "0.72.0",
-  "reviewedAt": "2026-11-02",
-  "reviewBy": "2026-12-02",
+  "reviewedAt": "2026-12-13",
+  "reviewBy": "2027-01-12",
   "statuses": ["supported", "partial", "unavailable", "unassessed"],
   "jobs": [
     {
@@ -561,6 +561,41 @@
       "id": "first-proven-job-record-20261114",
       "path": "docs/product/capability-evidence/first-proven-job.v1.json",
       "sha256": "b8d1beac045d8d99ec3afcc55db469d15995875b4c3c5584fd5b41fb126971c8"
+    },
+    {
+      "id": "handoff-readiness-proof-v042",
+      "path": "docs/ops/V042_JURISDICTION_READINESS_PROOF_2026-08-28.md",
+      "sha256": "7a6f1dd9a9b998062650e3ee6181bb20e554d689ec67ce631adf23a70f8bce3d"
+    },
+    {
+      "id": "state-injury-persistence-20261102",
+      "path": "openplan/supabase/migrations/20261102100000_persist_state_injury_crashes.sql",
+      "sha256": "a5974833150e2c295cc4eef20ce69cd21a6cf794e8e41fc114e89e40c469f1f6"
+    },
+    {
+      "id": "second-proven-job-record-20261115",
+      "path": "docs/product/capability-evidence/second-proven-job.v1.json",
+      "sha256": "a322fdba601405ec325c65397c1f3dbe773ef4d11c26553db71728f39de8f863"
+    },
+    {
+      "id": "third-proven-job-record-20261116",
+      "path": "docs/product/capability-evidence/third-proven-job.v1.json",
+      "sha256": "4e7730698f780204c22d6cc041db4fcf6b2a7f526c34006a71b6681b21b31dc5"
+    },
+    {
+      "id": "reimbursement-profile-registry",
+      "path": "openplan/src/lib/invoicing/reimbursement-profiles.ts",
+      "sha256": "37784f810a81bc9be4821922ea984af30fbf0f01adeaaa4ccb8bac5cd0893654"
+    },
+    {
+      "id": "us-federal-generic-reimbursement",
+      "path": "openplan/src/lib/invoicing/profiles/us-federal-generic.ts",
+      "sha256": "3c6d2fa903b69383db8272fe86c0550cee8de985c07a26f7f23d3d6a32b14627"
+    },
+    {
+      "id": "california-lapm-reimbursement",
+      "path": "openplan/src/lib/invoicing/profiles/us-ca-lapm.ts",
+      "sha256": "53b74b038bba58cb5f3b5b47b48fc7373faa76716d254c81761db8d5db83a261"
     }
   ],
   "claims": [
@@ -620,8 +655,8 @@
       "jurisdictionId": "US-CA",
       "jobId": "safety-analysis",
       "status": "partial",
-      "applicability": "CCRS supplies statewide reported collisions and FARS supplies a fatal-crash backstop where its coverage applies. On November 14, 2026 an agent-run journey on the hosted site stored 286 of the 288 CCRS crashes reported for one county and exported a safety action plan (first proven job record).",
-      "sourceIds": ["crash-source-registry", "ccrs-source-adapter", "fars-source-adapter", "first-proven-job-record-20261114"],
+      "applicability": "CCRS supplies statewide reported collisions and FARS supplies a fatal-crash backstop where its coverage applies. On November 14, 2026 an agent-run journey on the hosted site stored 286 of the 288 CCRS crashes reported for one county and exported a safety action plan (first proven job record). The November 16, 2026 hosted ATP demonstration stored 979 of 995 reported crashes in Trinity County, 80 of 80 in Yreka and 134 of 134 in the Hoopa Valley Reservation study area.",
+      "sourceIds": ["crash-source-registry", "ccrs-source-adapter", "fars-source-adapter", "first-proven-job-record-20261114", "third-proven-job-record-20261116"],
       "adapterIds": ["ccrs-ca", "fars-national"],
       "authorities": [
         {
@@ -637,15 +672,19 @@
           "url": "https://www.nhtsa.gov/crash-data-systems/fatality-analysis-reporting-system"
         }
       ],
-      "limitations": ["CCRS records do not by themselves establish complete serious-injury coverage. Source and geocoding gaps remain visible.", "In the November 14, 2026 journey, the crash counts were not checked against the source independently, and no planner reviewed the plan that journey exported."]
+      "limitations": [
+        "CCRS records do not by themselves establish complete serious-injury coverage. Source and geocoding gaps remain visible.",
+        "In the November 14, 2026 journey, the crash counts were not checked against the source independently, and no planner reviewed the plan that journey exported.",
+        "The November 16 demonstration did not independently verify the source counts. State data may omit tribal reports. The study area does not establish legal authority."
+      ]
     },
     {
       "id": "US-CA/grants-and-reimbursement",
       "jurisdictionId": "US-CA",
       "jobId": "grants-and-reimbursement",
       "status": "partial",
-      "applicability": "Federal and California program descriptors can be matched to the workspace jurisdiction and carried into project funding records. On November 14, 2026 an agent-run journey on the hosted site tracked the federal SS4A program for one county and exported an application packet (first proven job record).",
-      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "california-grant-adapter", "first-proven-job-record-20261114"],
+      "applicability": "Federal and California program descriptors can be matched to the workspace jurisdiction and carried into project funding records. On November 14, 2026 an agent-run journey on the hosted site tracked the federal SS4A program for one county and exported an application packet (first proven job record). The November 16, 2026 hosted ATP demonstration produced draft application PDFs for Trinity County, Yreka and the Hoopa Valley Reservation study area. The software also provides California LAPM reimbursement guidance.",
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "california-grant-adapter", "first-proven-job-record-20261114", "reimbursement-profile-registry", "third-proven-job-record-20261116", "california-lapm-reimbursement"],
       "adapterIds": ["us-federal", "us-ca"],
       "authorities": [
         {
@@ -655,7 +694,12 @@
           "url": "https://catc.ca.gov/programs"
         }
       ],
-      "limitations": ["The catalog is orientation material, not a live solicitation feed. Current cycles and terms require source review.", "That journey used no California program and recorded no award or reimbursement. Its section text was a labeled demonstration that no agency prepared or submitted."]
+      "limitations": [
+        "The catalog is orientation material, not a live solicitation feed. Current cycles and terms require source review.",
+        "The November 14 federal demonstration used no California program and recorded no award or reimbursement. No agency prepared or submitted that demonstration text.",
+        "The November 16 demonstration used the closed 2027 Small Infrastructure call. Each draft lacked an entered applicant and 17 required attachments. It established no eligibility, disadvantaged community status or tribal authority. It recorded no submission, award or reimbursement.",
+        "LAPM guidance does not supply the exact agency forms. Check the executed agreement and current funder requirements."
+      ]
     },
     {
       "id": "US-CA/model-validation-evidence",
@@ -674,10 +718,13 @@
       "jobId": "project-evidence-handoff",
       "status": "partial",
       "applicability": "The jurisdiction-neutral project record and evidence package are available without applying California rules.",
-      "sourceIds": ["project-handoff-proof-v037"],
+      "sourceIds": ["project-handoff-proof-v037", "handoff-readiness-proof-v042", "second-proven-job-record-20261115"],
       "adapterIds": ["project-place-of-record", "project-evidence-bundle-v2"],
       "authorities": [],
-      "limitations": ["One v0.42 Oregon start-to-handoff journey is frozen as release evidence; broader Oregon planning journeys remain unproven."]
+      "limitations": [
+        "One v0.42 Oregon start-to-handoff journey is frozen as release evidence; broader Oregon planning journeys remain unproven.",
+        "The separate November 15, 2026 hosted engagement demonstration in Coos County retained engagement exports. It did not test the project evidence package."
+      ]
     },
     {
       "id": "US-OR/land-use-plan",
@@ -696,7 +743,7 @@
       "jobId": "safety-analysis",
       "status": "partial",
       "applicability": "ODOT's published crash layer supplies located Oregon crashes with KABCO severity for live reads, corridor runs and stored Safety acquisitions. FARS remains the fatal-only fallback.",
-      "sourceIds": ["crash-source-registry", "odot-or-source-adapter", "odot-or-source-vocabulary", "fars-source-adapter"],
+      "sourceIds": ["crash-source-registry", "odot-or-source-adapter", "odot-or-source-vocabulary", "fars-source-adapter", "state-injury-persistence-20261102"],
       "adapterIds": ["odot-or", "fars-national"],
       "authorities": [
         {
@@ -723,7 +770,7 @@
       "jobId": "grants-and-reimbursement",
       "status": "partial",
       "applicability": "Federal and Oregon program descriptors can be matched to the workspace jurisdiction.",
-      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "oregon-grant-adapter"],
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "oregon-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": ["us-federal", "us-or"],
       "authorities": [
         {
@@ -739,7 +786,10 @@
           "url": "https://www.oregon.gov/odot/Programs/Pages/Program-Directory.aspx"
         }
       ],
-      "limitations": ["The catalog is not a live opportunity feed, and OpenPlan does not yet ship an Oregon reimbursement procedure profile."]
+      "limitations": [
+        "The catalog describes programs. Check current funding notices and terms. OpenPlan has no reimbursement profile specific to Oregon.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
+      ]
     },
     {
       "id": "US-OR/model-validation-evidence",
@@ -758,7 +808,7 @@
       "jobId": "project-evidence-handoff",
       "status": "partial",
       "applicability": "The jurisdiction-neutral project record and evidence package can retain a Puerto Rico place of record without inheriting state rules.",
-      "sourceIds": ["project-handoff-proof-v037"],
+      "sourceIds": ["project-handoff-proof-v037", "handoff-readiness-proof-v042"],
       "adapterIds": ["project-place-of-record", "project-evidence-bundle-v2"],
       "authorities": [],
       "limitations": ["One v0.42 Puerto Rico readiness journey is frozen as release evidence; a complete territory-specific project handoff remains unproven."]
@@ -797,11 +847,14 @@
       "jurisdictionId": "US-PR",
       "jobId": "grants-and-reimbursement",
       "status": "unavailable",
-      "applicability": "No Puerto Rico-specific program or reimbursement profile is registered.",
-      "sourceIds": ["grant-program-registry"],
+      "applicability": "OpenPlan has no program bundle or reimbursement profile specific to Puerto Rico.",
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": [],
       "authorities": [],
-      "limitations": ["Country-level catalog entries are not enough to claim program eligibility or reimbursement procedure coverage in Puerto Rico."]
+      "limitations": [
+        "Federal program descriptions do not establish eligibility or procedure coverage in Puerto Rico.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
+      ]
     },
     {
       "id": "US-PR/model-validation-evidence",
@@ -862,11 +915,14 @@
       "jurisdictionId": "US-AL",
       "jobId": "grants-and-reimbursement",
       "status": "unavailable",
-      "applicability": "No Alabama program bundle or reimbursement profile is registered.",
-      "sourceIds": ["grant-program-registry"],
+      "applicability": "OpenPlan has no program bundle or reimbursement profile specific to Alabama.",
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": [],
       "authorities": [],
-      "limitations": ["Federal program descriptors match any U.S. workspace, but they are not enough to claim program eligibility or reimbursement procedure coverage in Alabama."]
+      "limitations": [
+        "Federal program descriptions do not establish eligibility or procedure coverage in Alabama.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
+      ]
     },
     {
       "id": "US-AL/model-validation-evidence",
@@ -927,11 +983,14 @@
       "jurisdictionId": "US-AK",
       "jobId": "grants-and-reimbursement",
       "status": "unavailable",
-      "applicability": "No Alaska program bundle or reimbursement profile is registered.",
-      "sourceIds": ["grant-program-registry"],
+      "applicability": "OpenPlan has no program bundle or reimbursement profile specific to Alaska.",
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": [],
       "authorities": [],
-      "limitations": ["Federal program descriptors match any U.S. workspace, but they are not enough to claim program eligibility or reimbursement procedure coverage in Alaska."]
+      "limitations": [
+        "Federal program descriptions do not establish eligibility or procedure coverage in Alaska.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
+      ]
     },
     {
       "id": "US-AK/model-validation-evidence",
@@ -992,11 +1051,14 @@
       "jurisdictionId": "US-AZ",
       "jobId": "grants-and-reimbursement",
       "status": "unavailable",
-      "applicability": "No Arizona program bundle or reimbursement profile is registered.",
-      "sourceIds": ["grant-program-registry"],
+      "applicability": "OpenPlan has no program bundle or reimbursement profile specific to Arizona.",
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": [],
       "authorities": [],
-      "limitations": ["Federal program descriptors match any U.S. workspace, but they are not enough to claim program eligibility or reimbursement procedure coverage in Arizona."]
+      "limitations": [
+        "Federal program descriptions do not establish eligibility or procedure coverage in Arizona.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
+      ]
     },
     {
       "id": "US-AZ/model-validation-evidence",
@@ -1057,11 +1119,14 @@
       "jurisdictionId": "US-AR",
       "jobId": "grants-and-reimbursement",
       "status": "unavailable",
-      "applicability": "No Arkansas program bundle or reimbursement profile is registered.",
-      "sourceIds": ["grant-program-registry"],
+      "applicability": "OpenPlan has no program bundle or reimbursement profile specific to Arkansas.",
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": [],
       "authorities": [],
-      "limitations": ["Federal program descriptors match any U.S. workspace, but they are not enough to claim program eligibility or reimbursement procedure coverage in Arkansas."]
+      "limitations": [
+        "Federal program descriptions do not establish eligibility or procedure coverage in Arkansas.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
+      ]
     },
     {
       "id": "US-AR/model-validation-evidence",
@@ -1123,7 +1188,7 @@
       "jobId": "grants-and-reimbursement",
       "status": "partial",
       "applicability": "Federal and Colorado program descriptors can be matched to the workspace jurisdiction and carried into project funding records.",
-      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "colorado-grant-adapter"],
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "colorado-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": ["us-federal", "us-co"],
       "authorities": [
         {
@@ -1140,8 +1205,8 @@
         }
       ],
       "limitations": [
-        "The catalog is orientation material, not a live solicitation feed. Current cycles and terms require source review.",
-        "OpenPlan ships no Colorado reimbursement procedure profile; the generic federal-aid profile applies as a disclosed interim default."
+        "The catalog describes programs. Check current funding notices and terms. OpenPlan has no reimbursement profile specific to Colorado.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
       ]
     },
     {
@@ -1203,11 +1268,14 @@
       "jurisdictionId": "US-CT",
       "jobId": "grants-and-reimbursement",
       "status": "unavailable",
-      "applicability": "No Connecticut program bundle or reimbursement profile is registered.",
-      "sourceIds": ["grant-program-registry"],
+      "applicability": "OpenPlan has no program bundle or reimbursement profile specific to Connecticut.",
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": [],
       "authorities": [],
-      "limitations": ["Federal program descriptors match any U.S. workspace, but they are not enough to claim program eligibility or reimbursement procedure coverage in Connecticut."]
+      "limitations": [
+        "Federal program descriptions do not establish eligibility or procedure coverage in Connecticut.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
+      ]
     },
     {
       "id": "US-CT/model-validation-evidence",
@@ -1268,11 +1336,14 @@
       "jurisdictionId": "US-DE",
       "jobId": "grants-and-reimbursement",
       "status": "unavailable",
-      "applicability": "No Delaware program bundle or reimbursement profile is registered.",
-      "sourceIds": ["grant-program-registry"],
+      "applicability": "OpenPlan has no program bundle or reimbursement profile specific to Delaware.",
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": [],
       "authorities": [],
-      "limitations": ["Federal program descriptors match any U.S. workspace, but they are not enough to claim program eligibility or reimbursement procedure coverage in Delaware."]
+      "limitations": [
+        "Federal program descriptions do not establish eligibility or procedure coverage in Delaware.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
+      ]
     },
     {
       "id": "US-DE/model-validation-evidence",
@@ -1312,13 +1383,8 @@
       "jurisdictionId": "US-DC",
       "jobId": "safety-analysis",
       "status": "partial",
-      "applicability": "DDOT's published crash layer supplies located District of Columbia crashes with fatal, major and minor injury counts for live reads and corridor runs. FARS supplies the fatal-only records a Safety acquisition stores, for 2010 through 2024.",
-      "sourceIds": [
-        "crash-source-registry",
-        "ddot-dc-source-adapter",
-        "fars-source-adapter",
-        "state-injury-crash-source-review-20261101"
-      ],
+      "applicability": "DDOT's published crash layer supplies located District of Columbia crashes with fatal, major and minor injury counts for live reads, corridor runs and stored Safety acquisitions. FARS supplies a fatal-only fallback for 2010 through 2024.",
+      "sourceIds": ["crash-source-registry", "ddot-dc-source-adapter", "fars-source-adapter", "state-injury-crash-source-review-20261101", "state-injury-persistence-20261102"],
       "adapterIds": ["ddot-dc", "fars-national"],
       "authorities": [
         {
@@ -1335,7 +1401,7 @@
         }
       ],
       "limitations": [
-        "The DDOT crash layer is read live and not stored: safety_crashes does not admit its source id, so a Safety acquisition in the District of Columbia still stores fatal-only FARS records.",
+        "Storing DDOT crashes in Safety requires migration 20261102100000.",
         "DDOT licenses the layer under CC BY 4.0. Years are report years, not crash years. Crashes without a location are not published, and minor injury is not split into B and C."
       ]
     },
@@ -1344,11 +1410,14 @@
       "jurisdictionId": "US-DC",
       "jobId": "grants-and-reimbursement",
       "status": "unavailable",
-      "applicability": "No District of Columbia program bundle or reimbursement profile is registered.",
-      "sourceIds": ["grant-program-registry"],
+      "applicability": "OpenPlan has no program bundle or reimbursement profile specific to the District of Columbia.",
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": [],
       "authorities": [],
-      "limitations": ["Federal program descriptors match any U.S. workspace, but they are not enough to claim program eligibility or reimbursement procedure coverage in the District of Columbia."]
+      "limitations": [
+        "Federal program descriptions do not establish eligibility or procedure coverage in the District of Columbia.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
+      ]
     },
     {
       "id": "US-DC/model-validation-evidence",
@@ -1409,11 +1478,14 @@
       "jurisdictionId": "US-FL",
       "jobId": "grants-and-reimbursement",
       "status": "unavailable",
-      "applicability": "No Florida program bundle or reimbursement profile is registered.",
-      "sourceIds": ["grant-program-registry"],
+      "applicability": "OpenPlan has no program bundle or reimbursement profile specific to Florida.",
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": [],
       "authorities": [],
-      "limitations": ["Federal program descriptors match any U.S. workspace, but they are not enough to claim program eligibility or reimbursement procedure coverage in Florida."]
+      "limitations": [
+        "Federal program descriptions do not establish eligibility or procedure coverage in Florida.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
+      ]
     },
     {
       "id": "US-FL/model-validation-evidence",
@@ -1474,11 +1546,14 @@
       "jurisdictionId": "US-GA",
       "jobId": "grants-and-reimbursement",
       "status": "unavailable",
-      "applicability": "No Georgia program bundle or reimbursement profile is registered.",
-      "sourceIds": ["grant-program-registry"],
+      "applicability": "OpenPlan has no program bundle or reimbursement profile specific to Georgia.",
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": [],
       "authorities": [],
-      "limitations": ["Federal program descriptors match any U.S. workspace, but they are not enough to claim program eligibility or reimbursement procedure coverage in Georgia."]
+      "limitations": [
+        "Federal program descriptions do not establish eligibility or procedure coverage in Georgia.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
+      ]
     },
     {
       "id": "US-GA/model-validation-evidence",
@@ -1539,11 +1614,14 @@
       "jurisdictionId": "US-HI",
       "jobId": "grants-and-reimbursement",
       "status": "unavailable",
-      "applicability": "No Hawaii program bundle or reimbursement profile is registered.",
-      "sourceIds": ["grant-program-registry"],
+      "applicability": "OpenPlan has no program bundle or reimbursement profile specific to Hawaii.",
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": [],
       "authorities": [],
-      "limitations": ["Federal program descriptors match any U.S. workspace, but they are not enough to claim program eligibility or reimbursement procedure coverage in Hawaii."]
+      "limitations": [
+        "Federal program descriptions do not establish eligibility or procedure coverage in Hawaii.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
+      ]
     },
     {
       "id": "US-HI/model-validation-evidence",
@@ -1604,11 +1682,14 @@
       "jurisdictionId": "US-ID",
       "jobId": "grants-and-reimbursement",
       "status": "unavailable",
-      "applicability": "No Idaho program bundle or reimbursement profile is registered.",
-      "sourceIds": ["grant-program-registry"],
+      "applicability": "OpenPlan has no program bundle or reimbursement profile specific to Idaho.",
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": [],
       "authorities": [],
-      "limitations": ["Federal program descriptors match any U.S. workspace, but they are not enough to claim program eligibility or reimbursement procedure coverage in Idaho."]
+      "limitations": [
+        "Federal program descriptions do not establish eligibility or procedure coverage in Idaho.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
+      ]
     },
     {
       "id": "US-ID/model-validation-evidence",
@@ -1669,11 +1750,14 @@
       "jurisdictionId": "US-IL",
       "jobId": "grants-and-reimbursement",
       "status": "unavailable",
-      "applicability": "No Illinois program bundle or reimbursement profile is registered.",
-      "sourceIds": ["grant-program-registry"],
+      "applicability": "OpenPlan has no program bundle or reimbursement profile specific to Illinois.",
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": [],
       "authorities": [],
-      "limitations": ["Federal program descriptors match any U.S. workspace, but they are not enough to claim program eligibility or reimbursement procedure coverage in Illinois."]
+      "limitations": [
+        "Federal program descriptions do not establish eligibility or procedure coverage in Illinois.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
+      ]
     },
     {
       "id": "US-IL/model-validation-evidence",
@@ -1734,11 +1818,14 @@
       "jurisdictionId": "US-IN",
       "jobId": "grants-and-reimbursement",
       "status": "unavailable",
-      "applicability": "No Indiana program bundle or reimbursement profile is registered.",
-      "sourceIds": ["grant-program-registry"],
+      "applicability": "OpenPlan has no program bundle or reimbursement profile specific to Indiana.",
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": [],
       "authorities": [],
-      "limitations": ["Federal program descriptors match any U.S. workspace, but they are not enough to claim program eligibility or reimbursement procedure coverage in Indiana."]
+      "limitations": [
+        "Federal program descriptions do not establish eligibility or procedure coverage in Indiana.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
+      ]
     },
     {
       "id": "US-IN/model-validation-evidence",
@@ -1778,13 +1865,8 @@
       "jurisdictionId": "US-IA",
       "jobId": "safety-analysis",
       "status": "partial",
-      "applicability": "Iowa DOT's published crash layer supplies located Iowa crashes with Iowa DOT's own crash severity for live reads and corridor runs. FARS supplies the fatal-only records a Safety acquisition stores, for 2010 through 2024.",
-      "sourceIds": [
-        "crash-source-registry",
-        "iowadot-ia-source-adapter",
-        "fars-source-adapter",
-        "state-injury-crash-source-review-20261101"
-      ],
+      "applicability": "Iowa DOT's published crash layer supplies located Iowa crashes with Iowa DOT's own crash severity for live reads, corridor runs and stored Safety acquisitions. FARS supplies a fatal-only fallback for 2010 through 2024.",
+      "sourceIds": ["crash-source-registry", "iowadot-ia-source-adapter", "fars-source-adapter", "state-injury-crash-source-review-20261101", "state-injury-persistence-20261102"],
       "adapterIds": ["iowadot-ia", "fars-national"],
       "authorities": [
         {
@@ -1801,7 +1883,7 @@
         }
       ],
       "limitations": [
-        "The Iowa DOT crash layer is read live and not stored: safety_crashes does not admit its source id, so a Safety acquisition in Iowa still stores fatal-only FARS records.",
+        "Storing Iowa DOT crashes in Safety requires migration 20261102100000.",
         "Iowa DOT licenses the layer under CC BY 4.0. Crashes Iowa DOT could not locate are excluded, and the layer is a rolling ten-year window with no published cutoff (2015 to 2026 when checked on November 1, 2026)."
       ]
     },
@@ -1810,11 +1892,14 @@
       "jurisdictionId": "US-IA",
       "jobId": "grants-and-reimbursement",
       "status": "unavailable",
-      "applicability": "No Iowa program bundle or reimbursement profile is registered.",
-      "sourceIds": ["grant-program-registry"],
+      "applicability": "OpenPlan has no program bundle or reimbursement profile specific to Iowa.",
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": [],
       "authorities": [],
-      "limitations": ["Federal program descriptors match any U.S. workspace, but they are not enough to claim program eligibility or reimbursement procedure coverage in Iowa."]
+      "limitations": [
+        "Federal program descriptions do not establish eligibility or procedure coverage in Iowa.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
+      ]
     },
     {
       "id": "US-IA/model-validation-evidence",
@@ -1875,11 +1960,14 @@
       "jurisdictionId": "US-KS",
       "jobId": "grants-and-reimbursement",
       "status": "unavailable",
-      "applicability": "No Kansas program bundle or reimbursement profile is registered.",
-      "sourceIds": ["grant-program-registry"],
+      "applicability": "OpenPlan has no program bundle or reimbursement profile specific to Kansas.",
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": [],
       "authorities": [],
-      "limitations": ["Federal program descriptors match any U.S. workspace, but they are not enough to claim program eligibility or reimbursement procedure coverage in Kansas."]
+      "limitations": [
+        "Federal program descriptions do not establish eligibility or procedure coverage in Kansas.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
+      ]
     },
     {
       "id": "US-KS/model-validation-evidence",
@@ -1940,11 +2028,14 @@
       "jurisdictionId": "US-KY",
       "jobId": "grants-and-reimbursement",
       "status": "unavailable",
-      "applicability": "No Kentucky program bundle or reimbursement profile is registered.",
-      "sourceIds": ["grant-program-registry"],
+      "applicability": "OpenPlan has no program bundle or reimbursement profile specific to Kentucky.",
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": [],
       "authorities": [],
-      "limitations": ["Federal program descriptors match any U.S. workspace, but they are not enough to claim program eligibility or reimbursement procedure coverage in Kentucky."]
+      "limitations": [
+        "Federal program descriptions do not establish eligibility or procedure coverage in Kentucky.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
+      ]
     },
     {
       "id": "US-KY/model-validation-evidence",
@@ -2005,11 +2096,14 @@
       "jurisdictionId": "US-LA",
       "jobId": "grants-and-reimbursement",
       "status": "unavailable",
-      "applicability": "No Louisiana program bundle or reimbursement profile is registered.",
-      "sourceIds": ["grant-program-registry"],
+      "applicability": "OpenPlan has no program bundle or reimbursement profile specific to Louisiana.",
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": [],
       "authorities": [],
-      "limitations": ["Federal program descriptors match any U.S. workspace, but they are not enough to claim program eligibility or reimbursement procedure coverage in Louisiana."]
+      "limitations": [
+        "Federal program descriptions do not establish eligibility or procedure coverage in Louisiana.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
+      ]
     },
     {
       "id": "US-LA/model-validation-evidence",
@@ -2070,11 +2164,14 @@
       "jurisdictionId": "US-ME",
       "jobId": "grants-and-reimbursement",
       "status": "unavailable",
-      "applicability": "No Maine program bundle or reimbursement profile is registered.",
-      "sourceIds": ["grant-program-registry"],
+      "applicability": "OpenPlan has no program bundle or reimbursement profile specific to Maine.",
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": [],
       "authorities": [],
-      "limitations": ["Federal program descriptors match any U.S. workspace, but they are not enough to claim program eligibility or reimbursement procedure coverage in Maine."]
+      "limitations": [
+        "Federal program descriptions do not establish eligibility or procedure coverage in Maine.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
+      ]
     },
     {
       "id": "US-ME/model-validation-evidence",
@@ -2135,11 +2232,14 @@
       "jurisdictionId": "US-MD",
       "jobId": "grants-and-reimbursement",
       "status": "unavailable",
-      "applicability": "No Maryland program bundle or reimbursement profile is registered.",
-      "sourceIds": ["grant-program-registry"],
+      "applicability": "OpenPlan has no program bundle or reimbursement profile specific to Maryland.",
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": [],
       "authorities": [],
-      "limitations": ["Federal program descriptors match any U.S. workspace, but they are not enough to claim program eligibility or reimbursement procedure coverage in Maryland."]
+      "limitations": [
+        "Federal program descriptions do not establish eligibility or procedure coverage in Maryland.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
+      ]
     },
     {
       "id": "US-MD/model-validation-evidence",
@@ -2200,11 +2300,14 @@
       "jurisdictionId": "US-MA",
       "jobId": "grants-and-reimbursement",
       "status": "unavailable",
-      "applicability": "No Massachusetts program bundle or reimbursement profile is registered.",
-      "sourceIds": ["grant-program-registry"],
+      "applicability": "OpenPlan has no program bundle or reimbursement profile specific to Massachusetts.",
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": [],
       "authorities": [],
-      "limitations": ["Federal program descriptors match any U.S. workspace, but they are not enough to claim program eligibility or reimbursement procedure coverage in Massachusetts."]
+      "limitations": [
+        "Federal program descriptions do not establish eligibility or procedure coverage in Massachusetts.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
+      ]
     },
     {
       "id": "US-MA/model-validation-evidence",
@@ -2265,11 +2368,14 @@
       "jurisdictionId": "US-MI",
       "jobId": "grants-and-reimbursement",
       "status": "unavailable",
-      "applicability": "No Michigan program bundle or reimbursement profile is registered.",
-      "sourceIds": ["grant-program-registry"],
+      "applicability": "OpenPlan has no program bundle or reimbursement profile specific to Michigan.",
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": [],
       "authorities": [],
-      "limitations": ["Federal program descriptors match any U.S. workspace, but they are not enough to claim program eligibility or reimbursement procedure coverage in Michigan."]
+      "limitations": [
+        "Federal program descriptions do not establish eligibility or procedure coverage in Michigan.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
+      ]
     },
     {
       "id": "US-MI/model-validation-evidence",
@@ -2330,11 +2436,14 @@
       "jurisdictionId": "US-MN",
       "jobId": "grants-and-reimbursement",
       "status": "unavailable",
-      "applicability": "No Minnesota program bundle or reimbursement profile is registered.",
-      "sourceIds": ["grant-program-registry"],
+      "applicability": "OpenPlan has no program bundle or reimbursement profile specific to Minnesota.",
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": [],
       "authorities": [],
-      "limitations": ["Federal program descriptors match any U.S. workspace, but they are not enough to claim program eligibility or reimbursement procedure coverage in Minnesota."]
+      "limitations": [
+        "Federal program descriptions do not establish eligibility or procedure coverage in Minnesota.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
+      ]
     },
     {
       "id": "US-MN/model-validation-evidence",
@@ -2395,11 +2504,14 @@
       "jurisdictionId": "US-MS",
       "jobId": "grants-and-reimbursement",
       "status": "unavailable",
-      "applicability": "No Mississippi program bundle or reimbursement profile is registered.",
-      "sourceIds": ["grant-program-registry"],
+      "applicability": "OpenPlan has no program bundle or reimbursement profile specific to Mississippi.",
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": [],
       "authorities": [],
-      "limitations": ["Federal program descriptors match any U.S. workspace, but they are not enough to claim program eligibility or reimbursement procedure coverage in Mississippi."]
+      "limitations": [
+        "Federal program descriptions do not establish eligibility or procedure coverage in Mississippi.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
+      ]
     },
     {
       "id": "US-MS/model-validation-evidence",
@@ -2460,11 +2572,14 @@
       "jurisdictionId": "US-MO",
       "jobId": "grants-and-reimbursement",
       "status": "unavailable",
-      "applicability": "No Missouri program bundle or reimbursement profile is registered.",
-      "sourceIds": ["grant-program-registry"],
+      "applicability": "OpenPlan has no program bundle or reimbursement profile specific to Missouri.",
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": [],
       "authorities": [],
-      "limitations": ["Federal program descriptors match any U.S. workspace, but they are not enough to claim program eligibility or reimbursement procedure coverage in Missouri."]
+      "limitations": [
+        "Federal program descriptions do not establish eligibility or procedure coverage in Missouri.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
+      ]
     },
     {
       "id": "US-MO/model-validation-evidence",
@@ -2525,11 +2640,14 @@
       "jurisdictionId": "US-MT",
       "jobId": "grants-and-reimbursement",
       "status": "unavailable",
-      "applicability": "No Montana program bundle or reimbursement profile is registered.",
-      "sourceIds": ["grant-program-registry"],
+      "applicability": "OpenPlan has no program bundle or reimbursement profile specific to Montana.",
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": [],
       "authorities": [],
-      "limitations": ["Federal program descriptors match any U.S. workspace, but they are not enough to claim program eligibility or reimbursement procedure coverage in Montana."]
+      "limitations": [
+        "Federal program descriptions do not establish eligibility or procedure coverage in Montana.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
+      ]
     },
     {
       "id": "US-MT/model-validation-evidence",
@@ -2590,11 +2708,14 @@
       "jurisdictionId": "US-NE",
       "jobId": "grants-and-reimbursement",
       "status": "unavailable",
-      "applicability": "No Nebraska program bundle or reimbursement profile is registered.",
-      "sourceIds": ["grant-program-registry"],
+      "applicability": "OpenPlan has no program bundle or reimbursement profile specific to Nebraska.",
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": [],
       "authorities": [],
-      "limitations": ["Federal program descriptors match any U.S. workspace, but they are not enough to claim program eligibility or reimbursement procedure coverage in Nebraska."]
+      "limitations": [
+        "Federal program descriptions do not establish eligibility or procedure coverage in Nebraska.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
+      ]
     },
     {
       "id": "US-NE/model-validation-evidence",
@@ -2656,11 +2777,15 @@
       "jurisdictionId": "US-NV",
       "jobId": "grants-and-reimbursement",
       "status": "unavailable",
-      "applicability": "No Nevada program bundle or reimbursement profile is registered.",
-      "sourceIds": ["grant-program-registry", "first-proven-job-record-20261114"],
+      "applicability": "OpenPlan has no program bundle or reimbursement profile specific to Nevada.",
+      "sourceIds": ["grant-program-registry", "first-proven-job-record-20261114", "federal-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": [],
       "authorities": [],
-      "limitations": ["Federal program descriptors match any U.S. workspace, but they are not enough to claim program eligibility or reimbursement procedure coverage in Nevada.", "On November 14, 2026 an agent-run journey on the hosted site exported a federal SS4A application packet for one Nevada county (first proven job record). It used no Nevada program and recorded no award or reimbursement."]
+      "limitations": [
+        "Federal program descriptions do not establish eligibility or procedure coverage in Nevada.",
+        "On November 14, 2026 an agent-run journey on the hosted site exported a federal SS4A application packet for one Nevada county (first proven job record). It used no Nevada program and recorded no award or reimbursement.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
+      ]
     },
     {
       "id": "US-NV/model-validation-evidence",
@@ -2721,11 +2846,14 @@
       "jurisdictionId": "US-NH",
       "jobId": "grants-and-reimbursement",
       "status": "unavailable",
-      "applicability": "No New Hampshire program bundle or reimbursement profile is registered.",
-      "sourceIds": ["grant-program-registry"],
+      "applicability": "OpenPlan has no program bundle or reimbursement profile specific to New Hampshire.",
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": [],
       "authorities": [],
-      "limitations": ["Federal program descriptors match any U.S. workspace, but they are not enough to claim program eligibility or reimbursement procedure coverage in New Hampshire."]
+      "limitations": [
+        "Federal program descriptions do not establish eligibility or procedure coverage in New Hampshire.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
+      ]
     },
     {
       "id": "US-NH/model-validation-evidence",
@@ -2786,11 +2914,14 @@
       "jurisdictionId": "US-NJ",
       "jobId": "grants-and-reimbursement",
       "status": "unavailable",
-      "applicability": "No New Jersey program bundle or reimbursement profile is registered.",
-      "sourceIds": ["grant-program-registry"],
+      "applicability": "OpenPlan has no program bundle or reimbursement profile specific to New Jersey.",
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": [],
       "authorities": [],
-      "limitations": ["Federal program descriptors match any U.S. workspace, but they are not enough to claim program eligibility or reimbursement procedure coverage in New Jersey."]
+      "limitations": [
+        "Federal program descriptions do not establish eligibility or procedure coverage in New Jersey.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
+      ]
     },
     {
       "id": "US-NJ/model-validation-evidence",
@@ -2851,11 +2982,14 @@
       "jurisdictionId": "US-NM",
       "jobId": "grants-and-reimbursement",
       "status": "unavailable",
-      "applicability": "No New Mexico program bundle or reimbursement profile is registered.",
-      "sourceIds": ["grant-program-registry"],
+      "applicability": "OpenPlan has no program bundle or reimbursement profile specific to New Mexico.",
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": [],
       "authorities": [],
-      "limitations": ["Federal program descriptors match any U.S. workspace, but they are not enough to claim program eligibility or reimbursement procedure coverage in New Mexico."]
+      "limitations": [
+        "Federal program descriptions do not establish eligibility or procedure coverage in New Mexico.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
+      ]
     },
     {
       "id": "US-NM/model-validation-evidence",
@@ -2916,11 +3050,14 @@
       "jurisdictionId": "US-NY",
       "jobId": "grants-and-reimbursement",
       "status": "unavailable",
-      "applicability": "No New York program bundle or reimbursement profile is registered.",
-      "sourceIds": ["grant-program-registry"],
+      "applicability": "OpenPlan has no program bundle or reimbursement profile specific to New York.",
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": [],
       "authorities": [],
-      "limitations": ["Federal program descriptors match any U.S. workspace, but they are not enough to claim program eligibility or reimbursement procedure coverage in New York."]
+      "limitations": [
+        "Federal program descriptions do not establish eligibility or procedure coverage in New York.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
+      ]
     },
     {
       "id": "US-NY/model-validation-evidence",
@@ -2981,11 +3118,14 @@
       "jurisdictionId": "US-NC",
       "jobId": "grants-and-reimbursement",
       "status": "unavailable",
-      "applicability": "No North Carolina program bundle or reimbursement profile is registered.",
-      "sourceIds": ["grant-program-registry"],
+      "applicability": "OpenPlan has no program bundle or reimbursement profile specific to North Carolina.",
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": [],
       "authorities": [],
-      "limitations": ["Federal program descriptors match any U.S. workspace, but they are not enough to claim program eligibility or reimbursement procedure coverage in North Carolina."]
+      "limitations": [
+        "Federal program descriptions do not establish eligibility or procedure coverage in North Carolina.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
+      ]
     },
     {
       "id": "US-NC/model-validation-evidence",
@@ -3046,11 +3186,14 @@
       "jurisdictionId": "US-ND",
       "jobId": "grants-and-reimbursement",
       "status": "unavailable",
-      "applicability": "No North Dakota program bundle or reimbursement profile is registered.",
-      "sourceIds": ["grant-program-registry"],
+      "applicability": "OpenPlan has no program bundle or reimbursement profile specific to North Dakota.",
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": [],
       "authorities": [],
-      "limitations": ["Federal program descriptors match any U.S. workspace, but they are not enough to claim program eligibility or reimbursement procedure coverage in North Dakota."]
+      "limitations": [
+        "Federal program descriptions do not establish eligibility or procedure coverage in North Dakota.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
+      ]
     },
     {
       "id": "US-ND/model-validation-evidence",
@@ -3090,13 +3233,8 @@
       "jurisdictionId": "US-OH",
       "jobId": "safety-analysis",
       "status": "partial",
-      "applicability": "Ohio DOT's published crash layer supplies located Ohio crashes with ODOT's five-level crash severity for live reads and corridor runs. FARS supplies the fatal-only records a Safety acquisition stores, for 2010 through 2024.",
-      "sourceIds": [
-        "crash-source-registry",
-        "odot-oh-source-adapter",
-        "fars-source-adapter",
-        "state-injury-crash-source-review-20261101"
-      ],
+      "applicability": "Ohio DOT's published crash layer supplies located Ohio crashes with ODOT's five-level crash severity for live reads, corridor runs and stored Safety acquisitions. FARS supplies a fatal-only fallback for 2010 through 2024.",
+      "sourceIds": ["crash-source-registry", "odot-oh-source-adapter", "fars-source-adapter", "state-injury-crash-source-review-20261101", "state-injury-persistence-20261102"],
       "adapterIds": ["odot-oh", "fars-national"],
       "authorities": [
         {
@@ -3113,7 +3251,7 @@
         }
       ],
       "limitations": [
-        "The Ohio DOT crash layer is read live and not stored: safety_crashes does not admit its source id, so a Safety acquisition in Ohio still stores fatal-only FARS records.",
+        "Storing Ohio DOT crashes in Safety requires migration 20261102100000.",
         "ODOT deems the data public information and names no open license. The layers carry no day-of-month crash date and no casualty counts, and hold only the years ODOT publishes (2021 to 2025 when checked on November 1, 2026)."
       ]
     },
@@ -3123,7 +3261,7 @@
       "jobId": "grants-and-reimbursement",
       "status": "partial",
       "applicability": "Federal and Ohio program descriptors can be matched to the workspace jurisdiction and carried into project funding records.",
-      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "ohio-grant-adapter"],
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "ohio-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": ["us-federal", "us-oh"],
       "authorities": [
         {
@@ -3140,8 +3278,8 @@
         }
       ],
       "limitations": [
-        "The catalog is orientation material, not a live solicitation feed. Current cycles and terms require source review.",
-        "OpenPlan ships no Ohio reimbursement procedure profile; the generic federal-aid profile applies as a disclosed interim default."
+        "The catalog describes programs. Check current funding notices and terms. OpenPlan has no reimbursement profile specific to Ohio.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
       ]
     },
     {
@@ -3203,11 +3341,14 @@
       "jurisdictionId": "US-OK",
       "jobId": "grants-and-reimbursement",
       "status": "unavailable",
-      "applicability": "No Oklahoma program bundle or reimbursement profile is registered.",
-      "sourceIds": ["grant-program-registry"],
+      "applicability": "OpenPlan has no program bundle or reimbursement profile specific to Oklahoma.",
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": [],
       "authorities": [],
-      "limitations": ["Federal program descriptors match any U.S. workspace, but they are not enough to claim program eligibility or reimbursement procedure coverage in Oklahoma."]
+      "limitations": [
+        "Federal program descriptions do not establish eligibility or procedure coverage in Oklahoma.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
+      ]
     },
     {
       "id": "US-OK/model-validation-evidence",
@@ -3268,11 +3409,14 @@
       "jurisdictionId": "US-PA",
       "jobId": "grants-and-reimbursement",
       "status": "unavailable",
-      "applicability": "No Pennsylvania program bundle or reimbursement profile is registered.",
-      "sourceIds": ["grant-program-registry"],
+      "applicability": "OpenPlan has no program bundle or reimbursement profile specific to Pennsylvania.",
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": [],
       "authorities": [],
-      "limitations": ["Federal program descriptors match any U.S. workspace, but they are not enough to claim program eligibility or reimbursement procedure coverage in Pennsylvania."]
+      "limitations": [
+        "Federal program descriptions do not establish eligibility or procedure coverage in Pennsylvania.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
+      ]
     },
     {
       "id": "US-PA/model-validation-evidence",
@@ -3333,11 +3477,14 @@
       "jurisdictionId": "US-RI",
       "jobId": "grants-and-reimbursement",
       "status": "unavailable",
-      "applicability": "No Rhode Island program bundle or reimbursement profile is registered.",
-      "sourceIds": ["grant-program-registry"],
+      "applicability": "OpenPlan has no program bundle or reimbursement profile specific to Rhode Island.",
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": [],
       "authorities": [],
-      "limitations": ["Federal program descriptors match any U.S. workspace, but they are not enough to claim program eligibility or reimbursement procedure coverage in Rhode Island."]
+      "limitations": [
+        "Federal program descriptions do not establish eligibility or procedure coverage in Rhode Island.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
+      ]
     },
     {
       "id": "US-RI/model-validation-evidence",
@@ -3398,11 +3545,14 @@
       "jurisdictionId": "US-SC",
       "jobId": "grants-and-reimbursement",
       "status": "unavailable",
-      "applicability": "No South Carolina program bundle or reimbursement profile is registered.",
-      "sourceIds": ["grant-program-registry"],
+      "applicability": "OpenPlan has no program bundle or reimbursement profile specific to South Carolina.",
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": [],
       "authorities": [],
-      "limitations": ["Federal program descriptors match any U.S. workspace, but they are not enough to claim program eligibility or reimbursement procedure coverage in South Carolina."]
+      "limitations": [
+        "Federal program descriptions do not establish eligibility or procedure coverage in South Carolina.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
+      ]
     },
     {
       "id": "US-SC/model-validation-evidence",
@@ -3463,11 +3613,14 @@
       "jurisdictionId": "US-SD",
       "jobId": "grants-and-reimbursement",
       "status": "unavailable",
-      "applicability": "No South Dakota program bundle or reimbursement profile is registered.",
-      "sourceIds": ["grant-program-registry"],
+      "applicability": "OpenPlan has no program bundle or reimbursement profile specific to South Dakota.",
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": [],
       "authorities": [],
-      "limitations": ["Federal program descriptors match any U.S. workspace, but they are not enough to claim program eligibility or reimbursement procedure coverage in South Dakota."]
+      "limitations": [
+        "Federal program descriptions do not establish eligibility or procedure coverage in South Dakota.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
+      ]
     },
     {
       "id": "US-SD/model-validation-evidence",
@@ -3528,11 +3681,14 @@
       "jurisdictionId": "US-TN",
       "jobId": "grants-and-reimbursement",
       "status": "unavailable",
-      "applicability": "No Tennessee program bundle or reimbursement profile is registered.",
-      "sourceIds": ["grant-program-registry"],
+      "applicability": "OpenPlan has no program bundle or reimbursement profile specific to Tennessee.",
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": [],
       "authorities": [],
-      "limitations": ["Federal program descriptors match any U.S. workspace, but they are not enough to claim program eligibility or reimbursement procedure coverage in Tennessee."]
+      "limitations": [
+        "Federal program descriptions do not establish eligibility or procedure coverage in Tennessee.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
+      ]
     },
     {
       "id": "US-TN/model-validation-evidence",
@@ -3597,7 +3753,7 @@
       "jobId": "grants-and-reimbursement",
       "status": "partial",
       "applicability": "Federal and Texas program descriptors can be matched to the workspace jurisdiction and carried into project funding records.",
-      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "texas-grant-adapter"],
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "texas-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": ["us-federal", "us-tx"],
       "authorities": [
         {
@@ -3620,8 +3776,8 @@
         }
       ],
       "limitations": [
-        "The catalog is orientation material, not a live solicitation feed. Current cycles and terms require source review.",
-        "OpenPlan ships no Texas reimbursement procedure profile; the generic federal-aid profile applies as a disclosed interim default."
+        "The catalog describes programs. Check current funding notices and terms. OpenPlan has no reimbursement profile specific to Texas.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
       ]
     },
     {
@@ -3683,11 +3839,14 @@
       "jurisdictionId": "US-UT",
       "jobId": "grants-and-reimbursement",
       "status": "unavailable",
-      "applicability": "No Utah program bundle or reimbursement profile is registered.",
-      "sourceIds": ["grant-program-registry"],
+      "applicability": "OpenPlan has no program bundle or reimbursement profile specific to Utah.",
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": [],
       "authorities": [],
-      "limitations": ["Federal program descriptors match any U.S. workspace, but they are not enough to claim program eligibility or reimbursement procedure coverage in Utah."]
+      "limitations": [
+        "Federal program descriptions do not establish eligibility or procedure coverage in Utah.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
+      ]
     },
     {
       "id": "US-UT/model-validation-evidence",
@@ -3748,11 +3907,14 @@
       "jurisdictionId": "US-VT",
       "jobId": "grants-and-reimbursement",
       "status": "unavailable",
-      "applicability": "No Vermont program bundle or reimbursement profile is registered.",
-      "sourceIds": ["grant-program-registry"],
+      "applicability": "OpenPlan has no program bundle or reimbursement profile specific to Vermont.",
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": [],
       "authorities": [],
-      "limitations": ["Federal program descriptors match any U.S. workspace, but they are not enough to claim program eligibility or reimbursement procedure coverage in Vermont."]
+      "limitations": [
+        "Federal program descriptions do not establish eligibility or procedure coverage in Vermont.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
+      ]
     },
     {
       "id": "US-VT/model-validation-evidence",
@@ -3813,11 +3975,14 @@
       "jurisdictionId": "US-VA",
       "jobId": "grants-and-reimbursement",
       "status": "unavailable",
-      "applicability": "No Virginia program bundle or reimbursement profile is registered.",
-      "sourceIds": ["grant-program-registry"],
+      "applicability": "OpenPlan has no program bundle or reimbursement profile specific to Virginia.",
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": [],
       "authorities": [],
-      "limitations": ["Federal program descriptors match any U.S. workspace, but they are not enough to claim program eligibility or reimbursement procedure coverage in Virginia."]
+      "limitations": [
+        "Federal program descriptions do not establish eligibility or procedure coverage in Virginia.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
+      ]
     },
     {
       "id": "US-VA/model-validation-evidence",
@@ -3882,7 +4047,7 @@
       "jobId": "grants-and-reimbursement",
       "status": "partial",
       "applicability": "Federal and Washington program descriptors can be matched to the workspace jurisdiction and carried into project funding records.",
-      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "washington-grant-adapter"],
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "washington-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": ["us-federal", "us-wa"],
       "authorities": [
         {
@@ -3905,8 +4070,8 @@
         }
       ],
       "limitations": [
-        "The catalog is orientation material, not a live solicitation feed. Current cycles and terms require source review.",
-        "OpenPlan ships no Washington reimbursement procedure profile; the generic federal-aid profile applies as a disclosed interim default."
+        "The catalog describes programs. Check current funding notices and terms. OpenPlan has no reimbursement profile specific to Washington.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
       ]
     },
     {
@@ -3968,11 +4133,14 @@
       "jurisdictionId": "US-WV",
       "jobId": "grants-and-reimbursement",
       "status": "unavailable",
-      "applicability": "No West Virginia program bundle or reimbursement profile is registered.",
-      "sourceIds": ["grant-program-registry"],
+      "applicability": "OpenPlan has no program bundle or reimbursement profile specific to West Virginia.",
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": [],
       "authorities": [],
-      "limitations": ["Federal program descriptors match any U.S. workspace, but they are not enough to claim program eligibility or reimbursement procedure coverage in West Virginia."]
+      "limitations": [
+        "Federal program descriptions do not establish eligibility or procedure coverage in West Virginia.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
+      ]
     },
     {
       "id": "US-WV/model-validation-evidence",
@@ -4033,11 +4201,14 @@
       "jurisdictionId": "US-WI",
       "jobId": "grants-and-reimbursement",
       "status": "unavailable",
-      "applicability": "No Wisconsin program bundle or reimbursement profile is registered.",
-      "sourceIds": ["grant-program-registry"],
+      "applicability": "OpenPlan has no program bundle or reimbursement profile specific to Wisconsin.",
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": [],
       "authorities": [],
-      "limitations": ["Federal program descriptors match any U.S. workspace, but they are not enough to claim program eligibility or reimbursement procedure coverage in Wisconsin."]
+      "limitations": [
+        "Federal program descriptions do not establish eligibility or procedure coverage in Wisconsin.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
+      ]
     },
     {
       "id": "US-WI/model-validation-evidence",
@@ -4055,8 +4226,8 @@
       "jurisdictionId": "US-WY",
       "jobId": "project-evidence-handoff",
       "status": "unassessed",
-      "applicability": "The project record and evidence package are jurisdiction-neutral code, but no Wyoming journey is retained as evidence.",
-      "sourceIds": ["project-handoff-proof-v037"],
+      "applicability": "An agent-run hosted public engagement demonstration in Lander on November 15, 2026 created a project and exported engagement records. It did not assemble a project evidence package.",
+      "sourceIds": ["project-handoff-proof-v037", "second-proven-job-record-20261115"],
       "adapterIds": [],
       "authorities": [],
       "limitations": ["Support for this job is not assessed here. The evidence package is a retained snapshot, not approval, adoption, publication, or a backup."]
@@ -4098,11 +4269,14 @@
       "jurisdictionId": "US-WY",
       "jobId": "grants-and-reimbursement",
       "status": "unavailable",
-      "applicability": "No Wyoming program bundle or reimbursement profile is registered.",
-      "sourceIds": ["grant-program-registry"],
+      "applicability": "OpenPlan has no program bundle or reimbursement profile specific to Wyoming.",
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": [],
       "authorities": [],
-      "limitations": ["Federal program descriptors match any U.S. workspace, but they are not enough to claim program eligibility or reimbursement procedure coverage in Wyoming."]
+      "limitations": [
+        "Federal program descriptions do not establish eligibility or procedure coverage in Wyoming.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
+      ]
     },
     {
       "id": "US-WY/model-validation-evidence",
@@ -4153,11 +4327,14 @@
       "jurisdictionId": "US-AS",
       "jobId": "grants-and-reimbursement",
       "status": "unavailable",
-      "applicability": "No American Samoa program bundle or reimbursement profile is registered.",
-      "sourceIds": ["grant-program-registry"],
+      "applicability": "OpenPlan has no program bundle or reimbursement profile specific to American Samoa.",
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": [],
       "authorities": [],
-      "limitations": ["Federal program descriptors match any U.S. workspace, but they are not enough to claim program eligibility or reimbursement procedure coverage in American Samoa."]
+      "limitations": [
+        "Federal program descriptions do not establish eligibility or procedure coverage in American Samoa.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
+      ]
     },
     {
       "id": "US-AS/model-validation-evidence",
@@ -4208,11 +4385,14 @@
       "jurisdictionId": "US-GU",
       "jobId": "grants-and-reimbursement",
       "status": "unavailable",
-      "applicability": "No Guam program bundle or reimbursement profile is registered.",
-      "sourceIds": ["grant-program-registry"],
+      "applicability": "OpenPlan has no program bundle or reimbursement profile specific to Guam.",
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": [],
       "authorities": [],
-      "limitations": ["Federal program descriptors match any U.S. workspace, but they are not enough to claim program eligibility or reimbursement procedure coverage in Guam."]
+      "limitations": [
+        "Federal program descriptions do not establish eligibility or procedure coverage in Guam.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
+      ]
     },
     {
       "id": "US-GU/model-validation-evidence",
@@ -4263,11 +4443,14 @@
       "jurisdictionId": "US-MP",
       "jobId": "grants-and-reimbursement",
       "status": "unavailable",
-      "applicability": "No Northern Mariana Islands program bundle or reimbursement profile is registered.",
-      "sourceIds": ["grant-program-registry"],
+      "applicability": "OpenPlan has no program bundle or reimbursement profile specific to Northern Mariana Islands.",
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": [],
       "authorities": [],
-      "limitations": ["Federal program descriptors match any U.S. workspace, but they are not enough to claim program eligibility or reimbursement procedure coverage in the Northern Mariana Islands."]
+      "limitations": [
+        "Federal program descriptions do not establish eligibility or procedure coverage in Northern Mariana Islands.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
+      ]
     },
     {
       "id": "US-MP/model-validation-evidence",
@@ -4318,11 +4501,14 @@
       "jurisdictionId": "US-VI",
       "jobId": "grants-and-reimbursement",
       "status": "unavailable",
-      "applicability": "No U.S. Virgin Islands program bundle or reimbursement profile is registered.",
-      "sourceIds": ["grant-program-registry"],
+      "applicability": "OpenPlan has no program bundle or reimbursement profile specific to U.S. Virgin Islands.",
+      "sourceIds": ["grant-program-registry", "federal-grant-adapter", "reimbursement-profile-registry", "us-federal-generic-reimbursement"],
       "adapterIds": [],
       "authorities": [],
-      "limitations": ["Federal program descriptors match any U.S. workspace, but they are not enough to claim program eligibility or reimbursement procedure coverage in the U.S. Virgin Islands."]
+      "limitations": [
+        "Federal program descriptions do not establish eligibility or procedure coverage in U.S. Virgin Islands.",
+        "The generic U.S. federal profile provides guidance only. It supplies no funder forms. The executed agreement controls."
+      ]
     },
     {
       "id": "US-VI/model-validation-evidence",
