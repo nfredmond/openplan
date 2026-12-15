@@ -1021,10 +1021,9 @@ describe("the annual statement route", () => {
   /**
    * A YEAR WITH NO RECORDED TAKES IS NOT A YEAR THE ORDINANCE TOOK NOTHING FROM.
    *
-   * The default fixture is a fund whose periods were divided up before this
-   * product began persisting what was taken — the commonest real state. The
-   * figure is genuinely 0.00 because that is what is on the record, and it may
-   * only be printed with the sentence saying the record is what is missing.
+   * No deduction is recorded in the fixture. The ordinance might call for
+   * no deduction, or staff might have calculated one outside this record.
+   * The statement must explain both possibilities beside the recorded zero.
    */
   it("prints a year with no recorded takes as a floor, not as an ordinance that took nothing", async () => {
     const response = await getStatement(statementGet("?fiscalYearLabel=FY%202026"), measureContext());
@@ -1034,7 +1033,9 @@ describe("the annual statement route", () => {
     // The zero never stands alone: the caveat, and the flag that says the
     // figure is a lower bound, travel with it.
     expect(html).toContain("no amount recorded as taken out");
-    expect(html).toContain("so this is at least what was taken");
+    expect(html).toContain("The ordinance may call for no deduction.");
+    expect(html).toContain("Staff may also have calculated a deduction by hand or before the agency began tracking it here.");
+    expect(html).toContain("Check the ordinance and period records to confirm which applies.");
     expect(html).toContain("No deductions are recorded for these periods.");
     expect(html).not.toContain("The ordinance took nothing out");
     expect(html).toContain("At least this much");

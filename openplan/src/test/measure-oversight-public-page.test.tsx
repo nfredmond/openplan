@@ -922,9 +922,10 @@ describe("the public measure oversight page", () => {
       .closest("div") as HTMLElement;
     expect(plain(paidBlock.textContent)).toContain("USD 1,540,000.00");
     expect(plain(paidBlock.textContent)).not.toContain("USD 1,600,000.00");
-    // Retention is held back, so the paid figure says it is not the whole story.
+    // The claim records retention, but it cannot tell a resident whether the agency released it.
     expect(plain(paidBlock.textContent)).toContain(
-      "Amounts the agency is holding back until work is finished are not part of this figure."
+      "USD 60,000.00 is recorded as held back on paid claims and is not part of this figure. " +
+        "These records do not establish whether it has been released."
     );
   });
 
