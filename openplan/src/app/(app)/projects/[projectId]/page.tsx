@@ -49,10 +49,7 @@ import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { loadProjectAssigneeRoster } from "@/lib/projects/assignee-roster";
 import { resolveRtpPriorityFrameworkForWorkspace } from "@/lib/rtp/priority-framework-binding";
 import { loadRtpHorizonBandsByCycle } from "@/lib/rtp/financial-element-queries";
-import {
-  loadProjectStageGateBoard,
-  type StageGateDecisionQuerySupabaseLike,
-} from "@/lib/stage-gates/decision-queries";
+import { loadProjectStageGateBoard, type StageGateDecisionQuerySupabaseLike } from "@/lib/stage-gates/decision-queries";
 import { resolveBoundStageGateTemplate } from "@/lib/stage-gates/bound-template";
 import { buildProjectTimelineItems } from "./_components/_timeline";
 import { loadProjectDocumentsLane } from "./_components/_documents-lane";
@@ -201,9 +198,7 @@ export default async function ProjectDetailPage({
       return { data: null, error: { message: "Workspace details unavailable" } };
     }
   };
-  const extended = await readWorkspace(
-    `${workspaceCoreColumns}, stage_gate_template_selection, ${HOME_GEOGRAPHY_VIEW_COLUMNS}`
-  );
+  const extended = await readWorkspace(`${workspaceCoreColumns}, stage_gate_template_selection, ${HOME_GEOGRAPHY_VIEW_COLUMNS}`);
   const workspaceRead = extended.error ? await readWorkspace(workspaceCoreColumns) : extended;
   const row = workspaceRead.data as WorkspaceRow | null;
   const workspaceData = !workspaceRead.error && row?.id === project.workspace_id ? row : null;
@@ -1278,6 +1273,7 @@ export default async function ProjectDetailPage({
         <ProjectOverviewTab contractSection={await ProjectContracts({projectId:project.id,workspaceId:project.workspace_id})}
           postureHeader={{
             project,
+            workspaceName: workspaceData?.name ?? null,
             stageGateBinding,
             projectControlsSummary,
             linkedRtpCycleCount,
@@ -1289,7 +1285,7 @@ export default async function ProjectDetailPage({
             existingRtpLinks,
             availableModelRuns,
             rtpSafetyEvidence,
-            rtpPriorityCriteria: resolveRtpPriorityFrameworkForWorkspace(parseWorkspaceHomeGeography(workspaceData)).criteria,
+            rtpPriorityCriteria: resolveRtpPriorityFrameworkForWorkspace(workspaceHomeGeography).criteria,
             canWriteProjects: canAccessWorkspaceAction("plans.write", projectRole),
             deliverableCount: deliverableReadState === "readable" ? budgetInputs.deliverables.length : null,
             deliverableReadState,

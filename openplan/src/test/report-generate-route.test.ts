@@ -4497,6 +4497,13 @@ describe("POST /api/reports/[reportId]/generate", () => {
     }
 
     function projectPacketCitingTheCampaign() {
+      membershipMaybeSingleMock.mockResolvedValueOnce({
+        data: { workspace_id: traceAddress.workspaceId, role: "member" }, error: null,
+      });
+      workspaceMaybeSingleMock.mockResolvedValueOnce({
+        data: { id: traceAddress.workspaceId, name: "Fifth Avenue", stage_gate_template_id: "ca_stage_gates_v0_1" },
+        error: null,
+      });
       reportMaybeSingleMock.mockResolvedValueOnce({
         data: {
           id: "11111111-1111-4111-8111-111111111111", workspace_id: traceAddress.workspaceId,
@@ -4538,6 +4545,9 @@ describe("POST /api/reports/[reportId]/generate", () => {
 
       const text = await generatedHtml();
       const saved = traceDecisionRow();
+      expect(workspaceSelectMock).toHaveBeenCalledWith(expect.stringMatching(/^id, name, .*stage_gate_template_id/));
+      expect(workspaceEqMock).toHaveBeenCalledWith("id", traceAddress.workspaceId);
+      expect(stageGateDecisionsEqMock).toHaveBeenCalledWith("workspace_id", traceAddress.workspaceId);
 
       expect(rpcMock).toHaveBeenCalledWith("read_engagement_response_snapshot", { p_campaign: traceAddress.campaignId, p_published_only: false });
       expect(rpcMock).toHaveBeenCalledWith("read_engagement_decision_links", { p_campaign: traceAddress.campaignId });

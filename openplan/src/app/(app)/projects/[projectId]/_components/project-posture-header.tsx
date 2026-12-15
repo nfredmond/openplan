@@ -61,6 +61,7 @@ type ProjectGrantModelingEvidence = {
 
 type ProjectPostureHeaderProps = {
   project: ProjectRow;
+  workspaceName: string | null;
   /** An unreadable workspace or an unsupported template leaves review unavailable. */
   stageGateBinding: StageGateTemplateBinding | null;
   projectControlsSummary: ProjectControlsSummary;
@@ -113,6 +114,7 @@ type ProjectPostureHeaderProps = {
 
 export function ProjectPostureHeader({
   project,
+  workspaceName,
   stageGateBinding,
   projectControlsSummary,
   linkedRtpCycleCount,
@@ -179,7 +181,7 @@ export function ProjectPostureHeader({
             <span className="module-record-chip"><span>Type</span><strong>{titleize(project.plan_type)}</strong></span>
           </div>
           <p className="text-label text-muted-foreground">
-            {titleize(project.delivery_phase)} · Delivery {titleize(projectControlsSummary.controlHealth)}{linkedRtpCycleCount > 0 ? ` · RTP ${linkedRtpCycleCount} linked` : ""} · {workspaceData?.name ?? "Unknown workspace"} · Updated {fmtDateTime(project.updated_at)}
+            {titleize(project.delivery_phase)} · Delivery {titleize(projectControlsSummary.controlHealth)}{linkedRtpCycleCount > 0 ? ` · RTP ${linkedRtpCycleCount} linked` : ""} · {workspaceName ?? "Unknown workspace"} · Updated {fmtDateTime(project.updated_at)}
           </p>
           {/*
             No heading here. The project's name is the PAGE's `h1`, rendered

@@ -225,7 +225,7 @@ describe("my work — the union read", () => {
     // Both project foreign keys exist after the restore correction. The fake
     // does not resolve schema ambiguity, so assert the actual query projection.
     expect(selects.stage_gate_decisions).toBe(
-      "id, workspace_id, project_id, gate_id, decision, rationale, decided_at, projects!stage_gate_decisions_project_id_fkey!inner(id, name)"
+      "id, workspace_id, project_id, template_id, gate_id, decision, rationale, decided_at, projects!stage_gate_decisions_project_id_fkey!inner(id, name)"
     );
     expect(idsOf(blocks.blocked_projects)).toEqual(["g-hold-p1"]);
     expect(blocks.blocked_projects[0].title).toBe("Corridor Rehabilitation");
@@ -605,7 +605,7 @@ describe("my work gate history paging", () => {
     expect(holds[0]).toMatchObject({ dueOn: null, isOverdue: false, projectId: P1 });
     expect(holds[0]).not.toHaveProperty("assigneeUserId");
     expect(selects.stage_gate_decisions).toBe(
-      "id, workspace_id, project_id, gate_id, decision, rationale, decided_at, projects!stage_gate_decisions_project_id_fkey!inner(id, name)"
+      "id, workspace_id, project_id, template_id, gate_id, decision, rationale, decided_at, projects!stage_gate_decisions_project_id_fkey!inner(id, name)"
     );
     expect(countSelects).toEqual({ stage_gate_decisions: "exact" });
     const pages = queries.filter((query) => query.table === "stage_gate_decisions");
@@ -622,8 +622,33 @@ describe("my work gate history paging", () => {
       expect(page.ops).toContainEqual({ verb: "limit", args: [200, undefined] });
       expect(page.ops.some((op) => op.verb === "eq" && op.args[0] === "decision")).toBe(false);
     }
-    expect(queries.filter((query) => query.table !== "stage_gate_decisions")
-      .some((query) => query.ops.some((op) => op.verb === "range"))).toBe(false);
+    // Report freshness and grant evidence have their own paged readers.
+    // Only the decision log pages through the ordinary queue descriptors.
+    const ordinaryTables = new Set(MY_WORK_SOURCES.filter((source) => source.id !== "stage_gate_holds")
+      .map((source) => source.table));
+    const ordinary = queries.filter((query) => ordinaryTables.has(query.table));
+    expect(ordinary.some((query) => query.table === "project_deliverables")).toBe(true);
+    expect(ordinary.some((query) => query.ops.some((op) => op.verb === "range"))).toBe(false);
+    expect(queries.some((query) => query.table === "reports" &&
+      query.ops.some((op) => op.verb === "range" && op.args[0] === 0 && op.args[1] === 99))).toBe(true);
+  });
+
+  it("names the recorded review and links each hold to project decisions without inventing a missing name", async () => {
+    const db = history(0);
+    const gateId = "G02_AGREEMENTS_PROCUREMENT_CIVIL_RIGHTS";
+    db.stage_gate_decisions.push(
+      gate("known", { template_id: "ca_stage_gates_v0_1", gate_id: gateId }),
+      gate("other-template", { project_id: P2, template_id: "not_registered", gate_id: gateId }),
+    );
+    const { holds } = await read(db);
+    expect(holds).toHaveLength(3);
+    expect(holds.find((item) => item.id === "known")?.detail).toContain("Agreements, Procurement, and Civil Rights Setup");
+    for (const item of holds) {
+      expect(item.href).toBe(`/projects/${item.projectId}#project-governance`);
+      expect(item.detail).toContain("Recorded hold");
+      expect(item.detail).not.toMatch(/G02_|not_registered|environmental_clearance/);
+      if (item.id !== "known") expect(item.detail).toContain("Review name unavailable");
+    }
   });
 
   it("reads beyond the server row cap and keeps a newer pass ahead of an old hold", async () => {

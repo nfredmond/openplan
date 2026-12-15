@@ -1391,6 +1391,8 @@ describe("ProjectDetailPage", () => {
       target.focus();
       expect(target).toHaveFocus();
     }
+    expect(document.body).toHaveTextContent("· OpenPlan QA · Updated");
+    expect(workspaceSelectMock).toHaveBeenCalledWith(expect.stringContaining("id, name,"));
     expect(document.body).not.toHaveTextContent(/Workspace slug|ca_stage_gates_v0_1|deferred_to_|Continue this pilot story/i);
     expect(workspaceSelectMock).toHaveBeenCalledWith(expect.stringContaining("stage_gate_template_id, stage_gate_template_version"));
     expect(workspaceSelectMock).toHaveBeenCalledWith(expect.stringContaining("stage_gate_template_selection"));
@@ -1409,7 +1411,7 @@ describe("ProjectDetailPage", () => {
 
   it.each(["unknown template", "no workspace", "different workspace", "two errors", "two throws", "error with stale data"])(
     "preserves the project but withholds decisions for %s", async (problem) => {
-      const row = { id: "workspace-1", stage_gate_template_id: "ca_stage_gates_v0_1" };
+      const row = { id: "workspace-1", name: "Workspace from read", stage_gate_template_id: "ca_stage_gates_v0_1" };
       const diagnostic = "PRIVATE_READ_DIAGNOSTIC";
       if (problem === "two throws") {
         workspaceSingleMock.mockRejectedValueOnce(new Error(diagnostic)).mockRejectedValueOnce(new Error(diagnostic));
@@ -1430,6 +1432,12 @@ describe("ProjectDetailPage", () => {
         ? "the workspace uses a review template that is unavailable here"
         : "the workspace review template could not be read");
       expect(document.body).not.toHaveTextContent(/PRIVATE_READ_DIAGNOSTIC|UNKNOWN_PRIVATE_TEMPLATE|Interim default gates/);
+      if (problem === "unknown template") {
+        expect(document.body).toHaveTextContent("· Workspace from read · Updated");
+      } else {
+        expect(document.body).toHaveTextContent("· Unknown workspace · Updated");
+        expect(document.body).not.toHaveTextContent("Workspace from read");
+      }
       expect(within(section).queryByRole("button")).toBeNull();
       expect(document.getElementById("project-reporting")).toBeInTheDocument();
       expect(document.getElementById("project-identity")).toBeInTheDocument();
@@ -1888,7 +1896,9 @@ describe("ProjectDetailPage", () => {
     expect(related.getByRole("link", { name: "Explore this project" })).toHaveAttribute(
       "href", "/explore?projectId=70000000-0000-4000-8000-000000000001"
     );
-    expect(related.getByRole("link", { name: "Build the report packet" })).toHaveAttribute("href", "/reports");
+    expect(related.getByRole("link", { name: "Reports for this project" })).toHaveAttribute(
+      "href", "/reports?projectId=70000000-0000-4000-8000-000000000001"
+    );
     expect(screen.getAllByText(/Refresh recommended/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/Suggested Monitor/i)).toBeInTheDocument();
     expect(

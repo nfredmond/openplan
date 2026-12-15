@@ -83,7 +83,7 @@ export function ProjectOverviewTab({
         <Link href={`/projects/${project.id}`}>Project overview</Link>
         <Link href={`/explore?projectId=${project.id}`}>Explore this project</Link>
         <Link href={`/engagement?projectId=${project.id}`}>Public engagement</Link>
-        <Link href="/reports">Build the report packet</Link>
+        <Link href={`/reports?projectId=${project.id}`}>Reports for this project</Link>
       </nav>
 
       {stageGateSummary ? (

@@ -311,7 +311,7 @@ describe("buildProjectSpineCrosslinkSummary", () => {
     expect(summary.missingCount).toBe(4);
     expect(summary.schemaPendingLanes).toEqual(["Scenario sets", "Grants / funding profile"]);
     expect(summary.stateDetail).toMatch(/Setup is needed before these records can be described as empty/i);
-    expect(summary.stateNextAction).toMatch(/decide which evidence is genuinely absent/i);
+    expect(summary.stateNextAction).toMatch(/before deciding which evidence is genuinely absent/i);
     expect(summary.leadAction.id).toBe("scenario_sets");
     expect(scenarioRow?.statusLabel).toBe("Setup pending");
     expect(scenarioRow?.sourceLabel).toBe("Setup needed");

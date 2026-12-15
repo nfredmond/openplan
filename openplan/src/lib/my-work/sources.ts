@@ -1,3 +1,4 @@
+import { lookupStageGateInTemplate } from "@/lib/stage-gates/gate-vocabulary";
 import { fundingAwardObligationStanding } from "@/lib/programs/catalog";
 /**
  * MY WORK's source descriptors — one entry per table that can put something on
@@ -468,7 +469,7 @@ const stageGateHoldsSource: MyWorkSource = {
   readLabel: "stage-gate decisions",
   block: "blocked_projects",
   table: "stage_gate_decisions",
-  select: "id, workspace_id, project_id, gate_id, decision, rationale, decided_at, projects!stage_gate_decisions_project_id_fkey!inner(id, name)",
+  select: "id, workspace_id, project_id, template_id, gate_id, decision, rationale, decided_at, projects!stage_gate_decisions_project_id_fkey!inner(id, name)",
   // Name the original relationship: the restore-safe workspace constraint adds
   // a second project foreign key, making an unqualified embed ambiguous.
   // This table carries its own workspace_id; the `!inner` here attaches the
@@ -485,6 +486,8 @@ const stageGateHoldsSource: MyWorkSource = {
       .map((row) => {
         const project = embedded(row.projects);
         const rationale = asString(row.rationale);
+        // Name the review under its recorded template, even if the workspace later changed templates.
+        const review = lookupStageGateInTemplate(asString(row.template_id) ?? "", asString(row.gate_id) ?? "");
         return {
           sourceId: "stage_gate_holds",
           block: "blocked_projects",
@@ -499,13 +502,13 @@ const stageGateHoldsSource: MyWorkSource = {
           ownerLabel: null,
           badge: { label: "Gate on hold", tone: "warning" },
           detail: [
-            `Gate ${asString(row.gate_id) ?? "(unnamed)"}`,
+            review.kind === "gate" ? review.gate.name : "Review name unavailable",
             asString(row.decided_at) ? `held ${formatWorkDeadlineDate(asString(row.decided_at), timeZone)}` : null,
             rationale,
           ]
             .filter(Boolean)
             .join(" · "),
-          href: projectHref(asString(row.project_id)),
+          href: projectHref(asString(row.project_id), "project-governance"),
           dedupKey: null,
         } satisfies MyWorkItem;
       }),
