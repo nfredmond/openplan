@@ -20,6 +20,6 @@ export function ProjectJurisdictionReadiness({ project }: { project: ProjectJuri
       <JurisdictionReadinessPanel reports={entry.assessment.reports} compact />
       {entry.administrativeGuidance && <details><summary>Separate administrative state-level guidance, identity unverified</summary><JurisdictionReadinessPanel reports={entry.administrativeGuidance.reports} compact /></details>}
     </section>)}
-    <a href={`/api/projects/${project.id}/jurisdiction-readiness?download=1`}>Download project jurisdiction assessment JSON</a>
+    <a className="block w-fit max-w-full underline underline-offset-2" href={`/api/projects/${project.id}/jurisdiction-readiness?download=1`}>Download project jurisdiction assessment JSON</a>
   </section>;
 }

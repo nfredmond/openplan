@@ -608,6 +608,23 @@ describe("GrantsPage", () => {
     }
   });
 
+  it("fills all five follow-ups with active claims before applying the queue limit", async () => {
+    seedComposerStackAward();
+    const rows = ["paid", "rejected", "paid", "rejected", "paid", "draft", "internal_review", "submitted", "approved_for_payment", "submitted"].map((status, index) => ({
+      id: `follow-up-${index}`, project_id: "project-1", funding_award_id: index < 5 ? null : "award-1",
+      invoice_number: `FOLLOW-${index}`, status, amount: index < 5 ? 90000 : 100,
+      due_date: index === 9 ? "2020-01-01" : null, retention_percent: 0, retention_amount: 0,
+    }));
+    invoiceRecordsOrderMock.mockResolvedValue({ data: rows, error: null });
+    await renderPage({ tab: "awards" });
+    expect(screen.getByText("5 active follow-ups")).toBeInTheDocument();
+    for (const index of [0, 1, 2, 3, 4]) expect(document.querySelector(`#invoice-record-follow-up-${index}`)).toBeNull();
+    for (const index of [5, 6, 7, 8, 9]) expect(document.querySelector(`#invoice-record-follow-up-${index}`)).toHaveTextContent(`FOLLOW-${index}`);
+    expect(invoiceRecordsEqMock.mock.calls).toEqual([["workspace_id", "workspace-1"]]);
+    const columns = invoiceRecordsSelectMock.mock.calls[0][0].split(", ");
+    for (const column of ["id", "project_id", "funding_award_id", "status", "due_date", "amount", "retention_amount", "retention_percent"]) expect(columns).toContain(column);
+  });
+
   it.each(["denied", "saved", "empty"] as const)("handles the %s narrative read on the focused opportunity", async (state) => {
     const draft = { id: "draft-1", opportunity_id: "opp-1", draft_markdown: "Retained corridor draft",
       model: null, source: "human", created_at: "2026-04-12T00:00:00Z" };
