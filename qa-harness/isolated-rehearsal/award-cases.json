@@ -34,7 +34,15 @@
     "receivables-age-on-the-workspace-calendar.test.ts",
     "receivables-lane-reads-the-workspace-calendar.test.ts",
     "the-register-caption-matches-its-figure.test.tsx",
-    "invoicing-read-failures.test.tsx"
+    "invoicing-read-failures.test.tsx",
+    "assistant-operations-funding.test.ts",
+    "assistant-respond.test.ts",
+    "grants-reimbursement-triage-section.test.tsx",
+    "invoicing-opens-on-the-current-workspace.test.tsx",
+    "overdue-waits-for-the-due-day-to-end.test.ts",
+    "workspace-operations-summary.test.ts",
+    "guided-flow-primitive.test.tsx",
+    "guided-flow-invariants-guard.test.ts"
   ],
   "lint": [
     "src/app/(app)/grants/(overview)/page.tsx",
@@ -73,7 +81,26 @@
     "src/test/workspace-calendar.test.ts",
     "src/components/grants/grants-page-intro-header.tsx",
     "src/test/proven-job-award-real-pdf.test.ts",
-    "src/components/grants/grants-award-conversion-section.tsx"
+    "src/components/grants/grants-award-conversion-section.tsx",
+    "src/app/(app)/invoicing/_components/invoicing-page-helpers.ts",
+    "src/app/(app)/invoicing/page.tsx",
+    "src/components/invoicing/invoice-award-terms.tsx",
+    "src/components/invoicing/invoice-funding-award-linker.tsx",
+    "src/components/ui/guided-flow.tsx",
+    "src/lib/assistant/operations.ts",
+    "src/lib/assistant/respond.ts",
+    "src/lib/invoicing/invoice-records.ts",
+    "src/lib/operations/workspace-summary.ts",
+    "src/test/assistant-operations-funding.test.ts",
+    "src/test/assistant-respond.test.ts",
+    "src/test/billing-invoice-funding-award-linker.test.tsx",
+    "src/test/billing-invoice-records.test.ts",
+    "src/test/grants-reimbursement-triage-section.test.tsx",
+    "src/test/invoicing-opens-on-the-current-workspace.test.tsx",
+    "src/test/invoicing-read-failures.test.tsx",
+    "src/test/overdue-waits-for-the-due-day-to-end.test.ts",
+    "src/test/the-register-caption-matches-its-figure.test.tsx",
+    "src/test/workspace-operations-summary.test.ts"
   ],
   "cases": [
     [
@@ -253,8 +280,8 @@
     ],
     [
       "src/app/(app)/invoicing/_components/reimbursement-lane.tsx",
-      "\n          workspaceCalendar={workspaceCalendar}",
-      "\n          workspaceCalendar={null}",
+      "\n            workspaceCalendar={workspaceCalendar}",
+      "\n            workspaceCalendar={null}",
       "reimbursement-managed-register-row.test.tsx",
       "passes workspace calendar"
     ],
