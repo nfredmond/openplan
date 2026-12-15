@@ -257,7 +257,7 @@ function hasReliableIdentifier(value: string | null | undefined): value is strin
   return typeof value === "string" && value.trim().length > 0 && value === value.trim();
 }
 
-function isActiveInvoiceStatus(status: string | null | undefined): boolean {
+export function isActiveInvoiceStatus(status: string | null | undefined): boolean {
   return status === "draft" || isOutstandingStatus(status ?? "");
 }
 

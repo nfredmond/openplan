@@ -478,7 +478,7 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
     const revisionId = "55555555-5555-4555-8555-555555555555";
     const reviewedLink = { projectId: null, fundingAwardId: null, awardProjectId: projectId };
     const invoiceReadColumns = "id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount, invoice_date";
-    const awardReadColumns = "id, workspace_id, project_id, latest_handoff_revision_id, current_handoff_revision_id, currency_code";
+    const awardReadColumns = "id, workspace_id, project_id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, spending_status";
 
     // Reads honor the real select. Writes evaluate real filters after the race.
     function arrange() {
@@ -548,6 +548,33 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
       billingInvoicesSelectMock.mockImplementation(() => ({ eq: billingInvoicesEqMock }));
       fundingAwardsSelectMock.mockImplementation(() => ({ eq: fundingAwardsEqMock }));
     });
+
+    it("accepts an older form sending the recorded currency alone for an ordinary award", async () => {
+      const state = arrange();
+      const response = await patchInvoice(jsonRequest({ ...workspace, fundingAwardId: awardId, currencyCode: "USD" }), invoiceParams);
+      expect(response.status).toBe(200);
+      expect(fundingAwardsSelectMock).toHaveBeenCalledExactlyOnceWith(awardReadColumns);
+      expect(state.saved).toEqual([{ project_id: projectId, funding_award_id: awardId }]);
+    });
+
+    it.each(["currency changed", "retained latest", "retained current", "missing latest", "missing current", "reviewed form", "explicit revision"])(
+      "refuses ambiguous older award currency when %s", async kind => {
+        const state = arrange();
+        if (kind === "currency changed") state.award.currency_code = "EUR";
+        if (kind === "retained latest") state.award.latest_handoff_revision_id = revisionId;
+        if (kind === "retained current") state.award.current_handoff_revision_id = revisionId;
+        if (kind === "missing latest") delete state.award.latest_handoff_revision_id;
+        if (kind === "missing current") delete state.award.current_handoff_revision_id;
+        const response = await patchInvoice(jsonRequest({
+          ...workspace, fundingAwardId: awardId, currencyCode: "USD",
+          ...(kind === "reviewed form" ? { reviewedLink } : {}),
+          ...(kind === "explicit revision" ? { awardHandoffRevisionId: revisionId } : {}),
+        }), invoiceParams);
+        expect(response.status).toBe(409);
+        expect(state.saved).toEqual([]);
+        expect(billingInvoicesUpdateMock).not.toHaveBeenCalled();
+      }
+    );
 
     it("accepts a reviewed ordinary link using the selected invoice and destination projections", async () => {
       const state = arrange();

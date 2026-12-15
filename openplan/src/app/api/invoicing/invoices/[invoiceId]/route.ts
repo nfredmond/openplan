@@ -13,7 +13,7 @@ import {
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
 import { type AwardCeilingReview, checkClaimAgainstAwardCeiling } from "@/lib/invoicing/award-ceiling";
-import { isClaimedInvoiceStatus } from "@/lib/invoicing/invoice-records";
+import { isActiveInvoiceStatus, isClaimedInvoiceStatus } from "@/lib/invoicing/invoice-records";
 import { loadWorkspaceCalendar, todayIn } from "@/lib/time/workspace-calendar";
 import { requestDate } from "@/lib/invoicing/request-date-schema";
 import { formatMoney } from "@/lib/money/format";
@@ -232,6 +232,10 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     if (parsed.data.fundingAwardId === null && hasReviewedTerms) return staleLinkResponse();
 
     if (invoice.award_handoff_revision_id && executionSource !== "manual") return NextResponse.json({error:"Managed reimbursement writes require a manual operation."},{status:403});
+    // Approval covers a first link only. A saved link or a new project needs manual review.
+    if (executionSource !== "manual" && (
+      invoice.funding_award_id !== null || !invoice.project_id || !isActiveInvoiceStatus(invoice.status)
+    )) return staleLinkResponse();
     const markingPaid = parsed.data.status === "paid";
     if (markingPaid && parsed.data.paidDate) {
       const calendar = await loadWorkspaceCalendar(supabase, invoice.workspace_id);
@@ -256,7 +260,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     if (parsed.data.fundingAwardId) {
       const { data: fundingAward, error: fundingAwardError } = await supabase
         .from("funding_awards")
-        .select("id, workspace_id, project_id, latest_handoff_revision_id, current_handoff_revision_id, currency_code")
+        .select("id, workspace_id, project_id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, spending_status")
         .eq("id", parsed.data.fundingAwardId)
         .single();
 
@@ -271,7 +275,11 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       }
 
       if (reviewedLink && reviewedLink.awardProjectId !== fundingAward.project_id) return staleLinkResponse();
-      if (hasReviewedTerms && (!fundingAward.latest_handoff_revision_id ||
+      // An older form also sent the stored currency for ordinary awards without a revision.
+      const previousFormCurrency = !reviewedLink && parsed.data.awardHandoffRevisionId === undefined &&
+        parsed.data.currencyCode !== undefined && parsed.data.currencyCode === fundingAward.currency_code &&
+        fundingAward.latest_handoff_revision_id === null && fundingAward.current_handoff_revision_id === null;
+      if (hasReviewedTerms && !previousFormCurrency && (!fundingAward.latest_handoff_revision_id ||
           !fundingAward.current_handoff_revision_id ||
           parsed.data.awardHandoffRevisionId !== fundingAward.current_handoff_revision_id ||
           parsed.data.currencyCode !== fundingAward.currency_code)) return staleLinkResponse();
@@ -287,6 +295,11 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         if (!fundingAward.current_handoff_revision_id || parsed.data.awardHandoffRevisionId !== fundingAward.current_handoff_revision_id || parsed.data.currencyCode !== fundingAward.currency_code) return NextResponse.json({error:"Review current award terms before binding this invoice."},{status:409});
         handoffBinding={award_handoff_revision_id:fundingAward.current_handoff_revision_id,currency_code:fundingAward.currency_code};
       }
+      if (executionSource !== "manual" && (
+        fundingAward.project_id !== invoice.project_id ||
+        fundingAward.current_handoff_revision_id !== null || fundingAward.latest_handoff_revision_id !== null ||
+        !["active", "not_started", "delayed"].includes(fundingAward.spending_status ?? "")
+      )) return staleLinkResponse();
       effectiveFundingAwardId = fundingAward.id;
     }
 
