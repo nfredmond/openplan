@@ -583,8 +583,37 @@ describe("the annual statement route", () => {
     expect(claim).toContain("The claim has no saved rule version");
     expect(claim).not.toMatch(/Street repairs|Station access/);
     expect(rows.filter(row => row.includes("USD 100.00"))).toHaveLength(1);
-    expect(rows.find((row) => row.includes("Local streets"))).toContain("USD 50.00");
+    expect(rows.find((row) => row.includes("Local streets"))).not.toContain("USD 50.00");
+    const laterClaim = rows.find((row) => row.includes("FY26 Q2") && row.includes("Claim purpose unconfirmed"));
+    expect(laterClaim).toContain("USD 50.00");
+    expect(rows.filter((row) => row.includes("USD 50.00"))).toHaveLength(1);
     expect(rows.join(" ")).not.toContain("USD 150.00");
+  });
+
+  it("keeps the original claim separate after recalculation replaces the allocation rule", async () => {
+    amendYear();
+    const [later, prior] = scenario.rules!;
+    const amended = { ...ORDINANCE_RULE, offTheTop: [], reserves: [],
+      categories: [{ ...ORDINANCE_RULE.categories[0], label: "Station access", percentOfAllocable: 100 }] };
+    scenario.rules = [later, { id: "recalculated", rule: amended, effective_from: "2025-07-01" },
+      { ...prior, effective_from: "2025-01-01" }];
+    scenario.allocations[0].allocation_rule_id = "recalculated";
+    scenario.pageSize = 1;
+    const response = await getStatement(statementGet("?fiscalYearLabel=FY%202026"), measureContext());
+    expect(response.status).toBe(200);
+    const html = (await response.text()).replaceAll("\u00a0", " ");
+    const all = purposeRows(html).map((row) => row.textContent ?? "");
+    const rows = all.filter((row) => row.includes("FY26 Q1"));
+    expect(rows).toHaveLength(2);
+    const setAside = rows.find((row) => row.includes("Station access"));
+    expect(setAside).toContain("USD 1,000.00");
+    expect(setAside).toContain("See separate claim amount");
+    expect(setAside).not.toContain("USD 100.00");
+    const claim = rows.find((row) => row.includes("Claim purpose unconfirmed"));
+    expect(claim).toContain("USD 100.00");
+    expect(claim).not.toMatch(/Station access|Street repairs/);
+    expect(all.filter((row) => row.includes("USD 100.00"))).toHaveLength(1);
+    expect(figureAmount(html, "What the fund paid out")).toBe(90);
   });
 
   it("keeps an unlinked manual allocation separate from a later rule using its code", async () => {
