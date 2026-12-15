@@ -706,3 +706,55 @@ describe("shared report advice crosslinks", () => {
     expect(row?.evidence).toBe("Among the 4 most recent reports, no evidence-backed or comparison-backed report packet is visible yet.");
   });
 });
+
+
+describe("report review scope wording", () => {
+  it.each([
+    { reviewedReportCount: undefined, label: "12 project reports", evidence: "no evidence-backed or comparison-backed report packet is visible yet.", analysis: "2 recent runs · 0 comparison-backed packets" },
+    { reviewedReportCount: 0, label: "12 project reports linked; no recent reports reviewed", evidence: "No recent reports were checked for sources or comparisons.", analysis: "2 recent runs · no reports checked for comparisons" },
+    { reviewedReportCount: 1, label: "12 project reports linked; most recent report reviewed", evidence: "In the most recent report, no evidence-backed or comparison-backed report packet is visible yet.", analysis: "2 recent runs · 0 comparison-backed packets in the most recent report" },
+    { reviewedReportCount: 4, label: "12 project reports linked; 4 most recent reviewed", evidence: "Among the 4 most recent reports, no evidence-backed or comparison-backed report packet is visible yet.", analysis: "2 recent runs · 0 comparison-backed packets among the 4 most recent reports" },
+  ])("labels crosslink report scope for $reviewedReportCount reviewed reports", ({ reviewedReportCount, label, evidence, analysis }) => {
+    const summary = buildProjectSpineCrosslinkSummary({ ...baseInput, reviewedReportCount, reportRecordCount: 12, reportAttentionCount: 0, unassessedReportCount: 0,
+      evidenceBackedReportCount: 0, comparisonBackedReportCount: 0,
+      analysis: { recentRunCount: 2, comparisonBackedReportCount: 0 } });
+    const row = summary.rows.find((row) => row.id === "rtp_packets");
+    expect(row?.detail).toBe(`1 RTP cycle · ${label} · roles 1 constrained / 0 illustrative / 0 candidate`);
+    expect(row?.evidence).toBe(evidence);
+    expect(row?.href).toBe("#project-reporting");
+    const modeling = summary.rows.find((entry) => entry.id === "analysis_modeling");
+    expect(modeling?.detail).toBe(analysis);
+    if (reviewedReportCount === 0) {
+      expect(row).toMatchObject({ readiness: "attention", headline: "Review the linked reports before relying on their packets." });
+      expect(modeling?.headline).toBe("Check the linked reports for a scenario comparison.");
+    }
+  });
+
+  it.each([
+    { evidenceBackedReportCount: 1, evidence: "Among the 4 most recent reports, 1 evidence-backed packet carries source context, but no saved scenario comparison is visible yet." },
+    { evidenceBackedReportCount: 2, evidence: "Among the 4 most recent reports, 2 evidence-backed packets carry source context, but no saved scenario comparison is visible yet." },
+  ])("agrees with $evidenceBackedReportCount evidence-backed packets", ({ evidenceBackedReportCount, evidence }) => {
+    const row = buildProjectSpineCrosslinkSummary({ ...baseInput, reviewedReportCount: 4,
+      evidenceBackedReportCount, comparisonBackedReportCount: 0 }).rows.find((row) => row.id === "rtp_packets");
+    expect(row?.evidence).toBe(evidence);
+  });
+
+  it("distinguishes no linked reports from an unchecked comparison", () => {
+    const summary = buildProjectSpineCrosslinkSummary({
+      ...baseInput, reportRecordCount: 0, reviewedReportCount: 0, reportAttentionCount: 0,
+      evidenceBackedReportCount: 0, comparisonBackedReportCount: 0,
+      analysis: { recentRunCount: 2, comparisonBackedReportCount: 0 },
+    });
+    expect(summary.rows.find((row) => row.id === "analysis_modeling")?.detail).toBe("2 recent runs · no linked reports");
+  });
+
+  it("scopes unassessed crosslink advice to the most recent report", () => {
+    const row = buildProjectSpineCrosslinkSummary({ ...baseInput, reportRecordCount: 12,
+      reviewedReportCount: 1, reportAttentionCount: 1, unassessedReportCount: 1,
+    }).rows.find((row) => row.id === "rtp_packets");
+    expect(row).toMatchObject({ readiness: "attention", statusLabel: "Evidence needs review",
+      headline: "In the most recent report, 1 report has unassessed evidence. Review it before deciding whether to regenerate or reuse packets." });
+    expect(row?.evidence).toBe("In the most recent report, 1 comparison-backed report can inform packet review.");
+    expect(row?.nextAction).toContain("before deciding whether");
+  });
+});

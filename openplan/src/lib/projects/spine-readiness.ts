@@ -1,3 +1,5 @@
+import { reportReviewCountLabel, reportReviewScope } from "@/lib/projects/report-review-scope";
+
 /**
  * THE ROLLUP HAD NO FAILURE CHANNEL AT ALL, AND IT SITS ON THE SAME SCREEN AS A
  * BOARD THAT DOES.
@@ -258,7 +260,7 @@ export function buildProjectSpineReadinessRollup(
           (input.reports.unassessedCount ?? 0) > 0
         ? "stale_needs_review"
         : "ready_current";
-  const reportScope = input.reports.reviewedCount === undefined ? "" : `Among the ${input.reports.reviewedCount} most recent reports, `;
+  const reportScope = reportReviewScope(input.reports.reviewedCount);
   const reportNeedsReview = [
     (input.reports.unassessedCount ?? 0) > 0 ? `${input.reports.unassessedCount} with evidence unassessed` : null,
     input.reports.refreshRecommendedCount > 0
@@ -283,19 +285,33 @@ export function buildProjectSpineReadinessRollup(
           : (input.reports.unassessedCount ?? 0) > 0
             ? "Review unassessed report evidence before deciding whether to regenerate or reuse packets."
             : "At least one report packet needs freshness, packet-generation, or governance review."
-        : "Linked report packets look current from recorded freshness checks.";
+        : input.reports.reviewedCount === 0
+          ? "Check the reports before reusing a packet."
+          : (input.reports.reviewedCount ?? input.reports.count) === 1
+            ? input.reports.reviewedCount === 1
+              ? "The most recent packet looks current based on the recorded checks."
+              : "The linked packet looks current based on the recorded checks."
+            : "Linked report packets look current from recorded freshness checks.";
+  const recentPacketIsCurrent = input.reports.reviewedCount === 1 && reportStatus === "ready_current";
+  const scopedHeadline = !reportScope || recentPacketIsCurrent
+    ? reportHeadline
+    : input.reports.reviewedCount === 0
+      ? reportScope + reportHeadline
+      : reportScope + reportHeadline.charAt(0).toLowerCase() + reportHeadline.slice(1);
   rawLanes.push(
     lane(
       "reports",
       "Report packets",
-      reportStatus,
-      reportScope ? `${reportScope}${reportHeadline.charAt(0).toLowerCase()}${reportHeadline.slice(1)}` : reportHeadline,
+      reportStatus === "ready_current" && input.reports.reviewedCount === 0 ? "stale_needs_review" : reportStatus,
+      scopedHeadline,
       reportStatus === "missing_not_linked"
         ? "Create the first project report before relying on this project for packet assembly."
         : reportStatus === "stale_needs_review"
           ? `${reportNeedsReview.join("; ")}.`
-          : `${input.reports.evidenceBackedCount} evidence-backed and ${input.reports.comparisonBackedCount} comparison-backed report records are visible.`,
-      `${input.reports.count} report${input.reports.count === 1 ? "" : "s"}${input.reports.reviewedCount === undefined ? "" : ` linked; ${input.reports.reviewedCount} most recent reviewed`}`,
+          : input.reports.reviewedCount === 0
+            ? "Review the recent reports before assessing packet evidence or freshness."
+            : `${input.reports.evidenceBackedCount} evidence-backed and ${input.reports.comparisonBackedCount} comparison-backed report records are visible.`,
+      `${input.reports.count} report${input.reports.count === 1 ? "" : "s"}${input.reports.reviewedCount === undefined ? "" : ` linked; ${reportReviewCountLabel(input.reports.reviewedCount)}`}`,
       input.reports.latestUpdatedAt ?? null,
       latestPacketGeneratedAt
     )
