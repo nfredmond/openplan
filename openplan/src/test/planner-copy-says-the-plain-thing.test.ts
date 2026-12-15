@@ -211,7 +211,7 @@ const BASELINE: Readonly<Record<string, number>> = {
   "claim tier": 1,
   compose: 2,
   deterministic: 0,
-  downstream: 8,
+  downstream: 7,
   durable: 1,
   entity: 0,
   geometry: 10,
@@ -224,7 +224,7 @@ const BASELINE: Readonly<Record<string, number>> = {
   migration: 0,
   mode: 10,
   "moderation queue": 1,
-  operator: 35,
+  operator: 32,
   // M2d.3 uses Nathaniel's requested reimbursement packet terminology for retained funder files.
   packet: 109,
   payload: 2,
@@ -237,7 +237,7 @@ const BASELINE: Readonly<Record<string, number>> = {
   // 232 on 2026-11-02, not new copy: an `&mdash;` in rtp-horizon-band-editor.tsx
   // put a `;` in that paragraph, so LOOKS_LIKE_CODE skipped it. Without the dash
   // the scan reads it, and its two uses ("nowhere to record revenue") are the verb.
-  record: 231,
+  record: 230,
   registry: 11,
   resolve: 2,
   scaffold: 3,

@@ -1,39 +1,14 @@
 import Link from "next/link";
 import { ActivitySquare, ArrowRight, GitBranch } from "lucide-react";
 import { StatusBadge } from "@/components/ui/status-badge";
-import {
-  PROJECT_SPINE_CROSSLINK_ROW_COUNT,
-  type ProjectSpineCrosslinkSummary,
-} from "@/lib/projects/project-spine-crosslinks";
+import type { ProjectSpineCrosslinkSummary } from "@/lib/projects/project-spine-crosslinks";
 import {
   formatProjectSpineReadinessStatus,
   type ProjectSpineReadinessRollup,
 } from "@/lib/projects/spine-readiness";
 import { fmtDateTime } from "./_helpers";
 
-/**
- * ONE SPINE SECTION, MERGED FROM TWO.
- *
- * The project page used to render `ProjectSpineCrosslinkBoard` and
- * `ProjectSpineReadinessRollup` back to back, and a planner read the same
- * subject twice in a row: both enumerated this project's linked lanes (RTP,
- * reports, funding, engagement, analysis, aerial), both scored each lane
- * ready / needs-review / not-linked, both totalled those three into a stat
- * trio, and both closed with a single "first operator" callout. Two headers,
- * two vocabularies ("Review" vs "Needs review"), one subject.
- *
- * They are merged rather than deduplicated because the two summaries are not
- * redundant underneath: the crosslink summary carries eight lanes with a next
- * action and a caveat per row, and the readiness rollup carries the freshness
- * axis the crosslink rows have no notion of — when each lane's source last
- * changed, and whether a generated packet has been reviewed against it since.
- * So the section keeps every fact both computed and drops only the second
- * frame around them.
- *
- * BOTH ANCHORS SURVIVE. `#project-spine-crosslinks` addresses the section and
- * `#project-spine-readiness` the freshness block inside it, because links to
- * each already exist and a merge is not a licence to break them.
- */
+// Links and freshness answer different questions. Keep both existing section anchors for saved links.
 
 function readinessClass(readiness: string) {
   switch (readiness) {
@@ -60,11 +35,9 @@ function readinessRailClass(readiness: string) {
 export function ProjectSpineBoard({
   summary,
   rollup,
-  isLoading = false,
 }: {
   summary: ProjectSpineCrosslinkSummary;
   rollup: ProjectSpineReadinessRollup;
-  isLoading?: boolean;
 }) {
   // Written out as literal class names, never assembled from a number: Tailwind
   // scans source text for the classes it emits, so `grid-cols-${n}` compiles to
@@ -100,60 +73,31 @@ export function ProjectSpineBoard({
         <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(13rem,18rem)] md:items-start">
           <div>
             <p className="text-label font-semibold text-muted-foreground">
-              {isLoading
-                ? "Loading"
-                : summary.boardState === "unreadable"
-                  ? "Could not load"
-                  : summary.boardState === "schema_pending"
-                    ? "Not set up yet"
-                    : summary.boardState === "empty"
-                      ? "Nothing linked yet"
-                      : "Next steps"}
+              {summary.boardState === "unreadable"
+                ? "Could not load"
+                : summary.boardState === "schema_pending"
+                  ? "Not set up yet"
+                  : summary.boardState === "empty"
+                    ? "Nothing linked yet"
+                    : "Next steps"}
             </p>
             <h3 className="mt-2 text-sm font-semibold text-foreground">
-              {isLoading ? "Loading crosslink queue" : summary.stateHeadline}
+              {summary.stateHeadline}
             </h3>
             <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-              {isLoading
-                ? "Checking this project's links to plans, programs, and funding. Each row will resolve into ready evidence, a setup gap, or a next step."
-                : summary.stateDetail}
+              {summary.stateDetail}
             </p>
           </div>
           <p className="text-sm leading-relaxed text-muted-foreground">
             <span className="font-semibold text-foreground">Next:</span>{" "}
-            {isLoading ? "Keep the board open while it finishes loading." : summary.stateNextAction}
+            {summary.stateNextAction}
           </p>
         </div>
       </div>
 
       <div className="mt-5 grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(17rem,20rem)]">
         <div className="module-record-list">
-          {isLoading
-            ? Array.from({ length: PROJECT_SPINE_CROSSLINK_ROW_COUNT }).map((_, index) => (
-                <div
-                  key={`crosslink-loading-${index}`}
-                  className="module-record-row overflow-hidden border-border/80 bg-background/80"
-                  aria-label="Loading crosslink row"
-                >
-                  <span aria-hidden="true" className="absolute inset-y-0 left-0 w-1 bg-muted-foreground/25" />
-                  <div className="module-record-head pl-2">
-                    <div className="module-record-main space-y-2">
-                      <div className="h-3 w-32 animate-pulse rounded bg-muted" />
-                      <div className="h-4 w-56 animate-pulse rounded bg-muted" />
-                      <div className="h-3 w-4/5 animate-pulse rounded bg-muted" />
-                    </div>
-                    <div className="h-3 w-20 animate-pulse rounded bg-muted" />
-                  </div>
-                  <div className="grid gap-3 pl-2 md:grid-cols-[0.74fr_1.26fr]">
-                    <div className="h-3 w-40 animate-pulse rounded bg-muted" />
-                    <div className="space-y-2">
-                      <div className="h-3 w-full animate-pulse rounded bg-muted" />
-                      <div className="h-3 w-5/6 animate-pulse rounded bg-muted" />
-                    </div>
-                  </div>
-                </div>
-              ))
-            : summary.rows.map((row) => (
+          {summary.rows.map((row) => (
             <Link
               key={row.id}
               href={row.href}
