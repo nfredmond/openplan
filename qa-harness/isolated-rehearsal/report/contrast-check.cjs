@@ -58,8 +58,20 @@ function startSession(el) {
   const box = r => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
   const arrival = box(el.getBoundingClientRect());
   const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  // Never edit the application's inline style, even temporarily. The path
+  // addresses this element alone in its real light DOM, without marking it.
+  const inkSheet = new CSSStyleSheet();
+  const path = [];
+  for (let node = el; node?.parentElement; node = node.parentElement) {
+    path.unshift(':nth-child(' + ([...node.parentElement.children].indexOf(node) + 1) + ')');
+  }
+  const selector = [':root', ...path].join(' > ');
+  if (document.querySelector(selector) !== el) throw new Error('Cannot scope contrast measurement');
+  inkSheet.replaceSync(selector + ' { -webkit-text-fill-color: transparent !important; }');
   function showInk() {
-    if (style === null) el.removeAttribute('style'); else el.setAttribute('style', style);
+    if (document.adoptedStyleSheets.includes(inkSheet)) {
+      document.adoptedStyleSheets = document.adoptedStyleSheets.filter(sheet => sheet !== inkSheet);
+    }
   }
   function inspect() {
     const s = getComputedStyle(el), missing = [];
@@ -150,7 +162,11 @@ function startSession(el) {
   return {
     async center() { el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' }); await document.fonts.ready; await frame(); },
     inspect,
-    async hideInk() { el.style.setProperty('-webkit-text-fill-color', 'transparent', 'important'); await frame(); },
+    async hideInk() {
+      if (document.querySelector(selector) !== el) throw new Error('Contrast target moved');
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, inkSheet];
+      await frame();
+    },
     async showInk() { showInk(); await frame(); },
     async restore() {
       showInk();
