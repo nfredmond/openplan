@@ -1,5 +1,5 @@
 {
-  "candidate": "b671d8bb949539e328308f21ecb9700acc8ff583",
+  "candidate": "aa1b7e573d0ef2dc7e4c0916adcc30a1bf7df7a4",
   "sources": {
     "openplan/src/lib/measures/fund.ts": "67928893471c587116c59f341edc5ca071c34b52c75a48167ed38809bb39726f",
     "openplan/src/lib/measures/allocation.ts": "f6ab5595d75cb32114066f119019ab158eecb46cee1e825357c5f911727a8361",
@@ -41,7 +41,7 @@
     "openplan/src/components/measures/allocation-rule-builder.tsx": "637768ea38ccf892f1c66adf1cfa70dc1d7b231d8890222d29f52bc7103a80ad",
     "openplan/src/test/measure-allocation-builder-composition-and-amendments.test.tsx": "12bca9ce9198d53716366caa3e1a2dcfe00fb1356dbc4ed9f21fe2d14207de87"
   },
-  "harnessCommit": "b671d8bb949539e328308f21ecb9700acc8ff583",
+  "harnessCommit": "aa1b7e573d0ef2dc7e4c0916adcc30a1bf7df7a4",
   "harnessSources": {
     "qa-harness/award-job-journey.js": "9942b8b43916007d0c8dd3ca9928834720b6805a8485b3b1c1c4682b0161284d",
     "qa-harness/journey-browser-lib.js": "aa5462d5aa3e5049f4c7337361908eb8e16e1174fb6a6a3ac4aa8e2d6ad7067a",

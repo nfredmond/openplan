@@ -16,8 +16,8 @@ MIGRATION = VERSION + '_reimbursement_retention_and_ceiling.sql'
 MIGRATION_HASH = '0030d9a0889c965d161ab5dd52e5fdb9547f9552eee7569eab6c7b139c732517'
 COUNT = 459
 if os.environ.get('SCOPE') in ('controls', 'recipient461', 'delivery', 'queue'):
-    PIN = 'b671d8bb949539e328308f21ecb9700acc8ff583'
-    TREE = 'a5fff19f1fd7b0a407a4ac5b5aa1dbb0d350e4f8'
+    PIN = 'aa1b7e573d0ef2dc7e4c0916adcc30a1bf7df7a4'
+    TREE = 'ef107e016e4486842a1cdbf483e385674558f2a5'
     VERSION = '20261215000200'
     MIGRATION = VERSION + '_measure_allocation_cap_custody.sql'
     MIGRATION_HASH = 'b019332389ff526e8269b2e6366a084b9016d343f2a1a1461abeadde69eb913d'

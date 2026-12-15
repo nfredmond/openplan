@@ -668,6 +668,27 @@
       "${outcome.paidCount} paid ${plural(outcome.paidRetentionCount, \"claim\", \"claims\")}",
       "measure-oversight-public-page.test.tsx measure-oversight-routes.test.ts",
       "shows the payment facts for"
+    ],
+    [
+      "src/lib/measures/oversight.ts",
+      "These records do not establish whether it has been released.",
+      "The work is done and all of this amount has been released.",
+      "measure-oversight-public-page.test.tsx measure-oversight-routes.test.ts",
+      "says what the claim totals counted and what they left out"
+    ],
+    [
+      "src/lib/measures/oversight.ts",
+      "Check the ordinance and period records to confirm which applies.",
+      "The record is complete.",
+      "measure-oversight-public-page.test.tsx measure-oversight-routes.test.ts",
+      "prints a year with no recorded takes as a floor"
+    ],
+    [
+      "src/lib/measures/oversight.ts",
+      "if (what === \"paid\" && ledger.retentionHeld > 0) {",
+      "if (ledger.retentionHeld > 0 && what === \"paid\") {",
+      "measure-oversight-public-page.test.tsx measure-oversight-routes.test.ts",
+      ""
     ]
   ]
 }
