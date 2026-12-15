@@ -98,7 +98,12 @@ describe("the project review tells an unread log apart from an empty one", () =>
     ca.unmount();
     const federal = renderBoard({ templateId: "us_federal_aid_stage_gates_v0_1" });
     expect(screen.getByText("Federal-aid review checklist · United States")).toBeInTheDocument();
-    expect(federal.container.textContent).not.toMatch(/Delivery Floor|federal-aid floor|California/i);
+    expect(federal.container.textContent).not.toMatch(/Delivery Floor|federal-aid floor/i);
+    // The federal checklist uses California's E-76 as an example of state naming.
+    // The example belongs in the evidence list, outside the jurisdiction label.
+    const authorization = screen.getByText(/California calls it the E-76/);
+    expect(authorization.closest("details")).not.toBeNull();
+    expect(screen.getByRole("heading", { name: "Project review" }).parentElement).not.toHaveTextContent(/California/i);
   });
 
   it("keeps the review and every gate targetable with unique heading IDs", () => {
