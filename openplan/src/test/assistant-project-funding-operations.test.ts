@@ -134,6 +134,8 @@ function buildProgramContext(): ProgramAssistantContext {
       requestedReimbursementAmount: null,
       uninvoicedAwardAmount: null,
       reimbursementStatus: null,
+      awardsOnPrimaryProject: true,
+      projectNeedReadable: true,
       reimbursementPacketCount: 0,
       exactInvoiceAwardRelink: null,
       leadOpportunity: {
@@ -447,6 +449,23 @@ describe("project and program funding operations", () => {
 
 
 describe("program funding review without a project pair", () => {
+  it.each([true, false])("withholds project actions for other program awards even with a proposed pair %s", (pair) => {
+    const context = buildProgramContext();
+    Object.assign(context.fundingSummary, {
+      awardCount: 1, awardsOnPrimaryProject: false, uninvoicedAwardAmount: 125,
+      exactInvoiceAwardRelink: pair ? { invoiceId: "old", fundingAwardId: "elsewhere" } : null,
+    });
+    const actions = buildAssistantOperations(context);
+    const review = actions.find((link) => link.id === "program-reimbursement-lane");
+    expect(review).toMatchObject({ href: "/grants#grants-awards-reimbursement", approval: "review",
+      targetKind: "program", executionMode: "navigate", statusLabel: "Uninvoiced $125" });
+    expect(review?.reason).toContain("each program award and its invoices");
+    expect(review?.executeAction).toBeUndefined();
+    expect(actions.some((link) => ["program-link-invoice-award", "program-create-reimbursement-record"].includes(link.id))).toBe(false);
+    expect(actions.find((link) => link.id === "program-funding-agent")?.reason).toContain("Some program awards remain uninvoiced");
+    expect(actions.find((link) => link.id === "program-funding-record")?.reason).toContain("Check program awards and their invoices in Grants");
+  });
+
   it("preserves a recorded positive balance in project review navigation", () => {
     const context = buildProgramContext();
     Object.assign(context.fundingSummary, { awardCount: 1, activePursueCount: 1, pursueCount: 1, uninvoicedAwardAmount: 100 });

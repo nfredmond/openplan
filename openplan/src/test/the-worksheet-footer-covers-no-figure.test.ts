@@ -7,7 +7,7 @@ import { buildAwardDrawdownLedger, type DrawdownInvoiceLike } from "@/lib/invoic
 import {
   buildReimbursementWorksheetHtml,
   summarizeWorksheetCostEntries,
-  WORKSHEET_FOOTER_NOTE,
+  buildWorksheetFooterLabel,
   WORKSHEET_PREPARED_NOTE,
 } from "@/lib/invoicing/reimbursement-worksheet";
 import { INTERIM_DEFAULT_RATIONALE, resolveReimbursementProfile } from "@/lib/invoicing/reimbursement-profile-binding";
@@ -98,6 +98,10 @@ function wordsUnderTheFooter(list: Word[]): string[] {
  */
 const LONG_NOTICE = Array.from({ length: 160 }, (_, i) => `Demonstration sentence ${i + 1} for a layout check.`).join(" ");
 
+const footerLabel = buildWorksheetFooterLabel(
+  { title: "Demonstration award", spending_status: "active" }, "B3537BBB273E"
+);
+
 function thirtyLineWorksheet(): string {
   const invoices: DrawdownInvoiceLike[] = Array.from({ length: 30 }, (_, i) => ({
     id: `invoice-${i + 1}`,
@@ -134,13 +138,20 @@ describe.runIf(PDF_TOOLS)("the reimbursement worksheet PDF, read back with Poppl
   it("prints every invoice row clear of the footer that repeats on each page", async () => {
     process.env.CHROME_EXECUTABLE_PATH = CHROME;
     const file = path.join(workDir, "worksheet-thirty-lines.pdf");
-    writeFileSync(file, await renderHtmlToPdf(thirtyLineWorksheet(), { footerLabel: WORKSHEET_FOOTER_NOTE }));
+    writeFileSync(file, await renderHtmlToPdf(thirtyLineWorksheet(), { footerLabel }));
     const list = words(file);
 
     // The document broke across pages, and the footer is on every page, so the check has something to find.
     const pages = new Set(list.map((w) => w.page));
     expect(pages.size).toBeGreaterThanOrEqual(2);
-    for (const page of pages) expect(list.some((w) => w.page === page && w.text === "Prepared"), `page ${page} footer`).toBe(true);
+    for (const page of pages) {
+      const sheet = list.filter((word) => word.page === page);
+      expect(sheet.some((word) => word.text === "Prepared"), `page ${page} footer`).toBe(true);
+      const references = sheet.filter((word) => word.text === "[B3537BBB273E]");
+      expect(references, `page ${page} reference`).toHaveLength(1);
+      const row = sheet.filter((word) => Math.abs(word.yMin - references[0].yMin) < 0.5);
+      expect(row.map((word) => word.text)).toEqual(expect.arrayContaining(["Open", "Page", "OpenPlan"]));
+    }
     for (let n = 1; n <= 30; n += 1) expect(list.some((w) => w.text === `INV-${n}`), `INV-${n}`).toBe(true);
     expect(list.some((w) => w.text === "160"), "the long note's last sentence").toBe(true);
 
@@ -172,7 +183,7 @@ describe.runIf(PDF_TOOLS)("the reimbursement worksheet PDF, read back with Poppl
     const html = template.slice(0, start) + cases.join("") + template.slice(end);
     process.env.CHROME_EXECUTABLE_PATH = CHROME;
     const file = path.join(workDir, "worksheet-breaks.pdf");
-    writeFileSync(file, await renderHtmlToPdf(html, { footerLabel: WORKSHEET_FOOTER_NOTE }));
+    writeFileSync(file, await renderHtmlToPdf(html, { footerLabel }));
     const list = words(file);
     const leadPages = new Set(list.filter((word) => word.text === "Lead").map((word) => word.page));
     expect(leadPages.size).toBe(cases.length);

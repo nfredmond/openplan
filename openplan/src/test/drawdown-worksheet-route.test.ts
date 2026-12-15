@@ -96,6 +96,7 @@ function setDefaults() {
         workspace_id: WORKSPACE_ID,
         project_id: PROJECT_ID,
         title: "Ridge Corridor Safety Improvements",
+        spending_status: "active",
         awarded_amount: "250000.00",
         match_amount: "32362.50",
         match_posture: "secured",
@@ -201,7 +202,7 @@ describe("GET the reimbursement worksheet", () => {
       "reimbursement-worksheet-ridge-corridor-safety-improvements.pdf"
     );
     expect(renderReportPdfMock.mock.calls[0][1]).toMatchObject({
-      title: "Reimbursement worksheet: Ridge Corridor Safety Improvements",
+      title: "Reimbursement worksheet",
     });
   });
 
@@ -222,9 +223,66 @@ describe("GET the reimbursement worksheet", () => {
     );
 
     const options = renderReportPdfMock.mock.calls[0][1] as { footerLabel?: string };
-    expect(options.footerLabel).toBe(WORKSHEET_FOOTER_NOTE);
+    expect(options.footerLabel).toContain(`${WORKSHEET_FOOTER_NOTE} | Ridge`);
+    // SHA-256 of the documented domain and synthetic award UUID, first 12 hex digits.
+    expect(options.footerLabel).toMatch(/\[B3537BBB273E\] Open$/);
+    expect(options.footerLabel).not.toContain(AWARD_ID);
     expect(options.footerLabel).not.toBe(WORKSHEET_DOCUMENT_TITLE);
     expect(options.footerLabel).toMatch(/not a funder's form/i);
+  });
+
+  it.each([
+    ["active", " Open"], ["delayed", " Open"], ["not_started", " Open"],
+    ["fully_spent", " Closed"], [null, ""], ["unknown", ""],
+  ])("prints only the recorded spending status for %s and requests its source", async (status, label) => {
+    const award = tableResults.funding_awards.data as Record<string, unknown>;
+    award.spending_status = status;
+    await GET(request(), context());
+    const fields = selects.funding_awards[0].split(",").map((field) => field.trim());
+    expect(fields).toEqual(expect.arrayContaining(["id", "title", "spending_status"]));
+    const footer = renderReportPdfMock.mock.calls[0][1].footerLabel as string;
+    expect(footer.slice(footer.lastIndexOf("["))).toBe(`[B3537BBB273E]${label}`);
+  });
+
+  it("distinguishes duplicate award titles and keeps a reference through a rename", async () => {
+    await GET(request(), context());
+    const first = renderReportPdfMock.mock.calls.at(-1)![1].footerLabel as string;
+    const award = tableResults.funding_awards.data as Record<string, unknown>;
+    const secondId = "55555555-5555-4555-8555-555555555555";
+    award.id = secondId;
+    await GET(new NextRequest(`http://localhost/api/funding-awards/${secondId}/drawdown-worksheet?workspaceId=${WORKSPACE_ID}`), {
+      params: Promise.resolve({ awardId: secondId }),
+    });
+    const second = renderReportPdfMock.mock.calls.at(-1)![1].footerLabel as string;
+    expect(second).toMatch(/\[5DA29637991F\] Open$/);
+    expect(second).not.toBe(first);
+    expect(second).not.toContain(secondId);
+
+    award.title = "Renamed canal bank award";
+    await GET(new NextRequest(`http://localhost/api/funding-awards/${secondId}/drawdown-worksheet?workspaceId=${WORKSPACE_ID}`), {
+      params: Promise.resolve({ awardId: secondId }),
+    });
+    const renamed = renderReportPdfMock.mock.calls.at(-1)![1].footerLabel as string;
+    expect(renamed).toMatch(/\[5DA29637991F\] Open$/);
+    expect(renamed).toContain("Renamed");
+    expect(renderReportPdfMock.mock.calls.at(-1)![0]).toContain("Renamed canal bank award");
+  });
+
+  it("keeps unbounded award titles and private records out of repeated renderer text", async () => {
+    const award = tableResults.funding_awards.data as Record<string, unknown>;
+    const title = "Canal bank ".repeat(1000) + "FULL-ORIGINAL-TITLE-END";
+    award.title = title;
+    award.notes = "PRIVATE-AWARD-NOTE";
+    award.closure_note = "PRIVATE-CLOSURE-NOTE";
+    await GET(request(), context());
+    const options = renderReportPdfMock.mock.calls.at(-1)![1] as { title: string; footerLabel: string };
+    expect(options.title).toBe("Reimbursement worksheet");
+    expect(options.footerLabel.length).toBeLessThan(140);
+    expect(options.footerLabel).not.toContain(AWARD_ID);
+    expect(options.footerLabel).not.toContain("PRIVATE-");
+    expect(options.footerLabel).toContain("Canal bank");
+    expect(options.footerLabel).toMatch(/\[B3537BBB273E\] Open$/);
+    expect(renderedHtml()).toContain(title);
   });
 
   it("asks the database for every column the ledger needs, including the payment date", async () => {

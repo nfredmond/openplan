@@ -2775,12 +2775,35 @@ function checkWorksheetText(journey, rule, pdfLabel, pages, position) {
   if (printsAnywhere(sheet.fallbackNotice)) {
     refuse(`${pdfLabel} was typeset by OpenPlan's built-in writer, not the browser engine ("${sheet.fallbackNotice}"); the export fell back, and a proof needs the PDF a planner gets`);
   }
-  // Each page says what the document is not: the footer line, with its own page number.
+  // Check the printed identity independently of the route. The full title also
+  // has to appear in the header. The footer may end at a word or glyph boundary.
+  const reference = createHash("sha256")
+    .update("openplan:reimbursement-worksheet:award:v1\0" + journey.award.awardId.toLowerCase(), "utf8")
+    .digest("hex").slice(0, 12).toUpperCase();
+  const title = journey.award.title.trim().slice(0, 256).normalize("NFKD").replace(/(\p{L})\p{M}+/gu, "$1")
+    .replace(/[^\x20-\x7e]|[<>&]/g, " ").replace(/\s+/g, " ").trim() || "Award";
+  let printedTitle;
+  const status = position.closed ? "Closed" : "Open";
   pages.forEach((page, index) => {
     const found = page.split(/\r?\n/).map((line) => footer.exec(line)).filter(Boolean);
-    if (found.length !== 1 || Number(found[0][1]) !== index + 1 || Number(found[0][2]) !== pages.length) {
+    if (found.length !== 1 || found[0][4] !== String(index + 1) || found[0][5] !== String(pages.length)) {
       refuse(`${pdfLabel} page ${index + 1} does not carry the footer that says it is not a funder's form, with page ${index + 1} of ${pages.length}`);
     }
+    const [, shortTitle, printedReference, printedStatus] = found[0];
+    // Check the printed title before leaving repeated footers out of the ledger.
+    // Normalization and shortening can turn an interrupted number into an amount.
+    if (amountMarks(shortTitle).some((count) => count > 0)) {
+      refuse(`${pdfLabel} page ${index + 1} prints an amount in the award title in its footer`);
+    }
+    const prefix = shortTitle.slice(0, -3);
+    const shortened = shortTitle.endsWith("...") && prefix.length >= 3 && prefix.trim() === prefix
+      && title.startsWith(prefix) && (prefix.length < title.length || journey.award.title.trim().length > 256);
+    if ((shortTitle !== title && !shortened) || (printedTitle !== undefined && printedTitle !== shortTitle)) {
+      refuse(`${pdfLabel} page ${index + 1} does not identify the same award title in its footer`);
+    }
+    printedTitle = shortTitle;
+    if (printedReference !== reference) refuse(`${pdfLabel} page ${index + 1} has the wrong award reference`);
+    if (printedStatus !== status) refuse(`${pdfLabel} page ${index + 1} does not show the award as ${status} at download`);
   });
   if (!hasHeadingLine(pages[0], sheet.title)) refuse(`${pdfLabel} page 1 does not open with the title "${sheet.title}"`);
   if (!pdfTextHasPhrase(pages[0], sheet.preparedNote)) refuse(`${pdfLabel} page 1 does not say it is not a funder's form ("${sheet.preparedNote.slice(0, 60)}...")`);

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import {
@@ -11,7 +12,7 @@ import {
   buildReimbursementWorksheetHtml,
   summarizeWorksheetCostEntries,
   WORKSHEET_DOCUMENT_TITLE,
-  WORKSHEET_FOOTER_NOTE,
+  buildWorksheetFooterLabel,
   type WorksheetCostEntryLike,
 } from "@/lib/invoicing/reimbursement-worksheet";
 import {
@@ -348,13 +349,15 @@ export async function GET(request: NextRequest, context: RouteContext) {
     });
 
     const rendered = await renderReportPdf(html, {
-      title: `${WORKSHEET_DOCUMENT_TITLE}: ${award.title ?? "Untitled award"}`,
+      // The full award title stays in the body; the built-in running title cannot wrap.
+      title: WORKSHEET_DOCUMENT_TITLE,
       generatedAt: null,
-      // The DISCLAIMER, not the document title. Under the built-in typesetter
-      // this is the only text that reaches every page — the HTML's fixed
-      // page-footer is a Chrome-only mechanism — so a middle page pulled out of
-      // the packet still says who made it and that it is not the funder's form.
-      footerLabel: WORKSHEET_FOOTER_NOTE,
+      // Both engines repeat this label. Hash only the server-side award ID so
+      // duplicate titles stay distinct and a rename keeps the filing reference.
+      // Never print the ID or use internal notes to identify a loose page.
+      footerLabel: buildWorksheetFooterLabel(award, createHash("sha256")
+        .update(`openplan:reimbursement-worksheet:award:v1\0${award.id.toLowerCase()}`)
+        .digest("hex").slice(0, 12).toUpperCase()),
     });
 
     if (rendered.engine === "builtin") {

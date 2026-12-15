@@ -1457,6 +1457,17 @@ function buildPlanOperations(context: PlanAssistantContext): AssistantQuickLink[
   ]);
 }
 
+// Program balances can include awards on other projects. Only the primary
+// project's own awards can support a packet or invoice action on that project.
+export function programReimbursementReview(context: ProgramAssistantContext) {
+  const projectForAwards = context.fundingSummary.awardsOnPrimaryProject ? context.project : null;
+  return {
+    projectForAwards,
+    reimbursementPacketCount: projectForAwards ? context.fundingSummary.reimbursementPacketCount : null,
+    exactInvoiceAwardRelink: projectForAwards ? context.fundingSummary.exactInvoiceAwardRelink : null,
+  };
+}
+
 function buildProgramOperations(context: ProgramAssistantContext): AssistantQuickLink[] {
   const programGapAmount = context.fundingSummary.gapAmount;
   const opportunitiesAvailable = context.fundingSummary.opportunityCount !== null
@@ -1468,8 +1479,7 @@ function buildProgramOperations(context: ProgramAssistantContext): AssistantQuic
   const awardRecordCount = opportunitiesAvailable ? context.fundingSummary.awardRecordCount : null;
   const awardCount = context.fundingSummary.awardCount;
   const uninvoicedAwardAmount = context.fundingSummary.uninvoicedAwardAmount;
-  const reimbursementPacketCount = context.fundingSummary.reimbursementPacketCount;
-  const exactInvoiceAwardRelink = context.fundingSummary.exactInvoiceAwardRelink;
+  const { projectForAwards, reimbursementPacketCount, exactInvoiceAwardRelink } = programReimbursementReview(context);
 
   return compactQuickLinks([
     !opportunitiesAvailable
@@ -1507,7 +1517,7 @@ function buildProgramOperations(context: ProgramAssistantContext): AssistantQuic
         })
       : null,
     opportunitiesAvailable && (context.fundingSummary.opportunityCount ?? 0) > 0
-      && context.fundingSummary.fundingNeedAmount === null
+      && context.fundingSummary.projectNeedReadable && context.fundingSummary.fundingNeedAmount === null
       && context.project
       ? quickLink("program-create-funding-profile", "Create funding target", `/programs/${context.program.id}#program-funding-opportunities`, {
           targetKind: "program",
@@ -1562,8 +1572,8 @@ function buildProgramOperations(context: ProgramAssistantContext): AssistantQuic
           auditNote: "Use the package funding section to convert awarded opportunities into committed award records before leaning on the remaining gap math.",
         })
       : null,
-    awardRecordCount === 0 && awardCount > 0 && exactInvoiceAwardRelink && context.project
-      ? quickLink("program-link-invoice-award", "Review proposed invoice award link", `/projects/${context.project.id}#project-invoices`, {
+    awardRecordCount === 0 && awardCount > 0 && exactInvoiceAwardRelink && projectForAwards
+      ? quickLink("program-link-invoice-award", "Review proposed invoice award link", `/projects/${projectForAwards.id}#project-invoices`, {
           targetKind: "project",
           actionClass: "review_controls",
           executionMode: "future_agent_action",
@@ -1584,20 +1594,20 @@ function buildProgramOperations(context: ProgramAssistantContext): AssistantQuic
           },
         })
       : null,
-    awardRecordCount === 0 && awardCount > 0 && (uninvoicedAwardAmount ?? 0) > 0 && reimbursementPacketCount === 0 && context.project && !exactInvoiceAwardRelink
-      ? quickLink("program-create-reimbursement-record", "Create reimbursement record", `/projects/${context.project.id}#project-submittals`, {
+    awardRecordCount === 0 && awardCount > 0 && (uninvoicedAwardAmount ?? 0) > 0 && reimbursementPacketCount === 0 && projectForAwards && !exactInvoiceAwardRelink
+      ? quickLink("program-create-reimbursement-record", "Create reimbursement record", `/projects/${projectForAwards.id}#project-submittals`, {
           targetKind: "project",
           actionClass: "review_controls",
           executionMode: "future_agent_action",
           priority: "primary",
           statusLabel: `Uninvoiced ${formatCurrency(uninvoicedAwardAmount ?? 0)}`,
-          reason: "Committed award dollars are logged for this package's linked project, but no reimbursement packet record has been started yet against part of that awards.",
+          reason: "The linked project has uninvoiced awards and no recorded reimbursement packet. Check the award terms and supporting records before starting one.",
           approval: "approval_required",
           auditEvent: "assistant.operation.program.create_reimbursement_record",
           auditNote: "Creates a reimbursement submittal record on the linked project through the normal project route, and the change is recorded in the activity log without inventing payment dates or invoice amounts.",
           executeAction: {
             kind: "create_project_record",
-            projectId: context.project.id,
+            projectId: projectForAwards.id,
             recordType: "submittal",
             title: `${context.program.title} reimbursement packet`,
             submittalType: "reimbursement",
@@ -1609,8 +1619,22 @@ function buildProgramOperations(context: ProgramAssistantContext): AssistantQuic
           },
         })
       : null,
-    awardRecordCount === 0 && awardCount > 0 && context.project
-      ? quickLink("program-reimbursement-lane", reimbursementPacketCount > 0 ? "Open reimbursement invoices" : "Open invoice register", `/projects/${context.project.id}#project-invoices`, {
+    awardCount > 0 && !projectForAwards
+      ? quickLink("program-reimbursement-lane", "Review program awards", "/grants#grants-awards-reimbursement", {
+          targetKind: "program",
+          actionClass: "review_controls",
+          priority: "primary",
+          statusLabel: Number.isFinite(uninvoicedAwardAmount)
+            ? `Uninvoiced ${formatCurrency(uninvoicedAwardAmount)}`
+            : "Balance unassessed",
+          reason: "Check each program award and its invoices in Grants before choosing a project for reimbursement.",
+          approval: "review",
+          auditEvent: "assistant.operation.program.reimbursement_lane",
+          auditNote: "Review only. The program awards cannot all be assigned to the primary project.",
+        })
+      : null,
+    awardRecordCount === 0 && awardCount > 0 && projectForAwards
+      ? quickLink("program-reimbursement-lane", (reimbursementPacketCount ?? 0) > 0 ? "Open reimbursement invoices" : "Open invoice register", `/projects/${projectForAwards.id}#project-invoices`, {
           targetKind: "project",
           actionClass: "review_controls",
           priority: "primary",
@@ -1620,9 +1644,9 @@ function buildProgramOperations(context: ProgramAssistantContext): AssistantQuic
           reason:
             !exactInvoiceAwardRelink
               ? "Package award records do not establish a unique project invoice award link. Review the project register without preselecting a pair. Verify eligibility and award terms and obtain responsible human approval before linking."
-              : reimbursementPacketCount > 0
+              : (reimbursementPacketCount ?? 0) > 0
               ? "A reimbursement packet record exists on the linked project, but committed award dollars are still not fully reflected in the invoice chain yet."
-              : "Committed award dollars are now logged for this package's linked project, but part of that awards still has no linked invoice request recorded.",
+              : "Review the proposed link against the award and the invoice before making any change.",
           approval: "review",
           auditEvent: "assistant.operation.program.reimbursement_lane",
           auditNote: "Use the linked project invoice register to move committed package awards into reimbursement workflow before the delivery record falls behind.",
@@ -1673,9 +1697,9 @@ function buildProgramOperations(context: ProgramAssistantContext): AssistantQuic
                 : exactInvoiceAwardRelink
                   ? "The linked project has a suggested invoice award link to review. Verify eligibility and award terms and obtain responsible human approval before linking."
                 : awardCount > 0 && (uninvoicedAwardAmount ?? 0) > 0
-                  ? "Committed awards are recorded for this package's linked project, but reimbursement has not yet caught up to the full awards, so the invoice register deserves attention before routine cleanup."
+                  ? "Some program awards remain uninvoiced. Review each award and its invoices in Grants."
                   : (programGapAmount ?? 0) > 0
-                    ? "The linked project still shows uncovered funding need after current pursued dollars, so package funding posture should stay visible alongside packet work."
+                    ? "This program's awards and expected funding do not cover the recorded project need. Check other funding on the project."
                     : "Funding opportunities are already linked to this package, so grant posture should stay visible alongside packet and readiness work.",
           approval: "review",
           auditEvent: "assistant.operation.program.funding_agent",
@@ -1752,9 +1776,9 @@ function buildProgramOperations(context: ProgramAssistantContext): AssistantQuic
             (awardRecordCount ?? 0) > 0
               ? "Use the package funding section to record awarded dollars before relying on remaining gap math."
               : awardCount > 0 && (uninvoicedAwardAmount ?? 0) > 0
-                ? "Use the linked project invoice register to move committed package awards into reimbursement workflow before downstream the delivery record falls behind."
+                ? "Check program awards and their invoices in Grants before preparing the next reimbursement."
                 : (programGapAmount ?? 0) > 0
-                  ? "Use the package funding section to close the linked project funding gap before downstream packet or delivery assumptions harden."
+                  ? "Compare the program's funding with the full project register before relying on the remaining gap."
                   : "Keep this package's grant status in the linked funding-opportunities section.",
           approval: "review",
           auditEvent: "assistant.operation.program.funding_record",
