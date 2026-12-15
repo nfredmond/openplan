@@ -952,6 +952,41 @@
       "audit.warn(\"worksheet_cost_ledger_read_failed\", { projectId: award.project_id, awardId: award.id, message });",
       "drawdown-worksheet-route.test.ts",
       ""
+    ],
+    [
+      "src/lib/reports/pdf-writer.ts",
+      "Math.min(3, following)",
+      "Math.min(following, 3)",
+      "pdf-writer.test.ts",
+      ""
+    ],
+    [
+      "src/lib/reports/pdf-writer.ts",
+      "Math.min(3, following)",
+      "1",
+      "pdf-writer.test.ts",
+      "keeps a short cost warning"
+    ],
+    [
+      "src/lib/reports/pdf-writer.ts",
+      "Math.min(3, following)",
+      "Math.min(following, 3)",
+      "proven-job-award-real-pdf.test.ts",
+      ""
+    ],
+    [
+      "src/lib/reports/pdf-writer.ts",
+      "Math.min(3, following)",
+      "1",
+      "proven-job-award-real-pdf.test.ts",
+      "retains invoice identity and exact cents in the builtin"
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      "This is not a statement that no costs were recorded.\"\n      : costs.pending",
+      "No costs were recorded.\"\n      : costs.pending",
+      "proven-job-award-real-pdf.test.ts",
+      "retains invoice identity and exact cents in the chrome"
     ]
   ]
 }
