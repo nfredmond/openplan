@@ -89,6 +89,25 @@ describe("reimbursement payment dates use the workspace calendar", () => {
     expect(date).toHaveAttribute("max", "2026-12-15");
   });
 
+  it("reads a changed workspace zone without waiting for the clock", () => {
+    const view = render(payment());
+    const date = openPayment();
+    expect(date).toHaveValue("2026-12-14");
+    view.rerender(payment(FALLBACK));
+    expect(date).toHaveValue("2026-12-15");
+    expect(date).toHaveAttribute("max", "2026-12-15");
+    view.rerender(payment());
+    expect(date).toHaveValue("2026-12-14");
+  });
+
+  it("updates the payment day on return to a sleeping form", () => {
+    render(payment());
+    const date = openPayment();
+    vi.setSystemTime(new Date("2026-12-15T08:01:00Z"));
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    expect(date).toHaveValue("2026-12-15");
+  });
+
   it("only watches for midnight while recording payment", () => {
     const timers = vi.getTimerCount();
     render(payment());

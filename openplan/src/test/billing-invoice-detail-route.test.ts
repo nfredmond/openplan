@@ -20,7 +20,8 @@ const fundingAwardsEqMock = vi.fn(() => ({ single: fundingAwardsSingleMock }));
 const fundingAwardsSelectMock = vi.fn(() => ({ eq: fundingAwardsEqMock }));
 
 const billingInvoicesSingleMock = vi.fn();
-const billingInvoicesEqMock = vi.fn(() => ({ single: billingInvoicesSingleMock }));
+const awardClaimsLimit = vi.fn();
+const billingInvoicesEqMock = vi.fn(() => ({ single: billingInvoicesSingleMock, limit: awardClaimsLimit }));
 const billingInvoicesSelectMock = vi.fn(() => ({ eq: billingInvoicesEqMock }));
 
 const billingInvoicesUpdateSingleMock = vi.fn();
@@ -80,6 +81,10 @@ function jsonRequest(payload: unknown) {
 describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    billingInvoicesSingleMock.mockReset();
+    billingInvoicesUpdateSingleMock.mockReset();
+    createServiceRoleClientMock.mockReset();
+    awardClaimsLimit.mockResolvedValue({ data: [], count: 0, error: null });
     calendarRead.mockResolvedValue({ data: { time_zone: "America/Los_Angeles", home_country_code: "US" }, error: null });
     const conditions = { eq: billingInvoicesUpdateEqMock, filter: billingInvoicesUpdateFilterMock, select: billingInvoicesUpdateSelectMock };
     billingInvoicesUpdateEqMock.mockReturnValue(conditions);
@@ -116,6 +121,8 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
         id: "77777777-7777-4777-8777-777777777777",
         workspace_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
         project_id: "11111111-1111-4111-8111-111111111111",
+        awarded_amount: "1000.00",
+        latest_handoff_revision_id: null,
       },
       error: null,
     });
@@ -155,10 +162,25 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
     );
 
     expect(response.status).toBe(200);
+    expect(fundingAwardsSelectMock).toHaveBeenCalledWith("id, awarded_amount, latest_handoff_revision_id");
+    expect(billingInvoicesSelectMock).toHaveBeenCalledWith("id, status, amount", { count: "exact" });
+    expect(billingInvoicesEqMock).toHaveBeenCalledWith("funding_award_id", "77777777-7777-4777-8777-777777777777");
+    expect(awardClaimsLimit).toHaveBeenCalledExactlyOnceWith(1000);
     expect(billingInvoicesUpdateMock).toHaveBeenCalledWith({
       project_id: "11111111-1111-4111-8111-111111111111",
       funding_award_id: "77777777-7777-4777-8777-777777777777",
     });
+  });
+
+  it("refuses relinking a claimed invoice when the other requests are incomplete", async () => {
+    awardClaimsLimit.mockResolvedValueOnce({ data: [], count: 1, error: null });
+    const response = await patchInvoice(
+      jsonRequest({ ...workspace, fundingAwardId: "77777777-7777-4777-8777-777777777777" }),
+      invoiceParams
+    );
+    expect(response.status).toBe(503);
+    expect((await response.json()).error).toContain("ceiling was not checked");
+    expect(billingInvoicesUpdateMock).not.toHaveBeenCalled();
   });
 
   it("reports a zero-row update as a refused write, not as an opaque failure", async () => {

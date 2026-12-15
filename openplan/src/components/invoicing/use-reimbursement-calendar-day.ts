@@ -1,30 +1,37 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useRef, useSyncExternalStore } from "react";
 import { todayIn, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
-/** Keep an open reimbursement form on its workspace day, including after sleep. */
+const noDay = () => "";
+
+/** Follow the workspace clock only while an open form needs an automatic date. */
 export function useReimbursementCalendarDay(calendar: WorkspaceCalendar | null, watching = true) {
   const timeZone = calendar?.timeZone;
-  const [today, setToday] = useState(() => timeZone ? todayIn(timeZone) : "");
-  const refreshToday = useCallback(() => {
-    const day = timeZone ? todayIn(timeZone) : "";
-    setToday(day);
-    return day;
-  }, [timeZone]);
+  const notify = useRef<(() => void) | null>(null);
+  const readDay = useCallback(() => timeZone ? todayIn(timeZone) : "", [timeZone]);
 
-  useEffect(() => {
-    refreshToday();
-    if (!timeZone || !watching) return;
-    const timer = window.setInterval(refreshToday, 30_000);
-    window.addEventListener("focus", refreshToday);
-    document.addEventListener("visibilitychange", refreshToday);
+  const subscribe = useCallback((onChange: () => void) => {
+    if (!timeZone || !watching) return () => {};
+    notify.current = onChange;
+    const timer = window.setInterval(onChange, 30_000);
+    window.addEventListener("focus", onChange);
+    document.addEventListener("visibilitychange", onChange);
     return () => {
+      notify.current = null;
       window.clearInterval(timer);
-      window.removeEventListener("focus", refreshToday);
-      document.removeEventListener("visibilitychange", refreshToday);
+      window.removeEventListener("focus", onChange);
+      document.removeEventListener("visibilitychange", onChange);
     };
-  }, [timeZone, refreshToday, watching]);
+  }, [timeZone, watching]);
 
+  const today = useSyncExternalStore(subscribe, watching ? readDay : noDay, noDay);
+
+  // A date field can receive focus or be submitted between clock updates.
+  const refreshToday = useCallback(() => {
+    const day = readDay();
+    if (day !== today) notify.current?.();
+    return day;
+  }, [readDay, today]);
   return { today, refreshToday };
 }

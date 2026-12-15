@@ -138,11 +138,23 @@ describe.each(lanes)("ordinary close-out payment calendar: %s", (lane) => {
     assertScopedReads();
   });
 
-  it("ignores a client-supplied calendar day when checking future payment", async () => {
+  it("prevents a client-supplied calendar day from allowing a future payment", async () => {
     rows[0].paid_date = "2026-12-15";
     const response = await send({ calendarDate: "2026-12-20", today: "2026-12-20", timeZone: "UTC" });
-    expect(response.status).toBe(422);
+    if (lane === "PATCH earned") {
+      // Award edits reject unknown fields before any financial review.
+      expect(response.status).toBe(400);
+      expect((await response.json()).error).toBe("Invalid funding award payload");
+      expect(calendarRead).not.toHaveBeenCalled();
+      expect(invoiceSelect).not.toHaveBeenCalled();
+    } else {
+      // The dedicated closeout endpoint ignores unrecognized fields.
+      expect(response.status).toBe(422);
+      expect((await response.json()).details).toContain("Today is 2026-12-14 (America/Los_Angeles)");
+      assertScopedReads();
+    }
     expect(mocks.command).not.toHaveBeenCalled();
+    expect(mocks.posture).not.toHaveBeenCalled();
   });
 
   it.each(["infinity", "-infinity", "2026-02-30", "2025-02-29", "0000-01-01", "2026-12-14T00:00:00Z", "", "10000-01-01"])(
@@ -256,7 +268,7 @@ describe.each(lanes)("ordinary close-out payment calendar: %s", (lane) => {
   });
 
   it("retains one decision day when the invoice read crosses workspace midnight", async () => {
-    // The SQL command reports PT409 if the calendar turns after review.
+    // Migration 20261215000300 returns PT409 if the calendar turns after review.
     const message = "The workspace day changed. Review the closeout again";
     mocks.command.mockResolvedValueOnce({ outcome: "refused", status: 409, message, detail: null });
     moveClockDuringInvoiceRead = true;

@@ -2810,31 +2810,6 @@ function checkWorksheetText(journey, rule, pdfLabel, pages, position) {
     return lines.slice(order[index].end, index + 1 < order.length ? order[index + 1].start : lines.length);
   };
 
-  checkWorksheetPosition(journey, rule, pdfLabel, body("position"), position);
-  checkWorksheetRequests(rule, pdfLabel, body("invoices"), position);
-
-  // No cost entries were made, so the section says so and prints no amount, with or without cents.
-  const costs = body("costs").join("\n");
-  if (!pdfTextHasPhrase(costs, sheet.costsNone)) refuse(`${pdfLabel} "${sheet.sections.costs}" does not say "${sheet.costsNone}"`);
-  if (amountMarks(costs).some((count) => count > 0)) refuse(`${pdfLabel} "${sheet.sections.costs}" prints an amount, but the record enters no cost`);
-
-  // Every amount in the worksheet is one a rule read (review 97, M16 to M20; review 99,
-  // A1 to A4): the money rows due at the download that hold an entry, and three per
-  // request row. Both marks of an amount are counted, a currency sign before a digit
-  // and a number with cents, so an amount with no sign, a spaced or full-width sign, or
-  // no cents is still counted.
-  const moneyRows = sheet.positionRows.filter((row) => !row.kind && (!row.whenClosed || position.closed) && position[row.figure] !== null).length;
-  const expectedAmounts = moneyRows + 3 * position.requests.length;
-  const [signs, numbers, commaCents, currencyWords] = amountMarks(lines.join("\n"));
-  if (signs !== expectedAmounts || numbers !== expectedAmounts || commaCents > 0 || currencyWords > 0) {
-    refuse(`${pdfLabel} prints ${signs} currency signs and ${numbers} amounts with cents${commaCents + currencyWords > 0 ? `, and ${commaCents + currencyWords} amounts written with comma cents or a currency word` : ""}; the ${moneyRows} money rows due at the download and its ${position.requests.length} request rows hold ${expectedAmounts} of each and no other, so an amount no rule read is on the worksheet`);
-  }
-
-  // The process is the role's profile, chosen by the workspace's place.
-  const processLine = sheet.processLine.replace("{profileName}", rule.profiles.byRole[journey.role].profileName);
-  if (!pdfTextHasPhrase(body("process").join("\n"), processLine)) refuse(`${pdfLabel} does not print "${processLine}"`);
-  if (printsAnywhere(sheet.interimNotice)) refuse(`${pdfLabel} says "${sheet.interimNotice}"; the workspace's own place must choose its profile`);
-
   // What the worksheet must not say (the lead's rule 8), also read as one flow with each
   // page's footer, the fixed note above it and the blank lines around them left out, so a
   // phrase that continues on the next page reads whole (review 97, W25).
@@ -2862,6 +2837,32 @@ function checkWorksheetText(journey, rule, pdfLabel, pages, position) {
   for (const phrase of rule.refusedPhrases.phrases) {
     if (printsRefused(phrase)) refuse(`${pdfLabel} prints "${phrase}", which this job refuses anywhere in the worksheet`);
   }
+
+  checkWorksheetPosition(journey, rule, pdfLabel, body("position"), position);
+  checkWorksheetRequests(rule, pdfLabel, body("invoices"), position);
+
+  // No cost entries were made, so the section says so and prints no amount, with or without cents.
+  const costs = body("costs").join("\n");
+  if (!pdfTextHasPhrase(costs, sheet.costsNone)) refuse(`${pdfLabel} "${sheet.sections.costs}" does not say "${sheet.costsNone}"`);
+  if (amountMarks(costs).some((count) => count > 0)) refuse(`${pdfLabel} "${sheet.sections.costs}" prints an amount, but the record enters no cost`);
+
+  // Every amount in the worksheet is one a rule read (review 97, M16 to M20; review 99,
+  // A1 to A4): the money rows due at the download that hold an entry, and three per
+  // request row. Both marks of an amount are counted, a currency sign before a digit
+  // and a number with cents, so an amount with no sign, a spaced or full-width sign, or
+  // no cents is still counted.
+  const moneyRows = sheet.positionRows.filter((row) => !row.kind && (!row.whenClosed || position.closed) && position[row.figure] !== null).length;
+  const expectedAmounts = moneyRows + 3 * position.requests.length;
+  const [signs, numbers, commaCents, currencyWords] = amountMarks(lines.join("\n"));
+  if (signs !== expectedAmounts || numbers !== expectedAmounts || commaCents > 0 || currencyWords > 0) {
+    refuse(`${pdfLabel} prints ${signs} currency signs and ${numbers} amounts with cents${commaCents + currencyWords > 0 ? `, and ${commaCents + currencyWords} amounts written with comma cents or a currency word` : ""}; the ${moneyRows} money rows due at the download and its ${position.requests.length} request rows hold ${expectedAmounts} of each and no other, so an amount no rule read is on the worksheet`);
+  }
+
+  // The process is the role's profile, chosen by the workspace's place.
+  const processLine = sheet.processLine.replace("{profileName}", rule.profiles.byRole[journey.role].profileName);
+  if (!pdfTextHasPhrase(body("process").join("\n"), processLine)) refuse(`${pdfLabel} does not print "${processLine}"`);
+  if (printsAnywhere(sheet.interimNotice)) refuse(`${pdfLabel} says "${sheet.interimNotice}"; the workspace's own place must choose its profile`);
+
   checkWorksheetFormNames(rule, pdfLabel, `${everywhere}\n\n${flow}`);
 }
 
