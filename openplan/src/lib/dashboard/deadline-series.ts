@@ -24,21 +24,23 @@ export function deadlinesByMonthSeries(
   if (buckets.every((bucket) => bucket.count === 0)) {
     return {
       points: [],
-      blockedReason: "Nothing is due in the next three months.",
-      blockedKind: "empty",
+      blockedReason: capped
+        ? "Only part of the deadline list was available. Check My Work for dates."
+        : "No deadlines are listed for these months.",
+      blockedKind: capped ? "truncated" : "empty",
       max: 0,
     };
   }
-  const points = buckets.map((bucket) => ({
-    label: bucket.label,
-    value: bucket.count,
-    detail: `${bucket.count} due in ${bucket.label}`,
-  }));
+  const points = buckets.map((bucket) => {
+    const label = `${bucket.label} ${bucket.month.slice(0, 4)}`;
+    const formattedValue = `${bucket.count} ${capped ? "listed" : "due"}`;
+    return { label, value: bucket.count, formattedValue, detail: `${formattedValue} in ${label}` };
+  });
   return {
     points,
     blockedReason: null,
     blockedKind: null,
     max: Math.max(...points.map((point) => point.value)),
-    footnote: capped ? "At least this many: some sources returned more items than were read." : undefined,
+    footnote: capped ? "Only part of the list was available. More deadlines may be due." : undefined,
   };
 }
