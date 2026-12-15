@@ -182,6 +182,7 @@ const ring = width => ({
 const outlineRow = {width:390, outline:'solid', ring:ring(390)};
 good(() => S.validateFocusRing(outlineRow));
 good(() => S.validateFocusRing({...outlineRow,ring:{...ring(390),color:'rgb(0, 0, 0)'}}));
+good(() => S.validateFocusRing({...outlineRow,ring:{...ring(390),color:'rgb(250, 110, 0)'}}));
 for (const edge of ['left','top','right','bottom']) {
   const test = ring(390);
   const sign = edge === 'top' || edge === 'left' ? 1 : -1;
@@ -191,7 +192,8 @@ for (const edge of ['left','top','right','bottom']) {
   test.gaps[edge] = 1;
   bad(() => S.validateFocusRing({...outlineRow,ring:test}), new RegExp('Clipped keyboard outline at '+edge));
 }
-for (const change of [{clear:false},{offset:0},{thickness:0},{color:'transparent'},{panel:false},{width:1440}]) {
+for (const change of [{clear:false},{offset:0},{thickness:0},{color:'transparent'},
+  {color:'rgba(0, 0, 0, 0)'},{color:'color(srgb 0 0 0 / 0)'},{panel:false},{width:1440}]) {
   bad(() => S.validateFocusRing({...outlineRow,ring:{...ring(390),...change}}), /keyboard outline/);
 }
 bad(() => S.validateFocusRing({...outlineRow,outline:'none'}), /keyboard outline/);

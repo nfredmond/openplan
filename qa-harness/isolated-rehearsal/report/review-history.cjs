@@ -269,5 +269,6 @@ async function exercise(ctx,create,artifact) {
     history.complete=true;
     note('checked');
   });
+  await require('./report-workspaces.cjs').exercise(ctx,pins,gate);
 }
 module.exports={exercise};

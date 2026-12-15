@@ -430,6 +430,14 @@ def overview_complete(result,folder,build):
                       '-v','ON_ERROR_STOP=1','-c',sql)
     receipt['review']=verify(folder,result,PIN,receipt['operator'],build,LABEL,read)
     record('Checked the owner hold, full history, selected project, downloaded report and navigation controls')
+    original = CHECKS/'report'/'runs'/LABEL
+    for path in ('observations.json','pages/report-workspaces.json','pages/review-history.json'):
+        require(digest(original/path)==digest(folder/path),'owner observation copy')
+    verify_workspaces = runpy.run_path(str(CHECKS/'report-workspaces.py'))['verify']
+    receipt['workspaces']=verify_workspaces(original,result,PIN,receipt['operator'],build,LABEL,read)
+    for img in json.loads((original/'pages/report-workspaces.json').read_bytes())['images']:
+        require(digest(folder/img['file'])==img['sha256'],'workspace image copy')
+    record('Checked four owner visits and the original and second workspace records')
     return True
 
 def delivery_complete(role,result,folder,build):
@@ -562,6 +570,8 @@ def exercise(role,web,build):
         if PROJECT_RUN:
             extra.update(CHECK_PROJECT_SUGGESTION='1', PROJECT_OPERATOR=receipt['operator'], PROJECT_CI_APP=os.environ['PIN'])
         if OVERVIEW and role=='report':
+            require(os.environ.get('GITHUB_ACTIONS')=='true' and os.environ.get('RUNNER_OS')=='Linux','isolated Linux runner')
+            extra.update(GITHUB_ACTIONS=os.environ['GITHUB_ACTIONS'],RUNNER_OS=os.environ['RUNNER_OS'])
             extra.update(REVIEW_OPERATOR=receipt['operator'],REVIEW_LABEL=LABEL,REVIEW_APP=PIN,REVIEW_SCOPE='overview461')
         rc=launch('node',*args,env=dict(ENV,**extra),seconds=1600)
     except sp.TimeoutExpired:
@@ -771,6 +781,7 @@ def main():
                 and re.fullmatch(r'ci[1-9][0-9]+a1',LABEL),'review pins')
         for f in ['report/review-nav.cjs','report/review-history.cjs','report/review-pin.cjs','report/report-browser.cjs',
                   'report/report-steps.cjs','report/contrast-check.cjs','queue/queue-browser.cjs',
+                  'report/report-workspaces.cjs','report-workspaces.py',
                   'queue/queue-steps.cjs','queue/queue-guards.cjs','queue/offline-controls.cjs','review-history.py','run.py']:
             require(digest(CHECKS/f)==digest(ROOT/'operator'/'qa-harness'/'isolated-rehearsal'/f),'review source')
             if f.endswith('.cjs'): require(launch('node','--check',CHECKS/f)==0,'review syntax')

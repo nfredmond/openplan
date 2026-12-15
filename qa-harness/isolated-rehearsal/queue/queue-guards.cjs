@@ -128,7 +128,7 @@ function validateFocusRing(row) {
   const r = row.ring;
   assert.ok(r && r.width === row.width && r.height === 900 && r.panel === true &&
     row.outline === 'solid' && r.thickness === 3 && r.offset === 3 &&
-    typeof r.color === 'string' && r.color.length > 0 && !/transparent|, 0\)$|\/ 0\)$/.test(r.color), 'Missing keyboard outline');
+    typeof r.color === 'string' && r.color.length > 0 && !/transparent|^rgba\([^)]*,\s*0(?:\.0+)?\)$|\/\s*0(?:\.0+)?%?\)$/.test(r.color), 'Missing keyboard outline');
   for (const edge of ['left','top','right','bottom']) {
     const gap = (edge === 'left' || edge === 'top' ? r.box[edge] - r.clip[edge] : r.clip[edge] - r.box[edge])
       - r.thickness - r.offset;
