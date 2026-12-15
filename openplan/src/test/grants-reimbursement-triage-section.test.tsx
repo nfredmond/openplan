@@ -85,14 +85,15 @@ function row(id = "draft-1") {
 describe("Grants reimbursement triage counts and linkage copy", () => {
   it("shows one unlinked draft as a displayed follow-up without claiming award money", () => {
     render(<GrantsReimbursementTriageSection {...props()} />);
-    expect(screen.getByRole("heading", { name: "Workspace reimbursement follow-through queue" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Reimbursements to review" })).toBeInTheDocument();
     expect(screen.getByText("1 follow-up shown")).toBeInTheDocument();
     expect(screen.getByText(/including unlinked drafts and possible award matches/)).toBeInTheDocument();
-    expect(screen.getByText(/A possible match is not a saved link, and drafts are not claimed money/)).toBeInTheDocument();
-    expect(card("Award-linked records").querySelector(".module-summary-value")).toHaveTextContent(/^0$/);
-    expect(card("Award-linked records")).toHaveTextContent("Invoice records with a saved award link, including drafts.");
+    expect(screen.getByText(/Suggested matches still need a link\. Drafts do not count as claims/)).toBeInTheDocument();
+    expect(card("Award-linked invoices").querySelector(".module-summary-value")).toHaveTextContent(/^0$/);
+    expect(card("Award-linked invoices")).toHaveTextContent("Invoices with a saved award link, including drafts.");
     expect(card("Drafting").querySelector(".module-summary-value")).toHaveTextContent(/^0$/);
-    expect(card("Drafting")).toHaveTextContent("Award-linked drafts. Draft amounts are not claimed money.");
+    expect(card("Drafting")).toHaveTextContent("Draft invoices linked to awards. These amounts remain unclaimed.");
+    expect(card("Overdue")).toHaveTextContent("Linked invoices past their due date.");
     expect(row().getByText("Award Not linked")).toBeInTheDocument();
     expect(row().queryByText(/Possible award match/)).toBeNull();
     expect(row().getByText("Net $1,000.00")).toBeInTheDocument();
@@ -113,7 +114,7 @@ describe("Grants reimbursement triage counts and linkage copy", () => {
     const paid = invoice({ id: "paid-1", funding_award_id: "award-1", status: "paid", amount: 105000, net_amount: 105000 });
     render(<GrantsReimbursementTriageSection {...props([draft, paid], [closedAward])} />);
     expect(screen.getByText("1 follow-up shown")).toBeInTheDocument();
-    expect(card("Award-linked records").querySelector(".module-summary-value")).toHaveTextContent(/^1$/);
+    expect(card("Award-linked invoices").querySelector(".module-summary-value")).toHaveTextContent(/^1$/);
     expect(card("Drafting").querySelector(".module-summary-value")).toHaveTextContent(/^0$/);
     expect(row().getByText("Award Not linked")).toBeInTheDocument();
     expect(row().queryByText(/Possible award match|Possible award link|only eligible/)).toBeNull();
@@ -134,10 +135,10 @@ describe("Grants reimbursement triage counts and linkage copy", () => {
     render(<GrantsReimbursementTriageSection {...props(records, [award()])} />);
     expect(screen.getByText("5 follow-ups shown")).toBeInTheDocument();
     expect(document.querySelectorAll(".module-record-row")).toHaveLength(5);
-    expect(card("Award-linked records").querySelector(".module-summary-value")).toHaveTextContent(/^7$/);
+    expect(card("Award-linked invoices").querySelector(".module-summary-value")).toHaveTextContent(/^7$/);
     expect(card("Drafting").querySelector(".module-summary-value")).toHaveTextContent(/^7$/);
-    expect(screen.getByText(/Up to five invoice follow-ups are shown/)).toBeInTheDocument();
-    expect(screen.getByText(/Counts below cover all loaded records, not just the rows shown/)).toBeInTheDocument();
+    expect(screen.getByText(/This list shows up to five invoice follow-ups/)).toBeInTheDocument();
+    expect(screen.getByText(/Counts cover all invoices loaded for this page/)).toBeInTheDocument();
   });
 
   it("keeps a linked draft visible when five larger paid invoices precede it", () => {
@@ -148,7 +149,7 @@ describe("Grants reimbursement triage counts and linkage copy", () => {
     expect(screen.getByText("1 follow-up shown")).toBeInTheDocument();
     expect(row().getByText("SYNTHETIC-DRAFT-1")).toBeInTheDocument();
     expect(screen.queryByText("No reimbursement triage items shown")).toBeNull();
-    expect(card("Award-linked records").querySelector(".module-summary-value")).toHaveTextContent(/^6$/);
+    expect(card("Award-linked invoices").querySelector(".module-summary-value")).toHaveTextContent(/^6$/);
     expect(card("Drafting").querySelector(".module-summary-value")).toHaveTextContent(/^1$/);
   });
 
@@ -168,7 +169,7 @@ describe("Grants reimbursement triage counts and linkage copy", () => {
     expect(row().getByText("Possible award link")).toBeInTheDocument();
     expect(row().getByText(/Review a possible award link/)).toHaveTextContent("has an open spending status");
     expect(row().queryByText(/only eligible|exact relink|safe funding/i)).toBeNull();
-    expect(card("Possible award links")).toHaveTextContent("Unlinked records with a single possible award match on the same project. No award link is saved yet.");
+    expect(card("Possible award links")).toHaveTextContent("Invoices with one possible award on the same project. The link still needs confirmation.");
     expect(awardLinker).toHaveBeenCalledWith(expect.objectContaining({
       invoiceId: "draft-1", workspaceId: "workspace-1", projectId: "project-1",
       currentFundingAwardId: null, exactMatchFundingAwardId: "award-1", autoSelectExactMatch: true, canWrite: false,
@@ -220,7 +221,7 @@ describe("Grants reimbursement triage counts and linkage copy", () => {
     expect(row().getByText("Award Synthetic planning award")).toBeInTheDocument();
     expect(row().queryByText(/Possible award match/)).toBeNull();
     expect(statusAdvance).toHaveBeenCalledWith(expect.objectContaining({ currentStatus: status, invoiceId: record.id, canWrite: true }));
-    expect(card("In flight")).toHaveTextContent("Award-linked records in internal review, submitted, or approved for payment.");
+    expect(card("Awaiting review or payment")).toHaveTextContent("Linked invoices in internal review, submitted or approved for payment.");
     expect(row().getByRole("link", { name: "Open billing triage" })).toHaveAttribute("href", expect.stringContaining("relinkedInvoiceId=draft-1"));
     expect(summarizeBillingInvoiceRecords([record]).claimedGrossAmount).toBe(status === "draft" ? 0 : 1000);
   });

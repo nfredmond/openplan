@@ -207,7 +207,7 @@ describe("writeTextPdf typesetting", () => {
     for (let i = 0; i <= 36; i += 1) {
       const result = writeTextPdf(doc([
         ...Array.from({ length: i }, (): PdfBlock => ({ kind: "paragraph", text: "Record" })),
-        { kind: "heading", level: 1, text: "Recorded costs" },
+        { kind: "heading", level: 1, text: "Recorded costs", keepWithNext: true },
         { kind: "paragraph", text: "Unassessed. " + "costs ".repeat(42) + "See terms." },
       ]));
       const pages = [...asText(result.bytes).matchAll(/\nstream\n([\s\S]*?)\nendstream/g)].map((match) => match[1]);
@@ -219,6 +219,24 @@ describe("writeTextPdf typesetting", () => {
       expect((pages[pageIndex].match(/costs\b/g) ?? [])).toHaveLength(43);
     }
     expect([...pagesWithWarning]).toEqual([0, 1]);
+  });
+
+  // Blind category: this checks the built-in page streams, not Chrome or visual layout.
+  it.each(["heading", "title"] as const)("preserves legacy %s pagination without an opt-in", (kind) => {
+    const heading: PdfBlock = kind === "heading"
+      ? { kind, level: 1, text: "Legacy heading" }
+      : { kind, text: "Legacy heading" };
+    const result = writeTextPdf(doc([
+      ...Array.from({ length: kind === "heading" ? 27 : 28 }, (): PdfBlock => ({ kind: "paragraph", text: "Record" })),
+      heading,
+      { kind: "paragraph", text: "Unassessed. " + "costs ".repeat(42) + "See terms." },
+    ]));
+    const pages = [...asText(result.bytes).matchAll(/\nstream\n([\s\S]*?)\nendstream/g)].map((match) => match[1]);
+    expect(pages).toHaveLength(2);
+    expect(pages[0]).toContain("(Legacy heading)");
+    expect(pages[0]).toContain("(Unassessed.");
+    expect(pages[0]).not.toContain("See terms.)");
+    expect(pages[1]).toContain("See terms.)");
   });
 
   it("preserves the empty checklist box and its measured width", () => {

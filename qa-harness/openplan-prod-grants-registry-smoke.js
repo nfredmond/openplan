@@ -464,7 +464,7 @@ async function main() {
     await reimbursementComposer.getByRole('button', { name: /save invoice record/i }).click();
     await reimbursementComposer.getByText(/Invoice record saved\./i).waitFor({ timeout: 30000 });
     await awardStackSection.getByText(/Invoice drafting started/i).waitFor({ timeout: 30000 });
-    const reimbursementQueueSection = page.locator('article').filter({ has: page.getByRole('heading', { name: /Workspace reimbursement follow-through queue/i }) }).first();
+    const reimbursementQueueSection = page.locator('article').filter({ has: page.getByRole('heading', { name: /Reimbursements to review/i }) }).first();
     await reimbursementQueueSection.waitFor({ timeout: 30000 });
     await reimbursementQueueSection.getByRole('link', { name: /Open billing triage/i }).first().waitFor({ timeout: 30000 });
     notes.push('Created the first award-linked reimbursement invoice directly from `/grants`, advanced the stack into drafting posture, and surfaced it in the workspace reimbursement queue with a direct billing triage handoff.');
@@ -524,7 +524,7 @@ async function main() {
 
     await page.goto(`${productionBaseUrl}/grants`, { waitUntil: 'networkidle' });
     await page.getByRole('heading', { name: /^grants$/i }).waitFor({ timeout: 30000 });
-    const refreshedQueueSection = page.locator('article').filter({ has: page.getByRole('heading', { name: /Workspace reimbursement follow-through queue/i }) }).first();
+    const refreshedQueueSection = page.locator('article').filter({ has: page.getByRole('heading', { name: /Reimbursements to review/i }) }).first();
     await refreshedQueueSection.getByText(unlinkedInvoiceNumber, { exact: false }).waitFor({ timeout: 30000 });
 
     const refreshedGrantsCommandQueueSection = page.locator('article').filter({ has: page.getByRole('heading', { name: /What should move next on the grants lane/i }) }).first();
@@ -540,7 +540,7 @@ async function main() {
 
     await page.goto(`${productionBaseUrl}/grants`, { waitUntil: 'networkidle' });
     await page.getByRole('heading', { name: /^grants$/i }).waitFor({ timeout: 30000 });
-    const refreshedQueueSectionAfterQueueHandoff = page.locator('article').filter({ has: page.getByRole('heading', { name: /Workspace reimbursement follow-through queue/i }) }).first();
+    const refreshedQueueSectionAfterQueueHandoff = page.locator('article').filter({ has: page.getByRole('heading', { name: /Reimbursements to review/i }) }).first();
     await refreshedQueueSectionAfterQueueHandoff.getByText(unlinkedInvoiceNumber, { exact: false }).waitFor({ timeout: 30000 });
     const exactRelinkRow = refreshedQueueSectionAfterQueueHandoff.locator('.module-record-row').filter({ has: page.getByRole('heading', { name: unlinkedInvoiceNumber, exact: false }) }).first();
     await exactRelinkRow.getByText('Possible award link', { exact: true }).waitFor({ timeout: 30000 });

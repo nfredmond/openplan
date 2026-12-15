@@ -32,8 +32,8 @@
  */
 
 export type PdfBlock =
-  | { kind: "title"; text: string }
-  | { kind: "heading"; level: 1 | 2 | 3; text: string }
+  | { kind: "title"; text: string; keepWithNext?: boolean }
+  | { kind: "heading"; level: 1 | 2 | 3; text: string; keepWithNext?: boolean }
   | { kind: "paragraph"; text: string }
   | { kind: "listItem"; text: string }
   | { kind: "row"; cells: string[]; repeatOnBreak?: boolean }
@@ -423,10 +423,12 @@ function layout(
 
     if (lines.length === 0) continue;
 
-    // A short explanation can reverse the meaning of the figures above it.
-    // Keep up to three lines with its heading, including the intervening space.
-    let needed = style.leading;
-    if (block.kind === "heading" || block.kind === "title") {
+    // Preserve existing report pagination unless the document opts in to keeping
+    // a short explanation with its heading, including the intervening space.
+    let needed = block.kind === "heading" || block.kind === "title"
+      ? lines.length * style.leading + STYLES.paragraph.leading
+      : style.leading;
+    if ((block.kind === "heading" || block.kind === "title") && block.keepWithNext) {
       const next = doc.blocks[index + 1];
       const paragraph = STYLES.paragraph;
       const following = next?.kind === "paragraph"

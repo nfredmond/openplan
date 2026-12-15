@@ -428,7 +428,7 @@ function InvoiceRecordComposerSession({
                   </div>
                 </dl>
                 <p className="mt-5 border-l-2 border-[color:var(--pine)] bg-[color:var(--pine)]/6 px-3 py-3 text-sm text-foreground">
-                  Check the workspace, project and recorded reimbursement process before saving.
+                  Check the workspace, project and reimbursement process before saving.
                   Staff prepare any required funder forms and certifications separately.
                 </p>
               </aside>
@@ -702,7 +702,7 @@ function InvoiceRecordComposerSession({
           </div>
         </div>
         <p className="mt-4 text-sm text-muted-foreground">
-          You can review the invoice register. Only workspace owners and administrators can add or change invoice records.
+          You can review the invoice register. Only workspace owners and administrators can add or change invoices.
         </p>
       </article>
     );

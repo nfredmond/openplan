@@ -587,6 +587,7 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
       expect(state.conditions).toEqual([[
         ["id", "eq", state.invoice.id], ["project_id", "is", null], ["funding_award_id", "is", null],
         ["status", "eq", "draft"], ["workspace_id", "eq", workspace.workspaceId], ["amount", "eq", "400.00"],
+        ["invoice_date", "is", null],
       ]]);
       expect(state.saved).toEqual([{ project_id: projectId, funding_award_id: awardId }]);
     });
@@ -666,12 +667,12 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
       }), invoiceParams)).status).toBe(409);
       expect(billingInvoicesUpdateMock).not.toHaveBeenCalled();
     });
-    const races = ["project_id", "funding_award_id", "status", "workspace_id", "amount"].flatMap(column =>
+    const races = ["project_id", "funding_award_id", "status", "workspace_id", "amount", "invoice_date"].flatMap(column =>
       ["status", "link", "unlink"].flatMap(operation => [false, true].map(legacy => ({ column, operation, legacy })))
     );
     it.each(races)("refuses a concurrent $column change during $operation with legacy=$legacy", async ({ column, operation, legacy }) => {
       const state = arrange();
-      const changed = column === "status" ? "rejected" : column === "amount" ? "800.00" : otherId;
+      const changed = column === "status" ? "rejected" : column === "amount" ? "800.00" : column === "invoice_date" ? "2026-12-14" : otherId;
       state.pendingProfile = legacy; state.beforeWrite = () => { state.invoice[column] = changed; };
       const body = operation === "status" ? { status: "rejected", rejectionReason: "Returned" } : {
         fundingAwardId: operation === "unlink" ? null : awardId,
@@ -716,8 +717,21 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
       state.beforeWrite = () => { Object.assign(state.invoice, { project_id: null, funding_award_id: null, status: null, amount: null }); };
       expect((await patchInvoice(jsonRequest({ ...workspace, status: "rejected", rejectionReason: "Returned" }), invoiceParams)).status).toBe(200);
       expect(state.conditions[0].filter(([, operator]) => operator === "is")).toEqual([
-        ["project_id", "is", null], ["funding_award_id", "is", null], ["status", "is", null], ["amount", "is", null],
+        ["project_id", "is", null], ["funding_award_id", "is", null], ["status", "is", null], ["amount", "is", null], ["invoice_date", "is", null],
       ]);
+    });
+    it.each([false, true])("requires a reviewed date to match even after fallback with legacy=%s", async legacy => {
+      const state = arrange();
+      state.invoice.invoice_date = "2026-12-10";
+      state.pendingProfile = legacy;
+      state.beforeWrite = () => { state.invoice.invoice_date = "2026-12-09"; };
+      const response = await patchInvoice(jsonRequest({ ...workspace, fundingAwardId: awardId, reviewedLink }), invoiceParams);
+      expect(response.status).toBe(409);
+      expect((await response.json()).error).toContain("Reload the request and check the award");
+      expect(state.saved).toEqual([]);
+      expect(state.invoice.invoice_date).toBe("2026-12-09");
+      expect(state.conditions).toHaveLength(legacy ? 2 : 1);
+      for (const conditions of state.conditions) expect(conditions).toContainEqual(["invoice_date", "eq", "2026-12-10"]);
     });
     it("refuses a reviewed link matching zero rows without a legacy retry", async () => {
       const state = arrange();

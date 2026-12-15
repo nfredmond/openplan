@@ -237,19 +237,50 @@ describe("the reimbursement lane's 'Net requested' tile", () => {
     expect(narrative.textContent).not.toContain("$244,000.33");
   });
 
-  it("keeps settled history and resubmission while the follow-up queue contains active claims only", async () => {
-    await renderLane();
-    const queue = screen.getByText("Priority cleanup queue").parentElement?.parentElement?.parentElement;
-    if (!queue) throw new Error("Missing follow-up queue");
-    expect(within(queue).getByText("RB-002")).toBeInTheDocument();
-    expect(within(queue).getByText("RB-004")).toBeInTheDocument();
-    expect(within(queue).queryByText("RB-001")).toBeNull();
-    expect(within(queue).queryByText("RB-003")).toBeNull();
-    expect(within(queue).getAllByRole("link", { name: "Fix now in register" })).toHaveLength(2);
-    expect(document.querySelector("#invoice-record-invoice-1")).toHaveTextContent("RB-001");
-    const rejected = document.querySelector<HTMLElement>("#invoice-record-invoice-3");
-    if (!rejected) throw new Error("Missing rejected history");
-    expect(within(rejected).getByRole("link", { name: "Resubmit" })).toHaveAttribute("href", "/invoicing?resubmit=invoice-3#record-invoice");
+  it("keeps settled history and resubmission while the follow-up queue contains active records only", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-15T12:00:00.000Z"));
+    try {
+      await renderLane();
+      const queue = screen.getByText("Invoices to review").closest<HTMLElement>("div.mt-4");
+      if (!queue) throw new Error("Missing follow-up queue");
+      expect(within(queue).getByText("Top 2")).toBeInTheDocument();
+      expect(within(queue).getByText("Up to three follow-ups are shown. Paid and rejected invoices stay in the register.")).toBeInTheDocument();
+      const followUps = within(queue).getAllByRole("listitem");
+      // Both are linked and overdue. The larger draft ranks first without becoming claimed money.
+      expect(followUps.map((row) => within(row).getByText(/^RB-/).textContent)).toEqual(["RB-004", "RB-002"]);
+      expect(within(followUps[0]).getByText("$50,000.00")).toBeInTheDocument();
+      expect(within(followUps[0]).getByText("Draft")).toBeInTheDocument();
+      expect(within(followUps[1]).getByText("$29,999.83")).toBeInTheDocument();
+      expect(within(followUps[1]).getByText("Submitted")).toBeInTheDocument();
+      expect(within(queue).queryByText("RB-001")).toBeNull();
+      expect(within(queue).queryByText("RB-003")).toBeNull();
+      for (const [position, invoiceId] of [[0, "invoice-4"], [1, "invoice-2"]] as const) {
+        const row = followUps[position];
+        expect(within(row).getByText("Award-linked")).toBeInTheDocument();
+        expect(within(row).getByText("Overdue")).toBeInTheDocument();
+        expect(within(row).getByText("Project Ridge Corridor · Due 2026-12-01")).toBeInTheDocument();
+        expect(within(row).getByRole("link", { name: "Review in register" })).toHaveAttribute(
+          "href",
+          `/invoicing?workspaceId=workspace-1&linkage=linked&overdue=overdue&projectId=project-1&focusInvoiceId=${invoiceId}#invoice-record-${invoiceId}`
+        );
+      }
+      expect(within(queue).queryByRole("link", { name: "Open in register" })).toBeNull();
+      // Follow-up priority does not put the draft or refused request into claimed totals.
+      expect(screen.getByText("Net requested").parentElement).toHaveTextContent("$130,000.33");
+      expect(screen.getByText("Outstanding").parentElement).toHaveTextContent("$29,999.83");
+      expect(screen.getByText("Net requested against awards").parentElement).toHaveTextContent("$130,000.33");
+      const paid = document.querySelector<HTMLElement>("#invoice-record-invoice-1");
+      const rejected = document.querySelector<HTMLElement>("#invoice-record-invoice-3");
+      if (!paid || !rejected) throw new Error("Missing settled history");
+      expect(paid).toHaveTextContent("RB-001");
+      expect(paid).toHaveTextContent("$100,000.50");
+      expect(rejected).toHaveTextContent("RB-003");
+      expect(rejected).toHaveTextContent("$64,000.00");
+      expect(within(rejected).getByRole("link", { name: "Resubmit" })).toHaveAttribute("href", "/invoicing?resubmit=invoice-3#record-invoice");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("uses reimbursement copy on the funder register and its empty state", async () => {
@@ -275,7 +306,7 @@ describe("the reimbursement lane's 'Net requested' tile", () => {
     await renderLane({ projectId: "project-1", focusInvoiceId: "outside" }, false);
     expect(screen.queryByText("OUTSIDE")).toBeNull();
     expect(document.querySelector("#invoice-record-outside")).toBeNull();
-    expect(screen.queryByRole("link", { name: "Fix now in register" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Review in register" })).toBeNull();
     const links = screen.getAllByRole("link", { name: "Open in register" });
     expect(links).toHaveLength(2);
     for (const link of links) {

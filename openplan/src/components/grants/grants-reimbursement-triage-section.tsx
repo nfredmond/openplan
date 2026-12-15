@@ -85,9 +85,9 @@ export function GrantsReimbursementTriageSection({
     <article id="grants-reimbursement-triage" className="module-section-surface">
       <div className="module-section-header">
         <div className="module-section-heading">
-          <h2 className="module-section-title">Workspace reimbursement follow-through queue</h2>
+          <h2 className="module-section-title">Reimbursements to review</h2>
           <p className="module-section-description">
-            Up to five invoice follow-ups are shown, including unlinked drafts and possible award matches. Counts below cover all loaded records, not just the rows shown. A possible match is not a saved link, and drafts are not claimed money.
+            This list shows up to five invoice follow-ups, including unlinked drafts and possible award matches. Counts cover all invoices loaded for this page. Suggested matches still need a link. Drafts do not count as claims.
           </p>
         </div>
         <StatusBadge tone={reimbursementPriorityQueue.length > 0 ? "warning" : "success"}>
@@ -99,29 +99,29 @@ export function GrantsReimbursementTriageSection({
 
       <div className="module-summary-grid cols-5 mt-5">
         <div className="module-summary-card">
-          <p className="module-summary-label">Award-linked records</p>
+          <p className="module-summary-label">Award-linked invoices</p>
           <p className="module-summary-value">{awardLinkedInvoicesCount}</p>
-          <p className="module-summary-detail">Invoice records with a saved award link, including drafts.</p>
+          <p className="module-summary-detail">Invoices with a saved award link, including drafts.</p>
         </div>
         <div className="module-summary-card">
           <p className="module-summary-label">Overdue</p>
           <p className="module-summary-value">{overdueLinkedInvoiceCount}</p>
-          <p className="module-summary-detail">Linked reimbursement records already past due.</p>
+          <p className="module-summary-detail">Linked invoices past their due date.</p>
         </div>
         <div className="module-summary-card">
           <p className="module-summary-label">Drafting</p>
           <p className="module-summary-value">{draftLinkedInvoiceCount}</p>
-          <p className="module-summary-detail">Award-linked drafts. Draft amounts are not claimed money.</p>
+          <p className="module-summary-detail">Draft invoices linked to awards. These amounts remain unclaimed.</p>
         </div>
         <div className="module-summary-card">
-          <p className="module-summary-label">In flight</p>
+          <p className="module-summary-label">Awaiting review or payment</p>
           <p className="module-summary-value">{inFlightLinkedInvoiceCount}</p>
-          <p className="module-summary-detail">Award-linked records in internal review, submitted, or approved for payment.</p>
+          <p className="module-summary-detail">Linked invoices in internal review, submitted or approved for payment.</p>
         </div>
         <div className="module-summary-card">
           <p className="module-summary-label">Possible award links</p>
           <p className="module-summary-value">{exactRelinkReadyCount}</p>
-          <p className="module-summary-detail">Unlinked records with a single possible award match on the same project. No award link is saved yet.</p>
+          <p className="module-summary-detail">Invoices with one possible award on the same project. The link still needs confirmation.</p>
         </div>
       </div>
 

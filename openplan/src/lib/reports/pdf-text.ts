@@ -137,6 +137,7 @@ export function htmlToPdfBlocks(html: string): PdfBlock[] {
   // side by side instead of becoming N stray paragraphs.
   let rowCells: string[] | null = null;
   let repeatOnBreak = false;
+  let keepHeadingsWithNext = false;
 
   const flushText = () => {
     const text = normalize(buffer);
@@ -155,8 +156,9 @@ export function htmlToPdfBlocks(html: string): PdfBlock[] {
     }
 
     const kind = current.kind ?? "paragraph";
-    if (kind === "title") blocks.push({ kind: "title", text });
-    else if (kind === "heading") blocks.push({ kind: "heading", level: current.level, text });
+    const headingOptions = keepHeadingsWithNext ? { keepWithNext: true } : {};
+    if (kind === "title") blocks.push({ kind: "title", text, ...headingOptions });
+    else if (kind === "heading") blocks.push({ kind: "heading", level: current.level, text, ...headingOptions });
     else if (kind === "listItem") blocks.push({ kind: "listItem", text });
     else blocks.push({ kind: "paragraph", text });
   };
@@ -198,6 +200,12 @@ export function htmlToPdfBlocks(html: string): PdfBlock[] {
         discardTag = tag;
       }
       continue;
+    }
+
+    // The worksheet opts in at the document root, covering its managed sections
+    // as well as local headings. Ordinary reports keep their existing blocks.
+    if (tag === "html") {
+      keepHeadingsWithNext = !isClosing && /\sdata-pdf-keep-headings(?:\s|>)/i.test(raw);
     }
 
     if (tag === "br") {

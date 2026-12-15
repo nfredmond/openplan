@@ -122,7 +122,7 @@ describe("InvoiceRecordComposer", () => {
     render(<InvoiceRecordComposer workspaceCalendar={{ timeZone: "UTC", source: "utc_fallback" }} workspaceId="w1" canWrite projects={[]} reimbursementProfile={resolvedBinding()} />);
     expect(screen.getByText("Record an invoice amount, retention, supporting document status and its project or funding award.")).toBeInTheDocument();
     openToMoney();
-    expect(screen.getByText("Check the workspace, project and recorded reimbursement process before saving. Staff prepare any required funder forms and certifications separately.")).toBeInTheDocument();
+    expect(screen.getByText("Check the workspace, project and reimbursement process before saving. Staff prepare any required funder forms and certifications separately.")).toBeInTheDocument();
     expect(screen.getByText("Record the status of supporting documents. Confirm separately which files the funder requires with the claim or retained by the agency.")).toBeInTheDocument();
     expect(screen.getByLabelText("Backup documents")).toHaveValue("pending");
   });
@@ -130,7 +130,7 @@ describe("InvoiceRecordComposer", () => {
   it("explains read-only access without offering invoice entry", () => {
     render(<InvoiceRecordComposer workspaceCalendar={{ timeZone: "UTC", source: "utc_fallback" }} workspaceId="w1" canWrite={false} projects={[]} />);
     expect(screen.getByText("Read-only for member role")).toBeInTheDocument();
-    expect(screen.getByText("You can review the invoice register. Only workspace owners and administrators can add or change invoice records.")).toBeInTheDocument();
+    expect(screen.getByText("You can review the invoice register. Only workspace owners and administrators can add or change invoices.")).toBeInTheDocument();
     expect(screen.queryByTestId("invoice-record-composer-open")).toBeNull();
     expect(screen.queryByRole("dialog")).toBeNull();
   });

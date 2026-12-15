@@ -926,7 +926,7 @@ export function buildReimbursementWorksheetHtml(data: ReimbursementWorksheetData
   const projectName = data.award.projectName?.trim();
 
   return `<!doctype html>
-<html lang="en">
+<html lang="en" data-pdf-keep-headings>
   <head>
     <meta charset="utf-8" />
     <title>${esc(WORKSHEET_DOCUMENT_TITLE)}: ${esc(awardTitle)}</title>

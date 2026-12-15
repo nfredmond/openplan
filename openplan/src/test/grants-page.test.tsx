@@ -699,21 +699,59 @@ describe("GrantsPage", () => {
     }
   });
 
-  it("fills all five follow-ups with active claims before applying the queue limit", async () => {
-    seedComposerStackAward();
-    const rows = ["paid", "rejected", "paid", "rejected", "paid", "draft", "internal_review", "submitted", "approved_for_payment", "submitted"].map((status, index) => ({
-      id: `follow-up-${index}`, project_id: "project-1", funding_award_id: index < 5 ? null : "award-1",
-      invoice_number: `FOLLOW-${index}`, status, amount: index < 5 ? 90000 : 100,
-      due_date: index === 9 ? "2020-01-01" : null, retention_percent: 0, retention_amount: 0,
-    }));
-    invoiceRecordsOrderMock.mockResolvedValue({ data: rows, error: null });
-    await renderPage({ tab: "awards" });
-    expect(screen.getByText("5 active follow-ups")).toBeInTheDocument();
-    for (const index of [0, 1, 2, 3, 4]) expect(document.querySelector(`#invoice-record-follow-up-${index}`)).toBeNull();
-    for (const index of [5, 6, 7, 8, 9]) expect(document.querySelector(`#invoice-record-follow-up-${index}`)).toHaveTextContent(`FOLLOW-${index}`);
-    expect(invoiceRecordsEqMock.mock.calls).toEqual([["workspace_id", "workspace-1"]]);
-    const columns = invoiceRecordsSelectMock.mock.calls[0][0].split(", ");
-    for (const column of ["id", "project_id", "funding_award_id", "status", "due_date", "amount", "retention_amount", "retention_percent"]) expect(columns).toContain(column);
+  it("fills all five follow-ups with active records before applying the queue limit", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-15T12:00:00.000Z"));
+    try {
+      seedComposerStackAward();
+      const rows = ["paid", "rejected", "paid", "rejected", "paid", "draft", "internal_review", "submitted", "approved_for_payment", "submitted", "draft"].map((status, index) => ({
+        id: `follow-up-${index}`, project_id: "project-1", funding_award_id: index < 5 ? null : "award-1",
+        invoice_number: `FOLLOW-${index}`, status, amount: index < 5 ? 90000 : index === 10 ? 50 : (index - 4) * 100,
+        due_date: index === 9 ? "2020-01-01" : null, retention_percent: 0, retention_amount: 0,
+      }));
+      invoiceRecordsOrderMock.mockResolvedValue({ data: rows, error: null });
+      await renderPage({ tab: "awards" });
+      const queue = screen.getByRole("heading", { name: "Reimbursements to review" }).closest("article");
+      if (!queue) throw new Error("Missing grants follow-up queue");
+      expect(within(queue).getByText("5 follow-ups shown")).toBeInTheDocument();
+      const shownRows = Array.from(queue.querySelectorAll<HTMLElement>('[id^="invoice-record-follow-up-"]'));
+      // The overdue $500 request leads, then $400/$300/$200 in flight, then the $100 draft.
+      // The sixth active record is a $50 draft. It counts below but falls outside the five shown.
+      expect(shownRows.map((row) => row.id)).toEqual([9, 8, 7, 6, 5].map((index) => `invoice-record-follow-up-${index}`));
+      for (const [position, invoiceNumber, status, amount] of [
+        [0, "FOLLOW-9", "Submitted", "$500.00"],
+        [1, "FOLLOW-8", "Approved For Payment", "$400.00"],
+        [2, "FOLLOW-7", "Submitted", "$300.00"],
+        [3, "FOLLOW-6", "Internal Review", "$200.00"],
+        [4, "FOLLOW-5", "Draft", "$100.00"],
+      ] as const) {
+        const row = shownRows[position];
+        expect(within(row).getByRole("heading", { name: invoiceNumber })).toBeInTheDocument();
+        expect(within(row).getByText(status)).toBeInTheDocument();
+        expect(within(row).getByText(amount)).toBeInTheDocument();
+        expect(row).toHaveTextContent("Award Safety corridor construction award");
+        expect(row).toHaveTextContent("Project Main Street Safety");
+        expect(within(row).getByRole("link", { name: "Open billing triage" })).toHaveAttribute(
+          "href",
+          `/invoicing?workspaceId=workspace-1&linkage=linked${position === 0 ? "&overdue=overdue" : ""}&projectId=project-1&focusInvoiceId=${row.id.slice("invoice-record-".length)}#${row.id}`
+        );
+      }
+      expect(within(shownRows[0]).getByText("Overdue")).toBeInTheDocument();
+      for (const row of shownRows.slice(1)) expect(within(row).queryByText("Overdue")).toBeNull();
+      // Counts describe the full six linked records, including the unshown draft.
+      for (const [label, count] of [["Award-linked invoices", "6"], ["Overdue", "1"], ["Drafting", "2"], ["Awaiting review or payment", "4"], ["Possible award links", "0"]] as const) {
+        const card = within(queue).getByText(label, { selector: ".module-summary-label" }).parentElement;
+        expect(card?.querySelector(".module-summary-value")).toHaveTextContent(new RegExp(`^${count}$`));
+      }
+      expect(invoiceStatusAdvanceMock).toHaveBeenCalledWith(expect.objectContaining({
+        invoiceId: "follow-up-9", workspaceId: "workspace-1", currentStatus: "submitted", canWrite: true,
+      }));
+      expect(invoiceRecordsEqMock.mock.calls).toEqual([["workspace_id", "workspace-1"]]);
+      const columns = invoiceRecordsSelectMock.mock.calls[0][0].split(", ");
+      for (const column of ["id", "project_id", "funding_award_id", "invoice_number", "status", "due_date", "amount", "net_amount", "retention_amount", "retention_percent"]) expect(columns).toContain(column);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it.each(["denied", "saved", "empty"] as const)("handles the %s narrative read on the focused opportunity", async (state) => {

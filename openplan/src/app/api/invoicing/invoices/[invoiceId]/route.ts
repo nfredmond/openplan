@@ -393,26 +393,36 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         rejection_reason: parsed.data.rejectionReason ?? undefined,
         paid_date: parsed.data.paidDate ?? undefined,
       };
-      // Both projections write only the invoice state used to decide this change.
-      const guardedUpdate = () => {
-        let write = supabase.from("billing_invoice_records").update(updatePayload)
+      // Both projections must compare the same invoice fields and confirm a
+      // single changed row. A concurrent date edit also invalidates the review.
+      const guardedUpdate = async (columns: typeof INVOICE_SELECT | typeof INVOICE_SELECT_LEGACY) => {
+        const result = await supabase.from("billing_invoice_records").update(updatePayload)
           .eq("id", invoice.id)
           .filter("project_id", invoice.project_id == null ? "is" : "eq", invoice.project_id ?? null)
           .filter("funding_award_id", invoice.funding_award_id == null ? "is" : "eq", invoice.funding_award_id ?? null)
           .filter("status", invoice.status == null ? "is" : "eq", invoice.status ?? null)
           .filter("workspace_id", invoice.workspace_id == null ? "is" : "eq", invoice.workspace_id ?? null)
-          .filter("amount", invoice.amount == null ? "is" : "eq", invoice.amount ?? null);
-        if (markingPaid) {
-          write = write.filter("invoice_date", invoice.invoice_date == null ? "is" : "eq", invoice.invoice_date ?? null);
+          .filter("amount", invoice.amount == null ? "is" : "eq", invoice.amount ?? null)
+          .filter("invoice_date", invoice.invoice_date == null ? "is" : "eq", invoice.invoice_date ?? null)
+          .select(columns)
+          .single();
+        if (writeMatchedNoRows(result)) {
+          if (exception || markingPaid || reviewedLink) {
+            throw new InvoiceUpdateRefusedError(
+              "The reviewed request no longer matches or cannot be updated. Reload the request and check the award before trying again.",
+              409
+            );
+          }
+          throw new InvoiceUpdateMatchedNoRowsError();
         }
-        return write;
+        return result;
       };
-      let { data, error } = await guardedUpdate().select(INVOICE_SELECT).single();
+      let { data, error } = await guardedUpdate(INVOICE_SELECT);
       if (error && looksLikePendingProfileSchema(error.message)) {
         if (markingPaid) throw new InvoiceUpdateRefusedError("The payment could not be saved. Check the installed database version.", 409);
         // Never retry an exception against a schema that may lack its custody rules.
         if (exception) throw new InvoiceUpdateRefusedError("The award explanation could not be saved. Check the installed database version.", 409);
-        ({ data, error } = await guardedUpdate().select(INVOICE_SELECT_LEGACY).single());
+        ({ data, error } = await guardedUpdate(INVOICE_SELECT_LEGACY));
       }
       if (error?.code === "23514" && error.hint === "ceiling_review_changed") {
         throw new InvoiceUpdateRefusedError(error.message, 409);
@@ -426,15 +436,6 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       }
       if (isWriteFailure(error)) {
         throw new Error(error?.message ?? "billing_invoice_update_failed");
-      }
-      if (writeMatchedNoRows({ data, error })) {
-        if (exception || markingPaid || reviewedLink) {
-          throw new InvoiceUpdateRefusedError(
-            "The reviewed request no longer matches or cannot be updated. Reload the request and check the award before trying again.",
-            409
-          );
-        }
-        throw new InvoiceUpdateMatchedNoRowsError();
       }
       return data;
     };

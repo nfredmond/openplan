@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { decodeHtmlEntities, htmlToPdfBlocks } from "@/lib/reports/pdf-text";
 import type { PdfBlock } from "@/lib/reports/pdf-writer";
+import { buildAwardDrawdownLedger } from "@/lib/invoicing/drawdown-ledger";
+import { buildReimbursementWorksheetHtml } from "@/lib/invoicing/reimbursement-worksheet";
+import { resolveReimbursementProfile } from "@/lib/invoicing/reimbursement-profile-binding";
 
 /**
  * The PDF is derived from the SAME html string the HTML export serves, so the
@@ -66,6 +69,52 @@ describe("htmlToPdfBlocks", () => {
       { kind: "row", cells: ["Other"] },
       { kind: "row", cells: ["Final"] },
     ]);
+  });
+
+  // Blind category: extraction alone cannot prove the rendered page boundary.
+  it("opts in headings only through the explicit document root", () => {
+    const content = `<body><h1>Worksheet</h1><section><h2>Costs</h2><p>Unassessed.</p></section></body>`;
+    expect(htmlToPdfBlocks(`<html lang="en" data-pdf-keep-headings>${content}</html>`)).toEqual([
+      { kind: "title", text: "Worksheet", keepWithNext: true },
+      { kind: "heading", level: 1, text: "Costs", keepWithNext: true },
+      { kind: "paragraph", text: "Unassessed." },
+    ]);
+    const ordinary = [
+      { kind: "title", text: "Worksheet" },
+      { kind: "heading", level: 1, text: "Costs" },
+      { kind: "paragraph", text: "Unassessed." },
+    ];
+    expect(htmlToPdfBlocks(`<html lang="en">${content}</html>`)).toEqual(ordinary);
+    expect(htmlToPdfBlocks(`<!-- <html data-pdf-keep-headings> --><html>${content}</html>`)).toEqual(ordinary);
+    expect(htmlToPdfBlocks(`<html><head><script>"<html data-pdf-keep-headings>"</script></head><div data-pdf-keep-headings>${content}</div></html>`)).toEqual(ordinary);
+    expect(htmlToPdfBlocks(`<html data-pdf-keep-headings><h2>Inside</h2></html><h2>Outside</h2>`)).toEqual([
+      { kind: "heading", level: 1, text: "Inside", keepWithNext: true },
+      { kind: "heading", level: 1, text: "Outside" },
+    ]);
+  });
+
+  it("carries the worksheet opt-in into its actual cost heading", () => {
+    const ledger = buildAwardDrawdownLedger({
+      award: { awarded_amount: "250000.00", match_amount: "0.00", match_posture: "secured" },
+      invoiceRead: { ok: true, invoices: [] },
+    });
+    if (!ledger.ok) throw new Error("fixture ledger failed to build");
+    const profile = resolveReimbursementProfile({ workspaceJurisdiction: { country: "US", subdivision: "CA" } });
+    if (profile.kind !== "resolved") throw new Error("fixture profile did not resolve");
+    const blocks = htmlToPdfBlocks(buildReimbursementWorksheetHtml({
+      workspace: { name: "Sierra Regional Transportation Agency" },
+      award: { title: "Ridge Corridor Safety Improvements", projectName: "Ridge Corridor" },
+      period: null,
+      ledger: ledger.ledger,
+      profile: profile.binding,
+      costs: { ok: false, pending: false, message: "Cost records unavailable." },
+    }));
+    const headings = blocks.filter((block) => block.kind === "heading");
+    expect(headings.length).toBeGreaterThan(0);
+    expect(headings.every((block) => block.keepWithNext === true)).toBe(true);
+    expect(headings).toContainEqual({
+      kind: "heading", level: 1, text: "Recorded project costs in this period", keepWithNext: true,
+    });
   });
 
   it("drops head, style and script content entirely", () => {
