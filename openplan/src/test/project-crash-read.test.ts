@@ -1,9 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import { readProjectSafety } from "@/app/(app)/projects/[projectId]/_components/_overview-reads";
 import { SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION } from "@/lib/safety/crash-evidence";
+import { loadProjectRtpSafetyEvidence } from "@/lib/rtp/safety-evidence";
 import { createFakeSupabase } from "./helpers/fake-my-work-tables";
 
 vi.mock("server-only", () => ({}));
+// Run the real loader and check that invalid rows never reach it. The loader
+// also rejects foreign or unfinished data, which can hide a missing scope check.
+vi.mock("@/lib/rtp/safety-evidence", { spy: true });
 
 const project = { workspace_id: "owner", id: "p1" };
 const ready = {
@@ -18,6 +22,7 @@ const failed = { ...ready, id: "failed", created_at: "2026-12-13T00:00:00Z", sta
 const table = "safety_crash_ingests";
 
 function setup(rows: Record<string, unknown>[], alter?: Parameters<typeof createFakeSupabase>[2]) {
+  vi.mocked(loadProjectRtpSafetyEvidence).mockClear();
   const db = createFakeSupabase({ [table]: rows }, {}, alter);
   const rpc = vi.fn().mockResolvedValue({ data: [], error: null });
   const client = { ...db.client, rpc } as unknown as Parameters<typeof readProjectSafety>[0];
@@ -39,6 +44,7 @@ describe("The project's latest crash request and completed evidence", () => {
       evidence: { ingestId: "completed", sourceLabel: "County crash file", reportedTotal: 10 },
       notice: "The latest crash data request failed. These records come from the last completed request.",
     });
+    expect(loadProjectRtpSafetyEvidence).toHaveBeenCalledOnce();
     expect(db.selects[table]).toBe(`workspace_id, ${SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION}, coverage_state`);
     expect(db.countSelects[table]).toBe("exact");
     expect(db.queries).toEqual([false, true].map((onlyReady) => ({
@@ -117,6 +123,18 @@ describe("The project's latest crash request and completed evidence", () => {
     expect(result).toMatchObject({ count: null, state: "unavailable", latest: null, evidence: null });
     expect(result.notice).toMatch(/could not be verified/);
     expect(JSON.stringify(result)).not.toContain("internal sentinel");
+    expect(loadProjectRtpSafetyEvidence).not.toHaveBeenCalled();
+    expect(db.rpc).not.toHaveBeenCalled();
+  });
+
+  it("does not show a different project's pending request when no earlier evidence is available", async () => {
+    const db = setup([failed], (result) => ({
+      ...result, data: [{ ...failed, project_id: "other", status: "pending" }],
+    }));
+    const result = await db.run();
+    expect(result).toMatchObject({ count: null, state: "unavailable", latest: null, latestIssue: null });
+    expect(result.notice).not.toContain("waiting to start");
+    expect(loadProjectRtpSafetyEvidence).not.toHaveBeenCalled();
     expect(db.rpc).not.toHaveBeenCalled();
   });
 
@@ -141,6 +159,7 @@ describe("The project's latest crash request and completed evidence", () => {
       });
       expect(await db.run()).toMatchObject({ count: null, state: "unavailable", latest: null, evidence: null });
       expect(query).toBe(2);
+      expect(loadProjectRtpSafetyEvidence).not.toHaveBeenCalled();
       expect(db.rpc).not.toHaveBeenCalled();
     }
   );
