@@ -42,6 +42,11 @@ function probe(options: { historicalTable?: ChildTable; mutation?: string; harml
     SELECT pg_temp.assert_true((SELECT convalidated FROM pg_constraint WHERE conrelid='public.${options.historicalTable}'::regclass
       AND conname='${options.historicalTable}_period_fund_fk'),'Operator reconciliation did not permit validation');` : "";
   const sql = `BEGIN; SET LOCAL statement_timeout='20s'; SET LOCAL lock_timeout='2s';
+-- Reconstruct the older migration boundary within this rolled-back fixture.
+-- Later claim keys depend on the parent index, and the newer deduction
+-- guard independently rejects the invalid period before the FK can run.
+ALTER TABLE public.measure_claims DROP CONSTRAINT measure_claims_period_fund_fk;
+DROP TRIGGER measure_cap_take_custody ON public.measure_period_off_the_top;
 ${before}
 ALTER TABLE public.measure_fund_periods DROP CONSTRAINT measure_period_fund_workspace_uniq;
 INSERT INTO auth.users(id,aud,role,email) VALUES('${actor}','authenticated','authenticated','finance-${actor}@example.invalid');
