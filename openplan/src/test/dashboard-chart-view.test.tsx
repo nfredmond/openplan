@@ -10,6 +10,7 @@ import {
   type DashboardChartId,
 } from "@/lib/dashboard/chart-catalog";
 import { blocked, series, type InsightSeries } from "@/lib/dashboard/insights";
+import { deadlinesByMonthSeries } from "@/lib/dashboard/deadline-series";
 
 /**
  * THE INSIGHTS VIEW, AS A READER MEETS IT.
@@ -116,6 +117,50 @@ describe("choosing which figures appear", () => {
     window.localStorage.setItem(dashboardChartStorageKey(USER, WORKSPACE), "");
     renderView();
     expect(screen.getByText(/No charts are switched on/i)).toBeInTheDocument();
+  });
+});
+
+describe("monthly deadlines", () => {
+  const months = [
+    { month: "2026-12", label: "Dec", count: 1 },
+    { month: "2027-01", label: "Jan", count: 0 },
+    { month: "2027-02", label: "Feb", count: 5 },
+  ];
+
+  beforeEach(() => {
+    window.localStorage.setItem(dashboardChartStorageKey(USER, WORKSPACE), "deadlines-by-month");
+  });
+
+  it("shows each month, year and count without requiring a tooltip, including zero", () => {
+    renderView({ "deadlines-by-month": deadlinesByMonthSeries(months, false, false) });
+    const rows = screen.getAllByRole("listitem");
+    expect(rows).toHaveLength(3);
+    for (const [index, label] of ["Dec 2026", "Jan 2027", "Feb 2027"].entries()) {
+      expect(screen.getByText(label).closest("li")).toBe(rows[index]);
+      expect(rows[index]).toHaveTextContent(months[index].count + " due");
+    }
+    expect(rows.map((row) => row.querySelector<HTMLElement>("[style]")?.style.width)).toEqual(["20%", "0%", "100%"]);
+    fireEvent.click(screen.getByRole("button", { name: "Numbers" }));
+    expect(screen.getByRole("row", { name: "Jan 2027 0 due" })).toBeInTheDocument();
+  });
+
+  it("labels partial counts on the chart and in its table", () => {
+    renderView({ "deadlines-by-month": deadlinesByMonthSeries(months, false, true) });
+    expect(screen.getByText("1 listed")).toBeInTheDocument();
+    expect(screen.getByText("0 listed")).toBeInTheDocument();
+    expect(screen.getByText(/More deadlines may be due/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Numbers" }));
+    expect(screen.getByRole("row", { name: "Jan 2027 0 listed" })).toBeInTheDocument();
+  });
+
+  it("keeps incomplete, failed and genuinely empty reads distinct", () => {
+    const empty = months.map((m) => ({ ...m, count: 0 }));
+    expect(deadlinesByMonthSeries(empty, false, true)).toMatchObject({ points: [], blockedKind: "truncated" });
+    expect(deadlinesByMonthSeries(empty, false, false)).toMatchObject({ points: [], blockedKind: "empty" });
+    expect(deadlinesByMonthSeries(months, true, true)).toMatchObject({ points: [], blockedKind: "unreadable" });
+    expect(deadlinesByMonthSeries(months, false, false, true)).toMatchObject({ points: [], blockedKind: "pending" });
+    expect(deadlinesByMonthSeries(empty, false, true, true)).toMatchObject({ points: [], blockedKind: "pending" });
+    expect(deadlinesByMonthSeries(months, true, true, true)).toMatchObject({ points: [], blockedKind: "unreadable" });
   });
 });
 

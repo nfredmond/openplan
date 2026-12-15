@@ -1,7 +1,4 @@
-"use client";
-
 import Link from "next/link";
-import { useSyncExternalStore } from "react";
 import {
   Briefcase,
   CalendarClock,
@@ -20,8 +17,6 @@ import {
 
 import {
   COMING_UP_KIND_LABELS,
-  isCalendarDayPast,
-  localCalendarDate,
   type ComingUpItem,
   type ComingUpKind,
 } from "@/lib/dashboard/coming-up";
@@ -42,21 +37,6 @@ const KIND_ICONS: Record<ComingUpKind, LucideIcon> = {
   "contract-task": Briefcase,
   "work-program-review": ClipboardList,
 };
-
-const noSubscription = () => () => {};
-
-/**
- * The reader's calendar date. Null during the server render, which cannot
- * know the reader's time zone; the rail then relies on the server's own
- * conservative overdue flag until the browser supplies today.
- */
-function useToday(): string | null {
-  return useSyncExternalStore(
-    noSubscription,
-    () => localCalendarDate(new Date()),
-    () => null
-  );
-}
 
 function dayNumber(dueOn: string) {
   return String(Number(dueOn.slice(8, 10)));
@@ -84,7 +64,7 @@ function relativeDays(dueOn: string, today: string): string {
   return `In ${days} days`;
 }
 
-function Row({ item, today, overdue }: { item: ComingUpItem; today: string | null; overdue: boolean }) {
+function Row({ item, today, overdue }: { item: ComingUpItem; today: string; overdue: boolean }) {
   const Icon = KIND_ICONS[item.kind];
   return (
     <li className="dashboard-rail-item" data-overdue={overdue ? "true" : undefined}>
@@ -102,7 +82,7 @@ function Row({ item, today, overdue }: { item: ComingUpItem; today: string | nul
           <span>{COMING_UP_KIND_LABELS[item.kind]}</span>
           {item.projectName ? <span className="truncate">{item.projectName}</span> : null}
           <span className={overdue ? "dashboard-rail-overdue" : undefined}>
-            {overdue ? (today ? relativeDays(item.dueOn, today) : "Overdue") : today ? relativeDays(item.dueOn, today) : item.dueOn}
+            {relativeDays(item.dueOn, today)}
           </span>
         </p>
       </div>
@@ -116,6 +96,7 @@ function Row({ item, today, overdue }: { item: ComingUpItem; today: string | nul
  * as colour. Each title links to the record it came from.
  */
 export function ComingUpRail({
+  today,
   overdue,
   overdueTotal,
   upcoming,
@@ -124,6 +105,8 @@ export function ComingUpRail({
   failedSentence,
   moreHref,
 }: {
+  /** The server render's workspace day, shared with its reads and charts. */
+  today: string;
   overdue: readonly ComingUpItem[];
   /** All overdue items found, which may exceed the ones listed. */
   overdueTotal: number;
@@ -135,13 +118,9 @@ export function ComingUpRail({
   failedSentence: string | null;
   moreHref: string;
 }) {
-  const today = useToday();
-  // Items the server dated in the future can already be past for a reader
-  // whose day has ended; the browser's date moves them above today.
-  const lateToday = today ? upcoming.filter((item) => isCalendarDayPast(item.dueOn, today)) : [];
-  const ahead = today ? upcoming.filter((item) => !isCalendarDayPast(item.dueOn, today)) : upcoming;
-  const late = [...overdue, ...lateToday];
-  const lateTotal = overdueTotal + lateToday.length;
+  const ahead = upcoming;
+  const late = overdue;
+  const lateTotal = overdueTotal;
 
   return (
     <section className="dashboard-panel" aria-labelledby="dashboard-coming-up">
@@ -173,7 +152,7 @@ export function ComingUpRail({
       ) : null}
 
       <ol className="dashboard-rail" aria-label="Upcoming dates">
-        <li className="dashboard-rail-today" aria-hidden={today ? undefined : "true"}>
+        <li className="dashboard-rail-today">
           Today
         </li>
         {ahead.flatMap((item, index) => {
@@ -189,14 +168,14 @@ export function ComingUpRail({
         })}
       </ol>
 
-      {ahead.length === 0 && !failedSentence ? (
+      {ahead.length === 0 && !failedSentence && !incompleteSentence ? (
         <p className="dashboard-empty">Nothing is due in the next {windowDays} days.</p>
       ) : null}
 
       {incompleteSentence ? <p className="dashboard-note">{incompleteSentence}</p> : null}
 
       <Link href={moreHref} className="dashboard-more-link">
-        {lateTotal > 3 ? `${lateTotal - 3} more overdue in My Work` : "Everything in My Work"}
+        {lateTotal > 3 ? `${lateTotal - 3} more overdue in My Work` : "Go to My Work"}
       </Link>
     </section>
   );
