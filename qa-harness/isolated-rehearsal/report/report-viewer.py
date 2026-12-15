@@ -10,7 +10,7 @@ import hashlib
 import json
 import re
 
-SOURCE_SHA256 = '87204a1b9289bda85770aa79ce1d55c6b9fadfabac9bf40ec72e57d408c97b10'
+SOURCE_SHA256 = '7167b08dc959895f54ac92edb2ee344de52646aecb8cc3ab9c09f0f45e7772bb'
 UUID = r'[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}'
 HEX = r'[a-f0-9]{64}'
 VIEW = ('regionalIdentity', 'savedRating', 'savedCost', 'readOnly', 'readControls', 'readableEvidence', 'keyboardEvidence',

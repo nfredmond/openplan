@@ -12,7 +12,7 @@ import re
 import runpy
 
 APP = '491daaca8de8894cdf79f5724ee136b92b5864a7'
-SOURCE_SHA256 = '198f648306dab9f9b1ebdfa35627cfca609f2c64f4e7df9a045a9eb955a9798c'
+SOURCE_SHA256 = '4d26368865affea905636d3378d2fb3513a798fb8b6d5e94649e83d2eb733e33'
 HEX = r'[a-f0-9]{64}'
 UUID = r'[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}'
 FLAGS = ('realNavigation', 'counts', 'cycleIdentity', 'otherCycleExcluded',

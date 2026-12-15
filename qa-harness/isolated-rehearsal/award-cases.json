@@ -50,9 +50,60 @@
     "src/test/pdf-writer.test.ts",
     "src/test/pdf-html-text.test.ts",
     "src/components/invoicing/invoice-funding-award-linker.tsx",
-    "src/test/billing-invoice-funding-award-linker.test.tsx"
+    "src/test/billing-invoice-funding-award-linker.test.tsx",
+    "src/lib/invoicing/invoice-records.ts",
+    "src/test/billing-invoice-records.test.ts"
   ],
   "cases": [
+    [
+      "src/lib/invoicing/invoice-records.ts",
+      "options?.classifyRecord?.(record, items, now) ?? null",
+      "options?.classifyRecord?.(record, [...items], new Date(now)) ?? null",
+      "billing-invoice-records.test.ts",
+      ""
+    ],
+    [
+      "src/lib/invoicing/invoice-records.ts",
+      "options?.classifyRecord?.(record, items, now) ?? null",
+      "options?.classifyRecord?.(record, items) ?? null",
+      "billing-invoice-records.test.ts",
+      "excludes paid records before classification and the queue limit"
+    ],
+    [
+      "src/lib/invoicing/invoice-records.ts",
+      "options?.classifyRecord?.(record, items, now) ?? null",
+      "options?.classifyRecord?.(record, items, new Date(0)) ?? null",
+      "billing-invoice-records.test.ts",
+      "excludes rejected records before classification and the queue limit"
+    ],
+    [
+      "src/lib/invoicing/invoice-records.ts",
+      "options?.classifyRecord?.(record, items, now) ?? null",
+      "options?.classifyRecord?.(record, [record], now) ?? null",
+      "billing-invoice-records.test.ts",
+      "excludes paid records before classification and the queue limit"
+    ],
+    [
+      "src/lib/invoicing/invoice-records.ts",
+      ".filter((record) => record.status !== \"paid\" && record.status !== \"rejected\")",
+      ".filter((record) => record.status !== \"rejected\" && record.status !== \"paid\")",
+      "billing-invoice-records.test.ts",
+      ""
+    ],
+    [
+      "src/lib/invoicing/invoice-records.ts",
+      ".filter((record) => record.status !== \"paid\" && record.status !== \"rejected\")",
+      ".filter((record) => record.status !== \"rejected\")",
+      "billing-invoice-records.test.ts",
+      "excludes paid records before classification and the queue limit"
+    ],
+    [
+      "src/lib/invoicing/invoice-records.ts",
+      ".filter((record) => record.status !== \"paid\" && record.status !== \"rejected\")",
+      ".filter((record) => record.status !== \"paid\")",
+      "billing-invoice-records.test.ts",
+      "excludes rejected records before classification and the queue limit"
+    ],
     [
       "src/lib/invoicing/managed-worksheet-ledger.ts",
       "/** Render retained managed-ledger facts without changing their arithmetic or claim tier. */",

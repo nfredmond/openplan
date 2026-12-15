@@ -170,8 +170,26 @@ async function active(page) {
 async function switchTo(ctx,id,name,state) {
   const {page,B}=ctx, old=await active(page);
   if(old.value===id && old.label===name) return;
-  await (await page.waitForSelector('.op-cart-ws-name button[aria-expanded="false"]',{visible:true})).click();
+  const trigger=await page.waitForSelector('.op-cart-ws-name button[aria-expanded="false"]',{visible:true});
+  await trigger.evaluate(n=>n.scrollIntoView({block:'center',behavior:'instant'}));
+  const usable=await trigger.evaluate(async n=>{
+    const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+    const box=()=>{const b=n.getBoundingClientRect();return [b.x,b.y,b.width,b.height];};
+    for(let count=0;count<90;count++){
+      const a=box();await frame();const b=box();await frame();const c=box();
+      const [x,y,w,h]=c;
+      if(n.isConnected && !n.disabled && w>0 && h>0 && x>=-1 && y>=-1 && x+w<=innerWidth+1 && y+h<=innerHeight+1 &&
+         n.checkVisibility({visibilityProperty:true,opacityProperty:true}) && n.contains(document.elementFromPoint(x+w/2,y+h/2)) &&
+         c.every((v,i)=>Math.abs(v-b[i])<0.25 && Math.abs(v-a[i])<0.25))return true;
+    }
+    return false;
+  });
+  need(usable,'workspace trigger geometry');
+  await trigger.focus();
+  need(await trigger.evaluate(n=>n===document.activeElement && n.getAttribute('aria-expanded')==='false'),'workspace trigger focus');
+  await page.keyboard.press('Enter');
   const list=await page.waitForSelector('ul[aria-label="Switch workspace"]',{visible:true});
+  need(await trigger.evaluate((n,l)=>n.getAttribute('aria-expanded')==='true' && n.getAttribute('aria-controls')===l.id,list),'visible related choices');
   const matches=[];
   for(const el of await list.$$('button')) if(await el.evaluate((n,s)=>n.innerText.trim()===s,name)) matches.push(el);
   need(matches.length===1,'unique real workspace choice');
@@ -179,7 +197,10 @@ async function switchTo(ctx,id,name,state) {
   state.switching=true;
   try {
     const wait=page.waitForResponse(r=>r.url()===ORIGIN+'/api/workspaces/active' && r.request().method()==='POST',{timeout:30000});
-    await matches[0].click();const response=await wait,body=JSON.parse(response.request().postData());
+    await matches[0].evaluate(n=>n.scrollIntoView({block:'nearest',behavior:'instant'}));await matches[0].focus();
+    need(await matches[0].evaluate(n=>{const b=n.getBoundingClientRect();return document.activeElement===n && !n.disabled && n.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2));}),'workspace option geometry');
+    await page.keyboard.press('Enter');
+    const response=await wait,body=JSON.parse(response.request().postData());
     need(response.status()===200 && Object.keys(body).join(',')==='workspaceId' && body.workspaceId===id && (await B.readJson(response))?.workspaceId===id,'explicit selector response');
     await B.settle(page,400);
     await page.waitForFunction(n=>document.querySelector('.op-cart-ws-name')?.innerText.trim()===n,{timeout:15000},name);
