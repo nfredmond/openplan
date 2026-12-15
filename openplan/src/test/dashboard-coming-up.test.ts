@@ -93,7 +93,7 @@ describe("dashboard lists", () => {
   it("says in words when a source returned its cap, and says nothing otherwise", () => {
     expect(cappedSourcesSentence([])).toBeNull();
     expect(cappedSourcesSentence([{ label: "deliverables", shown: 10 }])).toBe(
-      "More deliverables may be due than are shown here. My Work lists them all."
+      "More deliverables may be due than are shown here. Check My Work for additional items."
     );
   });
 

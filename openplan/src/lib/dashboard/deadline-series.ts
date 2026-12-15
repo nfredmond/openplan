@@ -11,13 +11,22 @@ import type { InsightSeries } from "@/lib/dashboard/insights";
 export function deadlinesByMonthSeries(
   buckets: ReadonlyArray<{ month: string; label: string; count: number }>,
   failed: boolean,
-  capped: boolean
+  capped: boolean,
+  pending = false
 ): InsightSeries {
   if (failed) {
     return {
       points: [],
       blockedReason: "Some deadline sources could not be read, so a monthly count would undercount.",
       blockedKind: "unreadable",
+      max: 0,
+    };
+  }
+  if (pending) {
+    return {
+      points: [],
+      blockedReason: "Monthly totals are unavailable until all deadline sources are set up.",
+      blockedKind: "pending",
       max: 0,
     };
   }

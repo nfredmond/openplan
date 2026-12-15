@@ -9,9 +9,8 @@ import { calendarDayOf } from "@/lib/time/workspace-calendar";
  * only, so the same obligation never appears twice on one screen.
  *
  * Dates are compared as calendar days. A due date of the 14th is not overdue
- * until the 14th has ended for the reader; `isCalendarDayPast` gives the
- * browser's own answer, and the server's conservative answer comes from
- * `isDeadlinePast` in `lib/work/deadlines.ts`.
+ * until the 14th has ended on the workspace's calendar. The page uses one
+ * workspace day for the read boundaries, the rail and the deadline chart.
  */
 
 export type ComingUpKind =
@@ -38,7 +37,7 @@ export type ComingUpItem = {
   dueOn: string;
   href: string;
   projectName: string | null;
-  /** The server's answer. The browser may also mark items due yesterday. */
+  /** The source's deadline status. The rail groups items by the workspace day. */
   overdue: boolean;
 };
 
@@ -88,14 +87,6 @@ export const COMING_UP_KIND_LABELS: Record<ComingUpKind, string> = {
 };
 
 const DATED_BLOCKS = new Set(["deadlines", "workspace_deadlines"]);
-
-/** The reader's own calendar date, `YYYY-MM-DD`, in their device's time zone. */
-export function localCalendarDate(now: Date): string {
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
 
 /** Whether a calendar date is before today. String order is date order for `YYYY-MM-DD`. */
 export function isCalendarDayPast(dueOn: string, today: string): boolean {
@@ -198,8 +189,8 @@ export function withinWindow(items: readonly ComingUpItem[], until: string): Com
  */
 export function cappedSourcesSentence(capped: readonly CappedSource[]): string | null {
   if (capped.length === 0) return null;
-  const named = capped.map((source) => source.label).join(", ");
-  return `More ${named} may be due than are shown here. My Work lists them all.`;
+  const named = [...new Set(capped.map((source) => source.label))].join(", ");
+  return `More ${named} may be due than are shown here. Check My Work for additional items.`;
 }
 
 /** Count from the workspace's current day through the last month shown. */

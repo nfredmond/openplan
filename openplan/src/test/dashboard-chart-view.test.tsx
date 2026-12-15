@@ -158,6 +158,9 @@ describe("monthly deadlines", () => {
     expect(deadlinesByMonthSeries(empty, false, true)).toMatchObject({ points: [], blockedKind: "truncated" });
     expect(deadlinesByMonthSeries(empty, false, false)).toMatchObject({ points: [], blockedKind: "empty" });
     expect(deadlinesByMonthSeries(months, true, true)).toMatchObject({ points: [], blockedKind: "unreadable" });
+    expect(deadlinesByMonthSeries(months, false, false, true)).toMatchObject({ points: [], blockedKind: "pending" });
+    expect(deadlinesByMonthSeries(empty, false, true, true)).toMatchObject({ points: [], blockedKind: "pending" });
+    expect(deadlinesByMonthSeries(months, true, true, true)).toMatchObject({ points: [], blockedKind: "unreadable" });
   });
 });
 
