@@ -1,7 +1,29 @@
 """Exercise new award dates only on this job's private, fresh Supabase stack."""
-import json, hashlib, subprocess as sp
+import json, hashlib, re, subprocess as sp
 from pathlib import Path
 
+
+def session_day_defect(errors):
+    # A session east of the workspace accepts tomorrow. A session west of it
+    # rejects today. Require the expected result for every calendar fixture.
+    expected={'east of UTC','west of UTC','Japan without a saved zone',
+              'United States without a saved zone','no home country or saved zone',
+              'saved zone before single-country inference'}
+    prefix, suffix='uses the workspace payment day ', ' despite a different session day'
+    relevant=[a for a in errors if a['title'].startswith(prefix) and a['title'].endswith(suffix)]
+    if len(relevant)!=len(expected) or {a['title'][len(prefix):-len(suffix)] for a in relevant}!=expected:
+        return False
+    for a in relevant:
+        if len(a['failureMessages'])!=1:
+            return False
+        message=a['failureMessages'][0]
+        refused=('ERROR:  The payment date cannot be in the future\n' in message
+            and 'public.guard_reimbursement_request_status()' in message
+            and "status='paid',paid_date=day WHERE id=request" in message)
+        accepted=bool(re.search(r'ERROR:  AWARD_CALENDAR: invalid payment \d{4}-\d{2}-\d{2}: statement unexpectedly accepted\n',message))
+        if refused==accepted:
+            return False
+    return True
 
 def test_calendar(app, stack, out, env, source, record, receipt, require):
     file = app / 'src/test/award-workspace-payment-dates-rls.test.ts'
@@ -42,7 +64,8 @@ def test_calendar(app, stack, out, env, source, record, receipt, require):
               and len(errors)==data['numFailedTests'])
         if reason:
             good=(good and rc==1 and data['success'] is False
-                  and any(reason in str(a['failureMessages']) for a in errors))
+                  and (session_day_defect(errors) if label=='db-today' else
+                       any(reason in str(a['failureMessages']) for a in errors)))
         else:
             good=good and not rc and data['success'] is True and not errors
         receipt['calendar'].append(dict(label=label,exit=rc,ok=good,checked=len(rows),
@@ -68,7 +91,7 @@ def test_calendar(app, stack, out, env, source, record, receipt, require):
           ('stale','IF p_calendar_date IS DISTINCT FROM closure_day THEN','IF false THEN','stale workspace closeout day'),
           ('milestone',"'complete',closure_day,p_actor","'complete',current_date,p_actor",'milestone'),
           ('stamp','THEN stamp END,\'priorClosureBasis\'',"THEN stamp + interval '1 minute' END,'priorClosureBasis'",'returned close stamp differs'),
-          ('today','(clock_timestamp() AT TIME ZONE payment_zone)::date','current_date','invalid payment'),
+          ('today','(clock_timestamp() AT TIME ZONE payment_zone)::date','current_date','wrong day in all six calendars'),
         ]:
             require(sql.count(old)==1 and old!=new,'calendar mutation anchor '+label)
             replacement=sql.replace(old,new)
