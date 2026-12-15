@@ -24,7 +24,8 @@
     "atp-equity-appendix-says-what-it-counts.test.ts",
     "atp-evidence-appendices.test.ts",
     "ss4a-evidence-appendices.test.ts",
-    "tribal-area-crash-source.test.ts"
+    "tribal-area-crash-source.test.ts",
+    "billing-invoice-funding-award-linker.test.tsx"
   ],
   "lint": [
     "src/test/reimbursement-worksheet.test.ts",
@@ -47,7 +48,9 @@
     "src/lib/reports/pdf-writer.ts",
     "src/lib/reports/pdf-text.ts",
     "src/test/pdf-writer.test.ts",
-    "src/test/pdf-html-text.test.ts"
+    "src/test/pdf-html-text.test.ts",
+    "src/components/invoicing/invoice-funding-award-linker.tsx",
+    "src/test/billing-invoice-funding-award-linker.test.tsx"
   ],
   "cases": [
     [
@@ -1043,6 +1046,118 @@
       "Only paid invoices count as claimed.",
       "reimbursement-worksheet.test.ts",
       "renders every disclosure the ledger"
+    ],
+    [
+      "src/components/invoicing/invoice-funding-award-linker.tsx",
+      "  const selectedLabelId = useId();",
+      "  const selectedLabelId = useId(); // Per invoice.",
+      "billing-invoice-funding-award-linker.test.tsx",
+      ""
+    ],
+    [
+      "src/components/invoicing/invoice-funding-award-linker.tsx",
+      "if (!linkConflict || !error) return;",
+      "if (!error || !linkConflict) return;",
+      "billing-invoice-funding-award-linker.test.tsx",
+      ""
+    ],
+    [
+      "src/components/invoicing/invoice-funding-award-linker.tsx",
+      "selectedAward && showSelectedAward ?",
+      "false && selectedAward && showSelectedAward ?",
+      "billing-invoice-funding-award-linker.test.tsx",
+      "describes the complete manual award name"
+    ],
+    [
+      "src/components/invoicing/invoice-funding-award-linker.tsx",
+      "<strong>{awardLabel(selectedAward)}</strong>",
+      "<strong>{awardLabel(selectedAward).slice(0, 22)}</strong>",
+      "billing-invoice-funding-award-linker.test.tsx",
+      "describes the complete manual award name"
+    ],
+    [
+      "src/components/invoicing/invoice-funding-award-linker.tsx",
+      "aria-describedby={selectedAward ? selectedLabelId : undefined}",
+      "aria-describedby={undefined}",
+      "billing-invoice-funding-award-linker.test.tsx",
+      "describes the complete manual award name"
+    ],
+    [
+      "src/components/invoicing/invoice-funding-award-linker.tsx",
+      "id={exactMatchSelected ? selectedLabelId : undefined}",
+      "id={undefined}",
+      "billing-invoice-funding-award-linker.test.tsx",
+      "describes the complete manual award name"
+    ],
+    [
+      "src/components/invoicing/invoice-funding-award-linker.tsx",
+      "id={selectedAward && !hasChanges ? selectedLabelId : undefined}",
+      "id={undefined}",
+      "billing-invoice-funding-award-linker.test.tsx",
+      "describes the complete manual award name"
+    ],
+    [
+      "src/components/invoicing/invoice-funding-award-linker.tsx",
+      "const showSelectedAward = hasChanges && (!exactMatchSelected || Boolean(currentFundingAwardId));",
+      "const showSelectedAward = hasChanges && !exactMatchAward;",
+      "billing-invoice-funding-award-linker.test.tsx",
+      "describes the complete manual award name"
+    ],
+    [
+      "src/components/invoicing/invoice-funding-award-linker.tsx",
+      "alert?.focus({ preventScroll: true });",
+      "alert?.blur();",
+      "billing-invoice-funding-award-linker.test.tsx",
+      "keeps a stale invoice on the conflict notice"
+    ],
+    [
+      "src/components/invoicing/invoice-funding-award-linker.tsx",
+      "aria-describedby={linkConflict ? recoveryId : undefined}",
+      "aria-describedby={undefined}",
+      "billing-invoice-funding-award-linker.test.tsx",
+      "keeps a stale invoice on the conflict notice"
+    ],
+    [
+      "src/components/invoicing/invoice-funding-award-linker.tsx",
+      "disabled={linkConflict || isSaving || Boolean(ceilingWhy) || currentLinkProtected || currentAwardUnavailable}",
+      "disabled={isSaving || Boolean(ceilingWhy) || currentLinkProtected || currentAwardUnavailable}",
+      "billing-invoice-funding-award-linker.test.tsx",
+      "keeps a stale invoice on the conflict notice"
+    ],
+    [
+      "src/components/invoicing/invoice-funding-award-linker.tsx",
+      "disabled={linkConflict || isSaving || Boolean(ceilingWhy)}",
+      "disabled={isSaving || Boolean(ceilingWhy)}",
+      "billing-invoice-funding-award-linker.test.tsx",
+      "keeps a stale invoice on the conflict notice"
+    ],
+    [
+      "src/components/invoicing/invoice-funding-award-linker.tsx",
+      "if (linkConflict || isSaving || ceilingWhy || currentLinkProtected || currentAwardUnavailable) return;",
+      "if (isSaving || ceilingWhy || currentLinkProtected || currentAwardUnavailable) return;",
+      "billing-invoice-funding-award-linker.test.tsx",
+      "keeps a stale invoice on the conflict notice"
+    ],
+    [
+      "src/components/invoicing/invoice-funding-award-linker.tsx",
+      "checked={reviewed} disabled={linkConflict}",
+      "checked={reviewed} disabled={false}",
+      "billing-invoice-funding-award-linker.test.tsx",
+      "clears a rejected review and binds the next choice"
+    ],
+    [
+      "src/components/invoicing/invoice-funding-award-linker.tsx",
+      "{error}\n            </p>",
+      "{\"Save failed.\"}\n            </p>",
+      "billing-invoice-funding-award-linker.test.tsx",
+      "keeps a stale invoice on the conflict notice"
+    ],
+    [
+      "src/components/invoicing/invoice-funding-award-linker.tsx",
+      "setLinkConflict(true);",
+      "setLinkConflict(false);",
+      "billing-invoice-funding-award-linker.test.tsx",
+      "keeps a stale invoice on the conflict notice"
     ]
   ]
 }
