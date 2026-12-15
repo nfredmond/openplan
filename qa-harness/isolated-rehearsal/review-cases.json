@@ -1,133 +1,623 @@
 {
   "files": [
-    "a-page-may-not-discard-a-read-error.test.ts",
-    "my-work-stale-evidence.test.tsx",
-    "qa-harness-route-contract-guard.test.ts",
     "project-detail-page.test.tsx",
-    "my-work-board.test.tsx"
+    "project-rtp-linker-permissions.test.tsx",
+    "the-rtp-safety-criterion-cites-observed-crashes.test.tsx",
+    "rtp-priority-scoring.test.ts",
+    "project-crash-read.test.ts",
+    "project-rtp-linker-empty-states.test.tsx",
+    "rtp-evidence-citation-disclosure.test.tsx",
+    "planner-copy-says-the-plain-thing.test.ts",
+    "project-spine-crosslinks.test.ts",
+    "project-spine-board.test.tsx",
+    "a-page-may-not-discard-a-read-error.test.ts",
+    "qa-harness-route-contract-guard.test.ts",
+    "rtp-priority-basis-comes-from-a-jurisdiction-registry.test.ts",
+    "crash-evidence-never-invents-a-count.test.ts"
   ],
   "lint": [
-    "src/test/a-page-may-not-discard-a-read-error.test.ts",
-    "src/test/my-work-stale-evidence.test.tsx",
-    "src/test/qa-harness-route-contract-guard.test.ts",
-    "src/app/(app)/projects/[projectId]/_components/project-posture-header.tsx",
-    "src/components/my-work/my-work-board.tsx",
+    "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
     "src/app/(app)/projects/[projectId]/page.tsx",
-    "src/test/my-work-board.test.tsx",
-    "src/test/project-detail-page.test.tsx"
+    "src/app/(app)/projects/[projectId]/_components/project-posture-header.tsx",
+    "src/components/projects/project-rtp-linker.tsx",
+    "src/components/projects/rtp-priority-score-editor.tsx",
+    "src/lib/projects/project-spine-crosslinks.ts",
+    "src/test/project-detail-page.test.tsx",
+    "src/test/project-rtp-linker-permissions.test.tsx",
+    "src/test/the-rtp-safety-criterion-cites-observed-crashes.test.tsx",
+    "src/lib/rtp/safety-evidence.ts",
+    "src/lib/rtp/priority-scoring.ts",
+    "src/test/rtp-priority-scoring.test.ts",
+    "src/test/project-crash-read.test.ts"
   ],
   "cases": [
     [
-      "src/app/(app)/projects/[projectId]/page.tsx",
-      "  const workspaceData = !workspaceRead.error && row?.id === project.workspace_id ? row : null;",
-      "  const workspaceData = (!workspaceRead.error) && row?.id === project.workspace_id ? row : null;",
-      "a-page-may-not-discard-a-read-error.test.ts",
+      "src/lib/rtp/priority-scoring.ts",
+      "Recorded ratings cover ${summary.scoredCriteria} of ${RTP_PRIORITY_CRITERIA.length} criteria.",
+      "Recorded ratings cover ${(summary.scoredCriteria)} of ${RTP_PRIORITY_CRITERIA.length} criteria.",
+      "rtp-priority-scoring.test.ts",
       ""
     ],
     [
-      "src/app/(app)/projects/[projectId]/page.tsx",
-      "  const workspaceData = !workspaceRead.error && row?.id === project.workspace_id ? row : null;",
-      "  const workspaceData = !workspaceRead.error && row?.id === project.workspace_id ? row : null;\n  const fallbackProjectRead = await supabase.from(\"workspaces\").select(\"id\").eq(\"id\", project.workspace_id).single();\n  const suppliedProject = fallbackProjectRead.data ?? null;",
-      "a-page-may-not-discard-a-read-error.test.ts",
-      "adds no new page"
+      "src/lib/rtp/priority-scoring.ts",
+      "Recorded ratings cover ${summary.scoredCriteria} of ${RTP_PRIORITY_CRITERIA.length} criteria.",
+      "Recorded ratings cover ${RTP_PRIORITY_CRITERIA.length} of ${RTP_PRIORITY_CRITERIA.length} criteria.",
+      "rtp-priority-scoring.test.ts",
+      "explains one of eight ratings without treating missing ratings as assessments"
     ],
     [
-      "src/app/(app)/projects/[projectId]/page.tsx",
-      "  const workspaceData = !workspaceRead.error && row?.id === project.workspace_id ? row : null;",
-      "  const workspaceData = !workspaceRead.error && row?.id === project.workspace_id ? row : null;\n  const failedProjectResult = await supabase.from(\"workspaces\").select(\"id\").eq(\"id\", project.workspace_id).single();\n  const suppliedProject = failedProjectResult.error ? [] : (failedProjectResult.data ?? []);",
-      "a-page-may-not-discard-a-read-error.test.ts",
-      "adds no new page"
-    ],
-    [
-      "src/test/a-page-may-not-discard-a-read-error.test.ts",
-      "const KNOWN_UNCHECKED_RESULT: ReadonlyArray<readonly [string, number]> = [",
-      "const KNOWN_UNCHECKED_RESULT: ReadonlyArray<readonly [string, number]> = [\n  [\"src/app/(app)/projects/[projectId]/page.tsx\", 1],",
-      "a-page-may-not-discard-a-read-error.test.ts",
-      "keeps the ceiling honest"
-    ],
-    [
-      "src/test/a-page-may-not-discard-a-read-error.test.ts",
-      "const KNOWN_ERROR_TERNARY: ReadonlyArray<readonly [string, number]> = [",
-      "const KNOWN_ERROR_TERNARY: ReadonlyArray<readonly [string, number]> = [\n  [\"src/app/(app)/projects/[projectId]/page.tsx\", 1],",
-      "a-page-may-not-discard-a-read-error.test.ts",
-      "keeps the ceiling honest"
-    ],
-    [
-      "src/components/my-work/my-work-board.tsx",
-      "stale_ss4a_seeds: \"SS4A applications with linked safety evidence\"",
-      "stale_ss4a_seeds:  \"SS4A applications with linked safety evidence\"",
-      "my-work-stale-evidence.test.tsx",
+      "src/lib/rtp/priority-scoring.ts",
+      "const unrated = summary.scoredCriteria < RTP_PRIORITY_CRITERIA.length",
+      "const unrated = (summary.scoredCriteria) < RTP_PRIORITY_CRITERIA.length",
+      "rtp-priority-scoring.test.ts",
       ""
     ],
     [
-      "src/components/my-work/my-work-board.tsx",
-      "stale_ss4a_seeds: \"SS4A applications with linked safety evidence\"",
-      "stale_ss4a_seeds: \"seeded SS4A applications\"",
-      "my-work-stale-evidence.test.tsx",
-      "shows each item with its link"
+      "src/lib/rtp/priority-scoring.ts",
+      "const unrated = summary.scoredCriteria < RTP_PRIORITY_CRITERIA.length",
+      "const unrated = summary.scoredCriteria <= RTP_PRIORITY_CRITERIA.length",
+      "rtp-priority-scoring.test.ts",
+      "reports full coverage without implying any criterion is unrated"
     ],
     [
-      "src/components/my-work/my-work-board.tsx",
-      "stale_ss4a_seeds: \"SS4A applications with linked safety evidence\"",
-      "stale_ss4a_seeds: \"unrelated checks\"",
-      "my-work-stale-evidence.test.tsx",
-      "shows each item with its link"
-    ],
-    [
-      "src/app/(app)/projects/[projectId]/_components/project-posture-header.tsx",
-      "\"Is this project’s report up to date?\"",
-      " \"Is this project’s report up to date?\" ",
-      "qa-harness-route-contract-guard.test.ts",
+      "src/lib/rtp/priority-scoring.ts",
+      "This project has not yet been scored against the RTP priority criteria",
+      "This project has not yet been scored against these RTP priority criteria",
+      "rtp-priority-scoring.test.ts",
       ""
     ],
     [
-      "src/app/(app)/projects/[projectId]/_components/project-posture-header.tsx",
-      "\"Is this project’s report up to date?\"",
-      "\"stale QA target omitted\"",
-      "qa-harness-route-contract-guard.test.ts",
-      "every statically-checkable selector matches current product copy"
+      "src/lib/rtp/priority-scoring.ts",
+      "This project has not yet been scored against the RTP priority criteria",
+      "This project has already been scored against the RTP priority criteria",
+      "rtp-priority-scoring.test.ts",
+      "says unscored with empty coverage and no fabricated drivers"
     ],
     [
-      "src/app/(app)/projects/[projectId]/_components/project-posture-header.tsx",
-      "\"Next step for this report\"",
-      " \"Next step for this report\" ",
-      "qa-harness-route-contract-guard.test.ts",
+      "src/lib/rtp/priority-scoring.ts",
+      ".map((driver) => `\"${driver.label}\" (${driver.ratingLabel.toLowerCase()})`)",
+      ".map((driver) => `\"${(driver.label)}\" (${driver.ratingLabel.toLowerCase()})`)",
+      "rtp-priority-scoring.test.ts",
       ""
     ],
     [
-      "src/app/(app)/projects/[projectId]/_components/project-posture-header.tsx",
-      "\"Next step for this report\"",
-      "\"stale QA target omitted\"",
-      "qa-harness-route-contract-guard.test.ts",
-      "every statically-checkable selector matches current product copy"
+      "src/lib/rtp/priority-scoring.ts",
+      ".map((driver) => `\"${driver.label}\" (${driver.ratingLabel.toLowerCase()})`)",
+      ".map((driver) => `\"${driver.label.toLowerCase()}\" (${driver.ratingLabel.toLowerCase()})`)",
+      "rtp-priority-scoring.test.ts",
+      "quotes leading criterion names with acronyms, ratings and priority levels intact"
     ],
     [
-      "src/app/(app)/projects/[projectId]/_components/project-posture-header.tsx",
-      "\"Linked report\"",
-      " \"Linked report\" ",
-      "qa-harness-route-contract-guard.test.ts",
+      "src/lib/rtp/priority-scoring.ts",
+      "const basisPhrase = bases.length > 0 ? ` (${bases.join(\", \")})` : \"\";",
+      "const basisPhrase = bases.length !== 0 ? ` (${bases.join(\", \")})` : \"\";",
+      "rtp-priority-scoring.test.ts",
       ""
     ],
     [
+      "src/lib/rtp/priority-scoring.ts",
+      "const basisPhrase = bases.length > 0 ? ` (${bases.join(\", \")})` : \"\";",
+      "const basisPhrase = bases.length > 0 ? \"\" : \"\";",
+      "rtp-priority-scoring.test.ts",
+      "uses only the supplied framework bases while preserving scores and deduplicating citations"
+    ],
+    [
+      "src/lib/rtp/priority-scoring.ts",
+      "ratingLabel: ratingLabel(rating),\n        policyBasis: basisByKey.get(key) ?? null,",
+      "ratingLabel: ratingLabel(rating),\n        policyBasis: basisByKey.get(key) ?? (null),",
+      "rtp-priority-scoring.test.ts",
+      ""
+    ],
+    [
+      "src/lib/rtp/priority-scoring.ts",
+      "ratingLabel: ratingLabel(rating),\n        policyBasis: basisByKey.get(key) ?? null,",
+      "ratingLabel: ratingLabel(rating),\n        policyBasis: basisByKey.get(key) ?? \"unverified policy\",",
+      "rtp-priority-scoring.test.ts",
+      "withholds missing policy bases and preserves the no-basis priorities ending"
+    ],
+    [
+      "src/lib/rtp/priority-scoring.ts",
+      "const description = unrated ? \"partial score\" : TIER_PHRASE[summary.tier]",
+      "const  description = unrated ? \"partial score\" : TIER_PHRASE[summary.tier]",
+      "rtp-priority-scoring.test.ts",
+      ""
+    ],
+    [
+      "src/lib/rtp/priority-scoring.ts",
+      "const description = unrated ? \"partial score\" : TIER_PHRASE[summary.tier]",
+      "const description = TIER_PHRASE[summary.tier]",
+      "rtp-priority-scoring.test.ts",
+      "explains one of eight ratings"
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "partial ? \"Partial score\" : priorityTierLabel(rationale.summary.tier)",
+      "partial  ? \"Partial score\" : priorityTierLabel(rationale.summary.tier)",
+      "project-rtp-linker-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "partial ? \"Partial score\" : priorityTierLabel(rationale.summary.tier)",
+      "priorityTierLabel(rationale.summary.tier)",
+      "project-rtp-linker-permissions.test.tsx",
+      "keeps saved roles"
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "partial ? \"neutral\" : priorityTierTone(rationale.summary.tier)",
+      "partial  ? \"neutral\" : priorityTierTone(rationale.summary.tier)",
+      "project-rtp-linker-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "partial ? \"neutral\" : priorityTierTone(rationale.summary.tier)",
+      "priorityTierTone(rationale.summary.tier)",
+      "project-rtp-linker-permissions.test.tsx",
+      "keeps saved roles"
+    ],
+    [
       "src/app/(app)/projects/[projectId]/_components/project-posture-header.tsx",
-      "\"Linked report\"",
-      "\"stale QA target omitted\"",
+      "Each count covers regional transportation plan cycles for this project.",
+      "Each count  covers regional transportation plan cycles for this project.",
       "project-detail-page.test.tsx",
-      "names one reviewed report and its packet"
-    ],
-    [
-      "src/app/(app)/projects/[projectId]/_components/project-posture-header.tsx",
-      "\"Showing the most recent report\"",
-      " \"Showing the most recent report\" ",
-      "qa-harness-route-contract-guard.test.ts",
       ""
     ],
     [
       "src/app/(app)/projects/[projectId]/_components/project-posture-header.tsx",
-      "\"Showing the most recent report\"",
-      "\"stale QA target omitted\"",
-      "qa-harness-route-contract-guard.test.ts",
-      "every statically-checkable selector matches current product copy"
+      "Each count covers regional transportation plan cycles for this project.",
+      "Attach the project to the plan.",
+      "project-detail-page.test.tsx",
+      "describes plan cycles"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/project-posture-header.tsx",
+      "Cycles that include this project in the fiscally constrained plan.",
+      "Projects that include this project in the fiscally constrained plan.",
+      "project-detail-page.test.tsx",
+      "describes plan cycles"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/project-posture-header.tsx",
+      "Cycles that list this project for possible future funding.",
+      "Projects that list this project for possible future funding.",
+      "project-detail-page.test.tsx",
+      "describes plan cycles"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/project-posture-header.tsx",
+      "Cycles that list this project for consideration.",
+      "Projects that list this project for consideration.",
+      "project-detail-page.test.tsx",
+      "describes plan cycles"
+    ],
+    [
+      "src/lib/rtp/safety-evidence.ts",
+      "No crash records are linked to this project. The number of crashes is unknown.",
+      "No  crash records are linked to this project. The number of crashes is unknown.",
+      "the-rtp-safety-criterion-cites-observed-crashes.test.tsx",
+      ""
+    ],
+    [
+      "src/lib/rtp/safety-evidence.ts",
+      "No crash records are linked to this project. The number of crashes is unknown.",
+      "No crash records are linked to this project. There have been zero crashes.",
+      "the-rtp-safety-criterion-cites-observed-crashes.test.tsx",
+      "says a missing acquisition"
+    ],
+    [
+      "src/lib/rtp/safety-evidence.ts",
+      "They do not set it. OpenPlan will not derive a priority score from them.",
+      "They do not set it.  OpenPlan will not derive a priority score from them.",
+      "the-rtp-safety-criterion-cites-observed-crashes.test.tsx",
+      ""
+    ],
+    [
+      "src/lib/rtp/safety-evidence.ts",
+      "They do not set it. OpenPlan will not derive a priority score from them.",
+      "They set this rating automatically.",
+      "the-rtp-safety-criterion-cites-observed-crashes.test.tsx",
+      "says on screen that the evidence informs"
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "href={`/safety?projectId=${encodeURIComponent(projectId)}`}",
+      "href={`/safety?projectId=${encodeURIComponent((projectId))}`}",
+      "the-rtp-safety-criterion-cites-observed-crashes.test.tsx",
+      ""
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "href={`/safety?projectId=${encodeURIComponent(projectId)}`}",
+      "href=\"/safety\"",
+      "the-rtp-safety-criterion-cites-observed-crashes.test.tsx",
+      "says a missing acquisition"
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "encodeURIComponent(projectId)",
+      "projectId",
+      "project-rtp-linker-permissions.test.tsx",
+      "preserves the project on the safety link"
+    ],
+    [
+      "src/components/projects/project-rtp-linker.tsx",
+      "safetyNotice={safetyNotice}",
+      "safetyNotice={(safetyNotice)}",
+      "project-rtp-linker-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/components/projects/project-rtp-linker.tsx",
+      "safetyNotice={safetyNotice}",
+      "safetyNotice={null}",
+      "project-rtp-linker-permissions.test.tsx",
+      "preserves the project on the safety link"
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "safetyNotice && safetyEvidence ?",
+      "safetyNotice  && safetyEvidence ?",
+      "project-rtp-linker-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "safetyNotice && safetyEvidence ?",
+      "false && safetyEvidence ?",
+      "project-rtp-linker-permissions.test.tsx",
+      "identifies older evidence"
+    ],
+    [
+      "src/components/projects/rtp-priority-score-editor.tsx",
+      "safetyNotice ?? RTP_SAFETY_NO_ACQUISITION_LINE",
+      "RTP_SAFETY_NO_ACQUISITION_LINE",
+      "project-rtp-linker-permissions.test.tsx",
+      "preserves the project on the safety link"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/page.tsx",
+      "rtpSafetyEvidence: crashRead.evidence,",
+      "rtpSafetyEvidence:  crashRead.evidence,",
+      "project-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/page.tsx",
+      "rtpSafetyEvidence: crashRead.evidence,",
+      "rtpSafetyEvidence: null,",
+      "project-detail-page.test.tsx",
+      "keeps earlier crash evidence"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/page.tsx",
+      "rtpSafetyNotice: crashRead.notice,",
+      "rtpSafetyNotice:  crashRead.notice,",
+      "project-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/page.tsx",
+      "rtpSafetyNotice: crashRead.notice,",
+      "rtpSafetyNotice: null,",
+      "project-detail-page.test.tsx",
+      "names the crash-ingest lane"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/project-posture-header.tsx",
+      "safetyNotice={rtpSafetyNotice}",
+      "safetyNotice={null}",
+      "project-detail-page.test.tsx",
+      "keeps a failed crash request"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/page.tsx",
+      "safety_evidence: crashRead.state === \"unavailable\"",
+      "safety_evidence: false",
+      "project-detail-page.test.tsx",
+      "names the crash-ingest lane"
+    ],
+    [
+      "src/lib/projects/project-spine-crosslinks.ts",
+      "headline: input.safety.latestIssue ?? (",
+      "headline: (",
+      "project-detail-page.test.tsx",
+      "keeps a failed crash request"
+    ],
+    [
+      "src/lib/projects/project-spine-crosslinks.ts",
+      "evidence: input.safety.latestIssue ?",
+      "evidence:  input.safety.latestIssue ?",
+      "project-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/lib/projects/project-spine-crosslinks.ts",
+      "evidence: input.safety.latestIssue ?",
+      "evidence: false ?",
+      "project-detail-page.test.tsx",
+      "keeps a failed crash request"
+    ],
+    [
+      "src/lib/projects/project-spine-crosslinks.ts",
+      "detail: input.safety.latestIssue",
+      "detail: false",
+      "project-detail-page.test.tsx",
+      "keeps earlier crash evidence"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/page.tsx",
+      "ingestCount: crashRead.count ?? 0",
+      "ingestCount:  crashRead.count ?? 0",
+      "project-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/page.tsx",
+      "ingestCount: crashRead.count ?? 0",
+      "ingestCount: crashRead.latest ? 1 : 0",
+      "project-detail-page.test.tsx",
+      "keeps earlier crash evidence"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/page.tsx",
+      "latestIssue: crashRead.latestIssue",
+      "latestIssue: null",
+      "project-detail-page.test.tsx",
+      "keeps a failed crash request"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "const prior = await latestRequest(true);",
+      "const  prior = await latestRequest(true);",
+      "project-crash-read.test.ts",
+      ""
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "const prior = await latestRequest(true);",
+      "const prior = await latestRequest(false);",
+      "project-crash-read.test.ts",
+      "finds the newest completed dataset"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "if (!completed && count > 1 && latest)",
+      "if  (!completed && count > 1 && latest)",
+      "project-crash-read.test.ts",
+      ""
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "if (!completed && count > 1 && latest)",
+      "if (!completed && count > 10 && latest)",
+      "project-crash-read.test.ts",
+      "finds the newest completed dataset"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      ".select(`workspace_id, ${SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION}, coverage_state`, { count: \"exact\" })",
+      ".select(`${SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION}, coverage_state`, { count: \"exact\" })",
+      "project-crash-read.test.ts",
+      "finds the newest completed dataset"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      ".select(`workspace_id, ${SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION}, coverage_state`, { count: \"exact\" })",
+      ".select(`workspace_id, ${SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION}, coverage_state`)",
+      "project-crash-read.test.ts",
+      "finds the newest completed dataset"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "async function latestRequest(readyOnly: boolean) {\n    const scoped = client\n      .from(\"safety_crash_ingests\")\n      .select(`workspace_id, ${SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION}, coverage_state`, { count: \"exact\" })\n      .eq(\"workspace_id\", project.workspace_id)\n      .eq(\"project_id\", project.id);",
+      "async function latestRequest(readyOnly: boolean) {\n    const scoped = client\n      .from(\"safety_crash_ingests\")\n      .select(`workspace_id, ${SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION}, coverage_state`, { count: \"exact\" })\n      .eq(\"workspace_id\", project.workspace_id)\n      ;",
+      "project-crash-read.test.ts",
+      "finds the newest completed dataset"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "async function latestRequest(readyOnly: boolean) {\n    const scoped = client\n      .from(\"safety_crash_ingests\")\n      .select(`workspace_id, ${SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION}, coverage_state`, { count: \"exact\" })\n      .eq(\"workspace_id\", project.workspace_id)",
+      "async function latestRequest(readyOnly: boolean) {\n    const scoped = client\n      .from(\"safety_crash_ingests\")\n      .select(`workspace_id, ${SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION}, coverage_state`, { count: \"exact\" })\n      ",
+      "project-crash-read.test.ts",
+      "finds the newest completed dataset"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "async function latestRequest(readyOnly: boolean) {\n    const scoped = client\n      .from(\"safety_crash_ingests\")\n      .select(`workspace_id, ${SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION}, coverage_state`, { count: \"exact\" })\n      .eq(\"workspace_id\", project.workspace_id)\n      .eq(\"project_id\", project.id);\n    const result = await (readyOnly ? scoped.eq(\"status\", \"ready\") : scoped)\n      .order(\"created_at\", { ascending: false })\n      .order(\"id\", { ascending: false })",
+      "async function latestRequest(readyOnly: boolean) {\n    const scoped = client\n      .from(\"safety_crash_ingests\")\n      .select(`workspace_id, ${SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION}, coverage_state`, { count: \"exact\" })\n      .eq(\"workspace_id\", project.workspace_id)\n      .eq(\"project_id\", project.id);\n    const result = await (readyOnly ? scoped.eq(\"status\", \"ready\") : scoped)\n      .order(\"created_at\", { ascending: false })\n      ",
+      "project-crash-read.test.ts",
+      "finds the newest completed dataset"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "async function latestRequest(readyOnly: boolean) {\n    const scoped = client\n      .from(\"safety_crash_ingests\")\n      .select(`workspace_id, ${SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION}, coverage_state`, { count: \"exact\" })\n      .eq(\"workspace_id\", project.workspace_id)\n      .eq(\"project_id\", project.id);\n    const result = await (readyOnly ? scoped.eq(\"status\", \"ready\") : scoped)\n      .order(\"created_at\", { ascending: false })",
+      "async function latestRequest(readyOnly: boolean) {\n    const scoped = client\n      .from(\"safety_crash_ingests\")\n      .select(`workspace_id, ${SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION}, coverage_state`, { count: \"exact\" })\n      .eq(\"workspace_id\", project.workspace_id)\n      .eq(\"project_id\", project.id);\n    const result = await (readyOnly ? scoped.eq(\"status\", \"ready\") : scoped)\n      ",
+      "project-crash-read.test.ts",
+      "finds the newest completed dataset"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "async function latestRequest(readyOnly: boolean) {\n    const scoped = client\n      .from(\"safety_crash_ingests\")\n      .select(`workspace_id, ${SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION}, coverage_state`, { count: \"exact\" })\n      .eq(\"workspace_id\", project.workspace_id)\n      .eq(\"project_id\", project.id);\n    const result = await (readyOnly ? scoped.eq(\"status\", \"ready\") : scoped)\n      .order(\"created_at\", { ascending: false })\n      .order(\"id\", { ascending: false })\n      .limit(1);",
+      "async function latestRequest(readyOnly: boolean) {\n    const scoped = client\n      .from(\"safety_crash_ingests\")\n      .select(`workspace_id, ${SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION}, coverage_state`, { count: \"exact\" })\n      .eq(\"workspace_id\", project.workspace_id)\n      .eq(\"project_id\", project.id);\n    const result = await (readyOnly ? scoped.eq(\"status\", \"ready\") : scoped)\n      .order(\"created_at\", { ascending: false })\n      .order(\"id\", { ascending: false })\n      ;",
+      "project-crash-read.test.ts",
+      "finds the newest completed dataset"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "if (result.error) throw result.error;",
+      "if  (result.error) throw result.error;",
+      "project-crash-read.test.ts",
+      ""
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "if (result.error) throw result.error;",
+      "if (false) throw result.error;",
+      "project-crash-read.test.ts",
+      "withholds evidence for error with data"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "=== 0) return { count, row: null };\n    const row = data[0] as CrashRequest;\n    if (row?.workspace_id !== project.workspace_id || row.project_id !== project.id ||\n        typeof row",
+      "=== 0) return { count, row: null };\n    const row = data[0] as CrashRequest;\n    if (false || row.project_id !== project.id ||\n        typeof row",
+      "project-crash-read.test.ts",
+      "withholds evidence for foreign workspace"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "row = data[0] as CrashRequest;\n    if (row?.workspace_id !== project.workspace_id || row.project_id !== project.id ||\n        typeof row.id !== \"string\" || !row.id.trim(",
+      "row = data[0] as CrashRequest;\n    if (row?.workspace_id !== project.workspace_id || false ||\n        typeof row.id !== \"string\" || !row.id.trim(",
+      "project-crash-read.test.ts",
+      "withholds evidence for foreign project"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "rkspace_id || row.project_id !== project.id ||\n        typeof row.id !== \"string\" || !row.id.trim() ||\n        typeof row.created_at !== \"string\" || reque",
+      "rkspace_id || row.project_id !== project.id ||\n        typeof row.id !== \"string\" || false ||\n        typeof row.created_at !== \"string\" || reque",
+      "project-crash-read.test.ts",
+      "withholds evidence for empty id"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "w.id !== \"string\" || !row.id.trim() ||\n        typeof row.created_at !== \"string\" || requestTime(row.created_at) === null ||\n        typeof row.source_label !== \"string\" || !ro",
+      "w.id !== \"string\" || !row.id.trim() ||\n        typeof row.created_at !== \"string\" || false ||\n        typeof row.source_label !== \"string\" || !ro",
+      "project-crash-read.test.ts",
+      "withholds evidence for invalid time"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "r\" || !Number.isSafeInteger(row.geocoded_count) ||\n        row.geocoded_count < 0 || row.geocoded_count > row.crash_count) return null;\n    return { count, row };\n  }\n\n  try {\n",
+      "r\" || !Number.isSafeInteger(row.geocoded_count) ||\n        row.geocoded_count < 0 || false) return null;\n    return { count, row };\n  }\n\n  try {\n",
+      "project-crash-read.test.ts",
+      "withholds evidence for impossible mapping"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "uestTime(row.created_at) === null ||\n        typeof row.source_label !== \"string\" || !row.source_label.trim() ||\n        typeof row.coverage_state !== \"string\" || !",
+      "uestTime(row.created_at) === null ||\n        typeof row.source_label !== \"string\" || false ||\n        typeof row.coverage_state !== \"string\" || !",
+      "project-crash-read.test.ts",
+      "withholds evidence for missing source"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "|\n        typeof row.status !== \"string\" || (row.status !== \"ready\" && (readyOnly || !Object.hasOwn(REQUEST_ISSUES, row.status))) ||\n        typeof row.crash_count !== \"number\" || !N",
+      "|\n        typeof row.status !== \"string\" || (row.status !== \"ready\" && (readyOnly || false)) ||\n        typeof row.crash_count !== \"number\" || !N",
+      "project-crash-read.test.ts",
+      "withholds evidence for wrong status"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "ber\" || !Number.isSafeInteger(count) || count < 0 ||\n        !Array.isArray(data) || data.length !== Math.min(1, count)) return null;\n    if (count === 0) return { count, row",
+      "ber\" || !Number.isSafeInteger(count) || count < 0 ||\n        !Array.isArray(data) || false) return null;\n    if (count === 0) return { count, row",
+      "project-crash-read.test.ts",
+      "withholds evidence for extra row"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "prior.count >= count",
+      "false",
+      "project-crash-read.test.ts",
+      "refuses a contradictory second read with same count"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "prior.row.id === latest.id",
+      "false",
+      "project-crash-read.test.ts",
+      "refuses a contradictory second read with same id"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "second > first",
+      "false",
+      "project-crash-read.test.ts",
+      "refuses a contradictory second read with newer"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "prior.row.id >= latest.id",
+      "false",
+      "project-crash-read.test.ts",
+      "refuses a contradictory second read with higher id"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "readyOnly || !Object.hasOwn(REQUEST_ISSUES, row.status)",
+      "false",
+      "project-crash-read.test.ts",
+      "refuses a contradictory second read with wrong status"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "const pending = looksLikePendingSchema(typeof message === \"string\" ? message : undefined);",
+      "const  pending = looksLikePendingSchema(typeof message === \"string\" ? message : undefined);",
+      "project-crash-read.test.ts",
+      ""
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "const pending = looksLikePendingSchema(typeof message === \"string\" ? message : undefined);",
+      "const pending = false;",
+      "project-crash-read.test.ts",
+      "distinguishes a missing table"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "const latestIssue = latest && latest.status !== \"ready\" ?",
+      "const  latestIssue = latest && latest.status !== \"ready\" ?",
+      "project-crash-read.test.ts",
+      ""
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "const latestIssue = latest && latest.status !== \"ready\" ?",
+      "const latestIssue = false ?",
+      "project-crash-read.test.ts",
+      "explains failed"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "Crash totals are unknown.",
+      "There were no crashes.",
+      "project-crash-read.test.ts",
+      "explains no_coverage"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "if (!current) return failedSafetyRead();",
+      "if  (!current) return failedSafetyRead();",
+      "project-crash-read.test.ts",
+      ""
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "if (!current) return failedSafetyRead();",
+      "if (!current || !current.count) return failedSafetyRead();",
+      "project-crash-read.test.ts",
+      "only calls a verified empty list empty"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "if (completed && !evidence) return failedSafetyRead();",
+      "if  (completed && !evidence) return failedSafetyRead();",
+      "project-crash-read.test.ts",
+      ""
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "if (completed && !evidence) return failedSafetyRead();",
+      "if (completed && !evidence?.countedTotal) return failedSafetyRead();",
+      "project-crash-read.test.ts",
+      "keeps grouped count errors distinct"
+    ],
+    [
+      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
+      "  } catch (error) {\n    return failedSafetyRead(error);",
+      "  } catch (error) {\n    throw error;",
+      "project-crash-read.test.ts",
+      "withholds evidence for thrown read"
     ]
   ]
 }
