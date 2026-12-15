@@ -12,7 +12,10 @@ const { generateSetup, generateSignup } = require('./source-adapter.cjs');
 const HOME = __dirname;
 const HARNESS = path.resolve(HOME, '../../application');
 const STACK = path.resolve(HOME, '../stack/supabase/config.toml');
-const KIT_FILES = ['recipient-browser.cjs', 'recipient-steps.cjs', 'safeguards.cjs', 'screen-tools.cjs', 'source-adapter.cjs', 'static-check.cjs', 'source-manifest.json', 'environment.example.json'];
+const BACKUP = process.env.CLAIM_BACKUP === '1';
+const MANIFEST = BACKUP ? 'backup-manifest.json' : 'source-manifest.json';
+const KIT_FILES = ['recipient-browser.cjs', 'recipient-steps.cjs', 'safeguards.cjs', 'screen-tools.cjs', 'source-adapter.cjs', 'static-check.cjs', MANIFEST, 'environment.example.json',
+  'claim-backup-step.cjs','claim-backup-controls.cjs','backup-guard.cjs','backup-controls.cjs'];
 
 const ORIGIN = 'http://localhost:3590';
 const AUTH = 'http://127.0.0.1:58591';
@@ -140,7 +143,7 @@ async function main() {
   assert.equal(git(['status', '--porcelain', '--untracked-files=normal']), '', 'Uncommitted source changes invalidate the build pin');
   assert.equal(fs.readFileSync(path.join(env.buildTree, 'openplan/.next/BUILD_ID'), 'utf8').trim(), env.buildId, 'Production BUILD_ID differs');
 
-  const manifest = JSON.parse(fs.readFileSync(path.join(HOME, 'source-manifest.json'), 'utf8'));
+  const manifest = JSON.parse(fs.readFileSync(path.join(HOME, MANIFEST), 'utf8'));
   assert.equal(manifest.candidate, env.commit, 'Unexpected candidate');
   assert.equal(manifest.harnessCommit, env.commit, 'Unexpected harness');
   assert.deepEqual(manifest.sources, verification.sourcePins, 'Source manifest changed after offline checks');
@@ -169,6 +172,7 @@ async function main() {
   observations.generatedSignupSha256 = sha(generatedSignup);
   observations.stackConfigSha256 = sha(stackText);
   const secrets = [];
+  if (BACKUP) observations.changes = [];
   let browser;
   let currentStep = 'preflight';
   let timedOut = false;
@@ -193,17 +197,24 @@ async function main() {
     setTimeout(() => process.exit(1), 3000).unref();
   }, 25 * 60000);
   // An in-memory, isolated browser context is used. No existing Chrome session.
-  const guarded = new WeakSet();
-  let owner = null;
-  async function guardPage(page) {
-    if (guarded.has(page)) return;
-    guarded.add(page);
+  const guarded = new WeakMap();
+  let owner = null, primary, opened = 0;
+  function guardPage(page) {
+    if (!guarded.has(page)) guarded.set(page, install(page));
+    return guarded.get(page);
+  }
+  async function install(page) {
     page.setDefaultTimeout(20000);
     page.setDefaultNavigationTimeout(45000);
+    await page.setBypassServiceWorker(true);
     await page.setRequestInterception(true);
     page.on('request', (request) => {
       const url = new URL(request.url());
-      const allowed = require('./safeguards.cjs').browserAllowed(url.href, request.method(), owner, request.postData());
+      const permission = BACKUP ? require('./backup-guard.cjs').decide(page,request,ORIGIN) : null;
+      const allowed = permission !== false && require('./safeguards.cjs').browserAllowed(url.href, request.method(), owner, request.postData());
+      if (BACKUP && url.origin === ORIGIN && !['GET','HEAD','OPTIONS'].includes(request.method())) {
+        observations.changes.push({step:currentStep,method:request.method(),path:url.pathname,primary:page===primary,armed:permission===true});
+      }
       if (!allowed || url.username || url.password) {
         observations.blockedRequests.push({ step: currentStep, method: request.method(), protocol: url.protocol, host: url.host, path: url.origin === AUTH && /^\/auth\/v1\/[a-z]+$/.test(url.pathname) ? url.pathname : '[omitted]' });
         void request.abort('blockedbyclient').catch(() => {});
@@ -212,13 +223,13 @@ async function main() {
     page.on('response', (response) => {
       if (response.status() >= 400) {
         const url = new URL(response.url());
-        observations.httpErrors.push({ step: currentStep, origin: url.origin, route: url.origin === ORIGIN ? url.pathname : '[omitted]', status: response.status() });
+        observations.httpErrors.push({ step: currentStep, origin: url.origin, route: url.origin === ORIGIN ? url.pathname : '[omitted]', status: response.status(), method:response.request().method(), primary:page===primary });
       }
     });
     page.on('console', (message) => {
-      let location = null;
-      try { const url = new URL(message.location().url); if (url.origin === ORIGIN) location = url.pathname; } catch { /* No location is distinct from an expected API refusal. */ }
-      if (['error', 'warning', 'warn'].includes(message.type())) observations.console.push({ step: currentStep, kind: message.type(), route: location, message: scrub(message.text()) });
+      let location = null, sourceOrigin = null;
+      try { const url = new URL(message.location().url); if (url.origin === ORIGIN) { location = url.pathname; sourceOrigin = url.origin; } } catch { /* No location is distinct from an expected API refusal. */ }
+      if (['error', 'warning', 'warn'].includes(message.type())) observations.console.push({ step: currentStep, kind: message.type(), origin:sourceOrigin, primary:page===primary, route: location, message: scrub(message.text()) });
     });
     page.on('pageerror', (error) => observations.console.push({ step: currentStep, kind: 'pageerror', message: scrub(error.message) }));
   }
@@ -257,14 +268,23 @@ async function main() {
       };
       return browser;
     } }),
-    report: (ctx) => report({ ...ctx, observations, out, scrub }),
+    report: (ctx) => {
+      primary = ctx.page;
+      const openGuardedTab = async () => {
+        assert.ok(BACKUP && opened++ === 0, 'Single second tab required');
+        const other = await ctx.context.newPage();
+        await guardPage(other);
+        return other;
+      };
+      return report({ ...ctx, observations, out, scrub, backup:BACKUP, openGuardedTab });
+    },
   };
   for (let i = 0; i < 3; i++) bridge.argv.push(['--email', '--member-email', '--second-email'][i], 'recipient-' + crypto.randomBytes(12).toString('hex') + '@openplan.test');
   try {
     const run = vm.compileFunction(generated, ['require', 'bridge'], { filename: original })(req, bridge);
     await run();
     ensure(!timedOut, 'Runtime bound exceeded');
-    require('./safeguards.cjs').validateCompletion(observations);
+    require('./safeguards.cjs').validateCompletion(observations, BACKUP);
     observations.completed = true;
   } catch (error) {
     observations.completed = false;
@@ -289,5 +309,5 @@ async function main() {
   process.stdout.write(observations.completed ? 'Private observations recorded. No acceptance claim.\n' : 'Private run stopped. Review observations.json.\n');
 }
 
-module.exports = { parseArgs, validateEnvironment, validateHealth, confirmationUrl, reportInputs, validateSignupRecipient, verifyPinnedSources, KIT_FILES, HARNESS, STACK, ORIGIN, AUTH, MAIL, LATEST, HOME };
+module.exports = { parseArgs, validateEnvironment, validateHealth, confirmationUrl, reportInputs, validateSignupRecipient, verifyPinnedSources, KIT_FILES, HARNESS, STACK, ORIGIN, AUTH, MAIL, LATEST, HOME, MANIFEST, BACKUP };
 if (require.main === module) main().catch(() => { process.stderr.write('Recipient browser preflight or evidence custody failed. No acceptance claim.\n'); process.exitCode = 1; });

@@ -27,10 +27,12 @@ function checkRule({ sent, body }, rule, effective, note) {
 // Every fixture write below uses a displayed product control in the new owner workspace.
 async function recipient(ctx) {
   const { page, browser, B, ids, step, go, observations: O, out, scrub, axeSource } = ctx;
+  const withBackup = ctx.backup === true;
+  const backup = withBackup ? require('./claim-backup-step.cjs') : null;
   O.executor = { agent: 'GitHub Actions Node and Puppeteer', model: null, role: 'scripted synthetic workspace owner', evidence: 'scripted local exercise, no acceptance claim' };
   O.synthetic = { workspaceId: ids.workspaceId, programId: null, measureId: null, recipientId: null, periods: [], claims: [] };
   O.setup = { publicEndpointFallbacks: [], mode: 'All fixture creation uses visible product controls. No direct API setup.' };
-  O.limitations.push('One workspace owner acts as filer and reviewer. No independent municipal recipient access or role isolation.', 'No attached Knowledge Base document is created. The exercise checks the truthful missing-backup state.', 'The annual statement is an HTML response. This exercise covers two recorded purposes in one fiscal year.', 'No public sharing, real payment, expenditure report, output report, reconciliation, RLS, concurrency or screen-reader proof.');
+  O.limitations.push('One workspace owner acts as filer and reviewer. No independent municipal recipient access or role isolation.', withBackup ? 'One pasted synthetic record, its link, and one stale draft in the same account. No upload, OCR, AI, original bytes, independent checksum or simultaneous write test.' : 'No attached Knowledge Base document is created. The exercise checks the truthful missing-backup state.', 'The annual statement is an HTML response. This exercise covers two recorded purposes in one fiscal year.', 'No public sharing, real payment, expenditure report, output report, reconciliation, RLS, concurrency or screen-reader proof.');
   for (const dir of ['screens', 'pages', 'artifacts']) fs.mkdirSync(path.join(out, dir), { recursive: true });
   const screen = createScreen({ page, B, observations: O, out, scrub, axeSource });
   const label = path.basename(out);
@@ -126,7 +128,7 @@ async function recipient(ctx) {
     const snapshot = await card.evaluate(S.claimSnapshot);
     const entries = O.synthetic.claims.filter(entry => entry.reference === reference);
     assert.equal(entries.length, 1, 'Wrong source claim count');
-    S.validateDisplay(snapshot, { reference, recipient: recipientName, status, period, category, purpose:purposes[category], fy, amount: entries[0].amount, paidOn: entries[0].paidOn });
+    S.validateDisplay(snapshot, { reference, recipient: recipientName, status, period, category, purpose:purposes[category], fy, documentCount:entries[0].documentCount, backupTitle:entries[0].backupTitle, amount: entries[0].amount, paidOn: entries[0].paidOn });
     const { text, buttons, badge } = snapshot;
     O.comparisons.push({ kind: 'claim-display', reference, status, period, category, purpose:purposes[category], text: scrub(text), buttons, badge });
     return text;
@@ -159,7 +161,7 @@ async function recipient(ctx) {
     assert.match(id || '', /^[a-f0-9-]{36}$/);
     O.synthetic.periods.push({ id, name, start, end });
     await fill('input[aria-label="Amount received in ' + name + '"]', '1000');
-    await fill('input[aria-label="Date received for ' + name + '"]', end);
+    await fill('input[aria-label="Date received for ' + name + '"]', withBackup && end === '2026-12-31' ? '2026-11-30' : end);
     await fill('input[aria-label="Where the figure for ' + name + ' came from"]', 'Synthetic receipt of 1000 USD. No deposit occurred.');
     const row = await page.evaluateHandle(wanted => [...document.querySelectorAll('tr')].find(el => el.innerText.includes(wanted)), name);
     await answer(root() + '/periods', 'PATCH', () => cardButton(row.asElement(), 'Save'), 200);
@@ -181,14 +183,14 @@ async function recipient(ctx) {
     await page.select('#claim-category', category);
     await fill('#claim-amount', String(amount)); await fill('#claim-retention', '10');
     await fill('#claim-reference', reference);
-    await fill('#claim-description', 'Synthetic spending record. No work or agency payment occurred. Backup intentionally absent.');
+    await fill('#claim-description', withBackup && status === 'draft' ? 'Synthetic draft for the backup check. No work or agency payment occurred.' : 'Synthetic spending record. No work or agency payment occurred. Backup intentionally absent.');
     const result = await answer(root() + '/claims', 'POST', () => click(status === 'draft' ? 'Save as draft' : 'Submit the claim'));
     assert.equal(result.sent.recipientId, O.synthetic.recipientId);
     assert.equal(result.sent.periodId, period.id); assert.equal(result.sent.categoryId, category);
     const record = result.body.claim;
     assert.ok(record?.id && record.updated_at, 'Created claim has no version');
     assert.equal(record.status, status);
-    const entry = { id: record.id, reference, period: period.name, category, amount, updatedAt: record.updated_at };
+    const entry = { id: record.id, reference, period: period.name, category, amount, documentCount:0, updatedAt: record.updated_at };
     O.synthetic.claims.push(entry);
     await claimText(reference, status === 'draft' ? 'Draft' : 'Submitted', period.name, category);
     return entry;
@@ -402,7 +404,7 @@ async function recipient(ctx) {
     O.synthetic.recipientId = recipient.body.recipient?.id;
     assert.match(O.synthetic.recipientId || '', /^[a-f0-9-]{36}$/);
   });
-  let early, later, paid, denied;
+  let early, later, paid, denied, backupCtx;
   await step('periods-visible-create-and-allocate', async () => {
     early = await period('Synthetic first half', '2026-01-01', '2026-06-30');
     later = await period('Synthetic second half', '2026-07-01', '2026-12-31');
@@ -417,8 +419,24 @@ async function recipient(ctx) {
   });
   await step('draft-visible-file-and-submit', async () => {
     paid = await file(early, 'old_streets', 100, 'PRIOR-' + label, 'draft');
+    if (withBackup) await step('draft-backup-create-link-cycle-stale-refusal', async () => {
+      await screen('draft-before-backup');
+      backupCtx = { origin:ORIGIN, page, B, claim:paid, workspaceId:ids.workspaceId, measureId:O.synthetic.measureId,
+        recipientName, documentTitle:'Synthetic backup ' + label,
+        documentBody:'Synthetic backup only. No agency, work, expense or disbursement is represented.',
+        measurePath:route(), go, screen, openGuardedTab:ctx.openGuardedTab };
+      const draft = await backup.attachDraftBackup(backupCtx);
+      O.backup = { draft };
+      paid.documentCount = draft.documentCount;
+      paid.backupTitle = draft.title;
+      await claimText(paid.reference,'Draft',early.name,'old_streets');
+    });
     await ledger({ asked: 0, paid: 0, waiting: 0, remaining: 2000 }); await screen('draft-claim');
     await transition(paid, 'Submitted', 'submitted');
+    if (withBackup) await step('submitted-backup-reload-locked', async () => {
+      O.backup.submitted = await backup.verifySubmittedBackup(backupCtx,O.backup.draft);
+      await screen('submitted-backup');
+    });
     await ledger({ asked: 100, paid: 0, waiting: 90, remaining: 1900 });
   });
   await step('later-visible-file', async () => {
@@ -430,6 +448,10 @@ async function recipient(ctx) {
     await transition(paid, 'Approved', 'approved');
     await ledger({ asked: 150, paid: 0, waiting: 135, remaining: 1850 });
     await transition(paid, 'Paid', 'paid');
+    if (withBackup) await step('paid-backup-reload-locked', async () => {
+      O.backup.paid = await backup.verifySubmittedBackup(backupCtx,O.backup.draft,'paid');
+      await screen('paid-backup');
+    });
     await ledger({ asked: 150, paid: 90, waiting: 45, remaining: 1850 });
   });
   await step('deny-visible', async () => {
@@ -466,6 +488,9 @@ async function recipient(ctx) {
           bytes: nav.decodedBodySize, text: document.body.innerText, html: document.documentElement.outerHTML };
       });
       S.validateStatement(first.html, { title, fiscalYear: fy });
+      if (withBackup) for (const value of [paid.backupTitle, O.backup.draft.documentId, O.backup.draft.linkId,
+        backupCtx.documentBody, 'SYNTHETIC-NO-DISBURSEMENT', 'Synthetic denial: this expense lacks the requested supporting record.'])
+        assert.ok(!first.html.includes(value),'Private claim detail appeared in the annual statement');
       assert.equal(scrub(first.html), first.html, 'First statement contains scrubbed secret material');
       const initial = Buffer.from(first.html, 'utf8');
       const firstDom = { file: 'artifacts/first-open-dom.html', bytes: initial.length,

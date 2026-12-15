@@ -31,11 +31,20 @@ async function main() {
     result.cases.push({ name: 'syntax ' + file, passed: true });
   }
   result.scriptPins = Object.fromEntries(R.KIT_FILES.map(file => [file, sha(fs.readFileSync(path.join(__dirname, file)))]));
-  const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, 'source-manifest.json'), 'utf8'));
+  const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, R.MANIFEST), 'utf8'));
   for (const [relative, hash] of Object.entries(manifest.sources)) { assert.equal(sha(fs.readFileSync(path.join(SOURCE, relative))), hash, 'Source moved: ' + relative); result.sourcePins[relative] = hash; }
   R.verifyPinnedSources(SOURCE, manifest.sources);
   R.verifyPinnedSources(R.HARNESS, manifest.harnessSources);
   result.harnessPins = { ...manifest.harnessSources };
+  if (R.BACKUP) {
+    const backup = require('./claim-backup-controls.cjs').runControls();
+    const guard = require('./backup-controls.cjs').runControls();
+    assert.equal(backup.cases,62);
+    assert.ok(guard.length>=90);
+    result.backup = { cases:backup.cases, guard:guard.length };
+    for (const row of backup.results) result.cases.push({name:'backup '+row.name, passed:true, outcome:row.outcome});
+    for (const name of guard) result.cases.push({name:'guard '+name, passed:true});
+  }
   const raw = fs.readFileSync(path.join(R.HARNESS, 'qa-harness/award-job-journey.js'), 'utf8');
   const helper = fs.readFileSync(path.join(R.HARNESS, 'qa-harness/journey-browser-lib.js'), 'utf8');
   const { replaceField, checkRule } = require('./recipient-steps.cjs');
@@ -71,6 +80,20 @@ async function main() {
       S.validateDisplay(S.claimSnapshot(found), expected);
     } finally { window.close(); }
   }
+  const withLink={ ...paid, documentCount:1, backupTitle:'Synthetic backup TEST' };
+  const linked=card.replace('No backup attached','1 backup document attached <ul><li><span>Synthetic backup TEST<span>Other backup</span></span></li></ul>');
+  await record('correct linked document and role',()=>inspectCard(linked,withLink));
+  await record('harmless document wrapper spacing',()=>inspectCard(linked.replace('<li>','<li class="pt-2">'),withLink));
+  for (const [label,html,pattern] of [
+    ['wrong title',linked.replace('backup TEST','backup OTHER'),/backup identity/],
+    ['wrong role',linked.replace('Other backup','Receipt'),/backup identity/],
+    ['longer title',linked.replace('backup TEST','backup TESTING'),/backup record/],
+    ['invisible role',linked.replace('<span>Other','<span hidden>Other'),/Invisible backup/],
+    ['duplicated count',linked.replace('<ul>','No backup attached <ul>'),/backup count/],
+    ['missing count',linked.replace('1 backup document attached',''),/backup count/],
+    ['unavailable',linked.replace('<ul>','Backup records unavailable <ul>'),/Failed backup read/],
+  ]) await record('refuse backup '+label,()=>assert.throws(()=>inspectCard(html,withLink),pattern));
+  await record('refuse unlinked claim with a backup name',()=>assert.throws(()=>inspectCard(card.replace('</article>',' Other backup</article>')),/Unexpected backup/));
   await record('closed claim has a name and needs no action', () => inspectCard(card));
   await record('harmless unrelated claim and padding survive', () => inspectCard(card.replace('A1 for Town','A10 for Town') + card.replace('<article','<article class="small"')));
   for (const [what, html, why] of [

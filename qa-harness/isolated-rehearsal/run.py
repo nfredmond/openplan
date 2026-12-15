@@ -15,13 +15,17 @@ VERSION = '20261212022752'
 MIGRATION = VERSION + '_reimbursement_retention_and_ceiling.sql'
 MIGRATION_HASH = '0030d9a0889c965d161ab5dd52e5fdb9547f9552eee7569eab6c7b139c732517'
 COUNT = 459
-if os.environ.get('SCOPE') in ('controls', 'recipient461', 'delivery', 'queue'):
+BACKUP = os.environ.get('SCOPE') == 'backup461'
+if os.environ.get('SCOPE') in ('controls', 'recipient461', 'delivery', 'queue','backup461'):
     PIN = '374216c698dfae0e0caae86ac26a9b3aa3aef6a6'
     TREE = '8b0329cc298c35096014e313505bdeaecc23a6a5'
     VERSION = '20261215000200'
     MIGRATION = VERSION + '_measure_allocation_cap_custody.sql'
     MIGRATION_HASH = 'b019332389ff526e8269b2e6366a084b9016d343f2a1a1461abeadde69eb913d'
     COUNT = 461
+if BACKUP:
+    PIN = 'f84af3586d03cd62444f156dea8f97873014d970'
+    TREE = '15366061c2c7ff8f4077f33d647237ca24434d68'
 MEASURE_SQL = os.environ.get('SCOPE') == 'measuresql'
 if MEASURE_SQL:
     PIN = 'ec7f1abc34977b73a58e654651f1f2d01af535fb'
@@ -242,10 +246,13 @@ def recipient_complete(result, folder, receipt_build):
             or result.get('completed') is not True
             or result.get('acceptanceClaim') is not False
             or result.get('executor', {}).get('model', 'missing') is not None
-            or any(result.get(key) != [] for key in
-                   ('findings', 'httpErrors', 'blockedRequests'))
-            or any(row.get('kind') in ('error', 'pageerror')
-                   for row in result.get('console', []))):
+            or any(result.get(key) != [] for key in ('findings','blockedRequests'))):
+        return False
+    if BACKUP:
+        from backup_review import verify
+        if not verify(result, ORIGIN):
+            return False
+    elif result.get('httpErrors')!=[] or any(row.get('kind') in ('error','pageerror') for row in result.get('console', [])):
         return False
     reviews = [entry for entry in result.get('comparisons',[]) if entry.get('kind') == 'decision-review']
     expected = [('submitted','Submit claim','Confirm submission',390),
@@ -332,6 +339,8 @@ def recipient_complete(result, folder, receipt_build):
         if f.suffix == '.png' and f.read_bytes()[:8] != b'\x89PNG\r\n\x1a\n':
             return False
     receipt = json.loads((folder/'offline-verification.json').read_bytes())
+    if BACKUP and receipt.get('backup')!=dict(cases=62,guard=97):
+        return False
     return (receipt.get('passed') is True
             and receipt.get('acceptanceClaim') is False
             and receipt.get('count', 0) == len(receipt.get('cases', [])) >= 196
@@ -489,6 +498,8 @@ def exercise(role,web,build):
     try:
         diagnose=os.environ.get('SCOPE')=='rail' and role=='tribal-area'
         extra=dict(CHECK_RAIL='1') if diagnose else dict(CHECK_FOLLOW='1') if role=='county' and os.environ.get('SCOPE')=='delivery' else {}
+        if BACKUP and role=='recipient':
+            extra.update(CLAIM_BACKUP='1')
         if GRANT_BUILD:
             extra.update(CHECK_GRANT_SCREEN='awards462', OPENPLAN_GRANT_SCREEN_PIN=PIN)
         rc=launch('node',*args,env=dict(ENV,**extra),seconds=1600)
@@ -547,7 +558,30 @@ def check_test_result(data, files):
 
 def joined_tests():
     files=json.loads((CHECKS/'cases.json').read_bytes())['files']
-    require(len(files)==len(set(files))==39 and all((APP/'src/test'/f).is_file() for f in files),'joined file set')
+    if BACKUP:
+        files=[
+            "measure-allocate-route.test.ts",
+            "measure-allocation-arithmetic.test.ts",
+            "measure-allocation-builder-composition-and-amendments.test.tsx",
+            "measure-basis-history-editor.test.tsx",
+            "measure-claim-decision-controls.test.tsx",
+            "measure-claim-document-custody.test.tsx",
+            "measure-claim-routes.test.ts",
+            "measure-oversight-public-page.test.tsx",
+            "measure-oversight-routes.test.ts",
+            "measure-oversight-statement.test.ts",
+            "measure-period-page.test.tsx",
+            "measure-period-write.test.ts",
+            "measure-receipt-ledger.test.ts",
+            "measure-reserve-grouping.test.ts",
+            "measure-reserve-reconciliation.test.ts",
+            "the-measure-fund-is-reachable.test.tsx",
+            "knowledge-base-documents-route.test.ts",
+            "knowledge-base-workspace.test.tsx",
+            "knowledge-base-page.test.tsx",
+            "knowledge-base-documents.test.ts"
+        ]
+    require(len(files)==len(set(files))==(20 if BACKUP else 39) and all((APP/'src/test'/f).is_file() for f in files),'joined file set')
     record('Run the changed application tests serially')
     report=CHECKS/'unit.json'
     rc=launch('node','node_modules/vitest/vitest.mjs','run',*['src/test/'+f for f in files],
@@ -604,7 +638,7 @@ def main():
     require(os.environ.get('GITHUB_REPOSITORY')=='nfredmond/openplan' and os.environ.get('GITHUB_REF')=='refs/heads/work/rehearsal-runner-20261213'
         and os.environ.get('GITHUB_EVENT_NAME')=='workflow_dispatch' and os.environ.get('GITHUB_ACTOR')=='nfredmond','manual run only')
     scope=os.environ.get('SCOPE')
-    required={'all':['report','finance','county','city','tribal-area'],'report':['report'],'report458':['report'],'finance':['finance'],'awards':['county','city','tribal-area'],'awards462':['county','city','tribal-area'],'rail':['tribal-area'],'queue':['queue'],'delivery':['queue','report','county'],'recipient461':['recipient'],'controls':[],'measuresql':[],'datesql':[],'dateapp':[],'awardsql':[],'overlap':[]}[scope]
+    required={'all':['report','finance','county','city','tribal-area'],'report':['report'],'report458':['report'],'finance':['finance'],'awards':['county','city','tribal-area'],'awards462':['county','city','tribal-area'],'rail':['tribal-area'],'queue':['queue'],'delivery':['queue','report','county'],'recipient461':['recipient'],'backup461':['recipient'],'controls':[],'measuresql':[],'datesql':[],'dateapp':[],'awardsql':[],'overlap':[]}[scope]
     record('Check application and test boundary')
     source()
     prepare()
@@ -618,8 +652,18 @@ def main():
         from financial_controls import controls
         controls(APP, CHECKS, OUTPUT, ENV, source, record, receipt, require, award=scope=='dateapp')
         return
-    if scope=='recipient461':
-        require(launch('node',CHECKS/'recipient/static-check.cjs',seconds=90)==0,'recipient controls')
+    if scope in ('recipient461','backup461'):
+        if BACKUP:
+            from backup_review import validate_controls
+            receipt['backupReader']=validate_controls(CHECKS)
+            record('Checked the retained two-tab evidence reader')
+        status = launch('node',CHECKS/'recipient/static-check.cjs',env=dict(ENV,CLAIM_BACKUP='1' if BACKUP else '0'),seconds=90)
+        if status != 0:
+            saved=CHECKS/'recipient/static-verification.json'
+            if saved.is_file():
+                receipt['stoppedControl']=[row['name'] for row in json.loads(saved.read_bytes())['cases'] if not row['passed']][:2]
+                record('Stopped at an offline recipient check')
+        require(status==0,'recipient controls')
         table_checks()
         joined_tests()
         source()
@@ -631,7 +675,7 @@ def main():
         source()
     record('Start disposable Supabase and check catalog')
     network=[]
-    if MEASURE_SQL or AWARD_SQL or AWARD_PACKET or GRANT_BUILD or OVERLAP:
+    if MEASURE_SQL or AWARD_SQL or AWARD_PACKET or GRANT_BUILD or OVERLAP or BACKUP:
         # The CLI normally binds all host addresses. Constrain this new bridge to loopback.
         bridge='measure-job-'+os.environ['GITHUB_RUN_ID']+'-'+os.environ['GITHUB_RUN_ATTEMPT']
         require(re.fullmatch('measure-job-[0-9]+-[0-9]+',bridge),'network label')

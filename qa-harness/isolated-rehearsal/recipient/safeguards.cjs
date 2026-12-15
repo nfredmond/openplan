@@ -112,7 +112,15 @@ function claimSnapshot(record) {
   if (badges.length !== 1 || !badges[0].checkVisibility({ visibilityProperty: true, opacityProperty: true }) ||
       badges[0].closest('[hidden],[inert],[aria-hidden="true"]') || !badges[0].getClientRects().length)
     throw Error('Missing, hidden or duplicate claim status');
-  return { text: record.innerText, badge: badges[0].innerText.trim(), buttons: record.querySelectorAll('button').length };
+  const documents = [...record.querySelectorAll('ul > li')].map(item => {
+    const wrapper = item.querySelector(':scope > span'), role = wrapper?.querySelector(':scope > span');
+    if (!wrapper?.checkVisibility({ visibilityProperty:true, opacityProperty:true }) ||
+        !role?.checkVisibility({ visibilityProperty:true, opacityProperty:true }) ||
+        role.closest('[hidden],[inert],[aria-hidden="true"]')) throw Error('Invisible backup identity');
+    return { title:[...wrapper.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent).join('').trim(),
+      role:role.innerText.trim() };
+  });
+  return { text: record.innerText, documents, badge: badges[0].innerText.trim(), buttons: record.querySelectorAll('button').length };
 }
 function validateDisplay(snapshot, expected) {
   const { text, badge, buttons } = snapshot;
@@ -121,7 +129,16 @@ function validateDisplay(snapshot, expected) {
   const display = normalize(text);
   assert.ok(purpose && fy && category && display.includes(purpose + ' · ' + fy + ' · ' + period + ' · Claim ' + reference), 'Wrong recorded purpose or period');
   assert.ok(!display.includes(category), 'Unexpected internal code on a confirmed claim');
-  for (const required of [recipient, 'Claim ' + reference, period, 'No backup attached'])
+  const count = expected.documentCount === undefined ? 0 : expected.documentCount;
+  assert.ok(count === 0 || count === 1, 'Unknown backup count');
+  const words = display.match(/\b(?:No backup attached|\d+ backup documents? attached)\b/g) || [];
+  assert.deepEqual(words,[count === 1 ? '1 backup document attached' : 'No backup attached'],'Claim backup count differs');
+  if (count === 1) {
+    assert.ok(typeof expected.backupTitle === 'string' && expected.backupTitle.startsWith('Synthetic backup ') &&
+      display.includes(expected.backupTitle) && display.includes('Other backup'), 'Claim backup identity differs');
+  } else assert.ok(!display.includes('Other backup') && !display.includes('Synthetic backup '), 'Unexpected backup identity');
+  assert.deepEqual(snapshot.documents ?? [], count === 1 ? [{ title:expected.backupTitle, role:'Other backup' }] : [], 'Claim backup record differs');
+  for (const required of [recipient, 'Claim ' + reference, period])
     assert.ok(display.includes(required), 'Claim display omitted ' + required);
   assert.ok(!display.includes('Backup records unavailable'), 'Failed backup read is not an empty backup list');
   const figures = { 100: ['$100.00 claimed', '$10.00 retained', '$90.00 net'], 50: ['$50.00 claimed', '$5.00 retained', '$45.00 net'] };
@@ -205,11 +222,15 @@ function validateTables(rows) {
     assert.ok(r.width > 0 && r.width < r.scrollWidth && r.left === 0 && r.after > r.left && r.after <= r.scrollWidth - r.width + 1, 'Table did not scroll');
   }
 }
-function validateCompletion(observations) {
+function validateCompletion(observations, backup = false, origin = ORIGIN) {
   validateTables(observations.keyboardTables);
   assert.equal(observations.acceptanceClaim, false, 'Preparation and exercise cannot grant acceptance');
-  for (const key of ['blockedRequests', 'httpErrors', 'findings']) assert.deepEqual(observations[key], [], key + ' requires review');
-  assert.ok(!observations.console.some(entry => ['error', 'pageerror'].includes(entry.kind)), 'Console errors require review');
+  for (const key of ['blockedRequests', 'findings']) assert.deepEqual(observations[key], [], key + ' requires review');
+  if (backup === true) require('./backup-guard.cjs').validate(observations, origin);
+  else {
+    assert.deepEqual(observations.httpErrors, [], 'httpErrors requires review');
+    assert.ok(!observations.console.some(entry => ['error', 'pageerror'].includes(entry.kind)), 'Console errors require review');
+  }
   for (const required of REQUIRED_STEPS) assert.equal(observations.steps.filter(entry => entry.step === required && entry.status === 'passed').length, 1, 'Missing or duplicate step: ' + required);
   for (const slug of ['program-guided-review', 'periods-and-receipts', 'later-period-categories', 'earlier-period-categories', 'draft-claim', 'submitted-claims', 'final-ledger', 'actual-annual-statement', 'phone-navigation-return']) {
     for (const width of [1440, 390]) assert.equal(observations.screens.filter(row => row.screen === slug && row.width === width).length, 1, 'Missing or duplicate screen: ' + slug + ' at ' + width);
