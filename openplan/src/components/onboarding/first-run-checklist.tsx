@@ -117,7 +117,7 @@ function FirstRunStep({
             done
               ? "border-emerald-600/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
               : emphasis
-                ? "border-primary/50 bg-primary/10 text-primary"
+                ? "border-primary/50 bg-primary/10 text-foreground"
                 : "border-border text-muted-foreground",
           ].join(" ")}
           aria-hidden="true"

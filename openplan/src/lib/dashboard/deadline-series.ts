@@ -11,7 +11,8 @@ import type { InsightSeries } from "@/lib/dashboard/insights";
 export function deadlinesByMonthSeries(
   buckets: ReadonlyArray<{ month: string; label: string; count: number }>,
   failed: boolean,
-  capped: boolean
+  capped: boolean,
+  pending = false
 ): InsightSeries {
   if (failed) {
     return {
@@ -21,24 +22,34 @@ export function deadlinesByMonthSeries(
       max: 0,
     };
   }
-  if (buckets.every((bucket) => bucket.count === 0)) {
+  if (pending) {
     return {
       points: [],
-      blockedReason: "Nothing is due in the next three months.",
-      blockedKind: "empty",
+      blockedReason: "Monthly totals are unavailable until all deadline sources are set up.",
+      blockedKind: "pending",
       max: 0,
     };
   }
-  const points = buckets.map((bucket) => ({
-    label: bucket.label,
-    value: bucket.count,
-    detail: `${bucket.count} due in ${bucket.label}`,
-  }));
+  if (buckets.every((bucket) => bucket.count === 0)) {
+    return {
+      points: [],
+      blockedReason: capped
+        ? "Only part of the deadline list was available. Check My Work for dates."
+        : "No deadlines are listed for these months.",
+      blockedKind: capped ? "truncated" : "empty",
+      max: 0,
+    };
+  }
+  const points = buckets.map((bucket) => {
+    const label = `${bucket.label} ${bucket.month.slice(0, 4)}`;
+    const formattedValue = `${bucket.count} ${capped ? "listed" : "due"}`;
+    return { label, value: bucket.count, formattedValue, detail: `${formattedValue} in ${label}` };
+  });
   return {
     points,
     blockedReason: null,
     blockedKind: null,
     max: Math.max(...points.map((point) => point.value)),
-    footnote: capped ? "At least this many: some sources returned more items than were read." : undefined,
+    footnote: capped ? "Only part of the list was available. More deadlines may be due." : undefined,
   };
 }
