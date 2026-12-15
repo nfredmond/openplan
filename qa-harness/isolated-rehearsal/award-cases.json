@@ -76,7 +76,9 @@
     "src/components/invoicing/invoice-record-composer.tsx",
     "src/test/billing-invoice-composer.test.tsx",
     "src/test/the-register-caption-matches-its-figure.test.tsx",
-    "src/test/planner-copy-says-the-plain-thing.test.ts"
+    "src/test/planner-copy-says-the-plain-thing.test.ts",
+    "src/app/(app)/invoicing/_components/reimbursement-lane.tsx",
+    "src/test/financial-agent-payload-binding.test.ts"
   ],
   "cases": [
     [
@@ -1835,6 +1837,62 @@
       "? lines.length * style.leading + 8 * STYLES.paragraph.leading",
       "atp-earlier-template-application-exports-unchanged.test.ts",
       "exports its seven sections"
+    ],
+    [
+      "src/app/(app)/invoicing/_components/reimbursement-lane.tsx",
+      "                          {titleCase(invoice.status)}\n                        </StatusBadge>",
+      "                          {titleCase((invoice.status))}\n                        </StatusBadge>",
+      "the-register-caption-matches-its-figure.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/invoicing/_components/reimbursement-lane.tsx",
+      "                          {titleCase(invoice.status)}\n                        </StatusBadge>",
+      "                          {\"Draft\"}\n                        </StatusBadge>",
+      "the-register-caption-matches-its-figure.test.tsx",
+      "keeps settled history and resubmission"
+    ],
+    [
+      "src/app/(app)/invoicing/_components/reimbursement-lane.tsx",
+      "{entry.isOutstanding ?",
+      "{(entry.isOutstanding) ?",
+      "the-register-caption-matches-its-figure.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/invoicing/_components/reimbursement-lane.tsx",
+      "{entry.isOutstanding ?",
+      "{true ?",
+      "the-register-caption-matches-its-figure.test.tsx",
+      "keeps settled history and resubmission"
+    ],
+    [
+      "src/app/(app)/invoicing/_components/reimbursement-lane.tsx",
+      "{formatCurrency(invoiceSummary.outstandingNetAmount)}</p>",
+      "{formatCurrency((invoiceSummary.outstandingNetAmount))}</p>",
+      "the-register-caption-matches-its-figure.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/invoicing/_components/reimbursement-lane.tsx",
+      "{formatCurrency(invoiceSummary.outstandingNetAmount)}</p>",
+      "{formatCurrency(invoiceSummary.claimedNetAmount)}</p>",
+      "the-register-caption-matches-its-figure.test.tsx",
+      "keeps settled history and resubmission"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      ".filter(\"invoice_date\", invoice.invoice_date == null ? \"is\" : \"eq\", invoice.invoice_date ?? null)",
+      ".filter(\"invoice_date\", invoice.invoice_date == null ? \"is\" : \"eq\", (invoice.invoice_date ?? null))",
+      "financial-agent-payload-binding.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      ".filter(\"invoice_date\", invoice.invoice_date == null ? \"is\" : \"eq\", invoice.invoice_date ?? null)",
+      " ",
+      "financial-agent-payload-binding.test.ts",
+      "executes the real invoice registry body through the real route and verifier"
     ]
   ]
 }
