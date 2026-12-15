@@ -85,7 +85,7 @@ function RowControls({
   canRemove: boolean;
 }) {
   return (
-    <div className="flex items-center gap-1">
+    <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1">
       <Button type="button" size="sm" variant="ghost" disabled={!onMoveUp} onClick={() => onMoveUp?.()}>
         Move up
       </Button>

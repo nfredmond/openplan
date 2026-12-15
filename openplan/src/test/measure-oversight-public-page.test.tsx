@@ -1,3 +1,4 @@
+import { isValidElement, type ReactNode } from "react";
 import { render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -47,39 +48,66 @@ vi.mock("next/navigation", () => ({
   notFound: () => notFoundMock(),
 }));
 
-type RecordedRead = { table: string; columns: string; filters: Array<{ column: string; value: unknown }> };
+type RecordedRead = {
+  table: string;
+  columns: string;
+  count?: string;
+  range?: [number, number];
+  orders: string[];
+  filters: Array<{ column: string; value: unknown }>;
+};
 
 const readLog: RecordedRead[] = [];
 let tableData: Record<string, unknown>;
 let tableErrors: Record<string, { message: string }>;
+let pageLimit: number;
+let lateFailureTable: string | null;
 
-type FakeResult = { data: unknown; error: { message: string } | null };
+type FakeResult = { data: unknown; error: { message: string } | null; count: number | null };
 
 function fakeQuery(tableName: string, record: RecordedRead) {
   const resolveResult = (): FakeResult => {
-    const error = tableErrors[tableName];
-    if (error) return { data: null, error };
-    const seeded = tableData[tableName];
-    return { data: seeded === undefined ? [] : seeded, error: null };
+    const error = tableErrors[tableName] ?? (
+      tableName === lateFailureTable && (record.range?.[0] ?? 0) > 0
+        ? { message: "PRIVATE late page failure" } : null
+    );
+    if (error) return { data: null, error, count: null };
+    const seeded = tableData[tableName] === undefined ? [] : tableData[tableName];
+    const matches = (row: Record<string, unknown>) => record.filters.every(({ column, value }) =>
+      Array.isArray(value) ? value.includes(row[column]) : row[column] === value
+    );
+    const project = (row: Record<string, unknown>) => Object.fromEntries(
+      record.columns.split(",").map((column) => column.trim()).map((column) => [column, row[column]])
+    );
+    if (!Array.isArray(seeded)) {
+      return { data: seeded && matches(seeded as Record<string, unknown>)
+        ? project(seeded as Record<string, unknown>) : null, error: null, count: null };
+    }
+    const rows = (seeded as Record<string, unknown>[]).filter(matches).sort((left, right) => {
+      for (const column of record.orders) {
+        const compared = String(left[column] ?? "").localeCompare(String(right[column] ?? ""));
+        if (compared) return compared;
+      }
+      return 0;
+    });
+    const [from, to] = record.range ?? [0, rows.length - 1];
+    return { data: rows.slice(from, Math.min(to + 1, from + pageLimit)).map(project),
+      error: null, count: record.count === "exact" ? rows.length : null };
   };
 
   const q: {
     eq: (column: string, value: unknown) => typeof q;
     in: (column: string, values: unknown) => typeof q;
-    order: () => typeof q;
+    order: (column: string) => typeof q;
+    range: (from: number, to: number) => typeof q;
     limit: () => typeof q;
     maybeSingle: () => Promise<FakeResult>;
     then: (resolve: (value: FakeResult) => unknown) => Promise<unknown>;
   } = {
-    eq: (column, value) => {
-      record.filters.push({ column, value });
-      return q;
-    },
-    in: (column, values) => {
-      record.filters.push({ column, value: values });
-      return q;
-    },
-    order: () => q,
+    eq: (column, value) => { record.filters.push({ column, value }); return q; },
+    in: (column, values) => { record.filters.push({ column, value: values }); return q; },
+    order: (column) => { record.orders.push(column); return q; },
+    range: (from, to) => { record.range = [from, to]; return q; },
     limit: () => q,
     maybeSingle: async () => resolveResult(),
     then: (resolve) => Promise.resolve(resolveResult()).then(resolve),
@@ -88,8 +116,8 @@ function fakeQuery(tableName: string, record: RecordedRead) {
 }
 
 const fromMock = vi.fn((tableName: string) => ({
-  select: vi.fn((columns: string) => {
-    const record: RecordedRead = { table: tableName, columns, filters: [] };
+  select: vi.fn((columns: string, options?: { count?: string }) => {
+    const record: RecordedRead = { table: tableName, columns, count: options?.count, filters: [], orders: [] };
     readLog.push(record);
     return fakeQuery(tableName, record);
   }),
@@ -120,9 +148,13 @@ const NB = " ";
 function seed() {
   readLog.length = 0;
   tableErrors = {};
+  pageLimit = Infinity;
+  lateFailureTable = null;
   tableData = {
     measure_funds: {
       id: FUND_ID,
+      public_share_token: SHARE_TOKEN,
+      public_share_enabled: true,
       workspace_id: "workspace-1",
       program_id: "program-1",
       ordinance_reference: "Ordinance 2024-11",
@@ -135,6 +167,7 @@ function seed() {
     },
     programs: {
       id: "program-1",
+      workspace_id: "workspace-1",
       title: "Example County Transportation Measure",
       summary: "A half-cent sales tax approved by voters in November 2024.",
     },
@@ -206,10 +239,10 @@ function seed() {
       {
         id: "rule-1",
         measure_fund_id: FUND_ID,
-        effective_from: "2025-07-01",
+        effective_from: "2025-01-01",
         adopted_note: "As adopted.",
         stated_by: "user-1",
-        stated_on: "2025-07-05",
+        stated_on: "2025-01-01",
         rule: {
           version: 1,
           // The cap is DECLARED here as well as recorded on the take rows. It
@@ -245,7 +278,7 @@ function seed() {
       { id: "a0", measure_fund_id: FUND_ID, period_id: "p0", category_id: "local_streets", recipient_id: null, allocation_rule_id: "rule-1", amount: "800000.00", computation_basis: "descriptor", rationale: null, stated_by: null, stated_on: null },
       { id: "a1", measure_fund_id: FUND_ID, period_id: "p1", category_id: "local_streets", recipient_id: null, allocation_rule_id: "rule-1", amount: "1905686.71", computation_basis: "descriptor", rationale: null, stated_by: null, stated_on: null },
       // HAND-ENTERED. Guard (ii) hangs off exactly this row.
-      { id: "a2", measure_fund_id: FUND_ID, period_id: "p1", category_id: "transit", recipient_id: null, allocation_rule_id: null, amount: "952843.35", computation_basis: "manual", rationale: "Board action 2025-08-14 set this figure directly.", stated_by: "user-1", stated_on: "2025-08-15" },
+      { id: "a2", measure_fund_id: FUND_ID, period_id: "p1", category_id: "transit", recipient_id: null, allocation_rule_id: "rule-1", amount: "952843.35", computation_basis: "manual", rationale: "Board action 2025-08-14 set this figure directly.", stated_by: "user-1", stated_on: "2025-08-15" },
     ],
     measure_claims: [
       // PAID WITH RETENTION, so gross and net differ. Without it a rollup that
@@ -274,6 +307,23 @@ function seed() {
 async function renderPage() {
   const ui = await PublicMeasureOversightPage({ params: Promise.resolve({ shareToken: SHARE_TOKEN }) });
   render(ui);
+  return ui;
+}
+
+/** Server-rendered element keys can travel in the page response even without DOM attributes. */
+function elementKeys(node: ReactNode): string[] {
+  if (Array.isArray(node)) return node.flatMap(elementKeys);
+  if (!isValidElement<{ children?: ReactNode }>(node)) return [];
+  return [...(node.key === null ? [] : [String(node.key)]), ...elementKeys(node.props.children)];
+}
+
+/** Find the purpose within its reporting period, rather than a lifetime rollup. */
+function purposeRow(label: string, period: string): HTMLElement {
+  const table = screen.getByText("Set aside").closest("table") as HTMLElement;
+  const row = within(table).getAllByText(label).map((node) => node.closest("tr") as HTMLElement)
+    .find((candidate) => within(candidate).queryByText(period));
+  expect(row, `${label} in ${period}`).toBeTruthy();
+  return row!;
 }
 
 /** Collapse the non-breaking spaces Intl emits, so assertions read as money. */
@@ -393,6 +443,148 @@ beforeEach(() => {
 });
 
 describe("the public measure oversight page", () => {
+  function retentionClaims() {
+    const base = (tableData.measure_claims as Array<Record<string, unknown>>)[1];
+    const claim = (id: string, amount: string, status: string, percent = "0", held = "0") => ({
+      ...base, id, amount, status, retention_percent: percent, retention_amount: held,
+      claim_reference: "PRIVATE-RETENTION-REFERENCE", description: "PRIVATE-RETENTION-DESCRIPTION",
+      denial_reason: "PRIVATE-RETENTION-DENIAL",
+    });
+    return [
+      claim("paid", "100.00", "paid", "10"),
+      claim("approved", "40.00", "approved", "25"),
+      claim("pending", "20.00", "submitted", "10"),
+      claim("review", "0.15", "under_review", "90", "0.02"),
+      claim("paid-cent", "0.15", "paid", "90", "0.02"),
+      claim("denied", "50.00", "denied", "90"),
+      claim("draft", "500.00", "draft", "90"),
+      claim("withdrawn", "500.00", "withdrawn", "90"),
+      { ...claim("prior-year", "10.00", "paid", "10"), period_id: "p0", fiscal_year_label: "FY 2025" },
+    ];
+  }
+
+  function paymentRow() {
+    const section = screen.getByRole("heading", { name: "Who asked for it and what they got" }).closest("section")!;
+    return within(section).getByText("City of Example Falls").closest("tr")!;
+  }
+
+  it("reconciles paid retention, approved unpaid and pending decisions across public years", async () => {
+    tableData.measure_claims = retentionClaims();
+    (tableData.measure_funds as Record<string, unknown>).currency_code = "EUR";
+    pageLimit = 1;
+    const ui = await renderPage();
+    const row = paymentRow();
+    const cells = row.querySelectorAll("td");
+    expect(plain(cells[1].textContent)).toContain("EUR 170.30");
+    expect(plain(cells[1].textContent)).toContain("6 claims");
+    expect(plain(cells[2].textContent)).toContain("EUR 99.13");
+    expect(plain(cells[2].textContent)).toContain("3 paid");
+    expect(plain(cells[2].textContent)).toContain("EUR 11.02 recorded as held back on 3 paid claims.");
+    expect(plain(cells[3].textContent)).toContain("1 approved but not yet paid, EUR 30.00");
+    expect(plain(cells[3].textContent)).toContain("2 waiting on a decision, EUR 18.13");
+    expect(plain(cells[3].textContent)).toContain("EUR 12.02 in proposed retention on unpaid claims");
+    expect(plain(cells[3].textContent)).toContain("3 not counted");
+    expect(plain(row.textContent)).toContain("FY 2025 and FY 2026");
+    const paidNotes = cells[2].querySelectorAll("span");
+    const waitingNotes = cells[3].querySelectorAll("span");
+    const reconciled = money(cells[2].firstChild?.textContent) + money(paidNotes[1].textContent) +
+      money(waitingNotes[0].textContent) + money(waitingNotes[1].textContent) + money(waitingNotes[2].textContent);
+    expect(Number(reconciled.toFixed(2))).toBe(money(cells[1].firstChild?.textContent));
+    expect(screen.getByText(/EUR.11\.02 is recorded as held back on paid claims/)).toBeTruthy();
+    expect(plain(document.body.textContent)).toContain("do not establish whether those amounts have been released or when payment is due");
+    expect(document.body.textContent).not.toMatch(/Nothing outstanding|PRIVATE-RETENTION|USD/);
+    expect(elementKeys(ui).join(" ")).not.toContain("PRIVATE-RETENTION");
+    const projections = readLog.filter((read) => read.table === "measure_claims");
+    expect(projections.length).toBeGreaterThan(1);
+    for (const read of projections) expect(read.columns.split(",").map((column) => column.trim()))
+      .toEqual(expect.arrayContaining(["amount", "retention_percent", "retention_amount", "status", "fiscal_year_label"]));
+    expect(row.closest("table")?.querySelectorAll("thead th")).toHaveLength(4);
+  });
+
+  it.each(["paid and denied", "approved only", "zero retention", "excluded only", "rounded percentage", "mixed paid retention"])(
+    "shows the payment facts for %s without saying nothing is outstanding", async (shape) => {
+      const claims = retentionClaims();
+      tableData.measure_claims = shape === "paid and denied" ? [claims[0], claims[5]]
+        : shape === "approved only" ? [claims[1]]
+        : shape === "zero retention" ? [{ ...claims[0], retention_percent: "0" }]
+        : shape === "rounded percentage" ? [{ ...claims[0], amount: "0.15", retention_percent: "10" }]
+        : shape === "mixed paid retention" ? [claims[0], { ...claims[0], id: "paid-no-hold", amount: "20.00", retention_percent: "0" }]
+        : claims.slice(5, 8);
+      await renderPage();
+      const cells = paymentRow().querySelectorAll("td");
+      const asked = plain(cells[1].textContent);
+      const paid = plain(cells[2].textContent);
+      const waiting = plain(cells[3].textContent);
+      if (shape === "paid and denied") {
+        expect(asked).toContain("USD 100.00");
+        expect(paid).toContain("USD 90.00");
+        expect(paid).toContain("USD 10.00 recorded as held back on 1 paid claim.");
+        expect(waiting).toContain("1 not counted");
+      } else if (shape === "approved only") {
+        expect(asked).toContain("USD 40.00");
+        expect(paid).toContain("USD 0.00");
+        expect(waiting).toContain("1 approved but not yet paid, USD 30.00");
+        expect(waiting).toContain("USD 10.00 in proposed retention on unpaid claims");
+        expect(waiting).not.toContain("No claims waiting");
+      } else if (shape === "zero retention") {
+        expect(paid).toContain("USD 100.00");
+        expect(paid).not.toContain("recorded as held back");
+      } else if (shape === "rounded percentage") {
+        expect(asked).toContain("USD 0.15");
+        expect(paid).toContain("USD 0.13");
+        expect(paid).toContain("USD 0.02 recorded as held back on 1 paid claim.");
+      } else if (shape === "mixed paid retention") {
+        expect(asked).toContain("USD 120.00");
+        expect(paid).toContain("USD 110.00");
+        expect(paid).toContain("2 paid");
+        expect(paid).toContain("USD 10.00 recorded as held back on 1 paid claim.");
+      } else {
+        expect(asked).toContain("USD 0.00");
+        expect(asked).toContain("0 claims");
+        expect(paid).toContain("USD 0.00");
+        expect(paid).not.toContain("recorded as held back");
+        expect(waiting).toContain("3 not counted");
+      }
+      if (shape !== "approved only") expect(waiting).toContain("No claims waiting on a decision or payment.");
+      expect(document.body.textContent).not.toContain("Nothing outstanding");
+    }
+  );
+
+  it.each(["measure_claims", "measure_recipients"])(
+    "keeps payment details unavailable when %s is unreadable", async (table) => {
+      tableData.measure_claims = retentionClaims();
+      tableErrors[table] = { message: "PRIVATE-RETENTION-LOAD-FAILURE" };
+      await renderPage();
+      const section = screen.getByRole("heading", { name: "Who asked for it and what they got" }).closest("section")!;
+      expect(within(section).queryByRole("table")).toBeNull();
+      expect(section.textContent).toMatch(/could not be loaded/i);
+      expect(section.textContent).not.toMatch(/USD|EUR|No claims waiting|Nothing outstanding|PRIVATE-RETENTION/);
+    }
+  );
+
+  it("keeps an empty automated deduction record uncertain without declaring the fund fully explained", async () => {
+    const rules = tableData.measure_allocation_rules as Array<{
+      rule: { offTheTop: unknown[]; reserves: unknown[]; categories: unknown[] };
+    }>;
+    rules[0].rule.offTheTop = [];
+    rules[0].rule.reserves = [];
+    rules[0].rule.categories = [{ id: "local_streets", label: "Local streets and roads", percentOfAllocable: 100,
+      distribution: { kind: "pooled" } }];
+    tableData.measure_claims = [];
+    tableData.measure_period_off_the_top = [];
+    tableData.measure_period_reserve = [];
+    const allocation = (tableData.measure_allocations as Array<Record<string, unknown>>)[1];
+    tableData.measure_allocations = [{ ...allocation, amount: "4812340.17" }];
+    await renderPage();
+    expect(figureAmount("Taken out first")).toBe(0);
+    expect(screen.getByText(/The ordinance may call for no deduction/)).toBeTruthy();
+    expect(screen.getByText(/If a deduction or reserve is missing from these figures, the amount left could be lower/)).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/Because not everything taken out|the amount the purposes below were given/);
+    expect(screen.getByText(/Check the ordinance and period records to confirm which applies/)).toBeTruthy();
+    expect(screen.getByText(/A matching total does not show whether the agency recorded all receipts, deductions and reserves/)).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/Either those amounts were worked out by hand|nothing these periods received is left unexplained/);
+  });
+
   it("opens only on a token whose fund also has sharing switched on", async () => {
     await renderPage();
 
@@ -411,8 +603,269 @@ describe("the public measure oversight page", () => {
     expect(fundRead?.columns).not.toMatch(/\bpublic_share_token\b/);
   });
 
+  it("stops at the fund lookup when sharing is revoked", async () => {
+    (tableData.measure_funds as Record<string, unknown>).public_share_enabled = false;
+
+    await expect(renderPage()).rejects.toThrow("notFound");
+    expect(readLog.map((read) => read.table)).toEqual(["measure_funds"]);
+  });
+
   it("is not indexable — the URL is the credential", () => {
     expect(metadata.robots).toEqual({ index: false, follow: false });
+  });
+
+  it("keeps each amended purpose and percentage with its reporting period", async () => {
+    const rules = tableData.measure_allocation_rules as Array<{ id: string; effective_from: string; rule: { categories: Array<{ id: string; label: string; percentOfAllocable: number }> } }>;
+    const amendment = structuredClone(rules[0]);
+    amendment.id = "rule-amended";
+    amendment.effective_from = "2025-10-01";
+    amendment.rule.categories[0].label = "Bridge repairs";
+    amendment.rule.categories[0].percentOfAllocable = 25;
+    amendment.rule.categories[1].percentOfAllocable = 50;
+    rules.push(amendment);
+
+    await renderPage();
+
+    const before = purposeRow("Local streets and roads", "FY26 Q1");
+    const after = purposeRow("Bridge repairs", "FY26 Q2");
+    expect(plain(before.textContent)).toContain("40% of what is left to divide");
+    expect(plain(before.textContent)).toContain("USD 1,200,000.00");
+    expect(plain(after.textContent)).toContain("25% of what is left to divide");
+    expect(plain(after.textContent)).not.toContain("USD 300,000.00");
+    expect(plain(purposeRow("Claim purpose unconfirmed", "FY26 Q2").textContent)).toContain("USD 300,000.00");
+    expect(plain(purposeRow("Transit service", "FY26 Q2").textContent)).toContain("USD 750,000.50");
+    expect(plain(after.textContent)).not.toContain("USD 1,900,000.00");
+  });
+
+  it("uses the saved allocation rule even when a later amendment is backdated", async () => {
+    const rules = tableData.measure_allocation_rules as Array<{ id: string; effective_from: string; rule: { categories: Array<{ label: string }> } }>;
+    const amendment = structuredClone(rules[0]);
+    amendment.id = "rule-backdated";
+    amendment.effective_from = "2025-06-01";
+    amendment.rule.categories[0].label = "Later purpose";
+    rules.push(amendment);
+
+    await renderPage();
+
+    const saved = purposeRow("Local streets and roads", "FY26 Q1");
+    expect(plain(saved.textContent)).toContain("USD 1,905,686.71");
+    expect(plain(saved.textContent)).toContain("Uses the rule saved with the allocation");
+    expect(plain(saved.textContent)).not.toContain("USD 1,200,000.00");
+    const claim = purposeRow("Claim purpose unconfirmed", "FY26 Q1");
+    expect(plain(claim.textContent)).toContain("USD 1,200,000.00");
+    expect(plain(claim.textContent)).not.toMatch(/Local streets and roads|Later purpose|local_streets/);
+    expect(plain(purposeRow("Later purpose", "FY26 Q2").textContent)).not.toContain("USD 300,000.00");
+    expect(plain(purposeRow("Claim purpose unconfirmed", "FY26 Q2").textContent)).toContain("USD 300,000.00");
+  });
+
+  it("does not relabel an old claim after recalculating under the new rule", async () => {
+    const rules = tableData.measure_allocation_rules as Array<{ id: string; effective_from: string; rule: { categories: Array<{ label: string }> } }>;
+    const amendment = structuredClone(rules[0]);
+    amendment.id = "recalculated";
+    amendment.effective_from = "2025-07-01";
+    amendment.rule.categories[0].label = "Station access";
+    rules.unshift(amendment);
+    const allocations = tableData.measure_allocations as Array<{ period_id: string; allocation_rule_id: string }>;
+    for (const line of allocations) if (line.period_id === "p1") line.allocation_rule_id = amendment.id;
+    pageLimit = 1;
+    await renderPage();
+    const distribution = plain(purposeRow("Station access", "FY26 Q1").textContent);
+    expect(distribution).toContain("USD 1,905,686.71");
+    expect(distribution).not.toContain("USD 1,200,000.00");
+    const claim = plain(purposeRow("Claim purpose unconfirmed", "FY26 Q1").textContent);
+    expect(claim).toContain("USD 1,200,000.00");
+    expect(claim).toContain("The claim does not identify which rule applied.");
+    expect(claim).not.toMatch(/local_streets|Local streets and roads|Station access|does not match/);
+    expect(plain(purposeRow("Local streets and roads", "FY25 Q4").textContent)).toContain("USD 400,000.00");
+  });
+
+  it("does not assign a claim to an allocation whose rule was not in force yet", async () => {
+    const rules = tableData.measure_allocation_rules as Array<{ effective_from: string }>;
+    rules[0].effective_from = "2025-07-01";
+    await renderPage();
+    const saved = purposeRow("Local streets and roads", "FY25 Q4");
+    expect(plain(saved.textContent)).toContain("USD 800,000.00");
+    expect(plain(saved.textContent)).not.toContain("USD 400,000.00");
+    const claim = purposeRow("Claim purpose unconfirmed", "FY25 Q4");
+    expect(plain(claim.textContent)).toContain("USD 400,000.00");
+    expect(plain(claim.textContent)).not.toMatch(/Local streets and roads|local_streets/);
+  });
+
+  it("reads past a small server cap with exact counts, stable ordering and fund scopes", async () => {
+    seedTwoDividedQuarters();
+    pageLimit = 2;
+    const claims = tableData.measure_claims as Array<Record<string, unknown>>;
+    claims.push({ ...claims[0], id: "foreign-claim", measure_fund_id: "foreign-fund", amount: "999999999" });
+
+    await renderPage();
+
+    expect(figureAmount("Received so far")).toBe(11812340.17);
+    expect(figureAmount("Asked for by cities and districts")).toBe(2660000.5);
+    expect(plain(purposeRow("Regional highway projects", "FY26 Q1").textContent)).toContain("USD 935,218.67");
+    const paged = readLog.filter((read) => !["programs", "measure_funds"].includes(read.table));
+    expect(paged.length).toBeGreaterThan(8);
+    for (const read of paged) {
+      expect(read.count, read.table).toBe("exact");
+      expect(read.range, read.table).toBeDefined();
+      expect(read.orders.at(-1), read.table).toBe("id");
+      expect(read.filters, read.table).toContainEqual({ column: "measure_fund_id", value: FUND_ID });
+    }
+    expect(readLog.filter((read) => read.table === "measure_claims").map((read) => read.range?.[0]))
+      .toEqual([0, 2, 4, 6]);
+    expect(readLog.find((read) => read.table === "programs")?.filters)
+      .toContainEqual({ column: "workspace_id", value: "workspace-1" });
+  });
+
+  it.each([
+    "measure_fund_periods", "measure_allocations", "measure_allocation_rules", "measure_claims",
+    "measure_recipients", "measure_moe_records", "measure_period_off_the_top", "measure_period_reserve",
+  ])("discards a partial %s read and preserves independent sections", async (table) => {
+    seedTwoDividedQuarters();
+    const rules = tableData.measure_allocation_rules as Array<Record<string, unknown>>;
+    rules.push({ ...rules[0], id: "rule-unused", effective_from: "2030-01-01" });
+    pageLimit = 1;
+    lateFailureTable = table;
+
+    await renderPage();
+
+    expect(screen.getByRole("status").textContent).toContain("unavailable rather than as zero");
+    expect(screen.queryByText(/PRIVATE late page failure/)).toBeNull();
+    expect(readLog.filter((read) => read.table === table).map((read) => read.range?.[0])).toEqual([0, 1]);
+    if (table !== "measure_fund_periods") expect(figureAmount("Received so far")).toBe(11812340.17);
+    if (table !== "measure_claims") expect(figureAmount("Asked for by cities and districts")).toBe(2660000.5);
+    if (table === "measure_allocations") {
+      const amounts = screen.getByText("Set aside").closest("table")!.querySelectorAll("tbody tr");
+      expect(amounts.length).toBeGreaterThan(0);
+      for (const row of amounts) {
+        expect(row.children[2].textContent).toBe("Could not be loaded");
+        expect(row.children[0].textContent).toContain("Claim purpose unconfirmed");
+        expect(row.children[0].textContent).not.toMatch(/Local streets and roads|Bridge repairs|local_streets/);
+      }
+      expect(plain(purposeRow("Claim purpose unconfirmed", "FY26 Q1").textContent)).toContain("USD 1,200,000.00");
+      expect(screen.queryByText("Nothing set aside on the record")).toBeNull();
+    }
+    if (table === "measure_claims") {
+      const row = purposeRow("Local streets and roads", "FY26 Q1");
+      expect(plain(row.children[2].textContent)).toBe("USD 1,870,437.35");
+      expect(row.children[3].textContent).toBe("Could not be loaded");
+      expect(plain(screen.getByText("Asked for by cities and districts").closest("div")!.textContent)).not.toContain("USD 0.00");
+    }
+    if (table === "measure_allocation_rules" || table === "measure_fund_periods") {
+      expect(screen.queryByText("Purpose and period")).toBeNull();
+    }
+    if (table === "measure_recipients") {
+      const section = screen.getByRole("heading", { name: "Who asked for it and what they got" }).closest("section")!;
+      expect(within(section).queryByRole("table")).toBeNull();
+      expect(section.textContent).toContain("It does not mean nobody has asked");
+    }
+    if (table === "measure_moe_records") expect(screen.queryByText("No local-spending commitments have been recorded for this measure.")).toBeNull();
+    if (table === "measure_period_off_the_top" || table === "measure_period_reserve") {
+      expect(screen.queryByText("Taken out first")).toBeNull();
+    }
+  });
+
+  it("keeps amounts with unmatched periods unavailable rather than relabeling them", async () => {
+    const claims = tableData.measure_claims as Array<Record<string, unknown>>;
+    claims[0].period_id = "private-missing-period";
+
+    await renderPage();
+
+    expect(screen.getByText(/could not be matched to their reporting periods/)).toBeTruthy();
+    expect(screen.queryByText("Set aside")).toBeNull();
+    expect(figureAmount("Received so far")).toBe(11812340.17);
+    expect(document.body.innerHTML).not.toContain("private-missing-period");
+  });
+
+  it("keeps unlinked manual codes private and does not give them an amendment's label", async () => {
+    const allocations = tableData.measure_allocations as Array<Record<string, unknown>>;
+    for (const line of allocations.filter((row) => row.period_id === "p1")) {
+      line.allocation_rule_id = null;
+      line.computation_basis = "manual";
+    }
+
+    await renderPage();
+
+    const safe = purposeRow("Purpose not named in the recorded rule", "FY26 Q1");
+    expect(within(safe).getByText("Entered by staff")).toBeTruthy();
+    expect(plain(safe.textContent)).toContain("No percentage on record");
+    expect(document.body.innerHTML).not.toContain("local_streets");
+    const table = screen.getByText("Set aside").closest("table")!;
+    expect(within(table).getAllByText("Local streets and roads").map((node) => node.closest("tr")!.textContent).join(" "))
+      .not.toContain("FY26 Q1");
+  });
+
+  it("does not combine allocations that disagree about which rule was saved", async () => {
+    const allocations = tableData.measure_allocations as Array<Record<string, unknown>>;
+    allocations.find((row) => row.id === "a2")!.allocation_rule_id = null;
+
+    await renderPage();
+
+    expect(screen.getByText(/could not be matched to their reporting periods/)).toBeTruthy();
+    expect(screen.queryByText("Set aside")).toBeNull();
+    expect(figureAmount("Received so far")).toBe(11812340.17);
+  });
+
+  it("does not call unread purpose amounts an empty record when no independent rows remain", async () => {
+    tableData.measure_claims = [];
+    tableErrors.measure_allocations = { message: "PRIVATE unavailable allocations" };
+
+    await renderPage();
+
+    expect(screen.queryByText("No allocations or claims have been recorded by purpose for these periods.")).toBeNull();
+    expect(screen.getByText(/The amounts by purpose could not be loaded/)).toBeTruthy();
+    expect(figureAmount("Received so far")).toBe(11812340.17);
+  });
+
+  it("keeps internal reserve and deduction codes out of the shared response", async () => {
+    seedTwoDividedQuarters();
+    for (const reserve of tableData.measure_period_reserve as Array<Record<string, unknown>>) {
+      reserve.reserve_id = "internal-fund-reserve";
+    }
+    for (const take of tableData.measure_period_off_the_top as Array<Record<string, unknown>>) {
+      take.off_the_top_id = "internal-fund-deduction";
+      take.label = null;
+    }
+    const ui = await renderPage();
+    expect(document.body.textContent).toContain("Rainy-day fund");
+    expect(document.body.textContent).toContain("Deduction purpose not recorded");
+    expect(elementKeys(ui).join(" ")).not.toContain("internal-fund-");
+    expect(document.body.innerHTML).not.toContain("internal-fund-");
+  });
+
+  it("selects only public ledger inputs and never prints private narratives or identifiers", async () => {
+    const sentinel = "PRIVATE APPLICANT DETAIL";
+    (tableData.programs as Record<string, unknown>).summary = sentinel;
+    const claims = tableData.measure_claims as Array<Record<string, unknown>>;
+    Object.assign(claims[0], { description: sentinel, claim_reference: sentinel, decision_note: sentinel,
+      denial_reason: sentinel, payment_reference: sentinel, created_by: sentinel, decided_by: sentinel });
+    (tableData.measure_recipients as Array<Record<string, unknown>>)[0].external_reference = sentinel;
+    (tableData.measure_allocations as Array<Record<string, unknown>>)[0].rationale = sentinel;
+    const rules = tableData.measure_allocation_rules as Array<Record<string, unknown>>;
+    for (const rule of rules) {
+      rule.rule = { version: 1, kind: "narrative", text: sentinel };
+      rule.adopted_note = sentinel;
+    }
+    for (const row of tableData.measure_allocations as Array<Record<string, unknown>>) {
+      row.category_id = "private-category-code";
+      row.computation_basis = "manual";
+    }
+    for (const row of claims) row.category_id = "private-category-code";
+
+    const ui = await renderPage();
+
+    expect(document.body.innerHTML).not.toContain(sentinel);
+    for (const forbidden of [SHARE_TOKEN, FUND_ID, "workspace-1", "program-1", "private-category-code", "rule-1", "c0", "r-city"]) {
+      expect(document.body.innerHTML).not.toContain(forbidden);
+      expect(elementKeys(ui).join(" ")).not.toContain(forbidden);
+    }
+    expect(screen.getAllByText("Purpose not named in the recorded rule").length).toBeGreaterThan(0);
+    expect(figureAmount("Asked for by cities and districts")).toBe(2660000.5);
+    const forbiddenColumns = /^(summary|description|claim_reference|decision_note|denial_reason|payment_reference|created_by|decided_by|rationale|adopted_note|stated_by|external_reference|inactive_note)$/;
+    for (const read of readLog) {
+      expect(read.columns.split(",").map((column) => column.trim()).filter((column) => forbiddenColumns.test(column)), read.table).toEqual([]);
+    }
+    const claimProjection = readLog.find((read) => read.table === "measure_claims")!.columns.split(",").map((column) => column.trim());
+    expect(claimProjection).toEqual(["id", "measure_fund_id", "recipient_id", "period_id", "fiscal_year_label", "category_id", "amount", "retention_percent", "retention_amount", "status", "submitted_on", "decided_at", "paid_on"]);
   });
 
   /* ---------------- guard (i) ---------------- */
@@ -471,9 +924,10 @@ describe("the public measure oversight page", () => {
       .closest("div") as HTMLElement;
     expect(plain(paidBlock.textContent)).toContain("USD 1,540,000.00");
     expect(plain(paidBlock.textContent)).not.toContain("USD 1,600,000.00");
-    // Retention is held back, so the paid figure says it is not the whole story.
+    // The claim records retention, but it cannot tell a resident whether the agency released it.
     expect(plain(paidBlock.textContent)).toContain(
-      "Amounts the agency is holding back until work is finished are not part of this figure."
+      "USD 60,000.00 is recorded as held back on paid claims and is not part of this figure. " +
+        "These records do not establish whether it has been released."
     );
   });
 
@@ -482,22 +936,19 @@ describe("the public measure oversight page", () => {
   it("labels the hand-entered allocation and only the hand-entered one", async () => {
     await renderPage();
 
-    const transitRow = screen.getByText("Transit service").closest("tr") as HTMLElement;
+    const transitRow = purposeRow("Transit service", "FY26 Q1");
     expect(within(transitRow).getByText("Entered by staff")).toBeTruthy();
-    // 952,843.35 set aside, 750,000.50 claimed against it (the denied 90,000
-    // consumes no ceiling).
     expect(plain(transitRow.textContent)).toContain("USD 952,843.35");
-    expect(plain(transitRow.textContent)).toContain("USD 750,000.50");
+    expect(plain(purposeRow("Transit service", "FY26 Q2").textContent)).toContain("USD 750,000.50");
 
-    const streetsRow = screen.getByText("Local streets and roads").closest("tr") as HTMLElement;
+    const streetsRow = purposeRow("Local streets and roads", "FY25 Q4");
     expect(within(streetsRow).queryByText("Entered by staff")).toBeNull();
-    // ACROSS BOTH YEARS: 800,000.00 (FY 2025) + 1,905,686.71 (FY 2026)
-    // = 2,705,686.71 set aside, and 400,000.00 + 1,200,000.00 + 300,000.00
-    // = 1,900,000.00 claimed against it. Neither is the last year's figure
-    // alone, which is what a rollup that forgot its accumulator would print.
-    expect(plain(streetsRow.textContent)).toContain("USD 2,705,686.71");
-    expect(plain(streetsRow.textContent)).toContain("USD 1,900,000.00");
-    expect(plain(streetsRow.textContent)).not.toContain("USD 1,905,686.71");
+    expect(plain(streetsRow.textContent)).toContain("USD 800,000.00");
+    expect(plain(streetsRow.textContent)).toContain("USD 400,000.00");
+    const nextStreetsRow = purposeRow("Local streets and roads", "FY26 Q1");
+    expect(plain(nextStreetsRow.textContent)).toContain("USD 1,905,686.71");
+    expect(plain(nextStreetsRow.textContent)).toContain("USD 1,200,000.00");
+    expect(plain(nextStreetsRow.textContent)).not.toContain("USD 2,705,686.71");
 
     // And the page leads with the sentence, once.
     expect(
@@ -512,7 +963,7 @@ describe("the public measure oversight page", () => {
     // ceiling is UNKNOWN — not zero. A zero here would read as "the ordinance
     // set nothing aside for regional projects", which is a claim about an
     // adopted ordinance that this page has no basis for.
-    const regionalRow = screen.getByText("Regional highway projects").closest("tr") as HTMLElement;
+    const regionalRow = purposeRow("Regional highway projects", "FY26 Q2");
     expect(within(regionalRow).getByText("Nothing set aside on the record")).toBeTruthy();
     expect(plain(regionalRow.textContent)).toContain("USD 10,000.00");
     expect(plain(regionalRow.textContent)).not.toContain("USD 0.00");
@@ -592,13 +1043,14 @@ describe("the public measure oversight page", () => {
 
     /* ---- and the headings add back up to it ---- */
     const ordinanceTable = screen.getByText("Set aside").closest("table") as HTMLElement;
-    const setAsideCells = [...ordinanceTable.querySelectorAll("tbody tr")].map((row) =>
-      money(row.children[2].textContent)
-    );
+    const purposeRows = [...ordinanceTable.querySelectorAll("tbody tr")];
+    const setAsideCells = purposeRows.filter((row) => !row.children[2].textContent?.includes("Nothing set aside"))
+      .map((row) => money(row.children[2].textContent));
+    expect(purposeRows.filter((row) => row.children[2].textContent?.includes("Nothing set aside"))).toHaveLength(4);
     // 2,646,437.35 + 2,315,632.68 + 1,323,218.67 + 297,724.20, each the sum of
     // the two quarters' shares under that heading, net of the trail fund on the
     // last one.
-    expect(setAsideCells).toEqual([2646437.35, 2315632.68, 1323218.67, 297724.2]);
+    expect(setAsideCells).toEqual([776000, 679000, 388000, 87300, 1870437.35, 1636632.68, 935218.67, 210424.2]);
     expect(Number(setAsideCells.reduce((sum, value) => sum + value, 0).toFixed(2))).toBe(leftForPurposes);
 
     // The page says so in words too, because a reader who does not add the
@@ -663,7 +1115,7 @@ describe("the public measure oversight page", () => {
     // headings still add to 6,583,012.90 — 169,327.27 short, which is exactly
     // the reserve nobody recorded.
     expect(figureAmount("Kept back in reserve")).toBe(0);
-    expect(screen.getByText("The ordinance kept nothing back in reserve out of these periods.")).toBeTruthy();
+    expect(screen.getByText("No reserves are recorded for these periods.")).toBeTruthy();
     expect(screen.getByText(/USD.169,327\.27 less than the amount left for them/)).toBeTruthy();
     const cause = screen.getByText(/nothing recorded as kept back in reserve/);
     expect(plain(cause.textContent)).toContain("FY25 Q4 and FY26 Q1");
@@ -836,8 +1288,9 @@ describe("the public measure oversight page", () => {
     // said the agency had put no money behind its own voter-approved purposes.
     expect(screen.queryByText("Nothing set aside on the record")).toBeNull();
     expect(screen.getAllByText("Could not be loaded").length).toBeGreaterThan(0);
-    // The headings themselves still render — the ordinance read fine.
-    expect(screen.getByText("Local streets and roads")).toBeTruthy();
+    // A rule can be read even if its association with the money cannot.
+    expect(screen.queryByText("Local streets and roads")).toBeNull();
+    expect(plain(purposeRow("Claim purpose unconfirmed", "FY26 Q1").textContent)).toContain("USD 1,200,000.00");
     expect(screen.getByText(/It does not mean nothing has been set aside/)).toBeTruthy();
   });
 
