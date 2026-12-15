@@ -31,8 +31,6 @@ import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
 import { loadReportRunCitationLinksForReports, resolveCitedRuns } from "@/lib/reports/run-citations";
 import { RTP_EVIDENCE_KPI_NAMES, loadRtpEvidenceRunDisclosures, summarizeRtpModelingEvidence, type RtpEvidenceSupabaseLike, type RtpModelingEvidenceKpiRow } from "@/lib/rtp/modeling-evidence";
 import { COVERAGE_STATE_COPY } from "@/lib/safety/client-types";
-import { SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION, type SafetyCrashEvidenceSupabaseLike } from "@/lib/safety/crash-evidence";
-import { loadProjectRtpSafetyEvidence } from "@/lib/rtp/safety-evidence";
 import { POSTGREST_NO_ROWS_MATCHED } from "@/lib/http/write-outcome";
 import { StateBlock } from "@/components/ui/state-block";
 import { PageTabNav } from "@/components/ui/page-tab-nav";
@@ -54,7 +52,7 @@ import { resolveBoundStageGateTemplate } from "@/lib/stage-gates/bound-template"
 import { buildProjectTimelineItems } from "./_components/_timeline";
 import { loadProjectDocumentsLane } from "./_components/_documents-lane";
 import { ProjectDocumentsPanel } from "./_components/project-documents-panel";
-import { readProjectRtpCycles, recentProjectReports } from "./_components/_overview-reads";
+import { readProjectRtpCycles, readProjectSafety, recentProjectReports } from "./_components/_overview-reads";
 import { buildProjectReportQueueItems } from "./_components/_report-queue";
 import {
   loadProjectRecordLanes,
@@ -90,7 +88,6 @@ import type {
   ProjectReportRow,
   ProjectRow,
   ProjectRtpLinkRow,
-  ProjectSafetyIngestRow,
   RecentRun,
   TimelineItem,
   WorkspaceRow,
@@ -141,7 +138,7 @@ export default async function ProjectDetailPage({
       <WorkspaceMembershipRequired
         moduleLabel="Project workbench"
         title="Project access needs a workspace"
-        description="Projects belong to a workspace. You are signed in, but your account is not in one yet. Reload, or ask an owner or admin to add you to the workspace that owns this project."
+        description="You’re signed in. Ask an owner or admin to add you to this project’s workspace. If you just joined, reload this page."
         primaryHref="/projects"
         primaryLabel="Back to projects"
       />
@@ -937,36 +934,11 @@ export default async function ProjectDetailPage({
     now
   );
 
-  // Safety evidence lane: crash acquisitions linked to this project, newest
-  // first. The ingest row already carries the honest reported-vs-geocoded
-  // counts, so no crash-point rows are read here.
-  const safetyIngestResult = await supabase
-    .from("safety_crash_ingests")
-    // The shared evidence projection plus `coverage_state`, which only the
-    // crosslink board below reads. Generated rather than hand-written: a
-    // `.select()` string is not type-checked in this codebase, and a consumer
-    // that silently omitted `party_completeness` would print "person records
-    // were not retrieved" onto an acquisition that has them.
-    .select(`${SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION}, coverage_state`)
-    .eq("project_id", project.id)
-    .order("created_at", { ascending: false })
-    .limit(8);
-  const safetyLane = laneOutcome(reads, "crash acquisitions linked to this project", safetyIngestResult);
-  const safetyIngestsPending = safetyLane.pending;
-  const projectSafetyIngests = safetyLane.rows as ProjectSafetyIngestRow[];
-  const latestProjectSafetyIngest = projectSafetyIngests[0] ?? null;
-
-  // The observed collisions the RTP safety criterion shows beside its rating.
-  // Counted in ONE grouped round-trip through `safety_crash_evidence_counts`,
-  // whose SECURITY INVOKER definition means this reader's own RLS scopes every
-  // counted row. A failed count yields null counts — never zeros, which on a
-  // safety screen read as good news. Null overall means nothing has been
-  // retrieved for this project, which renders as a gap, not as an absence of
-  // collisions.
-  const rtpSafetyEvidence = await loadProjectRtpSafetyEvidence(
-    supabase as unknown as SafetyCrashEvidenceSupabaseLike,
-    { workspaceId: project.workspace_id, projectId: project.id, ingestRows: safetyLane.rows }
-  );
+  const crashRead = await readProjectSafety(supabase, project);
+  if (crashRead.state === "unavailable") {
+    reads.check("crash records linked to this project", { error: { message: crashRead.notice } });
+  }
+  const latestProjectSafetyIngest = crashRead.latest;
 
   const {
     missions: aerialMissions,
@@ -1056,7 +1028,8 @@ export default async function ProjectDetailPage({
       comparisonBackedReportCount,
     },
     safety: {
-      ingestCount: projectSafetyIngests.length,
+      ingestCount: crashRead.count ?? 0,
+      latestIssue: crashRead.latestIssue,
       crashCount: Number(latestProjectSafetyIngest?.crash_count ?? 0),
       geocodedCount: Number(latestProjectSafetyIngest?.geocoded_count ?? 0),
       coverageLabel: latestProjectSafetyIngest
@@ -1072,7 +1045,7 @@ export default async function ProjectDetailPage({
       funding_profile: lanePendingSchema.grants,
       engagement_evidence: lanePendingSchema.reports || engagementCampaignLane.pending,
       analysis_modeling: lanePendingSchema.analysis || lanePendingSchema.reports,
-      safety_evidence: safetyIngestsPending,
+      safety_evidence: crashRead.state === "pending",
       aerial_evidence: lanePendingSchema.aerial,
     },
     // The other half of the same question. Every flag here is a read this page
@@ -1085,7 +1058,7 @@ export default async function ProjectDetailPage({
       funding_profile: laneUnreadable.grants,
       engagement_evidence: laneUnreadable.reports || engagementCampaignLane.failed || engagementCoverageReadFailed,
       analysis_modeling: laneUnreadable.analysis,
-      safety_evidence: safetyLane.failed,
+      safety_evidence: crashRead.state === "unavailable",
       aerial_evidence: laneUnreadable.aerial,
     },
   });
@@ -1252,7 +1225,8 @@ export default async function ProjectDetailPage({
             workspaceRtpCycles,
             existingRtpLinks,
             availableModelRuns,
-            rtpSafetyEvidence,
+            rtpSafetyEvidence: crashRead.evidence,
+            rtpSafetyNotice: crashRead.notice,
             rtpPriorityCriteria: resolveRtpPriorityFrameworkForWorkspace(workspaceHomeGeography).criteria,
             canWriteProjects: canAccessWorkspaceAction("plans.write", projectRole),
             deliverableCount: deliverableReadState === "readable" ? budgetInputs.deliverables.length : null,

@@ -7,6 +7,7 @@ import { ChevronDown, ChevronRight, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
+  RTP_PRIORITY_CRITERIA,
   RTP_PRIORITY_LEVELS,
   RTP_PRIORITY_LEVEL_LABEL,
   RTP_PRIORITY_RATING_SCALE,
@@ -56,6 +57,7 @@ export function RtpPriorityScoreEditor({
   modelingEvidence,
   evidenceRunDisclosure,
   safetyEvidence,
+  safetyNotice,
   criteria,
   canWrite,
 }: {
@@ -83,6 +85,7 @@ export function RtpPriorityScoreEditor({
    * because it appears in a second plan cycle.
    */
   safetyEvidence: RtpSafetyEvidence | null;
+  safetyNotice?: string | null;
   /**
    * The criteria with the policy bases this workspace's jurisdiction may cite.
    * Passed in rather than imported: importing the taxonomy directly is what let
@@ -128,6 +131,7 @@ export function RtpPriorityScoreEditor({
 
   const visibleScores = canWrite ? scores : initialScores;
   const rationale = useMemo(() => buildRtpPriorityRationale(visibleScores, criteria), [visibleScores, criteria]);
+  const partial = rationale.summary.scoredCriteria > 0 && rationale.summary.scoredCriteria < RTP_PRIORITY_CRITERIA.length;
   const dirty = useMemo(() => serialize(scores) !== serialize(initialScores ?? {}), [scores, initialScores]);
 
   function setRating(key: string, value: number) {
@@ -172,9 +176,9 @@ export function RtpPriorityScoreEditor({
           {open ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
           Priority scoring and evidence
         </button>
-        <StatusBadge tone={priorityTierTone(rationale.summary.tier)}>
+        <StatusBadge tone={partial ? "neutral" : priorityTierTone(rationale.summary.tier)}>
           {rationale.summary.scoredCriteria > 0 ? `${rationale.summary.composite}/100 · ` : null}
-          {priorityTierLabel(rationale.summary.tier)}
+          {partial ? "Partial score" : priorityTierLabel(rationale.summary.tier)}
         </StatusBadge>
       </div>
 
@@ -302,6 +306,7 @@ export function RtpPriorityScoreEditor({
                   */}
                   {criterion.evidence === "safety_crashes" ? (
                     <div className="mt-1.5 rounded border border-border/60 bg-muted/20 px-2 py-1.5">
+                      {safetyNotice && safetyEvidence ? <p className="mb-1 text-label text-foreground">{safetyNotice}</p> : null}
                       {safetyEvidence ? (
                         <>
                           <p className="text-label text-foreground">
@@ -317,13 +322,11 @@ export function RtpPriorityScoreEditor({
                           ))}
                         </>
                       ) : (
-                        // NOT a blank, and not "no crashes". A project nobody has
-                        // retrieved crash data for is a project nobody has looked at.
                         <p className="text-label text-muted-foreground">
-                          {RTP_SAFETY_NO_ACQUISITION_LINE}{" "}
-                          <Link href="/safety" className="underline underline-offset-2">
-                            Retrieve crash data
-                          </Link>
+                          {safetyNotice ?? RTP_SAFETY_NO_ACQUISITION_LINE}{" "}
+                          <Link href={`/safety?projectId=${encodeURIComponent(projectId)}`} className="underline underline-offset-2">
+                            Open Safety
+                          </Link> with this project’s workspace selected.
                         </p>
                       )}
                       <p className="mt-1 text-label italic text-muted-foreground">

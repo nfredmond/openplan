@@ -352,9 +352,12 @@ const connectorsSelectMock = vi.fn(() => ({ in: connectorsInMock }));
 // whatever is asked of it, which is precisely why this defect class shipped
 // undetected: a harness that cannot fail a specific read cannot see the bug.
 const safetyIngestsLimitMock = vi.fn();
-const safetyIngestsOrderMock = vi.fn(() => ({ limit: safetyIngestsLimitMock }));
-const safetyIngestsEqMock = vi.fn(() => ({ order: safetyIngestsOrderMock }));
-const safetyIngestsSelectMock = vi.fn(() => ({ eq: safetyIngestsEqMock }));
+const crashQuery = {
+  eq: vi.fn().mockReturnThis(),
+  order: vi.fn().mockReturnThis(),
+  limit: safetyIngestsLimitMock,
+};
+const safetyIngestsSelectMock = vi.fn(() => crashQuery);
 
 const aerialMissionsOrderMock = vi.fn();
 const aerialMissionsEqMock = vi.fn(() => ({ order: aerialMissionsOrderMock }));
@@ -630,7 +633,9 @@ vi.mock("@/components/projects/project-record-composer", () => ({
 }));
 
 vi.mock("@/components/projects/project-rtp-linker", () => ({
-  ProjectRtpLinker: () => <div data-testid="project-rtp-linker" />,
+  ProjectRtpLinker: ({ safetyNotice, safetyEvidence }: {
+    safetyNotice: string | null; safetyEvidence: { ingestId: string } | null;
+  }) => <div data-testid="project-rtp-linker" data-crash-id={safetyEvidence?.ingestId} data-crash-notice={safetyNotice} />,
 }));
 
 vi.mock("@/components/projects/project-funding-profile-editor", () => ({
@@ -953,7 +958,7 @@ describe("ProjectDetailPage", () => {
     connectorsInMock.mockResolvedValue({ data: [], error: null });
     aerialMissionsOrderMock.mockResolvedValue({ data: [], error: null });
     aerialPackagesOrderMock.mockResolvedValue({ data: [], error: null });
-    safetyIngestsLimitMock.mockResolvedValue({ data: [], error: null });
+    safetyIngestsLimitMock.mockReset().mockResolvedValue({ data: [], count: 0, error: null });
     kbHeadCountEqMock.mockResolvedValue({ count: 0, error: null });
     kbLibraryLimitMock.mockResolvedValue({ data: [], error: null });
     reportArtifactsLibraryLimitMock.mockResolvedValue({ data: [], error: null });
@@ -1923,6 +1928,17 @@ describe("ProjectDetailPage", () => {
       const summary = screen.getByText("RTP cycles").closest(".module-summary-card")!;
       expect(summary.querySelector(".module-summary-value")!.textContent).toBe(values[0]);
     }
+
+    it("describes plan cycles without asking a viewer to edit the project", async () => {
+      projectMembershipMaybeSingleMock.mockResolvedValueOnce({ data: { role: "viewer" }, error: null });
+      await renderPage();
+      const region = within(screen.getByRole("heading", { name: "This project in the regional plan" }).closest("article")!);
+      expect(region.getByText("Each count covers regional transportation plan cycles for this project.")).toBeVisible();
+      expect(region.queryByText(/Attach the project/)).toBeNull();
+      expect(region.getByText("Cycles that include this project in the fiscally constrained plan.")).toBeVisible();
+      expect(region.getByText("Cycles that list this project for possible future funding.")).toBeVisible();
+      expect(region.getByText("Cycles that list this project for consideration.")).toBeVisible();
+    });
 
     it("gives staff a setup step for unavailable regional plan links", async () => {
       projectRtpLinksOrderMock.mockResolvedValueOnce({ data: null, error: { code: "42P01", message: 'relation "project_rtp_cycle_links" does not exist' } });
@@ -2898,9 +2914,12 @@ describe("ProjectDetailPage", () => {
       await renderPage();
 
       expect(
-        screen.getByText(/could not read crash acquisitions linked to this project/i)
+        screen.getByText(/could not read crash records linked to this project/i)
       ).toBeInTheDocument();
-      expect(screen.getByText(/permission denied for table safety_crash_ingests/i)).toBeInTheDocument();
+      expect(document.body.textContent).not.toContain("permission denied for table safety_crash_ingests");
+      expect(screen.getByTestId("project-rtp-linker")).toHaveAttribute(
+        "data-crash-notice", "Crash records could not be verified. Check Safety before using this rating."
+      );
 
       // THE LIE FIRST, deliberately. These are the two sentences the board
       // printed over a failed read, so asserting their absence before asserting
@@ -2915,6 +2934,57 @@ describe("ProjectDetailPage", () => {
       expect(within(safetyRow).getByText("Unavailable")).toBeInTheDocument();
       expect(within(safetyRow).queryByText("Not linked")).toBeNull();
       expect(within(safetyRow).getByText(/Unreadable records are not evidence of an empty result/i)).toBeInTheDocument();
+    });
+
+    it("keeps a failed crash request distinct from a completed request for zero crashes", async () => {
+      const failed = {
+        id: "crash-attempt", project_id: rtpLink.project_id, workspace_id: "workspace-1",
+        status: "failed", created_at: "2026-12-04T00:00:00Z", source_label: "County file",
+        coverage_state: "source_unavailable", crash_count: 0, geocoded_count: 0,
+      };
+      safetyIngestsLimitMock.mockResolvedValueOnce({ data: [failed], count: 1, error: null });
+      await renderPage();
+      const board = crosslinkBoard();
+      expect(within(board).getByText("The latest crash data request failed.")).toBeVisible();
+      expect(within(board).getByText("This request cannot establish how many crashes occurred.")).toBeVisible();
+      expect(within(board).queryByText(/0 ingested|returned no crash records|No crash acquisition/)).toBeNull();
+      expect(screen.getByTestId("project-rtp-linker")).toHaveAttribute(
+        "data-crash-notice", "The latest crash data request failed. No completed crash data is available. Crash totals are unknown."
+      );
+    });
+
+    it("keeps earlier crash evidence on the project when a newer request is pending", async () => {
+      const latest = {
+        id: "request-nine", project_id: rtpLink.project_id, workspace_id: "workspace-1",
+        status: "pending", created_at: "2026-12-05T00:00:00Z", source_label: "County file",
+        coverage_state: "switrs_legacy_local", crash_count: 0, geocoded_count: 0,
+      };
+      const completed = {
+        ...latest, id: "completed", status: "ready", created_at: "2026-12-01T00:00:00Z",
+        source_id: "county", years_requested: [2025], crash_count: 5, geocoded_count: 3, stored_count: 3,
+      };
+      safetyIngestsLimitMock.mockResolvedValueOnce({ data: [latest], count: 9, error: null })
+        .mockResolvedValueOnce({ data: [completed], count: 1, error: null });
+      const rpc = vi.fn().mockResolvedValue({ data: null, error: { message: "sentinel" } });
+      createClientMock.mockResolvedValueOnce({
+        auth: { getUser: authGetUserMock }, from: fromMock,
+        rpc: (name: string, args: { p_project_id: string }) =>
+          name === "safety_crash_evidence_counts" ? rpc(name, args) : budgetRpcMock(name, args),
+      });
+      await renderPage();
+      const board = crosslinkBoard();
+      expect(within(board).getByText("The latest crash data request is waiting to start.")).toBeVisible();
+      expect(within(board).getByText("9 crash data requests")).toBeVisible();
+      expect(within(board).queryByText(/0 ingested|returned no crash records/)).toBeNull();
+      const linker = screen.getByTestId("project-rtp-linker");
+      expect(linker).toHaveAttribute("data-crash-id", "completed");
+      expect(linker).toHaveAttribute(
+        "data-crash-notice", "The latest crash data request is waiting to start. These records come from the last completed request."
+      );
+      expect(rpc).toHaveBeenCalledExactlyOnceWith("safety_crash_evidence_counts", {
+        p_workspace_id: "workspace-1", p_ingest_ids: ["completed"],
+      });
+      expect(document.body.textContent).not.toContain("sentinel");
     });
 
     it("still says the safety lane is empty when the read SUCCEEDS with nothing", async () => {

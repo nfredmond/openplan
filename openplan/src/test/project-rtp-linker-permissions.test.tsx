@@ -137,6 +137,9 @@ describe("ProjectRtpLinker plan editing access", () => {
     expect(screen.getByRole("heading", { name: "RTP cycles for this project" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: CYCLE.title })).toBeInTheDocument();
     expect(screen.getByText("Constrained")).toBeInTheDocument();
+    expect(screen.getByText("11/100 · Partial score")).toHaveAttribute("data-tone", "neutral");
+    expect(screen.getByText(/Recorded ratings cover 1 of 8/)).toHaveTextContent("Unrated criteria remain unassessed and contribute no points.");
+    expect(screen.queryByText(/lower.priority project/i)).toBeNull();
     expect(screen.getByText(LINK.priorityRationale!)).not.toHaveClass("line-clamp-3");
     expect(screen.getByText("Sacramento region")).toBeInTheDocument();
     expect(screen.getByText("2026–2050")).toBeInTheDocument();
@@ -152,7 +155,7 @@ describe("ProjectRtpLinker plan editing access", () => {
     expect(screen.getByText(/3 fatal or serious-injury crashes.*10 collisions mapped/)).toBeInTheDocument();
     expect(screen.getByText(PROPS.safetyEvidence!.citationText)).toBeInTheDocument();
     expect(screen.getByText("Two reported crashes could not be mapped.")).toBeInTheDocument();
-    expect(screen.getByText(/They inform this rating; they do not set it/)).toBeInTheDocument();
+    expect(screen.getByText(/inform this rating\. They do not set it/)).toBeInTheDocument();
     const safetyRow = screen.getByText("Improves safety").closest("li")!;
     expect(within(safetyRow).getByText("Saved rating · Moderate")).toBeInTheDocument();
     expect(within(safetyRow).getByText(/23 CFR/)).toBeInTheDocument();
@@ -172,10 +175,33 @@ describe("ProjectRtpLinker plan editing access", () => {
     expect(screen.getByText("Unscored")).toBeInTheDocument();
     expect(screen.queryByText(/0\/100/)).not.toBeInTheDocument();
     expect(screen.getAllByText("Unrated")).toHaveLength(4);
-    expect(screen.getByText(/No crash acquisition is linked to this project/)).toBeInTheDocument();
+    expect(screen.getByText(/No crash records are linked to this project/)).toBeInTheDocument();
     expect(screen.getAllByText("No saved rating")).toHaveLength(CRITERIA.length);
     expectNoWriteControls(container);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("preserves the project on the safety link and separates an unreadable request from an empty history", () => {
+    const { container } = render(
+      <ProjectRtpLinker {...PROPS} projectId="p1 / two" safetyEvidence={null} safetyNotice="Crash records could not be verified." />
+    );
+    openScoring();
+    expect(screen.getByText(/Crash records could not be verified/)).toBeVisible();
+    expect(screen.queryByText(/No crash records are linked/)).toBeNull();
+    expect(screen.getByText(/with this project’s workspace selected/)).toBeVisible();
+    expect(screen.getByRole("link", { name: "Open Safety" })).toHaveAttribute("href", "/safety?projectId=p1%20%2F%20two");
+    expectNoWriteControls(container);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("identifies older evidence beside the citation and retains its warnings", () => {
+    render(<ProjectRtpLinker {...PROPS} safetyNotice="These records come from the last completed request." />);
+    openScoring();
+    const row = within(screen.getByText("Improves safety").closest("li")!);
+    expect(row.getByText(/last completed request/)).toBeVisible();
+    expect(row.getByText(PROPS.safetyEvidence!.citationText)).toBeVisible();
+    expect(row.getByText("Two reported crashes could not be mapped.")).toBeVisible();
+    expect(row.queryByText(/No crash records are linked/)).toBeNull();
   });
 
   it("keeps a saved citation with an unreadable title distinct from a missing citation", () => {

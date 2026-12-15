@@ -69,6 +69,7 @@ export function ProjectRtpLinker({
   existingLinks,
   availableRuns,
   safetyEvidence,
+  safetyNotice,
   criteria,
   canWrite,
 }: {
@@ -82,6 +83,7 @@ export function ProjectRtpLinker({
    * crash record does not change because it appears in a second plan cycle.
    */
   safetyEvidence: RtpSafetyEvidence | null;
+  safetyNotice?: string | null;
   /**
    * Criteria with the policy bases this workspace's jurisdiction may cite,
    * resolved on the server. Threaded rather than imported so the editor cannot
@@ -232,6 +234,7 @@ export function ProjectRtpLinker({
                     modelingEvidence={link.modelingEvidence}
                     evidenceRunDisclosure={link.evidenceRunDisclosure}
                     safetyEvidence={safetyEvidence}
+                    safetyNotice={safetyNotice}
                     criteria={criteria}
                     canWrite={canWrite}
                   />

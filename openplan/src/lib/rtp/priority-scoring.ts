@@ -140,26 +140,34 @@ const TIER_PHRASE: Record<RtpPriorityTier, string> = {
 };
 
 function buildNarrative(summary: RtpPriorityScoreSummary, drivers: RtpPriorityDriver[]): string {
+  const coverage = `Recorded ratings cover ${summary.scoredCriteria} of ${RTP_PRIORITY_CRITERIA.length} criteria. The score includes the weight of every criterion.`;
+  const unrated = summary.scoredCriteria < RTP_PRIORITY_CRITERIA.length
+    ? " Unrated criteria remain unassessed and contribute no points."
+    : "";
   if (summary.scoredCriteria === 0) {
-    return "This project has not yet been scored against the RTP priority criteria (VMT, GHG, safety, equity, and local/state/federal alignment).";
+    return `This project has not yet been scored against the RTP priority criteria (VMT, GHG, safety, equity, and local/state/federal alignment). ${coverage}${unrated}`;
   }
 
   const top = drivers.slice(0, 3);
-  const topPhrase = top
-    .map((driver) => `${driver.label.toLowerCase()} (${driver.ratingLabel.toLowerCase()})`)
-    .join(", ");
+  const topPhrase = new Intl.ListFormat("en-US").format(
+    top.map((driver) => `"${driver.label}" (${driver.ratingLabel.toLowerCase()})`)
+  );
+  const ratingPhrase = top.length === 1 ? "The largest contribution comes from" : "The largest contributions come from";
 
   const levels = Array.from(new Set(top.map((driver) => RTP_PRIORITY_LEVEL_LABEL[driver.level].toLowerCase())));
-  const levelPhrase = levels.length > 0 ? ` It advances ${levels.join(", ")} priorities` : "";
-  // Uncited drivers contribute no parenthetical. When nothing is cited the
-  // clause disappears entirely rather than degrading to an empty "()" — or,
-  // as it did before this registry existed, to another jurisdiction's law.
+  const levelNames = new Intl.ListFormat("en-US").format(levels);
+  const levelPhrase = top.length === 1
+    ? ` This criterion addresses ${levelNames} priorities`
+    : ` These criteria address ${levelNames} priorities`;
+  // Cite only the supplied framework's bases for the leading rated criteria.
+  // With no basis, keep the sentence ending at the priority levels.
   const bases = Array.from(
     new Set(top.map((driver) => driver.policyBasis).filter((basis): basis is string => Boolean(basis)))
   );
-  const basisPhrase = bases.length > 0 ? ` (${bases.join("; ")})` : "";
+  const basisPhrase = bases.length > 0 ? ` (${bases.join(", ")})` : "";
 
-  return `Scores ${summary.composite}/100: ${TIER_PHRASE[summary.tier]}. Its strongest contributions are ${topPhrase}.${levelPhrase}${basisPhrase}.`;
+  const description = unrated ? "partial score" : TIER_PHRASE[summary.tier];
+  return `Scores ${summary.composite}/100 (${description}). ${coverage}${unrated} ${ratingPhrase} ${topPhrase}.${levelPhrase}${basisPhrase}.`;
 }
 
 export interface RtpPortfolioPrioritySummary {

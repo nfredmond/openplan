@@ -79,6 +79,7 @@ type ProjectPostureHeaderProps = {
    * null when none is linked. Rendered beside the safety priority criterion.
    */
   rtpSafetyEvidence: RtpSafetyEvidence | null;
+  rtpSafetyNotice: string | null;
   /** Priority criteria carrying this workspace's jurisdiction's policy bases. */
   rtpPriorityCriteria: readonly ResolvedRtpPriorityCriterion[];
   /** Whether this member may change the project. */
@@ -127,6 +128,7 @@ export function ProjectPostureHeader({
   existingRtpLinks,
   availableModelRuns,
   rtpSafetyEvidence,
+  rtpSafetyNotice,
   rtpPriorityCriteria,
   canWriteProjects,
   deliverableCount,
@@ -309,7 +311,7 @@ export function ProjectPostureHeader({
             <div className="module-section-heading">
               <h2 className="module-section-title">This project in the regional plan</h2>
               <p className="module-section-description">
-                Attach the project to an RTP cycle and say what role it plays and why. That is what turns a list of projects into a defensible priority order.
+                Each count covers regional transportation plan cycles for this project.
               </p>
             </div>
           </div>
@@ -319,22 +321,22 @@ export function ProjectPostureHeader({
           <div className="module-summary-card">
             <p className="module-summary-label">Linked cycles</p>
             <p className="module-summary-value">{rtpReadable ? linkedRtpCycleCount : "Unavailable"}</p>
-            <p className="module-summary-detail">Total RTP update cycles connected to this project.</p>
+            <p className="module-summary-detail">All cycles that include this project.</p>
           </div>
           <div className="module-summary-card">
             <p className="module-summary-label">Constrained</p>
             <p className="module-summary-value">{rtpReadable ? constrainedRtpLinkCount : "Unavailable"}</p>
-            <p className="module-summary-detail">Projects positioned inside the fiscally constrained portfolio.</p>
+            <p className="module-summary-detail">Cycles that include this project in the fiscally constrained plan.</p>
           </div>
           <div className="module-summary-card">
             <p className="module-summary-label">Illustrative</p>
             <p className="module-summary-value">{rtpReadable ? illustrativeRtpLinkCount : "Unavailable"}</p>
-            <p className="module-summary-detail">Projects visible for aspiration or later advancement.</p>
+            <p className="module-summary-detail">Cycles that list this project for possible future funding.</p>
           </div>
           <div className="module-summary-card">
             <p className="module-summary-label">Candidate</p>
             <p className="module-summary-value">{rtpReadable ? candidateRtpLinkCount : "Unavailable"}</p>
-            <p className="module-summary-detail">Projects still being framed, before their role is settled.</p>
+            <p className="module-summary-detail">Cycles that list this project for consideration.</p>
           </div>
         </div>
 
@@ -361,6 +363,7 @@ export function ProjectPostureHeader({
               existingLinks={existingRtpLinks}
               availableRuns={availableModelRuns}
               safetyEvidence={rtpSafetyEvidence}
+              safetyNotice={rtpSafetyNotice}
               criteria={rtpPriorityCriteria}
               canWrite={canWriteProjects}
             />

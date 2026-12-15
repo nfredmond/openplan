@@ -118,6 +118,8 @@ export type ProjectSpineCrosslinkInput = {
     comparisonBackedReportCount: number;
   };
   safety: {
+    /** A request in progress or without usable coverage cannot establish a zero. */
+    latestIssue?: string | null;
     /** Crash acquisitions linked to this project. */
     ingestCount: number;
     /** Reported crashes on the LATEST linked acquisition — including ungeocoded ones. */
@@ -432,7 +434,7 @@ export function buildProjectSpineCrosslinkSummary(
   const safetyReadiness: ProjectSpineCrosslinkReadiness =
     input.safety.ingestCount === 0
       ? "missing"
-      : input.safety.crashCount === 0
+      : input.safety.latestIssue || input.safety.crashCount === 0
         ? "attention"
         : "ready";
 
@@ -702,21 +704,23 @@ export function buildProjectSpineCrosslinkSummary(
           : safetyReadiness === "attention"
             ? "Acquisition needs review"
             : "No crash acquisition",
-      headline:
+      headline: input.safety.latestIssue ?? (
         safetyReadiness === "ready"
           ? `${input.safety.crashCount.toLocaleString("en-US")} crashes ingested, ${input.safety.geocodedCount.toLocaleString("en-US")} geocoded on the latest linked acquisition.`
           : safetyReadiness === "attention"
             ? "The latest linked acquisition returned no crash records. Check its coverage state before reading that as zero crashes."
-            : "No crash acquisition is linked to this project yet.",
-      detail: `${pluralize(input.safety.ingestCount, "acquisition")}${
+            : "No crash acquisition is linked to this project yet."),
+      detail: input.safety.latestIssue
+        ? pluralize(input.safety.ingestCount, "crash data request")
+        : `${pluralize(input.safety.ingestCount, "acquisition")}${
         input.safety.sourceLabel ? ` · ${input.safety.sourceLabel}` : ""
       } · latest: ${input.safety.crashCount.toLocaleString("en-US")} ingested / ${input.safety.geocodedCount.toLocaleString("en-US")} geocoded`,
-      evidence:
+      evidence: input.safety.latestIssue ? "This request cannot establish how many crashes occurred." :
         input.safety.ingestCount === 0
           ? "No linked acquisition is visible. An empty result is not evidence that no crashes occurred in the study area."
           : input.safety.coverageLabel ??
             "Coverage details for the latest acquisition are not available; open Safety to review the source before citing counts.",
-      nextAction:
+      nextAction: input.safety.latestIssue ? "Open Safety to check request status and coverage before citing crash counts." :
         safetyReadiness === "missing"
           ? "Run a crash acquisition for this project's study area from the Safety module and attach it to this project."
           : safetyReadiness === "attention"
