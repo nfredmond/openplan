@@ -1887,9 +1887,31 @@ describe("ProjectDetailPage", () => {
       await renderPage();
       const reportList = within(document.getElementById("project-reporting") as HTMLElement);
       expect(reportList.getByText("Showing the most recent report")).toBeVisible();
+      expect(reportList.getByRole("heading", { name: "Is this project’s report up to date?" })).toBeVisible();
+      expect(reportList.getByText("This check covers the only report linked to this project.")).toBeVisible();
+      expect(reportList.getByText("Linked report")).toBeVisible();
+      const written = document.getElementById("project-reporting")!.querySelectorAll("h2, h3, h4, p");
+      for (const item of written) expect(item.textContent).not.toMatch(/\breports\b|\bpackets\b/i);
       expect(reportList.getByText("Most recent packet current")).toBeVisible();
       expect(reportList.getByText("The most recent packet is current")).toBeVisible();
       expect(reportList.queryByText(/1 most recent reports|recent packets current/i)).toBeNull();
+    });
+
+    it("shows a single draft as needing its first packet", async () => {
+      const answer = await reportsLimitMock();
+      const draft = { ...answer.data[0], status: "draft", generated_at: null, latest_artifact_kind: null };
+      reportsLimitMock.mockResolvedValueOnce({ ...answer, data: [draft], count: 1 });
+      reportArtifactsOrderMock.mockResolvedValueOnce({ data: [], error: null });
+      await renderPage();
+      const section = document.getElementById("project-reporting")!;
+      const reportList = within(section);
+      expect(reportList.getByText("1 needs attention")).toBeVisible();
+      expect(reportList.getByText("Showing the most recent report")).toBeVisible();
+      expect(section).toHaveTextContent("No generated packet is attached to this report yet.");
+      expect(section.textContent).not.toMatch(/\bcurrent\b/i);
+      for (const item of section.querySelectorAll("h2, h3, h4, p")) {
+        expect(item.textContent).not.toMatch(/\breports\b|\bpackets\b/i);
+      }
     });
 
     function checkRegionalCounts(values: string[]) {
