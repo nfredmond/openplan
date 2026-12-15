@@ -409,7 +409,7 @@ export function ProjectPostureHeader({
             <p>{reportListReadState === "pending"
               ? "The report list is unavailable while setup is pending. Report counts and reuse remain unassessed."
               : "The report list could not be read. Report counts and reuse remain unassessed. Reload the page to try again."}</p>
-            <Link href="/reports" className="underline">Open reports</Link>
+            <Link href={`/reports?projectId=${encodeURIComponent(project.id)}`} className="underline">Open reports</Link>
           </div>
         ) : projectReports.length === 0 ? (
           <div className="module-empty-state mt-5 text-sm">
@@ -507,7 +507,7 @@ export function ProjectPostureHeader({
                   </Link>
                 ) : null}
                 <Link
-                  href="/reports"
+                  href={`/reports?projectId=${encodeURIComponent(project.id)}`}
                   className="inline-flex items-center gap-1 rounded-full border border-border/70 bg-background px-3 py-1 text-xs font-medium text-foreground transition hover:border-primary/35 hover:text-primary"
                 >
                   Open reports

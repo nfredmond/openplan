@@ -42,6 +42,7 @@ export type Db = Record<string, Row[]>;
 /** FK graph the embeds resolve through — child table → embed name → relation. */
 const RELATIONS: Record<string, Record<string, { fk: string; parent: string }>> = {
   projects: { workspaces: { fk: "workspace_id", parent: "workspaces" } },
+  workspace_members: { workspaces: { fk: "workspace_id", parent: "workspaces" } },
   land_use_plan_implementation_actions: {
     land_use_plan_versions: { fk: "version_id", parent: "land_use_plan_versions" },
   },
@@ -492,6 +493,14 @@ export function createFakeSupabase(
               ops.push({ verb: "range", args: [from, to] });
               range = { from, to };
               return builder;
+            },
+            maybeSingle(): Promise<FakeResult> {
+              ops.push({ verb: "maybeSingle", args: [] });
+              return builder.then((result) => {
+                if (!Array.isArray(result.data)) return result;
+                if (result.data.length > 1) return { data: null, error: { message: "Multiple rows returned" } };
+                return { ...result, data: result.data[0] ?? null };
+              });
             },
             then<T>(resolve: (result: FakeResult) => T, reject?: (reason: unknown) => T): Promise<T> {
               const failure = failures[table];

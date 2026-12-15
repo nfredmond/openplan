@@ -354,6 +354,7 @@ describe("the gate board reads only this project's decisions", () => {
         rationale: `This gate's decision log could not be read (${PROJECT_STAGE_GATE_DECISIONS_UNAVAILABLE}), so whether a decision exists for it is unknown, not that none was recorded.`,
       })),
     });
-    expect(JSON.stringify(board)).not.toContain(error.message);
+    // Quotes in the database message are escaped during serialization.
+    expect(JSON.stringify(board)).not.toContain("SECRET_INTERNAL_DETAIL");
   });
 });

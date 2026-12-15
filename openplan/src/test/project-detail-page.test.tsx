@@ -1830,7 +1830,7 @@ describe("ProjectDetailPage", () => {
       expect(summary.queryByText(/create the first/i)).toBeNull();
       expect(summary.getAllByText("Unavailable")).toHaveLength(5);
       expect(summary.getByText(detail)).toBeInTheDocument();
-      expect(summary.getByRole("link", { name: "Open reports" })).toHaveAttribute("href", "/reports");
+      expect(summary.getByRole("link", { name: "Open reports" })).toHaveAttribute("href", "/reports?projectId=70000000-0000-4000-8000-000000000001");
     });
 
     it("keeps the four-report scope visible when all recent reports are current", async () => {
@@ -1848,6 +1848,9 @@ describe("ProjectDetailPage", () => {
       expect(within(reporting).getByText("Recent packets current")).toBeInTheDocument();
       expect(within(reporting).getByText("The recent packets are current")).toBeInTheDocument();
       expect(within(reporting).getByText("Showing 2 most recent of 12")).toBeInTheDocument();
+      expect(within(reporting).getByRole("link", { name: "Open reports" })).toHaveAttribute(
+        "href", "/reports?projectId=70000000-0000-4000-8000-000000000001"
+      );
       expect(within(reporting).getByText(/Checks cover the four most recent reports/)).toBeInTheDocument();
       expect(reportsLimitMock).toHaveBeenCalledWith(4);
       expect(reportsEqMock).toHaveBeenCalledWith("project_id", "70000000-0000-4000-8000-000000000001");
