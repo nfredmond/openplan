@@ -3,6 +3,7 @@ import { ShieldCheck } from "lucide-react";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { StateBlock } from "@/components/ui/state-block";
 import { StageGateDecisionRecorder, type StageGateRunOptions } from "@/components/projects/stage-gate-decision-recorder";
+import { projectReviewLabels } from "@/lib/stage-gates/template-registry";
 import type { ProjectStageGateSummary, StageGateWorkflowState } from "@/lib/stage-gates/summary";
 
 function fmtDateTime(value: string): string {
@@ -41,6 +42,7 @@ export function ProjectStageGateBoard({
   /** Runs loaded by the page, available as decision citations. */
   runOptions?: StageGateRunOptions;
 }) {
+  const labels = projectReviewLabels(stageGateSummary);
   const decisionsUnreadable = !stageGateSummary.decisionsRead.readable;
 
   return (
@@ -58,7 +60,7 @@ export function ProjectStageGateBoard({
           <div className="module-section-heading min-w-0">
             <h2 id="project-review-heading" className="module-section-title">Project review</h2>
             <p className="module-section-description">
-              {stageGateSummary.templateName} · {stageGateSummary.jurisdictionLabel}
+              {labels.templateName} · {labels.jurisdictionLabel}
             </p>
           </div>
         </div>
@@ -156,10 +158,10 @@ export function ProjectStageGateBoard({
                       ...gate.ceqaVmtMappings.slice(0, 2).map((item) => `CEQA/VMT ${item}`),
                       ...gate.outreachMappings.slice(0, 1).map((item) => `Outreach ${item}`),
                       ...gate.stipRtipMappings.slice(0, 1).map((item) => `Programming ${item}`),
-                    ].join(" · ") || "No compliance mappings recorded"}
+                    ].join(" · ") || "No related requirements listed"}
                   </p>
                   {gate.operatorControlEvidenceCount > 0 ? (
-                    <p>{gate.operatorControlEvidenceCount} PM/invoicing controls</p>
+                    <p>Project management and invoicing checks ({gate.operatorControlEvidenceCount})</p>
                   ) : null}
                   {gate.evidencePreview.length > 0 ? (
                     <>
@@ -174,7 +176,7 @@ export function ProjectStageGateBoard({
                             {evidence.operatorControlTitle ? (
                               <div className="mt-1 space-y-1 text-xs">
                                 <p>
-                                  PM/invoicing controls: {evidence.operatorControlTitle} · {evidence.operatorControlFieldCount} field{evidence.operatorControlFieldCount === 1 ? "" : "s"}
+                                  Project management and invoicing · {evidence.operatorControlTitle} · {evidence.operatorControlFieldCount} field{evidence.operatorControlFieldCount === 1 ? "" : "s"}
                                 </p>
                                 {evidence.operatorControlGoal ? <p>{evidence.operatorControlGoal}</p> : null}
                                 {evidence.operatorControlAcceptancePreview.length > 0 ? (
