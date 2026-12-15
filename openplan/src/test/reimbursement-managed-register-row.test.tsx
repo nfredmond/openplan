@@ -114,6 +114,18 @@ describe("reviewing award suggestions in the reimbursement register", () => {
 });
 
 describe("actual reimbursement register row",()=>{
+  const californiaCounty = {
+    home_geography_source: "tigerweb", home_geography_kind: "county", home_geography_ref: "06057",
+    home_country_code: "US", home_subdivision_code: "CA",
+  };
+  function expectCaliforniaGuidance() {
+    expect(caller.projection).toHaveBeenCalledWith("workspaces",
+      "home_geography_source, home_geography_kind, home_geography_ref, home_country_code, home_subdivision_code", undefined);
+    expect(caller.composer).toHaveBeenCalledWith(expect.objectContaining({
+      reimbursementProfile: expect.objectContaining({ profileId: "us_ca_lapm_reimbursement_v1" }),
+    }));
+  }
+
   it("describes supporting document status and separately prepared funder forms", async () => {
     await row();
     const view = within(document.body);
@@ -129,20 +141,22 @@ describe("actual reimbursement register row",()=>{
     for (const field of ["notes", "reimbursement_profile_id", "reimbursement_posture", "caltrans_posture"]) expect(projection).toContain(field);
   });
   it("uses the saved record process even when workspace guidance differs", async () => {
-    sources.calendarRow = { home_country_code: "US", home_subdivision_code: "CA" };
+    sources.calendarRow = californiaCounty;
     const item = await row({ reimbursement_profile_id: "us_federal_generic_reimbursement_v1", reimbursement_posture: "final_only", caltrans_posture: "deferred_exact_forms" });
     expect(item.getByText("Recorded reimbursement process: One reimbursement invoice at project completion. Honest for small awards, but the agency carries every cost until closeout. Name that cash-flow risk before choosing this posture.")).toBeInTheDocument();
     expect(item.queryByText(/exact LAPM exhibit/)).toBeNull();
+    expectCaliforniaGuidance();
   });
   it.each([
     { reimbursement_profile_id: "retired_process_v1", reimbursement_posture: "deferred_exact_forms", label: "Deferred exact forms" },
     { reimbursement_profile_id: null, reimbursement_posture: null, caltrans_posture: "deferred_exact_forms", label: "Deferred exact forms" },
     { reimbursement_profile_id: "us_ca_lapm_reimbursement_v1", reimbursement_posture: "legacy_process", label: "Legacy process" },
   ])("keeps unavailable process details distinct without borrowing another process: %j", async ({ label, ...saved }) => {
-    sources.calendarRow = { home_country_code: "US", home_subdivision_code: "CA" };
+    sources.calendarRow = californiaCounty;
     const item = await row(saved);
     expect(item.getByText(`Recorded reimbursement process: ${label}. Process details are unavailable for this record.`)).toBeInTheDocument();
     expect(item.queryByText(/exact LAPM exhibit/)).toBeNull();
+    expectCaliforniaGuidance();
   });
   it.each([null, undefined, ""])("keeps an unrecorded reimbursement process unknown: %s", async (posture) => {
     const item = await row({ reimbursement_profile_id: "us_ca_lapm_reimbursement_v1", reimbursement_posture: posture, caltrans_posture: null });

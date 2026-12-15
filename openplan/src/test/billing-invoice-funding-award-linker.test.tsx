@@ -9,6 +9,7 @@ vi.mock("next/navigation", () => ({
   }),
 }));
 
+import { readInvoiceAwardTerms } from "@/components/invoicing/invoice-award-terms";
 import { InvoiceFundingAwardLinker } from "@/components/invoicing/invoice-funding-award-linker";
 import { awardTermsFixture, handoffId } from "./fixtures/grants/award-handoff";
 
@@ -82,6 +83,16 @@ describe("InvoiceFundingAwardLinker", () => {
   beforeEach(() => {
     refreshMock.mockReset();
     vi.restoreAllMocks();
+  });
+
+  it("rejects a confirmed award project that conflicts with the invoice project", () => {
+    const terms = handoff("revision-1", "USD");
+    const selection = { fundingAwardId: openAward.id, awardProjectId: "project-1", projectId: "project-1" };
+    expect(readInvoiceAwardTerms(terms, "workspace-1", selection).effectiveTerms?.currency.code).toBe("USD");
+    expect(() => readInvoiceAwardTerms(terms, "workspace-1", { ...selection, projectId: "project-2" }))
+      .toThrow("Award terms do not match the selected workspace and project.");
+    expect(() => readInvoiceAwardTerms(terms, "workspace-1", { ...selection, projectId: null, awardProjectId: "project-2" }))
+      .toThrow("Award terms do not match the selected workspace and project.");
   });
 
   it.each([false, true])("can assign the selected award’s project to a projectless invoice (managed %s)", async (managed) => {
