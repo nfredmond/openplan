@@ -98,6 +98,7 @@ function evidenceFor(over: Partial<SafetyCrashEvidenceIngest> = {}): RtpSafetyEv
 function renderEditor(safetyEvidence: RtpSafetyEvidence | null) {
   const rendered = render(
     <RtpPriorityScoreEditor
+      canWrite
       projectId="p1"
       linkId="link-1"
       initialScores={{}}

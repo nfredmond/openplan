@@ -76,8 +76,11 @@ describe("ProjectRtpLinker — an empty cycle list says which emptiness it is", 
           evidenceModelRunId: null,
           modelingEvidence: null,
           evidenceRunDisclosure: null,
+          estimatedCost: null,
+          costBasisYear: null,
+          horizonBandId: null,
           horizonBands: [],
-        } as unknown as Parameters<typeof ProjectRtpLinker>[0]["existingLinks"][number],
+        },
       ],
     });
 
