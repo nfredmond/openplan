@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BillingInvoiceRow, FundingAwardRow } from "@/lib/grants/page-helpers";
@@ -260,5 +260,45 @@ describe("Grants reimbursement closure presentation", () => {
     expect(screen.getByTestId("composer")).toHaveTextContent("open-award");
     expect(screen.getByTestId("composer")).not.toHaveTextContent("closed-award");
     expect(screen.getByTestId("composer")).toHaveAttribute("data-default-award", "open-award");
+  });
+});
+
+
+describe("Grants award project counts", () => {
+  it.each([1, 2])("labels %i projects without implementation terms", (count) => {
+    const input = props();
+    if (count === 2) {
+      const secondProject = { id: "project-2", name: "Second synthetic project" };
+      input.fundingProjectStacks.push({
+        ...stack([award({ id: "second-award", project_id: secondProject.id, projects: secondProject })], []), project: secondProject,
+      });
+      input.fundingAwardsCount = 2;
+    }
+    const { container } = render(<GrantsAwardsReimbursementSection {...input} />);
+    const header = container.querySelector<HTMLElement>("#grants-awards-reimbursement > .module-section-header")!;
+    expect(within(header).getByText(`${count} project${count === 1 ? "" : "s"}`)).toBeInTheDocument();
+    expect(header).not.toHaveTextContent("stacks");
+  });
+
+  it("shows no recorded awards only after an empty award read", () => {
+    const input = props(stack([], []));
+    input.fundingProjectStacks = [];
+    render(<GrantsAwardsReimbursementSection {...input} />);
+    expect(screen.getByText("0 projects")).toBeInTheDocument();
+    expect(screen.getByText("No recorded awards yet", { selector: "p" })).toBeInTheDocument();
+    expect(screen.getByText("Record an award to track its project's reimbursement requests, invoices and obligation dates here.")).toBeInTheDocument();
+    expect(screen.queryByText("Projects unavailable")).toBeNull();
+  });
+
+  it("keeps an unavailable project summary distinct from no recorded awards", () => {
+    const input = props();
+    input.fundingProjectStacks = [];
+    render(<GrantsAwardsReimbursementSection {...input} />);
+    expect(card("Award records").querySelector(".module-summary-value")).toHaveTextContent("1");
+    expect(screen.getByText("Projects unavailable")).toBeInTheDocument();
+    expect(screen.getByText("Project award summaries unavailable", { selector: "p" })).toBeInTheDocument();
+    expect(screen.getByText("Award records exist in this workspace, but their project summaries are unavailable in this view.")).toBeInTheDocument();
+    expect(screen.queryByText("No recorded awards yet")).toBeNull();
+    expect(screen.queryByText("0 projects")).toBeNull();
   });
 });

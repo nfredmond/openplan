@@ -58,6 +58,35 @@ describe("actual reimbursement register row, prepared and unrun",()=>{
     expect(item.queryByText("Private calendar failure")).toBeNull();
     expect(sources.composerCalendars).toEqual([null]);
   });
+  it.each(["paid", "rejected"])("separates %s invoice status from pending supporting documents", async (status) => {
+    const item = await row({ status, supporting_docs_status: "pending" });
+    expect(item.getByText(status === "paid" ? "Paid" : "Rejected", { exact: true })).toBeInTheDocument();
+    expect(item.getByText("Supporting documents: pending", { exact: true })).toBeInTheDocument();
+    expect(item.queryByText("Pending", { exact: true })).toBeNull();
+    const reads = sources.selects.filter((read) => read.table === "billing_invoice_records");
+    expect(reads).toHaveLength(1);
+    for (const field of ["status", "supporting_docs_status", "billing_basis"]) {
+      expect(reads[0].columns.split(",").map((column) => column.trim())).toContain(field);
+    }
+  });
+  it.each(["partial", "incomplete", "complete", "accepted", "missing"])("preserves the %s supporting-document status", async (status) => {
+    const item = await row({ supporting_docs_status: status });
+    expect(item.getByText(`Supporting documents: ${status}`, { exact: true })).toBeInTheDocument();
+    expect(item.queryByText("Supporting documents: pending", { exact: true })).toBeNull();
+  });
+  it.each([null, undefined, ""])("shows unavailable for an unread supporting-document status %s", async (status) => {
+    const item = await row({ supporting_docs_status: status });
+    expect(item.getByText("Supporting documents: unavailable", { exact: true })).toBeInTheDocument();
+    expect(item.queryByText("Supporting documents: pending", { exact: true })).toBeNull();
+    expect(item.queryByText("Supporting documents: missing", { exact: true })).toBeNull();
+  });
+  it.each([
+    ["lump_sum", "Lump sum"], ["time_and_materials", "Time and materials"], ["cost_plus_fixed_fee", "Cost plus fixed fee"],
+  ])("uses sentence case for billing basis %s", async (basis, label) => {
+    const item = await row({ billing_basis: basis });
+    expect(item.getByText(label, { exact: true })).toBeInTheDocument();
+    expect(item.getByText("Paid", { exact: true })).toBeInTheDocument();
+  });
   it("renders original EUR cents and retained applicability inside the individual row",async()=>{
     const item=await row();
     expect(item.getByText(/Net EUR\s*100\.01/)).toBeInTheDocument();
