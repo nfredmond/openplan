@@ -42,6 +42,7 @@ export type ClaimDecisionClaim = {
   periodLabel: string | null;
   claimReference: string | null;
   description?: string | null;
+  recordMismatch?: boolean;
   status: string;
   recipientName: string;
   categoryId: string;
@@ -93,9 +94,12 @@ export function ClaimDecisionControls({
   const [documentRole, setDocumentRole] = useState("other");
 
   const canEditBackup = canWrite && claim.status === "draft";
-  const allowed = (MEASURE_CLAIM_TRANSITIONS[claim.status as MeasureClaimStatus] ?? []).filter((next) =>
-    measureClaimStatusRequiresDecider(next) ? canDecide : canWrite
-  );
+  const recordMismatch = !claim.periodLabel || claim.recordMismatch;
+  const allowed = (MEASURE_CLAIM_TRANSITIONS[claim.status as MeasureClaimStatus] ?? []).filter((next) => {
+    // Historical mismatches stay visible. They can be closed, never advanced.
+    if (recordMismatch && next !== "withdrawn" && next !== "denied") return false;
+    return measureClaimStatusRequiresDecider(next) ? canDecide : canWrite;
+  });
   // A claim's gross, retention, and net are what the recipient is paid against.
   // Cents, in the measure's declared currency — never the browser's locale.
   const money = (value: number) => formatMoney(value, { precision: "cents", currency: currencyCode });
@@ -195,7 +199,7 @@ export function ClaimDecisionControls({
         </div>
 
         <div className="flex flex-wrap gap-2">
-          {claim.updatedAt && claim.periodLabel
+          {claim.updatedAt
             ? allowed.map((next) => (
                 <Button
                   key={next}
@@ -221,6 +225,12 @@ export function ClaimDecisionControls({
           ) : null}
         </div>
       </div>
+
+      {recordMismatch ? (
+        <p className="mt-2 text-sm" role="status">
+          The period, fiscal year or recipient does not match this fund. Check the original claim before closing it.
+        </p>
+      ) : null}
 
       {claim.status !== "draft" ? (
         <p className="mt-2 text-xs text-muted-foreground">

@@ -375,7 +375,7 @@ export async function POST(
         return NextResponse.json(
           {
             error: "Could not read this fiscal year's periods and what has already been taken from them",
-            details: "Nothing was allocated. Check the period, purpose and amount of each deduction before trying again.",
+            details: "Nothing was allocated. Check the period, purpose, amount and recorded limit of each deduction, then try again.",
           },
           { status: capWindow.pending ? 503 : 500 }
         );

@@ -13,13 +13,14 @@ type StatementPeriod = MeasureFundPeriodRecord & { id: string };
 type PurposeInput = {
   periods: readonly StatementPeriod[];
   allocations: readonly MeasureAllocationRecord[];
+  allocationsAvailable?: boolean;
   claims: readonly MeasureClaimRecord[];
   rules: readonly MeasureAllocationRuleRecord[];
   currencyCode: string;
 };
 
 /** A category code can change meaning after an amendment. Never pool it across periods. */
-export function statementPurposes({ periods, allocations, claims, rules, currencyCode }: PurposeInput) {
+export function statementPurposes({ periods, allocations, allocationsAvailable = true, claims, rules, currencyCode }: PurposeInput) {
   const rows: OversightCategoryRow[] = [];
   const narratives: { periodLabel: string; text: string; linked: boolean }[] = [];
   let setAsideShownTotal: number | null = null;
@@ -56,7 +57,8 @@ export function statementPurposes({ periods, allocations, claims, rules, currenc
     if (saved.size > 1 || (unlinked && saved.size > 0)) return null;
     const [ruleId] = saved;
     const effective = period.period_start ? resolveAllocationRuleInForce(rules, period.period_start) : null;
-    const version = ruleId ? byId.get(ruleId) : effective;
+    // A failed read cannot establish that no period rule was saved.
+    const version = allocationsAvailable ? (ruleId ? byId.get(ruleId) : effective) : null;
     if (ruleId && !version) return null;
     let rule;
     try {
@@ -77,20 +79,39 @@ export function statementPurposes({ periods, allocations, claims, rules, currenc
       const amount = totals.get(id);
       const allocated = amount?.allocatedAmount ?? null;
       if (allocated !== null) setAsideShownTotal = roundCurrencyAmount((setAsideShownTotal ?? 0) + allocated);
+      // Claims record a category code but no rule version. After a backdated
+      // amendment the saved distribution establishes only the set-aside label.
+      const splitClaim = Boolean(category && ruleId && ruleId !== effective?.id && amount?.claimedGross);
       rows.push({
         periodLabel,
         categoryId: id,
         label: category?.label ?? id,
         purposeUnconfirmed: !category,
+        claimPurposeUnconfirmed: !allocationsAvailable,
         ruleNote: unlinked ? "No rule was saved with this allocation. Check the original record." :
           !category ? "No matching purpose in a recorded rule" :
           version && version.id !== effective?.id ? "Uses the rule saved with the allocation. Check the later amendment." : undefined,
-        shareText: category ? `${category.percentOfAllocable}% of what is left to divide` : "No percentage on record",
+        shareText: !allocationsAvailable ? "Could not be loaded" : category ? `${category.percentOfAllocable}% of what is left to divide` : "No percentage on record",
         setAsideText: allocated === null ? null : formatOversightMoney(allocated, currencyCode),
-        setAsideUnavailable: false,
-        claimedText: formatOversightMoney(amount?.claimedGross ?? 0, currencyCode),
+        setAsideUnavailable: !allocationsAvailable,
+        claimedText: splitClaim ? "See separate claim amount" : formatOversightMoney(amount?.claimedGross ?? 0, currencyCode),
         isStaffEntered: amount?.hasManualAllocation ?? false,
       });
+      if (splitClaim && amount) {
+        rows.push({
+          periodLabel,
+          categoryId: id,
+          label: `Claim purpose unconfirmed (${id})`,
+          purposeUnconfirmed: true,
+          claimPurposeUnconfirmed: true,
+          ruleNote: "The claim has no saved rule version. Check the amendment before assigning a purpose.",
+          shareText: "Unconfirmed",
+          setAsideText: "Shown separately",
+          setAsideUnavailable: false,
+          claimedText: formatOversightMoney(amount.claimedGross, currencyCode),
+          isStaffEntered: false,
+        });
+      }
     }
   }
   return { rows, setAsideShownTotal, narratives };

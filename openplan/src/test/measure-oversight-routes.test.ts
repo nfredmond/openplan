@@ -575,7 +575,14 @@ describe("the annual statement route", () => {
     const html = (await response.text()).replaceAll("\u00a0", " ");
     const rows = purposeRows(html).map((row) => row.textContent ?? "");
     expect(rows.find((row) => row.includes("Street repairs"))).toContain("Uses the rule saved with the allocation");
-    expect(rows.find((row) => row.includes("Street repairs"))).toContain("USD 100.00");
+    const original = rows.find((row) => row.includes("Street repairs"));
+    expect(original).toContain("USD 1,000.00");
+    expect(original).not.toContain("USD 100.00");
+    const claim = rows.find((row) => row.includes("Claim purpose unconfirmed"));
+    expect(claim).toContain("USD 100.00");
+    expect(claim).toContain("The claim has no saved rule version");
+    expect(claim).not.toMatch(/Street repairs|Station access/);
+    expect(rows.filter(row => row.includes("USD 100.00"))).toHaveLength(1);
     expect(rows.find((row) => row.includes("Local streets"))).toContain("USD 50.00");
     expect(rows.join(" ")).not.toContain("USD 150.00");
   });

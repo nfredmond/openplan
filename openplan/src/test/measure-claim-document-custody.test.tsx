@@ -107,6 +107,20 @@ const saved: ClaimDecisionClaim = {
   documentCount: 1, documents: [{ id: doc, kbDocumentId: doc, title: "Synthetic invoice", documentRole: "invoice" }],
 };
 describe("claim backup controls", () => {
+  it("lets a writer withdraw a historical mismatch without granting a decision", () => {
+    render(<ClaimDecisionControls measureId={fund} claim={{ ...saved, status: "submitted", periodLabel: null }}
+      currencyCode="USD" canDecide={false} canWrite attachableDocuments={[]} />);
+    expect(screen.getByText(/does not match this fund/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Withdrawn" })).toBeEnabled();
+    for (const name of ["Approved", "Denied", "Under review"]) expect(screen.queryByRole("button", { name })).toBeNull();
+  });
+
+  it("keeps every transition closed without a saved version, even on a mismatch", () => {
+    render(<ClaimDecisionControls measureId={fund} claim={{ ...saved, status: "submitted", periodLabel: null, updatedAt: null }}
+      currencyCode="USD" canDecide canWrite attachableDocuments={[]} />);
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
   it("offers backup editing in draft", () => {
     render(<ClaimDecisionControls measureId={fund} claim={saved} currencyCode="USD" canDecide canWrite attachableDocuments={[]} />);
     expect(screen.getByRole("button", { name: "Attach backup" })).toBeVisible();

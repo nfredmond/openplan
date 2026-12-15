@@ -369,6 +369,7 @@ export default async function PublicMeasureOversightPage({
   const purposes = !periodsResult.error && !rulesResult.error
     ? statementPurposes({
         periods: periodsResult.data ?? [],
+        allocationsAvailable: !allocationsResult.error,
         allocations: allocationsResult.data ?? [],
         claims: claimsResult.data ?? [],
         rules: rulesResult.data ?? [],
@@ -383,10 +384,12 @@ export default async function PublicMeasureOversightPage({
       ...row,
       // The shared staff statement may fall back to a category code. Public
       // readers get a plain label, never an internal identifier or raw text.
-      label: row.purposeUnconfirmed
-        ? "Purpose not named in the recorded rule" : row.label,
-      ruleNote: row.purposeUnconfirmed
-        ? "This purpose could not be matched to a recorded rule." : row.ruleNote,
+      label: row.claimPurposeUnconfirmed
+        ? "Claim purpose unconfirmed"
+        : row.purposeUnconfirmed ? "Purpose not named in the recorded rule" : row.label,
+      ruleNote: row.claimPurposeUnconfirmed
+        ? (allocationsResult.error ? "The allocations for this period could not be loaded." : "The allocation and the later rule differ.")
+        : row.purposeUnconfirmed ? "This purpose could not be matched to a recorded rule." : row.ruleNote,
       setAsideText: allocationsResult.error ? null : row.setAsideText,
       setAsideUnavailable: Boolean(allocationsResult.error),
       claimedText: claimsResult.error ? "Could not be loaded" : row.claimedText,

@@ -1193,6 +1193,7 @@ export type OversightCategoryRow = {
   periodLabel?: string;
   /** Unconfirmed purposes use an internal code. Keep the code off public pages. */
   purposeUnconfirmed?: boolean;
+  claimPurposeUnconfirmed?: boolean;
   ruleNote?: string;
   /** The ordinance's own share, as the descriptor states it. Null for narrative rules. */
   shareText: string | null;

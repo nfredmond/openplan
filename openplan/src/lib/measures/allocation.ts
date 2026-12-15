@@ -693,29 +693,16 @@ export type MeasureBasisValueLike = {
 /**
  * Fiscal-year context for an off-the-top cap whose window is the fiscal year.
  *
- * `priorTakenByOffTheTopId` is WHAT THE FUND HAS ALREADY TAKEN under each
- * clause in this fiscal year, read from `measure_period_off_the_top` — the
- * period's own row excluded, because this allocation replaces it. It is an
- * exact figure and not a floor: a period nobody allocated took nothing, so an
- * unreported period contributes a true zero rather than an unknown.
+ * Earlier recorded takes consume the selected period's own annual limit.
+ * Other periods starting on the same date count too, matching the SQL RANGE
+ * window. The selected period's rows are excluded because they are replaced.
+ * A period with no recorded deduction contributes zero.
  *
- * THIS IS WHY THE WINDOW NO LONGER CARRIES `windowComplete`. Until
- * 20260812000014 nothing persisted what was taken, so the cap was evaluated
- * against RECEIPTS as a proxy, and an incomplete year meant the running total
- * was a floor — the cap looked further away than it was. The answer then was
- * `not_evaluable` plus taking the clause UNCAPPED, which is the wrong way round:
- * a cap that cannot be evaluated became a cap that did not apply. Now the takes
- * themselves are recorded, receipts are irrelevant to the cap, and
- * Σ takes ≤ cap holds at every moment regardless of which periods have been
- * reported.
- *
- * The one property this ordering does have, stated rather than hidden: whichever
- * period is allocated LAST is the one the cap squeezes. That is how an agency
- * administers a running annual cap, and re-allocating an earlier period after a
- * later one will therefore see the later one's take as prior. The alternative —
- * re-deriving every period's take from its receipt on the fly — would compute a
- * figure rather than read the one that was recorded, under whatever rule version
- * is in force today rather than the one that governed then.
+ * Each subsequent annual limit carries the cumulative recorded takes through
+ * that date, excluding the selected period. Check the proposed take against
+ * each of these limits without applying an amendment before its effective
+ * date. A conflicting correction requires reconciliation, never a silent
+ * reduction to fit a later amendment.
  *
  * `priorTakesKnown` is FALSE when the caller could not read them. It exists so
  * that a window cannot be constructed out of nothing and silently behave like a
@@ -727,6 +714,11 @@ export type MeasureBasisValueLike = {
 export type MeasureCapWindow = {
   priorTakenByOffTheTopId?: Readonly<Record<string, number | string>>;
   priorTakesKnown: boolean;
+  subsequentAnnualLimitsByOffTheTopId?: Readonly<Record<string, readonly {
+    periodLabel: string;
+    capAmount: number | string;
+    otherTakenAmount: number | string;
+  }[]>>;
 };
 
 export type MeasureAllocationInput = {
@@ -1103,6 +1095,30 @@ export function allocateMeasureReceipt(input: MeasureAllocationInput): MeasureAl
           "remaining balance; the ordinance rule and the recorded receipt disagree.",
       });
       taken = remaining;
+    }
+
+    // Validate the final take, including receipt clamping, at every later
+    // recorded annual limit. Uncapped and per-period clauses still consume
+    // room in those annual windows.
+    const limits = input.capWindow?.subsequentAnnualLimitsByOffTheTopId;
+    for (const limit of limits && Object.hasOwn(limits, item.id) ? limits[item.id] : []) {
+      const laterCap = amountToCents(limit.capAmount);
+      const otherTaken = amountToCents(limit.otherTakenAmount);
+      if (laterCap === null || otherTaken === null) {
+        return {
+          ok: false,
+          reason: "prior_deductions_invalid",
+          message: `Check the recorded annual limits and deductions for ${item.label} before allocating this period.`,
+        };
+      }
+      if (otherTaken + taken > laterCap) {
+        return {
+          ok: false,
+          reason: "annual_cap_exceeded",
+          message: `The proposed deduction for ${item.label} would exceed the annual limit recorded for ${limit.periodLabel}. ` +
+            "Reconcile that period's annual limit and the year's deductions before allocating this correction. Nothing was allocated.",
+        };
+      }
     }
 
     offTheTopTotal += taken;

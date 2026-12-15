@@ -231,7 +231,7 @@ export default async function MeasureFundPage({ params }: PageProps) {
   const recipients = recipientsResult.data ?? [];
   const claimsById = new Map((claimsResult.data ?? []).map((claim) => [claim.id, claim]));
   const claimIds = [...claimsById.keys()];
-  const periodLabels = new Map(periods.map((period) => [period.id, period.period_label]));
+  const periodsById = new Map(periods.map((period) => [period.id, period]));
   const [basisValuesResult, claimDocumentsResult, attachableDocumentsResult] = await Promise.all([
     readMeasureLinks(supabase, "measure_recipient_basis_values", MEASURE_RECIPIENT_BASIS_VALUE_COLUMNS,
       recipients.map((recipient) => recipient.id)),
@@ -564,6 +564,7 @@ export default async function MeasureFundPage({ params }: PageProps) {
           <div className="mt-4 space-y-3">
             {claimLedgerResult.ledger.lines.map((line) => {
               const record = claimsById.get(line.claimId ?? "");
+              const claimPeriod = periodsById.get(record?.period_id ?? "");
               return (
                 <ClaimDecisionControls
                   key={`${line.claimId}:${record?.updated_at}`}
@@ -579,7 +580,9 @@ export default async function MeasureFundPage({ params }: PageProps) {
                   claim={{
                     id: line.claimId ?? "",
                     updatedAt: record?.updated_at ?? null,
-                    periodLabel: periodLabels.get(record?.period_id ?? "") ?? null,
+                    periodLabel: claimPeriod?.period_label ?? null,
+                    recordMismatch: !claimPeriod || claimPeriod.fiscal_year_label !== record?.fiscal_year_label ||
+                      !recipientNameById.has(line.recipientId ?? ""),
                     claimReference: record?.claim_reference ?? null,
                     description: record?.description ?? null,
                     status: line.status,

@@ -507,6 +507,10 @@ describe("the public measure oversight page", () => {
     const saved = purposeRow("Local streets and roads", "FY26 Q1");
     expect(plain(saved.textContent)).toContain("USD 1,905,686.71");
     expect(plain(saved.textContent)).toContain("Uses the rule saved with the allocation");
+    expect(plain(saved.textContent)).not.toContain("USD 1,200,000.00");
+    const claim = purposeRow("Claim purpose unconfirmed", "FY26 Q1");
+    expect(plain(claim.textContent)).toContain("USD 1,200,000.00");
+    expect(plain(claim.textContent)).not.toMatch(/Local streets and roads|Later purpose|local_streets/);
     expect(plain(purposeRow("Later purpose", "FY26 Q2").textContent)).toContain("USD 300,000.00");
   });
 
@@ -555,7 +559,12 @@ describe("the public measure oversight page", () => {
     if (table === "measure_allocations") {
       const amounts = screen.getByText("Set aside").closest("table")!.querySelectorAll("tbody tr");
       expect(amounts.length).toBeGreaterThan(0);
-      for (const row of amounts) expect(row.children[2].textContent).toBe("Could not be loaded");
+      for (const row of amounts) {
+        expect(row.children[2].textContent).toBe("Could not be loaded");
+        expect(row.children[0].textContent).toContain("Claim purpose unconfirmed");
+        expect(row.children[0].textContent).not.toMatch(/Local streets and roads|Bridge repairs|local_streets/);
+      }
+      expect(plain(purposeRow("Claim purpose unconfirmed", "FY26 Q1").textContent)).toContain("USD 1,200,000.00");
       expect(screen.queryByText("Nothing set aside on the record")).toBeNull();
     }
     if (table === "measure_claims") {

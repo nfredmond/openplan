@@ -3,6 +3,7 @@ import {
   buildMeasureCapWindow,
   buildMeasureReceiptLedger,
   toMeasureFundPeriodRead,
+  type MeasureOffTheTopTakeRecord,
 } from "@/lib/measures/receipts";
 import type { MeasureFundPeriodRecord } from "@/lib/measures/fund";
 
@@ -353,7 +354,7 @@ describe("measure receipt ledger — the fiscal-year window for an annual cap", 
    * period nobody allocated — so the sum is exact and the year's completeness
    * has no bearing on it.
    */
-  const takeRead = (takes: Array<{ period_id: string; off_the_top_id: string; amount: string }>) =>
+  const takeRead = (takes: MeasureOffTheTopTakeRecord[]) =>
     ({ ok: true as const, takes });
 
   it.each([
@@ -388,8 +389,8 @@ describe("measure receipt ledger — the fiscal-year window for an annual cap", 
       periodRead: { ok: true, periods: QUARTERS },
       fiscalYearLabel: FY,
       takeRead: takeRead([
-        { period_id: "period-FY2030 Q1", off_the_top_id: "administration", amount: "48123.40" },
-        { period_id: "period-FY2030 Q2", off_the_top_id: "administration", amount: "46901.18" },
+        { period_id: "period-FY2030 Q1", off_the_top_id: "administration", amount: "48123.40", cap_basis: "fiscal_year", cap_amount: "200000.00" },
+        { period_id: "period-FY2030 Q2", off_the_top_id: "administration", amount: "46901.18", cap_basis: "fiscal_year", cap_amount: "200000.00" },
         // A second clause in the same ordinance is kept apart from the first.
         { period_id: "period-FY2030 Q1", off_the_top_id: "audit", amount: "12000.00" },
       ]),
@@ -407,8 +408,8 @@ describe("measure receipt ledger — the fiscal-year window for an annual cap", 
       periodRead: { ok: true, periods: QUARTERS },
       fiscalYearLabel: FY,
       takeRead: takeRead([
-        { period_id: "period-FY2030 Q1", off_the_top_id: "administration", amount: "48123.40" },
-        { period_id: "period-FY2030 Q2", off_the_top_id: "administration", amount: "46901.18" },
+        { period_id: "period-FY2030 Q1", off_the_top_id: "administration", amount: "48123.40", cap_basis: "fiscal_year", cap_amount: "200000.00" },
+        { period_id: "period-FY2030 Q2", off_the_top_id: "administration", amount: "46901.18", cap_basis: "fiscal_year", cap_amount: "200000.00" },
       ]),
       excludePeriodId: "period-FY2030 Q2",
     });
@@ -422,7 +423,7 @@ describe("measure receipt ledger — the fiscal-year window for an annual cap", 
       periodRead: { ok: true, periods: QUARTERS },
       fiscalYearLabel: FY,
       takeRead: takeRead([
-        { period_id: "period-FY2030 Q1", off_the_top_id: "administration", amount: "48123.40" },
+        { period_id: "period-FY2030 Q1", off_the_top_id: "administration", amount: "48123.40", cap_basis: "fiscal_year", cap_amount: "200000.00" },
         // Belongs to no period of FY2030. Folding it in would let last year's
         // administration take consume this year's cap.
         { period_id: "period-FY2031 Q1", off_the_top_id: "administration", amount: "50000.00" },
@@ -472,5 +473,114 @@ describe("measure receipt ledger — the fiscal-year window for an annual cap", 
     expect(window.ok).toBe(false);
     if (window.ok) throw new Error("unreachable");
     expect(window.pending).toBe(true);
+  });
+});
+
+
+describe("measure cap window chronology", () => {
+  function take(index: number, amount: string, capAmount: string | null, capBasis: string | null = "fiscal_year", clause = "administration") {
+    return { period_id: QUARTERS[index].id, off_the_top_id: clause, amount, cap_amount: capAmount, cap_basis: capBasis };
+  }
+  function windowFor(takes: MeasureOffTheTopTakeRecord[], selected = 0, periods = QUARTERS) {
+    return buildMeasureCapWindow({
+      periodRead: { ok: true, periods }, fiscalYearLabel: FY, takeRead: { ok: true, takes }, excludePeriodId: QUARTERS[selected].id,
+    });
+  }
+
+  it("separates earlier deductions from every later annual limit, regardless of input order", () => {
+    const result = windowFor([
+      take(3, "5.06", "130.07"), take(1, "11.01", null, null),
+      take(0, "80.00", "80.00"), take(2, "25.06", "99.99", "per_period"),
+      take(3, "900.00", "999.99", "fiscal_year", "audit"),
+    ], 0, [...QUARTERS].reverse());
+    if (!result.ok) throw new Error(result.message);
+    expect(result.window.priorTakenByOffTheTopId).toEqual({});
+    expect(result.window.subsequentAnnualLimitsByOffTheTopId).toEqual({
+      administration: [{ periodLabel: "FY2030 Q4", capAmount: 130.07, otherTakenAmount: 41.13 }],
+      audit: [{ periodLabel: "FY2030 Q4", capAmount: 999.99, otherTakenAmount: 900 }],
+    });
+  });
+
+  it("counts earlier uncapped and per-period takes toward the selected annual cap", () => {
+    const result = windowFor([take(0, "11.01", null, null), take(1, "25.06", "50.00", "per_period")], 2);
+    if (!result.ok) throw new Error(result.message);
+    expect(result.window.priorTakenByOffTheTopId).toEqual({ administration: 36.07 });
+  });
+
+  it("keeps each future annual limit with its own cumulative deductions", () => {
+    const result = windowFor([take(3, "5.00", "150.00"), take(1, "0.00", "80.00"), take(2, "20.01", "130.00")]);
+    if (!result.ok) throw new Error(result.message);
+    expect(result.window.subsequentAnnualLimitsByOffTheTopId?.administration).toEqual(expect.arrayContaining([
+      { periodLabel: "FY2030 Q2", capAmount: 80, otherTakenAmount: 0 },
+      { periodLabel: "FY2030 Q3", capAmount: 130, otherTakenAmount: 20.01 },
+      { periodLabel: "FY2030 Q4", capAmount: 150, otherTakenAmount: 25.01 },
+    ]));
+  });
+
+  it("starts a new fiscal year and keeps another fund's deductions out", () => {
+    const next = { ...QUARTERS[0], id: "next-year", fiscal_year_label: "FY2031", period_start: "2030-07-01" };
+    const other = { ...QUARTERS[1], id: "other-fund", measure_fund_id: "fund-2" };
+    const result = windowFor([
+      { ...take(0, "999.99", "1000.00"), period_id: next.id },
+      { ...take(0, "999.99", "1000.00"), period_id: other.id },
+    ], 0, [...QUARTERS, next, other]);
+    if (!result.ok) throw new Error(result.message);
+    expect(result.window.priorTakenByOffTheTopId).toEqual({});
+    expect(result.window.subsequentAnnualLimitsByOffTheTopId).toEqual({});
+  });
+
+  it("resets the window when the selected period opens a new fiscal year", () => {
+    const next = { ...QUARTERS[0], id: "next-year", fiscal_year_label: "FY2031", period_start: "2030-07-01" };
+    const result = buildMeasureCapWindow({
+      periodRead: { ok: true, periods: [...QUARTERS, next] }, fiscalYearLabel: "FY2031",
+      excludePeriodId: next.id, takeRead: { ok: true, takes: [take(3, "200000.00", "200000.00")] },
+    });
+    if (!result.ok) throw new Error(result.message);
+    expect(result.window.priorTakenByOffTheTopId).toEqual({});
+    expect(result.window.subsequentAnnualLimitsByOffTheTopId).toEqual({});
+  });
+
+  it("counts later peers even when the capped row appears first on their date", () => {
+    const periods = QUARTERS.map((period, index) => index === 2 ? { ...period, period_start: QUARTERS[1].period_start } : period);
+    const result = windowFor([take(1, "0.00", "90.00"), take(2, "10.01", null, null)], 0, periods);
+    if (!result.ok) throw new Error(result.message);
+    expect(result.window.subsequentAnnualLimitsByOffTheTopId?.administration).toEqual([
+      { periodLabel: "FY2030 Q2", capAmount: 90, otherTakenAmount: 10.01 },
+    ]);
+  });
+
+  it("includes peers with the same period start in both current and later checks", () => {
+    const periods = QUARTERS.map((period, index) => index === 1 ? { ...period, period_start: QUARTERS[0].period_start } : period);
+    const result = windowFor([take(1, "10.01", "100.00")], 0, periods);
+    if (!result.ok) throw new Error(result.message);
+    expect(result.window.priorTakenByOffTheTopId).toEqual({ administration: 10.01 });
+    expect(result.window.subsequentAnnualLimitsByOffTheTopId?.administration).toEqual([
+      { periodLabel: "FY2030 Q2", capAmount: 100, otherTakenAmount: 10.01 },
+    ]);
+  });
+
+  it.each(["period_start", "fiscal_year_label", "measure_fund_id", "id"] as const)("refuses missing period metadata: %s", (field) => {
+    const periods = QUARTERS.map((period, index) => index === 1 ? { ...period, [field]: null } : period);
+    expect(windowFor([take(1, "0.00", "80.00")], 0, periods)).toMatchObject({ ok: false, pending: false });
+  });
+
+  it("refuses a selected period absent from the read", () => {
+    expect(windowFor([], 0, QUARTERS.slice(1))).toMatchObject({ ok: false });
+  });
+
+  it.each([
+    { cap_basis: undefined, cap_amount: "80.00" },
+    { cap_basis: "fiscal_year", cap_amount: undefined },
+    { cap_basis: "fiscal_year", cap_amount: null },
+    { cap_basis: null, cap_amount: undefined },
+    { cap_basis: null, cap_amount: "80.00" },
+    { cap_basis: "unknown", cap_amount: "80.00" },
+    { cap_basis: "fiscal_year", cap_amount: "80.001" },
+    { cap_basis: "fiscal_year", cap_amount: "-0.01" },
+    { cap_basis: "fiscal_year", cap_amount: "80.00unknown" },
+    { amount: "0.001" },
+    { amount: undefined },
+  ])("refuses unreadable recorded metadata: %j", (changed) => {
+    expect(windowFor([{ ...take(1, "0.00", "80.00"), ...changed }])).toMatchObject({ ok: false, pending: false });
   });
 });

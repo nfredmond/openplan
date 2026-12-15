@@ -237,6 +237,18 @@ describe("filing and allocating under the same period rule", () => {
     expect(screen.queryByRole("button", { name: "Under review" })).toBeNull();
   });
 
+  it.each([
+    ["period_id", "another-fund-period"],
+    ["recipient_id", "another-fund-recipient"],
+    ["fiscal_year_label", "FY25"],
+  ])("allows closing a historical %s mismatch without advancing it", async (field, value) => {
+    records.measure_claims[0][field] = value;
+    await showFund();
+    expect(screen.getByText(/does not match this fund/)).toBeVisible();
+    for (const name of ["Withdrawn", "Denied"]) expect(screen.getByRole("button", { name })).toBeEnabled();
+    for (const name of ["Approved", "Under review", "Paid"]) expect(screen.queryByRole("button", { name })).toBeNull();
+  });
+
   it("shows the actual recorded reason and agency note for the correct period", async () => {
     Object.assign(records.measure_claims[0], {
       status: "denied", denial_reason: "Outside the receipt period.", decision_note: "Check the July invoices.",
