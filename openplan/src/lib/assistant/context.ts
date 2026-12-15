@@ -612,13 +612,13 @@ export type ProjectAssistantContext = {
     recentRuns: number;
   };
   fundingSummary: {
-    opportunityCount: number;
-    openCount: number;
-    closingSoonCount: number;
-    overdueDecisionCount: number;
-    pursueCount: number;
+    opportunityCount: number | null;
+    openCount: number | null;
+    closingSoonCount: number | null;
+    overdueDecisionCount: number | null;
+    pursueCount: number | null;
     awardCount: number;
-    awardRecordCount: number;
+    awardRecordCount: number | null;
     fundingNeedAmount: number | null;
     gapAmount: number | null;
     requestedReimbursementAmount: number | null;
@@ -626,6 +626,7 @@ export type ProjectAssistantContext = {
     reimbursementStatus: string | null;
     reimbursementNote?: string | null;
     awardRecordsUnavailable?: boolean;
+    opportunitiesUnavailable?: boolean;
     reimbursementPacketCount: number;
     exactInvoiceAwardRelink: {
       invoiceId: string;
@@ -636,6 +637,7 @@ export type ProjectAssistantContext = {
       title: string;
       status: string | null;
       decisionState: string | null;
+      hasSourceBackedIssuance?: boolean;
       closesAt: string | null;
       decisionDueAt: string | null;
     } | null;
@@ -644,6 +646,7 @@ export type ProjectAssistantContext = {
       title: string;
       status: string | null;
       decisionState: string | null;
+      hasSourceBackedIssuance?: boolean;
       closesAt: string | null;
       decisionDueAt: string | null;
     } | null;
@@ -652,6 +655,7 @@ export type ProjectAssistantContext = {
       title: string;
       status: string | null;
       decisionState: string | null;
+      hasSourceBackedIssuance?: boolean;
       closesAt: string | null;
       decisionDueAt: string | null;
     } | null;
@@ -660,6 +664,7 @@ export type ProjectAssistantContext = {
       title: string;
       status: string | null;
       decisionState: string | null;
+      hasSourceBackedIssuance?: boolean;
       closesAt: string | null;
       decisionDueAt: string | null;
     } | null;
@@ -869,13 +874,13 @@ export type ProgramAssistantContext = {
     relatedProjects: number;
   };
   fundingSummary: {
-    opportunityCount: number;
-    openCount: number;
-    closingSoonCount: number;
-    overdueDecisionCount: number;
-    pursueCount: number;
+    opportunityCount: number | null;
+    openCount: number | null;
+    closingSoonCount: number | null;
+    overdueDecisionCount: number | null;
+    pursueCount: number | null;
     awardCount: number;
-    awardRecordCount: number;
+    awardRecordCount: number | null;
     fundingNeedAmount: number | null;
     gapAmount: number | null;
     requestedReimbursementAmount: number | null;
@@ -883,6 +888,7 @@ export type ProgramAssistantContext = {
     reimbursementStatus: string | null;
     reimbursementNote?: string | null;
     awardRecordsUnavailable?: boolean;
+    opportunitiesUnavailable?: boolean;
     reimbursementPacketCount: number;
     exactInvoiceAwardRelink: {
       invoiceId: string;
@@ -893,6 +899,7 @@ export type ProgramAssistantContext = {
       title: string;
       status: string | null;
       decisionState: string | null;
+      hasSourceBackedIssuance?: boolean;
       closesAt: string | null;
       decisionDueAt: string | null;
     } | null;
@@ -901,6 +908,7 @@ export type ProgramAssistantContext = {
       title: string;
       status: string | null;
       decisionState: string | null;
+      hasSourceBackedIssuance?: boolean;
       closesAt: string | null;
       decisionDueAt: string | null;
     } | null;
@@ -909,6 +917,7 @@ export type ProgramAssistantContext = {
       title: string;
       status: string | null;
       decisionState: string | null;
+      hasSourceBackedIssuance?: boolean;
       closesAt: string | null;
       decisionDueAt: string | null;
     } | null;
@@ -917,6 +926,7 @@ export type ProgramAssistantContext = {
       title: string;
       status: string | null;
       decisionState: string | null;
+      hasSourceBackedIssuance?: boolean;
       closesAt: string | null;
       decisionDueAt: string | null;
     } | null;
@@ -1145,6 +1155,16 @@ function fundingDeadlineFacts(row: {
     closesAt: row.closes_at ?? null,
     decisionDueAt: row.decision_due_at ?? null,
   };
+}
+
+// The existing query must include every row and its issuance assessment before advice is safe.
+function checkedAssistantOpportunities(read: { data: unknown; error?: unknown; count?: unknown }) {
+  const complete = checkedFundingRead(read);
+  if (!Array.isArray(complete.data)) return complete;
+  if (complete.data.some((row) => typeof row?.has_source_backed_issuance !== "boolean")) {
+    return { data: null, count: null, error: { message: "Opportunity issuance is unassessed. Check the full grants register before choosing the next decision." } };
+  }
+  return complete;
 }
 
 function buildLatestArtifactGeneratedAtByReportId(
@@ -2202,7 +2222,7 @@ async function loadProjectContext(
     runsResult,
     datasetLinksResult,
     projectFundingProfileResult,
-    fundingOpportunitiesResult,
+    rawOpportunities,
     rawAwards,
     rawInvoices,
     reimbursementSubmittalsResult,
@@ -2245,7 +2265,7 @@ async function loadProjectContext(
       .maybeSingle(),
     supabase
       .from("funding_opportunities")
-      .select("id, title, opportunity_status, decision_state, expected_award_amount, closes_at, decision_due_at, updated_at, has_source_backed_issuance")
+      .select("id, title, opportunity_status, decision_state, expected_award_amount, closes_at, decision_due_at, updated_at, has_source_backed_issuance", { count: "exact" })
       .eq("project_id", project.id),
     supabase
       .from("funding_awards")
@@ -2264,6 +2284,8 @@ async function loadProjectContext(
       .limit(50),
   ]);
 
+  const fundingOpportunitiesResult = checkedAssistantOpportunities(rawOpportunities);
+  const opportunitiesAvailable = !fundingOpportunitiesResult.error;
   const fundingAwardsResult = checkedFundingRead(rawAwards);
   const fundingInvoicesResult = checkedFundingRead(rawInvoices);
   // Every count and dollar figure below is spoken by the copilot as a fact
@@ -2305,6 +2327,7 @@ async function loadProjectContext(
         title: string;
         opportunity_status: string | null;
         decision_state: string | null;
+        has_source_backed_issuance: boolean;
         expected_award_amount?: number | null;
         closes_at: string | null;
         decision_due_at: string | null;
@@ -2343,7 +2366,7 @@ async function loadProjectContext(
   );
   const fundingStackSummary = buildProjectFundingStackSummary(projectFundingProfile, fundingAwards, fundingOpportunities, fundingInvoices);
   const actionableFundingOpportunities = fundingOpportunities.filter(
-    (opportunity) => !["awarded", "archived"].includes(opportunity.opportunity_status ?? "")
+    (opportunity) => !opportunity.has_source_backed_issuance && !["awarded", "archived"].includes(opportunity.opportunity_status ?? "")
   );
   const leadFundingOpportunity = [...actionableFundingOpportunities].sort((left, right) => {
     const leftDecisionPriority = left.decision_state === "skip" ? 2 : left.decision_state === "pursue" ? 1 : 0;
@@ -2363,12 +2386,12 @@ async function loadProjectContext(
   const leadAwardOpportunity = [...fundingOpportunities]
     .filter(
       (opportunity) =>
-        !fundingAwardsResult.error && opportunity.opportunity_status === "awarded" && !fundingAwardOpportunityIds.has(opportunity.id)
+        !fundingAwardsResult.error && (opportunity.has_source_backed_issuance || opportunity.opportunity_status === "awarded") && !fundingAwardOpportunityIds.has(opportunity.id)
     )
     .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;
   const deadlineNow = new Date();
   const overdueMonitoredFundingOpportunities = fundingOpportunities.filter((opportunity) =>
-    isOverdueFundingDecision(fundingDeadlineFacts(opportunity), deadlineNow)
+    !opportunity.has_source_backed_issuance && isOverdueFundingDecision(fundingDeadlineFacts(opportunity), deadlineNow)
   );
   const leadOverdueFundingOpportunity = [...overdueMonitoredFundingOpportunities].sort((left, right) => {
     const leftDue = left.decision_due_at ? new Date(left.decision_due_at).getTime() : Number.POSITIVE_INFINITY;
@@ -2377,7 +2400,7 @@ async function loadProjectContext(
     return new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime();
   })[0] ?? null;
   const closingSoonFundingOpportunities = fundingOpportunities.filter((opportunity) =>
-    isClosingSoonFundingOpportunity(fundingDeadlineFacts(opportunity), deadlineNow)
+    !opportunity.has_source_backed_issuance && isClosingSoonFundingOpportunity(fundingDeadlineFacts(opportunity), deadlineNow)
   );
   const leadClosingFundingOpportunity = [...closingSoonFundingOpportunities].sort((left, right) => {
     const leftDueRaw = left.closes_at ?? left.decision_due_at;
@@ -2546,19 +2569,18 @@ async function loadProjectContext(
       recentRuns: runsResult.data?.length ?? 0,
     },
     fundingSummary: {
-      opportunityCount: fundingOpportunities.length,
-      openCount: fundingOpportunities.filter((opportunity) => ["open", "upcoming"].includes(opportunity.opportunity_status ?? "")).length,
-      closingSoonCount: fundingOpportunities.filter((opportunity) =>
-        isClosingSoonFundingOpportunity(fundingDeadlineFacts(opportunity), deadlineNow)
-      ).length,
-      overdueDecisionCount: overdueMonitoredFundingOpportunities.length,
-      pursueCount: actionableFundingOpportunities.filter((opportunity) => opportunity.decision_state === "pursue").length,
+      opportunityCount: opportunitiesAvailable ? fundingOpportunities.length : null,
+      opportunitiesUnavailable: !opportunitiesAvailable,
+      openCount: opportunitiesAvailable ? fundingOpportunities.filter((opportunity) => ["open", "upcoming"].includes(opportunity.opportunity_status ?? "")).length : null,
+      closingSoonCount: opportunitiesAvailable ? closingSoonFundingOpportunities.length : null,
+      overdueDecisionCount: opportunitiesAvailable ? overdueMonitoredFundingOpportunities.length : null,
+      pursueCount: opportunitiesAvailable ? fundingOpportunities.filter((opportunity) => opportunity.decision_state === "pursue").length : null,
       awardCount: fundingAwards.length,
-      awardRecordCount: fundingOpportunities.filter(
-        (opportunity) => !fundingAwardsResult.error && opportunity.opportunity_status === "awarded" && !fundingAwardOpportunityIds.has(opportunity.id)
-      ).length,
+      awardRecordCount: opportunitiesAvailable && !fundingAwardsResult.error ? fundingOpportunities.filter(
+        (opportunity) => !fundingAwardsResult.error && (opportunity.has_source_backed_issuance || opportunity.opportunity_status === "awarded") && !fundingAwardOpportunityIds.has(opportunity.id)
+      ).length : null,
       fundingNeedAmount: projectFundingProfile?.funding_need_amount ?? null,
-      gapAmount: !fundingAwardsResult.error && fundingStackSummary.hasTargetNeed && Number.isFinite(fundingStackSummary.unfundedAfterLikelyAmount)
+      gapAmount: opportunitiesAvailable && !fundingAwardsResult.error && fundingStackSummary.hasTargetNeed && Number.isFinite(fundingStackSummary.unfundedAfterLikelyAmount)
         ? fundingStackSummary.unfundedAfterLikelyAmount : null,
       ...assistantReimbursement(fundingStackSummary, !fundingAwardsResult.error, !fundingInvoicesResult.error),
       reimbursementPacketCount: reimbursementSubmittalsResult.data?.length ?? 0,
@@ -2569,6 +2591,7 @@ async function loadProjectContext(
             title: leadFundingOpportunity.title,
             status: leadFundingOpportunity.opportunity_status,
             decisionState: leadFundingOpportunity.decision_state,
+            hasSourceBackedIssuance: leadFundingOpportunity.has_source_backed_issuance,
             closesAt: leadFundingOpportunity.closes_at,
             decisionDueAt: leadFundingOpportunity.decision_due_at,
           }
@@ -2579,6 +2602,7 @@ async function loadProjectContext(
             title: leadOverdueFundingOpportunity.title,
             status: leadOverdueFundingOpportunity.opportunity_status,
             decisionState: leadOverdueFundingOpportunity.decision_state,
+            hasSourceBackedIssuance: leadOverdueFundingOpportunity.has_source_backed_issuance,
             closesAt: leadOverdueFundingOpportunity.closes_at,
             decisionDueAt: leadOverdueFundingOpportunity.decision_due_at,
           }
@@ -2589,6 +2613,7 @@ async function loadProjectContext(
             title: leadClosingFundingOpportunity.title,
             status: leadClosingFundingOpportunity.opportunity_status,
             decisionState: leadClosingFundingOpportunity.decision_state,
+            hasSourceBackedIssuance: leadClosingFundingOpportunity.has_source_backed_issuance,
             closesAt: leadClosingFundingOpportunity.closes_at,
             decisionDueAt: leadClosingFundingOpportunity.decision_due_at,
           }
@@ -2599,6 +2624,7 @@ async function loadProjectContext(
             title: leadAwardOpportunity.title,
             status: leadAwardOpportunity.opportunity_status,
             decisionState: leadAwardOpportunity.decision_state,
+            hasSourceBackedIssuance: leadAwardOpportunity.has_source_backed_issuance,
             closesAt: leadAwardOpportunity.closes_at,
             decisionDueAt: leadAwardOpportunity.decision_due_at,
           }
@@ -3193,7 +3219,7 @@ async function loadProgramContext(
   }
 
   const project = Array.isArray(program.projects) ? program.projects[0] ?? null : program.projects ?? null;
-  const [linksResult, plansResult, projectReportsResult, campaignsResult, fundingOpportunitiesResult, rawAwards, rawInvoices, reimbursementSubmittalsResult, projectFundingProfileResult, operationsSummary] = await Promise.all([
+  const [linksResult, plansResult, projectReportsResult, campaignsResult, rawOpportunities, rawAwards, rawInvoices, reimbursementSubmittalsResult, projectFundingProfileResult, operationsSummary] = await Promise.all([
     supabase.from("program_links").select("program_id, link_type, linked_id").eq("program_id", program.id),
     program.project_id
       ? supabase.from("plans").select("id").eq("project_id", program.project_id)
@@ -3209,7 +3235,7 @@ async function loadProgramContext(
       : Promise.resolve({ data: [], error: null }),
     supabase
       .from("funding_opportunities")
-      .select("id, title, opportunity_status, decision_state, expected_award_amount, closes_at, decision_due_at, updated_at, has_source_backed_issuance")
+      .select("id, title, opportunity_status, decision_state, expected_award_amount, closes_at, decision_due_at, updated_at, has_source_backed_issuance", { count: "exact" })
       .eq("program_id", program.id),
     supabase
       .from("funding_awards")
@@ -3237,6 +3263,8 @@ async function loadProgramContext(
     ),
   ]);
 
+  const fundingOpportunitiesResult = checkedAssistantOpportunities(rawOpportunities);
+  const opportunitiesAvailable = !fundingOpportunitiesResult.error;
   const fundingAwardsResult = checkedFundingRead(rawAwards);
   const fundingInvoicesResult = checkedFundingRead(rawInvoices);
   reads.check(ASSISTANT_READ_SUBJECTS.programLinks, linksResult);
@@ -3261,6 +3289,7 @@ async function loadProgramContext(
     title: string;
     opportunity_status: string | null;
     decision_state: string | null;
+    has_source_backed_issuance: boolean;
     expected_award_amount?: number | null;
     closes_at: string | null;
     decision_due_at: string | null;
@@ -3300,7 +3329,7 @@ async function loadProgramContext(
   ).length;
   const fundingDeadlineNow = new Date();
   const closingSoonFundingOpportunities = fundingOpportunities.filter((opportunity) =>
-    isClosingSoonFundingOpportunity(fundingDeadlineFacts(opportunity), fundingDeadlineNow)
+    !opportunity.has_source_backed_issuance && isClosingSoonFundingOpportunity(fundingDeadlineFacts(opportunity), fundingDeadlineNow)
   );
   const fundingClosingSoonCount = closingSoonFundingOpportunities.length;
   const leadClosingFundingOpportunity = [...closingSoonFundingOpportunities].sort((left, right) => {
@@ -3312,7 +3341,7 @@ async function loadProgramContext(
     return new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime();
   })[0] ?? null;
   const overdueMonitoredFundingOpportunities = fundingOpportunities.filter((opportunity) =>
-    isOverdueFundingDecision(fundingDeadlineFacts(opportunity), fundingDeadlineNow)
+    !opportunity.has_source_backed_issuance && isOverdueFundingDecision(fundingDeadlineFacts(opportunity), fundingDeadlineNow)
   );
   const fundingOverdueDecisionCount = overdueMonitoredFundingOpportunities.length;
   const leadOverdueFundingOpportunity = [...overdueMonitoredFundingOpportunities].sort((left, right) => {
@@ -3322,9 +3351,9 @@ async function loadProgramContext(
     return new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime();
   })[0] ?? null;
   const actionableFundingOpportunities = fundingOpportunities.filter(
-    (opportunity) => !["awarded", "archived"].includes(opportunity.opportunity_status ?? "")
+    (opportunity) => !opportunity.has_source_backed_issuance && !["awarded", "archived"].includes(opportunity.opportunity_status ?? "")
   );
-  const fundingPursueCount = actionableFundingOpportunities.filter((opportunity) => opportunity.decision_state === "pursue").length;
+  const fundingPursueCount = fundingOpportunities.filter((opportunity) => opportunity.decision_state === "pursue").length;
   const leadFundingOpportunity = [...actionableFundingOpportunities].sort((left, right) => {
     const leftDecisionPriority = left.decision_state === "skip" ? 2 : left.decision_state === "pursue" ? 1 : 0;
     const rightDecisionPriority = right.decision_state === "skip" ? 2 : right.decision_state === "pursue" ? 1 : 0;
@@ -3343,7 +3372,7 @@ async function loadProgramContext(
   const leadAwardOpportunity = [...fundingOpportunities]
     .filter(
       (opportunity) =>
-        !fundingAwardsResult.error && opportunity.opportunity_status === "awarded" && !fundingAwardOpportunityIds.has(opportunity.id)
+        !fundingAwardsResult.error && (opportunity.has_source_backed_issuance || opportunity.opportunity_status === "awarded") && !fundingAwardOpportunityIds.has(opportunity.id)
     )
     .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;
 
@@ -3478,17 +3507,18 @@ async function loadProgramContext(
       relatedProjects: explicitProjectCount + (project ? 1 : 0),
     },
     fundingSummary: {
-      opportunityCount: fundingOpportunities.length,
-      openCount: fundingOpenCount,
-      closingSoonCount: fundingClosingSoonCount,
-      overdueDecisionCount: fundingOverdueDecisionCount,
-      pursueCount: fundingPursueCount,
+      opportunityCount: opportunitiesAvailable ? fundingOpportunities.length : null,
+      opportunitiesUnavailable: !opportunitiesAvailable,
+      openCount: opportunitiesAvailable ? fundingOpenCount : null,
+      closingSoonCount: opportunitiesAvailable ? fundingClosingSoonCount : null,
+      overdueDecisionCount: opportunitiesAvailable ? fundingOverdueDecisionCount : null,
+      pursueCount: opportunitiesAvailable ? fundingPursueCount : null,
       awardCount: fundingAwards.length,
-      awardRecordCount: fundingOpportunities.filter(
-        (opportunity) => !fundingAwardsResult.error && opportunity.opportunity_status === "awarded" && !fundingAwardOpportunityIds.has(opportunity.id)
-      ).length,
+      awardRecordCount: opportunitiesAvailable && !fundingAwardsResult.error ? fundingOpportunities.filter(
+        (opportunity) => !fundingAwardsResult.error && (opportunity.has_source_backed_issuance || opportunity.opportunity_status === "awarded") && !fundingAwardOpportunityIds.has(opportunity.id)
+      ).length : null,
       fundingNeedAmount: projectFundingProfile?.funding_need_amount ?? null,
-      gapAmount: !fundingAwardsResult.error && fundingStackSummary.hasTargetNeed && Number.isFinite(fundingStackSummary.unfundedAfterLikelyAmount)
+      gapAmount: opportunitiesAvailable && !fundingAwardsResult.error && fundingStackSummary.hasTargetNeed && Number.isFinite(fundingStackSummary.unfundedAfterLikelyAmount)
         ? fundingStackSummary.unfundedAfterLikelyAmount : null,
       ...assistantReimbursement(fundingStackSummary, !fundingAwardsResult.error, !fundingInvoicesResult.error),
       reimbursementPacketCount: reimbursementSubmittalsResult.data?.length ?? 0,
@@ -3499,6 +3529,7 @@ async function loadProgramContext(
             title: leadFundingOpportunity.title,
             status: leadFundingOpportunity.opportunity_status,
             decisionState: leadFundingOpportunity.decision_state,
+            hasSourceBackedIssuance: leadFundingOpportunity.has_source_backed_issuance,
             closesAt: leadFundingOpportunity.closes_at,
             decisionDueAt: leadFundingOpportunity.decision_due_at,
           }
@@ -3509,6 +3540,7 @@ async function loadProgramContext(
             title: leadOverdueFundingOpportunity.title,
             status: leadOverdueFundingOpportunity.opportunity_status,
             decisionState: leadOverdueFundingOpportunity.decision_state,
+            hasSourceBackedIssuance: leadOverdueFundingOpportunity.has_source_backed_issuance,
             closesAt: leadOverdueFundingOpportunity.closes_at,
             decisionDueAt: leadOverdueFundingOpportunity.decision_due_at,
           }
@@ -3519,6 +3551,7 @@ async function loadProgramContext(
             title: leadClosingFundingOpportunity.title,
             status: leadClosingFundingOpportunity.opportunity_status,
             decisionState: leadClosingFundingOpportunity.decision_state,
+            hasSourceBackedIssuance: leadClosingFundingOpportunity.has_source_backed_issuance,
             closesAt: leadClosingFundingOpportunity.closes_at,
             decisionDueAt: leadClosingFundingOpportunity.decision_due_at,
           }
@@ -3529,6 +3562,7 @@ async function loadProgramContext(
             title: leadAwardOpportunity.title,
             status: leadAwardOpportunity.opportunity_status,
             decisionState: leadAwardOpportunity.decision_state,
+            hasSourceBackedIssuance: leadAwardOpportunity.has_source_backed_issuance,
             closesAt: leadAwardOpportunity.closes_at,
             decisionDueAt: leadAwardOpportunity.decision_due_at,
           }

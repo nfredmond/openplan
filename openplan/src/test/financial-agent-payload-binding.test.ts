@@ -36,6 +36,14 @@ function fixture(action: AssistantQuickLinkExecuteAction, existingProfile = fals
   const audits: Record<string, unknown>[] = [];
   const selects: { table: string; columns: string }[] = [];
   const filters: [string, string, string, unknown][] = [];
+  const invoiceRow: Record<string, unknown> = {
+    id: invoiceId, workspace_id: workspaceId, project_id: projectId, funding_award_id: null,
+    status: "draft", amount: "400.00", invoice_date: null, award_handoff_revision_id: managed === "invoice" ? approvalId : null,
+  };
+  const awardRow: Record<string, unknown> = {
+    id: fundingAwardId, workspace_id: workspaceId, project_id: projectId, spending_status: "active",
+    latest_handoff_revision_id: managed === "award" ? approvalId : null, current_handoff_revision_id: null,
+  };
   const inputHash = hashAssistantActionPayload(action);
   h.service = { from(table: string) {
     if (table === "assistant_action_executions") return { insert: async (value: Record<string, unknown>) => { audits.push(value); return { error: null }; } };
@@ -55,8 +63,8 @@ function fixture(action: AssistantQuickLinkExecuteAction, existingProfile = fals
       const data = table === "workspace_members" ? { workspace_id: workspaceId, role: "admin" }
         : table === "projects" ? { id: projectId, workspace_id: workspaceId, name: "Synthetic project" }
         : table === "workspaces" ? { time_zone: "UTC", home_country_code: "US" }
-        : table === "billing_invoice_records" ? { id: invoiceId, workspace_id: workspaceId, project_id: projectId, funding_award_id: null, status: "draft", amount: "400.00", invoice_date: null, award_handoff_revision_id: managed === "invoice" ? approvalId : null }
-        : table === "funding_awards" ? { id: fundingAwardId, workspace_id: workspaceId, project_id: projectId, latest_handoff_revision_id: managed === "award" ? approvalId : null } : null;
+        : table === "billing_invoice_records" ? invoiceRow
+        : table === "funding_awards" ? awardRow : null;
       if (!data) throw new Error(`Unexpected read: ${table}`);
       return { data, error: null };
     };
@@ -70,7 +78,7 @@ function fixture(action: AssistantQuickLinkExecuteAction, existingProfile = fals
     };
     return q;
   } };
-  return { writes, audits, selects, filters, inputHash, get consumed() { return consumed; } };
+  return { writes, audits, selects, filters, inputHash, invoiceRow, awardRow, get consumed() { return consumed; } };
 }
 function route(lane: Lane, request: NextRequest) {
   if (lane === "profile") return profile(request, { params: Promise.resolve({ projectId }) });
@@ -104,7 +112,7 @@ describe("financial routes bind the complete agent write to the registered actio
         ["billing_invoice_records", "workspace_id", "eq", workspaceId], ["billing_invoice_records", "amount", "eq", "400.00"],
       ]);
       expect(f.selects).toContainEqual({ table: "billing_invoice_records", columns: "id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount, invoice_date" });
-      expect(f.selects).toContainEqual({ table: "funding_awards", columns: "id, workspace_id, project_id, latest_handoff_revision_id, current_handoff_revision_id, currency_code" });
+      expect(f.selects).toContainEqual({ table: "funding_awards", columns: "id, workspace_id, project_id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, spending_status" });
     }
     if (lane === "decision") expect(Object.keys(f.writes[0].value).sort()).toEqual(["decided_at", "decision_state"]);
     if (lane === "opportunity") expect(f.writes[0].value).toMatchObject({ opportunity_status: "upcoming", decision_state: "monitor", expected_award_amount: null });
@@ -153,6 +161,47 @@ describe("financial routes bind the complete agent write to the registered actio
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({ error: "Planner Agent action carried fields outside its own payload" });
     expect(f.consumed).toBe(false); expect(f.writes).toEqual([]); expect(f.audits).toEqual([]);
+  });
+  it.each([
+    ["a planner saved another link", { funding_award_id: opportunityId }],
+    ["the same link is already saved", { funding_award_id: fundingAwardId }],
+    ["the original link is unknown", { funding_award_id: undefined }],
+    ["the request lacks a project", { project_id: null }],
+    ["the request was paid", { status: "paid" }],
+    ["the request was rejected", { status: "rejected" }],
+    ["the status is unavailable", { status: null }],
+  ] as const)("retains consent and stops before the award read when %s", async (_label, change) => {
+    const f = fixture(actions.invoice);
+    Object.assign(f.invoiceRow, change);
+    const response = await route("invoice", request(bodies.invoice, f.inputHash));
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ error: expect.stringContaining("Review the current project and award") });
+    expect(f.selects.map(item => item.table)).toEqual(["workspace_members", "billing_invoice_records"]);
+    expect(f.consumed).toBe(false); expect(f.writes).toEqual([]); expect(f.audits).toEqual([]);
+  });
+  it.each([
+    ["no project", { project_id: null }],
+    ["closed", { spending_status: "fully_spent" }],
+    ["no spending status", { spending_status: null }],
+    ["no terms projection", { latest_handoff_revision_id: undefined }],
+    ["missing current pointer", { current_handoff_revision_id: undefined }],
+    ["retained current terms", { current_handoff_revision_id: approvalId }],
+  ] as const)("withholds an agent link when the award has %s", async (_label, change) => {
+    const f = fixture(actions.invoice);
+    Object.assign(f.awardRow, change);
+    const response = await route("invoice", request(bodies.invoice, f.inputHash));
+    expect(response.status).toBe(409);
+    expect(f.selects.map(item => item.table)).toEqual(["workspace_members", "billing_invoice_records", "funding_awards"]);
+    expect(f.consumed).toBe(false); expect(f.writes).toEqual([]); expect(f.audits).toEqual([]);
+  });
+  it.each(["not_started", "delayed"])("executes an approved first link to a %s award", async spendingStatus => {
+    const f = fixture(actions.invoice);
+    f.awardRow.spending_status = spendingStatus;
+    const response = await route("invoice", request(bodies.invoice, f.inputHash));
+    expect(response.status).toBe(200);
+    expect(f.writes).toMatchObject([{ value: { funding_award_id: fundingAwardId, project_id: projectId } }]);
+    expect(f.consumed).toBe(true);
+    expect(f.audits).toMatchObject([{ actor_kind: "planner_agent", outcome: "succeeded", approval_id: approvalId }]);
   });
   it.each(["invoice", "award"] as const)("refuses an agent link involving a managed %s before consuming approval", async managed => {
     const f = fixture(actions.invoice, false, managed);

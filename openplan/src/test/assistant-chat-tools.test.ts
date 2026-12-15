@@ -305,6 +305,7 @@ describe("buildAssistantChatTools", () => {
           project_id: "p1",
           opportunity_status: "open",
           decision_state: "pursue",
+          has_source_backed_issuance: true,
           expected_award_amount: 250000,
           closes_at: "2026-09-01T00:00:00Z",
           decision_due_at: null,
@@ -325,6 +326,7 @@ describe("buildAssistantChatTools", () => {
         projectId: "p1",
         status: "open",
         decisionState: "pursue",
+        hasSourceBackedIssuance: true,
         expectedAwardAmount: 250000,
         closesAt: "2026-09-01T00:00:00Z",
         decisionDueAt: null,
@@ -336,8 +338,20 @@ describe("buildAssistantChatTools", () => {
     expect(query!.filters).toContainEqual(["workspace_id", WORKSPACE_ID]);
     // The mock returns whole rows, so the projection is checked directly:
     // without project_id in the select, the real query returns no project link.
-    expect(query!.columns).toContain("project_id");
+    expect(query!.columns).toBe("id, title, project_id, opportunity_status, decision_state, has_source_backed_issuance, expected_award_amount, closes_at, decision_due_at, updated_at");
     expect(query!.limit).toBe(ASSISTANT_CHAT_TOOL_LIST_LIMIT);
+  });
+
+  it.each([false, null, undefined, "false"])("keeps a separate funding issuance assessment for %s", async value => {
+    const supabase = createSupabaseMock({
+      funding_opportunities: [{ id: "f2", title: "Walkway", opportunity_status: "awarded", has_source_backed_issuance: value }],
+    });
+    const { tools } = buildTools({ supabase });
+    const result = await toolExecute(tools, "list_funding_opportunities")({}, CALL_OPTIONS);
+    expect(result.opportunities).toMatchObject([{
+      id: "f2", status: "awarded", hasSourceBackedIssuance: value === false ? false : null,
+    }]);
+    expect(supabase.mutations).toEqual([]);
   });
 
   it("list_reports labels packet freshness for each row", async () => {

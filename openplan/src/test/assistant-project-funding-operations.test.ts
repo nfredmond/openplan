@@ -457,3 +457,36 @@ describe("program funding review without a project pair", () => {
     expect(links.find((link) => link.id === "program-link-invoice-award")).toBeUndefined();
   });
 });
+
+describe("issuance-aware project and program operations", () => {
+  it.each(["project", "program"] as const)("withholds %s pursuit of a supplied issued or awarded lead and preserves unrelated actions", (kind) => {
+    for (const issued of [true, false]) {
+      const context = kind === "project" ? buildProjectContext() : buildProgramContext();
+      const unrelated = (links: ReturnType<typeof buildAssistantOperations>) => links.filter((link) => !/funding|award|reimbursement|invoice/.test(link.id));
+      const before = unrelated(buildAssistantOperations(context));
+      context.fundingSummary.leadOpportunity = {
+        ...context.fundingSummary.leadOpportunity!, status: issued ? "open" : "awarded", hasSourceBackedIssuance: issued,
+      };
+      const links = buildAssistantOperations(context);
+      expect(links.find((link) => link.id === `${kind}-advance-funding-opportunity`)).toBeUndefined();
+      expect(unrelated(links)).toEqual(before);
+    }
+  });
+
+  it.each(["project", "program"] as const)("withholds %s opportunity actions when counts are unknown and retains navigation", (kind) => {
+    const context = kind === "project" ? buildProjectContext() : buildProgramContext();
+    Object.assign(context.fundingSummary, {
+      opportunityCount: null, openCount: null, closingSoonCount: null, overdueDecisionCount: null,
+      pursueCount: null, awardRecordCount: null, opportunitiesUnavailable: true,
+    });
+    const links = buildAssistantOperations(context);
+    expect(links.find((link) => link.id === `${kind}-create-funding-record`)).toBeUndefined();
+    expect(links.find((link) => link.id === `${kind}-advance-funding-opportunity`)).toBeUndefined();
+    expect(links.find((link) => link.id === `${kind}-record-awarded-funding`)).toBeUndefined();
+    expect(links.find((link) => link.id === `${kind}-review-funding-register`)).toMatchObject({
+      href: kind === "project" ? "/projects/project-1#project-funding-opportunities" : "/programs/program-1#program-funding-opportunities",
+      approval: "review", statusLabel: "Unassessed",
+    });
+    expect(links.find((link) => link.id === `${kind}-review-funding-register`)?.executeAction).toBeUndefined();
+  });
+});
