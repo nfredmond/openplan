@@ -98,6 +98,818 @@
       "request.paidDate > new Date(recordTime(paidEntry.at, requestLabel)).toISOString().slice(0, 10)",
       "proven-job-award.test.ts",
       "refuses dates that agree with each other"
+    ],
+    [
+      "src/components/invoicing/use-reimbursement-calendar-day.ts",
+      "window.setInterval(onChange, 30_000)",
+      "window.setInterval(onChange, 29_000)",
+      "reimbursement-dates-on-the-workspace-calendar.test.tsx reimbursement-managed-register-row.test.tsx grants-page.test.tsx reimbursement-request-custody-screens.test.tsx invoice-record-composer-guided-flow.test.tsx invoice-record-composer-award-terms.test.tsx billing-invoice-composer.test.tsx grants-awards-reimbursement-section.test.tsx a-negative-amount-is-refused-for-the-right-reason.test.tsx a-rejected-claim-is-not-money-you-drew.test.tsx",
+      ""
+    ],
+    [
+      "src/test/reimbursement-dates-on-the-workspace-calendar.test.tsx",
+      "expect(date).toHaveValue(day);",
+      "expect(date).toHaveValue(String(day));",
+      "reimbursement-dates-on-the-workspace-calendar.test.tsx",
+      ""
+    ],
+    [
+      "src/components/invoicing/use-reimbursement-calendar-day.ts",
+      "const readDay = useCallback(() => timeZone ? todayIn(timeZone) : \"\", [timeZone]);",
+      "const readDay = useCallback(() => timeZone ? todayIn(\"UTC\") : \"\", [timeZone]);",
+      "reimbursement-dates-on-the-workspace-calendar.test.tsx",
+      "defaults and limits payment on"
+    ],
+    [
+      "src/components/invoicing/use-reimbursement-calendar-day.ts",
+      "const timer = window.setInterval(onChange, 30_000);",
+      "const timer = window.setInterval(() => {}, 30_000);",
+      "reimbursement-dates-on-the-workspace-calendar.test.tsx",
+      "refreshes a visible open payment form without a focus event"
+    ],
+    [
+      "src/components/invoicing/use-reimbursement-calendar-day.ts",
+      "window.addEventListener(\"focus\", onChange);",
+      "window.addEventListener(\"focus\", () => {});",
+      "reimbursement-dates-on-the-workspace-calendar.test.tsx",
+      "refreshes an open automatic payment date and maximum at workspace midnight"
+    ],
+    [
+      "src/components/invoicing/invoice-status-advance-button.tsx",
+      "max={today}",
+      "max={undefined}",
+      "reimbursement-dates-on-the-workspace-calendar.test.tsx",
+      "defaults and limits payment on"
+    ],
+    [
+      "src/components/invoicing/invoice-status-advance-button.tsx",
+      "value={paidDate ?? today}",
+      "value={today}",
+      "reimbursement-dates-on-the-workspace-calendar.test.tsx",
+      "preserves a typed payment date while its maximum advances"
+    ],
+    [
+      "src/components/invoicing/invoice-status-advance-button.tsx",
+      "paidDate === null && refreshToday() !== today",
+      "false",
+      "reimbursement-dates-on-the-workspace-calendar.test.tsx",
+      "asks staff to check the changed payment day before saving"
+    ],
+    [
+      "src/components/invoicing/invoice-status-advance-button.tsx",
+      "if (body.status === \"paid\" && !workspaceCalendar) {",
+      "if (false) {",
+      "reimbursement-dates-on-the-workspace-calendar.test.tsx",
+      "refuses a retained payment retry if its calendar becomes unavailable"
+    ],
+    [
+      "src/components/invoicing/invoice-status-advance-button.tsx",
+      "disabled={isSaving || (nextStatus === \"paid\" && !workspaceCalendar)}",
+      "disabled={isSaving}",
+      "reimbursement-dates-on-the-workspace-calendar.test.tsx",
+      "refuses unavailable calendars without hiding rejection or leaking a raw error"
+    ],
+    [
+      "src/components/invoicing/invoice-status-advance-button.tsx",
+      "if (!workspaceCalendar) return setError(\"The workspace calendar is unavailable. Reload before recording payment.\");",
+      "if (!workspaceCalendar) return;",
+      "reimbursement-dates-on-the-workspace-calendar.test.tsx",
+      "refuses payment if its calendar becomes unavailable while the form is open"
+    ],
+    [
+      "src/components/invoicing/invoice-status-advance-button.tsx",
+      "const paymentDay = paidDate ?? today;",
+      "const paymentDay = paidDate || today;",
+      "reimbursement-dates-on-the-workspace-calendar.test.tsx",
+      "does not restore a cleared payment date at midnight"
+    ],
+    [
+      "src/components/invoicing/invoice-record-composer.tsx",
+      "if (resubmits && flow.isOpen && !invoiceDateEntered.current) setInvoiceValue(\"invoiceDate\", today);",
+      "if (false) setInvoiceValue(\"invoiceDate\", today);",
+      "reimbursement-dates-on-the-workspace-calendar.test.tsx",
+      "updates an open automatic resubmission at workspace midnight"
+    ],
+    [
+      "src/components/invoicing/invoice-record-composer.tsx",
+      "if (resubmits && flow.isOpen && !invoiceDateEntered.current) setInvoiceValue(\"invoiceDate\", today);",
+      "if (resubmits && flow.isOpen) setInvoiceValue(\"invoiceDate\", today);",
+      "reimbursement-dates-on-the-workspace-calendar.test.tsx",
+      "preserves a typed resubmission date across midnight and calendar changes"
+    ],
+    [
+      "src/components/invoicing/invoice-record-composer.tsx",
+      "invoiceDateEntered.current = true; flow.setValue(\"invoiceDate\", event.target.value);",
+      "invoiceDateEntered.current = false; flow.setValue(\"invoiceDate\", event.target.value);",
+      "reimbursement-dates-on-the-workspace-calendar.test.tsx",
+      "keeps a cleared resubmission date empty"
+    ],
+    [
+      "src/components/invoicing/invoice-record-composer.tsx",
+      "invoiceDate: values.invoiceDate || undefined,",
+      "invoiceDate: resubmits && workspaceCalendar ? today : values.invoiceDate || undefined,",
+      "reimbursement-dates-on-the-workspace-calendar.test.tsx",
+      "preserves a typed resubmission date across midnight and calendar changes"
+    ],
+    [
+      "src/components/invoicing/invoice-record-composer.tsx",
+      "resubmits && !invoiceDateEntered.current && workspaceCalendar && refreshToday() !== values.invoiceDate",
+      "false",
+      "reimbursement-dates-on-the-workspace-calendar.test.tsx",
+      "asks staff to check the changed resubmission day before saving"
+    ],
+    [
+      "src/app/(app)/invoicing/_components/reimbursement-lane.tsx",
+      "const workspaceCalendar = !calendar.readError && (!calendar.setting || calendar.source === \"workspace_setting\")",
+      "const workspaceCalendar = true",
+      "reimbursement-managed-register-row.test.tsx",
+      "blocks payment for an unavailable"
+    ],
+    [
+      "src/app/(app)/grants/(overview)/page.tsx",
+      "const workspaceCalendar = !calendar.readError && (!calendar.setting || calendar.source === \"workspace_setting\")",
+      "const workspaceCalendar = true",
+      "grants-page.test.tsx",
+      "passes an unavailable"
+    ],
+    [
+      "src/components/grants/grants-awards-reimbursement-section.tsx",
+      "workspaceCalendar={workspaceCalendar}",
+      "workspaceCalendar={null}",
+      "grants-page.test.tsx",
+      "passes the resolved workspace calendar"
+    ],
+    [
+      "src/components/grants/grants-reimbursement-triage-section.tsx",
+      "workspaceCalendar={workspaceCalendar}",
+      "workspaceCalendar={null}",
+      "grants-page.test.tsx",
+      "passes the resolved workspace calendar"
+    ],
+    [
+      "src/app/(app)/invoicing/_components/reimbursement-lane.tsx",
+      "\n          workspaceCalendar={workspaceCalendar}",
+      "\n          workspaceCalendar={null}",
+      "reimbursement-managed-register-row.test.tsx",
+      "passes workspace calendar"
+    ],
+    [
+      "src/app/(app)/invoicing/_components/reimbursement-lane.tsx",
+      "\n                      workspaceCalendar={workspaceCalendar}",
+      "\n                      workspaceCalendar={null}",
+      "reimbursement-managed-register-row.test.tsx",
+      "passes workspace calendar"
+    ],
+    [
+      "src/components/invoicing/invoice-status-advance-button.tsx",
+      "<Button type=\"submit\" size=\"sm\" disabled={isSaving || !workspaceCalendar}>{isSaving ? spinner : \"Mark paid\"}</Button>",
+      "<Button type=\"submit\" size=\"sm\" disabled={isSaving}>{isSaving ? spinner : \"Mark paid\"}</Button>",
+      "reimbursement-dates-on-the-workspace-calendar.test.tsx",
+      "refuses payment if its calendar becomes unavailable while the form is open"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/award-closure.ts",
+      "invoice.paid_date == null",
+      "(invoice.paid_date === null || invoice.paid_date === undefined)",
+      "funding-award-closeout-payment-calendar.test.ts funding-award-closeout-coverage.test.ts funding-award-update-route.test.ts funding-awards-closeout-route.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/award-closure.ts",
+      "invoice.paid_date > calendarDate",
+      "calendarDate < invoice.paid_date",
+      "funding-award-closeout-payment-calendar.test.ts funding-award-closeout-coverage.test.ts funding-award-update-route.test.ts funding-awards-closeout-route.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/award-closure.ts",
+      "invoice.paid_date < invoice.invoice_date",
+      "invoice.invoice_date > invoice.paid_date",
+      "funding-award-closeout-payment-calendar.test.ts funding-award-closeout-coverage.test.ts funding-award-update-route.test.ts funding-awards-closeout-route.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/award-closure.ts",
+      "calendar.readError || (calendar.setting && calendar.source !== \"workspace_setting\")",
+      "(calendar.readError !== null && calendar.readError !== \"\") || (Boolean(calendar.setting) && calendar.source !== \"workspace_setting\")",
+      "funding-award-closeout-payment-calendar.test.ts funding-award-closeout-coverage.test.ts funding-award-update-route.test.ts funding-awards-closeout-route.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/route.ts",
+      "\n    calendarDate: evaluation.calendarDate,\n",
+      "\n    calendarDate: `${evaluation.calendarDate}`,\n",
+      "funding-award-closeout-payment-calendar.test.ts funding-award-closeout-coverage.test.ts funding-award-update-route.test.ts funding-awards-closeout-route.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/closeout/route.ts",
+      "\n      calendarDate: evaluation.calendarDate,\n",
+      "\n      calendarDate: `${evaluation.calendarDate}`,\n",
+      "funding-award-closeout-payment-calendar.test.ts funding-award-closeout-coverage.test.ts funding-award-update-route.test.ts funding-awards-closeout-route.test.ts",
+      ""
+    ],
+    [
+      "src/test/funding-award-closeout-payment-calendar.test.ts",
+      "awarded_amount: 1000, spending_status: \"active\"",
+      "awarded_amount: 10 ** 3, spending_status: \"active\"",
+      "funding-award-closeout-payment-calendar.test.ts",
+      ""
+    ],
+    [
+      "src/test/funding-award-closeout-coverage.test.ts",
+      "title: \"Synthetic award\", awarded_amount: 1000",
+      "title: \"Synthetic award\", awarded_amount: 1_000",
+      "funding-award-closeout-coverage.test.ts",
+      ""
+    ],
+    [
+      "src/test/funding-award-update-route.test.ts",
+      "const WORKSPACE_ID = \"33333333-3333-4333-8333-333333333333\";",
+      "const WORKSPACE_ID = [\"33333333-3333-4333-8333-333333333333\"].join(\"\");",
+      "funding-award-update-route.test.ts",
+      ""
+    ],
+    [
+      "src/test/funding-awards-closeout-route.test.ts",
+      "const WORKSPACE_ID = \"33333333-3333-4333-8333-333333333333\";",
+      "const WORKSPACE_ID = [\"33333333-3333-4333-8333-333333333333\"].join(\"\");",
+      "funding-awards-closeout-route.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/award-closure.ts",
+      "!requestDate.safeParse(invoice.paid_date).success",
+      "false",
+      "funding-award-closeout-payment-calendar.test.ts",
+      "refuses invalid non-null payment day"
+    ],
+    [
+      "src/lib/invoicing/request-date-schema.ts",
+      "export const requestDate = z.string().date().refine((date) => !date.startsWith(\"0000-\"));",
+      "export const requestDate = z.string().date();",
+      "funding-award-closeout-payment-calendar.test.ts",
+      "refuses invalid non-null payment day"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/award-closure.ts",
+      "invoice.paid_date > calendarDate",
+      "invoice.paid_date > \"9999-12-31\"",
+      "funding-award-closeout-payment-calendar.test.ts",
+      "refuses UTC tomorrow while LA is still on the prior day"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/award-closure.ts",
+      "invoice.paid_date > calendarDate",
+      "invoice.paid_date >= calendarDate",
+      "funding-award-closeout-payment-calendar.test.ts",
+      "accepts valid payment day"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/award-closure.ts",
+      "invoice.paid_date < invoice.invoice_date",
+      "false",
+      "funding-award-closeout-payment-calendar.test.ts",
+      "refuses payment before a present request day"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/award-closure.ts",
+      "!requestDate.safeParse(invoice.invoice_date).success",
+      "false",
+      "funding-award-closeout-payment-calendar.test.ts",
+      "refuses an unreadable present request day"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/award-closure.ts",
+      "invoice.status !== \"paid\" || invoice.paid_date == null",
+      "invoice.status !== \"paid\"",
+      "funding-award-closeout-payment-calendar.test.ts",
+      "does not require a missing historical payment day or invent one"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/award-closure.ts",
+      "invoice.status !== \"paid\" || invoice.paid_date == null",
+      "invoice.paid_date == null",
+      "funding-award-closeout-payment-calendar.test.ts",
+      "ignores rejected request dates"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/award-closure.ts",
+      "invoice.invoice_date != null &&",
+      "true &&",
+      "funding-award-closeout-payment-calendar.test.ts",
+      "allows a dated payment when the historical request day is absent"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/award-closure.ts",
+      "calendar.readError || (calendar.setting && calendar.source !== \"workspace_setting\")",
+      "false || (calendar.setting && calendar.source !== \"workspace_setting\")",
+      "funding-award-closeout-payment-calendar.test.ts",
+      "refuses read failure without exposing calendar internals"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/award-closure.ts",
+      "calendar.readError || (calendar.setting && calendar.source !== \"workspace_setting\")",
+      "calendar.readError",
+      "funding-award-closeout-payment-calendar.test.ts",
+      "refuses invalid saved zone without exposing calendar internals"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/award-closure.ts",
+      "calendarDate: todayIn(calendar.timeZone, instant),",
+      "calendarDate: todayIn(\"UTC\", instant),",
+      "funding-award-closeout-payment-calendar.test.ts",
+      "preserves the single-country calendar instead of forcing UTC"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/award-closure.ts",
+      "calendarLabel: timeZoneInputLabel(calendar),",
+      "calendarLabel: calendar.timeZone,",
+      "funding-award-closeout-payment-calendar.test.ts",
+      "uses and discloses UTC"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/award-closure.ts",
+      "detail: \"No close-out was recorded.",
+      "detail: calendar.readError || \"No close-out was recorded.",
+      "funding-award-closeout-payment-calendar.test.ts",
+      "refuses read failure without exposing calendar internals"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/award-closure.ts",
+      "if (!commandCalendarDate && financialClose) {",
+      "if (false && !commandCalendarDate && financialClose) {",
+      "funding-award-closeout-payment-calendar.test.ts",
+      "refuses an unreadable calendar on a financial act without a prior route pre-check"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/route.ts",
+      "\n    calendarDate: evaluation.calendarDate,\n",
+      "\n    // Re-resolve the calendar in the command instead.\n",
+      "funding-award-closeout-payment-calendar.test.ts",
+      "retains one decision day when the invoice read crosses workspace midnight"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/closeout/route.ts",
+      "\n      calendarDate: evaluation.calendarDate,\n",
+      "\n      // Re-resolve the calendar in the command instead.\n",
+      "funding-award-closeout-payment-calendar.test.ts",
+      "retains one decision day when the invoice read crosses workspace midnight"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/award-closure.ts",
+      "invoice_date, paid_date\", { count: \"exact\" })",
+      "invoice_date\", { count: \"exact\" })",
+      "funding-award-closeout-payment-calendar.test.ts funding-award-closeout-coverage.test.ts funding-award-update-route.test.ts funding-awards-closeout-route.test.ts",
+      "requires every money and status field"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/award-closure.ts",
+      "due_date, invoice_date, paid_date\", { count: \"exact\" })",
+      "due_date, paid_date\", { count: \"exact\" })",
+      "funding-award-closeout-payment-calendar.test.ts funding-award-closeout-coverage.test.ts funding-award-update-route.test.ts funding-awards-closeout-route.test.ts",
+      "requires every money and status field"
+    ],
+    [
+      "src/components/invoicing/use-reimbursement-calendar-day.ts",
+      "if (!timeZone || !watching) return () => {};",
+      "if (!timeZone) return () => {};",
+      "reimbursement-dates-on-the-workspace-calendar.test.tsx",
+      "only watches for midnight while recording payment"
+    ],
+    [
+      "src/components/invoicing/use-reimbursement-calendar-day.ts",
+      "document.addEventListener(\"visibilitychange\", onChange);",
+      "document.addEventListener(\"visibilitychange\", () => {});",
+      "reimbursement-dates-on-the-workspace-calendar.test.tsx",
+      "updates the payment day on return to a sleeping form"
+    ],
+    [
+      "src/components/invoicing/use-reimbursement-calendar-day.ts",
+      "todayIn(timeZone) : \"\", [timeZone]);",
+      "todayIn(timeZone) : \"\", []);",
+      "reimbursement-dates-on-the-workspace-calendar.test.tsx",
+      "reads a changed workspace zone"
+    ],
+    [
+      "src/components/invoicing/use-reimbursement-calendar-day.ts",
+      "window.clearInterval(timer);",
+      "void timer;",
+      "reimbursement-dates-on-the-workspace-calendar.test.tsx",
+      "only watches for midnight while recording payment"
+    ],
+    [
+      "src/components/invoicing/invoice-status-advance-button.tsx",
+      "    mode === \"paid\"\n  );",
+      "    true\n  );",
+      "reimbursement-dates-on-the-workspace-calendar.test.tsx",
+      "only watches for midnight while recording payment"
+    ],
+    [
+      "src/components/invoicing/use-reimbursement-calendar-day.ts",
+      "if (day !== today) notify.current?.();",
+      "if (false) notify.current?.();",
+      "reimbursement-dates-on-the-workspace-calendar.test.tsx",
+      "asks staff to check the changed payment day before saving"
+    ],
+    [
+      "src/components/invoicing/invoice-record-composer.tsx",
+      "invoiceDate: values.invoiceDate || undefined,",
+      "invoiceDate: (values.invoiceDate || undefined),",
+      "a-negative-amount-is-refused-for-the-right-reason.test.tsx a-rejected-claim-is-not-money-you-drew.test.tsx billing-invoice-composer.test.tsx invoice-record-composer-award-terms.test.tsx invoice-record-composer-guided-flow.test.tsx reimbursement-dates-on-the-workspace-calendar.test.tsx",
+      ""
+    ],
+    [
+      "src/components/invoicing/invoice-status-advance-button.tsx",
+      "const paymentDay = paidDate ?? today;",
+      "const paymentDay = (paidDate ?? today);",
+      "grants-awards-reimbursement-section.test.tsx grants-page.test.tsx reimbursement-dates-on-the-workspace-calendar.test.tsx reimbursement-managed-register-row.test.tsx reimbursement-request-custody-screens.test.tsx",
+      ""
+    ],
+    [
+      "src/lib/time/workspace-calendar.ts",
+      "if (error || !data) {",
+      "if (!data || error) {",
+      "workspace-calendar.test.ts billing-invoice-detail-route.test.ts funding-award-closeout-payment-calendar.test.ts",
+      ""
+    ],
+    [
+      "src/lib/time/workspace-calendar.ts",
+      "if (error || !data) {",
+      "if (error) {",
+      "workspace-calendar.test.ts",
+      "distinguishes a missing workspace"
+    ],
+    [
+      "src/lib/time/workspace-calendar.ts",
+      "export const WORKSPACE_CALENDAR_COLUMNS = \"time_zone, home_country_code\";",
+      "export const WORKSPACE_CALENDAR_COLUMNS = \"time_zone\";",
+      "workspace-calendar.test.ts",
+      "asks for the calendar columns"
+    ],
+    [
+      "src/lib/time/workspace-calendar.ts",
+      "readError: error instanceof Error ? error.message : String(error)",
+      "readError: null",
+      "funding-award-closeout-payment-calendar.test.ts",
+      "refuses thrown read"
+    ],
+    [
+      "src/lib/time/workspace-calendar.ts",
+      "readError: error?.message || \"Workspace calendar unavailable\"",
+      "readError: error?.message || null",
+      "funding-award-closeout-payment-calendar.test.ts",
+      "refuses missing row"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "if (markingPaid && parsed.data.paidDate) {",
+      "if (parsed.data.paidDate && markingPaid) {",
+      "billing-invoice-detail-route.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "paidDate: requestDate.optional(),",
+      "paidDate: z.string().optional(),",
+      "billing-invoice-detail-route.test.ts",
+      "refuses impossible payment dates"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      ": \"Use a valid payment date.\";",
+      ": \"Invalid invoice patch payload\";",
+      "billing-invoice-detail-route.test.ts",
+      "refuses impossible payment dates"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "if (!canAccessWorkspaceAction(\"invoices.write\", membership.role))",
+      "if (false)",
+      "billing-invoice-detail-route.test.ts",
+      "refuses member payments"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "parsed.data.paidDate > todayIn(calendar.timeZone)",
+      "parsed.data.paidDate > todayIn(\"UTC\")",
+      "billing-invoice-detail-route.test.ts",
+      "refuses tomorrow in California"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "calendar.readError !== null || (calendar.setting && calendar.source !== \"workspace_setting\")",
+      "calendar.readError !== null",
+      "billing-invoice-detail-route.test.ts",
+      "does not assume a day for a missing"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "calendar.readError !== null || (calendar.setting && calendar.source !== \"workspace_setting\")",
+      "(calendar.setting && calendar.source !== \"workspace_setting\")",
+      "billing-invoice-detail-route.test.ts",
+      "does not assume a day for a missing"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "invoice.invoice_date != null && !requestDate.safeParse(invoice.invoice_date).success",
+      "false",
+      "billing-invoice-detail-route.test.ts",
+      "refuses a historical invoice with an unreadable date"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "invoice.invoice_date && parsed.data.paidDate < invoice.invoice_date",
+      "false",
+      "billing-invoice-detail-route.test.ts",
+      "checks the invoice date and keeps"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "status, amount, invoice_date\")",
+      "status, amount\")",
+      "billing-invoice-detail-route.test.ts",
+      "checks the invoice date and keeps"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "if (exception || markingPaid) {\n        write = write",
+      "if (exception) {\n        write = write",
+      "billing-invoice-detail-route.test.ts",
+      "checks the invoice date and keeps"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      ".eq(\"workspace_id\", invoice.workspace_id)",
+      ".eq(\"workspace_id\", invoice.id)",
+      "billing-invoice-detail-route.test.ts",
+      "checks the invoice date and keeps"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "invoice.invoice_date === null ? \"is\" : \"eq\"",
+      "\"eq\"",
+      "billing-invoice-detail-route.test.ts",
+      "accepts a genuine new day"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      ".eq(\"amount\", invoice.amount)",
+      ".eq(\"amount\", 0)",
+      "billing-invoice-detail-route.test.ts",
+      "checks the invoice date and keeps"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      ".eq(\"status\", invoice.status)",
+      ".eq(\"status\", \"paid\")",
+      "billing-invoice-detail-route.test.ts",
+      "checks the invoice date and keeps"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "invoice.funding_award_id === null ? \"is\" : \"eq\"",
+      "\"eq\"",
+      "billing-invoice-detail-route.test.ts",
+      "checks the invoice date and keeps"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "if (markingPaid) throw new InvoiceUpdateRefusedError",
+      "if (false) throw new InvoiceUpdateRefusedError",
+      "billing-invoice-detail-route.test.ts",
+      "refuses a changed payment without retrying"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "id, awarded_amount, latest_handoff_revision_id",
+      "id, latest_handoff_revision_id",
+      "billing-invoice-detail-route.test.ts",
+      "links an invoice to a funding award"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      ".select(\"id, status, amount\", { count: \"exact\" })",
+      ".select(\"id, status\", { count: \"exact\" })",
+      "billing-invoice-detail-route.test.ts",
+      "links an invoice to a funding award"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "awardInvoices.count !== awardInvoices.data.length",
+      "false",
+      "billing-invoice-detail-route.test.ts",
+      "refuses relinking a claimed invoice"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      "paid_date: parsed.data.paidDate ?? undefined,",
+      "paid_date: undefined,",
+      "billing-invoice-detail-route.test.ts",
+      "checks the invoice date and keeps"
+    ],
+    [
+      "src/lib/invoicing/request-date-schema.ts",
+      "requestDate.or(z.literal(\"\"))",
+      "requestDate.or(z.literal(\"\")).or(z.never())",
+      "billing-invoice-detail-route.test.ts billing-invoices-route.test.ts funding-award-closeout-payment-calendar.test.ts",
+      ""
+    ],
+    [
+      "src/lib/invoicing/request-date-schema.ts",
+      "requestDate.or(z.literal(\"\"))",
+      "requestDate",
+      "billing-invoices-route.test.ts",
+      "allows one-day and partial periods"
+    ],
+    [
+      "src/app/api/invoicing/invoices/route.ts",
+      "periodEnd < periodStart",
+      "periodStart > periodEnd",
+      "billing-invoices-route.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/route.ts",
+      "periodEnd < periodStart",
+      "false",
+      "billing-invoices-route.test.ts",
+      "refuses a reversed billing period"
+    ],
+    [
+      "src/app/api/invoicing/invoices/route.ts",
+      "periodEnd < periodStart",
+      "periodEnd <= periodStart",
+      "billing-invoices-route.test.ts",
+      "allows one-day and partial periods"
+    ],
+    [
+      "src/app/api/invoicing/invoices/route.ts",
+      "invoiceDate: optionalRequestDate,",
+      "invoiceDate: z.string().optional(),",
+      "billing-invoices-route.test.ts",
+      "rejects impossible dates"
+    ],
+    [
+      "src/app/api/invoicing/invoices/route.ts",
+      "periodStart: optionalRequestDate,",
+      "periodStart: z.string().optional(),",
+      "billing-invoices-route.test.ts",
+      "rejects impossible dates"
+    ],
+    [
+      "src/app/api/invoicing/invoices/route.ts",
+      "periodEnd: optionalRequestDate,",
+      "periodEnd: z.string().optional(),",
+      "billing-invoices-route.test.ts",
+      "rejects impossible dates"
+    ],
+    [
+      "src/app/api/invoicing/invoices/route.ts",
+      "dueDate: optionalRequestDate,",
+      "dueDate: z.string().optional(),",
+      "billing-invoices-route.test.ts",
+      "rejects impossible dates"
+    ],
+    [
+      "src/app/api/invoicing/invoices/route.ts",
+      "dateIssue ? \"Use a valid calendar date",
+      "false ? \"Use a valid calendar date",
+      "billing-invoices-route.test.ts",
+      "rejects impossible dates"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/route.ts",
+      "  .strict();",
+      "  .strip();",
+      "funding-award-closeout-payment-calendar.test.ts",
+      "prevents a client-supplied calendar day"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/closeout/route.ts",
+      "    if (evaluation.outcome === \"refused\") {",
+      "    if (evaluation.outcome === \"refused\" && !(payloadJson as {calendarDate?: string})?.calendarDate) {",
+      "funding-award-closeout-payment-calendar.test.ts",
+      "prevents a client-supplied calendar day"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/closeout/route.ts",
+      "details: act.detail ?? undefined, coverage }, { status: act.status }",
+      "details: act.detail ?? undefined, coverage }, { status: 422 }",
+      "funding-award-closeout-payment-calendar.test.ts",
+      "retains one decision day when the invoice read crosses"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/route.ts",
+      "details: act.detail ?? undefined, coverage }, { status: act.status }",
+      "details: act.detail ?? undefined, coverage }, { status: 422 }",
+      "funding-award-closeout-payment-calendar.test.ts",
+      "retains one decision day when the invoice read crosses"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/award-closure.ts",
+      "calendarDate: commandCalendarDate,",
+      "calendarDate: todayIn(\"UTC\"),",
+      "funding-award-closeout-payment-calendar.test.ts",
+      "retains one decision day when the invoice read crosses"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/award-closure.ts",
+      "if (calendarDate) {",
+      "if (false) {",
+      "funding-award-closeout-payment-calendar.test.ts",
+      "does not let an invoice read across midnight rescue"
+    ],
+    [
+      "src/app/api/funding-awards/[awardId]/award-closure.ts",
+      "if (command.outcome === \"refused\") {",
+      "if (command.outcome === \"refused\" && command.status !== 409) {",
+      "funding-award-closeout-payment-calendar.test.ts",
+      "retains one decision day when the invoice read crosses"
+    ],
+    [
+      "scripts/ops/capability-evidence.mjs",
+      "definition.resubmits && request.invoiceDate > workspaceDay(at)",
+      "false",
+      "proven-job-award.test.ts",
+      "checks the invoice date against the day the replacement was filed"
+    ],
+    [
+      "scripts/ops/capability-evidence.mjs",
+      "request.paidDate !== null && request.paidDate > closeOut.closedOn",
+      "false",
+      "proven-job-award.test.ts",
+      "does not let time zones excuse a payment dated after closeout"
+    ],
+    [
+      "scripts/ops/capability-evidence.mjs",
+      "/^(?!0000)\\d{4}-\\d{2}-\\d{2}$/",
+      "/^\\d{4}-\\d{2}-\\d{2}$/",
+      "proven-job-award.test.ts",
+      "refuses year zero on the worksheet"
+    ],
+    [
+      "scripts/ops/capability-evidence.mjs",
+      "typeof timeZone === \"string\" && timeZone.includes(\"/\")",
+      "typeof timeZone === \"string\"",
+      "proven-job-award.test.ts",
+      "requires the workspace time zone confirmed"
+    ],
+    [
+      "scripts/ops/capability-evidence.mjs",
+      "[singleSpaced(everywhere), flow, singleSpaced(flow)]",
+      "[singleSpaced(everywhere)]",
+      "proven-job-award.test.ts",
+      "refuses a refused phrase that continues on the next page"
+    ],
+    [
+      "scripts/ops/capability-evidence.mjs",
+      "const rowText = normalizePdfText(text)",
+      "const rowText = normalizePdfText(String(text))",
+      "proven-job-award.test.ts",
+      ""
+    ],
+    [
+      "scripts/ops/capability-evidence.mjs",
+      "rowText !== normalizePdfText(`${row.label} ${note}`)",
+      "rowText !== normalizePdfText(`${row.label} ${note}`) || /\\n/.test(text.trim())",
+      "proven-job-award.test.ts",
+      "reads a wrapped match note"
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      "formatFundingAwardMatchPostureLabel(ledger.matchPosture).toLowerCase()",
+      "formatFundingAwardMatchPostureLabel(ledger.matchPosture).toLowerCase().trim()",
+      "reimbursement-worksheet.test.ts",
+      ""
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      "formatFundingAwardMatchPostureLabel(ledger.matchPosture).toLowerCase()",
+      "ledger.matchPosture",
+      "reimbursement-worksheet.test.ts",
+      "prints the match status in plain words for not_required"
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      "Match status not recorded",
+      "Match not required",
+      "reimbursement-worksheet.test.ts",
+      "prints the match status in plain words for null"
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      "formatFundingAwardMatchPostureLabel(ledger.matchPosture).toLowerCase()",
+      "\"secured\"",
+      "reimbursement-worksheet.test.ts",
+      "prints the match status in plain words for partial"
+    ],
+    [
+      "src/lib/invoicing/reimbursement-worksheet.ts",
+      "Recorded as ${formatFundingAwardMatchPostureLabel",
+      "Recorded as not ${formatFundingAwardMatchPostureLabel",
+      "proven-job-award.test.ts",
+      "pins the bytes the fixture builds from the product's worksheet code"
     ]
   ]
 }
