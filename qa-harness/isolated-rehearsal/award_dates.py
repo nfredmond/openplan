@@ -25,6 +25,46 @@ def session_day_defect(errors):
             return False
     return True
 
+def authority_cases():
+    for group, clause in [('ordinary', "role IN ('owner', 'admin')"), ('managed', "role IN ('owner','admin')")]:
+        actions=['earned_coverage','reopen','already_closed']
+        if group=='ordinary':
+            actions+=['reconciled_with_balance','recorded_on_import']
+        for name, new, targets in [
+            ('order', "role IN ('admin','owner')", []),
+            ('parentheses', '('+clause+')', []),
+            ('member', "role IN ('owner','admin','member')", actions),
+            ('admin', "role='owner'", actions),
+            *[(a, "("+clause+" OR (role='member' AND p_event='"+a+"'))", [a])
+              for a in actions if a in ('recorded_on_import','reopen')]]:
+            wanted={}
+            for entry in (['ordinary'] if group=='ordinary' else ['managed-five','managed-six']):
+                for action in targets:
+                    for role in (['admin'] if name=='admin' else ['owner','admin']):
+                        denial=f'{entry} {action} denied actor '
+                        downgrade=f'{entry} {action} role downgrade after review'
+                        wanted[f'requires a current administrator for {entry} {action}, then permits {role}']=denial
+                        wanted[f'rechecks a reviewed {role} after downgrade for {entry} {action}']=downgrade
+            if name=='admin':
+                wanted={t:'Current award administrator required' for t in wanted}
+            yield 'role-'+group+'-'+name,clause,new,wanted
+
+def authority_defect(errors, wanted):
+    if len(errors)!=len(wanted) or {a['title'] for a in errors}!=set(wanted):
+        return False
+    for a in errors:
+        detail=wanted[a['title']]
+        if len(a['failureMessages'])!=1:
+            return False
+        message=a['failureMessages'][0]
+        if detail=='Current award administrator required':
+            if 'ERROR:  '+detail+'\n' not in message:
+                return False
+        elif ('ERROR:  AWARD_CALENDAR: '+detail not in message or
+              ': statement unexpectedly accepted\n' not in message):
+            return False
+    return True
+
 def test_calendar(app, stack, out, env, source, record, receipt, require):
     file = app / 'src/test/award-workspace-payment-dates-rls.test.ts'
     live = file.name
@@ -43,7 +83,7 @@ def test_calendar(app, stack, out, env, source, record, receipt, require):
             return sp.run(['node',*args], env=variables, stdin=sp.DEVNULL, stdout=log, stderr=sp.STDOUT,
                           timeout=limit, cwd=app).returncode
     record('Check calendar types and source')
-    receipt['lint']=run('lint',['node_modules/eslint/bin/eslint.js','--max-warnings=0','src/test/'+test,'src/test/'+live])
+    receipt['lint']=run('lint',['node_modules/eslint/bin/eslint.js','--max-warnings=0','src/test/'+test,'src/test/'+live,'src/test/'+legacy[0]])
     receipt['tsc']=run('typescript',['--max-old-space-size=6144','node_modules/typescript/bin/tsc','--noEmit','--pretty','false','--incremental','false'])
     def exercise(label, tests, reason='', minimum=1):
         path=out/(label+'.json')
@@ -64,16 +104,17 @@ def test_calendar(app, stack, out, env, source, record, receipt, require):
               and len(errors)==data['numFailedTests'])
         if reason:
             good=(good and rc==1 and data['success'] is False
-                  and (session_day_defect(errors) if label=='db-today' else
+                  and (authority_defect(errors,reason) if isinstance(reason,dict) else
+                       session_day_defect(errors) if label=='db-today' else
                        any(reason in str(a['failureMessages']) for a in errors)))
         else:
             good=good and not rc and data['success'] is True and not errors
         receipt['calendar'].append(dict(label=label,exit=rc,ok=good,checked=len(rows),
-                                       failures=len(errors),reason=reason))
+                                       failures=len(errors),reason=list(reason) if isinstance(reason,dict) else reason))
         record(('Verified ' if good else 'Inspect ')+label)
         return good
-    ok=exercise('baseline',[live,test],minimum=42)
-    exercise('compatibility',legacy,minimum=12)
+    ok=exercise('baseline',[live,test],minimum=86)
+    exercise('compatibility',legacy,minimum=54)
     if ok:
         anchor="      CREATE FUNCTION pg_temp.assert_calendar("
         require(file.read_text().count(anchor)==1, 'fixture frame')
@@ -92,6 +133,7 @@ def test_calendar(app, stack, out, env, source, record, receipt, require):
           ('milestone',"'complete',closure_day,p_actor","'complete',current_date,p_actor",'milestone'),
           ('stamp','THEN stamp END,\'priorClosureBasis\'',"THEN stamp + interval '1 minute' END,'priorClosureBasis'",'returned close stamp differs'),
           ('today','(clock_timestamp() AT TIME ZONE payment_zone)::date','current_date','wrong day in all six calendars'),
+          *authority_cases(),
         ]:
             require(sql.count(old)==1 and old!=new,'calendar mutation anchor '+label)
             replacement=sql.replace(old,new)
@@ -101,7 +143,7 @@ def test_calendar(app, stack, out, env, source, record, receipt, require):
             try:
                 file.write_text(raw.decode().replace(anchor,replacement+'\n'+anchor))
                 require(file.read_bytes()!=raw,'mutation')
-                exercise('db-'+label,[live],reason,minimum=41)
+                exercise('db-'+label,[live],reason,minimum=85)
             finally:
                 file.write_bytes(raw)
                 require(file.read_bytes()==raw,'restore')
@@ -116,9 +158,9 @@ def test_calendar(app, stack, out, env, source, record, receipt, require):
             finally:
                 sqlfile.write_text(sql)
             source()
-        exercise('restored',[live,test],minimum=42)
+        exercise('restored',[live,test],minimum=86)
     source()
-    receipt['calendarPassed']=(receipt['lint']==receipt['tsc']==0 and len(receipt['calendar'])==19 and
+    receipt['calendarPassed']=(receipt['lint']==receipt['tsc']==0 and len(receipt['calendar'])==30 and
             all(x['ok'] for x in receipt['calendar']))
     record('Completed calendar verification')
     require(receipt['calendarPassed'],'calendar failure')
