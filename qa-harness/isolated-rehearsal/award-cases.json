@@ -510,7 +510,7 @@
       "if (day !== today) notify.current?.();",
       "if (false) notify.current?.();",
       "reimbursement-dates-on-the-workspace-calendar.test.tsx",
-      "asks staff to check the changed payment day before saving"
+      "refreshes the payment date when staff focus the field"
     ],
     [
       "src/components/invoicing/invoice-record-composer.tsx",
@@ -910,6 +910,27 @@
       "Recorded as not ${formatFundingAwardMatchPostureLabel",
       "proven-job-award.test.ts",
       "pins the bytes the fixture builds from the product's worksheet code"
+    ],
+    [
+      "src/components/invoicing/invoice-status-advance-button.tsx",
+      "onFocus={refreshToday}",
+      "onFocus={() => {}}",
+      "reimbursement-dates-on-the-workspace-calendar.test.tsx",
+      "refreshes the payment date when staff focus the field"
+    ],
+    [
+      "src/components/invoicing/invoice-record-composer.tsx",
+      "onFocus={refreshToday}",
+      "onFocus={() => {}}",
+      "reimbursement-dates-on-the-workspace-calendar.test.tsx",
+      "refreshes the resubmission date when staff focus the field"
+    ],
+    [
+      "src/components/invoicing/use-reimbursement-calendar-day.ts",
+      "if (day !== today) notify.current?.();",
+      "if (today !== day) notify.current?.();",
+      "reimbursement-dates-on-the-workspace-calendar.test.tsx",
+      ""
     ]
   ]
 }
