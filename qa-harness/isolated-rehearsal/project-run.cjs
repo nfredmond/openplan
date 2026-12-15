@@ -185,9 +185,11 @@ if(process.argv.length===3 && process.argv[2]==='--check'){
    fs.writeFileSync(path.join(out,'pages','project-stop-'+o.point+'.json'),JSON.stringify({point:o.point,line:line?Number(line[1]):0,code}),{flag:'wx',mode:0o600});
    if(process.env.STALE_SCOPE) {
     const frames=(e.stack||'').match(/(?:award-stale|project-run)\.cjs:\d+:\d+/g)||[];
+    const kind=['AssertionError','ProtocolError','TimeoutError','TypeError','Error','ReferenceError','TargetCloseError'].includes(e.name)?e.name:'other';
+    const operation=['Runtime.callFunctionOn','Page.captureScreenshot','Runtime.evaluate','Input.dispatchMouseEvent','Page.bringToFront','DOM.scrollIntoViewIfNeeded','Network.getResponseBody'].find(x=>(e.message||'').includes(x))||'other';
     const cl=(e.message||'').split('\n')[0];
     const why=/^stale [a-zA-Z0-9 -]{1,70}$/.test(cl)?cl:'stale step stopped';
-    fs.writeFileSync(path.join(out,'pages','stale-stop-'+o.point+'.json'),JSON.stringify({point:o.point,frames:frames.slice(0,6),why}),{flag:'wx',mode:0o600});
+    fs.writeFileSync(path.join(out,'pages','stale-stop-'+o.point+'.json'),JSON.stringify({point:o.point,frames:frames.slice(0,6),why,kind,operation}),{flag:'wx',mode:0o600});
    }
    throw new Error('Supplement stopped at '+o.point);
   } finally {

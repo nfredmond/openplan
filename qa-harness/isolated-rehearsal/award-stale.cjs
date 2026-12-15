@@ -24,9 +24,9 @@ const APP_FILES = Object.freeze({
 });
 const OPERATOR_FILES = Object.freeze({
   'project-suggestion.cjs': 'a27f75a453c3a10aa5b23004dfa1feeb90b2396794365c8fb4514e0e9981d9d6',
-  'project-run.cjs': '29fd70f97c89728db9089bcae7ff2b596c763bca89a3e4080d3957b557bfc9ae',
+  'project-run.cjs': 'f072999bba833206ca65a71c414d0f60ad4145461d85d0fe5d30a2677a31eb45',
   'project-suggestion.py': '68dcb88f18a19653b13f2a8144d565a757f72369f5902bfad56741771eb2134a',
-  'run.py': '789a4c0ff787cbba7e61c79310f355261938e048ce2f57e01d0668a1311a2269',
+  'run.py': '9283b8786123d78c791840d957001f3aac6fe0b8cdc8e49d17d4e59a7d4f6bcb',
   'award.cjs': '09be38539887122d1ae33b1b90ea8bdd404e03484698f98fda8bdf7adb1762cd',
 });
 const HOOKS = Object.freeze([
@@ -233,7 +233,7 @@ function create({ pins: p, Project, dbCheckpoint }) {
     moduleSha256: p.moduleSha256, verifierSha256: p.verifierSha256, role: p.role,
     sources: APP_FILES, operatorSources: OPERATOR_FILES, acceptanceClaim: false, complete: false,
     refs: Object.fromEntries(['ownerSubject', 'ownerEmail', 'workspaceId', 'projectId', 'awardId', 'probeId'].map(k => [k, hash(p[k])])),
-    frames: [], db: {}, checkpoints: [], originalEvidenceUnchanged: false };
+    frames: [], foreground: [], db: {}, checkpoints: [], originalEvidenceUnchanged: false };
   let older, original, originalBefore, authorized = false, used = false, phase = 'new', out, beforeHooks;
   const endpoint=ORIGIN+'/api/invoicing/invoices/'+p.probeId;
   const boundedURL=url=>url===endpoint?url:'sha256-'+hash(String(url));
@@ -319,6 +319,13 @@ function create({ pins: p, Project, dbCheckpoint }) {
     report.db[label] = snap;
     return snap;
   };
+  const focus = async (tab, step) => {
+    await tab.bringToFront();
+    await tab.waitForFunction(() => document.visibilityState === 'visible' && document.hasFocus(), {timeout:10000});
+    const active = await tab.evaluate(() => ({visible:document.visibilityState==='visible',focused:document.hasFocus()}));
+    assert.deepEqual(active, {visible:true,focused:true}, 'stale foreground');
+    report.foreground.push({step,...active});
+  };
   async function arm(o) {
     assert.equal(phase,'new'); assert.equal(o.point,'open'); original=o.page; out=o.out;
     sameOriginal(o); beforeHooks=JSON.stringify({state:o.state,ids:o.ids,steps:o.steps});
@@ -341,7 +348,7 @@ function create({ pins: p, Project, dbCheckpoint }) {
     // One same-origin bootstrap to the existing Projects landing page. The
     // register itself MUST be reached through visible navigation after it.
     await older.goto(ORIGIN+'/projects',{waitUntil:'domcontentloaded'});
-    await o.B.settle(older,300); await identity(o);
+    await o.B.settle(older,300); await focus(older,'prepare'); await identity(o);
     const navigation=[];
     const go=o.N.createAwardNavigator({page:older,origin:ORIGIN,ids:o.ids,state:o.state,B:o.B,observations:navigation});
     const nav=await go('/invoicing'); assert.equal(nav.via,'visible existing link or tab');
@@ -356,11 +363,14 @@ function create({ pins: p, Project, dbCheckpoint }) {
     await Promise.all(pending);
     assert.equal(traffic.requests.length,0); assert.deepEqual(traffic.consoleErrors,[]); needClean();
     assert.equal(JSON.stringify({state:o.state,ids:o.ids,steps:o.steps}),beforeHooks,'stale original evidence');
+    await focus(original,'link-and-unlink');
+    await identity(o);
     originalBefore=JSON.stringify({state:o.state,ids:o.ids,steps:o.steps}); phase='armed';
   }
   async function refuse(o) {
     assert.equal(phase,'armed'); assert.equal(o.point,'open'); await identity(o);
     assert.equal(JSON.stringify({state:o.state,ids:o.ids,steps:o.steps}),originalBefore,'stale original evidence');
+    await focus(older,'older-save'); await identity(o);
     await checkpointDB('before-stale');
     // Do not refresh, reselect, or inject a request. Keep the first form's
     // reviewed project and award props until its single real Save click.
@@ -382,7 +392,7 @@ function create({ pins: p, Project, dbCheckpoint }) {
     await capture(o,'reloaded',1440); await capture(o,'reloaded',390);
     await Promise.all(pending); assessTraffic(traffic,p);
     assert.equal(JSON.stringify({state:o.state,ids:o.ids,steps:o.steps}),originalBefore,'stale original evidence');
-    await older.close(); phase='refused';
+    await older.close(); await focus(original,'continue'); phase='refused';
   }
   async function checkpoint(o, projectReport) {
     assert.equal(o.page,original); sameOriginal(o);

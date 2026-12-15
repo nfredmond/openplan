@@ -28,9 +28,9 @@ APP_FILES = {
 }
 OPERATOR_FILES = {
     "project-suggestion.cjs": "a27f75a453c3a10aa5b23004dfa1feeb90b2396794365c8fb4514e0e9981d9d6",
-    "project-run.cjs": "29fd70f97c89728db9089bcae7ff2b596c763bca89a3e4080d3957b557bfc9ae",
+    "project-run.cjs": "f072999bba833206ca65a71c414d0f60ad4145461d85d0fe5d30a2677a31eb45",
     "project-suggestion.py": "68dcb88f18a19653b13f2a8144d565a757f72369f5902bfad56741771eb2134a",
-    "run.py": "789a4c0ff787cbba7e61c79310f355261938e048ce2f57e01d0668a1311a2269",
+    "run.py": "9283b8786123d78c791840d957001f3aac6fe0b8cdc8e49d17d4e59a7d4f6bcb",
     "award.cjs": "09be38539887122d1ae33b1b90ea8bdd404e03484698f98fda8bdf7adb1762cd",
 }
 FRAME_ORDER = [("prepared", 1440), ("prepared", 390), ("before-save", 1440),
@@ -190,6 +190,8 @@ def assess(report, run, projects, *, context):
     refs = {**context["ownerHashes"], **{k: digest(ids[k]) for k in ("workspaceId", "projectId", "awardId", "probeId")}}
     require(report["refs"] == refs and report["originalEvidenceUnchanged"] is True, "refs")
     require(report["navigation"] == dict(bootstrap="/projects", path="/invoicing", via="visible existing link or tab"), "navigation")
+    require(report.get("foreground") == [dict(step=step, visible=True, focused=True)
+            for step in ("prepare","link-and-unlink","older-save","continue")], "foreground")
     traffic = report["traffic"]
     route = ORIGIN + "/api/invoicing/invoices/" + ids["probeId"]
     require(traffic["blocked"] == traffic["failures"] == traffic["pageErrors"] == [], "traffic-other")
@@ -283,6 +285,8 @@ def assess_with_controls(report, run, projects, *, context):
     harmless["extraMetadata"] = "ignored"
     require(assess(harmless, run, projects, context=context) == result, "control-harmless")
     changes = [(["complete"], False, "identity"), (["app"], "0" * 40, "pins"),
+               (["foreground", 1, "focused"], False, "foreground"),
+               (["foreground", 2, "step"], "link-and-unlink", "foreground"),
                (["navigation", "via"], "address bar", "navigation"),
                (["traffic", "requests"], [], "stale-operation"),
                (["traffic", "requests"], report["traffic"]["requests"] * 2, "stale-operation"),
