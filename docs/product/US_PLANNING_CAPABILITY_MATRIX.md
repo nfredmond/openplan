@@ -1,8 +1,8 @@
 # OpenPlan capability matrix
 
 <!-- openplan-planning-capability-matrix
-review_date: 2026-12-12
-review_by: 2027-01-11
+review_date: 2026-12-15
+review_by: 2027-01-14
 current_release: v0.72.0
 capabilities:
 - long-range-transportation-and-regional-planning
@@ -34,6 +34,22 @@ statuses:
 - missing
 - not-assessed
 -->
+
+## December 15 review of the agency year
+
+At `cda7decd0` the [agency-year review](../reviews/product-direction/2026-12-15-an-agency-year.md)
+and two independent reports leave all 99 dimension assessments unchanged.
+The seven counts below still apply. The three hosted records cover separate
+preparation and engagement tasks. The next evidence must connect an approved
+program to a corrected period, closeout and a successor who can recover the
+records. A successful transfer requires the original authority, source age,
+access limits and unpaid balance to survive the handoff.
+
+The separate jurisdiction inventory covers 280 combinations of job and place.
+One is supported, 62 are partial, 164 are unavailable and 53 are unassessed.
+These counts do not extend the review date of any source or give a planning
+agency authority over a study area. Neither engine has a scientifically
+validated nationwide use.
 
 ## December 12 comparison with the contract
 
@@ -117,7 +133,7 @@ This is a source inventory of all authenticated application module families, wit
 | Dashboard | Orient to current work and next action | Useful prioritization across actual roles/cases; current source and stale/failed evidence clear at desktop, mobile, and keyboard entry. |
 | Projects | Maintain the shared case, geography, sources, funding, analysis, review and delivery context | Authoritative fact ownership across plan types; correct authority independent of workspace home; second-person handoff without re-entry. [P1, P3] |
 | Plans | Assemble linked planning outputs and a work plan | Its six presence checks must remain distinguishable from legal completeness or adopted readiness. Meaning relative to Land Use Plans and RTP needs an agent-run case. [P2] |
-| Land Use Plans and public plan/review routes | Draft, map, review, adopt and implement a land-use decision | Workspace/plan authority defect and California plan-kind mismatch; housing/development depth; accurate public and internal derivatives. [P1-P3] |
+| Land Use Plans and public plan/review routes | Draft, map, review, adopt and implement a land-use decision | Verify plan-specific authority, amendments, housing and development requirements and public and internal derivatives throughout the decision. [P1-P3] |
 | RTP, extraction and document workspaces | Build a regional transportation plan from sources through review and publication | Source extraction accuracy; complete cycle and fiscal consistency; statutory applicability; comments and partner acceptance. [P6] |
 | Programs and measure pages/public measures | Prioritize and maintain an investment program and related measure | Defensible scoring, fiscal basis, amendments, authorization, project delivery and public accountability in one case. |
 | Models and model detail | Configure/run and inspect modeling evidence | Actual supported use, exact custody, clear failed/missing evidence, separate methods, scientifically valid acceptance. [S1-S5] |
@@ -166,7 +182,7 @@ The active roadmap alone owns sequencing. This ledger supplies gaps and evidence
 
 ## Source register
 
-Repository paths are relative to the checkout root; line numbers identify the sampled revision and may move after concurrent changes. Primary external sources were refreshed in the independent reviews on 2026-09-04. No legal sufficiency or browser behavior is certified by these references.
+Repository paths are relative to the checkout root; line numbers identify the sampled revision and may move after concurrent changes. P1 and P2 below describe the September 4 inspection. See the December 15 corrections under Reconciled handoffs and claim boundaries. Primary external sources date to the independent reviews on 2026-09-04. No legal sufficiency or browser behavior is certified by these references.
 
 - **P1:** `openplan/src/app/api/land-use-plans/route.ts:22-29,74-107`; `openplan/src/lib/land-use-plans/registry.ts:203-264`; `openplan/src/lib/geographies/place-of-record.ts:1-40`. workspace authorization versus separately stored plan geography and an existing owner-neutral place type.
 - **P2:** `openplan/src/lib/land-use-plans/registry.ts:70-123`; create route `117-147`; `openplan/src/lib/land-use-plans/workflow.ts:59-82`; `openplan/src/lib/plans/catalog.ts:111-177`. shared plan-kind rules and presence gates. [California specific-plan requirements, Government Code 65451 and 65453](https://leginfo.legislature.ca.gov/faces/codes_displayText.xhtml?article=8.&chapter=3.&division=1.&lawCode=GOV&part=&title=7.)
@@ -286,7 +302,14 @@ CORE-ENG-04 requires polished PDF and typed/filterable XLSX engagement exports, 
 
 ## Explicit OWP administration priority
 
-CORE-OWP-01/M2d requires a discoverable agency program workflow spanning preparation from the prior adopted program, work elements and resources, adoption/approval, amendments, actual delivery, progress reports and claims, expenditure certification and carryover/closeout. Existing Programs, work plans, project controls and finance records are foundations; the complete OWP/UPWP outcome is **not assessed**, not proven. Bounded source-name searches at dd7b4f4d found no named OWP/UPWP workflow; that does not establish every underlying operation absent. California MPO/RTPA and a two-year non-California program need separate agent-run cases. Details and current-source caveats: [OWP research](../reviews/2026-09-04-pre-handoff/OWP_ADMINISTRATION_REQUIREMENTS_RESEARCH.md).
+CORE-OWP-01/M2d covers preparation from the prior adopted program through
+work elements, funding, adoption, amendments, delivery, claims and closeout.
+Programs implements those records. The [September two-cycle exercise](../reviews/2026-09-09-owp-full-recovery/VERIFICATION.md)
+demonstrated correction and recovery locally. The complete agency outcome
+remains unassessed. Reconstruct a corrected period, the year-end balance
+and the next program with a different operator. Exercise a California MPO
+and rural transportation planning agency and a two-year program outside
+California. Retain the [dated procedure research](../reviews/2026-09-04-pre-handoff/OWP_ADMINISTRATION_REQUIREMENTS_RESEARCH.md).
 
 The low-priority [DOT Dashboard comparison](../reviews/2026-09-04-pre-handoff/DOT_DASHBOARD_COMPARISON.md) adds an eventual coverage check without claiming live parity. Signal is an additive appearance option in M2c, not an implemented theme or a substitute for accessibility evidence. Existing palettes and default remain required.
 
@@ -301,9 +324,11 @@ records retain their dated dispositions in the [known-issues register](../ops/KN
 Do not reopen a corrected interaction merely because an older source inventory
 mentions it, or close an entire practice because that interaction passed.
 
-Newer land-use changes make planner-defined sections applicable and preserve saved
-section edits. They do not replace the workspace-home authority check or the
-shared California plan-kind rules. Newer governed GIS generation reconciles the
+The [plan creation test](../../openplan/src/test/land-use-plan-create-jurisdiction.test.ts)
+separates a California plan from a Puerto Rico office. The [rule selector](../../openplan/src/lib/land-use-plans/plan-kind-rules.ts)
+distinguishes general and specific plans. These findings supersede the P1
+and P2 descriptions of the old implementation. Full legal applicability,
+overlapping authority and downstream reuse remain open. Newer governed GIS generation reconciles the
 latest project crash acquisition; the absence of model/designation layers in
 those production callers remains a separate source-level limitation.
 
