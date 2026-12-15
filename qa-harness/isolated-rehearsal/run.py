@@ -25,8 +25,8 @@ if os.environ.get('SCOPE') in ('controls', 'recipient461', 'delivery', 'queue','
     COUNT = 461
 REVIEW = os.environ.get('SCOPE') == 'review461'
 if REVIEW:
-    PIN = '4ef2eda40ec4877ee0f3b712ebba2c0cb2b0b7e5'
-    TREE = 'fcde696a23bd397e92a3b822f82c74277368d683'
+    PIN = '3869a263f4bdb26b4fb90e510ed9fe3976fa0b5b'
+    TREE = '854d3e576ab267e55e84abe45cec311214dbcf75'
 PUBLIC = os.environ.get('SCOPE') == 'public461'
 if PUBLIC:
     PIN = '830e20f9cbe5298858538a954d80a633b3d81dec'
