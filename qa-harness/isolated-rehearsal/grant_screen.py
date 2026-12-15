@@ -12,9 +12,9 @@ SOURCE = {
     "journey-browser-lib.js": "aa5462d5aa3e5049f4c7337361908eb8e16e1174fb6a6a3ac4aa8e2d6ad7067a",
     "../openplan/src/components/grants/grants-page-intro-header.tsx": "896840ed4f0987521cb0b44de80676981be6d6e47c4f7cae7d66ac2582123c91",
     "../openplan/src/components/grants/grants-awards-reimbursement-section.tsx": "6818d2511af2ac9348d8a85ac916bb2f27bf736f73954c3a9af4deed64a9b0bc",
-    "../openplan/src/app/(app)/invoicing/_components/reimbursement-lane.tsx": "832958b2352daf8d7fb34b373db3d941f29a2487d85eef779f8f849cdb89e041"
+    "../openplan/src/app/(app)/invoicing/_components/reimbursement-lane.tsx": "809b05c4254b96e0c03914492d5c9593ac060cd46f0691b9747f10ddd69707fa"
 }
-MODULE = 'b04d546e159d674318bf4c97ddb03b5adbad5bf21d12e010293534f317bf1ea8'
+MODULE = '8eba7e829a73ae1121570517516e4c3737fcce70de30b5a0019bb59e5684ed8c'
 FILE = 'pages/grant-screen-guard.json'
 VIEWS = ('grants-awards','invoices-register')
 FRAMES = set(itertools.product(VIEWS,(390,1440),('light','dark'),('ordinary','expanded')))

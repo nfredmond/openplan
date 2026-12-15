@@ -6,22 +6,21 @@ import itertools
 import json
 import re
 
-APP = "10c612446357c5057ce809bc11341f297ddbab86"
+APP = "2ccc3171a77435955ae873f50dc6a443ad532177"
 OPERATOR_REFERENCE = "c7547483fd67be5028b27ff3e007a6215bc95e35"
 VIEWS = ("grants-awards", "invoices-register")
 FRAMES = set(itertools.product(VIEWS, (390, 1440), ("light", "dark")))
 NUMBERS = ("INV-1", "INV-2", "INV-2A")
 UUID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\Z")
 APP_SOURCES = {
-    "../openplan/src/components/grants/grants-reimbursement-triage-section.tsx": "bc1638539a1a2414ccc8604dcbfd2991193b32da24dd2370fcbcc0f7d74bb90a",
-    "../openplan/src/app/(app)/invoicing/_components/reimbursement-lane.tsx": "832958b2352daf8d7fb34b373db3d941f29a2487d85eef779f8f849cdb89e041",
+    "../openplan/src/components/grants/grants-reimbursement-triage-section.tsx": "169e1b0e60cb84f272a0e8f213fe5a7e3813fea41d2963512a7d8344b38a6615",
+    "../openplan/src/app/(app)/invoicing/_components/reimbursement-lane.tsx": "809b05c4254b96e0c03914492d5c9593ac060cd46f0691b9747f10ddd69707fa",
     "../openplan/src/lib/invoicing/invoice-records.ts": "78dba239b6ba02d2764080f1a558cc1f6f73de087521636aac2f4321504aba9a",
     "../openplan/src/components/invoicing/invoice-funding-award-linker.tsx": "63bed3c68a03dd4b2b1eeba6b28ec8e7fbb4b501235107f4b6200016ca683eba",
 }
 GRANTS_COPY = (
-    "Up to five invoice follow-ups are shown, including unlinked drafts and possible award matches. "
-    "Counts below cover all loaded records, not just the rows shown. A possible match is not a saved link, "
-    "and drafts are not claimed money."
+    "This list shows up to five invoice follow-ups, including unlinked drafts and possible award matches. "
+    "Counts cover all invoices loaded for this page. Suggested matches still need a link. Drafts do not count as claims."
 )
 INVOICES_COPY = "Up to three follow-ups are shown. Paid and rejected invoices stay in the register."
 CLAIMS = {
@@ -47,11 +46,14 @@ def control_plan(surface, point):
                  ("number", "active-numbers"), ("probe-state", "probe-state"),
                  ("probe-scope", "probe-scope")]
     if surface == VIEWS[0]:
-        controls += [("summary-counts", "summary-counts"), ("summary-copy", "summary-copy")]
+        controls += [("summary-counts", "summary-counts"), ("overdue-copy", "summary-copy"), ("awaiting-copy", "summary-copy"), ("summary-copy", "summary-copy")]
     else:
+        controls += [("draft-status", "probe-state")]
         controls += [(name, name) for name in ("active-links", "history-ids", "history-numbers",
                      "history-state", "history-linkage", "history-scope", "history-resubmission")]
     if point == "open":
+        if surface == VIEWS[1]:
+            controls += [("submitted-status", "active-state")]
         controls += [("active-state", "active-state"), ("active-scope", "active-scope")]
     controls += [(name, name) for name in ("suggestion", "eligibility", "clearance", "structure")]
     return [dict(name=n, expected=code, observed=code, restored=True) for n, code in controls]
@@ -104,7 +106,7 @@ def assess(report, run, *, expected_sources, module_sha256, role, point):
         require(frame["restored"] is True and "code" not in frame and frame["baseline"]["ok"] is True, "state")
         require(frame["navigation"] == dict(via="visible existing link or tab", width=frame["width"]), "navigation")
         f = frame["baseline"]["facts"]
-        require(f["title"] == ("Workspace reimbursement follow-through queue" if grants else "Invoices to review"), "title")
+        require(f["title"] == ("Reimbursements to review" if grants else "Invoices to review"), "title")
         require(f["copy"] == (GRANTS_COPY if grants else INVOICES_COPY), "copy")
         count = 2 if open_point else 1
         require(f["countLabel"] == (f"{count} follow-up{'s' if open_point else ''} shown" if grants else f"Top {count}"), "count")
@@ -120,15 +122,17 @@ def assess(report, run, *, expected_sources, module_sha256, role, point):
                 require(current["badges"][0] == "Submitted" and award["title"] in current["badges"], "active-state")
                 require(project_label in current["chips"] and "Award " + award["title"] in current["chips"], "active-scope")
             summary = f["summary"]
-            require(set(summary) == {"Award-linked records", "Overdue", "Drafting", "In flight", "Possible award links"}
-                    and {key: summary[key]["value"] for key in ("Award-linked records", "Drafting", "In flight", "Possible award links")}
-                    == {"Award-linked records": "3", "Drafting": "0", "In flight": "1" if open_point else "0", "Possible award links": "0"}, "summary-counts")
-            require(summary["Award-linked records"]["detail"] == "Invoice records with a saved award link, including drafts."
-                    and summary["Drafting"]["detail"] == "Award-linked drafts. Draft amounts are not claimed money."
-                    and summary["Possible award links"]["detail"] == "Unlinked records with a single possible award match on the same project. No award link is saved yet.", "summary-copy")
+            require(set(summary) == {"Award-linked invoices", "Overdue", "Drafting", "Awaiting review or payment", "Possible award links"}
+                    and {key: summary[key]["value"] for key in ("Award-linked invoices", "Drafting", "Awaiting review or payment", "Possible award links")}
+                    == {"Award-linked invoices": "3", "Drafting": "0", "Awaiting review or payment": "1" if open_point else "0", "Possible award links": "0"}, "summary-counts")
+            require(summary["Award-linked invoices"]["detail"] == "Invoices with a saved award link, including drafts."
+                    and summary["Overdue"]["detail"] == "Linked invoices past their due date."
+                    and summary["Awaiting review or payment"]["detail"] == "Linked invoices in internal review, submitted or approved for payment."
+                    and summary["Drafting"]["detail"] == "Draft invoices linked to awards. These amounts remain unclaimed."
+                    and summary["Possible award links"]["detail"] == "Invoices with one possible award on the same project. The link still needs confirmation.", "summary-copy")
             require(f["history"] == [], "history-ids")
         else:
-            require("Unlinked" in probe["badges"] and "Award-linked" not in probe["badges"] and "Outstanding" not in probe["badges"], "probe-state")
+            require(probe["badges"][0] == "Draft" and "Unlinked" in probe["badges"] and "Award-linked" not in probe["badges"] and "Outstanding" not in probe["badges"], "probe-state")
             require(probe["scope"] == "Workspace-level record", "probe-scope")
             for row in active:
                 is_probe = row is probe
@@ -136,7 +140,7 @@ def assess(report, run, *, expected_sources, module_sha256, role, point):
                         focus=row["id"].removeprefix("invoice-record-"), linkage="unlinked" if is_probe else "linked",
                         project=None if is_probe else award["projectId"]), "active-links")
             if current:
-                require("Award-linked" in current["badges"] and "Outstanding" in current["badges"] and "Unlinked" not in current["badges"], "active-state")
+                require(current["badges"][0] == "Submitted" and "Award-linked" in current["badges"] and "Outstanding" in current["badges"] and "Unlinked" not in current["badges"], "active-state")
                 require(current["scope"].startswith(project_label), "active-scope")
             history = f["history"]
             require(len(history) == 4 and {r["id"] for r in history} == {"invoice-record-" + i for i in actual_ids}, "history-ids")
@@ -193,9 +197,12 @@ def assess_with_controls(report, run, **context):
         (g + ["countLabel"], "0 follow-ups shown", "count"),
         (g + ["active", 0, "id"], "invoice-record-" + report["refs"]["requests"][0]["id"], "active-ids"),
         (g + ["active", 0, "number"], "WRONG", "active-numbers"),
-        (g + ["summary", "Award-linked records", "value"], "4", "summary-counts"),
+        (g + ["summary", "Award-linked invoices", "value"], "4", "summary-counts"),
         (g + ["summary", "Drafting", "detail"], "Drafts are claimed", "summary-copy"),
-        (inv + ["active", probe_index, "badges"], ["Award-linked"], "probe-state"),
+        (g + ["summary", "Overdue", "detail"], "Paid invoices", "summary-copy"),
+        (g + ["summary", "Awaiting review or payment", "detail"], "Unlinked invoices", "summary-copy"),
+        (inv + ["active", probe_index, "badges", 0], "Paid", "probe-state"),
+        (inv + ["active", probe_index, "badges"], ["Draft", "Award-linked"], "probe-state"),
         (inv + ["active", probe_index, "scope"], "Wrong project", "probe-scope"),
         (inv + ["active", probe_index, "target", "linkage"], "linked", "active-links"),
         (inv + ["history", 0, "id"], "invoice-record-00000000-0000-0000-0000-000000000000", "history-ids"),
@@ -215,7 +222,8 @@ def assess_with_controls(report, run, **context):
     ]
     if context["point"] == "open":
         active_index = next(i for i, r in enumerate(report["observations"][invoices]["baseline"]["facts"]["active"]) if r["number"] == "INV-2A")
-        mutations += [(inv + ["active", active_index, "badges"], ["Award-linked"], "active-state"),
+        mutations += [(inv + ["active", active_index, "badges", 0], "Draft", "active-state"),
+                      (inv + ["active", active_index, "badges"], ["Submitted", "Award-linked"], "active-state"),
                       (inv + ["active", active_index, "scope"], "Wrong project", "active-scope")]
     for keys, value, reason in mutations:
         changed = copy.deepcopy(report)

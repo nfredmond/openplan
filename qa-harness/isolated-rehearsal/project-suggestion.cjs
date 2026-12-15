@@ -17,17 +17,17 @@ const SOURCES = Object.freeze({
   'journey-browser-lib.js': 'aa5462d5aa3e5049f4c7337361908eb8e16e1174fb6a6a3ac4aa8e2d6ad7067a',
   '../openplan/src/components/invoicing/invoice-funding-award-linker.tsx': '63bed3c68a03dd4b2b1eeba6b28ec8e7fbb4b501235107f4b6200016ca683eba',
   '../openplan/src/components/invoicing/invoice-register-amounts.tsx': 'ea180e32c31eb614ee10c678160f10243a319f199fa1d5710474cba78c44f680',
-  '../openplan/src/components/grants/grants-reimbursement-triage-section.tsx': 'bc1638539a1a2414ccc8604dcbfd2991193b32da24dd2370fcbcc0f7d74bb90a',
-  '../openplan/src/app/(app)/invoicing/_components/reimbursement-lane.tsx': '832958b2352daf8d7fb34b373db3d941f29a2487d85eef779f8f849cdb89e041',
+  '../openplan/src/components/grants/grants-reimbursement-triage-section.tsx': '169e1b0e60cb84f272a0e8f213fe5a7e3813fea41d2963512a7d8344b38a6615',
+  '../openplan/src/app/(app)/invoicing/_components/reimbursement-lane.tsx': '809b05c4254b96e0c03914492d5c9593ac060cd46f0691b9747f10ddd69707fa',
   '../openplan/src/lib/invoicing/invoice-records.ts': '78dba239b6ba02d2764080f1a558cc1f6f73de087521636aac2f4321504aba9a',
   '../openplan/src/lib/invoicing/triage-links.ts': '12393a45a62d67a2740ec1e8ee7177aa04867f54d0d6b21a7a9a5208a47a3d99',
   '../openplan/src/lib/grants/page-helpers.ts': 'f52eca5ae8152b832cc97b1f67c028fe134496e99d0744fd1e0c8bc8a04377ad',
-  '../openplan/src/app/api/invoicing/invoices/[invoiceId]/route.ts': '10bab602bab455331cb4db5d51ab549c61ec47465d38a850ed05d38dfdc63f05',
+  '../openplan/src/app/api/invoicing/invoices/[invoiceId]/route.ts': '3c645fe765981845fc928e2022e00e055e0d6431c708d205ee5a15f55537f263',
 });
 const OPERATOR_SOURCES = Object.freeze({
-  'grant-screen-guard.cjs': 'b04d546e159d674318bf4c97ddb03b5adbad5bf21d12e010293534f317bf1ea8',
-  'award_follow_review.cjs': '5e2a0a48c0c152b53d0ab7dea55b80fefd2a55635c3f9723b0c3f952a8acee94',
-  'award_follow_review.py': 'a2ea7958daed1bb8f655af4feb25168c7fa572045f35af244673bc8cf33ddc61',
+  'grant-screen-guard.cjs': '8eba7e829a73ae1121570517516e4c3737fcce70de30b5a0019bb59e5684ed8c',
+  'award_follow_review.cjs': '9144e2276ee0604d0b8d6e0c1202d8551b5783b6fbc87c8247bacd850a1e7e7f',
+  'award_follow_review.py': '1261bb72243b943eb751e3b8a738711a1f3ec3d8e5879ad3e35e440ffe1d0ea2',
 });
 const ANCHORS = Object.freeze(Object.fromEntries(['open', 'closed'].map(point =>
   [point, `    await step('download-${point}-worksheet', () => downloadWorksheet('worksheet-${point}'));`])));
@@ -280,7 +280,7 @@ function readDom(c) {
     const target = f.options.filter(opt => opt.value === c.awardId);
     need(target.length === 1 && target[0].label === c.awardTitle + (c.closed ? ' (closed)' : '') && target[0].disabled === c.closed, 'award-option');
     if (grants) need(f.summary['Possible award links'] === (c.suggested ? '1' : '0') &&
-      f.summary['Award-linked records'] === '3' && f.summary.Drafting === '0', 'summary');
+      f.summary['Award-linked invoices'] === '3' && f.summary.Drafting === '0', 'summary');
     else {
       need(f.netCents === c.probeAmountCents && f.amountCents === c.probeAmountCents, 'draft-amount');
       need(f.other.every((r, i) => r.id === c.requestIds[i] && r.number === ['INV-1', 'INV-2', 'INV-2A'][i] &&

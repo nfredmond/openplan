@@ -4,14 +4,14 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const APP = '10c612446357c5057ce809bc11341f297ddbab86';
+const APP = '2ccc3171a77435955ae873f50dc6a443ad532177';
 const OPERATOR_REFERENCE = 'c7547483fd67be5028b27ff3e007a6215bc95e35';
 const sha = value => crypto.createHash('sha256').update(value).digest('hex');
 const normalizedSha = value => sha(Buffer.from(value.toString('utf8').replace(/\r\n/g, '\n')));
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const APP_SOURCES = Object.freeze({
-  '../openplan/src/components/grants/grants-reimbursement-triage-section.tsx': 'bc1638539a1a2414ccc8604dcbfd2991193b32da24dd2370fcbcc0f7d74bb90a',
-  '../openplan/src/app/(app)/invoicing/_components/reimbursement-lane.tsx': '832958b2352daf8d7fb34b373db3d941f29a2487d85eef779f8f849cdb89e041',
+  '../openplan/src/components/grants/grants-reimbursement-triage-section.tsx': '169e1b0e60cb84f272a0e8f213fe5a7e3813fea41d2963512a7d8344b38a6615',
+  '../openplan/src/app/(app)/invoicing/_components/reimbursement-lane.tsx': '809b05c4254b96e0c03914492d5c9593ac060cd46f0691b9747f10ddd69707fa',
   '../openplan/src/lib/invoicing/invoice-records.ts': '78dba239b6ba02d2764080f1a558cc1f6f73de087521636aac2f4321504aba9a',
   '../openplan/src/components/invoicing/invoice-funding-award-linker.tsx': '63bed3c68a03dd4b2b1eeba6b28ec8e7fbb4b501235107f4b6200016ca683eba',
 });
@@ -122,9 +122,9 @@ function observe(context) {
   const verify = f => {
     const open = context.point === 'open';
     const ids = [context.probeId, ...(open ? [context.requests[2].id] : [])].map(id => 'invoice-record-' + id).sort();
-    need(f.title === (grants ? 'Workspace reimbursement follow-through queue' : 'Invoices to review'), 'title');
+    need(f.title === (grants ? 'Reimbursements to review' : 'Invoices to review'), 'title');
     need(f.copy === (grants
-      ? 'Up to five invoice follow-ups are shown, including unlinked drafts and possible award matches. Counts below cover all loaded records, not just the rows shown. A possible match is not a saved link, and drafts are not claimed money.'
+      ? 'This list shows up to five invoice follow-ups, including unlinked drafts and possible award matches. Counts cover all invoices loaded for this page. Suggested matches still need a link. Drafts do not count as claims.'
       : 'Up to three follow-ups are shown. Paid and rejected invoices stay in the register.'), 'copy');
     need(f.countLabel === (grants ? (open ? '2 follow-ups shown' : '1 follow-up shown') : (open ? 'Top 2' : 'Top 1')), 'count');
     need(JSON.stringify(f.active.map(r => r.id).sort()) === JSON.stringify(ids), 'active-ids');
@@ -138,21 +138,23 @@ function observe(context) {
         need(active.badges[0] === 'Submitted' && active.badges.includes(context.awardTitle), 'active-state');
         need(active.chips.includes('Project ' + context.projectName) && active.chips.includes('Award ' + context.awardTitle), 'active-scope');
       }
-      need(Object.keys(f.summary).length === 5 && f.summary['Award-linked records']?.value === '3' &&
-        f.summary.Drafting?.value === '0' && f.summary['In flight']?.value === (open ? '1' : '0') &&
+      need(Object.keys(f.summary).length === 5 && f.summary['Award-linked invoices']?.value === '3' &&
+        f.summary.Drafting?.value === '0' && f.summary['Awaiting review or payment']?.value === (open ? '1' : '0') &&
         f.summary['Possible award links']?.value === '0', 'summary-counts');
-      need(f.summary['Award-linked records']?.detail === 'Invoice records with a saved award link, including drafts.' &&
-        f.summary.Drafting?.detail === 'Award-linked drafts. Draft amounts are not claimed money.' &&
-        f.summary['Possible award links']?.detail === 'Unlinked records with a single possible award match on the same project. No award link is saved yet.', 'summary-copy');
+      need(f.summary['Award-linked invoices']?.detail === 'Invoices with a saved award link, including drafts.' &&
+        f.summary.Overdue?.detail === 'Linked invoices past their due date.' &&
+        f.summary['Awaiting review or payment']?.detail === 'Linked invoices in internal review, submitted or approved for payment.' &&
+        f.summary.Drafting?.detail === 'Draft invoices linked to awards. These amounts remain unclaimed.' &&
+        f.summary['Possible award links']?.detail === 'Invoices with one possible award on the same project. The link still needs confirmation.', 'summary-copy');
     } else {
-      need(probe.badges.includes('Unlinked') && !probe.badges.includes('Award-linked') && !probe.badges.includes('Outstanding'), 'probe-state');
+      need(probe.badges[0] === 'Draft' && probe.badges.includes('Unlinked') && !probe.badges.includes('Award-linked') && !probe.badges.includes('Outstanding'), 'probe-state');
       need(probe.scope === 'Workspace-level record', 'probe-scope');
       need(f.active.every(r => r.target.origin === 'http://localhost:3590' && r.target.path === '/invoicing' &&
         r.target.focus === r.id.slice('invoice-record-'.length) && r.target.linkage === (r.id === probe.id ? 'unlinked' : 'linked') &&
         r.target.project === (r.id === probe.id ? null : context.projectId)), 'active-links');
       if (open) {
         const active = f.active.find(r => r.id !== probe.id);
-        need(active.badges.includes('Award-linked') && active.badges.includes('Outstanding') && !active.badges.includes('Unlinked'), 'active-state');
+        need(active.badges[0] === 'Submitted' && active.badges.includes('Award-linked') && active.badges.includes('Outstanding') && !active.badges.includes('Unlinked'), 'active-state');
         need(active.scope.startsWith('Project ' + context.projectName), 'active-scope');
       }
       const expected = [...context.requests.map(r => 'invoice-record-' + r.id), 'invoice-record-' + context.probeId].sort();
@@ -213,11 +215,14 @@ function observe(context) {
     if (grants) {
       control('probe-state', 'probe-state', () => text(one(probe, '.module-record-kicker > [data-slot="badge"]:first-child'), 'Paid'));
       control('probe-scope', 'probe-scope', () => text(byLabel(probe, '.module-record-chip', 'Award Not linked'), 'Award ' + context.awardTitle));
-      control('summary-counts', 'summary-counts', () => text(nodes.summary['Award-linked records'].value, '4'));
+      control('summary-counts', 'summary-counts', () => text(nodes.summary['Award-linked invoices'].value, '4'));
+      control('overdue-copy', 'summary-copy', () => text(nodes.summary.Overdue.detail, 'Paid invoices.'));
+      control('awaiting-copy', 'summary-copy', () => text(nodes.summary['Awaiting review or payment'].detail, 'Unlinked invoices.'));
       control('summary-copy', 'summary-copy', () => text(nodes.summary.Drafting.detail, 'Drafts are claimed money.'));
     } else {
       control('probe-state', 'probe-state', () => text(byLabel(probe, '[data-slot="badge"]', 'Unlinked'), 'Award-linked'));
       control('probe-scope', 'probe-scope', () => text(one(probe, ':scope > div:nth-child(2) > span:first-child'), 'Project ' + context.projectName));
+      control('draft-status', 'probe-state', () => text(byLabel(probe, '[data-slot="badge"]', 'Draft'), 'Paid'));
       control('active-links', 'active-links', () => { const link = one(probe, 'a[href*="#invoice-record-"]');
         const url = new URL(link.href); url.searchParams.set('linkage', 'linked'); attr(link, 'href', url.href); });
       const saved = nodes.history[0];
@@ -232,6 +237,7 @@ function observe(context) {
     }
     if (context.point === 'open') {
       const active = nodes.rows.find((row, i) => baseline.facts.active[i].number === 'INV-2A');
+      if (!grants) control('submitted-status', 'active-state', () => text(byLabel(active, '[data-slot="badge"]', 'Submitted'), 'Draft'));
       control('active-state', 'active-state', () => text(grants ? one(active, '.module-record-kicker > [data-slot="badge"]:first-child') : byLabel(active, '[data-slot="badge"]', 'Outstanding'), 'Paid'));
       control('active-scope', 'active-scope', () => text(grants ? byLabel(active, '.module-record-chip', 'Project ' + context.projectName) : one(active, ':scope > div:nth-child(2) > span:first-child'), 'Wrong project'));
     }
