@@ -257,7 +257,6 @@ describe("a page may not discard a read error", () => {
  * without re-running a detector:
  *
  *   data-hub               projectsResult
- *   projects/[projectId]   workspaceFallbackRead
  *   reports/[reportId]     projectDatasetLinksResult, projectDatasetsResult,
  *                          projectDatasetRefreshJobsResult, runsResult,
  *                          engagementCampaignResult
@@ -282,8 +281,6 @@ const KNOWN_UNCHECKED_RESULT: ReadonlyArray<readonly [string, number]> = [
   // Recorded and then BUILT UPON is the pattern to watch for: two of those
   // charts were added long after this line was written.
   ["src/app/(app)/data-hub/page.tsx", 1],
-  // Grants checks the final opportunity and award results, including legacy reads.
-  ["src/app/(app)/projects/[projectId]/page.tsx", 1],
   ["src/app/(app)/reports/[reportId]/page.tsx", 5],
   ["src/app/(auth)/invitations/[token]/page.tsx", 1],
 ];
@@ -342,20 +339,12 @@ ratchet(
  * R6 — `r.error ? [] : (r.data ?? [])` (added 2026-08-04, Fable review): the
  * error is read and the empty answer given anyway. Every other detector treats
  * a `.error` read as disclosure; this spelling defeats that assumption and was
- * invisible to every guard. Both listed sites resolve a value to a default when
- * the read failed without collecting the result into the page's
- * ReadFailureLog:
- *
- *   grants/(overview)/page.tsx the workspace home geography (×2): a failed read
- *                        renders the grants registry as though no home
- *                        geography were configured.
- *   projects/[projectId] the workspace row falls back to a second, narrower
- *                        read; when BOTH fail, the page renders with a null
- *                        workspace and neither failure is disclosed.
+ * invisible to every guard. The grants overview still reads a failed workspace
+ * home geography query as missing geography in two places. Project detail
+ * now checks the fallback read and withholds its review board on failure.
  */
 const KNOWN_ERROR_TERNARY: ReadonlyArray<readonly [string, number]> = [
   ["src/app/(app)/grants/(overview)/page.tsx", 2],
-  ["src/app/(app)/projects/[projectId]/page.tsx", 1],
 ];
 
 ratchet(
