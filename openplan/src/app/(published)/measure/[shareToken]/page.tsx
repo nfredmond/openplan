@@ -388,7 +388,7 @@ export default async function PublicMeasureOversightPage({
         ? "Claim purpose unconfirmed"
         : row.purposeUnconfirmed ? "Purpose not named in the recorded rule" : row.label,
       ruleNote: row.claimPurposeUnconfirmed
-        ? (allocationsResult.error ? "The allocations for this period could not be loaded." : "The allocation and the later rule differ.")
+        ? (allocationsResult.error ? "The allocations for this period could not be loaded." : "The saved allocation rule does not match the rule in effect for the period.")
         : row.purposeUnconfirmed ? "This purpose could not be matched to a recorded rule." : row.ruleNote,
       setAsideText: allocationsResult.error ? null : row.setAsideText,
       setAsideUnavailable: Boolean(allocationsResult.error),

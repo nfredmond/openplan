@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MEASURE_CLAIM_COLUMNS, MEASURE_CLAIM_DOCUMENT_COLUMNS } from "@/lib/measures/claims";
@@ -113,6 +113,42 @@ describe("claim backup controls", () => {
     expect(screen.getByText(/does not match this fund/)).toBeVisible();
     expect(screen.getByRole("button", { name: "Withdrawn" })).toBeEnabled();
     for (const name of ["Approved", "Denied", "Under review"]) expect(screen.queryByRole("button", { name })).toBeNull();
+  });
+
+  it.each([
+    ["Withdrawn", "withdrawn", false],
+    ["Denied", "denied", true],
+  ] as const)("confirms %s for a missing period with the exact reviewed claim version", async (label, next, canDecide) => {
+    const request = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ ok: true }));
+    try {
+      render(<ClaimDecisionControls measureId={fund} claim={{ ...saved, status: "submitted", periodLabel: null }}
+        currencyCode="USD" canDecide={canDecide} canWrite attachableDocuments={[]} />);
+      fireEvent.click(screen.getByRole("button", { name: label }));
+      const confirm = screen.getByRole("button", { name: `Confirm: ${label}` });
+      const reason = "The period belongs to another fund.";
+      if (next === "denied") {
+        expect(confirm).toBeDisabled();
+        const field = screen.getByLabelText("Why is this claim denied?");
+        fireEvent.change(field, { target: { value: "  " } });
+        expect(confirm).toBeDisabled();
+        fireEvent.change(field, { target: { value: reason } });
+      } else {
+        expect(screen.queryByLabelText("Why is this claim denied?")).toBeNull();
+      }
+      expect(request).not.toHaveBeenCalled();
+      expect(confirm).toBeEnabled();
+      fireEvent.click(confirm);
+      expect(await screen.findByText(`Claim set to ${label}.`)).toBeVisible();
+      expect(request).toHaveBeenCalledTimes(1);
+      const [url, options] = request.mock.calls[0];
+      expect(url).toBe(`/api/measures/${fund}/claims/${claim}`);
+      expect(options?.method).toBe("PATCH");
+      expect(JSON.parse(String(options?.body))).toEqual({
+        status: next, expectedUpdatedAt: saved.updatedAt, ...(next === "denied" ? { denialReason: reason } : {}),
+      });
+    } finally {
+      request.mockRestore();
+    }
   });
 
   it("keeps every transition closed without a saved version, even on a mismatch", () => {
