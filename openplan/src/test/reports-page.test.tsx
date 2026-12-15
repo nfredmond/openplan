@@ -420,6 +420,17 @@ describe("ReportsPage", () => {
       await renderPage();
       expect(projectsSelectMock).toHaveBeenCalledWith(expect.stringContaining(PROJECT_JURISDICTION_COLUMNS));
       expect(packetProjectionMock).toHaveBeenCalledWith(expect.stringContaining("report_artifacts!report_id(id, generated_at, metadata_json)"));
+      expect(reportCreatorMock).toHaveBeenCalledWith(expect.objectContaining({
+        reportGuidanceByProject: expect.objectContaining({
+          "project-1": expect.objectContaining({
+            currentPacketCount: state === "current" ? 1 : 0,
+            unassessedPacketCount: ["unavailable", "untracked", "legacy"].includes(state) ? 1 : 0,
+            refreshRecommendedCount: ["changed", "writeback"].includes(state) ? 1 : 0,
+            unavailablePacketCount: 0,
+            noPacketCount: 0,
+          }),
+        }),
+      }));
       if (state === "current") expect(screen.getByText("Current / ready")).toBeInTheDocument();
       else {
         expect(screen.queryByText("Current / ready")).not.toBeInTheDocument();
@@ -518,6 +529,13 @@ describe("ReportsPage", () => {
     }], error: null });
     reportArtifactsOrderMock.mockResolvedValueOnce({ data: null, error: { message: "Artifact read failed" } });
     await renderPage();
+    expect(reportCreatorMock).toHaveBeenCalledWith(expect.objectContaining({
+      reportGuidanceByProject: expect.objectContaining({
+        "project-1": expect.objectContaining({
+          currentPacketCount: 0, unavailablePacketCount: 1, unassessedPacketCount: 0, noPacketCount: 0,
+        }),
+      }),
+    }));
     expect(screen.getAllByText(/retained packet.*could not be (read|checked)/i).length).toBeGreaterThan(0);
     expect(screen.queryByText("Current / ready")).not.toBeInTheDocument();
     expect(screen.getByText("Retained packet evidence is unavailable")).toBeInTheDocument();
@@ -900,6 +918,14 @@ describe("ReportsPage", () => {
 
     await renderPage();
 
+    expect(reportCreatorMock).toHaveBeenCalledWith(expect.objectContaining({
+      reportGuidanceByProject: expect.objectContaining({
+        "project-1": expect.objectContaining({
+          reportCount: 2, currentPacketCount: 1, noPacketCount: 1, unassessedPacketCount: 0, unavailablePacketCount: 0,
+          recommendedReportId: "report-missing", recommendedReportTitle: "Draft packet without artifact",
+        }),
+      }),
+    }));
     expect(screen.getAllByText(/Draft packet without artifact/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/No generated packet yet/i)).toBeInTheDocument();
     expect(screen.getByText(/Generate the first packet before treating this report as release-review evidence/i)).toBeInTheDocument();

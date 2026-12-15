@@ -12,7 +12,7 @@ import {
 import { CartographicSelectionLink } from "@/components/cartographic/cartographic-selection-link";
 import { navLabel } from "@/components/nav/nav-registry";
 import { ReportPacketCommandQueue } from "@/components/reports/report-packet-command-queue";
-import { ReportCreator, type ModelingCountyRunOption } from "@/components/reports/report-creator";
+import { ReportCreator, type ModelingCountyRunOption, type ProjectReportGuidance } from "@/components/reports/report-creator";
 import { FigureRow } from "@/components/ui/figure-row";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -642,16 +642,8 @@ export default async function ReportsPage({
     },
   ];
 
-  const reportGuidanceByProject = reports.reduce<Record<string, {
-    reportCount: number;
-    refreshRecommendedCount: number;
-    noPacketCount: number;
-    comparisonBackedCount: number;
-    recommendedReportId: string | null;
-    recommendedReportTitle: string | null;
-    latestReportId: string | null;
-    latestReportTitle: string | null;
-  }>>((acc, report) => {
+  // Reports are already sorted by the next step and then by most recent update.
+  const reportGuidanceByProject = reports.reduce<Record<string, ProjectReportGuidance>>((acc, report) => {
     const projectId = report.project_id;
     if (!projectId) {
       return acc;
@@ -664,30 +656,29 @@ export default async function ReportsPage({
         refreshRecommendedCount: 0,
         noPacketCount: 0,
         comparisonBackedCount: 0,
-        recommendedReportId: null,
-        recommendedReportTitle: null,
-        latestReportId: null,
-        latestReportTitle: null,
+        currentPacketCount: 0,
+        unavailablePacketCount: 0,
+        unassessedPacketCount: 0,
+        recommendedReportId: report.id,
+        recommendedReportTitle: report.title,
       };
 
     current.reportCount += 1;
-    if (!current.latestReportId) {
-      current.latestReportId = report.id;
-      current.latestReportTitle = report.title;
-    }
-    if (report.packetFreshness.label === PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED) {
-      current.refreshRecommendedCount += 1;
-      if (!current.recommendedReportId) {
-        current.recommendedReportId = report.id;
-        current.recommendedReportTitle = report.title;
-      }
-    }
-    if (report.packetFreshness.label === PACKET_FRESHNESS_LABELS.NO_PACKET) {
+    const finding = report.packetFreshness.label;
+    // A missing read cannot establish that a packet is current or absent.
+    if (report.packetMetadataUnavailable) {
+      current.unavailablePacketCount += 1;
+    } else if (finding === PACKET_FRESHNESS_LABELS.CURRENT) {
+      current.currentPacketCount += 1;
+    } else if (finding === PACKET_FRESHNESS_LABELS.NO_PACKET) {
       current.noPacketCount += 1;
-      if (!current.recommendedReportId) {
-        current.recommendedReportId = report.id;
-        current.recommendedReportTitle = report.title;
-      }
+    } else if (finding !== PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED) {
+      current.unassessedPacketCount += 1;
+    }
+
+    // A known change still warrants a refresh if another source is unreadable.
+    if (finding === PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED) {
+      current.refreshRecommendedCount += 1;
     }
     if ((report.comparisonSnapshotAggregate?.comparisonSnapshotCount ?? 0) > 0) {
       current.comparisonBackedCount += 1;
@@ -696,13 +687,6 @@ export default async function ReportsPage({
     acc[projectId] = current;
     return acc;
   }, {});
-
-  for (const summary of Object.values(reportGuidanceByProject)) {
-    if (!summary.recommendedReportId) {
-      summary.recommendedReportId = summary.latestReportId;
-      summary.recommendedReportTitle = summary.latestReportTitle;
-    }
-  }
 
   return (
     <section className="module-page">

@@ -10,6 +10,9 @@ import { fmtDateTime } from "./_helpers";
 
 // Links and freshness answer different questions. Keep both existing section anchors for saved links.
 
+// Keep the status column aligned with its heading. Longer labels wrap within it.
+const outputColumns = "md:grid-cols-[minmax(0,0.75fr)_8.5rem_minmax(0,1.25fr)]";
+
 function readinessClass(readiness: string) {
   switch (readiness) {
     case "ready":
@@ -196,24 +199,24 @@ export function ProjectSpineBoard({
           </div>
 
           <div className="overflow-hidden rounded-[0.75rem] border border-border/70 bg-card/70">
-            <div className="hidden gap-3 border-b border-border/70 px-4 py-3 text-label font-semibold text-muted-foreground md:grid md:grid-cols-[0.62fr_0.4fr_1.1fr]">
+            <div className={`hidden gap-3 border-b border-border/70 px-4 py-3 text-label font-semibold text-muted-foreground md:grid ${outputColumns}`}>
               <span>Output</span>
               <span>Status</span>
               <span className="hidden md:block">What changed</span>
             </div>
             <div className="divide-y divide-border/70">
               {rollup.lanes.map((lane) => (
-                <div key={lane.key} className="grid grid-cols-[1fr_auto] items-start gap-2 px-4 py-3 md:grid-cols-[0.62fr_0.4fr_1.1fr]">
+                <div key={lane.key} className={`grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2 px-4 py-3 md:gap-3 ${outputColumns}`}>
                   <div className="min-w-0">
                     <p className="text-sm font-semibold text-foreground">{lane.label}</p>
                     <p className="mt-0.5 text-xs text-muted-foreground">{lane.countLabel}</p>
                   </div>
                   <div>
-                    <StatusBadge tone={lane.tone} className="min-h-7">
+                    <StatusBadge tone={lane.tone} className="min-h-7 max-w-full whitespace-normal [overflow-wrap:anywhere]">
                       {formatProjectSpineReadinessStatus(lane.status)}
                     </StatusBadge>
                   </div>
-                  <div className="col-span-2 text-sm leading-relaxed md:col-span-1">
+                  <div className="col-span-2 min-w-0 text-sm leading-relaxed [overflow-wrap:anywhere] md:col-span-1">
                     <p className="font-medium text-foreground/90">{lane.headline}</p>
                     <details className="mt-1">
                       <summary className="cursor-pointer py-1 text-xs font-medium">

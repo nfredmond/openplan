@@ -22,7 +22,7 @@ import { getReportNavigationHref } from "@/lib/reports/catalog";
 import { loadReportPacketFreshness } from "@/lib/reports/packet-freshness-loader";
 import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
 
-import { PURSUIT_ENDED_OPPORTUNITY_STATUSES } from "./sources";
+import { EVIDENCE_REVIEW_SOURCES, PURSUIT_ENDED_OPPORTUNITY_STATUSES } from "./sources";
 import type { MyWorkBlockId, MyWorkItem, MyWorkSourceId } from "./types";
 
 type MyWorkLoaderReadFailure = { label: string; message: string; pending: boolean };
@@ -46,10 +46,7 @@ export type MyWorkLoaderSource = {
 const ARCHIVED_REPORT_STATUS = "archived";
 
 const staleReportPacketsSource: MyWorkLoaderSource = {
-  id: "stale_report_packets",
-  label: "Report packets to refresh",
-  readLabel: "report packets",
-  block: "needs_review",
+  ...EVIDENCE_REVIEW_SOURCES.packets,
   load: async (supabase, { workspaceId, limitPerSource }) => {
     const load = await loadReportPacketFreshness(supabase, { workspaceId });
     const stale = load.entries
@@ -79,10 +76,7 @@ const staleReportPacketsSource: MyWorkLoaderSource = {
 };
 
 const staleSs4aSeedsSource: MyWorkLoaderSource = {
-  id: "stale_ss4a_seeds",
-  label: "Seeded SS4A applications",
-  readLabel: "seeded SS4A applications",
-  block: "needs_review",
+  ...EVIDENCE_REVIEW_SOURCES.applications,
   load: async (supabase, { workspaceId, limitPerSource }) => {
     const load = await loadSs4aSeedFenceStanding(supabase, { workspaceId });
     const listed = load.entries
