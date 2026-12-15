@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MEASURE_CLAIM_COLUMNS, MEASURE_CLAIM_DOCUMENT_COLUMNS } from "@/lib/measures/claims";
@@ -157,6 +157,14 @@ describe("claim backup controls", () => {
     expect(screen.queryByRole("button")).toBeNull();
   });
 
+  it("identifies a claim without a reference by recipient, year and period", () => {
+    render(<ClaimDecisionControls measureId={fund} claim={{ ...saved, claimReference: null }}
+      currencyCode="USD" canDecide={false} canWrite={false} attachableDocuments={[]} />);
+    const record = screen.getByRole("article", { name: "Claim for Synthetic City, FY26, Q1" });
+    expect(within(record).getByText("Synthetic invoice")).toBeVisible();
+    expect(within(record).queryByRole("button")).toBeNull();
+  });
+
   it("offers backup editing in draft", () => {
     render(<ClaimDecisionControls measureId={fund} claim={saved} currencyCode="USD" canDecide canWrite attachableDocuments={[]} />);
     expect(screen.getByRole("button", { name: "Attach backup" })).toBeVisible();
@@ -164,7 +172,12 @@ describe("claim backup controls", () => {
   });
   it.each(["submitted", "under_review", "approved", "paid", "denied", "withdrawn"])("retains %s backup without edit controls", value => {
     render(<ClaimDecisionControls measureId={fund} claim={{ ...saved, status: value }} currencyCode="USD" canDecide canWrite attachableDocuments={[]} />);
-    expect(screen.getByText("Synthetic invoice")).toBeVisible();
+    const record = within(screen.getByRole("article", { name: "Claim C1 for Synthetic City" }));
+    expect(record.getByText("Synthetic invoice")).toBeVisible();
+    if (["paid", "denied", "withdrawn"].includes(value)) {
+      expect(record.getByText(new RegExp(`^${value}$`, "i"))).toBeVisible();
+      expect(record.queryByRole("button")).toBeNull();
+    }
     expect(screen.queryByRole("button", { name: "Attach backup" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Detach" })).toBeNull();
     const note = screen.getByText(/Backup is fixed after submission/);
