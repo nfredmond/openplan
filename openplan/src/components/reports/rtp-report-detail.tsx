@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ReportArtifactPreview } from "@/app/(app)/reports/[reportId]/_components/report-artifact-preview";
 import { ArrowRight, BookOpenText, FileOutput, Route as RouteIcon } from "lucide-react";
 import { ReportDetailControls } from "@/components/reports/report-detail-controls";
+import { ReportReadOnlyDetails } from "@/components/reports/report-read-only-details";
 import { RtpReportSectionControls } from "@/components/reports/rtp-report-section-controls";
 import { RecordHubHeader } from "@/components/ui/record-hub-header";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -90,6 +91,8 @@ function formatCurrency(value: number | null | undefined) {
 }
 
 export function RtpReportDetail({
+  canWrite = false,
+  permissionsUnavailable = false,
   report,
   workspace,
   cycle,
@@ -100,6 +103,8 @@ export function RtpReportDetail({
   generationContext,
   currentContext,
 }: {
+  canWrite?: boolean;
+  permissionsUnavailable?: boolean;
   report: {
     id: string;
     title: string;
@@ -448,7 +453,8 @@ export function RtpReportDetail({
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[22rem_minmax(0,1fr)]">
         <div className="space-y-6">
-          <ReportDetailControls
+          <div id="report-controls">
+          {canWrite ? <ReportDetailControls
             report={{
               id: report.id,
               title: report.title,
@@ -461,7 +467,8 @@ export function RtpReportDetail({
               detail: releaseReviewSummary.detail,
               nextActionLabel: releaseReviewSummary.nextActionLabel,
             }}
-          />
+          /> : <ReportReadOnlyDetails report={report} permissionsUnavailable={permissionsUnavailable} />}
+          </div>
 
           <article className="module-operator-card">
             <div className="flex items-center gap-3">
@@ -762,12 +769,12 @@ export function RtpReportDetail({
             <div className="module-section-header">
               <div className="module-section-heading">
                 <h2 className="module-section-title">Packet structure</h2>
-                <p className="module-section-description">Tune packet structure here, then reset back to the current cycle-stage preset when needed.</p>
+                <p className="module-section-description">{canWrite ? "Tune packet structure here, then reset back to the current cycle-stage preset when needed." : "Review the saved section order and inclusion below."}</p>
               </div>
             </div>
             {sections.length === 0 ? (
               <EmptyState title="No sections configured" description="This packet record has no sections yet." compact />
-            ) : (
+            ) : canWrite ? (
               <RtpReportSectionControls
                 reportId={report.id}
                 cycleStatus={cycle?.status ?? null}
@@ -780,12 +787,13 @@ export function RtpReportDetail({
                   configJson: section.config_json ?? {},
                 }))}
               />
-            )}
+            ) : null}
             {sections.length > 0 ? (
               <div className="mt-4 space-y-2 border-t border-border/50 pt-4">
                 {sections.map((section) => (
                   <div key={`${section.id}-descriptor`} className="text-xs text-muted-foreground">
                     <span className="font-semibold text-foreground">{section.title}</span>, {describeReportSectionKey(section.section_key)}
+                    {!canWrite ? <span> | {section.enabled ? "Included" : "Excluded"} | Order {section.sort_order + 1}</span> : null}
                   </div>
                 ))}
               </div>

@@ -5,7 +5,9 @@ import Link from "next/link";
 import { CartographicSurfaceWide } from "@/components/cartographic/cartographic-surface-wide";
 import { PilotWorkflowHandoff } from "@/components/operations/pilot-workflow-handoff";
 import { ReportDetailControls, type ReportSafetyIngestOption } from "@/components/reports/report-detail-controls";
-import { ReportNarrativeDraftPanel } from "@/components/reports/report-narrative-draft-panel";
+import { DraftGroundingLine, ReportNarrativeDraftPanel } from "@/components/reports/report-narrative-draft-panel";
+import { stripFactCitationTokens } from "@/lib/grants/narrative-grounding";
+import { ReportReadOnlyDetails } from "@/components/reports/report-read-only-details";
 import { RecordHubHeader } from "@/components/ui/record-hub-header";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
@@ -74,6 +76,8 @@ const REPORT_HEADER_ANCHORS = [
 ] as const;
 
 type ReportStandardDetailProps = {
+  canWrite?: boolean;
+  permissionsUnavailable?: boolean;
   guidedComparison?: ComponentProps<typeof ReportDetailControls>["guidedComparison"];
   /**
    * The page's query string. The active tab is read out of it here rather than
@@ -123,6 +127,8 @@ type ReportStandardDetailProps = {
 };
 
 export function ReportStandardDetail({
+  canWrite = false,
+  permissionsUnavailable = false,
   guidedComparison,
   searchParams,
   unreadableByTab,
@@ -267,7 +273,7 @@ export function ReportStandardDetail({
       {/* Above the tab strip on purpose: generating the packet, and the
           drift it reports, apply to the whole report whichever tab is open. */}
       <div id="report-controls">
-        <ReportDetailControls
+        {canWrite ? <ReportDetailControls
           report={{
             id: report.id,
             title: report.title,
@@ -288,7 +294,7 @@ export function ReportStandardDetail({
           safetyIngestOptions={safetyIngestOptions}
           safetyIngestSelections={safetyIngestSelections}
           initialSafetyIngestId={initialSafetyIngestId}
-        />
+        /> : <ReportReadOnlyDetails report={report} permissionsUnavailable={permissionsUnavailable} />}
       </div>
 
       <PageTabNav
@@ -393,7 +399,25 @@ export function ReportStandardDetail({
         comparisonDigest={currentReportComparisonDigest}
       />
 
-      {narrativeDraftPanelProps ? <ReportNarrativeDraftPanel {...narrativeDraftPanelProps} /> : null}
+      {narrativeDraftPanelProps ? canWrite
+        ? <ReportNarrativeDraftPanel {...narrativeDraftPanelProps} />
+        : <article id="report-narrative-draft-panel" className="module-section-surface">
+            <h2 className="module-section-title">Section narrative drafts</h2>
+            <p>Saved drafts are read-only. Only accepted drafts appear in generated packets.</p>
+            {narrativeDraftPanelProps.sections.map((section) => {
+              const draft = narrativeDraftPanelProps.initialDrafts[section.sectionKey];
+              return <div key={section.sectionKey} className="mt-4 space-y-2">
+                <h3>{section.title}</h3>
+                {draft ? <>
+                  <p>Saved draft status: {draft.status}.</p>
+                  {draft.model ? <p>Draft model: {draft.model}</p> : null}
+                  <DraftGroundingLine draft={draft} anchorId={`narrative-grounding-line-${section.sectionKey}`} />
+                  <p className="whitespace-pre-wrap">{stripFactCitationTokens(draft.accepted_markdown ?? draft.draft_markdown)}</p>
+                </> : <p>No saved draft.</p>}
+              </div>;
+            })}
+          </article>
+        : null}
 
       <ReportNavigationPreview {...navigationPreviewProps} />
       </PageTabPanel>

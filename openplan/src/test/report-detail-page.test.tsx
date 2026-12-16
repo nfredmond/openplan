@@ -1,3 +1,5 @@
+import { Children, isValidElement, type ComponentProps } from "react";
+import { ReportStandardDetail } from "@/app/(app)/reports/[reportId]/_components/report-standard-detail";
 import type { ProjectStageGateDecisionRow } from "@/lib/stage-gates/decision-queries";
 import { STAGE_GATE_BINDING_WORKSPACE_COLUMNS } from "@/lib/stage-gates/rebind";
 import { exactCountResult } from "./helpers/exact-count-result";
@@ -7,6 +9,8 @@ import { jurisdictionReadinessRegistrySha256 } from "@/lib/jurisdiction-readines
 import { PROJECT_JURISDICTION_COLUMNS } from "@/lib/projects/project-jurisdiction";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { readActiveWorkspaceId } from "@/lib/workspaces/active-workspace";
+vi.mock("@/lib/workspaces/active-workspace", () => ({ readActiveWorkspaceId: vi.fn() }));
 import { guidedReportSelectionFixture, reportId } from "@/test/fixtures/guided-report-evidence";
 import { guidedReportDigest } from "@/lib/reports/guided-comparison-binding";
 vi.mock("server-only", () => ({}));
@@ -29,6 +33,11 @@ const redirectMock = vi.fn((..._args: unknown[]) => {
 });
 const routerRefreshMock = vi.fn();
 
+const narrativeOrderMock = vi.fn();
+const narrativeEqTargetMock = vi.fn(() => ({ order: narrativeOrderMock }));
+const narrativeEqKindMock = vi.fn(() => ({ eq: narrativeEqTargetMock }));
+const narrativeSelectMock = vi.fn(() => ({ eq: narrativeEqKindMock }));
+
 const reportMaybeSingleMock = vi.fn();
 const reportEqMock = vi.fn(() => ({ maybeSingle: reportMaybeSingleMock }));
 const reportSelectMock = vi.fn(() => ({ eq: reportEqMock }));
@@ -36,6 +45,11 @@ const reportSelectMock = vi.fn(() => ({ eq: reportEqMock }));
 const projectMaybeSingleMock = vi.fn();
 const projectEqMock = vi.fn(() => ({ maybeSingle: projectMaybeSingleMock }));
 const projectSelectMock = vi.fn(() => ({ eq: projectEqMock }));
+
+const membershipMaybeSingleMock = vi.fn();
+const membershipEqUserMock = vi.fn(() => ({ maybeSingle: membershipMaybeSingleMock }));
+const membershipEqWorkspaceMock = vi.fn(() => ({ eq: membershipEqUserMock }));
+const membershipSelectMock = vi.fn((_columns: string) => ({ eq: membershipEqWorkspaceMock }));
 
 const workspaceMaybeSingleMock = vi.fn();
 const workspaceEqMock = vi.fn(() => ({ maybeSingle: workspaceMaybeSingleMock }));
@@ -206,6 +220,8 @@ const authGetUserMock = vi.fn();
 const loadWorkspaceOperationsSummaryForWorkspaceMock = vi.fn();
 
 const fromMock = vi.fn((table: string) => {
+  if (table === "workspace_members") return { select: membershipSelectMock };
+  if (table === "document_narrative_drafts") return { select: narrativeSelectMock };
   if (table === "reports") {
     return { select: reportSelectMock };
   }
@@ -499,7 +515,9 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     // end of this file.
     vi.resetAllMocks();
     engagementItemsPaging.reset();
+    vi.mocked(readActiveWorkspaceId).mockResolvedValue("workspace-a");
     guidedPageMocks.realControls = false;
+    narrativeOrderMock.mockResolvedValue({ data: [], error: null });
     guidedPageMocks.verify.mockRejectedValue(new Error("Full guided verification must not run on ordinary page load"));
     guidedPageMocks.bytes.mockRejectedValue(new Error("Worker artifact downloads must not run on ordinary page load"));
 
@@ -1036,6 +1054,9 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
       error: null,
     });
 
+    membershipMaybeSingleMock.mockReset().mockResolvedValue({
+      data: { workspace_id: "workspace-1", user_id: "user-1", role: "member" }, error: null,
+    });
     createClientMock.mockResolvedValue({
       auth: { getUser: authGetUserMock },
       from: fromMock,
@@ -1053,6 +1074,98 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
    * where to look. Keep new assertions in the group they belong to rather than
    * appending them to whichever test is nearest.
    */
+  function expectReportMembershipQuery() {
+    expect(readActiveWorkspaceId).not.toHaveBeenCalled();
+    expect(membershipSelectMock).toHaveBeenCalledWith("workspace_id, user_id, role");
+    expect(membershipEqWorkspaceMock).toHaveBeenCalledWith("workspace_id", "workspace-1");
+    expect(membershipEqUserMock).toHaveBeenCalledWith("user_id", "user-1");
+    expect(membershipMaybeSingleMock).toHaveBeenCalledTimes(1);
+  }
+
+  function selectNarrativeAccessFixture() {
+    guidedPageMocks.realControls = true;
+    sectionsOrderMock.mockResolvedValue({ data: [{ id: "narrative-section", section_key: "status_snapshot",
+      title: "Status snapshot", enabled: true, sort_order: 0, config_json: {} }], error: null });
+    narrativeOrderMock.mockResolvedValue({ data: [{ id: "draft-1", section_key: "status_snapshot",
+      draft_markdown: "Retained synthetic draft for access review.", status: "draft", model: "synthetic" }], error: null });
+  }
+
+  it("defaults standard report detail to read-only when permission props are omitted", async () => {
+    selectNarrativeAccessFixture();
+    const page = await ReportDetailPage({ params: Promise.resolve({ reportId: "72000000-0000-4000-8000-000000000001" }) });
+    const detail = Children.toArray(page.props.children).find((child) => isValidElement(child) && child.type === ReportStandardDetail);
+    if (!isValidElement<ComponentProps<typeof ReportStandardDetail>>(detail)) throw new Error("Standard report detail was not returned");
+    render(<ReportStandardDetail {...detail.props} canWrite={undefined} permissionsUnavailable={undefined} />);
+    expect(guidedPageMocks.controls).not.toHaveBeenCalled();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(screen.getByText("This report is read-only for your account.")).toBeInTheDocument();
+    expect(screen.getByText("Retained synthetic draft for access review.")).toBeInTheDocument();
+  });
+
+  it.each(["owner", "admin", "member"])("renders standard report editors for the report workspace %s", async (role) => {
+    selectNarrativeAccessFixture();
+    membershipMaybeSingleMock.mockResolvedValue({ data: { workspace_id: "workspace-1", user_id: "user-1", role }, error: null });
+    await renderReport("packet");
+    expectReportMembershipQuery();
+    expect(screen.getByRole("button", { name: "Save metadata" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^(Re)?generate (HTML|PDF) packet$/i })).toBeInTheDocument();
+    expect(screen.getByLabelText("Edit Status snapshot draft")).toBeInTheDocument();
+    expect(screen.getByTestId("report-narrative-draft-panel")).toBeInTheDocument();
+    expect(screen.queryByText("This report is read-only for your account.")).not.toBeInTheDocument();
+  });
+
+  it.each(["packet", "evidence", "history"] as const)("keeps standard report records read-only for a viewer on %s", async (tab) => {
+    selectNarrativeAccessFixture();
+    membershipMaybeSingleMock.mockResolvedValue({ data: { workspace_id: "workspace-1", user_id: "user-1", role: "viewer" }, error: null });
+    await renderReport(tab);
+    expectReportMembershipQuery();
+    expect(guidedPageMocks.controls).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Save metadata" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /generate.*packet/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    for (const id of ["report-controls", "detail-title", "detail-summary", "detail-status"]) {
+      expect(document.getElementById(id)).toBeInTheDocument();
+    }
+    expect(document.getElementById("detail-title")).toHaveTextContent("Downtown Safety Packet");
+    expect(document.getElementById("detail-summary")).toHaveTextContent("Report packet summarizing");
+    expect(document.getElementById("detail-status")).toHaveTextContent("Generated");
+    expect(screen.getByText("This report is read-only for your account.")).toBeInTheDocument();
+    if (tab === "packet") {
+      expect(screen.getByRole("link", { name: "Download HTML" })).toHaveAttribute("href",
+        "/api/reports/72000000-0000-4000-8000-000000000001/artifacts/artifact-1/download");
+      expect(screen.getByText("Packet release review")).toBeInTheDocument();
+      expect(screen.getByText("Retained synthetic draft for access review.")).toBeInTheDocument();
+      expect(document.getElementById("report-narrative-draft-panel")).toBeInTheDocument();
+      expect(document.getElementById("narrative-grounding-line-status_snapshot")).toHaveTextContent("Grounding check not recorded");
+    }
+    if (tab === "evidence") expect(screen.getByText("Status snapshot")).toBeInTheDocument();
+    if (tab === "history") expect(document.getElementById("drift-since-generation")).toBeInTheDocument();
+  });
+
+  it.each(["absent", "error", "throw", "wrong workspace", "wrong user", "malformed role", "unknown role"])(
+    "withholds all standard report editors when membership is %s", async (fault) => {
+      selectNarrativeAccessFixture();
+      const member = { workspace_id: "workspace-1", user_id: "user-1", role: "owner" as unknown };
+      if (fault === "wrong workspace") member.workspace_id = "workspace-a";
+      if (fault === "wrong user") member.user_id = "another-user";
+      if (fault === "malformed role") member.role = 42;
+      if (fault === "unknown role") member.role = "reader";
+      if (fault === "throw") membershipMaybeSingleMock.mockRejectedValueOnce(new Error("PRIVATE membership diagnostic"));
+      else membershipMaybeSingleMock.mockResolvedValueOnce({ data: fault === "absent" ? null : member,
+        error: fault === "error" ? { message: "PRIVATE membership diagnostic" } : null });
+      await renderReport("packet");
+      expectReportMembershipQuery();
+      expect(guidedPageMocks.controls).not.toHaveBeenCalled();
+      expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Save metadata|generate.*packet|Accept|Dismiss|draft/i })).not.toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Download HTML" })).toBeInTheDocument();
+      expect(screen.getByText("Retained synthetic draft for access review.")).toBeInTheDocument();
+      expect(screen.queryByText(/PRIVATE membership diagnostic/)).not.toBeInTheDocument();
+      if (!["absent", "unknown role"].includes(fault)) {
+        expect(screen.getByText("Editing permissions could not be verified. Reload this page to try again.")).toBeInTheDocument();
+      }
+    });
+
   it.each(["packet", "evidence", "history"] as const)("loads a saved guided comparison on %s without full verification or worker bytes", async (tab) => {
     const saved = selectGuidedPageFixture();
     await renderReport(tab);
@@ -2122,12 +2235,11 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
       // could not be read.
       expect(notFoundMock).not.toHaveBeenCalled();
       expect(screen.getByText(/The report record could not be read/i)).toBeInTheDocument();
-      expect(
-        screen.getByText(/not a finding that the report was deleted or that it never existed/i)
-      ).toBeInTheDocument();
-      expect(
-        screen.getByText(/permission denied for table "reports"/i)
-      ).toBeInTheDocument();
+      expect(screen.getByText(/We could not confirm whether the report is still available/i)).toBeInTheDocument();
+      expect(screen.getByText(/Reload the page to try again/i)).toBeInTheDocument();
+      expect(screen.getByText(/contact your workspace administrator/i)).toBeInTheDocument();
+      expect(document.body).not.toHaveTextContent(/permission denied|table "reports"|report was deleted/i);
+      expect(document.querySelector("#report-controls")).toBeNull();
     });
 
     /**

@@ -2,6 +2,8 @@ import { exactCountResult } from "./helpers/exact-count-result";
 import { pagingFake } from "./helpers/paging-fake";
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { readActiveWorkspaceId } from "@/lib/workspaces/active-workspace";
+vi.mock("@/lib/workspaces/active-workspace", () => ({ readActiveWorkspaceId: vi.fn() }));
 
 // The real server-page binding helper retains its production server boundary.
 vi.mock("server-only", () => ({}));
@@ -42,6 +44,7 @@ vi.mock("@/lib/reports/guided-comparison-server", () => ({
  * shape, because a test that doubles the loader tests the renderer.
  */
 
+const accessControlState = vi.hoisted(() => ({ real: false }));
 const createClientMock = vi.fn();
 const notFoundMock = vi.fn(() => {
   throw new Error("notFound");
@@ -133,6 +136,11 @@ const rtpCycleMaybeSingleMock = vi.fn();
 const rtpCycleEqMock = vi.fn(() => ({ maybeSingle: rtpCycleMaybeSingleMock }));
 const rtpCycleSelectMock = vi.fn(() => ({ eq: rtpCycleEqMock }));
 
+const membershipMaybeSingleMock = vi.fn();
+const membershipEqUserMock = vi.fn(() => ({ maybeSingle: membershipMaybeSingleMock }));
+const membershipEqWorkspaceMock = vi.fn(() => ({ eq: membershipEqUserMock }));
+const membershipSelectMock = vi.fn((_columns: string) => ({ eq: membershipEqWorkspaceMock }));
+
 const workspaceMaybeSingleMock = vi.fn();
 const workspaceEqMock = vi.fn(() => ({ maybeSingle: workspaceMaybeSingleMock }));
 const workspaceSelectMock = vi.fn(() => ({ eq: workspaceEqMock }));
@@ -185,6 +193,7 @@ const rtpBillingInvoicesInMock = vi.fn();
 const rtpBillingInvoicesSelectMock = vi.fn(() => ({ in: (...args: unknown[]) => rtpBillingInvoicesInMock(...args).then(exactCountResult) }));
 
 const fromMock = vi.fn((table: string) => {
+  if (table === "workspace_members") return { select: membershipSelectMock };
   if (table === "reports") return { select: reportSelectMock };
   if (table === "projects") return { select: projectSelectMock };
   if (table === "rtp_cycles") return { select: rtpCycleSelectMock };
@@ -230,13 +239,17 @@ vi.mock("@/lib/operations/workspace-summary", async () => {
   };
 });
 
-vi.mock("@/components/reports/report-detail-controls", () => ({
-  ReportDetailControls: () => null,
-}));
+vi.mock("@/components/reports/report-detail-controls", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/components/reports/report-detail-controls")>();
+  return { ReportDetailControls: (props: Parameters<typeof actual.ReportDetailControls>[0]) =>
+    accessControlState.real ? <actual.ReportDetailControls {...props} /> : null };
+});
 
-vi.mock("@/components/reports/rtp-report-section-controls", () => ({
-  RtpReportSectionControls: () => null,
-}));
+vi.mock("@/components/reports/rtp-report-section-controls", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/components/reports/rtp-report-section-controls")>();
+  return { RtpReportSectionControls: (props: Parameters<typeof actual.RtpReportSectionControls>[0]) =>
+    accessControlState.real ? <actual.RtpReportSectionControls {...props} /> : null };
+});
 
 import ReportDetailPage from "@/app/(app)/reports/[reportId]/page";
 
@@ -247,8 +260,13 @@ async function renderPage() {
 describe("the RTP branch of the report detail page does not publish a failed read as drift", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    accessControlState.real = false;
     engagementItemsPaging.reset();
+    vi.mocked(readActiveWorkspaceId).mockResolvedValue("workspace-a");
 
+    membershipMaybeSingleMock.mockReset().mockResolvedValue({
+      data: { workspace_id: "workspace-1", user_id: "user-1", role: "member" }, error: null,
+    });
     createClientMock.mockResolvedValue({
       auth: { getUser: authGetUserMock },
       from: fromMock,
@@ -339,6 +357,55 @@ describe("the RTP branch of the report detail page does not publish a failed rea
    * the live reads did — so asserting on a label would have passed with the row
    * withheld and proved nothing. Only `compareCountMetric` emits "Still 42."
    */
+  function expectRtpMembershipQuery() {
+    expect(readActiveWorkspaceId).not.toHaveBeenCalled();
+    expect(membershipSelectMock).toHaveBeenCalledWith("workspace_id, user_id, role");
+    expect(membershipEqWorkspaceMock).toHaveBeenCalledWith("workspace_id", "workspace-1");
+    expect(membershipEqUserMock).toHaveBeenCalledWith("user_id", "user-1");
+    expect(membershipMaybeSingleMock).toHaveBeenCalledTimes(1);
+  }
+
+  it.each(["owner", "admin", "member"])("renders RTP report and section editors for the report workspace %s", async (role) => {
+    accessControlState.real = true;
+    membershipMaybeSingleMock.mockResolvedValue({ data: { workspace_id: "workspace-1", user_id: "user-1", role }, error: null });
+    await renderPage();
+    expectRtpMembershipQuery();
+    expect(screen.getByRole("button", { name: "Save metadata" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^(Re)?generate (HTML|PDF) packet$/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Save.*section/i })).toBeInTheDocument();
+    expect(screen.getAllByRole("checkbox")).toHaveLength(2);
+  });
+
+  it.each(["viewer", "reader", "absent", "error", "throw", "wrong workspace", "wrong user", "malformed role"])(
+    "retains RTP packet access without editors when membership is %s", async (fault) => {
+      accessControlState.real = true;
+      const member = { workspace_id: "workspace-1", user_id: "user-1", role: "owner" as unknown };
+      if (fault === "viewer" || fault === "reader") member.role = fault;
+      if (fault === "wrong workspace") member.workspace_id = "workspace-a";
+      if (fault === "wrong user") member.user_id = "another-user";
+      if (fault === "malformed role") member.role = 42;
+      if (fault === "throw") membershipMaybeSingleMock.mockRejectedValueOnce(new Error("PRIVATE RTP membership diagnostic"));
+      else membershipMaybeSingleMock.mockResolvedValueOnce({ data: fault === "absent" ? null : member,
+        error: fault === "error" ? { message: "PRIVATE RTP membership diagnostic" } : null });
+      await renderPage();
+      expectRtpMembershipQuery();
+      expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+      expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Save metadata|generate.*packet|Save.*section|preset/i })).not.toBeInTheDocument();
+      for (const id of ["report-controls", "detail-title", "detail-summary", "detail-status"]) {
+        expect(document.getElementById(id)).toBeInTheDocument();
+      }
+      expect(screen.getByRole("link", { name: "Download HTML" })).toHaveAttribute("href",
+        "/api/reports/72000000-0000-4000-8000-000000000001/artifacts/artifact-1/download");
+      expect(screen.getByRole("link", { name: "Open compiled digital RTP" })).toHaveAttribute("href", "/rtp/cycle-1/document");
+      expect(screen.getByText("Fiscal constraint", { selector: "span" }).parentElement).toHaveTextContent("Included | Order 2");
+      expect(screen.getAllByText(/Still 42\./).length).toBeGreaterThan(0);
+      expect(screen.queryByText(/PRIVATE RTP membership diagnostic/)).not.toBeInTheDocument();
+      if (!["viewer", "reader", "absent"].includes(fault)) {
+        expect(screen.getByText("Editing permissions could not be verified. Reload this page to try again.")).toBeInTheDocument();
+      }
+    });
+
   it("still publishes the ordinary drift verdicts when every read SUCCEEDS", async () => {
     await renderPage();
 

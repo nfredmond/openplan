@@ -99,6 +99,7 @@ import {
   buildReportUnreadableByTab,
 } from "./_components/_read-failures";
 import { ReportStandardDetail } from "./_components/report-standard-detail";
+import { loadReportPermissions } from "./_components/report-permissions";
 import { loadSpecializedReportPage } from "@/components/reports/specialized-report-page";
 import { PlanningContextStripForProject } from "@/components/projects/planning-context-strip";
 import { CAMPAIGN_ITEM_SUMMARY_COLUMNS, readEveryCampaignItem } from "@/lib/engagement/campaign-item-reads";
@@ -113,13 +114,9 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
 
   const reportResult = await loadReportDetailRowForRequest(reportId); // one read, shared with layout.tsx
 
-  // A 404 on a FAILED read is the same defect wearing a different face: it tells
-  // a planner "this report does not exist" when the truth is "this report could
-  // not be read". A genuine absence still 404s below; a failed read renders the
-  // page shell and says which one happened. This is an internal page, so the
-  // database's own message is shown to the person who can act on it.
+  // A failed read cannot establish whether the record exists or who may see it.
   if (reportResult.error) {
-    return <ReportUnreadableShell message={reportResult.error.message} />;
+    return <ReportUnreadableShell />;
   }
 
   const report = reportResult.data;
@@ -130,6 +127,8 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
 
   const specializedReport = await loadSpecializedReportPage(supabase, report, user.id, query);
   if (specializedReport) return specializedReport;
+
+  const reportPermissions = await loadReportPermissions(supabase, report.workspace_id, user.id);
 
   /**
    * What this render could not read. Everything below is a side panel or a
@@ -605,6 +604,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
       <>
       <ReportReadFailureDisclosure reads={reads} />
       <RtpReportDetail
+        {...reportPermissions}
         report={report}
         workspace={workspace}
         cycle={rtpCycle}
@@ -1262,6 +1262,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
     <>
     <PlanningContextStripForProject requestedProjectId={query.projectId} project={project} error={projectResult.error} className="mb-4" /><ReportReadFailureDisclosure reads={reads} />
     <ReportStandardDetail
+      {...reportPermissions}
       guidedComparison={guidedPanel}
       searchParams={query}
       unreadableByTab={buildReportUnreadableByTab({ artifactsUnreadable, sectionsUnreadable, projectRecordsUnreadable: projectRecordReadFailures.size > 0, stageGatesUnreadable: Boolean(stageGateLiveReadFailure), crashEvidenceUnreadable: Boolean(safetyEvidenceLiveReadFailure) })}
