@@ -30,7 +30,7 @@ jobs:
         with:
           persist-credentials: false
           path: operator
-          fetch-depth: 32
+          fetch-depth: 128
           sparse-checkout: qa-harness/isolated-rehearsal
       - uses: actions/checkout@v6
         with:
