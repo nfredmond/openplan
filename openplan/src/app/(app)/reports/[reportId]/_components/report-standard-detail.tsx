@@ -39,7 +39,6 @@ import { ReportPacketReview } from "./report-packet-review";
 import { ReportProvenanceAudit } from "./report-provenance-audit";
 import type {
   EngagementCampaignLinkRow,
-  LinkedRunRow,
   ReportArtifact,
   ReportProjectRow,
   ReportRow,
@@ -96,7 +95,7 @@ type ReportStandardDetailProps = {
   report: ReportRow;
   project: ReportProjectRow | null;
   workspace: { name: string | null } | null;
-  runs: LinkedRunRow[];
+  savedRunCount: number;
   /** Succeeded worker model runs the attach control may cite (engine + status shown). */
   citeableModelRuns?: Array<{ id: string; title: string; engineKey: string; status: string }>;
   /** Model runs this report currently cites, in citation order. */
@@ -139,7 +138,7 @@ export function ReportStandardDetail({
   report,
   project,
   workspace,
-  runs,
+  savedRunCount,
   citeableModelRuns = [],
   citedModelRunIds = [],
   citedModelRunDetails = [],
@@ -334,7 +333,7 @@ export function ReportStandardDetail({
           <p className="module-summary-label">
             {isCampaignTarget ? "Engagement campaign" : "Project"}
           </p>
-          <p className="module-summary-value truncate text-xl">
+          <p className="module-summary-value whitespace-normal text-base leading-snug [overflow-wrap:anywhere]">
             {isCampaignTarget
               ? engagementCampaign?.title ?? "Unknown campaign"
               : project?.name ?? "Unknown"}
@@ -342,14 +341,14 @@ export function ReportStandardDetail({
         </div>
         <div className="module-summary-card">
           <p className="module-summary-label">Workspace</p>
-          <p className="module-summary-value truncate text-xl">
+          <p className="module-summary-value whitespace-normal text-base leading-snug [overflow-wrap:anywhere]">
             {workspace?.name ?? "Unknown"}
           </p>
         </div>
         <div className="module-summary-card">
           <p className="module-summary-label">Linked runs</p>
           <p className="module-summary-value text-xl tabular-nums">
-            {citationLinksUnreadable ? "Unavailable" : runs.length}
+            {citationLinksUnreadable ? "Unavailable" : savedRunCount}
           </p>
         </div>
         <div className="module-summary-card">
@@ -452,12 +451,18 @@ export function ReportStandardDetail({
       </PageTabPanel>
 
       <PageTabPanel tabKey="evidence" active={activeTab === "evidence"}>
-      <ReportCompositionAudit {...compositionAuditProps} citationLinksUnreadable={citationLinksUnreadable} />
+      <ReportCompositionAudit
+        {...compositionAuditProps}
+        savedRunCount={savedRunCount}
+        canWrite={canWrite}
+        citationLinksUnreadable={citationLinksUnreadable}
+      />
       </PageTabPanel>
 
       <PageTabPanel tabKey="history" active={activeTab === "history"}>
       <ReportProvenanceAudit
         {...provenanceAuditProps}
+        savedRunCount={savedRunCount}
         citationLinksUnreadable={citationLinksUnreadable}
         driftActionByKey={driftActionByKey}
         comparisonDigest={currentReportComparisonDigest}

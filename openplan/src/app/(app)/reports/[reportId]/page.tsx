@@ -67,6 +67,8 @@ import {
   buildCurrentProjectRecordEntry,
   formatCompactDateTime,
   loadAiNarrativeDraftPanelInputs,
+  loadReportAnalysisRuns,
+  retainedRunCount,
   loadProjectFundingSourceRows,
   summarizeProjectRecordDrift,
   summarizeScenarioSources,
@@ -78,7 +80,6 @@ import type {
   EngagementCampaignLinkRow,
   EngagementCategoryRow,
   EngagementItemRow,
-  LinkedRunRow,
   ProjectRecordSnapshotEntry,
   ProjectRecordSnapshotKey,
   ReportArtifact,
@@ -338,22 +339,23 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
     error: reportRunCitationLinks.error ? { message: "Saved run citations could not be read." } : null,
   });
   const reportRunLinks = reportRunCitationLinks.links;
+  // Saved links outlive the records a reader can still open. Count every kind
+  // once, even if a run's details are unavailable.
+  const savedRunCount = reportRunLinks.length;
   const runIds = reportRunLinks.map((item) => item.run_id).filter((value): value is string => Boolean(value));
-  const runsResult = runIds.length
-    ? await supabase
-        .from("runs")
-        .select("id, title, summary_text, metrics, created_at")
-        .in("id", runIds)
-    : { data: [], error: null };
-  const { citedModelRuns, citedCountyRuns } = await resolveCitedRuns(supabase, reportRunLinks);
+  const runs = await loadReportAnalysisRuns(supabase, report.workspace_id, runIds);
+  const resolution = await resolveCitedRuns(supabase, reportRunLinks);
   // Typed evidence must belong to the report's project as well as its workspace.
   const citeableModelRuns = !report.rtp_cycle_id && report.project_id
     ? await loadCiteableModelRuns(supabase, { projectId: report.project_id }) : [];
 
   // Display labels may include older cited runs without adding them to the
   // writer's 50-item picker. Require both scopes before using loaded details.
+  const citedModelRuns = resolution.citedModelRuns.filter(
+    (run) => Boolean(report.project_id) && run.workspace_id === report.workspace_id && run.project_id === report.project_id
+  );
+  const citedCountyRuns = resolution.citedCountyRuns.filter((run) => run.workspace_id === report.workspace_id);
   const citedModelRunDetails = citedModelRuns
-    .filter((run) => Boolean(report.project_id) && run.workspace_id === report.workspace_id && run.project_id === report.project_id)
     .map((run) => ({ id: run.id, title: run.run_title, engineKey: run.engine_key, status: run.status }));
 
   const sectionList = sections ?? [];
@@ -373,12 +375,8 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
         .maybeSingle()
     : { data: null, error: null };
 
-  const runMap = new Map((runsResult.data ?? []).map((run) => [run.id, run]));
-  const runs = reportRunLinks
-    .map((link): LinkedRunRow | null => (link.run_id ? runMap.get(link.run_id) ?? null : null))
-    .filter((item): item is LinkedRunRow => Boolean(item));
   // Typed citations resolved for display: kind label + honest title/status.
-  const typedRunCitations = buildTypedRunCitations(reportRunLinks, citedModelRuns, citedCountyRuns);
+  const typedRunCitations = buildTypedRunCitations(reportRunLinks, citedModelRuns, citedCountyRuns, resolution);
   const citedModelRunIdsInOrder = typedRunCitations.filter((citation) => citation.kind === "model").map((citation) => citation.runId);
   const agreementPanel = await loadReportDualDemandAgreementPanel({ supabase, modelRunIds: citedModelRunIdsInOrder, workspaceId: report.workspace_id, projectId: project?.id ?? null, reportMetadata: report.metadata_json });
   let guidedSelection: GuidedComparisonSelectionV1 | null = null;
@@ -614,7 +612,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
       : null;
     return (
       <>
-      <ReportReadFailureDisclosure reads={reads} />
+      <ReportReadFailureDisclosure reads={reads} workspaceUnavailable={Boolean(workspaceReadError)} />
       <RtpReportDetail
         {...reportPermissions}
         report={report}
@@ -716,7 +714,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
   const runTitleById = new Map(runs.map((run) => [run.id, run.title]));
   const liveScenarioSetIds = scenarioSetLinks.map((item) => item.scenarioSetId);
   const liveEvidenceChainSummary = buildEvidenceChainSummary({
-    linkedRunCount: runs.length,
+    linkedRunCount: savedRunCount,
     scenarioSetLinks,
     projectRecordsSnapshot: {
       deliverables:
@@ -1034,9 +1032,12 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
     ],
   ]);
 
+  const storedCount = retainedRunCount(sourceContext);
   const evidenceChainSummary = storedEvidenceChainSummary ?? liveEvidenceChainSummary;
+  const summaryWithCount = { ...evidenceChainSummary, linkedRunCount: storedCount ?? liveEvidenceChainSummary.linkedRunCount };
   const evidenceSummaryDigest = describeEvidenceChainSummary(
-    sourceContext && (!citationLinksUnreadable || storedEvidenceChainSummary) ? evidenceChainSummary : null
+    sourceContext && (!citationLinksUnreadable || (storedEvidenceChainSummary && storedCount !== null))
+      ? summaryWithCount : null
   );
   const driftItems: DriftItem[] = [];
   const frozenGuided = objectRecord(latestArtifact?.metadata_json?.guidedComparisonSelectionV1);
@@ -1254,7 +1255,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
   const narrativeDraftPanelProps = await loadAiNarrativeDraftPanelInputs(supabase, report, sectionList);
   return (
     <>
-    <PlanningContextStripForProject requestedProjectId={query.projectId} project={project} error={projectResult.error} className="mb-4" /><ReportReadFailureDisclosure reads={reads} />
+    <PlanningContextStripForProject requestedProjectId={query.projectId} project={project} error={projectResult.error} className="mb-4" /><ReportReadFailureDisclosure reads={reads} workspaceUnavailable={Boolean(workspaceReadError)} />
     <ReportStandardDetail
       {...reportPermissions}
       guidedComparison={guidedPanel}
@@ -1263,7 +1264,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
       report={report}
       project={project}
       workspace={workspace}
-      runs={runs}
+      savedRunCount={savedRunCount}
       latestArtifact={latestArtifact}
       fundingSnapshot={fundingSnapshot}
       sourceReviewSummary={sourceReviewSummary}
@@ -1291,7 +1292,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
         enabledSectionsCount: enabledSections,
         runs,
         typedCitations: typedRunCitations,
-        artifactList,
+        artifactList, artifactsUnreadable, sectionsUnreadable,
       }}
       provenanceAuditProps={{
         runAudit,

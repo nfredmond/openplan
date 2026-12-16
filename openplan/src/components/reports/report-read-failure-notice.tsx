@@ -22,11 +22,19 @@ import type { ReadFailureLog } from "@/lib/ui/read-failures";
  * A loaded report can name partial reads in the shared disclosure. A failed
  * report lookup cannot establish membership, so its shell omits diagnostics.
  */
-export function ReportReadFailureDisclosure({ reads }: { reads: ReadFailureLog }) {
+export function ReportReadFailureDisclosure({
+  reads,
+  workspaceUnavailable = false,
+}: {
+  reads: ReadFailureLog;
+  workspaceUnavailable?: boolean;
+}) {
   return (
     <ReadFailureNotice
       className="mb-4"
       reads={reads}
+      showTechnicalDetails={false}
+      description={workspaceUnavailable ? `${reads.describe()} The workspace review template could not be read.` : undefined}
       title="Part of this report could not be read"
     />
   );

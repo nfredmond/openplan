@@ -1242,6 +1242,102 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     }
   });
 
+  it("shows full project and workspace names in the packet summary", async () => {
+    const projectName = "Upper Valley floodplain and community access planning study";
+    const workspaceName = "WesternRegionalTransportationPlanningPartnership";
+    projectMaybeSingleMock.mockResolvedValueOnce({ data: { ...(await projectMaybeSingleMock()).data, name: projectName }, error: null });
+    workspaceMaybeSingleMock.mockResolvedValueOnce({ data: { ...(await workspaceMaybeSingleMock()).data, name: workspaceName }, error: null });
+    await renderReport("packet");
+    for (const [label, name] of [["Project", projectName], ["Workspace", workspaceName]]) {
+      const card = screen.getByText(label, { selector: ".module-summary-label" }).parentElement!;
+      const value = within(card).getByText(name);
+      expect(value).toHaveClass("module-summary-value", "whitespace-normal", "[overflow-wrap:anywhere]");
+      expect(value).not.toHaveClass("truncate");
+    }
+  });
+
+  it.each(["viewer", "unknown", "member"])("gives achievable instructions for an empty report as %s", async (access) => {
+    membershipMaybeSingleMock.mockResolvedValue({ data: access === "unknown" ? null :
+      { workspace_id: "workspace-1", user_id: "user-1", role: access }, error: null });
+    artifactsOrderMock.mockResolvedValueOnce({ data: [], error: null });
+    await renderReport("evidence");
+    expect(screen.getByText("No linked runs")).toBeInTheDocument();
+    expect(screen.getByText("No artifacts yet")).toBeInTheDocument();
+    if (access === "member") {
+      expect(screen.getByText(/Use the generation control/)).toBeInTheDocument();
+      expect(screen.getByText(/Attach analysis runs when creating a report/)).toBeInTheDocument();
+      expect(screen.queryByText(/A report editor can generate/)).not.toBeInTheDocument();
+    } else {
+      expect(screen.getByText("This report has no saved analysis runs.")).toBeInTheDocument();
+      expect(screen.getByText("A report editor can generate the first packet.")).toBeInTheDocument();
+      expect(screen.queryByText(/Use the generation control|Attach analysis runs/)).not.toBeInTheDocument();
+    }
+  });
+
+  it("withholds first packet advice after the saved files fail to load", async () => {
+    artifactsOrderMock.mockResolvedValueOnce({ data: null, error: { message: "private saved file diagnostic" } });
+    await renderReport("evidence");
+    expect(screen.getByText("Saved report files could not be read. Reload this page to try again.")).toBeInTheDocument();
+    expect(screen.queryByText(/No artifacts yet|Use the generation control|A report editor can generate/)).not.toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent("private saved file diagnostic");
+  });
+
+  it("keeps unreadable sections distinct from an empty report", async () => {
+    sectionsOrderMock.mockResolvedValueOnce({ data: null, error: { message: "private section diagnostic" } });
+    await renderReport("evidence");
+    expect(screen.getByText("Packet sections").parentElement).toHaveTextContent("Section count unavailable");
+    expect(screen.queryByText("0/0 enabled")).not.toBeInTheDocument();
+    expect(screen.getByText("Generated artifacts")).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent("private section diagnostic");
+  });
+
+  it("does not point a reader to absent history beneath an empty run audit", async () => {
+    membershipMaybeSingleMock.mockResolvedValue({ data: { workspace_id: "workspace-1", user_id: "user-1", role: "viewer" }, error: null });
+    artifactsOrderMock.mockResolvedValueOnce({ data: [], error: null });
+    await renderReport("history");
+    expect(screen.getByText("No linked model run")).toBeInTheDocument();
+    expect(screen.getByText("No model run is cited in this report.")).toBeInTheDocument();
+    expect(screen.queryByText(/run gate to list|provenance remains below/)).not.toBeInTheDocument();
+  });
+
+  it("retains the stored summary when current citation links cannot be checked", async () => {
+    selectNarrativeAccessFixture();
+    membershipMaybeSingleMock.mockResolvedValue({ data: { workspace_id: "workspace-1", user_id: "user-1", role: "viewer" }, error: null });
+    reportRunsOrderMock.mockResolvedValueOnce({ data: null, count: null, error: { message: "private citation failure" } });
+    const saved = (await artifactsOrderMock()).data[0];
+    artifactsOrderMock.mockResolvedValueOnce({ data: [{ ...saved, metadata_json: { sourceContext: {
+      ...saved.metadata_json.sourceContext, linkedRunCount: 4, evidenceChainSummary: { linkedRunCount: 4, scenarioSetLinkCount: 2 },
+    } } }], error: null });
+    await renderReport("packet");
+    expect(screen.getByText("Linked runs").parentElement).toHaveTextContent("Unavailable");
+    const summary = screen.getByRole("region", { name: "Saved evidence summary" });
+    expect(summary).toHaveTextContent("4 linked runs");
+    expect(summary).toHaveTextContent("2 scenario sets");
+    expect(summary).not.toHaveTextContent("0 linked runs");
+    expect(screen.getByRole("link", { name: "Download HTML" })).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent("private citation failure");
+    expect(guidedPageMocks.controls).not.toHaveBeenCalled();
+  });
+
+  it.each([undefined, -1, 3.5, "4"] as const)(
+    "withholds an incomplete stored run count of %s after live citation failure", async (linkedRunCount) => {
+      selectNarrativeAccessFixture();
+      membershipMaybeSingleMock.mockResolvedValue({ data: { workspace_id: "workspace-1", user_id: "user-1", role: "viewer" }, error: null });
+      reportRunsOrderMock.mockResolvedValue({ data: null, count: null, error: { message: "private citation failure" } });
+      const saved = (await artifactsOrderMock()).data[0];
+      artifactsOrderMock.mockResolvedValue({ data: [{ ...saved, metadata_json: {
+        sourceContext: { evidenceChainSummary: { linkedRunCount } },
+      } }], error: null });
+      await renderReport("packet");
+      expect(screen.queryByRole("region", { name: "Saved evidence summary" })).not.toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Download HTML" })).toBeInTheDocument();
+      cleanup();
+      await renderReport("history");
+      expect(screen.getByText("Linked runs").parentElement).toHaveTextContent("Unavailable");
+      expect(screen.getByText(/^Unavailable runs,/)).toBeInTheDocument();
+    }
+  );
+
   it("shows the evidence summary for a reader after a complete empty citation read", async () => {
     selectNarrativeAccessFixture();
     membershipMaybeSingleMock.mockResolvedValue({ data: { workspace_id: "workspace-1", user_id: "user-1", role: "viewer" }, error: null });
@@ -1766,7 +1862,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
       run_id: "run-1", model_run_id: null, county_run_id: null, sort_order: 0,
     }], error: null });
     await ReportDetailPage({ params: Promise.resolve({ reportId: "72000000-0000-4000-8000-000000000001" }) });
-    expect(runsSelectMock).toHaveBeenCalledWith("id, title, summary_text, metrics, created_at");
+    expect(runsSelectMock).toHaveBeenCalledWith("id, workspace_id, title, summary_text, metrics, created_at");
   });
 
   it("shows the engagement source, its public page access, and why the report exists", async () => {
@@ -2297,6 +2393,8 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
       screen.getAllByText(/workspace review template could not be read/i)
         .length
     ).toBeGreaterThan(0);
+    const notice = screen.getByText("Part of this report could not be read").closest('[role="alert"]');
+    expect(notice).toHaveTextContent("The workspace review template could not be read.");
     expect(screen.queryByText(/permission denied for table workspaces/i)).not.toBeInTheDocument();
     expect(stageGateSelectMock).not.toHaveBeenCalled();
   });
@@ -2436,18 +2534,16 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
       ).toHaveLength(0);
       expect(screen.queryAllByText(/No live source drift is currently visible/i)).toHaveLength(0);
 
-      // (b) the failure is disclosed, by name and with the database's own
-      // message — this is an internal page, so the reader is the person who can
-      // act on it.
+      // Identify the unavailable source without disclosing a database message.
       expect(
         screen.getAllByText(/Part of this report could not be read/i).length
       ).toBeGreaterThan(0);
       expect(
         screen.getAllByText(/this report's generated packets/i).length
       ).toBeGreaterThan(0);
-      expect(
-        screen.getAllByText(/permission denied for table "report_artifacts"/i).length
-      ).toBeGreaterThan(0);
+      expect(document.body).not.toHaveTextContent(/permission denied for table "report_artifacts"/i);
+      expect(document.body).toHaveTextContent("If the problem continues, contact your workspace administrator.");
+      expect(document.body).not.toHaveTextContent("Technical detail for whoever runs this deployment");
       expect(
         screen.getAllByText(/could not be read, so neither the latest packet nor its freshness/i)
           .length
@@ -2561,13 +2657,13 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
         screen.queryByText(/Funding counts, posture labels, and reimbursement state still match/i)
       ).not.toBeInTheDocument();
 
-      // (b) Disclosed by name, with the database's own message — internal page.
+      // Identify the unavailable source without disclosing a database message.
       expect(
         screen.getAllByText(/this project's live funding awards, opportunities and invoices/i).length
       ).toBeGreaterThan(0);
-      expect(
-        screen.getAllByText(/permission denied for table "funding_awards"/i).length
-      ).toBeGreaterThan(0);
+      expect(document.body).not.toHaveTextContent(/permission denied for table "funding_awards"/i);
+      expect(document.body).toHaveTextContent("If the problem continues, contact your workspace administrator.");
+      expect(document.body).not.toHaveTextContent("Technical detail for whoever runs this deployment");
     });
 
     it("still 404s on a genuine absence", async () => {

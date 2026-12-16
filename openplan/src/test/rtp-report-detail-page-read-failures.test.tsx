@@ -406,6 +406,14 @@ describe("the RTP branch of the report detail page does not publish a failed rea
       }
     });
 
+  it("names an unavailable workspace review template in the regional report notice", async () => {
+    workspaceMaybeSingleMock.mockResolvedValueOnce({ data: null, error: { message: "private workspace diagnostic" } });
+    await renderPage();
+    const notice = screen.getByText("Part of this report could not be read").closest('[role="alert"]');
+    expect(notice).toHaveTextContent("The workspace review template could not be read.");
+    expect(document.body).not.toHaveTextContent("private workspace diagnostic");
+  });
+
   it("still publishes the ordinary drift verdicts when every read SUCCEEDS", async () => {
     await renderPage();
 
@@ -452,15 +460,14 @@ describe("the RTP branch of the report detail page does not publish a failed rea
       screen.queryByText(/Funding posture was not captured on both sides/i)
     ).not.toBeInTheDocument();
 
-    // (b) Disclosed by name, said plainly to be a failed read. Internal page, so
-    // the database's own message is shown to the person who can act on it.
+    // Identify the unavailable source without disclosing a database message.
     expect(screen.getAllByText(/Part of this report could not be read/i).length).toBeGreaterThan(0);
     expect(
       screen.getAllByText(/the funding awards on the projects in this RTP cycle/i).length
     ).toBeGreaterThan(0);
-    expect(
-      screen.getAllByText(/permission denied for table "funding_awards"/i).length
-    ).toBeGreaterThan(0);
+    expect(document.body).not.toHaveTextContent(/permission denied for table "funding_awards"/i);
+    expect(document.body).toHaveTextContent("If the problem continues, contact your workspace administrator.");
+    expect(document.body).not.toHaveTextContent("Technical detail for whoever runs this deployment");
 
     // (c) The rows whose reads DID succeed are still published. Withholding the
     // whole table would be its own defect: a planner losing the drift they can

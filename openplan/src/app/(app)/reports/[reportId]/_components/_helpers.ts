@@ -1,3 +1,4 @@
+import type { createClient } from "@/lib/supabase/server";
 import { assertCompleteFundingRead, readComparableFunding } from "@/lib/grants/award-handoff";
 import type { ReportNarrativeDraftRow } from "@/components/reports/report-narrative-draft-panel";
 import type { PortfolioFundingSnapshot } from "@/lib/projects/funding";
@@ -12,6 +13,7 @@ import type {
   CurrentProjectRecordEntry,
   DriftStatus,
   EngagementCampaignSnapshot,
+  LinkedRunRow,
   ProjectRecordSnapshotEntry,
   ReportRow,
   RunAuditEntry,
@@ -36,6 +38,40 @@ export function asHtmlContent(
   return typeof metadata.htmlContent === "string"
     ? metadata.htmlContent
     : null;
+}
+
+// A failed or partial detail read must leave the saved links in place.
+// Order by the report's links, even when the database returns a different order.
+export async function loadReportAnalysisRuns(
+  supabase: Pick<Awaited<ReturnType<typeof createClient>>, "from">,
+  workspaceId: string,
+  runIds: string[]
+): Promise<LinkedRunRow[]> {
+  if (!runIds.length) return [];
+  try {
+    const { data, error } = await supabase
+      .from("runs")
+      .select("id, workspace_id, title, summary_text, metrics, created_at")
+      .in("id", runIds);
+    if (error || !Array.isArray(data)) return [];
+    const byId = new Map<string, LinkedRunRow>();
+    for (const run of data) {
+      if (run?.workspace_id === workspaceId) byId.set(run.id, run);
+    }
+    return runIds.flatMap((id) => byId.get(id) ?? []);
+  } catch {
+    return [];
+  }
+}
+
+// Older packets keep the count on the source context itself. An incomplete
+// summary does not establish that the report cited zero runs.
+export function retainedRunCount(sourceContext: Record<string, unknown> | null): number | null {
+  const recorded = asRecord(sourceContext?.evidenceChainSummary)?.linkedRunCount;
+  for (const value of [recorded, sourceContext?.linkedRunCount]) {
+    if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) return value;
+  }
+  return null;
 }
 
 export function asRunAudit(

@@ -72,6 +72,7 @@ export type CitedModelRunRow = {
 
 export type CitedCountyRunRow = {
   id: string;
+  workspace_id?: string | null;
   run_name: string | null;
   stage: string | null;
   updated_at?: string | null;
@@ -321,7 +322,7 @@ export async function resolveCitedRuns(
       ? supabase.from("model_runs").select("id, workspace_id, project_id, run_title, engine_key, status, created_at").in("id", modelRunIds)
       : Promise.resolve({ data: [], error: null }),
     countyRunIds.length
-      ? supabase.from("county_runs").select("id, run_name, stage, updated_at").in("id", countyRunIds)
+      ? supabase.from("county_runs").select("id, workspace_id, run_name, stage, updated_at").in("id", countyRunIds)
       : Promise.resolve({ data: [], error: null }),
   ])) as Array<{ data: unknown; error: QueryError }>;
 

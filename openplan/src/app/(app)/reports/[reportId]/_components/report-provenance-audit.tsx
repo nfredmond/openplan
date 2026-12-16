@@ -15,7 +15,7 @@ import {
 import { buildEvidenceChainSummary } from "@/lib/reports/evidence-chain";
 import type { ReportScenarioSetLink } from "@/lib/reports/scenario-provenance";
 import type { ProjectStageGateSnapshot } from "@/lib/stage-gates/summary";
-import { asNullableNumber, asRecord, driftTone } from "./_helpers";
+import { driftTone, retainedRunCount } from "./_helpers";
 import type {
   DriftAction,
   DriftItem,
@@ -32,6 +32,7 @@ type Props = {
   runAudit: RunAuditEntry[];
   citationLinksUnreadable?: boolean;
   runs: LinkedRunRow[];
+  savedRunCount?: number;
   runTitleById: Map<string, string>;
   sourceContext: Record<string, unknown> | null;
   engagementCampaign: EngagementCampaignLinkRow | null;
@@ -59,6 +60,7 @@ export function ReportProvenanceAudit({
   runAudit,
   citationLinksUnreadable = false,
   runs,
+  savedRunCount = runs.length,
   runTitleById,
   sourceContext,
   engagementCampaign,
@@ -81,10 +83,9 @@ export function ReportProvenanceAudit({
   scenarioSetLinks,
   comparisonDigest,
 }: Props) {
-  const savedLinkedRunCount = asNullableNumber(asRecord(sourceContext?.evidenceChainSummary)?.linkedRunCount)
-    ?? asNullableNumber(sourceContext?.linkedRunCount);
-  const displayedLinkedRunCount = citationLinksUnreadable
-    ? savedLinkedRunCount ?? "Unavailable" : evidenceChainSummary.linkedRunCount;
+  const savedLinkedRunCount = retainedRunCount(sourceContext);
+  const hasLinkedRun = savedRunCount > 0 || (savedLinkedRunCount ?? 0) > 0;
+  const displayedLinkedRunCount = savedLinkedRunCount ?? (citationLinksUnreadable ? "Unavailable" : savedRunCount);
   const aerialEvidenceDisplayState = describeReportAerialEvidenceDisplayState(
     aerialEvidenceSourceContext
   );
@@ -113,11 +114,13 @@ export function ReportProvenanceAudit({
         </p>
         {citationLinksUnreadable && runAudit.length === 0 ? <p>The run audit is unavailable. The saved citation links could not be read, and this file has no retained run audit.</p> : runAudit.length === 0 ? (
           <EmptyState
-            title={runs.length === 0 ? "No linked model run" : "Linked-run audit unavailable"}
+            title={hasLinkedRun ? "Linked-run audit unavailable" : "No linked model run"}
             description={
-              runs.length === 0
-                ? "This packet does not cite a model run, so there is no run gate to list. Its project, safety, engagement, and other source provenance remains below."
-                : "The linked run has no transparency gate record to display. Regenerating cannot manufacture one; review the source record before relying on it."
+              !hasLinkedRun
+                ? sourceContext
+                  ? "This packet does not cite a model run, so there is no run gate to list. Its project, safety, engagement, and other source provenance remains below."
+                  : "No model run is cited in this report."
+                : "The report cites analysis, but this file has no saved run audit. Review the source records before relying on the results."
             }
             compact
           />
@@ -266,7 +269,7 @@ export function ReportProvenanceAudit({
                 Linked evidence
               </p>
               <p className="mt-1 text-sm font-semibold text-foreground">
-                {String(sourceContext?.linkedRunCount ?? (citationLinksUnreadable ? "Unavailable" : runs.length))} runs,{" "}
+                {displayedLinkedRunCount} {displayedLinkedRunCount === 1 ? "run" : "runs"},{" "}
                 {String(sourceContext?.deliverableCount ?? 0)} deliverables,{" "}
                 {String(sourceContext?.decisionCount ?? 0)} decisions
               </p>
