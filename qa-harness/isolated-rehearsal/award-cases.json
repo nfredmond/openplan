@@ -55,7 +55,9 @@
     "grant-facts-say-a-close-date-has-passed.test.ts",
     "secondary-funding-readers-preserve-award-controls.test.ts",
     "dashboard-page.test.tsx",
-    "assistant-chat-context.test.ts"
+    "assistant-chat-context.test.ts",
+    "funding-award-closeout-control.test.tsx",
+    "funding-award-closure-history.test.tsx"
   ],
   "lint": [
     "src/test/reimbursement-worksheet.test.ts",
@@ -105,7 +107,14 @@
     "src/test/workspace-summary.test.ts",
     "src/lib/assistant/chat-context.ts",
     "src/lib/assistant/operations.ts",
-    "src/lib/assistant/respond.ts"
+    "src/lib/assistant/respond.ts",
+    "src/components/grants/funding-award-closeout-control.tsx",
+    "src/components/grants/funding-award-closure-history.tsx",
+    "src/components/grants/grants-awards-reimbursement-section.tsx",
+    "src/lib/time/workspace-calendar.ts",
+    "src/test/funding-award-closeout-control.test.tsx",
+    "src/test/funding-award-closure-history.test.tsx",
+    "src/test/grants-awards-reimbursement-section.test.tsx"
   ],
   "cases": [
     [
@@ -2508,6 +2517,384 @@
       "0",
       "workspace-operations-summary.test.ts",
       "identifies an internal decision"
+    ],
+    [
+      "src/components/grants/grants-awards-reimbursement-section.tsx",
+      "<FundingAwardCloseoutPanel\n                      workspaceCalendar={workspaceCalendar}",
+      "<FundingAwardCloseoutPanel\n                      workspaceCalendar={(workspaceCalendar)}",
+      "grants-awards-reimbursement-section.test.tsx",
+      ""
+    ],
+    [
+      "src/components/grants/grants-awards-reimbursement-section.tsx",
+      "<FundingAwardCloseoutPanel\n                      workspaceCalendar={workspaceCalendar}",
+      "<FundingAwardCloseoutPanel\n                      workspaceCalendar={null}",
+      "grants-awards-reimbursement-section.test.tsx",
+      "same local close date"
+    ],
+    [
+      "src/components/grants/funding-award-closeout-control.tsx",
+      "<FundingAwardCloseoutRow\n            workspaceCalendar={workspaceCalendar}",
+      "<FundingAwardCloseoutRow\n            workspaceCalendar={(workspaceCalendar)}",
+      "funding-award-closeout-control.test.tsx",
+      ""
+    ],
+    [
+      "src/components/grants/funding-award-closeout-control.tsx",
+      "<FundingAwardCloseoutRow\n            workspaceCalendar={workspaceCalendar}",
+      "<FundingAwardCloseoutRow\n            workspaceCalendar={null}",
+      "funding-award-closeout-control.test.tsx",
+      "immediate close-out confirmation"
+    ],
+    [
+      "src/components/grants/funding-award-closeout-control.tsx",
+      "<FundingAwardClosureProvenance award={award} workspaceCalendar={workspaceCalendar}",
+      "<FundingAwardClosureProvenance award={award} workspaceCalendar={(workspaceCalendar)}",
+      "grants-awards-reimbursement-section.test.tsx",
+      ""
+    ],
+    [
+      "src/components/grants/funding-award-closeout-control.tsx",
+      "<FundingAwardClosureProvenance award={award} workspaceCalendar={workspaceCalendar}",
+      "<FundingAwardClosureProvenance award={award} workspaceCalendar={null}",
+      "grants-awards-reimbursement-section.test.tsx",
+      "same local close date"
+    ],
+    [
+      "src/components/grants/funding-award-closeout-control.tsx",
+      "<FundingAwardClosureHistory\n        workspaceCalendar={workspaceCalendar}",
+      "<FundingAwardClosureHistory\n        workspaceCalendar={(workspaceCalendar)}",
+      "funding-award-closure-history.test.tsx",
+      ""
+    ],
+    [
+      "src/components/grants/funding-award-closeout-control.tsx",
+      "<FundingAwardClosureHistory\n        workspaceCalendar={workspaceCalendar}",
+      "<FundingAwardClosureHistory\n        workspaceCalendar={null}",
+      "funding-award-closure-history.test.tsx",
+      "beside both retained instants"
+    ],
+    [
+      "src/components/grants/funding-award-closure-history.tsx",
+      "<Receipt key={receipt.id} receipt={receipt} workspaceCalendar={workspaceCalendar}",
+      "<Receipt key={receipt.id} receipt={receipt} workspaceCalendar={(workspaceCalendar)}",
+      "funding-award-closure-history.test.tsx",
+      ""
+    ],
+    [
+      "src/components/grants/funding-award-closure-history.tsx",
+      "<Receipt key={receipt.id} receipt={receipt} workspaceCalendar={workspaceCalendar}",
+      "<Receipt key={receipt.id} receipt={receipt} workspaceCalendar={null}",
+      "funding-award-closure-history.test.tsx",
+      "beside both retained instants"
+    ],
+    [
+      "src/components/grants/funding-award-closeout-control.tsx",
+      "formatWorkspaceRecordTime(award.closedAt, workspaceCalendar)",
+      "(formatWorkspaceRecordTime(award.closedAt, workspaceCalendar))",
+      "grants-awards-reimbursement-section.test.tsx",
+      ""
+    ],
+    [
+      "src/components/grants/funding-award-closeout-control.tsx",
+      "formatWorkspaceRecordTime(award.closedAt, workspaceCalendar)",
+      "formatWorkspaceRecordTime(award.reopenedAt, workspaceCalendar)",
+      "grants-awards-reimbursement-section.test.tsx",
+      "same local close date"
+    ],
+    [
+      "src/components/grants/funding-award-closeout-control.tsx",
+      "formatWorkspaceRecordTime(award.reopenedAt, workspaceCalendar)",
+      "(formatWorkspaceRecordTime(award.reopenedAt, workspaceCalendar))",
+      "grants-awards-reimbursement-section.test.tsx",
+      ""
+    ],
+    [
+      "src/components/grants/funding-award-closeout-control.tsx",
+      "formatWorkspaceRecordTime(award.reopenedAt, workspaceCalendar)",
+      "formatWorkspaceRecordTime(award.closedAt, workspaceCalendar)",
+      "grants-awards-reimbursement-section.test.tsx",
+      "same local close date"
+    ],
+    [
+      "src/components/grants/funding-award-closeout-control.tsx",
+      "formatWorkspaceRecordTime(outcome.closedAt, workspaceCalendar)",
+      "(formatWorkspaceRecordTime(outcome.closedAt, workspaceCalendar))",
+      "funding-award-closeout-control.test.tsx",
+      ""
+    ],
+    [
+      "src/components/grants/funding-award-closeout-control.tsx",
+      "formatWorkspaceRecordTime(outcome.closedAt, workspaceCalendar)",
+      "formatWorkspaceRecordTime(outcome.closedAt, null)",
+      "funding-award-closeout-control.test.tsx",
+      "immediate close-out confirmation"
+    ],
+    [
+      "src/lib/time/workspace-calendar.ts",
+      "formatRecordedMoment(value, calendar?.timeZone ?? UTC_TIME_ZONE, label) ?? \"date unavailable\"",
+      "(formatRecordedMoment(value, calendar?.timeZone ?? UTC_TIME_ZONE, label) ?? \"date unavailable\")",
+      "funding-award-closeout-control.test.tsx",
+      ""
+    ],
+    [
+      "src/lib/time/workspace-calendar.ts",
+      "formatRecordedMoment(value, calendar?.timeZone ?? UTC_TIME_ZONE, label) ?? \"date unavailable\"",
+      "formatRecordedMoment(value, calendar?.timeZone ?? UTC_TIME_ZONE, label) ?? \"date not recorded\"",
+      "funding-award-closeout-control.test.tsx",
+      "offset-free close time"
+    ],
+    [
+      "src/lib/time/workspace-calendar.ts",
+      "calendar ? timeZoneInputLabel(calendar) : \"UTC, workspace calendar unavailable\"",
+      "(calendar ? timeZoneInputLabel(calendar) : \"UTC, workspace calendar unavailable\")",
+      "grants-awards-reimbursement-section.test.tsx",
+      ""
+    ],
+    [
+      "src/lib/time/workspace-calendar.ts",
+      "calendar ? timeZoneInputLabel(calendar) : \"UTC, workspace calendar unavailable\"",
+      "timeZoneInputLabel(calendar)",
+      "grants-awards-reimbursement-section.test.tsx",
+      "distinguishes the UTC calendar"
+    ],
+    [
+      "src/lib/time/workspace-calendar.ts",
+      "formatRecordedMoment(value, calendar?.timeZone ?? UTC_TIME_ZONE, label)",
+      "(formatRecordedMoment(value, calendar?.timeZone ?? UTC_TIME_ZONE, label))",
+      "grants-awards-reimbursement-section.test.tsx",
+      ""
+    ],
+    [
+      "src/lib/time/workspace-calendar.ts",
+      "formatRecordedMoment(value, calendar?.timeZone ?? UTC_TIME_ZONE, label)",
+      "formatRecordedMoment(value, UTC_TIME_ZONE, label)",
+      "grants-awards-reimbursement-section.test.tsx",
+      "same local close date"
+    ],
+    [
+      "src/components/grants/grants-awards-reimbursement-section.tsx",
+      "formatWorkspaceRecordTime(item.latestAwardUpdatedAt, workspaceCalendar)",
+      "(formatWorkspaceRecordTime(item.latestAwardUpdatedAt, workspaceCalendar))",
+      "grants-awards-reimbursement-section.test.tsx",
+      ""
+    ],
+    [
+      "src/components/grants/grants-awards-reimbursement-section.tsx",
+      "formatWorkspaceRecordTime(item.latestAwardUpdatedAt, workspaceCalendar)",
+      "formatWorkspaceRecordTime(item.latestAwardUpdatedAt, null)",
+      "grants-awards-reimbursement-section.test.tsx",
+      "same local close date"
+    ],
+    [
+      "src/components/grants/grants-awards-reimbursement-section.tsx",
+      "formatWorkspaceRecordTime(summary.nextObligationAt, workspaceCalendar)",
+      "(formatWorkspaceRecordTime(summary.nextObligationAt, workspaceCalendar))",
+      "grants-awards-reimbursement-section.test.tsx",
+      ""
+    ],
+    [
+      "src/components/grants/grants-awards-reimbursement-section.tsx",
+      "formatWorkspaceRecordTime(summary.nextObligationAt, workspaceCalendar)",
+      "formatWorkspaceRecordTime(nextObligationAward.closed_at, workspaceCalendar)",
+      "grants-awards-reimbursement-section.test.tsx",
+      "places the next obligation"
+    ],
+    [
+      "src/components/grants/grants-awards-reimbursement-section.tsx",
+      "obligationLabel(item, workspaceCalendar)",
+      "(obligationLabel(item, workspaceCalendar))",
+      "grants-awards-reimbursement-section.test.tsx",
+      ""
+    ],
+    [
+      "src/components/grants/grants-awards-reimbursement-section.tsx",
+      "obligationLabel(item, workspaceCalendar)",
+      "obligationLabel(item, null)",
+      "grants-awards-reimbursement-section.test.tsx",
+      "places the next obligation"
+    ],
+    [
+      "src/components/grants/grants-awards-reimbursement-section.tsx",
+      "if (obligationDatesUnavailable)",
+      "if ((obligationDatesUnavailable))",
+      "grants-awards-reimbursement-section.test.tsx",
+      ""
+    ],
+    [
+      "src/components/grants/grants-awards-reimbursement-section.tsx",
+      "if (obligationDatesUnavailable)",
+      "if (false)",
+      "grants-awards-reimbursement-section.test.tsx",
+      "places the next obligation"
+    ],
+    [
+      "src/components/grants/funding-award-closure-history.tsx",
+      "formatWorkspaceRecordTime(receipt.created_at, workspaceCalendar)",
+      "(formatWorkspaceRecordTime(receipt.created_at, workspaceCalendar))",
+      "funding-award-closure-history.test.tsx",
+      ""
+    ],
+    [
+      "src/components/grants/funding-award-closure-history.tsx",
+      "formatWorkspaceRecordTime(receipt.created_at, workspaceCalendar)",
+      "formatWorkspaceRecordTime(receipt.created_at, null)",
+      "funding-award-closure-history.test.tsx",
+      "beside both retained instants"
+    ],
+    [
+      "src/components/grants/funding-award-closure-history.tsx",
+      "formatWorkspaceRecordTime(basis.previousClosure.closedAt, workspaceCalendar)",
+      "(formatWorkspaceRecordTime(basis.previousClosure.closedAt, workspaceCalendar))",
+      "funding-award-closure-history.test.tsx",
+      ""
+    ],
+    [
+      "src/components/grants/funding-award-closure-history.tsx",
+      "formatWorkspaceRecordTime(basis.previousClosure.closedAt, workspaceCalendar)",
+      "formatWorkspaceRecordTime(receipt.created_at, workspaceCalendar)",
+      "funding-award-closure-history.test.tsx",
+      "beside both retained instants"
+    ],
+    [
+      "src/components/grants/funding-award-closure-history.tsx",
+      ">{receipt.created_at}</time>",
+      ">{(receipt.created_at)}</time>",
+      "funding-award-closure-history.test.tsx",
+      ""
+    ],
+    [
+      "src/components/grants/funding-award-closure-history.tsx",
+      ">{receipt.created_at}</time>",
+      ">Not recorded</time>",
+      "funding-award-closure-history.test.tsx",
+      "beside both retained instants"
+    ],
+    [
+      "src/components/grants/funding-award-closure-history.tsx",
+      "basis.previousClosure.closedAt ?? \"Not recorded\"",
+      "(basis.previousClosure.closedAt ?? \"Not recorded\")",
+      "funding-award-closure-history.test.tsx",
+      ""
+    ],
+    [
+      "src/components/grants/funding-award-closure-history.tsx",
+      "basis.previousClosure.closedAt ?? \"Not recorded\"",
+      "receipt.created_at ?? \"Not recorded\"",
+      "funding-award-closure-history.test.tsx",
+      "beside both retained instants"
+    ],
+    [
+      "src/components/grants/grants-reimbursement-triage-section.tsx",
+      "invoice.due_date ?? \"Not set\"",
+      "(invoice.due_date ?? \"Not set\")",
+      "grants-reimbursement-triage-section.test.tsx",
+      ""
+    ],
+    [
+      "src/components/grants/grants-reimbursement-triage-section.tsx",
+      "invoice.due_date ?? \"Not set\"",
+      "invoice.due_date ? \"2026-11-30\" : \"Not set\"",
+      "grants-reimbursement-triage-section.test.tsx",
+      "keeps date-only invoice deadlines"
+    ],
+    [
+      "src/components/grants/grants-reimbursement-triage-section.tsx",
+      "invoice.due_date ?? \"Not set\"",
+      "invoice.due_date ?? (\"Not set\")",
+      "grants-reimbursement-triage-section.test.tsx",
+      ""
+    ],
+    [
+      "src/components/grants/grants-reimbursement-triage-section.tsx",
+      "invoice.due_date ?? \"Not set\"",
+      "invoice.due_date ?? \"1970-01-01\"",
+      "grants-reimbursement-triage-section.test.tsx",
+      "keeps date-only invoice deadlines"
+    ],
+    [
+      "src/app/(app)/invoicing/_components/reimbursement-lane.tsx",
+      "formatWorkspaceRecordTime(invoice.created_at, workspaceCalendar)",
+      "(formatWorkspaceRecordTime(invoice.created_at, workspaceCalendar))",
+      "the-register-caption-matches-its-figure.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/invoicing/_components/reimbursement-lane.tsx",
+      "formatWorkspaceRecordTime(invoice.created_at, workspaceCalendar)",
+      "formatWorkspaceRecordTime(invoice.invoice_date, workspaceCalendar)",
+      "the-register-caption-matches-its-figure.test.tsx",
+      "labels the invoice entry time"
+    ],
+    [
+      "src/app/(app)/invoicing/_components/reimbursement-lane.tsx",
+      "formatWorkspaceRecordTime(invoice.created_at, workspaceCalendar)",
+      "formatWorkspaceRecordTime((invoice.created_at), workspaceCalendar)",
+      "the-register-caption-matches-its-figure.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/invoicing/_components/reimbursement-lane.tsx",
+      "formatWorkspaceRecordTime(invoice.created_at, workspaceCalendar)",
+      "formatWorkspaceRecordTime(invoice.created_at, null)",
+      "the-register-caption-matches-its-figure.test.tsx",
+      "labels the invoice entry time"
+    ],
+    [
+      "src/app/(app)/invoicing/_components/reimbursement-lane.tsx",
+      "\"Entry time not recorded\"",
+      "(\"Entry time not recorded\")",
+      "the-register-caption-matches-its-figure.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/invoicing/_components/reimbursement-lane.tsx",
+      "\"Entry time not recorded\"",
+      "\"Entry time unavailable\"",
+      "the-register-caption-matches-its-figure.test.tsx",
+      "keeps a missing invoice timestamp"
+    ],
+    [
+      "src/app/(app)/invoicing/_components/reimbursement-lane.tsx",
+      "invoice.created_at ? `Recorded",
+      "(invoice.created_at) ? `Recorded",
+      "the-register-caption-matches-its-figure.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/invoicing/_components/reimbursement-lane.tsx",
+      "invoice.created_at ? `Recorded",
+      "false ? `Recorded",
+      "the-register-caption-matches-its-figure.test.tsx",
+      "keeps a missing invoice timestamp"
+    ],
+    [
+      "src/app/(app)/invoicing/_components/reimbursement-lane.tsx",
+      "over_ceiling_note, created_at, funding_awards(id, title)",
+      "over_ceiling_note, created_at, funding_awards(id,  title)",
+      "the-register-caption-matches-its-figure.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/invoicing/_components/reimbursement-lane.tsx",
+      "over_ceiling_note, created_at, funding_awards(id, title)",
+      "over_ceiling_note, funding_awards(id, title)",
+      "the-register-caption-matches-its-figure.test.tsx",
+      "labels the invoice entry time"
+    ],
+    [
+      "src/app/(app)/invoicing/_components/reimbursement-lane.tsx",
+      "<span>Due {invoice.due_date}</span>",
+      "<span>Due {(invoice.due_date)}</span>",
+      "the-register-caption-matches-its-figure.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/invoicing/_components/reimbursement-lane.tsx",
+      "<span>Due {invoice.due_date}</span>",
+      "<span>Due {invoice.invoice_date}</span>",
+      "the-register-caption-matches-its-figure.test.tsx",
+      "labels the invoice entry time"
     ]
   ]
 }

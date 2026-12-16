@@ -1,5 +1,7 @@
 """Independent serialized assessment. Import and run only in the lead's private runner."""
 from pathlib import Path
+from datetime import date, datetime
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import copy
 import hashlib
 import itertools
@@ -8,22 +10,23 @@ import math
 import re
 from decimal import Decimal
 
-APP = "b72111b7539a9bebf2e97e3f37855587fd97de86"
+APP = "ff9c2dd0706ef11f18544157af31bfd251eac25c"
 OPERATOR_REFERENCE = "c7547483fd67be5028b27ff3e007a6215bc95e35"
 VIEWS = ("grants-awards", "invoices-register")
 FRAMES = set(itertools.product(VIEWS, (390, 1440), ("light", "dark")))
 NUMBERS = ("INV-1", "INV-2", "INV-2A")
 UUID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\Z")
 APP_SOURCES = {
-    "../openplan/src/components/grants/grants-reimbursement-triage-section.tsx": "02908a2802d3a2cc01a6c463731bd1e8f963a33befb1dfc62e659645e1979542",
-    "../openplan/src/app/(app)/invoicing/_components/reimbursement-lane.tsx": "809b05c4254b96e0c03914492d5c9593ac060cd46f0691b9747f10ddd69707fa",
+    "../openplan/src/components/grants/grants-reimbursement-triage-section.tsx": "79faab7d72e1233cf20598cffc433550b7b6ac984c6a52566604a7bf4baf37e1",
+    "../openplan/src/app/(app)/invoicing/_components/reimbursement-lane.tsx": "0b6ee82f934a264f2455eed3874dded836a30e245a1b49208f91d64bb236f108",
     "../openplan/src/lib/invoicing/invoice-records.ts": "78dba239b6ba02d2764080f1a558cc1f6f73de087521636aac2f4321504aba9a",
     "../openplan/src/components/invoicing/invoice-funding-award-linker.tsx": "63bed3c68a03dd4b2b1eeba6b28ec8e7fbb4b501235107f4b6200016ca683eba",
-    "../openplan/src/components/grants/grants-awards-reimbursement-section.tsx": "6818d2511af2ac9348d8a85ac916bb2f27bf736f73954c3a9af4deed64a9b0bc",
+    "../openplan/src/components/grants/grants-awards-reimbursement-section.tsx": "6acb25693966abd72cc99b33885d6c2a536af8edc18d5dd8df76b86dff8232ba",
     "../openplan/src/components/invoicing/invoice-status-advance-button.tsx": "1ea5eabdedd7f3bbf73db6efe2e672f77f079c1e66bd72f55c5f4565733441f1",
     "../openplan/src/components/invoicing/invoice-register-amounts.tsx": "ea180e32c31eb614ee10c678160f10243a319f199fa1d5710474cba78c44f680",
     "../openplan/src/lib/operations/workspace-summary.ts": "5fdeee1771f092701e10d9ecb575a9743801f348635c8c6567dd38167d684625",
 }
+CLOCK_SOURCES = {'../openplan/src/components/grants/funding-award-closeout-control.tsx': '3243db096f5b2ac51abdb70312a756bde0f5a6cebc57fc30dd682dc57f5c548f', '../openplan/src/lib/time/workspace-calendar.ts': '78fc2ad2ee005a3a132bc20ac842da54ab5d74d757b2d15ed13f731c6396f293'}
 GRANTS_COPY = (
     "This list shows up to five invoice follow-ups, including unlinked drafts and possible award matches. "
     "Counts cover all invoices loaded for this page. Suggested matches still need a link. Drafts do not count as claims."
@@ -68,6 +71,79 @@ def cents(value):
 
 def currency(value):
     return f"${Decimal(value) / 100:,.2f}"
+
+
+MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August",
+          "September", "October", "November", "December")
+
+
+def clock_moment(value, zone):
+    """Use the standard-library timezone database, never browser-derived parts.
+
+    Refuse missing IANA timezone data, including on Windows.
+    """
+    require(isinstance(zone, str) and 0 < len(zone) <= 128, "clock-calendar")
+    require(isinstance(value, str) and re.fullmatch(
+        r"\d{4}-\d{2}-\d{2}T.+(?:Z|[+-]\d{2}:?\d{2})", value), "clock-instant")
+    try:
+        instant = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        require(instant.tzinfo is not None, "clock-instant")
+    except ValueError:
+        raise RuntimeError("clock-instant") from None
+    try:
+        local = instant.astimezone(ZoneInfo(zone))
+    except ZoneInfoNotFoundError:
+        raise RuntimeError("calendar-zone-unavailable") from None
+    except ValueError:
+        raise RuntimeError("clock-calendar") from None
+    return local.date().isoformat(), (f"{MONTHS[local.month - 1]} {local.day}, {local.year} "
+                                     f"at {local.hour:02d}:{local.minute:02d} ({zone})")
+
+
+def clock_basis(report, run):
+    zone = run.get("workspacePlace", {}).get("timeZone")
+    require(report.get("workspaceTimeZone") == run["journey"].get("workspaceTimeZone") == zone, "clock-calendar")
+    close = run["journey"]["closeOut"]
+    require(isinstance(close, dict), "clock-instant")
+    closed_day, _ = clock_moment(close.get("closedAt"), zone)
+    require(close.get("closedOn") == closed_day and
+            ("workspaceTimeZone" not in close or close["workspaceTimeZone"] == zone), "clock-calendar")
+    # The journey stores whole seconds. The database response also retains fractions.
+    raw = run.get("clock", {}).get("closedAt")
+    clock_moment(raw, zone)
+    require(datetime.fromisoformat(raw.replace("Z", "+00:00")).replace(microsecond=0)
+            == datetime.fromisoformat(close["closedAt"].replace("Z", "+00:00")), "clock-instant")
+    # The source runner records createdAt for INV-2A only.
+    clock_moment(run.get("clock", {}).get("createdAt"), zone)
+    return zone
+
+
+def assess_clock(facts, frame, run, point):
+    observed = facts.get("clock")
+    if frame["surface"] != VIEWS[0]:
+        require(observed is None, "clock-identity")
+        return
+    award = run["journey"]["award"]
+    require(isinstance(observed, dict) and set(observed) == {"awardId", "title", "status", "closed"}
+            and observed["awardId"] == award["awardId"] and observed["title"] == award["title"], "clock-identity")
+    require(observed["status"] == ("Closed out" if point == "closed" else "Open"), "clock-state")
+    if point == "open":
+        require(observed["closed"] is None, "clock-stamp")
+    else:
+        require(isinstance(observed["closed"], str) and bool(observed["closed"]), "clock-stamp")
+        zone = run["workspacePlace"]["timeZone"]
+        _, expected = clock_moment(run["journey"]["closeOut"]["closedAt"], zone)
+        require(observed["closed"] == "Closed " + expected, "clock-value")
+
+
+def paid_label(request):
+    value = request.get("paidDate")
+    require(isinstance(value, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", value), "invoice-paid")
+    try:
+        require(date.fromisoformat(value).isoformat() == value, "invoice-paid")
+    except ValueError:
+        raise RuntimeError("invoice-paid") from None
+    return "Paid " + value
 
 
 def assess_geometry(facts, frame, run, point):
@@ -141,10 +217,21 @@ def assess_geometry(facts, frame, run, point):
                 expected.update({"award-badge": award["title"], "award-chip": "Award " + award["title"]})
             elif card["key"].startswith("history:") and request:
                 expected["award-badge"] = "Award " + award["title"]
+            if card["key"].startswith("history:") and request:
+                if request["number"] == "INV-2A":
+                    _, created = clock_moment(run["clock"]["createdAt"], run["workspacePlace"]["timeZone"])
+                    expected["recorded"] = "Recorded " + created
+                is_paid = request["number"] == "INV-1" or (request["number"] == "INV-2A" and point == "closed")
+                if is_paid:
+                    expected["paid-date"] = paid_label(request)
         elif card["key"] == "award-stack":
             expected = {"project": run["journey"]["projectName"], "award": "Conditions: " + award["title"],
                         "outstanding": "Outstanding $45,000.00" if point == "open" else "Outstanding $0.00",
                         "uninvoiced": "Uninvoiced $95,000.00" if point == "open" else "Uninvoiced $0.00"}
+            expected.update({"close-award": award["title"], "close-state": "Open" if point == "open" else "Closed out"})
+            if point == "closed":
+                _, closed = clock_moment(run["journey"]["closeOut"]["closedAt"], run["workspacePlace"]["timeZone"])
+                expected["closed"] = "Closed " + closed
         elif card["key"] == "guidance":
             expected = {"copy": sentence}
         require(len(tokens) == len(expected) and {t["key"] for t in tokens} == set(expected), "geometry-content")
@@ -217,6 +304,17 @@ def control_plan(surface, point):
         controls += [("geometry-value", "geometry-content")]
     controls += ([("action-remove", "reject-action"), ("action-disabled", "reject-action")] if point == "open"
                  else [("action-unexpected", "reject-action")])
+    if surface == VIEWS[0]:
+        controls += [("clock-metadata", "pass"), ("clock-identity", "clock-identity"),
+                     ("clock-duplicate", "clock-identity"), ("clock-state", "clock-state")]
+        controls += ([("clock-whitespace", "pass"), ("clock-missing", "clock-stamp"),
+                      ("clock-date", "clock-value"), ("clock-zone", "clock-value"), ("clock-clip", "text-geometry")]
+                     if point == "closed" else [("clock-unexpected", "clock-stamp")])
+    else:
+        controls += [("invoice-clock-metadata", "pass"), ("invoice-recorded", "invoice-recorded"),
+                     ("invoice-recorded-zone", "invoice-recorded"), ("invoice-paid", "invoice-paid")]
+        if point == "open":
+            controls += [("invoice-paid-unexpected", "invoice-paid")]
     return [dict(name=n, expected=code, observed=code, restored=True, restoration=RESTORATION.copy()) for n, code in controls]
 
 
@@ -233,9 +331,9 @@ def assess(report, run, *, expected_sources, module_sha256, role, point):
             and report.get("point") == point and point in ("open", "closed")
             and role in ("county", "city", "tribal-area"), "identity")
     require(report.get("moduleSha256") == module_sha256 and
-            report.get("sourceSha256") == {**expected_sources, **APP_SOURCES}, "sources")
+            report.get("sourceSha256") == {**expected_sources, **APP_SOURCES, **CLOCK_SOURCES}, "sources")
     require(all(name not in expected_sources or expected_sources[name] == digest
-                for name, digest in APP_SOURCES.items()), "sources")
+                for name, digest in {**APP_SOURCES, **CLOCK_SOURCES}.items()), "sources")
     require(run["expectedCommit"] == APP and run["mode"] == "rehearsal"
             and run["baseUrl"] == "http://localhost:3590" and run["stoppedAt"] is None, "journey")
     journey = run["journey"]
@@ -256,6 +354,7 @@ def assess(report, run, *, expected_sources, module_sha256, role, point):
                          requests=[dict(id=r["invoiceId"], number=r["number"], status=statuses[i])
                                    for i, r in enumerate(requests)])
     require(report["refs"] == expected_refs, "refs")
+    clock_basis(report, run)
     observations = report["observations"]
     require(len(observations) == 8 and {(f["surface"], f["width"], f["theme"]) for f in observations} == FRAMES, "frames")
     expected_active = {"invoice-record-" + actual_ids[3]}
@@ -323,6 +422,7 @@ def assess(report, run, *, expected_sources, module_sha256, role, point):
                 return row["claims"][field] is False and CLAIMS[field].search(text) is None
             require(all(no_claim(row) for row in [*active, *f["history"]])
                     and (field != "clearance" or (f["clearance"] is False and CLAIMS["clearance"].search(f["queueText"]) is None)), field)
+        assess_clock(f, frame, run, point)
         assess_geometry(f, frame, run, point)
         expected_controls = control_plan(frame["surface"], point)
         require(frame["controls"] == expected_controls and all(c["restored"] is True and
@@ -447,6 +547,25 @@ def assess_with_controls(report, run, **context):
                           (at + ["rejectAction", "box"], [-100, 0, -50, 20], "reject-action")]
         else:
             mutations += [(at + ["rejectAction"], dict(label="Mark rejected"), "reject-action")]
+    for index, frame in enumerate(report["observations"]):
+        facts = frame["baseline"]["facts"]
+        at = ["observations", index, "baseline", "facts"]
+        if frame["surface"] == VIEWS[0]:
+            mutations += [(at + ["clock", "awardId"], report["refs"]["probeId"], "clock-identity"),
+                          (at + ["clock", "title"], "WRONG AWARD", "clock-identity"),
+                          (at + ["clock", "status"], "Unknown", "clock-state"),
+                          (at + ["clock", "closed"], "Closed stale date" if context["point"] == "open" else None, "clock-stamp")]
+            if context["point"] == "closed":
+                value = facts["clock"]["closed"]
+                mutations += [(at + ["clock", "closed"], re.sub(r"\d{4}", "1900", value), "clock-value"),
+                              (at + ["clock", "closed"], value.replace(report["workspaceTimeZone"], "Invalid/Zone"), "clock-value")]
+        for card_index, card in enumerate(facts["geometry"]["cards"]):
+            for token_index, token in enumerate(card["tokens"]):
+                if token["key"] in {"closed", "close-award", "close-state", "recorded", "paid-date"}:
+                    token_at = at + ["geometry", "cards", card_index, "tokens", token_index]
+                    mutations += [(token_at + ["text"], "WRONG CLOCK VALUE", "geometry-content"),
+                                  (token_at + ["clip"], {"axis": "x", "box": [0, 0, 30, 20], "limit": [0, 0, 1, 20]}, "text-geometry")]
+    mutations += [(["workspaceTimeZone"], "Invalid/Zone", "clock-calendar")]
     for keys, value, reason in mutations:
         changed = copy.deepcopy(report)
         node = changed
@@ -467,7 +586,63 @@ def assess_with_controls(report, run, **context):
         require(str(error) == "journey-money", "python-wrong-refusal:journey-money")
     else:
         raise RuntimeError("python-missed:journey-money")
-    return {**result, "pythonHarmless": 1, "pythonBroken": len(mutations) + 1}
+    # Mutate the independent journey, keeping all report observations intact.
+    run_mutations = [
+        (["workspacePlace", "timeZone"], "Etc/GMT+12" if report["workspaceTimeZone"] != "Etc/GMT+12" else "Etc/GMT-14", "clock-calendar"),
+        (["journey", "workspaceTimeZone"], "Invalid/Zone", "clock-calendar"),
+        (["clock", "closedAt"], "1900-01-01T00:00:00Z", "clock-instant"),
+        (["journey", "closeOut", "closedOn"], "1900-01-01", "clock-calendar"),
+        (["journey", "closeOut", "closedAt"], "not-an-instant", "clock-instant"),
+        (["clock", "createdAt"], "1900-01-01T00:00:00Z", "geometry-content"),
+        (["journey", "requests", 0, "paidDate"], "1900-01-01", "geometry-content"),
+        (["journey", "requests", 0, "paidDate"], "2026-02-30", "invoice-paid"),
+    ]
+    if context["point"] == "closed":
+        run_mutations += [(["journey", "requests", 2, "paidDate"], "1900-01-01", "geometry-content")]
+    for keys, value, reason in run_mutations:
+        changed = copy.deepcopy(run)
+        node = changed
+        for key in keys[:-1]:
+            node = node[key]
+        node[keys[-1]] = value
+        try:
+            assess(report, changed, **context)
+        except RuntimeError as error:
+            require(str(error) == reason, "python-wrong-refusal:" + reason)
+        else:
+            raise RuntimeError("python-missed:" + reason)
+    # A mutually consistent forged calendar must still disagree with the DOM.
+    changed_run, changed_report = copy.deepcopy(run), copy.deepcopy(report)
+    zone = "Etc/GMT+12" if report["workspaceTimeZone"] != "Etc/GMT+12" else "Etc/GMT-14"
+    changed_run["workspacePlace"]["timeZone"] = zone
+    changed_run["journey"]["workspaceTimeZone"] = zone
+    changed_report["workspaceTimeZone"] = zone
+    close = changed_run["journey"]["closeOut"]
+    close["closedOn"] = clock_moment(close["closedAt"], zone)[0]
+    if "workspaceTimeZone" in close:
+        close["workspaceTimeZone"] = zone
+    try:
+        assess(changed_report, changed_run, **context)
+    except RuntimeError as error:
+        require(str(error) == ("clock-value" if context["point"] == "closed" else "geometry-content"),
+                "python-wrong-refusal:paired-calendar")
+    else:
+        raise RuntimeError("python-missed:paired-calendar")
+    # Change a valid close instant and its date together, without touching DOM.
+    changed_run = copy.deepcopy(run)
+    close = changed_run["journey"]["closeOut"]
+    close["closedAt"] = "1900-01-01T00:00:00Z"
+    changed_run["clock"]["closedAt"] = close["closedAt"]
+    close["closedOn"] = clock_moment(close["closedAt"], report["workspaceTimeZone"])[0]
+    if context["point"] == "closed":
+        try:
+            assess(report, changed_run, **context)
+        except RuntimeError as error:
+            require(str(error) == "clock-value", "python-wrong-refusal:paired-date")
+        else:
+            raise RuntimeError("python-missed:paired-date")
+    return {**result, "pythonHarmless": 1,
+            "pythonBroken": len(mutations) + 1 + len(run_mutations) + 1 + (context["point"] == "closed")}
 
 
 def verify_files(folder, role, *, expected_sources, expected_module_sha256):

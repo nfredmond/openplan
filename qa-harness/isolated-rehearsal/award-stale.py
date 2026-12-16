@@ -27,10 +27,10 @@ APP_FILES = {
     "openplan/src/lib/invoicing/invoice-records.ts": "78dba239b6ba02d2764080f1a558cc1f6f73de087521636aac2f4321504aba9a",
 }
 OPERATOR_FILES = {
-    "project-suggestion.cjs": "c742215790fa5c9d9f9789cac1e13ddad68c0b46ee2f68d3d28964f605eadea8",
+    "project-suggestion.cjs": "af4285963974ee811c851747cd16f41cc6dad129b3f0d089db31ee12c46c1426",
     "project-run.cjs": "f072999bba833206ca65a71c414d0f60ad4145461d85d0fe5d30a2677a31eb45",
-    "project-suggestion.py": "24294f46cd326f069b818448721af6a06043c14efe772b7a3d00c23bd7bd3a69",
-    "run.py": "94893e764465feeba6981db284738e1c76f8b8023e979a6c7e4776efa7f3b07b",
+    "project-suggestion.py": "28ffd45bde7ccc80335d5849abe77ef232110c1f2e9643ebf0192e849cb7333a",
+    "run.py": "da807e0243bbcc70a459451c652df64a8ae182eba5d1591825dbd29a4863046a",
     "award.cjs": "09be38539887122d1ae33b1b90ea8bdd404e03484698f98fda8bdf7adb1762cd",
 }
 def frame_order(role):

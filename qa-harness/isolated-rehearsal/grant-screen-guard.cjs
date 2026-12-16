@@ -14,8 +14,8 @@ const SOURCES = Object.freeze({
   'award-job-navigation.js': '73f31641a801c1961d5777cd307d1a27024098128f68bee5169d3351c4c5138f',
   'journey-browser-lib.js': 'aa5462d5aa3e5049f4c7337361908eb8e16e1174fb6a6a3ac4aa8e2d6ad7067a',
   '../openplan/src/components/grants/grants-page-intro-header.tsx': '896840ed4f0987521cb0b44de80676981be6d6e47c4f7cae7d66ac2582123c91',
-  '../openplan/src/components/grants/grants-awards-reimbursement-section.tsx': '6818d2511af2ac9348d8a85ac916bb2f27bf736f73954c3a9af4deed64a9b0bc',
-  '../openplan/src/app/(app)/invoicing/_components/reimbursement-lane.tsx': '809b05c4254b96e0c03914492d5c9593ac060cd46f0691b9747f10ddd69707fa',
+  '../openplan/src/components/grants/grants-awards-reimbursement-section.tsx': '6acb25693966abd72cc99b33885d6c2a536af8edc18d5dd8df76b86dff8232ba',
+  '../openplan/src/app/(app)/invoicing/_components/reimbursement-lane.tsx': '0b6ee82f934a264f2455eed3874dded836a30e245a1b49208f91d64bb236f108',
 });
 const ANCHOR = '      const rules = await N.scanAwardScreens({ page, go, screens, out, secrets, axeSource, rows: state.screens, B });';
 const REPLACEMENT = '      const rules = await grantScreenScan({ page, go, screens, out, secrets, axeSource, rows: state.screens, B, N, state, expectedCommit: options.expectedCommit, role: options.role, mode: options.mode });';

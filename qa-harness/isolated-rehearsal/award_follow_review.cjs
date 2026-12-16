@@ -4,23 +4,25 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const APP = 'b72111b7539a9bebf2e97e3f37855587fd97de86';
+const APP = 'ff9c2dd0706ef11f18544157af31bfd251eac25c';
 const OPERATOR_REFERENCE = 'c7547483fd67be5028b27ff3e007a6215bc95e35';
 const sha = value => crypto.createHash('sha256').update(value).digest('hex');
 const normalizedSha = value => sha(Buffer.from(value.toString('utf8').replace(/\r\n/g, '\n')));
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const APP_SOURCES = Object.freeze({
-  '../openplan/src/components/grants/grants-reimbursement-triage-section.tsx': '02908a2802d3a2cc01a6c463731bd1e8f963a33befb1dfc62e659645e1979542',
-  '../openplan/src/app/(app)/invoicing/_components/reimbursement-lane.tsx': '809b05c4254b96e0c03914492d5c9593ac060cd46f0691b9747f10ddd69707fa',
+  '../openplan/src/components/grants/grants-reimbursement-triage-section.tsx': '79faab7d72e1233cf20598cffc433550b7b6ac984c6a52566604a7bf4baf37e1',
+  '../openplan/src/app/(app)/invoicing/_components/reimbursement-lane.tsx': '0b6ee82f934a264f2455eed3874dded836a30e245a1b49208f91d64bb236f108',
   '../openplan/src/lib/invoicing/invoice-records.ts': '78dba239b6ba02d2764080f1a558cc1f6f73de087521636aac2f4321504aba9a',
   '../openplan/src/components/invoicing/invoice-funding-award-linker.tsx': '63bed3c68a03dd4b2b1eeba6b28ec8e7fbb4b501235107f4b6200016ca683eba',
-  '../openplan/src/components/grants/grants-awards-reimbursement-section.tsx': '6818d2511af2ac9348d8a85ac916bb2f27bf736f73954c3a9af4deed64a9b0bc',
+  '../openplan/src/components/grants/grants-awards-reimbursement-section.tsx': '6acb25693966abd72cc99b33885d6c2a536af8edc18d5dd8df76b86dff8232ba',
   '../openplan/src/components/invoicing/invoice-status-advance-button.tsx': '1ea5eabdedd7f3bbf73db6efe2e672f77f079c1e66bd72f55c5f4565733441f1',
   '../openplan/src/components/invoicing/invoice-register-amounts.tsx': 'ea180e32c31eb614ee10c678160f10243a319f199fa1d5710474cba78c44f680',
   '../openplan/src/lib/operations/workspace-summary.ts': '5fdeee1771f092701e10d9ecb575a9743801f348635c8c6567dd38167d684625',
 });
+// Keep the closeout renderer and calendar helper bound to this application.
+const CLOCK_SOURCES = Object.freeze({"../openplan/src/components/grants/funding-award-closeout-control.tsx": "3243db096f5b2ac51abdb70312a756bde0f5a6cebc57fc30dd682dc57f5c548f", "../openplan/src/lib/time/workspace-calendar.ts": "78fc2ad2ee005a3a132bc20ac842da54ab5d74d757b2d15ed13f731c6396f293"});
 const ANCHOR = "    return `${point}: ${said.join(', ')}`;";
-const CALL = '    await checkAwardFollow({ point, page, go, state, probeId: ids.overCeilingDraftId, out, secrets, B, N, routes: screenRoutes(), axeSource: fs.readFileSync(AXE_SOURCE, "utf8"), expectedCommit: options.expectedCommit, role: options.role, mode: options.mode });';
+const CALL = '    await checkAwardFollow({ point, page, go, state, clock, workspaceTimeZone: ids.workspacePlace.timeZone, probeId: ids.overCeilingDraftId, out, secrets, B, N, routes: screenRoutes(), axeSource: fs.readFileSync(AXE_SOURCE, "utf8"), expectedCommit: options.expectedCommit, role: options.role, mode: options.mode });';
 
 // Adds a call after the normal money readings. It never replaces a scan or step.
 function injectFollow(source) {
@@ -167,6 +169,50 @@ function observe(context) {
       clearance: /\bqueue clear\b|\bno (?:active |reimbursement )?(?:invoices?|requests?|triage|follow-up) (?:items|records)|\ball (?:invoices|requests) (?:settled|paid|cleared)|\bnothing (?:left|to review)\b/i.test(text),
     };
   };
+  // Format from an explicitly offset instant, never a browser-local day.
+  // Python recomputes this independently from the retained journey receipts.
+  const moment = value => {
+    need(typeof context.workspaceTimeZone === 'string' && context.workspaceTimeZone.length <= 128, 'clock-calendar');
+    need(typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T.+(?:Z|[+-]\d{2}:?\d{2})$/.test(value) &&
+      Number.isFinite(Date.parse(value)), 'clock-instant');
+    const parts = new Intl.DateTimeFormat('en-US', { timeZone: context.workspaceTimeZone,
+      year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(value));
+    const part = key => parts.find(p => p.type === key)?.value;
+    const day = `${part('year')}-${part('month')}-${part('day')}`;
+    const longDay = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', year: 'numeric', month: 'long', day: 'numeric' }).format(new Date(day + 'T12:00:00Z'));
+    return { day, text: `${longDay} at ${part('hour')}:${part('minute')} (${context.workspaceTimeZone})` };
+  };
+  const clockNodes = () => {
+    const stack = one(document, '#award-stack-' + context.projectId, 'clock-identity');
+    const condition = byLabel(stack, 'a', 'Conditions: ' + context.awardTitle);
+    const url = new URL(condition.href);
+    need(url.origin === 'http://localhost:3590' && url.pathname === '/grants/award-conditions' &&
+      url.searchParams.getAll('awardId').length === 1 && url.searchParams.get('awardId') === context.awardId, 'clock-identity');
+    const matches = all(stack, 'li').filter(row => {
+      const title = row.querySelector(':scope > div:first-child > div:first-child > p:first-child');
+      return visible(title) && norm(title) === context.awardTitle;
+    });
+    need(matches.length === 1, 'clock-identity');
+    const row = matches[0], title = one(row, ':scope > div:first-child > div:first-child > p:first-child', 'clock-identity');
+    const status = one(row, ':scope > div:first-child > div:nth-child(2) > [data-slot="badge"]', 'clock-state');
+    const stamps = all(row, ':scope > div:nth-child(2) > div:first-child > span:not([data-slot="badge"])');
+    const closedText = all(row, 'span:not([data-slot="badge"])').filter(el => /^Closed /.test(norm(el)));
+    return { stack, condition, row, title, status, stamps, closedText, awardId: url.searchParams.get('awardId') };
+  };
+  const readClock = () => {
+    if (!grants) return null;
+    const n = clockNodes(), closed = context.point === 'closed';
+    need(norm(n.status) === (closed ? 'Closed out' : 'Open'), 'clock-state');
+    need(closed ? n.stamps.length === 1 && n.closedText.length === 1 && n.closedText[0] === n.stamps[0]
+      : n.stamps.length === 0 && n.closedText.length === 0, 'clock-stamp');
+    if (closed) {
+      const expected = moment(context.closedAt);
+      need(expected.day === context.closedOn, 'clock-calendar');
+      need(norm(n.stamps[0]) === 'Closed ' + expected.text, 'clock-value');
+    }
+    return { awardId: n.awardId, title: norm(n.title), status: norm(n.status), closed: closed ? norm(n.stamps[0]) : null };
+  };
+  const paidNodes = row => all(row, ':scope > div.gap-x-4 > span').filter(n => /^Paid /.test(norm(n)));
   const select = () => {
     let queue, title, copy, count, rows, summary = {};
     if (grants) {
@@ -247,6 +293,19 @@ function observe(context) {
       const tokens = [token('number', one(row, ':scope > div:nth-child(2) > div:first-child > p:first-child')),
         token('amount', one(row, ':scope > div:nth-child(2) > div:nth-child(2) > p:first-child'))];
       if (row.id !== 'invoice-record-' + context.probeId) tokens.push(token('award-badge', byLabel(row, '[data-slot="badge"]', 'Award ' + context.awardTitle)));
+      const request = context.requests.find(r => 'invoice-record-' + r.id === row.id);
+      if (request?.number === 'INV-2A') {
+        const stamp = one(row, ':scope > div:first-child > p', 'invoice-recorded');
+        need(norm(stamp) === 'Recorded ' + moment(context.createdAt).text, 'invoice-recorded');
+        tokens.push(token('recorded', stamp));
+      }
+      const paid = paidNodes(row), isPaid = request?.status === 'paid';
+      need(paid.length === (isPaid ? 1 : 0), 'invoice-paid');
+      if (isPaid) {
+        need(/^\d{4}-\d{2}-\d{2}$/.test(request.paidDate) &&
+          norm(paid[0]) === 'Paid ' + request.paidDate, 'invoice-paid');
+        tokens.push(token('paid-date', paid[0]));
+      }
       geometry.cards.push(card('history:' + row.id, row, tokens));
     }
     let amountSplit = null, guidance = null;
@@ -270,9 +329,12 @@ function observe(context) {
       const outstanding = chips.filter(n => /^Outstanding /.test(norm(n))), uninvoiced = chips.filter(n => /^Uninvoiced /.test(norm(n)));
       need(outstanding.length === 1 && uninvoiced.length === 1, 'amount-split');
       amountSplit = { stackId: stack.id, outstanding: norm(outstanding[0]), uninvoiced: norm(uninvoiced[0]) };
+      const cn = clockNodes();
+      const clockTokens = [token('close-award', cn.title), token('close-state', cn.status)];
+      if (context.point === 'closed') clockTokens.push(token('closed', cn.stamps[0]));
       geometry.cards.push(card('award-stack', stack, [token('project', one(stack, 'h3')),
         token('award', byLabel(stack, 'a', 'Conditions: ' + context.awardTitle)),
-        token('outstanding', outstanding[0]), token('uninvoiced', uninvoiced[0])]));
+        token('outstanding', outstanding[0]), token('uninvoiced', uninvoiced[0]), ...clockTokens]));
     }
     const rejectAction = actionFacts(grants ? nodes.rows : nodes.history);
     return { geometry, amountSplit, rejectAction, guidance };
@@ -330,6 +392,7 @@ function observe(context) {
     need([...f.active, ...f.history].every(r => !r.claims.suggestion), 'suggestion');
     need([...f.active, ...f.history].every(r => !r.claims.eligibility), 'eligibility');
     need(!f.clearance && [...f.active, ...f.history].every(r => !r.claims.clearance), 'clearance');
+    f.clock = readClock();
     Object.assign(f, readGeometry());
     if (grants) {
       const sentence = `1 project needs reimbursement review. Check ${context.projectName} first. Outstanding requests total $45,000.00. The uninvoiced balance is $95,000.00.`;
@@ -537,6 +600,45 @@ function observe(context) {
         (grants ? probe : nodes.history.find(n => n.id === 'invoice-record-' + context.probeId)).append(el);
       });
     }
+    // All new controls share the original identity-preserving undo/receipt.
+    if (grants) {
+      const cn = clockNodes();
+      control('clock-metadata', 'pass', () => attr(cn.row, 'data-clock-harmless', '1'));
+      control('clock-identity', 'clock-identity', () => {
+        const url = new URL(cn.condition.href); url.searchParams.set('awardId', context.probeId);
+        attr(cn.condition, 'href', url.href);
+      });
+      control('clock-duplicate', 'clock-identity', () => {
+        const url = new URL(cn.condition.href); url.searchParams.append('awardId', context.probeId);
+        attr(cn.condition, 'href', url.href);
+      });
+      control('clock-state', 'clock-state', () => text(cn.status, context.point === 'closed' ? 'Open' : 'Closed out'));
+      if (context.point === 'closed') {
+        const stamp = cn.stamps[0];
+        control('clock-whitespace', 'pass', () => text(stamp, '  ' + norm(stamp).replace(/ /g, '  ') + '  '));
+        control('clock-missing', 'clock-stamp', () => hide(stamp));
+        control('clock-date', 'clock-value', () => text(stamp, norm(stamp).replace(/\d{4}/, '1900')));
+        control('clock-zone', 'clock-value', () => text(stamp, norm(stamp).replace(context.workspaceTimeZone, 'Invalid/Zone')));
+        control('clock-clip', 'text-geometry', () => attr(stamp, 'style',
+          (stamp.getAttribute('style') || '') + ';display:inline-block;width:1px;max-width:1px;white-space:nowrap;overflow:visible'));
+      } else control('clock-unexpected', 'clock-stamp', () => {
+        const span = document.createElement('span'); span.textContent = 'Closed stale date';
+        undo.push(() => span.remove()); cn.row.append(span);
+      });
+    } else {
+      const saved = nodes.history.find(row => row.id === 'invoice-record-' + context.requests[2].id);
+      const stamp = one(saved, ':scope > div:first-child > p');
+      control('invoice-clock-metadata', 'pass', () => attr(stamp, 'data-clock-harmless', '1'));
+      control('invoice-recorded', 'invoice-recorded', () => text(stamp, 'Recorded 1900-01-01 (UTC)'));
+      control('invoice-recorded-zone', 'invoice-recorded', () => text(stamp, norm(stamp).replace(context.workspaceTimeZone, 'Invalid/Zone')));
+      const paidRow = nodes.history.find(row => row.id === 'invoice-record-' + context.requests[0].id);
+      control('invoice-paid', 'invoice-paid', () => text(paidNodes(paidRow)[0], 'Paid 1900-01-01 at 00:00 (UTC)'));
+      if (context.point === 'open') control('invoice-paid-unexpected', 'invoice-paid', () => {
+        const footer = one(saved, ':scope > div.gap-x-4');
+        const span = document.createElement('span'); span.textContent = 'Paid 1900-01-01';
+        undo.push(() => span.remove()); footer.append(span);
+      });
+    }
     need(controls.every(c => c.expected === c.observed), 'sensitivity');
     return { baseline, controls, restored: true };
   } catch (e) { return { baseline, controls, restored: false, code: e.guardCode || 'unexpected-control' }; }
@@ -545,9 +647,13 @@ function observe(context) {
 
 async function inspect(options) {
   const { point, page, go, state, probeId, out, secrets, B, N, routes, axeSource,
-    expectedCommit, role, mode, sourceSha256 } = options;
+    expectedCommit, role, mode, sourceSha256, clock, workspaceTimeZone } = options;
   assert.equal(expectedCommit, APP, 'follow app pin');
   assert.equal(mode, 'rehearsal', 'follow rehearsal only');
+  assert.ok(typeof workspaceTimeZone === 'string' && workspaceTimeZone.length > 0 && workspaceTimeZone.length <= 128 &&
+    workspaceTimeZone === state.workspaceTimeZone, 'follow workspace calendar');
+  assert.ok(clock && typeof clock.createdAt === 'string', 'follow saved creation receipt');
+  assert.ok(point === 'open' || (typeof state.closeOut?.closedAt === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(state.closeOut?.closedOn)), 'follow saved closure receipt');
   assert.ok(['county', 'city', 'tribal-area'].includes(role), 'follow role');
   assert.ok(['open', 'closed'].includes(point), 'follow point');
   assert.equal(Boolean(state.closeOut), point === 'closed', 'follow closeout state');
@@ -560,7 +666,10 @@ async function inspect(options) {
   for (const [file, hash] of Object.entries(APP_SOURCES)) {
     assert.ok(!Object.hasOwn(sourceSha256, file) || sourceSha256[file] === hash, 'follow source map conflict ' + file);
   }
-  const sources = { ...sourceSha256, ...APP_SOURCES };
+  for (const [file, hash] of Object.entries(CLOCK_SOURCES)) {
+    assert.ok(!Object.hasOwn(sourceSha256, file) || sourceSha256[file] === hash, 'follow clock source conflict');
+  }
+  const sources = { ...sourceSha256, ...APP_SOURCES, ...CLOCK_SOURCES };
   for (const [file, hash] of Object.entries(sources)) {
     assert.equal(normalizedSha(fs.readFileSync(path.resolve(process.cwd(), file))), hash, 'follow source ' + file);
   }
@@ -570,7 +679,7 @@ async function inspect(options) {
   assert.equal(fs.realpathSync(out), out, 'follow output link');
   assert.equal(fs.realpathSync(path.join(out, 'pages')), path.join(out, 'pages'), 'follow pages link');
   const report = { schema: 'openplan.award_follow_review.v1', app: APP, operatorReference: OPERATOR_REFERENCE,
-    role, point, acceptanceClaim: false, projectSuggestionExercised: false, complete: false,
+    role, point, workspaceTimeZone, acceptanceClaim: false, projectSuggestionExercised: false, complete: false,
     moduleSha256: sha(fs.readFileSync(__filename)), sourceSha256: sources,
     refs: { probeId, projectId: state.award.projectId, awardId: state.award.awardId,
       requests: state.requests.map(r => ({ id: r.invoiceId, number: r.number, status: r.history.at(-1).status })) },
@@ -591,7 +700,8 @@ async function inspect(options) {
         for (const key of ['projectId', 'linkage', 'overdue', 'focusInvoiceId']) assert.ok(!url.searchParams.has(key) || ['all', ''].includes(url.searchParams.get(key)), 'follow full workspace register');
       }
       const theme = await tab.evaluate(() => document.documentElement.classList.contains('dark') ? 'dark' : 'light');
-      const observed = await tab.evaluate(observe, { point, surface, probeId, requests: report.refs.requests,
+      const observed = await tab.evaluate(observe, { point, surface, probeId, requests: report.refs.requests.map((r, i) => ({ ...r, paidDate: state.requests[i].paidDate })),
+        workspaceTimeZone, createdAt: clock.createdAt, closedAt: state.closeOut?.closedAt, closedOn: state.closeOut?.closedOn,
         awardId: state.award.awardId, projectId: state.award.projectId, projectName: state.projectName, awardTitle: state.award.title, width: navigation.width,
         money: state.requests.map(r => ({ id: r.invoiceId, gross: r.gross, retention: r.retention })) });
       report.observations.push({ surface, width: navigation.width, theme, navigation: { via: navigation.via, width: navigation.width }, ...observed });
@@ -614,4 +724,4 @@ async function inspect(options) {
   return report;
 }
 
-module.exports = { APP, APP_SOURCES, OPERATOR_REFERENCE, ANCHOR, CALL, injectFollow, observe, inspect };
+module.exports = { APP, APP_SOURCES, CLOCK_SOURCES, OPERATOR_REFERENCE, ANCHOR, CALL, injectFollow, observe, inspect };
