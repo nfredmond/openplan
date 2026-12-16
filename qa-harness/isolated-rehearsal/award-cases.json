@@ -40,7 +40,8 @@
     "grants-awards-reimbursement-section.test.tsx",
     "billing-invoices-route.test.ts",
     "financial-agent-payload-binding.test.ts",
-    "invoicing-read-failures.test.tsx"
+    "invoicing-read-failures.test.tsx",
+    "a-claim-above-the-award-needs-a-note.test.ts"
   ],
   "lint": [
     "src/test/reimbursement-worksheet.test.ts",
@@ -78,7 +79,8 @@
     "src/test/the-register-caption-matches-its-figure.test.tsx",
     "src/test/planner-copy-says-the-plain-thing.test.ts",
     "src/app/(app)/invoicing/_components/reimbursement-lane.tsx",
-    "src/test/financial-agent-payload-binding.test.ts"
+    "src/test/financial-agent-payload-binding.test.ts",
+    "src/test/a-claim-above-the-award-needs-a-note.test.ts"
   ],
   "cases": [
     [
@@ -1577,7 +1579,7 @@
       "await guardedUpdate(INVOICE_SELECT_LEGACY)",
       "await guardedUpdate(INVOICE_SELECT)",
       "billing-invoice-detail-route.test.ts",
-      "refuses a concurrent invoice_date change"
+      "refuses a concurrent 'invoice_date' change during 'link' with legacy=true"
     ],
     [
       "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
@@ -1695,15 +1697,15 @@
       "src/components/grants/grants-reimbursement-triage-section.tsx",
       ">Reimbursements to review</h2>",
       ">Reimbursements to review</h2> ",
-      "qa-harness-route-contract-guard.test.ts",
+      "qa-harness-route-contract-guard.test.ts grants-reimbursement-triage-section.test.tsx",
       ""
     ],
     [
       "src/components/grants/grants-reimbursement-triage-section.tsx",
       ">Reimbursements to review</h2>",
       ">Review your outstanding claims</h2>",
-      "qa-harness-route-contract-guard.test.ts",
-      "every statically-checkable selector matches"
+      "qa-harness-route-contract-guard.test.ts grants-reimbursement-triage-section.test.tsx",
+      "shows one unlinked draft as a displayed follow-up without claiming award money"
     ],
     [
       "src/components/grants/grants-reimbursement-triage-section.tsx",
@@ -1893,6 +1895,34 @@
       " ",
       "financial-agent-payload-binding.test.ts",
       "executes the real invoice registry body through the real route and verifier"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      ".filter(\"invoice_date\", invoice.invoice_date == null ? \"is\" : \"eq\", invoice.invoice_date ?? null)",
+      ".filter(\"invoice_date\", (invoice.invoice_date == null) ? \"is\" : \"eq\", invoice.invoice_date ?? null)",
+      "a-claim-above-the-award-needs-a-note.test.ts",
+      ""
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      ".filter(\"invoice_date\", invoice.invoice_date == null ? \"is\" : \"eq\", invoice.invoice_date ?? null)",
+      ".filter(\"invoice_date\", invoice.invoice_date == null ? \"is\" : \"eq\", null)",
+      "a-claim-above-the-award-needs-a-note.test.ts",
+      "uses the legacy projection only for an ordinary update against an older schema"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      ".filter(\"invoice_date\", invoice.invoice_date == null ? \"is\" : \"eq\", invoice.invoice_date ?? null)",
+      ".filter(\"invoice_date\", invoice.invoice_date == null ? \"eq\" : \"eq\", invoice.invoice_date ?? null)",
+      "a-claim-above-the-award-needs-a-note.test.ts",
+      "saves a scoped exception without copying or overwriting general notes"
+    ],
+    [
+      "src/app/api/invoicing/invoices/[invoiceId]/route.ts",
+      ".filter(\"invoice_date\", invoice.invoice_date == null ? \"is\" : \"eq\", invoice.invoice_date ?? null)",
+      ".filter(\"invoice_date\", invoice.invoice_date == null ? \"is\" : \"eq\", \"2026-12-02\")",
+      "a-claim-above-the-award-needs-a-note.test.ts",
+      "checks a claimed request relinked to another award, and saves the relink with a note"
     ]
   ]
 }
