@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { requestDate } from "@/lib/invoicing/request-date-schema";
 
 import {
   runFundingAwardCloseoutCommand,
@@ -13,7 +14,8 @@ import {
 import { moneyCents, moneyFromCents } from "@/lib/money/optional-amount";
 import { formatCurrency } from "@/lib/grants/page-helpers";
 import { rebuildProjectRtpPosture } from "@/lib/projects/rtp-posture-writeback";
-import { todayInWorkspace } from "@/lib/time/workspace-calendar";
+import { loadWorkspaceCalendar, todayIn, todayInWorkspace, timeZoneInputLabel } from "@/lib/time/workspace-calendar";
+import { FUNDING_AWARD_CLOSED_SPENDING_STATUS } from "@/lib/programs/catalog";
 
 /**
  * ONE DEFINITION OF WHAT CLOSING AN AWARD MEANS, shared by the two routes that
@@ -167,6 +169,7 @@ function buildCloseoutInvoiceCoverageBreakdown(
 
 export type FundingAwardCoverageEvaluation =
   | { outcome: "read_failed"; message: string; code: string | null }
+  | FundingAwardClosureRefusal
   | {
       outcome: "evaluated";
       /** Paid covers a positive ceiling, with no open requests or held retention. */
@@ -178,8 +181,9 @@ export type FundingAwardCoverageEvaluation =
     };
 
 /**
- * Whether this award's paid invoices have earned it a close-out, and the numbers
- * that say so either way.
+ * Paid-coverage arithmetic, optionally checked against a verified calendar day.
+ * Write routes enter through `evaluateFundingAwardFinancialCloseout`; a read-only
+ * summary can compare money without certifying payment chronology.
  *
  * `earned` requires a positive awarded amount as well as full coverage, because
  * an award with no awarded amount recorded has no denominator: paid $0 of $0 is
@@ -190,13 +194,16 @@ export type FundingAwardCoverageEvaluation =
 export async function evaluateFundingAwardCloseoutCoverage({
   supabase,
   award,
+  calendarDate,
 }: {
   supabase: FundingAwardClosureSupabaseLike;
   award: CloseableFundingAward;
+  /** Supplied by the financial-close pre-check; read-only money summaries need no calendar. */
+  calendarDate?: string;
 }): Promise<FundingAwardCoverageEvaluation> {
   const { data: invoiceRows, error: invoiceError, count } = await supabase
     .from("billing_invoice_records")
-    .select("status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date", { count: "exact" })
+    .select("status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, paid_date", { count: "exact" })
     .eq("workspace_id", award.workspace_id)
     .eq("funding_award_id", award.id);
 
@@ -214,6 +221,26 @@ export async function evaluateFundingAwardCloseoutCoverage({
       message: "The complete linked request set could not be verified; close-out totals are unavailable.",
       code: "incomplete_invoice_read",
     };
+  }
+
+  if (calendarDate) {
+    for (const invoice of invoiceRows) {
+      // Older paid rows can have no recorded payment day. Do not invent one.
+      if (invoice.status !== "paid" || invoice.paid_date == null) continue;
+      if (
+        !requestDate.safeParse(invoice.paid_date).success ||
+        invoice.paid_date > calendarDate ||
+        (invoice.invoice_date != null &&
+          (!requestDate.safeParse(invoice.invoice_date).success || invoice.paid_date < invoice.invoice_date))
+      ) {
+        return {
+          outcome: "refused",
+          status: 422,
+          message: "Close-out is blocked by a paid request's recorded dates",
+          detail: "A payment date is invalid, after today on the workspace calendar or before its request date. Check the request and payment records before closing the award.",
+        };
+      }
+    }
   }
 
   // One read of the rows, one set of money numbers. The stored `net_amount`
@@ -255,9 +282,62 @@ export async function evaluateFundingAwardCloseoutCoverage({
   };
 }
 
+type FundingAwardClosureRefusal = {
+  outcome: "refused";
+  status: 403 | 404 | 409 | 422 | 503;
+  message: string;
+  detail: string | null;
+};
+
+type CloseoutCalendar = { outcome: "calendar_ready"; calendarDate: string; calendarLabel: string };
+
+/** A financial close needs a readable calendar; an existing row may legitimately use UTC. */
+async function loadFinancialCloseoutCalendar(
+  supabase: FundingAwardClosureSupabaseLike,
+  workspaceId: string,
+  instant: Date
+): Promise<CloseoutCalendar | FundingAwardClosureRefusal> {
+  const calendar = await loadWorkspaceCalendar(supabase, workspaceId);
+  if (calendar.readError || (calendar.setting && calendar.source !== "workspace_setting")) {
+    return {
+      outcome: "refused",
+      status: 503,
+      message: "The workspace calendar could not be verified for close-out",
+      detail: "No close-out was recorded. Reload the page. If the problem continues, ask a workspace owner or admin to check the time zone.",
+    };
+  }
+  return {
+    outcome: "calendar_ready",
+    calendarDate: todayIn(calendar.timeZone, instant),
+    calendarLabel: timeZoneInputLabel(calendar),
+  };
+}
+
+/** Both ordinary write routes use one calendar day for payment evidence and the close command. */
+export async function evaluateFundingAwardFinancialCloseout({
+  supabase,
+  award,
+  now = () => new Date(),
+}: {
+  supabase: FundingAwardClosureSupabaseLike;
+  award: CloseableFundingAward;
+  now?: () => Date;
+}): Promise<Exclude<FundingAwardCoverageEvaluation, { outcome: "evaluated" }> |
+  (Extract<FundingAwardCoverageEvaluation, { outcome: "evaluated" }> & { calendarDate: string; calendarLabel: string })> {
+  const calendar = await loadFinancialCloseoutCalendar(supabase, award.workspace_id, now());
+  if (calendar.outcome === "refused") return calendar;
+  const evaluation = await evaluateFundingAwardCloseoutCoverage({ supabase, award, calendarDate: calendar.calendarDate });
+  if (evaluation.outcome === "refused") {
+    return { ...evaluation, detail: `${evaluation.detail} Today is ${calendar.calendarDate} (${calendar.calendarLabel}).` };
+  }
+  return evaluation.outcome === "evaluated"
+    ? { ...evaluation, calendarDate: calendar.calendarDate, calendarLabel: calendar.calendarLabel }
+    : evaluation;
+}
+
 export type FundingAwardClosureActResult =
   | { outcome: "done"; result: Record<string, unknown> }
-  | { outcome: "refused"; status: 403 | 404 | 409 | 422 | 503; message: string; detail: string | null };
+  | FundingAwardClosureRefusal;
 
 /**
  * Close, reconcile, record as closed on import, or reopen an award with no
@@ -279,6 +359,7 @@ export async function actOnFundingAwardClosure({
   reopenSpendingStatus,
   audit,
   now = () => new Date(),
+  calendarDate,
 }: {
   supabase: FundingAwardClosureSupabaseLike;
   award: CloseableFundingAward;
@@ -288,17 +369,30 @@ export async function actOnFundingAwardClosure({
   reopenSpendingStatus?: string | null;
   audit: FundingAwardAuditLogger;
   now?: () => Date;
+  /** The server pre-check's day, retained across midnight through the command. */
+  calendarDate?: string;
 }): Promise<FundingAwardClosureActResult> {
-  const calendar = await todayInWorkspace(supabase, award.workspace_id, now());
-  if (calendar.readError) {
-    audit.warn("funding_award_closeout_calendar_unreadable", { awardId: award.id, message: calendar.readError });
+  let commandCalendarDate = calendarDate;
+  const financialClose = (event === "earned_coverage" || event === "reconciled_with_balance") &&
+    award.spending_status !== FUNDING_AWARD_CLOSED_SPENDING_STATUS;
+  if (!commandCalendarDate && financialClose) {
+    const calendar = await loadFinancialCloseoutCalendar(supabase, award.workspace_id, now());
+    if (calendar.outcome === "refused") return calendar;
+    commandCalendarDate = calendar.calendarDate;
+  }
+  if (!commandCalendarDate) {
+    const calendar = await todayInWorkspace(supabase, award.workspace_id, now());
+    if (calendar.readError) {
+      audit.warn("funding_award_closeout_calendar_unreadable", { awardId: award.id, message: calendar.readError });
+    }
+    commandCalendarDate = calendar.today;
   }
   const command = await runFundingAwardCloseoutCommand({
     actorId: userId,
     awardId: award.id,
     event,
     note,
-    calendarDate: calendar.today,
+    calendarDate: commandCalendarDate,
     reopenSpendingStatus: reopenSpendingStatus ?? null,
   });
   if (command.outcome === "refused") {

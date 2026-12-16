@@ -59,7 +59,7 @@ describe("the request status control", () => {
       for (const [index, to] of path.slice(1).entries()) {
         const from = path[index];
         const { unmount } = render(
-          <InvoiceStatusAdvanceButton invoiceId={INVOICE} workspaceId={WORKSPACE} currentStatus={from} canWrite />
+          <InvoiceStatusAdvanceButton workspaceCalendar={{ timeZone: "UTC", source: "utc_fallback" }} invoiceId={INVOICE} workspaceId={WORKSPACE} currentStatus={from} canWrite />
         );
         const click = () => fireEvent.click(screen.getByRole("button", { name: labels[to] }));
         fetchMock.mockClear();
@@ -83,7 +83,7 @@ describe("the request status control", () => {
     fetchMock.mockResolvedValueOnce({ ok: false, status: 422, json: async () => ({
       code: "over_award_ceiling", error: "One cent over the ceiling.", overCeilingReview: review,
     }) });
-    render(<InvoiceStatusAdvanceButton invoiceId={INVOICE} workspaceId={WORKSPACE} currentStatus="draft" canWrite />);
+    render(<InvoiceStatusAdvanceButton workspaceCalendar={{ timeZone: "UTC", source: "utc_fallback" }} invoiceId={INVOICE} workspaceId={WORKSPACE} currentStatus="draft" canWrite />);
     fireEvent.click(screen.getByRole("button", { name: "Move to internal review" }));
     const message = await screen.findByLabelText(/Why claim above the award .*appears on the worksheet/);
     expect(refreshMock).not.toHaveBeenCalled();
@@ -100,7 +100,7 @@ describe("the request status control", () => {
       .mockResolvedValueOnce(answer(422, { code: "over_award_ceiling", overCeilingReview: review, error: "Review this amount." }))
       .mockResolvedValueOnce(answer(409, { error: "The request changed again." }))
       .mockResolvedValueOnce(answer(422, { code: "over_award_ceiling", overCeilingReview: { ...review, claimedAfter: 120 }, error: "Updated figures." }));
-    render(<InvoiceStatusAdvanceButton invoiceId={INVOICE} workspaceId={WORKSPACE} currentStatus="draft" canWrite />);
+    render(<InvoiceStatusAdvanceButton workspaceCalendar={{ timeZone: "UTC", source: "utc_fallback" }} invoiceId={INVOICE} workspaceId={WORKSPACE} currentStatus="draft" canWrite />);
     const retry = () => fireEvent.click(screen.getByRole("button", { name: "Move to internal review" }));
     retry();
     expect(await screen.findByRole("alert")).toHaveTextContent("Try the action again");
@@ -120,11 +120,11 @@ describe("the request status control", () => {
   });
 
   it("asks for the payment date before marking an approved request paid", async () => {
-    render(<InvoiceStatusAdvanceButton invoiceId={INVOICE} workspaceId={WORKSPACE} currentStatus="approved_for_payment" canWrite />);
+    render(<InvoiceStatusAdvanceButton workspaceCalendar={{ timeZone: "UTC", source: "utc_fallback" }} invoiceId={INVOICE} workspaceId={WORKSPACE} currentStatus="approved_for_payment" canWrite />);
     fireEvent.click(screen.getByRole("button", { name: "Mark paid" }));
     expect(fetchMock).not.toHaveBeenCalled();
     const date = screen.getByLabelText("Payment date");
-    // Prefilled with the browser's own day, never left blank or guessed.
+    // Prefilled on the explicitly supplied workspace calendar.
     expect((date as HTMLInputElement).value).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     fireEvent.change(date, { target: { value: "2026-11-02" } });
     fireEvent.click(screen.getByRole("button", { name: "Mark paid" }));
@@ -133,7 +133,7 @@ describe("the request status control", () => {
   });
 
   it("asks for the funder's reason before marking a submitted request rejected", async () => {
-    render(<InvoiceStatusAdvanceButton invoiceId={INVOICE} workspaceId={WORKSPACE} currentStatus="submitted" canWrite />);
+    render(<InvoiceStatusAdvanceButton workspaceCalendar={{ timeZone: "UTC", source: "utc_fallback" }} invoiceId={INVOICE} workspaceId={WORKSPACE} currentStatus="submitted" canWrite />);
     fireEvent.click(screen.getByRole("button", { name: "Mark rejected" }));
     fireEvent.change(screen.getByLabelText("Reason the funder gave (required)"), { target: { value: "  Revise the invoice date  " } });
     fireEvent.click(screen.getByRole("button", { name: "Mark rejected" }));
@@ -143,29 +143,29 @@ describe("the request status control", () => {
 
   it("offers rejection only on submitted and approved requests", () => {
     for (const status of ["draft", "internal_review"]) {
-      const { unmount } = render(<InvoiceStatusAdvanceButton invoiceId={INVOICE} workspaceId={WORKSPACE} currentStatus={status} canWrite />);
+      const { unmount } = render(<InvoiceStatusAdvanceButton workspaceCalendar={{ timeZone: "UTC", source: "utc_fallback" }} invoiceId={INVOICE} workspaceId={WORKSPACE} currentStatus={status} canWrite />);
       expect(screen.queryByRole("button", { name: "Mark rejected" })).toBeNull();
       unmount();
     }
-    const { unmount } = render(<InvoiceStatusAdvanceButton invoiceId={INVOICE} workspaceId={WORKSPACE} currentStatus="approved_for_payment" canWrite />);
+    const { unmount } = render(<InvoiceStatusAdvanceButton workspaceCalendar={{ timeZone: "UTC", source: "utc_fallback" }} invoiceId={INVOICE} workspaceId={WORKSPACE} currentStatus="approved_for_payment" canWrite />);
     expect(screen.getByRole("button", { name: "Mark rejected" })).toBeInTheDocument();
     unmount();
   });
 
   it("offers Resubmit on a rejected request with none yet, and nothing on a paid one", () => {
-    const { unmount } = render(<InvoiceStatusAdvanceButton invoiceId={INVOICE} workspaceId={WORKSPACE} currentStatus="rejected" canWrite canResubmit />);
+    const { unmount } = render(<InvoiceStatusAdvanceButton workspaceCalendar={{ timeZone: "UTC", source: "utc_fallback" }} invoiceId={INVOICE} workspaceId={WORKSPACE} currentStatus="rejected" canWrite canResubmit />);
     expect(screen.getByRole("link", { name: "Resubmit" })).toHaveAttribute("href", `/invoicing?resubmit=${INVOICE}#record-invoice`);
     unmount();
-    const second = render(<InvoiceStatusAdvanceButton invoiceId={INVOICE} workspaceId={WORKSPACE} currentStatus="rejected" canWrite canResubmit={false} />);
+    const second = render(<InvoiceStatusAdvanceButton workspaceCalendar={{ timeZone: "UTC", source: "utc_fallback" }} invoiceId={INVOICE} workspaceId={WORKSPACE} currentStatus="rejected" canWrite canResubmit={false} />);
     expect(second.container).toBeEmptyDOMElement();
     second.unmount();
-    const paid = render(<InvoiceStatusAdvanceButton invoiceId={INVOICE} workspaceId={WORKSPACE} currentStatus="paid" canWrite canResubmit />);
+    const paid = render(<InvoiceStatusAdvanceButton workspaceCalendar={{ timeZone: "UTC", source: "utc_fallback" }} invoiceId={INVOICE} workspaceId={WORKSPACE} currentStatus="paid" canWrite canResubmit />);
     expect(paid.container).toBeEmptyDOMElement();
   });
 
   it("shows the server's refusal instead of claiming the move", async () => {
     fetchMock.mockResolvedValueOnce({ ok: false, json: async () => ({ error: "A request is marked paid only after it is approved for payment" }) });
-    render(<InvoiceStatusAdvanceButton invoiceId={INVOICE} workspaceId={WORKSPACE} currentStatus="submitted" canWrite />);
+    render(<InvoiceStatusAdvanceButton workspaceCalendar={{ timeZone: "UTC", source: "utc_fallback" }} invoiceId={INVOICE} workspaceId={WORKSPACE} currentStatus="submitted" canWrite />);
     fireEvent.click(screen.getByRole("button", { name: "Mark approved for payment" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("A request is marked paid only after it is approved for payment");
     expect(refreshMock).not.toHaveBeenCalled();

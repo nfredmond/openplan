@@ -1,3 +1,4 @@
+import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
@@ -14,7 +15,6 @@ import { buildInvoiceTriageHref } from "@/lib/invoicing/triage-links";
 import type { BillingInvoiceRow, FundingAwardRow } from "@/lib/grants/page-helpers";
 import {
   formatCurrency,
-  formatDateTime,
   formatInvoiceQueueReason,
   isInvoiceOverdue,
   titleize,
@@ -31,12 +31,16 @@ type FundingAwardOption = {
   id: string;
   title: string;
   projectId: string | null;
+  spendingStatus?: string | null;
+  closureBasis?: string | null;
+  managed?: boolean;
 };
 
 type FundingAwardProjectRow = {
   id: string;
   project_id: string | null;
   title: string;
+  spending_status: string | null;
 };
 
 export function GrantsReimbursementTriageSection({
@@ -54,6 +58,7 @@ export function GrantsReimbursementTriageSection({
   activeFocusedInvoiceId,
   activeRelinkedInvoiceId,
   workspaceId,
+  workspaceCalendar,
   canWriteInvoices,
   reimbursementCommandCallout,
 }: {
@@ -71,6 +76,7 @@ export function GrantsReimbursementTriageSection({
   activeFocusedInvoiceId: string | null;
   activeRelinkedInvoiceId: string | null;
   workspaceId: string;
+  workspaceCalendar: WorkspaceCalendar | null;
   canWriteInvoices: boolean;
   reimbursementCommandCallout: ReactNode | null;
 }) {
@@ -78,13 +84,13 @@ export function GrantsReimbursementTriageSection({
     <article id="grants-reimbursement-triage" className="module-section-surface">
       <div className="module-section-header">
         <div className="module-section-heading">
-          <h2 className="module-section-title">Workspace reimbursement follow-through queue</h2>
+          <h2 className="module-section-title">Reimbursements to review</h2>
           <p className="module-section-description">
-            Keep award-linked invoices moving. This queue surfaces overdue reimbursements, in-flight payments, and draft packets that still need follow-up.
+            This list shows up to five invoice follow-ups, including unlinked drafts and possible award matches. Counts cover all invoices loaded for this page. Suggested matches still need a link. Drafts do not count as claims.
           </p>
         </div>
         <StatusBadge tone={reimbursementPriorityQueue.length > 0 ? "warning" : "success"}>
-          {reimbursementPriorityQueue.length > 0 ? `${reimbursementPriorityQueue.length} active follow-ups` : "Queue clear"}
+          {`${reimbursementPriorityQueue.length} follow-up${reimbursementPriorityQueue.length === 1 ? "" : "s"} shown`}
         </StatusBadge>
       </div>
 
@@ -92,37 +98,37 @@ export function GrantsReimbursementTriageSection({
 
       <div className="module-summary-grid cols-5 mt-5">
         <div className="module-summary-card">
-          <p className="module-summary-label">Award-linked records</p>
+          <p className="module-summary-label">Award-linked invoices</p>
           <p className="module-summary-value">{awardLinkedInvoicesCount}</p>
-          <p className="module-summary-detail">Invoice records already tied to committed awards.</p>
+          <p className="module-summary-detail">Invoices with a saved award link, including drafts.</p>
         </div>
         <div className="module-summary-card">
           <p className="module-summary-label">Overdue</p>
           <p className="module-summary-value">{overdueLinkedInvoiceCount}</p>
-          <p className="module-summary-detail">Linked reimbursement records already past due.</p>
+          <p className="module-summary-detail">Linked invoices past their due date.</p>
         </div>
         <div className="module-summary-card">
           <p className="module-summary-label">Drafting</p>
           <p className="module-summary-value">{draftLinkedInvoiceCount}</p>
-          <p className="module-summary-detail">Started, but not yet in review or payment flow.</p>
+          <p className="module-summary-detail">Draft invoices linked to awards. These amounts remain unclaimed.</p>
         </div>
         <div className="module-summary-card">
-          <p className="module-summary-label">In flight</p>
+          <p className="module-summary-label">Awaiting review or payment</p>
           <p className="module-summary-value">{inFlightLinkedInvoiceCount}</p>
-          <p className="module-summary-detail">Internal review, submitted, or approved for payment.</p>
+          <p className="module-summary-detail">Linked invoices in internal review, submitted or approved for payment.</p>
         </div>
         <div className="module-summary-card">
-          <p className="module-summary-label">Exact relink ready</p>
+          <p className="module-summary-label">Possible award links</p>
           <p className="module-summary-value">{exactRelinkReadyCount}</p>
-          <p className="module-summary-detail">Unlinked invoice records with a single exact funding-award match.</p>
+          <p className="module-summary-detail">Invoices with one possible award on the same project. The link still needs confirmation.</p>
         </div>
       </div>
 
       {reimbursementPriorityQueue.length === 0 ? (
         <div className="mt-5">
           <EmptyState
-            title="No reimbursement triage items right now"
-            description="Once invoices are recorded against awards and need follow-up, this queue will show the most urgent reimbursement work across the workspace."
+            title="No reimbursement triage items shown"
+            description="Paid and rejected invoices stay in the register. No active invoices appear in this queue."
           />
         </div>
       ) : (
@@ -150,19 +156,19 @@ export function GrantsReimbursementTriageSection({
                 key={`reimbursement-queue-${invoice.id}`}
                 className={`module-record-row scroll-mt-24 ${isFocusedRow ? "ring-2 ring-sky-400/80 ring-offset-2 ring-offset-background shadow-[0_0_0_1px_rgba(56,189,248,0.15)]" : ""}`}
               >
-                <div className="module-record-main">
+                <div className="module-record-main grid-cols-1 [overflow-wrap:anywhere]">
                   <div className="module-record-kicker">
                     <StatusBadge tone={toneForInvoiceStatus(invoice.status)}>{titleize(invoice.status)}</StatusBadge>
                     {overdue ? <StatusBadge tone="danger">Overdue</StatusBadge> : null}
-                    {entry.isExactRelink ? <StatusBadge tone="success">Exact relink ready</StatusBadge> : null}
-                    {award ? <StatusBadge tone="info">{award.title}</StatusBadge> : null}
+                    {entry.isExactRelink ? <StatusBadge tone="info">Possible award link</StatusBadge> : null}
+                    {award ? <StatusBadge tone="info" className="max-w-full whitespace-normal">{award.title}</StatusBadge> : null}
                     {isFocusedRow ? <StatusBadge tone="info">Focused from triage</StatusBadge> : null}
-                    {isJustRelinkedRow ? <StatusBadge tone="success">Relink just saved</StatusBadge> : null}
+                    {isJustRelinkedRow && invoice.funding_award_id ? <StatusBadge tone="success">Relink just saved</StatusBadge> : null}
                   </div>
 
                   <div className="space-y-1.5">
                     <div className="flex flex-wrap items-start justify-between gap-3">
-                      <h3 className="module-record-title">{invoice.invoice_number ?? "Draft reimbursement record"}</h3>
+                      <h3 className="module-record-title min-w-0">{invoice.invoice_number ?? "Draft reimbursement record"}</h3>
                       <p className="module-record-stamp">{formatCurrency(invoice.net_amount ?? invoice.amount)}</p>
                     </div>
                     <p className="module-record-summary">{formatInvoiceQueueReason(entry.reason)}</p>
@@ -175,20 +181,23 @@ export function GrantsReimbursementTriageSection({
                   {isJustRelinkedRow && award ? (
                     <div className="mt-3 border-l-2 border-emerald-300/80 bg-emerald-50/80 px-4 py-3 text-sm text-emerald-950 dark:border-emerald-700/60 dark:bg-emerald-950/25 dark:text-emerald-100">
                       <p className="font-semibold tracking-tight">Relink saved in this grants queue</p>
-                      <p className="mt-1">This reimbursement record now counts toward workspace award totals through {award.title}.</p>
+                      <p className="mt-1">This record is linked to {award.title}. Linking an award does not change the invoice status or amount. Draft amounts remain outside claimed totals.</p>
                     </div>
                   ) : null}
 
                   <div className="module-record-meta">
-                    <span className="module-record-chip">Project {projectName ?? "Not linked"}</span>
-                    <span className="module-record-chip">Award {award?.title ?? exactMatchFundingAward?.title ?? "Not linked"}</span>
-                    <span className="module-record-chip">Due {formatDateTime(invoice.due_date)}</span>
+                    <span className="module-record-chip">Project {invoice.project_id ? projectName ?? "Name unavailable" : "Not linked"}</span>
+                    <span className="module-record-chip">Award {invoice.funding_award_id ? award?.title ?? "Name unavailable" : "Not linked"}</span>
+                    {!invoice.funding_award_id && exactMatchFundingAward ? (
+                      <span className="module-record-chip">Possible award match {exactMatchFundingAward.title} (not linked)</span>
+                    ) : null}
+                    <span className="module-record-chip">Due {invoice.due_date ?? "Not set"}</span>
                     <span className="module-record-chip">Net {formatCurrency(invoice.net_amount ?? invoice.amount)}</span>
                   </div>
 
-                  <div className="mt-4 flex flex-wrap items-start gap-3 text-sm font-semibold">
+                  <div className="mt-4 flex min-w-0 flex-wrap items-start gap-3 text-sm font-semibold [&>*]:max-w-full">
                     {invoice.project_id && invoiceNeedsAwardRelink(invoice.status, invoice.funding_award_id) ? (
-                      <div className="min-w-[280px] flex-1">
+                      <div className="min-w-0 flex-1 basis-[280px]">
                         <InvoiceFundingAwardLinker
                           invoiceId={invoice.id}
                           workspaceId={workspaceId}
@@ -202,6 +211,7 @@ export function GrantsReimbursementTriageSection({
                       </div>
                     ) : (
                       <InvoiceStatusAdvanceButton
+                        workspaceCalendar={workspaceCalendar}
                         invoiceId={invoice.id}
                         workspaceId={workspaceId}
                         currentStatus={invoice.status}

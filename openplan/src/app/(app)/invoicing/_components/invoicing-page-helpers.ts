@@ -179,6 +179,8 @@ export function billingRowNoticeClass(tone: "info" | "warning" | "danger") {
 }
 
 export type FundingAwardListRow = import("@/lib/grants/award-handoff").ComparableAward & {
+  spending_status: string | null;
+  closure_basis?: string | null;
   id: string;
   project_id: string | null;
   title: string;

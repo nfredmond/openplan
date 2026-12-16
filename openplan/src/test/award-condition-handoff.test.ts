@@ -71,6 +71,19 @@ describe('source-confirmed award conditions',()=>{
   expect(managedInvoiceTotals([{...invoice,award_handoff_revision_id:id(8),handoff_applicable_revision_id:id(2)}],award).state).toBe('exact');
   expect(managedInvoiceTotals([{...invoice,currency_code:null}],award).paid).toBeNull();
  });
+ it("withholds managed totals when current terms or a recorded status cannot be established", () => {
+   for (const status of [null, undefined, "", "legacy-unclassified"]) {
+     const totals = managedInvoiceTotals([{ ...invoice, status }], award);
+     expect(totals.state).toBe("unassessed");
+     expect(totals.grossClaimed).toBeNull();
+     expect(totals.paid).toBeNull();
+     expect(totals.rows).toHaveLength(1);
+   }
+   const missing = { ...award, current_handoff_revision_id: null };
+   expect(managedInvoiceTotals([], missing).grossClaimed).toBeNull();
+   expect(managedInvoiceTotals([{ ...invoice, handoff_applicable_revision_id: null }], missing).paid).toBeNull();
+   expect(managedInvoiceTotals([], award).grossClaimed).toBe(0);
+ });
  it('carries the same exact snapshot through project/RTP inputs while declining an unbound target comparison',()=>{
   const snapshot=buildProjectFundingSnapshot({profile:{funding_need_amount:'100.01'},awards:[award],invoices:[invoice]});
   expect(snapshot.comparableFunding?.ceiling).toBe(100.01);expect(snapshot.comparableFunding?.versions[0].revisionId).toBe(id(2));
@@ -84,7 +97,8 @@ describe('source-confirmed award conditions',()=>{
   const profile=resolveReimbursementProfile({workspaceJurisdiction:null});
   if(!built.ok || profile.kind!=="resolved")throw new Error("Synthetic worksheet input unavailable");
   const html=buildReimbursementWorksheetHtml({workspace:{name:"Synthetic workspace"},award:{title:"Synthetic award"},period:null,ledger:built.ledger,profile:profile.binding,currencyCode:"USD",costs:{ok:false,pending:false,message:"Cost currency/version unassessed"},assemblyNotices:["Actual authorization not_recorded. Authorization amount not recorded."]});
-  expect(html).toContain("Recorded award ceiling");expect(html).toContain("100.01");expect(html).toContain("Authorization amount not recorded");expect(html).not.toContain("Authorized amount");expect(html).not.toContain("Remaining against the authorization");expect(html).toContain(id(2));
+  expect(html).toContain("Recorded award ceiling");expect(html).toContain("100.01");expect(html).toContain("Authorization amount not recorded");expect(html).not.toContain("Authorized amount");expect(html).not.toContain("Remaining against the authorization");expect(html).toContain("Terms reference EEF2927A422D295AC013");
+  for (const rawId of [id(1), id(2), id(4)]) expect(html).not.toContain(rawId);
  });
  it('never counts generated drafts or another awards project-only evidence as managed fulfillment',()=>{
   const base={awards:[{...award,project_id:id(5)}],milestones:[{funding_award_id:id(1),status:'scheduled'}],submittals:[{project_id:id(5),submitted_at:'2026-10-18T12:00:00Z'}]};

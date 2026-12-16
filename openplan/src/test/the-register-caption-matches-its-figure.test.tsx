@@ -37,7 +37,7 @@ const projectsEqMock = vi.fn(() => ({ order: projectsOrderMock }));
 const projectsSelectMock = vi.fn(() => ({ eq: projectsEqMock }));
 
 const fundingAwardsOrderMock = vi.fn();
-const fundingAwardsEqMock = vi.fn(() => ({ order: fundingAwardsOrderMock }));
+const fundingAwardsEqMock = vi.fn(() => ({ order: async () => exactCountResult(await fundingAwardsOrderMock()) }));
 const fundingAwardsSelectMock = vi.fn(() => ({ eq: fundingAwardsEqMock }));
 
 const invoicesLimitMock = vi.fn();
@@ -176,10 +176,36 @@ describe("the reimbursement lane's 'Net requested' tile", () => {
       error: null,
     });
     fundingAwardsOrderMock.mockResolvedValue({
-      data: [{ id: AWARD_ID, project_id: "project-1", title: "Ridge Corridor Safety Improvements" }],
+      data: [{ spending_status: "active", closure_basis: null, latest_handoff_revision_id: null, current_handoff_revision_id: null, currency_code: null, id: AWARD_ID, project_id: "project-1", title: "Ridge Corridor Safety Improvements" }],
       error: null,
     });
     invoicesLimitMock.mockResolvedValue({ data: INVOICE_ROWS, error: null });
+  });
+
+  it("labels the invoice entry time in the same workspace calendar as the grant", async () => {
+    workspaceMaybeSingleMock.mockResolvedValue({ data: { time_zone: "America/Denver", home_country_code: "US" }, error: null });
+    invoicesLimitMock.mockResolvedValue({ data: [
+      invoiceRow({ created_at: "2026-12-16T03:11:31Z", invoice_date: "2026-12-15", due_date: "2026-12-31" }),
+    ], error: null });
+    await renderLane();
+    expect(workspaceSelectMock).toHaveBeenCalledWith("time_zone, home_country_code");
+    expect(workspaceEqMock).toHaveBeenCalledWith("id", "workspace-1");
+    expect(invoicesSelectMock.mock.calls[0][0].split(", ")).toContain("created_at");
+    expect(screen.getByText("Recorded December 15, 2026 at 20:11 (America/Denver)")).toBeInTheDocument();
+    expect(screen.getByText("Invoice date 2026-12-15")).toBeInTheDocument();
+    expect(screen.getByText("Due 2026-12-31")).toBeInTheDocument();
+  });
+
+  it("keeps a missing invoice timestamp distinct from an unavailable workspace calendar", async () => {
+    workspaceMaybeSingleMock.mockResolvedValue({ data: null, error: { message: "private calendar error" } });
+    invoicesLimitMock.mockResolvedValue({ data: [
+      invoiceRow({ id: "first", invoice_number: "A", created_at: "2026-12-16T03:11:31Z" }),
+      invoiceRow({ id: "second", invoice_number: "B", created_at: null }),
+    ], error: null });
+    await renderLane();
+    expect(screen.getByText("Recorded December 16, 2026 at 03:11 (UTC, workspace calendar unavailable)")).toBeInTheDocument();
+    expect(screen.getByText("Entry time not recorded")).toBeInTheDocument();
+    expect(screen.queryByText(/private calendar error/)).toBeNull();
   });
 
   it("shows what was claimed, not what the register totals", async () => {
@@ -237,19 +263,52 @@ describe("the reimbursement lane's 'Net requested' tile", () => {
     expect(narrative.textContent).not.toContain("$244,000.33");
   });
 
-  it("keeps settled history and resubmission while the follow-up queue contains active claims only", async () => {
-    await renderLane();
-    const queue = screen.getByText("Priority cleanup queue").parentElement?.parentElement?.parentElement;
-    if (!queue) throw new Error("Missing follow-up queue");
-    expect(within(queue).getByText("RB-002")).toBeInTheDocument();
-    expect(within(queue).getByText("RB-004")).toBeInTheDocument();
-    expect(within(queue).queryByText("RB-001")).toBeNull();
-    expect(within(queue).queryByText("RB-003")).toBeNull();
-    expect(within(queue).getAllByRole("link", { name: "Fix now in register" })).toHaveLength(2);
-    expect(document.querySelector("#invoice-record-invoice-1")).toHaveTextContent("RB-001");
-    const rejected = document.querySelector<HTMLElement>("#invoice-record-invoice-3");
-    if (!rejected) throw new Error("Missing rejected history");
-    expect(within(rejected).getByRole("link", { name: "Resubmit" })).toHaveAttribute("href", "/invoicing?resubmit=invoice-3#record-invoice");
+  it("keeps settled history and resubmission while the follow-up queue contains active records only", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-15T12:00:00.000Z"));
+    try {
+      await renderLane();
+      const queue = screen.getByText("Invoices to review").closest<HTMLElement>("div.mt-4");
+      if (!queue) throw new Error("Missing follow-up queue");
+      expect(within(queue).getByText("Top 2")).toBeInTheDocument();
+      expect(within(queue).getByText("Up to three follow-ups are shown. Paid and rejected invoices stay in the register.")).toBeInTheDocument();
+      const followUps = within(queue).getAllByRole("listitem");
+      // Both are linked and overdue. The larger draft ranks first without becoming claimed money.
+      expect(followUps.map((row) => within(row).getByText(/^RB-/).textContent)).toEqual(["RB-004", "RB-002"]);
+      expect(within(followUps[0]).getByText("$50,000.00")).toBeInTheDocument();
+      expect(within(followUps[0]).getByText("Draft")).toBeVisible();
+      expect(within(followUps[1]).getByText("$29,999.83")).toBeInTheDocument();
+      expect(within(followUps[1]).getByText("Submitted")).toBeVisible();
+      expect(within(followUps[0]).queryByText("Outstanding")).toBeNull();
+      expect(within(followUps[1]).getByText("Outstanding")).toBeVisible();
+      expect(within(queue).queryByText("RB-001")).toBeNull();
+      expect(within(queue).queryByText("RB-003")).toBeNull();
+      for (const [position, invoiceId] of [[0, "invoice-4"], [1, "invoice-2"]] as const) {
+        const row = followUps[position];
+        expect(within(row).getByText("Award-linked")).toBeInTheDocument();
+        expect(within(row).getByText("Overdue")).toBeInTheDocument();
+        expect(within(row).getByText("Project Ridge Corridor · Due 2026-12-01")).toBeInTheDocument();
+        expect(within(row).getByRole("link", { name: "Review in register" })).toHaveAttribute(
+          "href",
+          `/invoicing?workspaceId=workspace-1&linkage=linked&overdue=overdue&projectId=project-1&focusInvoiceId=${invoiceId}#invoice-record-${invoiceId}`
+        );
+      }
+      expect(within(queue).queryByRole("link", { name: "Open in register" })).toBeNull();
+      // Follow-up priority does not put the draft or refused request into claimed totals.
+      expect(screen.getByText("Net requested").parentElement).toHaveTextContent("$130,000.33");
+      expect(screen.getByText("Outstanding", { selector: "p" }).parentElement).toHaveTextContent("$29,999.83");
+      expect(screen.getByText("Net requested against awards").parentElement).toHaveTextContent("$130,000.33");
+      const paid = document.querySelector<HTMLElement>("#invoice-record-invoice-1");
+      const rejected = document.querySelector<HTMLElement>("#invoice-record-invoice-3");
+      if (!paid || !rejected) throw new Error("Missing settled history");
+      expect(paid).toHaveTextContent("RB-001");
+      expect(paid).toHaveTextContent("$100,000.50");
+      expect(rejected).toHaveTextContent("RB-003");
+      expect(rejected).toHaveTextContent("$64,000.00");
+      expect(within(rejected).getByRole("link", { name: "Resubmit" })).toHaveAttribute("href", "/invoicing?resubmit=invoice-3#record-invoice");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("uses reimbursement copy on the funder register and its empty state", async () => {
@@ -275,7 +334,7 @@ describe("the reimbursement lane's 'Net requested' tile", () => {
     await renderLane({ projectId: "project-1", focusInvoiceId: "outside" }, false);
     expect(screen.queryByText("OUTSIDE")).toBeNull();
     expect(document.querySelector("#invoice-record-outside")).toBeNull();
-    expect(screen.queryByRole("link", { name: "Fix now in register" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Review in register" })).toBeNull();
     const links = screen.getAllByRole("link", { name: "Open in register" });
     expect(links).toHaveLength(2);
     for (const link of links) {

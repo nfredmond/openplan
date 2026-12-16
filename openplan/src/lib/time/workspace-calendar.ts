@@ -203,6 +203,16 @@ export function timeZoneInputLabel(calendar: WorkspaceCalendar | null | undefine
   return calendar.timeZone;
 }
 
+/** Label the clock used for an event, including when the workspace lookup failed. */
+export function formatWorkspaceRecordTime(
+  value: string | null | undefined,
+  calendar: WorkspaceCalendar | null
+): string {
+  if (!value) return "date not recorded";
+  const label = calendar ? timeZoneInputLabel(calendar) : "UTC, workspace calendar unavailable";
+  return formatRecordedMoment(value, calendar?.timeZone ?? UTC_TIME_ZONE, label) ?? "date unavailable";
+}
+
 /** Whether a value is a calendar day (`YYYY-MM-DD`) rather than an instant. */
 export function isDateOnly(value: string | null | undefined): boolean {
   return typeof value === "string" && DATE_ONLY.test(value.trim());
@@ -305,8 +315,11 @@ export async function loadWorkspaceCalendar(
       .select(WORKSPACE_CALENDAR_COLUMNS)
       .eq("id", workspaceId)
       .maybeSingle();
-    if (error) return { ...UTC_CALENDAR, setting: null, fallback: UTC_CALENDAR, readError: error.message };
-    const row = (data ?? null) as { time_zone?: unknown; home_country_code?: unknown } | null;
+    if (error || !data) {
+      // A missing workspace is different from a workspace that has no saved zone.
+      return { ...UTC_CALENDAR, setting: null, fallback: UTC_CALENDAR, readError: error?.message || "Workspace calendar unavailable" };
+    }
+    const row = data as { time_zone?: unknown; home_country_code?: unknown };
     return {
       ...resolveWorkspaceTimeZone(row),
       setting: typeof row?.time_zone === "string" && row.time_zone ? row.time_zone : null,

@@ -133,6 +133,25 @@ describe("the fourth proven job's example", () => {
     }
   });
 
+  it("accepts wrapping in the spending and closeout notes", () => {
+    const record = proven();
+    editPdf(record, "county", "worksheet-open", (text) => swap(text, "Check the award terms for spending authority.", "Check the award terms\n    for spending authority."));
+    editPdf(record, "county", "worksheet-closed", (text) => swap(text, "Closed award. This difference is not available for new claims.", "Closed award. This difference is not\n    available for new claims."));
+    editPdf(record, "county", "worksheet-closed", (text) => swap(text, "Award ceiling minus net payments at closeout.", "Award ceiling minus net\n    payments at closeout."));
+    expect(() => check(record)).not.toThrow();
+  });
+
+  it.each([
+    ["worksheet-open", "Award ceiling minus gross claims", "Check the award terms for spending authority.", "The award terms authorize this amount."],
+    ["worksheet-closed", "Award ceiling minus gross claims", "Closed award. This difference is not available for new claims.", "Closed award. This difference is available for new claims."],
+    ["worksheet-closed", "Award ceiling minus gross claims", "Closed award. This difference is not available for new claims.", "Closed award. This difference is not available for new claims. Available to spend."],
+    ["worksheet-closed", "Balance released at close-out", "Award ceiling minus net payments at closeout.", "Award ceiling minus gross payments at closeout."],
+  ])("refuses a misleading %s note on %s even when the amount agrees (case %#)", (kind, label, expected, wrong) => {
+    const record = proven();
+    editPdf(record, "county", kind, (text) => swap(text, expected, wrong));
+    refused(record, `county journey ${kind} PDF "${label}" does not say "${expected}"`);
+  });
+
   it("is still accepted when the browser sets each amount beside its label, or below its note", () => {
     // No rule reads a fixed line. A row's cell is centred, so Chrome can set
     // its amount beside the label, between the label and its note, or after
@@ -338,7 +357,7 @@ describe("rule 4: money recomputed from the record, compared with both worksheet
 
   it("refuses a row printed twice", () => {
     const record = proven();
-    editPdf(record, "county", "worksheet-closed", afterLine("Remaining against recorded award ceiling", "  Recorded award ceiling                $200,000.00"));
+    editPdf(record, "county", "worksheet-closed", afterLine("Award ceiling minus gross claims", "  Recorded award ceiling                $200,000.00"));
     refused(record, 'county journey worksheet-closed PDF must print the row "Recorded award ceiling" exactly once');
   });
 
@@ -480,9 +499,30 @@ describe("rule 6: the path is the product's", () => {
     refused(record, 'county journey worksheet-closed PDF "Award close-out" does not say "Closed with balance released"');
   });
 
+  it("refuses a worksheet that calls a partial local match secured", () => {
+    const record = proven();
+    editPdf(record, "county", "worksheet-open", (text) => swap(text, /Recorded as partial/, "Recorded as secured"));
+    refused(record, 'county journey worksheet-open PDF "Local match recorded on the award" does not say "Recorded as partial"');
+  });
+
+  it.each(["Recorded as not partial", "Recorded as partial. Recorded as secured"])(
+    "refuses a contradictory local match note (%s)", (note) => {
+      const record = proven();
+      editPdf(record, "city", "worksheet-closed", (text) => swap(text, "Recorded as partial", note));
+      refused(record, 'city journey worksheet-closed PDF "Local match recorded on the award" does not say "Recorded as partial"');
+    },
+  );
+
+  it("reads a wrapped match note with the value in the next column", () => {
+    const record = proven();
+    editPdf(record, "county", "worksheet-open", (text) =>
+      swap(text, /\$50,000\.00\n +Recorded as partial/, "Recorded as    $50,000.00\n  partial"));
+    expect(() => check(record)).not.toThrow();
+  });
+
   it("refuses close-out rows printed on the open worksheet", () => {
     const record = proven();
-    editPdf(record, "county", "worksheet-open", afterLine("posture recorded as", "  Balance released at close-out                 $95,000.00"));
+    editPdf(record, "county", "worksheet-open", afterLine("Recorded as partial", "  Balance released at close-out                 $95,000.00"));
     refused(record, 'county journey worksheet-open PDF prints "Balance released at close-out", but the award was not closed when it was downloaded');
   });
 });
@@ -569,9 +609,71 @@ describe("rule 8: what the worksheet must and must not say", () => {
     refused(record, 'tribal-area journey worksheet-closed PDF prints "deobligated"');
   });
 
+  it("accepts harmless footer indentation while preserving the title, award and status", () => {
+    const record = proven();
+    editPdf(record, "county", "worksheet-open", (text) =>
+      swap(text, / +Reimbursement worksheet prepared by OpenPlan - /, "    Reimbursement worksheet prepared by OpenPlan - "));
+    expect(() => check(record)).not.toThrow();
+  });
+
+  it("accepts an accented title and refuses an amount created by shortening it for the footer", () => {
+    const accent = proven();
+    journey(accent, "county").award.title = "Café road (Demonstration by an automated OpenPlan proof run)";
+    rebuild(accent, "county");
+    expect(() => check(accent)).not.toThrow();
+
+    const record = proven();
+    // The source holds three decimal places, so the source-text rule does not
+    // see a two-place amount. The shortened text in the PDF does contain one.
+    journey(record, "county").award.title = "105000.001 bridge (Demonstration by an automated OpenPlan proof run)";
+    rebuild(record, "county");
+    editPdf(record, "county", "worksheet-open", (text) =>
+      swap(text, /(\| )[^\n]+(?= \[[A-F0-9]{12}\] Open · Page 1 of 2)/, "105000.00...", true));
+    refused(record, "county journey worksheet-open PDF page 1 prints an amount in the award title in its footer");
+  });
+
+  it("rejects a loose page from another award even when its visible title matches", () => {
+    const record = proven();
+    const other = sha("openplan:reimbursement-worksheet:award:v1\0" + journey(record, "city").award.awardId).slice(0, 12).toUpperCase();
+    editPdf(record, "county", "worksheet-open", (text) =>
+      swap(text, /\[[A-F0-9]{12}\] Open · Page 2 of 2/, `[${other}] Open · Page 2 of 2`));
+    refused(record, "county journey worksheet-open PDF page 2 has the wrong award reference");
+  });
+
+  it("rejects a loose page with another award title or an inconsistent abbreviation", () => {
+    const changed = proven();
+    editPdf(changed, "county", "worksheet-open", (text) =>
+      text.replace(/ \| [^\n]+(?= \[[A-F0-9]{12}\] Open · Page \d+ of 2)/g, " | Different award"));
+    refused(changed, "county journey worksheet-open PDF page 1 does not identify the same award title in its footer");
+    for (const replacement of ["Different award", "Synt..."]) {
+      const record = proven();
+      editPdf(record, "county", "worksheet-open", (text) =>
+        swap(text, /(\| )[^\n]+(?= \[[A-F0-9]{12}\] Open · Page 2 of 2)/, replacement, true));
+      refused(record, "county journey worksheet-open PDF page 2 does not identify the same award title in its footer");
+    }
+  });
+
+  it("rejects a loose page from the other side of closeout", () => {
+    for (const [kind, printed, other] of [["worksheet-open", "Open", "Closed"], ["worksheet-closed", "Closed", "Open"]]) {
+      const record = proven();
+      editPdf(record, "county", kind, (text) => swap(text, `] ${printed} · Page 2 of 2`, `] ${other} · Page 2 of 2`));
+      refused(record, `county journey ${kind} PDF page 2 does not show the award as ${printed} at download`);
+    }
+  });
+
+  it("rejects an unnumbered, duplicate or misnumbered footer on a continuation page", () => {
+    for (const suffix of ["Page 2 of 3", "Page 1 of 2", "Page 02 of 2", "", "duplicate"]) {
+      const record = proven();
+      editPdf(record, "county", "worksheet-open", (text) => suffix === "duplicate"
+        ? text.replace(/^.*· Page 2 of 2$/m, (line) => `${line}\n${line}`)
+        : swap(text, "Page 2 of 2", suffix));
+      refused(record, "county journey worksheet-open PDF page 2 does not carry the footer");
+    }
+  });
+
   it("refuses a page with no footer", () => {
     const record = proven();
-    editPdf(record, "county", "worksheet-open", (text) => swap(text, /\n[^\n]*not a funder's form · Page 2 of 2\n/, "\n"));
+    editPdf(record, "county", "worksheet-open", (text) => swap(text, /\n[^\n]*not a funder's form \| [^\n]+ · Page 2 of 2\n/, "\n"));
     refused(record, "county journey worksheet-open PDF page 2 does not carry the footer that says it is not a funder's form, with page 2 of 2");
   });
 
@@ -724,6 +826,64 @@ describe("false records a hostile reviewer would try", () => {
     refused(record, "tribal-area journey request INV-1 payment date 2026-11-22 is after the day it was marked paid");
   });
 
+  it("does not let time zones excuse a payment dated after closeout on the same worksheet", () => {
+    // At 10:14 UTC on Nov 20 it is already Nov 21 in UTC+14. The existing
+    // worldwide time bounds alone would admit this internally inconsistent record.
+    const record = proven();
+    journey(record, "county").workspaceTimeZone = "Pacific/Kiritimati";
+    request(record, "county", "INV-1").paidDate = "2026-11-21";
+    rebuild(record, "county");
+    refused(record, "county journey close-out on 2026-11-20 precedes request INV-1's payment date 2026-11-21");
+  });
+
+  it("requires the workspace time zone confirmed by the journey", () => {
+    const missing = proven();
+    delete journey(missing, "county").workspaceTimeZone;
+    refused(missing, "is missing workspaceTimeZone");
+    for (const zone of ["Invalid/Zone", "+14:00", "Pacific"]) {
+      const record = proven();
+      journey(record, "county").workspaceTimeZone = zone;
+      refused(record, "county journey does not name a valid workspace time zone");
+    }
+  });
+
+  it("refuses dates that agree with each other but put a payment on tomorrow in the workspace", () => {
+    const record = proven();
+    journey(record, "county").workspaceTimeZone = "Pacific/Pago_Pago";
+    refused(record, "county journey request INV-1 payment date 2026-11-20 is after the day it was marked paid");
+  });
+
+  it("checks the invoice date against the day the replacement was filed", () => {
+    const record = proven();
+    journey(record, "county").workspaceTimeZone = "Pacific/Pago_Pago";
+    request(record, "county", "INV-1").paidDate = "2026-11-19";
+    rebuild(record, "county");
+    refused(record, "county journey request INV-2A is invoiced after its resubmission day in Pacific/Pago_Pago");
+  });
+
+  it("requires the exact workspace closeout day even when the UTC day is different", () => {
+    const record = proven();
+    const county = journey(record, "county");
+    county.workspaceTimeZone = "Pacific/Kiritimati";
+    refused(record, "county journey close-out is dated 2026-11-20, not the day it was made in Pacific/Kiritimati");
+    county.closeOut.closedOn = "2026-11-21";
+    rebuild(record, "county");
+    expect(() => check(record)).not.toThrow();
+  });
+
+  it("refuses year zero on the worksheet", () => {
+    const record = proven();
+    request(record, "county", "INV-1").periodStart = "0000-01-01";
+    refused(record, "county journey request INV-1 periodStart 0000-01-01 is not a calendar date");
+  });
+
+  it("allows a payment on an earlier day and a second payment on the closeout day", () => {
+    const record = proven();
+    request(record, "county", "INV-1").paidDate = "2026-11-19";
+    rebuild(record, "county");
+    expect(() => check(record)).not.toThrow();
+  });
+
   it("refuses a released amount worked as the ceiling minus gross when the rule is net", () => {
     // Retention 6,000 on INV-1: net paid is 54,000 + 45,000 = 99,000, so the
     // product's rule releases 101,000; the ceiling minus paid gross is 95,000.
@@ -752,6 +912,16 @@ describe("false records a hostile reviewer would try", () => {
     const record = proven();
     const [open, closed] = journey(record, "county").pdfs;
     repin(closed, `${readFileSync(join(jobRoot, open.path), "utf8")}\n`);
+    refused(record, "county journey worksheet-closed PDF page 1 does not show the award as Closed at download");
+  });
+
+  it("still refuses the missing closeout row if someone relabels an open copy as closed", () => {
+    const record = proven();
+    const [open, closed] = journey(record, "county").pdfs;
+    const original = readFileSync(join(jobRoot, open.path), "utf8");
+    const changed = original.replaceAll("] Open · Page ", "] Closed · Page ");
+    expect(changed).not.toBe(original);
+    repin(closed, changed);
     refused(record, 'county journey worksheet-closed PDF must print the row "Award close-out" exactly once under "Award position", found 0');
   });
 

@@ -226,10 +226,10 @@ const BASELINE: Readonly<Record<string, number>> = {
   "moderation queue": 1,
   operator: 32,
   // M2d.3 uses Nathaniel's requested reimbursement packet terminology for retained funder files.
-  packet: 109,
+  packet: 107,
   payload: 2,
   populate: 1,
-  posture: 35,
+  posture: 34,
   preset: 12,
   provenance: 9,
   readiness: 28,
@@ -237,7 +237,7 @@ const BASELINE: Readonly<Record<string, number>> = {
   // 232 on 2026-11-02, not new copy: an `&mdash;` in rtp-horizon-band-editor.tsx
   // put a `;` in that paragraph, so LOOKS_LIKE_CODE skipped it. Without the dash
   // the scan reads it, and its two uses ("nowhere to record revenue") are the verb.
-  record: 230,
+  record: 229,
   registry: 11,
   resolve: 2,
   scaffold: 3,
@@ -246,7 +246,7 @@ const BASELINE: Readonly<Record<string, number>> = {
   spine: 3,
   "study area": 20,
   submission: 3,
-  surface: 10,
+  surface: 9,
   trace: 4,
   upstream: 0,
   // The cross-workspace package notice uses the real membership object three

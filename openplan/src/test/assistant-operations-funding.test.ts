@@ -801,11 +801,11 @@ describe("assistant funding operations", () => {
     expect(action?.statusLabel).toBe("1 reimbursement active");
   });
 
-  it("exposes an exact invoice-to-award relink action when the workspace queue has a safe match", () => {
+  it("preserves approval and navigation for a possible workspace invoice award link", () => {
     const links = buildAssistantOperations(
       buildWorkspaceContext({
-        headline: "Relink invoice reimbursement records",
-        detail: "A project has an exact invoice-to-award relink ready.",
+        headline: "Review possible invoice award links",
+        detail: "A project has a possible invoice award link to review.",
         counts: {
           projectFundingNeedAnchorProjects: 0,
           projectFundingSourcingProjects: 0,
@@ -817,8 +817,8 @@ describe("assistant funding operations", () => {
         },
         nextCommand: {
           key: "relink-project-invoice-awards",
-          title: "Relink invoice reimbursement records",
-          detail: "Reopen Gap Project first and attach the exact unlinked invoice to its funding award.",
+          title: "Review possible invoice award links",
+          detail: "Review the possible invoice award link for Gap Project and confirm eligibility, award terms and responsible approval.",
           href: "/projects/project-gap#project-invoices",
           targetProjectId: "project-gap",
           targetProjectName: "Gap Project",
@@ -826,13 +826,13 @@ describe("assistant funding operations", () => {
           targetFundingAwardId: "award-1",
           tone: "warning",
           priority: 6.25,
-          badges: [{ label: "Exact relinks", value: 1 }],
+          badges: [{ label: "Possible links", value: 1 }],
         },
         commandQueue: [
           {
             key: "relink-project-invoice-awards",
-            title: "Relink invoice reimbursement records",
-            detail: "Reopen Gap Project first and attach the exact unlinked invoice to its funding award.",
+            title: "Review possible invoice award links",
+            detail: "Review the possible invoice award link for Gap Project and confirm eligibility, award terms and responsible approval.",
             href: "/projects/project-gap#project-invoices",
             targetProjectId: "project-gap",
             targetProjectName: "Gap Project",
@@ -840,7 +840,7 @@ describe("assistant funding operations", () => {
             targetFundingAwardId: "award-1",
             tone: "warning",
             priority: 6.25,
-            badges: [{ label: "Exact relinks", value: 1 }],
+            badges: [{ label: "Possible links", value: 1 }],
           },
         ],
       })
@@ -849,7 +849,10 @@ describe("assistant funding operations", () => {
     const fundingAgent = links.find((link) => link.id === "workspace-funding-agent");
 
     expect(action).toBeDefined();
-    expect(action?.label).toBe("Link lead invoice to award now");
+    expect(action?.label).toBe("Review proposed invoice award link");
+    expect(action?.approval).toBe("approval_required");
+    expect(action?.reason).toContain("This suggestion does not authorize a link.");
+    expect(action?.reason).toContain("Review eligibility, award terms and responsible approval");
     expect(action?.href).toBe("/invoicing?workspaceId=workspace-1&linkage=unlinked&projectId=project-gap&focusInvoiceId=invoice-1");
     expect(action?.executeAction?.kind).toBe("link_billing_invoice_funding_award");
     if (action?.executeAction?.kind === "link_billing_invoice_funding_award") {
@@ -860,7 +863,9 @@ describe("assistant funding operations", () => {
 
     expect(fundingAgent?.label).toBe("Review invoice award relinks in panel");
     expect(fundingAgent?.href).toBe("/grants?focusInvoiceId=invoice-1#grants-reimbursement-triage");
-    expect(fundingAgent?.statusLabel).toBe("1 relink ready");
+    expect(fundingAgent?.statusLabel).toBe("1 possible link");
+    expect(fundingAgent?.reason).toContain("possible invoice award links to review");
+    expect(fundingAgent?.prompt).not.toMatch(/safely relinked|right now/i);
   });
 
   it("specializes the next-command link for a funding decision when modeling posture is decision-ready", () => {
@@ -1171,15 +1176,15 @@ describe("assistant funding operations", () => {
     // assertion covers the operations that actually build those hrefs.
     const relinkLinks = buildAssistantOperations(
       buildWorkspaceContext({
-        headline: "Relink invoice reimbursement records",
-        detail: "A project has an exact invoice-to-award relink ready.",
+        headline: "Review possible invoice award links",
+        detail: "A project has a possible invoice award link to review.",
         counts: {
           projectFundingReimbursementActiveProjects: 1,
         },
         nextCommand: {
           key: "relink-project-invoice-awards",
-          title: "Relink invoice reimbursement records",
-          detail: "Reopen Gap Project first and attach the exact unlinked invoice to its funding award.",
+          title: "Review possible invoice award links",
+          detail: "Review the possible invoice award link for Gap Project and confirm eligibility, award terms and responsible approval.",
           href: "/projects/project-gap#project-invoices",
           targetProjectId: "project-gap",
           targetProjectName: "Gap Project",
@@ -1187,13 +1192,13 @@ describe("assistant funding operations", () => {
           targetFundingAwardId: "award-1",
           tone: "warning",
           priority: 6.25,
-          badges: [{ label: "Exact relinks", value: 1 }],
+          badges: [{ label: "Possible links", value: 1 }],
         },
         commandQueue: [
           {
             key: "relink-project-invoice-awards",
-            title: "Relink invoice reimbursement records",
-            detail: "Reopen Gap Project first and attach the exact unlinked invoice to its funding award.",
+            title: "Review possible invoice award links",
+            detail: "Review the possible invoice award link for Gap Project and confirm eligibility, award terms and responsible approval.",
             href: "/projects/project-gap#project-invoices",
             targetProjectId: "project-gap",
             targetProjectName: "Gap Project",
@@ -1201,7 +1206,7 @@ describe("assistant funding operations", () => {
             targetFundingAwardId: "award-1",
             tone: "warning",
             priority: 6.25,
-            badges: [{ label: "Exact relinks", value: 1 }],
+            badges: [{ label: "Possible links", value: 1 }],
           },
         ],
       })

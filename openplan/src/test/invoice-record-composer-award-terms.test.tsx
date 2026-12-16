@@ -5,7 +5,7 @@ import { awardTermsFixture, handoffId } from "./fixtures/grants/award-handoff";
 
 vi.mock("next/navigation",()=>({useRouter:()=>({refresh:vi.fn()})}));
 const workspaceId=handoffId(1), projectId=handoffId(2), a1=handoffId(3), a2=handoffId(4), r1=handoffId(11), r2=handoffId(12);
-const props={workspaceId,projects:[{id:projectId,name:"Synthetic project"}],fundingAwards:[{id:a1,title:"First award",projectId},{id:a2,title:"Second award",projectId}],canWrite:true,defaultProjectId:projectId,defaultFundingAwardId:a1,defaultInvoiceNumber:"Synthetic invoice",defaultAmount:"100.01"};
+const props={workspaceCalendar:{timeZone:"UTC",source:"utc_fallback" as const},workspaceId,projects:[{id:projectId,name:"Synthetic project"}],fundingAwards:[{id:a1,title:"First award",projectId},{id:a2,title:"Second award",projectId}],canWrite:true,defaultProjectId:projectId,defaultFundingAwardId:a1,defaultInvoiceNumber:"Synthetic invoice",defaultAmount:"100.01"};
 function terms(award=a1,revision=r1,currency="EUR") {
   const actual=awardTermsFixture();actual.currency.code=currency;
   return {award:{id:award,workspace_id:workspaceId,project_id:projectId,current_handoff_revision_id:revision,latest_handoff_revision_id:revision,currency_code:currency},history:[{id:revision,terms:actual}]};
@@ -17,7 +17,8 @@ const reviewName = /I reviewed this exact current terms version/;
 function dialog(){return screen.getByRole("dialog");}
 function checkbox(){return within(dialog()).getByRole("checkbox",{name:reviewName});}
 function review(){fireEvent.click(checkbox());}
-function save(){fireEvent.click(within(dialog()).getByRole("button",{name:"Save the invoice record"}));}
+function saveButton(){return within(dialog()).getByRole("button",{name:"Save the invoice record"});}
+function save(){fireEvent.click(saveButton());}
 function toSubmit(){next();next();save();}
 /**
  * Click Save in the same task that commits `text`, before React runs passive
@@ -40,6 +41,53 @@ afterEach(()=>{vi.unstubAllGlobals();});
 // pointer interception still require root's identified desktop/390px journey.
 
 describe("invoice award review lifecycle, prepared and unrun",()=>{
+  it("explains the award project before saving an invoice without a separate project choice", async () => {
+    const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => response(url === invoicesUrl ? {} : terms()));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<InvoiceRecordComposer {...props} defaultProjectId={null} defaultFundingAwardId={null} />);
+    open();
+    fireEvent.change(within(dialog()).getByLabelText("Funding award"), { target: { value: a1 } });
+    await within(dialog()).findByText("Saving will assign this invoice to the award’s project, Synthetic project.");
+    expect(within(dialog()).getByLabelText("Project")).toHaveValue("");
+    review();
+    toSubmit();
+    await waitFor(() => expect(urls(fetchMock)).toEqual([handoffUrl, handoffUrl, invoicesUrl]));
+    const request = fetchMock.mock.calls[2][1]!;
+    expect(request.method).toBe("POST");
+    const body = JSON.parse(String(request.body));
+    expect(body).toMatchObject({ workspaceId, fundingAwardId: a1, awardHandoffRevisionId: r1, currencyCode: "EUR", amount: "100.01" });
+    expect(body).not.toHaveProperty("projectId");
+  });
+
+  it("rejects conflicting project defaults even when the returned award matches the award option", async () => {
+    const other = handoffId(51);
+    const get = vi.fn(async () => response({ ...terms(), award: { ...terms().award, project_id: other } }));
+    vi.stubGlobal("fetch", get);
+    render(<InvoiceRecordComposer {...props} fundingAwards={[{ ...props.fundingAwards[0], projectId: other }]} />);
+    open();
+    expect(await within(dialog()).findByRole("alert")).toHaveTextContent("Award terms do not match the selected workspace and project.");
+    expect(within(dialog()).queryByRole("checkbox", { name: reviewName })).toBeNull();
+    toSubmit();
+    expect(saveButton()).toBeDisabled();
+    expect(get).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([null, handoffId(51)])("refuses a changed award project %s on the final read of a projectless invoice", async (returnedProject) => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(response(terms())).mockResolvedValueOnce(
+      response({ ...terms(), award: { ...terms().award, project_id: returnedProject } })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    render(<InvoiceRecordComposer {...props} defaultProjectId={null} />);
+    open();
+    await within(dialog()).findByRole("checkbox", { name: reviewName });
+    review();
+    toSubmit();
+    await waitFor(() => expect(dialog()).toHaveTextContent("Award terms do not match the selected workspace and project."));
+    expect(saveButton()).toBeDisabled();
+    expect(within(dialog()).queryByRole("checkbox", { name: reviewName })).toBeNull();
+    expect(urls(fetchMock)).toEqual([handoffUrl, handoffUrl]);
+  });
+
   it("selects project and award normally, reviews inside the active dialog, and preserves exact request binding", async () => {
     const fetchMock = vi.fn(async (url: unknown, _init?: RequestInit) =>
       response(String(url) === "/api/invoicing/invoices" ? {} : terms()));
@@ -86,6 +134,23 @@ describe("invoice award review lifecycle, prepared and unrun",()=>{
     expect(payload).not.toHaveProperty("reimbursementProfileId");
   });
 
+  it("disables and explains final save until the selected terms are reviewed and again if unchecked", async () => {
+    const get = vi.fn(async () => response(terms()));
+    vi.stubGlobal("fetch", get);
+    render(<InvoiceRecordComposer {...props} />);open();
+    await screen.findByRole("checkbox", { name: reviewName });
+    next();next();
+    expect(saveButton()).toBeDisabled();
+    expect(saveButton()).toHaveAccessibleDescription("Review current effective award conditions before saving reimbursement.");
+    review();
+    expect(saveButton()).toBeEnabled();
+    expect(saveButton()).not.toHaveAttribute("aria-describedby");
+    review();
+    expect(saveButton()).toBeDisabled();
+    save();
+    expect(get).toHaveBeenCalledTimes(1);
+  });
+
   it("refuses unreviewed terms at final save while leaving review reachable inside that dialog", async () => {
     const fetchMock = vi.fn(async () => response(terms()));
     vi.stubGlobal("fetch", fetchMock);
@@ -111,6 +176,7 @@ describe("invoice award review lifecycle, prepared and unrun",()=>{
     toSubmit();
     await within(dialog()).findByText(/Review current effective award conditions before saving reimbursement/);
     expect(clicked()).toBe(true);
+    expect(saveButton()).toBeDisabled();
     expect(urls(fetchMock)).toEqual([handoffUrl, handoffUrl]);
     expect(checkbox()).not.toBeChecked();
     expect(within(dialog()).getByText(`Current version: ${r1}. Currency: USD.`)).toBeInTheDocument();
@@ -129,8 +195,11 @@ describe("invoice award review lifecycle, prepared and unrun",()=>{
     toSubmit();
     await within(dialog()).findByText(/Load and review award terms before saving/);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(saveButton()).toBeDisabled();
+    expect(saveButton()).toHaveAccessibleDescription("Load and review award terms before saving.");
     expect(screen.queryByRole("checkbox", { name: reviewName })).toBeNull();
     await act(async () => resolveRead(response(terms())));
+    expect(saveButton()).toBeDisabled();
     expect(checkbox()).not.toBeChecked();
   });
 
@@ -174,7 +243,7 @@ describe("invoice award review lifecycle, prepared and unrun",()=>{
   it("clears review after project selection changes even when the award remains available", async () => {
     const data = { ...terms(), award: { ...terms().award, project_id: null } };
     vi.stubGlobal("fetch", vi.fn(async () => response(data)));
-    render(<InvoiceRecordComposer {...props} />);open();
+    render(<InvoiceRecordComposer {...props} fundingAwards={[{ ...props.fundingAwards[0], projectId: null }]} />);open();
     await screen.findByRole("checkbox", { name: reviewName });review();
     fireEvent.change(screen.getByLabelText("Project"), { target: { value: "" } });
     expect(await screen.findByRole("checkbox", { name: reviewName })).not.toBeChecked();
@@ -236,6 +305,7 @@ describe("invoice award review lifecycle, prepared and unrun",()=>{
     toSubmit();
     await within(dialog()).findByText(/Review current effective award conditions before saving reimbursement/);
     expect(clicked()).toBe(true);
+    expect(saveButton()).toBeDisabled();
     expect(urls(fetchMock)).toEqual([handoffUrl,handoffUrl]);
     expect(checkbox()).not.toBeChecked();
     expect(within(dialog()).getByText(`Current version: ${r2}. Currency: EUR.`)).toBeInTheDocument();
@@ -256,6 +326,7 @@ describe("invoice award review lifecycle, prepared and unrun",()=>{
     toSubmit();
     await within(dialog()).findByText(/Review current effective award conditions before saving reimbursement/);
     expect(clicked()).toBe(true);
+    expect(saveButton()).toBeDisabled();
     // The review of r1 was cleared when r2 arrived. A third read returning r1
     // must never turn that cleared review back into an invoice request.
     expect(urls(fetchMock)).toEqual([handoffUrl,handoffUrl]);

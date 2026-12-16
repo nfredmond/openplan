@@ -218,11 +218,12 @@ function reimbursementStartRows(projectId: string): SummaryBuilderInput {
 describe("grants lane operations", () => {
   const deadlineResponses = {
     funding_opportunities: {
+      count: 2,
       data: [
         // Schema-representable rows only: decision_state is NOT NULL DEFAULT
         // 'monitor', so a null decision_state cannot exist in production.
-        { id: "opp-1", title: "Closing soon program", opportunity_status: "open", decision_state: "monitor", closes_at: iso(5), decision_due_at: null, updated_at: iso(-1) },
-        { id: "opp-2", title: "Overdue decision program", opportunity_status: "open", decision_state: "monitor", closes_at: iso(60), decision_due_at: iso(-3), updated_at: iso(-2) },
+        { id: "opp-1", title: "Closing soon program", opportunity_status: "open", has_source_backed_issuance: false, decision_state: "monitor", closes_at: iso(5), decision_due_at: null, updated_at: iso(-1) },
+        { id: "opp-2", title: "Overdue decision program", opportunity_status: "open", has_source_backed_issuance: false, decision_state: "monitor", closes_at: iso(60), decision_due_at: iso(-3), updated_at: iso(-2) },
       ],
       error: null,
     },
@@ -291,9 +292,58 @@ describe("grants lane operations", () => {
     expect(response.workflowId).toBe("grants-decision-queue");
     const text = [response.summary, ...response.findings].join("\n");
     expect(text).toContain("1 window closes within 14 days");
-    expect(text).toContain("1 decision has lapsed");
+    expect(text).toContain("1 decision is overdue");
     expect(text).toContain("Closing soon program");
   });
+
+  it.each(["internal decision", "overdue decision", "close and overdue", "two closes"])(
+    "names only the relevant grant deadline without turning an internal date into a closing date: %s", async (caseName) => {
+      const soon = iso(1);
+      const late = iso(-2);
+      const item = { opportunity_status: "open", decision_state: "monitor", has_source_backed_issuance: false, updated_at: iso(-1) };
+      const rows = [
+        { ...item, id: "later", title: "Later program", closes_at: iso(caseName === "two closes" ? 6 : 60), decision_due_at: null },
+        { ...item, id: "lead", title: "County routes", closes_at: caseName === "internal decision" ? null : caseName === "overdue decision" ? iso(90) : soon,
+          decision_due_at: caseName === "internal decision" ? soon : caseName === "two closes" ? null : late },
+      ];
+      const supabase = createRecordingSupabase({
+        workspaceId: "ws-deadlines", responses: { funding_opportunities: { data: rows, count: 2, error: null } },
+      });
+      const context = await loadLane("grants", supabase, "ws-deadlines");
+      if (context.moduleLane?.module !== "grants") throw new Error("wrong lane");
+      const summary = context.moduleLane.opportunities;
+      expect(summary?.lead).toMatchObject({
+        id: "lead", title: "County routes", closesAt: rows[1].closes_at,
+        decisionDueAt: rows[1].decision_due_at,
+        deadlineKind: caseName === "internal decision" || caseName === "overdue decision" ? "decision" : "close",
+      });
+      const action = link(buildAssistantOperations(context), "grants-lane-deadlines");
+      const response = buildAssistantResponse(context, "grants-decision-queue");
+      const wording = [action.reason, response.summary, ...response.findings].join(" ");
+      expect(action.reason).toContain("County routes");
+      expect(response.findings.join(" ")).toContain("County routes");
+      expect(wording).not.toContain("Later program");
+      expect(action.executeAction).toBeUndefined();
+      if (caseName === "internal decision") {
+        expect(summary).toMatchObject({ closingSoon: 1, decisionOnlySoon: 1, overdueDecision: 0 });
+        expect(wording).toContain("1 internal decision is due within 14 days");
+        expect(wording).not.toMatch(/window closes|1 closing|\(closes /i);
+        expect(response.evidence).toContain("Internal decisions due within 14 days: 1");
+      } else if (caseName === "overdue decision") {
+        expect(summary).toMatchObject({ closingSoon: 0, decisionOnlySoon: 0, overdueDecision: 1 });
+        expect(wording).toContain("1 decision is overdue");
+        expect(wording).not.toContain("(closes ");
+      } else if (caseName === "close and overdue") {
+        expect(summary).toMatchObject({ closingSoon: 1, decisionOnlySoon: 0, overdueDecision: 1 });
+        expect(response.summary).toContain("1 window closes within 14 days");
+        expect(response.summary).toContain("1 decision is overdue");
+        expect(response.summary).not.toContain("2 opportunities");
+      } else {
+        expect(summary).toMatchObject({ closingSoon: 2, decisionOnlySoon: 0, overdueDecision: 0 });
+        expect(wording).toContain("2 windows close within 14 days");
+      }
+    }
+  );
 
   it("a failed award read is spoken as unknown, never as zero awards", async () => {
     const supabase = createRecordingSupabase({
@@ -659,8 +709,9 @@ describe("module-lane quick links are reads only", () => {
       kind: "grants",
       responses: {
         funding_opportunities: {
+          count: 1,
           data: [
-            { id: "opp-1", title: "Closing", opportunity_status: "open", decision_state: "monitor", closes_at: iso(3), decision_due_at: iso(-1), updated_at: iso(-1) },
+            { id: "opp-1", title: "Closing", opportunity_status: "open", has_source_backed_issuance: false, decision_state: "monitor", closes_at: iso(3), decision_due_at: iso(-1), updated_at: iso(-1) },
           ],
           error: null,
         },

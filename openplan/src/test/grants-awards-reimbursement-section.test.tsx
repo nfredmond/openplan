@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BillingInvoiceRow, FundingAwardRow } from "@/lib/grants/page-helpers";
@@ -11,9 +11,9 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 // Keep the section, money calculations, badges, links and closeout panel real.
 // The composer is a separate write workflow; expose the exact targets passed to it.
 vi.mock("@/components/invoicing/invoice-record-composer", () => ({
-  InvoiceRecordComposer: (props: { fundingAwards: { id: string }[]; defaultFundingAwardId: string }) => (
+  InvoiceRecordComposer: (props: { fundingAwards: { id: string; managed?: boolean }[]; defaultFundingAwardId: string }) => (
     <div data-testid="composer" data-default-award={props.defaultFundingAwardId}>
-      {props.fundingAwards.map((award) => <span key={award.id}>{award.id}</span>)}
+      {props.fundingAwards.map((award) => <span key={award.id} data-managed={String(award.managed)}>{award.id}</span>)}
     </div>
   ),
 }));
@@ -59,6 +59,7 @@ function props(item = stack()): Props {
     trackedMatchAmount: item.summary.committedMatchAmount, uninvoicedCommittedAmount: item.summary.uninvoicedAwardAmount,
     awardWatchCount: 0, linkedInvoiceSummary: invoices,
     reimbursementComposerStack: null, reimbursementProfile: null, activeFocusedProjectId: null,
+    workspaceCalendar: { timeZone: "UTC", source: "utc_fallback" },
     workspaceId: "workspace-1", canWriteInvoices: true, canCloseOutAwards: true,
   };
 }
@@ -70,6 +71,41 @@ function inline(label: string): HTMLElement {
 }
 
 describe("Grants reimbursement closure presentation", () => {
+  it("shows the same local close date as the worksheet across UTC midnight", () => {
+    const closed = award({ closed_at: "2026-12-16T03:11:31Z", reopened_at: "2026-12-15T04:05:00Z" });
+    render(<GrantsAwardsReimbursementSection {...props(stack([closed]))}
+      workspaceCalendar={{ timeZone: "America/Los_Angeles", source: "workspace_setting" }} />);
+    expect(screen.getByText("Closed December 15, 2026 at 19:11 (America/Los_Angeles)")).toBeInTheDocument();
+    expect(screen.getByText("Re-opened December 14, 2026 at 20:05 (America/Los_Angeles)")).toBeInTheDocument();
+    const updated = screen.getByText("Updated December 11, 2026 at 17:00 (America/Los_Angeles)");
+    expect(updated).toBeInTheDocument();
+    expect(updated).toHaveClass("min-w-0", "max-w-full", "shrink", "whitespace-normal", "[overflow-wrap:anywhere]");
+    expect(updated).not.toHaveClass("truncate");
+    expect(screen.getByText("Released balance $95,000.00")).toBeInTheDocument();
+  });
+
+  it("distinguishes the UTC calendar from a failed workspace read on the award card", () => {
+    const view = render(<GrantsAwardsReimbursementSection {...props()} />);
+    expect(screen.getByText("Closed December 12, 2026 at 01:00 (UTC, no workspace time zone set)")).toBeInTheDocument();
+    view.rerender(<GrantsAwardsReimbursementSection {...props()} workspaceCalendar={null} />);
+    expect(screen.getByText("Closed December 12, 2026 at 01:00 (UTC, workspace calendar unavailable)")).toBeInTheDocument();
+    expect(screen.queryByText(/no workspace time zone set/)).toBeNull();
+  });
+
+  it("places the next obligation on the workspace calendar and withholds an unavailable date", () => {
+    const due = "2027-03-01T02:00:00Z";
+    const grant = award({ spending_status: "active", closure_basis: null, closed_at: null, obligation_due_at: due });
+    const item = stack([grant]);
+    item.nextObligationAward = grant;
+    item.summary.nextObligationAt = due;
+    const calendar = { timeZone: "America/Denver", source: "workspace_setting" } as const;
+    const view = render(<GrantsAwardsReimbursementSection {...props(item)} workspaceCalendar={calendar} />);
+    expect(screen.getByText("Next obligation Synthetic planning award · February 28, 2027 at 19:00 (America/Denver)")).toBeInTheDocument();
+    view.rerender(<GrantsAwardsReimbursementSection {...props({ ...item, obligationDatesUnavailable: true })} workspaceCalendar={calendar} />);
+    expect(screen.getByText("Obligation dates unavailable")).toBeInTheDocument();
+    expect(screen.queryByText(/Next obligation Synthetic/)).toBeNull();
+  });
+
   it("renders the released rehearsal as financially closed without changing requested or paid money", () => {
     render(<GrantsAwardsReimbursementSection {...props()} />);
     expect(screen.getByText("Financially closed")).toBeInTheDocument();
@@ -250,6 +286,19 @@ describe("Grants reimbursement closure presentation", () => {
     expect(screen.queryByTestId("composer")).not.toBeInTheDocument();
   });
 
+  it.each(["current_handoff_revision_id", "latest_handoff_revision_id"])(
+    "passes retained award identity to a directly supplied composer for %s", (field) => {
+      const retained = award({
+        id: "retained-award", spending_status: "active", closure_basis: null, closed_at: null,
+        closure_note: null, closure_released_amount: null, [field]: "revision-1",
+      });
+      const input = props(stack([retained], []));
+      input.reimbursementComposerStack = { project, awards: [retained], summary: { uninvoicedAwardAmount: Number.NaN }, nextObligationAward: null };
+      render(<GrantsAwardsReimbursementSection {...input} />);
+      expect(within(screen.getByTestId("composer")).getByText("retained-award")).toHaveAttribute("data-managed", "true");
+    }
+  );
+
   it("filters closed awards and the closed default target out of a mixed composer", () => {
     const closed = award();
     const open = award({ id: "open-award", spending_status: "active", awarded_amount: 10000 });
@@ -259,5 +308,45 @@ describe("Grants reimbursement closure presentation", () => {
     expect(screen.getByTestId("composer")).toHaveTextContent("open-award");
     expect(screen.getByTestId("composer")).not.toHaveTextContent("closed-award");
     expect(screen.getByTestId("composer")).toHaveAttribute("data-default-award", "open-award");
+  });
+});
+
+
+describe("Grants award project counts", () => {
+  it.each([1, 2])("labels %i projects without implementation terms", (count) => {
+    const input = props();
+    if (count === 2) {
+      const secondProject = { id: "project-2", name: "Second synthetic project" };
+      input.fundingProjectStacks.push({
+        ...stack([award({ id: "second-award", project_id: secondProject.id, projects: secondProject })], []), project: secondProject,
+      });
+      input.fundingAwardsCount = 2;
+    }
+    const { container } = render(<GrantsAwardsReimbursementSection {...input} />);
+    const header = container.querySelector<HTMLElement>("#grants-awards-reimbursement > .module-section-header")!;
+    expect(within(header).getByText(`${count} project${count === 1 ? "" : "s"}`)).toBeInTheDocument();
+    expect(header).not.toHaveTextContent("stacks");
+  });
+
+  it("shows no recorded awards only after an empty award read", () => {
+    const input = props(stack([], []));
+    input.fundingProjectStacks = [];
+    render(<GrantsAwardsReimbursementSection {...input} />);
+    expect(screen.getByText("0 projects")).toBeInTheDocument();
+    expect(screen.getByText("No recorded awards yet", { selector: "p" })).toBeInTheDocument();
+    expect(screen.getByText("Record an award to track its project's reimbursement requests, invoices and obligation dates here.")).toBeInTheDocument();
+    expect(screen.queryByText("Projects unavailable")).toBeNull();
+  });
+
+  it("keeps an unavailable project summary distinct from no recorded awards", () => {
+    const input = props();
+    input.fundingProjectStacks = [];
+    render(<GrantsAwardsReimbursementSection {...input} />);
+    expect(card("Award records").querySelector(".module-summary-value")).toHaveTextContent("1");
+    expect(screen.getByText("Projects unavailable")).toBeInTheDocument();
+    expect(screen.getByText("Project award summaries unavailable", { selector: "p" })).toBeInTheDocument();
+    expect(screen.getByText("Award records exist in this workspace, but their project summaries are unavailable in this view.")).toBeInTheDocument();
+    expect(screen.queryByText("No recorded awards yet")).toBeNull();
+    expect(screen.queryByText("0 projects")).toBeNull();
   });
 });

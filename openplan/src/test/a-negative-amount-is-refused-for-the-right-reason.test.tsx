@@ -25,7 +25,7 @@ function openToMoney() {
 }
 
 function tryAmount(value: string): string {
-  render(<InvoiceRecordComposer workspaceId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" canWrite projects={[]} reimbursementProfile={null} />);
+  render(<InvoiceRecordComposer workspaceCalendar={{ timeZone: "UTC", source: "utc_fallback" }} workspaceId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" canWrite projects={[]} reimbursementProfile={null} />);
   openToMoney();
   fireEvent.change(screen.getByLabelText("Gross amount"), { target: { value } });
   fireEvent.click(screen.getByRole("button", { name: /^Next/ }));

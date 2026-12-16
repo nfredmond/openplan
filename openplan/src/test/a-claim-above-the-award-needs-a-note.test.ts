@@ -138,6 +138,7 @@ describe("a claim above the award ceiling needs a note (KI-2026-11-16-131)", () 
       funding_award_id: AWARD_ID,
       status: "draft",
       amount: 15000,
+      invoice_date: null,
       notes: "Phase 2 design",
     };
     awardRow = { id: AWARD_ID, workspace_id: WORKSPACE_ID, project_id: null, awarded_amount: 100000, latest_handoff_revision_id: null };
@@ -157,7 +158,7 @@ describe("a claim above the award ceiling needs a note (KI-2026-11-16-131)", () 
     expect(body.overCeiling).toEqual({ ceiling: 100000, claimedBefore: 90000, claimedAfter: 105000, excess: 5000 });
     expect(updateMock).not.toHaveBeenCalled();
     expect(awardRead).toHaveBeenCalledWith("id, awarded_amount, latest_handoff_revision_id");
-    expect(invoiceRead).toHaveBeenCalledWith("id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount");
+    expect(invoiceRead).toHaveBeenCalledWith("id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount, invoice_date");
     expect(awardInvoicesSelectMock).toHaveBeenCalledWith("id, status, amount", { count: "exact" }, "funding_award_id");
   });
 
@@ -174,6 +175,7 @@ describe("a claim above the award ceiling needs a note (KI-2026-11-16-131)", () 
 
   it("uses the legacy projection only for an ordinary update against an older schema", async () => {
     invoiceRow.amount = 10000;
+    invoiceRow.invoice_date = "2026-12-02";
     updateError = { code: "42703", message: "column reimbursement_profile_id does not exist" };
     updateSelect.mockImplementationOnce(() => undefined).mockImplementationOnce(() => { updateError = null; });
     const response = await patch({ status: "internal_review" });
@@ -182,6 +184,12 @@ describe("a claim above the award ceiling needs a note (KI-2026-11-16-131)", () 
       sortedSelectColumns(invoiceColumns), sortedSelectColumns(legacyColumns),
     ]);
     expect(updateMock.mock.calls).toEqual([[expect.objectContaining({ status: "internal_review" })], [updateMock.mock.calls[0][0]]]);
+    const guarded = [
+      ["eq", "id", INVOICE_ID], ["is", "project_id", null], ["eq", "funding_award_id", AWARD_ID],
+      ["eq", "status", "draft"], ["eq", "workspace_id", WORKSPACE_ID], ["eq", "amount", 10000],
+      ["eq", "invoice_date", "2026-12-02"],
+    ];
+    expect(updateFilter.mock.calls).toEqual([...guarded, ...guarded]);
   });
 
   it("saves a scoped exception without copying or overwriting general notes", async () => {
@@ -194,7 +202,9 @@ describe("a claim above the award ceiling needs a note (KI-2026-11-16-131)", () 
     });
     expect(updateMock.mock.calls[0][0]).not.toHaveProperty("notes");
     expect(updateFilter.mock.calls).toEqual([
-      ["eq", "id", INVOICE_ID], ["eq", "status", "draft"], ["eq", "amount", 15000], ["eq", "funding_award_id", AWARD_ID],
+      ["eq", "id", INVOICE_ID], ["is", "project_id", null], ["eq", "funding_award_id", AWARD_ID],
+      ["eq", "status", "draft"], ["eq", "workspace_id", WORKSPACE_ID], ["eq", "amount", 15000],
+      ["is", "invoice_date", null],
     ]);
     expect(updateSelect.mock.calls.map(([fields]) => sortedSelectColumns(fields))).toEqual([sortedSelectColumns(invoiceColumns)]);
   });
@@ -223,6 +233,7 @@ describe("a claim above the award ceiling needs a note (KI-2026-11-16-131)", () 
 
   it("checks a claimed request relinked to another award, and saves the relink with a note (review 95)", async () => {
     invoiceRow.status = "submitted";
+    invoiceRow.invoice_date = "2026-12-03";
     invoiceRow.funding_award_id = "66666666-6666-4666-8666-666666666666";
     const refused = await patch({ fundingAwardId: AWARD_ID });
     expect(refused.status).toBe(422);
@@ -231,8 +242,9 @@ describe("a claim above the award ceiling needs a note (KI-2026-11-16-131)", () 
     const saved = await patch({ fundingAwardId: AWARD_ID, overCeilingReview: review, overCeilingNote: "Moved to the award that funds this phase." });
     expect(saved.status).toBe(200);
     expect(updateFilter.mock.calls).toEqual([
-      ["eq", "id", INVOICE_ID], ["eq", "status", "submitted"], ["eq", "amount", 15000],
-      ["eq", "funding_award_id", invoiceRow.funding_award_id],
+      ["eq", "id", INVOICE_ID], ["is", "project_id", null], ["eq", "funding_award_id", invoiceRow.funding_award_id],
+      ["eq", "status", "submitted"], ["eq", "workspace_id", WORKSPACE_ID], ["eq", "amount", 15000],
+      ["eq", "invoice_date", "2026-12-03"],
     ]);
     expect(executionInsert).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
       outcome: "succeeded", input_summary: { invoiceId: INVOICE_ID, fundingAwardId: AWARD_ID },

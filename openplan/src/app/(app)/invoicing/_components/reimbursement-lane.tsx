@@ -1,3 +1,4 @@
+import { formatWorkspaceRecordTime, loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { ManagedInvoiceFacts } from "@/components/grants/managed-invoice-facts";
 import { InvoiceRegisterAmounts } from "@/components/invoicing/invoice-register-amounts";
 import Link from "next/link";
@@ -10,6 +11,8 @@ import { WorkspaceRuntimeCue } from "@/components/operations/workspace-runtime-c
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
   buildBillingInvoicePriorityQueue,
+  classifyBillingInvoiceAwardSuggestion,
+  invoiceAwardOption,
   filterBillingInvoiceRecordsByLinkage,
   filterBillingInvoiceRecordsByOverdueStatus,
   invoiceNeedsAwardRelink,
@@ -96,6 +99,11 @@ export async function ReimbursementLane({
     .eq("id", workspaceId)
     .maybeSingle();
 
+  const calendar = await loadWorkspaceCalendar(supabase, workspaceId);
+  const workspaceCalendar = !calendar.readError && (!calendar.setting || calendar.source === "workspace_setting")
+    ? { timeZone: calendar.timeZone, source: calendar.source }
+    : null;
+
   const reimbursementProfileResolution = resolveReimbursementProfile({
     workspaceJurisdiction: resolveJurisdiction(
       parseWorkspaceHomeGeography(workspaceGeographyRead.error ? null : workspaceGeographyRead.data)
@@ -123,7 +131,7 @@ export async function ReimbursementLane({
 
   const fundingAwardsResult = await supabase
     .from("funding_awards")
-    .select("id, project_id, title, current_handoff_revision_id, latest_handoff_revision_id, currency_code")
+    .select("id, project_id, title, spending_status, closure_basis, current_handoff_revision_id, latest_handoff_revision_id, currency_code", { count: "exact" })
     .eq("workspace_id", workspaceId)
     .order("updated_at", { ascending: false });
 
@@ -160,6 +168,12 @@ export async function ReimbursementLane({
   if(!invoiceRecordsResult.error && invoiceRecordsResult.count!==invoiceRecordsResult.data?.length) invoiceRecordsResult.error={message:"Complete invoice register unavailable; no partial totals are presented."};
   const invoiceRegisterPending = looksLikePendingSchema(invoiceRecordsResult.error?.message);
   const fundingAwardsPending = looksLikePendingSchema(fundingAwardsResult.error?.message);
+  // One returned row cannot establish a unique match if the server capped the list.
+  const awardReadError = fundingAwardsResult.error ??
+    (!Array.isArray(fundingAwardsResult.data) || fundingAwardsResult.count !== fundingAwardsResult.data.length
+      ? { message: "The full list of funding awards could not be read." }
+      : null);
+  const fundingAwardsUnavailable = Boolean(awardReadError);
   // Classified first, collected second: whatever is left after the pending-schema
   // check is a read that failed for a reason this page cannot name, and the
   // register is the one whose emptiness would be read as money.
@@ -167,7 +181,7 @@ export async function ReimbursementLane({
     !invoiceRegisterPending &&
     reads.check("this workspace's reimbursement invoice register", invoiceRecordsResult);
   if (!fundingAwardsPending) {
-    reads.check("this workspace's funding awards", fundingAwardsResult);
+    reads.check("this workspace's funding awards", { error: awardReadError });
   }
   /**
    * Everything derived from the register — the totals, the linkage split, the
@@ -176,7 +190,8 @@ export async function ReimbursementLane({
    * that an empty array cannot support.
    */
   const invoiceRegisterUnavailable = invoiceRegisterPending || invoiceRegisterUnreadable;
-  const workspaceFundingAwards = fundingAwardsPending ? [] : ((fundingAwardsResult.data ?? []) as FundingAwardListRow[]);
+  const workspaceFundingAwards = fundingAwardsUnavailable ? [] : ((fundingAwardsResult.data ?? []) as FundingAwardListRow[]);
+  const fundingAwardOptions = workspaceFundingAwards.map(invoiceAwardOption);
   const invoiceRecords = invoiceRegisterUnavailable
     ? []
     : ((invoiceRecordsResult.data ?? []) as InvoiceRegisterRow[]).map((invoice) => ({
@@ -270,26 +285,7 @@ export async function ReimbursementLane({
   const linkageScopedInvoiceSummary = summarizeBillingInvoiceRecords(linkageFilteredInvoiceRecords);
   const invoicePriorityQueue = buildBillingInvoicePriorityQueue(registerScopedInvoiceRecords, {
     limit: 3,
-    classifyRecord: (record, records) => {
-      const exactMatchFundingAward = resolveExactBillingInvoiceAwardMatch(record, records, workspaceFundingAwards);
-      if (!exactMatchFundingAward) {
-        return null;
-      }
-
-      const overdue = isInvoiceOverdue(record.status, record.due_date);
-      const status = typeof record.status === "string" ? record.status : "draft";
-      const isOutstanding = ["internal_review", "submitted", "approved_for_payment"].includes(status);
-
-      return {
-        priorityTier: overdue ? 0.5 : isOutstanding ? 1.5 : 2.5,
-        reason: overdue
-          ? `Exact award relink is ready now: ${exactMatchFundingAward.title} is the only eligible award on this project, and this overdue invoice is the only active unlinked reimbursement record.`
-          : isOutstanding
-            ? `Exact award relink is ready now: ${exactMatchFundingAward.title} is the only eligible award on this project, and this invoice is the only active unlinked reimbursement record still in payment flow.`
-            : `Exact award relink is ready now: ${exactMatchFundingAward.title} is the only eligible award on this project, and this invoice is the only active unlinked reimbursement record.`,
-        isExactRelink: true,
-      };
-    },
+    classifyRecord: (record, records, now) => classifyBillingInvoiceAwardSuggestion(record, records, workspaceFundingAwards, now),
   });
   const exactRelinkCandidateCount = registerScopedInvoiceRecords.filter((invoice) =>
     Boolean(resolveExactBillingInvoiceAwardMatch(invoice, registerScopedInvoiceRecords, workspaceFundingAwards))
@@ -403,13 +399,13 @@ export async function ReimbursementLane({
           <p className="text-xs font-semibold text-muted-foreground">Funder reimbursement</p>
           <h2 className="text-2xl font-semibold tracking-tight text-foreground">Reimbursement requests to your funders</h2>
           <p className="text-sm text-muted-foreground">
-            Every invoice, what retention is held back, whether the backup documents are attached, and which award each draw is billed against.
+            Review invoice amounts, retention, supporting document status and the award linked to each request.
           </p>
         </div>
         <div className={`${insetClass()} px-4 py-4 text-sm text-muted-foreground`}>
           <p className="font-semibold text-foreground">Current scope</p>
           <p className="mt-1.5">
-            You can keep the invoice register here: amounts, retention, backup documents, and your own notes. OpenPlan does <strong>not yet</strong> fill out a funder&apos;s exact exhibit packets, claim forms, or certified pay applications for you.
+            This register tracks invoice amounts, retention, supporting document status and staff notes. Staff prepare any required funder forms, exhibits and certified pay applications separately.
           </p>
         </div>
       </div>
@@ -437,23 +433,28 @@ export async function ReimbursementLane({
 
       <div className="grid gap-6 xl:grid-cols-[0.95fr_1.05fr]">
         <div id="record-invoice">
-        <InvoiceRecordComposer
-          {...(resubmitSource
-            ? {
-                defaultProjectId: resubmitSource.project_id ?? undefined,
-                defaultFundingAwardId: resubmitSource.funding_award_id ?? undefined,
-                defaultInvoiceNumber: resubmissionInvoiceNumber(resubmitSource.invoice_number),
-                defaultAmount: resubmitSource.amount === null ? undefined : String(resubmitSource.amount),
-                resubmits: { invoiceId: resubmitSource.id, invoiceNumber: resubmitSource.invoice_number },
-              }
-            : {})}
-          titleLabel="Log a reimbursement request"
-          workspaceId={workspaceId}
-          projects={workspaceProjects.map((project) => ({ id: project.id, name: project.name }))}
-          fundingAwards={workspaceFundingAwards.map((award) => ({ id: award.id, title: award.title, projectId: award.project_id }))}
-          canWrite={canWriteInvoices}
-          reimbursementProfile={reimbursementProfile}
-        />
+        {fundingAwardsUnavailable ? (
+          <p role="status">The full award list is unavailable. Reload before recording a reimbursement or changing an award link.</p>
+        ) : (
+          <InvoiceRecordComposer
+            {...(resubmitSource
+              ? {
+                  defaultProjectId: resubmitSource.project_id ?? undefined,
+                  defaultFundingAwardId: resubmitSource.funding_award_id ?? undefined,
+                  defaultInvoiceNumber: resubmissionInvoiceNumber(resubmitSource.invoice_number),
+                  defaultAmount: resubmitSource.amount === null ? undefined : String(resubmitSource.amount),
+                  resubmits: { invoiceId: resubmitSource.id, invoiceNumber: resubmitSource.invoice_number },
+                }
+              : {})}
+            titleLabel="Log a reimbursement request"
+            workspaceId={workspaceId}
+            workspaceCalendar={workspaceCalendar}
+            projects={workspaceProjects.map((project) => ({ id: project.id, name: project.name }))}
+            fundingAwards={fundingAwardOptions}
+            canWrite={canWriteInvoices}
+            reimbursementProfile={reimbursementProfile}
+          />
+        )}
         </div>
 
         <article className={panelClass()}>
@@ -536,13 +537,13 @@ export async function ReimbursementLane({
             <div className="mt-4 border border-border/60 bg-background/70 px-4 py-4">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/50 pb-3">
                 <div>
-                  <p className="text-xs font-semibold text-muted-foreground">Priority cleanup queue</p>
+                  <p className="text-xs font-semibold text-muted-foreground">Invoices to review</p>
                   <p className="mt-1 text-sm text-muted-foreground">
-                    Riskiest first: unlinked to an award, overdue, and largest in amount.
+                    Up to three follow-ups are shown. Paid and rejected invoices stay in the register.
                   </p>
                   {exactRelinkCandidateCount > 0 ? (
-                    <p className="mt-1 text-xs text-emerald-700 dark:text-emerald-300">
-                      {exactRelinkCandidateCount} invoice record{exactRelinkCandidateCount === 1 ? " has" : "s have"} an exact award relink ready in the queue below.
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {exactRelinkCandidateCount} invoice record{exactRelinkCandidateCount === 1 ? " has" : "s have"} a possible award link in this register. Review each suggestion before saving.
                     </p>
                   ) : null}
                   {activeProjectFilterName ? (
@@ -565,17 +566,20 @@ export async function ReimbursementLane({
                   return (
                     <li key={invoice.id} className="border border-border/50 bg-background/80 px-3 py-3">
                       <div className="flex flex-wrap items-center gap-2">
-                        <p className="text-sm font-semibold text-foreground">{invoice.invoice_number}</p>
+                        <p className="min-w-0 text-sm font-semibold text-foreground [overflow-wrap:anywhere]">{invoice.invoice_number}</p>
+                        <StatusBadge tone={toneForInvoiceStatus(invoice.status)} className="max-w-full whitespace-normal">
+                          {titleCase(invoice.status)}
+                        </StatusBadge>
                         <StatusBadge tone={entry.isLinked ? "neutral" : "warning"}>
                           {entry.isLinked ? "Award-linked" : "Unlinked"}
                         </StatusBadge>
-                        {entry.isExactRelink ? <StatusBadge tone="success">Exact relink ready</StatusBadge> : null}
+                        {entry.isExactRelink ? <StatusBadge tone="info">Possible award link</StatusBadge> : null}
                         {entry.isOverdue ? <StatusBadge tone="danger">Overdue</StatusBadge> : null}
                         {entry.isOutstanding ? <StatusBadge tone="info">Outstanding</StatusBadge> : null}
                       </div>
                       <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                         <span>
-                          {invoice.project_id ? `Project ${projectNameById.get(invoice.project_id) ?? invoice.project_id}` : "Workspace-level record"}
+                          {invoice.project_id ? `Project ${projectNameById.get(invoice.project_id) ?? "name unavailable"}` : "Workspace-level record"}
                           {invoice.due_date ? ` · Due ${invoice.due_date}` : ""}
                         </span>
                         <span className="font-semibold text-foreground">{formatCurrency(entry.netAmount)}</span>
@@ -583,7 +587,7 @@ export async function ReimbursementLane({
                       <p className="mt-2 text-xs text-muted-foreground">{entry.reason}</p>
                       <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border/50 pt-3">
                         <Link href={triageHref} className="openplan-inline-label">
-                          {canWriteInvoices ? "Fix now in register" : "Open in register"}
+                          {canWriteInvoices ? "Review in register" : "Open in register"}
                         </Link>
                         <span className="text-xs text-muted-foreground">
                           Opens the matching linkage and overdue filter state, then jumps to this invoice row.
@@ -633,12 +637,12 @@ export async function ReimbursementLane({
             <span>The register is highlighting the invoice you opened from invoice triage.</span>
             {focusedInvoiceExactMatchFundingAward ? (
               <span>
-                The only safe funding-award match is ready below and will be preselected as <strong>{focusedInvoiceExactMatchFundingAward.title}</strong>.
+                Review the suggested award, <strong>{focusedInvoiceExactMatchFundingAward.title}</strong>. This invoice has no saved award link.
               </span>
             ) : null}
             {focusedInvoiceRelinkSaved ? (
               <span>
-                Relink saved. This focused invoice now sits inside the reimbursement chain through <strong>{focusedInvoiceRecord?.fundingAward?.title}</strong>.
+                Award link saved for <strong>{focusedInvoiceRecord?.fundingAward?.title}</strong>. Linking does not change the invoice amount or status.
               </span>
             ) : null}
             {focusedTriageHref ? <InvoiceTriageLinkCopy href={focusedTriageHref} /> : null}
@@ -792,10 +796,18 @@ export async function ReimbursementLane({
               const rowPostureOptions = invoice.reimbursement_profile_id
                 ? reimbursementProfileRegistry.get(invoice.reimbursement_profile_id)?.postureOptions ?? null
                 : null;
-              const rowPostureLabel = postureLabel(
-                rowPostureOptions,
-                invoice.reimbursement_posture ?? invoice.caltrans_posture
-              );
+              const rowPostureId = invoice.reimbursement_posture ?? invoice.caltrans_posture;
+              const rowPostureLabel = postureLabel(rowPostureOptions, rowPostureId);
+              const rowPostureDescription = rowPostureOptions?.find(
+                (option) => option.postureId === rowPostureId?.trim()
+              )?.description;
+              const rowProcessSummary = rowPostureDescription
+                ? `Recorded reimbursement process: ${rowPostureDescription}`
+                : rowPostureId?.trim()
+                  ? `Recorded reimbursement process: ${rowPostureLabel}. Process details are unavailable for this record.`
+                  : "Reimbursement process not recorded.";
+
+              const billingBasisLabel = titleCase(invoice.billing_basis);
 
               return (
                 <li
@@ -805,25 +817,27 @@ export async function ReimbursementLane({
                 >
                   <div className="flex flex-wrap items-center gap-2">
                     <StatusBadge tone={toneForInvoiceStatus(invoice.status)}>{titleCase(invoice.status)}</StatusBadge>
-                    <StatusBadge tone="info">{titleCase(invoice.billing_basis)}</StatusBadge>
-                    <StatusBadge tone={toneForSupportingDocs(invoice.supporting_docs_status)}>{titleCase(invoice.supporting_docs_status)}</StatusBadge>
-                    {invoice.fundingAward ? <StatusBadge tone="neutral" className="max-w-full whitespace-normal [overflow-wrap:anywhere]">Award {invoice.fundingAward.title}</StatusBadge> : null}
+                    <StatusBadge tone="info">{billingBasisLabel.charAt(0) + billingBasisLabel.slice(1).toLowerCase()}</StatusBadge>
+                    <StatusBadge tone={toneForSupportingDocs(invoice.supporting_docs_status)}>
+                      Supporting documents: {invoice.supporting_docs_status ? titleCase(invoice.supporting_docs_status).toLowerCase() : "unavailable"}
+                    </StatusBadge>
+                    {invoice.funding_award_id ? <StatusBadge tone="neutral" className="max-w-full whitespace-normal [overflow-wrap:anywhere]">Award {invoice.fundingAward?.title ?? "name unavailable"}</StatusBadge> : null}
                     {isFocusedRow ? <StatusBadge tone="info">Focused from triage</StatusBadge> : null}
                     {isJustRelinkedRow ? <StatusBadge tone="success">Relink just saved</StatusBadge> : null}
-                    {exactMatchFundingAward ? <StatusBadge tone="success">Exact match ready</StatusBadge> : null}
+                    {exactMatchFundingAward ? <StatusBadge tone="info">Possible award link</StatusBadge> : null}
                     {!invoice.fundingAward && invoiceNeedsAwardRelink(invoice.status, invoice.funding_award_id) ? (
                       <StatusBadge tone={riskState.tone === "danger" ? "danger" : "warning"}>Needs relink</StatusBadge>
                     ) : null}
                     {riskState.title ? <StatusBadge tone={riskState.tone ?? "neutral"}>{riskState.title}</StatusBadge> : null}
-                    <p className="text-label text-muted-foreground">
-                      {invoice.created_at ? new Date(invoice.created_at).toLocaleString("en-US") : "N/A"}
+                    <p className="min-w-0 break-words text-xs text-muted-foreground">
+                      {invoice.created_at ? `Recorded ${formatWorkspaceRecordTime(invoice.created_at, workspaceCalendar)}` : "Entry time not recorded"}
                     </p>
                   </div>
                   <div className="mt-3 grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-start">
                     <div>
                       <p className="text-sm font-semibold text-foreground">{invoice.invoice_number}</p>
                       <p className="text-xs text-muted-foreground">
-                        {invoice.project_id ? `Project ${projectNameById.get(invoice.project_id) ?? invoice.project_id}` : "Workspace-level record"}
+                        {invoice.project_id ? `Project ${projectNameById.get(invoice.project_id) ?? "name unavailable"}` : "Workspace-level record"}
                         {invoice.submitted_to ? ` · ${invoice.submitted_to}` : ""}
                       </p>
                     </div>
@@ -841,9 +855,9 @@ export async function ReimbursementLane({
 
                   {exactMatchFundingAward ? (
                     <div className="mt-3 border-l-2 border-emerald-300/80 bg-emerald-50/80 px-4 py-3 text-sm text-emerald-950 dark:border-emerald-700/60 dark:bg-emerald-950/25 dark:text-emerald-100">
-                      <p className="font-semibold tracking-tight">Exact award relink is ready</p>
+                      <p className="font-semibold tracking-tight">Review the suggested award</p>
                       <p className="mt-1">
-                        This invoice is the only active unlinked reimbursement record on its project, and {exactMatchFundingAward.title} is the only available funding award for that same project.
+                        This is the only active unlinked invoice on the project. Its only recorded award, {exactMatchFundingAward.title}, has an open spending status. Check the terms and eligible costs before linking.
                       </p>
                     </div>
                   ) : null}
@@ -856,7 +870,7 @@ export async function ReimbursementLane({
                   ) : null}
 
                   <p className="mt-3 text-xs text-muted-foreground">
-                    {invoice.notes || `Reimbursement posture: ${rowPostureLabel}.`}
+                    {invoice.notes || rowProcessSummary}
                   </p>
                   <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t border-border/50 pt-3 text-xs text-muted-foreground">
                     {invoice.invoice_date ? <span>Invoice date {invoice.invoice_date}</span> : null}
@@ -912,6 +926,7 @@ export async function ReimbursementLane({
                     <InvoiceStatusAdvanceButton
                       invoiceId={invoice.id}
                       workspaceId={workspaceId}
+                      workspaceCalendar={workspaceCalendar}
                       currentStatus={invoice.status}
                       canWrite={canWriteInvoices}
                       canResubmit={Boolean(invoice.funding_award_id) && !resubmittedIds.has(invoice.id)}
@@ -926,12 +941,8 @@ export async function ReimbursementLane({
                     currentFundingAwardId={invoice.funding_award_id}
                     exactMatchFundingAwardId={exactMatchFundingAward?.id ?? null}
                     autoSelectExactMatch={isFocusedRow}
-                    fundingAwards={workspaceFundingAwards.map((award) => ({
-                      id: award.id,
-                      title: award.title,
-                      projectId: award.project_id,
-                    }))}
-                    canWrite={canWriteInvoices}
+                    fundingAwards={fundingAwardOptions}
+                    canWrite={canWriteInvoices && !fundingAwardsUnavailable}
                   />
                 </li>
               );

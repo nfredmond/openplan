@@ -308,6 +308,24 @@ describe("FundingAwardCloseoutPanel", () => {
     await waitFor(() => expect(refreshMock).toHaveBeenCalled());
   });
 
+  it("uses the workspace clock for the immediate close-out confirmation", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: true, status: 200,
+      json: async () => ({ awardId: OPEN_AWARD.id, closedAt: "2026-07-28T00:01:02Z" }),
+    }));
+    render(<FundingAwardCloseoutPanel projectName="Willow Creek" awards={[OPEN_AWARD]} canClose
+      workspaceCalendar={{ timeZone: "America/Denver", source: "workspace_setting" }} />);
+    openConfirmStep();
+    fireEvent.click(screen.getByRole("button", { name: "Confirm close-out" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Recorded July 27, 2026 at 18:01 (America/Denver).");
+    expect(refreshMock).toHaveBeenCalled();
+  });
+
+  it("does not invent an instant for an offset-free close time", () => {
+    renderPanel({ awards: [{ ...OPEN_AWARD, spendingStatus: "fully_spent", closedAt: "2026-07-28T00:01:02" }] });
+    expect(screen.getByText("Closed date unavailable")).toBeInTheDocument();
+  });
+
   it("distinguishes a released balance from payments on the close-out receipt", async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true, status: 200,

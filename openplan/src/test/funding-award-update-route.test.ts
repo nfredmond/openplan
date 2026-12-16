@@ -166,6 +166,11 @@ describe("PATCH /api/funding-awards/[awardId]", () => {
             insert: (...args: unknown[]) => milestonesInsertMock(...args),
           };
         }
+        if (table === "workspaces") {
+          return { select: vi.fn(() => ({ eq: vi.fn(() => ({
+            maybeSingle: async () => ({ data: { time_zone: null, home_country_code: null }, error: null }),
+          })) })) };
+        }
         throw new Error(`Unexpected table: ${table}`);
       }),
     });
@@ -189,7 +194,7 @@ describe("PATCH /api/funding-awards/[awardId]", () => {
     expect(awardUpdateMock).not.toHaveBeenCalled();
     expect(rebuildProjectRtpPostureMock).not.toHaveBeenCalled();
     expect(invoicesSelectMock).toHaveBeenCalledWith(
-      "status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date", { count: "exact" }
+      "status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, paid_date", { count: "exact" }
     );
   });
 

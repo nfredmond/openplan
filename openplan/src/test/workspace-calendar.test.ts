@@ -253,6 +253,13 @@ describe("loadWorkspaceCalendar", () => {
     expect(calendar.readError).toContain("does not exist");
   });
 
+  it("distinguishes a missing workspace from an unset time zone", async () => {
+    const missing = await loadWorkspaceCalendar(reader({ data: null, error: null }).client, "missing");
+    expect(missing).toMatchObject({ timeZone: "UTC", source: "utc_fallback", readError: "Workspace calendar unavailable" });
+    const unset = await loadWorkspaceCalendar(reader({ data: { time_zone: null, home_country_code: "US" }, error: null }).client, "unset");
+    expect(unset).toMatchObject({ timeZone: "UTC", source: "utc_fallback", readError: null });
+  });
+
   it("answers UTC when the client throws", async () => {
     const fake = reader(new Error("network down"));
     const calendar = await loadWorkspaceCalendar(fake.client, "workspace-1");

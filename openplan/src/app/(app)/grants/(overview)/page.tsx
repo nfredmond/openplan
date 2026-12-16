@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { GrantsFundingNeedEditorSection } from "@/components/grants/grants-funding-need-editor-section";
 import { GrantsOpportunityCreatorSection } from "@/components/grants/grants-opportunity-creator-section";
 import { GrantsOpportunityRegistrySection } from "@/components/grants/grants-opportunity-registry-section";
+import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { GrantsAwardsReimbursementSection } from "@/components/grants/grants-awards-reimbursement-section";
 import { GrantsModelingTriageSection } from "@/components/grants/grants-modeling-triage-section";
 import { GrantsReimbursementTriageSection } from "@/components/grants/grants-reimbursement-triage-section";
@@ -22,6 +23,8 @@ import {
 } from "@/lib/operations/workspace-summary";
 import {
   buildBillingInvoicePriorityQueue,
+  classifyBillingInvoiceAwardSuggestion,
+  invoiceAwardOption,
   resolveExactBillingInvoiceAwardMatch,
   summarizeBillingInvoiceRecords,
   awardBalancesByAward,
@@ -183,6 +186,7 @@ export default async function GrantsPage({
     engagementCampaignsRead,
     workspaceGeographyRead,
     operationsSummary,
+    calendar,
   ] = await Promise.all([
     supabase
       .from("funding_opportunities")
@@ -245,7 +249,12 @@ export default async function GrantsPage({
       supabase as unknown as WorkspaceOperationsSupabaseLike,
       membership.workspace_id
     ),
+    loadWorkspaceCalendar(supabase, membership.workspace_id),
   ]);
+
+  const workspaceCalendar = !calendar.readError && (!calendar.setting || calendar.source === "workspace_setting")
+    ? { timeZone: calendar.timeZone, source: calendar.source }
+    : null;
 
   // Pursuit-column tolerance: a deployment that predates migration
   // 20260727000015 rejects the extended select. Fall back to the legacy
@@ -551,7 +560,7 @@ export default async function GrantsPage({
       .filter((entry): entry is [string, BillingInvoiceRow] => Boolean(entry))
   );
   const invoiceById = new Map(fundingInvoices.map((invoice) => [invoice.id, invoice]));
-  const hasManagedAwards = fundingAwards.some((a) => a.latest_handoff_revision_id);
+  const hasManagedAwards = fundingAwards.some((a) => a.latest_handoff_revision_id || a.current_handoff_revision_id);
   const committedAwardAmount = hasManagedAwards ? Number.NaN : fundingAwards.reduce((sum, award) => sum + Number(award.awarded_amount ?? 0), 0);
   const trackedMatchAmount = hasManagedAwards ? Number.NaN : fundingAwards.reduce((sum, award) => sum + Number(award.match_amount ?? 0), 0);
   const awardLinkedInvoices = fundingInvoices.filter((invoice) => Boolean(invoice.funding_award_id));
@@ -655,38 +664,12 @@ export default async function GrantsPage({
       ? "gap"
       : "default";
   const fundingAwardById = new Map(fundingAwards.map((award) => [award.id, award]));
-  const fundingAwardOptions = fundingAwards.map((award) => ({
-    id: award.id,
-    title: award.title,
-    projectId: award.project?.id ?? award.project_id ?? null,
-  }));
-  const fundingAwardProjectRows = fundingAwards.map((award) => ({
-    id: award.id,
-    project_id: award.project?.id ?? award.project_id ?? null,
-    title: award.title,
-  }));
+  const fundingAwardOptions = fundingAwards.map(invoiceAwardOption);
+  const fundingAwardProjectRows = fundingAwards;
   const projectNameById = new Map(projectOptions.map((project) => [project.id, project.name]));
   const reimbursementPriorityQueue = buildBillingInvoicePriorityQueue(fundingInvoices, {
     limit: 5,
-    classifyRecord: (record, records) => {
-      const exactMatchFundingAward = resolveExactBillingInvoiceAwardMatch(record, records, fundingAwardProjectRows);
-      if (!exactMatchFundingAward) {
-        return null;
-      }
-
-      const overdue = isInvoiceOverdue(record.status, record.due_date);
-      const isOutstanding = ["internal_review", "submitted", "approved_for_payment"].includes(record.status);
-
-      return {
-        priorityTier: overdue ? 0.5 : isOutstanding ? 1.5 : 2.5,
-        reason: overdue
-          ? `Exact award relink is ready now: ${exactMatchFundingAward.title} is the only eligible award on this project, and this overdue invoice is the only active unlinked reimbursement record.`
-          : isOutstanding
-            ? `Exact award relink is ready now: ${exactMatchFundingAward.title} is the only eligible award on this project, and this invoice is the only active unlinked reimbursement record still in payment flow.`
-            : `Exact award relink is ready now: ${exactMatchFundingAward.title} is the only eligible award on this project, and this invoice is the only active unlinked reimbursement record.`,
-        isExactRelink: true,
-      };
-    },
+    classifyRecord: (record, records, now) => classifyBillingInvoiceAwardSuggestion(record, records, fundingAwardProjectRows, now),
   });
   const exactRelinkReadyCount = fundingInvoices.filter((invoice) =>
     Boolean(resolveExactBillingInvoiceAwardMatch(invoice, fundingInvoices, fundingAwardProjectRows))
@@ -927,6 +910,7 @@ export default async function GrantsPage({
             separate actions in the role matrix and the section takes each.
           */}
           <GrantsAwardsReimbursementSection
+            workspaceCalendar={workspaceCalendar}
             fundingAwardsCount={fundingAwards.length}
             fundingProjectStacks={fundingProjectStacks}
             committedAwardAmount={committedAwardAmount}
@@ -944,6 +928,7 @@ export default async function GrantsPage({
             canCloseOutAwards={canAccessWorkspaceAction("awards.close", membership.role)}
           />
           <GrantsReimbursementTriageSection
+            workspaceCalendar={workspaceCalendar}
             reimbursementPriorityQueue={reimbursementPriorityQueue}
             awardLinkedInvoicesCount={awardLinkedInvoices.length}
             overdueLinkedInvoiceCount={overdueLinkedInvoiceCount}

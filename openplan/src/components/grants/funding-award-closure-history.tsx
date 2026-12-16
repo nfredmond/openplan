@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import {
   AWARD_CLOSURE_HISTORY_LIMIT,
   readAwardClosureHistory,
@@ -17,11 +18,15 @@ const eventLabels: Record<AwardClosureReceipt["event"], string> = {
 };
 const destinationLabels = { not_started: "Not started", active: "Active", delayed: "Delayed" };
 
-function Receipt({ receipt }: { receipt: AwardClosureReceipt }) {
+function Receipt({ receipt, workspaceCalendar }: {
+  receipt: AwardClosureReceipt;
+  workspaceCalendar: WorkspaceCalendar | null;
+}) {
   const basis = readClosureBasis(receipt);
   return (
     <li className="min-w-0 space-y-2 rounded-lg border border-border/60 p-3 text-xs">
       <p className="font-semibold">{eventLabels[receipt.event]} ({receipt.event})</p>
+      <p className="break-words">Recorded {formatWorkspaceRecordTime(receipt.created_at, workspaceCalendar)}</p>
       <dl className="space-y-1 break-all">
         <div><dt className="inline font-semibold">Retained timestamp: </dt><dd className="inline"><time dateTime={receipt.created_at}>{receipt.created_at}</time></dd></div>
         <div><dt className="inline font-semibold">Receipt ID: </dt><dd className="inline">{receipt.id}</dd></div>
@@ -42,6 +47,9 @@ function Receipt({ receipt }: { receipt: AwardClosureReceipt }) {
             </>
           )}
           <p><strong>Previous closure type: </strong>{basis.previousClosure.basis ?? "Not recorded"}</p>
+          {basis.previousClosure.closedAt ? (
+            <p>Previous closure {formatWorkspaceRecordTime(basis.previousClosure.closedAt, workspaceCalendar)}</p>
+          ) : null}
           <p><strong>Previous closure timestamp: </strong>{basis.previousClosure.closedAt ?? "Not recorded"}</p>
           <p><strong>Previous closure note: </strong>{basis.previousClosure.note ?? "Not recorded"}</p>
         </div>
@@ -61,7 +69,11 @@ type ReadState = { key: string } & (
 );
 
 /** Keep history failure separate from current facts and ordinary write controls. */
-export function FundingAwardClosureHistory({ awardId, refreshKey }: { awardId: string; refreshKey: string }) {
+export function FundingAwardClosureHistory({ awardId, refreshKey, workspaceCalendar = null }: {
+  awardId: string;
+  refreshKey: string;
+  workspaceCalendar?: WorkspaceCalendar | null;
+}) {
   const panelId = useId();
   const [open, setOpen] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -100,7 +112,7 @@ export function FundingAwardClosureHistory({ awardId, refreshKey }: { awardId: s
           {!current || current.kind === "loading" ? <p role="status" className="text-xs">Loading award transition history...</p> : null}
           {current?.kind === "unavailable" ? <p role="status" className="text-xs">Award transition history unavailable. No partial history is shown. Current award facts and other controls remain separate.</p> : null}
           {current?.kind === "available" ? current.history.receipts.length ? (
-            <ol className="space-y-2">{current.history.receipts.map((receipt) => <Receipt key={receipt.id} receipt={receipt} />)}</ol>
+            <ol className="space-y-2">{current.history.receipts.map((receipt) => <Receipt key={receipt.id} receipt={receipt} workspaceCalendar={workspaceCalendar} />)}</ol>
           ) : <p className="text-xs">No retained close or reopen receipts for this award. This does not establish that no earlier transition occurred.</p> : null}
           <Button type="button" variant="ghost" size="sm" onClick={() => setAttempt((value) => value + 1)}>Refresh history</Button>
         </section>
