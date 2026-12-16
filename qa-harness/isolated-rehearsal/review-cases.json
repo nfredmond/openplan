@@ -14,7 +14,10 @@
     "rtp-report-detail.test.tsx",
     "rtp-report-detail-page-read-failures.test.tsx",
     "report-detail-controls.test.tsx",
-    "report-packet-freshness-page-parity.test.tsx"
+    "report-packet-freshness-page-parity.test.tsx",
+    "report-saved-evidence.test.tsx",
+    "engagement-dates-on-the-workspace-clock.test.tsx",
+    "pilot-workflow-handoff.test.tsx"
   ],
   "lint": [
     "src/lib/rtp/priority-scoring.ts",
@@ -36,7 +39,14 @@
     "src/test/report-detail-permissions.test.tsx",
     "src/test/rtp-report-detail.test.tsx",
     "src/test/rtp-report-detail-page-read-failures.test.tsx",
-    "src/components/reports/report-read-failure-notice.tsx"
+    "src/components/reports/report-read-failure-notice.tsx",
+    "src/app/(app)/reports/[reportId]/_components/_helpers.ts",
+    "src/app/(app)/reports/[reportId]/_components/report-packet-review.tsx",
+    "src/components/engagement/engagement-review-files.tsx",
+    "src/components/operations/pilot-workflow-handoff.tsx",
+    "src/components/reports/report-saved-evidence.tsx",
+    "src/test/planner-copy-says-the-plain-thing.test.ts",
+    "src/test/report-saved-evidence.test.tsx"
   ],
   "cases": [
     [
@@ -1007,15 +1017,15 @@
     ],
     [
       "src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx",
-      "{narrativeDraftPanelProps ? canWrite",
-      "{(narrativeDraftPanelProps) ? canWrite",
+      ": narrativeDraftPanelProps ? canWrite",
+      ": (narrativeDraftPanelProps) ? canWrite",
       "report-detail-page.test.tsx",
       ""
     ],
     [
       "src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx",
-      "{narrativeDraftPanelProps ? canWrite",
-      "{narrativeDraftPanelProps ? true",
+      ": narrativeDraftPanelProps ? canWrite",
+      ": narrativeDraftPanelProps ? true",
       "report-detail-page.test.tsx",
       "keeps standard report records read-only for a viewer on packet"
     ],
@@ -1161,14 +1171,14 @@
     ],
     [
       "src/components/reports/report-read-only-details.tsx",
-      "A workspace member with report editing access can save changes and generate a new packet.",
-      "A workspace member with report editing access can save changes and generate a new packet.{\"\"}",
+      "A report editor can save changes and generate a new report.",
+      "A report editor can save changes and generate a new report.{\"\"}",
       "report-detail-permissions.test.tsx",
       ""
     ],
     [
       "src/components/reports/report-read-only-details.tsx",
-      "A workspace member with report editing access can save changes and generate a new packet.",
+      "A report editor can save changes and generate a new report.",
       "Anyone can edit this report.",
       "report-detail-permissions.test.tsx",
       "keeps saved details and anchors readable with permission failure false"
@@ -1340,6 +1350,930 @@
       "close the browser.",
       "report-detail-page.test.tsx",
       "renders an honest error instead of a 404 when the report row could not be read"
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "if (value === null) return \"Not available\";",
+      "if ((value === null)) return \"Not available\";",
+      "report-saved-evidence.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "if (value === null) return \"Not available\";",
+      "if (value === null) return \"0%\";",
+      "report-saved-evidence.test.tsx",
+      "keeps unavailable aggregate distinct from zero"
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "return style === \"percent\"",
+      "return (style === \"percent\")",
+      "report-saved-evidence.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "return style === \"percent\"",
+      "return style !== \"percent\"",
+      "report-saved-evidence.test.tsx",
+      "shows the loaded saved values, citations, choices and limits without editors"
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "{guidedComparison ? <section",
+      "{(guidedComparison) ? <section",
+      "report-saved-evidence.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "{guidedComparison ? <section",
+      "{false ? <section",
+      "report-saved-evidence.test.tsx",
+      "shows the loaded saved values, citations, choices and limits without editors"
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "guidedComparison.snapshotId ? `Saved snapshot: ${guidedComparison.snapshotId}`",
+      "(guidedComparison.snapshotId) ? `Saved snapshot: ${guidedComparison.snapshotId}`",
+      "report-saved-evidence.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "guidedComparison.snapshotId ? `Saved snapshot: ${guidedComparison.snapshotId}`",
+      "false ? `Saved snapshot: ${guidedComparison.snapshotId}`",
+      "report-saved-evidence.test.tsx",
+      "shows the loaded saved values, citations, choices and limits without editors"
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "guidedComparison.problem ? \"Saved comparison selection is unavailable.\"",
+      "(guidedComparison.problem) ? \"Saved comparison selection is unavailable.\"",
+      "report-saved-evidence.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "guidedComparison.problem ? \"Saved comparison selection is unavailable.\"",
+      "false ? \"Saved comparison selection is unavailable.\"",
+      "report-saved-evidence.test.tsx",
+      "discloses missing selected records and catalog limits without erasing their saved IDs"
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "{guidedComparison.bindingSha256 ? <p",
+      "{(guidedComparison.bindingSha256) ? <p",
+      "report-saved-evidence.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "{guidedComparison.bindingSha256 ? <p",
+      "{false ? <p",
+      "report-saved-evidence.test.tsx",
+      "shows the loaded saved values, citations, choices and limits without editors"
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "{guidedComparison.includedRunIds.length > 0 ? <p",
+      "{(guidedComparison.includedRunIds.length > 0) ? <p",
+      "report-saved-evidence.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "{guidedComparison.includedRunIds.length > 0 ? <p",
+      "{false ? <p",
+      "report-saved-evidence.test.tsx",
+      "shows the loaded saved values, citations, choices and limits without editors"
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "{guidedComparison.problem ? <p>",
+      "{(guidedComparison.problem) ? <p>",
+      "report-saved-evidence.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "{guidedComparison.problem ? <p>",
+      "{false ? <p>",
+      "report-saved-evidence.test.tsx",
+      "discloses missing selected records and catalog limits without erasing their saved IDs"
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "{citedModelRunIds.length > 0 ? <ul>",
+      "{(citedModelRunIds.length > 0) ? <ul>",
+      "report-saved-evidence.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "{citedModelRunIds.length > 0 ? <ul>",
+      "{false ? <ul>",
+      "report-saved-evidence.test.tsx",
+      "shows the loaded saved values, citations, choices and limits without editors"
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "candidate.id === id",
+      "candidate.id === (id)",
+      "report-saved-evidence.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "candidate.id === id",
+      "candidate.id !== id",
+      "report-saved-evidence.test.tsx",
+      "shows the loaded saved values, citations, choices and limits without editors"
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "{option\n          ? `${option.title}",
+      "{(option)\n          ? `${option.title}",
+      "report-saved-evidence.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "{option\n          ? `${option.title}",
+      "{false\n          ? `${option.title}",
+      "report-saved-evidence.test.tsx",
+      "shows the loaded saved values, citations, choices and limits without editors"
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "{agreementEvidence.length === 0 ? <p>",
+      "{(agreementEvidence.length === 0) ? <p>",
+      "report-saved-evidence.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "{agreementEvidence.length === 0 ? <p>",
+      "{false ? <p>",
+      "report-saved-evidence.test.tsx",
+      "does not select evidence from available options when nothing is saved"
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "agreementEvidence.map(({ modelRunId, state }) => {",
+      "(agreementEvidence).map(({ modelRunId, state }) => {",
+      "report-saved-evidence.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "agreementEvidence.map(({ modelRunId, state }) => {",
+      "agreementEvidence.slice(0, 0).map(({ modelRunId, state }) => {",
+      "report-saved-evidence.test.tsx",
+      "shows the loaded saved values, citations, choices and limits without editors"
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "candidate.id === modelRunId",
+      "candidate.id === (modelRunId)",
+      "report-saved-evidence.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "candidate.id === modelRunId",
+      "candidate.id !== modelRunId",
+      "report-saved-evidence.test.tsx",
+      "shows the loaded saved values, citations, choices and limits without editors"
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "state.status !== \"verified\" ? <p>",
+      "(state.status !== \"verified\") ? <p>",
+      "report-saved-evidence.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "state.status !== \"verified\" ? <p>",
+      "true ? <p>",
+      "report-saved-evidence.test.tsx",
+      "shows the loaded saved values, citations, choices and limits without editors"
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "{state.agreement.methods.first} vs. {state.agreement.methods.second}",
+      "{(state.agreement.methods.first)} vs. {state.agreement.methods.second}",
+      "report-saved-evidence.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "{state.agreement.methods.first} vs. {state.agreement.methods.second}",
+      "{state.agreement.methods.second} vs. {state.agreement.methods.second}",
+      "report-saved-evidence.test.tsx",
+      "shows the loaded saved values, citations, choices and limits without editors"
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "formatAgreementNumber(state.agreement.aggregate.agreeShareMeaningfulLinks, \"percent\")",
+      "formatAgreementNumber((state.agreement.aggregate.agreeShareMeaningfulLinks), \"percent\")",
+      "report-saved-evidence.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "formatAgreementNumber(state.agreement.aggregate.agreeShareMeaningfulLinks, \"percent\")",
+      "formatAgreementNumber(null, \"percent\")",
+      "report-saved-evidence.test.tsx",
+      "shows the loaded saved values, citations, choices and limits without editors"
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "state.agreement.mandatoryCaveats.map((caveat) =>",
+      "(state.agreement.mandatoryCaveats).map((caveat) =>",
+      "report-saved-evidence.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "state.agreement.mandatoryCaveats.map((caveat) =>",
+      "state.agreement.mandatoryCaveats.slice(0, 0).map((caveat) =>",
+      "report-saved-evidence.test.tsx",
+      "shows the loaded saved values, citations, choices and limits without editors"
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "state.agreement.namedCorridors.length > 0 ? <ul>",
+      "(state.agreement.namedCorridors.length > 0) ? <ul>",
+      "report-saved-evidence.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "state.agreement.namedCorridors.length > 0 ? <ul>",
+      "false ? <ul>",
+      "report-saved-evidence.test.tsx",
+      "shows the loaded saved values, citations, choices and limits without editors"
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "selection.modelRunId === modelRunId && selection.corridor === corridor.corridor",
+      "(selection.modelRunId === modelRunId && selection.corridor === corridor.corridor)",
+      "report-saved-evidence.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "selection.modelRunId === modelRunId && selection.corridor === corridor.corridor",
+      "selection.corridor === corridor.corridor",
+      "report-saved-evidence.test.tsx",
+      "matches corridor selection by both run and corridor"
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "selected ? \"Selected in saved report\"",
+      "(selected) ? \"Selected in saved report\"",
+      "report-saved-evidence.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "selected ? \"Selected in saved report\"",
+      "false ? \"Selected in saved report\"",
+      "report-saved-evidence.test.tsx",
+      "shows the loaded saved values, citations, choices and limits without editors"
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "formatAgreementNumber(corridor.firstVolume)",
+      "formatAgreementNumber((corridor.firstVolume))",
+      "report-saved-evidence.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "formatAgreementNumber(corridor.firstVolume)",
+      "formatAgreementNumber(corridor.secondVolume)",
+      "report-saved-evidence.test.tsx",
+      "shows the loaded saved values, citations, choices and limits without editors"
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "formatAgreementNumber(corridor.secondVolume)",
+      "formatAgreementNumber((corridor.secondVolume))",
+      "report-saved-evidence.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "formatAgreementNumber(corridor.secondVolume)",
+      "formatAgreementNumber(corridor.firstVolume)",
+      "report-saved-evidence.test.tsx",
+      "shows the loaded saved values, citations, choices and limits without editors"
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "formatAgreementNumber(corridor.geh)",
+      "formatAgreementNumber((corridor.geh))",
+      "report-saved-evidence.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "formatAgreementNumber(corridor.geh)",
+      "formatAgreementNumber(null)",
+      "report-saved-evidence.test.tsx",
+      "shows the loaded saved values, citations, choices and limits without editors"
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "titleize(corridor.classification)",
+      "titleize((corridor.classification))",
+      "report-saved-evidence.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "titleize(corridor.classification)",
+      "titleize(\"agree\")",
+      "report-saved-evidence.test.tsx",
+      "shows the loaded saved values, citations, choices and limits without editors"
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "{agreementCorridorSelections.length > 0 ? <ul>",
+      "{(agreementCorridorSelections.length > 0) ? <ul>",
+      "report-saved-evidence.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "{agreementCorridorSelections.length > 0 ? <ul>",
+      "{false ? <ul>",
+      "report-saved-evidence.test.tsx",
+      "matches corridor selection by both run and corridor"
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "{aerialOrthoSelections.length > 0 ? <ul>",
+      "{(aerialOrthoSelections.length > 0) ? <ul>",
+      "report-saved-evidence.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "{aerialOrthoSelections.length > 0 ? <ul>",
+      "{false ? <ul>",
+      "report-saved-evidence.test.tsx",
+      "shows the loaded saved values, citations, choices and limits without editors"
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "candidate.custodyId === custodyId",
+      "candidate.custodyId === (custodyId)",
+      "report-saved-evidence.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "candidate.custodyId === custodyId",
+      "candidate.custodyId !== custodyId",
+      "report-saved-evidence.test.tsx",
+      "shows the loaded saved values, citations, choices and limits without editors"
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "{layer ? <>",
+      "{(layer) ? <>",
+      "report-saved-evidence.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "{layer ? <>",
+      "{false ? <>",
+      "report-saved-evidence.test.tsx",
+      "shows the loaded saved values, citations, choices and limits without editors"
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "layer.collectedAt ? `Captured",
+      "(layer.collectedAt) ? `Captured",
+      "report-saved-evidence.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "layer.collectedAt ? `Captured",
+      "false ? `Captured",
+      "report-saved-evidence.test.tsx",
+      "shows the loaded saved values, citations, choices and limits without editors"
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "layer.pixelSizeM ? `${layer.pixelSizeM.toLocaleString",
+      "(layer.pixelSizeM) ? `${layer.pixelSizeM.toLocaleString",
+      "report-saved-evidence.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "layer.pixelSizeM ? `${layer.pixelSizeM.toLocaleString",
+      "false ? `${layer.pixelSizeM.toLocaleString",
+      "report-saved-evidence.test.tsx",
+      "shows the loaded saved values, citations, choices and limits without editors"
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "{aerialOrthoCatalog && aerialOrthoCatalog.state !== \"verified\" ? <p>",
+      "{(aerialOrthoCatalog && aerialOrthoCatalog.state !== \"verified\") ? <p>",
+      "report-saved-evidence.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "{aerialOrthoCatalog && aerialOrthoCatalog.state !== \"verified\" ? <p>",
+      "{false ? <p>",
+      "report-saved-evidence.test.tsx",
+      "discloses missing selected records and catalog limits without erasing their saved IDs"
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "{safetyIngestSelections.length > 0 ? <ul>",
+      "{(safetyIngestSelections.length > 0) ? <ul>",
+      "report-saved-evidence.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "{safetyIngestSelections.length > 0 ? <ul>",
+      "{false ? <ul>",
+      "report-saved-evidence.test.tsx",
+      "shows the loaded saved values, citations, choices and limits without editors"
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "candidate.id === ingestId",
+      "candidate.id === (ingestId)",
+      "report-saved-evidence.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "candidate.id === ingestId",
+      "candidate.id !== ingestId",
+      "report-saved-evidence.test.tsx",
+      "shows the loaded saved values, citations, choices and limits without editors"
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "{option\n          ? `${option.sourceLabel}",
+      "{(option)\n          ? `${option.sourceLabel}",
+      "report-saved-evidence.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "{option\n          ? `${option.sourceLabel}",
+      "{false\n          ? `${option.sourceLabel}",
+      "report-saved-evidence.test.tsx",
+      "shows the loaded saved values, citations, choices and limits without editors"
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "option.geocodedCount.toLocaleString(\"en-US\")",
+      "(option.geocodedCount).toLocaleString(\"en-US\")",
+      "report-saved-evidence.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "option.geocodedCount.toLocaleString(\"en-US\")",
+      "option.crashCount.toLocaleString(\"en-US\")",
+      "report-saved-evidence.test.tsx",
+      "shows the loaded saved values, citations, choices and limits without editors"
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "{evidenceSummary ? <section",
+      "{(evidenceSummary) ? <section",
+      "report-saved-evidence.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "{evidenceSummary ? <section",
+      "{false ? <section",
+      "report-saved-evidence.test.tsx",
+      "shows the loaded saved values, citations, choices and limits without editors"
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "{evidenceSummary.blockedGateDetail ? <p>",
+      "{(evidenceSummary.blockedGateDetail) ? <p>",
+      "report-saved-evidence.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "{evidenceSummary.blockedGateDetail ? <p>",
+      "{false ? <p>",
+      "report-saved-evidence.test.tsx",
+      "shows the loaded saved values, citations, choices and limits without editors"
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "{fundingSummary ? <section",
+      "{(fundingSummary) ? <section",
+      "report-saved-evidence.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "{fundingSummary ? <section",
+      "{false ? <section",
+      "report-saved-evidence.test.tsx",
+      "shows the loaded saved values, citations, choices and limits without editors"
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "{fundingSummary.timingDetail ? <p>",
+      "{(fundingSummary.timingDetail) ? <p>",
+      "report-saved-evidence.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "{fundingSummary.timingDetail ? <p>",
+      "{false ? <p>",
+      "report-saved-evidence.test.tsx",
+      "shows the loaded saved values, citations, choices and limits without editors"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx",
+      "modelRunOptions={citeableModelRuns} citedModelRunIds={citedModelRunIds}",
+      "modelRunOptions={(citeableModelRuns)} citedModelRunIds={citedModelRunIds}",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx",
+      "modelRunOptions={citeableModelRuns} citedModelRunIds={citedModelRunIds}",
+      "modelRunOptions={[]} citedModelRunIds={[]}",
+      "report-detail-page.test.tsx",
+      "retains loaded saved evidence with viewer access"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx",
+      "agreementEvidence={agreementEvidence} agreementCorridorSelections={agreementCorridorSelections}",
+      "agreementEvidence={(agreementEvidence)} agreementCorridorSelections={agreementCorridorSelections}",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx",
+      "agreementEvidence={agreementEvidence} agreementCorridorSelections={agreementCorridorSelections}",
+      "agreementEvidence={[]} agreementCorridorSelections={[]}",
+      "report-detail-page.test.tsx",
+      "retains loaded saved evidence with viewer access"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx",
+      "            guidedComparison={guidedComparison}",
+      "            guidedComparison={(guidedComparison)}",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx",
+      "            guidedComparison={guidedComparison}",
+      "            guidedComparison={undefined}",
+      "report-detail-page.test.tsx",
+      "retains loaded saved evidence with viewer access"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx",
+      "aerialOrthoCatalog={aerialOrthoCatalog} aerialOrthoSelections={aerialOrthoSelections}",
+      "aerialOrthoCatalog={(aerialOrthoCatalog)} aerialOrthoSelections={aerialOrthoSelections}",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx",
+      "aerialOrthoCatalog={aerialOrthoCatalog} aerialOrthoSelections={aerialOrthoSelections}",
+      "aerialOrthoCatalog={undefined} aerialOrthoSelections={[]}",
+      "report-detail-page.test.tsx",
+      "retains loaded saved evidence with viewer access"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx",
+      "safetyIngestOptions={safetyIngestOptions} safetyIngestSelections={safetyIngestSelections}",
+      "safetyIngestOptions={(safetyIngestOptions)} safetyIngestSelections={safetyIngestSelections}",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx",
+      "safetyIngestOptions={safetyIngestOptions} safetyIngestSelections={safetyIngestSelections}",
+      "safetyIngestOptions={[]} safetyIngestSelections={[]}",
+      "report-detail-page.test.tsx",
+      "retains loaded saved evidence with viewer access"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx",
+      "canGenerateReport={canWrite}",
+      "canGenerateReport={(canWrite)}",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx",
+      "canGenerateReport={canWrite}",
+      "canGenerateReport={true}",
+      "report-detail-page.test.tsx",
+      "keeps standard report records read-only for a viewer on packet"
+    ],
+    [
+      "src/components/operations/pilot-workflow-handoff.tsx",
+      "action: input.canGenerateReport && input.reportId",
+      "action: (input.canGenerateReport) && input.reportId",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/components/operations/pilot-workflow-handoff.tsx",
+      "action: input.canGenerateReport && input.reportId",
+      "action: input.reportId",
+      "report-detail-page.test.tsx",
+      "keeps standard report records read-only for a viewer on packet"
+    ],
+    [
+      "src/components/operations/pilot-workflow-handoff.tsx",
+      "action: input.canGenerateReport && input.reportId",
+      "action: input.canGenerateReport && (input.reportId)",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/components/operations/pilot-workflow-handoff.tsx",
+      "action: input.canGenerateReport && input.reportId",
+      "action: false && input.reportId",
+      "report-detail-page.test.tsx",
+      "renders standard report editors for the report workspace member"
+    ],
+    [
+      "src/components/operations/pilot-workflow-handoff.tsx",
+      "input.canGenerateReport ? \"Build the report packet\"",
+      "(input.canGenerateReport) ? \"Build the report packet\"",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/components/operations/pilot-workflow-handoff.tsx",
+      "input.canGenerateReport ? \"Build the report packet\"",
+      "true ? \"Build the report packet\"",
+      "report-detail-page.test.tsx",
+      "keeps standard report records read-only for a viewer on packet"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-packet-review.tsx",
+      "{canWrite ? \"Review packet controls\"",
+      "{(canWrite) ? \"Review packet controls\"",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-packet-review.tsx",
+      "{canWrite ? \"Review packet controls\"",
+      "{true ? \"Review packet controls\"",
+      "report-detail-page.test.tsx",
+      "keeps standard report records read-only for a viewer on packet"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx",
+      "readOnly={!canWrite}",
+      "readOnly={(!canWrite)}",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx",
+      "readOnly={!canWrite}",
+      "readOnly={false}",
+      "report-detail-page.test.tsx",
+      "retains loaded saved evidence with permission error access"
+    ],
+    [
+      "src/components/engagement/engagement-review-files.tsx",
+      "canEditCampaign && !readOnly;",
+      "canEditCampaign && (!readOnly);",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/components/engagement/engagement-review-files.tsx",
+      "canEditCampaign && !readOnly;",
+      "canEditCampaign;",
+      "report-detail-page.test.tsx",
+      "retains loaded saved evidence with viewer access"
+    ],
+    [
+      "src/components/engagement/engagement-review-files.tsx",
+      "canEditCampaign && !readOnly;",
+      "(canEditCampaign) && !readOnly;",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/components/engagement/engagement-review-files.tsx",
+      "canEditCampaign && !readOnly;",
+      "false;",
+      "report-detail-page.test.tsx",
+      "retains loaded saved evidence with writer access"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx",
+      "narrativeDraftPanelProps?.draftsUnavailable ?",
+      "(narrativeDraftPanelProps?.draftsUnavailable) ?",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx",
+      "narrativeDraftPanelProps?.draftsUnavailable ?",
+      "false ?",
+      "report-detail-page.test.tsx",
+      "distinguishes missing draft evidence from a complete empty result with writer error"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/_helpers.ts",
+      "result.error !== null || !Array.isArray(result.data)",
+      "(result.error !== null) || !Array.isArray(result.data)",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/_helpers.ts",
+      "result.error !== null || !Array.isArray(result.data)",
+      "!Array.isArray(result.data)",
+      "report-detail-page.test.tsx",
+      "distinguishes missing draft evidence from a complete empty result with error"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/_helpers.ts",
+      "result.count !== result.data.length",
+      "result.count !== (result.data.length)",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/_helpers.ts",
+      "result.count !== result.data.length",
+      "false",
+      "report-detail-page.test.tsx",
+      "distinguishes missing draft evidence from a complete empty result with truncated"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/_helpers.ts",
+      "result.count !== result.data.length",
+      "(result.count) !== result.data.length",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/_helpers.ts",
+      "result.count !== result.data.length",
+      "(result.count ?? 0) !== result.data.length",
+      "report-detail-page.test.tsx",
+      "distinguishes missing draft evidence from a complete empty result with unknown count"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/_helpers.ts",
+      "return unavailable;\n  }\n\n  return {\n    reportId:",
+      "return (unavailable);\n  }\n\n  return {\n    reportId:",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/_helpers.ts",
+      "return unavailable;\n  }\n\n  return {\n    reportId:",
+      "return { ...unavailable, draftsUnavailable: false };\n  }\n\n  return {\n    reportId:",
+      "report-detail-page.test.tsx",
+      "distinguishes missing draft evidence from a complete empty result with throw"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/_helpers.ts",
+      ".eq(\"target_id\", report.id)",
+      ".eq(\"target_id\", (report.id))",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/_helpers.ts",
+      ".eq(\"target_id\", report.id)",
+      ".eq(\"target_id\", report.project_id)",
+      "report-detail-page.test.tsx",
+      "distinguishes missing draft evidence from a complete empty result with empty"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/_helpers.ts",
+      "assumptionSetCount: assumptionRows.length",
+      "assumptionSetCount: (assumptionRows.length)",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/_helpers.ts",
+      "assumptionSetCount: assumptionRows.length",
+      "assumptionSetCount: 0",
+      "report-detail-page.test.tsx",
+      "compares a retained scenario baseline truthfully: assumption count"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/_helpers.ts",
+      "latestAssumptionSetUpdatedAt: maxTimestamp(...assumptionRows.map((row) => row.updated_at ?? null))",
+      "latestAssumptionSetUpdatedAt: (maxTimestamp(...assumptionRows.map((row) => row.updated_at ?? null)))",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/_helpers.ts",
+      "latestAssumptionSetUpdatedAt: maxTimestamp(...assumptionRows.map((row) => row.updated_at ?? null))",
+      "latestAssumptionSetUpdatedAt: null",
+      "report-detail-page.test.tsx",
+      "compares a retained scenario baseline truthfully: assumption timestamp"
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "The original files and their chain of custody remain unassessed on this page.",
+      "The original files and their chain of custody remain unassessed on this page.{\" \"}",
+      "report-saved-evidence.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "The original files and their chain of custody remain unassessed on this page.",
+      "The files are verified.",
+      "report-saved-evidence.test.tsx",
+      "shows the loaded saved values"
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "No comparison results are available from the sources that loaded.",
+      "No comparison results are available from the sources that loaded.{\" \"}",
+      "report-saved-evidence.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "No comparison results are available from the sources that loaded.",
+      "Both methods agree.",
+      "report-saved-evidence.test.tsx",
+      "does not select evidence from available options"
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "These selections reflect the latest saved report.",
+      "These selections reflect the latest saved report.{\" \"}",
+      "planner-copy-says-the-plain-thing.test.ts",
+      ""
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "These selections reflect the latest saved report.",
+      "These selections reflect the latest saved packet.",
+      "planner-copy-says-the-plain-thing.test.ts",
+      "uses no term from the ledger"
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "These selections reflect the latest saved report.",
+      "These selections reflect the latest saved report.{\" \"}",
+      "planner-copy-says-the-plain-thing.test.ts",
+      ""
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "These selections reflect the latest saved report.",
+      "These selections reflect the latest saved preset.",
+      "planner-copy-says-the-plain-thing.test.ts",
+      "uses no term from the ledger"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/_helpers.ts",
+      "        \"id, section_key, draft_markdown, model, status, grounding_json, grounded_sentence_count, total_sentence_count, accepted_markdown, accepted_at, created_at\",",
+      "         \"id, section_key, draft_markdown, model, status, grounding_json, grounded_sentence_count, total_sentence_count, accepted_markdown, accepted_at, created_at\",",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/_helpers.ts",
+      "        \"id, section_key, draft_markdown, model, status, grounding_json, grounded_sentence_count, total_sentence_count, accepted_markdown, accepted_at, created_at\",",
+      "        \"id, section_key, draft_markdown, model, status, grounded_sentence_count, total_sentence_count, accepted_markdown, accepted_at, created_at\",",
+      "report-detail-page.test.tsx",
+      "distinguishes missing draft evidence from a complete empty result with empty"
     ]
   ]
 }

@@ -30,7 +30,7 @@ OPERATOR_FILES = {
     "project-suggestion.cjs": "a01c291fafad9d66f7821b9a201a7ba8356a85df2a2080eabedd5e46b55d56d9",
     "project-run.cjs": "f072999bba833206ca65a71c414d0f60ad4145461d85d0fe5d30a2677a31eb45",
     "project-suggestion.py": "13d357d3bcca00518a30932047cb30454a061528466a21794daa5ef2f39b1c19",
-    "run.py": "3a76dcf5a39fb2f44e718a1fc0f51b8c2ff5687663c57fef9557ef94cdf6f65b",
+    "run.py": "301f09bda7d877b15965559dcac0c3aa087d51f233a5562fb8d30c6e45babd8d",
     "award.cjs": "09be38539887122d1ae33b1b90ea8bdd404e03484698f98fda8bdf7adb1762cd",
 }
 def frame_order(role):

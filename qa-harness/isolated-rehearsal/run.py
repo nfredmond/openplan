@@ -29,8 +29,8 @@ if OVERVIEW:
     PIN = 'f133a32f5eabed17820bdad202d07b480af1aab9'
     TREE = 'c670d47ae19512dccc1dc696a704c20c693910b0'
 if REVIEW:
-    PIN = 'ecc7ad4afdb364b6420d5528a834faba83cb06fd'
-    TREE = '78d5cadda43541e841f72c6c5924f40cbcf9f6ed'
+    PIN = 'd9eca7a84ef68f738ac3c595309f8569c05bee3d'
+    TREE = 'ba826c8c7f6ba86b11cfcee2b6ece19f78cc0388'
 PUBLIC = os.environ.get('SCOPE') == 'public461'
 if PUBLIC:
     PIN = '830e20f9cbe5298858538a954d80a633b3d81dec'
