@@ -77,7 +77,10 @@ describe("Grants reimbursement closure presentation", () => {
       workspaceCalendar={{ timeZone: "America/Los_Angeles", source: "workspace_setting" }} />);
     expect(screen.getByText("Closed December 15, 2026 at 19:11 (America/Los_Angeles)")).toBeInTheDocument();
     expect(screen.getByText("Re-opened December 14, 2026 at 20:05 (America/Los_Angeles)")).toBeInTheDocument();
-    expect(screen.getByText("Updated December 11, 2026 at 17:00 (America/Los_Angeles)")).toBeInTheDocument();
+    const updated = screen.getByText("Updated December 11, 2026 at 17:00 (America/Los_Angeles)");
+    expect(updated).toBeInTheDocument();
+    expect(updated).toHaveClass("min-w-0", "max-w-full", "shrink", "whitespace-normal", "[overflow-wrap:anywhere]");
+    expect(updated).not.toHaveClass("truncate");
     expect(screen.getByText("Released balance $95,000.00")).toBeInTheDocument();
   });
 

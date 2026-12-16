@@ -338,7 +338,7 @@ export function GrantsAwardsReimbursementSection({
                     <div className="space-y-1.5">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <h3 className="module-record-title">{item.project.name}</h3>
-                        <p className="module-record-stamp min-w-0 break-words whitespace-normal">Updated {formatWorkspaceRecordTime(item.latestAwardUpdatedAt, workspaceCalendar)}</p>
+                        <p className="module-record-stamp min-w-0 max-w-full shrink whitespace-normal [overflow-wrap:anywhere]">Updated {formatWorkspaceRecordTime(item.latestAwardUpdatedAt, workspaceCalendar)}</p>
                       </div>
                       <p className="module-record-summary">{presentation.reimbursementReason}</p>
                     </div>
