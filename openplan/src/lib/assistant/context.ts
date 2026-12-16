@@ -19,7 +19,6 @@ import {
   buildPlanReadiness,
   buildPlanWorkflowSummary,
 } from "@/lib/plans/catalog";
-import { isDeadlinePast } from "@/lib/work/deadlines";
 import { checkedFundingRead } from "@/lib/grants/award-handoff";
 import { resolveExactBillingInvoiceAwardMatch } from "@/lib/invoicing/invoice-records";
 import { buildProjectFundingStackSummary, type FundingAwardLike, type FundingInvoiceLike } from "@/lib/projects/funding";
@@ -73,6 +72,7 @@ import {
 } from "@/lib/operations/workspace-summary";
 import {
   isClosingSoonFundingOpportunity,
+  isCurrentFundingCall,
   isOverdueFundingDecision,
   isPendingFundingDecision,
   type FundingOpportunityDeadlineFacts,
@@ -504,7 +504,7 @@ export type AssistantModuleLaneSummary =
  * The lane tests assert on these strings AND on the loader passing them.
  */
 export const MODULE_LANE_FUNDING_OPPORTUNITY_COLUMNS =
-  "id, title, opportunity_status, decision_state, closes_at, decision_due_at, updated_at";
+  "id, title, opportunity_status, decision_state, closes_at, decision_due_at, updated_at, has_source_backed_issuance";
 export const MODULE_LANE_FUNDING_AWARD_COLUMNS =
   "id, title, awarded_amount, spending_status, risk_flag, updated_at";
 export const MODULE_LANE_REIMBURSEMENT_INVOICE_COLUMNS =
@@ -1177,10 +1177,9 @@ type AssistantFundingOpportunity = {
 
 // Keep historical decisions in the register. A new decision needs an unissued call whose window has not closed.
 function currentFundingCalls(opportunities: AssistantFundingOpportunity[], now: Date) {
-  return opportunities.filter((row) =>
-    !row.has_source_backed_issuance && ["open", "upcoming"].includes(row.opportunity_status ?? "")
-    && !isDeadlinePast(row.closes_at, now)
-  );
+  return opportunities.filter((row) => isCurrentFundingCall({
+    ...fundingDeadlineFacts(row), has_source_backed_issuance: row.has_source_backed_issuance,
+  }, now));
 }
 
 function pendingFundingLead(current: AssistantFundingOpportunity[]) {
@@ -1615,10 +1614,10 @@ async function loadGrantsLaneSummary(
   reads: ReadFailureLog,
   workspaceId: string
 ): Promise<GrantsAssistantLaneSummary> {
-  const [opportunitiesResult, awardsResult] = await Promise.all([
+  const [rawOpportunities, awardsResult] = await Promise.all([
     supabase
       .from("funding_opportunities")
-      .select(MODULE_LANE_FUNDING_OPPORTUNITY_COLUMNS)
+      .select(MODULE_LANE_FUNDING_OPPORTUNITY_COLUMNS, { count: "exact" })
       .eq("workspace_id", workspaceId)
       .order("updated_at", { ascending: false })
       .limit(200),
@@ -1630,17 +1629,11 @@ async function loadGrantsLaneSummary(
       .limit(200),
   ]);
 
+  const opportunitiesResult = checkedAssistantOpportunities(rawOpportunities);
   const opportunitiesFailed = laneReadFailed(reads, ASSISTANT_READ_SUBJECTS.fundingOpportunities, opportunitiesResult);
   const awardsFailed = laneReadFailed(reads, ASSISTANT_READ_SUBJECTS.fundingAwards, awardsResult);
 
-  const opportunityRows = (opportunitiesResult?.data ?? []) as Array<{
-    id: string;
-    title: string;
-    opportunity_status: string | null;
-    decision_state: string | null;
-    closes_at: string | null;
-    decision_due_at: string | null;
-  }>;
+  const opportunityRows = (opportunitiesResult.data ?? []) as AssistantFundingOpportunity[];
   const awardRows = (awardsResult?.data ?? []) as Array<{
     id: string;
     title: string | null;
@@ -1650,7 +1643,8 @@ async function loadGrantsLaneSummary(
   }>;
 
   const now = new Date();
-  const closing = opportunityRows
+  const currentCalls = currentFundingCalls(opportunityRows, now);
+  const closing = currentCalls
     .map((row) => ({ row, days: daysUntil(row.closes_at, now) }))
     .filter((entry): entry is { row: (typeof opportunityRows)[number]; days: number } => entry.days !== null && entry.days >= 0)
     .sort((left, right) => left.days - right.days);
@@ -1665,12 +1659,8 @@ async function loadGrantsLaneSummary(
       ? null
       : {
           total: opportunityRows.length,
-          // The shared convention (funding-decision-status.ts): pending =
-          // open/upcoming + 'monitor'; overdue = pending past its due date;
-          // awaiting = pending, not yet overdue. NEVER `!row.decision_state`
-          // — the column is NOT NULL DEFAULT 'monitor', so that predicate
-          // counted zero forever while its tests passed on impossible rows.
-          awaitingDecision: opportunityRows.filter(
+          // Keep recorded decisions in the totals, even when a call no longer needs action.
+          awaitingDecision: currentCalls.filter(
             (row) =>
               isPendingFundingDecision(fundingDeadlineFacts(row)) &&
               !isOverdueFundingDecision(fundingDeadlineFacts(row), now)
@@ -1678,10 +1668,10 @@ async function loadGrantsLaneSummary(
           monitor: opportunityRows.filter((row) => row.decision_state === "monitor").length,
           pursue: opportunityRows.filter((row) => row.decision_state === "pursue").length,
           skip: opportunityRows.filter((row) => row.decision_state === "skip").length,
-          closingSoon: opportunityRows.filter((row) =>
+          closingSoon: currentCalls.filter((row) =>
             isClosingSoonFundingOpportunity(fundingDeadlineFacts(row), now)
           ).length,
-          overdueDecision: opportunityRows.filter((row) =>
+          overdueDecision: currentCalls.filter((row) =>
             isOverdueFundingDecision(fundingDeadlineFacts(row), now)
           ).length,
           lead: closing[0]

@@ -32,6 +32,17 @@ export type FundingOpportunityDeadlineFacts = {
   decisionDueAt?: string | null;
 };
 
+/** Keep the register intact. Only unissued calls still being monitored or pursued need deadline reminders. */
+export function isCurrentFundingCall(
+  facts: FundingOpportunityDeadlineFacts & { has_source_backed_issuance?: boolean },
+  now: Date
+): boolean {
+  return facts.has_source_backed_issuance === false
+    && PENDING_DECISION_OPPORTUNITY_STATUSES.includes(facts.opportunityStatus ?? "")
+    && (facts.decisionState === "monitor" || facts.decisionState === "pursue")
+    && !isDeadlinePast(facts.closesAt, now);
+}
+
 export function fundingDaysUntil(value: string | null | undefined, now: Date): number | null {
   if (!value) return null;
   const parsed = new Date(value).getTime();

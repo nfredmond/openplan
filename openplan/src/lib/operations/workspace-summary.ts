@@ -5,7 +5,9 @@ import { computeNetInvoiceAmount, resolveExactBillingInvoiceAwardMatch } from "@
 import { isDeadlinePast } from "@/lib/work/deadlines";
 import {
   isClosingSoonFundingOpportunity,
+  isCurrentFundingCall,
   isOverdueFundingDecision,
+  isPendingFundingDecision,
 } from "@/lib/operations/funding-decision-status";
 import {
   GRANT_MODELING_PLANNING_CAVEAT,
@@ -1194,7 +1196,11 @@ export async function loadWorkspaceOperationsSummaryForWorkspace(
   });
   const fundingOpportunities = readRows<WorkspaceOperationsFundingOpportunitySourceRow>(
     "funding opportunities",
-    fundingOpportunitiesResult
+    Array.isArray(fundingOpportunitiesResult?.data) && fundingOpportunitiesResult.data.some((row) =>
+      !row || typeof row !== "object" || !("has_source_backed_issuance" in row) || typeof row.has_source_backed_issuance !== "boolean"
+    )
+      ? { data: null, error: { message: "Award issuance could not be assessed." } }
+      : fundingOpportunitiesResult
   );
   const fundingAwards = readRows<WorkspaceOperationsFundingAwardSourceRow>(
     "funding awards",
@@ -1477,10 +1483,11 @@ export function buildWorkspaceOperationsSummary({
     (report) => (report.comparisonAggregate?.comparisonSnapshotCount ?? 0) > 0
   ).length;
   const openFundingOpportunities = fundingOpportunities.filter((item) => ["open", "upcoming"].includes(item.opportunityStatus ?? "")).length;
-  const closingSoonFundingOpportunities = fundingOpportunities.filter((item) =>
-    isClosingSoonFundingOpportunity(item, now)
-  ).length;
-  const overdueDecisionOpportunities = fundingOpportunities.filter((item) => isOverdueFundingDecision(item, now));
+  const currentCalls = fundingOpportunities.filter((item) => isCurrentFundingCall(item, now));
+  const closingCalls = currentCalls.filter((item) => isClosingSoonFundingOpportunity(item, now))
+    .sort(compareFundingDecisionTiming);
+  const closingSoonFundingOpportunities = closingCalls.length;
+  const overdueDecisionOpportunities = currentCalls.filter((item) => isOverdueFundingDecision(item, now));
 
   const fundingOpportunitiesByProjectId = new Map<string, WorkspaceOperationsFundingOpportunityRow[]>();
   fundingOpportunities.forEach((opportunity) => {
@@ -1606,7 +1613,7 @@ export function buildWorkspaceOperationsSummary({
       const project = projects.find((item) => item.id === projectId);
       if (!project) return null;
       const closingSoonCount = opportunities.filter((opportunity) =>
-        isClosingSoonFundingOpportunity(opportunity, now)
+        isCurrentFundingCall(opportunity, now) && isClosingSoonFundingOpportunity(opportunity, now)
       ).length;
       const openCount = opportunities.filter((opportunity) => ["open", "upcoming"].includes(opportunity.opportunityStatus ?? "")).length;
       return {
@@ -1707,9 +1714,8 @@ export function buildWorkspaceOperationsSummary({
       if (!project) return null;
       const opportunities = fundingOpportunitiesByProjectId.get(profile.project_id) ?? [];
       const awards = fundingAwardsByProjectId.get(profile.project_id) ?? [];
-      const actionableOpportunities = opportunities.filter(
-        (opportunity) => !["awarded", "archived"].includes(opportunity.opportunityStatus ?? "")
-      );
+      const actionableOpportunities = opportunities.filter((opportunity) => isCurrentFundingCall(opportunity, now));
+      const pending = actionableOpportunities.filter(isPendingFundingDecision);
       const summary = buildProjectFundingStackSummary(
         profile,
         awards.map((award) => ({
@@ -1722,10 +1728,10 @@ export function buildWorkspaceOperationsSummary({
           opportunity_status: opportunity.opportunityStatus ?? null,
         }))
       );
-      if (!summary.hasTargetNeed || actionableOpportunities.length === 0 || summary.pursuedOpportunityCount > 0) {
+      if (!summary.hasTargetNeed || pending.length === 0 || summary.pursuedOpportunityCount > 0) {
         return null;
       }
-      const leadOpportunity = [...actionableOpportunities].sort((left, right) => {
+      const leadOpportunity = pending.sort((left, right) => {
         const timing = compareFundingDecisionTiming(left, right);
         if (timing !== 0) return timing;
         return new Date(right.updatedAt ?? 0).getTime() - new Date(left.updatedAt ?? 0).getTime();
@@ -1968,7 +1974,7 @@ export function buildWorkspaceOperationsSummary({
   const firstComparisonBackedReport = reportRows.find(
     (report) => (report.comparisonAggregate?.comparisonSnapshotCount ?? 0) > 0
   );
-  const firstClosingOpportunity = fundingOpportunities.find((item) => isClosingSoonFundingOpportunity(item, now));
+  const firstClosingOpportunity = closingCalls[0];
   const firstClosingProgram = firstClosingOpportunity?.programId
     ? programs.find((program) => program.id === firstClosingOpportunity.programId) ?? null
     : null;
@@ -2229,18 +2235,18 @@ export function buildWorkspaceOperationsSummary({
 
   if (reimbursementAdvanceProjects.length > 0) {
     const firstReimbursementAdvanceProject = reimbursementAdvanceProjects[0];
+    // The uninvoiced balance can include drafts. Neither is an amount due.
+    const { outstandingReimbursementAmount, draftReimbursementAmount, uninvoicedAwardAmount } =
+      firstReimbursementAdvanceProject.summary;
+    const outstanding = formatMoney(outstandingReimbursementAmount, { precision: "cents" });
+    const drafts = formatMoney(draftReimbursementAmount, { precision: "cents" });
+    const uninvoiced = formatMoney(uninvoicedAwardAmount, { precision: "cents" });
     queueCandidates.push({
       key: "advance-project-reimbursement-invoicing",
       moduleKey: "grants",
       moduleLabel: "Grants",
       title: "Advance reimbursement invoicing",
-      detail: `${reimbursementAdvanceProjects.length} project funding stack${reimbursementAdvanceProjects.length === 1 ? " has" : "s have"} reimbursement work underway and still needs follow-through.${firstReimbursementAdvanceProject ? ` Reopen ${firstReimbursementAdvanceProject.project.name} first and move ${formatCurrency(
-        Math.max(
-          firstReimbursementAdvanceProject.summary.outstandingReimbursementAmount,
-          firstReimbursementAdvanceProject.summary.draftReimbursementAmount,
-          firstReimbursementAdvanceProject.summary.uninvoicedAwardAmount
-        )
-      )} through billing triage.` : ""}`,
+      detail: `${reimbursementAdvanceProjects.length} project${reimbursementAdvanceProjects.length === 1 ? " needs" : "s need"} reimbursement review. Check ${firstReimbursementAdvanceProject.project.name} first. ${reimbursementAdvanceProjects.length > 1 ? "For that project, outstanding" : "Outstanding"} requests total ${outstanding}. The uninvoiced balance is ${uninvoiced}.${draftReimbursementAmount > 0 ? ` Drafts total ${drafts} and have not been claimed.` : ""}`,
       href: firstReimbursementAdvanceProject
         ? `/projects/${firstReimbursementAdvanceProject.project.id}#project-invoices`
         : "/projects",
@@ -2253,18 +2259,8 @@ export function buildWorkspaceOperationsSummary({
       priority: 6.3,
       badges: [
         { label: "Reimbursement active", value: reimbursementAdvanceProjects.length },
-        {
-          label: "Follow-through",
-          value: firstReimbursementAdvanceProject
-            ? formatCurrency(
-                Math.max(
-                  firstReimbursementAdvanceProject.summary.outstandingReimbursementAmount,
-                  firstReimbursementAdvanceProject.summary.draftReimbursementAmount,
-                  firstReimbursementAdvanceProject.summary.uninvoicedAwardAmount
-                )
-              )
-            : null,
-        },
+        { label: "Outstanding", value: outstanding },
+        { label: "Uninvoiced", value: uninvoiced },
       ],
     });
   }

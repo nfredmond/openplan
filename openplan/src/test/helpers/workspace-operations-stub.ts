@@ -12,7 +12,7 @@ const countedFields: Record<string, string[]> = {
   projects: ["id", "name", "status", "delivery_phase", "updated_at"],
   plans: ["id", "title", "status", "project_id"],
   programs: ["id", "title", "status", "nomination_due_at", "adoption_target_at"],
-  funding_opportunities: ["id", "project_id", "opportunity_status", "decision_state", "expected_award_amount", "has_source_backed_issuance"],
+  funding_opportunities: ["id", "title", "has_source_backed_issuance", "opportunity_status", "decision_state", "expected_award_amount", "closes_at", "decision_due_at", "program_id", "project_id", "updated_at"],
   client_invoices: statusFields,
   data_datasets: statusFields,
   kb_documents: statusFields,
@@ -87,7 +87,7 @@ export function createWorkspaceOperationsSupabaseStub(
           expect(options?.count).toBe("exact");
           const selected = columns.split(",").map((field) => field.trim());
           expect(selected).toEqual(expect.arrayContaining(fields));
-          if (table === "project_submittals" || table === "project_funding_profiles") {
+          if (table === "project_submittals" || table === "project_funding_profiles" || table === "funding_opportunities") {
             expect(selected).toHaveLength(fields.length);
           }
         }

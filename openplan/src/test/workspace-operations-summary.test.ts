@@ -166,6 +166,7 @@ describe("workspace operations summary", () => {
           id: "opp-anchor-1",
           title: "Anchor opportunity",
           opportunity_status: "open",
+          has_source_backed_issuance: false,
           decision_state: "pursue",
           expected_award_amount: 250000,
           closes_at: "2026-05-10T00:00:00.000Z",
@@ -178,6 +179,7 @@ describe("workspace operations summary", () => {
           id: "opp-gap-1",
           title: "Gap opportunity",
           opportunity_status: "open",
+          has_source_backed_issuance: false,
           decision_state: "pursue",
           expected_award_amount: 100000,
           closes_at: "2026-05-12T00:00:00.000Z",
@@ -260,6 +262,7 @@ describe("workspace operations summary", () => {
           id: "opp-gap-1",
           title: "ATP Cycle 8",
           opportunity_status: "open",
+          has_source_backed_issuance: false,
           decision_state: "monitor",
           expected_award_amount: 100000,
           closes_at: "2026-05-12T00:00:00.000Z",
@@ -340,6 +343,7 @@ describe("workspace operations summary", () => {
           id: "opp-modeled-1",
           title: "ATP Cycle 8",
           opportunity_status: "open",
+          has_source_backed_issuance: false,
           decision_state: "monitor",
           expected_award_amount: 100000,
           closes_at: "2026-05-12T00:00:00.000Z",
@@ -352,6 +356,7 @@ describe("workspace operations summary", () => {
           id: "opp-unmodeled-1",
           title: "SB1 Local Partnership",
           opportunity_status: "open",
+          has_source_backed_issuance: false,
           decision_state: "monitor",
           expected_award_amount: 100000,
           closes_at: "2026-05-12T00:00:00.000Z",
@@ -504,6 +509,65 @@ describe("workspace operations summary", () => {
     expect(summary.nextCommand?.href).toBe("/projects/project-gap#project-submittals");
   });
 
+  it.each([
+    { state: "awaiting payment", amount: 45000, draft: 0, outstanding: "$45,000.00", uninvoiced: "$95,000.00" },
+    { state: "including a larger draft", amount: 45000.05, draft: 50000.09, outstanding: "$45,000.05", uninvoiced: "$94,999.95" },
+    { state: "draft only", amount: 0, draft: 40000, outstanding: "$0.00", uninvoiced: "$140,000.00" },
+  ])("separates outstanding requests, drafts and the uninvoiced balance when $state", ({ amount, draft, outstanding, uninvoiced }) => {
+    const invoice = { project_id: "p", funding_award_id: "award", retention_percent: 0, retention_amount: 0, due_date: null };
+    const summary = buildWorkspaceOperationsSummaryFromSourceRows({
+      projects: [{ id: "p", name: "Walking routes", status: "active", delivery_phase: "delivery", updated_at: null }],
+      plans: [], programs: [], reports: [], fundingOpportunities: [],
+      fundingAwards: [{ id: "award", project_id: "p", title: "Walking award", funding_opportunity_id: null,
+        awarded_amount: 200000, spending_status: "active", updated_at: null }],
+      fundingInvoices: [
+        { ...invoice, id: "paid", amount: 60000, status: "paid" },
+        { ...invoice, id: "rejected", amount: 45000, status: "rejected" },
+        ...(amount ? [{ ...invoice, id: "replacement", amount, status: "submitted" }] : []),
+        ...(draft ? [{ ...invoice, id: "draft", amount: draft, status: "draft" }] : []),
+      ],
+    });
+    const action = summary.commandQueue.find((item) => item.key === "advance-project-reimbursement-invoicing");
+    expect(action?.detail).toBe(
+      `1 project needs reimbursement review. Check Walking routes first. Outstanding requests total ${outstanding}. The uninvoiced balance is ${uninvoiced}.` +
+      (draft ? ` Drafts total ${draft === 40000 ? "$40,000.00" : "$50,000.09"} and have not been claimed.` : "")
+    );
+    expect(action?.badges).toEqual([
+      { label: "Reimbursement active", value: 1 },
+      { label: "Outstanding", value: outstanding },
+      { label: "Uninvoiced", value: uninvoiced },
+    ]);
+    expect(action?.targetInvoiceId).toBe(amount && draft ? null : amount ? "replacement" : "draft");
+    expect(action?.href).toBe("/projects/p#project-invoices");
+  });
+
+  it("identifies the project behind the figures when several projects need reimbursement review", () => {
+    const projects = ["Creek", "Lake"].map((name) => ({
+      id: name, name, status: "active", delivery_phase: "delivery", updated_at: null,
+    }));
+    const summary = buildWorkspaceOperationsSummaryFromSourceRows({
+      projects, plans: [], programs: [], reports: [], fundingOpportunities: [],
+      fundingAwards: projects.map(({ id }) => ({
+        id: "award-" + id, project_id: id, title: id + " award", funding_opportunity_id: null,
+        awarded_amount: id === "Lake" ? 90000 : 30000, spending_status: "active", updated_at: null,
+      })),
+      fundingInvoices: projects.map(({ id }) => ({
+        id: "request-" + id, project_id: id, funding_award_id: "award-" + id, status: "submitted",
+        amount: id === "Lake" ? 9000 : 6000, retention_percent: 0, retention_amount: 0, due_date: null,
+      })),
+    });
+    const action = summary.fullCommandQueue.find((item) => item.key === "advance-project-reimbursement-invoicing");
+    expect(action).toMatchObject({ targetProjectId: "Lake", targetInvoiceId: "request-Lake" });
+    expect(action?.detail).toBe(
+      "2 projects need reimbursement review. Check Lake first. For that project, outstanding requests total $9,000.00. The uninvoiced balance is $81,000.00."
+    );
+    expect(action?.badges).toEqual([
+      { label: "Reimbursement active", value: 2 },
+      { label: "Outstanding", value: "$9,000.00" },
+      { label: "Uninvoiced", value: "$81,000.00" },
+    ]);
+  });
+
   it("surfaces reimbursement invoice follow-through after a packet already exists", () => {
     const summary = buildWorkspaceOperationsSummaryFromSourceRows({
       projects: [
@@ -565,6 +629,8 @@ describe("workspace operations summary", () => {
     expect(summary.counts.projectFundingReimbursementStartProjects).toBe(0);
     expect(summary.counts.projectFundingReimbursementActiveProjects).toBe(1);
     expect(summary.nextCommand?.key).toBe("advance-project-reimbursement-invoicing");
+    expect(summary.nextCommand?.detail).toContain("Outstanding requests total $0.00. The uninvoiced balance is $100,000.00.");
+    expect(summary.nextCommand?.targetInvoiceId).toBeNull();
     expect(summary.nextCommand?.targetProjectId).toBe("project-gap");
     expect(summary.nextCommand?.href).toBe("/projects/project-gap#project-invoices");
   });
@@ -665,6 +731,7 @@ describe("workspace operations summary", () => {
           id: "opp-overdue-older",
           title: "ATP Cycle 8",
           opportunity_status: "open",
+          has_source_backed_issuance: false,
           decision_state: "monitor",
           expected_award_amount: 100000,
           closes_at: "2026-05-20T00:00:00.000Z",
@@ -677,6 +744,7 @@ describe("workspace operations summary", () => {
           id: "opp-overdue-newer",
           title: "SB1 Local Partnership",
           opportunity_status: "open",
+          has_source_backed_issuance: false,
           decision_state: "monitor",
           expected_award_amount: 100000,
           closes_at: "2026-05-25T00:00:00.000Z",
@@ -720,24 +788,26 @@ describe("workspace operations summary", () => {
       reports: [],
       fundingOpportunities: [
         {
-          id: "opp-closing-first",
-          title: "ATP Cycle 8",
+          id: "opp-closing-later",
+          title: "SB1 Local Partnership",
           opportunity_status: "open",
+          has_source_backed_issuance: false,
           decision_state: "pursue",
           expected_award_amount: 100000,
-          closes_at: "2026-04-20T00:00:00.000Z",
+          closes_at: "2026-04-25T00:00:00.000Z",
           decision_due_at: null,
           program_id: null,
           project_id: "project-closing",
           updated_at: "2026-04-11T17:00:00.000Z",
         },
         {
-          id: "opp-closing-later",
-          title: "SB1 Local Partnership",
+          id: "opp-closing-first",
+          title: "ATP Cycle 8",
           opportunity_status: "open",
+          has_source_backed_issuance: false,
           decision_state: "pursue",
           expected_award_amount: 100000,
-          closes_at: "2026-04-25T00:00:00.000Z",
+          closes_at: "2026-04-20T00:00:00.000Z",
           decision_due_at: null,
           program_id: null,
           project_id: "project-closing",
@@ -772,6 +842,7 @@ describe("workspace operations summary", () => {
           id: "opp-gap-1",
           title: "Gap opportunity",
           opportunity_status: "open",
+          has_source_backed_issuance: false,
           decision_state: "pursue",
           expected_award_amount: 100000,
           closes_at: "2026-05-12T00:00:00.000Z",
@@ -1045,6 +1116,76 @@ describe("workspace invoice award suggestions stay conservative", () => {
     expect(answer.nextSteps.join(" ")).toContain("responsible approval before linking");
   });
 
+  const call: Input["fundingOpportunities"][number] = {
+    id: "current", title: "Winter routes", project_id: project.id, program_id: null, updated_at: null,
+    opportunity_status: "open", has_source_backed_issuance: false, decision_state: "monitor",
+    expected_award_amount: 100000, closes_at: "2026-12-24T18:00:00Z", decision_due_at: "2026-12-12T18:00:00Z",
+  };
+  const decisions = (fundingOpportunities: Input["fundingOpportunities"]) => build({
+    fundingAwards: [], fundingInvoices: [], fundingOpportunities,
+    projectFundingProfiles: [{ project_id: project.id, funding_need_amount: 150000, local_match_need_amount: 0 }],
+  });
+
+  it.each([
+    { reason: "closed despite open status", change: { closes_at: "2026-12-15T11:59:59Z" } },
+    { reason: "closed for applications", change: { opportunity_status: "closed" } },
+    { reason: "already issued", change: { has_source_backed_issuance: true } },
+    { reason: "issuance unassessed", change: { has_source_backed_issuance: undefined } },
+    { reason: "skipped", change: { decision_state: "skip" } },
+    { reason: "denied", change: { decision_state: "denied" } },
+    { reason: "under review", change: { decision_state: "under_review" } },
+    { reason: "awarded", change: { decision_state: "awarded" } },
+  ])("retains a call in the register without recommending action when $reason", ({ change }) => {
+    const summary = decisions([{ ...call, ...change }]);
+    expect(summary.counts).toMatchObject({
+      fundingOpportunities: 1, projectFundingDecisionProjects: 0,
+      overdueDecisionFundingOpportunities: 0, closingSoonFundingOpportunities: 0,
+    });
+    expect(summary.grantModelingSummary?.leadDecisionDetail).toBeNull();
+    const keys = summary.fullCommandQueue.map((row) => row.key);
+    expect(keys).not.toContain("advance-project-funding-decisions");
+    expect(keys).not.toContain("resolve-overdue-funding-decisions");
+    expect(keys).not.toContain("funding-windows-closing");
+  });
+
+  it("keeps the current monitored call ahead of closed, issued and declined calls after an internal deadline", () => {
+    const stale = { ...call, decision_due_at: "2026-12-01T00:00:00Z", closes_at: "2026-12-16T00:00:00Z" };
+    const summary = decisions([
+      { ...stale, id: "expired", title: "Expired", closes_at: "2026-12-10T00:00:00Z" },
+      { ...stale, id: "issued", title: "Issued", has_source_backed_issuance: true },
+      { ...stale, id: "declined", title: "Declined", decision_state: "skip" },
+      call,
+    ]);
+    expect(summary.counts).toMatchObject({
+      fundingOpportunities: 4, openFundingOpportunities: 4, projectFundingDecisionProjects: 1,
+      overdueDecisionFundingOpportunities: 1, closingSoonFundingOpportunities: 1, projectFundingAwardRecordProjects: 1,
+    });
+    for (const key of ["advance-project-funding-decisions", "resolve-overdue-funding-decisions", "funding-windows-closing"]) {
+      expect(summary.fullCommandQueue.find((row) => row.key === key)).toMatchObject({
+        targetOpportunityId: "current", targetOpportunityTitle: "Winter routes", targetProjectId: project.id,
+      });
+    }
+    expect(summary.fullCommandQueue.find((row) => row.key === "record-awarded-funding")?.targetOpportunityId).toBe("issued");
+  });
+
+  it("counts only current pursuits against a pending project decision", () => {
+    const future = { ...call, opportunity_status: "upcoming", closes_at: null, decision_due_at: null };
+    const pursuit = { ...call, id: "pursued", decision_state: "pursue" };
+    for (const historical of [
+      { ...pursuit, closes_at: "2026-12-15T11:59:59Z" },
+      { ...pursuit, has_source_backed_issuance: true },
+    ]) {
+      const summary = decisions([historical, future]);
+      expect(summary.counts.projectFundingDecisionProjects).toBe(1);
+      expect(summary.fullCommandQueue.find((row) => row.key === "advance-project-funding-decisions")?.targetOpportunityId).toBe("current");
+    }
+    const active = decisions([future, pursuit]);
+    expect(active.counts.projectFundingDecisionProjects).toBe(0);
+    expect(active.counts.closingSoonFundingOpportunities).toBe(1);
+    expect(active.counts.overdueDecisionFundingOpportunities).toBe(0);
+    expect(active.fullCommandQueue.find((row) => row.key === "funding-windows-closing")?.targetOpportunityId).toBe("pursued");
+  });
+
   it.each(["monitor", "pursue"])("reports documented issuance while an opportunity remains open without inventing an awarded status, decision %s", (decisionState) => {
     const summary = build({
       fundingAwards: [], fundingInvoices: [],
@@ -1056,7 +1197,7 @@ describe("workspace invoice award suggestions stay conservative", () => {
       projectFundingProfiles: [{ project_id: project.id, funding_need_amount: 150000, local_match_need_amount: 0 }],
     });
     expect(summary.counts.projectFundingAwardRecordProjects).toBe(1);
-    expect(summary.counts.projectFundingDecisionProjects).toBe(decisionState === "monitor" ? 1 : 0);
+    expect(summary.counts.projectFundingDecisionProjects).toBe(0);
     expect(summary.counts.openFundingOpportunities).toBe(1);
     const command = summary.commandQueue.find((item) => item.key === "record-awarded-funding");
     expect(command).toMatchObject({ targetOpportunityId: "issued-opportunity", priority: 6 });
@@ -1071,7 +1212,7 @@ describe("workspace invoice award suggestions stay conservative", () => {
     expect(action?.reason).toContain("documented issuance");
     expect(action?.reason).not.toContain("already marked awarded");
     const answer = buildAssistantResponse(context, "workspace-funding");
-    if (decisionState === "pursue") expect(answer.summary).toContain("documented issuance");
+    expect(answer.summary).toContain("documented issuance");
     expect(answer.summary).not.toContain("an opportunity marked awarded but");
   });
 });

@@ -83,6 +83,21 @@ function row(id = "draft-1") {
 }
 
 describe("Grants reimbursement triage counts and linkage copy", () => {
+  it("keeps the full award name, amount and actions together in a narrow queue row", () => {
+    const title = "Pine Ridge Reservation transportation safety and walking improvements " + "A".repeat(65);
+    const record = invoice({ status: "submitted", funding_award_id: "a", invoice_number: "INV-2A", amount: 45000, net_amount: 45000 });
+    render(<GrantsReimbursementTriageSection {...props([record], [award({ id: "a", title })])} />);
+    const name = row().getByText(title);
+    expect(name).toHaveClass("max-w-full", "whitespace-normal");
+    expect(name).not.toHaveClass("whitespace-nowrap");
+    expect(name.closest(".module-record-main")).toHaveClass("grid-cols-1", "[overflow-wrap:anywhere]");
+    expect(row().getByRole("heading", { name: "INV-2A" })).toHaveClass("min-w-0");
+    expect(row().getByText("$45,000.00", { selector: ".module-record-stamp" })).toBeInTheDocument();
+    const review = row().getByRole("link", { name: "Open billing triage" });
+    expect(review.parentElement).toHaveClass("min-w-0", "flex-wrap", "[&>*]:max-w-full");
+    expect(statusAdvance).toHaveBeenCalledWith(expect.objectContaining({ currentStatus: "submitted", invoiceId: "draft-1", canWrite: true }));
+  });
+
   it("shows one unlinked draft as a displayed follow-up without claiming award money", () => {
     render(<GrantsReimbursementTriageSection {...props()} />);
     expect(screen.getByRole("heading", { name: "Reimbursements to review" })).toBeInTheDocument();

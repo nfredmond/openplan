@@ -157,19 +157,19 @@ export function GrantsReimbursementTriageSection({
                 key={`reimbursement-queue-${invoice.id}`}
                 className={`module-record-row scroll-mt-24 ${isFocusedRow ? "ring-2 ring-sky-400/80 ring-offset-2 ring-offset-background shadow-[0_0_0_1px_rgba(56,189,248,0.15)]" : ""}`}
               >
-                <div className="module-record-main">
+                <div className="module-record-main grid-cols-1 [overflow-wrap:anywhere]">
                   <div className="module-record-kicker">
                     <StatusBadge tone={toneForInvoiceStatus(invoice.status)}>{titleize(invoice.status)}</StatusBadge>
                     {overdue ? <StatusBadge tone="danger">Overdue</StatusBadge> : null}
                     {entry.isExactRelink ? <StatusBadge tone="info">Possible award link</StatusBadge> : null}
-                    {award ? <StatusBadge tone="info">{award.title}</StatusBadge> : null}
+                    {award ? <StatusBadge tone="info" className="max-w-full whitespace-normal">{award.title}</StatusBadge> : null}
                     {isFocusedRow ? <StatusBadge tone="info">Focused from triage</StatusBadge> : null}
                     {isJustRelinkedRow && invoice.funding_award_id ? <StatusBadge tone="success">Relink just saved</StatusBadge> : null}
                   </div>
 
                   <div className="space-y-1.5">
                     <div className="flex flex-wrap items-start justify-between gap-3">
-                      <h3 className="module-record-title">{invoice.invoice_number ?? "Draft reimbursement record"}</h3>
+                      <h3 className="module-record-title min-w-0">{invoice.invoice_number ?? "Draft reimbursement record"}</h3>
                       <p className="module-record-stamp">{formatCurrency(invoice.net_amount ?? invoice.amount)}</p>
                     </div>
                     <p className="module-record-summary">{formatInvoiceQueueReason(entry.reason)}</p>
@@ -196,9 +196,9 @@ export function GrantsReimbursementTriageSection({
                     <span className="module-record-chip">Net {formatCurrency(invoice.net_amount ?? invoice.amount)}</span>
                   </div>
 
-                  <div className="mt-4 flex flex-wrap items-start gap-3 text-sm font-semibold">
+                  <div className="mt-4 flex min-w-0 flex-wrap items-start gap-3 text-sm font-semibold [&>*]:max-w-full">
                     {invoice.project_id && invoiceNeedsAwardRelink(invoice.status, invoice.funding_award_id) ? (
-                      <div className="min-w-[280px] flex-1">
+                      <div className="min-w-0 flex-1 basis-[280px]">
                         <InvoiceFundingAwardLinker
                           invoiceId={invoice.id}
                           workspaceId={workspaceId}

@@ -218,11 +218,12 @@ function reimbursementStartRows(projectId: string): SummaryBuilderInput {
 describe("grants lane operations", () => {
   const deadlineResponses = {
     funding_opportunities: {
+      count: 2,
       data: [
         // Schema-representable rows only: decision_state is NOT NULL DEFAULT
         // 'monitor', so a null decision_state cannot exist in production.
-        { id: "opp-1", title: "Closing soon program", opportunity_status: "open", decision_state: "monitor", closes_at: iso(5), decision_due_at: null, updated_at: iso(-1) },
-        { id: "opp-2", title: "Overdue decision program", opportunity_status: "open", decision_state: "monitor", closes_at: iso(60), decision_due_at: iso(-3), updated_at: iso(-2) },
+        { id: "opp-1", title: "Closing soon program", opportunity_status: "open", has_source_backed_issuance: false, decision_state: "monitor", closes_at: iso(5), decision_due_at: null, updated_at: iso(-1) },
+        { id: "opp-2", title: "Overdue decision program", opportunity_status: "open", has_source_backed_issuance: false, decision_state: "monitor", closes_at: iso(60), decision_due_at: iso(-3), updated_at: iso(-2) },
       ],
       error: null,
     },
@@ -659,8 +660,9 @@ describe("module-lane quick links are reads only", () => {
       kind: "grants",
       responses: {
         funding_opportunities: {
+          count: 1,
           data: [
-            { id: "opp-1", title: "Closing", opportunity_status: "open", decision_state: "monitor", closes_at: iso(3), decision_due_at: iso(-1), updated_at: iso(-1) },
+            { id: "opp-1", title: "Closing", opportunity_status: "open", has_source_backed_issuance: false, decision_state: "monitor", closes_at: iso(3), decision_due_at: iso(-1), updated_at: iso(-1) },
           ],
           error: null,
         },

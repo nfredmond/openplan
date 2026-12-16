@@ -73,7 +73,7 @@ describe("workspace summary RTP funding review", () => {
         projects: missingProject ? [] : [{ id: "p", name: "Project", status: "active", delivery_phase: "delivery", updated_at: null }],
         project_funding_profiles: mode === "clipped profiles" ? { rows: [], count: 1 } : [],
         funding_opportunities: mode === "clipped profiles" ? [{
-          id: "op", project_id: "p", title: "Program", opportunity_status: "archived", decision_state: "decline",
+          id: "op", project_id: "p", title: "Program", has_source_backed_issuance: false, opportunity_status: "archived", decision_state: "skip",
         }] : [],
         funding_awards: [{
           id: "a", project_id: "p", title: "Award", awarded_amount: 1000,
@@ -515,7 +515,7 @@ describe("workspace summary RTP funding review", () => {
         {
           id: "opp-1",
           title: "ATP Cycle 8",
-          opportunityStatus: "open",
+          has_source_backed_issuance: false, opportunityStatus: "open",
           decisionState: "monitor",
           expectedAwardAmount: 100000,
           closesAt: "2026-05-12T00:00:00.000Z",
@@ -527,7 +527,7 @@ describe("workspace summary RTP funding review", () => {
         {
           id: "opp-2",
           title: "SB1 Local Partnership",
-          opportunityStatus: "open",
+          has_source_backed_issuance: false, opportunityStatus: "open",
           decisionState: "monitor",
           expectedAwardAmount: 80000,
           closesAt: "2026-05-16T00:00:00.000Z",
@@ -629,12 +629,27 @@ describe("workspace summary reads that failed", () => {
     }
   );
 
+  it.each([undefined, null, "false"])("withholds workspace funding decisions when issuance is unreadable (%s)", async (issued) => {
+    const summary = await loadWorkspaceOperationsSummaryForWorkspace(createWorkspaceOperationsSupabaseStub({
+      projects: [{ id: "p", name: "Project", status: "active", delivery_phase: "delivery", updated_at: null }],
+      project_funding_profiles: [{ project_id: "p", funding_need_amount: 1000, local_match_need_amount: 0 }],
+      funding_opportunities: [{
+        id: "one", title: "Program", project_id: "p", opportunity_status: "open", decision_state: "monitor",
+        expected_award_amount: 100, has_source_backed_issuance: issued, updated_at: GENERATED,
+      }],
+    }), "workspace-1");
+    expect(summary.readNotice).toContain("funding opportunities");
+    expect(summary.moduleObservations?.fundingReads?.opportunities).toBe(false);
+    expect(summary.fullCommandQueue).not.toContainEqual(expect.objectContaining({ key: "advance-project-funding-decisions" }));
+    expect(summary.fullCommandQueue).not.toContainEqual(expect.objectContaining({ key: "record-awarded-funding" }));
+  });
+
   it("avoids a pursue recommendation when the missing opportunities might include a decision", async () => {
     const summary = await loadWorkspaceOperationsSummaryForWorkspace(createWorkspaceOperationsSupabaseStub({
       projects: [{ id: "p", name: "Project", status: "active", delivery_phase: "delivery", updated_at: null }],
       project_funding_profiles: [{ project_id: "p", funding_need_amount: 1000, local_match_need_amount: 0 }],
       funding_opportunities: { rows: [{
-        id: "one", title: "Program", project_id: "p", opportunity_status: "open", decision_state: "monitor",
+        id: "one", title: "Program", project_id: "p", has_source_backed_issuance: false, opportunity_status: "open", decision_state: "monitor",
         expected_award_amount: 100, updated_at: GENERATED,
       }], count: 2 },
     }), "workspace-1");
@@ -770,7 +785,7 @@ it("counts comparison support without a source assessment separately from absent
     plans: [], programs: [],
     reports: [{ id: "report-1", projectId: "project-1", title: "Retained packet", status: "generated", latestArtifactKind: "html", generatedAt: "2026-04-12T20:00:00Z", updatedAt: "2026-04-12T20:00:00Z",
       metadataJson: { sourceContext: { scenarioSetLinks: [{ comparisonSnapshots: [{ status: "ready", indicatorDeltaCount: 3 }] }] } } }],
-    fundingOpportunities: [{ id: "opp-1", title: "Retained opportunity", opportunityStatus: "open", decisionState: "monitor", expectedAwardAmount: 100, closesAt: null, decisionDueAt: null, programId: null, projectId: "project-1", updatedAt: "2026-04-12T20:00:00Z" }],
+    fundingOpportunities: [{ id: "opp-1", title: "Retained opportunity", has_source_backed_issuance: false, opportunityStatus: "open", decisionState: "monitor", expectedAwardAmount: 100, closesAt: null, decisionDueAt: null, programId: null, projectId: "project-1", updatedAt: "2026-04-12T20:00:00Z" }],
     fundingAwards: [], fundingInvoices: [], projectSubmittals: [], projectFundingProfiles: [{ project_id: "project-1", funding_need_amount: 1000 }],
   });
   expect(summary.grantModelingSummary?.breakdown).toEqual({ decisionReady: 0, refreshRecommended: 0, thin: 0, noVisibleSupport: 0, unassessed: 1 });
@@ -799,7 +814,7 @@ describe("Operations and Grants read the same report evidence", () => {
       projects: [{ ...db.projects[0], status: "active", delivery_phase: "delivery" }],
       project_funding_profiles: [{ project_id: FRESH_P1, funding_need_amount: 2000 }],
       funding_opportunities: [{ id: "opportunity", title: "Corridor", project_id: FRESH_P1,
-        opportunity_status: "open", decision_state: "monitor", expected_award_amount: 1000, updated_at: GENERATED }],
+        has_source_backed_issuance: false, opportunity_status: "open", decision_state: "monitor", expected_award_amount: 1000, updated_at: GENERATED }],
     }, FRESH_WS);
     const summary = await loadWorkspaceOperationsSummaryForWorkspace({
       from: (table) => table === "reports" || table === "safety_crash_ingests" ? fake.client.from(table) : other.from(table),
@@ -858,7 +873,7 @@ describe("lead decision for similarly timed opportunities", () => {
         projects: [{ id: "road", name: "Road", status: "active", deliveryPhase: "delivery", updatedAt: GENERATED }],
         plans: [], programs: [], reports: [],
         fundingOpportunities: [...order].map((id) => ({
-          id, title: id, opportunityStatus: "open", decisionState: "monitor",
+          id, title: id, has_source_backed_issuance: false, opportunityStatus: "open", decisionState: "monitor",
           expectedAwardAmount: 10, programId: null, projectId: "road", updatedAt: updates[id],
           closesAt: id === "C" ? "2027-01-02" : null,
           decisionDueAt: id === "A" ? "2027-01-01" : null,
@@ -877,7 +892,7 @@ describe("lead decision for similarly timed opportunities", () => {
     { rule: "uses recency without either deadline", status: "open", deadline: null, expected: "other" },
   ])("$rule", ({ status, deadline, expected }) => {
     const opportunity = {
-      id: "open", title: "Open", opportunityStatus: "open", decisionState: "monitor", expectedAwardAmount: 10,
+      id: "open", title: "Open", has_source_backed_issuance: false, opportunityStatus: "open", decisionState: "monitor", expectedAwardAmount: 10,
       closesAt: deadline ? "2027-01-01" : null, decisionDueAt: null, projectId: "road", programId: null, updatedAt: "2026-12-10",
     };
     const summary = buildWorkspaceOperationsSummary({
@@ -911,7 +926,7 @@ describe("lead decision for similarly timed opportunities", () => {
           packetFreshness: { label: "Source evidence unassessed" as const, tone: "warning" as const, detail: "Check the evidence." },
         }))),
         fundingOpportunities: projects.map(({ id }) => ({
-          id: "opportunity-" + id, title: id, opportunityStatus: "open", decisionState: "monitor",
+          id: "opportunity-" + id, title: id, has_source_backed_issuance: false, opportunityStatus: "open", decisionState: "monitor",
           expectedAwardAmount: 10, closesAt: null, decisionDueAt: null, programId: null,
           projectId: id, updatedAt: GENERATED,
         })),
@@ -944,7 +959,7 @@ describe("lead decision for similarly timed opportunities", () => {
             : { label: "Source evidence unassessed", tone: "warning", detail: "Check the evidence." },
         })),
         fundingOpportunities: projects.map(({ id }) => ({
-          id: "opportunity-" + id, title: id, opportunityStatus: "open", decisionState: "monitor",
+          id: "opportunity-" + id, title: id, has_source_backed_issuance: false, opportunityStatus: "open", decisionState: "monitor",
           expectedAwardAmount: 10, closesAt: condition === "deadline" && id === "thin" ? "2027-01-01T12:00:00Z" : "2027-02-01T12:00:00Z",
           decisionDueAt: null, programId: null, projectId: id, updatedAt: GENERATED,
         })),
