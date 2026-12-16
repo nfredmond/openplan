@@ -134,11 +134,11 @@ async function main() {
   const generatedSignup = generateSignup(rawHelper);
   fs.writeFileSync(path.join(out, 'generated-setup.cjs.txt'), generated, { flag: 'wx' });
   const observations = { schema: 'private.report-browser.observations.v1', acceptanceClaim: false, startedAt: new Date().toISOString(), environment: env, health: [before], sourcePins: {}, steps: [], screens: [], responses: [], artifacts: [], comparisons: [], console: [], httpErrors: [], blockedRequests: [], findings: [], limitations: [env.commit===OVERVIEW_PIN ? 'Original Plumas County report plus synthetic owner, viewer, withdrawal and regional plan checks.' : 'One synthetic report workspace in Plumas County only.', 'Lead attests to next-start and actual history; public health checks expected history only.', 'No direct database, RLS, concurrency, hosted or three-place proof. No scientific validation or acceptance claim.', 'Automated geometry and axe results require visual review.'] };
-  const pins = [original, helper, STACK, path.join(HARNESS, 'schemas/proven_job_definitions.v1.json'), ...['scripts/lib/poppler-text.mjs', 'scripts/lib/pdf-text-match.mjs', 'src/lib/grants/award-closure-history.ts', 'node_modules/axe-core/axe.min.js'].map((file) => path.join(HARNESS, 'openplan', file)), ...['award-job-journey-lib.js', 'award-job-navigation.js', 'first-job-journey-lib.js', 'journey-campaign-lib.js', 'atp-job-journey-lib.js', 'harness-env.js', 'fixtures/award-job-rehearsal-inputs.json'].map((file) => path.join(HARNESS, 'qa-harness', file)), ...['report-browser.cjs', 'source-adapter.cjs', 'report-steps.cjs', 'safeguards.cjs', 'contrast-check.cjs', 'review-pin.cjs', 'review-nav.cjs', 'review-history.cjs', 'report-workspaces.cjs', 'report-viewer.cjs', 'report-viewer.py', 'report-region.cjs', 'report-region.py', 'report-notices.cjs'].map((file) => path.join(HOME, file))];
+  const pins = [original, helper, STACK, path.join(HARNESS, 'schemas/proven_job_definitions.v1.json'), ...['scripts/lib/poppler-text.mjs', 'scripts/lib/pdf-text-match.mjs', 'src/lib/grants/award-closure-history.ts', 'node_modules/axe-core/axe.min.js'].map((file) => path.join(HARNESS, 'openplan', file)), ...['award-job-journey-lib.js', 'award-job-navigation.js', 'first-job-journey-lib.js', 'journey-campaign-lib.js', 'atp-job-journey-lib.js', 'harness-env.js', 'fixtures/award-job-rehearsal-inputs.json'].map((file) => path.join(HARNESS, 'qa-harness', file)), ...['report-browser.cjs', 'source-adapter.cjs', 'report-steps.cjs', 'safeguards.cjs', 'contrast-check.cjs', 'review-pin.cjs', 'review-nav.cjs', 'review-history.cjs', 'report-workspaces.cjs', 'report-viewer.cjs', 'report-viewer.py', 'report-region.cjs', 'report-region.py', 'report-notices.cjs', 'report-crash.cjs', 'report-crash.py'].map((file) => path.join(HOME, file))];
   for (const file of pins) observations.sourcePins[file] = sha(fs.readFileSync(file));
   observations.generatedSetupSha256 = sha(generated);
   const secrets = [];
-  let browser;
+  let browser, continueReview;
   let currentStep = 'preflight';
   let timedOut = false;
   process.env.OPENPLAN_JOURNEY_IDLE_TIMEOUT_MS = '8000';
@@ -225,7 +225,11 @@ async function main() {
       };
       return browser;
     } }),
-    report: (ctx) => report({ ...ctx, observations, out, scrub, checkpoint, checkSample: [OVERVIEW_PIN,'374216c698dfae0e0caae86ac26a9b3aa3aef6a6'].includes(env.commit), review: env.commit===OVERVIEW_PIN }),
+    report: (ctx) => report({ ...ctx, observations, out, scrub, checkpoint,
+      reserveContinuation: task => {
+        ensure(!continueReview && env.commit===OVERVIEW_PIN && typeof task==='function','Unique isolated continuation');
+        continueReview=task;
+      }, checkSample: [OVERVIEW_PIN,'374216c698dfae0e0caae86ac26a9b3aa3aef6a6'].includes(env.commit), review: env.commit===OVERVIEW_PIN }),
   };
   for (let i = 0; i < 3; i++) bridge.argv.push(['--email', '--member-email', '--second-email'][i], 'report-' + crypto.randomBytes(12).toString('hex') + '@openplan.test');
   try {
@@ -233,6 +237,46 @@ async function main() {
     await run();
     ensure(!timedOut, 'Runtime bound exceeded');
     require('./safeguards.cjs').validateCompletion(observations);
+    if(env.commit===OVERVIEW_PIN) {
+      ensure(typeof continueReview==='function' && observations.steps.at(-1)?.step==='health-end' &&
+        !process.env.REVIEW_CRASH_REGION_SHA256, 'Original phase required');
+      for (const file of pins) ensure(sha(fs.readFileSync(file))===observations.sourcePins[file],'Source moved before continuation');
+      ensure(browser.connected && !timedOut,'Retain the original isolated browser');
+      // The controller independently reads the live database and validates all six workspaces
+      // before authorizing a seventh. No cookies, credentials or browser profiles leave this process.
+      const receipt=path.join(out,'observations.json'),regional=path.join(out,'pages/report-region.json');
+      const ready=path.join(out,'regional.ready'),grant=path.join(out,'regional.grant');
+      ensure(!fs.existsSync(ready) && !fs.existsSync(grant),'Fresh verification channel');
+      observations.completed=true;
+      observations.endedAt=new Date().toISOString();
+      writeObservation();
+      const phaseSha=sha(fs.readFileSync(receipt)),regionSha=sha(fs.readFileSync(regional));
+      observations.completed=false;
+      delete observations.endedAt;
+      fs.writeFileSync(ready+'.tmp',phaseSha,{flag:'wx'}); fs.renameSync(ready+'.tmp',ready);
+      const until=Date.now()+180000;
+      while(!fs.existsSync(grant) && Date.now()<until && !timedOut)await B0.sleep(250);
+      const check=args=>{
+        ensure(args.length===6 && args[0]===env.commit && args[1]===process.env.REVIEW_OPERATOR &&
+          args[2]===cli.label && args[3]===env.buildId && args[4]===phaseSha && args[5]===regionSha, 'Regional verification mismatch');
+      };
+      ensure(!timedOut && browser.connected && fs.existsSync(grant) && fs.lstatSync(grant).isFile() &&
+        fs.realpathSync(grant)===grant && fs.statSync(grant).size<600, 'Regional verification deadline');
+      const ordered=JSON.parse(fs.readFileSync(grant,'utf8'));
+      ensure(Array.isArray(ordered),'Regional grant format');
+      check(ordered.slice());
+      for (const i of ordered.keys()){
+        const wrong=ordered.slice(); wrong[i]+='0';assert.throws(()=>check(wrong),/Regional verification mismatch/);
+      }
+      ensure(sha(fs.readFileSync(receipt))===phaseSha && sha(fs.readFileSync(regional))===regionSha,'Verified prior bytes');
+      observations.preCrash={phaseSha,regionSha,controls:7};
+      process.env.REVIEW_CRASH_REGION_SHA256=regionSha;
+      checkpoint('Six workspaces independently verified');
+      try { await continueReview(); } finally {delete process.env.REVIEW_CRASH_REGION_SHA256;}
+      ensure(!timedOut && observations.steps.at(-1)?.step==='health-crash-end' &&
+        observations.steps.at(-1).status==='passed','Final verification health');
+      require('./safeguards.cjs').validateCompletion(observations);
+    }
     observations.completed = true;
   } catch (error) {
     observations.completed = false;

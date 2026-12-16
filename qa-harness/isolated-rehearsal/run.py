@@ -455,6 +455,136 @@ def overview_complete(result,folder,build):
     record('Checked single report, regional plan evidence and exclusion of another workspace')
     return True
 
+def regional_proof(stage, build):
+    require(stage.get('completed') is True and stage.get('acceptanceClaim') is False and not stage.get('findings')
+            and not stage.get('console') and not stage.get('httpErrors') and not stage.get('blockedRequests'),'regional baseline findings')
+    require(stage['environment']['commit']==PIN and stage['environment']['buildId']==build
+            and stage['steps'][-1]['step']=='health-end' and all(row['status']=='passed' for row in stage['steps'])
+            and len(stage['health'])==3 and all(row['commit']==PIN[:12] and row['expectedMigrations']==461 and
+            row['latest']==VERSION for row in stage['health']),'regional baseline health')
+    require('reportCrash' not in stage and not any(row['step'].startswith('report-crash-') for row in stage['steps']),
+            'regional timing')
+    for name in ('report-browser.cjs','report-crash.cjs','report-crash.py','report-region.cjs','report-region.py','review-history.cjs'):
+        source_path=CHECKS/'report'/name
+        require(stage['sourcePins'].get(str(source_path))==digest(source_path)==
+            digest(ROOT/'operator/qa-harness/isolated-rehearsal/report'/name),'regional source pin')
+
+def proof_controls(check, value, mutations):
+    import copy
+    annotated=copy.deepcopy(value)
+    annotated['annotation']='harmless'
+    check(annotated)
+    for label, mutate in mutations:
+        broken=copy.deepcopy(value)
+        mutate(broken)
+        try: check(broken)
+        except RuntimeError as e:
+            require(str(e)==label,'wrong phase control refusal')
+        else: raise RuntimeError('missing phase refusal')
+    return 1+len(mutations)
+
+def regional_run(args,extra,folder,build,web):
+    # Pause the live, signed-in browser. The six-workspace verifier reads the original DB
+    # before the seventh synthetic workspace exists. Retain its evidence for comparison.
+    require(OVERVIEW and folder==CHECKS/'report/runs'/LABEL and not folder.exists() and not (OUTPUT/'report').exists(),'regional paths')
+    ready=folder/'regional.ready'
+    grant=folder/'regional.grant'
+    isolated=ROOT/('regional-before-crash-'+LABEL)
+    require(not isolated.exists() and isolated.resolve().parent==ROOT.resolve(),'fresh regional copy')
+    limit=time.monotonic()+1600
+    with sp.Popen(['node',*args],cwd=REPO,env=dict(ENV,**extra),stdin=sp.DEVNULL,
+                  stdout=sp.DEVNULL,stderr=sp.STDOUT) as active:
+        try:
+            while not ready.exists():
+                if active.poll() is not None:return active.returncode,None
+                if time.monotonic()>limit:raise sp.TimeoutExpired('report',1600)
+                time.sleep(.4)
+            require(ready.is_file() and not ready.is_symlink() and ready.resolve()==ready and not grant.exists()
+                    and not (folder/'pages/report-crash.json').exists() and active.poll() is None,'live regional phase')
+            phaseSha=digest(folder/'observations.json')
+            require(ready.read_text()==phaseSha and len(phaseSha)==64,'regional handoff')
+            count=save_files('report',folder)
+            saved=OUTPUT/'report'
+            require(saved.resolve()==saved and count>0 and digest(saved/'observations.json')==phaseSha,'regional copy')
+            first=json.loads((saved/'observations.json').read_bytes())
+            regional_proof(first,build)
+            firstControls=proof_controls(lambda v:regional_proof(v,build),first,[
+                ('regional baseline findings',lambda v:v.update(completed=False)),
+                ('regional baseline health',lambda v:v['health'][-1].update(commit='wrong')),
+                ('regional timing',lambda v:v.update(reportCrash={})),
+                ('regional source pin',lambda v:v['sourcePins'].update({str(CHECKS/'report/report-crash.py'):'0'*64}))])
+            require(delivery_complete('report',first,saved,build) and overview_complete(first,saved,build),'pre-crash evidence')
+            health(web,build)
+            source()
+            check_db()
+            regionSha=digest(saved/'pages/report-region.json')
+            require(digest(folder/'pages/report-region.json')==regionSha and digest(folder/'observations.json')==phaseSha
+                    and active.poll() is None and not grant.exists(),'verified regional evidence')
+            manifestSha=digest(saved/'manifest.json')
+            saved.rename(isolated)
+            for key,name in (('observations.json','before-crash.json'),('manifest.json','before-crash-files.json')):
+                with (folder/'pages'/name).open('xb') as f:f.write((isolated/key).read_bytes())
+            stamp=dict(phaseSha=phaseSha,regionSha=regionSha,manifestSha=manifestSha,files=count,controls=firstControls)
+            receipt['beforeCrash']=stamp
+            record('Validated six synthetic workspaces before adding crash requests')
+            pending=grant.with_suffix('.pending')
+            with pending.open('x') as f:json.dump([PIN,receipt['operator'],LABEL,build,phaseSha,regionSha], f)
+            pending.rename(grant)
+            return active.wait(timeout=max(1,limit-time.monotonic())),stamp
+        except BaseException:
+            if active.poll() is None:
+                if ready.is_file() and not grant.exists():
+                    with grant.open('x') as f:f.write('null')
+                    try: active.wait(timeout=12)
+                    except sp.TimeoutExpired: pass
+                if active.poll() is None:
+                    active.terminate()
+                    try: active.wait(timeout=5)
+                    except sp.TimeoutExpired: active.kill()
+            raise
+
+def crash_complete(result,folder,build,stamp):
+    import runpy
+    original=CHECKS/'report/runs'/LABEL
+    require(stamp and stamp==receipt['beforeCrash'] and digest(folder/'pages/before-crash.json')==stamp['phaseSha']
+            and digest(folder/'pages/before-crash-files.json')==stamp['manifestSha'],'regional handoff custody')
+    before=json.loads((folder/'pages/before-crash.json').read_bytes())
+    files=json.loads((folder/'pages/before-crash-files.json').read_bytes())
+    require(len(files)==stamp['files'] and files['pages/report-region.json']==stamp['regionSha'] and
+            files['observations.json']==stamp['phaseSha'],'regional manifest')
+    for rel,h in files.items():
+        if rel!='observations.json':
+            require(digest(original/rel)==digest(folder/rel)==h,'prior regional files')
+    def ordering(r):
+        require(r.get('preCrash')==dict(phaseSha=stamp['phaseSha'],regionSha=stamp['regionSha'],controls=7),'prior receipt')
+        for key in ('environment','sourcePins','synthetic','comparisons','responses','screens','artifacts','reviewNav',
+                    'reportWorkspaces','reportViewer','reportRegion'):
+            require(r[key]==before[key],'prior observations')
+        n=len(before['steps'])
+        require(r['steps'][:n]==before['steps'] and len(r['steps'])==n+10 and
+                r['steps'][n]['step']=='report-crash-seed' and r['steps'][-1]['step']=='health-crash-end'
+                and before['endedAt']<=r['steps'][n]['startedAt']<=r['steps'][-1]['startedAt']<=r['endedAt']
+                and all(s['status']=='passed' for s in r['steps'][n:]),'crash chronology')
+        require(r['health'][:-1]==before['health'] and r['health'][-1]['commit']==PIN[:12] and
+                r['health'][-1]['expectedMigrations']==461 and r['health'][-1]['latest']==VERSION and
+                not any(r[key] for key in ('blockedRequests','console','httpErrors','findings')),'crash health')
+    ordering(result)
+    n=proof_controls(ordering,result,[
+        ('prior receipt',lambda v:v['preCrash'].update(regionSha='0'*64)),
+        ('prior observations',lambda v:v['sourcePins'].clear()),
+        ('crash chronology',lambda v:v['steps'].pop()),
+        ('crash health',lambda v:v['health'][-1].update(expectedMigrations=462))])
+    path='pages/report-crash.json'
+    require(digest(original/'observations.json')==digest(folder/'observations.json') and
+            digest(original/path)==digest(folder/path),'crash evidence copy')
+    verify=runpy.run_path(str(CHECKS/'report/report-crash.py'))['verify']
+    receipt['crash']=verify(folder,result,PIN,receipt['operator'],build,LABEL,grant_read,stamp['regionSha'])
+    for img in json.loads((folder/path).read_bytes())['images']:
+        require(digest(original/img['file'])==digest(folder/img['file'])==img['sha256'],'crash image copy')
+    receipt['crash']['sequenceControls']=n
+    record('Checked failed, pending, older completed and empty crash evidence at both widths')
+    return True
+
 def delivery_complete(role,result,folder,build):
     if role=='county':
         for point in ('open','closed'):
@@ -702,10 +832,12 @@ def exercise(role,web,build):
             extra.update(REVIEW_OPERATOR=receipt['operator'],REVIEW_LABEL=LABEL,REVIEW_APP=PIN,REVIEW_SCOPE='overview461')
         if STALE:
             rc,stale_proof=stale_run(role,build,args,extra)
+        elif OVERVIEW and role=='report':
+            rc,stamp=regional_run(args,extra,folder,build,web)
         else:
             rc=launch('node',*args,env=dict(ENV,**extra),seconds=1600)
     except sp.TimeoutExpired:
-        save_files(role,folder)
+        if not (OUTPUT/role).exists(): save_files(role,folder)
         raise
     count=save_files(role,folder)
     result=json.loads(completion.read_bytes()) if completion.is_file() else {}
@@ -749,7 +881,7 @@ def exercise(role,web,build):
     if os.environ.get('SCOPE')=='delivery' or OVERVIEW:
         ok=ok and delivery_complete(role,result,OUTPUT/role,build)
         if OVERVIEW and role=='report' and ok:
-            ok=overview_complete(result,OUTPUT/role,build)
+            ok=rc==0 and crash_complete(result,OUTPUT/role,build,stamp)
     if diagnose:
         for mode in ('light','dark'):
             report=OUTPUT/role/'pages'/('invoices-register-1440-'+mode+'-rail.json')
@@ -923,7 +1055,7 @@ def main():
         for f in ['report/review-nav.cjs','report/review-history.cjs','report/review-pin.cjs','report/report-browser.cjs',
                   'report/report-steps.cjs','report/contrast-check.cjs','queue/queue-browser.cjs',
                   'report/report-workspaces.cjs','report-workspaces.py',
-                  'report/report-viewer.cjs','report/report-viewer.py','report/report-region.cjs','report/report-region.py','report/report-notices.cjs',
+                  'report/report-viewer.cjs','report/report-viewer.py','report/report-region.cjs','report/report-region.py','report/report-notices.cjs','report/report-crash.cjs','report/report-crash.py',
                   'queue/queue-steps.cjs','queue/queue-guards.cjs','queue/offline-controls.cjs','review-history.py','run.py']:
             require(digest(CHECKS/f)==digest(ROOT/'operator'/'qa-harness'/'isolated-rehearsal'/f),'review source')
             if f.endswith('.cjs'): require(launch('node','--check',CHECKS/f)==0,'review syntax')
