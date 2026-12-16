@@ -1237,9 +1237,18 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
       expect(screen.queryByText("No model citations are available from the sources that loaded.")).not.toBeInTheDocument();
       expect(screen.getByText("Linked runs").parentElement).toHaveTextContent("Unavailable");
       expect(document.body).toHaveTextContent("Saved run citations unavailable");
-      expect(screen.queryByRole("article", { name: "Saved evidence summary" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("region", { name: "Saved evidence summary" })).not.toBeInTheDocument();
       expect(screen.queryByText("This report is read-only for your account.")).not.toBeInTheDocument();
     }
+  });
+
+  it("shows the evidence summary for a reader after a complete empty citation read", async () => {
+    selectNarrativeAccessFixture();
+    membershipMaybeSingleMock.mockResolvedValue({ data: { workspace_id: "workspace-1", user_id: "user-1", role: "viewer" }, error: null });
+    reportRunsOrderMock.mockResolvedValueOnce({ data: [], count: 0, error: null });
+    await renderReport("packet");
+    expect(screen.getByRole("region", { name: "Saved evidence summary" })).toHaveTextContent("What this report rests on");
+    expect(guidedPageMocks.controls).not.toHaveBeenCalled();
   });
 
   it.each(["same scope", "wrong workspace", "wrong project", "missing scope", "uncited detail", "no project", "writer"] as const)(

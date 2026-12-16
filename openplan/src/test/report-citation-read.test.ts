@@ -40,6 +40,9 @@ describe("saved report citation reads", () => {
     { fault: "two targets", data: [{ ...typedLink, run_id: "source" }], count: 1 },
     { fault: "blank target", data: [{ ...typedLink, model_run_id: " " }], count: 1 },
     { fault: "no target", data: [{ ...typedLink, model_run_id: null }], count: 1 },
+    { fault: "numeric target", data: [{ ...typedLink, model_run_id: 42 }], count: 1 },
+    { fault: "missing link identity", data: [{ ...typedLink, id: null }], count: 1 },
+    { fault: "missing regular column", data: [{ ...typedLink, run_id: undefined }], count: 1 },
     { fault: "untyped target", data: [{ ...typedLink, county_run_id: 42 }], count: 1 },
     { fault: "missing typed column", data: [{ ...typedLink, county_run_id: undefined }], count: 1 },
     { fault: "duplicate link id", data: [typedLink, { ...typedLink, model_run_id: "other" }], count: 2 },
@@ -116,7 +119,7 @@ describe("saved report citation reads", () => {
     const db = citationClient();
     db.order.mockResolvedValueOnce({ data: null, error: { message: 'column report_runs.model_run_id does not exist' } });
     if (fault === "throw") db.order.mockRejectedValueOnce(new Error("PRIVATE legacy diagnostic"));
-    else db.order.mockResolvedValueOnce({ data: fault === "missing" ? null : fault === "error with rows" ? [{ id: "legacy-link", run_id: "legacy-run" }] : [],
+    else db.order.mockResolvedValueOnce({ data: fault === "missing" ? null : fault === "error with rows" ? [{ id: "legacy-link", report_id: reportId, run_id: "legacy-run", sort_order: 1 }] : [],
       count: fault === "error with rows" ? 1 : 0, error: fault === "error with rows" ? { message: "PRIVATE legacy diagnostic" } : null });
     const result = await loadReportRunCitationLinks(db.client, reportId);
     expect(result).toEqual({ links: [], error: fault === "empty" ? null : { message: "Saved run citations could not be read." } });

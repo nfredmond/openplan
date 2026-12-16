@@ -42,6 +42,12 @@ describe("saved report agreement disclosures", () => {
     expect(JSON.stringify(panel)).not.toContain(diagnostic);
   });
 
+  it("does not invent corridor choices when an uncited report has no saved comparisons", async () => {
+    const panel = await loadReportDualDemandAgreementPanel({ ...input, modelRunIds: [], reportMetadata: {} });
+    expect(panel).toEqual({ evidence: [], selections: [] });
+    expect(loadRegistered).not.toHaveBeenCalled();
+  });
+
   it("retains saved choices without loading comparisons until the project is known", async () => {
     const panel = await loadReportDualDemandAgreementPanel({ ...input, projectId: null });
     expect(loadRegistered).not.toHaveBeenCalled();
