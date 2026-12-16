@@ -193,28 +193,30 @@ async function realLink(ctx,selector,route,title) {
 // Every nonblank character is checked after scrolling its own key text into view.
 // Overflow ancestors, hidden details, opacity and midpoint occlusion are included.
 function fits(el) {
-  if(!el || !el.checkVisibility({visibilityProperty:true,opacityProperty:true}) || el.closest('details:not([open])')) return false;
+  const fail=(reason,position=-1,hit=null)=>({reason,position,tag:el.tagName,hit:hit?.tagName||null});
+  if(!el || !el.checkVisibility({visibilityProperty:true,opacityProperty:true}) || el.closest('details:not([open])')) return fail('hidden');
   const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);let node,seen=0;
   while((node=walker.nextNode())) for(let i=0;i<node.data.length;i++) {
-    if(!node.data[i].trim()) continue;if(++seen>12000) return false;
+    if(!node.data[i].trim()) continue;if(++seen>12000) return fail('too-long',seen);
     const range=document.createRange();range.setStart(node,i);range.setEnd(node,i+1);const boxes=[...range.getClientRects()];
-    if(boxes.length!==1) return false;const b=boxes[0],parent=node.parentElement;
-    if(b.width<=0 || b.height<=0 || b.left<0 || b.right>innerWidth+1 || b.top<0 || b.bottom>innerHeight+1) return false;
-    const hit=document.elementFromPoint((b.left+b.right)/2,(b.top+b.bottom)/2);if(!hit || !parent.contains(hit)) return false;
+    if(boxes.length!==1) return fail('boxes',seen);const b=boxes[0],parent=node.parentElement;
+    if(b.width<=0 || b.height<=0 || b.left<0 || b.right>innerWidth+1 || b.top<0 || b.bottom>innerHeight+1) return fail('bounds',seen);
+    const hit=document.elementFromPoint((b.left+b.right)/2,(b.top+b.bottom)/2);if(!hit || !parent.contains(hit)) return fail('midpoint',seen,hit);
     for(let a=parent;a;a=a.parentElement) {
       const style=getComputedStyle(a),ab=a.getBoundingClientRect();
-      if(style.visibility!=='visible' || Number(style.opacity)===0 || Number(style.fontSize)===0) return false;
-      if(/hidden|clip|auto|scroll/.test(style.overflowX) && (b.left<ab.left-1 || b.right>ab.right+1)) return false;
-      if(/hidden|clip|auto|scroll/.test(style.overflowY) && (b.top<ab.top-1 || b.bottom>ab.bottom+1)) return false;
+      if(style.visibility!=='visible' || Number(style.opacity)===0 || Number(style.fontSize)===0) return fail('style',seen);
+      if(/hidden|clip|auto|scroll/.test(style.overflowX) && (b.left<ab.left-1 || b.right>ab.right+1)) return fail('clip-x',seen);
+      if(/hidden|clip|auto|scroll/.test(style.overflowY) && (b.top<ab.top-1 || b.bottom>ab.bottom+1)) return fail('clip-y',seen);
     }
   }
-  return seen>0;
+  return seen>0 ? true : fail('empty');
 }
 async function keyText(ctx,selector) {
-  const items=await ctx.page.$$(selector);need(items.length>0 && items.length<=100,'bounded key text list');let ok=true;
+  const items=await ctx.page.$$(selector);need(items.length>0 && items.length<=100,'bounded key text list');const failures=[];
   for(const el of items) {await el.evaluate(n=>n.scrollIntoView({block:'center',behavior:'instant'}));
-    ok=(await el.evaluate(fits)) && ok;}
-  return {ok,count:items.length};
+    const issue=await el.evaluate(fits);
+    if(issue!==true)failures.push({index:items.indexOf(el),...issue});}
+  return {ok:!failures.length,count:items.length,failures};
 }
 async function screen(ctx,report,width,phase,selector) {
   const el=await ctx.page.$(selector);need(el,'screen target');await el.evaluate(n=>n.scrollIntoView({block:'center',behavior:'instant'}));
@@ -292,7 +294,9 @@ function prerequisite(s,ctx,pins){
  for(const [slug,key] of [['report-region-', 'wSha256'],['report-region-excluded-','eSha256']]){
   const id=s.sql('select id from public.workspaces where slug='+q(slug+s.label)+';');need(UUID.test(id) && existing.includes(id) && sha(id)===v.fixture[key],'regional scope');
  }
- return {file,digest,existing,protectedSql,before,schema};
+ const previousProject=s.sql('select p.id from public.projects p join public.workspaces w on p.workspace_id=w.id where w.slug='+q('report-region-'+s.label)+';');
+ need(UUID.test(previousProject) && sha(previousProject)===v.fixture.pSha256,'prior project reference');
+ return {file,digest,existing,protectedSql,before,schema,previousProject};
 }
 function seed(s,prior){
  const w=crypto.randomUUID(),name='Reports '+s.label+' crash fixture';
@@ -382,7 +386,7 @@ async function visit(ctx,s,f,v,report,state,width){
  const texts=await keyText(ctx,region+' .module-record-row h3,'+region+' button[aria-expanded],'+region+' .module-record-row > .mt-3 > div > p,'+safety+' p,'+lane+' p,'+lane+' summary');
  const rating=await page.$(safety+' select[aria-label="Rate: Improves safety"]');await rating.evaluate(n=>n.scrollIntoView({block:'center',behavior:'instant'}));await rating.focus();
  need(await rating.evaluate(n=>{const b=n.getBoundingClientRect(),style=getComputedStyle(n);return document.activeElement===n && n.value==='2' && n.selectedOptions[0]?.textContent.trim()==='Moderate' && n.checkVisibility({visibilityProperty:true,opacityProperty:true}) && parseFloat(style.fontSize)>0 && b.width>=80 && b.height>=24 && b.left>=0 && b.right<=innerWidth && b.top>=0 && b.bottom<=innerHeight && n.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2));}),'visible saved safety rating');
- row.textFits=texts.ok;row.keyTexts=texts.count;row.domControls=await domControls(ctx,region+' .module-record-row h3',v.cycle);
+ if(!texts.ok)row.unreadable=texts.failures;row.textFits=texts.ok;row.keyTexts=texts.count;row.domControls=await domControls(ctx,region+' .module-record-row h3',v.cycle);
  row.noOverflow=await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1);
  // Focus project-scoped links without opening the map or acquiring new data.
  const target=await page.$(lane+' a[href="/safety?projectId='+v.p+'"]');await target.evaluate(n=>n.scrollIntoView({block:'center',behavior:'instant'}));await target.focus();
@@ -448,8 +452,20 @@ async function exercise(ctx,pins,gate){
    'Character midpoint and cropped-image checks require visual review. No screen-reader or contrast claim.',
    'Signatures exclude Storage bytes, unrelated non-workspace rows and Auth session internals. Synthetic ingest UUIDs appear in private crops.']};
  const state={switching:false,switches:0,posts:0,cookies:0,bad:0,console:0,http:0,failed:0};let f=null,failed=false;
- const request=req=>{try{const u=new URL(req.url()),m=req.method();if(u.origin!==ORIGIN){state.bad++;return;}if(m==='POST' && u.href===ORIGIN+'/api/workspaces/active' && req.redirectChain().length===0){state.posts++;if(!state.switching)state.bad++;}
-  else if(!['GET','HEAD'].includes(m) && !Notices.record(req,report,[s.p,...(f?.variants.map(v=>v.p)||[])]))state.bad++;}catch{state.bad++;}};
+ const request=req=>{try{const u=new URL(req.url()),m=req.method();if(u.origin!==ORIGIN){
+    report.nonWeb??=[];
+    if(report.nonWeb.length<6)report.nonWeb.push({data:u.protocol==='data:',auth:u.origin==='http://127.0.0.1:54321',type:req.resourceType(),read:m==='GET',inlineImage:/^data:image\/(?:png|svg\+xml)[,;]/i.test(u.href),redirect:req.redirectChain().length>0});
+    state.bad++;return;
+  }if(m==='POST' && u.href===ORIGIN+'/api/workspaces/active' && req.redirectChain().length===0){state.posts++;if(!state.switching)state.bad++;}
+  else if(!['GET','HEAD'].includes(m) && !Notices.record(req,report,[s.p,p.previousProject,...(f?.variants.map(v=>v.p)||[])])){
+   const refusal=report.refused?.at(-1);
+   if(refusal?.policy)try{
+    const b=JSON.parse(req.postData())['csp-report'],d=new URL(b['document-uri']);
+    const known=[s.p,p.previousProject,...(f?.variants.map(v=>v.p)||[])].filter(Boolean);
+    report.noticeIssue={known:known.some(id=>d.pathname==='/projects/'+id),overview:d.searchParams.get('tab')==='overview',tab:d.searchParams.has('tab'),list:d.pathname==='/projects',otherParams:[...d.searchParams.keys()].length,local:d.origin===ORIGIN,script:b['effective-directive']==='script-src',report:b.disposition==='report',eval:b['blocked-uri']==='eval'};
+   }catch{report.noticeIssue={unreadable:true};}
+   state.bad++;
+  }}catch{state.bad++;}};
  const response=res=>{if(new RegExp('(?:^|[\\n,]\\s*)'+COOKIE+'=').test(res.headers()['set-cookie']||''))state.cookies++;if(res.status()>=400)state.http++;};
  const message=msg=>{if(['error','warning','warn'].includes(msg.type()))state.console++;},error=()=>state.console++,requestFailed=()=>state.failed++;
  const listeners=[['request',request],['response',response],['console',message],['pageerror',error],['requestfailed',requestFailed]];

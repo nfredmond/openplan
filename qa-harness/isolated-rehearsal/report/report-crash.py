@@ -47,7 +47,7 @@ def load(file, limit=96000):
     return json.loads(regular(file, limit))
 
 
-SOURCE_SHA256 = '879a5da2b66a55143c57a65fa87f8d0ed0986e4532d02ed8005828141997edd8'
+SOURCE_SHA256 = '07435a0bde788e8872e677ea176ee90e0df5dac67f39f9285e017df5fccf7b49'
 SCHEMA_SQL = "select encode(sha256(convert_to(jsonb_build_object(\n 'constraints',(select jsonb_agg(jsonb_build_array(n.nspname,c.conrelid::regclass::text,c.conname,c.convalidated,pg_get_constraintdef(c.oid)) order by n.nspname,c.conrelid::regclass::text,c.conname) from pg_constraint c join pg_namespace n on n.oid=c.connamespace where n.nspname in ('public','safety_comparison_private')),\n 'triggers',(select jsonb_agg(jsonb_build_array(c.relname,t.tgname,t.tgenabled,pg_get_triggerdef(t.oid)) order by c.relname,t.tgname) from pg_trigger t join pg_class c on c.oid=t.tgrelid join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and not t.tgisinternal),\n 'functions',(select jsonb_agg(jsonb_build_array(p.oid::regprocedure::text,pg_get_functiondef(p.oid)) order by p.oid::regprocedure::text) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','safety_comparison_private') and p.prokind='f'),\n 'policies',(select jsonb_agg(to_jsonb(p) order by p.tablename,p.policyname) from pg_policies p where p.schemaname='public'),\n 'rls',(select jsonb_agg(jsonb_build_array(c.relname,c.relrowsecurity,c.relforcerowsecurity) order by c.relname) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind in ('r','p'))\n )::text,'UTF8')),'hex')"
 
 def signature(tables, workspaces, actors, ignored=None):
