@@ -54,7 +54,7 @@ describe("ReportSavedEvidence", () => {
     expect(panel).toHaveTextContent(input.guidedComparison!.bindingSha256!);
     expect(panel).toHaveTextContent("Included by the saved comparison: run-selected");
     expect(panel).toHaveTextContent("Prototype and inconclusive findings remain limited");
-    expect(panel).toHaveTextContent("The original files and their chain of custody remain unassessed");
+    expect(panel).toHaveTextContent("This page does not verify the original files or who handled them.");
     const citations = screen.getByRole("region", { name: "Saved model citations" });
     expect(citations).toHaveTextContent("Saved demand run");
     expect(citations).toHaveTextContent("Saved demand run · Fast Screening · Succeeded · run-selected");
@@ -62,6 +62,8 @@ describe("ReportSavedEvidence", () => {
     expect(citations).toHaveTextContent("Cited model run details unavailable · run-missing");
     expect(citations).not.toHaveTextContent("Uncited demand run");
     const values = screen.getByRole("region", { name: "Agreement for run-selected" });
+    expect(within(values).getByRole("heading", { level: 4 })).toHaveTextContent(/^Saved demand run · run-selected$/);
+    expect(values).not.toHaveTextContent("Uncited demand run");
     expect(values).toHaveTextContent("AequilibraE vs. ActivitySim · corridor-level attribution");
     expect(values).toHaveTextContent("75% agree on meaningful links");
     expect(values).toHaveTextContent("Synthetic screening result; not validated for project design.");

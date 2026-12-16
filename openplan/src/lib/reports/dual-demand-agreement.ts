@@ -74,6 +74,13 @@ export function retainCitedAgreementCorridorSelections(
   return selections.filter((selection) => cited.has(selection.modelRunId));
 }
 
+// Database and file readers can return internal diagnostics. Only these descriptions may reach a report or a generation response.
+const agreementNotVerified = {
+  absent: "No comparison results are available for this run.",
+  unreadable: "OpenPlan could not read the comparison. Try again before using these results.",
+  invalid: "The saved comparison did not pass verification. Check the source run before using these results.",
+} as const;
+
 export async function loadReportDualDemandAgreements(input: {
   supabase: unknown;
   modelRunIds: readonly string[];
@@ -82,14 +89,20 @@ export async function loadReportDualDemandAgreements(input: {
 }): Promise<Map<string, RegisteredDualDemandAgreementState>> {
   const uniqueIds = [...new Set(input.modelRunIds)];
   const states = await Promise.all(
-    uniqueIds.map((modelRunId) =>
-      loadRegisteredDualDemandAgreement(input.supabase, {
-        modelRunId,
-        artifactType: "demand_model_agreement",
-        expectedWorkspaceId: input.workspaceId,
-        expectedProjectId: input.projectId,
-      }),
-    ),
+    uniqueIds.map(async (modelRunId): Promise<RegisteredDualDemandAgreementState> => {
+      try {
+        const state = await loadRegisteredDualDemandAgreement(input.supabase, {
+          modelRunId,
+          artifactType: "demand_model_agreement",
+          expectedWorkspaceId: input.workspaceId,
+          expectedProjectId: input.projectId,
+        });
+        if (state.status === "verified") return state;
+        return { status: state.status, reason: agreementNotVerified[state.status] };
+      } catch {
+        return { status: "unreadable", reason: agreementNotVerified.unreadable };
+      }
+    }),
   );
   return new Map(uniqueIds.map((runId, index) => [runId, states[index]]));
 }
@@ -98,14 +111,16 @@ export async function loadReportDualDemandAgreementPanel(input: {
   supabase: unknown;
   modelRunIds: readonly string[];
   workspaceId: string;
-  projectId: string;
+  projectId: string | null;
   reportMetadata: unknown;
 }): Promise<{ evidence: ReportAgreementEvidence[]; selections: AgreementCorridorSelection[] }> {
-  const states = await loadReportDualDemandAgreements(input);
+  const states = input.projectId
+    ? await loadReportDualDemandAgreements({ ...input, projectId: input.projectId })
+    : null;
   return {
     evidence: input.modelRunIds.map((modelRunId) => {
-      const state = states.get(modelRunId);
-      if (!state) return { modelRunId, state: { status: "absent", reason: "This cited run has no dual-model agreement artifact." } };
+      const state = states?.get(modelRunId);
+      if (!state) return { modelRunId, state: { status: "unreadable", reason: agreementNotVerified.unreadable } };
       return { modelRunId, state: state.status === "verified" ? { status: "verified", agreement: state.agreement } : state };
     }),
     selections: readAgreementCorridorSelections(input.reportMetadata),

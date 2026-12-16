@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { ReportReadOnlyDetails } from "@/components/reports/report-read-only-details";
 import { describe, expect, it, vi } from "vitest";
-import { loadReportPermissions } from "@/app/(app)/reports/[reportId]/_components/report-permissions";
+import { loadReportPermissions } from "@/lib/reports/report-permissions";
 
 type Client = Parameters<typeof loadReportPermissions>[0];
 type MembershipQuery = { eq(column: string, value: string): MembershipQuery; maybeSingle(): Promise<unknown> };

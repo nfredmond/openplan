@@ -31,7 +31,7 @@ export function ReportSavedEvidence({
       {guidedComparison.bindingSha256 ? <p className="break-all">Saved comparison binding SHA-256: {guidedComparison.bindingSha256}</p> : null}
       {guidedComparison.includedRunIds.length > 0 ? <p className="break-all">Included by the saved comparison: {guidedComparison.includedRunIds.join(", ")}. These citations follow the snapshot selection.</p> : null}
       {guidedComparison.problem ? <p>{guidedComparison.problem} Historical files retain their original bytes.</p> : null}
-      <p>Prototype and inconclusive findings remain limited. The original files and their chain of custody remain unassessed on this page.</p>
+      <p>Prototype and inconclusive findings remain limited. This page does not verify the original files or who handled them.</p>
     </section> : null}
 
     <section aria-label="Saved model citations">

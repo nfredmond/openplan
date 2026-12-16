@@ -99,7 +99,7 @@ import {
   buildReportUnreadableByTab,
 } from "./_components/_read-failures";
 import { ReportStandardDetail } from "./_components/report-standard-detail";
-import { loadReportPermissions } from "./_components/report-permissions";
+import { loadReportPermissions } from "@/lib/reports/report-permissions";
 import { loadSpecializedReportPage } from "@/components/reports/specialized-report-page";
 import { PlanningContextStripForProject } from "@/components/projects/planning-context-strip";
 import { CAMPAIGN_ITEM_SUMMARY_COLUMNS, readEveryCampaignItem } from "@/lib/engagement/campaign-item-reads";
@@ -371,7 +371,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
   // Typed citations resolved for display: kind label + honest title/status.
   const typedRunCitations = buildTypedRunCitations(reportRunLinks, citedModelRuns, citedCountyRuns);
   const citedModelRunIdsInOrder = typedRunCitations.filter((citation) => citation.kind === "model").map((citation) => citation.runId);
-  const agreementPanel = project ? await loadReportDualDemandAgreementPanel({ supabase, modelRunIds: citedModelRunIdsInOrder, workspaceId: report.workspace_id, projectId: project.id, reportMetadata: report.metadata_json }) : { evidence: [], selections: [] };
+  const agreementPanel = await loadReportDualDemandAgreementPanel({ supabase, modelRunIds: citedModelRunIdsInOrder, workspaceId: report.workspace_id, projectId: project?.id ?? null, reportMetadata: report.metadata_json });
   let guidedSelection: GuidedComparisonSelectionV1 | null = null;
   let guidedProblem: string | null = null;
   try {

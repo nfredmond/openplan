@@ -1,7 +1,7 @@
 import { SafetyCandidateComparisonEditor } from "@/components/safety/safety-candidate-comparison-editor";
 import Link from "next/link";
 import { ReportDetailControls } from "@/components/reports/report-detail-controls";
-import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
+import { loadReportPermissions } from "@/lib/reports/report-permissions";
 import { LandUsePlanReportPage } from "@/components/reports/land-use-plan-report-page";
 import { EngagementReviewFiles } from "@/components/engagement/engagement-review-files";
 import type { createClient } from "@/lib/supabase/server";
@@ -48,9 +48,7 @@ export async function loadEngagementReviewReportPage(client: Client, report: Rep
       .maybeSingle()
     : null;
 
-  const membership = await client.from("workspace_members").select("role")
-    .eq("workspace_id", report.workspace_id).eq("user_id", userId).maybeSingle();
-  const canEdit = !membership.error && canAccessWorkspaceAction("reports.write", membership.data?.role);
+  const { canWrite, permissionsUnavailable } = await loadReportPermissions(client, report.workspace_id, userId);
 
   return <div className="mx-auto w-full max-w-5xl space-y-6 p-4 md:p-8">
     <header className="space-y-3 border-b pb-6">
@@ -72,9 +70,9 @@ export async function loadEngagementReviewReportPage(client: Client, report: Rep
         : project && !project.data ? <p>The linked project is no longer available to this account.</p>
         : project?.data ? <p>Current project: {project.data.name}</p> : null}
     </section>
-    <EngagementReviewFiles campaignId={report.engagement_campaign_id} reportId={report.id} />
-    {membership.error ? <p role="alert">Editing permissions could not be loaded. Reload this page to try again.</p> : null}
-    {canEdit ? <ReportDetailControls metadataOnly report={{ ...report, hasGeneratedArtifact: Boolean(report.generated_at) }} /> : null}
+    <EngagementReviewFiles campaignId={report.engagement_campaign_id} reportId={report.id} readOnly={!canWrite} />
+    {permissionsUnavailable ? <p role="alert">Editing permissions could not be loaded. Reload this page to try again.</p> : null}
+    {canWrite ? <ReportDetailControls metadataOnly report={{ ...report, hasGeneratedArtifact: Boolean(report.generated_at) }} /> : null}
   </div>;
 }
 

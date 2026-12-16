@@ -14,6 +14,7 @@ vi.mock("@/lib/workspaces/active-workspace", () => ({ readActiveWorkspaceId: vi.
 import { guidedReportSelectionFixture, reportId } from "@/test/fixtures/guided-report-evidence";
 import { guidedReportDigest } from "@/lib/reports/guided-comparison-binding";
 import { readAgreementCorridorSelections } from "@/lib/reports/dual-demand-agreement";
+import { summarizeScenarioSources } from "@/app/(app)/reports/[reportId]/_components/_helpers";
 vi.mock("server-only", () => ({}));
 const guidedPageMocks = vi.hoisted(() => ({ verify: vi.fn(), bytes: vi.fn(), controls: vi.fn(), realControls: false }));
 const savedEvidencePageMocks = vi.hoisted(() => ({ agreement: vi.fn() }));
@@ -1330,6 +1331,29 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     expect(screen.queryByText(/KPI receipts, assumptions, population and artifact bytes match/)).not.toBeInTheDocument();
     if (tab === "packet") expect(screen.getByText("Saved binding checked; live evidence unassessed")).toBeInTheDocument();
     if (tab === "history") expect(screen.getByText(/Live files and their source history are unassessed on this page/)).toBeInTheDocument();
+  });
+
+  it("separates each scenario set and preserves its latest assumption, package, indicator and comparison dates", () => {
+    const ours = (day: number) => ({ scenario_set_id: "retained", updated_at: "2026-03-" + day + "T16:00:00.000Z" });
+    const other = { scenario_set_id: "another", updated_at: "2026-03-29T16:00:00.000Z", snapshot_at: "2026-03-28T16:00:00.000Z" };
+    const rows = {
+      assumptions: [other, ours(22), ours(21)],
+      packages: [ours(18), other],
+      indicators: [other, { ...ours(20), snapshot_at: "2026-03-19T16:00:00.000Z" }],
+      comparisons: [ours(17), ours(23), other],
+    };
+    expect(summarizeScenarioSources("retained", rows)).toEqual({
+      assumptionSetCount: 2, dataPackageCount: 1, indicatorSnapshotCount: 1, comparisonSnapshotCount: 2,
+      latestAssumptionSetUpdatedAt: "2026-03-22T16:00:00.000Z",
+      latestDataPackageUpdatedAt: "2026-03-18T16:00:00.000Z",
+      latestIndicatorSnapshotAt: "2026-03-19T16:00:00.000Z",
+      latestComparisonSnapshotUpdatedAt: "2026-03-23T16:00:00.000Z",
+    });
+    expect(summarizeScenarioSources("unrelated", rows)).toEqual({
+      assumptionSetCount: 0, dataPackageCount: 0, indicatorSnapshotCount: 0, comparisonSnapshotCount: 0,
+      latestAssumptionSetUpdatedAt: null, latestDataPackageUpdatedAt: null,
+      latestIndicatorSnapshotAt: null, latestComparisonSnapshotUpdatedAt: null,
+    });
   });
 
   it.each(["legacy", "explicit zero", "explicit unchanged", "set timestamp", "snapshot timestamp", "snapshot removed", "assumption timestamp", "assumption count", "package count", "indicator count", "comparison removed"])(

@@ -2570,7 +2570,9 @@ describe("POST /api/reports/[reportId]/generate", () => {
     );
 
     expect(response.status).toBe(500);
-    expect(await response.json()).toMatchObject({ error: expect.stringMatching(/agreement evidence is unreadable/i) });
+    const failure = await response.json();
+    expect(failure).toMatchObject({ error: expect.stringMatching(/agreement evidence is unreadable/i) });
+    expect(JSON.stringify(failure)).not.toContain("artifact registry unavailable");
     expect(artifactsInsertMock).not.toHaveBeenCalled();
   });
 
