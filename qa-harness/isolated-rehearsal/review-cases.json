@@ -1,701 +1,1345 @@
 {
   "files": [
-    "project-detail-page.test.tsx",
+    "rtp-priority-scoring.test.ts",
+    "rtp-export.test.ts",
+    "rtp-programme-lists.test.tsx",
+    "rtp-partial-priorities.test.tsx",
+    "rtp-pages-disclose-failed-reads.test.tsx",
+    "rtp-priority-basis-comes-from-a-jurisdiction-registry.test.ts",
     "project-rtp-linker-permissions.test.tsx",
     "the-rtp-safety-criterion-cites-observed-crashes.test.tsx",
-    "rtp-priority-scoring.test.ts",
-    "project-crash-read.test.ts",
-    "project-rtp-linker-empty-states.test.tsx",
-    "rtp-evidence-citation-disclosure.test.tsx",
     "planner-copy-says-the-plain-thing.test.ts",
-    "project-spine-crosslinks.test.ts",
-    "project-spine-board.test.tsx",
-    "a-page-may-not-discard-a-read-error.test.ts",
-    "qa-harness-route-contract-guard.test.ts",
-    "rtp-priority-basis-comes-from-a-jurisdiction-registry.test.ts",
-    "crash-evidence-never-invents-a-count.test.ts"
+    "report-detail-page.test.tsx",
+    "report-detail-permissions.test.tsx",
+    "rtp-report-detail.test.tsx",
+    "rtp-report-detail-page-read-failures.test.tsx",
+    "report-detail-controls.test.tsx",
+    "report-packet-freshness-page-parity.test.tsx"
   ],
   "lint": [
-    "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
-    "src/app/(app)/projects/[projectId]/page.tsx",
-    "src/app/(app)/projects/[projectId]/_components/project-posture-header.tsx",
-    "src/components/projects/project-rtp-linker.tsx",
-    "src/components/projects/rtp-priority-score-editor.tsx",
-    "src/lib/projects/project-spine-crosslinks.ts",
-    "src/test/project-detail-page.test.tsx",
-    "src/test/project-rtp-linker-permissions.test.tsx",
-    "src/test/the-rtp-safety-criterion-cites-observed-crashes.test.tsx",
-    "src/lib/rtp/safety-evidence.ts",
     "src/lib/rtp/priority-scoring.ts",
+    "src/app/(app)/rtp/[rtpCycleId]/_components/rtp-programme-lists.tsx",
+    "src/app/(app)/rtp/[rtpCycleId]/page.tsx",
+    "src/app/(published)/plan/[shareToken]/page.tsx",
+    "src/lib/rtp/export.ts",
     "src/test/rtp-priority-scoring.test.ts",
-    "src/test/project-crash-read.test.ts",
-    "src/test/project-rtp-linker-empty-states.test.tsx"
+    "src/test/rtp-export.test.ts",
+    "src/test/rtp-programme-lists.test.tsx",
+    "src/test/rtp-partial-priorities.test.tsx",
+    "src/test/rtp-pages-disclose-failed-reads.test.tsx",
+    "src/app/(app)/reports/[reportId]/page.tsx",
+    "src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx",
+    "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
+    "src/components/reports/report-read-only-details.tsx",
+    "src/components/reports/rtp-report-detail.tsx",
+    "src/test/report-detail-page.test.tsx",
+    "src/test/report-detail-permissions.test.tsx",
+    "src/test/rtp-report-detail.test.tsx",
+    "src/test/rtp-report-detail-page-read-failures.test.tsx",
+    "src/components/reports/report-read-failure-notice.tsx"
   ],
   "cases": [
     [
       "src/lib/rtp/priority-scoring.ts",
-      "Recorded ratings cover ${summary.scoredCriteria} of ${RTP_PRIORITY_CRITERIA.length} criteria.",
-      "Recorded ratings cover ${(summary.scoredCriteria)} of ${RTP_PRIORITY_CRITERIA.length} criteria.",
+      "if (scoredCriteria < RTP_PRIORITY_CRITERIA.length) return \"partial\";",
+      "if ((scoredCriteria) < RTP_PRIORITY_CRITERIA.length) return \"partial\";",
       "rtp-priority-scoring.test.ts",
       ""
     ],
     [
       "src/lib/rtp/priority-scoring.ts",
-      "Recorded ratings cover ${summary.scoredCriteria} of ${RTP_PRIORITY_CRITERIA.length} criteria.",
-      "Recorded ratings cover ${RTP_PRIORITY_CRITERIA.length} of ${RTP_PRIORITY_CRITERIA.length} criteria.",
+      "if (scoredCriteria < RTP_PRIORITY_CRITERIA.length) return \"partial\";",
+      "if (false) return \"partial\";",
+      "rtp-priority-scoring.test.ts",
+      "preserves the weighted 50/100 for three ratings without assigning a tier"
+    ],
+    [
+      "src/lib/rtp/priority-scoring.ts",
+      "if (scoredCriteria < RTP_PRIORITY_CRITERIA.length) return \"partial\";",
+      "if ((scoredCriteria) < RTP_PRIORITY_CRITERIA.length) return \"partial\";",
+      "rtp-priority-scoring.test.ts",
+      ""
+    ],
+    [
+      "src/lib/rtp/priority-scoring.ts",
+      "if (scoredCriteria < RTP_PRIORITY_CRITERIA.length) return \"partial\";",
+      "if (false) return \"partial\";",
+      "rtp-priority-scoring.test.ts",
+      "rolls up per priority level"
+    ],
+    [
+      "src/lib/rtp/priority-scoring.ts",
+      "if (scoredCriteria < RTP_PRIORITY_CRITERIA.length) return \"partial\";",
+      "if ((scoredCriteria) < RTP_PRIORITY_CRITERIA.length) return \"partial\";",
+      "rtp-priority-scoring.test.ts",
+      ""
+    ],
+    [
+      "src/lib/rtp/priority-scoring.ts",
+      "if (scoredCriteria < RTP_PRIORITY_CRITERIA.length) return \"partial\";",
+      "if (false) return \"partial\";",
+      "rtp-priority-scoring.test.ts",
+      "maps composite + scored-count to a tier"
+    ],
+    [
+      "src/lib/rtp/priority-scoring.ts",
+      "if (scoredCriteria < RTP_PRIORITY_CRITERIA.length) return \"partial\";",
+      "if ((scoredCriteria) < RTP_PRIORITY_CRITERIA.length) return \"partial\";",
+      "rtp-priority-scoring.test.ts",
+      ""
+    ],
+    [
+      "src/lib/rtp/priority-scoring.ts",
+      "if (scoredCriteria < RTP_PRIORITY_CRITERIA.length) return \"partial\";",
+      "if (false) return \"partial\";",
       "rtp-priority-scoring.test.ts",
       "explains one of eight ratings without treating missing ratings as assessments"
     ],
     [
       "src/lib/rtp/priority-scoring.ts",
-      "const unrated = summary.scoredCriteria < RTP_PRIORITY_CRITERIA.length",
-      "const unrated = (summary.scoredCriteria) < RTP_PRIORITY_CRITERIA.length",
+      "if (scoredCriteria < RTP_PRIORITY_CRITERIA.length) return \"partial\";",
+      "if ((scoredCriteria) < RTP_PRIORITY_CRITERIA.length) return \"partial\";",
       "rtp-priority-scoring.test.ts",
       ""
     ],
     [
       "src/lib/rtp/priority-scoring.ts",
-      "const unrated = summary.scoredCriteria < RTP_PRIORITY_CRITERIA.length",
-      "const unrated = summary.scoredCriteria <= RTP_PRIORITY_CRITERIA.length",
-      "rtp-priority-scoring.test.ts",
-      "reports full coverage without implying any criterion is unrated"
-    ],
-    [
-      "src/lib/rtp/priority-scoring.ts",
-      "This project has not yet been scored against the RTP priority criteria",
-      "This project has not yet been scored against these RTP priority criteria",
-      "rtp-priority-scoring.test.ts",
-      ""
-    ],
-    [
-      "src/lib/rtp/priority-scoring.ts",
-      "This project has not yet been scored against the RTP priority criteria",
-      "This project has already been scored against the RTP priority criteria",
-      "rtp-priority-scoring.test.ts",
-      "says unscored with empty coverage and no fabricated drivers"
-    ],
-    [
-      "src/lib/rtp/priority-scoring.ts",
-      ".map((driver) => `\"${driver.label}\" (${driver.ratingLabel.toLowerCase()})`)",
-      ".map((driver) => `\"${(driver.label)}\" (${driver.ratingLabel.toLowerCase()})`)",
-      "rtp-priority-scoring.test.ts",
-      ""
-    ],
-    [
-      "src/lib/rtp/priority-scoring.ts",
-      ".map((driver) => `\"${driver.label}\" (${driver.ratingLabel.toLowerCase()})`)",
-      ".map((driver) => `\"${driver.label.toLowerCase()}\" (${driver.ratingLabel.toLowerCase()})`)",
-      "rtp-priority-scoring.test.ts",
-      "quotes leading criterion names with acronyms, ratings and priority levels intact"
-    ],
-    [
-      "src/lib/rtp/priority-scoring.ts",
-      "const basisPhrase = bases.length > 0 ? ` (${bases.join(\", \")})` : \"\";",
-      "const basisPhrase = bases.length !== 0 ? ` (${bases.join(\", \")})` : \"\";",
-      "rtp-priority-scoring.test.ts",
-      ""
-    ],
-    [
-      "src/lib/rtp/priority-scoring.ts",
-      "const basisPhrase = bases.length > 0 ? ` (${bases.join(\", \")})` : \"\";",
-      "const basisPhrase = bases.length > 0 ? \"\" : \"\";",
-      "rtp-priority-scoring.test.ts",
-      "uses only the supplied framework bases while preserving scores and deduplicating citations"
-    ],
-    [
-      "src/lib/rtp/priority-scoring.ts",
-      "ratingLabel: ratingLabel(rating),\n        policyBasis: basisByKey.get(key) ?? null,",
-      "ratingLabel: ratingLabel(rating),\n        policyBasis: basisByKey.get(key) ?? (null),",
-      "rtp-priority-scoring.test.ts",
-      ""
-    ],
-    [
-      "src/lib/rtp/priority-scoring.ts",
-      "ratingLabel: ratingLabel(rating),\n        policyBasis: basisByKey.get(key) ?? null,",
-      "ratingLabel: ratingLabel(rating),\n        policyBasis: basisByKey.get(key) ?? \"unverified policy\",",
+      "if (scoredCriteria < RTP_PRIORITY_CRITERIA.length) return \"partial\";",
+      "if (false) return \"partial\";",
       "rtp-priority-scoring.test.ts",
       "withholds missing policy bases and preserves the no-basis priorities ending"
     ],
     [
       "src/lib/rtp/priority-scoring.ts",
-      "const description = unrated ? \"partial score\" : TIER_PHRASE[summary.tier]",
-      "const  description = unrated ? \"partial score\" : TIER_PHRASE[summary.tier]",
+      "if (scoredCriteria < RTP_PRIORITY_CRITERIA.length) return \"partial\";",
+      "if ((scoredCriteria) < RTP_PRIORITY_CRITERIA.length) return \"partial\";",
       "rtp-priority-scoring.test.ts",
       ""
     ],
     [
       "src/lib/rtp/priority-scoring.ts",
-      "const description = unrated ? \"partial score\" : TIER_PHRASE[summary.tier]",
-      "const description = TIER_PHRASE[summary.tier]",
+      "if (scoredCriteria < RTP_PRIORITY_CRITERIA.length) return \"partial\";",
+      "if (false) return \"partial\";",
       "rtp-priority-scoring.test.ts",
-      "explains one of eight ratings"
+      "summarizes partial coverage without tiers or average and retains recorded contributions"
     ],
     [
-      "src/components/projects/rtp-priority-score-editor.tsx",
-      "partial ? \"Partial score\" : priorityTierLabel(rationale.summary.tier)",
-      "partial  ? \"Partial score\" : priorityTierLabel(rationale.summary.tier)",
-      "project-rtp-linker-permissions.test.tsx",
+      "src/lib/rtp/priority-scoring.ts",
+      "if (scoredCriteria < RTP_PRIORITY_CRITERIA.length) return \"partial\";",
+      "if ((scoredCriteria) < RTP_PRIORITY_CRITERIA.length) return \"partial\";",
+      "rtp-priority-scoring.test.ts",
       ""
     ],
     [
-      "src/components/projects/rtp-priority-score-editor.tsx",
-      "partial ? \"Partial score\" : priorityTierLabel(rationale.summary.tier)",
-      "priorityTierLabel(rationale.summary.tier)",
-      "project-rtp-linker-permissions.test.tsx",
-      "keeps saved roles"
+      "src/lib/rtp/priority-scoring.ts",
+      "if (scoredCriteria < RTP_PRIORITY_CRITERIA.length) return \"partial\";",
+      "if (false) return \"partial\";",
+      "rtp-priority-scoring.test.ts",
+      "keeps zero ratings unassessed and separates partial scores from complete tiers"
     ],
     [
-      "src/components/projects/rtp-priority-score-editor.tsx",
-      "partial ? \"neutral\" : priorityTierTone(rationale.summary.tier)",
-      "partial  ? \"neutral\" : priorityTierTone(rationale.summary.tier)",
-      "project-rtp-linker-permissions.test.tsx",
+      "src/lib/rtp/priority-scoring.ts",
+      "const complete = summaries.filter((summary) => summary.scoredCriteria === RTP_PRIORITY_CRITERIA.length);",
+      "const complete = summaries.filter((summary) => (summary.scoredCriteria) === RTP_PRIORITY_CRITERIA.length);",
+      "rtp-priority-scoring.test.ts",
       ""
     ],
     [
-      "src/components/projects/rtp-priority-score-editor.tsx",
-      "partial ? \"neutral\" : priorityTierTone(rationale.summary.tier)",
-      "priorityTierTone(rationale.summary.tier)",
-      "project-rtp-linker-permissions.test.tsx",
-      "keeps saved roles"
+      "src/lib/rtp/priority-scoring.ts",
+      "const complete = summaries.filter((summary) => summary.scoredCriteria === RTP_PRIORITY_CRITERIA.length);",
+      "const complete = summaries.filter((summary) => summary.scoredCriteria > 0);",
+      "rtp-priority-scoring.test.ts",
+      "uses only complete assessments in the average and discloses every denominator"
     ],
     [
-      "src/app/(app)/projects/[projectId]/_components/project-posture-header.tsx",
-      "Each count covers regional transportation plan cycles for this project.",
-      "Each count  covers regional transportation plan cycles for this project.",
-      "project-detail-page.test.tsx",
+      "src/lib/rtp/priority-scoring.ts",
+      "const averageComposite = complete.length\n    ? Math.round(complete.reduce((sum, summary) => sum + summary.composite, 0) / complete.length)\n    : null;",
+      "const averageComposite = (complete.length)\n    ? Math.round(complete.reduce((sum, summary) => sum + summary.composite, 0) / complete.length)\n    : null;",
+      "rtp-priority-scoring.test.ts",
       ""
     ],
     [
-      "src/app/(app)/projects/[projectId]/_components/project-posture-header.tsx",
-      "Each count covers regional transportation plan cycles for this project.",
-      "Attach the project to the plan.",
-      "project-detail-page.test.tsx",
-      "describes plan cycles"
+      "src/lib/rtp/priority-scoring.ts",
+      "const averageComposite = complete.length\n    ? Math.round(complete.reduce((sum, summary) => sum + summary.composite, 0) / complete.length)\n    : null;",
+      "const averageComposite = complete.length\n    ? Math.round(complete.reduce((sum, summary) => sum + summary.composite, 0) / complete.length)\n    : 0;",
+      "rtp-priority-scoring.test.ts",
+      "reports no average or tiers when every project is unrated"
     ],
     [
-      "src/app/(app)/projects/[projectId]/_components/project-posture-header.tsx",
-      "Cycles that include this project in the fiscally constrained plan.",
-      "Projects that include this project in the fiscally constrained plan.",
-      "project-detail-page.test.tsx",
-      "describes plan cycles"
-    ],
-    [
-      "src/app/(app)/projects/[projectId]/_components/project-posture-header.tsx",
-      "Cycles that list this project for possible future funding.",
-      "Projects that list this project for possible future funding.",
-      "project-detail-page.test.tsx",
-      "describes plan cycles"
-    ],
-    [
-      "src/app/(app)/projects/[projectId]/_components/project-posture-header.tsx",
-      "Cycles that list this project for consideration.",
-      "Projects that list this project for consideration.",
-      "project-detail-page.test.tsx",
-      "describes plan cycles"
-    ],
-    [
-      "src/lib/rtp/safety-evidence.ts",
-      "No crash records are linked to this project. The number of crashes is unknown.",
-      "No  crash records are linked to this project. The number of crashes is unknown.",
-      "the-rtp-safety-criterion-cites-observed-crashes.test.tsx",
+      "src/lib/rtp/priority-scoring.ts",
+      "const mix = completeCount > 0",
+      "const mix = (completeCount) > 0",
+      "rtp-priority-scoring.test.ts",
       ""
     ],
     [
-      "src/lib/rtp/safety-evidence.ts",
-      "No crash records are linked to this project. The number of crashes is unknown.",
-      "No crash records are linked to this project. There have been zero crashes.",
-      "the-rtp-safety-criterion-cites-observed-crashes.test.tsx",
-      "says a missing acquisition"
+      "src/lib/rtp/priority-scoring.ts",
+      "const mix = completeCount > 0",
+      "const mix = completeCount > 100",
+      "rtp-priority-scoring.test.ts",
+      "uses only complete assessments in the average and discloses every denominator"
     ],
     [
-      "src/lib/rtp/safety-evidence.ts",
-      "They do not set it. OpenPlan will not derive a priority score from them.",
-      "They do not set it.  OpenPlan will not derive a priority score from them.",
-      "the-rtp-safety-criterion-cites-observed-crashes.test.tsx",
+      "src/lib/rtp/priority-scoring.ts",
+      "const average = averageComposite === null",
+      "const average = (averageComposite) === null",
+      "rtp-priority-scoring.test.ts",
       ""
     ],
     [
-      "src/lib/rtp/safety-evidence.ts",
-      "They do not set it. OpenPlan will not derive a priority score from them.",
-      "They set this rating automatically.",
-      "the-rtp-safety-criterion-cites-observed-crashes.test.tsx",
-      "says on screen that the evidence informs"
+      "src/lib/rtp/priority-scoring.ts",
+      "const average = averageComposite === null",
+      "const average = false",
+      "rtp-priority-scoring.test.ts",
+      "summarizes partial coverage without tiers or average and retains recorded contributions"
     ],
     [
-      "src/components/projects/rtp-priority-score-editor.tsx",
-      "href={`/safety?projectId=${encodeURIComponent(projectId)}`}",
-      "href={`/safety?projectId=${encodeURIComponent((projectId))}`}",
-      "the-rtp-safety-criterion-cites-observed-crashes.test.tsx",
+      "src/lib/rtp/priority-scoring.ts",
+      "${projectCount} linked projects",
+      "${(projectCount)} linked projects",
+      "rtp-priority-scoring.test.ts",
       ""
     ],
     [
-      "src/components/projects/rtp-priority-score-editor.tsx",
-      "href={`/safety?projectId=${encodeURIComponent(projectId)}`}",
-      "href=\"/safety\"",
-      "the-rtp-safety-criterion-cites-observed-crashes.test.tsx",
-      "says a missing acquisition"
+      "src/lib/rtp/priority-scoring.ts",
+      "${projectCount} linked projects",
+      "${scoredCount} linked projects",
+      "rtp-priority-scoring.test.ts",
+      "uses only complete assessments in the average and discloses every denominator"
     ],
     [
-      "src/components/projects/rtp-priority-score-editor.tsx",
-      "encodeURIComponent(projectId)",
-      "projectId",
-      "project-rtp-linker-permissions.test.tsx",
-      "preserves the project on the safety link"
-    ],
-    [
-      "src/components/projects/project-rtp-linker.tsx",
-      "safetyNotice={safetyNotice}",
-      "safetyNotice={(safetyNotice)}",
-      "project-rtp-linker-permissions.test.tsx",
+      "src/lib/rtp/priority-scoring.ts",
+      "completeCount: complete.length,",
+      "completeCount: (complete.length),",
+      "rtp-priority-scoring.test.ts",
       ""
     ],
     [
-      "src/components/projects/project-rtp-linker.tsx",
-      "safetyNotice={safetyNotice}",
-      "safetyNotice={null}",
-      "project-rtp-linker-permissions.test.tsx",
-      "preserves the project on the safety link"
+      "src/lib/rtp/priority-scoring.ts",
+      "completeCount: complete.length,",
+      "completeCount: scored.length,",
+      "rtp-priority-scoring.test.ts",
+      "uses only complete assessments in the average and discloses every denominator"
     ],
     [
-      "src/components/projects/rtp-priority-score-editor.tsx",
-      "safetyNotice && safetyEvidence ?",
-      "safetyNotice  && safetyEvidence ?",
-      "project-rtp-linker-permissions.test.tsx",
+      "src/lib/rtp/priority-scoring.ts",
+      "partialCount: tierCounts.partial,",
+      "partialCount: (tierCounts.partial),",
+      "rtp-priority-scoring.test.ts",
       ""
     ],
     [
-      "src/components/projects/rtp-priority-score-editor.tsx",
-      "safetyNotice && safetyEvidence ?",
-      "false && safetyEvidence ?",
-      "project-rtp-linker-permissions.test.tsx",
-      "identifies older evidence"
+      "src/lib/rtp/priority-scoring.ts",
+      "partialCount: tierCounts.partial,",
+      "partialCount: 0,",
+      "rtp-priority-scoring.test.ts",
+      "uses only complete assessments in the average and discloses every denominator"
     ],
     [
-      "src/components/projects/rtp-priority-score-editor.tsx",
-      "safetyNotice ?? RTP_SAFETY_NO_ACQUISITION_LINE",
-      "RTP_SAFETY_NO_ACQUISITION_LINE",
-      "project-rtp-linker-permissions.test.tsx",
-      "preserves the project on the safety link"
-    ],
-    [
-      "src/app/(app)/projects/[projectId]/page.tsx",
-      "rtpSafetyEvidence: crashRead.evidence,",
-      "rtpSafetyEvidence:  crashRead.evidence,",
-      "project-detail-page.test.tsx",
+      "src/lib/rtp/priority-scoring.ts",
+      "const aComplete = a.scoredCriteria === RTP_PRIORITY_CRITERIA.length;",
+      "const aComplete = (a.scoredCriteria) === RTP_PRIORITY_CRITERIA.length;",
+      "rtp-priority-scoring.test.ts",
       ""
     ],
     [
-      "src/app/(app)/projects/[projectId]/page.tsx",
-      "rtpSafetyEvidence: crashRead.evidence,",
-      "rtpSafetyEvidence: null,",
-      "project-detail-page.test.tsx",
-      "keeps earlier crash evidence"
+      "src/lib/rtp/priority-scoring.ts",
+      "const aComplete = a.scoredCriteria === RTP_PRIORITY_CRITERIA.length;",
+      "const aComplete = a.scoredCriteria > 0;",
+      "rtp-priority-scoring.test.ts",
+      "ranks complete assessments only and preserves incomplete and tied source order"
     ],
     [
-      "src/app/(app)/projects/[projectId]/page.tsx",
-      "rtpSafetyNotice: crashRead.notice,",
-      "rtpSafetyNotice:  crashRead.notice,",
-      "project-detail-page.test.tsx",
+      "src/lib/rtp/priority-scoring.ts",
+      "const bComplete = b.scoredCriteria === RTP_PRIORITY_CRITERIA.length;",
+      "const bComplete = (b.scoredCriteria) === RTP_PRIORITY_CRITERIA.length;",
+      "rtp-priority-scoring.test.ts",
       ""
     ],
     [
-      "src/app/(app)/projects/[projectId]/page.tsx",
-      "rtpSafetyNotice: crashRead.notice,",
-      "rtpSafetyNotice: null,",
-      "project-detail-page.test.tsx",
-      "names the crash-ingest lane"
+      "src/lib/rtp/priority-scoring.ts",
+      "const bComplete = b.scoredCriteria === RTP_PRIORITY_CRITERIA.length;",
+      "const bComplete = b.scoredCriteria > 0;",
+      "rtp-priority-scoring.test.ts",
+      "ranks complete assessments only and preserves incomplete and tied source order"
     ],
     [
-      "src/app/(app)/projects/[projectId]/_components/project-posture-header.tsx",
-      "safetyNotice={rtpSafetyNotice}",
-      "safetyNotice={null}",
-      "project-detail-page.test.tsx",
-      "keeps a failed crash request"
-    ],
-    [
-      "src/app/(app)/projects/[projectId]/page.tsx",
-      "safety_evidence: crashRead.state === \"unavailable\"",
-      "safety_evidence: false",
-      "project-detail-page.test.tsx",
-      "names the crash-ingest lane"
-    ],
-    [
-      "src/lib/projects/project-spine-crosslinks.ts",
-      "headline: input.safety.latestIssue ?? (",
-      "headline: (",
-      "project-detail-page.test.tsx",
-      "keeps a failed crash request"
-    ],
-    [
-      "src/lib/projects/project-spine-crosslinks.ts",
-      "evidence: input.safety.latestIssue ?",
-      "evidence:  input.safety.latestIssue ?",
-      "project-detail-page.test.tsx",
+      "src/lib/rtp/priority-scoring.ts",
+      "if (aComplete && bComplete) return b.composite - a.composite;",
+      "if ((aComplete) && bComplete) return b.composite - a.composite;",
+      "rtp-priority-scoring.test.ts",
       ""
     ],
     [
-      "src/lib/projects/project-spine-crosslinks.ts",
-      "evidence: input.safety.latestIssue ?",
-      "evidence: false ?",
-      "project-detail-page.test.tsx",
-      "keeps a failed crash request"
+      "src/lib/rtp/priority-scoring.ts",
+      "if (aComplete && bComplete) return b.composite - a.composite;",
+      "if (false) return b.composite - a.composite;",
+      "rtp-priority-scoring.test.ts",
+      "ranks complete assessments only and preserves incomplete and tied source order"
     ],
     [
-      "src/lib/projects/project-spine-crosslinks.ts",
-      "detail: input.safety.latestIssue",
-      "detail: false",
-      "project-detail-page.test.tsx",
-      "keeps earlier crash evidence"
-    ],
-    [
-      "src/app/(app)/projects/[projectId]/page.tsx",
-      "ingestCount: crashRead.count ?? 0",
-      "ingestCount:  crashRead.count ?? 0",
-      "project-detail-page.test.tsx",
+      "src/lib/rtp/priority-scoring.ts",
+      "return Number(bComplete) - Number(aComplete);",
+      "return Number((bComplete)) - Number(aComplete);",
+      "rtp-priority-scoring.test.ts",
       ""
     ],
     [
-      "src/app/(app)/projects/[projectId]/page.tsx",
-      "ingestCount: crashRead.count ?? 0",
-      "ingestCount: crashRead.latest ? 1 : 0",
-      "project-detail-page.test.tsx",
-      "keeps earlier crash evidence"
+      "src/lib/rtp/priority-scoring.ts",
+      "return Number(bComplete) - Number(aComplete);",
+      "return b.composite - a.composite;",
+      "rtp-priority-scoring.test.ts",
+      "ranks complete assessments only and preserves incomplete and tied source order"
     ],
     [
-      "src/app/(app)/projects/[projectId]/page.tsx",
-      "latestIssue: crashRead.latestIssue",
-      "latestIssue: null",
-      "project-detail-page.test.tsx",
-      "keeps a failed crash request"
-    ],
-    [
-      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
-      "const prior = await latestRequest(true);",
-      "const  prior = await latestRequest(true);",
-      "project-crash-read.test.ts",
+      "src/lib/rtp/priority-scoring.ts",
+      "if (summary.scoredCriteria === 0) return `Unscored · ${coverage}`;",
+      "if ((summary.scoredCriteria) === 0) return `Unscored · ${coverage}`;",
+      "rtp-priority-scoring.test.ts",
       ""
     ],
     [
-      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
-      "const prior = await latestRequest(true);",
-      "const prior = await latestRequest(false);",
-      "project-crash-read.test.ts",
-      "finds the newest completed dataset"
+      "src/lib/rtp/priority-scoring.ts",
+      "if (summary.scoredCriteria === 0) return `Unscored · ${coverage}`;",
+      "if (summary.scoredCriteria < 0) return `Unscored · ${coverage}`;",
+      "rtp-priority-scoring.test.ts",
+      "labels partial, complete and unrated scores with their actual coverage"
     ],
     [
-      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
-      "if (!completed && count > 1 && latest)",
-      "if  (!completed && count > 1 && latest)",
-      "project-crash-read.test.ts",
+      "src/lib/rtp/priority-scoring.ts",
+      "const label = summary.scoredCriteria < RTP_PRIORITY_CRITERIA.length",
+      "const label = (summary.scoredCriteria) < RTP_PRIORITY_CRITERIA.length",
+      "rtp-priority-scoring.test.ts",
       ""
     ],
     [
-      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
-      "if (!completed && count > 1 && latest)",
-      "if (!completed && count > 10 && latest)",
-      "project-crash-read.test.ts",
-      "finds the newest completed dataset"
+      "src/lib/rtp/priority-scoring.ts",
+      "const label = summary.scoredCriteria < RTP_PRIORITY_CRITERIA.length",
+      "const label = summary.scoredCriteria <= RTP_PRIORITY_CRITERIA.length",
+      "rtp-priority-scoring.test.ts",
+      "labels partial, complete and unrated scores with their actual coverage"
     ],
     [
-      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
-      ".select(`workspace_id, ${SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION}, coverage_state`, { count: \"exact\" })",
-      ".select(`${SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION}, coverage_state`, { count: \"exact\" })",
-      "project-crash-read.test.ts",
-      "finds the newest completed dataset"
-    ],
-    [
-      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
-      ".select(`workspace_id, ${SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION}, coverage_state`, { count: \"exact\" })",
-      ".select(`workspace_id, ${SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION}, coverage_state`)",
-      "project-crash-read.test.ts",
-      "finds the newest completed dataset"
-    ],
-    [
-      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
-      "async function latestRequest(readyOnly: boolean) {\n    const scoped = client\n      .from(\"safety_crash_ingests\")\n      .select(`workspace_id, ${SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION}, coverage_state`, { count: \"exact\" })\n      .eq(\"workspace_id\", project.workspace_id)\n      .eq(\"project_id\", project.id);",
-      "async function latestRequest(readyOnly: boolean) {\n    const scoped = client\n      .from(\"safety_crash_ingests\")\n      .select(`workspace_id, ${SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION}, coverage_state`, { count: \"exact\" })\n      .eq(\"workspace_id\", project.workspace_id)\n      ;",
-      "project-crash-read.test.ts",
-      "finds the newest completed dataset"
-    ],
-    [
-      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
-      "async function latestRequest(readyOnly: boolean) {\n    const scoped = client\n      .from(\"safety_crash_ingests\")\n      .select(`workspace_id, ${SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION}, coverage_state`, { count: \"exact\" })\n      .eq(\"workspace_id\", project.workspace_id)",
-      "async function latestRequest(readyOnly: boolean) {\n    const scoped = client\n      .from(\"safety_crash_ingests\")\n      .select(`workspace_id, ${SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION}, coverage_state`, { count: \"exact\" })\n      ",
-      "project-crash-read.test.ts",
-      "finds the newest completed dataset"
-    ],
-    [
-      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
-      "async function latestRequest(readyOnly: boolean) {\n    const scoped = client\n      .from(\"safety_crash_ingests\")\n      .select(`workspace_id, ${SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION}, coverage_state`, { count: \"exact\" })\n      .eq(\"workspace_id\", project.workspace_id)\n      .eq(\"project_id\", project.id);\n    const result = await (readyOnly ? scoped.eq(\"status\", \"ready\") : scoped)\n      .order(\"created_at\", { ascending: false })\n      .order(\"id\", { ascending: false })",
-      "async function latestRequest(readyOnly: boolean) {\n    const scoped = client\n      .from(\"safety_crash_ingests\")\n      .select(`workspace_id, ${SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION}, coverage_state`, { count: \"exact\" })\n      .eq(\"workspace_id\", project.workspace_id)\n      .eq(\"project_id\", project.id);\n    const result = await (readyOnly ? scoped.eq(\"status\", \"ready\") : scoped)\n      .order(\"created_at\", { ascending: false })\n      ",
-      "project-crash-read.test.ts",
-      "finds the newest completed dataset"
-    ],
-    [
-      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
-      "async function latestRequest(readyOnly: boolean) {\n    const scoped = client\n      .from(\"safety_crash_ingests\")\n      .select(`workspace_id, ${SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION}, coverage_state`, { count: \"exact\" })\n      .eq(\"workspace_id\", project.workspace_id)\n      .eq(\"project_id\", project.id);\n    const result = await (readyOnly ? scoped.eq(\"status\", \"ready\") : scoped)\n      .order(\"created_at\", { ascending: false })",
-      "async function latestRequest(readyOnly: boolean) {\n    const scoped = client\n      .from(\"safety_crash_ingests\")\n      .select(`workspace_id, ${SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION}, coverage_state`, { count: \"exact\" })\n      .eq(\"workspace_id\", project.workspace_id)\n      .eq(\"project_id\", project.id);\n    const result = await (readyOnly ? scoped.eq(\"status\", \"ready\") : scoped)\n      ",
-      "project-crash-read.test.ts",
-      "finds the newest completed dataset"
-    ],
-    [
-      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
-      "async function latestRequest(readyOnly: boolean) {\n    const scoped = client\n      .from(\"safety_crash_ingests\")\n      .select(`workspace_id, ${SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION}, coverage_state`, { count: \"exact\" })\n      .eq(\"workspace_id\", project.workspace_id)\n      .eq(\"project_id\", project.id);\n    const result = await (readyOnly ? scoped.eq(\"status\", \"ready\") : scoped)\n      .order(\"created_at\", { ascending: false })\n      .order(\"id\", { ascending: false })\n      .limit(1);",
-      "async function latestRequest(readyOnly: boolean) {\n    const scoped = client\n      .from(\"safety_crash_ingests\")\n      .select(`workspace_id, ${SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION}, coverage_state`, { count: \"exact\" })\n      .eq(\"workspace_id\", project.workspace_id)\n      .eq(\"project_id\", project.id);\n    const result = await (readyOnly ? scoped.eq(\"status\", \"ready\") : scoped)\n      .order(\"created_at\", { ascending: false })\n      .order(\"id\", { ascending: false })\n      ;",
-      "project-crash-read.test.ts",
-      "finds the newest completed dataset"
-    ],
-    [
-      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
-      "if (result.error) throw result.error;",
-      "if  (result.error) throw result.error;",
-      "project-crash-read.test.ts",
+      "src/lib/rtp/priority-scoring.ts",
+      "if (tier === \"partial\") return \"Partial score\";",
+      "if ((tier) === \"partial\") return \"Partial score\";",
+      "rtp-priority-scoring.test.ts",
       ""
     ],
     [
-      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
-      "if (result.error) throw result.error;",
-      "if (false) throw result.error;",
-      "project-crash-read.test.ts",
-      "withholds evidence for error with data"
+      "src/lib/rtp/priority-scoring.ts",
+      "if (tier === \"partial\") return \"Partial score\";",
+      "if (false) return \"Partial score\";",
+      "rtp-priority-scoring.test.ts",
+      "keeps zero ratings unassessed and separates partial scores from complete tiers"
     ],
     [
-      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
-      "=== 0) return { count, row: null };\n    const row = data[0] as CrashRequest;\n    if (row?.workspace_id !== project.workspace_id || row.project_id !== project.id ||\n        typeof row",
-      "=== 0) return { count, row: null };\n    const row = data[0] as CrashRequest;\n    if (false || row.project_id !== project.id ||\n        typeof row",
-      "project-crash-read.test.ts",
-      "withholds evidence for foreign workspace"
+      "src/lib/rtp/priority-scoring.ts",
+      "\"partial score, no priority tier\"",
+      "(\"partial score, no priority tier\")",
+      "rtp-partial-priorities.test.tsx",
+      ""
     ],
     [
-      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
-      "row = data[0] as CrashRequest;\n    if (row?.workspace_id !== project.workspace_id || row.project_id !== project.id ||\n        typeof row.id !== \"string\" || !row.id.trim(",
-      "row = data[0] as CrashRequest;\n    if (row?.workspace_id !== project.workspace_id || false ||\n        typeof row.id !== \"string\" || !row.id.trim(",
-      "project-crash-read.test.ts",
-      "withholds evidence for foreign project"
+      "src/lib/rtp/priority-scoring.ts",
+      "\"partial score, no priority tier\"",
+      "\"a lower-priority project\"",
+      "rtp-partial-priorities.test.tsx",
+      "publishes a partial score without a priority tier or incomplete ranking claim"
     ],
     [
-      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
-      "rkspace_id || row.project_id !== project.id ||\n        typeof row.id !== \"string\" || !row.id.trim() ||\n        typeof row.created_at !== \"string\" || reque",
-      "rkspace_id || row.project_id !== project.id ||\n        typeof row.id !== \"string\" || false ||\n        typeof row.created_at !== \"string\" || reque",
-      "project-crash-read.test.ts",
-      "withholds evidence for empty id"
+      "src/app/(published)/plan/[shareToken]/page.tsx",
+      ".sort((a, b) => compareRtpPriorityAssessments(a.priority.summary, b.priority.summary));",
+      ".sort((a, b) => compareRtpPriorityAssessments((a.priority.summary), b.priority.summary));",
+      "rtp-partial-priorities.test.tsx",
+      ""
     ],
     [
-      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
-      "w.id !== \"string\" || !row.id.trim() ||\n        typeof row.created_at !== \"string\" || requestTime(row.created_at) === null ||\n        typeof row.source_label !== \"string\" || !ro",
-      "w.id !== \"string\" || !row.id.trim() ||\n        typeof row.created_at !== \"string\" || false ||\n        typeof row.source_label !== \"string\" || !ro",
-      "project-crash-read.test.ts",
-      "withholds evidence for invalid time"
+      "src/app/(published)/plan/[shareToken]/page.tsx",
+      ".sort((a, b) => compareRtpPriorityAssessments(a.priority.summary, b.priority.summary));",
+      ".sort((a, b) => b.priority.summary.composite - a.priority.summary.composite);",
+      "rtp-partial-priorities.test.tsx",
+      "ranks complete projects first and preserves the source order of incomplete projects"
     ],
     [
-      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
-      "r\" || !Number.isSafeInteger(row.geocoded_count) ||\n        row.geocoded_count < 0 || row.geocoded_count > row.crash_count) return null;\n    return { count, row };\n  }\n\n  try {\n",
-      "r\" || !Number.isSafeInteger(row.geocoded_count) ||\n        row.geocoded_count < 0 || false) return null;\n    return { count, row };\n  }\n\n  try {\n",
-      "project-crash-read.test.ts",
-      "withholds evidence for impossible mapping"
+      "src/app/(app)/rtp/[rtpCycleId]/page.tsx",
+      ".sort((a, b) => compareRtpPriorityAssessments(a.priority.summary, b.priority.summary));",
+      ".sort((a, b) => compareRtpPriorityAssessments((a.priority.summary), b.priority.summary));",
+      "rtp-partial-priorities.test.tsx",
+      ""
     ],
     [
-      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
-      "uestTime(row.created_at) === null ||\n        typeof row.source_label !== \"string\" || !row.source_label.trim() ||\n        typeof row.coverage_state !== \"string\" || !",
-      "uestTime(row.created_at) === null ||\n        typeof row.source_label !== \"string\" || false ||\n        typeof row.coverage_state !== \"string\" || !",
-      "project-crash-read.test.ts",
-      "withholds evidence for missing source"
+      "src/app/(app)/rtp/[rtpCycleId]/page.tsx",
+      ".sort((a, b) => compareRtpPriorityAssessments(a.priority.summary, b.priority.summary));",
+      ".sort((a, b) => b.priority.summary.composite - a.priority.summary.composite);",
+      "rtp-partial-priorities.test.tsx",
+      "uses complete-only ranking in the cycle lists and retains unrated source order"
     ],
     [
-      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
-      "|\n        typeof row.status !== \"string\" || (row.status !== \"ready\" && (readyOnly || !Object.hasOwn(REQUEST_ISSUES, row.status))) ||\n        typeof row.crash_count !== \"number\" || !N",
-      "|\n        typeof row.status !== \"string\" || (row.status !== \"ready\" && (readyOnly || false)) ||\n        typeof row.crash_count !== \"number\" || !N",
-      "project-crash-read.test.ts",
-      "withholds evidence for wrong status"
+      "src/app/(published)/plan/[shareToken]/page.tsx",
+      "{portfolio.projectCount > 0 ? (",
+      "{(portfolio.projectCount) > 0 ? (",
+      "rtp-partial-priorities.test.tsx",
+      ""
     ],
     [
-      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
-      "ber\" || !Number.isSafeInteger(count) || count < 0 ||\n        !Array.isArray(data) || data.length !== Math.min(1, count)) return null;\n    if (count === 0) return { count, row",
-      "ber\" || !Number.isSafeInteger(count) || count < 0 ||\n        !Array.isArray(data) || false) return null;\n    if (count === 0) return { count, row",
-      "project-crash-read.test.ts",
-      "withholds evidence for extra row"
+      "src/app/(published)/plan/[shareToken]/page.tsx",
+      "{portfolio.projectCount > 0 ? (",
+      "{portfolio.scoredCount > 0 ? (",
+      "rtp-partial-priorities.test.tsx",
+      "keeps an entirely unrated public portfolio visible without an average"
     ],
     [
-      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
-      "prior.count >= count",
+      "src/app/(app)/rtp/[rtpCycleId]/page.tsx",
+      "{portfolioPriority.projectCount > 0 ? (",
+      "{(portfolioPriority.projectCount) > 0 ? (",
+      "rtp-partial-priorities.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/rtp/[rtpCycleId]/page.tsx",
+      "{portfolioPriority.projectCount > 0 ? (",
+      "{portfolioPriority.scoredCount > 0 ? (",
+      "rtp-partial-priorities.test.tsx",
+      "shows cycle coverage when all linked projects are unrated"
+    ],
+    [
+      "src/app/(published)/plan/[shareToken]/page.tsx",
+      "<h2 className={SECTION_HEADING}>Projects and assessment coverage</h2>",
+      "<h2 className={SECTION_HEADING}>{\"Projects and assessment coverage\"}</h2>",
+      "rtp-partial-priorities.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(published)/plan/[shareToken]/page.tsx",
+      "<h2 className={SECTION_HEADING}>Projects and assessment coverage</h2>",
+      "<h2 className={SECTION_HEADING}>Projects, ranked by priority</h2>",
+      "rtp-partial-priorities.test.tsx",
+      "publishes a partial score without a priority tier or incomplete ranking claim"
+    ],
+    [
+      "src/app/(published)/plan/[shareToken]/page.tsx",
+      "priorityAssessmentLabel(entry.priority.summary)",
+      "priorityAssessmentLabel((entry.priority.summary))",
+      "rtp-partial-priorities.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(published)/plan/[shareToken]/page.tsx",
+      "priorityAssessmentLabel(entry.priority.summary)",
+      "priorityAssessmentLabel({ ...entry.priority.summary, scoredCriteria: 8 })",
+      "rtp-partial-priorities.test.tsx",
+      "publishes a partial score without a priority tier or incomplete ranking claim"
+    ],
+    [
+      "src/app/(app)/rtp/[rtpCycleId]/_components/rtp-programme-lists.tsx",
+      "priorityAssessmentLabel(entry.priority.summary)",
+      "priorityAssessmentLabel((entry.priority.summary))",
+      "rtp-programme-lists.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/rtp/[rtpCycleId]/_components/rtp-programme-lists.tsx",
+      "priorityAssessmentLabel(entry.priority.summary)",
+      "priorityAssessmentLabel({ ...entry.priority.summary, scoredCriteria: 8 })",
+      "rtp-programme-lists.test.tsx",
+      "shows partial and unrated entries without a lower-priority badge while retaining complete tiers"
+    ],
+    [
+      "src/app/(app)/rtp/[rtpCycleId]/_components/rtp-programme-lists.tsx",
+      "Incomplete assessments follow without a priority ranking.",
+      "{\"Incomplete assessments follow without a priority ranking.\"}",
+      "rtp-programme-lists.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/rtp/[rtpCycleId]/_components/rtp-programme-lists.tsx",
+      "Incomplete assessments follow without a priority ranking.",
+      "Incomplete assessments are ranked by score.",
+      "rtp-programme-lists.test.tsx",
+      "shows partial and unrated entries without a lower-priority badge while retaining complete tiers"
+    ],
+    [
+      "src/lib/rtp/export.ts",
+      "priorityAssessmentLabel(priority.summary)",
+      "priorityAssessmentLabel((priority.summary))",
+      "rtp-export.test.ts",
+      ""
+    ],
+    [
+      "src/lib/rtp/export.ts",
+      "priorityAssessmentLabel(priority.summary)",
+      "priorityAssessmentLabel({ ...priority.summary, scoredCriteria: 8 })",
+      "rtp-export.test.ts",
+      "renders structured priority scores + generated rationale in the portfolio posture packet"
+    ],
+    [
+      "src/lib/rtp/export.ts",
+      "${tierCounts.partial} partial",
+      "${(tierCounts.partial)} partial",
+      "rtp-export.test.ts",
+      ""
+    ],
+    [
+      "src/lib/rtp/export.ts",
+      "${tierCounts.partial} partial",
+      "0 partial",
+      "rtp-export.test.ts",
+      "exports partial coverage without granting a tier or inventing a complete average"
+    ],
+    [
+      "src/lib/rtp/export.ts",
+      "<p><strong>Portfolio assessment coverage:</strong> ${esc(portfolioPriority.narrative)}</p>",
+      "<p><strong>Portfolio assessment coverage:</strong> ${esc((portfolioPriority.narrative))}</p>",
+      "rtp-export.test.ts",
+      ""
+    ],
+    [
+      "src/lib/rtp/export.ts",
+      "<p><strong>Portfolio assessment coverage:</strong> ${esc(portfolioPriority.narrative)}</p>",
+      "<p><strong>Portfolio assessment coverage:</strong> ${portfolioPriority.scoredCount > 0 ? esc(portfolioPriority.narrative) : \"\"}</p>",
+      "rtp-export.test.ts",
+      "exports unrated coverage even when no project has a score"
+    ],
+    [
+      "src/lib/rtp/priority-scoring.ts",
+      "The average score for complete assessments (${completeCount} of ${projectCount}) is ${averageComposite}/100.",
+      "The average score for complete assessments (${(completeCount)} of ${projectCount}) is ${averageComposite}/100.",
+      "rtp-export.test.ts",
+      ""
+    ],
+    [
+      "src/lib/rtp/priority-scoring.ts",
+      "The average score for complete assessments (${completeCount} of ${projectCount}) is ${averageComposite}/100.",
+      "The average score for all projects (${completeCount} of ${projectCount}) is ${averageComposite}/100.",
+      "rtp-export.test.ts",
+      "exports complete-only tier counts and average alongside partial and unrated records"
+    ],
+    [
+      "src/app/(published)/plan/[shareToken]/page.tsx",
+      ".eq(\"public_share_enabled\", true)",
+      ".eq(\"public_share_enabled\", (true))",
+      "rtp-partial-priorities.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(published)/plan/[shareToken]/page.tsx",
+      ".eq(\"public_share_enabled\", true)",
+      ".eq(\"public_share_enabled\", false)",
+      "rtp-partial-priorities.test.tsx",
+      "keeps the share gate and workspace scope when partial scores are present"
+    ],
+    [
+      "src/app/(app)/rtp/[rtpCycleId]/page.tsx",
+      "buildRtpPriorityRationale(link.priority_scores ?? {}, priorityFramework.binding.criteria)",
+      "buildRtpPriorityRationale((link.priority_scores ?? {}), priorityFramework.binding.criteria)",
+      "rtp-partial-priorities.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/rtp/[rtpCycleId]/page.tsx",
+      "buildRtpPriorityRationale(link.priority_scores ?? {}, priorityFramework.binding.criteria)",
+      "buildRtpPriorityRationale({}, priorityFramework.binding.criteria)",
+      "rtp-partial-priorities.test.tsx",
+      "shows partial coverage to"
+    ],
+    [
+      "src/app/(published)/plan/[shareToken]/page.tsx",
+      ".select(\"id, portfolio_role, priority_rationale, priority_scores, evidence_model_run_id, projects(id, workspace_id, name, status, summary)\")",
+      ".select(\"id, portfolio_role, priority_rationale, priority_scores, evidence_model_run_id, projects(id, workspace_id, name, status, summary)\") /* projection control */",
+      "rtp-partial-priorities.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(published)/plan/[shareToken]/page.tsx",
+      ".select(\"id, portfolio_role, priority_rationale, priority_scores, evidence_model_run_id, projects(id, workspace_id, name, status, summary)\")",
+      ".select(\"id, portfolio_role, priority_rationale, evidence_model_run_id, projects(id, workspace_id, name, status, summary)\")",
+      "rtp-partial-priorities.test.tsx",
+      "publishes a partial score without a priority tier or incomplete ranking claim"
+    ],
+    [
+      "src/app/(app)/rtp/[rtpCycleId]/page.tsx",
+      ".select(\"id, project_id, portfolio_role, priority_rationale, priority_scores, horizon_band_id, estimated_cost, cost_basis_year, created_at, updated_at, projects(id, name, status, delivery_phase, summary, rtp_posture_updated_at)\")",
+      ".select(\"id, project_id, portfolio_role, priority_rationale, priority_scores, horizon_band_id, estimated_cost, cost_basis_year, created_at, updated_at, projects(id, name, status, delivery_phase, summary, rtp_posture_updated_at)\") /* projection control */",
+      "rtp-partial-priorities.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/rtp/[rtpCycleId]/page.tsx",
+      ".select(\"id, project_id, portfolio_role, priority_rationale, priority_scores, horizon_band_id, estimated_cost, cost_basis_year, created_at, updated_at, projects(id, name, status, delivery_phase, summary, rtp_posture_updated_at)\")",
+      ".select(\"id, project_id, portfolio_role, priority_rationale, horizon_band_id, estimated_cost, cost_basis_year, created_at, updated_at, projects(id, name, status, delivery_phase, summary, rtp_posture_updated_at)\")",
+      "rtp-partial-priorities.test.tsx",
+      "shows partial coverage to"
+    ],
+    [
+      "src/app/(published)/plan/[shareToken]/page.tsx",
+      ".select(\"id, portfolio_role, priority_rationale, priority_scores, evidence_model_run_id, projects(id, workspace_id, name, status, summary)\")\n    .eq(\"rtp_cycle_id\", cycle.id)\n    .eq(\"workspace_id\", cycle.workspace_id);",
+      ".select(\"id, portfolio_role, priority_rationale, priority_scores, evidence_model_run_id, projects(id, workspace_id, name, status, summary)\")\n    .eq(\"rtp_cycle_id\", cycle.id)\n    .eq(\"workspace_id\", (cycle.workspace_id));",
+      "rtp-partial-priorities.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(published)/plan/[shareToken]/page.tsx",
+      ".select(\"id, portfolio_role, priority_rationale, priority_scores, evidence_model_run_id, projects(id, workspace_id, name, status, summary)\")\n    .eq(\"rtp_cycle_id\", cycle.id)\n    .eq(\"workspace_id\", cycle.workspace_id);",
+      ".select(\"id, portfolio_role, priority_rationale, priority_scores, evidence_model_run_id, projects(id, workspace_id, name, status, summary)\")\n    .eq(\"rtp_cycle_id\", cycle.id)\n    ;",
+      "rtp-partial-priorities.test.tsx",
+      "publishes a partial score without a priority tier or incomplete ranking claim"
+    ],
+    [
+      "src/lib/rtp/priority-scoring.ts",
+      "`\"${criterion.label}\"`",
+      "`\"${(criterion.label)}\"`",
+      "rtp-priority-scoring.test.ts",
+      ""
+    ],
+    [
+      "src/lib/rtp/priority-scoring.ts",
+      "`\"${criterion.label}\"`",
+      "`\"${criterion.label.toLowerCase()}\"`",
+      "rtp-priority-scoring.test.ts",
+      "keeps the criterion name and policy source for one partially rated project"
+    ],
+    [
+      "src/lib/rtp/priority-scoring.ts",
+      "projectCount === 1 ? \"1 linked project\"",
+      "(projectCount) === 1 ? \"1 linked project\"",
+      "rtp-priority-scoring.test.ts",
+      ""
+    ],
+    [
+      "src/lib/rtp/priority-scoring.ts",
+      "projectCount === 1 ? \"1 linked project\"",
+      "projectCount === 1 ? \"1 linked projects\"",
+      "rtp-priority-scoring.test.ts",
+      "keeps the criterion name and policy source for one partially rated project"
+    ],
+    [
+      "src/lib/rtp/priority-scoring.ts",
+      "const limits = tierCounts.partial > 0",
+      "const limits = (tierCounts.partial) > 0",
+      "rtp-priority-scoring.test.ts",
+      ""
+    ],
+    [
+      "src/lib/rtp/priority-scoring.ts",
+      "const limits = tierCounts.partial > 0",
+      "const limits = tierCounts.partial > 1",
+      "rtp-priority-scoring.test.ts",
+      "uses only complete assessments in the average and discloses every denominator"
+    ],
+    [
+      "src/lib/rtp/priority-scoring.ts",
+      "const basisPhrase = bases.length > 0 ? ` (${bases.join(\", \")})` : \"\";\n  const scope =",
+      "const basisPhrase = (bases.length) > 0 ? ` (${bases.join(\", \")})` : \"\";\n  const scope =",
+      "rtp-priority-scoring.test.ts",
+      ""
+    ],
+    [
+      "src/lib/rtp/priority-scoring.ts",
+      "const basisPhrase = bases.length > 0 ? ` (${bases.join(\", \")})` : \"\";\n  const scope =",
+      "const basisPhrase = bases.length > 1 ? ` (${bases.join(\", \")})` : \"\";\n  const scope =",
+      "rtp-priority-scoring.test.ts",
+      "keeps the criterion name and policy source for one partially rated project"
+    ],
+    [
+      "src/lib/rtp/priority-scoring.ts",
+      "const scope = projectCount === 1",
+      "const scope = (projectCount) === 1",
+      "rtp-priority-scoring.test.ts",
+      ""
+    ],
+    [
+      "src/lib/rtp/priority-scoring.ts",
+      "const scope = projectCount === 1",
+      "const scope = projectCount >= 1",
+      "rtp-priority-scoring.test.ts",
+      "uses only complete assessments in the average and discloses every denominator"
+    ],
+    [
+      "src/lib/rtp/priority-scoring.ts",
+      "Priority tiers and averages require ratings on all ${RTP_PRIORITY_CRITERIA.length} criteria.",
+      "Priority tiers and averages require ratings on all ${(RTP_PRIORITY_CRITERIA.length)} criteria.",
+      "rtp-priority-scoring.test.ts",
+      ""
+    ],
+    [
+      "src/lib/rtp/priority-scoring.ts",
+      "Priority tiers and averages require ratings on all ${RTP_PRIORITY_CRITERIA.length} criteria.",
+      "Priority tiers and averages require ratings on a single criterion.",
+      "rtp-priority-scoring.test.ts",
+      "uses only complete assessments in the average and discloses every denominator"
+    ],
+    [
+      "src/app/(app)/rtp/[rtpCycleId]/_components/rtp-programme-lists.tsx",
+      "{priorityAssessmentLabel(entry.priority.summary)}",
+      "{priorityAssessmentLabel((entry.priority.summary))}",
+      "rtp-pages-disclose-failed-reads.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/rtp/[rtpCycleId]/_components/rtp-programme-lists.tsx",
+      "{priorityAssessmentLabel(entry.priority.summary)}",
+      "{fundingReadFailed ? null : priorityAssessmentLabel(entry.priority.summary)}",
+      "rtp-pages-disclose-failed-reads.test.tsx",
+      "withholds dependent Projects claims for a generic 'funding_awards' error"
+    ],
+    [
+      "src/app/(app)/rtp/[rtpCycleId]/_components/rtp-programme-lists.tsx",
+      "? entry.priority.narrative",
+      "? ((entry.priority.narrative))",
+      "rtp-pages-disclose-failed-reads.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/rtp/[rtpCycleId]/_components/rtp-programme-lists.tsx",
+      "? entry.priority.narrative",
+      " ? (fundingReadFailed ? \"No supporting criterion\" : entry.priority.narrative)",
+      "rtp-pages-disclose-failed-reads.test.tsx",
+      "withholds dependent Projects claims for a generic 'funding_awards' error"
+    ],
+    [
+      "src/app/(app)/rtp/[rtpCycleId]/_components/rtp-programme-lists.tsx",
+      "{priorityAssessmentLabel(entry.priority.summary)}",
+      "{priorityAssessmentLabel(entry.priority.summary)}{fundingReadFailed ? \" Lower priority\" : \"\"}",
+      "rtp-pages-disclose-failed-reads.test.tsx",
+      "withholds dependent Projects claims for a generic 'funding_awards' error"
+    ],
+    [
+      "src/app/(app)/rtp/[rtpCycleId]/_components/rtp-programme-lists.tsx",
+      "{priorityAssessmentLabel(entry.priority.summary)}",
+      "{(priorityAssessmentLabel(entry.priority.summary))}",
+      "rtp-pages-disclose-failed-reads.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/rtp/[rtpCycleId]/_components/rtp-programme-lists.tsx",
+      "{priorityAssessmentLabel(entry.priority.summary)}",
+      "{fundingReadFailed ? priorityAssessmentLabel(entry.priority.summary) : null}",
+      "rtp-pages-disclose-failed-reads.test.tsx",
+      "retains ordinary Projects funding for 'complete nonempty' reads"
+    ],
+    [
+      "src/app/(app)/rtp/[rtpCycleId]/_components/rtp-programme-lists.tsx",
+      "? entry.priority.narrative",
+      "? (entry.priority.narrative)",
+      "rtp-pages-disclose-failed-reads.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/rtp/[rtpCycleId]/_components/rtp-programme-lists.tsx",
+      "? entry.priority.narrative",
+      " ? (!fundingReadFailed ? \"No supporting criterion\" : entry.priority.narrative)",
+      "rtp-pages-disclose-failed-reads.test.tsx",
+      "retains ordinary Projects funding for 'complete nonempty' reads"
+    ],
+    [
+      "src/app/(app)/rtp/[rtpCycleId]/_components/rtp-programme-lists.tsx",
+      "{priorityAssessmentLabel(entry.priority.summary)}",
+      "{priorityAssessmentLabel(entry.priority.summary)}{!fundingReadFailed ? \" Lower priority\" : \"\"}",
+      "rtp-pages-disclose-failed-reads.test.tsx",
+      "retains ordinary Projects funding for 'complete nonempty' reads"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
+      ".select(\"workspace_id, user_id, role\")",
+      ".select((\"workspace_id, user_id, role\"))",
+      "report-detail-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
+      ".select(\"workspace_id, user_id, role\")",
+      ".select(\"workspace_id, role\")",
+      "report-detail-permissions.test.tsx",
+      "permits the report workspace member through the existing action matrix"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
+      ".eq(\"workspace_id\", workspaceId)",
+      ".eq(\"workspace_id\", (workspaceId))",
+      "report-detail-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
+      ".eq(\"workspace_id\", workspaceId)",
+      ".eq(\"workspace_id\", \"workspace-a\")",
+      "report-detail-permissions.test.tsx",
+      "denies the report workspace viewer despite an owner role in active workspace A"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
+      ".eq(\"user_id\", userId)",
+      ".eq(\"user_id\", (userId))",
+      "report-detail-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
+      ".eq(\"user_id\", userId)",
+      ".eq(\"user_id\", \"another-user\")",
+      "report-detail-permissions.test.tsx",
+      "permits the report workspace member through the existing action matrix"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
+      "if (typeof workspaceId !== \"string\" || !workspaceId.trim() || typeof userId !== \"string\" || !userId.trim())",
+      "if ((typeof workspaceId !== \"string\" || !workspaceId.trim() || typeof userId !== \"string\" || !userId.trim()))",
+      "report-detail-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
+      "if (typeof workspaceId !== \"string\" || !workspaceId.trim() || typeof userId !== \"string\" || !userId.trim())",
+      "if (false)",
+      "report-detail-permissions.test.tsx",
+      "does not query with an empty report or user scope"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
+      "if (!result || result.error !== null) return unavailable;",
+      "if ((!result || result.error !== null)) return unavailable;",
+      "report-detail-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
+      "if (!result || result.error !== null) return unavailable;",
+      "if (!result) return unavailable;",
+      "report-detail-permissions.test.tsx",
+      "withholds report rights for query error without returning diagnostics"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
+      "result.error !== null",
+      "(result.error) !== null",
+      "report-detail-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
+      "result.error !== null",
+      "result.error != null",
+      "report-detail-permissions.test.tsx",
+      "withholds report rights for missing error without returning diagnostics"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
+      "if (member === null) return { canWrite: false, permissionsUnavailable: false };",
+      "if ((member) === null) return { canWrite: false, permissionsUnavailable: false };",
+      "report-detail-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
+      "if (member === null) return { canWrite: false, permissionsUnavailable: false };",
+      "if (member === null) return { canWrite: true, permissionsUnavailable: false };",
+      "report-detail-permissions.test.tsx",
+      "keeps a missing report membership read-only"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
+      "member.workspace_id !== workspaceId",
+      "(member.workspace_id) !== workspaceId",
+      "report-detail-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
+      "member.workspace_id !== workspaceId",
       "false",
-      "project-crash-read.test.ts",
-      "refuses a contradictory second read with same count"
+      "report-detail-permissions.test.tsx",
+      "withholds report rights for wrong workspace without returning diagnostics"
     ],
     [
-      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
-      "prior.row.id === latest.id",
+      "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
+      "member.user_id !== userId",
+      "(member.user_id) !== userId",
+      "report-detail-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
+      "member.user_id !== userId",
       "false",
-      "project-crash-read.test.ts",
-      "refuses a contradictory second read with same id"
+      "report-detail-permissions.test.tsx",
+      "withholds report rights for wrong user without returning diagnostics"
     ],
     [
-      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
-      "second > first",
-      "false",
-      "project-crash-read.test.ts",
-      "refuses a contradictory second read with newer"
-    ],
-    [
-      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
-      "prior.row.id >= latest.id",
-      "false",
-      "project-crash-read.test.ts",
-      "refuses a contradictory second read with higher id"
-    ],
-    [
-      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
-      "readyOnly || !Object.hasOwn(REQUEST_ISSUES, row.status)",
-      "!Object.hasOwn(REQUEST_ISSUES, row.status)",
-      "project-crash-read.test.ts",
-      "refuses a contradictory second read with wrong status"
-    ],
-    [
-      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
-      "const pending = looksLikePendingSchema(typeof message === \"string\" ? message : undefined);",
-      "const  pending = looksLikePendingSchema(typeof message === \"string\" ? message : undefined);",
-      "project-crash-read.test.ts",
+      "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
+      "typeof member.role !== \"string\"",
+      "typeof (member.role) !== \"string\"",
+      "report-detail-permissions.test.tsx",
       ""
     ],
     [
-      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
-      "const pending = looksLikePendingSchema(typeof message === \"string\" ? message : undefined);",
-      "const pending = false;",
-      "project-crash-read.test.ts",
-      "distinguishes a missing table"
+      "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
+      "typeof member.role !== \"string\"",
+      "typeof member.role === \"string\"",
+      "report-detail-permissions.test.tsx",
+      "permits the report workspace member through the existing action matrix"
     ],
     [
-      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
-      "const latestIssue = latest && latest.status !== \"ready\" ?",
-      "const  latestIssue = latest && latest.status !== \"ready\" ?",
-      "project-crash-read.test.ts",
+      "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
+      "return { canWrite: canAccessWorkspaceAction(\"reports.write\", member.role), permissionsUnavailable: false };",
+      "return { canWrite: canAccessWorkspaceAction(\"reports.write\", (member.role)), permissionsUnavailable: false };",
+      "report-detail-permissions.test.tsx",
       ""
     ],
     [
-      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
-      "const latestIssue = latest && latest.status !== \"ready\" ?",
-      "const latestIssue = false ?",
-      "project-crash-read.test.ts",
-      "explains failed"
+      "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
+      "return { canWrite: canAccessWorkspaceAction(\"reports.write\", member.role), permissionsUnavailable: false };",
+      "return { canWrite: true, permissionsUnavailable: false };",
+      "report-detail-permissions.test.tsx",
+      "denies the report workspace viewer despite an owner role in active workspace A"
     ],
     [
-      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
-      "Crash totals are unknown.",
-      "There were no crashes.",
-      "project-crash-read.test.ts",
-      "explains no_coverage"
-    ],
-    [
-      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
-      "if (!current) return failedSafetyRead();",
-      "if  (!current) return failedSafetyRead();",
-      "project-crash-read.test.ts",
+      "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
+      "  } catch {\n    return unavailable;",
+      "  } catch {\n    return (unavailable);",
+      "report-detail-permissions.test.tsx",
       ""
     ],
     [
-      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
-      "if (!current) return failedSafetyRead();",
-      "if (!current || !current.count) return failedSafetyRead();",
-      "project-crash-read.test.ts",
-      "only calls a verified empty list empty"
+      "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
+      "  } catch {\n    return unavailable;",
+      "  } catch {\n    return { canWrite: true, permissionsUnavailable: false };",
+      "report-detail-permissions.test.tsx",
+      "withholds report rights after a thrown read without logging diagnostics"
     ],
     [
-      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
-      "if (completed && !evidence) return failedSafetyRead();",
-      "if  (completed && !evidence) return failedSafetyRead();",
-      "project-crash-read.test.ts",
+      "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
+      "      return unavailable;\n    }\n    return { canWrite:",
+      "      return (unavailable);\n    }\n    return { canWrite:",
+      "report-detail-permissions.test.tsx",
       ""
     ],
     [
-      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
-      "if (completed && !evidence) return failedSafetyRead();",
-      "if (completed && !evidence?.countedTotal) return failedSafetyRead();",
-      "project-crash-read.test.ts",
-      "keeps grouped count errors distinct"
+      "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
+      "      return unavailable;\n    }\n    return { canWrite:",
+      "      return { canWrite: false, permissionsUnavailable: false };\n    }\n    return { canWrite:",
+      "report-detail-permissions.test.tsx",
+      "withholds report rights for array row without returning diagnostics"
     ],
     [
-      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
-      "  } catch (error) {\n    return failedSafetyRead(error);",
-      "  } catch (error) {\n    throw error;",
-      "project-crash-read.test.ts",
-      "withholds evidence for thrown read"
-    ],
-    [
-      "src/components/projects/project-rtp-linker.tsx",
-      "Every available RTP cycle is already linked to this project.",
-      "Every  available RTP cycle is already linked to this project.",
-      "project-rtp-linker-empty-states.test.tsx",
+      "src/app/(app)/reports/[reportId]/page.tsx",
+      "loadReportPermissions(supabase, report.workspace_id, user.id)",
+      "loadReportPermissions(supabase, (report.workspace_id), user.id)",
+      "report-detail-page.test.tsx",
       ""
     ],
     [
-      "src/components/projects/project-rtp-linker.tsx",
-      "Every available RTP cycle is already linked to this project.",
-      "Create an RTP cycle before linking this project.",
-      "project-rtp-linker-empty-states.test.tsx",
-      "still says they are all linked"
+      "src/app/(app)/reports/[reportId]/page.tsx",
+      "loadReportPermissions(supabase, report.workspace_id, user.id)",
+      "loadReportPermissions(supabase, user.id, user.id)",
+      "report-detail-page.test.tsx",
+      "renders standard report editors for the report workspace member"
     ],
     [
-      "src/lib/rtp/priority-scoring.ts",
-      "b.contribution - a.contribution || a.label.localeCompare(b.label)",
-      "b.contribution - a.contribution || (a.label).localeCompare(b.label)",
-      "rtp-priority-scoring.test.ts",
+      "src/app/(app)/reports/[reportId]/page.tsx",
+      "<ReportStandardDetail\n      {...reportPermissions}",
+      "<ReportStandardDetail\n      {...(reportPermissions)}",
+      "report-detail-page.test.tsx",
       ""
     ],
     [
-      "src/lib/rtp/priority-scoring.ts",
-      "b.contribution - a.contribution || a.label.localeCompare(b.label)",
-      "b.contribution - a.contribution || b.label.localeCompare(a.label)",
-      "rtp-priority-scoring.test.ts",
-      "quotes leading criterion names"
+      "src/app/(app)/reports/[reportId]/page.tsx",
+      "<ReportStandardDetail\n      {...reportPermissions}",
+      "<ReportStandardDetail\n      canWrite={true}",
+      "report-detail-page.test.tsx",
+      "keeps standard report records read-only for a viewer on packet"
     ],
     [
-      "src/lib/projects/project-spine-crosslinks.ts",
-      "Open Safety to check request status and coverage before citing crash counts.",
-      "Open  Safety to check request status and coverage before citing crash counts.",
-      "project-detail-page.test.tsx",
+      "src/app/(app)/reports/[reportId]/page.tsx",
+      "<RtpReportDetail\n        {...reportPermissions}",
+      "<RtpReportDetail\n        {...(reportPermissions)}",
+      "rtp-report-detail-page-read-failures.test.tsx",
       ""
     ],
     [
-      "src/lib/projects/project-spine-crosslinks.ts",
-      "Open Safety to check request status and coverage before citing crash counts.",
-      "Use the totals immediately.",
-      "project-detail-page.test.tsx",
-      "keeps a failed crash request"
+      "src/app/(app)/reports/[reportId]/page.tsx",
+      "<RtpReportDetail\n        {...reportPermissions}",
+      "<RtpReportDetail\n        canWrite={true}",
+      "rtp-report-detail-page-read-failures.test.tsx",
+      "retains RTP packet access without editors when membership is viewer"
     ],
     [
-      "src/lib/rtp/priority-scoring.ts",
-      "  const coverage =",
-      "  const coverage  =",
-      "rtp-priority-scoring.test.ts",
+      "src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx",
+      "  canWrite = false,",
+      "  canWrite = (false),",
+      "report-detail-page.test.tsx",
       ""
     ],
     [
-      "src/lib/rtp/priority-scoring.ts",
-      "The score includes the weight of every criterion.",
-      "The score proves eligibility.",
-      "rtp-priority-scoring.test.ts",
-      "explains one of eight ratings"
+      "src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx",
+      "  canWrite = false,",
+      "  canWrite = true,",
+      "report-detail-page.test.tsx",
+      "defaults standard report detail to read-only when permission props are omitted"
     ],
     [
-      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
-      "const row = data[0] as CrashRequest;",
-      "const row = (data[0]) as CrashRequest;",
-      "project-crash-read.test.ts",
+      "src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx",
+      "{canWrite ? <ReportDetailControls",
+      "{(canWrite) ? <ReportDetailControls",
+      "report-detail-page.test.tsx",
       ""
     ],
     [
-      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
-      "const row = data[0] as CrashRequest;",
-      "const row = { ...data[0], project_id: project.id } as CrashRequest;",
-      "project-crash-read.test.ts",
-      "does not show a different project's pending request"
+      "src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx",
+      "{canWrite ? <ReportDetailControls",
+      "{true ? <ReportDetailControls",
+      "report-detail-page.test.tsx",
+      "keeps standard report records read-only for a viewer on packet"
     ],
     [
-      "src/app/(app)/projects/[projectId]/_components/_overview-reads.ts",
-      "const row = data[0] as CrashRequest;",
-      "const row = (readyOnly ? { ...data[0], status: \"ready\" } : data[0]) as CrashRequest;",
-      "project-crash-read.test.ts",
-      "refuses a contradictory second read with wrong status"
+      "src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx",
+      "report={report} permissionsUnavailable={permissionsUnavailable}",
+      "report={(report)} permissionsUnavailable={permissionsUnavailable}",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx",
+      "report={report} permissionsUnavailable={permissionsUnavailable}",
+      "report={report} permissionsUnavailable={false}",
+      "report-detail-page.test.tsx",
+      "withholds all standard report editors when membership is error"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx",
+      "{narrativeDraftPanelProps ? canWrite",
+      "{(narrativeDraftPanelProps) ? canWrite",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx",
+      "{narrativeDraftPanelProps ? canWrite",
+      "{narrativeDraftPanelProps ? true",
+      "report-detail-page.test.tsx",
+      "keeps standard report records read-only for a viewer on packet"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx",
+      "narrativeDraftPanelProps.sections.map((section) => {",
+      "(narrativeDraftPanelProps.sections).map((section) => {",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx",
+      "narrativeDraftPanelProps.sections.map((section) => {",
+      "narrativeDraftPanelProps.sections.slice(0, 0).map((section) => {",
+      "report-detail-page.test.tsx",
+      "keeps standard report records read-only for a viewer on packet"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx",
+      "anchorId={`narrative-grounding-line-${section.sectionKey}`}",
+      "anchorId={(`narrative-grounding-line-${section.sectionKey}`)}",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx",
+      "anchorId={`narrative-grounding-line-${section.sectionKey}`}",
+      "anchorId={`missing-grounding-line-${section.sectionKey}`}",
+      "report-detail-page.test.tsx",
+      "keeps standard report records read-only for a viewer on packet"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx",
+      "stripFactCitationTokens(draft.accepted_markdown ?? draft.draft_markdown)",
+      "stripFactCitationTokens((draft.accepted_markdown ?? draft.draft_markdown))",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx",
+      "stripFactCitationTokens(draft.accepted_markdown ?? draft.draft_markdown)",
+      "stripFactCitationTokens(\"\")",
+      "report-detail-page.test.tsx",
+      "keeps standard report records read-only for a viewer on packet"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx",
+      "<div id=\"report-controls\">",
+      "<div id={\"report-controls\"}>",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx",
+      "<div id=\"report-controls\">",
+      "<div id=\"missing-report-controls\">",
+      "report-detail-page.test.tsx",
+      "keeps standard report records read-only for a viewer on packet"
+    ],
+    [
+      "src/components/reports/report-read-only-details.tsx",
+      "{permissionsUnavailable\n        ?",
+      "{(permissionsUnavailable)\n        ?",
+      "report-detail-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-read-only-details.tsx",
+      "{permissionsUnavailable\n        ?",
+      "{false\n        ?",
+      "report-detail-permissions.test.tsx",
+      "keeps saved details and anchors readable with permission failure true"
+    ],
+    [
+      "src/components/reports/report-read-only-details.tsx",
+      "id=\"detail-title\"",
+      "id={\"detail-title\"}",
+      "report-detail-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-read-only-details.tsx",
+      "id=\"detail-title\"",
+      "id=\"missing-detail-title\"",
+      "report-detail-permissions.test.tsx",
+      "keeps saved details and anchors readable with permission failure false"
+    ],
+    [
+      "src/components/reports/report-read-only-details.tsx",
+      "id=\"detail-summary\"",
+      "id={\"detail-summary\"}",
+      "report-detail-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-read-only-details.tsx",
+      "id=\"detail-summary\"",
+      "id=\"missing-detail-summary\"",
+      "report-detail-permissions.test.tsx",
+      "keeps saved details and anchors readable with permission failure false"
+    ],
+    [
+      "src/components/reports/report-read-only-details.tsx",
+      "id=\"detail-status\"",
+      "id={\"detail-status\"}",
+      "report-detail-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-read-only-details.tsx",
+      "id=\"detail-status\"",
+      "id=\"missing-detail-status\"",
+      "report-detail-permissions.test.tsx",
+      "keeps saved details and anchors readable with permission failure false"
+    ],
+    [
+      "src/components/reports/report-read-only-details.tsx",
+      "{report.summary || \"No summary recorded.\"}",
+      "{(report.summary) || \"No summary recorded.\"}",
+      "report-detail-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-read-only-details.tsx",
+      "{report.summary || \"No summary recorded.\"}",
+      "{report.summary || \"\"}",
+      "report-detail-permissions.test.tsx",
+      "keeps saved details and anchors readable with permission failure false"
+    ],
+    [
+      "src/components/reports/report-read-only-details.tsx",
+      "{formatReportStatusLabel(report.status)}",
+      "{formatReportStatusLabel((report.status))}",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-read-only-details.tsx",
+      "{formatReportStatusLabel(report.status)}",
+      "{formatReportStatusLabel(\"draft\")}",
+      "report-detail-page.test.tsx",
+      "keeps standard report records read-only for a viewer on packet"
+    ],
+    [
+      "src/components/reports/report-read-only-details.tsx",
+      "A workspace member with report editing access can save changes and generate a new packet.",
+      "A workspace member with report editing access can save changes and generate a new packet.{\"\"}",
+      "report-detail-permissions.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-read-only-details.tsx",
+      "A workspace member with report editing access can save changes and generate a new packet.",
+      "Anyone can edit this report.",
+      "report-detail-permissions.test.tsx",
+      "keeps saved details and anchors readable with permission failure false"
+    ],
+    [
+      "src/components/reports/rtp-report-detail.tsx",
+      "  canWrite = false,",
+      "  canWrite = (false),",
+      "rtp-report-detail.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/rtp-report-detail.tsx",
+      "  canWrite = false,",
+      "  canWrite = true,",
+      "rtp-report-detail.test.tsx",
+      "isolates packet HTML and prefers the latest artifact timestamp for freshness with permissions {}"
+    ],
+    [
+      "src/components/reports/rtp-report-detail.tsx",
+      "{canWrite ? <ReportDetailControls",
+      "{(canWrite) ? <ReportDetailControls",
+      "rtp-report-detail-page-read-failures.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/rtp-report-detail.tsx",
+      "{canWrite ? <ReportDetailControls",
+      "{true ? <ReportDetailControls",
+      "rtp-report-detail-page-read-failures.test.tsx",
+      "retains RTP packet access without editors when membership is viewer"
+    ],
+    [
+      "src/components/reports/rtp-report-detail.tsx",
+      "report={report} permissionsUnavailable={permissionsUnavailable}",
+      "report={(report)} permissionsUnavailable={permissionsUnavailable}",
+      "rtp-report-detail-page-read-failures.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/rtp-report-detail.tsx",
+      "report={report} permissionsUnavailable={permissionsUnavailable}",
+      "report={report} permissionsUnavailable={false}",
+      "rtp-report-detail-page-read-failures.test.tsx",
+      "retains RTP packet access without editors when membership is error"
+    ],
+    [
+      "src/components/reports/rtp-report-detail.tsx",
+      "<div id=\"report-controls\">",
+      "<div id={\"report-controls\"}>",
+      "rtp-report-detail-page-read-failures.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/rtp-report-detail.tsx",
+      "<div id=\"report-controls\">",
+      "<div id=\"missing-report-controls\">",
+      "rtp-report-detail-page-read-failures.test.tsx",
+      "retains RTP packet access without editors when membership is viewer"
+    ],
+    [
+      "src/components/reports/rtp-report-detail.tsx",
+      ") : canWrite ? (\n              <RtpReportSectionControls",
+      ") : (canWrite) ? (\n              <RtpReportSectionControls",
+      "rtp-report-detail-page-read-failures.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/rtp-report-detail.tsx",
+      ") : canWrite ? (\n              <RtpReportSectionControls",
+      ") : true ? (\n              <RtpReportSectionControls",
+      "rtp-report-detail-page-read-failures.test.tsx",
+      "retains RTP packet access without editors when membership is viewer"
+    ],
+    [
+      "src/components/reports/rtp-report-detail.tsx",
+      "{!canWrite ? <span> |",
+      "{!(canWrite) ? <span> |",
+      "rtp-report-detail.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/rtp-report-detail.tsx",
+      "{!canWrite ? <span> |",
+      "{false ? <span> |",
+      "rtp-report-detail.test.tsx",
+      "isolates packet HTML and prefers the latest artifact timestamp for freshness with permissions {}"
+    ],
+    [
+      "src/components/reports/rtp-report-detail.tsx",
+      "{section.enabled ? \"Included\" : \"Excluded\"}",
+      "{(section.enabled) ? \"Included\" : \"Excluded\"}",
+      "rtp-report-detail.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/rtp-report-detail.tsx",
+      "{section.enabled ? \"Included\" : \"Excluded\"}",
+      "{true ? \"Included\" : \"Excluded\"}",
+      "rtp-report-detail.test.tsx",
+      "isolates packet HTML and prefers the latest artifact timestamp for freshness with permissions {}"
+    ],
+    [
+      "src/components/reports/rtp-report-detail.tsx",
+      "Order {section.sort_order + 1}",
+      "Order {(section.sort_order) + 1}",
+      "rtp-report-detail.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/rtp-report-detail.tsx",
+      "Order {section.sort_order + 1}",
+      "Order {section.sort_order}",
+      "rtp-report-detail.test.tsx",
+      "isolates packet HTML and prefers the latest artifact timestamp for freshness with permissions {}"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/page.tsx",
+      "return <ReportUnreadableShell />;",
+      "return (<ReportUnreadableShell />);",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/page.tsx",
+      "return <ReportUnreadableShell />;",
+      "return <><ReportUnreadableShell /><p>{reportResult.error.message}</p></>;",
+      "report-detail-page.test.tsx",
+      "renders an honest error instead of a 404 when the report row could not be read"
+    ],
+    [
+      "src/components/reports/report-read-failure-notice.tsx",
+      "We could not confirm whether the report is still available.",
+      "We could not confirm whether the report is still available. ",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-read-failure-notice.tsx",
+      "We could not confirm whether the report is still available.",
+      "This report was deleted.",
+      "report-detail-page.test.tsx",
+      "renders an honest error instead of a 404 when the report row could not be read"
+    ],
+    [
+      "src/components/reports/report-read-failure-notice.tsx",
+      "Reload the page to try again.",
+      "Reload the page to try again. ",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-read-failure-notice.tsx",
+      "Reload the page to try again.",
+      "Wait.",
+      "report-detail-page.test.tsx",
+      "renders an honest error instead of a 404 when the report row could not be read"
+    ],
+    [
+      "src/components/reports/report-read-failure-notice.tsx",
+      "contact your workspace administrator.",
+      "contact your workspace administrator. ",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-read-failure-notice.tsx",
+      "contact your workspace administrator.",
+      "close the browser.",
+      "report-detail-page.test.tsx",
+      "renders an honest error instead of a 404 when the report row could not be read"
     ]
   ]
 }
