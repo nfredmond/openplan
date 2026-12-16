@@ -17,7 +17,14 @@
     "report-packet-freshness-page-parity.test.tsx",
     "report-saved-evidence.test.tsx",
     "engagement-dates-on-the-workspace-clock.test.tsx",
-    "pilot-workflow-handoff.test.tsx"
+    "pilot-workflow-handoff.test.tsx",
+    "report-lane-citations-carry-their-claim-tier.test.tsx",
+    "report-agreement-disclosures.test.ts",
+    "engagement-review-report-page.test.tsx",
+    "report-generate-route.test.ts",
+    "verified-dual-demand-agreement.test.ts",
+    "one-pending-schema-classifier.test.ts",
+    "planner-pages-carry-no-build-notes.test.ts"
   ],
   "lint": [
     "src/lib/rtp/priority-scoring.ts",
@@ -32,7 +39,6 @@
     "src/test/rtp-pages-disclose-failed-reads.test.tsx",
     "src/app/(app)/reports/[reportId]/page.tsx",
     "src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx",
-    "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
     "src/components/reports/report-read-only-details.tsx",
     "src/components/reports/rtp-report-detail.tsx",
     "src/test/report-detail-page.test.tsx",
@@ -46,7 +52,14 @@
     "src/components/operations/pilot-workflow-handoff.tsx",
     "src/components/reports/report-saved-evidence.tsx",
     "src/test/planner-copy-says-the-plain-thing.test.ts",
-    "src/test/report-saved-evidence.test.tsx"
+    "src/test/report-saved-evidence.test.tsx",
+    "src/components/reports/specialized-report-page.tsx",
+    "src/lib/reports/dual-demand-agreement.ts",
+    "src/lib/reports/report-permissions.ts",
+    "src/test/engagement-review-report-page.test.tsx",
+    "src/test/one-pending-schema-classifier.test.ts",
+    "src/test/report-agreement-disclosures.test.ts",
+    "src/test/report-generate-route.test.ts"
   ],
   "cases": [
     [
@@ -750,182 +763,182 @@
       "retains ordinary Projects funding for 'complete nonempty' reads"
     ],
     [
-      "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
+      "src/lib/reports/report-permissions.ts",
       ".select(\"workspace_id, user_id, role\")",
       ".select((\"workspace_id, user_id, role\"))",
       "report-detail-permissions.test.tsx",
       ""
     ],
     [
-      "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
+      "src/lib/reports/report-permissions.ts",
       ".select(\"workspace_id, user_id, role\")",
       ".select(\"workspace_id, role\")",
       "report-detail-permissions.test.tsx",
       "permits the report workspace member through the existing action matrix"
     ],
     [
-      "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
+      "src/lib/reports/report-permissions.ts",
       ".eq(\"workspace_id\", workspaceId)",
       ".eq(\"workspace_id\", (workspaceId))",
       "report-detail-permissions.test.tsx",
       ""
     ],
     [
-      "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
+      "src/lib/reports/report-permissions.ts",
       ".eq(\"workspace_id\", workspaceId)",
       ".eq(\"workspace_id\", \"workspace-a\")",
       "report-detail-permissions.test.tsx",
       "denies the report workspace viewer despite an owner role in active workspace A"
     ],
     [
-      "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
+      "src/lib/reports/report-permissions.ts",
       ".eq(\"user_id\", userId)",
       ".eq(\"user_id\", (userId))",
       "report-detail-permissions.test.tsx",
       ""
     ],
     [
-      "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
+      "src/lib/reports/report-permissions.ts",
       ".eq(\"user_id\", userId)",
       ".eq(\"user_id\", \"another-user\")",
       "report-detail-permissions.test.tsx",
       "permits the report workspace member through the existing action matrix"
     ],
     [
-      "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
+      "src/lib/reports/report-permissions.ts",
       "if (typeof workspaceId !== \"string\" || !workspaceId.trim() || typeof userId !== \"string\" || !userId.trim())",
       "if ((typeof workspaceId !== \"string\" || !workspaceId.trim() || typeof userId !== \"string\" || !userId.trim()))",
       "report-detail-permissions.test.tsx",
       ""
     ],
     [
-      "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
+      "src/lib/reports/report-permissions.ts",
       "if (typeof workspaceId !== \"string\" || !workspaceId.trim() || typeof userId !== \"string\" || !userId.trim())",
       "if (false)",
       "report-detail-permissions.test.tsx",
       "does not query with an empty report or user scope"
     ],
     [
-      "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
+      "src/lib/reports/report-permissions.ts",
       "if (!result || result.error !== null) return unavailable;",
       "if ((!result || result.error !== null)) return unavailable;",
       "report-detail-permissions.test.tsx",
       ""
     ],
     [
-      "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
+      "src/lib/reports/report-permissions.ts",
       "if (!result || result.error !== null) return unavailable;",
       "if (!result) return unavailable;",
       "report-detail-permissions.test.tsx",
       "withholds report rights for query error without returning diagnostics"
     ],
     [
-      "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
+      "src/lib/reports/report-permissions.ts",
       "result.error !== null",
       "(result.error) !== null",
       "report-detail-permissions.test.tsx",
       ""
     ],
     [
-      "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
+      "src/lib/reports/report-permissions.ts",
       "result.error !== null",
       "result.error != null",
       "report-detail-permissions.test.tsx",
       "withholds report rights for missing error without returning diagnostics"
     ],
     [
-      "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
+      "src/lib/reports/report-permissions.ts",
       "if (member === null) return { canWrite: false, permissionsUnavailable: false };",
       "if ((member) === null) return { canWrite: false, permissionsUnavailable: false };",
       "report-detail-permissions.test.tsx",
       ""
     ],
     [
-      "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
+      "src/lib/reports/report-permissions.ts",
       "if (member === null) return { canWrite: false, permissionsUnavailable: false };",
       "if (member === null) return { canWrite: true, permissionsUnavailable: false };",
       "report-detail-permissions.test.tsx",
       "keeps a missing report membership read-only"
     ],
     [
-      "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
+      "src/lib/reports/report-permissions.ts",
       "member.workspace_id !== workspaceId",
       "(member.workspace_id) !== workspaceId",
       "report-detail-permissions.test.tsx",
       ""
     ],
     [
-      "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
+      "src/lib/reports/report-permissions.ts",
       "member.workspace_id !== workspaceId",
       "false",
       "report-detail-permissions.test.tsx",
       "withholds report rights for wrong workspace without returning diagnostics"
     ],
     [
-      "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
+      "src/lib/reports/report-permissions.ts",
       "member.user_id !== userId",
       "(member.user_id) !== userId",
       "report-detail-permissions.test.tsx",
       ""
     ],
     [
-      "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
+      "src/lib/reports/report-permissions.ts",
       "member.user_id !== userId",
       "false",
       "report-detail-permissions.test.tsx",
       "withholds report rights for wrong user without returning diagnostics"
     ],
     [
-      "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
+      "src/lib/reports/report-permissions.ts",
       "typeof member.role !== \"string\"",
       "typeof (member.role) !== \"string\"",
       "report-detail-permissions.test.tsx",
       ""
     ],
     [
-      "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
+      "src/lib/reports/report-permissions.ts",
       "typeof member.role !== \"string\"",
       "typeof member.role === \"string\"",
       "report-detail-permissions.test.tsx",
       "permits the report workspace member through the existing action matrix"
     ],
     [
-      "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
+      "src/lib/reports/report-permissions.ts",
       "return { canWrite: canAccessWorkspaceAction(\"reports.write\", member.role), permissionsUnavailable: false };",
       "return { canWrite: canAccessWorkspaceAction(\"reports.write\", (member.role)), permissionsUnavailable: false };",
       "report-detail-permissions.test.tsx",
       ""
     ],
     [
-      "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
+      "src/lib/reports/report-permissions.ts",
       "return { canWrite: canAccessWorkspaceAction(\"reports.write\", member.role), permissionsUnavailable: false };",
       "return { canWrite: true, permissionsUnavailable: false };",
       "report-detail-permissions.test.tsx",
       "denies the report workspace viewer despite an owner role in active workspace A"
     ],
     [
-      "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
+      "src/lib/reports/report-permissions.ts",
       "  } catch {\n    return unavailable;",
       "  } catch {\n    return (unavailable);",
       "report-detail-permissions.test.tsx",
       ""
     ],
     [
-      "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
+      "src/lib/reports/report-permissions.ts",
       "  } catch {\n    return unavailable;",
       "  } catch {\n    return { canWrite: true, permissionsUnavailable: false };",
       "report-detail-permissions.test.tsx",
       "withholds report rights after a thrown read without logging diagnostics"
     ],
     [
-      "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
+      "src/lib/reports/report-permissions.ts",
       "      return unavailable;\n    }\n    return { canWrite:",
       "      return (unavailable);\n    }\n    return { canWrite:",
       "report-detail-permissions.test.tsx",
       ""
     ],
     [
-      "src/app/(app)/reports/[reportId]/_components/report-permissions.ts",
+      "src/lib/reports/report-permissions.ts",
       "      return unavailable;\n    }\n    return { canWrite:",
       "      return { canWrite: false, permissionsUnavailable: false };\n    }\n    return { canWrite:",
       "report-detail-permissions.test.tsx",
@@ -2203,18 +2216,18 @@
       "latestAssumptionSetUpdatedAt: maxTimestamp(...assumptionRows.map((row) => row.updated_at ?? null))",
       "latestAssumptionSetUpdatedAt: null",
       "report-detail-page.test.tsx",
-      "compares a retained scenario baseline truthfully: assumption timestamp"
+      "separates each scenario set and preserves its latest assumption"
     ],
     [
       "src/components/reports/report-saved-evidence.tsx",
-      "The original files and their chain of custody remain unassessed on this page.",
-      "The original files and their chain of custody remain unassessed on this page.{\" \"}",
+      "This page does not verify the original files or who handled them.",
+      "This page does not verify the original files or who handled them.{\" \"}",
       "report-saved-evidence.test.tsx",
       ""
     ],
     [
       "src/components/reports/report-saved-evidence.tsx",
-      "The original files and their chain of custody remain unassessed on this page.",
+      "This page does not verify the original files or who handled them.",
       "The files are verified.",
       "report-saved-evidence.test.tsx",
       "shows the loaded saved values"
@@ -2274,6 +2287,342 @@
       "        \"id, section_key, draft_markdown, model, status, grounded_sentence_count, total_sentence_count, accepted_markdown, accepted_at, created_at\",",
       "report-detail-page.test.tsx",
       "distinguishes missing draft evidence from a complete empty result with empty"
+    ],
+    [
+      "src/lib/reports/dual-demand-agreement.ts",
+      "agreementNotVerified[state.status]",
+      "(agreementNotVerified[state.status])",
+      "report-agreement-disclosures.test.ts",
+      ""
+    ],
+    [
+      "src/lib/reports/dual-demand-agreement.ts",
+      "agreementNotVerified[state.status]",
+      "state.reason",
+      "report-agreement-disclosures.test.ts",
+      "keeps the saved selection and other verified result when one source is unreadable"
+    ],
+    [
+      "src/lib/reports/dual-demand-agreement.ts",
+      "expectedWorkspaceId: input.workspaceId",
+      "expectedWorkspaceId: (input.workspaceId)",
+      "report-agreement-disclosures.test.ts",
+      ""
+    ],
+    [
+      "src/lib/reports/dual-demand-agreement.ts",
+      "expectedWorkspaceId: input.workspaceId",
+      "expectedWorkspaceId: input.projectId",
+      "report-agreement-disclosures.test.ts",
+      "keeps the saved selection and other verified result when one source is absent"
+    ],
+    [
+      "src/lib/reports/dual-demand-agreement.ts",
+      "expectedProjectId: input.projectId",
+      "expectedProjectId: (input.projectId)",
+      "report-agreement-disclosures.test.ts",
+      ""
+    ],
+    [
+      "src/lib/reports/dual-demand-agreement.ts",
+      "expectedProjectId: input.projectId",
+      "expectedProjectId: input.workspaceId",
+      "report-agreement-disclosures.test.ts",
+      "keeps the saved selection and other verified result when one source is invalid"
+    ],
+    [
+      "src/lib/reports/dual-demand-agreement.ts",
+      "status: \"unreadable\", reason: agreementNotVerified.unreadable };\n      }",
+      "status: \"unreadable\", reason: (agreementNotVerified.unreadable) };\n      }",
+      "report-agreement-disclosures.test.ts",
+      ""
+    ],
+    [
+      "src/lib/reports/dual-demand-agreement.ts",
+      "status: \"unreadable\", reason: agreementNotVerified.unreadable };\n      }",
+      "status: \"absent\", reason: agreementNotVerified.absent };\n      }",
+      "report-agreement-disclosures.test.ts",
+      "keeps the saved selection and other verified result when one source is thrown"
+    ],
+    [
+      "src/lib/reports/dual-demand-agreement.ts",
+      "selections: readAgreementCorridorSelections(input.reportMetadata)",
+      "selections: (readAgreementCorridorSelections(input.reportMetadata))",
+      "report-agreement-disclosures.test.ts",
+      ""
+    ],
+    [
+      "src/lib/reports/dual-demand-agreement.ts",
+      "selections: readAgreementCorridorSelections(input.reportMetadata)",
+      "selections: []",
+      "report-agreement-disclosures.test.ts",
+      "retains saved choices without loading"
+    ],
+    [
+      "src/lib/reports/dual-demand-agreement.ts",
+      "{ status: \"verified\", agreement: state.agreement } : state",
+      "{ status: \"verified\", agreement: (state.agreement) } : state",
+      "report-agreement-disclosures.test.ts",
+      ""
+    ],
+    [
+      "src/lib/reports/dual-demand-agreement.ts",
+      "{ status: \"verified\", agreement: state.agreement } : state",
+      "state : state",
+      "report-agreement-disclosures.test.ts",
+      "keeps the saved selection and other verified result when one source is unreadable"
+    ],
+    [
+      "src/lib/reports/dual-demand-agreement.ts",
+      "agreementNotVerified[state.status]",
+      "(agreementNotVerified[state.status])",
+      "report-generate-route.test.ts",
+      ""
+    ],
+    [
+      "src/lib/reports/dual-demand-agreement.ts",
+      "agreementNotVerified[state.status]",
+      "state.reason",
+      "report-generate-route.test.ts",
+      "blocks generation when an attached agreement artifact cannot be read"
+    ],
+    [
+      "src/lib/reports/dual-demand-agreement.ts",
+      "agreementNotVerified[state.status]",
+      "(agreementNotVerified[state.status])",
+      "report-lane-citations-carry-their-claim-tier.test.tsx",
+      ""
+    ],
+    [
+      "src/lib/reports/dual-demand-agreement.ts",
+      "agreementNotVerified[state.status]",
+      "state.reason",
+      "report-lane-citations-carry-their-claim-tier.test.tsx",
+      "surfaces a cited model run whose lookup failed"
+    ],
+    [
+      "src/lib/reports/dual-demand-agreement.ts",
+      "state: { status: \"unreadable\", reason: agreementNotVerified.unreadable }",
+      "state: { status: \"unreadable\", reason: (agreementNotVerified.unreadable) }",
+      "report-agreement-disclosures.test.ts",
+      ""
+    ],
+    [
+      "src/lib/reports/dual-demand-agreement.ts",
+      "state: { status: \"unreadable\", reason: agreementNotVerified.unreadable }",
+      "state: { status: \"absent\", reason: agreementNotVerified.absent }",
+      "report-agreement-disclosures.test.ts",
+      "retains saved choices without loading"
+    ],
+    [
+      "src/components/reports/specialized-report-page.tsx",
+      "readOnly={!canWrite}",
+      "readOnly={(!canWrite)}",
+      "engagement-review-report-page.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/specialized-report-page.tsx",
+      "readOnly={!canWrite}",
+      "readOnly={false}",
+      "engagement-review-report-page.test.tsx",
+      "refuses report editing for failed membership"
+    ],
+    [
+      "src/components/reports/specialized-report-page.tsx",
+      "readOnly={!canWrite}",
+      "readOnly={Boolean(!canWrite)}",
+      "engagement-review-report-page.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/specialized-report-page.tsx",
+      "readOnly={!canWrite}",
+      "readOnly={true}",
+      "engagement-review-report-page.test.tsx",
+      "keeps report detail editing"
+    ],
+    [
+      "src/components/reports/specialized-report-page.tsx",
+      "loadReportPermissions(client, report.workspace_id, userId)",
+      "loadReportPermissions(client, (report.workspace_id), userId)",
+      "engagement-review-report-page.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/specialized-report-page.tsx",
+      "loadReportPermissions(client, report.workspace_id, userId)",
+      "loadReportPermissions(client, report.id, userId)",
+      "engagement-review-report-page.test.tsx",
+      "keeps report detail editing"
+    ],
+    [
+      "src/components/reports/specialized-report-page.tsx",
+      "{canWrite ? <ReportDetailControls",
+      "{(canWrite) ? <ReportDetailControls",
+      "engagement-review-report-page.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/specialized-report-page.tsx",
+      "{canWrite ? <ReportDetailControls",
+      "{true ? <ReportDetailControls",
+      "engagement-review-report-page.test.tsx",
+      "refuses report editing for wrong workspace"
+    ],
+    [
+      "src/lib/reports/report-permissions.ts",
+      "member.user_id !== userId",
+      "(member.user_id !== userId)",
+      "engagement-review-report-page.test.tsx",
+      ""
+    ],
+    [
+      "src/lib/reports/report-permissions.ts",
+      "member.user_id !== userId",
+      "false",
+      "engagement-review-report-page.test.tsx",
+      "refuses report editing for wrong user"
+    ],
+    [
+      "src/lib/reports/report-permissions.ts",
+      "member.workspace_id !== workspaceId",
+      "(member.workspace_id !== workspaceId)",
+      "engagement-review-report-page.test.tsx",
+      ""
+    ],
+    [
+      "src/lib/reports/report-permissions.ts",
+      "member.workspace_id !== workspaceId",
+      "false",
+      "engagement-review-report-page.test.tsx",
+      "refuses report editing for wrong workspace"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/_helpers.ts",
+      "rows.assumptions.filter(belongsToSet)",
+      "(rows.assumptions.filter(belongsToSet))",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/_helpers.ts",
+      "rows.assumptions.filter(belongsToSet)",
+      "rows.assumptions",
+      "report-detail-page.test.tsx",
+      "separates each scenario set and preserves its latest assumption"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/_helpers.ts",
+      "rows.packages.filter(belongsToSet)",
+      "(rows.packages.filter(belongsToSet))",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/_helpers.ts",
+      "rows.packages.filter(belongsToSet)",
+      "rows.packages",
+      "report-detail-page.test.tsx",
+      "separates each scenario set and preserves its latest assumption"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/_helpers.ts",
+      "rows.indicators.filter(belongsToSet)",
+      "(rows.indicators.filter(belongsToSet))",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/_helpers.ts",
+      "rows.indicators.filter(belongsToSet)",
+      "rows.indicators",
+      "report-detail-page.test.tsx",
+      "separates each scenario set and preserves its latest assumption"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/_helpers.ts",
+      "rows.comparisons.filter(belongsToSet)",
+      "(rows.comparisons.filter(belongsToSet))",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/_helpers.ts",
+      "rows.comparisons.filter(belongsToSet)",
+      "rows.comparisons",
+      "report-detail-page.test.tsx",
+      "separates each scenario set and preserves its latest assumption"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/_helpers.ts",
+      "maxTimestamp(...dataPackageRows.map((row) => row.updated_at ?? null))",
+      "(maxTimestamp(...dataPackageRows.map((row) => row.updated_at ?? null)))",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/_helpers.ts",
+      "maxTimestamp(...dataPackageRows.map((row) => row.updated_at ?? null))",
+      "null",
+      "report-detail-page.test.tsx",
+      "separates each scenario set and preserves its latest assumption"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/_helpers.ts",
+      "maxTimestamp(...indicatorRows.map((row) => row.snapshot_at ?? null))",
+      "(maxTimestamp(...indicatorRows.map((row) => row.snapshot_at ?? null)))",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/_helpers.ts",
+      "maxTimestamp(...indicatorRows.map((row) => row.snapshot_at ?? null))",
+      "null",
+      "report-detail-page.test.tsx",
+      "separates each scenario set and preserves its latest assumption"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/_helpers.ts",
+      "maxTimestamp(...comparisonRows.map((row) => row.updated_at ?? null))",
+      "(maxTimestamp(...comparisonRows.map((row) => row.updated_at ?? null)))",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/_helpers.ts",
+      "maxTimestamp(...comparisonRows.map((row) => row.updated_at ?? null))",
+      "null",
+      "report-detail-page.test.tsx",
+      "separates each scenario set and preserves its latest assumption"
+    ],
+    [
+      "src/test/one-pending-schema-classifier.test.ts",
+      "[\"src/app/(app)/reports/[reportId]/_components/_helpers.ts\", 1]",
+      "[\"src/app/(app)/reports/[reportId]/_components/_helpers.ts\", (1)]",
+      "one-pending-schema-classifier.test.ts",
+      ""
+    ],
+    [
+      "src/test/one-pending-schema-classifier.test.ts",
+      "[\"src/app/(app)/reports/[reportId]/_components/_helpers.ts\", 1]",
+      "[\"src/app/(app)/reports/[reportId]/_components/_helpers.ts\", 2]",
+      "one-pending-schema-classifier.test.ts",
+      "keeps the ceiling honest"
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "This page does not verify the original files or who handled them.",
+      "This page does not verify the original files or who handled them.{\" \"}",
+      "planner-pages-carry-no-build-notes.test.ts",
+      ""
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "This page does not verify the original files or who handled them.",
+      "The original files and their chain of custody remain unassessed on this page.",
+      "planner-pages-carry-no-build-notes.test.ts",
+      "puts operator vocabulary"
     ]
   ]
 }
