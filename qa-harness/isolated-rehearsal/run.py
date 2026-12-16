@@ -26,8 +26,8 @@ if os.environ.get('SCOPE') in ('controls', 'recipient461', 'delivery', 'queue','
 OVERVIEW = os.environ.get('SCOPE') == 'overview461'
 REVIEW = os.environ.get('SCOPE') == 'review461'
 if OVERVIEW:
-    PIN = 'f133a32f5eabed17820bdad202d07b480af1aab9'
-    TREE = 'c670d47ae19512dccc1dc696a704c20c693910b0'
+    PIN = 'f19a07b21d86687a0f82835f6e3ca79e3583d919'
+    TREE = '5d1fc1eae5c4782ab6a57fa08ace137121d0b8fe'
 if REVIEW:
     PIN = 'f19a07b21d86687a0f82835f6e3ca79e3583d919'
     TREE = '5d1fc1eae5c4782ab6a57fa08ace137121d0b8fe'
@@ -557,14 +557,34 @@ def crash_complete(result,folder,build,stamp):
             require(digest(original/rel)==digest(folder/rel)==h,'prior regional files')
     def ordering(r):
         require(r.get('preCrash')==dict(phaseSha=stamp['phaseSha'],regionSha=stamp['regionSha'],controls=7),'prior receipt')
-        for key in ('environment','sourcePins','synthetic','comparisons','responses','screens','artifacts','reviewNav',
+        for key in ('environment','sourcePins','synthetic','comparisons','screens','artifacts','reviewNav',
                     'reportWorkspaces','reportViewer','reportRegion'):
             require(r[key]==before[key],'prior observations')
+        # Each of four cases per width starts at Projects. Restoring the
+        # original workspace adds the ninth navigation at desktop width.
+        earlier = before['responses']
+        visits = [dict(kind='navigation', path='/projects', tab=None, width=width, via='visible existing link or tab')
+                  for width in (1440,)*4 + (390,)*4 + (1440,)]
+        require(r['responses'][:len(earlier)]==earlier, 'prior navigation')
+        require(r['responses'][len(earlier):]==visits, 'crash navigation')
         n=len(before['steps'])
-        require(r['steps'][:n]==before['steps'] and len(r['steps'])==n+10 and
-                r['steps'][n]['step']=='report-crash-seed' and r['steps'][-1]['step']=='health-crash-end'
-                and before['endedAt']<=r['steps'][n]['startedAt']<=r['steps'][-1]['startedAt']<=r['endedAt']
-                and all(s['status']=='passed' for s in r['steps'][n:]),'crash chronology')
+        phases = ['report-crash-seed'] + [
+            f'report-crash-{case}-{width}' for width in (1440,390)
+            for case in ('failed-only','older-pending','older-failed','completed-zero')] + ['health-crash-end']
+        later = r['steps'][n:]
+        require(r['steps'][:n]==before['steps'] and [s['step'] for s in later]==phases
+                and all(s['status']=='passed' for s in later),'crash chronology')
+        # Steps record whole seconds while browser snapshots include milliseconds.
+        # Lexicographic order would put 42.518Z before 42Z.
+        import datetime, re
+        def clock(value):
+            require(isinstance(value,str) and re.fullmatch(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z',value),'crash clock')
+            try:
+                return datetime.datetime.fromisoformat(value[:-1]+'+00:00')
+            except ValueError:
+                raise RuntimeError('crash clock') from None
+        times = [clock(before['endedAt'])] + [clock(s[k]) for s in later for k in ('startedAt','endedAt')] + [clock(r['endedAt'])]
+        require(times==sorted(times),'crash chronology')
         require(r['health'][:-1]==before['health'] and r['health'][-1]['commit']==PIN[:12] and
                 r['health'][-1]['expectedMigrations']==461 and r['health'][-1]['latest']==VERSION and
                 not any(r[key] for key in ('blockedRequests','console','httpErrors','findings')),'crash health')
@@ -572,7 +592,18 @@ def crash_complete(result,folder,build,stamp):
     n=proof_controls(ordering,result,[
         ('prior receipt',lambda v:v['preCrash'].update(regionSha='0'*64)),
         ('prior observations',lambda v:v['sourcePins'].clear()),
+        ('prior navigation',lambda v:v['responses'][0].update(path='/different')),
+        ('crash navigation',lambda v:v['responses'].pop()),
+        ('crash navigation',lambda v:v['responses'][-1].update(path='/different')),
+        ('crash navigation',lambda v:v['responses'][-2].update(width=1440)),
+        ('crash navigation',lambda v:v['responses'][-3].update(via='typed')),
+        ('crash navigation',lambda v:v['responses'].append(v['responses'][-1].copy())),
         ('crash chronology',lambda v:v['steps'].pop()),
+        ('crash chronology',lambda v:v['steps'][-3].update(step=v['steps'][-2]['step'])),
+        ('crash chronology',lambda v:v['steps'][-1].update(startedAt='2000-01-01T00:00:00Z')),
+        ('crash chronology',lambda v:v.update(endedAt='2000-01-01T00:00:00.900Z')),
+        ('crash clock',lambda v:v['steps'][-2].update(endedAt='2026-13-01T00:00:00Z')),
+        ('crash clock',lambda v:v['steps'][-2].update(endedAt='missing')),
         ('crash health',lambda v:v['health'][-1].update(expectedMigrations=462))])
     path='pages/report-crash.json'
     require(digest(original/'observations.json')==digest(folder/'observations.json') and

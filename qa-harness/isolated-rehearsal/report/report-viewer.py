@@ -10,13 +10,17 @@ import hashlib
 import json
 import re
 
-SOURCE_SHA256 = '01f796062565e03bb601cacef291940ae201023d3b578cf772c33a757d8c6c45'
+SOURCE_SHA256 = '442246c2dfa3cc4e7d534d684e78dd3aba7d2b52c66b5da878b31e53f5506669'
 UUID = r'[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}'
 HEX = r'[a-f0-9]{64}'
 VIEW = ('regionalIdentity', 'savedRating', 'savedCost', 'readOnly', 'readControls', 'readableEvidence', 'keyboardEvidence',
         'projectLink', 'scope', 'onlyTarget', 'otherDataAbsent', 'noCreator',
         'figuresScoped', 'cookieStable', 'shellStable', 'noSelectionWrite',
         'noUnexpectedWrite', 'noOverflow')
+DETAIL = ('cardIdentity', 'cardVisible', 'cardKeyboard', 'loadedRoute', 'loadedTitle', 'savedMetadata', 'savedEvidence', 'tabs', 'packetEvidence', 'compositionEvidence', 'historyEvidence', 'detailsAcrossTabs', 'noEditAcrossTabs', 'readableEvidence', 'noOverflow', 'cookieStable', 'shellStable', 'noSelectionWrite', 'noUnexpectedWrite', 'registryRestored', 'roleStable', 'detailControls')
+DETAIL_TAB = ('title', 'metadata', 'evidence', 'tabStructure', 'content', 'noEdits', 'otherDataAbsent',
+              'visiblePanel', 'visibleDetails', 'visibleEvidence', 'domControls', 'noOverflow',
+              'readable', 'cookieStable', 'shellStable', 'noSelectionWrite', 'noUnexpectedWrite')
 DENIED = ('freshServer', 'denied', 'noRecords', 'noCounters', 'noCreator',
           'otherDataAbsent', 'cookieStable', 'shellStable', 'noSelectionWrite',
           'noUnexpectedWrite', 'noOverflow')
@@ -277,10 +281,27 @@ def check(result, report, evidence, images, source, home, app, operator, build, 
         require(visit.get('controls') == len(keys)+1, 'runtime controls')
     require(visits[2]['navigation'] == 'retained real project Reports link, fresh reload' and
             visits[3]['navigation'] == 'real Open projects link, browser Back, fresh reload', 'denial navigation')
+    for visit in visits[:2]:
+        detail = visit['detail']
+        require(all(detail.get(k) is True for k in DETAIL), 'detail flags')
+        require(type(detail.get('controls')) is int and detail['controls'] == len(DETAIL)+1, 'detail runtime controls')
+        require(detail['entry'] == dict(pathSha256=text_hash('/reports/'+row['id']), projectSha256=text_hash(project['id']),
+                                       fragment='#report-controls', activation='Enter'), 'detail entry')
+        require(detail['returnNavigation'] == 'real Packet link, Open project link, scoped Reports link', 'detail return')
+        tabs = detail['tabsObserved']
+        require(isinstance(tabs, list) and [t['key'] for t in tabs] == ['packet', 'evidence', 'history'], 'detail tabs')
+        for tab in tabs:
+            require(all(tab.get(k) is True for k in DETAIL_TAB), 'detail tab flags')
+            require(tab['pathSha256'] == text_hash('/reports/'+row['id']) and
+                    tab['projectSha256'] == text_hash(project['id']), 'detail tab identity')
+            require(type(tab['domControlCount']) is int and tab['domControlCount'] == 11, 'detail dom controls')
+            require(type(tab['readableCount']) is int and 1 <= tab['readableCount'] <= 100, 'detail readable count')
+            if tab['key'] == 'packet':
+                require(type(tab['savedReadableCount']) is int and 1 <= tab['savedReadableCount'] <= 100, 'detail saved readable count')
     wanted = {f'screens/report-viewer-{kind}-{width}-{phase}.png': (kind, width, phase)
-              for kind, phases in (('viewer', ('project', 'registry', 'cycle', 'rating', 'cost')), ('revoked', ('denied',)))
+              for kind, phases in (('viewer', ('project', 'registry', 'cycle', 'rating', 'cost', 'detail-title', 'detail-metadata', 'detail-saved-evidence', 'detail-saved-agreement', 'detail-saved-crash', 'detail-packet', 'detail-evidence', 'detail-history')), ('revoked', ('denied',)))
               for width in (1440, 390) for phase in phases}
-    require(len(report['images']) == 12 and set(images) == set(wanted) and {v['file'] for v in report['images']} == set(wanted), 'images')
+    require(len(report['images']) == 28 and set(images) == set(wanted) and {v['file'] for v in report['images']} == set(wanted), 'images')
     for image in report['images']:
         data = images[image['file']]
         require(24 <= len(data) <= 4*1024*1024 and digest(data) == image['sha256'], 'image custody')
@@ -288,7 +309,7 @@ def check(result, report, evidence, images, source, home, app, operator, build, 
                 int.from_bytes(data[16:20], 'big') == image['width'] and int.from_bytes(data[20:24], 'big') == image['height'] and
                 100 <= image['width'] <= image['viewportWidth'] and 80 <= image['height'] <= (900 if image['viewportWidth'] == 390 else 1000) and
                 (image['case'], image['viewportWidth'], image['phase']) == wanted[image['file']], 'image geometry')
-    return dict(viewerVisits=2, revokedVisits=2, images=12, regionalViews=2, illustrative=1, safety=2, dollars2026=1200000, ownerRetained=True, removedMemberships=1,
+    return dict(viewerVisits=2, revokedVisits=2, images=28, detailVisits=2, detailTabVisits=6, detailRuntimeControls=2*(len(DETAIL)+1), regionalViews=2, illustrative=1, safety=2, dollars2026=1200000, ownerRetained=True, removedMemberships=1,
                 runtimeControls=2*(len(VIEW)+len(DENIED)+2), writeAuthorizationProved=False,
                 acceptedHosted=False, acceptanceClaim=False)
 
@@ -301,14 +322,14 @@ def verify(folder, result, app, operator, build, label, read):
     require(folder in (home/'runs'/label, home.parent.parent/'evidence/report'), 'output path')
     pin = (home/'review-pin.cjs').read_text(encoding='utf-8')
     match = re.fullmatch(r"\s*'use strict';\s*module\.exports = '([a-f0-9]{40})';\s*", pin)
-    require(match is not None and match[1] == app == 'f133a32f5eabed17820bdad202d07b480af1aab9', 'review pin')
+    require(match is not None and match[1] == app == 'f19a07b21d86687a0f82835f6e3ca79e3583d919', 'review pin')
     report = load(folder/'pages/report-viewer.json', 48000)
     source = (home/'report-viewer.cjs').read_bytes()
     require(source == (home.parent.parent/'operator/qa-harness/isolated-rehearsal/report/report-viewer.cjs').read_bytes() and
             (home/'report-viewer.py').read_bytes() == (home.parent.parent/'operator/qa-harness/isolated-rehearsal/report/report-viewer.py').read_bytes(), 'operator source')
     evidence = gather(home, folder, result, app, build, label, read)
     images = {}
-    for kind, phases in (('viewer', ('project', 'registry', 'cycle', 'rating', 'cost')), ('revoked', ('denied',))):
+    for kind, phases in (('viewer', ('project', 'registry', 'cycle', 'rating', 'cost', 'detail-title', 'detail-metadata', 'detail-saved-evidence', 'detail-saved-agreement', 'detail-saved-crash', 'detail-packet', 'detail-evidence', 'detail-history')), ('revoked', ('denied',))):
         for width in (1440, 390):
             for phase in phases:
                 name = f'screens/report-viewer-{kind}-{width}-{phase}.png'
@@ -321,6 +342,8 @@ def verify(folder, result, app, operator, build, label, read):
     observed = validate(report)
     harmless = copy.deepcopy(report)
     harmless['annotation'] = 'Unrelated annotation.'
+    harmless['visits'][0]['detail']['annotation'] = 'Unrelated detail annotation.'
+    harmless['visits'][1]['detail']['tabsObserved'][2]['annotation'] = 'Unrelated tab annotation.'
     require(validate(harmless) == observed, 'harmless control')
     mutations = [
         ('policy notices', lambda a: a.update(policyReports=[dict(surface='list',disposition='enforce',directive='script-src',blocked='eval')])),
@@ -343,6 +366,36 @@ def verify(folder, result, app, operator, build, label, read):
     for index, keys in ((0, VIEW), (2, DENIED)):
         for key in keys:
             mutations.append(('visit '+key, lambda v, i=index, k=key: v['visits'][i].update({k: False})))
+    for visit_index in (0, 1):
+        for key in DETAIL:
+            mutations.append(('detail flags', lambda v, i=visit_index, k=key: v['visits'][i]['detail'].update({k: False})))
+        for reason, patch in (
+            ('detail runtime controls', lambda d: d.update(controls=0)),
+            ('detail entry', lambda d: d['entry'].update(pathSha256='0'*64)),
+            ('detail entry', lambda d: d['entry'].update(projectSha256='0'*64)),
+            ('detail entry', lambda d: d['entry'].update(fragment='')),
+            ('detail entry', lambda d: d['entry'].update(activation='direct URL')),
+            ('detail return', lambda d: d.update(returnNavigation='bare catalog breadcrumb')),
+            ('detail tabs', lambda d: d['tabsObserved'].reverse()),
+        ):
+            mutations.append((reason, lambda v, i=visit_index, patch=patch: patch(v['visits'][i]['detail'])))
+        mutations.append(('detail saved readable count', lambda v, i=visit_index: v['visits'][i]['detail']['tabsObserved'][0].update(savedReadableCount=0)))
+        for tab_index in range(3):
+            for key in DETAIL_TAB:
+                mutations.append(('detail tab flags', lambda v, i=visit_index, t=tab_index, k=key: v['visits'][i]['detail']['tabsObserved'][t].update({k: False})))
+            for reason, patch in (
+                ('detail tab identity', lambda t: t.update(pathSha256='0'*64)),
+                ('detail tab identity', lambda t: t.update(projectSha256='0'*64)),
+                ('detail dom controls', lambda t: t.update(domControlCount=0)),
+                ('detail readable count', lambda t: t.update(readableCount=0)),
+            ):
+                mutations.append((reason, lambda v, i=visit_index, t=tab_index, patch=patch: patch(v['visits'][i]['detail']['tabsObserved'][t])))
+    # New screenshot receipts have dedicated custody controls; original image controls remain.
+    mutations.extend([
+        ('images', lambda v: v['images'].pop()),
+        ('image custody', lambda v: next(x for x in v['images'] if x['phase']=='detail-evidence').update(sha256='0'*64)),
+        ('image geometry', lambda v: next(x for x in v['images'] if x['phase']=='detail-history').update(width=1)),
+    ])
     def rejected(reason, value, proof=evidence):
         try:
             validate(value, proof)

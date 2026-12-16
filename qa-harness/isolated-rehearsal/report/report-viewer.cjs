@@ -15,6 +15,7 @@ const q = value => "'"+String(value).replaceAll("'", "''")+"'";
 const need = (value, reason) => {if (!value) throw Error('Viewer supplement: '+reason);};
 const normalized = bytes => bytes.toString('utf8').replace(/\r\n?/g,'\n');
 const VIEW = ['regionalIdentity','savedRating','savedCost','readOnly','readControls','readableEvidence','keyboardEvidence','projectLink','scope','onlyTarget','otherDataAbsent','noCreator','figuresScoped','cookieStable','shellStable','noSelectionWrite','noUnexpectedWrite','noOverflow'];
+const DETAIL = ['cardIdentity','cardVisible','cardKeyboard','loadedRoute','loadedTitle','savedMetadata','savedEvidence','tabs','packetEvidence','compositionEvidence','historyEvidence','detailsAcrossTabs','noEditAcrossTabs','readableEvidence','noOverflow','cookieStable','shellStable','noSelectionWrite','noUnexpectedWrite','registryRestored','roleStable','detailControls'];
 const DENIED = ['freshServer','denied','noRecords','noCounters','noCreator','otherDataAbsent','cookieStable','shellStable','noSelectionWrite','noUnexpectedWrite','noOverflow'];
 function run(command,args,cwd,input) {
   try {return execFileSync(command,args,{cwd,input,encoding:'utf8',timeout:45000,stdio:['pipe','pipe','pipe']}).trim();}
@@ -333,6 +334,143 @@ async function regionViewer(ctx,f,report,row) {
   await page.$eval(root,n=>{n.querySelector('[data-private-cost]')?.removeAttribute('data-private-cost');n.removeAttribute('data-private-rtp-viewer');});
 }
 
+
+// Open only the existing C report card. This adds reads, not fixtures or writes.
+async function reportDetail(ctx,s,f,report,state,row) {
+  const {page}=ctx, start=mark(state), detail={tabsObserved:[]}, target='/reports/'+f.r;
+  const cards=await page.$$('main a.module-record-row'), matches=[];
+  for(const card of cards) if(await card.evaluate((n,{target,p,title})=>{
+    const u=new URL(n.href);
+    return n.querySelector('h3.module-record-title')?.innerText.trim()===title && u.origin===location.origin &&
+      u.pathname===target && [...u.searchParams].length===1 && u.searchParams.get('projectId')===p && u.hash==='#report-controls';
+  },{target,p:f.p,title:f.title}))matches.push(card);
+  detail.cardIdentity=cards.length===1 && matches.length===1;need(detail.cardIdentity,'detail unique identity card');
+  const card=matches[0], href=await card.evaluate(n=>n.href), entry=new URL(href);
+  await card.evaluate(n=>n.scrollIntoView({block:'center',behavior:'instant'}));
+  detail.cardVisible=await card.evaluate(n=>{
+    const b=n.getBoundingClientRect();return n.checkVisibility({visibilityProperty:true,opacityProperty:true}) &&
+      b.width>0 && b.height>0 && b.left>=0 && b.right<=innerWidth && b.top>=0 && b.bottom<=innerHeight &&
+      n.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2));
+  });need(detail.cardVisible,'detail visible card');
+  await card.focus();detail.cardKeyboard=await card.evaluate(n=>document.activeElement===n);need(detail.cardKeyboard,'detail card focus');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(h=>location.href===h,{timeout:30000},href);await ctx.B.settle(page,400);
+  detail.loadedRoute=page.url()===href;
+  detail.entry={pathSha256:sha(entry.pathname),projectSha256:sha(entry.searchParams.get('projectId')),fragment:entry.hash,activation:'Enter'};
+  // A typed URL or hidden panel is not a tab visit. Validate each real href first.
+  const inspect=async key=>page.$eval('main',(main,{key,title,project,workspace,p,r,excluded})=>{
+    const norm=n=>n?.textContent.replace(/\s+/g,' ').trim()||'';
+    const root=main.querySelector('h1')?.closest('section.module-page');
+    if(!root)throw Error('Viewer supplement: detail report root');
+    function read(n) {
+      const all=selector=>[...n.querySelectorAll(selector)],one=selector=>{const v=all(selector);return v.length===1?v[0]:null;};
+      const details=one('article[aria-label="Read-only report details"]'),saved=one('article[aria-label="Saved report evidence"]');
+      const dd=id=>norm(details?.querySelector('#detail-'+id+' dd'));
+      const metadata=!!details && norm(details).includes('This report is read-only for your account.') &&
+        !details.querySelector('[role="alert"]') && dd('title')===title && dd('summary')==='No summary recorded.' && dd('status')==='Draft';
+      const evidence=!!saved && norm(saved).includes('These selections reflect the latest saved report.') &&
+        norm(saved.querySelector('[aria-label="Saved model citations"]')).includes('No model citations are available from the sources that loaded.') &&
+        norm(saved.querySelector('[aria-label="Saved model citations"]')).includes('Use these model runs only for screening.') &&
+        norm(saved.querySelector('[aria-label="Saved dual-model agreement"]')).includes('Agreement measures methodological sensitivity, not accuracy. The two model volumes are never averaged.') &&
+        norm(saved.querySelector('[aria-label="Saved dual-model agreement"]')).includes('No comparison results are available from the sources that loaded.') &&
+        norm(saved.querySelector('[aria-label="Saved dual-model agreement"]')).includes('No corridors are selected in the saved report.') &&
+        norm(saved.querySelector('[aria-label="Saved orthophoto evidence"]')).includes('No orthophoto preview is selected in the saved report.') &&
+        norm(saved.querySelector('[aria-label="Saved crash evidence"]')).includes('No crash acquisition is selected in the saved report.');
+      const triggers=all('nav[aria-label="Report sections"] a[data-page-tab]');
+      const tabStructure=triggers.length===3 && triggers.every((a,i)=>{
+        const expected=['packet','evidence','history'][i],u=new URL(a.href);
+        return norm(a)===['Packet','Evidence','History'][i] && a.dataset.pageTab===expected &&
+          u.origin===location.origin && u.pathname==='/reports/'+r && u.hash==='' && [...u.searchParams].length===2 &&
+          u.searchParams.get('projectId')===p && u.searchParams.get('tab')===expected &&
+          (a.getAttribute('aria-current')==='page')===(expected===key) && a.dataset.state===(expected===key?'active':'inactive');
+      });
+      const open=one('[data-page-tab-panel="'+key+'"][data-page-tab-panel-state="open"]'),text=norm(open);
+      const summary=label=>{const a=all('[data-page-tab-panel="packet"] .module-summary-card').filter(v=>norm(v.querySelector('.module-summary-label'))===label);return a.length===1?norm(a[0].querySelector('.module-summary-value')):null;};
+      const content=key==='packet' ? summary('Project')===project && summary('Workspace')===workspace && summary('Linked runs')==='0' && summary('Generated')==='Not yet' && text.includes('Packet release review') :
+        key==='evidence' ? text.includes('Packet sections') && text.includes('0/0 enabled') && text.includes('No linked runs') && text.includes('Generated artifacts') && text.includes('No artifacts yet') :
+        text.includes('Audit trail') && text.includes('No linked model run') && text.includes('This packet does not cite a model run, so there is no run gate to list.');
+      const editors=all('form,input,select,textarea,[role="textbox"],[contenteditable="true"],[contenteditable=""],dialog[open]');
+      const writeControls=all('button,[role="button"],a[href]').some(a=> /^(?:save|edit|generate|regenerate|attach|remove|accept|reject|clear saved|review and save)\b/i.test(norm(a)) ||
+        /\/api\/reports\/[^/]+\/(?:generate|sections|runs|narrative)/.test(a.getAttribute('href')||''));
+      return {title:norm(one('h1'))===title,metadata,evidence,tabStructure,content,
+        noEdits:editors.length===0 && !writeControls && !all('h2').some(h=>/^(Edit and generate|Edit report details)$/.test(norm(h))),
+        otherDataAbsent:excluded.every(t=>!norm(n).includes(t))};
+    }
+    const observed=read(root),same=root.cloneNode(true);same.classList.add('private-harmless-note');
+    const equal=a=>JSON.stringify(a)===JSON.stringify(observed);
+    const controls=[equal(read(same))];
+    const changed=(mutate,flag)=>{const clone=root.cloneNode(true);return mutate(clone) && read(clone)[flag]===false;};
+    controls.push(changed(n=>{const h=n.querySelector('h1');if(!h)return false;h.textContent='Different report';return true;},'title'));
+    controls.push(changed(n=>{const d=n.querySelector('#detail-status dd');if(!d)return false;d.textContent='Generated';return true;},'metadata'));
+    controls.push(changed(n=>{const d=n.querySelector('#detail-title dd');if(!d)return false;d.textContent='Different report';return true;},'metadata'));
+    controls.push(changed(n=>{const d=n.querySelector('#detail-summary dd');if(!d)return false;d.textContent='Different saved summary';return true;},'metadata'));
+    controls.push(changed(n=>{const d=n.querySelector('[aria-label="Saved crash evidence"]');if(!d)return false;d.remove();return true;},'evidence'));
+    controls.push(changed(n=>{const d=n.querySelector('[aria-label="Saved model citations"]');if(!d)return false;d.textContent='No evidence';return true;},'evidence'));
+    controls.push(changed(n=>{const a=n.querySelector('a[data-page-tab="'+key+'"]');if(!a)return false;a.setAttribute('aria-current','false');return true;},'tabStructure'));
+    controls.push(changed(n=>{n.append(document.createElement('input'));return true;},'noEdits'));
+    controls.push(changed(n=>{const a=document.createElement('button');a.textContent='Generate PDF packet';n.append(a);return true;},'noEdits'));
+    controls.push(changed(n=>{const d=n.querySelector('[data-page-tab-panel="'+key+'"]');if(!d)return false;d.replaceChildren();return true;},'content'));
+    const panel=root.querySelector('[data-page-tab-panel="'+key+'"][data-page-tab-panel-state="open"]');
+    return {...observed,visiblePanel:!!panel && getComputedStyle(panel).display!=='none' && !![...panel.querySelectorAll('h2')].find(h=>h.checkVisibility({visibilityProperty:true,opacityProperty:true})),
+      visibleDetails:!!root.querySelector('[aria-label="Read-only report details"]')?.checkVisibility({visibilityProperty:true,opacityProperty:true}),
+      visibleEvidence:!!root.querySelector('[aria-label="Saved report evidence"]')?.checkVisibility({visibilityProperty:true,opacityProperty:true}),
+      domControls:controls.length===11 && controls.every(Boolean),domControlCount:controls.length,
+      noOverflow:document.documentElement.scrollWidth<=innerWidth+1};
+  },{key,title:f.title,project:f.project,workspace:f.name,p:f.p,r:f.r,excluded:report.excludedTitles});
+  for(const [key,label] of [['packet','Packet'],['evidence','Evidence'],['history','History']]) {
+    const selector='nav[aria-label="Report sections"] a[data-page-tab="'+key+'"]', links=await page.$$(selector);
+    need(links.length===1,'detail unique visible tab');
+    const route=await links[0].evaluate((n,{target,p})=>{const u=new URL(n.href);return u.origin===location.origin && u.pathname===target &&
+      u.hash==='' && [...u.searchParams].length===2 && u.searchParams.get('projectId')===p && u.searchParams.get('tab')===n.dataset.pageTab?u.pathname+u.search:null;},{target,p:f.p});
+    need(route,'detail scoped tab href');await link(ctx,selector,route,label);
+    const observed=await inspect(key);
+    for (const [field,value] of Object.entries(observed)) {
+      need(field==='domControlCount'?value===11:value===true,'detail '+key+' '+field);
+    }
+    const u=new URL(page.url());need(u.origin===ORIGIN && u.pathname===target && u.searchParams.get('projectId')===f.p && u.searchParams.get('tab')===key && !u.hash,'detail loaded tab');
+    observed.key=key;observed.pathSha256=sha(u.pathname);observed.projectSha256=sha(u.searchParams.get('projectId'));
+    const panel='[data-page-tab-panel="'+key+'"][data-page-tab-panel-state="open"]';
+    const readable=await require('./report-region.cjs').keyText(ctx,panel+' h2');
+    observed.readableCount=readable.count;observed.readable=readable.ok && readable.count>0;
+    if(key==='packet') {
+      const savedText=await require('./report-region.cjs').keyText(ctx,'article[aria-label="Saved report evidence"] h2,article[aria-label="Saved report evidence"] h3,article[aria-label="Saved report evidence"] p');
+      observed.readable=observed.readable && savedText.ok;
+      observed.savedReadableCount=savedText.count;
+      for(const [phase,selector] of [['detail-title','main h1'],['detail-metadata','article[aria-label="Read-only report details"]'],['detail-saved-evidence','article[aria-label="Saved report evidence"] [aria-label="Saved model citations"]'],['detail-saved-agreement','article[aria-label="Saved report evidence"] [aria-label="Saved dual-model agreement"]'],['detail-saved-crash','article[aria-label="Saved report evidence"] [aria-label="Saved crash evidence"]']]) {
+        const text=await require('./report-region.cjs').keyText(ctx,selector+(phase==='detail-metadata'?' dd':phase.startsWith('detail-saved-')?' p':''));
+        observed.readable=observed.readable && text.ok;
+        await page.$eval(selector,n=>n.scrollIntoView({block:'center',behavior:'instant'}));await image(ctx,report,row,phase);
+      }
+    }
+    await page.$eval(panel+' h2',n=>n.scrollIntoView({block:'center',behavior:'instant'}));await image(ctx,report,row,'detail-'+key);
+    await stable(ctx,state,start,observed);detail.tabsObserved.push(observed);
+    need(s.sql(f.proof())==='2|1|1|1|1' && s.sql(s.protectedSql+';')===s.before && s.sql(f.immutableSql+';')===f.immutable,'detail read preserves roles and rows');
+  }
+  const tabs=detail.tabsObserved;
+  Object.assign(detail,{loadedTitle:tabs.every(t=>t.title),savedMetadata:tabs.every(t=>t.metadata),savedEvidence:tabs.every(t=>t.evidence),tabs:tabs.every(t=>t.tabStructure && t.visiblePanel),
+    packetEvidence:tabs[0].content,compositionEvidence:tabs[1].content,historyEvidence:tabs[2].content,
+    detailsAcrossTabs:tabs.every(t=>t.visibleDetails && t.visibleEvidence),noEditAcrossTabs:tabs.every(t=>t.noEdits),
+    readableEvidence:tabs.every(t=>t.readable),noOverflow:tabs.every(t=>t.noOverflow),detailControls:tabs.every(t=>t.domControls)});
+  // The breadcrumb returns to the active workspace's catalog. Use the real
+  // Packet > Open project > Reports for this project path to restore C's list.
+  const packet=await page.$('nav[aria-label="Report sections"] a[data-page-tab="packet"]');need(packet,'detail return Packet link');
+  const packetRoute=await packet.evaluate(n=>{const u=new URL(n.href);return u.pathname+u.search;});
+  await link(ctx,'nav[aria-label="Report sections"] a[data-page-tab="packet"]',packetRoute,'Packet');
+  await link(ctx,'[data-page-tab-panel="packet"] a[href="/projects/'+f.p+'"]','/projects/'+f.p,'Open project');
+  const registry='/reports?projectId='+f.p;
+  await link(ctx,'nav[aria-label="Related work"] a[href="'+registry+'"]',registry,'Reports for this project');
+  detail.registryRestored=await page.$eval('main',(n,{title,name,r,p})=>{
+    const cards=[...n.querySelectorAll('a.module-record-row')];if(cards.length!==1)return false;const u=new URL(cards[0].href);
+    return n.querySelector('h1')?.innerText.trim()==='Reports' && n.innerText.includes('Project reports in '+name+'. Your active workspace stays the same.') &&
+      cards[0].querySelector('h3.module-record-title')?.innerText.trim()===title && u.pathname==='/reports/'+r && u.searchParams.get('projectId')===p;
+  },{title:f.title,name:f.name,r:f.r,p:f.p});
+  detail.returnNavigation='real Packet link, Open project link, scoped Reports link';
+  await stable(ctx,state,start,detail);
+  detail.cookieStable=detail.cookieStable && tabs.every(t=>t.cookieStable);detail.shellStable=detail.shellStable && tabs.every(t=>t.shellStable);
+  detail.noSelectionWrite=detail.noSelectionWrite && tabs.every(t=>t.noSelectionWrite);detail.noUnexpectedWrite=detail.noUnexpectedWrite && tabs.every(t=>t.noUnexpectedWrite);
+  detail.roleStable=s.sql(f.proof())==='2|1|1|1|1';flags(detail,DETAIL);detail.controls=controls(detail,DETAIL);row.detail=detail;
+}
+
 async function viewer(ctx,s,f,report,state,width) {
   need(s.sql(f.proof())==='2|1|1|1|1','viewer role');
   await projectPage(ctx,s,f,state,width);
@@ -350,7 +488,8 @@ async function viewer(ctx,s,f,report,state,width) {
       figuresScoped:JSON.stringify(figures)==='["1","0","0","0"]',noOverflow:document.documentElement.scrollWidth<=innerWidth+1};
   },{p:f.p,r:f.r,name:f.name,title:f.title,excluded:report.excludedTitles}));
   await stable(ctx,state,start,row);flags(row,VIEW);row.controls=controls(row,VIEW);
-  await image(ctx,report,row,'registry');report.visits.push(row);
+  await image(ctx,report,row,'registry');
+  await reportDetail(ctx,s,f,report,state,row);report.visits.push(row);
   need(s.sql(s.protectedSql+';')===s.before && s.sql(f.immutableSql+';')===f.immutable,'viewer read preserves rows');
 }
 async function deny(ctx,s,f,report,state,width,back=false) {
@@ -398,7 +537,7 @@ async function exercise(ctx,pins,gate) {
   const state={switching:false,switches:0,posts:0,cookies:0,bad:0};
   const request=req=>{const u=new URL(req.url()),m=req.method();if(m==='POST' && u.href===ORIGIN+'/api/workspaces/active' && req.redirectChain().length===0) {state.posts++;if(!state.switching)state.bad++;} else if(!['GET','HEAD'].includes(m) && !Notices.record(req,report,[s.p,f?.p]))state.bad++;};
   const response=res=>{if(new RegExp('(?:^|[\\n,]\\s*)'+COOKIE+'=').test(res.headers()['set-cookie']||''))state.cookies++;};
-  const save=()=>{need(Buffer.byteLength(JSON.stringify(report))<=48000,'bounded report');fs.writeFileSync(file,JSON.stringify(report,null,2)+'\n');ctx.checkpoint('Viewer supplement checkpoint');};
+  const save=()=>{const body=JSON.stringify(report)+'\n';need(Buffer.byteLength(body)<=48000,'bounded report');fs.writeFileSync(file,body);ctx.checkpoint('Viewer supplement checkpoint');};
   let f=null,failed=false;fs.writeFileSync(file,JSON.stringify(report,null,2)+'\n',{flag:'wx'});page.on('request',request);page.on('response',response);
   try {
     await ctx.step('report-viewer-seed',async()=>{f=fixture(s);report.fixture={workspaceSha256:sha(f.w),projectSha256:sha(f.p),reportSha256:sha(f.r),ownerSha256:sha(s.second),viewerSha256:sha(s.actor),cycleSha256:sha(f.cycleId),linkSha256:sha(f.linkId),workspaces:1,projects:1,reports:1,cycles:1,links:1};report.fixtureImmutableSha256=f.immutable;

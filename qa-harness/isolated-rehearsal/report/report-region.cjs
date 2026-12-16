@@ -67,7 +67,7 @@ function snapshot(names,workspaces,actors,ignoreViewer=null) {
 }
 function bound(ctx,pins,gate) {
   const {observations:obs,ids,inputs,out}=ctx, env=obs.environment;
-  need(APP==='f133a32f5eabed17820bdad202d07b480af1aab9','reviewed application pin');
+  need(APP==='f19a07b21d86687a0f82835f6e3ca79e3583d919','reviewed application pin');
   const root=path.resolve(__dirname,'../..'), operator=path.join(root,'operator'), label=path.basename(out);
   need(process.platform==='linux' && process.env.CI==='true' && process.env.GITHUB_ACTIONS==='true' && process.env.RUNNER_OS==='Linux' &&
     process.env.REVIEW_SCOPE==='overview461' && process.env.REVIEW_APP===APP && /^[a-f0-9]{40}$/.test(APP) &&

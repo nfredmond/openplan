@@ -11,8 +11,8 @@ import json
 import re
 import runpy
 
-APP = 'f133a32f5eabed17820bdad202d07b480af1aab9'
-SOURCE_SHA256 = 'e3c473d11ac0e707c11277dd208092ab24ed93aba457254630487ca17fd7ddeb'
+APP = 'f19a07b21d86687a0f82835f6e3ca79e3583d919'
+SOURCE_SHA256 = '16604076901032148bf60c48a48052bfa33369b5e67c572bb25697f0c3c5e772'
 HEX = r'[a-f0-9]{64}'
 UUID = r'[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}'
 FLAGS = ('realNavigation', 'counts', 'cycleIdentity', 'otherCycleExcluded',
