@@ -98,6 +98,17 @@ describe("Grants reimbursement triage counts and linkage copy", () => {
     expect(statusAdvance).toHaveBeenCalledWith(expect.objectContaining({ currentStatus: "submitted", invoiceId: "draft-1", canWrite: true }));
   });
 
+  it("keeps date-only invoice deadlines on the recorded day without adding a time", () => {
+    const records = [invoice({ due_date: "2026-12-01" })];
+    const view = render(<GrantsReimbursementTriageSection {...props(records)}
+      workspaceCalendar={{ timeZone: "America/Los_Angeles", source: "workspace_setting" }} />);
+    expect(screen.getByText("Due 2026-12-01")).toBeInTheDocument();
+    view.rerender(<GrantsReimbursementTriageSection {...props(records)} workspaceCalendar={null} />);
+    expect(screen.getByText("Due 2026-12-01")).toBeInTheDocument();
+    view.rerender(<GrantsReimbursementTriageSection {...props()} />);
+    expect(screen.getByText("Due Not set")).toBeInTheDocument();
+  });
+
   it("shows one unlinked draft as a displayed follow-up without claiming award money", () => {
     render(<GrantsReimbursementTriageSection {...props()} />);
     expect(screen.getByRole("heading", { name: "Reimbursements to review" })).toBeInTheDocument();

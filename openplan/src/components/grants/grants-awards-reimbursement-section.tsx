@@ -1,4 +1,4 @@
-import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { comparableAwardFunding, comparableFundingText } from "@/lib/grants/award-handoff";
 import { AwardFundingFacts } from "@/components/grants/award-funding-facts";
 import Link from "next/link";
@@ -22,7 +22,6 @@ import type { BillingInvoiceRow, FundingAwardRow } from "@/lib/grants/page-helpe
 import { summarizeGrantsReimbursement } from "@/lib/grants/reimbursement-summary";
 import {
   formatCurrency,
-  formatDateTime,
   getReimbursementActionLabel,
   isDecisionSoon,
   isInvoiceOverdue,
@@ -62,13 +61,16 @@ export type ReimbursementComposerStack = {
   nextObligationAward: { id: string } | null;
 };
 
-function obligationLabel({ awards, summary, nextObligationAward, obligationDatesUnavailable }: ProjectFundingStack) {
+function obligationLabel(
+  { awards, summary, nextObligationAward, obligationDatesUnavailable }: ProjectFundingStack,
+  workspaceCalendar: WorkspaceCalendar | null
+) {
   if (obligationDatesUnavailable) return "Obligation dates unavailable";
   if (awards.some((award) => award.latest_handoff_revision_id || award.current_handoff_revision_id)) {
     return "Check obligation dates in the award conditions";
   }
   if (nextObligationAward && summary.nextObligationAt) {
-    return `Next obligation ${nextObligationAward.title} · ${formatDateTime(summary.nextObligationAt)}`;
+    return `Next obligation ${nextObligationAward.title} · ${formatWorkspaceRecordTime(summary.nextObligationAt, workspaceCalendar)}`;
   }
   if (summary.obligationMetCount === awards.length && summary.latestObligationMetOn) {
     return `${awards.length === 1 ? "Obligated" : "All obligated, latest"} on ${summary.latestObligationMetOn}`;
@@ -336,7 +338,7 @@ export function GrantsAwardsReimbursementSection({
                     <div className="space-y-1.5">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <h3 className="module-record-title">{item.project.name}</h3>
-                        <p className="module-record-stamp">Updated {formatDateTime(item.latestAwardUpdatedAt)}</p>
+                        <p className="module-record-stamp min-w-0 break-words whitespace-normal">Updated {formatWorkspaceRecordTime(item.latestAwardUpdatedAt, workspaceCalendar)}</p>
                       </div>
                       <p className="module-record-summary">{presentation.reimbursementReason}</p>
                     </div>
@@ -353,7 +355,7 @@ export function GrantsAwardsReimbursementSection({
                       {presentation.retentionHeld ? <span className="module-record-chip">Held from paid requests {formatCurrency(presentation.retentionHeld)}</span> : null}
                       {presentation.overClaimedAmount ? <span className="module-record-chip">Above individual ceilings {formatCurrency(presentation.overClaimedAmount)}</span> : null}
                       {presentation.hasReleasedBalance ? <span className="module-record-chip">Released balance {presentation.releasedAmount === null ? "Unassessed" : formatCurrency(presentation.releasedAmount)}</span> : null}
-                      <span className="module-record-chip">{obligationLabel(item)}</span>
+                      <span className="module-record-chip">{obligationLabel(item, workspaceCalendar)}</span>
                     </div>
 
                     <div className="mt-4 flex flex-wrap gap-3 text-sm font-semibold">
@@ -380,6 +382,7 @@ export function GrantsAwardsReimbursementSection({
                       close-out route had no caller anywhere in the app.
                     */}
                     <FundingAwardCloseoutPanel
+                      workspaceCalendar={workspaceCalendar}
                       projectName={item.project.name}
                       awards={item.awards.map((award) => ({
                         id: award.id,

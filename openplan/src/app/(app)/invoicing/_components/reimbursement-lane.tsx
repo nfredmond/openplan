@@ -1,4 +1,4 @@
-import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { formatWorkspaceRecordTime, loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { ManagedInvoiceFacts } from "@/components/grants/managed-invoice-facts";
 import { InvoiceRegisterAmounts } from "@/components/invoicing/invoice-register-amounts";
 import Link from "next/link";
@@ -829,8 +829,8 @@ export async function ReimbursementLane({
                       <StatusBadge tone={riskState.tone === "danger" ? "danger" : "warning"}>Needs relink</StatusBadge>
                     ) : null}
                     {riskState.title ? <StatusBadge tone={riskState.tone ?? "neutral"}>{riskState.title}</StatusBadge> : null}
-                    <p className="text-label text-muted-foreground">
-                      {invoice.created_at ? new Date(invoice.created_at).toLocaleString("en-US") : "N/A"}
+                    <p className="min-w-0 break-words text-xs text-muted-foreground">
+                      {invoice.created_at ? `Recorded ${formatWorkspaceRecordTime(invoice.created_at, workspaceCalendar)}` : "Entry time not recorded"}
                     </p>
                   </div>
                   <div className="mt-3 grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-start">

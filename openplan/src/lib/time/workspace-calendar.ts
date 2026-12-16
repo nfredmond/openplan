@@ -203,6 +203,16 @@ export function timeZoneInputLabel(calendar: WorkspaceCalendar | null | undefine
   return calendar.timeZone;
 }
 
+/** Label the clock used for an event, including when the workspace lookup failed. */
+export function formatWorkspaceRecordTime(
+  value: string | null | undefined,
+  calendar: WorkspaceCalendar | null
+): string {
+  if (!value) return "date not recorded";
+  const label = calendar ? timeZoneInputLabel(calendar) : "UTC, workspace calendar unavailable";
+  return formatRecordedMoment(value, calendar?.timeZone ?? UTC_TIME_ZONE, label) ?? "date unavailable";
+}
+
 /** Whether a value is a calendar day (`YYYY-MM-DD`) rather than an instant. */
 export function isDateOnly(value: string | null | undefined): boolean {
   return typeof value === "string" && DATE_ONLY.test(value.trim());

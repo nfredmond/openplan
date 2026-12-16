@@ -182,6 +182,32 @@ describe("the reimbursement lane's 'Net requested' tile", () => {
     invoicesLimitMock.mockResolvedValue({ data: INVOICE_ROWS, error: null });
   });
 
+  it("labels the invoice entry time in the same workspace calendar as the grant", async () => {
+    workspaceMaybeSingleMock.mockResolvedValue({ data: { time_zone: "America/Denver", home_country_code: "US" }, error: null });
+    invoicesLimitMock.mockResolvedValue({ data: [
+      invoiceRow({ created_at: "2026-12-16T03:11:31Z", invoice_date: "2026-12-15", due_date: "2026-12-31" }),
+    ], error: null });
+    await renderLane();
+    expect(workspaceSelectMock).toHaveBeenCalledWith("time_zone, home_country_code");
+    expect(workspaceEqMock).toHaveBeenCalledWith("id", "workspace-1");
+    expect(invoicesSelectMock.mock.calls[0][0].split(", ")).toContain("created_at");
+    expect(screen.getByText("Recorded December 15, 2026 at 20:11 (America/Denver)")).toBeInTheDocument();
+    expect(screen.getByText("Invoice date 2026-12-15")).toBeInTheDocument();
+    expect(screen.getByText("Due 2026-12-31")).toBeInTheDocument();
+  });
+
+  it("keeps a missing invoice timestamp distinct from an unavailable workspace calendar", async () => {
+    workspaceMaybeSingleMock.mockResolvedValue({ data: null, error: { message: "private calendar error" } });
+    invoicesLimitMock.mockResolvedValue({ data: [
+      invoiceRow({ id: "first", invoice_number: "A", created_at: "2026-12-16T03:11:31Z" }),
+      invoiceRow({ id: "second", invoice_number: "B", created_at: null }),
+    ], error: null });
+    await renderLane();
+    expect(screen.getByText("Recorded December 16, 2026 at 03:11 (UTC, workspace calendar unavailable)")).toBeInTheDocument();
+    expect(screen.getByText("Entry time not recorded")).toBeInTheDocument();
+    expect(screen.queryByText(/private calendar error/)).toBeNull();
+  });
+
   it("shows what was claimed, not what the register totals", async () => {
     await renderLane();
 

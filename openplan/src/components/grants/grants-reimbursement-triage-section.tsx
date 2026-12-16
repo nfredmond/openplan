@@ -15,7 +15,6 @@ import { buildInvoiceTriageHref } from "@/lib/invoicing/triage-links";
 import type { BillingInvoiceRow, FundingAwardRow } from "@/lib/grants/page-helpers";
 import {
   formatCurrency,
-  formatDateTime,
   formatInvoiceQueueReason,
   isInvoiceOverdue,
   titleize,
@@ -192,7 +191,7 @@ export function GrantsReimbursementTriageSection({
                     {!invoice.funding_award_id && exactMatchFundingAward ? (
                       <span className="module-record-chip">Possible award match {exactMatchFundingAward.title} (not linked)</span>
                     ) : null}
-                    <span className="module-record-chip">Due {formatDateTime(invoice.due_date)}</span>
+                    <span className="module-record-chip">Due {invoice.due_date ?? "Not set"}</span>
                     <span className="module-record-chip">Net {formatCurrency(invoice.net_amount ?? invoice.amount)}</span>
                   </div>
 

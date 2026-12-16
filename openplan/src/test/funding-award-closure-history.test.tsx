@@ -41,6 +41,23 @@ beforeEach(() => {
 });
 
 describe("discoverable retained award transition reader", () => {
+  it("shows current workspace dates beside both retained instants without rewriting them", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response(history([receipt, reopen]))));
+    render(<FundingAwardCloseoutPanel projectName="Western crossing" awards={[{
+      id: AWARD, title: "Open award", spendingStatus: "active",
+    }]} canClose={false} workspaceCalendar={{ timeZone: "Pacific/Auckland", source: "workspace_setting" }} />);
+    showHistory();
+    await screen.findByText("Reopened (reopen)");
+    const rows = within(section()).getAllByRole("listitem");
+    expect(rows[0]).toHaveTextContent("October 20, 2026 at 00:01 (Pacific/Auckland)");
+    expect(rows[1]).toHaveTextContent("October 20, 2026 at 00:02 (Pacific/Auckland)");
+    expect(rows[1]).toHaveTextContent("Previous closure October 20, 2026 at 00:01 (Pacific/Auckland)");
+    expect(rows[0]).toHaveTextContent(receipt.created_at);
+    expect(rows[1]).toHaveTextContent(reopen.created_at);
+    expect(rows[1]).toHaveTextContent("Previous closure timestamp: " + receipt.created_at);
+    expect(screen.queryByRole("button", { name: "Close out award" })).toBeNull();
+  });
+
   it("loads only through the normal trigger and shows exact values, provenance and escaped note text", async () => {
     const fetchMock = vi.fn().mockResolvedValue(response(history([receipt, reopen])));
     vi.stubGlobal("fetch", fetchMock);
