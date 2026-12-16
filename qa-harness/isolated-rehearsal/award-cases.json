@@ -41,7 +41,21 @@
     "billing-invoices-route.test.ts",
     "financial-agent-payload-binding.test.ts",
     "invoicing-read-failures.test.tsx",
-    "a-claim-above-the-award-needs-a-note.test.ts"
+    "a-claim-above-the-award-needs-a-note.test.ts",
+    "workspace-operations-summary.test.ts",
+    "workspace-summary.test.ts",
+    "assistant-module-lane-context.test.ts",
+    "assistant-module-lane-operations.test.ts",
+    "assistant-context-load.test.ts",
+    "assistant-operations-funding.test.ts",
+    "assistant-project-funding-operations.test.ts",
+    "assistant-respond.test.ts",
+    "grants-links.test.ts",
+    "a-passed-close-date-is-not-closing-soon.test.ts",
+    "grant-facts-say-a-close-date-has-passed.test.ts",
+    "secondary-funding-readers-preserve-award-controls.test.ts",
+    "dashboard-page.test.tsx",
+    "assistant-chat-context.test.ts"
   ],
   "lint": [
     "src/test/reimbursement-worksheet.test.ts",
@@ -80,7 +94,18 @@
     "src/test/planner-copy-says-the-plain-thing.test.ts",
     "src/app/(app)/invoicing/_components/reimbursement-lane.tsx",
     "src/test/financial-agent-payload-binding.test.ts",
-    "src/test/a-claim-above-the-award-needs-a-note.test.ts"
+    "src/test/a-claim-above-the-award-needs-a-note.test.ts",
+    "src/lib/operations/workspace-summary.ts",
+    "src/test/workspace-operations-summary.test.ts",
+    "src/lib/assistant/context.ts",
+    "src/lib/operations/funding-decision-status.ts",
+    "src/test/assistant-module-lane-context.test.ts",
+    "src/test/assistant-module-lane-operations.test.ts",
+    "src/test/helpers/workspace-operations-stub.ts",
+    "src/test/workspace-summary.test.ts",
+    "src/lib/assistant/chat-context.ts",
+    "src/lib/assistant/operations.ts",
+    "src/lib/assistant/respond.ts"
   ],
   "cases": [
     [
@@ -1923,6 +1948,566 @@
       ".filter(\"invoice_date\", invoice.invoice_date == null ? \"is\" : \"eq\", \"2026-12-02\")",
       "a-claim-above-the-award-needs-a-note.test.ts",
       "checks a claimed request relinked to another award, and saves the relink with a note"
+    ],
+    [
+      "src/components/grants/grants-reimbursement-triage-section.tsx",
+      "className=\"max-w-full whitespace-normal\"",
+      "className=\"whitespace-normal max-w-full\"",
+      "grants-reimbursement-triage-section.test.tsx",
+      ""
+    ],
+    [
+      "src/components/grants/grants-reimbursement-triage-section.tsx",
+      "className=\"max-w-full whitespace-normal\"",
+      "className=\"whitespace-nowrap\"",
+      "grants-reimbursement-triage-section.test.tsx",
+      "keeps the full award name"
+    ],
+    [
+      "src/components/grants/grants-reimbursement-triage-section.tsx",
+      "module-record-main grid-cols-1 [overflow-wrap:anywhere]",
+      "module-record-main [overflow-wrap:anywhere] grid-cols-1",
+      "grants-reimbursement-triage-section.test.tsx",
+      ""
+    ],
+    [
+      "src/components/grants/grants-reimbursement-triage-section.tsx",
+      "module-record-main grid-cols-1 [overflow-wrap:anywhere]",
+      "module-record-main grid-cols-1",
+      "grants-reimbursement-triage-section.test.tsx",
+      "keeps the full award name"
+    ],
+    [
+      "src/components/grants/grants-reimbursement-triage-section.tsx",
+      "module-record-title min-w-0",
+      "min-w-0 module-record-title",
+      "grants-reimbursement-triage-section.test.tsx",
+      ""
+    ],
+    [
+      "src/components/grants/grants-reimbursement-triage-section.tsx",
+      "module-record-title min-w-0",
+      "module-record-title",
+      "grants-reimbursement-triage-section.test.tsx",
+      "keeps the full award name"
+    ],
+    [
+      "src/components/grants/grants-reimbursement-triage-section.tsx",
+      "mt-4 flex min-w-0 flex-wrap items-start gap-3 text-sm font-semibold [&>*]:max-w-full",
+      "mt-4 flex flex-wrap min-w-0 items-start gap-3 text-sm font-semibold [&>*]:max-w-full",
+      "grants-reimbursement-triage-section.test.tsx",
+      ""
+    ],
+    [
+      "src/components/grants/grants-reimbursement-triage-section.tsx",
+      "mt-4 flex min-w-0 flex-wrap items-start gap-3 text-sm font-semibold [&>*]:max-w-full",
+      "mt-4 flex min-w-0 flex-wrap items-start gap-3 text-sm font-semibold",
+      "grants-reimbursement-triage-section.test.tsx",
+      "keeps the full award name"
+    ],
+    [
+      "src/lib/operations/workspace-summary.ts",
+      "formatMoney(outstandingReimbursementAmount, { precision: \"cents\" })",
+      "(formatMoney(outstandingReimbursementAmount, { precision: \"cents\" }))",
+      "workspace-operations-summary.test.ts",
+      ""
+    ],
+    [
+      "src/lib/operations/workspace-summary.ts",
+      "formatMoney(outstandingReimbursementAmount, { precision: \"cents\" })",
+      "formatMoney(uninvoicedAwardAmount, { precision: \"cents\" })",
+      "workspace-operations-summary.test.ts",
+      "separates outstanding requests, drafts and the uninvoiced balance when 'including a larger draft'"
+    ],
+    [
+      "src/lib/operations/workspace-summary.ts",
+      "formatMoney(draftReimbursementAmount, { precision: \"cents\" })",
+      "(formatMoney(draftReimbursementAmount, { precision: \"cents\" }))",
+      "workspace-operations-summary.test.ts",
+      ""
+    ],
+    [
+      "src/lib/operations/workspace-summary.ts",
+      "formatMoney(draftReimbursementAmount, { precision: \"cents\" })",
+      "formatMoney(outstandingReimbursementAmount, { precision: \"cents\" })",
+      "workspace-operations-summary.test.ts",
+      "separates outstanding requests, drafts and the uninvoiced balance when 'including a larger draft'"
+    ],
+    [
+      "src/lib/operations/workspace-summary.ts",
+      "formatMoney(uninvoicedAwardAmount, { precision: \"cents\" })",
+      "(formatMoney(uninvoicedAwardAmount, { precision: \"cents\" }))",
+      "workspace-operations-summary.test.ts",
+      ""
+    ],
+    [
+      "src/lib/operations/workspace-summary.ts",
+      "formatMoney(uninvoicedAwardAmount, { precision: \"cents\" })",
+      "formatMoney(draftReimbursementAmount, { precision: \"cents\" })",
+      "workspace-operations-summary.test.ts",
+      "separates outstanding requests, drafts and the uninvoiced balance when 'including a larger draft'"
+    ],
+    [
+      "src/lib/operations/workspace-summary.ts",
+      "draftReimbursementAmount > 0 ?",
+      "(draftReimbursementAmount > 0) ?",
+      "workspace-operations-summary.test.ts",
+      ""
+    ],
+    [
+      "src/lib/operations/workspace-summary.ts",
+      "draftReimbursementAmount > 0 ?",
+      "draftReimbursementAmount < 0 ?",
+      "workspace-operations-summary.test.ts",
+      "uninvoiced balance when 'draft only'"
+    ],
+    [
+      "src/lib/operations/workspace-summary.ts",
+      "reimbursementAdvanceProjects.length > 1 ? \"For that project, outstanding\"",
+      "(reimbursementAdvanceProjects.length > 1) ? \"For that project, outstanding\"",
+      "workspace-operations-summary.test.ts",
+      ""
+    ],
+    [
+      "src/lib/operations/workspace-summary.ts",
+      "reimbursementAdvanceProjects.length > 1 ? \"For that project, outstanding\"",
+      "false ? \"For that project, outstanding\"",
+      "workspace-operations-summary.test.ts",
+      "identifies the project behind"
+    ],
+    [
+      "src/lib/operations/workspace-summary.ts",
+      "{ label: \"Uninvoiced\", value: uninvoiced }",
+      "({ label: \"Uninvoiced\", value: uninvoiced })",
+      "workspace-operations-summary.test.ts",
+      ""
+    ],
+    [
+      "src/lib/operations/workspace-summary.ts",
+      "{ label: \"Uninvoiced\", value: uninvoiced }",
+      "{ label: \"Uninvoiced\", value: outstanding }",
+      "workspace-operations-summary.test.ts",
+      "separates outstanding requests, drafts and the uninvoiced balance when 'including a larger draft'"
+    ],
+    [
+      "src/lib/operations/funding-decision-status.ts",
+      "facts.has_source_backed_issuance === false",
+      "(facts.has_source_backed_issuance === false)",
+      "workspace-operations-summary.test.ts",
+      ""
+    ],
+    [
+      "src/lib/operations/funding-decision-status.ts",
+      "facts.has_source_backed_issuance === false",
+      "true",
+      "workspace-operations-summary.test.ts",
+      "when 'already issued'"
+    ],
+    [
+      "src/lib/operations/funding-decision-status.ts",
+      "facts.has_source_backed_issuance === false",
+      "false === facts.has_source_backed_issuance",
+      "workspace-operations-summary.test.ts",
+      ""
+    ],
+    [
+      "src/lib/operations/funding-decision-status.ts",
+      "facts.has_source_backed_issuance === false",
+      "!facts.has_source_backed_issuance",
+      "workspace-operations-summary.test.ts",
+      "when 'issuance unassessed'"
+    ],
+    [
+      "src/lib/operations/funding-decision-status.ts",
+      "&& PENDING_DECISION_OPPORTUNITY_STATUSES.includes(facts.opportunityStatus ?? \"\")",
+      "&& (PENDING_DECISION_OPPORTUNITY_STATUSES.includes(facts.opportunityStatus ?? \"\"))",
+      "workspace-operations-summary.test.ts",
+      ""
+    ],
+    [
+      "src/lib/operations/funding-decision-status.ts",
+      "&& PENDING_DECISION_OPPORTUNITY_STATUSES.includes(facts.opportunityStatus ?? \"\")",
+      "&& facts.opportunityStatus === \"open\"",
+      "workspace-operations-summary.test.ts",
+      "counts only current pursuits"
+    ],
+    [
+      "src/lib/operations/funding-decision-status.ts",
+      "(facts.decisionState === \"monitor\" || facts.decisionState === \"pursue\")",
+      "((facts.decisionState === \"monitor\" || facts.decisionState === \"pursue\"))",
+      "workspace-operations-summary.test.ts",
+      ""
+    ],
+    [
+      "src/lib/operations/funding-decision-status.ts",
+      "(facts.decisionState === \"monitor\" || facts.decisionState === \"pursue\")",
+      "true",
+      "workspace-operations-summary.test.ts",
+      "when 'skipped'"
+    ],
+    [
+      "src/lib/operations/funding-decision-status.ts",
+      "!isDeadlinePast(facts.closesAt, now)",
+      "(!isDeadlinePast(facts.closesAt, now))",
+      "workspace-operations-summary.test.ts",
+      ""
+    ],
+    [
+      "src/lib/operations/funding-decision-status.ts",
+      "!isDeadlinePast(facts.closesAt, now)",
+      "true",
+      "workspace-operations-summary.test.ts",
+      "when 'closed despite open status'"
+    ],
+    [
+      "src/lib/operations/funding-decision-status.ts",
+      "facts.decisionState === \"pursue\"",
+      "(facts.decisionState === \"pursue\")",
+      "workspace-operations-summary.test.ts",
+      ""
+    ],
+    [
+      "src/lib/operations/funding-decision-status.ts",
+      "facts.decisionState === \"pursue\"",
+      "false",
+      "workspace-operations-summary.test.ts",
+      "counts only current pursuits"
+    ],
+    [
+      "src/lib/operations/workspace-summary.ts",
+      "summary.pursuedOpportunityCount > 0",
+      "(summary.pursuedOpportunityCount > 0)",
+      "workspace-operations-summary.test.ts",
+      ""
+    ],
+    [
+      "src/lib/operations/workspace-summary.ts",
+      "summary.pursuedOpportunityCount > 0",
+      "false",
+      "workspace-operations-summary.test.ts",
+      "counts only current pursuits"
+    ],
+    [
+      "src/lib/operations/workspace-summary.ts",
+      "opportunities.filter((opportunity) => isCurrentFundingCall(opportunity, now))",
+      "(opportunities.filter((opportunity) => isCurrentFundingCall(opportunity, now)))",
+      "workspace-operations-summary.test.ts",
+      ""
+    ],
+    [
+      "src/lib/operations/workspace-summary.ts",
+      "opportunities.filter((opportunity) => isCurrentFundingCall(opportunity, now))",
+      "opportunities",
+      "workspace-operations-summary.test.ts",
+      "keeps the current monitored call"
+    ],
+    [
+      "src/lib/operations/workspace-summary.ts",
+      "currentCalls.filter((item) => isOverdueFundingDecision(item, now))",
+      "(currentCalls.filter((item) => isOverdueFundingDecision(item, now)))",
+      "workspace-operations-summary.test.ts",
+      ""
+    ],
+    [
+      "src/lib/operations/workspace-summary.ts",
+      "currentCalls.filter((item) => isOverdueFundingDecision(item, now))",
+      "fundingOpportunities.filter((item) => isOverdueFundingDecision(item, now))",
+      "workspace-operations-summary.test.ts",
+      "keeps the current monitored call"
+    ],
+    [
+      "src/lib/operations/workspace-summary.ts",
+      "const firstClosingOpportunity = closingCalls[0];",
+      "const firstClosingOpportunity = (closingCalls[0]);",
+      "workspace-operations-summary.test.ts",
+      ""
+    ],
+    [
+      "src/lib/operations/workspace-summary.ts",
+      "const firstClosingOpportunity = closingCalls[0];",
+      "const firstClosingOpportunity = fundingOpportunities[0];",
+      "workspace-operations-summary.test.ts",
+      "keeps the current monitored call"
+    ],
+    [
+      "src/lib/operations/workspace-summary.ts",
+      ".sort(compareFundingDecisionTiming);",
+      ".sort((a, b) => compareFundingDecisionTiming(a, b));",
+      "workspace-operations-summary.test.ts",
+      ""
+    ],
+    [
+      "src/lib/operations/workspace-summary.ts",
+      ".sort(compareFundingDecisionTiming);",
+      ";",
+      "workspace-operations-summary.test.ts",
+      "carries the lead closing opportunity title"
+    ],
+    [
+      "src/lib/operations/workspace-summary.ts",
+      "typeof row.has_source_backed_issuance !== \"boolean\"",
+      "(typeof row.has_source_backed_issuance !== \"boolean\")",
+      "workspace-summary.test.ts",
+      ""
+    ],
+    [
+      "src/lib/operations/workspace-summary.ts",
+      "typeof row.has_source_backed_issuance !== \"boolean\"",
+      "false",
+      "workspace-summary.test.ts",
+      "withholds workspace funding decisions when issuance is unreadable (null)"
+    ],
+    [
+      "src/lib/operations/workspace-summary.ts",
+      "has_source_backed_issuance, opportunity_status, decision_state, expected_award_amount, closes_at, decision_due_at, program_id",
+      "has_source_backed_issuance, opportunity_status, decision_state, expected_award_amount, decision_due_at, closes_at, program_id",
+      "workspace-summary.test.ts",
+      ""
+    ],
+    [
+      "src/lib/operations/workspace-summary.ts",
+      "has_source_backed_issuance, opportunity_status, decision_state, expected_award_amount, closes_at, decision_due_at, program_id",
+      "has_source_backed_issuance, opportunity_status, decision_state, expected_award_amount, closes_at, program_id",
+      "workspace-summary.test.ts",
+      "avoids a pursue recommendation when the missing opportunities"
+    ],
+    [
+      "src/lib/operations/workspace-summary.ts",
+      "fundingReads?.opportunities === false ? [] : projectFundingProfiles",
+      "(fundingReads?.opportunities === false ? [] : projectFundingProfiles)",
+      "workspace-summary.test.ts",
+      ""
+    ],
+    [
+      "src/lib/operations/workspace-summary.ts",
+      "fundingReads?.opportunities === false ? [] : projectFundingProfiles",
+      "projectFundingProfiles",
+      "workspace-summary.test.ts",
+      "avoids a pursue recommendation when the missing opportunities"
+    ],
+    [
+      "src/lib/assistant/context.ts",
+      "MODULE_LANE_FUNDING_OPPORTUNITY_COLUMNS, { count: \"exact\" }",
+      "MODULE_LANE_FUNDING_OPPORTUNITY_COLUMNS, { count: (\"exact\") }",
+      "assistant-module-lane-context.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/context.ts",
+      "MODULE_LANE_FUNDING_OPPORTUNITY_COLUMNS, { count: \"exact\" }",
+      "MODULE_LANE_FUNDING_OPPORTUNITY_COLUMNS",
+      "assistant-module-lane-context.test.ts",
+      "grants: counts decision states"
+    ],
+    [
+      "src/lib/assistant/context.ts",
+      "decision_due_at, updated_at, has_source_backed_issuance\";",
+      "decision_due_at, updated_at, has_source_backed_issuance\" ;",
+      "assistant-module-lane-context.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/context.ts",
+      "decision_due_at, updated_at, has_source_backed_issuance\";",
+      "decision_due_at, updated_at\";",
+      "assistant-module-lane-context.test.ts",
+      "grants: counts decision states"
+    ],
+    [
+      "src/lib/assistant/context.ts",
+      "const opportunitiesResult = checkedAssistantOpportunities(rawOpportunities);",
+      "const opportunitiesResult = checkedAssistantOpportunities((rawOpportunities));",
+      "assistant-module-lane-context.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/context.ts",
+      "const opportunitiesResult = checkedAssistantOpportunities(rawOpportunities);",
+      "const opportunitiesResult = rawOpportunities;",
+      "assistant-module-lane-context.test.ts",
+      "grants: withholds decisions for 'truncated list'"
+    ],
+    [
+      "src/lib/assistant/context.ts",
+      "const currentCalls = currentFundingCalls(opportunityRows, now);",
+      "const currentCalls = (currentFundingCalls(opportunityRows, now));",
+      "assistant-module-lane-context.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/context.ts",
+      "const currentCalls = currentFundingCalls(opportunityRows, now);",
+      "const currentCalls = opportunityRows;",
+      "assistant-module-lane-context.test.ts",
+      "the lane and the workspace summary agree on overdue"
+    ],
+    [
+      "src/lib/assistant/context.ts",
+      "awaitingDecision: currentCalls.filter",
+      "awaitingDecision: (currentCalls).filter",
+      "assistant-module-lane-context.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/context.ts",
+      "awaitingDecision: currentCalls.filter",
+      "awaitingDecision: opportunityRows.filter",
+      "assistant-module-lane-context.test.ts",
+      "the lane and the workspace summary agree on overdue"
+    ],
+    [
+      "src/lib/assistant/context.ts",
+      "closing[0] ?? overdue[0]",
+      "(closing[0] ?? overdue[0])",
+      "assistant-module-lane-operations.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/context.ts",
+      "closing[0] ?? overdue[0]",
+      "currentCalls[0]",
+      "assistant-module-lane-operations.test.ts",
+      "closing date: internal decision"
+    ],
+    [
+      "src/lib/assistant/context.ts",
+      "closing[0] ?? overdue[0]",
+      "(closing[0]) ?? overdue[0]",
+      "assistant-module-lane-operations.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/context.ts",
+      "closing[0] ?? overdue[0]",
+      "closing[0]",
+      "assistant-module-lane-operations.test.ts",
+      "closing date: overdue decision"
+    ],
+    [
+      "src/lib/assistant/context.ts",
+      "Date.parse(left.closes_at ?? left.decision_due_at!) - Date.parse(right.closes_at ?? right.decision_due_at!)",
+      "(Date.parse(left.closes_at ?? left.decision_due_at!) - Date.parse(right.closes_at ?? right.decision_due_at!))",
+      "assistant-module-lane-operations.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/context.ts",
+      "Date.parse(left.closes_at ?? left.decision_due_at!) - Date.parse(right.closes_at ?? right.decision_due_at!)",
+      "0",
+      "assistant-module-lane-operations.test.ts",
+      "closing date: two closes"
+    ],
+    [
+      "src/lib/assistant/context.ts",
+      "closing.filter((row) => !row.closes_at).length",
+      "(closing.filter((row) => !row.closes_at).length)",
+      "assistant-module-lane-operations.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/context.ts",
+      "closing.filter((row) => !row.closes_at).length",
+      "0",
+      "assistant-module-lane-operations.test.ts",
+      "closing date: internal decision"
+    ],
+    [
+      "src/lib/assistant/context.ts",
+      "closing.length && lead.closes_at ? \"close\" : \"decision\"",
+      "(closing.length && lead.closes_at ? \"close\" : \"decision\")",
+      "assistant-module-lane-operations.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/context.ts",
+      "closing.length && lead.closes_at ? \"close\" : \"decision\"",
+      "\"close\"",
+      "assistant-module-lane-operations.test.ts",
+      "closing date: overdue decision"
+    ],
+    [
+      "src/lib/assistant/chat-context.ts",
+      "opp.lead.deadlineKind === \"decision\"",
+      "(opp.lead.deadlineKind === \"decision\")",
+      "assistant-module-lane-context.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/chat-context.ts",
+      "opp.lead.deadlineKind === \"decision\"",
+      "false",
+      "assistant-module-lane-context.test.ts",
+      "labels an internal grant decision"
+    ],
+    [
+      "src/lib/assistant/operations.ts",
+      "Review ${opportunities.lead.title} first.",
+      "Review ${(opportunities.lead.title)} first.",
+      "assistant-module-lane-operations.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/operations.ts",
+      "Review ${opportunities.lead.title} first.",
+      "Review a grant first.",
+      "assistant-module-lane-operations.test.ts",
+      "renders the closing-windows link"
+    ],
+    [
+      "src/lib/assistant/respond.ts",
+      "? describeFundingDeadlines(opportunities)\n",
+      "? (describeFundingDeadlines(opportunities))\n",
+      "assistant-module-lane-operations.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/respond.ts",
+      "? describeFundingDeadlines(opportunities)\n",
+      "? \"2 opportunities need decisions.\"\n",
+      "assistant-module-lane-operations.test.ts",
+      "closing date: close and overdue"
+    ],
+    [
+      "src/lib/assistant/respond.ts",
+      "lead?.deadlineKind === \"decision\"",
+      "(lead?.deadlineKind === \"decision\")",
+      "assistant-module-lane-operations.test.ts",
+      ""
+    ],
+    [
+      "src/lib/assistant/respond.ts",
+      "lead?.deadlineKind === \"decision\"",
+      "false",
+      "assistant-module-lane-operations.test.ts",
+      "closing date: overdue decision"
+    ],
+    [
+      "src/lib/operations/funding-decision-status.ts",
+      "counts.closingSoon - internal",
+      "(counts.closingSoon - internal)",
+      "assistant-module-lane-operations.test.ts",
+      ""
+    ],
+    [
+      "src/lib/operations/funding-decision-status.ts",
+      "counts.closingSoon - internal",
+      "counts.closingSoon",
+      "assistant-module-lane-operations.test.ts",
+      "closing date: internal decision"
+    ],
+    [
+      "src/lib/operations/workspace-summary.ts",
+      "closingCalls.filter((call) => !call.closesAt).length",
+      "(closingCalls.filter((call) => !call.closesAt).length)",
+      "workspace-operations-summary.test.ts",
+      ""
+    ],
+    [
+      "src/lib/operations/workspace-summary.ts",
+      "closingCalls.filter((call) => !call.closesAt).length",
+      "0",
+      "workspace-operations-summary.test.ts",
+      "identifies an internal decision"
     ]
   ]
 }
