@@ -21,6 +21,10 @@ import {
   type RtpProgrammeListEntry,
 } from "@/app/(app)/rtp/[rtpCycleId]/_components/rtp-programme-lists";
 
+import { buildRtpPriorityRationale } from "@/lib/rtp/priority-scoring";
+import { resolveRtpPriorityCriteria } from "@/lib/rtp/priority-frameworks";
+import { RTP_PRIORITY_CRITERIA } from "@/lib/rtp/priority-criteria";
+
 const BANDS = [
   { id: "band-1", label: "First ten years", startYear: 2026, endYear: 2035 },
   { id: "band-2", label: "Later years", startYear: 2036, endYear: 2050 },
@@ -205,5 +209,24 @@ describe("the project's own funding is labelled as a different question", () => 
     // plan is funded when it is not.
     expect(screen.getByText(/Project funding: \$3,000,000 committed/)).toBeInTheDocument();
     expect(screen.getByText("$10,000,000")).toBeInTheDocument();
+  });
+});
+
+describe("assessment coverage stays beside each programme entry", () => {
+  it("shows partial and unrated entries without a lower-priority badge while retaining complete tiers", () => {
+    const criteria = resolveRtpPriorityCriteria(null);
+    const full = Object.fromEntries(RTP_PRIORITY_CRITERIA.map((criterion) => [criterion.key, 3]));
+    render(<RtpProgrammeLists bands={BANDS} readFailed={false} entries={[
+      entry({ id: "partial", priority: buildRtpPriorityRationale({ safety: 2 }, criteria) }),
+      entry({ id: "unrated", priorityRationale: "Saved planner rationale" }),
+      entry({ id: "complete", priority: buildRtpPriorityRationale(full, criteria) }),
+    ]} />);
+    expect(screen.getByText("Partial score 11/100 · 1 of 8 criteria rated")).toBeInTheDocument();
+    expect(screen.getByText("Unscored · 0 of 8 criteria rated")).toBeInTheDocument();
+    expect(screen.getByText("Priority 100/100 (High priority) · 8 of 8 criteria rated")).toBeInTheDocument();
+    expect(screen.getByText("Saved planner rationale")).toBeInTheDocument();
+    expect(screen.getByText(/Unrated criteria remain unassessed/)).toBeInTheDocument();
+    expect(screen.queryByText(/lower priority/i)).toBeNull();
+    expect(screen.getByText(/Incomplete assessments follow without a priority ranking/)).toBeInTheDocument();
   });
 });

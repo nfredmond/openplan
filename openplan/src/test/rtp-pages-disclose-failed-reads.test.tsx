@@ -1021,8 +1021,9 @@ function projectsFundingSurfaces() {
   if (!row) throw new Error("The real programme project row must render");
   expect(project).toHaveAttribute("href", "/projects/project-1");
   expect(row).toHaveTextContent(/\$10\s*\(2026 dollars\)/);
-  expect(within(row).getByText(/Priority \d+\/100/)).toBeInTheDocument();
-  expect(within(row).getByText(/improves safety \(high\)/)).toBeInTheDocument();
+  expect(within(row).getByText("Partial score 17/100 · 1 of 8 criteria rated")).toBeInTheDocument();
+  expect(within(row).getByText(/"Improves safety" \(high\)/)).toBeInTheDocument();
+  expect(row).not.toHaveTextContent(/(?:high|moderate|lower)[ -]priority/i);
   return { row, summary };
 }
 
