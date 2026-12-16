@@ -7,7 +7,7 @@ import type {
 } from "@/lib/assistant/context";
 import { excerptPageLabel, type KnowledgeBaseExcerpt } from "@/lib/knowledge-base/retrieval";
 import { KB_OCR_PROVENANCE_NOTICE } from "@/lib/knowledge-base/ocr-availability";
-import { FUNDING_CLOSING_SOON_WINDOW_DAYS } from "@/lib/operations/funding-decision-status";
+import { describeFundingDeadlines } from "@/lib/operations/funding-decision-status";
 import { formatMoney } from "@/lib/money/format";
 import { validTimeZone } from "@/lib/work/deadlines";
 import {
@@ -158,11 +158,13 @@ function moduleLaneLines(context: WorkspaceAssistantContext, day: DayFormatter):
       } else {
         const opp = lane.opportunities;
         lines.push(
-          `Funding opportunities: ${opp.total} total (${opp.monitor} monitor, ${opp.pursue} pursue, ${opp.skip} skip; ${opp.awaitingDecision} awaiting a decision) · ${opp.closingSoon} closing within ${FUNDING_CLOSING_SOON_WINDOW_DAYS} days · ${opp.overdueDecision} overdue decisions`
+          `Funding opportunities: ${opp.total} total (${opp.monitor} monitor, ${opp.pursue} pursue, ${opp.skip} skip; ${opp.awaitingDecision} awaiting a decision) · ${describeFundingDeadlines(opp) || "No approaching deadlines or overdue decisions."}`
         );
         if (opp.lead) {
+          const decision = opp.lead.deadlineKind === "decision";
+          const date = day(decision ? opp.lead.decisionDueAt ?? null : opp.lead.closesAt);
           lines.push(
-            `Next closing opportunity: "${opp.lead.title}" (status ${opp.lead.status ?? "unknown"}, decision ${opp.lead.decisionState ?? "undecided"}${day(opp.lead.closesAt) ? `, closes ${day(opp.lead.closesAt)}` : ""})`
+            `${decision ? "Decision to review" : "Next closing opportunity"}: "${opp.lead.title}" (status ${opp.lead.status ?? "unknown"}, decision ${opp.lead.decisionState ?? "undecided"}${date ? `, ${decision ? "decision due" : "closes"} ${date}` : ""})`
           );
         }
       }

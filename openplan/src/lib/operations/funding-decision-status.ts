@@ -43,6 +43,21 @@ export function isCurrentFundingCall(
     && !isDeadlinePast(facts.closesAt, now);
 }
 
+/** Count each kind of deadline. A single call can have both a coming close and an overdue decision. */
+export function describeFundingDeadlines(counts: {
+  closingSoon: number;
+  decisionOnlySoon?: number;
+  overdueDecision: number;
+}) {
+  const internal = counts.decisionOnlySoon ?? 0;
+  const windows = counts.closingSoon - internal;
+  return [
+    windows ? `${windows} ${windows === 1 ? "window closes" : "windows close"} within ${FUNDING_CLOSING_SOON_WINDOW_DAYS} days.` : null,
+    internal ? `${internal} internal ${internal === 1 ? "decision is" : "decisions are"} due within ${FUNDING_CLOSING_SOON_WINDOW_DAYS} days.` : null,
+    counts.overdueDecision ? `${counts.overdueDecision} ${counts.overdueDecision === 1 ? "decision is" : "decisions are"} overdue.` : null,
+  ].filter(Boolean).join(" ");
+}
+
 export function fundingDaysUntil(value: string | null | undefined, now: Date): number | null {
   if (!value) return null;
   const parsed = new Date(value).getTime();

@@ -4,6 +4,7 @@ import { loadWorkspaceAerialPostureInputs } from "@/lib/aerial/queries";
 import { computeNetInvoiceAmount, resolveExactBillingInvoiceAwardMatch } from "@/lib/invoicing/invoice-records";
 import { isDeadlinePast } from "@/lib/work/deadlines";
 import {
+  describeFundingDeadlines,
   isClosingSoonFundingOpportunity,
   isCurrentFundingCall,
   isOverdueFundingDecision,
@@ -2107,7 +2108,7 @@ export function buildWorkspaceOperationsSummary({
       moduleKey: "grants",
       moduleLabel: "Grants",
       title: "Advance near-term funding windows",
-      detail: `${closingSoonFundingOpportunities} open funding opportunit${closingSoonFundingOpportunities === 1 ? "y closes" : "ies close"} within 14 days.${firstClosingOpportunity?.title ? ` ${firstClosingOpportunity.title} is the first deadline to reopen.` : ""}${firstClosingProgram?.title ? ` Reopen ${firstClosingProgram.title} first.` : firstClosingProject?.name ? ` Reopen ${firstClosingProject.name} first.` : ""}`,
+      detail: `${describeFundingDeadlines({ closingSoon: closingSoonFundingOpportunities, decisionOnlySoon: closingCalls.filter((call) => !call.closesAt).length, overdueDecision: 0 })}${firstClosingOpportunity?.title ? ` ${firstClosingOpportunity.title} is the first deadline to reopen.` : ""}${firstClosingProgram?.title ? ` Reopen ${firstClosingProgram.title} first.` : firstClosingProject?.name ? ` Reopen ${firstClosingProject.name} first.` : ""}`,
       href: firstClosingOpportunity?.programId
         ? `/programs/${firstClosingOpportunity.programId}#program-funding-opportunities`
         : firstClosingOpportunity?.projectId

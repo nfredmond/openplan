@@ -1168,6 +1168,18 @@ describe("workspace invoice award suggestions stay conservative", () => {
     expect(summary.fullCommandQueue.find((row) => row.key === "record-awarded-funding")?.targetOpportunityId).toBe("issued");
   });
 
+  it("identifies an internal decision without claiming the funder closes that day", () => {
+    const summary = decisions([
+      { ...call, id: "later", title: "Later call", decision_due_at: null },
+      { ...call, closes_at: null, decision_due_at: "2026-12-16T12:00:00Z" },
+    ]);
+    const window = summary.fullCommandQueue.find((row) => row.key === "funding-windows-closing");
+    expect(window?.targetOpportunityId).toBe("current");
+    expect(window?.detail).toContain("1 window closes within 14 days. 1 internal decision is due within 14 days.");
+    expect(window?.detail).toContain("Winter routes");
+    expect(window?.detail).not.toContain("2 open funding opportunities close");
+  });
+
   it("counts only current pursuits against a pending project decision", () => {
     const future = { ...call, opportunity_status: "upcoming", closes_at: null, decision_due_at: null };
     const pursuit = { ...call, id: "pursued", decision_state: "pursue" };

@@ -30,7 +30,7 @@ import {
 } from "@/lib/assistant/rtp-packet-posture";
 import { buildMetricDeltas } from "@/lib/analysis/compare";
 import { resolveWorkspaceCommandHref } from "@/lib/operations/grants-links";
-import { FUNDING_CLOSING_SOON_WINDOW_DAYS } from "@/lib/operations/funding-decision-status";
+import { describeFundingDeadlines, FUNDING_CLOSING_SOON_WINDOW_DAYS } from "@/lib/operations/funding-decision-status";
 import { describeRtpFiscalConstraint } from "@/lib/rtp/fiscal-constraint";
 import type { WorkspaceOperationsSummary } from "@/lib/operations/workspace-summary";
 import { getReportPacketFreshness } from "@/lib/reports/catalog";
@@ -2669,10 +2669,14 @@ function buildGrantsLaneResponse(context: WorkspaceAssistantContext, workflowId:
   const opportunityLine = opportunities
     ? `${pluralize(opportunities.total, "funding opportunity", "funding opportunities")} on record: ${opportunities.monitor} monitor, ${opportunities.pursue} pursue, ${opportunities.skip} skip; ${opportunities.awaitingDecision} still awaiting a pursue-or-skip call.`
     : laneUnknown(context, "the funding opportunity queue", ASSISTANT_READ_SUBJECTS.fundingOpportunities);
+  const lead = opportunities?.lead;
+  const decision = lead?.deadlineKind === "decision";
+  const date = decision ? lead?.decisionDueAt : lead?.closesAt;
+  const leadLine = lead
+    ? ` Review ${lead.title} first${date ? ` (${decision ? "decision due" : "closes"} ${formatDateTime(date)})` : ""}.`
+    : "";
   const deadlineLine = opportunities
-    ? opportunities.closingSoon > 0 || opportunities.overdueDecision > 0
-      ? `${opportunities.closingSoon} ${opportunities.closingSoon === 1 ? "window closes" : "windows close"} within ${FUNDING_CLOSING_SOON_WINDOW_DAYS} days and ${opportunities.overdueDecision} ${opportunities.overdueDecision === 1 ? "decision has" : "decisions have"} lapsed the recorded deadline.${opportunities.lead ? ` ${opportunities.lead.title} is the first deadline to reopen${opportunities.lead.closesAt ? ` (closes ${formatDateTime(opportunities.lead.closesAt)})` : ""}.` : ""}`
-      : `No visible opportunity is closing within ${FUNDING_CLOSING_SOON_WINDOW_DAYS} days or past its decision deadline.`
+    ? describeFundingDeadlines(opportunities) + leadLine || `No visible grant deadline falls within ${FUNDING_CLOSING_SOON_WINDOW_DAYS} days and no decision is overdue.`
     : laneUnknown(context, "grant deadline pressure", ASSISTANT_READ_SUBJECTS.fundingOpportunities);
   const awardLine = awards
     ? awards.total > 0
@@ -2687,19 +2691,20 @@ function buildGrantsLaneResponse(context: WorkspaceAssistantContext, workflowId:
       title: "Grant decisions due",
       summary: opportunities
         ? opportunities.closingSoon > 0 || opportunities.overdueDecision > 0
-          ? `${opportunities.closingSoon + opportunities.overdueDecision} ${opportunities.closingSoon + opportunities.overdueDecision === 1 ? "opportunity needs" : "opportunities need"} a timing-driven decision: ${opportunities.overdueDecision} already overdue, ${opportunities.closingSoon} closing within ${FUNDING_CLOSING_SOON_WINDOW_DAYS} days.`
+          ? describeFundingDeadlines(opportunities)
           : "No opportunity is currently under deadline pressure, so decision work can follow the ordinary queue."
         : "Whether any grant decision is due is unknown. The opportunity read failed, and an empty queue over a failed read is not a clear queue.",
       findings: [deadlineLine, opportunityLine, awardLine],
       nextSteps: [
         opportunities && opportunities.overdueDecision > 0
           ? "Resolve the lapsed decisions first. Record pursue or skip on each so the queue reflects a real call, not silence."
-          : "Review the closing-soon windows on the grants register and record pursue, monitor, or skip before the timing decides for you.",
+          : "Review each upcoming deadline in the grants register before deciding whether to pursue the opportunity.",
         "Record a decision on the register itself so the shared queue and this panel stay in agreement.",
       ],
       evidence: [
         opportunities ? `Opportunities: ${opportunities.total}` : "Opportunities: unknown (read failed)",
-        opportunities ? `Closing within ${FUNDING_CLOSING_SOON_WINDOW_DAYS} days: ${opportunities.closingSoon}` : "Closing soon: unknown (read failed)",
+        opportunities ? `Closing within ${FUNDING_CLOSING_SOON_WINDOW_DAYS} days: ${opportunities.closingSoon - (opportunities.decisionOnlySoon ?? 0)}` : "Closing soon: unknown (read failed)",
+        ...(opportunities?.decisionOnlySoon ? [`Internal decisions due within ${FUNDING_CLOSING_SOON_WINDOW_DAYS} days: ${opportunities.decisionOnlySoon}`] : []),
         opportunities ? `Overdue decisions: ${opportunities.overdueDecision}` : "Overdue decisions: unknown (read failed)",
         awards ? `Awards recorded: ${awards.total}` : "Awards: unknown (read failed)",
       ],

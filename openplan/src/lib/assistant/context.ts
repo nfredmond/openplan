@@ -329,8 +329,12 @@ export type GrantsAssistantLaneSummary = {
     pursue: number;
     skip: number;
     closingSoon: number;
+    decisionOnlySoon?: number;
     overdueDecision: number;
-    lead: { id: string; title: string; status: string | null; decisionState: string | null; closesAt: string | null } | null;
+    lead: {
+      id: string; title: string; status: string | null; decisionState: string | null;
+      closesAt: string | null; decisionDueAt?: string | null; deadlineKind?: "decision" | "close";
+    } | null;
   } | null;
   awards: {
     total: number;
@@ -1136,13 +1140,6 @@ type SupabaseLike = {
   from: (table: string) => any;
 };
 
-function daysUntil(value: string | null | undefined, now = new Date()): number | null {
-  if (!value) return null;
-  const parsed = new Date(value).getTime();
-  if (!Number.isFinite(parsed)) return null;
-  return Math.round((parsed - now.getTime()) / 86400000);
-}
-
 /**
  * Adapter from the snake_case rows this file reads to the shared funding
  * deadline convention (`@/lib/operations/funding-decision-status`), so the
@@ -1645,9 +1642,12 @@ async function loadGrantsLaneSummary(
   const now = new Date();
   const currentCalls = currentFundingCalls(opportunityRows, now);
   const closing = currentCalls
-    .map((row) => ({ row, days: daysUntil(row.closes_at, now) }))
-    .filter((entry): entry is { row: (typeof opportunityRows)[number]; days: number } => entry.days !== null && entry.days >= 0)
-    .sort((left, right) => left.days - right.days);
+    .filter((row) => isClosingSoonFundingOpportunity(fundingDeadlineFacts(row), now))
+    .sort((left, right) => Date.parse(left.closes_at ?? left.decision_due_at!) - Date.parse(right.closes_at ?? right.decision_due_at!));
+  const overdue = currentCalls
+    .filter((row) => isOverdueFundingDecision(fundingDeadlineFacts(row), now))
+    .sort((left, right) => Date.parse(left.decision_due_at!) - Date.parse(right.decision_due_at!));
+  const lead = closing[0] ?? overdue[0];
 
   const awardedAmounts = awardRows
     .map((row) => row.awarded_amount)
@@ -1668,19 +1668,18 @@ async function loadGrantsLaneSummary(
           monitor: opportunityRows.filter((row) => row.decision_state === "monitor").length,
           pursue: opportunityRows.filter((row) => row.decision_state === "pursue").length,
           skip: opportunityRows.filter((row) => row.decision_state === "skip").length,
-          closingSoon: currentCalls.filter((row) =>
-            isClosingSoonFundingOpportunity(fundingDeadlineFacts(row), now)
-          ).length,
-          overdueDecision: currentCalls.filter((row) =>
-            isOverdueFundingDecision(fundingDeadlineFacts(row), now)
-          ).length,
-          lead: closing[0]
+          closingSoon: closing.length,
+          decisionOnlySoon: closing.filter((row) => !row.closes_at).length,
+          overdueDecision: overdue.length,
+          lead: lead
             ? {
-                id: closing[0].row.id,
-                title: closing[0].row.title,
-                status: closing[0].row.opportunity_status ?? null,
-                decisionState: closing[0].row.decision_state ?? null,
-                closesAt: closing[0].row.closes_at ?? null,
+                id: lead.id,
+                title: lead.title,
+                status: lead.opportunity_status,
+                decisionState: lead.decision_state,
+                closesAt: lead.closes_at,
+                decisionDueAt: lead.decision_due_at,
+                deadlineKind: closing.length && lead.closes_at ? "close" : "decision",
               }
             : null,
         },

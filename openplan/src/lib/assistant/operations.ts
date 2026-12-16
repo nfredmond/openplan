@@ -23,7 +23,7 @@ import {
 import { buildInvoiceTriageHref, buildInvoicingHref } from "@/lib/invoicing/triage-links";
 import { resolveWorkspaceCommandHref } from "@/lib/operations/grants-links";
 import { isDeadlinePast } from "@/lib/work/deadlines";
-import { FUNDING_CLOSING_SOON_WINDOW_DAYS, isPendingFundingDecision } from "@/lib/operations/funding-decision-status";
+import { describeFundingDeadlines, isPendingFundingDecision } from "@/lib/operations/funding-decision-status";
 import {
   buildRtpReleaseReviewSummary,
   parseStoredRtpPublicReviewSummary,
@@ -2219,7 +2219,7 @@ function buildGrantsLaneOperations(context: WorkspaceAssistantContext): Assistan
         statusLabel: "In-panel action",
         reason:
           deadlineCount > 0
-            ? "Opportunities are closing soon or already past their decision deadline, so the decision queue outranks a general brief."
+            ? "Review the approaching deadlines and overdue decisions before preparing a general brief."
             : "Answers here in Planner Agent, without moving you off this page.",
         approval: "safe",
         auditEvent: "assistant.operation.grants.brief_agent",
@@ -2228,12 +2228,12 @@ function buildGrantsLaneOperations(context: WorkspaceAssistantContext): Assistan
       }
     ),
     opportunities && deadlineCount > 0
-      ? quickLink("grants-lane-deadlines", "Open closing funding windows", "/grants", {
+      ? quickLink("grants-lane-deadlines", "Review grant deadlines", "/grants", {
           targetKind: "grants",
           actionClass: "review_controls",
           priority: "primary",
-          statusLabel: `${opportunities.closingSoon} closing soon · ${opportunities.overdueDecision} overdue`,
-          reason: `${opportunities.closingSoon} funding ${opportunities.closingSoon === 1 ? "window closes" : "windows close"} within ${FUNDING_CLOSING_SOON_WINDOW_DAYS} days and ${opportunities.overdueDecision} ${opportunities.overdueDecision === 1 ? "decision has" : "decisions have"} lapsed their recorded deadline.${opportunities.lead ? ` ${opportunities.lead.title} is the first deadline to reopen.` : ""}`,
+          statusLabel: `${opportunities.closingSoon} due soon · ${opportunities.overdueDecision} overdue`,
+          reason: `${describeFundingDeadlines(opportunities)}${opportunities.lead ? ` Review ${opportunities.lead.title} first.` : ""}`,
           approval: "review",
           auditEvent: "assistant.operation.grants.deadlines",
           auditNote: "Navigation only. Pursue, monitor, and skip decisions still happen on the grants register.",

@@ -819,6 +819,24 @@ describe("module lane chat serialization", () => {
     expect(lines).toContain("submission text is not loaded into this context");
   });
 
+  it("labels an internal grant decision on the workspace calendar without claiming a funder close", () => {
+    const grants = baseContext("grants");
+    grants.moduleLane = {
+      module: "grants",
+      opportunities: {
+        total: 1, awaitingDecision: 1, monitor: 1, pursue: 0, skip: 0, closingSoon: 1, decisionOnlySoon: 1, overdueDecision: 0,
+        lead: { id: "opp-1", title: "County routes", status: "open", decisionState: "monitor", closesAt: null,
+          deadlineKind: "decision", decisionDueAt: "2026-10-01T06:59:00.000Z" },
+      },
+      awards: { total: 0, awardedAmount: 0, activeSpending: 0, riskFlagged: 0 },
+    };
+    const lines = buildAssistantChatContextLines(grants, { timeZone: "America/Los_Angeles" }).join("\n");
+    expect(lines).toContain("1 internal decision is due within 14 days");
+    expect(lines).toContain("decision due 2026-09-30");
+    expect(lines).not.toContain("Next closing opportunity");
+    expect(lines).not.toContain("1 closing within");
+  });
+
   it("states a close date on the same calendar as the prompt's TODAY line", () => {
     // 06:59 UTC Oct 1 is 11:59 p.m. Sep 30 in Los Angeles. With TODAY dated in
     // that zone, a UTC day here would put the close a day after the planner's.
@@ -848,7 +866,7 @@ describe("module lane chat serialization", () => {
     const grantsText = buildAssistantChatContextLines(grants).join("\n");
     expect(grantsText).toContain("Funding opportunities: 3 total");
     expect(grantsText).toContain("1 awaiting a decision");
-    expect(grantsText).toContain("1 closing within 14 days · 1 overdue decisions");
+    expect(grantsText).toContain("1 window closes within 14 days. 1 decision is overdue.");
     expect(grantsText).toContain('"Closing soon"');
     expect(grantsText).toContain("$350,000 awarded");
 
