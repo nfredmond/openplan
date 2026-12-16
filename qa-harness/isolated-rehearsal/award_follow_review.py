@@ -10,7 +10,7 @@ import math
 import re
 from decimal import Decimal
 
-APP = "cd000a2d0ff32fbc3fb2599bd0a6ba3b33f6a80a"
+APP = "64f89d5ba534fc4b337b114f1db7f82be32e2c19"
 OPERATOR_REFERENCE = "c7547483fd67be5028b27ff3e007a6215bc95e35"
 VIEWS = ("grants-awards", "invoices-register")
 FRAMES = set(itertools.product(VIEWS, (390, 1440), ("light", "dark")))

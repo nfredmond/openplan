@@ -27,6 +27,12 @@ SOURCE = "supabase_db_award1212"
 PROJECT = "award1212"
 IMAGE = "public.ecr.aws/supabase/postgres:17.11.0.006"
 PACKET = "docs/ops/hosted-install-windows/20261215-award-calendar"
+HOSTED = "docs/ops/hosted-install-windows/20261216-award-calendar-hosted"
+CHECK_PAIR = ("prechecks/10-award-calendar.sql", "postchecks.sql")
+PROFILE_FILES = {*CHECK_PAIR, "verify_profile.py", "README.md"}
+PROFILE_FUNCTIONS = (
+    "guard_handoff_award", "guard_handoff_invoice", "handoff_statement_lock", "workspaces_require_iana_time_zone",
+)
 MIGRATIONS = (
     ("20261215000100", "measure_claim_decision_custody", "f86b09ff07ddfe7805f592b0ffc37e3aba4893e5d2a180823331ec1d3111c336"),
     ("20261215000200", "measure_allocation_cap_custody", "b019332389ff526e8269b2e6366a084b9016d343f2a1a1461abeadde69eb913d"),
@@ -78,6 +84,7 @@ def input_paths():
     names = ("kitcommon.py", "sqllex.py", "restore_copy.py", "run_sql.py", "build_install.py",
              "postverify.py", "rehearse_copy.py", "catalog_keys.sql")
     return sorted([PACKET + "/" + name for name in PACKET_FILES]
+                  + [HOSTED + "/" + name for name in PROFILE_FILES]
                   + [kit + name for name in names]
                   + ["openplan/supabase/migrations/" + v + "_" + n + ".sql" for v, n, _ in MIGRATIONS])
 
@@ -169,7 +176,23 @@ def _behavior_cases(definitions):
     return cases
 
 
-def _catalog_cases(precheck, after):
+def _profile_checks(repo, hosted_shape):
+    """Reconstruct the fixed profile independently of its offline comparator."""
+    variant = repo / HOSTED
+    _need({f.relative_to(variant).as_posix() for f in variant.rglob("*") if f.is_file()} == PROFILE_FILES
+          and not any(f.is_symlink() for f in variant.rglob("*")), "hosted-profile-inventory")
+    for filename in CHECK_PAIR:
+        expected = (repo / PACKET / filename).read_bytes()
+        for fn in PROFILE_FUNCTIONS:
+            start = ("    ('public." + fn + "()',").encode()
+            lines = [line for line in expected.splitlines() if line.startswith(start)]
+            _need(len(lines) == 1 and lines[0].count(b",false,false)") == 1, "profile-flag-anchor")
+            expected = expected.replace(lines[0], lines[0].replace(b",false,false)", b",true,false)"))
+        _need(expected == (variant / filename).read_bytes(), "profile-flag-delta")
+    return variant if hosted_shape else repo / PACKET
+
+
+def _catalog_cases(precheck, after, hosted_shape):
     """Faults change only a private restored database inside a rollback probe."""
     metadata = "function metadata and complete bodies"
     acl = "function direct and inherited EXECUTE ACL differences"
@@ -190,9 +213,17 @@ def _catalog_cases(precheck, after):
         ("row-security-setting", "SET LOCAL row_security = off;\n", {"row security setting"}),
         ("closure-guc", "DO $guc$ BEGIN PERFORM pg_catalog.set_config('openplan.award_closure_command','synthetic',true); END $guc$;\n", {"closure command GUC empty"}),
     ]
-    for name in ("guard_handoff_award", "guard_handoff_invoice", "handoff_statement_lock", "workspaces_require_iana_time_zone"):
-        cases.append(("unexpected-service-" + name,
-                      "GRANT EXECUTE ON FUNCTION public." + name + "() TO service_role;\n", {acl}))
+    for name in PROFILE_FUNCTIONS:
+        signature = "public." + name + "()"
+        if hosted_shape:
+            cases.append(("missing-service-" + name,
+                          "REVOKE EXECUTE ON FUNCTION " + signature + " FROM service_role;\n", {acl}))
+        else:
+            cases.append(("unexpected-service-" + name,
+                          "GRANT EXECUTE ON FUNCTION " + signature + " TO service_role;\n", {acl}))
+        for role in ("authenticated", "anon", "PUBLIC", "service_role WITH GRANT OPTION"):
+            cases.append(("extra-" + role.split()[0] + "-" + name,
+                          "GRANT EXECUTE ON FUNCTION " + signature + " TO " + role + ";\n", {acl}))
     signatures = [old, "public.managed_award_closeout(uuid,uuid,uuid,text,text,text)",
                   "public.guard_reimbursement_request_status()"]
     if after:
@@ -304,7 +335,23 @@ def _boundary(repo, checks, output, receipt):
 
 
 def rehearse(repo, checks, output, receipt, record, require):
-    """Leave a bounded awardsql result in receipt and award-packet.json.
+    """Use two fresh schema-only copies and keep both independent results."""
+    standard = _rehearse_profile(repo, checks, output, receipt, record, require, hosted_shape=False)
+    variant = _rehearse_profile(repo, checks, output, receipt, record, require, hosted_shape=True)
+    require(standard["profile"] == "owner-only" and variant["profile"] == "service-execute"
+            and standard["complete"] and variant["complete"]
+            and standard["profileSetup"]["changed"] == 0 and variant["profileSetup"]["changed"] == 4
+            and standard["deltaKeys"] == variant["deltaKeys"]
+            and standard["historyBeforeSha256"] == variant["historyBeforeSha256"]
+            and standard["historyAfterSha256"] == variant["historyAfterSha256"]
+            and standard["physicalRollback"] == variant["physicalRollback"],
+            "two calendar profiles")
+    receipt["bothProfilesChecked"] = True
+    return standard
+
+
+def _rehearse_profile(repo, checks, output, receipt, record, require, *, hosted_shape):
+    """Leave each profile in a separate receipt and output file.
 
     The clean source pin comes from the parent receipt, not a moving branch.
     All kit operations use CopyTarget after network-free restore. Exceptions
@@ -322,7 +369,8 @@ def rehearse(repo, checks, output, receipt, record, require):
     try:
         _boundary(repo, checks, output, receipt)
         old_umask = os.umask(0o077)
-        receipt["awardsql"] = result
+        result["profile"] = "service-execute" if hosted_shape else "owner-only"
+        receipt["awardServiceSql" if hosted_shape else "awardsql"] = result
         env = {key: os.environ[key] for key in ("PATH", "HOME", "USER", "LANG", "TMPDIR", "XDG_RUNTIME_DIR") if key in os.environ}
         env.update(CI="true", TZ="UTC", PYTHONDONTWRITEBYTECODE="1")
 
@@ -359,6 +407,8 @@ def rehearse(repo, checks, output, receipt, record, require):
         for version, name, digest in MIGRATIONS:
             _need(_sha((migration_dir / (version + "_" + name + ".sql")).read_bytes()) == digest, "source-migration-hash")
         packet = repo / PACKET
+        profile = _profile_checks(repo, hosted_shape)
+        result["checkHashes"] = {key: _sha((profile / key).read_bytes()) for key in CHECK_PAIR}
         files = {path.relative_to(packet).as_posix() for path in packet.rglob("*") if path.is_file()}
         _need(files == PACKET_FILES and not any(path.is_symlink() for path in packet.rglob("*")), "eight-file-packet")
         _need(json.loads((packet / "allowed_differences.json").read_bytes()) == {"allowed": []}, "no-difference-waivers")
@@ -443,7 +493,8 @@ def rehearse(repo, checks, output, receipt, record, require):
             role_path = private / "source-roles.json"
             role_path.write_text(json.dumps(dict(developmentSchemaOnly=True, result=dict(
                 map={key: _sha(value.encode()) for key, value in role_values.items()}, roleValues=role_values))))
-            name = "openplan-install-copy-awardsql-" + os.environ["GITHUB_RUN_ID"] + "-" + os.environ["GITHUB_RUN_ATTEMPT"]
+            name = ("openplan-install-copy-awardsql-" + os.environ["GITHUB_RUN_ID"] + "-"
+                    + os.environ["GITHUB_RUN_ATTEMPT"] + ("-service" if hosted_shape else "-owner"))
             # Match the exact local image ID as well as the image tag. Docker run
             # may use its normal public pull only when the matching tag is absent.
             local_image_id = command("docker", "image", "inspect", IMAGE, "--format", "{{.Id}}").decode().strip()
@@ -522,9 +573,9 @@ def rehearse(repo, checks, output, receipt, record, require):
                 snapshot = catalog()["result"]
                 history = expected if after else expected[:-1]
                 row_counts = counts()
-                pre_body = (packet / "prechecks/10-award-calendar.sql").read_text()
-                post_body = (packet / "postchecks.sql").read_text()
-                cases = _catalog_cases(pre_body, after)
+                pre_body = (profile / "prechecks/10-award-calendar.sql").read_text()
+                post_body = (profile / "postchecks.sql").read_text()
+                cases = _catalog_cases(pre_body, after, hosted_shape)
                 for label, prefix, failures in cases:
                     result["activeControl"] = context + "-" + label
                     path = private / (context + "-" + label + ".sql")
@@ -566,7 +617,7 @@ def rehearse(repo, checks, output, receipt, record, require):
                         when=context, case=label, expectedFailures=sorted(failures), passed=True,
                         sha256=_sha(path.read_bytes()), catalogRestored=True, syntheticRows=0))
                     record("Verified award catalog control " + context + "-" + label)
-                _need(len(cases) == (40 if after else 38), "catalog-controls-complete")
+                _need(len(cases) == (56 if after else 54), "catalog-controls-complete")
                 record("Verified award catalog controls " + context + " installation")
 
             def probe_controls():
@@ -603,12 +654,46 @@ def rehearse(repo, checks, output, receipt, record, require):
                 result.pop("activeControl", None)
 
             baseline_counts = counts()
+            stage = "profile-setup"
+            # Both databases start with the same owner-only predecessor.
+            # Only this empty, labeled, disconnected synthetic restore may get fixture grants.
+            original = lex.check_read_only((packet / CHECK_PAIR[0]).read_text(), label="owner-only")[0]
+            _need(_precheck_rows(read(original.text)) == 20, "owner-only-start")
+            initial = catalog()["result"]["map"]
+            fixture_keys = {"fn:public." + fn + "()" for fn in PROFILE_FUNCTIONS}
+            _need(fixture_keys <= initial.keys(), "profile-function-census")
+            if hosted_shape:
+                _need(sql.CopyTarget(name).describe() == target.describe() == "copy:" + name
+                      and name.endswith("-service") and target.kind == "copy" and target.database == "restore_target"
+                      and counts() == baseline_counts and all(baseline_counts[k] == 0 for k in SYNTHETIC_TABLES),
+                      "synthetic-fixture-boundary")
+                setup_sql = kc.TIMEOUTS + "\n" + "".join(
+                    "GRANT EXECUTE ON FUNCTION public." + fn + "() TO service_role;\n" for fn in PROFILE_FUNCTIONS)
+                code, _, diagnostic, _ = sql.run_psql(target, setup_sql, commit=True)
+                _need(code == 0 and not diagnostic.strip(), "service-fixture-install")
+            configured = catalog()["result"]["map"]
+            changed = {key for key in initial if initial[key] != configured.get(key)}
+            _need(initial.keys() == configured.keys() and changed == (fixture_keys if hosted_shape else set())
+                  and counts() == baseline_counts, "fixture-delta")
+            _history(read(history_sql), expected[:-1])
+            # In both directions the opposite profile must fail for exactly four ACLs.
+            other = packet if hosted_shape else repo / HOSTED
+            wrong = lex.check_read_only((other / CHECK_PAIR[0]).read_text(), label="inverse-profile")[0]
+            rows = [row.split("|") for row in read(wrong.text).splitlines()]
+            label = "function direct and inherited EXECUTE ACL differences"
+            _need(len(rows) == 20 and {r[0] for r in rows} == PRECHECK_LABELS
+                  and [r for r in rows if r[0] == label] == [[label, "0", "4", "fail"]]
+                  and all(a == b and state == "pass" for key, a, b, state in rows if key != label),
+                  "inverse-profile-must-fail")
+            result["profileSetup"] = dict(changed=len(changed), keys=sorted(changed), inverseAclFailures=4,
+                                          before=_json_sha(initial), after=_json_sha(configured))
+            record("Verified isolated calendar permission profile " + result["profile"])
             stage = "prechecks"
-            code, pre = execute("read", packet / "prechecks/10-award-calendar.sql")
+            code, pre = execute("read", profile / "prechecks/10-award-calendar.sql")
             _need(code == 0 and pre["status"] == "read", "packet-precheck-read")
             # Only the first result table supplies pass/fail criteria. The kit's
             # headerless output cannot otherwise distinguish aggregate context.
-            first = lex.check_read_only((packet / "prechecks/10-award-calendar.sql").read_text(), label="prechecks")[0]
+            first = lex.check_read_only((profile / "prechecks/10-award-calendar.sql").read_text(), label="prechecks")[0]
             values = read(first.text)
             result["failedPrerequisites"] = [row[0] for line in values.splitlines() if len(row := line.split("|")) == 4
                                              and row[0] in PRECHECK_LABELS and row[3] == "fail"]
@@ -660,7 +745,7 @@ def rehearse(repo, checks, output, receipt, record, require):
                       and item["path"] == "openplan/supabase/migrations/" + version + "_" + short + ".sql"
                       and item["selfWrapped"] is False, "packet-plan-migration")
                 item["commit"] = receipt["app"]
-            (private / "postchecks.sql").write_bytes((packet / "postchecks.sql").read_bytes())
+            (private / "postchecks.sql").write_bytes((profile / "postchecks.sql").read_bytes())
             plan_path = private / "plan.json"
             plan_path.write_text(json.dumps(plan, indent=2) + "\n")
             source_identity()
@@ -729,7 +814,7 @@ def rehearse(repo, checks, output, receipt, record, require):
                   "source-stack-changed")
             result.update(complete=True, finalMigrationCount=462, latest="20261215000300")
         stage = "receipt"
-        destination = output / "award-packet.json"
+        destination = output / ("award-service-packet.json" if hosted_shape else "award-packet.json")
         with destination.open("x", encoding="utf-8") as handle:
             json.dump(result, handle, indent=2)
             handle.write("\n")

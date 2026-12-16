@@ -59,15 +59,18 @@ if AWARD_SQL or AWARD_PACKET or GRANT_BUILD or OVERLAP:
     MIGRATION = VERSION + '_award_workspace_payment_dates.sql'
     MIGRATION_HASH = '720cb75df3c352ddf22196ccef998e73123f0bfa529d395dd2cd47cb6a443a3c'
     COUNT = 462
-if AWARD_PACKET or OVERLAP:
+if AWARD_PACKET:
+    PIN = '3c689c027edebf3cd8269c694a785c287ee92f65'
+    TREE = 'b45745e7985d78979209c37ce474ae535c1fe07e'
+if OVERLAP:
     PIN = 'fb23be3114250103cf8a13e62420f611d3103980'
     TREE = '4423cc6518f2ff25fdc0f292ab0a787d99e2ef61'
 if GRANT_BUILD:
-    PIN = 'cd000a2d0ff32fbc3fb2599bd0a6ba3b33f6a80a'
-    TREE = '85709bc56d970815eabe403ccd0e9c3bce4b842a'
+    PIN = '64f89d5ba534fc4b337b114f1db7f82be32e2c19'
+    TREE = 'c5ba7804ddc1432a229d166960a880947aaa873b'
 if os.environ.get('SCOPE')=='dateapp':
-    PIN = 'cd000a2d0ff32fbc3fb2599bd0a6ba3b33f6a80a'
-    TREE = '85709bc56d970815eabe403ccd0e9c3bce4b842a'
+    PIN = '64f89d5ba534fc4b337b114f1db7f82be32e2c19'
+    TREE = 'c5ba7804ddc1432a229d166960a880947aaa873b'
 if os.environ.get('SCOPE')=='awards':
     PIN = '7ce63b7a54a1ab3807afb323349a30d376abae13'
     TREE = 'bdd87448069d0d10862942701d8c3d087712eea4'
@@ -821,7 +824,7 @@ def project_verification(role,result):
                          ('i.funding_award_id IS NULL','i.funding_award_id IS NOT NULL'),('i.project_id=a.project_id','i.project_id<>a.project_id')]:
         require(sql.count(anchor)==1 and not read(sql.replace(anchor,value)),'wrong draft comparison')
     subject,email,workspace=answer.split('|')
-    verified=check['verify_files'](OUTPUT/role,role,expected_module_sha256='82d17396c771a8346c3979b002e61d3efbbb9146766f56f3e2e7a3fdf0949d62',
+    verified=check['verify_files'](OUTPUT/role,role,expected_module_sha256='bd76f61320d1570f4104d45a37b5b9dadfe393b73921d565351a0f8322b2ad5b',
         owner_hashes=dict(ownerSubject=subject,ownerEmail=email),workspace_sha256=workspace,probe_amount_cents=25000000,
         expected_app=PIN,expected_operator=receipt['operator'],expected_ci_app_sha=os.environ['PIN'],
         expected_sources=check['SOURCES'],expected_operator_sources=check['OPERATOR_SOURCES'])
@@ -907,7 +910,7 @@ def exercise(role,web,build):
             from grant_screen import SOURCE
             from award_follow_review import verify_files
             receipt.setdefault('invoiceQueue',{})[role]=verify_files(
-                OUTPUT/role,role,expected_sources=SOURCE,expected_module_sha256='7e2efb6e682b089b8470dac700fa18679b7eb58077ce1724162ed5d8e2938b04')
+                OUTPUT/role,role,expected_sources=SOURCE,expected_module_sha256='33907e698a309c5949909b048c49aba5325add4d25c2f909366f7a1710321ee5')
             record('Checked '+role+' active queues and saved link IDs before and after closeout')
     if os.environ.get('SCOPE')=='delivery' or OVERVIEW:
         ok=ok and delivery_complete(role,result,OUTPUT/role,build)
