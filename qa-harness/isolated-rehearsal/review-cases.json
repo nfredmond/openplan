@@ -24,7 +24,8 @@
     "report-generate-route.test.ts",
     "verified-dual-demand-agreement.test.ts",
     "one-pending-schema-classifier.test.ts",
-    "planner-pages-carry-no-build-notes.test.ts"
+    "planner-pages-carry-no-build-notes.test.ts",
+    "report-citation-read.test.ts"
   ],
   "lint": [
     "src/lib/rtp/priority-scoring.ts",
@@ -59,7 +60,12 @@
     "src/test/engagement-review-report-page.test.tsx",
     "src/test/one-pending-schema-classifier.test.ts",
     "src/test/report-agreement-disclosures.test.ts",
-    "src/test/report-generate-route.test.ts"
+    "src/test/report-generate-route.test.ts",
+    "src/app/(app)/reports/[reportId]/_components/report-composition-audit.tsx",
+    "src/app/(app)/reports/[reportId]/_components/report-provenance-audit.tsx",
+    "src/lib/reports/run-citations.ts",
+    "src/test/report-lane-citations-carry-their-claim-tier.test.tsx",
+    "src/test/report-citation-read.test.ts"
   ],
   "cases": [
     [
@@ -1002,15 +1008,15 @@
     ],
     [
       "src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx",
-      "{canWrite ? <ReportDetailControls",
-      "{(canWrite) ? <ReportDetailControls",
+      "{canWrite && !citationLinksUnreadable ? <ReportDetailControls",
+      "{(canWrite) && !citationLinksUnreadable ? <ReportDetailControls",
       "report-detail-page.test.tsx",
       ""
     ],
     [
       "src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx",
-      "{canWrite ? <ReportDetailControls",
-      "{true ? <ReportDetailControls",
+      "{canWrite && !citationLinksUnreadable ? <ReportDetailControls",
+      "{true && !citationLinksUnreadable ? <ReportDetailControls",
       "report-detail-page.test.tsx",
       "keeps standard report records read-only for a viewer on packet"
     ],
@@ -1478,15 +1484,15 @@
     ],
     [
       "src/components/reports/report-saved-evidence.tsx",
-      "{citedModelRunIds.length > 0 ? <ul>",
-      "{(citedModelRunIds.length > 0) ? <ul>",
+      ": citedModelRunIds.length > 0 ? <ul>",
+      ": (citedModelRunIds.length > 0) ? <ul>",
       "report-saved-evidence.test.tsx",
       ""
     ],
     [
       "src/components/reports/report-saved-evidence.tsx",
-      "{citedModelRunIds.length > 0 ? <ul>",
-      "{false ? <ul>",
+      ": citedModelRunIds.length > 0 ? <ul>",
+      ": false ? <ul>",
       "report-saved-evidence.test.tsx",
       "shows the loaded saved values, citations, choices and limits without editors"
     ],
@@ -1520,15 +1526,15 @@
     ],
     [
       "src/components/reports/report-saved-evidence.tsx",
-      "{agreementEvidence.length === 0 ? <p>",
-      "{(agreementEvidence.length === 0) ? <p>",
+      ": agreementEvidence.length === 0 ? <p>",
+      ": (agreementEvidence.length === 0) ? <p>",
       "report-saved-evidence.test.tsx",
       ""
     ],
     [
       "src/components/reports/report-saved-evidence.tsx",
-      "{agreementEvidence.length === 0 ? <p>",
-      "{false ? <p>",
+      ": agreementEvidence.length === 0 ? <p>",
+      ": false ? <p>",
       "report-saved-evidence.test.tsx",
       "does not select evidence from available options when nothing is saved"
     ],
@@ -2623,6 +2629,776 @@
       "The original files and their chain of custody remain unassessed on this page.",
       "planner-pages-carry-no-build-notes.test.ts",
       "puts operator vocabulary"
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "Array.isArray(data) && data.length === count",
+      "(Array.isArray(data) && data.length === count)",
+      "report-citation-read.test.ts",
+      ""
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "Array.isArray(data) && data.length === count",
+      "Array.isArray(data) && data.length > 0 && data.length === count",
+      "report-citation-read.test.ts",
+      "keeps a complete empty read distinct from unavailable data"
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "if (!row || typeof row !== \"object\") return false;",
+      "if ((!row || typeof row !== \"object\")) return false;",
+      "report-citation-read.test.ts",
+      ""
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "if (!row || typeof row !== \"object\") return false;",
+      "if (!row || typeof row !== \"object\") return true;",
+      "report-citation-read.test.ts",
+      "rejects a missing or invalid citation list"
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "link.report_id !== reportId",
+      "(link.report_id !== reportId)",
+      "report-citation-read.test.ts",
+      ""
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "link.report_id !== reportId",
+      "false",
+      "report-citation-read.test.ts",
+      "wrong report"
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "runIds.every((id) => id === null || (typeof id === \"string\" && id.trim().length > 0))",
+      "(runIds.every((id) => id === null || (typeof id === \"string\" && id.trim().length > 0)))",
+      "report-citation-read.test.ts",
+      ""
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "runIds.every((id) => id === null || (typeof id === \"string\" && id.trim().length > 0))",
+      "true",
+      "report-citation-read.test.ts",
+      "numeric target"
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "runIds.filter((id) => id !== null).length !== 1",
+      "(runIds.filter((id) => id !== null).length !== 1)",
+      "report-citation-read.test.ts",
+      ""
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "runIds.filter((id) => id !== null).length !== 1",
+      "false",
+      "report-citation-read.test.ts",
+      "two targets"
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "typeof id === \"string\" && id.trim().length > 0",
+      "(typeof id === \"string\" && id.trim().length > 0)",
+      "report-citation-read.test.ts",
+      ""
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "typeof id === \"string\" && id.trim().length > 0",
+      "typeof id === \"string\"",
+      "report-citation-read.test.ts",
+      "blank target"
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "const unreadable = { links: [], error: { message: \"Saved run citations could not be read.\" } };",
+      "const unreadable = ({ links: [], error: { message: \"Saved run citations could not be read.\" } });",
+      "report-citation-read.test.ts",
+      ""
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "const unreadable = { links: [], error: { message: \"Saved run citations could not be read.\" } };",
+      "const unreadable = { links: [], error: { message: \"PRIVATE citation diagnostic\" } };",
+      "report-citation-read.test.ts",
+      "does not downgrade unrelated read failures"
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      ".select(\"id, report_id, run_id, model_run_id, county_run_id, sort_order\", { count: \"exact\" })\n      .eq(\"report_id\", reportId)",
+      ".select(\"id, report_id, run_id, model_run_id, county_run_id, sort_order\", { count: \"exact\" })\n      .eq(\"report_id\", (reportId))",
+      "report-citation-read.test.ts",
+      ""
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      ".select(\"id, report_id, run_id, model_run_id, county_run_id, sort_order\", { count: \"exact\" })\n      .eq(\"report_id\", reportId)",
+      ".select(\"id, report_id, run_id, model_run_id, county_run_id, sort_order\", { count: \"exact\" })\n      .eq(\"report_id\", \"foreign-report\")",
+      "report-citation-read.test.ts",
+      "keeps typed links and report scope in a successful read"
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      ".select(\"id, report_id, run_id, sort_order\", { count: \"exact\" })\n      .eq(\"report_id\", reportId)",
+      ".select(\"id, report_id, run_id, sort_order\", { count: \"exact\" })\n      .eq(\"report_id\", (reportId))",
+      "report-citation-read.test.ts",
+      ""
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      ".select(\"id, report_id, run_id, sort_order\", { count: \"exact\" })\n      .eq(\"report_id\", reportId)",
+      ".select(\"id, report_id, run_id, sort_order\", { count: \"exact\" })\n      .eq(\"report_id\", \"foreign-report\")",
+      "report-citation-read.test.ts",
+      "retains real legacy citations when a typed column is absent"
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "if (!widened.error) {\n      if (!isCitationLinkList(widened.data, widened.count, reportId)) return unreadable;",
+      "if ((!widened.error)) {\n      if (!isCitationLinkList(widened.data, widened.count, reportId)) return unreadable;",
+      "report-citation-read.test.ts",
+      ""
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "if (!widened.error) {\n      if (!isCitationLinkList(widened.data, widened.count, reportId)) return unreadable;",
+      "if (widened.error) {\n      if (!isCitationLinkList(widened.data, widened.count, reportId)) return unreadable;",
+      "report-citation-read.test.ts",
+      "keeps typed links and report scope in a successful read"
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "if (!isCitationLinkList(widened.data, widened.count, reportId)) return unreadable;",
+      "if ((!isCitationLinkList(widened.data, widened.count, reportId))) return unreadable;",
+      "report-citation-read.test.ts",
+      ""
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "if (!isCitationLinkList(widened.data, widened.count, reportId)) return unreadable;",
+      "if (false) return unreadable;",
+      "report-citation-read.test.ts",
+      "rejects a missing or invalid citation list"
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "/\\b(model_run_id|county_run_id)\\b/i.test(widened.error.message)",
+      "(/\\b(model_run_id|county_run_id)\\b/i.test(widened.error.message))",
+      "report-citation-read.test.ts",
+      ""
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "/\\b(model_run_id|county_run_id)\\b/i.test(widened.error.message)",
+      "true",
+      "report-citation-read.test.ts",
+      "does not downgrade unrelated read failures"
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "/column .* does not exist|could not find .*column/i.test(widened.error.message)",
+      "(/column .* does not exist|could not find .*column/i.test(widened.error.message))",
+      "report-citation-read.test.ts",
+      ""
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "/column .* does not exist|could not find .*column/i.test(widened.error.message)",
+      "true",
+      "report-citation-read.test.ts",
+      "does not downgrade unrelated read failures"
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "if (!missingTypedColumn) return unreadable;",
+      "if ((!missingTypedColumn)) return unreadable;",
+      "report-citation-read.test.ts",
+      ""
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "if (!missingTypedColumn) return unreadable;",
+      "if (missingTypedColumn) return unreadable;",
+      "report-citation-read.test.ts",
+      "retains real legacy citations when a typed column is absent"
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "if (legacy.error || !isCitationLinkList(legacy.data, legacy.count, reportId, true)) return unreadable;",
+      "if ((legacy.error) || !isCitationLinkList(legacy.data, legacy.count, reportId, true)) return unreadable;",
+      "report-citation-read.test.ts",
+      ""
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "if (legacy.error || !isCitationLinkList(legacy.data, legacy.count, reportId, true)) return unreadable;",
+      "if (!isCitationLinkList(legacy.data, legacy.count, reportId, true)) return unreadable;",
+      "report-citation-read.test.ts",
+      "distinguishes legacy results"
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "if (legacy.error || !isCitationLinkList(legacy.data, legacy.count, reportId, true)) return unreadable;",
+      "if (legacy.error || (!isCitationLinkList(legacy.data, legacy.count, reportId, true))) return unreadable;",
+      "report-citation-read.test.ts",
+      ""
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "if (legacy.error || !isCitationLinkList(legacy.data, legacy.count, reportId, true)) return unreadable;",
+      "if (legacy.error || isCitationLinkList(legacy.data, legacy.count, reportId, true)) return unreadable;",
+      "report-citation-read.test.ts",
+      "distinguishes legacy results"
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "  } catch {\n    return unreadable;\n  }\n}\n\n/** Load many reports",
+      "  } catch {\n    return (unreadable);\n  }\n}\n\n/** Load many reports",
+      "report-citation-read.test.ts",
+      ""
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "  } catch {\n    return unreadable;\n  }\n}\n\n/** Load many reports",
+      "  } catch {\n    return { links: [], error: null };\n  }\n}\n\n/** Load many reports",
+      "report-citation-read.test.ts",
+      "contains a thrown citation read without exposing its diagnostic"
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      ".select(\"id, workspace_id, project_id, run_title, engine_key, status, created_at\").in(\"id\", modelRunIds)",
+      ".select(\"id, workspace_id, project_id, run_title, engine_key, status, created_at\").in(\"id\", (modelRunIds))",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      ".select(\"id, workspace_id, project_id, run_title, engine_key, status, created_at\").in(\"id\", modelRunIds)",
+      ".select(\"id, run_title, engine_key, status, created_at\").in(\"id\", modelRunIds)",
+      "report-detail-page.test.tsx",
+      "labels older saved citations without widening picker choices"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/page.tsx",
+      "error: reportRunCitationLinks.error ? { message: \"Saved run citations could not be read.\" } : null,",
+      "error: (reportRunCitationLinks.error) ? { message: \"Saved run citations could not be read.\" } : null,",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/page.tsx",
+      "error: reportRunCitationLinks.error ? { message: \"Saved run citations could not be read.\" } : null,",
+      "error: false ? { message: \"Saved run citations could not be read.\" } : null,",
+      "report-detail-page.test.tsx",
+      "handles citation link availability on the real route"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/page.tsx",
+      "Boolean(report.project_id) && run.workspace_id === report.workspace_id && run.project_id === report.project_id",
+      "(Boolean(report.project_id)) && run.workspace_id === report.workspace_id && run.project_id === report.project_id",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/page.tsx",
+      "Boolean(report.project_id) && run.workspace_id === report.workspace_id && run.project_id === report.project_id",
+      "run.workspace_id === report.workspace_id && run.project_id === report.project_id",
+      "report-detail-page.test.tsx",
+      "labels older saved citations without widening picker choices"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/page.tsx",
+      "Boolean(report.project_id) && run.workspace_id === report.workspace_id && run.project_id === report.project_id",
+      "Boolean(report.project_id) && (run.workspace_id === report.workspace_id) && run.project_id === report.project_id",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/page.tsx",
+      "Boolean(report.project_id) && run.workspace_id === report.workspace_id && run.project_id === report.project_id",
+      "Boolean(report.project_id) && run.project_id === report.project_id",
+      "report-detail-page.test.tsx",
+      "labels older saved citations without widening picker choices"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/page.tsx",
+      "Boolean(report.project_id) && run.workspace_id === report.workspace_id && run.project_id === report.project_id",
+      "Boolean(report.project_id) && run.workspace_id === report.workspace_id && (run.project_id === report.project_id)",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/page.tsx",
+      "Boolean(report.project_id) && run.workspace_id === report.workspace_id && run.project_id === report.project_id",
+      "Boolean(report.project_id) && run.workspace_id === report.workspace_id",
+      "report-detail-page.test.tsx",
+      "labels older saved citations without widening picker choices"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/page.tsx",
+      "sourceContext && (!citationLinksUnreadable || storedEvidenceChainSummary) ? evidenceChainSummary : null",
+      "sourceContext && ((!citationLinksUnreadable || storedEvidenceChainSummary)) ? evidenceChainSummary : null",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/page.tsx",
+      "sourceContext && (!citationLinksUnreadable || storedEvidenceChainSummary) ? evidenceChainSummary : null",
+      "sourceContext ? evidenceChainSummary : null",
+      "report-detail-page.test.tsx",
+      "handles citation link availability on the real route"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/page.tsx",
+      "...(citationLinksUnreadable ? [\"Saved run citations unavailable\"] : []),",
+      "...((citationLinksUnreadable) ? [\"Saved run citations unavailable\"] : []),",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/page.tsx",
+      "...(citationLinksUnreadable ? [\"Saved run citations unavailable\"] : []),",
+      "...(false ? [\"Saved run citations unavailable\"] : []),",
+      "report-detail-page.test.tsx",
+      "handles citation link availability on the real route"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/page.tsx",
+      "      citedModelRunDetails={citedModelRunDetails}",
+      "      citedModelRunDetails={(citedModelRunDetails)}",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/page.tsx",
+      "      citedModelRunDetails={citedModelRunDetails}",
+      "      citedModelRunDetails={[]}",
+      "report-detail-page.test.tsx",
+      "labels older saved citations without widening picker choices"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx",
+      "{citationLinksUnreadable ? <p role=\"alert\">Saved run citations",
+      "{(citationLinksUnreadable) ? <p role=\"alert\">Saved run citations",
+      "report-lane-citations-carry-their-claim-tier.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx",
+      "{citationLinksUnreadable ? <p role=\"alert\">Saved run citations",
+      "{false ? <p role=\"alert\">Saved run citations",
+      "report-lane-citations-carry-their-claim-tier.test.tsx",
+      "discloses unavailable citation links without empty findings"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx",
+      "{canWrite && !citationLinksUnreadable ? <ReportDetailControls",
+      "{(canWrite && !citationLinksUnreadable) ? <ReportDetailControls",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx",
+      "{canWrite && !citationLinksUnreadable ? <ReportDetailControls",
+      "{canWrite ? <ReportDetailControls",
+      "report-detail-page.test.tsx",
+      "handles citation link availability on the real route"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx",
+      "{canWrite ? <article className=\"module-section-surface\" aria-label=\"Saved report details\">",
+      "{(canWrite) ? <article className=\"module-section-surface\" aria-label=\"Saved report details\">",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx",
+      "{canWrite ? <article className=\"module-section-surface\" aria-label=\"Saved report details\">",
+      "{false ? <article className=\"module-section-surface\" aria-label=\"Saved report details\">",
+      "report-detail-page.test.tsx",
+      "handles citation link availability on the real route"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx",
+      "citedModelRunDetails={citedModelRunDetails} citationLinksUnreadable={citationLinksUnreadable}",
+      "citedModelRunDetails={(citedModelRunDetails)} citationLinksUnreadable={citationLinksUnreadable}",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx",
+      "citedModelRunDetails={citedModelRunDetails} citationLinksUnreadable={citationLinksUnreadable}",
+      "citedModelRunDetails={[]} citationLinksUnreadable={citationLinksUnreadable}",
+      "report-detail-page.test.tsx",
+      "labels older saved citations without widening picker choices"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx",
+      "{citationLinksUnreadable ? \"Unavailable\" : runs.length}",
+      "{(citationLinksUnreadable) ? \"Unavailable\" : runs.length}",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx",
+      "{citationLinksUnreadable ? \"Unavailable\" : runs.length}",
+      "{false ? \"Unavailable\" : runs.length}",
+      "report-detail-page.test.tsx",
+      "handles citation link availability on the real route"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx",
+      "<ReportCompositionAudit {...compositionAuditProps} citationLinksUnreadable={citationLinksUnreadable} />",
+      "<ReportCompositionAudit {...compositionAuditProps} citationLinksUnreadable={(citationLinksUnreadable)} />",
+      "report-lane-citations-carry-their-claim-tier.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx",
+      "<ReportCompositionAudit {...compositionAuditProps} citationLinksUnreadable={citationLinksUnreadable} />",
+      "<ReportCompositionAudit {...compositionAuditProps} citationLinksUnreadable={false} />",
+      "report-lane-citations-carry-their-claim-tier.test.tsx",
+      "discloses unavailable citation links without empty findings"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx",
+      "        citationLinksUnreadable={citationLinksUnreadable}\n        driftActionByKey=",
+      "        citationLinksUnreadable={(citationLinksUnreadable)}\n        driftActionByKey=",
+      "report-lane-citations-carry-their-claim-tier.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx",
+      "        citationLinksUnreadable={citationLinksUnreadable}\n        driftActionByKey=",
+      "        citationLinksUnreadable={false}\n        driftActionByKey=",
+      "report-lane-citations-carry-their-claim-tier.test.tsx",
+      "discloses unavailable citation links without empty findings"
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "{citationLinksUnreadable ? <p>Saved model citations are unavailable",
+      "{(citationLinksUnreadable) ? <p>Saved model citations are unavailable",
+      "report-saved-evidence.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "{citationLinksUnreadable ? <p>Saved model citations are unavailable",
+      "{false ? <p>Saved model citations are unavailable",
+      "report-saved-evidence.test.tsx",
+      "names unavailable citation links without claiming an empty saved selection"
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "?? citedModelRunDetails.find((detail) => detail.id === id);",
+      "?? citedModelRunDetails.find((detail) => (detail.id === id));",
+      "report-saved-evidence.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "?? citedModelRunDetails.find((detail) => detail.id === id);",
+      "?? undefined;",
+      "report-saved-evidence.test.tsx",
+      "uses saved details beyond picker options only for cited IDs"
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "?? citedModelRunDetails.find((detail) => detail.id === modelRunId);",
+      "?? citedModelRunDetails.find((detail) => (detail.id === modelRunId));",
+      "report-saved-evidence.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "?? citedModelRunDetails.find((detail) => detail.id === modelRunId);",
+      "?? undefined;",
+      "report-saved-evidence.test.tsx",
+      "uses saved details beyond picker options only for cited IDs"
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "{citationLinksUnreadable ? <p>Comparison results could not be checked",
+      "{(citationLinksUnreadable) ? <p>Comparison results could not be checked",
+      "report-saved-evidence.test.tsx",
+      ""
+    ],
+    [
+      "src/components/reports/report-saved-evidence.tsx",
+      "{citationLinksUnreadable ? <p>Comparison results could not be checked",
+      "{false ? <p>Comparison results could not be checked",
+      "report-saved-evidence.test.tsx",
+      "names unavailable citation links without claiming an empty saved selection"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-composition-audit.tsx",
+      "{citationLinksUnreadable ? <p>Linked runs are unavailable",
+      "{(citationLinksUnreadable) ? <p>Linked runs are unavailable",
+      "report-lane-citations-carry-their-claim-tier.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-composition-audit.tsx",
+      "{citationLinksUnreadable ? <p>Linked runs are unavailable",
+      "{false ? <p>Linked runs are unavailable",
+      "report-lane-citations-carry-their-claim-tier.test.tsx",
+      "discloses unavailable citation links without empty findings"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-composition-audit.tsx",
+      "{citationLinksUnreadable ? <p>Linked runs are unavailable",
+      "{(citationLinksUnreadable) ? <p>Linked runs are unavailable",
+      "report-lane-citations-carry-their-claim-tier.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-composition-audit.tsx",
+      "{citationLinksUnreadable ? <p>Linked runs are unavailable",
+      "{true ? <p>Linked runs are unavailable",
+      "report-lane-citations-carry-their-claim-tier.test.tsx",
+      "retains complete empty citation findings on evidence and history"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-provenance-audit.tsx",
+      "citationLinksUnreadable && runAudit.length === 0 ? <p>The run audit is unavailable",
+      "(citationLinksUnreadable && runAudit.length === 0) ? <p>The run audit is unavailable",
+      "report-lane-citations-carry-their-claim-tier.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-provenance-audit.tsx",
+      "citationLinksUnreadable && runAudit.length === 0 ? <p>The run audit is unavailable",
+      "false ? <p>The run audit is unavailable",
+      "report-lane-citations-carry-their-claim-tier.test.tsx",
+      "discloses unavailable citation links without empty findings"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-provenance-audit.tsx",
+      "citationLinksUnreadable && runAudit.length === 0 ? <p>The run audit is unavailable",
+      "citationLinksUnreadable && (runAudit.length === 0) ? <p>The run audit is unavailable",
+      "report-lane-citations-carry-their-claim-tier.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-provenance-audit.tsx",
+      "citationLinksUnreadable && runAudit.length === 0 ? <p>The run audit is unavailable",
+      "citationLinksUnreadable ? <p>The run audit is unavailable",
+      "report-lane-citations-carry-their-claim-tier.test.tsx",
+      "keeps retained audits and artifact links when live citation links fail"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-provenance-audit.tsx",
+      "asNullableNumber(asRecord(sourceContext?.evidenceChainSummary)?.linkedRunCount)",
+      "(asNullableNumber(asRecord(sourceContext?.evidenceChainSummary)?.linkedRunCount))",
+      "report-lane-citations-carry-their-claim-tier.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-provenance-audit.tsx",
+      "asNullableNumber(asRecord(sourceContext?.evidenceChainSummary)?.linkedRunCount)",
+      "null",
+      "report-lane-citations-carry-their-claim-tier.test.tsx",
+      "distinguishes retained citation counts from unknown live counts"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-provenance-audit.tsx",
+      "? savedLinkedRunCount ?? \"Unavailable\" : evidenceChainSummary.linkedRunCount",
+      "? (savedLinkedRunCount ?? \"Unavailable\") : evidenceChainSummary.linkedRunCount",
+      "report-lane-citations-carry-their-claim-tier.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-provenance-audit.tsx",
+      "? savedLinkedRunCount ?? \"Unavailable\" : evidenceChainSummary.linkedRunCount",
+      "? savedLinkedRunCount || \"Unavailable\" : evidenceChainSummary.linkedRunCount",
+      "report-lane-citations-carry-their-claim-tier.test.tsx",
+      "distinguishes retained citation counts from unknown live counts"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-provenance-audit.tsx",
+      "? savedLinkedRunCount ?? \"Unavailable\" : evidenceChainSummary.linkedRunCount",
+      "? (savedLinkedRunCount ?? \"Unavailable\") : evidenceChainSummary.linkedRunCount",
+      "report-lane-citations-carry-their-claim-tier.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-provenance-audit.tsx",
+      "? savedLinkedRunCount ?? \"Unavailable\" : evidenceChainSummary.linkedRunCount",
+      "? 0 : evidenceChainSummary.linkedRunCount",
+      "report-lane-citations-carry-their-claim-tier.test.tsx",
+      "distinguishes retained citation counts from unknown live counts"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-provenance-audit.tsx",
+      "sourceContext?.linkedRunCount ?? (citationLinksUnreadable ? \"Unavailable\" : runs.length)",
+      "sourceContext?.linkedRunCount ?? ((citationLinksUnreadable) ? \"Unavailable\" : runs.length)",
+      "report-lane-citations-carry-their-claim-tier.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/_components/report-provenance-audit.tsx",
+      "sourceContext?.linkedRunCount ?? (citationLinksUnreadable ? \"Unavailable\" : runs.length)",
+      "sourceContext?.linkedRunCount ?? (false ? \"Unavailable\" : runs.length)",
+      "report-lane-citations-carry-their-claim-tier.test.tsx",
+      "distinguishes retained citation counts from unknown live counts"
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "data.length === count",
+      "(data.length === count)",
+      "report-citation-read.test.ts",
+      ""
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "data.length === count",
+      "true",
+      "report-citation-read.test.ts",
+      "truncated result"
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "!link.id.trim()",
+      "(!link.id.trim())",
+      "report-citation-read.test.ts",
+      ""
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "!link.id.trim()",
+      "false",
+      "report-citation-read.test.ts",
+      "missing link id"
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "typeof link.id !== \"string\" || !link.id.trim()",
+      "(typeof link.id !== \"string\" || !link.id.trim())",
+      "report-citation-read.test.ts",
+      ""
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "typeof link.id !== \"string\" || !link.id.trim()",
+      "typeof link.id === \"string\" && !link.id.trim()",
+      "report-citation-read.test.ts",
+      "missing link identity"
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "!Number.isInteger(link.sort_order)",
+      "(!Number.isInteger(link.sort_order))",
+      "report-citation-read.test.ts",
+      ""
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "!Number.isInteger(link.sort_order)",
+      "false",
+      "report-citation-read.test.ts",
+      "missing order"
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "links.has(link.id)",
+      "(links.has(link.id))",
+      "report-citation-read.test.ts",
+      ""
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "links.has(link.id)",
+      "false",
+      "report-citation-read.test.ts",
+      "duplicate link id"
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "targets.has(target)",
+      "(targets.has(target))",
+      "report-citation-read.test.ts",
+      ""
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "targets.has(target)",
+      "false",
+      "report-citation-read.test.ts",
+      "duplicate target"
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "const target = `${kind}:${runIds[kind]}`;",
+      "const target = (`${kind}:${runIds[kind]}`);",
+      "report-citation-read.test.ts",
+      ""
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "const target = `${kind}:${runIds[kind]}`;",
+      "const target = String(runIds[kind]);",
+      "report-citation-read.test.ts",
+      "keeps different citation types"
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "isCitationLinkList(legacy.data, legacy.count, reportId, true)",
+      "(isCitationLinkList(legacy.data, legacy.count, reportId, true))",
+      "report-citation-read.test.ts",
+      ""
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "isCitationLinkList(legacy.data, legacy.count, reportId, true)",
+      "isCitationLinkList(legacy.data, legacy.data.length, reportId, true)",
+      "report-citation-read.test.ts",
+      "refuses incomplete legacy links"
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "isCitationLinkList(widened.data, widened.count, reportId)",
+      "(isCitationLinkList(widened.data, widened.count, reportId))",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "isCitationLinkList(widened.data, widened.count, reportId)",
+      "isCitationLinkList(widened.data, widened.data.length, reportId)",
+      "report-detail-page.test.tsx",
+      "handles citation link availability on the real route"
+    ],
+    [
+      "src/lib/reports/dual-demand-agreement.ts",
+      "selections: readAgreementCorridorSelections(input.reportMetadata)",
+      "selections: (readAgreementCorridorSelections(input.reportMetadata))",
+      "report-agreement-disclosures.test.ts",
+      ""
+    ],
+    [
+      "src/lib/reports/dual-demand-agreement.ts",
+      "selections: readAgreementCorridorSelections(input.reportMetadata)",
+      "selections: [{ modelRunId: \"a\", corridor: \"Cedar Road\" }]",
+      "report-agreement-disclosures.test.ts",
+      "does not invent corridor choices"
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/page.tsx",
+      "sourceContext && (!citationLinksUnreadable || storedEvidenceChainSummary) ? evidenceChainSummary : null",
+      "(sourceContext && (!citationLinksUnreadable || storedEvidenceChainSummary) ? evidenceChainSummary : null)",
+      "report-detail-page.test.tsx",
+      ""
+    ],
+    [
+      "src/app/(app)/reports/[reportId]/page.tsx",
+      "sourceContext && (!citationLinksUnreadable || storedEvidenceChainSummary) ? evidenceChainSummary : null",
+      "sourceContext && storedEvidenceChainSummary ? evidenceChainSummary : null",
+      "report-detail-page.test.tsx",
+      "shows the evidence summary for a reader after a complete empty citation read"
     ]
   ]
 }
