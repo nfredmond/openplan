@@ -47,7 +47,7 @@ def load(file, limit=96000):
     return json.loads(regular(file, limit))
 
 
-SOURCE_SHA256 = '07435a0bde788e8872e677ea176ee90e0df5dac67f39f9285e017df5fccf7b49'
+SOURCE_SHA256 = '9e8571b5105d7a7beb9e6a65d1e54c5c5bba3b73248a7049a6d3ea0da67ddad8'
 SCHEMA_SQL = "select encode(sha256(convert_to(jsonb_build_object(\n 'constraints',(select jsonb_agg(jsonb_build_array(n.nspname,c.conrelid::regclass::text,c.conname,c.convalidated,pg_get_constraintdef(c.oid)) order by n.nspname,c.conrelid::regclass::text,c.conname) from pg_constraint c join pg_namespace n on n.oid=c.connamespace where n.nspname in ('public','safety_comparison_private')),\n 'triggers',(select jsonb_agg(jsonb_build_array(c.relname,t.tgname,t.tgenabled,pg_get_triggerdef(t.oid)) order by c.relname,t.tgname) from pg_trigger t join pg_class c on c.oid=t.tgrelid join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and not t.tgisinternal),\n 'functions',(select jsonb_agg(jsonb_build_array(p.oid::regprocedure::text,pg_get_functiondef(p.oid)) order by p.oid::regprocedure::text) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','safety_comparison_private') and p.prokind='f'),\n 'policies',(select jsonb_agg(to_jsonb(p) order by p.tablename,p.policyname) from pg_policies p where p.schemaname='public'),\n 'rls',(select jsonb_agg(jsonb_build_array(c.relname,c.relrowsecurity,c.relforcerowsecurity) order by c.relname) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind in ('r','p'))\n )::text,'UTF8')),'hex')"
 
 def signature(tables, workspaces, actors, ignored=None):
@@ -267,6 +267,8 @@ def check(report, proof, result, images, source, app, operator, build, label):
     require(report['restored'] is True and report['preserved'] is True and
             all(type(report[k]) is int and report[k] == 16 for k in ('switches','selectionPosts','activeCookieWrites')) and
             all(type(report[k]) is int and report[k] == 0 for k in ('unexpectedWrites','consoleErrors','httpErrors','requestFailures')), 'restoration')
+    require(report.get('imageControls') == dict(allowed=2,rejected=7) and 'nonWeb' not in report and
+            type(report.get('embeddedImages')) is int and 0<=report['embeddedImages']<=512, 'image requests')
     require(report['noticeControls'] == dict(allowed=5,rejected=21) and 'refused' not in report and
             isinstance(report['policyReports'],list) and len(report['policyReports'])<=48 and
             all(n == dict(surface=n['surface'],disposition='report',directive='script-src',blocked='eval') and n['surface'] in ('list','project','reports') for n in report['policyReports']), 'notices')
@@ -332,6 +334,7 @@ def check(report, proof, result, images, source, app, operator, build, label):
     for v in report['visits']:
         for flag in FLAGS:
             require(v.get(flag) is True, 'visit '+flag)
+        require(v.get('disclosureControls') is True, 'accessible suffix')
         require(v.get('controls')==len(FLAGS)+1 and v.get('semanticControls') is True and type(v.get('keyTexts')) is int and 8<=v['keyTexts']<=100, 'runtime controls')
     wanted={f'screens/report-crash-{width}-{kind}-{phase}.png':(width,kind+'-'+phase) for width in (1440,390) for kind in CASES for phase in PHASES}
     require(len(report['images'])==24 and set(images)=={v['file'] for v in report['images']}==set(wanted), 'image matrix')
@@ -407,6 +410,9 @@ def verify(folder, result, app, operator, build, label, read, verified_region):
                ('restoration',lambda v:v.update(activeCookieWrites=17)),
                ('restoration',lambda v:v.update(restored=False)),
                ('restoration',lambda v:v.update(unexpectedWrites=1)),
+               ('image requests',lambda v:v.update(nonWeb=[{}])),
+               ('image requests',lambda v:v['imageControls'].update(rejected=0)),
+               ('accessible suffix',lambda v:v['visits'][0].update(disclosureControls=False)),
                ('notices',lambda v:v.update(refused=[{}])),
                ('fixture hashes',lambda v:v['fixture']['variants'][0].update(requests=0)),
                ('matrix',lambda v:v['visits'].pop()),

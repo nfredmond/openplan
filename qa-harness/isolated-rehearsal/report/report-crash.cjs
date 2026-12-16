@@ -195,8 +195,20 @@ async function realLink(ctx,selector,route,title) {
 function fits(el) {
   const fail=(reason,position=-1,hit=null)=>({reason,position,tag:el.tagName,hit:hit?.tagName||null});
   if(!el || !el.checkVisibility({visibilityProperty:true,opacityProperty:true}) || el.closest('details:not([open])')) return fail('hidden');
+  // The lane name is an accessible suffix, not a visible character. Verify
+  // its exact identity and hidden layout separately. Check every other glyph.
+  let suffix=null;
+  if(el.tagName==='SUMMARY') {
+    suffix=el.querySelector(':scope > span.sr-only');
+    if(!suffix || el.children.length!==1 || suffix!==el.lastElementChild ||
+       suffix.textContent.replace(/\s+/g,' ').trim()!=='for Safety evidence' ||
+       suffix.getAttribute('aria-hidden')==='true' || !suffix.checkVisibility({visibilityProperty:true,opacityProperty:true}) ||
+       suffix.getBoundingClientRect().width>1.5 || suffix.getBoundingClientRect().height>1.5 ||
+       el.firstChild?.nodeType!==Node.TEXT_NODE || !el.firstChild.textContent.trim())return fail('summary-suffix');
+  }
   const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);let node,seen=0;
   while((node=walker.nextNode())) for(let i=0;i<node.data.length;i++) {
+    if(suffix && node.parentElement===suffix)continue;
     if(!node.data[i].trim()) continue;if(++seen>12000) return fail('too-long',seen);
     const range=document.createRange();range.setStart(node,i);range.setEnd(node,i+1);const boxes=[...range.getClientRects()];
     if(boxes.length!==1) return fail('boxes',seen);const b=boxes[0],parent=node.parentElement;
@@ -373,6 +385,7 @@ async function visit(ctx,s,f,v,report,state,width){
  const region='[data-private-crash-region="yes"]',lane='[data-private-crash-lane="yes"]';
  const toggle=await page.$(region+' button[aria-expanded="false"]');need(toggle && await toggle.evaluate(n=>n.innerText.trim()==='Priority scoring and evidence'),'score toggle');await press(ctx,toggle);
  const summary=await page.$(lane+' details:not([open]) > summary');need(summary,'source disclosure closed');await press(ctx,summary);
+ row.disclosureControls=await disclosureControls(summary);need(row.disclosureControls,'restored disclosure');
  const params={kind:v.kind,p:v.p,cycle:v.cycle,ready:v.ready??null,label:s.label};
  const inspected=await page.$eval('main',inspect,params);
  Object.assign(row,inspected);
@@ -440,11 +453,37 @@ function inspect(root,{kind,p,cycle,ready,label}){
  return all(main);
 },params);}
 
+function embeddedRead(req) {
+ const u=new URL(req.url());
+ return u.protocol==='data:' && u.origin==='null' && req.method()==='GET' &&
+  req.resourceType()==='image' && req.redirectChain().length===0;
+}
+function embeddedControls() {
+ const sample={url:()=>'data:image/gif;base64,R0lGODlhAQABAIAAAA==',method:()=>'GET',resourceType:()=>'image',redirectChain:()=>[]};
+ const refused=[{method:()=>'POST'},{resourceType:()=>'fetch'},{redirectChain:()=>[{}]},{url:()=>'https://example.invalid/image'},{url:()=>'blob:http://localhost/image'},{url:()=>'http://127.0.0.1:54321/'},{resourceType:()=>'document'}];
+ need(embeddedRead(sample) && embeddedRead({...sample,url:()=>'data:,'}) && refused.every(item=>!embeddedRead({...sample,...item})),'image request controls');
+ return {allowed:2,rejected:refused.length};
+}
+async function disclosureControls(summary){
+ await summary.evaluate(n=>n.scrollIntoView({block:'center',behavior:'instant'}));
+ const original=await summary.evaluate(n=>[n.firstChild.textContent,n.querySelector('span.sr-only').textContent]);
+ const set=(label,suffix)=>summary.evaluate((n,[a,b])=>{n.firstChild.textContent=a;n.querySelector('span.sr-only').textContent=b;},[label,suffix]);
+ try{
+  need(await summary.evaluate(fits)===true,'visible disclosure and suffix');
+  await set(original[0],original[1]+' ');
+  need(await summary.evaluate(fits)===true,'harmless suffix space');
+  await set(original[0],' for Another lane');
+  need((await summary.evaluate(fits)).reason==='summary-suffix','foreign disclosure label');
+  await set(' ',original[1]);
+  need((await summary.evaluate(fits)).reason==='summary-suffix','blank visible label');
+ }finally{await set(...original);}
+ return await summary.evaluate(fits)===true;
+}
 async function exercise(ctx,pins,gate){
  const s=bound(ctx,pins,gate),p=prerequisite(s,ctx,pins),{page,out,observations:obs}=ctx,file=path.join(out,'pages/report-crash.json');
  const initial=await active(page),viewport=page.viewport();need(initial.value===s.w && initial.label===ctx.inputs.organization && !fs.existsSync(file),'A handoff');
  const report={schema:'private.report-crash.v1',acceptanceClaim:false,status:'incomplete',stage:'seed',pins:{app:APP,operator:pins.operator,buildId:pins.buildId,label:s.label,projectSha256:sha(s.p),workspaceSha256:sha(s.w),actorSha256:sha(s.actor)},
-  sourceSha256:sha(normalized(fs.readFileSync(__filename))),regionSha256:p.digest,existingSha256:p.before,schemaSha256:p.schema,fixtureChoice:'fresh-F-only',fixture:null,visits:[],images:[],policyReports:[],noticeControls:Notices.controls(),restored:false,preserved:false,
+  sourceSha256:sha(normalized(fs.readFileSync(__filename))),regionSha256:p.digest,existingSha256:p.before,schemaSha256:p.schema,fixtureChoice:'fresh-F-only',fixture:null,visits:[],images:[],policyReports:[],noticeControls:Notices.controls(),imageControls:embeddedControls(),embeddedImages:0,restored:false,preserved:false,
   blind:['Synthetic Linux fixture reads only. No hosted, human, scientific, nationwide or actual acquisition claim.',
    'Privileged setup writes synthetic database records. No acquisition service, provider or live write-RLS test.',
    'Saved partial ratings are fixture data, not a demonstrated user-save workflow. No source-count failure injection.',
@@ -453,6 +492,7 @@ async function exercise(ctx,pins,gate){
    'Signatures exclude Storage bytes, unrelated non-workspace rows and Auth session internals. Synthetic ingest UUIDs appear in private crops.']};
  const state={switching:false,switches:0,posts:0,cookies:0,bad:0,console:0,http:0,failed:0};let f=null,failed=false;
  const request=req=>{try{const u=new URL(req.url()),m=req.method();if(u.origin!==ORIGIN){
+    if(embeddedRead(req)){report.embeddedImages++;return;}
     report.nonWeb??=[];
     if(report.nonWeb.length<6)report.nonWeb.push({data:u.protocol==='data:',auth:u.origin==='http://127.0.0.1:54321',type:req.resourceType(),read:m==='GET',inlineImage:/^data:image\/(?:png|svg\+xml)[,;]/i.test(u.href),redirect:req.redirectChain().length>0});
     state.bad++;return;
