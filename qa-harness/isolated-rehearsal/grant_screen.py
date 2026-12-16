@@ -11,10 +11,10 @@ SOURCE = {
     "award-job-navigation.js": "73f31641a801c1961d5777cd307d1a27024098128f68bee5169d3351c4c5138f",
     "journey-browser-lib.js": "aa5462d5aa3e5049f4c7337361908eb8e16e1174fb6a6a3ac4aa8e2d6ad7067a",
     "../openplan/src/components/grants/grants-page-intro-header.tsx": "896840ed4f0987521cb0b44de80676981be6d6e47c4f7cae7d66ac2582123c91",
-    "../openplan/src/components/grants/grants-awards-reimbursement-section.tsx": "6acb25693966abd72cc99b33885d6c2a536af8edc18d5dd8df76b86dff8232ba",
+    "../openplan/src/components/grants/grants-awards-reimbursement-section.tsx": "1b254694ead39586c38565a85fa832e7b95438b953cb7bc9c08a3d1cdb5a8e01",
     "../openplan/src/app/(app)/invoicing/_components/reimbursement-lane.tsx": "0b6ee82f934a264f2455eed3874dded836a30e245a1b49208f91d64bb236f108"
 }
-MODULE = 'aff6ed326ff37ac0821c196391fc65ac0531b409863ef8dcc89b31d861a4f3fb'
+MODULE = '369145976bf5852a2ee1f740daefd88a8841e844bfda1dc23f26c20091032425'
 FILE = 'pages/grant-screen-guard.json'
 VIEWS = ('grants-awards','invoices-register')
 FRAMES = set(itertools.product(VIEWS,(390,1440),('light','dark'),('ordinary','expanded')))

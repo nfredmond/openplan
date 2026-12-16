@@ -2895,6 +2895,34 @@
       "<span>Due {invoice.invoice_date}</span>",
       "the-register-caption-matches-its-figure.test.tsx",
       "labels the invoice entry time"
+    ],
+    [
+      "src/components/grants/grants-awards-reimbursement-section.tsx",
+      "module-record-stamp min-w-0 max-w-full shrink whitespace-normal [overflow-wrap:anywhere]",
+      "module-record-stamp shrink max-w-full min-w-0 whitespace-normal [overflow-wrap:anywhere]",
+      "grants-awards-reimbursement-section.test.tsx",
+      ""
+    ],
+    [
+      "src/components/grants/grants-awards-reimbursement-section.tsx",
+      "module-record-stamp min-w-0 max-w-full shrink whitespace-normal [overflow-wrap:anywhere]",
+      "module-record-stamp min-w-0 break-words whitespace-normal",
+      "grants-awards-reimbursement-section.test.tsx",
+      "same local close date"
+    ],
+    [
+      "src/components/grants/grants-awards-reimbursement-section.tsx",
+      "module-record-stamp min-w-0 max-w-full shrink whitespace-normal [overflow-wrap:anywhere]",
+      "module-record-stamp min-w-0 whitespace-normal [overflow-wrap:anywhere]",
+      "grants-awards-reimbursement-section.test.tsx",
+      "same local close date"
+    ],
+    [
+      "src/components/grants/grants-awards-reimbursement-section.tsx",
+      "module-record-stamp min-w-0 max-w-full shrink whitespace-normal [overflow-wrap:anywhere]",
+      "module-record-stamp min-w-0 max-w-full shrink truncate [overflow-wrap:anywhere]",
+      "grants-awards-reimbursement-section.test.tsx",
+      "same local close date"
     ]
   ]
 }

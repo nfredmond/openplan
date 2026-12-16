@@ -10,7 +10,7 @@ import math
 import re
 from decimal import Decimal
 
-APP = "ff9c2dd0706ef11f18544157af31bfd251eac25c"
+APP = "cd000a2d0ff32fbc3fb2599bd0a6ba3b33f6a80a"
 OPERATOR_REFERENCE = "c7547483fd67be5028b27ff3e007a6215bc95e35"
 VIEWS = ("grants-awards", "invoices-register")
 FRAMES = set(itertools.product(VIEWS, (390, 1440), ("light", "dark")))
@@ -21,7 +21,7 @@ APP_SOURCES = {
     "../openplan/src/app/(app)/invoicing/_components/reimbursement-lane.tsx": "0b6ee82f934a264f2455eed3874dded836a30e245a1b49208f91d64bb236f108",
     "../openplan/src/lib/invoicing/invoice-records.ts": "78dba239b6ba02d2764080f1a558cc1f6f73de087521636aac2f4321504aba9a",
     "../openplan/src/components/invoicing/invoice-funding-award-linker.tsx": "63bed3c68a03dd4b2b1eeba6b28ec8e7fbb4b501235107f4b6200016ca683eba",
-    "../openplan/src/components/grants/grants-awards-reimbursement-section.tsx": "6acb25693966abd72cc99b33885d6c2a536af8edc18d5dd8df76b86dff8232ba",
+    "../openplan/src/components/grants/grants-awards-reimbursement-section.tsx": "1b254694ead39586c38565a85fa832e7b95438b953cb7bc9c08a3d1cdb5a8e01",
     "../openplan/src/components/invoicing/invoice-status-advance-button.tsx": "1ea5eabdedd7f3bbf73db6efe2e672f77f079c1e66bd72f55c5f4565733441f1",
     "../openplan/src/components/invoicing/invoice-register-amounts.tsx": "ea180e32c31eb614ee10c678160f10243a319f199fa1d5710474cba78c44f680",
     "../openplan/src/lib/operations/workspace-summary.ts": "5fdeee1771f092701e10d9ecb575a9743801f348635c8c6567dd38167d684625",

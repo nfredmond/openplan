@@ -23,10 +23,10 @@ const APP_FILES = Object.freeze({
   'openplan/src/lib/invoicing/invoice-records.ts': '78dba239b6ba02d2764080f1a558cc1f6f73de087521636aac2f4321504aba9a',
 });
 const OPERATOR_FILES = Object.freeze({
-  'project-suggestion.cjs': 'af4285963974ee811c851747cd16f41cc6dad129b3f0d089db31ee12c46c1426',
+  'project-suggestion.cjs': '82d17396c771a8346c3979b002e61d3efbbb9146766f56f3e2e7a3fdf0949d62',
   'project-run.cjs': 'f072999bba833206ca65a71c414d0f60ad4145461d85d0fe5d30a2677a31eb45',
-  'project-suggestion.py': '28ffd45bde7ccc80335d5849abe77ef232110c1f2e9643ebf0192e849cb7333a',
-  'run.py': 'da807e0243bbcc70a459451c652df64a8ae182eba5d1591825dbd29a4863046a',
+  'project-suggestion.py': '0c82a18d3d345185452bd2059d3bd3af4b8c3feb381422b0fc226081b0e9ab0f',
+  'run.py': '25becaa7720f37ebd52aad46c6c3ec3e00e8cdab6a5f4a6d55c8141b833506e0',
   'award.cjs': '09be38539887122d1ae33b1b90ea8bdd404e03484698f98fda8bdf7adb1762cd',
 });
 const HOOKS = Object.freeze([
