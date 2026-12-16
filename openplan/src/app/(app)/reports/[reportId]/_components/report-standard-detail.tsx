@@ -8,6 +8,7 @@ import { ReportDetailControls, type ReportSafetyIngestOption } from "@/component
 import { DraftGroundingLine, ReportNarrativeDraftPanel } from "@/components/reports/report-narrative-draft-panel";
 import { stripFactCitationTokens } from "@/lib/grants/narrative-grounding";
 import { ReportReadOnlyDetails } from "@/components/reports/report-read-only-details";
+import { ReportSavedEvidence } from "@/components/reports/report-saved-evidence";
 import { RecordHubHeader } from "@/components/ui/record-hub-header";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
@@ -120,7 +121,7 @@ type ReportStandardDetailProps = {
   currentReportComparisonDigest: ReportComparisonSnapshotDigest | null;
   /** AI narrative assist for the whitelisted section(s); null hides the panel
    * (RTP/campaign targets, or no whitelisted section enabled). */
-  narrativeDraftPanelProps?: ComponentProps<typeof ReportNarrativeDraftPanel> | null;
+  narrativeDraftPanelProps?: (ComponentProps<typeof ReportNarrativeDraftPanel> & { draftsUnavailable?: boolean }) | null;
   compositionAuditProps: ReportCompositionAuditProps;
   provenanceAuditProps: StandardReportProvenanceProps;
   navigationPreviewProps: ReportNavigationPreviewProps;
@@ -238,7 +239,7 @@ export function ReportStandardDetail({
   return (
     <section className="module-page space-y-6">
     {report.project_id && report.report_type === "project_status" ? <Link className="mb-4 inline-block underline" href={`/reports/${report.id}?safetyComparison=1`}>Open Safety evidence and applicability comparison</Link> : null}
-      {engagementCampaign ? <EngagementReviewFiles campaignId={engagementCampaign.id} reportId={report.id} /> : null}
+      {engagementCampaign ? <EngagementReviewFiles campaignId={engagementCampaign.id} reportId={report.id} readOnly={!canWrite} /> : null}
       <CartographicSurfaceWide />
       <RecordHubHeader
         parentHref="/reports"
@@ -266,7 +267,8 @@ export function ReportStandardDetail({
         }
         description={
           report.summary ||
-          "No summary yet. Say what this report is for, and OpenPlan can generate it as a web page you can send."
+          (canWrite ? "No summary yet. Say what this report is for, and OpenPlan can generate it as a web page you can send."
+            : "No summary has been saved.")
         }
       />
 
@@ -294,7 +296,17 @@ export function ReportStandardDetail({
           safetyIngestOptions={safetyIngestOptions}
           safetyIngestSelections={safetyIngestSelections}
           initialSafetyIngestId={initialSafetyIngestId}
-        /> : <ReportReadOnlyDetails report={report} permissionsUnavailable={permissionsUnavailable} />}
+        /> : <>
+          <ReportReadOnlyDetails report={report} permissionsUnavailable={permissionsUnavailable} />
+          <ReportSavedEvidence
+            modelRunOptions={citeableModelRuns} citedModelRunIds={citedModelRunIds}
+            agreementEvidence={agreementEvidence} agreementCorridorSelections={agreementCorridorSelections}
+            guidedComparison={guidedComparison}
+            aerialOrthoCatalog={aerialOrthoCatalog} aerialOrthoSelections={aerialOrthoSelections}
+            safetyIngestOptions={safetyIngestOptions} safetyIngestSelections={safetyIngestSelections}
+            evidenceSummary={evidenceSummaryDigest} fundingSummary={fundingSummaryDigest}
+          />
+        </>}
       </div>
 
       <PageTabNav
@@ -354,7 +366,7 @@ export function ReportStandardDetail({
                   : (fundingSnapshot.uninvoicedAwardAmount ?? 0) > 0
                     ? `${formatCurrency(fundingSnapshot.uninvoicedAwardAmount)} still uninvoiced.`
                     : fundingSnapshot.reimbursementLabel
-              : "Generate a packet and the funding picture at that moment is saved with it."}
+              : "A generated report includes the funding information available at the time."}
           </p>
         </div>
       </div>
@@ -380,15 +392,17 @@ export function ReportStandardDetail({
 
       <PilotWorkflowHandoff
         currentStep="packet"
+        canGenerateReport={canWrite}
         projectId={project?.id ?? null}
         reportId={report.id}
         engagementCampaignId={engagementCampaign?.id ?? null}
         publicEngagementHref={engagementPublicHref}
-        title="Carry this packet through readiness"
-        description="This report is the packet-assembly step. Review the source context, refresh any drift, then move to readiness proof before using the packet externally."
+        title={canWrite ? "Carry this packet through readiness" : "Check the sources behind this report"}
+        description="Review the project, analysis and public comments before sharing the report."
       />
 
       <ReportPacketReview
+        canWrite={canWrite}
         report={report}
         projectId={project?.id ?? null}
         packetFreshness={currentReportPacketFreshness}
@@ -399,11 +413,16 @@ export function ReportStandardDetail({
         comparisonDigest={currentReportComparisonDigest}
       />
 
-      {narrativeDraftPanelProps ? canWrite
+      {narrativeDraftPanelProps?.draftsUnavailable ? (
+        <article id="report-narrative-draft-panel" className="module-section-surface" role="alert">
+          <h2 className="module-section-title">Section narrative drafts</h2>
+          <p>Saved drafts could not be verified. Reload this report before reviewing or editing drafts.</p>
+        </article>
+      ) : narrativeDraftPanelProps ? canWrite
         ? <ReportNarrativeDraftPanel {...narrativeDraftPanelProps} />
         : <article id="report-narrative-draft-panel" className="module-section-surface">
             <h2 className="module-section-title">Section narrative drafts</h2>
-            <p>Saved drafts are read-only. Only accepted drafts appear in generated packets.</p>
+            <p>Only accepted drafts appear in the generated report.</p>
             {narrativeDraftPanelProps.sections.map((section) => {
               const draft = narrativeDraftPanelProps.initialDrafts[section.sectionKey];
               return <div key={section.sectionKey} className="mt-4 space-y-2">

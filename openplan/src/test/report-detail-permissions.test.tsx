@@ -40,7 +40,7 @@ describe("report detail permissions", () => {
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
     if (permissionsUnavailable) expect(screen.getByRole("alert")).toHaveTextContent("Editing permissions could not be verified");
     else expect(screen.getByText("This report is read-only for your account.")).toBeInTheDocument();
-    expect(screen.getByText(/A workspace member with report editing access can save changes and generate a new packet/)).toBeInTheDocument();
+    expect(screen.getByText(/A report editor can save changes and generate a new report/)).toBeInTheDocument();
   });
 
   it.each(["owner", "admin", "member"])("permits the report workspace %s through the existing action matrix", async (role) => {

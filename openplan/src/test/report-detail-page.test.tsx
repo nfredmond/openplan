@@ -13,8 +13,15 @@ import { readActiveWorkspaceId } from "@/lib/workspaces/active-workspace";
 vi.mock("@/lib/workspaces/active-workspace", () => ({ readActiveWorkspaceId: vi.fn() }));
 import { guidedReportSelectionFixture, reportId } from "@/test/fixtures/guided-report-evidence";
 import { guidedReportDigest } from "@/lib/reports/guided-comparison-binding";
+import { readAgreementCorridorSelections } from "@/lib/reports/dual-demand-agreement";
 vi.mock("server-only", () => ({}));
 const guidedPageMocks = vi.hoisted(() => ({ verify: vi.fn(), bytes: vi.fn(), controls: vi.fn(), realControls: false }));
+const savedEvidencePageMocks = vi.hoisted(() => ({ agreement: vi.fn() }));
+vi.mock("@/lib/reports/dual-demand-agreement", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/reports/dual-demand-agreement")>();
+  return { ...actual, loadReportDualDemandAgreementPanel: (...args: Parameters<typeof actual.loadReportDualDemandAgreementPanel>) =>
+    savedEvidencePageMocks.agreement(...args) ?? actual.loadReportDualDemandAgreementPanel(...args) };
+});
 vi.mock("@/lib/reports/guided-comparison-server", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/reports/guided-comparison-server")>(),
   verifyGuidedComparisonReport: guidedPageMocks.verify,
@@ -33,6 +40,8 @@ const redirectMock = vi.fn((..._args: unknown[]) => {
 });
 const routerRefreshMock = vi.fn();
 
+const claimStatusInMock = vi.fn();
+const claimStatusSelectMock = vi.fn(() => ({ in: claimStatusInMock }));
 const narrativeOrderMock = vi.fn();
 const narrativeEqTargetMock = vi.fn(() => ({ order: narrativeOrderMock }));
 const narrativeEqKindMock = vi.fn(() => ({ eq: narrativeEqTargetMock }));
@@ -73,7 +82,7 @@ const runsSelectMock = vi.fn(() => ({ in: runsInMock }));
 // model_runs: cited-run resolution (.in) and the attach-picker's succeeded-run
 // listing (.eq(...).eq(...).order(...).limit(...)).
 const modelRunsInMock = vi.fn(async () => ({ data: [], error: null }));
-const modelRunsLimitMock = vi.fn(async () => ({ data: [], error: null }));
+const modelRunsLimitMock = vi.fn(async (): Promise<{ data: unknown[]; error: null }> => ({ data: [], error: null }));
 const modelRunsOrderMock = vi.fn(() => ({ limit: modelRunsLimitMock }));
 const modelRunsEqStatusMock = vi.fn(() => ({ order: modelRunsOrderMock }));
 const modelRunsEqMock = vi.fn(() => ({ eq: modelRunsEqStatusMock }));
@@ -221,6 +230,7 @@ const loadWorkspaceOperationsSummaryForWorkspaceMock = vi.fn();
 
 const fromMock = vi.fn((table: string) => {
   if (table === "workspace_members") return { select: membershipSelectMock };
+  if (table === "modeling_claim_decisions") return { select: claimStatusSelectMock };
   if (table === "document_narrative_drafts") return { select: narrativeSelectMock };
   if (table === "reports") {
     return { select: reportSelectMock };
@@ -517,7 +527,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     engagementItemsPaging.reset();
     vi.mocked(readActiveWorkspaceId).mockResolvedValue("workspace-a");
     guidedPageMocks.realControls = false;
-    narrativeOrderMock.mockResolvedValue({ data: [], error: null });
+    narrativeOrderMock.mockResolvedValue({ data: [], count: 0, error: null });
     guidedPageMocks.verify.mockRejectedValue(new Error("Full guided verification must not run on ordinary page load"));
     guidedPageMocks.bytes.mockRejectedValue(new Error("Worker artifact downloads must not run on ordinary page load"));
 
@@ -1087,8 +1097,42 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     sectionsOrderMock.mockResolvedValue({ data: [{ id: "narrative-section", section_key: "status_snapshot",
       title: "Status snapshot", enabled: true, sort_order: 0, config_json: {} }], error: null });
     narrativeOrderMock.mockResolvedValue({ data: [{ id: "draft-1", section_key: "status_snapshot",
-      draft_markdown: "Retained synthetic draft for access review.", status: "draft", model: "synthetic" }], error: null });
+      draft_markdown: "Retained synthetic draft for access review.", status: "draft", model: "synthetic" }], count: 1, error: null });
   }
+
+  it.each(["error", "throw", "truncated", "unknown count", "missing data", "empty", "writer error"])(
+    "distinguishes missing draft evidence from a complete empty result with %s", async (fault) => {
+      selectNarrativeAccessFixture();
+      const role = fault === "writer error" ? "member" : "viewer";
+      membershipMaybeSingleMock.mockResolvedValue({ data: { workspace_id: "workspace-1", user_id: "user-1", role }, error: null });
+      if (fault === "throw") narrativeOrderMock.mockRejectedValueOnce(new Error("PRIVATE draft read diagnostic"));
+      else narrativeOrderMock.mockResolvedValueOnce({
+        data: fault === "missing data" ? null : [],
+        count: fault === "unknown count" ? null : fault === "truncated" ? 1 : 0,
+        error: fault.endsWith("error") ? { message: "PRIVATE draft read diagnostic" } : null,
+      });
+      await renderReport("packet");
+      expect(narrativeSelectMock).toHaveBeenCalledWith(
+        "id, section_key, draft_markdown, model, status, grounding_json, grounded_sentence_count, total_sentence_count, accepted_markdown, accepted_at, created_at",
+        { count: "exact" }
+      );
+      expect(narrativeEqKindMock).toHaveBeenCalledWith("target_kind", "report_section");
+      expect(narrativeEqTargetMock).toHaveBeenCalledWith("target_id", "72000000-0000-4000-8000-000000000001");
+      expect(narrativeOrderMock).toHaveBeenCalledWith("created_at", { ascending: false });
+      const panel = document.getElementById("report-narrative-draft-panel")!;
+      expect(panel).toBeInTheDocument();
+      expect(panel.querySelector("textarea, input, button")).toBeNull();
+      expect(screen.getByRole("link", { name: "Download HTML" })).toBeInTheDocument();
+      expect(document.body).not.toHaveTextContent("PRIVATE draft read diagnostic");
+      if (fault === "empty") {
+        expect(panel).toHaveTextContent("No saved draft.");
+        expect(panel).not.toHaveAttribute("role", "alert");
+      } else {
+        expect(panel).toHaveTextContent("Saved drafts could not be verified.");
+        expect(panel).toHaveAttribute("role", "alert");
+        expect(panel).not.toHaveTextContent("No saved draft.");
+      }
+    });
 
   it("defaults standard report detail to read-only when permission props are omitted", async () => {
     selectNarrativeAccessFixture();
@@ -1108,6 +1152,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     await renderReport("packet");
     expectReportMembershipQuery();
     expect(screen.getByRole("button", { name: "Save metadata" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Generate the report packet" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^(Re)?generate (HTML|PDF) packet$/i })).toBeInTheDocument();
     expect(screen.getByLabelText("Edit Status snapshot draft")).toBeInTheDocument();
     expect(screen.getByTestId("report-narrative-draft-panel")).toBeInTheDocument();
@@ -1131,6 +1176,9 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     expect(document.getElementById("detail-status")).toHaveTextContent("Generated");
     expect(screen.getByText("This report is read-only for your account.")).toBeInTheDocument();
     if (tab === "packet") {
+      expectLinkByHref(/Review the report/i, "/reports/72000000-0000-4000-8000-000000000001");
+      expectLinkByHref(/Review saved report details/i, "#report-controls");
+      expect(screen.queryByText("Build the report packet")).not.toBeInTheDocument();
       expect(screen.getByRole("link", { name: "Download HTML" })).toHaveAttribute("href",
         "/api/reports/72000000-0000-4000-8000-000000000001/artifacts/artifact-1/download");
       expect(screen.getByText("Packet release review")).toBeInTheDocument();
@@ -1165,6 +1213,110 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
         expect(screen.getByText("Editing permissions could not be verified. Reload this page to try again.")).toBeInTheDocument();
       }
     });
+
+  it.each(["viewer", "permission error", "writer"] as const)("retains loaded saved evidence with %s access", async (access) => {
+    const saved = selectGuidedPageFixture();
+    const metadata = { guidedComparisonSelectionV1: saved,
+      agreementCorridorSelections: [{ modelRunId: "saved-model", corridor: "Loaded Avenue" }],
+      safetyIngestSelections: [{ ingestId: "loaded-crash" }],
+      aerialOrthoSelections: [{ custodyId: "88000000-0000-4000-8000-000000000001" }],
+    };
+    reportMaybeSingleMock.mockReset().mockResolvedValue({ data: {
+      id: "72000000-0000-4000-8000-000000000001", workspace_id: "workspace-1", project_id: "project-1",
+      report_type: "analysis_summary", title: "Loaded saved evidence report", status: "generated", summary: null,
+      rtp_cycle_id: null, engagement_campaign_id: null, generated_at: "2026-03-28T18:00:00Z",
+      latest_artifact_kind: "html", latest_artifact_url: null, created_at: "2026-03-28T17:00:00Z", updated_at: "2026-03-28T18:05:00Z",
+      metadata_json: metadata,
+    }, error: null });
+    guidedPageMocks.realControls = true;
+    membershipMaybeSingleMock.mockResolvedValue({ data: { workspace_id: "workspace-1", user_id: "user-1",
+      role: access === "writer" ? "member" : "viewer" }, error: access === "permission error" ? { message: "PRIVATE saved evidence role failure" } : null });
+    reportRunsOrderMock.mockResolvedValue({ data: [{ id: "saved-citation", run_id: null, model_run_id: "saved-model", county_run_id: null, sort_order: 0 }], error: null });
+    modelRunsLimitMock.mockResolvedValue({ data: [{ id: "saved-model", run_title: "Loaded dual demand", engine_key: "aequilibrae", status: "succeeded" }], error: null });
+    safetyIngestOptionsLimitMock.mockResolvedValue({ data: [{ id: "loaded-crash", source_label: "Loaded crash acquisition", created_at: "2026-12-01T12:00:00Z", crash_count: 14, geocoded_count: 11 }], error: null });
+    savedEvidencePageMocks.agreement.mockImplementation((input: Parameters<typeof import("@/lib/reports/dual-demand-agreement").loadReportDualDemandAgreementPanel>[0]) => Promise.resolve({
+      selections: readAgreementCorridorSelections(input.reportMetadata),
+      evidence: input.modelRunIds.map((modelRunId) => ({ modelRunId, state: { status: "verified", agreement: {
+        schemaVersion: "openplan.corridor_agreement.v2", modelRunId, artifactId: "loaded-agreement-artifact",
+        artifactSha256: "a".repeat(64), assignmentProfileSha256: "b".repeat(64), networkSettingsSha256: "c".repeat(64), networkStateSha256: "d".repeat(64),
+        methods: { first: "AequilibraE", second: "ActivitySim" }, permittedAttributionScale: "corridor",
+        thresholds: { minimumVolume: 100, gehClose: 5, gehMarginal: 10 }, isAverage: false,
+        aggregate: { linksCompared: 5, linksCarryingMeaningfulTraffic: 5, agreeShareAllLinks: 0.6, agreeShareMeaningfulLinks: 0.6,
+          divergeShareMeaningfulLinks: 0.4, agreeShareByVolume: 0.7, medianGehMeaningfulLinks: 2.16 },
+        mandatoryCaveats: ["Loaded screening result remains inconclusive."],
+        namedCorridors: [
+          { corridor: "Loaded Avenue", links: 3, firstVolume: 2100, secondVolume: 2200, geh: 2.16, classification: "agree" },
+          { corridor: "Unselected Street", links: 2, firstVolume: 200, secondVolume: 600, geh: 20, classification: "diverge" },
+        ],
+      } } })),
+    } satisfies Awaited<ReturnType<typeof import("@/lib/reports/dual-demand-agreement").loadReportDualDemandAgreementPanel>>));
+
+    claimStatusInMock.mockResolvedValue({ data: [{ model_run_id: "saved-model", claim_status: "prototype_only" }], error: null });
+    const reportId = "72000000-0000-4000-8000-000000000001";
+    const campaignFiles = "/api/engagement/campaigns/campaign-1/reports?reportId=" + reportId;
+    const comparisons = "/api/reports/guided-comparisons?projectId=project-1";
+    const discovery = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      if (url === campaignFiles) return Response.json({
+        canWrite: true,
+        jobs: ["queued", "failed", "complete"].map((status) => ({
+          id: "export-" + status, report_id: reportId, status, phase: "review", scope: "public",
+          snapshot_sha256: "a".repeat(64), filters_json: {}, artifacts_json: [{ format: "csv" }],
+        })),
+      });
+      if (url === comparisons) return Response.json({ options: [] });
+      throw new Error("Unexpected report request");
+    });
+    try {
+      await renderReport("packet");
+
+      expectReportMembershipQuery();
+      expect(reportRunsSelectMock).toHaveBeenCalledWith("id, run_id, model_run_id, county_run_id, sort_order");
+      expect(modelRunsSelectMock).toHaveBeenCalledWith("id, run_title, engine_key, status");
+      expect(safetyIngestSelectMock).toHaveBeenCalledWith("id, source_label, created_at, crash_count, geocoded_count");
+      expect(claimStatusSelectMock).toHaveBeenCalledWith("model_run_id, claim_status");
+      expect(claimStatusInMock).toHaveBeenCalledWith("model_run_id", ["saved-model"]);
+      expect(savedEvidencePageMocks.agreement).toHaveBeenCalledWith(expect.objectContaining({
+        workspaceId: "workspace-1", projectId: "project-1", modelRunIds: ["saved-model"], reportMetadata: metadata,
+      }));
+      expect(await screen.findByRole("link", { name: "Download CSV" })).toHaveAttribute("href",
+        "/api/engagement/campaigns/campaign-1/reports/export-complete/download?format=csv");
+      expect(discovery).toHaveBeenCalledWith(campaignFiles);
+      if (access === "writer") {
+        expect(await screen.findByText("No ready guided snapshots are available for this project.")).toBeInTheDocument();
+        expect(discovery).toHaveBeenCalledWith(comparisons, expect.objectContaining({ signal: expect.anything() }));
+        expect(screen.getByRole("button", { name: "Cancel preparation" })).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Retry saved snapshot" })).toBeInTheDocument();
+        expect(screen.queryByRole("article", { name: "Saved report evidence" })).not.toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Save metadata" })).toBeInTheDocument();
+        const editor = screen.getByTestId("dual-demand-agreement-panel");
+        expect(within(editor).getByRole("checkbox", { name: /Loaded Avenue/ })).toBeChecked();
+        expect(within(editor).getByRole("checkbox", { name: /Unselected Street/ })).not.toBeChecked();
+        expect(editor).toHaveTextContent("60% agree on meaningful links");
+      } else {
+        const panel = screen.getByRole("article", { name: "Saved report evidence" });
+        expect(panel).toHaveTextContent(saved.snapshotId);
+        expect(panel).toHaveTextContent(saved.bindingSha256);
+        expect(panel).toHaveTextContent("Loaded dual demand");
+        expect(panel).toHaveTextContent("60% agree on meaningful links");
+        expect(panel).toHaveTextContent("Loaded screening result remains inconclusive.");
+        const values = within(panel).getByRole("region", { name: "Agreement for saved-model" });
+        expect(within(values).getByText("Loaded Avenue").closest("li")).toHaveTextContent("Selected in saved report. AequilibraE 2,100 · ActivitySim 2,200 · GEH 2.16 · Agree");
+        expect(within(values).getByText("Unselected Street").closest("li")).toHaveTextContent("Not selected in saved report");
+        expect(panel).toHaveTextContent("Loaded Avenue · saved-model");
+        expect(panel).toHaveTextContent("Loaded crash acquisition · 14 reported · 11 mappable");
+        expect(panel).toHaveTextContent("88000000-0000-4000-8000-000000000001. Selected preview details unavailable.");
+        expect(panel.querySelector("input, select, textarea, button, form")).toBeNull();
+        expect(guidedPageMocks.controls).not.toHaveBeenCalled();
+        expect(screen.queryByRole("button", { name: /Save metadata|generate.*packet/i })).not.toBeInTheDocument();
+        if (access === "permission error") expect(screen.getByText("Editing permissions could not be verified. Reload this page to try again.")).toBeInTheDocument();
+        expect(screen.queryByText(/PRIVATE saved evidence role failure/)).not.toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: /Cancel preparation|Retry saved snapshot/i })).not.toBeInTheDocument();
+        expect(discovery.mock.calls).toEqual([[campaignFiles]]);
+      }
+    } finally {
+      discovery.mockRestore();
+    }
+  });
 
   it.each(["packet", "evidence", "history"] as const)("loads a saved guided comparison on %s without full verification or worker bytes", async (tab) => {
     const saved = selectGuidedPageFixture();

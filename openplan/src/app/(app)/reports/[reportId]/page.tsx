@@ -68,8 +68,8 @@ import {
   formatCompactDateTime,
   loadAiNarrativeDraftPanelInputs,
   loadProjectFundingSourceRows,
-  maxTimestamp,
   summarizeProjectRecordDrift,
+  summarizeScenarioSources,
 } from "./_components/_helpers";
 import { loadReportDetailRowForRequest } from "./_components/report-row-for-request";
 import type {
@@ -104,7 +104,10 @@ import { loadSpecializedReportPage } from "@/components/reports/specialized-repo
 import { PlanningContextStripForProject } from "@/components/projects/planning-context-strip";
 import { CAMPAIGN_ITEM_SUMMARY_COLUMNS, readEveryCampaignItem } from "@/lib/engagement/campaign-item-reads";
 export default async function ReportDetailPage({ params, searchParams }: ReportDetailRouteParams) {
-  const { reportId } = await params; if (!isUuid(reportId)) notFound(); const query = searchParams ? await searchParams : {}; const supabase = await createClient();
+  const { reportId } = await params;
+  if (!isUuid(reportId)) notFound();
+  const query = searchParams ? await searchParams : {};
+  const supabase = await createClient();
 
   const { data: { user } } = await supabase.auth.getUser();
 
@@ -951,34 +954,15 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
   const liveScenarioComparisonRows = liveScenarioSpinePending
     ? []
     : ((scenarioComparisonSnapshotsResult.data ?? []) as ScenarioSpineRow[]);
-  const liveScenarioSpineSummaryById = new Map<string, {
-    assumptionSetCount: number;
-    dataPackageCount: number;
-    indicatorSnapshotCount: number;
-    comparisonSnapshotCount: number;
-    latestAssumptionSetUpdatedAt: string | null;
-    latestDataPackageUpdatedAt: string | null;
-    latestIndicatorSnapshotAt: string | null;
-    latestComparisonSnapshotUpdatedAt: string | null;
-  }>();
-
-  for (const scenarioSetId of liveScenarioSetIds) {
-    const assumptionRows = liveScenarioAssumptionRows.filter((row) => row.scenario_set_id === scenarioSetId);
-    const dataPackageRows = liveScenarioDataPackageRows.filter((row) => row.scenario_set_id === scenarioSetId);
-    const indicatorRows = liveScenarioIndicatorRows.filter((row) => row.scenario_set_id === scenarioSetId);
-    const comparisonRows = liveScenarioComparisonRows.filter((row) => row.scenario_set_id === scenarioSetId);
-
-    liveScenarioSpineSummaryById.set(scenarioSetId, {
-      assumptionSetCount: assumptionRows.length,
-      dataPackageCount: dataPackageRows.length,
-      indicatorSnapshotCount: indicatorRows.length,
-      comparisonSnapshotCount: comparisonRows.length,
-      latestAssumptionSetUpdatedAt: maxTimestamp(...assumptionRows.map((row) => row.updated_at ?? null)),
-      latestDataPackageUpdatedAt: maxTimestamp(...dataPackageRows.map((row) => row.updated_at ?? null)),
-      latestIndicatorSnapshotAt: maxTimestamp(...indicatorRows.map((row) => row.snapshot_at ?? null)),
-      latestComparisonSnapshotUpdatedAt: maxTimestamp(...comparisonRows.map((row) => row.updated_at ?? null)),
-    });
-  }
+  const liveScenarioSpineSummaryById = new Map(liveScenarioSetIds.map((scenarioSetId) => [
+    scenarioSetId,
+    summarizeScenarioSources(scenarioSetId, {
+      assumptions: liveScenarioAssumptionRows,
+      packages: liveScenarioDataPackageRows,
+      indicators: liveScenarioIndicatorRows,
+      comparisons: liveScenarioComparisonRows,
+    }),
+  ]));
   const currentStageGateSummary: ProjectStageGateSummary | null = stageGateBoard?.summary ?? null;
   // An unreadable live board is not the same as no gate board (`null` above). The workspace binding may be unresolved, or
   // the decision log may fail. The drift check below withholds its verdict, so

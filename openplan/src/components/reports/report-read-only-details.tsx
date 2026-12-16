@@ -16,7 +16,7 @@ export function ReportReadOnlyDetails({ report, permissionsUnavailable = false }
         <div id="detail-summary"><dt>Summary</dt><dd>{report.summary || "No summary recorded."}</dd></div>
         <div id="detail-status"><dt>Status</dt><dd>{formatReportStatusLabel(report.status)}</dd></div>
       </dl>
-      <p className="mt-4 text-sm text-muted-foreground">Review the saved packet and source evidence below. A workspace member with report editing access can save changes and generate a new packet.</p>
+      <p className="mt-4 text-sm text-muted-foreground">You can review the sources and download available files. A report editor can save changes and generate a new report.</p>
     </article>
   );
 }

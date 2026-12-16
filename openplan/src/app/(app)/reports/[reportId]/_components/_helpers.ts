@@ -15,6 +15,7 @@ import type {
   ProjectRecordSnapshotEntry,
   ReportRow,
   RunAuditEntry,
+  ScenarioSpineRow,
   StageGateSnapshotControlHealth,
 } from "./_types";
 import { formatMoney } from "@/lib/money/format";
@@ -256,6 +257,31 @@ export function maxTimestamp(
   return new Date(Math.max(...timestamps)).toISOString();
 }
 
+/** Only sources belonging to this scenario set can change its saved comparison. */
+export function summarizeScenarioSources(scenarioSetId: string, rows: {
+  assumptions: ScenarioSpineRow[];
+  packages: ScenarioSpineRow[];
+  indicators: ScenarioSpineRow[];
+  comparisons: ScenarioSpineRow[];
+}) {
+  const belongsToSet = (row: ScenarioSpineRow) => row.scenario_set_id === scenarioSetId;
+  const assumptionRows = rows.assumptions.filter(belongsToSet);
+  const dataPackageRows = rows.packages.filter(belongsToSet);
+  const indicatorRows = rows.indicators.filter(belongsToSet);
+  const comparisonRows = rows.comparisons.filter(belongsToSet);
+
+  return {
+    assumptionSetCount: assumptionRows.length,
+    dataPackageCount: dataPackageRows.length,
+    indicatorSnapshotCount: indicatorRows.length,
+    comparisonSnapshotCount: comparisonRows.length,
+    latestAssumptionSetUpdatedAt: maxTimestamp(...assumptionRows.map((row) => row.updated_at ?? null)),
+    latestDataPackageUpdatedAt: maxTimestamp(...dataPackageRows.map((row) => row.updated_at ?? null)),
+    latestIndicatorSnapshotAt: maxTimestamp(...indicatorRows.map((row) => row.snapshot_at ?? null)),
+    latestComparisonSnapshotUpdatedAt: maxTimestamp(...comparisonRows.map((row) => row.updated_at ?? null)),
+  };
+}
+
 export function formatCompactDateTime(value: string | null | undefined): string {
   return value ? formatDateTime(value) : "Unavailable";
 }
@@ -428,7 +454,7 @@ export async function loadProjectFundingSourceRows(
 
 type NarrativeDraftQueryClientLike = {
   from: (table: string) => {
-    select: (columns: string, options?: {count:"exact"}) => {
+    select: (columns: string, options: { count: "exact" }) => {
       eq: (
         column: string,
         value: string
@@ -440,7 +466,7 @@ type NarrativeDraftQueryClientLike = {
           order: (
             column: string,
             options: { ascending: boolean }
-          ) => Promise<{ data: unknown; error: { message?: string | null } | null }>;
+          ) => Promise<{ data: unknown; count: number | null; error: unknown }>;
         };
       };
     };
@@ -451,8 +477,8 @@ type NarrativeDraftQueryClientLike = {
  * AI narrative assist props for the report detail page: which enabled sections
  * are on the AI-narrative whitelist for this report type, seeded with the
  * latest stored draft per section. Project-targeted reports only; returns
- * null when the panel should not render at all, and a pre-20260727000013
- * database simply seeds no drafts.
+ * null when there are no eligible sections. A failed or partial read cannot
+ * establish that a section has no draft, even on an older installation.
  */
 export async function loadAiNarrativeDraftPanelInputs(
   supabase: unknown,
@@ -461,6 +487,7 @@ export async function loadAiNarrativeDraftPanelInputs(
 ): Promise<{
   reportId: string;
   sections: Array<{ sectionKey: string; title: string }>;
+  draftsUnavailable?: boolean;
   initialDrafts: Record<string, ReportNarrativeDraftRow | null>;
 } | null> {
   const sections =
@@ -478,22 +505,25 @@ export async function loadAiNarrativeDraftPanelInputs(
   }
 
   const client = supabase as NarrativeDraftQueryClientLike;
-  const result = await client
-    .from("document_narrative_drafts")
-    .select(
-      "id, section_key, draft_markdown, model, status, grounding_json, grounded_sentence_count, total_sentence_count, accepted_markdown, accepted_at, created_at"
-    )
-    .eq("target_kind", "report_section")
-    .eq("target_id", report.id)
-    .order("created_at", { ascending: false });
-
-  const rows =
-    result.error &&
-    /relation .* does not exist|column .* does not exist|schema cache/i.test(
-      result.error.message ?? ""
-    )
-      ? []
-      : ((result.data ?? []) as ReportNarrativeDraftRow[]);
+  const unavailable = { reportId: report.id, sections, draftsUnavailable: true, initialDrafts: {} };
+  let rows: ReportNarrativeDraftRow[];
+  try {
+    const result = await client
+      .from("document_narrative_drafts")
+      .select(
+        "id, section_key, draft_markdown, model, status, grounding_json, grounded_sentence_count, total_sentence_count, accepted_markdown, accepted_at, created_at",
+        { count: "exact" }
+      )
+      .eq("target_kind", "report_section")
+      .eq("target_id", report.id)
+      .order("created_at", { ascending: false });
+    if (result.error !== null || !Array.isArray(result.data) || result.count !== result.data.length) {
+      return unavailable;
+    }
+    rows = result.data;
+  } catch {
+    return unavailable;
+  }
 
   return {
     reportId: report.id,

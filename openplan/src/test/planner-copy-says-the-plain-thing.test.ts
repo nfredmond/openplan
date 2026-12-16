@@ -226,11 +226,11 @@ const BASELINE: Readonly<Record<string, number>> = {
   "moderation queue": 1,
   operator: 29,
   // M2d.3 uses Nathaniel's requested reimbursement packet terminology for retained funder files.
-  packet: 106,
+  packet: 104,
   payload: 2,
   populate: 1,
   posture: 33,
-  preset: 12,
+  preset: 11,
   provenance: 9,
   readiness: 27,
   // Safety must distinguish crash records from people killed or injured.
