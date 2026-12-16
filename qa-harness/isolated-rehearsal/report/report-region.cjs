@@ -182,7 +182,7 @@ async function switchTo(ctx,id,name,state) {
   } finally {state.switching=false;}
 }
 
-const FLAGS=['realNavigation','counts','cycleIdentity','otherCycleExcluded','singleReport','actionLink','recordLink','roleExplanations','noPluralClaims','noFalseCurrent','textFits','domControls','cookieStable','shellStable','noSelectionWrite','noUnexpectedWrite'];
+const FLAGS=['realNavigation','counts','cycleIdentity','otherCycleExcluded','singleReport','queueLink','actionLink','recordLink','roleExplanations','noPluralClaims','noFalseCurrent','textFits','domControls','cookieStable','shellStable','noSelectionWrite','noUnexpectedWrite'];
 function flags(v) {for(const k of FLAGS) need(v[k]===true,'visit '+k);}
 function controls(v) {
   flags({...v,annotation:'harmless'});
@@ -316,26 +316,32 @@ async function domControls(ctx,selector,expected) {
     return harmless && partial && hidden && clipped && covered && exact() && el.innerHTML===html && document.activeElement===focus;
   },{expected});
 }
-// These are separate links. The recommendation is text, the record includes the report title and status.
-async function openReport(ctx,s,f,report,width,record) {
+// A first-packet queue entry, an action and a titled record each reach the same report.
+async function openReport(ctx,s,f,report,width,kind) {
   const {page,B}=ctx;
   const project='/projects/'+f.p, target='/reports/'+f.r+'#report-controls';
-  const selector='#project-reporting a[href="'+target+'"]',label=record?'report-title':'report-action';
+  const selector='#project-reporting a[href="'+target+'"]',label='report-'+kind;
   const links=await page.$$(selector);
-  need(links.length===2,'two report destinations');
+  need(links.length===3,'three report destinations');
   const matches=[];
   for(const el of links)if(await el.evaluate((n,expected)=>{
     function belongs(a) {
       const title=a.querySelector('h4');
-      return a.getAttribute('href')===expected.target && (expected.record
-        ? a.id==='project-report-'+expected.id && title?.textContent.trim()===expected.title
-        : !a.id && !title && a.textContent.trim()==='Open report');
+      if(a.getAttribute('href')!==expected.target)return false;
+      if(expected.kind==='title')return a.id==='project-report-'+expected.id && title?.textContent.trim()===expected.title;
+      if(a.id || title)return false;
+      if(expected.kind==='action')return a.textContent.trim()==='Open report';
+      const p=[...a.querySelectorAll('p')].map(n=>n.textContent.trim());
+      return expected.kind==='queue' && p.length===3 && p[0]===expected.title && p[1]==='First action: generate '+expected.title &&
+        p[2]==='No generated packet is attached to this report yet.' && a.querySelector('.module-record-chip')?.textContent.trim()==='No packet';
     }
     if(!belongs(n))return false;
     const good=n.cloneNode(true),bad=n.cloneNode(true);good.setAttribute('data-note','same');
     bad.setAttribute('href','/reports');
-    return belongs(good) && !belongs(bad);
-  },{record,id:f.r,title:f.title,target}))matches.push(el);
+    const wrong=n.cloneNode(true);
+    (wrong.querySelector('h4,p')||wrong).textContent='Another report';
+    return belongs(good) && !belongs(bad) && !belongs(wrong);
+  },{kind,id:f.r,title:f.title,target}))matches.push(el);
   need(matches.length===1,'report navigation identity');
   const el=matches[0];
   await el.evaluate(n=>n.scrollIntoView({block:'center',behavior:'instant'}));
@@ -364,7 +370,7 @@ async function openReport(ctx,s,f,report,width,record) {
   await page.waitForFunction(route=>location.pathname+location.search===route,{timeout:30000},project);
   await page.waitForSelector('#project-report-'+f.r+' h4',{visible:true,timeout:30000});await B.settle(page,350);
   const end=await active(page);
-  return end.value===s.w && end.label===ctx.inputs.organization && (await page.$$(selector)).length===2 &&
+  return end.value===s.w && end.label===ctx.inputs.organization && (await page.$$(selector)).length===3 &&
     await page.$eval('#project-report-'+f.r+' h4',(n,title)=>n.textContent.trim()===title,f.title);
 }
 async function visit(ctx,s,f,report,state,width) {
@@ -409,8 +415,9 @@ async function visit(ctx,s,f,report,state,width) {
   for(const [phase,selector] of [['regional-heading',regional+' h2'],['regional-counts',regional+' .module-summary-grid'],['linked-cycle',regional+' .module-record-row h3'],['report-heading','#project-reporting h2'],['report-next','#project-reporting h3'],['report-record','#project-reporting a[id^="project-report-"] h4']])
     await screen(ctx,report,width,phase,selector);
   await page.$eval(regional,n=>n.removeAttribute('data-private-region-probe'));
-  row.actionLink=await openReport(ctx,s,f,report,width,false);
-  row.recordLink=await openReport(ctx,s,f,report,width,true);
+  row.queueLink=await openReport(ctx,s,f,report,width,'queue');
+  row.actionLink=await openReport(ctx,s,f,report,width,'action');
+  row.recordLink=await openReport(ctx,s,f,report,width,'title');
   const end=await active(page);Object.assign(row,{cookieStable:end.value===s.w,shellStable:end.label===ctx.inputs.organization,
     noSelectionWrite:state.posts===start.posts && state.cookies===start.cookies,noUnexpectedWrite:state.bad===0});
   flags(row);row.controls=controls(row);
@@ -441,7 +448,7 @@ async function exercise(ctx,pins,gate) {
     await ctx.step('report-region-seed',async()=>{f=seed(s,p);report.fixture={...Object.fromEntries(['w','p','r','c','l','e','ec'].map(k=>[k+'Sha256',sha(f[k])])),immutableSha256:f.immutable};
       await page.reload({waitUntil:'domcontentloaded',timeout:45000});await ctx.B.settle(page,350);need((await active(page)).value===s.w,'seed retains A');save();});
     for(const width of [1440,390]) {report.stage='visit-'+width;await ctx.step('report-region-'+width,async()=>{await visit(ctx,s,f,report,state,width);save();});}
-    need(report.visits.length===2 && report.images.length===16,'completed matrix');
+    need(report.visits.length===2 && report.images.length===18,'completed matrix');
   } catch(err) {failed=true;report.failure={reason:/^Regional supplement: [A-Za-z0-9 -]{1,100}$/.test(err.message)?err.message:'Regional supplement stopped',frames:(String(err.stack||'').match(/report-region\.cjs:\d+:\d+/g)||[]).slice(0,4)};}
   finally {
     try {await page.setViewport({width:1440,height:1000});await switchTo(ctx,s.w,ctx.inputs.organization,state);
