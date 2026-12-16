@@ -149,7 +149,7 @@ const sectionsOrderMock = vi.fn();
 const sectionsEqMock = vi.fn(() => ({ order: sectionsOrderMock }));
 const sectionsSelectMock = vi.fn(() => ({ eq: sectionsEqMock }));
 
-const reportRunsOrderMock = vi.fn(async () => ({ data: [], error: null }));
+const reportRunsOrderMock = vi.fn(async () => ({ data: [], count: 0, error: null }));
 const reportRunsEqMock = vi.fn(() => ({ order: reportRunsOrderMock }));
 const reportRunsSelectMock = vi.fn(() => ({ eq: reportRunsEqMock }));
 

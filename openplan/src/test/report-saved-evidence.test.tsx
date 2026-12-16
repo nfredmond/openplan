@@ -149,4 +149,25 @@ describe("ReportSavedEvidence", () => {
     expect(screen.queryByRole("region", { name: "Saved evidence summary" })).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Saved funding summary" })).not.toBeInTheDocument();
   });
+
+  it("names unavailable citation links without claiming an empty saved selection", () => {
+    render(<ReportSavedEvidence citationLinksUnreadable agreementCorridorSelections={[{ modelRunId: "held-run", corridor: "Held Street" }]} />);
+    expect(screen.getByRole("region", { name: "Saved model citations" })).toHaveTextContent("Saved model citations are unavailable until the saved run links can be read.");
+    expect(screen.getByText("Comparison results could not be checked against the saved run citations.")).toBeInTheDocument();
+    expect(screen.getByText("Held Street · held-run")).toBeInTheDocument();
+    expect(screen.queryByText("No model citations are available from the sources that loaded.")).not.toBeInTheDocument();
+    expect(screen.queryByText("No comparison results are available from the sources that loaded.")).not.toBeInTheDocument();
+  });
+
+  it("uses saved details beyond picker options only for cited IDs", () => {
+    render(<ReportSavedEvidence citedModelRunIds={["old-run"]}
+      citedModelRunDetails={[{ id: "old-run", title: "Older saved demand", engineKey: "aequilibrae", status: "succeeded" },
+        { id: "unrelated-run", title: "Uncited detail", engineKey: "aequilibrae", status: "succeeded" }]}
+      agreementEvidence={[{ modelRunId: "old-run", state: { status: "absent", reason: "Saved result unavailable." } }]} />);
+    expect(screen.getByRole("region", { name: "Saved model citations" })).toHaveTextContent("Older saved demand · Fast Screening · Succeeded · old-run");
+    expect(within(screen.getByRole("region", { name: "Agreement for old-run" })).getByRole("heading")).toHaveTextContent("Older saved demand · old-run");
+    expect(document.body).not.toHaveTextContent("Uncited detail");
+    expect(document.body.querySelector("input, select, textarea, button, form")).toBeNull();
+  });
+
 });

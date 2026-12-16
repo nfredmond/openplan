@@ -101,6 +101,9 @@ type ReportStandardDetailProps = {
   citeableModelRuns?: Array<{ id: string; title: string; engineKey: string; status: string }>;
   /** Model runs this report currently cites, in citation order. */
   citedModelRunIds?: string[];
+  /** Saved labels only, never additional picker choices. */
+  citedModelRunDetails?: ComponentProps<typeof ReportSavedEvidence>["citedModelRunDetails"];
+  citationLinksUnreadable?: boolean;
   agreementEvidence?: ReportAgreementEvidence[];
   agreementCorridorSelections?: AgreementCorridorSelection[];
   aerialOrthoCatalog?: AerialOrthoCatalog;
@@ -139,6 +142,8 @@ export function ReportStandardDetail({
   runs,
   citeableModelRuns = [],
   citedModelRunIds = [],
+  citedModelRunDetails = [],
+  citationLinksUnreadable = false,
   agreementEvidence = [],
   agreementCorridorSelections = [],
   aerialOrthoCatalog,
@@ -275,7 +280,8 @@ export function ReportStandardDetail({
       {/* Above the tab strip on purpose: generating the packet, and the
           drift it reports, apply to the whole report whichever tab is open. */}
       <div id="report-controls">
-        {canWrite ? <ReportDetailControls
+        {citationLinksUnreadable ? <p role="alert">Saved run citations could not be read. Reload this report before changing its evidence selections. Existing downloads remain available.</p> : null}
+        {canWrite && !citationLinksUnreadable ? <ReportDetailControls
           report={{
             id: report.id,
             title: report.title,
@@ -297,9 +303,13 @@ export function ReportStandardDetail({
           safetyIngestSelections={safetyIngestSelections}
           initialSafetyIngestId={initialSafetyIngestId}
         /> : <>
-          <ReportReadOnlyDetails report={report} permissionsUnavailable={permissionsUnavailable} />
+          {canWrite ? <article className="module-section-surface" aria-label="Saved report details">
+            <h2 className="module-section-title">Report details</h2>
+            <dl><dt>Title</dt><dd>{report.title}</dd><dt>Summary</dt><dd>{report.summary || "No summary recorded."}</dd><dt>Status</dt><dd>{formatReportStatusLabel(report.status)}</dd></dl>
+          </article> : <ReportReadOnlyDetails report={report} permissionsUnavailable={permissionsUnavailable} />}
           <ReportSavedEvidence
             modelRunOptions={citeableModelRuns} citedModelRunIds={citedModelRunIds}
+            citedModelRunDetails={citedModelRunDetails} citationLinksUnreadable={citationLinksUnreadable}
             agreementEvidence={agreementEvidence} agreementCorridorSelections={agreementCorridorSelections}
             guidedComparison={guidedComparison}
             aerialOrthoCatalog={aerialOrthoCatalog} aerialOrthoSelections={aerialOrthoSelections}
@@ -339,7 +349,7 @@ export function ReportStandardDetail({
         <div className="module-summary-card">
           <p className="module-summary-label">Linked runs</p>
           <p className="module-summary-value text-xl tabular-nums">
-            {runs.length}
+            {citationLinksUnreadable ? "Unavailable" : runs.length}
           </p>
         </div>
         <div className="module-summary-card">
@@ -442,12 +452,13 @@ export function ReportStandardDetail({
       </PageTabPanel>
 
       <PageTabPanel tabKey="evidence" active={activeTab === "evidence"}>
-      <ReportCompositionAudit {...compositionAuditProps} />
+      <ReportCompositionAudit {...compositionAuditProps} citationLinksUnreadable={citationLinksUnreadable} />
       </PageTabPanel>
 
       <PageTabPanel tabKey="history" active={activeTab === "history"}>
       <ReportProvenanceAudit
         {...provenanceAuditProps}
+        citationLinksUnreadable={citationLinksUnreadable}
         driftActionByKey={driftActionByKey}
         comparisonDigest={currentReportComparisonDigest}
       />

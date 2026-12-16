@@ -334,6 +334,9 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
     invoices: rtpBillingInvoicesResult,
   });
 
+  const citationLinksUnreadable = reads.check("this report's saved run citations", {
+    error: reportRunCitationLinks.error ? { message: "Saved run citations could not be read." } : null,
+  });
   const reportRunLinks = reportRunCitationLinks.links;
   const runIds = reportRunLinks.map((item) => item.run_id).filter((value): value is string => Boolean(value));
   const runsResult = runIds.length
@@ -346,6 +349,12 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
   // Typed evidence must belong to the report's project as well as its workspace.
   const citeableModelRuns = !report.rtp_cycle_id && report.project_id
     ? await loadCiteableModelRuns(supabase, { projectId: report.project_id }) : [];
+
+  // Display labels may include older cited runs without adding them to the
+  // writer's 50-item picker. Require both scopes before using loaded details.
+  const citedModelRunDetails = citedModelRuns
+    .filter((run) => Boolean(report.project_id) && run.workspace_id === report.workspace_id && run.project_id === report.project_id)
+    .map((run) => ({ id: run.id, title: run.run_title, engineKey: run.engine_key, status: run.status }));
 
   const sectionList = sections ?? [];
   // A campaign-targeted report names its campaign directly; handoff packets
@@ -1027,7 +1036,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
 
   const evidenceChainSummary = storedEvidenceChainSummary ?? liveEvidenceChainSummary;
   const evidenceSummaryDigest = describeEvidenceChainSummary(
-    sourceContext ? evidenceChainSummary : null
+    sourceContext && (!citationLinksUnreadable || storedEvidenceChainSummary) ? evidenceChainSummary : null
   );
   const driftItems: DriftItem[] = [];
   const frozenGuided = objectRecord(latestArtifact?.metadata_json?.guidedComparisonSelectionV1);
@@ -1184,6 +1193,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
   }, { jurisdictionState, generationWritebackCurrent, unassessedLabels: [
     ...(stageGateLiveReadFailure ? ["Live stage gates unavailable"] : []), ...(safetyEvidenceLiveReadFailure ? ["Live crash evidence unavailable"] : []),
     ...(artifactsUnreadable ? ["Retained artifacts unavailable"] : []), ...(projectFundingRows.unreadable ? ["Live funding evidence unavailable"] : []),
+    ...(citationLinksUnreadable ? ["Saved run citations unavailable"] : []),
     ...(projectRecordReadFailures.size ? ["Live project records unavailable"] : []), ...(liveEngagementReadFailure ? ["Live engagement evidence unavailable"] : []), ...(liveScenarioReadFailure ? ["Live scenario evidence unavailable"] : []),
   ] });
   const sourceUnassessedLabels = sourceReviewSummary.unassessedLabels ?? [];
@@ -1267,6 +1277,8 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
       currentReportComparisonDigest={currentReportComparisonDigest}
       citeableModelRuns={citeableModelRuns}
       citedModelRunIds={citedModelRunIdsInOrder}
+      citedModelRunDetails={citedModelRunDetails}
+      citationLinksUnreadable={citationLinksUnreadable}
       agreementEvidence={agreementPanel.evidence} agreementCorridorSelections={agreementPanel.selections}
       aerialOrthoCatalog={aerialOrthoCatalog} aerialOrthoSelections={readReportAerialOrthoSelections(report.metadata_json)}
       safetyIngestOptions={safetyIngestOptions}

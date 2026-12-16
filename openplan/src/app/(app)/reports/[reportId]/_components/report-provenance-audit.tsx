@@ -15,7 +15,7 @@ import {
 import { buildEvidenceChainSummary } from "@/lib/reports/evidence-chain";
 import type { ReportScenarioSetLink } from "@/lib/reports/scenario-provenance";
 import type { ProjectStageGateSnapshot } from "@/lib/stage-gates/summary";
-import { driftTone } from "./_helpers";
+import { asNullableNumber, asRecord, driftTone } from "./_helpers";
 import type {
   DriftAction,
   DriftItem,
@@ -30,6 +30,7 @@ type StoredScenarioSpineSummary = ReturnType<typeof parseStoredScenarioSpineSumm
 
 type Props = {
   runAudit: RunAuditEntry[];
+  citationLinksUnreadable?: boolean;
   runs: LinkedRunRow[];
   runTitleById: Map<string, string>;
   sourceContext: Record<string, unknown> | null;
@@ -56,6 +57,7 @@ type Props = {
 
 export function ReportProvenanceAudit({
   runAudit,
+  citationLinksUnreadable = false,
   runs,
   runTitleById,
   sourceContext,
@@ -79,6 +81,10 @@ export function ReportProvenanceAudit({
   scenarioSetLinks,
   comparisonDigest,
 }: Props) {
+  const savedLinkedRunCount = asNullableNumber(asRecord(sourceContext?.evidenceChainSummary)?.linkedRunCount)
+    ?? asNullableNumber(sourceContext?.linkedRunCount);
+  const displayedLinkedRunCount = citationLinksUnreadable
+    ? savedLinkedRunCount ?? "Unavailable" : evidenceChainSummary.linkedRunCount;
   const aerialEvidenceDisplayState = describeReportAerialEvidenceDisplayState(
     aerialEvidenceSourceContext
   );
@@ -105,7 +111,7 @@ export function ReportProvenanceAudit({
           can be traced back to its source analysis and reviewed for
           completeness.
         </p>
-        {runAudit.length === 0 ? (
+        {citationLinksUnreadable && runAudit.length === 0 ? <p>The run audit is unavailable. The saved citation links could not be read, and this file has no retained run audit.</p> : runAudit.length === 0 ? (
           <EmptyState
             title={runs.length === 0 ? "No linked model run" : "Linked-run audit unavailable"}
             description={
@@ -172,7 +178,7 @@ export function ReportProvenanceAudit({
                 Linked runs
               </p>
               <p className="mt-1 text-sm font-semibold text-foreground">
-                {evidenceChainSummary.linkedRunCount}
+                {displayedLinkedRunCount}
               </p>
             </div>
             <div className="rounded-[0.5rem] border border-border/80 bg-background/80 px-4 py-3">
@@ -260,7 +266,7 @@ export function ReportProvenanceAudit({
                 Linked evidence
               </p>
               <p className="mt-1 text-sm font-semibold text-foreground">
-                {String(sourceContext?.linkedRunCount ?? runs.length)} runs,{" "}
+                {String(sourceContext?.linkedRunCount ?? (citationLinksUnreadable ? "Unavailable" : runs.length))} runs,{" "}
                 {String(sourceContext?.deliverableCount ?? 0)} deliverables,{" "}
                 {String(sourceContext?.decisionCount ?? 0)} decisions
               </p>

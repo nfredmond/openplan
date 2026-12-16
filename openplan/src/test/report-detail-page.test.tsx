@@ -82,7 +82,7 @@ const runsSelectMock = vi.fn(() => ({ in: runsInMock }));
 
 // model_runs: cited-run resolution (.in) and the attach-picker's succeeded-run
 // listing (.eq(...).eq(...).order(...).limit(...)).
-const modelRunsInMock = vi.fn(async () => ({ data: [], error: null }));
+const modelRunsInMock = vi.fn(async (): Promise<{ data: unknown[]; error: null }> => ({ data: [], error: null }));
 const modelRunsLimitMock = vi.fn(async (): Promise<{ data: unknown[]; error: null }> => ({ data: [], error: null }));
 const modelRunsOrderMock = vi.fn(() => ({ limit: modelRunsLimitMock }));
 const modelRunsEqStatusMock = vi.fn(() => ({ order: modelRunsOrderMock }));
@@ -646,6 +646,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
 
     reportRunsOrderMock.mockResolvedValue({
       data: [],
+      count: 0,
       error: null,
     });
 
@@ -1215,6 +1216,69 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
       }
     });
 
+  it.each(["error", "throw", "missing", "truncated", "unknown count", "empty"] as const)("handles citation link availability on the real route: %s", async (fault) => {
+    selectNarrativeAccessFixture();
+    if (fault === "throw") reportRunsOrderMock.mockRejectedValueOnce(new Error("PRIVATE citation route diagnostic"));
+    else reportRunsOrderMock.mockResolvedValueOnce({ data: fault === "missing" || fault === "error" ? null : [],
+      count: fault === "truncated" ? 1 : fault === "unknown count" ? null : 0,
+      error: fault === "error" ? { message: "PRIVATE citation route diagnostic" } : null });
+    await renderReport("packet");
+    expect(reportRunsEqMock).toHaveBeenCalledWith("report_id", "72000000-0000-4000-8000-000000000001");
+    expect(screen.getByRole("link", { name: "Download HTML" })).toHaveAttribute("href",
+      "/api/reports/72000000-0000-4000-8000-000000000001/artifacts/artifact-1/download");
+    expect(document.body).not.toHaveTextContent("PRIVATE citation route diagnostic");
+    if (fault === "empty") {
+      expect(guidedPageMocks.controls).toHaveBeenCalled();
+      expect(screen.queryByText(/Reload this report before changing its evidence selections/)).not.toBeInTheDocument();
+    } else {
+      expect(guidedPageMocks.controls).not.toHaveBeenCalled();
+      expect(screen.getByText(/Reload this report before changing its evidence selections/)).toBeInTheDocument();
+      expect(screen.getByRole("region", { name: "Saved model citations" })).toHaveTextContent("Saved model citations are unavailable");
+      expect(screen.queryByText("No model citations are available from the sources that loaded.")).not.toBeInTheDocument();
+      expect(screen.getByText("Linked runs").parentElement).toHaveTextContent("Unavailable");
+      expect(document.body).toHaveTextContent("Saved run citations unavailable");
+      expect(screen.queryByRole("article", { name: "Saved evidence summary" })).not.toBeInTheDocument();
+      expect(screen.queryByText("This report is read-only for your account.")).not.toBeInTheDocument();
+    }
+  });
+
+  it.each(["same scope", "wrong workspace", "wrong project", "missing scope", "uncited detail", "no project", "writer"] as const)(
+    "labels older saved citations without widening picker choices: %s", async (scope) => {
+      selectNarrativeAccessFixture();
+      if (scope === "no project") {
+        const report = (await reportMaybeSingleMock()).data;
+        reportMaybeSingleMock.mockResolvedValue({ data: { ...report, project_id: null }, error: null });
+      }
+      membershipMaybeSingleMock.mockResolvedValue({ data: { workspace_id: "workspace-1", user_id: "user-1", role: scope === "writer" ? "member" : "viewer" }, error: null });
+      reportRunsOrderMock.mockResolvedValueOnce({ count: 1, data: [{ id: "older-link", report_id: "72000000-0000-4000-8000-000000000001", run_id: null, model_run_id: "older-model", county_run_id: null, sort_order: 0 }], error: null });
+      modelRunsInMock.mockResolvedValueOnce({ data: [{ id: scope === "uncited detail" ? "uncited-model" : "older-model", run_title: "Older saved route demand", engine_key: "aequilibrae", status: "succeeded",
+        workspace_id: scope === "wrong workspace" ? "other-workspace" : scope === "missing scope" ? undefined : "workspace-1",
+        project_id: scope === "wrong project" ? "other-project" : scope === "missing scope" ? undefined : scope === "no project" ? null : "project-1" }], error: null });
+      const pickerOption = { id: "newer-model", run_title: "Newer picker choice", engine_key: "aequilibrae", status: "succeeded" };
+      claimStatusInMock.mockResolvedValue({ data: [], error: null });
+      modelRunsLimitMock.mockResolvedValueOnce({ data: [pickerOption], error: null });
+      savedEvidencePageMocks.agreement.mockResolvedValue({ evidence: [], selections: [] });
+      await renderReport("packet");
+      expect(modelRunsSelectMock).toHaveBeenCalledWith("id, workspace_id, project_id, run_title, engine_key, status, created_at");
+      expect(modelRunsInMock).toHaveBeenCalledWith("id", ["older-model"]);
+      expect(claimStatusSelectMock).toHaveBeenCalledWith("model_run_id, claim_status");
+      expect(claimStatusInMock).toHaveBeenCalledWith("model_run_id", expect.arrayContaining(["older-model"]));
+      if (scope === "writer") {
+        expect(guidedPageMocks.controls).toHaveBeenCalledWith(expect.objectContaining({ citedModelRunIds: ["older-model"],
+          modelRunOptions: [{ id: "newer-model", title: "Newer picker choice", engineKey: "aequilibrae", status: "succeeded" }] }));
+      } else {
+        const citations = screen.getByRole("region", { name: "Saved model citations" });
+        expect(citations).toHaveTextContent("older-model");
+        expect(citations).not.toHaveTextContent("Newer picker choice");
+        if (scope === "same scope") expect(citations).toHaveTextContent("Older saved route demand · Fast Screening · Succeeded · older-model");
+        else {
+          expect(citations).toHaveTextContent("Cited model run details unavailable · older-model");
+          expect(citations).not.toHaveTextContent("Older saved route demand");
+        }
+        expect(guidedPageMocks.controls).not.toHaveBeenCalled();
+      }
+    });
+
   it.each(["viewer", "permission error", "writer"] as const)("retains loaded saved evidence with %s access", async (access) => {
     const saved = selectGuidedPageFixture();
     const metadata = { guidedComparisonSelectionV1: saved,
@@ -1232,7 +1296,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     guidedPageMocks.realControls = true;
     membershipMaybeSingleMock.mockResolvedValue({ data: { workspace_id: "workspace-1", user_id: "user-1",
       role: access === "writer" ? "member" : "viewer" }, error: access === "permission error" ? { message: "PRIVATE saved evidence role failure" } : null });
-    reportRunsOrderMock.mockResolvedValue({ data: [{ id: "saved-citation", run_id: null, model_run_id: "saved-model", county_run_id: null, sort_order: 0 }], error: null });
+    reportRunsOrderMock.mockResolvedValue({ count: 1, data: [{ id: "saved-citation", report_id: "72000000-0000-4000-8000-000000000001", run_id: null, model_run_id: "saved-model", county_run_id: null, sort_order: 0 }], error: null });
     modelRunsLimitMock.mockResolvedValue({ data: [{ id: "saved-model", run_title: "Loaded dual demand", engine_key: "aequilibrae", status: "succeeded" }], error: null });
     safetyIngestOptionsLimitMock.mockResolvedValue({ data: [{ id: "loaded-crash", source_label: "Loaded crash acquisition", created_at: "2026-12-01T12:00:00Z", crash_count: 14, geocoded_count: 11 }], error: null });
     savedEvidencePageMocks.agreement.mockImplementation((input: Parameters<typeof import("@/lib/reports/dual-demand-agreement").loadReportDualDemandAgreementPanel>[0]) => Promise.resolve({
@@ -1271,7 +1335,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
       await renderReport("packet");
 
       expectReportMembershipQuery();
-      expect(reportRunsSelectMock).toHaveBeenCalledWith("id, run_id, model_run_id, county_run_id, sort_order");
+      expect(reportRunsSelectMock).toHaveBeenCalledWith("id, report_id, run_id, model_run_id, county_run_id, sort_order", { count: "exact" });
       expect(modelRunsSelectMock).toHaveBeenCalledWith("id, run_title, engine_key, status");
       expect(safetyIngestSelectMock).toHaveBeenCalledWith("id, source_label, created_at, crash_count, geocoded_count");
       expect(claimStatusSelectMock).toHaveBeenCalledWith("model_run_id, claim_status");
@@ -1688,7 +1752,10 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
   });
 
   it("reads source metrics with linked summaries so the evidence view can enforce disclosure", async () => {
-    reportRunsOrderMock.mockResolvedValue({ data: [{ run_id: "run-1", sort_order: 0 }], error: null });
+    reportRunsOrderMock.mockResolvedValue({ count: 1, data: [{
+      id: "linked-run", report_id: "72000000-0000-4000-8000-000000000001",
+      run_id: "run-1", model_run_id: null, county_run_id: null, sort_order: 0,
+    }], error: null });
     await ReportDetailPage({ params: Promise.resolve({ reportId: "72000000-0000-4000-8000-000000000001" }) });
     expect(runsSelectMock).toHaveBeenCalledWith("id, title, summary_text, metrics, created_at");
   });

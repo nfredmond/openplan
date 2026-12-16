@@ -11,6 +11,7 @@ type Props = {
   enabledSectionsCount: number;
   runs: LinkedRunRow[];
   typedCitations?: TypedRunCitation[];
+  citationLinksUnreadable?: boolean;
   artifactList: ReportArtifact[];
 };
 
@@ -20,6 +21,7 @@ export function ReportCompositionAudit({
   enabledSectionsCount,
   runs,
   typedCitations = [],
+  citationLinksUnreadable = false,
   artifactList,
 }: Props) {
   return (
@@ -85,7 +87,7 @@ export function ReportCompositionAudit({
           </div>
         </div>
         <div className="mt-3 space-y-2">
-          {runs.length === 0 && typedCitations.length === 0 ? (
+          {citationLinksUnreadable ? <p>Linked runs are unavailable because the saved citation links could not be read.</p> : runs.length === 0 && typedCitations.length === 0 ? (
             <EmptyState
               title="No linked runs"
               description="Attach analysis runs when creating a report to include their results in the generated packet."

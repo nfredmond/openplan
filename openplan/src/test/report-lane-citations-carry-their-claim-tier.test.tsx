@@ -3,7 +3,7 @@ import { attemptInstrumentFixture } from "./fixtures/attempt-instruments";
 import { ATTEMPT_INSTRUMENT_PROJECTION } from "@/lib/models/attempt-instrument-read";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { stripSourceComments } from "@/test/helpers/source-text";
 
@@ -275,6 +275,64 @@ describe("report-lane run citations carry their claim tier", () => {
   });
 
   describe("the real /reports/[reportId] page", () => {
+    it.each(REPORT_TABS)("discloses unavailable citation links without empty findings on %s", async (tab) => {
+      tableErrors.report_runs = { message: "PRIVATE report_runs diagnostic" };
+      await renderReportPage(tab);
+      expect(screen.getByText(/Reload this report before changing its evidence selections/)).toBeInTheDocument();
+      expect(screen.queryByTestId("report-detail-controls")).not.toBeInTheDocument();
+      expect(document.body).not.toHaveTextContent("PRIVATE report_runs diagnostic");
+      expect(screen.queryByText("No linked runs")).not.toBeInTheDocument();
+      expect(screen.queryByText("No linked model run")).not.toBeInTheDocument();
+      expect(screen.queryByText(/This packet does not cite a model run/)).not.toBeInTheDocument();
+      if (tab === "evidence") {
+        expect(screen.getByText("Linked runs are unavailable because the saved citation links could not be read.")).toBeInTheDocument();
+        expect(screen.getByRole("heading", { name: /Packet sections/ })).toBeInTheDocument();
+      }
+      if (tab === "history") expect(screen.getByText(/The run audit is unavailable/)).toBeInTheDocument();
+    });
+
+    it("retains complete empty citation findings on evidence and history", async () => {
+      seedPage({ report_runs: [] });
+      await renderReportPage("evidence");
+      expect(screen.getByText("No linked runs")).toBeInTheDocument();
+      expect(screen.queryByText(/Linked runs are unavailable because/)).not.toBeInTheDocument();
+      cleanup();
+      await renderReportPage("history");
+      expect(screen.getByText("No linked model run")).toBeInTheDocument();
+      expect(screen.queryByText(/The run audit is unavailable/)).not.toBeInTheDocument();
+    });
+
+    it("keeps retained audits and artifact links when live citation links fail", async () => {
+      tableData.report_artifacts = [{ id: "saved-artifact", artifact_kind: "html", generated_at: "2026-05-01T12:00:00Z", storage_path: null,
+        metadata_json: { runAudit: [{ runId: "retained-run", gate: { decision: "PASS", missingArtifacts: [] } }], sourceContext: { linkedRunCount: 3 } } }];
+      tableErrors.report_runs = { message: "PRIVATE retained citation diagnostic" };
+      await renderReportPage("evidence");
+      expect(screen.getByRole("link", { name: /Download HTML/ })).toHaveAttribute("href",
+        "/api/reports/72000000-0000-4000-8000-000000000001/artifacts/saved-artifact/download");
+      cleanup();
+      await renderReportPage("history");
+      expect(screen.getByText("Run retained")).toBeInTheDocument();
+      expect(screen.getByText(/Gate decision: PASS/)).toBeInTheDocument();
+      expect(screen.getByText(/3 runs,/)).toBeInTheDocument();
+      expect(screen.queryByText(/The run audit is unavailable/)).not.toBeInTheDocument();
+      expect(document.body).not.toHaveTextContent("PRIVATE retained citation diagnostic");
+    });
+
+    it.each(["missing", "legacy zero", "summary zero", "summary count"] as const)(
+      "distinguishes retained citation counts from unknown live counts: %s", async (kind) => {
+        const sourceContext = kind === "legacy zero" ? { linkedRunCount: 0 }
+          : kind === "summary zero" ? { evidenceChainSummary: { linkedRunCount: 0 } }
+          : kind === "summary count" ? { evidenceChainSummary: { linkedRunCount: 4 } } : {};
+        tableData.report_artifacts = [{ id: "count-artifact", artifact_kind: "html", generated_at: "2026-05-01T12:00:00Z", metadata_json: { sourceContext } }];
+        tableErrors.report_runs = { message: "PRIVATE count read diagnostic" };
+        await renderReportPage("history");
+        const expected = kind === "missing" ? "Unavailable" : kind === "summary count" ? "4" : "0";
+        expect(within(screen.getByText("Linked runs").parentElement!).getByText(expected)).toBeInTheDocument();
+        if (kind === "missing") expect(screen.getByText(/^Unavailable runs,/)).toBeInTheDocument();
+        expect(document.body).not.toHaveTextContent("PRIVATE count read diagnostic");
+        expect(screen.queryByText("No linked model run")).not.toBeInTheDocument();
+      });
+
     it("asks modeling_claim_decisions for the tier it discloses", async () => {
       await renderReportPage();
 

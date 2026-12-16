@@ -44,7 +44,7 @@ type QueryError = { message: string; code?: string | null } | null;
 type SupabaseLike = {
   from: (table: string) => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    select: (columns: string) => any;
+    select: (columns: string, options?: { count: "exact" }) => any;
   };
 };
 
@@ -61,6 +61,8 @@ export type ReportRunCitationLink = {
 
 export type CitedModelRunRow = {
   id: string;
+  workspace_id?: string | null;
+  project_id?: string | null;
   run_title: string;
   engine_key: string;
   status: string;
@@ -168,37 +170,73 @@ export function looksLikePendingReportRunsSchema(message: string | null | undefi
   );
 }
 
-/** Load one report's citation links, widened select first, legacy fallback. */
+/** A replacement editor needs every link for this report, with one target per row. */
+function isCitationLinkList(
+  data: unknown,
+  count: number | null,
+  reportId: string,
+  legacy = false
+): data is ReportRunCitationLink[] {
+  const links = new Set<string>();
+  const targets = new Set<string>();
+  return Array.isArray(data) && data.length === count && data.every((row: unknown) => {
+    if (!row || typeof row !== "object") return false;
+    const link = row as Record<string, unknown>;
+    if (link.report_id !== reportId || typeof link.id !== "string" || !link.id.trim()
+      || !Number.isInteger(link.sort_order) || links.has(link.id)) return false;
+
+    const runIds = legacy ? [link.run_id] : [link.run_id, link.model_run_id, link.county_run_id];
+    if (!runIds.every((id) => id === null || (typeof id === "string" && id.trim().length > 0))) return false;
+    if (runIds.filter((id) => id !== null).length !== 1) return false;
+    const kind = runIds.findIndex((id) => id !== null);
+    const target = `${kind}:${runIds[kind]}`;
+    if (targets.has(target)) return false;
+    links.add(link.id);
+    targets.add(target);
+    return true;
+  });
+}
+
+/** An unavailable link list cannot establish an empty saved selection. */
 export async function loadReportRunCitationLinks(
   supabase: SupabaseLike,
   reportId: string
 ): Promise<{ links: ReportRunCitationLink[]; error: QueryError }> {
-  const widened = (await supabase
-    .from("report_runs")
-    .select("id, run_id, model_run_id, county_run_id, sort_order")
-    .eq("report_id", reportId)
-    .order("sort_order", { ascending: true })) as { data: unknown; error: QueryError };
+  const unreadable = { links: [], error: { message: "Saved run citations could not be read." } };
+  try {
+    const widened = (await supabase
+      .from("report_runs")
+      .select("id, report_id, run_id, model_run_id, county_run_id, sort_order", { count: "exact" })
+      .eq("report_id", reportId)
+      .order("sort_order", { ascending: true })) as { data: unknown; count: number | null; error: QueryError };
 
-  if (!widened.error) {
-    return { links: ((widened.data ?? []) as ReportRunCitationLink[]), error: null };
+    if (!widened.error) {
+      if (!isCitationLinkList(widened.data, widened.count, reportId)) return unreadable;
+      return { links: widened.data, error: null };
+    }
+
+    // Only a missing typed column licenses the legacy projection. A generic
+    // cache failure cannot establish that typed citations are unsupported.
+    const missingTypedColumn = /\b(model_run_id|county_run_id)\b/i.test(widened.error.message)
+      && /column .* does not exist|could not find .*column/i.test(widened.error.message);
+    if (!missingTypedColumn) return unreadable;
+
+    const legacy = (await supabase
+      .from("report_runs")
+      .select("id, report_id, run_id, sort_order", { count: "exact" })
+      .eq("report_id", reportId)
+      .order("sort_order", { ascending: true })) as { data: unknown; count: number | null; error: QueryError };
+
+    if (legacy.error || !isCitationLinkList(legacy.data, legacy.count, reportId, true)) return unreadable;
+    return {
+      links: legacy.data.map(
+        (row) => ({ ...row, model_run_id: null, county_run_id: null })
+      ),
+      error: null,
+    };
+  } catch {
+    return unreadable;
   }
-
-  if (!looksLikePendingReportRunsSchema(widened.error.message)) {
-    return { links: [], error: widened.error };
-  }
-
-  const legacy = (await supabase
-    .from("report_runs")
-    .select("id, run_id, sort_order")
-    .eq("report_id", reportId)
-    .order("sort_order", { ascending: true })) as { data: unknown; error: QueryError };
-
-  return {
-    links: ((legacy.data ?? []) as Array<Omit<ReportRunCitationLink, "model_run_id" | "county_run_id">>).map(
-      (row) => ({ ...row, model_run_id: null, county_run_id: null })
-    ),
-    error: legacy.error,
-  };
 }
 
 /** Load many reports' citation links (project workbench), same fallback. */
@@ -280,7 +318,7 @@ export async function resolveCitedRuns(
 
   const [modelRunsResult, countyRunsResult] = (await Promise.all([
     modelRunIds.length
-      ? supabase.from("model_runs").select("id, run_title, engine_key, status, created_at").in("id", modelRunIds)
+      ? supabase.from("model_runs").select("id, workspace_id, project_id, run_title, engine_key, status, created_at").in("id", modelRunIds)
       : Promise.resolve({ data: [], error: null }),
     countyRunIds.length
       ? supabase.from("county_runs").select("id, run_name, stage, updated_at").in("id", countyRunIds)

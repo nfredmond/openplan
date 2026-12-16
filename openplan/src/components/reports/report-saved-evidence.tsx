@@ -6,7 +6,10 @@ import { titleize } from "@/lib/reports/catalog";
 type ReportSavedEvidenceProps = Pick<ComponentProps<typeof ReportDetailControls>,
   "modelRunOptions" | "citedModelRunIds" | "agreementEvidence" | "agreementCorridorSelections"
   | "guidedComparison" | "aerialOrthoCatalog" | "aerialOrthoSelections"
-  | "safetyIngestOptions" | "safetyIngestSelections" | "evidenceSummary" | "fundingSummary">;
+  | "safetyIngestOptions" | "safetyIngestSelections" | "evidenceSummary" | "fundingSummary"> & {
+  citedModelRunDetails?: ComponentProps<typeof ReportDetailControls>["modelRunOptions"];
+  citationLinksUnreadable?: boolean;
+};
 
 function formatAgreementNumber(value: number | null, style: "percent" | "number" = "number") {
   if (value === null) return "Not available";
@@ -17,7 +20,8 @@ function formatAgreementNumber(value: number | null, style: "percent" | "number"
 
 /** Show current saved choices without mounting editors or discovering new evidence. */
 export function ReportSavedEvidence({
-  modelRunOptions = [], citedModelRunIds = [], agreementEvidence = [], agreementCorridorSelections = [],
+  modelRunOptions = [], citedModelRunIds = [], citedModelRunDetails = [], citationLinksUnreadable = false,
+  agreementEvidence = [], agreementCorridorSelections = [],
   guidedComparison, aerialOrthoCatalog, aerialOrthoSelections = [],
   safetyIngestOptions = [], safetyIngestSelections = [], evidenceSummary, fundingSummary,
 }: ReportSavedEvidenceProps) {
@@ -36,8 +40,9 @@ export function ReportSavedEvidence({
 
     <section aria-label="Saved model citations">
       <h3>Cited model runs</h3>
-      {citedModelRunIds.length > 0 ? <ul>{citedModelRunIds.map((id) => {
-        const option = modelRunOptions.find((candidate) => candidate.id === id);
+      {citationLinksUnreadable ? <p>Saved model citations are unavailable until the saved run links can be read.</p> : citedModelRunIds.length > 0 ? <ul>{citedModelRunIds.map((id) => {
+        const option = modelRunOptions.find((candidate) => candidate.id === id)
+          ?? citedModelRunDetails.find((detail) => detail.id === id);
         return <li key={id} className="break-all">{option
           ? `${option.title} · ${getManagedRunModeDefinition(option.engineKey).engineLabel} · ${titleize(option.status)}`
           : "Cited model run details unavailable"} · {id}</li>;
@@ -48,9 +53,10 @@ export function ReportSavedEvidence({
     <section aria-label="Saved dual-model agreement">
       <h3>Dual-model agreement evidence</h3>
       <p>Agreement measures methodological sensitivity, not accuracy. The two model volumes are never averaged.</p>
-      {agreementEvidence.length === 0 ? <p>No comparison results are available from the sources that loaded.</p> : null}
+      {citationLinksUnreadable ? <p>Comparison results could not be checked against the saved run citations.</p> : agreementEvidence.length === 0 ? <p>No comparison results are available from the sources that loaded.</p> : null}
       {agreementEvidence.map(({ modelRunId, state }) => {
-        const option = modelRunOptions.find((candidate) => candidate.id === modelRunId);
+        const option = modelRunOptions.find((candidate) => candidate.id === modelRunId)
+          ?? citedModelRunDetails.find((detail) => detail.id === modelRunId);
         return <section key={modelRunId} aria-label={`Agreement for ${modelRunId}`} className="space-y-2 rounded-lg border p-3">
           <h4 className="break-all">{option?.title ?? "Cited model run"} · {modelRunId}</h4>
           {state.status !== "verified" ? <p>Agreement {state.status}: {state.reason}</p> : <>
