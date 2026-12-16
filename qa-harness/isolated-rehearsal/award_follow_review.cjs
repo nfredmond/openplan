@@ -4,16 +4,20 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const APP = 'e82cb6b06b21c24ba787e6d7085f8f56ca0bbcb1';
+const APP = 'b72111b7539a9bebf2e97e3f37855587fd97de86';
 const OPERATOR_REFERENCE = 'c7547483fd67be5028b27ff3e007a6215bc95e35';
 const sha = value => crypto.createHash('sha256').update(value).digest('hex');
 const normalizedSha = value => sha(Buffer.from(value.toString('utf8').replace(/\r\n/g, '\n')));
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const APP_SOURCES = Object.freeze({
-  '../openplan/src/components/grants/grants-reimbursement-triage-section.tsx': '169e1b0e60cb84f272a0e8f213fe5a7e3813fea41d2963512a7d8344b38a6615',
+  '../openplan/src/components/grants/grants-reimbursement-triage-section.tsx': '02908a2802d3a2cc01a6c463731bd1e8f963a33befb1dfc62e659645e1979542',
   '../openplan/src/app/(app)/invoicing/_components/reimbursement-lane.tsx': '809b05c4254b96e0c03914492d5c9593ac060cd46f0691b9747f10ddd69707fa',
   '../openplan/src/lib/invoicing/invoice-records.ts': '78dba239b6ba02d2764080f1a558cc1f6f73de087521636aac2f4321504aba9a',
   '../openplan/src/components/invoicing/invoice-funding-award-linker.tsx': '63bed3c68a03dd4b2b1eeba6b28ec8e7fbb4b501235107f4b6200016ca683eba',
+  '../openplan/src/components/grants/grants-awards-reimbursement-section.tsx': '6818d2511af2ac9348d8a85ac916bb2f27bf736f73954c3a9af4deed64a9b0bc',
+  '../openplan/src/components/invoicing/invoice-status-advance-button.tsx': '1ea5eabdedd7f3bbf73db6efe2e672f77f079c1e66bd72f55c5f4565733441f1',
+  '../openplan/src/components/invoicing/invoice-register-amounts.tsx': 'ea180e32c31eb614ee10c678160f10243a319f199fa1d5710474cba78c44f680',
+  '../openplan/src/lib/operations/workspace-summary.ts': '5fdeee1771f092701e10d9ecb575a9743801f348635c8c6567dd38167d684625',
 });
 const ANCHOR = "    return `${point}: ${said.join(', ')}`;";
 const CALL = '    await checkAwardFollow({ point, page, go, state, probeId: ids.overCeilingDraftId, out, secrets, B, N, routes: screenRoutes(), axeSource: fs.readFileSync(AXE_SOURCE, "utf8"), expectedCommit: options.expectedCommit, role: options.role, mode: options.mode });';
@@ -29,7 +33,8 @@ function injectFollow(source) {
 }
 
 // This complete closure is serialized by Puppeteer. It reads rendered nodes and
-// changes only DOM children/attributes during synchronous, restored controls.
+// changes DOM children/attributes only during synchronous, restored controls.
+// Reachability uses reversible scroll and a hit test, never a click or write.
 function observe(context) {
   const grants = context.surface === 'grants-awards';
   const norm = el => el.innerText.trim().replace(/\s+/g, ' ');
@@ -44,6 +49,106 @@ function observe(context) {
   const byLabel = (root, selector, label) => {
     const rows = all(root, selector).filter(el => norm(el) === label);
     need(rows.length === 1, 'structure'); return rows[0];
+  };
+  // Document coordinates permit normal vertical scrolling. A Range measures
+  // actual text, including text hidden by a narrower child or line clamp.
+  const rect = r => [r.left + window.scrollX, r.top + window.scrollY,
+    r.right + window.scrollX, r.bottom + window.scrollY];
+  const union = boxes => boxes.length ? [Math.min(...boxes.map(b => b[0])), Math.min(...boxes.map(b => b[1])),
+    Math.max(...boxes.map(b => b[2])), Math.max(...boxes.map(b => b[3]))] : null;
+  const inside = (b, p) => b && p && b[0] >= p[0] - 2 && b[1] >= p[1] - 2 && b[2] <= p[2] + 2 && b[3] <= p[3] + 2;
+  const rangeBoxes = el => {
+    const boxes = [], walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) {
+      if (!node.textContent.trim() || !visible(node.parentElement) || node.parentElement.closest('svg,select,textarea,script,style')) continue;
+      const range = document.createRange(); range.selectNodeContents(node);
+      boxes.push(...[...range.getClientRects()].filter(r => r.width > 0 && r.height > 0).map(rect));
+    }
+    need(boxes.length <= 4096, 'geometry-limit');
+    return boxes;
+  };
+  const margin = w => w.axis === 'x' ? Math.min(w.box[0] - w.limit[0], w.limit[2] - w.box[2])
+    : Math.min(w.box[1] - w.limit[1], w.limit[3] - w.box[3]);
+  const clipWitness = (el, boxes, reachable = false) => {
+    let worst = null, scrollableY = false;
+    for (let ancestor = el; ancestor; ancestor = ancestor.parentElement) {
+      const css = getComputedStyle(ancestor), r = ancestor.getBoundingClientRect();
+      const limit = ancestor === document.scrollingElement
+        ? [window.scrollX, window.scrollY, window.scrollX + ancestor.clientWidth, window.scrollY + ancestor.clientHeight]
+        : [r.left + ancestor.clientLeft + window.scrollX, r.top + ancestor.clientTop + window.scrollY,
+        r.left + ancestor.clientLeft + ancestor.clientWidth + window.scrollX,
+        r.top + ancestor.clientTop + ancestor.clientHeight + window.scrollY];
+      for (const [axis, overflow] of [['x', css.overflowX], ['y', css.overflowY]]) {
+        // A vertical page/pane can be scrolled. Hidden/clip is never reachable.
+        if (!['hidden', 'clip'].includes(overflow) && !((axis === 'x' || reachable) && ['auto', 'scroll'].includes(overflow))) continue;
+        if (axis === 'y' && scrollableY && !reachable) continue;
+        for (const box of boxes) {
+          const witness = { axis, box, limit };
+          if (!worst || margin(witness) < margin(worst)) worst = witness;
+        }
+      }
+      if (['auto', 'scroll'].includes(css.overflowY) && ancestor.scrollHeight > ancestor.clientHeight) scrollableY = true;
+    }
+    return worst;
+  };
+  const token = (key, el) => {
+    const ranges = rangeBoxes(el);
+    need(ranges.length > 0, 'text-geometry');
+    return { key, text: norm(el), box: rect(el.getBoundingClientRect()), textBox: union(ranges),
+      fragments: ranges.length, clip: clipWitness(el, ranges) };
+  };
+  const card = (key, el, tokens = []) => {
+    const elements = [el, ...all(el, '*')].filter(n => !n.closest('svg,select,textarea,script,style'));
+    need(elements.length <= 1024, 'geometry-limit');
+    const boxes = [], texts = [], clips = [], overflow = { x: null, y: null };
+    for (const node of elements) {
+      const b = rect(node.getBoundingClientRect());
+      if (b[2] > b[0] && b[3] > b[1]) boxes.push(b);
+      // Direct text only avoids counting each text once for every ancestor.
+      const direct = [...node.childNodes].filter(n => n.nodeType === Node.TEXT_NODE && n.textContent.trim());
+      const ranges = direct.flatMap(n => { const range = document.createRange(); range.selectNodeContents(n);
+        return [...range.getClientRects()].filter(r => r.width > 0 && r.height > 0).map(rect); });
+      texts.push(...ranges);
+      const clip = clipWitness(node, [b, ...ranges]); if (clip) clips.push(clip);
+      if (node.clientWidth > 0 && !['INPUT', 'TEXTAREA', 'SELECT'].includes(node.tagName)) {
+        for (const [axis, client, scroll] of [['x', node.clientWidth, node.scrollWidth], ['y', node.clientHeight, node.scrollHeight]]) {
+          if (!overflow[axis] || client - scroll < overflow[axis].client - overflow[axis].scroll) overflow[axis] = { client, scroll };
+        }
+      }
+    }
+    need(texts.length > 0 && texts.length <= 4096, 'geometry-limit');
+    return { key, box: rect(el.getBoundingClientRect()), descendants: union(boxes), textBox: union(texts),
+      elements: elements.length, fragments: texts.length, overflow,
+      clip: clips.sort((a, b) => margin(a) - margin(b))[0] || null, tokens };
+  };
+  const actionFacts = roots => {
+    const matches = roots.flatMap(root => all(root, 'button').filter(el => norm(el) === 'Mark rejected'));
+    if (context.point !== 'open') { need(matches.length === 0, 'reject-action'); return null; }
+    need(matches.length === 1, 'reject-action');
+    const el = matches[0];
+    const owner = el.closest('[id^="invoice-record-"]');
+    need(owner?.id === 'invoice-record-' + context.requests[2].id, 'reject-action');
+    need(!el.disabled && el.tabIndex >= 0 && el.getAttribute('aria-disabled') !== 'true', 'reject-action');
+    const scroll = [...document.querySelectorAll('*')].filter(n => n.scrollLeft || n.scrollTop || n.scrollHeight > n.clientHeight || n.scrollWidth > n.clientWidth)
+      .map(n => [n, n.scrollLeft, n.scrollTop]);
+    const oldX = window.scrollX, oldY = window.scrollY;
+    let result;
+    try {
+      el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+      const r = el.getBoundingClientRect(), hit = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+      result = { id: owner.id, label: norm(el), disabled: el.disabled, ariaDisabled: el.getAttribute('aria-disabled'),
+        tabIndex: el.tabIndex, box: [r.left, r.top, r.right, r.bottom],
+        viewport: [document.documentElement.clientWidth, window.innerHeight], hit: Boolean(hit && (hit === el || el.contains(hit))),
+        measurement: 'scrolled-center-hit-test', clip: clipWitness(el, [rect(r)], true) };
+    } finally {
+      for (const [node, left, top] of scroll) node.scrollTo({ left, top, behavior: 'instant' });
+      window.scrollTo({ left: oldX, top: oldY, behavior: 'instant' });
+    }
+    need(window.scrollX === oldX && window.scrollY === oldY && scroll.every(([n, x, y]) => n.scrollLeft === x && n.scrollTop === y), 'restoration');
+    result.scrollRestored = true;
+    need(result.hit && inside(result.box, [0, 0, ...result.viewport]) && (!result.clip || margin(result.clip) >= -2), 'reject-action');
+    return result;
   };
   const prohibited = root => {
     const rawText = norm(root);
@@ -119,6 +224,54 @@ function observe(context) {
     return { title: norm(nodes.title), copy: norm(nodes.copy), countLabel: norm(nodes.count), queueText: norm(nodes.queue),
       active, history, summary, clearance: prohibited(nodes.queue).clearance };
   };
+  const readGeometry = () => {
+    const nodes = select(), active = nodes.rows.map(readRow);
+    const geometry = { page: { viewport: document.documentElement.clientWidth,
+      document: document.documentElement.scrollWidth, body: document.body.scrollWidth }, cards: [] };
+    for (const [i, row] of nodes.rows.entries()) {
+      const id = active[i].id, number = grants ? one(row, 'h3') : one(row, ':scope > div:first-child > p');
+      const amount = grants ? one(row, '.module-record-stamp') : one(row, ':scope > div:nth-child(2) > span:nth-child(2)');
+      const tokens = [token('number', number), token('amount', amount)];
+      if (grants && id !== 'invoice-record-' + context.probeId) {
+        tokens.push(token('award-badge', byLabel(row, '[data-slot="badge"]', context.awardTitle)),
+          token('award-chip', byLabel(row, '.module-record-chip', 'Award ' + context.awardTitle)));
+      }
+      geometry.cards.push(card('active:' + id, row, tokens));
+    }
+    for (const row of nodes.history) {
+      const tokens = [token('number', one(row, ':scope > div:nth-child(2) > div:first-child > p:first-child')),
+        token('amount', one(row, ':scope > div:nth-child(2) > div:nth-child(2) > p:first-child'))];
+      if (row.id !== 'invoice-record-' + context.probeId) tokens.push(token('award-badge', byLabel(row, '[data-slot="badge"]', 'Award ' + context.awardTitle)));
+      geometry.cards.push(card('history:' + row.id, row, tokens));
+    }
+    let amountSplit = null, guidance = null;
+    if (grants) {
+      const paragraphs = all(document, 'p').filter(n => /^\d+ projects? needs? reimbursement review\./.test(norm(n)));
+      guidance = paragraphs.map(p => ({ text: norm(p) }));
+      if (context.point === 'open') for (const [index, p] of paragraphs.entries()) {
+        const root = p.parentElement.parentElement.parentElement;
+        const heading = one(root, ':scope > div > div > div > p:first-child');
+        const link = one(root, ':scope > div > a');
+        guidance[index].heading = norm(heading);
+        guidance[index].placement = root.closest('#grants-reimbursement-triage') ? 'reimbursement-callout' : root.closest('header') ? 'page-header' : 'other';
+        const url = new URL(link.href);
+        guidance[index].target = { origin: url.origin, path: url.pathname, focus: url.searchParams.get('focusInvoiceId'),
+          project: url.searchParams.get('projectId'), linkage: url.searchParams.get('linkage'), id: url.hash.slice(1) };
+        geometry.cards.push(card('guidance', root, [token('copy', p)]));
+      }
+      for (const [key, n] of Object.entries(nodes.summary)) geometry.cards.push(card('summary:' + key, n.label.parentElement));
+      const stack = one(document, '#award-stack-' + context.projectId);
+      const chips = all(stack, '.module-record-chip');
+      const outstanding = chips.filter(n => /^Outstanding /.test(norm(n))), uninvoiced = chips.filter(n => /^Uninvoiced /.test(norm(n)));
+      need(outstanding.length === 1 && uninvoiced.length === 1, 'amount-split');
+      amountSplit = { stackId: stack.id, outstanding: norm(outstanding[0]), uninvoiced: norm(uninvoiced[0]) };
+      geometry.cards.push(card('award-stack', stack, [token('project', one(stack, 'h3')),
+        token('award', byLabel(stack, 'a', 'Conditions: ' + context.awardTitle)),
+        token('outstanding', outstanding[0]), token('uninvoiced', uninvoiced[0])]));
+    }
+    const rejectAction = actionFacts(grants ? nodes.rows : nodes.history);
+    return { geometry, amountSplit, rejectAction, guidance };
+  };
   const verify = f => {
     const open = context.point === 'open';
     const ids = [context.probeId, ...(open ? [context.requests[2].id] : [])].map(id => 'invoice-record-' + id).sort();
@@ -172,6 +325,40 @@ function observe(context) {
     need([...f.active, ...f.history].every(r => !r.claims.suggestion), 'suggestion');
     need([...f.active, ...f.history].every(r => !r.claims.eligibility), 'eligibility');
     need(!f.clearance && [...f.active, ...f.history].every(r => !r.claims.clearance), 'clearance');
+    Object.assign(f, readGeometry());
+    if (grants) {
+      const sentence = `1 project needs reimbursement review. Check ${context.projectName} first. Outstanding requests total $45,000.00. The uninvoiced balance is $95,000.00.`;
+      need(open ? f.guidance.length === 1 && f.guidance[0].text === sentence : f.guidance.length === 0, 'guidance-copy');
+      if (open) {
+        const g = f.guidance[0], target = g.target;
+        need((g.placement === 'page-header' && g.heading === 'Where to start') ||
+          (g.placement === 'reimbursement-callout' && g.heading === 'Where to start on reimbursements'), 'guidance-place');
+        need(target.origin === 'http://localhost:3590' && target.path === '/invoicing' &&
+          target.focus === context.requests[2].id && target.id === 'invoice-record-' + context.requests[2].id &&
+          target.project === context.projectId && target.linkage === 'linked', 'guidance-place');
+      }
+    }
+    if (grants) need(f.amountSplit.stackId === 'award-stack-' + context.projectId &&
+      f.amountSplit.outstanding === (open ? 'Outstanding $45,000.00' : 'Outstanding $0.00') &&
+      f.amountSplit.uninvoiced === (open ? 'Uninvoiced $95,000.00' : 'Uninvoiced $0.00'), 'amount-split');
+    need(f.geometry.page.viewport > 0 && f.geometry.page.viewport <= context.width && f.geometry.page.document <= f.geometry.page.viewport + 2 &&
+      f.geometry.page.body <= f.geometry.page.viewport + 2, 'page-geometry');
+    for (const c of f.geometry.cards) {
+      for (const t of c.tokens) need(t.fragments > 0 && inside(t.textBox, t.box) && inside(t.box, c.box) &&
+        (!t.clip || margin(t.clip) >= -2), 'text-geometry');
+      need(inside(c.descendants, c.box) && inside(c.textBox, c.box) && c.box[0] >= -2 && c.box[2] <= f.geometry.page.viewport + 2 &&
+        (!c.clip || margin(c.clip) >= -2) && ['x', 'y'].every(axis => c.overflow[axis] && c.overflow[axis].scroll <= c.overflow[axis].client + 2), 'geometry-fit');
+      if (/^(active|history):/.test(c.key)) {
+        const id = c.key.split(':')[1].slice('invoice-record-'.length), request = context.requests.find(r => r.id === id);
+        const amounts = context.money.find(r => r.id === id);
+        need(c.tokens.find(t => t.key === 'number')?.text === (request ? request.number : 'PROBE-OVER-CEILING'), 'geometry-content');
+        if (request) {
+          need(amounts && /^\d+\.\d{2}$/.test(amounts.gross) && /^\d+\.\d{2}$/.test(amounts.retention), 'journey-money');
+          const net = (Math.round(Number(amounts.gross) * 100) - Math.round(Number(amounts.retention) * 100)) / 100;
+          need(c.tokens.find(t => t.key === 'amount')?.text === net.toLocaleString('en-US', { style: 'currency', currency: 'USD' }), 'geometry-content');
+        }
+      }
+    }
     return f;
   };
   const safeRead = () => { try { return { ok: true, facts: verify(read()) }; }
@@ -179,16 +366,54 @@ function observe(context) {
   const baseline = safeRead();
   if (!baseline.ok) return { baseline, controls: [], restored: false };
   const nodes = select(), undo = [], controls = [], before = location.href;
+  // Private snapshots never leave this closure. Preserve existing node objects,
+  // live form properties, focus, selection and scroll as well as serialized DOM.
+  const snapshot = () => {
+    const elements = [document.documentElement, ...document.querySelectorAll('*')];
+    need(elements.length <= 20000, 'restoration-limit');
+    const walker = document.createTreeWalker(document, NodeFilter.SHOW_ALL), identities = [];
+    let node; while ((node = walker.nextNode())) identities.push(node);
+    const selection = document.getSelection();
+    return { html: document.documentElement.outerHTML, identities, focus: document.activeElement,
+      url: location.href, scroll: [window.scrollX, window.scrollY, ...elements.flatMap(n => [n.scrollLeft, n.scrollTop])],
+      positions: elements.map(n => [n, n.scrollLeft, n.scrollTop]),
+      properties: elements.filter(n => n.matches('input,textarea,select,option,details')).map(n =>
+        [n, n.value, n.checked, n.selected, n.selectedIndex, n.open, n.selectionStart, n.selectionEnd, n.selectionDirection]),
+      selection: selection ? [selection.anchorNode, selection.anchorOffset, selection.focusNode, selection.focusOffset] : [] };
+  };
+  const receipt = (a, b) => ({ dom: a.html === b.html,
+    nodeIdentity: a.identities.length === b.identities.length && a.identities.every((n, i) => n === b.identities[i]),
+    properties: a.properties.length === b.properties.length && a.properties.every((row, i) => row.every((v, j) => v === b.properties[i][j])),
+    focus: a.focus === b.focus, selection: a.selection.length === b.selection.length && a.selection.every((n, i) => n === b.selection[i]),
+    scroll: JSON.stringify(a.scroll) === JSON.stringify(b.scroll), url: a.url === b.url });
+  const initial = snapshot();
+  const restoreTransient = saved => {
+    if (document.activeElement !== saved.focus && saved.focus?.isConnected) saved.focus.focus({ preventScroll: true });
+    const selection = document.getSelection();
+    if (selection && saved.selection.length) {
+      const [anchor, anchorOffset, focus, focusOffset] = saved.selection;
+      if (selection.anchorNode !== anchor || selection.anchorOffset !== anchorOffset ||
+          selection.focusNode !== focus || selection.focusOffset !== focusOffset) {
+        if (anchor && focus) selection.setBaseAndExtent(anchor, anchorOffset, focus, focusOffset);
+        else selection.removeAllRanges();
+      }
+    }
+    for (const [node, left, top] of saved.positions) if (node.isConnected && (node.scrollLeft !== left || node.scrollTop !== top))
+      node.scrollTo({ left, top, behavior: 'instant' });
+    if (window.scrollX !== saved.scroll[0] || window.scrollY !== saved.scroll[1])
+      window.scrollTo({ left: saved.scroll[0], top: saved.scroll[1], behavior: 'instant' });
+  };
   const text = (el, value) => { const children = [...el.childNodes]; undo.push(() => el.replaceChildren(...children)); el.replaceChildren(document.createTextNode(value)); };
   const attr = (el, name, value) => { const old = el.getAttribute(name); undo.push(() => old === null ? el.removeAttribute(name) : el.setAttribute(name, old)); el.setAttribute(name, value); };
   const add = (root, value) => { const el = document.createElement('p'); el.textContent = value; undo.push(() => el.remove()); root.append(el); };
   const hide = el => attr(el, 'style', (el.getAttribute('style') || '') + ';display:none!important');
   const control = (name, expected, action) => {
     let result;
-    try { action(); result = safeRead(); } finally { while (undo.length) undo.pop()(); }
+    try { action(); result = safeRead(); } finally { while (undo.length) undo.pop()(); restoreTransient(initial); }
     const after = safeRead();
-    const restored = location.href === before && JSON.stringify(after) === JSON.stringify(baseline);
-    controls.push({ name, expected, observed: result.ok ? 'pass' : result.code, restored });
+    const restoration = receipt(initial, snapshot());
+    const restored = location.href === before && JSON.stringify(after) === JSON.stringify(baseline) && Object.values(restoration).every(Boolean);
+    controls.push({ name, expected, observed: result.ok ? 'pass' : result.code, restored, restoration });
     need(restored, 'restoration'); need((result.ok ? 'pass' : result.code) === expected, 'sensitivity');
   };
   try {
@@ -245,9 +470,65 @@ function observe(context) {
     control('eligibility', 'eligibility', () => add(probe, 'Reimbursement eligibility confirmed.'));
     control('clearance', 'clearance', () => add(nodes.queue, 'Queue clear'));
     control('structure', 'structure', () => hide(nodes.title));
+    control('geometry-metadata', 'pass', () => attr(probe, 'data-geometry-harmless', '1'));
+    control('child-clip', 'geometry-fit', () => {
+      const children = [...number.childNodes], wrapper = document.createElement('span');
+      wrapper.style.cssText = 'display:block;width:1px;overflow:hidden;white-space:nowrap';
+      undo.push(() => number.replaceChildren(...children));
+      wrapper.append(...children); number.replaceChildren(wrapper);
+    });
+    control('text-box', 'text-geometry', () => attr(number, 'style', (number.getAttribute('style') || '') + ';width:1px;max-width:1px;white-space:nowrap;overflow:visible'));
+    control('card-escape', 'geometry-fit', () => {
+      const el = document.createElement('div'); el.style.cssText = 'width:1px;height:1px;transform:translateY(100000px)';
+      undo.push(() => el.remove()); probe.append(el);
+    });
+    control('page-overflow', 'page-geometry', () => {
+      const el = document.createElement('div');
+      el.style.cssText = `width:${context.width + 100}px;height:1px;flex-shrink:0`;
+      undo.push(() => el.remove()); document.body.append(el);
+    });
+    if (grants) {
+      const stack = one(document, '#award-stack-' + context.projectId);
+      control('amount-split', 'amount-split', () => text(byLabel(stack, '.module-record-chip', baseline.facts.amountSplit.outstanding), 'Outstanding $95,000.00'));
+      control('amount-uninvoiced', 'amount-split', () => text(byLabel(stack, '.module-record-chip', baseline.facts.amountSplit.uninvoiced), 'Uninvoiced $45,000.00'));
+      if (context.point === 'open') {
+        const paragraph = byLabel(document, 'p', baseline.facts.guidance[0].text);
+        control('guidance-whitespace', 'pass', () => text(paragraph, '  ' + norm(paragraph).replace(/ /g, '  ') + '  '));
+        control('guidance-split', 'guidance-copy', () => text(paragraph, norm(paragraph).replace('Outstanding requests total $45,000.00.', 'Outstanding requests total $95,000.00.')));
+        control('guidance-remove', 'guidance-copy', () => hide(paragraph));
+        const root = paragraph.parentElement.parentElement.parentElement;
+        const link = one(root, ':scope > div > a');
+        control('guidance-target', 'guidance-place', () => { const url = new URL(link.href);
+          url.searchParams.set('focusInvoiceId', context.probeId); attr(link, 'href', url.href); });
+      } else {
+        control('guidance-stale', 'guidance-copy', () => add(nodes.queue,
+          `1 project needs reimbursement review. Check ${context.projectName} first. Outstanding requests total $45,000.00. The uninvoiced balance is $95,000.00.`));
+      }
+    }
+    if (!grants || context.point === 'open') {
+      // Choose a saved request, not the retained probe whose source amount is
+      // deliberately outside this supplemental observer's journey receipt.
+      const saved = grants ? nodes.rows.find(n => n.id === 'invoice-record-' + context.requests[2].id)
+        : nodes.history.find(n => n.id === 'invoice-record-' + context.requests[0].id);
+      const amount = grants ? one(saved, '.module-record-stamp') : one(saved, ':scope > div:nth-child(2) > div:nth-child(2) > p:first-child');
+      control('geometry-value', 'geometry-content', () => text(amount, '$0.01'));
+    }
+    if (context.point === 'open') {
+      const root = grants ? nodes.rows.find(n => n.id === 'invoice-record-' + context.requests[2].id)
+        : nodes.history.find(n => n.id === 'invoice-record-' + context.requests[2].id);
+      const reject = byLabel(root, 'button', 'Mark rejected');
+      control('action-remove', 'reject-action', () => hide(reject));
+      control('action-disabled', 'reject-action', () => attr(reject, 'disabled', ''));
+    } else {
+      control('action-unexpected', 'reject-action', () => {
+        const el = document.createElement('button'); el.textContent = 'Mark rejected';
+        undo.push(() => el.remove());
+        (grants ? probe : nodes.history.find(n => n.id === 'invoice-record-' + context.probeId)).append(el);
+      });
+    }
     return { baseline, controls, restored: true };
   } catch (e) { return { baseline, controls, restored: false, code: e.guardCode || 'unexpected-control' }; }
-  finally { while (undo.length) undo.pop()(); }
+  finally { while (undo.length) undo.pop()(); restoreTransient(initial); }
 }
 
 async function inspect(options) {
@@ -299,7 +580,8 @@ async function inspect(options) {
       }
       const theme = await tab.evaluate(() => document.documentElement.classList.contains('dark') ? 'dark' : 'light');
       const observed = await tab.evaluate(observe, { point, surface, probeId, requests: report.refs.requests,
-        awardId: state.award.awardId, projectId: state.award.projectId, projectName: state.projectName, awardTitle: state.award.title });
+        awardId: state.award.awardId, projectId: state.award.projectId, projectName: state.projectName, awardTitle: state.award.title, width: navigation.width,
+        money: state.requests.map(r => ({ id: r.invoiceId, gross: r.gross, retention: r.retention })) });
       report.observations.push({ surface, width: navigation.width, theme, navigation: { via: navigation.via, width: navigation.width }, ...observed });
       assert.ok(observed.baseline.ok && observed.restored && !observed.code, 'follow rendered controls');
     },

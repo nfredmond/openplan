@@ -4,19 +4,25 @@ import copy
 import hashlib
 import itertools
 import json
+import math
 import re
+from decimal import Decimal
 
-APP = "e82cb6b06b21c24ba787e6d7085f8f56ca0bbcb1"
+APP = "b72111b7539a9bebf2e97e3f37855587fd97de86"
 OPERATOR_REFERENCE = "c7547483fd67be5028b27ff3e007a6215bc95e35"
 VIEWS = ("grants-awards", "invoices-register")
 FRAMES = set(itertools.product(VIEWS, (390, 1440), ("light", "dark")))
 NUMBERS = ("INV-1", "INV-2", "INV-2A")
 UUID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\Z")
 APP_SOURCES = {
-    "../openplan/src/components/grants/grants-reimbursement-triage-section.tsx": "169e1b0e60cb84f272a0e8f213fe5a7e3813fea41d2963512a7d8344b38a6615",
+    "../openplan/src/components/grants/grants-reimbursement-triage-section.tsx": "02908a2802d3a2cc01a6c463731bd1e8f963a33befb1dfc62e659645e1979542",
     "../openplan/src/app/(app)/invoicing/_components/reimbursement-lane.tsx": "809b05c4254b96e0c03914492d5c9593ac060cd46f0691b9747f10ddd69707fa",
     "../openplan/src/lib/invoicing/invoice-records.ts": "78dba239b6ba02d2764080f1a558cc1f6f73de087521636aac2f4321504aba9a",
     "../openplan/src/components/invoicing/invoice-funding-award-linker.tsx": "63bed3c68a03dd4b2b1eeba6b28ec8e7fbb4b501235107f4b6200016ca683eba",
+    "../openplan/src/components/grants/grants-awards-reimbursement-section.tsx": "6818d2511af2ac9348d8a85ac916bb2f27bf736f73954c3a9af4deed64a9b0bc",
+    "../openplan/src/components/invoicing/invoice-status-advance-button.tsx": "1ea5eabdedd7f3bbf73db6efe2e672f77f079c1e66bd72f55c5f4565733441f1",
+    "../openplan/src/components/invoicing/invoice-register-amounts.tsx": "ea180e32c31eb614ee10c678160f10243a319f199fa1d5710474cba78c44f680",
+    "../openplan/src/lib/operations/workspace-summary.ts": "5fdeee1771f092701e10d9ecb575a9743801f348635c8c6567dd38167d684625",
 }
 GRANTS_COPY = (
     "This list shows up to five invoice follow-ups, including unlinked drafts and possible award matches. "
@@ -28,6 +34,150 @@ CLAIMS = {
     "eligibility": re.compile(r"\beligib(?:le|ility)\b", re.I),
     "clearance": re.compile(r"\bqueue clear\b|\bno (?:active |reimbursement )?(?:invoices?|requests?|triage|follow-up) (?:items|records)|\ball (?:invoices|requests) (?:settled|paid|cleared)|\bnothing (?:left|to review)\b", re.I),
 }
+
+RESTORATION = dict(dom=True, nodeIdentity=True, properties=True, focus=True,
+                   selection=True, scroll=True, url=True)
+
+
+def box(value, code):
+    require(isinstance(value, list) and len(value) == 4 and
+            all(type(n) in (int, float) and math.isfinite(n) for n in value) and
+            value[2] > value[0] and value[3] > value[1], code)
+    return value
+
+
+def fits(inner, outer, code):
+    inner, outer = box(inner, code), box(outer, code)
+    require(inner[0] >= outer[0] - 2 and inner[1] >= outer[1] - 2 and
+            inner[2] <= outer[2] + 2 and inner[3] <= outer[3] + 2, code)
+
+
+def unclipped(witness, code):
+    if witness is None:
+        return
+    require(isinstance(witness, dict) and witness.get("axis") in ("x", "y"), code)
+    measured, limit = box(witness["box"], code), box(witness["limit"], code)
+    a, b = (0, 2) if witness["axis"] == "x" else (1, 3)
+    require(measured[a] >= limit[a] - 2 and measured[b] <= limit[b] + 2, code)
+
+
+def cents(value):
+    require(isinstance(value, str) and re.fullmatch(r"-?\d+\.\d{2}", value), "journey-money")
+    return int(Decimal(value) * 100)
+
+
+def currency(value):
+    return f"${Decimal(value) / 100:,.2f}"
+
+
+def assess_geometry(facts, frame, run, point):
+    """Recompute fits and expected labels from raw DOM measurements and saved IDs.
+
+    Extrema include every visible descendant and every direct text Range in each
+    named card. They are observations, not a second browser implementation.
+    """
+    geometry = facts["geometry"]
+    page = geometry["page"]
+    require(all(type(page[k]) in (int, float) and math.isfinite(page[k]) and page[k] > 0
+                for k in ("viewport", "document", "body")) and
+            page["viewport"] <= frame["width"] and page["document"] <= page["viewport"] + 2 and
+            page["body"] <= page["viewport"] + 2, "page-geometry")
+    grants = frame["surface"] == VIEWS[0]
+    requests, award = run["journey"]["requests"], run["journey"]["award"]
+    probe_id = "invoice-record-" + run["ids"]["overCeilingDraftId"]
+    current_id = "invoice-record-" + requests[2]["invoiceId"]
+    active_ids = {probe_id} | ({current_id} if point == "open" else set())
+    sentence = (f"1 project needs reimbursement review. Check {run['journey']['projectName']} first. "
+                "Outstanding requests total $45,000.00. The uninvoiced balance is $95,000.00.")
+    guidance = facts["guidance"]
+    if grants:
+        require(isinstance(guidance, list) and (len(guidance) == 1 and guidance[0]["text"] == sentence
+                if point == "open" else len(guidance) == 0), "guidance-copy")
+        if point == "open":
+            g = guidance[0]
+            require((g["placement"], g["heading"]) in (("page-header", "Where to start"),
+                    ("reimbursement-callout", "Where to start on reimbursements")) and
+                    g["target"] == dict(origin="http://localhost:3590", path="/invoicing",
+                        focus=requests[2]["invoiceId"], project=award["projectId"], linkage="linked", id=current_id),
+                    "guidance-place")
+    else:
+        require(guidance is None, "guidance-copy")
+    cards = geometry["cards"]
+    wanted = {"active:" + i for i in active_ids}
+    if grants:
+        wanted |= {"summary:" + key for key in facts["summary"]} | {"award-stack"}
+        if point == "open":
+            wanted.add("guidance")
+    else:
+        wanted |= {"history:" + row["id"] for row in facts["history"]}
+    require(isinstance(cards, list) and len(cards) == len(wanted) and {c["key"] for c in cards} == wanted,
+            "geometry-content")
+    for card in cards:
+        parent = box(card["box"], "geometry-fit")
+        require(type(card["elements"]) is int and 1 <= card["elements"] <= 1024 and
+                type(card["fragments"]) is int and 1 <= card["fragments"] <= 4096, "geometry-fit")
+        tokens = card["tokens"]
+        for token in tokens:
+            require(type(token["fragments"]) is int and 1 <= token["fragments"] <= 4096, "text-geometry")
+            fits(token["textBox"], token["box"], "text-geometry")
+            fits(token["box"], parent, "text-geometry")
+            unclipped(token["clip"], "text-geometry")
+        fits(card["descendants"], parent, "geometry-fit")
+        fits(card["textBox"], parent, "geometry-fit")
+        require(parent[0] >= -2 and parent[2] <= page["viewport"] + 2, "geometry-fit")
+        unclipped(card["clip"], "geometry-fit")
+        for axis in ("x", "y"):
+            sizes = card["overflow"][axis]
+            require(isinstance(sizes, dict) and all(type(sizes[k]) in (int, float) and math.isfinite(sizes[k])
+                    for k in ("client", "scroll")) and sizes["client"] >= 0 and
+                    0 <= sizes["scroll"] <= sizes["client"] + 2, "geometry-fit")
+        expected = {}
+        if card["key"].startswith(("active:", "history:")):
+            record_id = card["key"].split(":", 1)[1]
+            request = next((r for r in requests if "invoice-record-" + r["invoiceId"] == record_id), None)
+            expected["number"] = request["number"] if request else "PROBE-OVER-CEILING"
+            expected["amount"] = currency(cents(request["gross"]) - cents(request["retention"])) if request else None
+            if grants and request:
+                expected.update({"award-badge": award["title"], "award-chip": "Award " + award["title"]})
+            elif card["key"].startswith("history:") and request:
+                expected["award-badge"] = "Award " + award["title"]
+        elif card["key"] == "award-stack":
+            expected = {"project": run["journey"]["projectName"], "award": "Conditions: " + award["title"],
+                        "outstanding": "Outstanding $45,000.00" if point == "open" else "Outstanding $0.00",
+                        "uninvoiced": "Uninvoiced $95,000.00" if point == "open" else "Uninvoiced $0.00"}
+        elif card["key"] == "guidance":
+            expected = {"copy": sentence}
+        require(len(tokens) == len(expected) and {t["key"] for t in tokens} == set(expected), "geometry-content")
+        for token in tokens:
+            value = token["text"]
+            require(isinstance(value, str) and 0 < len(value) <= 4096 and
+                    (value == expected[token["key"]] if expected[token["key"]] is not None else
+                     re.fullmatch(r"\$\d[\d,]*\.\d{2}", value) is not None), "geometry-content")
+    if grants:
+        outstanding = cents(requests[2]["gross"]) - cents(requests[2]["retention"])
+        remaining = cents(award["ceiling"]) - cents(requests[0]["gross"]) - cents(requests[2]["gross"])
+        require((outstanding, remaining) == (4500000, 9500000), "journey-money")
+        require(facts["amountSplit"] == dict(stackId="award-stack-" + award["projectId"],
+                outstanding="Outstanding $45,000.00" if point == "open" else "Outstanding $0.00",
+                uninvoiced="Uninvoiced $95,000.00" if point == "open" else "Uninvoiced $0.00"), "amount-split")
+    else:
+        require(facts["amountSplit"] is None, "amount-split")
+    action = facts["rejectAction"]
+    if point == "closed":
+        require(action is None, "reject-action")
+    else:
+        require(isinstance(action, dict) and action.get("id") == current_id and
+                action.get("label") == "Mark rejected" and action.get("disabled") is False and
+                action.get("ariaDisabled") != "true" and type(action.get("tabIndex")) is int and
+                action["tabIndex"] >= 0 and action.get("hit") is True and
+                action.get("scrollRestored") is True and action.get("measurement") == "scrolled-center-hit-test",
+                "reject-action")
+        viewport = action["viewport"]
+        require(isinstance(viewport, list) and len(viewport) == 2 and
+                all(type(n) in (int, float) and math.isfinite(n) and n > 0 for n in viewport) and
+                viewport[0] == page["viewport"] and viewport[1] == 900, "reject-action")
+        fits(action["box"], [0, 0, *viewport], "reject-action")
+        unclipped(action["clip"], "reject-action")
 
 
 def require(ok, code):
@@ -56,7 +206,18 @@ def control_plan(surface, point):
             controls += [("submitted-status", "active-state")]
         controls += [("active-state", "active-state"), ("active-scope", "active-scope")]
     controls += [(name, name) for name in ("suggestion", "eligibility", "clearance", "structure")]
-    return [dict(name=n, expected=code, observed=code, restored=True) for n, code in controls]
+    controls += [("geometry-metadata", "pass"), ("child-clip", "geometry-fit"),
+                 ("text-box", "text-geometry"), ("card-escape", "geometry-fit"), ("page-overflow", "page-geometry")]
+    if surface == VIEWS[0]:
+        controls += [("amount-split", "amount-split"), ("amount-uninvoiced", "amount-split")]
+        controls += ([("guidance-whitespace", "pass"), ("guidance-split", "guidance-copy"),
+                      ("guidance-remove", "guidance-copy"), ("guidance-target", "guidance-place")] if point == "open"
+                     else [("guidance-stale", "guidance-copy")])
+    if surface == VIEWS[1] or point == "open":
+        controls += [("geometry-value", "geometry-content")]
+    controls += ([("action-remove", "reject-action"), ("action-disabled", "reject-action")] if point == "open"
+                 else [("action-unexpected", "reject-action")])
+    return [dict(name=n, expected=code, observed=code, restored=True, restoration=RESTORATION.copy()) for n, code in controls]
 
 
 def assess(report, run, *, expected_sources, module_sha256, role, point):
@@ -69,7 +230,8 @@ def assess(report, run, *, expected_sources, module_sha256, role, point):
             and report.get("app") == APP and report.get("operatorReference") == OPERATOR_REFERENCE
             and report.get("acceptanceClaim") is False and report.get("projectSuggestionExercised") is False
             and report.get("complete") is True and report.get("role") == role
-            and report.get("point") == point and point in ("open", "closed"), "identity")
+            and report.get("point") == point and point in ("open", "closed")
+            and role in ("county", "city", "tribal-area"), "identity")
     require(report.get("moduleSha256") == module_sha256 and
             report.get("sourceSha256") == {**expected_sources, **APP_SOURCES}, "sources")
     require(all(name not in expected_sources or expected_sources[name] == digest
@@ -161,8 +323,11 @@ def assess(report, run, *, expected_sources, module_sha256, role, point):
                 return row["claims"][field] is False and CLAIMS[field].search(text) is None
             require(all(no_claim(row) for row in [*active, *f["history"]])
                     and (field != "clearance" or (f["clearance"] is False and CLAIMS["clearance"].search(f["queueText"]) is None)), field)
+        assess_geometry(f, frame, run, point)
         expected_controls = control_plan(frame["surface"], point)
-        require(frame["controls"] == expected_controls, "controls")
+        require(frame["controls"] == expected_controls and all(c["restored"] is True and
+                set(c["restoration"]) == set(RESTORATION) and
+                all(v is True for v in c["restoration"].values()) for c in frame["controls"]), "controls")
         total_controls += len(expected_controls)
     rows = report["rows"]
     prefix = "follow-review-" + point + "-"
@@ -181,6 +346,9 @@ def assess_with_controls(report, run, **context):
     for frame in harmless["observations"]:
         frame["baseline"]["facts"]["active"].reverse()
         frame["baseline"]["facts"]["history"].reverse()
+        frame["baseline"]["facts"]["geometry"]["cards"].reverse()
+        for card in frame["baseline"]["facts"]["geometry"]["cards"]:
+            card["tokens"].reverse()
     require(assess(harmless, run, **context) == result, "python-harmless")
     grants = next(i for i, f in enumerate(report["observations"]) if f["surface"] == VIEWS[0])
     invoices = next(i for i, f in enumerate(report["observations"]) if f["surface"] == VIEWS[1])
@@ -225,6 +393,60 @@ def assess_with_controls(report, run, **context):
         mutations += [(inv + ["active", active_index, "badges", 0], "Draft", "active-state"),
                       (inv + ["active", active_index, "badges"], ["Submitted", "Award-linked"], "active-state"),
                       (inv + ["active", active_index, "scope"], "Wrong project", "active-scope")]
+    # Exercise each surface, width and theme. Reports cannot replace a missing
+    # measurement with a success flag, nor retain a stale restoration receipt.
+    for index, frame in enumerate(report["observations"]):
+        f = frame["baseline"]["facts"]
+        at = ["observations", index, "baseline", "facts"]
+        geom = at + ["geometry"]
+        card_index = next(i for i, c in enumerate(f["geometry"]["cards"]) if c["key"].startswith("active:"))
+        c = f["geometry"]["cards"][card_index]
+        card_path = geom + ["cards", card_index]
+        token_index = next(i for i, t in enumerate(c["tokens"]) if t["key"] == "number")
+        t = c["tokens"][token_index]
+        token_path = card_path + ["tokens", token_index]
+        escaped = c["descendants"].copy()
+        escaped[3] = c["box"][3] + 20
+        text_escape = t["textBox"].copy()
+        text_escape[2] = t["box"][2] + 20
+        clip = {"axis": "x", "box": [0, 0, 30, 20], "limit": [0, 0, 1, 20]}
+        mutations += [
+            (geom + ["page", "document"], frame["width"] + 100, "page-geometry"),
+            (geom + ["cards"], f["geometry"]["cards"][:-1], "geometry-content"),
+            (card_path + ["descendants"], escaped, "geometry-fit"),
+            (card_path + ["clip"], clip, "geometry-fit"),
+            (card_path + ["overflow", "x"], dict(client=10, scroll=100), "geometry-fit"),
+            (token_path + ["textBox"], text_escape, "text-geometry"),
+            (token_path + ["clip"], clip, "text-geometry"),
+            (token_path + ["text"], "WRONG-INVOICE", "geometry-content"),
+            (card_path + ["tokens"], [], "geometry-content"),
+        ]
+        mutations += [(["observations", index, "controls", 0, "restoration", flag], False, "controls")
+                      for flag in RESTORATION]
+        mutations += [(["observations", index, "controls", 0, "restoration", "dom"], 1, "controls")]
+        if frame["surface"] == VIEWS[0]:
+            mutations += [(at + ["amountSplit", "outstanding"], "Outstanding $95,000.00", "amount-split"),
+                          (at + ["amountSplit", "uninvoiced"], "Uninvoiced $45,000.00", "amount-split")]
+            if context["point"] == "open":
+                mutations += [(at + ["guidance"], [], "guidance-copy"),
+                              (at + ["guidance", 0, "text"], "Outstanding requests total $95,000.00.", "guidance-copy"),
+                              (at + ["guidance", 0, "placement"], "other", "guidance-place"),
+                              (at + ["guidance", 0, "target", "focus"], report["refs"]["probeId"], "guidance-place")]
+            else:
+                mutations += [(at + ["guidance"], [dict(text="Stale reimbursement review")], "guidance-copy")]
+        if context["point"] == "open":
+            mutations += [(at + ["rejectAction"], None, "reject-action"),
+                          (at + ["rejectAction", "id"], "invoice-record-" + report["refs"]["probeId"], "reject-action"),
+                          (at + ["rejectAction", "disabled"], True, "reject-action"),
+                          (at + ["rejectAction", "ariaDisabled"], "true", "reject-action"),
+                          (at + ["rejectAction", "label"], "Reject", "reject-action"),
+                          (at + ["rejectAction", "tabIndex"], -1, "reject-action"),
+                          (at + ["rejectAction", "hit"], False, "reject-action"),
+                          (at + ["rejectAction", "scrollRestored"], False, "reject-action"),
+                          (at + ["rejectAction", "clip"], clip, "reject-action"),
+                          (at + ["rejectAction", "box"], [-100, 0, -50, 20], "reject-action")]
+        else:
+            mutations += [(at + ["rejectAction"], dict(label="Mark rejected"), "reject-action")]
     for keys, value, reason in mutations:
         changed = copy.deepcopy(report)
         node = changed
@@ -237,7 +459,15 @@ def assess_with_controls(report, run, **context):
             require(str(error) == reason, "python-wrong-refusal:" + reason)
         else:
             raise RuntimeError("python-missed:" + reason)
-    return {**result, "pythonHarmless": 1, "pythonBroken": len(mutations)}
+    bad_run = copy.deepcopy(run)
+    bad_run["journey"]["requests"][0]["gross"] = "not-money"
+    try:
+        assess(report, bad_run, **context)
+    except RuntimeError as error:
+        require(str(error) == "journey-money", "python-wrong-refusal:journey-money")
+    else:
+        raise RuntimeError("python-missed:journey-money")
+    return {**result, "pythonHarmless": 1, "pythonBroken": len(mutations) + 1}
 
 
 def verify_files(folder, role, *, expected_sources, expected_module_sha256):
