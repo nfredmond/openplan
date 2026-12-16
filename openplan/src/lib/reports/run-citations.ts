@@ -31,7 +31,7 @@ import { readAttemptInstruments, type AttemptInstrument } from "@/lib/models/att
 import type { ModelingClaimStatus } from "@/lib/models/evidence-backbone";
 import { countyRunStageLabelFor } from "@/lib/models/county-onramp";
 import { titleize } from "@/lib/reports/catalog";
-import { readPendingSchemaMissingColumn } from "@/lib/supabase/pending-schema";
+import { isMissingPublicTable, readPendingSchemaMissingColumn } from "@/lib/supabase/pending-schema";
 import {
   formatRtpEvidenceRunDisclosureLine,
   loadRtpEvidenceRunDisclosures,
@@ -326,13 +326,9 @@ export async function resolveCitedRuns(
       : Promise.resolve({ data: [], error: null }),
   ])) as Array<{ data: unknown; error: QueryError }>;
 
-  const modelRunsUnavailable = Boolean(
-    modelRunsResult.error && looksLikePendingReportRunsSchema(modelRunsResult.error.message)
-  );
+  const modelRunsUnavailable = isMissingPublicTable(modelRunsResult.error, "model_runs");
   const modelRunsUnreadable = Boolean(modelRunsResult.error) && !modelRunsUnavailable;
-  const countyRunsUnavailable = Boolean(
-    countyRunsResult.error && looksLikePendingReportRunsSchema(countyRunsResult.error.message)
-  );
+  const countyRunsUnavailable = isMissingPublicTable(countyRunsResult.error, "county_runs");
   const countyRunsUnreadable = Boolean(countyRunsResult.error) && !countyRunsUnavailable;
 
   const modelRunRows = modelRunsResult.error ? [] : ((modelRunsResult.data ?? []) as CitedModelRunRow[]);

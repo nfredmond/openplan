@@ -626,6 +626,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
           sort_order: section.sort_order,
           config_json: (section.config_json as Record<string, unknown> | null) ?? {},
         }))}
+        artifactsUnreadable={artifactsUnreadable}
         artifacts={artifactList.map((artifact) => ({
           id: artifact.id,
           artifact_kind: artifact.artifact_kind,

@@ -93,6 +93,7 @@ function formatCurrency(value: number | null | undefined) {
 export function RtpReportDetail({
   canWrite = false,
   permissionsUnavailable = false,
+  artifactsUnreadable = false,
   report,
   workspace,
   cycle,
@@ -105,6 +106,7 @@ export function RtpReportDetail({
 }: {
   canWrite?: boolean;
   permissionsUnavailable?: boolean;
+  artifactsUnreadable?: boolean;
   report: {
     id: string;
     title: string;
@@ -485,8 +487,8 @@ export function RtpReportDetail({
             </p>
             <div className="module-operator-list">
               <div className="module-operator-item">Workspace: {workspace?.name ?? "Unknown workspace"}</div>
-              <div className="module-operator-item">Enabled sections: {enabledSections}</div>
-              <div className="module-operator-item">Artifacts: {artifacts.length}</div>
+              <div className="module-operator-item">Enabled sections: {currentContext.enabledSectionKeys === null ? "Unavailable" : enabledSections}</div>
+              <div className="module-operator-item">Artifacts: {artifactsUnreadable ? "Unavailable" : artifacts.length}</div>
             </div>
           </article>
 
@@ -769,10 +771,14 @@ export function RtpReportDetail({
             <div className="module-section-header">
               <div className="module-section-heading">
                 <h2 className="module-section-title">Packet structure</h2>
-                <p className="module-section-description">{canWrite ? "Tune packet structure here, then reset back to the current cycle-stage preset when needed." : "Review the saved section order and inclusion below."}</p>
+                <p className="module-section-description">{currentContext.enabledSectionKeys === null
+                  ? "Section order and inclusion could not be read."
+                  : canWrite ? "Tune packet structure here, then reset back to the current cycle-stage preset when needed." : "Review the saved section order and inclusion below."}</p>
               </div>
             </div>
-            {sections.length === 0 ? (
+            {currentContext.enabledSectionKeys === null ? (
+              <p>Saved report sections could not be read. Reload this page to try again.</p>
+            ) : sections.length === 0 ? (
               <EmptyState title="No sections configured" description="This packet record has no sections yet." compact />
             ) : canWrite ? (
               <RtpReportSectionControls
@@ -810,8 +816,12 @@ export function RtpReportDetail({
                 <FileOutput className="h-5 w-5" />
               </span>
             </div>
-            {artifacts.length === 0 ? (
-              <EmptyState title="No packet artifacts yet" description="Generate the report to persist a packet artifact to this record." compact />
+            {artifactsUnreadable ? (
+              <p>Saved report files could not be read. Reload this page to try again.</p>
+            ) : artifacts.length === 0 ? (
+              <EmptyState title="No packet artifacts yet" description={canWrite
+                ? "Use the generation control to save the first packet file."
+                : "A workspace editor can generate the first packet file."} compact />
             ) : (
               <div className="space-y-2">
                 {artifacts.map((artifact, index) => (
@@ -886,8 +896,14 @@ export function RtpReportDetail({
               <div className="overflow-hidden rounded-[0.5rem] border border-border/70 bg-background">
                 <ReportArtifactPreview html={latestHtml} />
               </div>
+            ) : artifactsUnreadable ? (
+              <p>The HTML preview is unavailable because saved report files could not be read. Reload this page to try again.</p>
+            ) : artifacts.length > 0 ? (
+              <EmptyState title="HTML preview unavailable" description="Saved packet files remain available in Generation history." compact />
             ) : (
-              <EmptyState title="No generated HTML yet" description="Generate the report to attach an HTML packet preview here." compact />
+              <EmptyState title="No generated HTML yet" description={canWrite
+                ? "Use the generation control to save an HTML packet preview."
+                : "A workspace editor can generate an HTML packet preview."} compact />
             )}
           </article>
         </div>

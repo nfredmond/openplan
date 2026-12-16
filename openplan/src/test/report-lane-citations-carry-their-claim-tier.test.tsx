@@ -453,6 +453,27 @@ describe("report-lane run citations carry their claim tier", () => {
       }
     );
 
+    it.each([
+      ["model", "PGRST205", "Could not find the table 'public.model_runs' in the schema cache", true],
+      ["county", "42P01", 'relation "public.county_runs" does not exist', true],
+      ["county", undefined, 'relation "county_runs" does not exist', true],
+      ["model", "PGRST002", "Could not query the database for the schema cache", false],
+      ["county", "PGRST205", "Could not find the table 'public.model_runs' in the schema cache", false],
+      ["model", "42P01", 'relation "private.model_runs" does not exist', false],
+      ["county", "42P01", 'relation "public.County_Runs" does not exist', false],
+      ["model", "42703", 'column model_runs.engine_key does not exist', false],
+      ["model", "42501", 'relation "public.model_runs" does not exist', false],
+      ["model", undefined, 'relation "model_runs" does not exist during another operation', false],
+    ] as const)("identifies the exact missing %s table before explaining a lookup failure for %s %s", async (kind, code, message, absent) => {
+      const link = kind === "model" ? CITATION_LINK : { ...CITATION_LINK, county_run_id: "county-1", model_run_id: null };
+      seedPage({ report_runs: [link] });
+      tableErrors[kind === "model" ? "model_runs" : "county_runs"] = { code, message };
+      await renderReportPage("evidence");
+      expect(screen.getByText(absent ? "Cited run: not resolvable in this deployment" : "Cited run: could not be read")).toBeInTheDocument();
+      expect(screen.getByText(kind === "model" ? "Model run" : "County run")).toBeInTheDocument();
+      expect(document.body).not.toHaveTextContent(message);
+    });
+
     it("asks modeling_claim_decisions for the tier it discloses", async () => {
       await renderReportPage();
 

@@ -258,7 +258,7 @@ describe("a page may not discard a read error", () => {
  *
  *   data-hub               projectsResult
  *   reports/[reportId]     projectDatasetLinksResult, projectDatasetsResult,
- *                          projectDatasetRefreshJobsResult, runsResult,
+ *                          projectDatasetRefreshJobsResult,
  *                          engagementCampaignResult
  *   invitations/[token]    workspaceResult — the workspace an invitee is being
  *                          asked to join, so a failed read renders the invite as
@@ -281,7 +281,7 @@ const KNOWN_UNCHECKED_RESULT: ReadonlyArray<readonly [string, number]> = [
   // Recorded and then BUILT UPON is the pattern to watch for: two of those
   // charts were added long after this line was written.
   ["src/app/(app)/data-hub/page.tsx", 1],
-  ["src/app/(app)/reports/[reportId]/page.tsx", 5],
+  ["src/app/(app)/reports/[reportId]/page.tsx", 4],
   ["src/app/(auth)/invitations/[token]/page.tsx", 1],
 ];
 

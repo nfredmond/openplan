@@ -1,6 +1,6 @@
 import { exactCountResult } from "./helpers/exact-count-result";
 import { pagingFake } from "./helpers/paging-fake";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readActiveWorkspaceId } from "@/lib/workspaces/active-workspace";
 vi.mock("@/lib/workspaces/active-workspace", () => ({ readActiveWorkspaceId: vi.fn() }));
@@ -88,8 +88,8 @@ const ARTIFACT_ROW = {
   storage_path: null,
   file_url: null,
   generated_at: "2026-05-01T12:00:00.000Z",
-  content_html: "<p>packet</p>",
   metadata_json: {
+    htmlContent: "<p>packet</p>",
     sourceContext: {
       enabledSectionKeys: ["fiscal_constraint", "project_list"],
       chapterCount: 9,
@@ -547,6 +547,115 @@ describe("the RTP branch of the report detail page does not publish a failed rea
     expect(
       screen.getAllByText(/the public comments on this RTP cycle/i).length
     ).toBeGreaterThan(0);
+  });
+
+  it.each(["owner", "viewer", "unverified"])("gives achievable empty regional packet guidance as %s", async (role) => {
+    accessControlState.real = true;
+    membershipMaybeSingleMock.mockResolvedValueOnce({
+      data: role === "unverified" ? null : { workspace_id: "workspace-1", user_id: "user-1", role },
+      error: role === "unverified" ? { message: "private permission diagnostic" } : null,
+    });
+    reportMaybeSingleMock.mockResolvedValueOnce({
+      data: { ...REPORT_ROW, generated_at: null, latest_artifact_kind: null }, error: null,
+    });
+    sectionsOrderMock.mockResolvedValueOnce({ data: [], error: null });
+    artifactsOrderMock.mockResolvedValueOnce({ data: [], error: null });
+
+    await renderPage();
+
+    expect(screen.getByText("Enabled sections: 0")).toBeInTheDocument();
+    expect(screen.getByText("Artifacts: 0")).toBeInTheDocument();
+    expect(screen.getByText("No sections configured")).toBeInTheDocument();
+    expect(screen.getByText("This packet record has no sections yet.")).toBeInTheDocument();
+    expect(screen.getByText("No packet artifacts yet")).toBeInTheDocument();
+    expect(screen.getByText("No generated HTML yet")).toBeInTheDocument();
+    expect(screen.queryByText(/Saved report (files|sections) could not be read/)).not.toBeInTheDocument();
+    if (role === "owner") {
+      expect(screen.getByText("Use the generation control to save the first packet file.")).toBeInTheDocument();
+      expect(screen.getByText("Use the generation control to save an HTML packet preview.")).toBeInTheDocument();
+      expect(screen.getByText("Tune packet structure here, then reset back to the current cycle-stage preset when needed.")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /^(Re)?generate (HTML|PDF) packet$/i })).toBeInTheDocument();
+      expect(screen.queryByText("A workspace editor can generate the first packet file.")).not.toBeInTheDocument();
+    } else {
+      expect(screen.getByText("A workspace editor can generate the first packet file.")).toBeInTheDocument();
+      expect(screen.getByText("A workspace editor can generate an HTML packet preview.")).toBeInTheDocument();
+      expect(screen.getByText("Review the saved section order and inclusion below.")).toBeInTheDocument();
+      expect(screen.queryByText(/Use the generation control/)).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /generate.*packet/i })).not.toBeInTheDocument();
+    }
+    expect(document.body).not.toHaveTextContent("private permission diagnostic");
+  });
+
+  it.each(["owner", "viewer"])("withholds empty regional section claims after a failed read as %s", async (role) => {
+    accessControlState.real = true;
+    membershipMaybeSingleMock.mockResolvedValueOnce({ data: { workspace_id: "workspace-1", user_id: "user-1", role }, error: null });
+    sectionsOrderMock.mockResolvedValueOnce({ data: null, error: { message: "private section diagnostic" } });
+
+    await renderPage();
+
+    expect(screen.getByText("Enabled sections: Unavailable")).toBeInTheDocument();
+    expect(screen.queryByText("Enabled sections: 0")).not.toBeInTheDocument();
+    const structure = screen.getByRole("heading", { name: "Packet structure" }).closest("article")!;
+    expect(structure).toHaveTextContent("Section order and inclusion could not be read.");
+    expect(structure).toHaveTextContent("Saved report sections could not be read. Reload this page to try again.");
+    expect(within(structure).queryByText("No sections configured")).not.toBeInTheDocument();
+    expect(structure).not.toHaveTextContent("This packet record has no sections yet.");
+    expect(structure).not.toHaveTextContent(/Tune packet structure|Review the saved section order/);
+    expect(screen.getByText("Artifacts: 1")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Download HTML" })).toHaveAttribute("href",
+      "/api/reports/72000000-0000-4000-8000-000000000001/artifacts/artifact-1/download");
+    expect(screen.getAllByText(/Still 42\./).length).toBeGreaterThan(0);
+    expect(screen.getByText("Section composition at generation time").nextElementSibling).toHaveTextContent("fiscal_constraint, project_list");
+    expect(artifactsSelectMock).toHaveBeenCalledWith("id, artifact_kind, generated_at, storage_path, metadata_json");
+    expect(screen.getByTitle("Latest report artifact preview")).toHaveAttribute("srcdoc", ARTIFACT_ROW.metadata_json.htmlContent);
+    expect(document.body).not.toHaveTextContent("private section diagnostic");
+  });
+
+  it.each(["owner", "viewer"])("withholds empty regional file claims after a failed read as %s", async (role) => {
+    accessControlState.real = true;
+    membershipMaybeSingleMock.mockResolvedValueOnce({ data: { workspace_id: "workspace-1", user_id: "user-1", role }, error: null });
+    reportMaybeSingleMock.mockResolvedValueOnce({
+      data: { ...REPORT_ROW, generated_at: null, latest_artifact_kind: null }, error: null,
+    });
+    artifactsOrderMock.mockResolvedValueOnce({ data: null, error: { message: "private file diagnostic" } });
+
+    await renderPage();
+
+    expect(screen.getByText("Artifacts: Unavailable")).toBeInTheDocument();
+    expect(screen.queryByText("Artifacts: 0")).not.toBeInTheDocument();
+    const history = screen.getByRole("heading", { name: "Generation history" }).closest("article")!;
+    const preview = screen.getByRole("heading", { name: "Latest HTML packet" }).closest("article")!;
+    expect(history).toHaveTextContent("Saved report files could not be read. Reload this page to try again.");
+    expect(preview).toHaveTextContent("The HTML preview is unavailable because saved report files could not be read. Reload this page to try again.");
+    expect(within(history).queryByText("No packet artifacts yet")).not.toBeInTheDocument();
+    expect(within(preview).queryByText("No generated HTML yet")).not.toBeInTheDocument();
+    expect(history).not.toHaveTextContent(/generation control|editor can generate/);
+    expect(preview).not.toHaveTextContent(/generation control|editor can generate/);
+    expect(screen.getByText("Enabled sections: 2")).toBeInTheDocument();
+    expect(screen.getByText("Fiscal constraint", { selector: "span" })).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent("private file diagnostic");
+  });
+
+  it.each(["html", "pdf"])("keeps saved regional files accessible without a preview for %s", async (kind) => {
+    membershipMaybeSingleMock.mockResolvedValueOnce({ data: { workspace_id: "workspace-1", user_id: "user-1", role: "viewer" }, error: null });
+    artifactsOrderMock.mockResolvedValueOnce({
+      data: [{ ...ARTIFACT_ROW, artifact_kind: kind, metadata_json: { ...ARTIFACT_ROW.metadata_json, htmlContent: null } }],
+      error: null,
+    });
+
+    await renderPage();
+
+    expect(screen.getByText("Artifacts: 1")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: `Download ${kind.toUpperCase()}` })).toHaveAttribute("href",
+      "/api/reports/72000000-0000-4000-8000-000000000001/artifacts/artifact-1/download");
+    expect(screen.getByText("HTML preview unavailable")).toBeInTheDocument();
+    expect(screen.queryByTitle("Latest report artifact preview")).not.toBeInTheDocument();
+    expect(screen.getByText("Saved packet files remain available in Generation history.")).toBeInTheDocument();
+    expect(screen.queryByText("No generated HTML yet")).not.toBeInTheDocument();
+    expect(screen.queryByText("No packet artifacts yet")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Use the generation control|editor can generate/)).not.toBeInTheDocument();
+    expect(screen.getAllByText(/Still 42\./).length).toBeGreaterThan(0);
+    expect(screen.getByText("Section composition at generation time").nextElementSibling).toHaveTextContent("fiscal_constraint, project_list");
   });
 
   it("does not present an unread section list as no sections configured", async () => {
