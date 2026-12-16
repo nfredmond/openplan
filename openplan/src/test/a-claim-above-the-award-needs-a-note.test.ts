@@ -138,6 +138,7 @@ describe("a claim above the award ceiling needs a note (KI-2026-11-16-131)", () 
       funding_award_id: AWARD_ID,
       status: "draft",
       amount: 15000,
+      invoice_date: null,
       notes: "Phase 2 design",
     };
     awardRow = { id: AWARD_ID, workspace_id: WORKSPACE_ID, project_id: null, awarded_amount: 100000, latest_handoff_revision_id: null };
@@ -174,6 +175,7 @@ describe("a claim above the award ceiling needs a note (KI-2026-11-16-131)", () 
 
   it("uses the legacy projection only for an ordinary update against an older schema", async () => {
     invoiceRow.amount = 10000;
+    invoiceRow.invoice_date = "2026-12-02";
     updateError = { code: "42703", message: "column reimbursement_profile_id does not exist" };
     updateSelect.mockImplementationOnce(() => undefined).mockImplementationOnce(() => { updateError = null; });
     const response = await patch({ status: "internal_review" });
@@ -185,6 +187,7 @@ describe("a claim above the award ceiling needs a note (KI-2026-11-16-131)", () 
     const guarded = [
       ["eq", "id", INVOICE_ID], ["is", "project_id", null], ["eq", "funding_award_id", AWARD_ID],
       ["eq", "status", "draft"], ["eq", "workspace_id", WORKSPACE_ID], ["eq", "amount", 10000],
+      ["eq", "invoice_date", "2026-12-02"],
     ];
     expect(updateFilter.mock.calls).toEqual([...guarded, ...guarded]);
   });
@@ -201,6 +204,7 @@ describe("a claim above the award ceiling needs a note (KI-2026-11-16-131)", () 
     expect(updateFilter.mock.calls).toEqual([
       ["eq", "id", INVOICE_ID], ["is", "project_id", null], ["eq", "funding_award_id", AWARD_ID],
       ["eq", "status", "draft"], ["eq", "workspace_id", WORKSPACE_ID], ["eq", "amount", 15000],
+      ["is", "invoice_date", null],
     ]);
     expect(updateSelect.mock.calls.map(([fields]) => sortedSelectColumns(fields))).toEqual([sortedSelectColumns(invoiceColumns)]);
   });
@@ -229,6 +233,7 @@ describe("a claim above the award ceiling needs a note (KI-2026-11-16-131)", () 
 
   it("checks a claimed request relinked to another award, and saves the relink with a note (review 95)", async () => {
     invoiceRow.status = "submitted";
+    invoiceRow.invoice_date = "2026-12-03";
     invoiceRow.funding_award_id = "66666666-6666-4666-8666-666666666666";
     const refused = await patch({ fundingAwardId: AWARD_ID });
     expect(refused.status).toBe(422);
@@ -239,6 +244,7 @@ describe("a claim above the award ceiling needs a note (KI-2026-11-16-131)", () 
     expect(updateFilter.mock.calls).toEqual([
       ["eq", "id", INVOICE_ID], ["is", "project_id", null], ["eq", "funding_award_id", invoiceRow.funding_award_id],
       ["eq", "status", "submitted"], ["eq", "workspace_id", WORKSPACE_ID], ["eq", "amount", 15000],
+      ["eq", "invoice_date", "2026-12-03"],
     ]);
     expect(executionInsert).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
       outcome: "succeeded", input_summary: { invoiceId: INVOICE_ID, fundingAwardId: AWARD_ID },
