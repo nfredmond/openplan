@@ -270,20 +270,27 @@ async function regionViewer(ctx,f,report,row) {
   await toggle.focus();
   need(await toggle.evaluate(n=>{const b=n.getBoundingClientRect();return document.activeElement===n && n.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2));}),'disclosure keyboard focus');
   await page.keyboard.press('Enter');await ctx.B.settle(page,150);
-  const observed=await page.$eval(root,(n,title)=>{
+  const observed=await page.$eval(root,(n,{title,project})=>{
     function inspect(section){
       const norm=n=>n?.textContent.replace(/\s+/g,' ').trim()||'';
       const cards=[...section.querySelectorAll('.module-record-list > .module-record-row')],c=cards[0],txt=norm(c);
       const heading=norm(c?.querySelector('h3')), safety=[...(c?.querySelectorAll('li')||[])].filter(el=>norm(el).includes('Improves safety'));
       const cost=[...(c?.querySelectorAll('span')||[])].find(v=>norm(v).startsWith('$1,200,000 in 2026 dollars'));
-      const role=norm(section).includes('Changing them requires plan editing access');
+      const role=norm(section).includes('Changing them requires plan editing access') &&
+        norm(section).includes('Each count covers regional transportation plan cycles for this project.') &&
+        !/attach the project/i.test(norm(section));
       const buttons=[...section.querySelectorAll('button')];
       const readOnly=role && buttons.length===1 && norm(buttons[0])==='Priority scoring and evidence' && buttons[0].getAttribute('aria-expanded')==='true' &&
         !section.querySelector('form,input,select,textarea,[role="textbox"],[contenteditable="true"]');
+      const safetyLinks=[...(safety[0]?.querySelectorAll('a')||[])].filter(a=>norm(a)==='Open Safety');
       const detail=safety.length===1 && norm(safety[0]).includes('Saved rating · Moderate') &&
-        norm(safety[0]).includes('No crash acquisition is linked to this project') && txt.includes('No run cited') &&
-        txt.includes('11/100 ·') && txt.includes('29/100') && (txt.match(/Unrated/g)||[]).length===3 &&
-        (txt.match(/No saved rating/g)||[]).length===7;
+        norm(safety[0]).includes('No crash records are linked to this project. The number of crashes is unknown.') &&
+        norm(safety[0]).includes('with this project’s workspace selected.') &&
+        safetyLinks.length===1 && safetyLinks[0].getAttribute('href')==='/safety?projectId='+project && txt.includes('No run cited') &&
+        txt.includes('11/100 · Partial score') && txt.includes('Recorded ratings cover 1 of 8 criteria.') &&
+        txt.includes('Unrated criteria remain unassessed and contribute no points.') && !/lower priority/i.test(txt) &&
+        [...c.querySelectorAll('strong')].filter(n=>norm(n)==='29/100').length===1 &&
+        [...c.querySelectorAll('strong')].filter(n=>norm(n)==='Unrated').length===3 && (txt.match(/No saved rating/g)||[]).length===7;
       return {regionalIdentity:cards.length===1 && heading===title && txt.includes('Illustrative') && txt.includes('Review a proposed crossing at the transit stop.') && txt.includes('2026–2050'),
         savedRating:detail, savedCost:!!cost, readOnly, safety:safety[0], cost};
     }
@@ -292,12 +299,23 @@ async function regionViewer(ctx,f,report,row) {
     const wrong=n.cloneNode(true);wrong.append(document.createElement('select'));
     const bad=n.cloneNode(true);const line=[...bad.querySelectorAll('p')].find(k=>k.textContent.includes('Saved rating · Moderate'));
     if(line) line.textContent='No saved rating';
-    const controls=inspect(harmless).readOnly && inspect(harmless).savedRating && !inspect(wrong).readOnly && !inspect(bad).savedRating;
+    const partial=n.cloneNode(true),unknown=n.cloneNode(true),foreign=n.cloneNode(true),wrongRole=n.cloneNode(true);
+    const replaceText=(root,from,to)=>{
+      const iter=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+      for(let i=iter.nextNode();i;i=iter.nextNode())if(i.nodeValue.includes(from)){i.nodeValue=i.nodeValue.replace(from,to);return true;}
+      return false;
+    };
+    const link=[...foreign.querySelectorAll('a')].find(a=>a.textContent.trim()==='Open Safety');
+    link?.setAttribute('href','/safety');
+    const controls=inspect(harmless).readOnly && inspect(harmless).savedRating && !inspect(wrong).readOnly && !inspect(bad).savedRating &&
+      replaceText(partial,'Partial score','Lower priority') && !inspect(partial).savedRating &&
+      replaceText(unknown,'The number of crashes is unknown.','Zero crashes.') && !inspect(unknown).savedRating &&
+      !!link && !inspect(foreign).savedRating && replaceText(wrongRole,'Each count covers','Attach the project. Each count covers') && !inspect(wrongRole).readOnly;
     actual.safety?.setAttribute('data-private-safety','yes');
     actual.cost?.setAttribute('data-private-cost','yes');
     delete actual.safety;delete actual.cost;
     return {...actual,readControls:controls};
-  },f.cycle);
+  },{title:f.cycle,project:f.p});
   Object.assign(row,observed);
   flags(row,['regionalIdentity','savedRating','savedCost','readOnly','readControls']);
   const tests=await require('./report-region.cjs').keyText(ctx,root+' .module-record-row h3,'+root+' .module-record-summary,'+

@@ -67,7 +67,7 @@ function snapshot(names,workspaces,actors,ignoreViewer=null) {
 }
 function bound(ctx,pins,gate) {
   const {observations:obs,ids,inputs,out}=ctx, env=obs.environment;
-  need(APP==='491daaca8de8894cdf79f5724ee136b92b5864a7','reviewed application pin');
+  need(APP==='f133a32f5eabed17820bdad202d07b480af1aab9','reviewed application pin');
   const root=path.resolve(__dirname,'../..'), operator=path.join(root,'operator'), label=path.basename(out);
   need(process.platform==='linux' && process.env.CI==='true' && process.env.GITHUB_ACTIONS==='true' && process.env.RUNNER_OS==='Linux' &&
     process.env.REVIEW_SCOPE==='overview461' && process.env.REVIEW_APP===APP && /^[a-f0-9]{40}$/.test(APP) &&
@@ -182,7 +182,7 @@ async function switchTo(ctx,id,name,state) {
   } finally {state.switching=false;}
 }
 
-const FLAGS=['realNavigation','counts','cycleIdentity','otherCycleExcluded','singleReport','noPluralClaims','noFalseCurrent','textFits','domControls','cookieStable','shellStable','noSelectionWrite','noUnexpectedWrite'];
+const FLAGS=['realNavigation','counts','cycleIdentity','otherCycleExcluded','singleReport','actionLink','recordLink','roleExplanations','noPluralClaims','noFalseCurrent','textFits','domControls','cookieStable','shellStable','noSelectionWrite','noUnexpectedWrite'];
 function flags(v) {for(const k of FLAGS) need(v[k]===true,'visit '+k);}
 function controls(v) {
   flags({...v,annotation:'harmless'});
@@ -316,6 +316,57 @@ async function domControls(ctx,selector,expected) {
     return harmless && partial && hidden && clipped && covered && exact() && el.innerHTML===html && document.activeElement===focus;
   },{expected});
 }
+// These are separate links. The recommendation is text, the record includes the report title and status.
+async function openReport(ctx,s,f,report,width,record) {
+  const {page,B}=ctx;
+  const project='/projects/'+f.p, target='/reports/'+f.r+'#report-controls';
+  const selector='#project-reporting a[href="'+target+'"]',label=record?'report-title':'report-action';
+  const links=await page.$$(selector);
+  need(links.length===2,'two report destinations');
+  const matches=[];
+  for(const el of links)if(await el.evaluate((n,expected)=>{
+    function belongs(a) {
+      const title=a.querySelector('h4');
+      return a.getAttribute('href')===expected.target && (expected.record
+        ? a.id==='project-report-'+expected.id && title?.textContent.trim()===expected.title
+        : !a.id && !title && a.textContent.trim()==='Open report');
+    }
+    if(!belongs(n))return false;
+    const good=n.cloneNode(true),bad=n.cloneNode(true);good.setAttribute('data-note','same');
+    bad.setAttribute('href','/reports');
+    return belongs(good) && !belongs(bad);
+  },{record,id:f.r,title:f.title,target}))matches.push(el);
+  need(matches.length===1,'report navigation identity');
+  const el=matches[0];
+  await el.evaluate(n=>n.scrollIntoView({block:'center',behavior:'instant'}));
+  await el.focus();
+  need(await el.evaluate(n=>{
+    const t=n.querySelector('h4')||n,b=t.getBoundingClientRect();
+    return document.activeElement===n && n.checkVisibility({visibilityProperty:true,opacityProperty:true}) &&
+      b.width>0 && b.height>0 && b.top>=0 && b.bottom<=innerHeight && b.left>=0 && b.right<=innerWidth &&
+      n.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2));
+  }),'report keyboard link');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(route=>location.pathname+location.search+location.hash===route,{timeout:30000},target);
+  await page.waitForSelector('main #report-controls #detail-title',{visible:true,timeout:30000});
+  await B.settle(page,350);
+  const correct=await page.$eval('main',(n,title)=>{
+    const headings=n.querySelectorAll('h1.module-intro-title'),fields=n.querySelectorAll('#report-controls #detail-title');
+    return headings.length===1 && headings[0].textContent.trim()===title && fields.length===1 &&
+      fields[0].value===title && n.querySelectorAll('#report-controls').length===1 &&
+      document.documentElement.scrollWidth<=innerWidth+1;
+  },f.title);
+  need(correct && (await keyText(ctx,'main h1.module-intro-title,main #report-controls h2')).ok,'readable report destination');
+  const during=await active(page);
+  need(during.value===s.w && during.label===ctx.inputs.organization,'active workspace during report');
+  await screen(ctx,report,width,label,'main h1.module-intro-title');
+  await page.goBack({waitUntil:'domcontentloaded',timeout:45000});
+  await page.waitForFunction(route=>location.pathname+location.search===route,{timeout:30000},project);
+  await page.waitForSelector('#project-report-'+f.r+' h4',{visible:true,timeout:30000});await B.settle(page,350);
+  const end=await active(page);
+  return end.value===s.w && end.label===ctx.inputs.organization && (await page.$$(selector)).length===2 &&
+    await page.$eval('#project-report-'+f.r+' h4',(n,title)=>n.textContent.trim()===title,f.title);
+}
 async function visit(ctx,s,f,report,state,width) {
   const {page}=ctx;await page.setViewport({width,height:width===390?900:1000});
   if(new URL(page.url()).pathname!=='/projects') await ctx.go('/projects');
@@ -340,6 +391,10 @@ async function visit(ctx,s,f,report,state,width) {
     const records=reporting.querySelectorAll('a[id^="project-report-"]');
     const claims=[...reporting.querySelectorAll('h2,h3,h4,p')].map(norm);
     return {counts:eq(region,'Linked cycles',1) && eq(region,'Candidate',1) && eq(region,'Constrained',0) && eq(region,'Illustrative',0) && eq(main,'RTP cycles',1),
+      roleExplanations:norm(region).includes('Each count covers regional transportation plan cycles for this project.') &&
+        [ 'All cycles that include this project.', 'Cycles that include this project in the fiscally constrained plan.',
+          'Cycles that list this project for possible future funding.', 'Cycles that list this project for consideration.'
+        ].every(t=>[...region.querySelectorAll('.module-summary-detail')].filter(n=>norm(n)===t).length===1),
       cycleIdentity:cards.length===1 && norm(card.querySelector('h3'))===f.cycle && norm(card).includes('Candidate') && norm(card).includes('Synthetic regional geography') && norm(card).includes('2030–2050') && norm(card).includes('Synthetic candidate for regional review.'),
       otherCycleExcluded:!main.textContent.includes(f.excluded) && ![...main.querySelectorAll('#project-rtp-cycle option')].some(o=>o.value===f.ec || o.textContent.includes(f.excluded)) && main.querySelector('#project-rtp-cycle')?.options.length===1 && main.querySelector('#project-rtp-cycle')?.disabled===true,
       singleReport:eq(reporting,'Report records',1) && records.length===1 && records[0].id==='project-report-'+f.r && records[0].querySelector('h4')?.textContent.trim()===f.title && t.includes('Showing the most recent report') && /(?:one|1|single|only|this) report/i.test(description),
@@ -354,6 +409,8 @@ async function visit(ctx,s,f,report,state,width) {
   for(const [phase,selector] of [['regional-heading',regional+' h2'],['regional-counts',regional+' .module-summary-grid'],['linked-cycle',regional+' .module-record-row h3'],['report-heading','#project-reporting h2'],['report-next','#project-reporting h3'],['report-record','#project-reporting a[id^="project-report-"] h4']])
     await screen(ctx,report,width,phase,selector);
   await page.$eval(regional,n=>n.removeAttribute('data-private-region-probe'));
+  row.actionLink=await openReport(ctx,s,f,report,width,false);
+  row.recordLink=await openReport(ctx,s,f,report,width,true);
   const end=await active(page);Object.assign(row,{cookieStable:end.value===s.w,shellStable:end.label===ctx.inputs.organization,
     noSelectionWrite:state.posts===start.posts && state.cookies===start.cookies,noUnexpectedWrite:state.bad===0});
   flags(row);row.controls=controls(row);
@@ -384,7 +441,7 @@ async function exercise(ctx,pins,gate) {
     await ctx.step('report-region-seed',async()=>{f=seed(s,p);report.fixture={...Object.fromEntries(['w','p','r','c','l','e','ec'].map(k=>[k+'Sha256',sha(f[k])])),immutableSha256:f.immutable};
       await page.reload({waitUntil:'domcontentloaded',timeout:45000});await ctx.B.settle(page,350);need((await active(page)).value===s.w,'seed retains A');save();});
     for(const width of [1440,390]) {report.stage='visit-'+width;await ctx.step('report-region-'+width,async()=>{await visit(ctx,s,f,report,state,width);save();});}
-    need(report.visits.length===2 && report.images.length===12,'completed matrix');
+    need(report.visits.length===2 && report.images.length===16,'completed matrix');
   } catch(err) {failed=true;report.failure={reason:/^Regional supplement: [A-Za-z0-9 -]{1,100}$/.test(err.message)?err.message:'Regional supplement stopped',frames:(String(err.stack||'').match(/report-region\.cjs:\d+:\d+/g)||[]).slice(0,4)};}
   finally {
     try {await page.setViewport({width:1440,height:1000});await switchTo(ctx,s.w,ctx.inputs.organization,state);

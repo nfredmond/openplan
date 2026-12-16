@@ -10,7 +10,7 @@ import hashlib
 import json
 import re
 
-SOURCE_SHA256 = '7167b08dc959895f54ac92edb2ee344de52646aecb8cc3ab9c09f0f45e7772bb'
+SOURCE_SHA256 = '01f796062565e03bb601cacef291940ae201023d3b578cf772c33a757d8c6c45'
 UUID = r'[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}'
 HEX = r'[a-f0-9]{64}'
 VIEW = ('regionalIdentity', 'savedRating', 'savedCost', 'readOnly', 'readControls', 'readableEvidence', 'keyboardEvidence',
@@ -301,7 +301,7 @@ def verify(folder, result, app, operator, build, label, read):
     require(folder in (home/'runs'/label, home.parent.parent/'evidence/report'), 'output path')
     pin = (home/'review-pin.cjs').read_text(encoding='utf-8')
     match = re.fullmatch(r"\s*'use strict';\s*module\.exports = '([a-f0-9]{40})';\s*", pin)
-    require(match is not None and match[1] == app == '491daaca8de8894cdf79f5724ee136b92b5864a7', 'review pin')
+    require(match is not None and match[1] == app == 'f133a32f5eabed17820bdad202d07b480af1aab9', 'review pin')
     report = load(folder/'pages/report-viewer.json', 48000)
     source = (home/'report-viewer.cjs').read_bytes()
     require(source == (home.parent.parent/'operator/qa-harness/isolated-rehearsal/report/report-viewer.cjs').read_bytes() and

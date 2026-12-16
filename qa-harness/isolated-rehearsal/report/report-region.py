@@ -11,16 +11,16 @@ import json
 import re
 import runpy
 
-APP = '491daaca8de8894cdf79f5724ee136b92b5864a7'
-SOURCE_SHA256 = '4d26368865affea905636d3378d2fb3513a798fb8b6d5e94649e83d2eb733e33'
+APP = 'f133a32f5eabed17820bdad202d07b480af1aab9'
+SOURCE_SHA256 = '1e68c4829b079d9ba85bcc2dce273c92c131f6528cb78e60696e600c6a131217'
 HEX = r'[a-f0-9]{64}'
 UUID = r'[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}'
 FLAGS = ('realNavigation', 'counts', 'cycleIdentity', 'otherCycleExcluded',
-         'singleReport', 'noPluralClaims', 'noFalseCurrent', 'textFits',
+         'singleReport', 'actionLink', 'recordLink', 'roleExplanations', 'noPluralClaims', 'noFalseCurrent', 'textFits',
          'domControls', 'cookieStable', 'shellStable', 'noSelectionWrite',
          'noUnexpectedWrite')
 PHASES = ('regional-heading', 'regional-counts', 'linked-cycle',
-          'report-heading', 'report-next', 'report-record')
+          'report-heading', 'report-next', 'report-record', 'report-action', 'report-title')
 
 
 def need(value, reason):
@@ -152,7 +152,7 @@ def check(report, proof, result, images, source, app, operator, build, label):
             need(visit.get(flag) is True, 'visit '+flag)
         need(visit.get('controls') == len(FLAGS)+1 and type(visit.get('keyTexts')) is int and 10 <= visit['keyTexts'] <= 200, 'visit controls')
     wanted={f'screens/report-region-{width}-{phase}.png':(width,phase) for width in (1440,390) for phase in PHASES}
-    need(len(report['images']) == 12 and set(images) == {v['file'] for v in report['images']} == set(wanted), 'images')
+    need(len(report['images']) == 16 and set(images) == {v['file'] for v in report['images']} == set(wanted), 'images')
     for image in report['images']:
         data=images[image['file']]
         need(24 <= len(data) <= 4*1024*1024 and sha(data) == image['sha256'], 'image custody')
@@ -166,7 +166,7 @@ def check(report, proof, result, images, source, app, operator, build, label):
          not any(c['kind'] in ('error','pageerror') for c in result['console']), 'browser findings')
     steps=collections.Counter(v['step'] for v in result['steps'] if v['status']=='passed')
     need(all(steps[k] == 1 for k in ('report-region-seed','report-region-1440','report-region-390','health-end')), 'steps')
-    return dict(ownerVisits=2,linkedCycles=1,candidate=1,constrained=0,illustrative=0,images=12,
+    return dict(ownerVisits=2,linkedCycles=1,candidate=1,constrained=0,illustrative=0,images=16,
                 originalRecordsPreserved=True,acceptedHosted=False,acceptanceClaim=False)
 
 
