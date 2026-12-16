@@ -2786,45 +2786,87 @@
     ],
     [
       "src/lib/reports/run-citations.ts",
-      "/\\b(model_run_id|county_run_id)\\b/i.test(widened.error.message)",
-      "(/\\b(model_run_id|county_run_id)\\b/i.test(widened.error.message))",
+      "readPendingSchemaMissingColumn(widened.error.message, \"report_runs\")",
+      "(readPendingSchemaMissingColumn(widened.error.message, \"report_runs\"))",
       "report-citation-read.test.ts",
       ""
     ],
     [
       "src/lib/reports/run-citations.ts",
-      "/\\b(model_run_id|county_run_id)\\b/i.test(widened.error.message)",
-      "true",
+      "readPendingSchemaMissingColumn(widened.error.message, \"report_runs\")",
+      "readPendingSchemaMissingColumn(widened.error.message, \"other_table\")",
       "report-citation-read.test.ts",
-      "does not downgrade unrelated read failures"
+      "does not downgrade unrelated read failures: column other_table.model_run_id"
     ],
     [
       "src/lib/reports/run-citations.ts",
-      "/column .* does not exist|could not find .*column/i.test(widened.error.message)",
-      "(/column .* does not exist|could not find .*column/i.test(widened.error.message))",
+      "missingColumn !== \"model_run_id\" && missingColumn !== \"county_run_id\"",
+      "(missingColumn !== \"model_run_id\" && missingColumn !== \"county_run_id\")",
       "report-citation-read.test.ts",
       ""
     ],
     [
       "src/lib/reports/run-citations.ts",
-      "/column .* does not exist|could not find .*column/i.test(widened.error.message)",
-      "true",
+      "missingColumn !== \"model_run_id\" && missingColumn !== \"county_run_id\"",
+      "missingColumn === null",
       "report-citation-read.test.ts",
-      "does not downgrade unrelated read failures"
+      "does not downgrade unrelated read failures: column report_runs.sort_order does not exist"
     ],
     [
       "src/lib/reports/run-citations.ts",
-      "if (!missingTypedColumn) return unreadable;",
-      "if ((!missingTypedColumn)) return unreadable;",
+      "missingColumn !== \"model_run_id\" && missingColumn !== \"county_run_id\"",
+      "missingColumn !== \"county_run_id\" && missingColumn !== \"model_run_id\"",
       "report-citation-read.test.ts",
       ""
     ],
     [
       "src/lib/reports/run-citations.ts",
-      "if (!missingTypedColumn) return unreadable;",
-      "if (missingTypedColumn) return unreadable;",
+      "missingColumn !== \"model_run_id\" && missingColumn !== \"county_run_id\"",
+      "missingColumn !== \"model_run_id\"",
       "report-citation-read.test.ts",
-      "retains real legacy citations when a typed column is absent"
+      "retains real legacy citations when a typed column is absent: column public.report_runs.county_run_id"
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "readPendingSchemaMissingColumn(widened.error.message, \"report_runs\")",
+      "readPendingSchemaMissingColumn((widened.error.message), \"report_runs\")",
+      "report-citation-read.test.ts",
+      ""
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "readPendingSchemaMissingColumn(widened.error.message, \"report_runs\")",
+      "readPendingSchemaMissingColumn(widened.error.message, \"report_runs\")?.toLowerCase()",
+      "report-citation-read.test.ts",
+      "does not downgrade unrelated read failures: column report_runs.\"MODEL_RUN_ID\""
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "missingColumn !== \"model_run_id\" && missingColumn !== \"county_run_id\"",
+      "(missingColumn !== \"model_run_id\") && missingColumn !== \"county_run_id\"",
+      "report-citation-read.test.ts",
+      ""
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "missingColumn !== \"model_run_id\" && missingColumn !== \"county_run_id\"",
+      "missingColumn !== \"county_run_id\"",
+      "report-citation-read.test.ts",
+      "retains real legacy citations when a typed column is absent: column \"model_run_id\""
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "readPendingSchemaMissingColumn(widened.error.message, \"report_runs\")",
+      "readPendingSchemaMissingColumn(widened.error.message, 'report_runs')",
+      "report-citation-read.test.ts",
+      ""
+    ],
+    [
+      "src/lib/reports/run-citations.ts",
+      "readPendingSchemaMissingColumn(widened.error.message, \"report_runs\")",
+      "readPendingSchemaMissingColumn(widened.error.message.replace(\"private.\", \"\"), \"report_runs\")",
+      "report-citation-read.test.ts",
+      "does not downgrade unrelated read failures: column private.report_runs.model_run_id"
     ],
     [
       "src/lib/reports/run-citations.ts",
