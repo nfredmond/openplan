@@ -206,7 +206,7 @@ def control_plan(surface, point):
             controls += [("submitted-status", "active-state")]
         controls += [("active-state", "active-state"), ("active-scope", "active-scope")]
     controls += [(name, name) for name in ("suggestion", "eligibility", "clearance", "structure")]
-    controls += [("geometry-metadata", "pass"), ("child-clip", "geometry-fit"),
+    controls += [("geometry-metadata", "pass"), ("child-clip", "text-geometry"),
                  ("text-box", "text-geometry"), ("card-escape", "geometry-fit"), ("page-overflow", "page-geometry")]
     if surface == VIEWS[0]:
         controls += [("amount-split", "amount-split"), ("amount-uninvoiced", "amount-split")]

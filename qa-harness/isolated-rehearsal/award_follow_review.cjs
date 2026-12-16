@@ -58,15 +58,20 @@ function observe(context) {
     Math.max(...boxes.map(b => b[2])), Math.max(...boxes.map(b => b[3]))] : null;
   const inside = (b, p) => b && p && b[0] >= p[0] - 2 && b[1] >= p[1] - 2 && b[2] <= p[2] + 2 && b[3] <= p[3] + 2;
   const rangeBoxes = el => {
-    const boxes = [], walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const boxes = [], clips = [], walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     let node;
     while ((node = walker.nextNode())) {
       if (!node.textContent.trim() || !visible(node.parentElement) || node.parentElement.closest('svg,select,textarea,script,style')) continue;
       const range = document.createRange(); range.selectNodeContents(node);
-      boxes.push(...[...range.getClientRects()].filter(r => r.width > 0 && r.height > 0).map(rect));
+      const parts = [...range.getClientRects()].filter(r => r.width > 0 && r.height > 0).map(rect);
+      boxes.push(...parts);
+      // Start at the text node's parent. A narrow inner span can crop the text
+      // even when the outer heading and invoice card both fit on screen.
+      const witness = clipWitness(node.parentElement, parts);
+      if (witness) clips.push(witness);
     }
     need(boxes.length <= 4096, 'geometry-limit');
-    return boxes;
+    return { boxes, clip: clips.sort((a, b) => margin(a) - margin(b))[0] || null };
   };
   const margin = w => w.axis === 'x' ? Math.min(w.box[0] - w.limit[0], w.limit[2] - w.box[2])
     : Math.min(w.box[1] - w.limit[1], w.limit[3] - w.box[3]);
@@ -93,10 +98,10 @@ function observe(context) {
     return worst;
   };
   const token = (key, el) => {
-    const ranges = rangeBoxes(el);
+    const { boxes: ranges, clip } = rangeBoxes(el);
     need(ranges.length > 0, 'text-geometry');
     return { key, text: norm(el), box: rect(el.getBoundingClientRect()), textBox: union(ranges),
-      fragments: ranges.length, clip: clipWitness(el, ranges) };
+      fragments: ranges.length, clip };
   };
   const card = (key, el, tokens = []) => {
     const elements = [el, ...all(el, '*')].filter(n => !n.closest('svg,select,textarea,script,style'));
@@ -344,8 +349,13 @@ function observe(context) {
     need(f.geometry.page.viewport > 0 && f.geometry.page.viewport <= context.width && f.geometry.page.document <= f.geometry.page.viewport + 2 &&
       f.geometry.page.body <= f.geometry.page.viewport + 2, 'page-geometry');
     for (const c of f.geometry.cards) {
-      for (const t of c.tokens) need(t.fragments > 0 && inside(t.textBox, t.box) && inside(t.box, c.box) &&
+      witness = {card: c.key.split(':')[0], measured: c.box, text: c.textBox, child: c.descendants, overflow: c.overflow, clip: c.clip};
+      for (const t of c.tokens) {
+        witness.token = { name: t.key, measured: t.box, text: t.textBox, clip: t.clip };
+        need(t.fragments > 0 && inside(t.textBox, t.box) && inside(t.box, c.box) &&
         (!t.clip || margin(t.clip) >= -2), 'text-geometry');
+      }
+      delete witness.token;
       need(inside(c.descendants, c.box) && inside(c.textBox, c.box) && c.box[0] >= -2 && c.box[2] <= f.geometry.page.viewport + 2 &&
         (!c.clip || margin(c.clip) >= -2) && ['x', 'y'].every(axis => c.overflow[axis] && c.overflow[axis].scroll <= c.overflow[axis].client + 2), 'geometry-fit');
       if (/^(active|history):/.test(c.key)) {
@@ -361,8 +371,9 @@ function observe(context) {
     }
     return f;
   };
-  const safeRead = () => { try { return { ok: true, facts: verify(read()) }; }
-    catch (e) { return { ok: false, code: e.guardCode || 'unexpected' }; } };
+  let witness;
+  const safeRead = () => { witness = null; try { return { ok: true, facts: verify(read()) }; }
+    catch (e) { return { ok: false, code: e.guardCode || 'unexpected', witness }; } };
   const baseline = safeRead();
   if (!baseline.ok) return { baseline, controls: [], restored: false };
   const nodes = select(), undo = [], controls = [], before = location.href;
@@ -414,7 +425,7 @@ function observe(context) {
     const restoration = receipt(initial, snapshot());
     const restored = location.href === before && JSON.stringify(after) === JSON.stringify(baseline) && Object.values(restoration).every(Boolean);
     controls.push({ name, expected, observed: result.ok ? 'pass' : result.code, restored, restoration });
-    need(restored, 'restoration'); need((result.ok ? 'pass' : result.code) === expected, 'sensitivity');
+    need(restored, 'restoration');
   };
   try {
     const probe = nodes.rows.find((row, i) => baseline.facts.active[i].number === 'PROBE-OVER-CEILING');
@@ -471,7 +482,7 @@ function observe(context) {
     control('clearance', 'clearance', () => add(nodes.queue, 'Queue clear'));
     control('structure', 'structure', () => hide(nodes.title));
     control('geometry-metadata', 'pass', () => attr(probe, 'data-geometry-harmless', '1'));
-    control('child-clip', 'geometry-fit', () => {
+    control('child-clip', 'text-geometry', () => {
       const children = [...number.childNodes], wrapper = document.createElement('span');
       wrapper.style.cssText = 'display:block;width:1px;overflow:hidden;white-space:nowrap';
       undo.push(() => number.replaceChildren(...children));
@@ -526,6 +537,7 @@ function observe(context) {
         (grants ? probe : nodes.history.find(n => n.id === 'invoice-record-' + context.probeId)).append(el);
       });
     }
+    need(controls.every(c => c.expected === c.observed), 'sensitivity');
     return { baseline, controls, restored: true };
   } catch (e) { return { baseline, controls, restored: false, code: e.guardCode || 'unexpected-control' }; }
   finally { while (undo.length) undo.pop()(); restoreTransient(initial); }
@@ -595,7 +607,7 @@ async function inspect(options) {
     assert.ok(report.rows.every(r => r.consoleErrors === 0 && r.horizontalScroll === false && r.paneUnrolled === true && r.axe.serious === 0 && r.axe.critical === 0), 'follow scan quality');
     report.complete = true;
   } finally {
-    const bytes = JSON.stringify(report, null, 2) + '\n';
+    const bytes = JSON.stringify(report) + '\n';
     assert.ok(Buffer.byteLength(bytes) <= 196608, 'follow bounded report');
     fs.writeFileSync(path.join(out, 'pages', 'award-follow-review-' + point + '.json'), bytes, { flag: 'wx', mode: 0o600 });
   }

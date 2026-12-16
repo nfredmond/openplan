@@ -790,7 +790,7 @@ def project_verification(role,result):
                          ('i.funding_award_id IS NULL','i.funding_award_id IS NOT NULL'),('i.project_id=a.project_id','i.project_id<>a.project_id')]:
         require(sql.count(anchor)==1 and not read(sql.replace(anchor,value)),'wrong draft comparison')
     subject,email,workspace=answer.split('|')
-    verified=check['verify_files'](OUTPUT/role,role,expected_module_sha256='6d6b426b87ad374c4b84d66690ac4f26cef1885d476157bab1f87e250acff4d3',
+    verified=check['verify_files'](OUTPUT/role,role,expected_module_sha256='c742215790fa5c9d9f9789cac1e13ddad68c0b46ee2f68d3d28964f605eadea8',
         owner_hashes=dict(ownerSubject=subject,ownerEmail=email),workspace_sha256=workspace,probe_amount_cents=25000000,
         expected_app=PIN,expected_operator=receipt['operator'],expected_ci_app_sha=os.environ['PIN'],
         expected_sources=check['SOURCES'],expected_operator_sources=check['OPERATOR_SOURCES'])
@@ -876,7 +876,7 @@ def exercise(role,web,build):
             from grant_screen import SOURCE
             from award_follow_review import verify_files
             receipt.setdefault('invoiceQueue',{})[role]=verify_files(
-                OUTPUT/role,role,expected_sources=SOURCE,expected_module_sha256='cf7bfbc43f95658e52bc5a7370f2fc6c9e1af85febce5a3b07ad018a4365f905')
+                OUTPUT/role,role,expected_sources=SOURCE,expected_module_sha256='3ef3a1e3aed696d417d32c5f3c5603be521858f9b2c1ec33adefa0be3829216e')
             record('Checked '+role+' active queues and saved link IDs before and after closeout')
     if os.environ.get('SCOPE')=='delivery' or OVERVIEW:
         ok=ok and delivery_complete(role,result,OUTPUT/role,build)
