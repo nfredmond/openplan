@@ -31,6 +31,7 @@ import { readAttemptInstruments, type AttemptInstrument } from "@/lib/models/att
 import type { ModelingClaimStatus } from "@/lib/models/evidence-backbone";
 import { countyRunStageLabelFor } from "@/lib/models/county-onramp";
 import { titleize } from "@/lib/reports/catalog";
+import { readPendingSchemaMissingColumn } from "@/lib/supabase/pending-schema";
 import {
   formatRtpEvidenceRunDisclosureLine,
   loadRtpEvidenceRunDisclosures,
@@ -217,9 +218,8 @@ export async function loadReportRunCitationLinks(
 
     // Only a missing typed column licenses the legacy projection. A generic
     // cache failure cannot establish that typed citations are unsupported.
-    const missingTypedColumn = /\b(model_run_id|county_run_id)\b/i.test(widened.error.message)
-      && /column .* does not exist|could not find .*column/i.test(widened.error.message);
-    if (!missingTypedColumn) return unreadable;
+    const missingColumn = readPendingSchemaMissingColumn(widened.error.message, "report_runs");
+    if (missingColumn !== "model_run_id" && missingColumn !== "county_run_id") return unreadable;
 
     const legacy = (await supabase
       .from("report_runs")

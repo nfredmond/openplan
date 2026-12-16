@@ -79,6 +79,11 @@ describe("saved report citation reads", () => {
   it.each([
     "PRIVATE citation diagnostic", "schema cache refresh failed", "schema cache refresh failed for model_run_id", 'column report_runs.sort_order does not exist',
     'relation "public.report_runs" does not exist',
+    'column other_table.model_run_id does not exist',
+    'column report_runs."MODEL_RUN_ID" does not exist',
+    "Could not find the 'county_run_id' column of 'other_table' in the schema cache",
+    'column report_runs.sort_order does not exist (while reading model_run_id)',
+    'column private.report_runs.model_run_id does not exist',
   ])("does not downgrade unrelated read failures: %s", async (message) => {
     const db = citationClient();
     db.order.mockResolvedValueOnce({ data: [typedLink], error: { message } });
@@ -96,6 +101,8 @@ describe("saved report citation reads", () => {
 
   it.each([
     'column report_runs.model_run_id does not exist',
+    'column public.report_runs.county_run_id does not exist',
+    'column "model_run_id" does not exist',
     "Could not find the 'county_run_id' column of 'report_runs' in the schema cache",
   ])("retains real legacy citations when a typed column is absent: %s", async (message) => {
     const db = citationClient();
