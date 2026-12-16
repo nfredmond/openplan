@@ -1,5 +1,6 @@
 import { loadReportPacketFreshness, packetEvidenceUnavailable, UNASSESSED_PACKET_FRESHNESS } from "@/lib/reports/packet-freshness-loader";
-import { loadReportSafetyIngestOptionsByProject } from "@/lib/reports/safety-evidence-selection";
+import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
+import { loadReportSafetyIngestOptions, loadReportSafetyIngestOptionsByProject } from "@/lib/reports/safety-evidence-selection";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -11,7 +12,7 @@ import {
 import { CartographicSelectionLink } from "@/components/cartographic/cartographic-selection-link";
 import { navLabel } from "@/components/nav/nav-registry";
 import { ReportPacketCommandQueue } from "@/components/reports/report-packet-command-queue";
-import { ReportCreator, type ModelingCountyRunOption } from "@/components/reports/report-creator";
+import { ReportCreator, type ModelingCountyRunOption, type ProjectReportGuidance } from "@/components/reports/report-creator";
 import { FigureRow } from "@/components/ui/figure-row";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -28,6 +29,7 @@ import {
 import { parseStoredRtpFundingReview } from "@/lib/operations/workspace-summary";
 import {
   loadReportRegistryRows,
+  loadReportProjectScope,
   type ReportRegistryRow as ReportRow,
 } from "@/lib/reports/api";
 import { createClient } from "@/lib/supabase/server";
@@ -72,6 +74,7 @@ import { ReadFailureNotice } from "@/components/ui/read-failure-notice";
 import { formatMoney } from "@/lib/money/format";
 import { PlanningContextStrip } from "@/components/projects/planning-context-strip";
 import {
+  planningProjectId,
   resolvePlanningContext,
   withPlanningContext,
 } from "@/lib/projects/planning-context";
@@ -81,7 +84,7 @@ export const metadata = moduleMetadata("Reports");
 type ReportsPageSearchParams = Promise<{
   freshness?: string;
   posture?: string;
-  projectId?: string;
+  projectId?: string | string[];
 }>;
 
 type CountyRunModelingOptionRow = CountyRunScientificBasisRow & {
@@ -121,6 +124,20 @@ function buildReportsFilterHref(filters: {
   return query ? `/reports?${query}` : "/reports";
 }
 
+function ProjectReportsUnavailable({ missing = false }: { missing?: boolean }) {
+  return (
+    <section className="module-page">
+      <PageHeader
+        title="Project reports unavailable"
+        description={missing
+          ? "Check the project link and your access to the project."
+          : "OpenPlan could not verify the project or its reports. Try again before creating a report."}
+      />
+      <Link href="/projects" className="underline">Open projects</Link>
+    </section>
+  );
+}
+
 export default async function ReportsPage({
   searchParams,
 }: {
@@ -129,7 +146,7 @@ export default async function ReportsPage({
   const filters = await searchParams;
   const selectedFreshnessFilter = normalizeReportFreshnessFilter(filters.freshness);
   const selectedPostureFilter = normalizeReportPostureFilter(filters.posture);
-  const projectFilterId = filters.projectId?.trim() || null;
+  const projectFilterId = planningProjectId(filters.projectId)?.toLowerCase() ?? null;
   const supabase = await createClient();
   const {
     data: { user },
@@ -139,7 +156,14 @@ export default async function ReportsPage({
     redirect("/sign-in");
   }
 
-  const { membership, workspace } = await loadCurrentWorkspaceMembership(supabase, user.id);
+  if (filters.projectId !== undefined && !projectFilterId) return <ProjectReportsUnavailable missing />;
+  const scope = projectFilterId
+    ? await loadReportProjectScope(supabase, user.id, projectFilterId)
+    : await loadCurrentWorkspaceMembership(supabase, user.id);
+  if ("status" in scope && scope.status !== "ready") {
+    return <ProjectReportsUnavailable missing={scope.status === "rejected"} />;
+  }
+  const { membership, workspace } = scope;
 
   if (!membership || !workspace) {
     return (
@@ -151,49 +175,51 @@ export default async function ReportsPage({
     );
   }
 
-  const [
-    reportsRead,
-    projectsRead,
-    runsRead,
-    countyRunsRead,
-    modelingClaimDecisionsRead,
-  ] =
-    await Promise.all([
-      loadReportRegistryRows(supabase, membership.workspace_id),
-      // Scoped like the county_runs/claims reads below always were — the page
-      // was internally inconsistent about which workspace it described, and
-      // the unscoped runs .limit(30) could crowd the active workspace's runs
-      // out of its own picker for multi-workspace members (2026-08-03 review).
-      supabase
-        .from("projects")
-        .select("workspace_id, name, id, updated_at, jurisdiction_context, place_label, place_country_code, place_subdivision_code")
-        .eq("workspace_id", membership.workspace_id)
-        .order("updated_at", { ascending: false }),
-      supabase
-        .from("runs")
-        .select("id, workspace_id, title, created_at")
-        .eq("workspace_id", membership.workspace_id)
-        .order("created_at", { ascending: false })
-        .limit(30),
-      supabase
-        .from("county_runs")
-        // The basis columns let a stored claim tier be shown only as far as
-        // the run's rules-v4 outcome supports it (countyRunDisplayableClaim).
-        .select(
-          "id, workspace_id, run_name, geography_label, stage, updated_at, basis_rules_version:validation_summary_json->validation_rules_version, basis_outcome:validation_summary_json->model_validation_assessment->>scientific_outcome, basis_evidence_write:validation_summary_json->model_validation_assessment->>validation_evidence_write, basis_reasons:validation_summary_json->model_validation_assessment->reasons"
-        )
-        .eq("workspace_id", membership.workspace_id)
-        .order("updated_at", { ascending: false })
-        .limit(20),
-      supabase
-        .from("modeling_claim_decisions")
-        .select("county_run_id, claim_status, status_reason, validation_summary_json, decided_at")
-        .eq("workspace_id", membership.workspace_id)
-        .eq("track", "assignment")
-        .not("county_run_id", "is", null)
-        .order("decided_at", { ascending: false })
-        .limit(100),
-    ]);
+  const canCreate = canAccessWorkspaceAction("reports.write", membership.role);
+  const projects = supabase
+    .from("projects")
+    .select("workspace_id, name, id, updated_at, jurisdiction_context, place_label, place_country_code, place_subdivision_code")
+    .eq("workspace_id", membership.workspace_id);
+  const choices = projectFilterId ? projects.eq("id", projectFilterId) : projects;
+  const results = await Promise.all([
+    loadReportRegistryRows(supabase, membership.workspace_id, projectFilterId),
+    choices.order("updated_at", { ascending: false }),
+    supabase
+      .from("runs")
+      .select("id, workspace_id, title, created_at")
+      .eq("workspace_id", membership.workspace_id)
+      .order("created_at", { ascending: false })
+      .limit(30),
+    supabase
+      .from("county_runs")
+      // The basis columns let a stored claim tier be shown only as far as
+      // the run's rules-v4 outcome supports it (countyRunDisplayableClaim).
+      .select(
+        "id, workspace_id, run_name, geography_label, stage, updated_at, basis_rules_version:validation_summary_json->validation_rules_version, basis_outcome:validation_summary_json->model_validation_assessment->>scientific_outcome, basis_evidence_write:validation_summary_json->model_validation_assessment->>validation_evidence_write, basis_reasons:validation_summary_json->model_validation_assessment->reasons"
+      )
+      .eq("workspace_id", membership.workspace_id)
+      .order("updated_at", { ascending: false })
+      .limit(20),
+    supabase
+      .from("modeling_claim_decisions")
+      .select("county_run_id, claim_status, status_reason, validation_summary_json, decided_at")
+      .eq("workspace_id", membership.workspace_id)
+      .eq("track", "assignment")
+      .not("county_run_id", "is", null)
+      .order("decided_at", { ascending: false })
+      .limit(100),
+  ]).catch((error: unknown) => {
+    if (!projectFilterId) throw error;
+    return null;
+  });
+  if (!results) return <ProjectReportsUnavailable />;
+  const [reportsRead, projectsRead, runsRead, countyRunsRead, modelingClaimDecisionsRead] = results;
+  if (projectFilterId && (
+    reportsRead.error || projectsRead.error || projectsRead.data?.length !== 1 ||
+    projectsRead.data[0]?.id !== projectFilterId || projectsRead.data[0]?.workspace_id !== membership.workspace_id
+  )) {
+    return <ProjectReportsUnavailable />;
+  }
 
   /**
    * WHAT COULD NOT BE READ ON THIS PAGE.
@@ -230,7 +256,10 @@ export default async function ReportsPage({
 
   // Each project's ready crash acquisitions, so a new report can start with
   // its Safety evidence chosen (KI-2026-08-31-015).
-  const safetyEvidenceRead = await loadReportSafetyIngestOptionsByProject(supabase, membership.workspace_id);
+  const safetyEvidenceRead = projectFilterId
+    ? await loadReportSafetyIngestOptions(supabase, membership.workspace_id, projectFilterId)
+      .then(({ data, error }) => ({ data: error ? null : { [projectFilterId]: data ?? [] }, error }))
+    : await loadReportSafetyIngestOptionsByProject(supabase, membership.workspace_id);
   reads.check("project crash evidence offered to new reports", safetyEvidenceRead);
 
   const reportIds = ((reportsData ?? []) as ReportRow[]).map((report) => report.id);
@@ -613,16 +642,8 @@ export default async function ReportsPage({
     },
   ];
 
-  const reportGuidanceByProject = reports.reduce<Record<string, {
-    reportCount: number;
-    refreshRecommendedCount: number;
-    noPacketCount: number;
-    comparisonBackedCount: number;
-    recommendedReportId: string | null;
-    recommendedReportTitle: string | null;
-    latestReportId: string | null;
-    latestReportTitle: string | null;
-  }>>((acc, report) => {
+  // Reports are already sorted by the next step and then by most recent update.
+  const reportGuidanceByProject = reports.reduce<Record<string, ProjectReportGuidance>>((acc, report) => {
     const projectId = report.project_id;
     if (!projectId) {
       return acc;
@@ -635,30 +656,29 @@ export default async function ReportsPage({
         refreshRecommendedCount: 0,
         noPacketCount: 0,
         comparisonBackedCount: 0,
-        recommendedReportId: null,
-        recommendedReportTitle: null,
-        latestReportId: null,
-        latestReportTitle: null,
+        currentPacketCount: 0,
+        unavailablePacketCount: 0,
+        unassessedPacketCount: 0,
+        recommendedReportId: report.id,
+        recommendedReportTitle: report.title,
       };
 
     current.reportCount += 1;
-    if (!current.latestReportId) {
-      current.latestReportId = report.id;
-      current.latestReportTitle = report.title;
-    }
-    if (report.packetFreshness.label === PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED) {
-      current.refreshRecommendedCount += 1;
-      if (!current.recommendedReportId) {
-        current.recommendedReportId = report.id;
-        current.recommendedReportTitle = report.title;
-      }
-    }
-    if (report.packetFreshness.label === PACKET_FRESHNESS_LABELS.NO_PACKET) {
+    const finding = report.packetFreshness.label;
+    // A missing read cannot establish that a packet is current or absent.
+    if (report.packetMetadataUnavailable) {
+      current.unavailablePacketCount += 1;
+    } else if (finding === PACKET_FRESHNESS_LABELS.CURRENT) {
+      current.currentPacketCount += 1;
+    } else if (finding === PACKET_FRESHNESS_LABELS.NO_PACKET) {
       current.noPacketCount += 1;
-      if (!current.recommendedReportId) {
-        current.recommendedReportId = report.id;
-        current.recommendedReportTitle = report.title;
-      }
+    } else if (finding !== PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED) {
+      current.unassessedPacketCount += 1;
+    }
+
+    // A known change still warrants a refresh if another source is unreadable.
+    if (finding === PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED) {
+      current.refreshRecommendedCount += 1;
     }
     if ((report.comparisonSnapshotAggregate?.comparisonSnapshotCount ?? 0) > 0) {
       current.comparisonBackedCount += 1;
@@ -667,13 +687,6 @@ export default async function ReportsPage({
     acc[projectId] = current;
     return acc;
   }, {});
-
-  for (const summary of Object.values(reportGuidanceByProject)) {
-    if (!summary.recommendedReportId) {
-      summary.recommendedReportId = summary.latestReportId;
-      summary.recommendedReportTitle = summary.latestReportTitle;
-    }
-  }
 
   return (
     <section className="module-page">
@@ -684,12 +697,15 @@ export default async function ReportsPage({
       <ReadFailureNotice className="mb-4" reads={reads} />
       <PageHeader
         title={navLabel("/reports")}
-        description="Report packets for your projects, and the evidence each one rests on."
-        actions={
+        description={projectFilterId
+          ? `Project reports in ${workspace.name}. Your active workspace stays the same.`
+          : "Report packets for your projects, and the evidence each one rests on."}
+        actions={canCreate ? (
           // The id stays on this wrapper, which the page owns, so the empty
           // state's link to #create-report still lands on the button.
           <div id="create-report" className="scroll-mt-24">
             <ReportCreator
+              key={projectFilterId ?? membership.workspace_id}
               projects={projectsData ?? []}
               projectsUnreadable={projectsReadFailed}
               initialProjectId={planningContext.status === "active" ? planningContext.project.id : null}
@@ -699,13 +715,13 @@ export default async function ReportsPage({
               safetyIngestOptionsByProject={safetyEvidenceRead.data ?? {}}
             />
           </div>
-        }
+        ) : undefined}
       >
         <FigureRow
           label="Report figures"
           figures={[
-            { label: "Reports", value: reportsReadFailed ? null : reports.length, note: `${distinctProjects} projects covered` },
-            { label: "Generated", value: reportsReadFailed ? null : generatedCount, note: `${currentPacketCount} current` },
+            { label: "Reports", value: reportsReadFailed ? null : reports.length, note: reportsReadFailed ? undefined : `${distinctProjects} project${distinctProjects === 1 ? "" : "s"} covered` },
+            { label: "Generated", value: reportsReadFailed ? null : generatedCount, note: reportsReadFailed ? undefined : `${currentPacketCount} current` },
             { label: "Needs refresh", value: reportsReadFailed ? null : refreshRecommendedCount },
             { label: "Governance holds", value: evidenceTotalsUnavailable ? null : blockedGovernanceCount },
           ]}
@@ -820,8 +836,9 @@ export default async function ReportsPage({
               title={reportsReadFailed ? "Reports could not be loaded" : "No reports yet"}
               description={reportsReadFailed
                 ? "The report registry could not be read, so nothing is listed. This does not mean the workspace has no reports. Do not regenerate on the strength of this screen."
+                : !canCreate ? "No reports are available to view here yet."
                 : "Reports turns work from across OpenPlan into a shareable document, with every number traceable back to its source. Create your first report to assemble findings for a board, a funder, or the public."}
-              action={reportsReadFailed ? undefined : (
+              action={reportsReadFailed || !canCreate ? undefined : (
                 <a href="#create-report" className="inline-flex items-center rounded border border-border px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted/40">Create a report</a>
               )}
             />

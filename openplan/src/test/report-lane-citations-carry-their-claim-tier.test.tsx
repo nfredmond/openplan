@@ -3,7 +3,7 @@ import { attemptInstrumentFixture } from "./fixtures/attempt-instruments";
 import { ATTEMPT_INSTRUMENT_PROJECTION } from "@/lib/models/attempt-instrument-read";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { stripSourceComments } from "@/test/helpers/source-text";
 
@@ -81,6 +81,7 @@ function fakeQuery(tableName: string) {
     // let a surface look correct while ignoring the error entirely.
     if (error) return { data: null, error };
     const seeded = tableData[tableName];
+    if (seeded instanceof Error) throw seeded;
     return { ...exactCountResult({ data: seeded === undefined ? [] : seeded, error: null }), data: Array.isArray(seeded) ? seeded.slice(rangeStart, rangeEnd) : seeded === undefined ? [] : seeded };
   };
   const q: Record<string, unknown> = {};
@@ -197,6 +198,8 @@ const CITATION_LINK: ReportRunCitationLink = {
 
 const MODEL_RUN_ROW = {
   id: "model-run-1",
+  workspace_id: "workspace-1",
+  project_id: "project-1",
   run_title: "2050 Baseline Assignment",
   engine_key: "sketch_abm",
   status: "succeeded",
@@ -275,6 +278,202 @@ describe("report-lane run citations carry their claim tier", () => {
   });
 
   describe("the real /reports/[reportId] page", () => {
+    it.each(REPORT_TABS)("discloses unavailable citation links without empty findings on %s", async (tab) => {
+      tableErrors.report_runs = { message: "PRIVATE report_runs diagnostic" };
+      await renderReportPage(tab);
+      expect(screen.getByText(/Reload this report before changing its evidence selections/)).toBeInTheDocument();
+      expect(screen.queryByTestId("report-detail-controls")).not.toBeInTheDocument();
+      expect(document.body).not.toHaveTextContent("PRIVATE report_runs diagnostic");
+      expect(screen.queryByText("No linked runs")).not.toBeInTheDocument();
+      expect(screen.queryByText("No linked model run")).not.toBeInTheDocument();
+      expect(screen.queryByText(/This packet does not cite a model run/)).not.toBeInTheDocument();
+      if (tab === "evidence") {
+        expect(screen.getByText("Linked runs are unavailable because the saved citation links could not be read.")).toBeInTheDocument();
+        expect(screen.getByRole("heading", { name: /Packet sections/ })).toBeInTheDocument();
+      }
+      if (tab === "history") expect(screen.getByText(/The run audit is unavailable/)).toBeInTheDocument();
+    });
+
+    it("retains complete empty citation findings on evidence and history", async () => {
+      seedPage({ report_runs: [] });
+      await renderReportPage("evidence");
+      expect(screen.getByText("No linked runs")).toBeInTheDocument();
+      expect(screen.queryByText(/Linked runs are unavailable because/)).not.toBeInTheDocument();
+      cleanup();
+      await renderReportPage("history");
+      expect(screen.getByText("No linked model run")).toBeInTheDocument();
+      expect(screen.queryByText(/The run audit is unavailable/)).not.toBeInTheDocument();
+    });
+
+    it("keeps retained audits and artifact links when live citation links fail", async () => {
+      tableData.report_artifacts = [{ id: "saved-artifact", artifact_kind: "html", generated_at: "2026-05-01T12:00:00Z", storage_path: null,
+        metadata_json: { runAudit: [{ runId: "retained-run", gate: { decision: "PASS", missingArtifacts: [] } }], sourceContext: { linkedRunCount: 3 } } }];
+      tableErrors.report_runs = { message: "PRIVATE retained citation diagnostic" };
+      await renderReportPage("evidence");
+      expect(screen.getByRole("link", { name: /Download HTML/ })).toHaveAttribute("href",
+        "/api/reports/72000000-0000-4000-8000-000000000001/artifacts/saved-artifact/download");
+      cleanup();
+      await renderReportPage("history");
+      expect(screen.getByText("Run retained")).toBeInTheDocument();
+      expect(screen.getByText(/Gate decision: PASS/)).toBeInTheDocument();
+      expect(screen.getByText(/3 runs,/)).toBeInTheDocument();
+      expect(screen.queryByText(/The run audit is unavailable/)).not.toBeInTheDocument();
+      expect(document.body).not.toHaveTextContent("PRIVATE retained citation diagnostic");
+    });
+
+    it.each(["missing", "legacy zero", "summary zero", "summary count"] as const)(
+      "distinguishes retained citation counts from unknown live counts: %s", async (kind) => {
+        const sourceContext = kind === "legacy zero" ? { linkedRunCount: 0 }
+          : kind === "summary zero" ? { evidenceChainSummary: { linkedRunCount: 0 } }
+          : kind === "summary count" ? { evidenceChainSummary: { linkedRunCount: 4 } } : {};
+        tableData.report_artifacts = [{ id: "count-artifact", artifact_kind: "html", generated_at: "2026-05-01T12:00:00Z", metadata_json: { sourceContext } }];
+        tableErrors.report_runs = { message: "PRIVATE count read diagnostic" };
+        await renderReportPage("history");
+        const expected = kind === "missing" ? "Unavailable" : kind === "summary count" ? "4" : "0";
+        expect(within(screen.getByText("Linked runs").parentElement!).getByText(expected)).toBeInTheDocument();
+        if (kind === "missing") expect(screen.getByText(/^Unavailable runs,/)).toBeInTheDocument();
+        expect(document.body).not.toHaveTextContent("PRIVATE count read diagnostic");
+        expect(screen.queryByText("No linked model run")).not.toBeInTheDocument();
+      });
+
+    it.each(["present", "unreadable", "county", "analysis", "mixed"] as const)(
+      "counts saved links separately from resolved run details for %s evidence", async (kind) => {
+        const county = { ...CITATION_LINK, id: "county-link", model_run_id: null, county_run_id: "county-1", sort_order: 1 };
+        const analysis = { ...CITATION_LINK, id: "analysis-link", model_run_id: null, run_id: "analysis-1", sort_order: 2 };
+        const links = kind === "mixed" ? [CITATION_LINK, county, analysis] :
+          [kind === "county" ? county : kind === "analysis" ? analysis : CITATION_LINK];
+        seedPage({ report_runs: links });
+        if (kind === "unreadable") tableErrors.model_runs = { message: "private model query error" };
+        await renderReportPage("packet");
+        const label = screen.getByText("Linked runs", { selector: ".module-summary-label" });
+        expect(label.nextElementSibling?.textContent).toBe(String(links.length));
+        expect(document.body).not.toHaveTextContent("private model query error");
+        cleanup();
+        await renderReportPage("history");
+        expect(screen.getByText("Linked-run audit unavailable")).toBeInTheDocument();
+        expect(screen.queryByText("No linked model run")).not.toBeInTheDocument();
+        expect(screen.queryByText("No model run is cited in this report.")).not.toBeInTheDocument();
+      }
+    );
+
+    it.each(["matched", "missing", "foreign", "error", "different ID"] as const)(
+      "keeps a saved analysis citation visible when its detail is %s", async (state) => {
+        const row = { id: state === "different ID" ? "another" : "analysis-1",
+          workspace_id: state === "foreign" ? "workspace-2" : "workspace-1", title: "Saved source corridor",
+          summary_text: null, metrics: {}, created_at: "2026-04-15T00:00:00Z" };
+        seedPage({ report_runs: [{ ...CITATION_LINK, run_id: "analysis-1", model_run_id: null }], runs: state === "missing" ? [] : [row] });
+        if (state === "error") tableErrors.runs = { message: "private analysis read error" };
+        await renderReportPage("evidence");
+        expect(selectCalls.runs).toEqual(["id, workspace_id, title, summary_text, metrics, created_at"]);
+        expect(screen.queryByText("No linked runs")).not.toBeInTheDocument();
+        expect(document.body).not.toHaveTextContent("private analysis read error");
+        if (state === "matched") {
+          expect(screen.getByText("Saved source corridor")).toBeInTheDocument();
+          expect(screen.queryByText(/Analysis details unavailable/)).not.toBeInTheDocument();
+        } else {
+          expect(screen.queryByText("Saved source corridor")).not.toBeInTheDocument();
+          expect(screen.getByText("Analysis details unavailable for 1 saved run.")).toBeInTheDocument();
+        }
+      }
+    );
+
+    it("shows all missing analysis details after a thrown read and retains the model disclosure", async () => {
+      const links = ["a", "b"].map((id, index) => ({
+        ...CITATION_LINK, id: "link-" + id, run_id: id, model_run_id: null, sort_order: index + 1,
+      }));
+      seedPage({ report_runs: [CITATION_LINK, ...links] });
+      tableData.runs = new Error("private analysis connection failure");
+      await renderReportPage("evidence");
+      expect(screen.getByText("Analysis details unavailable for 2 saved runs.")).toBeInTheDocument();
+      expect(screen.getByText(MODEL_RUN_ROW.run_title)).toBeInTheDocument();
+      expect(screen.getByText(/roughly 56% below the CARB reference/i)).toBeInTheDocument();
+      expect(document.body).not.toHaveTextContent("private analysis connection failure");
+    });
+
+    it("counts typed links in the live evidence summary when the file has no stored count", async () => {
+      tableData.report_artifacts = [{ id: "saved-artifact", artifact_kind: "html", generated_at: "2026-05-01T12:00:00Z",
+        storage_path: null, metadata_json: { sourceContext: { reportOrigin: "manual" } } }];
+      await renderReportPage("history");
+      expect(screen.getByText(/1 run,/)).toBeInTheDocument();
+      const counts = screen.getAllByText("Linked runs", { selector: "p" });
+      expect(counts.some((label) => label.nextElementSibling?.textContent === "1")).toBe(true);
+      cleanup();
+      await renderReportPage("packet");
+      expect(screen.getByRole("region", { name: "Saved evidence summary" })).toHaveTextContent("1 linked run");
+    });
+
+    it("distinguishes a retained nonempty run count from a newly empty report", async () => {
+      seedPage({ report_runs: [], report_artifacts: [{ id: "retained-artifact", artifact_kind: "html",
+        generated_at: "2026-05-01T12:00:00Z", storage_path: null,
+        metadata_json: { sourceContext: { evidenceChainSummary: { linkedRunCount: 3 } } } }] });
+      await renderReportPage("history");
+      expect(screen.getByText("Linked-run audit unavailable")).toBeInTheDocument();
+      expect(screen.queryByText("No linked model run")).not.toBeInTheDocument();
+      expect(screen.getByText(/3 runs,/)).toBeInTheDocument();
+      cleanup();
+      await renderReportPage("packet");
+      const label = screen.getByText("Linked runs", { selector: ".module-summary-label" });
+      expect(label.nextElementSibling?.textContent).toBe("0");
+    });
+
+    it.each(["matched", "foreign workspace", "foreign project", "no project", "missing scope"] as const)(
+      "scopes model evidence on the Evidence tab to the report project for %s", async (scope) => {
+        seedPage({ reports: scope === "no project" ? { ...REPORT_ROW, project_id: null } : REPORT_ROW,
+          model_runs: [{ ...MODEL_RUN_ROW, workspace_id: scope === "foreign workspace" ? "workspace-2" : "workspace-1",
+            project_id: scope === "missing scope" ? null : scope === "foreign project" ? "project-2" : "project-1" }] });
+        await renderReportPage("evidence");
+        expect(selectCalls.model_runs).toContain("id, workspace_id, project_id, run_title, engine_key, status, created_at");
+        if (scope === "matched") {
+          expect(screen.getByText(MODEL_RUN_ROW.run_title)).toBeInTheDocument();
+          expect(screen.getByText(/roughly 56% below the CARB reference/i)).toBeInTheDocument();
+        } else {
+          expect(screen.getByText("Model run")).toBeInTheDocument();
+          expect(screen.queryByText(MODEL_RUN_ROW.run_title)).not.toBeInTheDocument();
+          expect(screen.queryByText(/roughly 56% below the CARB reference/i)).not.toBeInTheDocument();
+          expect(screen.getByText(/Cited run: no longer readable/i)).toBeInTheDocument();
+        }
+      }
+    );
+
+    it.each(["matched", "foreign", "missing", "error"] as const)(
+      "retains the county link and limits its title to this workspace for %s", async (scope) => {
+        seedPage({ report_runs: [{ ...CITATION_LINK, county_run_id: "county-1", model_run_id: null }],
+          county_runs: [{ id: "county-1", run_name: "County source study", stage: "runtime-complete",
+            workspace_id: scope === "foreign" ? "workspace-2" : scope === "missing" ? null : "workspace-1" }] });
+        if (scope === "error") tableErrors.county_runs = { message: "private county diagnostic" };
+        await renderReportPage("evidence");
+        expect(selectCalls.county_runs).toEqual(["id, workspace_id, run_name, stage, updated_at"]);
+        expect(screen.getByText("County run")).toBeInTheDocument();
+        expect(document.body).not.toHaveTextContent("private county diagnostic");
+        if (scope === "matched") expect(screen.getByText("County source study")).toBeInTheDocument();
+        else {
+          expect(screen.queryByText("County source study")).not.toBeInTheDocument();
+          expect(screen.getByText(scope === "error" ? "Cited run: could not be read" : "Cited run: no longer readable")).toBeInTheDocument();
+        }
+      }
+    );
+
+    it.each([
+      ["model", "PGRST205", "Could not find the table 'public.model_runs' in the schema cache", true],
+      ["county", "42P01", 'relation "public.county_runs" does not exist', true],
+      ["county", undefined, 'relation "county_runs" does not exist', true],
+      ["model", "PGRST002", "Could not query the database for the schema cache", false],
+      ["county", "PGRST205", "Could not find the table 'public.model_runs' in the schema cache", false],
+      ["model", "42P01", 'relation "private.model_runs" does not exist', false],
+      ["county", "42P01", 'relation "public.County_Runs" does not exist', false],
+      ["model", "42703", 'column model_runs.engine_key does not exist', false],
+      ["model", "42501", 'relation "public.model_runs" does not exist', false],
+      ["model", undefined, 'relation "model_runs" does not exist during another operation', false],
+    ] as const)("identifies the exact missing %s table before explaining a lookup failure for %s %s", async (kind, code, message, absent) => {
+      const link = kind === "model" ? CITATION_LINK : { ...CITATION_LINK, county_run_id: "county-1", model_run_id: null };
+      seedPage({ report_runs: [link] });
+      tableErrors[kind === "model" ? "model_runs" : "county_runs"] = { code, message };
+      await renderReportPage("evidence");
+      expect(screen.getByText(absent ? "Cited run: not resolvable in this deployment" : "Cited run: could not be read")).toBeInTheDocument();
+      expect(screen.getByText(kind === "model" ? "Model run" : "County run")).toBeInTheDocument();
+      expect(document.body).not.toHaveTextContent(message);
+    });
+
     it("asks modeling_claim_decisions for the tier it discloses", async () => {
       await renderReportPage();
 
@@ -293,7 +492,7 @@ describe("report-lane run citations carry their claim tier", () => {
 
       await renderReportPage();
 
-      expect(screen.getByText(/Cited run: could not be resolved/i)).toBeInTheDocument();
+      expect(screen.getByText(/Cited run: could not be read/i)).toBeInTheDocument();
       // And the operator's database message is not leaked onto the surface.
       expect(screen.queryByText(/connection reset by peer/i)).not.toBeInTheDocument();
       cleanup();

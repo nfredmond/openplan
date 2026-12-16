@@ -11,7 +11,12 @@ type Props = {
   enabledSectionsCount: number;
   runs: LinkedRunRow[];
   typedCitations?: TypedRunCitation[];
+  savedRunCount?: number;
+  citationLinksUnreadable?: boolean;
   artifactList: ReportArtifact[];
+  canWrite?: boolean;
+  sectionsUnreadable?: boolean;
+  artifactsUnreadable?: boolean;
 };
 
 export function ReportCompositionAudit({
@@ -20,8 +25,14 @@ export function ReportCompositionAudit({
   enabledSectionsCount,
   runs,
   typedCitations = [],
+  savedRunCount = runs.length + typedCitations.length,
+  citationLinksUnreadable = false,
   artifactList,
+  canWrite = false,
+  sectionsUnreadable = false,
+  artifactsUnreadable = false,
 }: Props) {
+  const missingAnalysisCount = savedRunCount - typedCitations.length - runs.length;
   return (
     <article className="module-section-surface space-y-6">
       {/* Sections */}
@@ -37,7 +48,7 @@ export function ReportCompositionAudit({
             <h2 className="text-xl font-semibold tracking-tight">
               Packet sections
               <span className="ml-2 text-sm font-normal text-muted-foreground">
-                {enabledSectionsCount}/{sectionList.length} enabled
+                {sectionsUnreadable ? "Section count unavailable" : `${enabledSectionsCount}/${sectionList.length} enabled`}
               </span>
             </h2>
           </div>
@@ -85,14 +96,19 @@ export function ReportCompositionAudit({
           </div>
         </div>
         <div className="mt-3 space-y-2">
-          {runs.length === 0 && typedCitations.length === 0 ? (
+          {citationLinksUnreadable ? <p>Linked runs are unavailable because the saved citation links could not be read.</p> : savedRunCount === 0 ? (
             <EmptyState
               title="No linked runs"
-              description="Attach analysis runs when creating a report to include their results in the generated packet."
+              description={canWrite
+                ? "Attach analysis runs when creating a report to include their results in the generated packet."
+                : "This report has no saved analysis runs."}
               compact
             />
           ) : (
             <>
+              {missingAnalysisCount > 0 ? (
+                <p>Analysis details unavailable for {missingAnalysisCount} saved {missingAnalysisCount === 1 ? "run" : "runs"}.</p>
+              ) : null}
               {runs.map((run) => {
                 const summary = presentRunSummary(run.summary_text, run.metrics);
                 return (
@@ -168,10 +184,14 @@ export function ReportCompositionAudit({
           </div>
         </div>
         <div className="mt-3 space-y-2">
-          {artifactList.length === 0 ? (
+          {artifactsUnreadable ? (
+            <p>Saved report files could not be read. Reload this page to try again.</p>
+          ) : artifactList.length === 0 ? (
             <EmptyState
               title="No artifacts yet"
-              description="Use the generation control to produce the first packet for this report."
+              description={canWrite
+                ? "Use the generation control to produce the first packet for this report."
+                : "A report editor can generate the first packet."}
               compact
             />
           ) : (

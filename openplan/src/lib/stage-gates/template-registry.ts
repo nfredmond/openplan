@@ -147,7 +147,10 @@ export type StageGateTemplateDescriptor = {
   lapmFormIdsStatus?: string;
 };
 
+type ProjectReviewLabels = { templateName: string; jurisdictionLabel: string };
+
 export type StageGateTemplateEntry = {
+  projectLabels?: ProjectReviewLabels;
   descriptor: StageGateTemplateDescriptor;
   document: StageGateTemplateDocument;
 };
@@ -156,6 +159,8 @@ export type StageGateTemplateEntry = {
 export type StageGateTemplateRegistration = {
   /** Raw artifact — validated here, so untrusted/DB-sourced JSON is acceptable. */
   artifact: unknown;
+  /** Wording for the project page. Keep the artifact title in saved decisions and reports. */
+  projectLabels?: ProjectReviewLabels;
   jurisdiction: StageGateJurisdiction;
   isInterimDefault?: boolean;
   /** See `StageGateTemplateDescriptor.lapmFormIdsStatus`. */
@@ -311,7 +316,11 @@ export function createStageGateTemplateRegistry(
     };
 
     descriptors.push(descriptor);
-    entries.set(document.template_id, { descriptor, document });
+    entries.set(document.template_id, {
+      descriptor,
+      document,
+      ...(registration.projectLabels ? { projectLabels: registration.projectLabels } : {}),
+    });
   }
 
   /**
@@ -379,6 +388,7 @@ export function createStageGateTemplateRegistry(
 export const BUILT_IN_STAGE_GATE_TEMPLATE_REGISTRATIONS: readonly StageGateTemplateRegistration[] = [
   {
     artifact: caStageGatesTemplate,
+    projectLabels: { templateName: "California review checklist", jurisdictionLabel: "California, United States" },
     jurisdiction: { country: "US", subdivision: "CA", label: "California, United States" },
     // No longer the interim default: California workspaces reach this pack by
     // subdivision match on their own home geography, and the nationwide
@@ -389,6 +399,7 @@ export const BUILT_IN_STAGE_GATE_TEMPLATE_REGISTRATIONS: readonly StageGateTempl
   },
   {
     artifact: usFederalAidStageGatesTemplate,
+    projectLabels: { templateName: "Federal-aid review checklist", jurisdictionLabel: "United States" },
     jurisdiction: { country: "US", label: "United States: federal-aid floor" },
     // The nationwide floor carries the interim default: a workspace that has
     // stated no jurisdiction is shown the gates that are true anywhere in the
@@ -403,3 +414,13 @@ export const BUILT_IN_STAGE_GATE_TEMPLATE_REGISTRATIONS: readonly StageGateTempl
 export const stageGateTemplateRegistry = createStageGateTemplateRegistry(
   BUILT_IN_STAGE_GATE_TEMPLATE_REGISTRATIONS
 );
+
+/** Labels explain the selected checklist without making a new jurisdiction decision. */
+export function projectReviewLabels(
+  input: ProjectReviewLabels & { templateId: string },
+): ProjectReviewLabels {
+  return stageGateTemplateRegistry.get(input.templateId)?.projectLabels ?? {
+    templateName: input.templateName,
+    jurisdictionLabel: input.jurisdictionLabel,
+  };
+}

@@ -32,6 +32,7 @@ type PilotWorkflowStep = {
 
 type PilotWorkflowHandoffProps = {
   currentStep?: PilotWorkflowStepKey;
+  canGenerateReport?: boolean;
   projectId?: string | null;
   reportId?: string | null;
   engagementCampaignId?: string | null;
@@ -41,6 +42,7 @@ type PilotWorkflowHandoffProps = {
 };
 
 function buildPilotWorkflowSteps(input: {
+  canGenerateReport: boolean;
   projectId?: string | null;
   reportId?: string | null;
   engagementCampaignId?: string | null;
@@ -90,12 +92,14 @@ function buildPilotWorkflowSteps(input: {
     {
       key: "packet",
       label: "4",
-      title: "Build the report packet",
-      detail: "Generate or refresh the report packet a board or funder receives, so its sources and readiness checks are current.",
+      title: input.canGenerateReport ? "Build the report packet" : "Review the report",
+      detail: input.canGenerateReport
+        ? "Check the sources before generating a report for a board or funder."
+        : "Check which sources the report uses and when it was last generated.",
       href: packetHref,
       cta: input.reportId ? "Review this report packet" : "Open reports",
       icon: FileText,
-      action: input.reportId
+      action: input.canGenerateReport && input.reportId
         ? {
             action: {
               kind: "generate_report_artifact",
@@ -112,6 +116,7 @@ function buildPilotWorkflowSteps(input: {
 
 export function PilotWorkflowHandoff({
   currentStep,
+  canGenerateReport = false,
   projectId,
   reportId,
   engagementCampaignId,
@@ -120,6 +125,7 @@ export function PilotWorkflowHandoff({
   description = "Use this path to keep one piece of work moving from local context through evidence and engagement to the report packet at the end.",
 }: PilotWorkflowHandoffProps) {
   const steps = buildPilotWorkflowSteps({
+    canGenerateReport,
     projectId,
     reportId,
     engagementCampaignId,

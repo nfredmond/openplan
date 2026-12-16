@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { buildRtpExportHtml, normalizeRtpLinkedProjects } from "@/lib/rtp/export";
 
 import { resolveRtpPriorityCriteria } from "@/lib/rtp/priority-frameworks";
+import { RTP_PRIORITY_CRITERIA } from "@/lib/rtp/priority-criteria";
 import { US_CA_RTP_PRIORITY_FRAMEWORK } from "@/lib/rtp/frameworks/us-ca";
 
 // A real resolved framework, not a hand-written fixture: these builders are
@@ -501,10 +502,61 @@ describe("buildRtpExportHtml", () => {
     });
 
     expect(html).toContain("Priority mix");
-    expect(html).toContain("Priority 50/100 (Moderate priority)");
+    expect(html).toContain("Partial score 50/100 · 3 of 8 criteria rated");
+    expect(html).not.toContain("Moderate priority");
+    expect(html).toContain("0 high · 0 moderate · 0 lower · 1 partial · 0 unscored");
     // A scored project shows the generated structured narrative, not the free-text fallback.
-    expect(html).toContain("reduces vmt");
+    expect(html).toContain("Reduces VMT");
     expect(html).not.toContain("free text fallback");
   });
 
+});
+
+describe("export assessment coverage", () => {
+  function exportScores(scores: Record<string, number>[]) {
+    return buildRtpExportHtml({
+      priorityCriteria: CA_CRITERIA,
+      cycle: {
+        id: "cycle-coverage", workspace_id: "workspace-coverage", title: "Assessment fixture",
+        status: "draft", geography_label: null, horizon_start_year: null, horizon_end_year: null,
+        adoption_target_date: null, public_review_open_at: null, public_review_close_at: null,
+        summary: null, updated_at: "2026-12-15T00:00:00Z",
+      },
+      chapters: [], campaigns: [],
+      linkedProjects: normalizeRtpLinkedProjects(scores.map((priority_scores, index) => ({
+        id: `link-${index}`, project_id: `project-${index}`, portfolio_role: "candidate",
+        priority_scores, priority_rationale: `Saved rationale ${index}`,
+        projects: { id: `project-${index}`, name: `Project ${index}`, status: "draft", delivery_phase: null, summary: null },
+      }))),
+      options: { sectionKeys: ["portfolio_posture"] },
+    });
+  }
+
+  it("exports partial coverage without granting a tier or inventing a complete average", () => {
+    const html = exportScores([{ safety: 2 }, {}]);
+    expect(html).toContain("Partial score 11/100 · 1 of 8 criteria rated");
+    expect(html).toContain("Unscored · 0 of 8 criteria rated");
+    expect(html).toContain("0 high · 0 moderate · 0 lower · 1 partial · 1 unscored");
+    expect(html).toContain("Priority tiers and averages require ratings on all 8 criteria. No complete assessments are available.");
+    expect(html).toContain("Unrated criteria remain unassessed and contribute no points");
+    expect(html).toContain("Saved rationale 1");
+    expect(html).not.toMatch(/Lower priority|a lower-priority project|average score/i);
+  });
+
+  it("exports complete-only tier counts and average alongside partial and unrated records", () => {
+    const full = Object.fromEntries(RTP_PRIORITY_CRITERIA.map((criterion) => [criterion.key, 3]));
+    const html = exportScores([{ safety: 2 }, full, {}]);
+    expect(html).toContain("1 high · 0 moderate · 0 lower · 1 partial · 1 unscored");
+    expect(html).toContain("Priority 100/100 (High priority) · 8 of 8 criteria rated");
+    expect(html).toContain("The average score for complete assessments (1 of 3) is 100/100.");
+    expect(html).toContain("Partial scores carry no rank.");
+  });
+
+  it("exports unrated coverage even when no project has a score", () => {
+    const html = exportScores([{}, { safety: 0 }]);
+    expect(html).toContain("2 linked projects (0 complete, 0 partial and 2 unrated)");
+    expect(html).toContain("No priority tiers or average are available.");
+    expect(html).not.toContain("average score");
+    expect(html).not.toContain("Priority 0/100");
+  });
 });

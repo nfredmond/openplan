@@ -86,3 +86,19 @@ export function readPendingSchemaMissingColumn(
   const cache = /^could not find the (["'])([a-z_][a-z0-9_]*)\1 column of (["'])([a-z_][a-z0-9_]*)\3 in the schema cache$/i.exec(message);
   return cache && cache[4] === relation ? cache[2] : null;
 }
+
+/**
+ * A cache outage cannot establish that a deployment lacks a table. Require
+ * the exact public relation, preserving identifier case and any error code.
+ */
+export function isMissingPublicTable(
+  error: { message: string; code?: string | null } | null,
+  relation: string
+): boolean {
+  if (!error || !looksLikePendingSchema(error.message)) return false;
+  const { message, code } = error;
+  const postgres = message === 'relation "' + relation + '" does not exist'
+    || message === 'relation "public.' + relation + '" does not exist';
+  const cache = message === "Could not find the table 'public." + relation + "' in the schema cache";
+  return (postgres && (code == null || code === "42P01")) || (cache && (code == null || code === "PGRST205"));
+}

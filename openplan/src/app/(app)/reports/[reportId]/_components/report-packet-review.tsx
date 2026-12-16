@@ -30,6 +30,7 @@ export type GrantModelingEvidence = {
 } | null;
 
 type Props = {
+  canWrite?: boolean;
   report: Pick<
     ReportRow,
     "rtp_basis_stale" | "rtp_basis_stale_reason" | "rtp_basis_stale_marked_at"
@@ -44,6 +45,7 @@ type Props = {
 };
 
 export function ReportPacketReview({
+  canWrite = false,
   report,
   projectId,
   packetFreshness,
@@ -216,7 +218,7 @@ export function ReportPacketReview({
           href="#report-controls"
           className="inline-flex items-center gap-2 text-[color:var(--pine)] transition hover:text-[color:var(--pine-deep)]"
         >
-          Review packet controls
+          {canWrite ? "Review packet controls" : "Review saved report details"}
           <Link2 className="h-4 w-4" />
         </Link>
         {projectId ? (

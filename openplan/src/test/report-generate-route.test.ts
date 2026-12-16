@@ -104,7 +104,9 @@ const reportRunsSelectMock = vi.fn(() => ({ eq: reportRunsEqMock }));
 // into a packet an agency sends to a funder, so a gate that passed on a
 // different project in the same workspace must not be able to reach it.
 const stageGateDecisionsLimitMock = vi.fn();
-const stageGateDecisionsOrderMock = vi.fn(() => ({ limit: stageGateDecisionsLimitMock }));
+const stageGateDecisionsRangeMock = vi.fn();
+const stageGateDecisionsIdOrderMock = vi.fn(() => ({ limit: stageGateDecisionsLimitMock, range: stageGateDecisionsRangeMock }));
+const stageGateDecisionsOrderMock = vi.fn(() => ({ order: stageGateDecisionsIdOrderMock }));
 const stageGateDecisionsEqProjectMock = vi.fn(() => ({ order: stageGateDecisionsOrderMock }));
 const stageGateDecisionsEqMock = vi.fn(() => ({ eq: stageGateDecisionsEqProjectMock }));
 const stageGateDecisionsSelectMock = vi.fn((_columns: string) => ({ eq: stageGateDecisionsEqMock }));
@@ -897,7 +899,8 @@ describe("POST /api/reports/[reportId]/generate", () => {
     modelingAssessmentOrderMock.mockResolvedValue({ data: [], error: null });
     modelingSourcesOrderMock.mockResolvedValue({ data: [], error: null });
     modelingValidationsOrderMock.mockResolvedValue({ data: [], error: null });
-    stageGateDecisionsLimitMock.mockResolvedValue({ data: [], error: null });
+    stageGateDecisionsLimitMock.mockReset().mockResolvedValue({ data: [], error: null, count: 0 });
+    stageGateDecisionsRangeMock.mockReset();
 
     deliverablesLimitMock.mockResolvedValue({ data: [], error: null });
     risksLimitMock.mockResolvedValue({ data: [], error: null });
@@ -2567,7 +2570,9 @@ describe("POST /api/reports/[reportId]/generate", () => {
     );
 
     expect(response.status).toBe(500);
-    expect(await response.json()).toMatchObject({ error: expect.stringMatching(/agreement evidence is unreadable/i) });
+    const failure = await response.json();
+    expect(failure).toMatchObject({ error: expect.stringMatching(/agreement evidence is unreadable/i) });
+    expect(JSON.stringify(failure)).not.toContain("artifact registry unavailable");
     expect(artifactsInsertMock).not.toHaveBeenCalled();
   });
 
@@ -3709,26 +3714,97 @@ describe("POST /api/reports/[reportId]/generate", () => {
     });
   });
 
+  describe("project review history for a packet", () => {
+    const generate = () => postGenerate(
+      new NextRequest("http://localhost/api/reports/1/generate", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ format: "html" }),
+      }),
+      { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) }
+    );
+    const history = Array.from({ length: 201 }, (_, index) => ({
+      id: "decision-" + index,
+      workspace_id: "33333333-3333-4333-8333-333333333333",
+      project_id: "44444444-4444-4444-8444-444444444444",
+      gate_id: index === 200 ? "G02_AGREEMENTS_PROCUREMENT_CIVIL_RIGHTS" : "G01_INITIATION_AUTHORIZATION",
+      decision: index === 200 ? "HOLD" : "PASS",
+      rationale: index === 200 ? "An older hold still applies." : "Charter approved.",
+      decided_at: new Date(Date.UTC(2026, 2, 14, 0, 0, -index)).toISOString(),
+      missing_artifacts: index === 200 ? ["G02_E03"] : [],
+    }));
+    function firstPage() {
+      stageGateDecisionsLimitMock.mockResolvedValueOnce({ count: 201, data: history.slice(0, 200), error: null });
+    }
+
+    it("prints a hold that predates two hundred decisions on another gate", async () => {
+      firstPage();
+      stageGateDecisionsRangeMock.mockResolvedValueOnce({ count: 201, data: history.slice(200), error: null });
+      expect((await generate()).status).toBe(200);
+      expect(stageGateDecisionsRangeMock).toHaveBeenCalledWith(200, 399);
+      expect(stageGateDecisionsEqProjectMock).toHaveBeenNthCalledWith(2, "project_id", history[0].project_id);
+      expect(stageGateDecisionsEqMock).toHaveBeenNthCalledWith(2, "workspace_id", history[0].workspace_id);
+      expect(artifactsInsertMock.mock.calls[0][0].metadata_json).toMatchObject({
+        sourceContext: { stageGateSnapshot: {
+          holdCount: 1, passCount: 1, blockedGate: { gateId: history[200].gate_id },
+        } },
+        htmlContent: expect.stringContaining("An older hold still applies."),
+      });
+    });
+
+    it.each([
+      ["truncated", { count: 201, data: [], error: null }],
+      ["a different project", { count: 201, data: [{ ...history[200], project_id: "other" }], error: null }],
+      ["a changed count", { count: 200, data: [], error: null }],
+      ["a failed read", { data: null, error: { code: "42501", message: "private decision error" } }],
+    ] as const)("withholds the packet on a second page with %s", async (_, page) => {
+      firstPage();
+      stageGateDecisionsRangeMock.mockResolvedValueOnce(page);
+      const response = await generate();
+      expect(response.status).toBe(500);
+      expect(await response.json()).toEqual({ error: "Failed to load report source records" });
+      expect(mockAudit.error).toHaveBeenCalledWith("report_generation_load_failed", expect.objectContaining({
+        code: page.error?.code ?? "STAGE_GATE_DECISIONS_INCOMPLETE",
+      }));
+      expect(artifactsInsertMock).not.toHaveBeenCalled();
+      expect(reportUpdateMock).not.toHaveBeenCalled();
+    });
+
+    it.each([null, { id: "another-workspace" }])("refuses an absent or inconsistent workspace %j", async (data) => {
+      workspaceMaybeSingleMock.mockResolvedValueOnce({ data, error: null });
+      const response = await generate();
+      expect(response.status).toBe(500);
+      expect(mockAudit.error).toHaveBeenCalledWith("report_generation_load_failed", expect.objectContaining({
+        message: "Workspace missing or inconsistent",
+      }));
+      expect(artifactsInsertMock).not.toHaveBeenCalled();
+      expect(reportUpdateMock).not.toHaveBeenCalled();
+    });
+  });
+
   it("persists a compact stage-gate snapshot in artifact metadata and html", async () => {
     stageGateDecisionsLimitMock.mockResolvedValueOnce({
+      count: 2,
       data: [
         {
-          id: "stage-gate-1",
-          project_id: "44444444-4444-4444-8444-444444444444",
-          gate_id: "G01_INITIATION_AUTHORIZATION",
-          decision: "PASS",
-          rationale: "Charter is approved.",
-          decided_at: "2026-03-13T16:00:00.000Z",
-          missing_artifacts: [],
-        },
-        {
           id: "stage-gate-2",
+          workspace_id: "33333333-3333-4333-8333-333333333333",
           project_id: "44444444-4444-4444-8444-444444444444",
           gate_id: "G02_AGREEMENTS_PROCUREMENT_CIVIL_RIGHTS",
           decision: "HOLD",
           rationale: "Civil rights plan is still missing.",
           decided_at: "2026-03-14T01:00:00.000Z",
           missing_artifacts: ["G02_E03"],
+        },
+        {
+          id: "stage-gate-1",
+          workspace_id: "33333333-3333-4333-8333-333333333333",
+          project_id: "44444444-4444-4444-8444-444444444444",
+          gate_id: "G01_INITIATION_AUTHORIZATION",
+          decision: "PASS",
+          rationale: "Charter is approved.",
+          decided_at: "2026-03-13T16:00:00.000Z",
+          missing_artifacts: [],
         },
       ],
       error: null,
@@ -3750,7 +3826,13 @@ describe("POST /api/reports/[reportId]/generate", () => {
     // passed on a neighbouring project would be frozen into this packet as a
     // pass of its own — the one falsehood a packet cannot be corrected out of
     // once it has been sent.
-    expect(stageGateDecisionsSelectMock.mock.calls[0]?.[0]).toContain("project_id");
+    expect(stageGateDecisionsSelectMock).toHaveBeenCalledWith(
+      "id, workspace_id, project_id, gate_id, decision, rationale, decided_at, missing_artifacts",
+      { count: "exact" }
+    );
+    expect(stageGateDecisionsOrderMock).toHaveBeenCalledWith("decided_at", { ascending: false });
+    expect(stageGateDecisionsIdOrderMock).toHaveBeenCalledWith("id", { ascending: false });
+    expect(stageGateDecisionsLimitMock).toHaveBeenCalledWith(200);
     expect(stageGateDecisionsEqMock).toHaveBeenCalledWith(
       "workspace_id",
       "33333333-3333-4333-8333-333333333333"
@@ -3849,9 +3931,11 @@ describe("POST /api/reports/[reportId]/generate", () => {
       error: null,
     });
     stageGateDecisionsLimitMock.mockResolvedValueOnce({
+      count: 1,
       data: [
         {
           id: "stage-gate-1",
+          workspace_id: "33333333-3333-4333-8333-333333333333",
           project_id: "44444444-4444-4444-8444-444444444444",
           gate_id: "G01_INITIATION_AUTHORIZATION",
           decision: "PASS",
@@ -3921,13 +4005,18 @@ describe("POST /api/reports/[reportId]/generate", () => {
 
     expect(response.status).toBe(409);
     const body = await response.json();
-    expect(body.error).toContain("not_a_registered_template_v9");
-    expect(body.hint).toContain("Rebind");
+    expect(body.error).toContain("review template is unavailable");
+    expect(body.hint).toContain("workspace administrator");
+    expect(JSON.stringify(body)).not.toContain("not_a_registered_template_v9");
+    expect(mockAudit.warn).toHaveBeenCalledWith(
+      "report_stage_gate_template_unresolved",
+      expect.objectContaining({ requestedTemplateId: "not_a_registered_template_v9" })
+    );
     // And nothing was written: no packet is produced on a refused binding.
     expect(artifactsInsertMock).not.toHaveBeenCalled();
   });
 
-  it("names the missing migration when the decision log cannot be scoped yet, instead of a generic 500", async () => {
+  it("records the missing migration for operators when the decision log cannot be scoped", async () => {
     // Code deploys ahead of migrations. Until 20260728000011 lands there is no
     // `project_id` to filter on, and refusing is right — a workspace-wide
     // fallback would freeze a neighbouring project's gate verdict into a packet
@@ -3954,7 +4043,12 @@ describe("POST /api/reports/[reportId]/generate", () => {
 
     expect(response.status).toBe(503);
     const body = await response.json();
-    expect(body.hint).toContain("20260728000011_stage_gate_decisions_project_scope");
+    expect(body.error).toContain("cannot verify which decisions belong to this project");
+    expect(JSON.stringify(body)).not.toContain("stage_gate_decisions");
+    expect(mockAudit.warn).toHaveBeenCalledWith(
+      "report_stage_gate_project_scope_schema_pending",
+      expect.objectContaining({ code: "42703", migration: "20260728000011_stage_gate_decisions_project_scope" })
+    );
     // And nothing was written: a packet is never produced from a gate read that
     // failed.
     expect(artifactsInsertMock).not.toHaveBeenCalled();
@@ -4405,6 +4499,13 @@ describe("POST /api/reports/[reportId]/generate", () => {
     }
 
     function projectPacketCitingTheCampaign() {
+      membershipMaybeSingleMock.mockResolvedValueOnce({
+        data: { workspace_id: traceAddress.workspaceId, role: "member" }, error: null,
+      });
+      workspaceMaybeSingleMock.mockResolvedValueOnce({
+        data: { id: traceAddress.workspaceId, name: "Fifth Avenue", stage_gate_template_id: "ca_stage_gates_v0_1" },
+        error: null,
+      });
       reportMaybeSingleMock.mockResolvedValueOnce({
         data: {
           id: "11111111-1111-4111-8111-111111111111", workspace_id: traceAddress.workspaceId,
@@ -4446,6 +4547,9 @@ describe("POST /api/reports/[reportId]/generate", () => {
 
       const text = await generatedHtml();
       const saved = traceDecisionRow();
+      expect(workspaceSelectMock).toHaveBeenCalledWith(expect.stringMatching(/^id, name, .*stage_gate_template_id/));
+      expect(workspaceEqMock).toHaveBeenCalledWith("id", traceAddress.workspaceId);
+      expect(stageGateDecisionsEqMock).toHaveBeenCalledWith("workspace_id", traceAddress.workspaceId);
 
       expect(rpcMock).toHaveBeenCalledWith("read_engagement_response_snapshot", { p_campaign: traceAddress.campaignId, p_published_only: false });
       expect(rpcMock).toHaveBeenCalledWith("read_engagement_decision_links", { p_campaign: traceAddress.campaignId });

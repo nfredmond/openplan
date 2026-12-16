@@ -1,3 +1,7 @@
+import { Children, isValidElement, type ComponentProps } from "react";
+import { ReportStandardDetail } from "@/app/(app)/reports/[reportId]/_components/report-standard-detail";
+import type { ProjectStageGateDecisionRow } from "@/lib/stage-gates/decision-queries";
+import { STAGE_GATE_BINDING_WORKSPACE_COLUMNS } from "@/lib/stage-gates/rebind";
 import { exactCountResult } from "./helpers/exact-count-result";
 import { pagingFake } from "./helpers/paging-fake";
 import { buildProjectJurisdictionReadinessExportPayload } from "@/lib/jurisdiction-readiness/payload";
@@ -5,10 +9,20 @@ import { jurisdictionReadinessRegistrySha256 } from "@/lib/jurisdiction-readines
 import { PROJECT_JURISDICTION_COLUMNS } from "@/lib/projects/project-jurisdiction";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { readActiveWorkspaceId } from "@/lib/workspaces/active-workspace";
+vi.mock("@/lib/workspaces/active-workspace", () => ({ readActiveWorkspaceId: vi.fn() }));
 import { guidedReportSelectionFixture, reportId } from "@/test/fixtures/guided-report-evidence";
 import { guidedReportDigest } from "@/lib/reports/guided-comparison-binding";
+import { readAgreementCorridorSelections } from "@/lib/reports/dual-demand-agreement";
+import { summarizeScenarioSources } from "@/app/(app)/reports/[reportId]/_components/_helpers";
 vi.mock("server-only", () => ({}));
 const guidedPageMocks = vi.hoisted(() => ({ verify: vi.fn(), bytes: vi.fn(), controls: vi.fn(), realControls: false }));
+const savedEvidencePageMocks = vi.hoisted(() => ({ agreement: vi.fn() }));
+vi.mock("@/lib/reports/dual-demand-agreement", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/reports/dual-demand-agreement")>();
+  return { ...actual, loadReportDualDemandAgreementPanel: (...args: Parameters<typeof actual.loadReportDualDemandAgreementPanel>) =>
+    savedEvidencePageMocks.agreement(...args) ?? actual.loadReportDualDemandAgreementPanel(...args) };
+});
 vi.mock("@/lib/reports/guided-comparison-server", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/reports/guided-comparison-server")>(),
   verifyGuidedComparisonReport: guidedPageMocks.verify,
@@ -27,6 +41,13 @@ const redirectMock = vi.fn((..._args: unknown[]) => {
 });
 const routerRefreshMock = vi.fn();
 
+const claimStatusInMock = vi.fn();
+const claimStatusSelectMock = vi.fn(() => ({ in: claimStatusInMock }));
+const narrativeOrderMock = vi.fn();
+const narrativeEqTargetMock = vi.fn(() => ({ order: narrativeOrderMock }));
+const narrativeEqKindMock = vi.fn(() => ({ eq: narrativeEqTargetMock }));
+const narrativeSelectMock = vi.fn(() => ({ eq: narrativeEqKindMock }));
+
 const reportMaybeSingleMock = vi.fn();
 const reportEqMock = vi.fn(() => ({ maybeSingle: reportMaybeSingleMock }));
 const reportSelectMock = vi.fn(() => ({ eq: reportEqMock }));
@@ -34,6 +55,11 @@ const reportSelectMock = vi.fn(() => ({ eq: reportEqMock }));
 const projectMaybeSingleMock = vi.fn();
 const projectEqMock = vi.fn(() => ({ maybeSingle: projectMaybeSingleMock }));
 const projectSelectMock = vi.fn(() => ({ eq: projectEqMock }));
+
+const membershipMaybeSingleMock = vi.fn();
+const membershipEqUserMock = vi.fn(() => ({ maybeSingle: membershipMaybeSingleMock }));
+const membershipEqWorkspaceMock = vi.fn(() => ({ eq: membershipEqUserMock }));
+const membershipSelectMock = vi.fn((_columns: string) => ({ eq: membershipEqWorkspaceMock }));
 
 const workspaceMaybeSingleMock = vi.fn();
 const workspaceEqMock = vi.fn(() => ({ maybeSingle: workspaceMaybeSingleMock }));
@@ -56,8 +82,8 @@ const runsSelectMock = vi.fn(() => ({ in: runsInMock }));
 
 // model_runs: cited-run resolution (.in) and the attach-picker's succeeded-run
 // listing (.eq(...).eq(...).order(...).limit(...)).
-const modelRunsInMock = vi.fn(async () => ({ data: [], error: null }));
-const modelRunsLimitMock = vi.fn(async () => ({ data: [], error: null }));
+const modelRunsInMock = vi.fn(async (): Promise<{ data: unknown[]; error: null }> => ({ data: [], error: null }));
+const modelRunsLimitMock = vi.fn(async (): Promise<{ data: unknown[]; error: null }> => ({ data: [], error: null }));
 const modelRunsOrderMock = vi.fn(() => ({ limit: modelRunsLimitMock }));
 const modelRunsEqStatusMock = vi.fn(() => ({ order: modelRunsOrderMock }));
 const modelRunsEqMock = vi.fn(() => ({ eq: modelRunsEqStatusMock }));
@@ -132,10 +158,35 @@ const dataRefreshJobsSelectMock = vi.fn(() => ({ in: dataRefreshJobsInMock }));
 // project, and a neighbouring project's verdict would otherwise show up as this
 // packet's drift.
 const stageGateLimitMock = vi.fn();
-const stageGateOrderMock = vi.fn(() => ({ limit: stageGateLimitMock }));
+const stageGateRangeMock = vi.fn();
+const stageGateIdOrderMock = vi.fn(() => ({ limit: stageGateLimitMock, range: stageGateRangeMock }));
+const stageGateOrderMock = vi.fn(() => ({ order: stageGateIdOrderMock }));
 const stageGateEqProjectMock = vi.fn(() => ({ order: stageGateOrderMock }));
 const stageGateEqWorkspaceMock = vi.fn(() => ({ eq: stageGateEqProjectMock }));
-const stageGateSelectMock = vi.fn((_columns: string) => ({ eq: stageGateEqWorkspaceMock }));
+const stageGateSelectMock = vi.fn((_columns: string, _options?: { count: "exact" }) => ({ eq: stageGateEqWorkspaceMock }));
+
+/** Complete, scoped and ordered rows that match the retained CA gate snapshot. */
+function matchingStageGateDecisions(): ProjectStageGateDecisionRow[] {
+  return [
+    { id: "gate-decision-2", workspace_id: "workspace-1", project_id: "project-1",
+      gate_id: "G02_AGREEMENTS_PROCUREMENT_CIVIL_RIGHTS", decision: "HOLD",
+      rationale: "Civil rights plan is still missing.", decided_at: "2026-03-28T18:12:00.000Z",
+      missing_artifacts: ["G02_E03"] },
+    { id: "gate-decision-1", workspace_id: "workspace-1", project_id: "project-1",
+      gate_id: "G01_INITIATION_AUTHORIZATION", decision: "PASS", rationale: "Charter approved.",
+      decided_at: "2026-03-28T16:00:00.000Z", missing_artifacts: [] },
+  ];
+}
+
+/** A gate's latest decision can precede more than the server's row cap. */
+function longStageGateHistory(): ProjectStageGateDecisionRow[] {
+  const [hold, pass] = matchingStageGateDecisions();
+  return [
+    ...Array.from({ length: 1_204 }, (_, index) => ({ ...hold,
+      id: `history-${String(1_205 - index).padStart(5, "0")}` })),
+    pass,
+  ];
+}
 
 const deliverablesOrderMock = vi.fn();
 const deliverablesEqProjectMock = vi.fn(() => ({ order: deliverablesOrderMock }));
@@ -179,6 +230,9 @@ const authGetUserMock = vi.fn();
 const loadWorkspaceOperationsSummaryForWorkspaceMock = vi.fn();
 
 const fromMock = vi.fn((table: string) => {
+  if (table === "workspace_members") return { select: membershipSelectMock };
+  if (table === "modeling_claim_decisions") return { select: claimStatusSelectMock };
+  if (table === "document_narrative_drafts") return { select: narrativeSelectMock };
   if (table === "reports") {
     return { select: reportSelectMock };
   }
@@ -472,7 +526,9 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     // end of this file.
     vi.resetAllMocks();
     engagementItemsPaging.reset();
+    vi.mocked(readActiveWorkspaceId).mockResolvedValue("workspace-a");
     guidedPageMocks.realControls = false;
+    narrativeOrderMock.mockResolvedValue({ data: [], count: 0, error: null });
     guidedPageMocks.verify.mockRejectedValue(new Error("Full guided verification must not run on ordinary page load"));
     guidedPageMocks.bytes.mockRejectedValue(new Error("Worker artifact downloads must not run on ordinary page load"));
 
@@ -590,6 +646,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
 
     reportRunsOrderMock.mockResolvedValue({
       data: [],
+      count: 0,
       error: null,
     });
 
@@ -933,27 +990,9 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     });
 
     stageGateLimitMock.mockResolvedValue({
-
-      data: [
-        {
-          id: "gate-decision-1",
-          project_id: "project-1",
-          gate_id: "G01",
-          decision: "pass",
-          rationale: "Ready",
-          decided_at: "2026-03-28T16:00:00.000Z",
-          missing_artifacts: [],
-        },
-        {
-          id: "gate-decision-2",
-          project_id: "project-1",
-          gate_id: "G03",
-          decision: "hold",
-          rationale: "Contracting packet needs signature",
-          decided_at: "2026-03-28T18:12:00.000Z",
-          missing_artifacts: ["G03_E01"],
-        },
-      ],
+      data: matchingStageGateDecisions().map((row) => row.decision === "HOLD"
+        ? { ...row, gate_id: "G03_ENVIRONMENTAL_CEQA_VMT_METHOD", missing_artifacts: ["G03_E01"] } : row),
+      count: 2,
       error: null,
     });
 
@@ -1027,6 +1066,9 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
       error: null,
     });
 
+    membershipMaybeSingleMock.mockReset().mockResolvedValue({
+      data: { workspace_id: "workspace-1", user_id: "user-1", role: "member" }, error: null,
+    });
     createClientMock.mockResolvedValue({
       auth: { getUser: authGetUserMock },
       from: fromMock,
@@ -1044,6 +1086,408 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
    * where to look. Keep new assertions in the group they belong to rather than
    * appending them to whichever test is nearest.
    */
+  function expectReportMembershipQuery() {
+    expect(readActiveWorkspaceId).not.toHaveBeenCalled();
+    expect(membershipSelectMock).toHaveBeenCalledWith("workspace_id, user_id, role");
+    expect(membershipEqWorkspaceMock).toHaveBeenCalledWith("workspace_id", "workspace-1");
+    expect(membershipEqUserMock).toHaveBeenCalledWith("user_id", "user-1");
+    expect(membershipMaybeSingleMock).toHaveBeenCalledTimes(1);
+  }
+
+  function selectNarrativeAccessFixture() {
+    guidedPageMocks.realControls = true;
+    sectionsOrderMock.mockResolvedValue({ data: [{ id: "narrative-section", section_key: "status_snapshot",
+      title: "Status snapshot", enabled: true, sort_order: 0, config_json: {} }], error: null });
+    narrativeOrderMock.mockResolvedValue({ data: [{ id: "draft-1", section_key: "status_snapshot",
+      draft_markdown: "Retained synthetic draft for access review.", status: "draft", model: "synthetic" }], count: 1, error: null });
+  }
+
+  it.each(["error", "throw", "truncated", "unknown count", "missing data", "empty", "writer error"])(
+    "distinguishes missing draft evidence from a complete empty result with %s", async (fault) => {
+      selectNarrativeAccessFixture();
+      const role = fault === "writer error" ? "member" : "viewer";
+      membershipMaybeSingleMock.mockResolvedValue({ data: { workspace_id: "workspace-1", user_id: "user-1", role }, error: null });
+      if (fault === "throw") narrativeOrderMock.mockRejectedValueOnce(new Error("PRIVATE draft read diagnostic"));
+      else narrativeOrderMock.mockResolvedValueOnce({
+        data: fault === "missing data" ? null : [],
+        count: fault === "unknown count" ? null : fault === "truncated" ? 1 : 0,
+        error: fault.endsWith("error") ? { message: "PRIVATE draft read diagnostic" } : null,
+      });
+      await renderReport("packet");
+      expect(narrativeSelectMock).toHaveBeenCalledWith(
+        "id, section_key, draft_markdown, model, status, grounding_json, grounded_sentence_count, total_sentence_count, accepted_markdown, accepted_at, created_at",
+        { count: "exact" }
+      );
+      expect(narrativeEqKindMock).toHaveBeenCalledWith("target_kind", "report_section");
+      expect(narrativeEqTargetMock).toHaveBeenCalledWith("target_id", "72000000-0000-4000-8000-000000000001");
+      expect(narrativeOrderMock).toHaveBeenCalledWith("created_at", { ascending: false });
+      const panel = document.getElementById("report-narrative-draft-panel")!;
+      expect(panel).toBeInTheDocument();
+      expect(panel.querySelector("textarea, input, button")).toBeNull();
+      expect(screen.getByRole("link", { name: "Download HTML" })).toBeInTheDocument();
+      expect(document.body).not.toHaveTextContent("PRIVATE draft read diagnostic");
+      if (fault === "empty") {
+        expect(panel).toHaveTextContent("No saved draft.");
+        expect(panel).not.toHaveAttribute("role", "alert");
+      } else {
+        expect(panel).toHaveTextContent("Saved drafts could not be verified.");
+        expect(panel).toHaveAttribute("role", "alert");
+        expect(panel).not.toHaveTextContent("No saved draft.");
+      }
+    });
+
+  it("defaults standard report detail to read-only when permission props are omitted", async () => {
+    selectNarrativeAccessFixture();
+    const page = await ReportDetailPage({ params: Promise.resolve({ reportId: "72000000-0000-4000-8000-000000000001" }) });
+    const detail = Children.toArray(page.props.children).find((child) => isValidElement(child) && child.type === ReportStandardDetail);
+    if (!isValidElement<ComponentProps<typeof ReportStandardDetail>>(detail)) throw new Error("Standard report detail was not returned");
+    render(<ReportStandardDetail {...detail.props} canWrite={undefined} permissionsUnavailable={undefined} />);
+    expect(guidedPageMocks.controls).not.toHaveBeenCalled();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(screen.getByText("This report is read-only for your account.")).toBeInTheDocument();
+    expect(screen.getByText("Retained synthetic draft for access review.")).toBeInTheDocument();
+  });
+
+  it.each(["owner", "admin", "member"])("renders standard report editors for the report workspace %s", async (role) => {
+    selectNarrativeAccessFixture();
+    membershipMaybeSingleMock.mockResolvedValue({ data: { workspace_id: "workspace-1", user_id: "user-1", role }, error: null });
+    await renderReport("packet");
+    expectReportMembershipQuery();
+    expect(screen.getByRole("button", { name: "Save metadata" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Generate the report packet" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^(Re)?generate (HTML|PDF) packet$/i })).toBeInTheDocument();
+    expect(screen.getByLabelText("Edit Status snapshot draft")).toBeInTheDocument();
+    expect(screen.getByTestId("report-narrative-draft-panel")).toBeInTheDocument();
+    expect(screen.queryByText("This report is read-only for your account.")).not.toBeInTheDocument();
+  });
+
+  it.each(["packet", "evidence", "history"] as const)("keeps standard report records read-only for a viewer on %s", async (tab) => {
+    selectNarrativeAccessFixture();
+    membershipMaybeSingleMock.mockResolvedValue({ data: { workspace_id: "workspace-1", user_id: "user-1", role: "viewer" }, error: null });
+    await renderReport(tab);
+    expectReportMembershipQuery();
+    expect(guidedPageMocks.controls).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Save metadata" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /generate.*packet/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    for (const id of ["report-controls", "detail-title", "detail-summary", "detail-status"]) {
+      expect(document.getElementById(id)).toBeInTheDocument();
+    }
+    expect(document.getElementById("detail-title")).toHaveTextContent("Downtown Safety Packet");
+    expect(document.getElementById("detail-summary")).toHaveTextContent("Report packet summarizing");
+    expect(document.getElementById("detail-status")).toHaveTextContent("Generated");
+    expect(screen.getByText("This report is read-only for your account.")).toBeInTheDocument();
+    if (tab === "packet") {
+      expectLinkByHref(/Review the report/i, "/reports/72000000-0000-4000-8000-000000000001");
+      expectLinkByHref(/Review saved report details/i, "#report-controls");
+      expect(screen.queryByText("Build the report packet")).not.toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Download HTML" })).toHaveAttribute("href",
+        "/api/reports/72000000-0000-4000-8000-000000000001/artifacts/artifact-1/download");
+      expect(screen.getByText("Packet release review")).toBeInTheDocument();
+      expect(screen.getByText("Retained synthetic draft for access review.")).toBeInTheDocument();
+      expect(document.getElementById("report-narrative-draft-panel")).toBeInTheDocument();
+      expect(document.getElementById("narrative-grounding-line-status_snapshot")).toHaveTextContent("Grounding check not recorded");
+    }
+    if (tab === "evidence") expect(screen.getByText("Status snapshot")).toBeInTheDocument();
+    if (tab === "history") expect(document.getElementById("drift-since-generation")).toBeInTheDocument();
+  });
+
+  it.each(["absent", "error", "throw", "wrong workspace", "wrong user", "malformed role", "unknown role"])(
+    "withholds all standard report editors when membership is %s", async (fault) => {
+      selectNarrativeAccessFixture();
+      const member = { workspace_id: "workspace-1", user_id: "user-1", role: "owner" as unknown };
+      if (fault === "wrong workspace") member.workspace_id = "workspace-a";
+      if (fault === "wrong user") member.user_id = "another-user";
+      if (fault === "malformed role") member.role = 42;
+      if (fault === "unknown role") member.role = "reader";
+      if (fault === "throw") membershipMaybeSingleMock.mockRejectedValueOnce(new Error("PRIVATE membership diagnostic"));
+      else membershipMaybeSingleMock.mockResolvedValueOnce({ data: fault === "absent" ? null : member,
+        error: fault === "error" ? { message: "PRIVATE membership diagnostic" } : null });
+      await renderReport("packet");
+      expectReportMembershipQuery();
+      expect(guidedPageMocks.controls).not.toHaveBeenCalled();
+      expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Save metadata|generate.*packet|Accept|Dismiss|draft/i })).not.toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Download HTML" })).toBeInTheDocument();
+      expect(screen.getByText("Retained synthetic draft for access review.")).toBeInTheDocument();
+      expect(screen.queryByText(/PRIVATE membership diagnostic/)).not.toBeInTheDocument();
+      if (!["absent", "unknown role"].includes(fault)) {
+        expect(screen.getByText("Editing permissions could not be verified. Reload this page to try again.")).toBeInTheDocument();
+      }
+    });
+
+  it.each(["error", "throw", "missing", "truncated", "unknown count", "empty"] as const)("handles citation link availability on the real route: %s", async (fault) => {
+    selectNarrativeAccessFixture();
+    if (fault === "throw") reportRunsOrderMock.mockRejectedValueOnce(new Error("PRIVATE citation route diagnostic"));
+    else reportRunsOrderMock.mockResolvedValueOnce({ data: fault === "missing" || fault === "error" ? null : [],
+      count: fault === "truncated" ? 1 : fault === "unknown count" ? null : 0,
+      error: fault === "error" ? { message: "PRIVATE citation route diagnostic" } : null });
+    await renderReport("packet");
+    expect(reportRunsEqMock).toHaveBeenCalledWith("report_id", "72000000-0000-4000-8000-000000000001");
+    expect(screen.getByRole("link", { name: "Download HTML" })).toHaveAttribute("href",
+      "/api/reports/72000000-0000-4000-8000-000000000001/artifacts/artifact-1/download");
+    expect(document.body).not.toHaveTextContent("PRIVATE citation route diagnostic");
+    if (fault === "empty") {
+      expect(guidedPageMocks.controls).toHaveBeenCalled();
+      expect(screen.queryByText(/Reload this report before changing its evidence selections/)).not.toBeInTheDocument();
+    } else {
+      expect(guidedPageMocks.controls).not.toHaveBeenCalled();
+      expect(screen.getByText(/Reload this report before changing its evidence selections/)).toBeInTheDocument();
+      expect(screen.getByRole("region", { name: "Saved model citations" })).toHaveTextContent("Saved model citations are unavailable");
+      expect(screen.queryByText("No model citations are available from the sources that loaded.")).not.toBeInTheDocument();
+      expect(screen.getByText("Linked runs").parentElement).toHaveTextContent("Unavailable");
+      expect(document.body).toHaveTextContent("Saved run citations unavailable");
+      expect(screen.queryByRole("region", { name: "Saved evidence summary" })).not.toBeInTheDocument();
+      expect(screen.queryByText("This report is read-only for your account.")).not.toBeInTheDocument();
+    }
+  });
+
+  it("shows full project and workspace names in the packet summary", async () => {
+    const projectName = "Upper Valley floodplain and community access planning study";
+    const workspaceName = "WesternRegionalTransportationPlanningPartnership";
+    projectMaybeSingleMock.mockResolvedValueOnce({ data: { ...(await projectMaybeSingleMock()).data, name: projectName }, error: null });
+    workspaceMaybeSingleMock.mockResolvedValueOnce({ data: { ...(await workspaceMaybeSingleMock()).data, name: workspaceName }, error: null });
+    await renderReport("packet");
+    for (const [label, name] of [["Project", projectName], ["Workspace", workspaceName]]) {
+      const card = screen.getByText(label, { selector: ".module-summary-label" }).parentElement!;
+      const value = within(card).getByText(name);
+      expect(value).toHaveClass("module-summary-value", "whitespace-normal", "[overflow-wrap:anywhere]");
+      expect(value).not.toHaveClass("truncate");
+    }
+  });
+
+  it.each(["viewer", "unknown", "member"])("gives achievable instructions for an empty report as %s", async (access) => {
+    membershipMaybeSingleMock.mockResolvedValue({ data: access === "unknown" ? null :
+      { workspace_id: "workspace-1", user_id: "user-1", role: access }, error: null });
+    artifactsOrderMock.mockResolvedValueOnce({ data: [], error: null });
+    await renderReport("evidence");
+    expect(screen.getByText("No linked runs")).toBeInTheDocument();
+    expect(screen.getByText("No artifacts yet")).toBeInTheDocument();
+    if (access === "member") {
+      expect(screen.getByText(/Use the generation control/)).toBeInTheDocument();
+      expect(screen.getByText(/Attach analysis runs when creating a report/)).toBeInTheDocument();
+      expect(screen.queryByText(/A report editor can generate/)).not.toBeInTheDocument();
+    } else {
+      expect(screen.getByText("This report has no saved analysis runs.")).toBeInTheDocument();
+      expect(screen.getByText("A report editor can generate the first packet.")).toBeInTheDocument();
+      expect(screen.queryByText(/Use the generation control|Attach analysis runs/)).not.toBeInTheDocument();
+    }
+  });
+
+  it("withholds first packet advice after the saved files fail to load", async () => {
+    artifactsOrderMock.mockResolvedValueOnce({ data: null, error: { message: "private saved file diagnostic" } });
+    await renderReport("evidence");
+    expect(screen.getByText("Saved report files could not be read. Reload this page to try again.")).toBeInTheDocument();
+    expect(screen.queryByText(/No artifacts yet|Use the generation control|A report editor can generate/)).not.toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent("private saved file diagnostic");
+  });
+
+  it("keeps unreadable sections distinct from an empty report", async () => {
+    sectionsOrderMock.mockResolvedValueOnce({ data: null, error: { message: "private section diagnostic" } });
+    await renderReport("evidence");
+    expect(screen.getByText("Packet sections").parentElement).toHaveTextContent("Section count unavailable");
+    expect(screen.queryByText("0/0 enabled")).not.toBeInTheDocument();
+    expect(screen.getByText("Generated artifacts")).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent("private section diagnostic");
+  });
+
+  it("does not point a reader to absent history beneath an empty run audit", async () => {
+    membershipMaybeSingleMock.mockResolvedValue({ data: { workspace_id: "workspace-1", user_id: "user-1", role: "viewer" }, error: null });
+    artifactsOrderMock.mockResolvedValueOnce({ data: [], error: null });
+    await renderReport("history");
+    expect(screen.getByText("No linked model run")).toBeInTheDocument();
+    expect(screen.getByText("No model run is cited in this report.")).toBeInTheDocument();
+    expect(screen.queryByText(/run gate to list|provenance remains below/)).not.toBeInTheDocument();
+  });
+
+  it("retains the stored summary when current citation links cannot be checked", async () => {
+    selectNarrativeAccessFixture();
+    membershipMaybeSingleMock.mockResolvedValue({ data: { workspace_id: "workspace-1", user_id: "user-1", role: "viewer" }, error: null });
+    reportRunsOrderMock.mockResolvedValueOnce({ data: null, count: null, error: { message: "private citation failure" } });
+    const saved = (await artifactsOrderMock()).data[0];
+    artifactsOrderMock.mockResolvedValueOnce({ data: [{ ...saved, metadata_json: { sourceContext: {
+      ...saved.metadata_json.sourceContext, linkedRunCount: 4, evidenceChainSummary: { linkedRunCount: 4, scenarioSetLinkCount: 2 },
+    } } }], error: null });
+    await renderReport("packet");
+    expect(screen.getByText("Linked runs").parentElement).toHaveTextContent("Unavailable");
+    const summary = screen.getByRole("region", { name: "Saved evidence summary" });
+    expect(summary).toHaveTextContent("4 linked runs");
+    expect(summary).toHaveTextContent("2 scenario sets");
+    expect(summary).not.toHaveTextContent("0 linked runs");
+    expect(screen.getByRole("link", { name: "Download HTML" })).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent("private citation failure");
+    expect(guidedPageMocks.controls).not.toHaveBeenCalled();
+  });
+
+  it.each([undefined, -1, 3.5, "4"] as const)(
+    "withholds an incomplete stored run count of %s after live citation failure", async (linkedRunCount) => {
+      selectNarrativeAccessFixture();
+      membershipMaybeSingleMock.mockResolvedValue({ data: { workspace_id: "workspace-1", user_id: "user-1", role: "viewer" }, error: null });
+      reportRunsOrderMock.mockResolvedValue({ data: null, count: null, error: { message: "private citation failure" } });
+      const saved = (await artifactsOrderMock()).data[0];
+      artifactsOrderMock.mockResolvedValue({ data: [{ ...saved, metadata_json: {
+        sourceContext: { evidenceChainSummary: { linkedRunCount } },
+      } }], error: null });
+      await renderReport("packet");
+      expect(screen.queryByRole("region", { name: "Saved evidence summary" })).not.toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Download HTML" })).toBeInTheDocument();
+      cleanup();
+      await renderReport("history");
+      expect(screen.getByText("Linked runs").parentElement).toHaveTextContent("Unavailable");
+      expect(screen.getByText(/^Unavailable runs,/)).toBeInTheDocument();
+    }
+  );
+
+  it("shows the evidence summary for a reader after a complete empty citation read", async () => {
+    selectNarrativeAccessFixture();
+    membershipMaybeSingleMock.mockResolvedValue({ data: { workspace_id: "workspace-1", user_id: "user-1", role: "viewer" }, error: null });
+    reportRunsOrderMock.mockResolvedValueOnce({ data: [], count: 0, error: null });
+    await renderReport("packet");
+    expect(screen.getByRole("region", { name: "Saved evidence summary" })).toHaveTextContent("What this report rests on");
+    expect(guidedPageMocks.controls).not.toHaveBeenCalled();
+  });
+
+  it.each(["same scope", "wrong workspace", "wrong project", "missing scope", "uncited detail", "no project", "writer"] as const)(
+    "labels older saved citations without widening picker choices: %s", async (scope) => {
+      selectNarrativeAccessFixture();
+      if (scope === "no project") {
+        const report = (await reportMaybeSingleMock()).data;
+        reportMaybeSingleMock.mockResolvedValue({ data: { ...report, project_id: null }, error: null });
+      }
+      membershipMaybeSingleMock.mockResolvedValue({ data: { workspace_id: "workspace-1", user_id: "user-1", role: scope === "writer" ? "member" : "viewer" }, error: null });
+      reportRunsOrderMock.mockResolvedValueOnce({ count: 1, data: [{ id: "older-link", report_id: "72000000-0000-4000-8000-000000000001", run_id: null, model_run_id: "older-model", county_run_id: null, sort_order: 0 }], error: null });
+      modelRunsInMock.mockResolvedValueOnce({ data: [{ id: scope === "uncited detail" ? "uncited-model" : "older-model", run_title: "Older saved route demand", engine_key: "aequilibrae", status: "succeeded",
+        workspace_id: scope === "wrong workspace" ? "other-workspace" : scope === "missing scope" ? undefined : "workspace-1",
+        project_id: scope === "wrong project" ? "other-project" : scope === "missing scope" ? undefined : scope === "no project" ? null : "project-1" }], error: null });
+      const pickerOption = { id: "newer-model", run_title: "Newer picker choice", engine_key: "aequilibrae", status: "succeeded" };
+      claimStatusInMock.mockResolvedValue({ data: [], error: null });
+      modelRunsLimitMock.mockResolvedValueOnce({ data: [pickerOption], error: null });
+      savedEvidencePageMocks.agreement.mockResolvedValue({ evidence: [], selections: [] });
+      await renderReport("packet");
+      expect(modelRunsSelectMock).toHaveBeenCalledWith("id, workspace_id, project_id, run_title, engine_key, status, created_at");
+      expect(modelRunsInMock).toHaveBeenCalledWith("id", ["older-model"]);
+      expect(claimStatusSelectMock).toHaveBeenCalledWith("model_run_id, claim_status");
+      expect(claimStatusInMock).toHaveBeenCalledWith("model_run_id", expect.arrayContaining(["older-model"]));
+      if (scope === "writer") {
+        expect(guidedPageMocks.controls).toHaveBeenCalledWith(expect.objectContaining({ citedModelRunIds: ["older-model"],
+          modelRunOptions: [{ id: "newer-model", title: "Newer picker choice", engineKey: "aequilibrae", status: "succeeded" }] }));
+      } else {
+        const citations = screen.getByRole("region", { name: "Saved model citations" });
+        expect(citations).toHaveTextContent("older-model");
+        expect(citations).not.toHaveTextContent("Newer picker choice");
+        if (scope === "same scope") expect(citations).toHaveTextContent("Older saved route demand · Fast Screening · Succeeded · older-model");
+        else {
+          expect(citations).toHaveTextContent("Cited model run details unavailable · older-model");
+          expect(citations).not.toHaveTextContent("Older saved route demand");
+        }
+        expect(guidedPageMocks.controls).not.toHaveBeenCalled();
+      }
+    });
+
+  it.each(["viewer", "permission error", "writer"] as const)("retains loaded saved evidence with %s access", async (access) => {
+    const saved = selectGuidedPageFixture();
+    const metadata = { guidedComparisonSelectionV1: saved,
+      agreementCorridorSelections: [{ modelRunId: "saved-model", corridor: "Loaded Avenue" }],
+      safetyIngestSelections: [{ ingestId: "loaded-crash" }],
+      aerialOrthoSelections: [{ custodyId: "88000000-0000-4000-8000-000000000001" }],
+    };
+    reportMaybeSingleMock.mockReset().mockResolvedValue({ data: {
+      id: "72000000-0000-4000-8000-000000000001", workspace_id: "workspace-1", project_id: "project-1",
+      report_type: "analysis_summary", title: "Loaded saved evidence report", status: "generated", summary: null,
+      rtp_cycle_id: null, engagement_campaign_id: null, generated_at: "2026-03-28T18:00:00Z",
+      latest_artifact_kind: "html", latest_artifact_url: null, created_at: "2026-03-28T17:00:00Z", updated_at: "2026-03-28T18:05:00Z",
+      metadata_json: metadata,
+    }, error: null });
+    guidedPageMocks.realControls = true;
+    membershipMaybeSingleMock.mockResolvedValue({ data: { workspace_id: "workspace-1", user_id: "user-1",
+      role: access === "writer" ? "member" : "viewer" }, error: access === "permission error" ? { message: "PRIVATE saved evidence role failure" } : null });
+    reportRunsOrderMock.mockResolvedValue({ count: 1, data: [{ id: "saved-citation", report_id: "72000000-0000-4000-8000-000000000001", run_id: null, model_run_id: "saved-model", county_run_id: null, sort_order: 0 }], error: null });
+    modelRunsLimitMock.mockResolvedValue({ data: [{ id: "saved-model", run_title: "Loaded dual demand", engine_key: "aequilibrae", status: "succeeded" }], error: null });
+    safetyIngestOptionsLimitMock.mockResolvedValue({ data: [{ id: "loaded-crash", source_label: "Loaded crash acquisition", created_at: "2026-12-01T12:00:00Z", crash_count: 14, geocoded_count: 11 }], error: null });
+    savedEvidencePageMocks.agreement.mockImplementation((input: Parameters<typeof import("@/lib/reports/dual-demand-agreement").loadReportDualDemandAgreementPanel>[0]) => Promise.resolve({
+      selections: readAgreementCorridorSelections(input.reportMetadata),
+      evidence: input.modelRunIds.map((modelRunId) => ({ modelRunId, state: { status: "verified", agreement: {
+        schemaVersion: "openplan.corridor_agreement.v2", modelRunId, artifactId: "loaded-agreement-artifact",
+        artifactSha256: "a".repeat(64), assignmentProfileSha256: "b".repeat(64), networkSettingsSha256: "c".repeat(64), networkStateSha256: "d".repeat(64),
+        methods: { first: "AequilibraE", second: "ActivitySim" }, permittedAttributionScale: "corridor",
+        thresholds: { minimumVolume: 100, gehClose: 5, gehMarginal: 10 }, isAverage: false,
+        aggregate: { linksCompared: 5, linksCarryingMeaningfulTraffic: 5, agreeShareAllLinks: 0.6, agreeShareMeaningfulLinks: 0.6,
+          divergeShareMeaningfulLinks: 0.4, agreeShareByVolume: 0.7, medianGehMeaningfulLinks: 2.16 },
+        mandatoryCaveats: ["Loaded screening result remains inconclusive."],
+        namedCorridors: [
+          { corridor: "Loaded Avenue", links: 3, firstVolume: 2100, secondVolume: 2200, geh: 2.16, classification: "agree" },
+          { corridor: "Unselected Street", links: 2, firstVolume: 200, secondVolume: 600, geh: 20, classification: "diverge" },
+        ],
+      } } })),
+    } satisfies Awaited<ReturnType<typeof import("@/lib/reports/dual-demand-agreement").loadReportDualDemandAgreementPanel>>));
+
+    claimStatusInMock.mockResolvedValue({ data: [{ model_run_id: "saved-model", claim_status: "prototype_only" }], error: null });
+    const reportId = "72000000-0000-4000-8000-000000000001";
+    const campaignFiles = "/api/engagement/campaigns/campaign-1/reports?reportId=" + reportId;
+    const comparisons = "/api/reports/guided-comparisons?projectId=project-1";
+    const discovery = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      if (url === campaignFiles) return Response.json({
+        canWrite: true,
+        jobs: ["queued", "failed", "complete"].map((status) => ({
+          id: "export-" + status, report_id: reportId, status, phase: "review", scope: "public",
+          snapshot_sha256: "a".repeat(64), filters_json: {}, artifacts_json: [{ format: "csv" }],
+        })),
+      });
+      if (url === comparisons) return Response.json({ options: [] });
+      throw new Error("Unexpected report request");
+    });
+    try {
+      await renderReport("packet");
+
+      expectReportMembershipQuery();
+      expect(reportRunsSelectMock).toHaveBeenCalledWith("id, report_id, run_id, model_run_id, county_run_id, sort_order", { count: "exact" });
+      expect(modelRunsSelectMock).toHaveBeenCalledWith("id, run_title, engine_key, status");
+      expect(safetyIngestSelectMock).toHaveBeenCalledWith("id, source_label, created_at, crash_count, geocoded_count");
+      expect(claimStatusSelectMock).toHaveBeenCalledWith("model_run_id, claim_status");
+      expect(claimStatusInMock).toHaveBeenCalledWith("model_run_id", ["saved-model"]);
+      expect(savedEvidencePageMocks.agreement).toHaveBeenCalledWith(expect.objectContaining({
+        workspaceId: "workspace-1", projectId: "project-1", modelRunIds: ["saved-model"], reportMetadata: metadata,
+      }));
+      expect(await screen.findByRole("link", { name: "Download CSV" })).toHaveAttribute("href",
+        "/api/engagement/campaigns/campaign-1/reports/export-complete/download?format=csv");
+      expect(discovery).toHaveBeenCalledWith(campaignFiles);
+      if (access === "writer") {
+        expect(await screen.findByText("No ready guided snapshots are available for this project.")).toBeInTheDocument();
+        expect(discovery).toHaveBeenCalledWith(comparisons, expect.objectContaining({ signal: expect.anything() }));
+        expect(screen.getByRole("button", { name: "Cancel preparation" })).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Retry saved snapshot" })).toBeInTheDocument();
+        expect(screen.queryByRole("article", { name: "Saved report evidence" })).not.toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Save metadata" })).toBeInTheDocument();
+        const editor = screen.getByTestId("dual-demand-agreement-panel");
+        expect(within(editor).getByRole("checkbox", { name: /Loaded Avenue/ })).toBeChecked();
+        expect(within(editor).getByRole("checkbox", { name: /Unselected Street/ })).not.toBeChecked();
+        expect(editor).toHaveTextContent("60% agree on meaningful links");
+      } else {
+        const panel = screen.getByRole("article", { name: "Saved report evidence" });
+        expect(panel).toHaveTextContent(saved.snapshotId);
+        expect(panel).toHaveTextContent(saved.bindingSha256);
+        expect(panel).toHaveTextContent("Loaded dual demand");
+        expect(panel).toHaveTextContent("60% agree on meaningful links");
+        expect(panel).toHaveTextContent("Loaded screening result remains inconclusive.");
+        const values = within(panel).getByRole("region", { name: "Agreement for saved-model" });
+        expect(within(values).getByText("Loaded Avenue").closest("li")).toHaveTextContent("Selected in saved report. AequilibraE 2,100 · ActivitySim 2,200 · GEH 2.16 · Agree");
+        expect(within(values).getByText("Unselected Street").closest("li")).toHaveTextContent("Not selected in saved report");
+        expect(panel).toHaveTextContent("Loaded Avenue · saved-model");
+        expect(panel).toHaveTextContent("Loaded crash acquisition · 14 reported · 11 mappable");
+        expect(panel).toHaveTextContent("88000000-0000-4000-8000-000000000001. Selected preview details unavailable.");
+        expect(panel.querySelector("input, select, textarea, button, form")).toBeNull();
+        expect(guidedPageMocks.controls).not.toHaveBeenCalled();
+        expect(screen.queryByRole("button", { name: /Save metadata|generate.*packet/i })).not.toBeInTheDocument();
+        if (access === "permission error") expect(screen.getByText("Editing permissions could not be verified. Reload this page to try again.")).toBeInTheDocument();
+        expect(screen.queryByText(/PRIVATE saved evidence role failure/)).not.toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: /Cancel preparation|Retry saved snapshot/i })).not.toBeInTheDocument();
+        expect(discovery.mock.calls).toEqual([[campaignFiles]]);
+      }
+    } finally {
+      discovery.mockRestore();
+    }
+  });
+
   it.each(["packet", "evidence", "history"] as const)("loads a saved guided comparison on %s without full verification or worker bytes", async (tab) => {
     const saved = selectGuidedPageFixture();
     await renderReport(tab);
@@ -1056,6 +1500,29 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     expect(screen.queryByText(/KPI receipts, assumptions, population and artifact bytes match/)).not.toBeInTheDocument();
     if (tab === "packet") expect(screen.getByText("Saved binding checked; live evidence unassessed")).toBeInTheDocument();
     if (tab === "history") expect(screen.getByText(/Live files and their source history are unassessed on this page/)).toBeInTheDocument();
+  });
+
+  it("separates each scenario set and preserves its latest assumption, package, indicator and comparison dates", () => {
+    const ours = (day: number) => ({ scenario_set_id: "retained", updated_at: "2026-03-" + day + "T16:00:00.000Z" });
+    const other = { scenario_set_id: "another", updated_at: "2026-03-29T16:00:00.000Z", snapshot_at: "2026-03-28T16:00:00.000Z" };
+    const rows = {
+      assumptions: [other, ours(22), ours(21)],
+      packages: [ours(18), other],
+      indicators: [other, { ...ours(20), snapshot_at: "2026-03-19T16:00:00.000Z" }],
+      comparisons: [ours(17), ours(23), other],
+    };
+    expect(summarizeScenarioSources("retained", rows)).toEqual({
+      assumptionSetCount: 2, dataPackageCount: 1, indicatorSnapshotCount: 1, comparisonSnapshotCount: 2,
+      latestAssumptionSetUpdatedAt: "2026-03-22T16:00:00.000Z",
+      latestDataPackageUpdatedAt: "2026-03-18T16:00:00.000Z",
+      latestIndicatorSnapshotAt: "2026-03-19T16:00:00.000Z",
+      latestComparisonSnapshotUpdatedAt: "2026-03-23T16:00:00.000Z",
+    });
+    expect(summarizeScenarioSources("unrelated", rows)).toEqual({
+      assumptionSetCount: 0, dataPackageCount: 0, indicatorSnapshotCount: 0, comparisonSnapshotCount: 0,
+      latestAssumptionSetUpdatedAt: null, latestDataPackageUpdatedAt: null,
+      latestIndicatorSnapshotAt: null, latestComparisonSnapshotUpdatedAt: null,
+    });
   });
 
   it.each(["legacy", "explicit zero", "explicit unchanged", "set timestamp", "snapshot timestamp", "snapshot removed", "assumption timestamp", "assumption count", "package count", "indicator count", "comparison removed"])(
@@ -1345,7 +1812,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
         expect(screen.getByText("Review unassessed supporting evidence")).toBeInTheDocument();
         expect(screen.queryByText("Refresh supporting packet before final pursue language")).not.toBeInTheDocument();
         if (state === "gate-failed") {
-          expect(stageGateSelectMock).toHaveBeenCalledWith(expect.stringContaining("project_id"));
+          expect(stageGateSelectMock).toHaveBeenCalledWith("id, workspace_id, project_id, gate_id, decision, rationale, decided_at, missing_artifacts", { count: "exact" });
           expect(stageGateEqProjectMock).toHaveBeenCalledWith("project_id", "project-1");
         }
       }
@@ -1390,9 +1857,12 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
   });
 
   it("reads source metrics with linked summaries so the evidence view can enforce disclosure", async () => {
-    reportRunsOrderMock.mockResolvedValue({ data: [{ run_id: "run-1", sort_order: 0 }], error: null });
+    reportRunsOrderMock.mockResolvedValue({ count: 1, data: [{
+      id: "linked-run", report_id: "72000000-0000-4000-8000-000000000001",
+      run_id: "run-1", model_run_id: null, county_run_id: null, sort_order: 0,
+    }], error: null });
     await ReportDetailPage({ params: Promise.resolve({ reportId: "72000000-0000-4000-8000-000000000001" }) });
-    expect(runsSelectMock).toHaveBeenCalledWith("id, title, summary_text, metrics, created_at");
+    expect(runsSelectMock).toHaveBeenCalledWith("id, workspace_id, title, summary_text, metrics, created_at");
   });
 
   it("shows the engagement source, its public page access, and why the report exists", async () => {
@@ -1713,8 +2183,78 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
 
     expect(stageGateEqWorkspaceMock).toHaveBeenCalledWith("workspace_id", "workspace-1");
     expect(stageGateEqProjectMock).toHaveBeenCalledWith("project_id", "project-1");
-    expect(stageGateSelectMock.mock.calls[0]?.[0]).toContain("project_id");
+    expect(stageGateSelectMock).toHaveBeenCalledExactlyOnceWith("id, workspace_id, project_id, gate_id, decision, rationale, decided_at, missing_artifacts", { count: "exact" });
+    expect(stageGateOrderMock).toHaveBeenCalledExactlyOnceWith("decided_at", { ascending: false });
+    expect(stageGateIdOrderMock).toHaveBeenCalledExactlyOnceWith("id", { ascending: false });
+    expect(stageGateLimitMock).toHaveBeenCalledExactlyOnceWith(200);
+    expect(stageGateRangeMock).not.toHaveBeenCalled();
+    expect(workspaceSelectMock).toHaveBeenCalledWith(`id, name, slug, ${STAGE_GATE_BINDING_WORKSPACE_COLUMNS}`);
+    expect(workspaceEqMock).toHaveBeenCalledWith("id", "workspace-1");
   });
+
+  it("compares a genuinely empty decision history instead of marking it unreadable", async () => {
+    stageGateLimitMock.mockResolvedValueOnce({ data: [], count: 0, error: null });
+
+    await renderReport("history");
+
+    expect(screen.getByText("Stage gates")).toBeInTheDocument();
+    expect(screen.getByText(/Blocked G02_AGREEMENTS_PROCUREMENT_CIVIL_RIGHTS -> none/)).toBeInTheDocument();
+    expect(screen.getByText(/Next G02_AGREEMENTS_PROCUREMENT_CIVIL_RIGHTS -> G01_INITIATION_AUTHORIZATION/)).toBeInTheDocument();
+    expect(screen.queryByTestId("page-tab-unreadable-history")).not.toBeInTheDocument();
+    expect(stageGateRangeMock).not.toHaveBeenCalled();
+  });
+
+  it("finds a matching gate decision beyond the server row cap and checks every page query", async () => {
+    const rows = longStageGateHistory();
+    stageGateLimitMock.mockResolvedValueOnce({ data: rows.slice(0, 200), count: rows.length, error: null });
+    stageGateRangeMock.mockImplementation((from: number, to: number) =>
+      Promise.resolve({ data: rows.slice(from, to + 1), count: rows.length, error: null }));
+
+    await renderReport("history");
+
+    expect(screen.getByText(/Review counts and next steps still match the saved report snapshot/i)).toBeInTheDocument();
+    expect(stageGateLimitMock).toHaveBeenCalledExactlyOnceWith(200);
+    expect(stageGateRangeMock.mock.calls).toEqual([
+      [200, 399], [400, 599], [600, 799], [800, 999], [1_000, 1_199], [1_200, 1_399],
+    ]);
+    expect(stageGateSelectMock).toHaveBeenCalledTimes(7);
+    expect(stageGateSelectMock.mock.calls).toEqual(Array.from({ length: 7 }, () => [
+      "id, workspace_id, project_id, gate_id, decision, rationale, decided_at, missing_artifacts", { count: "exact" },
+    ]));
+    expect(stageGateEqWorkspaceMock.mock.calls).toEqual(Array.from({ length: 7 }, () => ["workspace_id", "workspace-1"]));
+    expect(stageGateEqProjectMock.mock.calls).toEqual(Array.from({ length: 7 }, () => ["project_id", "project-1"]));
+    expect(stageGateOrderMock.mock.calls).toEqual(Array.from({ length: 7 }, () => ["decided_at", { ascending: false }]));
+    expect(stageGateIdOrderMock.mock.calls).toEqual(Array.from({ length: 7 }, () => ["id", { ascending: false }]));
+    for (let index = 0; index < 7; index += 1) {
+      expect(stageGateOrderMock.mock.invocationCallOrder[index]).toBeLessThan(stageGateIdOrderMock.mock.invocationCallOrder[index]);
+    }
+    expect(screen.queryByTestId("page-tab-unreadable-history")).not.toBeInTheDocument();
+  });
+
+  it.each(["later page failed", "later page truncated", "count missing", "foreign workspace", "unordered page"] as const)(
+    "withholds stage drift when the complete decision history is unavailable: %s", async (failure) => {
+      const rows = failure.startsWith("later page") ? longStageGateHistory() : matchingStageGateDecisions();
+      const firstPage = rows.slice(0, 200);
+      if (failure === "foreign workspace") firstPage[0] = { ...firstPage[0], workspace_id: "other-workspace" };
+      if (failure === "unordered page") [firstPage[0], firstPage[1]] = [firstPage[1], firstPage[0]];
+      stageGateLimitMock.mockResolvedValueOnce({ data: firstPage,
+        count: failure === "count missing" ? null : rows.length, error: null });
+      stageGateRangeMock.mockResolvedValueOnce(failure === "later page failed"
+        ? { data: null, count: null, error: { message: "private stage query diagnostic" } }
+        : { data: rows.slice(200, 399), count: rows.length, error: null });
+
+      await renderReport("history");
+
+      expect(screen.queryByText("Stage gates")).not.toBeInTheDocument();
+      expect(screen.queryByText(/Review counts and next steps still match/i)).not.toBeInTheDocument();
+      expect(screen.getByTestId("page-tabs-unreadable-notice")).toHaveTextContent("History: the live stage-gate board");
+      expect(screen.getAllByText("Project records").length).toBeGreaterThan(0);
+      expect(screen.queryByText(/private stage query diagnostic/)).not.toBeInTheDocument();
+      expect(stageGateLimitMock).toHaveBeenCalledExactlyOnceWith(200);
+      if (failure.startsWith("later page")) expect(stageGateRangeMock).toHaveBeenCalledExactlyOnceWith(200, 399);
+      else expect(stageGateRangeMock).not.toHaveBeenCalled();
+    }
+  );
 
   it("does not report an unreadable live gate log as a packet that still matches", async () => {
     const stageUnreadableGateLog = () =>
@@ -1748,14 +2288,12 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     expect(
       screen.queryByText(/No live source drift is currently visible/i)
     ).not.toBeInTheDocument();
-    // And the gap is named, with the database's own reason, so the reader knows
-    // which check did not run.
+    // Name the unchecked source without exposing database diagnostics.
     expect(
       screen.getAllByText(/live stage-gate board could not be checked/i).length
     ).toBeGreaterThan(0);
-    expect(
-      screen.getAllByText(/permission denied for table "stage_gate_decisions"/i).length
-    ).toBeGreaterThan(0);
+    expect(screen.getAllByText(/complete project stage-gate decision history could not be read/i).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/permission denied for table "stage_gate_decisions"/i)).not.toBeInTheDocument();
   });
 
   it("builds the live drift board on the template the workspace is BOUND to, not the registry default", async () => {
@@ -1764,29 +2302,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     // under the bound template the drift row reports "still match" — while a
     // board built on any OTHER registered template would drop both decisions
     // (its gate ids match neither) and report gates lost since generation.
-    stageGateLimitMock.mockResolvedValueOnce({
-      data: [
-        {
-          id: "gate-decision-1",
-          project_id: "project-1",
-          gate_id: "G01_INITIATION_AUTHORIZATION",
-          decision: "PASS",
-          rationale: "Charter approved.",
-          decided_at: "2026-03-28T16:00:00.000Z",
-          missing_artifacts: [],
-        },
-        {
-          id: "gate-decision-2",
-          project_id: "project-1",
-          gate_id: "G02_AGREEMENTS_PROCUREMENT_CIVIL_RIGHTS",
-          decision: "HOLD",
-          rationale: "Civil rights plan is still missing.",
-          decided_at: "2026-03-28T18:12:00.000Z",
-          missing_artifacts: ["G02_E03"],
-        },
-      ],
-      error: null,
-    });
+    stageGateLimitMock.mockResolvedValueOnce({ data: matchingStageGateDecisions(), count: 2, error: null });
 
     await renderReport("history");
 
@@ -1823,29 +2339,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
       },
       error: null,
     });
-    stageGateLimitMock.mockResolvedValueOnce({
-      data: [
-        {
-          id: "gate-decision-1",
-          project_id: "project-1",
-          gate_id: "G01_INITIATION_AUTHORIZATION",
-          decision: "PASS",
-          rationale: "Charter approved.",
-          decided_at: "2026-03-28T16:00:00.000Z",
-          missing_artifacts: [],
-        },
-        {
-          id: "gate-decision-2",
-          project_id: "project-1",
-          gate_id: "G02_AGREEMENTS_PROCUREMENT_CIVIL_RIGHTS",
-          decision: "HOLD",
-          rationale: "Civil rights plan is still missing.",
-          decided_at: "2026-03-28T18:12:00.000Z",
-          missing_artifacts: ["G02_E03"],
-        },
-      ],
-      error: null,
-    });
+    stageGateLimitMock.mockResolvedValueOnce({ data: matchingStageGateDecisions(), count: 2, error: null });
 
     await renderReport("history");
 
@@ -1896,10 +2390,32 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     // ...and the gap is named: the BINDING row is what failed, not the log.
     expect(screen.getAllByText(/live stage-gate board could not be checked/i).length).toBeGreaterThan(0);
     expect(
-      screen.getAllByText(/workspace row that names the bound stage-gate template could not be read/i)
+      screen.getAllByText(/workspace review template could not be read/i)
         .length
     ).toBeGreaterThan(0);
+    const notice = screen.getByText("Part of this report could not be read").closest('[role="alert"]');
+    expect(notice).toHaveTextContent("The workspace review template could not be read.");
+    expect(screen.queryByText(/permission denied for table workspaces/i)).not.toBeInTheDocument();
+    expect(stageGateSelectMock).not.toHaveBeenCalled();
   });
+
+  it.each(["missing", "missing identity", "foreign identity"] as const)(
+    "withholds the comparison and decision query for a workspace binding with %s", async (state) => {
+      workspaceMaybeSingleMock.mockResolvedValueOnce({ data: state === "missing" ? null : {
+        ...(state === "foreign identity" ? { id: "foreign-workspace" } : {}),
+        name: "Unusable binding", slug: "unusable", stage_gate_template_id: "ca_stage_gates_v0_1",
+        home_country_code: "US", home_subdivision_code: "CA",
+      }, error: null });
+
+      await renderReport("history");
+
+      expect(screen.queryByText("Stage gates")).not.toBeInTheDocument();
+      expect(screen.getByTestId("page-tabs-unreadable-notice")).toHaveTextContent("History: the live stage-gate board");
+      expect(screen.getAllByText(/workspace review template could not be read/i).length).toBeGreaterThan(0);
+      expect(screen.getAllByText("Project records").length).toBeGreaterThan(0);
+      expect(stageGateSelectMock).not.toHaveBeenCalled();
+    }
+  );
 
   it("refuses to render default gates when the workspace names a template this deployment does not register", async () => {
     const stageUnregisteredTemplate = () =>
@@ -1930,7 +2446,9 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     await renderReport("packet");
 
     expect(screen.getAllByText(/live stage-gate board could not be checked/i).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/not_a_registered_template_v9/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/workspace uses a review template that is unavailable here/i).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/not_a_registered_template_v9/)).not.toBeInTheDocument();
+    expect(stageGateSelectMock).not.toHaveBeenCalled();
   });
 
   /**
@@ -2016,18 +2534,16 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
       ).toHaveLength(0);
       expect(screen.queryAllByText(/No live source drift is currently visible/i)).toHaveLength(0);
 
-      // (b) the failure is disclosed, by name and with the database's own
-      // message — this is an internal page, so the reader is the person who can
-      // act on it.
+      // Identify the unavailable source without disclosing a database message.
       expect(
         screen.getAllByText(/Part of this report could not be read/i).length
       ).toBeGreaterThan(0);
       expect(
         screen.getAllByText(/this report's generated packets/i).length
       ).toBeGreaterThan(0);
-      expect(
-        screen.getAllByText(/permission denied for table "report_artifacts"/i).length
-      ).toBeGreaterThan(0);
+      expect(document.body).not.toHaveTextContent(/permission denied for table "report_artifacts"/i);
+      expect(document.body).toHaveTextContent("If the problem continues, contact your workspace administrator.");
+      expect(document.body).not.toHaveTextContent("Technical detail for whoever runs this deployment");
       expect(
         screen.getAllByText(/could not be read, so neither the latest packet nor its freshness/i)
           .length
@@ -2067,12 +2583,11 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
       // could not be read.
       expect(notFoundMock).not.toHaveBeenCalled();
       expect(screen.getByText(/The report record could not be read/i)).toBeInTheDocument();
-      expect(
-        screen.getByText(/not a finding that the report was deleted or that it never existed/i)
-      ).toBeInTheDocument();
-      expect(
-        screen.getByText(/permission denied for table "reports"/i)
-      ).toBeInTheDocument();
+      expect(screen.getByText(/We could not confirm whether the report is still available/i)).toBeInTheDocument();
+      expect(screen.getByText(/Reload the page to try again/i)).toBeInTheDocument();
+      expect(screen.getByText(/contact your workspace administrator/i)).toBeInTheDocument();
+      expect(document.body).not.toHaveTextContent(/permission denied|table "reports"|report was deleted/i);
+      expect(document.querySelector("#report-controls")).toBeNull();
     });
 
     /**
@@ -2142,13 +2657,13 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
         screen.queryByText(/Funding counts, posture labels, and reimbursement state still match/i)
       ).not.toBeInTheDocument();
 
-      // (b) Disclosed by name, with the database's own message — internal page.
+      // Identify the unavailable source without disclosing a database message.
       expect(
         screen.getAllByText(/this project's live funding awards, opportunities and invoices/i).length
       ).toBeGreaterThan(0);
-      expect(
-        screen.getAllByText(/permission denied for table "funding_awards"/i).length
-      ).toBeGreaterThan(0);
+      expect(document.body).not.toHaveTextContent(/permission denied for table "funding_awards"/i);
+      expect(document.body).toHaveTextContent("If the problem continues, contact your workspace administrator.");
+      expect(document.body).not.toHaveTextContent("Technical detail for whoever runs this deployment");
     });
 
     it("still 404s on a genuine absence", async () => {

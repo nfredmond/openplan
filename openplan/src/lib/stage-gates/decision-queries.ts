@@ -1,29 +1,3 @@
-/**
- * The read side of the stage-gate cockpit — kept out of the project page so the
- * page stays a composition layer, in the same shape as
- * `src/lib/projects/budget-queries.ts` and `src/lib/aerial/queries.ts`.
- *
- * TWO THINGS THIS SEAM EXISTS TO GET RIGHT, both of which the inline read in the
- * page got wrong:
- *
- *   1. SCOPE. `stage_gate_decisions` gained `project_id` in 20260728000011. The
- *      read it replaced filtered on `workspace_id` alone, so a decision recorded
- *      while looking at one project rendered, identically, on every other
- *      project's board. That read as correct for exactly as long as a workspace
- *      had one project. Every reader of this table that presents a PROJECT'S
- *      board now scopes the same way — this loader, the assistant's project
- *      context, the report detail page and the packet generator — and
- *      `buildProjectStageGateSummary` refuses an unscoped decision set outright
- *      rather than leaving that a convention.
- *
- *   2. READ FAILURE. The page destructured only `data`, so a failed query and an
- *      empty log were the same value — and the board's empty-state copy, written
- *      for the second, stated the first as a compliance finding. The error is
- *      carried through to `decisionsUnavailable` here so the board can say "not
- *      readable" instead of "no decision recorded". See `src/lib/ui/read-failures.ts`
- *      for the general form of this rule.
- */
-
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   buildProjectStageGateSummary,
@@ -33,50 +7,155 @@ import {
 
 export type StageGateDecisionQuerySupabaseLike = Pick<SupabaseClient, "from">;
 
-/** Columns the board and the project timeline both read. */
+/** Scope columns are selected so a misrouted response cannot become a finding. */
 export const PROJECT_STAGE_GATE_DECISION_COLUMNS =
-  "id, project_id, gate_id, decision, rationale, decided_at, missing_artifacts";
+  "id, workspace_id, project_id, gate_id, decision, rationale, decided_at, missing_artifacts";
 
-/**
- * Whether a failed decision read is the pending-migration case.
- *
- * `project_id` arrived in 20260728000011, and code deploys ahead of migrations.
- * In that window the scoped read above fails, which is the right outcome — an
- * unscoped fallback would put another project's verdict on this board — but the
- * caller can then say WHICH migration is missing instead of reporting a generic
- * outage. `src/lib/ui/read-failures.ts` states the rule this follows: classify
- * first, collect what is left.
- *
- * Deliberately narrow. A permission failure or a policy change is NOT this, and
- * must keep reaching the generic "could not be read" path rather than telling an
- * operator to apply a migration that is already applied.
- */
+/** Classify the original reader error before presenting a sanitized message. */
 export function looksLikePendingStageGateProjectScope(
   message: string | null | undefined
 ): boolean {
   return /column .* does not exist|could not find the .* column|schema cache/i.test(message ?? "");
 }
 
-/**
- * How many decisions one board reads.
- *
- * The board keeps the LATEST decision per gate, so the window only has to be
- * deep enough to contain one decision for each gate of the bound template plus
- * the history above them. It is per-project now; when the same 200 covered a
- * whole workspace, a busy workspace could push a project's only decisions out of
- * the window and silently revert every gate to "no decision recorded".
- */
-const DEFAULT_DECISION_WINDOW = 200;
+const DECISION_PAGE_SIZE = 200;
+/** A larger history is explicitly unavailable until a bounded alternative exists. */
+export const MAX_PROJECT_STAGE_GATE_DECISIONS = 10_000;
+export const PROJECT_STAGE_GATE_DECISIONS_UNAVAILABLE =
+  "The complete project stage-gate decision history could not be read. Try again later.";
+
+export type ProjectStageGateDecisionRow = StageGateDecisionRow & {
+  id: string;
+  workspace_id: string;
+  project_id: string;
+};
+
+type DecisionReadError = { message: string; code?: string };
+export type ProjectStageGateDecisionReadResult = {
+  data: ProjectStageGateDecisionRow[] | null;
+  /** Internal audit detail. Do not render this message or code in the board. */
+  error: DecisionReadError | null;
+};
+
+function failedRead(message: string): ProjectStageGateDecisionReadResult {
+  return { data: null, error: { message, code: "STAGE_GATE_DECISIONS_INCOMPLETE" } };
+}
+
+function originalReadError(error: unknown): DecisionReadError {
+  if (typeof error !== "object" || error === null) {
+    return { message: typeof error === "string" ? error : "Stage-gate decision read failed." };
+  }
+  const detail = error as { message?: unknown; code?: unknown };
+  return {
+    message: typeof detail.message === "string" ? detail.message : "Stage-gate decision read failed.",
+    ...(typeof detail.code === "string" ? { code: detail.code } : {}),
+  };
+}
+
+function isDecisionRow(value: unknown): value is ProjectStageGateDecisionRow & { decided_at: string } {
+  if (typeof value !== "object" || value === null) return false;
+  const row = value as Record<string, unknown>;
+  return (
+    typeof row.id === "string" && row.id.trim().length > 0 &&
+    typeof row.workspace_id === "string" && typeof row.project_id === "string" &&
+    typeof row.gate_id === "string" && row.gate_id.trim().length > 0 &&
+    (row.decision === "PASS" || row.decision === "HOLD") &&
+    (row.rationale === null || typeof row.rationale === "string") &&
+    typeof row.decided_at === "string" &&
+    (row.missing_artifacts === null || (
+      Array.isArray(row.missing_artifacts) &&
+      row.missing_artifacts.every((item: unknown) => typeof item === "string")
+    ))
+  );
+}
+
+/** Preserve PostgreSQL microseconds when checking the two-column sort order. */
+function decisionTime(value: string): { milliseconds: number; microseconds: number } | null {
+  const match = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.(\d{1,6}))?(?:Z|[+-]\d{2}:\d{2})$/.exec(value);
+  const milliseconds = Date.parse(value);
+  if (!match || !Number.isFinite(milliseconds)) return null;
+  return { milliseconds, microseconds: Number((match[1] ?? "").padEnd(6, "0").slice(3)) };
+}
 
 /**
- * A decision row as this loader reads it. `id` is carried on top of the summary
- * builder's shape because the project timeline keys its entries by it — the
- * builder itself has no use for an id and deliberately does not require one.
+ * Read the complete scoped history, or return no rows and an explicit failure.
+ * Every page repeats scope, exact count and deterministic ordering. Counts,
+ * lengths, identities and boundaries catch incomplete or overlapping pages.
+ * These checks do not provide a transaction snapshot across requests: concurrent
+ * replacement with an unchanged count can still require a later refresh.
+ * Decisions remain independent of template binding, preserving rebind semantics.
  */
-export type ProjectStageGateDecisionRow = StageGateDecisionRow & { id: string };
+export async function readProjectStageGateDecisions(
+  supabase: StageGateDecisionQuerySupabaseLike,
+  input: { workspaceId: string; projectId: string }
+): Promise<ProjectStageGateDecisionReadResult> {
+  if (
+    typeof input.workspaceId !== "string" || !input.workspaceId.trim() ||
+    typeof input.projectId !== "string" || !input.projectId.trim()
+  ) {
+    return failedRead("Stage-gate decisions require a workspace and project scope.");
+  }
+
+  const decisions: ProjectStageGateDecisionRow[] = [];
+  const seen = new Set<string>();
+  let expectedCount: number | null = null;
+  let previous: { id: string; milliseconds: number; microseconds: number } | null = null;
+  try {
+    for (let offset = 0; offset < MAX_PROJECT_STAGE_GATE_DECISIONS; offset += DECISION_PAGE_SIZE) {
+      const query = supabase
+        .from("stage_gate_decisions")
+        .select(PROJECT_STAGE_GATE_DECISION_COLUMNS, { count: "exact" })
+        .eq("workspace_id", input.workspaceId)
+        .eq("project_id", input.projectId)
+        .order("decided_at", { ascending: false })
+        .order("id", { ascending: false });
+      const result = await (offset === 0
+        ? query.limit(DECISION_PAGE_SIZE)
+        : query.range(offset, offset + DECISION_PAGE_SIZE - 1));
+      if (result.error) return { data: null, error: originalReadError(result.error) };
+      const count = result.count;
+      if (typeof count !== "number" || !Number.isSafeInteger(count) || count < 0) {
+        return failedRead("The stage-gate decision count is unavailable or invalid.");
+      }
+      if (count > MAX_PROJECT_STAGE_GATE_DECISIONS) {
+        return failedRead("The project stage-gate decision history exceeds the supported read limit.");
+      }
+      if (expectedCount !== null && count !== expectedCount) {
+        return failedRead("The project stage-gate decision count changed while reading history.");
+      }
+      expectedCount = count;
+      if (!Array.isArray(result.data) || result.data.length !== Math.min(DECISION_PAGE_SIZE, count - offset)) {
+        return failedRead("The project stage-gate decision page does not match its exact count.");
+      }
+      for (const row of result.data as unknown[]) {
+        if (!isDecisionRow(row)) return failedRead("The project stage-gate decision history contains an invalid row.");
+        if (row.workspace_id !== input.workspaceId || row.project_id !== input.projectId) {
+          return failedRead("The stage-gate decision response does not match the requested scope.");
+        }
+        if (seen.has(row.id)) return failedRead("The project stage-gate decision history contains duplicate rows.");
+        const time = decisionTime(row.decided_at);
+        if (!time) return failedRead("The project stage-gate decision history contains an invalid decision time.");
+        if (previous && (
+          previous.milliseconds < time.milliseconds ||
+          (previous.milliseconds === time.milliseconds && previous.microseconds < time.microseconds) ||
+          (previous.milliseconds === time.milliseconds && previous.microseconds === time.microseconds && previous.id <= row.id)
+        )) {
+          return failedRead("The project stage-gate decision history is not in the requested order.");
+        }
+        seen.add(row.id);
+        previous = { id: row.id, ...time };
+        decisions.push(row);
+      }
+      if (decisions.length === expectedCount) return { data: decisions, error: null };
+    }
+    return failedRead("The complete project stage-gate decision history could not be established within the read limit.");
+  } catch (error: unknown) {
+    return { data: null, error: originalReadError(error) };
+  }
+}
 
 export type ProjectStageGateBoardData = {
-  /** Rows as read, for surfaces that need the decisions themselves (the timeline). */
+  /** The bounded activity history. The summary uses the complete decision set. */
   decisions: ProjectStageGateDecisionRow[];
   summary: ProjectStageGateSummary;
 };
@@ -86,22 +165,9 @@ export async function loadProjectStageGateBoard(
   input: {
     workspaceId: string;
     projectId: string;
-    /**
-     * The template the workspace is BOUND to. REQUIRED: the caller states which
-     * template this board renders under, resolved from the workspace row via
-     * `resolveWorkspaceStageGateBinding` — the loader does not guess, and there
-     * is no registry-default fallback (that fallback is how a second registered
-     * template made three surfaces render the default's gate vocabulary over a
-     * differently-bound workspace's decisions).
-     *
-     * `null` is the caller saying "I resolved the binding and it did not
-     * resolve" — the workspace names a template this deployment does not
-     * register. The loader refuses rather than substituting any other
-     * template, because the board it would build is wrong in a way no reader
-     * can see. Callers that can degrade should not call the loader in that
-     * case; they should report the board unavailable.
-     */
+    /** Resolve the workspace binding explicitly. Null refuses any substitution. */
     templateId: string | null;
+    /** Maximum activity rows. This does not limit the decisions used by the board. */
     limit?: number;
   }
 ): Promise<ProjectStageGateBoardData> {
@@ -114,23 +180,15 @@ export async function loadProjectStageGateBoard(
     );
   }
 
-  const result = await supabase
-    .from("stage_gate_decisions")
-    .select(PROJECT_STAGE_GATE_DECISION_COLUMNS)
-    .eq("workspace_id", input.workspaceId)
-    .eq("project_id", input.projectId)
-    .order("decided_at", { ascending: false })
-    .limit(input.limit ?? DEFAULT_DECISION_WINDOW);
-
-  const decisions = (result.error ? [] : (result.data ?? [])) as ProjectStageGateDecisionRow[];
-
+  const result = await readProjectStageGateDecisions(supabase, input);
+  const completeDecisions = result.data ?? [];
   return {
-    decisions,
-    summary: buildProjectStageGateSummary(decisions, {
+    decisions: completeDecisions.slice(0, input.limit ?? DECISION_PAGE_SIZE),
+    summary: buildProjectStageGateSummary(completeDecisions, {
       templateId,
       projectId: input.projectId,
       decisionsUnavailable: result.error
-        ? { reason: result.error.message || "no message reported" }
+        ? { reason: PROJECT_STAGE_GATE_DECISIONS_UNAVAILABLE }
         : null,
     }),
   };

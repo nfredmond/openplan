@@ -1,3 +1,4 @@
+import { reportReviewScope } from "@/lib/projects/report-review-scope";
 import {
   summarizeBillingInvoiceRecords,
   type BillingInvoiceRecordLike,
@@ -146,7 +147,7 @@ export function buildProjectControlsSummary(
   )[0] ?? null;
   const reportReadUnavailable = reportSummary?.readState === "unreadable" || reportSummary?.readState === "schema_pending";
   const reportUnassessedCount = reportSummary?.unassessedCount ?? 0;
-  const reportScope = reportSummary?.reviewedReportCount === undefined ? "" : `Among the ${reportSummary.reviewedReportCount} most recent reports, `;
+  const reportScope = reportReviewScope(reportSummary?.reviewedReportCount);
   const reportRefreshRecommendedCount = reportSummary?.refreshRecommendedCount ?? 0;
   const reportNoPacketCount = reportSummary?.noPacketCount ?? 0;
   const reportGovernanceHoldCount = reportSummary?.governanceHoldCount ?? 0;
@@ -235,7 +236,9 @@ export function buildProjectControlsSummary(
   const attentionSummary = {
     reportPackets: {
       count: reportAttentionCount,
-      detail: `${reportScope}review flagged evidence, freshness, missing packets and governance holds before delivery review.`,
+      detail: reportSummary?.reviewedReportCount === 0
+        ? "No recent reports were reviewed for evidence, freshness, missing packets or governance holds before delivery review."
+        : `${reportScope}review flagged evidence, freshness, missing packets and governance holds before delivery review.`,
       targetId: PROJECT_CONTROL_TARGET_IDS.report,
       targetRowId: recommendedReportRowId,
     },

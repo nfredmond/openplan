@@ -1,7 +1,9 @@
 import { exactCountResult } from "./helpers/exact-count-result";
 import { pagingFake } from "./helpers/paging-fake";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { readActiveWorkspaceId } from "@/lib/workspaces/active-workspace";
+vi.mock("@/lib/workspaces/active-workspace", () => ({ readActiveWorkspaceId: vi.fn() }));
 
 // The real server-page binding helper retains its production server boundary.
 vi.mock("server-only", () => ({}));
@@ -42,6 +44,7 @@ vi.mock("@/lib/reports/guided-comparison-server", () => ({
  * shape, because a test that doubles the loader tests the renderer.
  */
 
+const accessControlState = vi.hoisted(() => ({ real: false }));
 const createClientMock = vi.fn();
 const notFoundMock = vi.fn(() => {
   throw new Error("notFound");
@@ -85,8 +88,8 @@ const ARTIFACT_ROW = {
   storage_path: null,
   file_url: null,
   generated_at: "2026-05-01T12:00:00.000Z",
-  content_html: "<p>packet</p>",
   metadata_json: {
+    htmlContent: "<p>packet</p>",
     sourceContext: {
       enabledSectionKeys: ["fiscal_constraint", "project_list"],
       chapterCount: 9,
@@ -133,6 +136,11 @@ const rtpCycleMaybeSingleMock = vi.fn();
 const rtpCycleEqMock = vi.fn(() => ({ maybeSingle: rtpCycleMaybeSingleMock }));
 const rtpCycleSelectMock = vi.fn(() => ({ eq: rtpCycleEqMock }));
 
+const membershipMaybeSingleMock = vi.fn();
+const membershipEqUserMock = vi.fn(() => ({ maybeSingle: membershipMaybeSingleMock }));
+const membershipEqWorkspaceMock = vi.fn(() => ({ eq: membershipEqUserMock }));
+const membershipSelectMock = vi.fn((_columns: string) => ({ eq: membershipEqWorkspaceMock }));
+
 const workspaceMaybeSingleMock = vi.fn();
 const workspaceEqMock = vi.fn(() => ({ maybeSingle: workspaceMaybeSingleMock }));
 const workspaceSelectMock = vi.fn(() => ({ eq: workspaceEqMock }));
@@ -141,7 +149,7 @@ const sectionsOrderMock = vi.fn();
 const sectionsEqMock = vi.fn(() => ({ order: sectionsOrderMock }));
 const sectionsSelectMock = vi.fn(() => ({ eq: sectionsEqMock }));
 
-const reportRunsOrderMock = vi.fn(async () => ({ data: [], error: null }));
+const reportRunsOrderMock = vi.fn(async () => ({ data: [], count: 0, error: null }));
 const reportRunsEqMock = vi.fn(() => ({ order: reportRunsOrderMock }));
 const reportRunsSelectMock = vi.fn(() => ({ eq: reportRunsEqMock }));
 
@@ -185,6 +193,7 @@ const rtpBillingInvoicesInMock = vi.fn();
 const rtpBillingInvoicesSelectMock = vi.fn(() => ({ in: (...args: unknown[]) => rtpBillingInvoicesInMock(...args).then(exactCountResult) }));
 
 const fromMock = vi.fn((table: string) => {
+  if (table === "workspace_members") return { select: membershipSelectMock };
   if (table === "reports") return { select: reportSelectMock };
   if (table === "projects") return { select: projectSelectMock };
   if (table === "rtp_cycles") return { select: rtpCycleSelectMock };
@@ -230,13 +239,17 @@ vi.mock("@/lib/operations/workspace-summary", async () => {
   };
 });
 
-vi.mock("@/components/reports/report-detail-controls", () => ({
-  ReportDetailControls: () => null,
-}));
+vi.mock("@/components/reports/report-detail-controls", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/components/reports/report-detail-controls")>();
+  return { ReportDetailControls: (props: Parameters<typeof actual.ReportDetailControls>[0]) =>
+    accessControlState.real ? <actual.ReportDetailControls {...props} /> : null };
+});
 
-vi.mock("@/components/reports/rtp-report-section-controls", () => ({
-  RtpReportSectionControls: () => null,
-}));
+vi.mock("@/components/reports/rtp-report-section-controls", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/components/reports/rtp-report-section-controls")>();
+  return { RtpReportSectionControls: (props: Parameters<typeof actual.RtpReportSectionControls>[0]) =>
+    accessControlState.real ? <actual.RtpReportSectionControls {...props} /> : null };
+});
 
 import ReportDetailPage from "@/app/(app)/reports/[reportId]/page";
 
@@ -247,8 +260,13 @@ async function renderPage() {
 describe("the RTP branch of the report detail page does not publish a failed read as drift", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    accessControlState.real = false;
     engagementItemsPaging.reset();
+    vi.mocked(readActiveWorkspaceId).mockResolvedValue("workspace-a");
 
+    membershipMaybeSingleMock.mockReset().mockResolvedValue({
+      data: { workspace_id: "workspace-1", user_id: "user-1", role: "member" }, error: null,
+    });
     createClientMock.mockResolvedValue({
       auth: { getUser: authGetUserMock },
       from: fromMock,
@@ -339,6 +357,63 @@ describe("the RTP branch of the report detail page does not publish a failed rea
    * the live reads did — so asserting on a label would have passed with the row
    * withheld and proved nothing. Only `compareCountMetric` emits "Still 42."
    */
+  function expectRtpMembershipQuery() {
+    expect(readActiveWorkspaceId).not.toHaveBeenCalled();
+    expect(membershipSelectMock).toHaveBeenCalledWith("workspace_id, user_id, role");
+    expect(membershipEqWorkspaceMock).toHaveBeenCalledWith("workspace_id", "workspace-1");
+    expect(membershipEqUserMock).toHaveBeenCalledWith("user_id", "user-1");
+    expect(membershipMaybeSingleMock).toHaveBeenCalledTimes(1);
+  }
+
+  it.each(["owner", "admin", "member"])("renders RTP report and section editors for the report workspace %s", async (role) => {
+    accessControlState.real = true;
+    membershipMaybeSingleMock.mockResolvedValue({ data: { workspace_id: "workspace-1", user_id: "user-1", role }, error: null });
+    await renderPage();
+    expectRtpMembershipQuery();
+    expect(screen.getByRole("button", { name: "Save metadata" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^(Re)?generate (HTML|PDF) packet$/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Save.*section/i })).toBeInTheDocument();
+    expect(screen.getAllByRole("checkbox")).toHaveLength(2);
+  });
+
+  it.each(["viewer", "reader", "absent", "error", "throw", "wrong workspace", "wrong user", "malformed role"])(
+    "retains RTP packet access without editors when membership is %s", async (fault) => {
+      accessControlState.real = true;
+      const member = { workspace_id: "workspace-1", user_id: "user-1", role: "owner" as unknown };
+      if (fault === "viewer" || fault === "reader") member.role = fault;
+      if (fault === "wrong workspace") member.workspace_id = "workspace-a";
+      if (fault === "wrong user") member.user_id = "another-user";
+      if (fault === "malformed role") member.role = 42;
+      if (fault === "throw") membershipMaybeSingleMock.mockRejectedValueOnce(new Error("PRIVATE RTP membership diagnostic"));
+      else membershipMaybeSingleMock.mockResolvedValueOnce({ data: fault === "absent" ? null : member,
+        error: fault === "error" ? { message: "PRIVATE RTP membership diagnostic" } : null });
+      await renderPage();
+      expectRtpMembershipQuery();
+      expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+      expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Save metadata|generate.*packet|Save.*section|preset/i })).not.toBeInTheDocument();
+      for (const id of ["report-controls", "detail-title", "detail-summary", "detail-status"]) {
+        expect(document.getElementById(id)).toBeInTheDocument();
+      }
+      expect(screen.getByRole("link", { name: "Download HTML" })).toHaveAttribute("href",
+        "/api/reports/72000000-0000-4000-8000-000000000001/artifacts/artifact-1/download");
+      expect(screen.getByRole("link", { name: "Open compiled digital RTP" })).toHaveAttribute("href", "/rtp/cycle-1/document");
+      expect(screen.getByText("Fiscal constraint", { selector: "span" }).parentElement).toHaveTextContent("Included | Order 2");
+      expect(screen.getAllByText(/Still 42\./).length).toBeGreaterThan(0);
+      expect(screen.queryByText(/PRIVATE RTP membership diagnostic/)).not.toBeInTheDocument();
+      if (!["viewer", "reader", "absent"].includes(fault)) {
+        expect(screen.getByText("Editing permissions could not be verified. Reload this page to try again.")).toBeInTheDocument();
+      }
+    });
+
+  it("names an unavailable workspace review template in the regional report notice", async () => {
+    workspaceMaybeSingleMock.mockResolvedValueOnce({ data: null, error: { message: "private workspace diagnostic" } });
+    await renderPage();
+    const notice = screen.getByText("Part of this report could not be read").closest('[role="alert"]');
+    expect(notice).toHaveTextContent("The workspace review template could not be read.");
+    expect(document.body).not.toHaveTextContent("private workspace diagnostic");
+  });
+
   it("still publishes the ordinary drift verdicts when every read SUCCEEDS", async () => {
     await renderPage();
 
@@ -385,15 +460,14 @@ describe("the RTP branch of the report detail page does not publish a failed rea
       screen.queryByText(/Funding posture was not captured on both sides/i)
     ).not.toBeInTheDocument();
 
-    // (b) Disclosed by name, said plainly to be a failed read. Internal page, so
-    // the database's own message is shown to the person who can act on it.
+    // Identify the unavailable source without disclosing a database message.
     expect(screen.getAllByText(/Part of this report could not be read/i).length).toBeGreaterThan(0);
     expect(
       screen.getAllByText(/the funding awards on the projects in this RTP cycle/i).length
     ).toBeGreaterThan(0);
-    expect(
-      screen.getAllByText(/permission denied for table "funding_awards"/i).length
-    ).toBeGreaterThan(0);
+    expect(document.body).not.toHaveTextContent(/permission denied for table "funding_awards"/i);
+    expect(document.body).toHaveTextContent("If the problem continues, contact your workspace administrator.");
+    expect(document.body).not.toHaveTextContent("Technical detail for whoever runs this deployment");
 
     // (c) The rows whose reads DID succeed are still published. Withholding the
     // whole table would be its own defect: a planner losing the drift they can
@@ -473,6 +547,115 @@ describe("the RTP branch of the report detail page does not publish a failed rea
     expect(
       screen.getAllByText(/the public comments on this RTP cycle/i).length
     ).toBeGreaterThan(0);
+  });
+
+  it.each(["owner", "viewer", "unverified"])("gives achievable empty regional packet guidance as %s", async (role) => {
+    accessControlState.real = true;
+    membershipMaybeSingleMock.mockResolvedValueOnce({
+      data: role === "unverified" ? null : { workspace_id: "workspace-1", user_id: "user-1", role },
+      error: role === "unverified" ? { message: "private permission diagnostic" } : null,
+    });
+    reportMaybeSingleMock.mockResolvedValueOnce({
+      data: { ...REPORT_ROW, generated_at: null, latest_artifact_kind: null }, error: null,
+    });
+    sectionsOrderMock.mockResolvedValueOnce({ data: [], error: null });
+    artifactsOrderMock.mockResolvedValueOnce({ data: [], error: null });
+
+    await renderPage();
+
+    expect(screen.getByText("Enabled sections: 0")).toBeInTheDocument();
+    expect(screen.getByText("Artifacts: 0")).toBeInTheDocument();
+    expect(screen.getByText("No sections configured")).toBeInTheDocument();
+    expect(screen.getByText("This packet record has no sections yet.")).toBeInTheDocument();
+    expect(screen.getByText("No packet artifacts yet")).toBeInTheDocument();
+    expect(screen.getByText("No generated HTML yet")).toBeInTheDocument();
+    expect(screen.queryByText(/Saved report (files|sections) could not be read/)).not.toBeInTheDocument();
+    if (role === "owner") {
+      expect(screen.getByText("Use the generation control to save the first packet file.")).toBeInTheDocument();
+      expect(screen.getByText("Use the generation control to save an HTML packet preview.")).toBeInTheDocument();
+      expect(screen.getByText("Tune packet structure here, then reset back to the current cycle-stage preset when needed.")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /^(Re)?generate (HTML|PDF) packet$/i })).toBeInTheDocument();
+      expect(screen.queryByText("A workspace editor can generate the first packet file.")).not.toBeInTheDocument();
+    } else {
+      expect(screen.getByText("A workspace editor can generate the first packet file.")).toBeInTheDocument();
+      expect(screen.getByText("A workspace editor can generate an HTML packet preview.")).toBeInTheDocument();
+      expect(screen.getByText("Review the saved section order and inclusion below.")).toBeInTheDocument();
+      expect(screen.queryByText(/Use the generation control/)).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /generate.*packet/i })).not.toBeInTheDocument();
+    }
+    expect(document.body).not.toHaveTextContent("private permission diagnostic");
+  });
+
+  it.each(["owner", "viewer"])("withholds empty regional section claims after a failed read as %s", async (role) => {
+    accessControlState.real = true;
+    membershipMaybeSingleMock.mockResolvedValueOnce({ data: { workspace_id: "workspace-1", user_id: "user-1", role }, error: null });
+    sectionsOrderMock.mockResolvedValueOnce({ data: null, error: { message: "private section diagnostic" } });
+
+    await renderPage();
+
+    expect(screen.getByText("Enabled sections: Unavailable")).toBeInTheDocument();
+    expect(screen.queryByText("Enabled sections: 0")).not.toBeInTheDocument();
+    const structure = screen.getByRole("heading", { name: "Packet structure" }).closest("article")!;
+    expect(structure).toHaveTextContent("Section order and inclusion could not be read.");
+    expect(structure).toHaveTextContent("Saved report sections could not be read. Reload this page to try again.");
+    expect(within(structure).queryByText("No sections configured")).not.toBeInTheDocument();
+    expect(structure).not.toHaveTextContent("This packet record has no sections yet.");
+    expect(structure).not.toHaveTextContent(/Tune packet structure|Review the saved section order/);
+    expect(screen.getByText("Artifacts: 1")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Download HTML" })).toHaveAttribute("href",
+      "/api/reports/72000000-0000-4000-8000-000000000001/artifacts/artifact-1/download");
+    expect(screen.getAllByText(/Still 42\./).length).toBeGreaterThan(0);
+    expect(screen.getByText("Section composition at generation time").nextElementSibling).toHaveTextContent("fiscal_constraint, project_list");
+    expect(artifactsSelectMock).toHaveBeenCalledWith("id, artifact_kind, generated_at, storage_path, metadata_json");
+    expect(screen.getByTitle("Latest report artifact preview")).toHaveAttribute("srcdoc", ARTIFACT_ROW.metadata_json.htmlContent);
+    expect(document.body).not.toHaveTextContent("private section diagnostic");
+  });
+
+  it.each(["owner", "viewer"])("withholds empty regional file claims after a failed read as %s", async (role) => {
+    accessControlState.real = true;
+    membershipMaybeSingleMock.mockResolvedValueOnce({ data: { workspace_id: "workspace-1", user_id: "user-1", role }, error: null });
+    reportMaybeSingleMock.mockResolvedValueOnce({
+      data: { ...REPORT_ROW, generated_at: null, latest_artifact_kind: null }, error: null,
+    });
+    artifactsOrderMock.mockResolvedValueOnce({ data: null, error: { message: "private file diagnostic" } });
+
+    await renderPage();
+
+    expect(screen.getByText("Artifacts: Unavailable")).toBeInTheDocument();
+    expect(screen.queryByText("Artifacts: 0")).not.toBeInTheDocument();
+    const history = screen.getByRole("heading", { name: "Generation history" }).closest("article")!;
+    const preview = screen.getByRole("heading", { name: "Latest HTML packet" }).closest("article")!;
+    expect(history).toHaveTextContent("Saved report files could not be read. Reload this page to try again.");
+    expect(preview).toHaveTextContent("The HTML preview is unavailable because saved report files could not be read. Reload this page to try again.");
+    expect(within(history).queryByText("No packet artifacts yet")).not.toBeInTheDocument();
+    expect(within(preview).queryByText("No generated HTML yet")).not.toBeInTheDocument();
+    expect(history).not.toHaveTextContent(/generation control|editor can generate/);
+    expect(preview).not.toHaveTextContent(/generation control|editor can generate/);
+    expect(screen.getByText("Enabled sections: 2")).toBeInTheDocument();
+    expect(screen.getByText("Fiscal constraint", { selector: "span" })).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent("private file diagnostic");
+  });
+
+  it.each(["html", "pdf"])("keeps saved regional files accessible without a preview for %s", async (kind) => {
+    membershipMaybeSingleMock.mockResolvedValueOnce({ data: { workspace_id: "workspace-1", user_id: "user-1", role: "viewer" }, error: null });
+    artifactsOrderMock.mockResolvedValueOnce({
+      data: [{ ...ARTIFACT_ROW, artifact_kind: kind, metadata_json: { ...ARTIFACT_ROW.metadata_json, htmlContent: null } }],
+      error: null,
+    });
+
+    await renderPage();
+
+    expect(screen.getByText("Artifacts: 1")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: `Download ${kind.toUpperCase()}` })).toHaveAttribute("href",
+      "/api/reports/72000000-0000-4000-8000-000000000001/artifacts/artifact-1/download");
+    expect(screen.getByText("HTML preview unavailable")).toBeInTheDocument();
+    expect(screen.queryByTitle("Latest report artifact preview")).not.toBeInTheDocument();
+    expect(screen.getByText("Saved packet files remain available in Generation history.")).toBeInTheDocument();
+    expect(screen.queryByText("No generated HTML yet")).not.toBeInTheDocument();
+    expect(screen.queryByText("No packet artifacts yet")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Use the generation control|editor can generate/)).not.toBeInTheDocument();
+    expect(screen.getAllByText(/Still 42\./).length).toBeGreaterThan(0);
+    expect(screen.getByText("Section composition at generation time").nextElementSibling).toHaveTextContent("fiscal_constraint, project_list");
   });
 
   it("does not present an unread section list as no sections configured", async () => {

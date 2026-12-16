@@ -7,6 +7,7 @@ import { ChevronDown, ChevronRight, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
+  RTP_PRIORITY_CRITERIA,
   RTP_PRIORITY_LEVELS,
   RTP_PRIORITY_LEVEL_LABEL,
   RTP_PRIORITY_RATING_SCALE,
@@ -56,7 +57,9 @@ export function RtpPriorityScoreEditor({
   modelingEvidence,
   evidenceRunDisclosure,
   safetyEvidence,
+  safetyNotice,
   criteria,
+  canWrite,
 }: {
   projectId: string;
   linkId: string;
@@ -82,12 +85,15 @@ export function RtpPriorityScoreEditor({
    * because it appears in a second plan cycle.
    */
   safetyEvidence: RtpSafetyEvidence | null;
+  safetyNotice?: string | null;
   /**
    * The criteria with the policy bases this workspace's jurisdiction may cite.
    * Passed in rather than imported: importing the taxonomy directly is what let
    * this editor show California statutes to every agency in the country.
    */
   criteria: readonly ResolvedRtpPriorityCriterion[];
+  /** Whether this member has plans.write. Saved scores and evidence remain readable. */
+  canWrite: boolean;
 }) {
   const router = useRouter();
   const [scores, setScores] = useState<RtpPriorityScores>(initialScores ?? {});
@@ -98,6 +104,7 @@ export function RtpPriorityScoreEditor({
   const [savingEvidence, setSavingEvidence] = useState(false);
 
   async function saveEvidenceRun(runId: string | null) {
+    if (!canWrite) return;
     setSavingEvidence(true);
     setError(null);
     try {
@@ -122,10 +129,13 @@ export function RtpPriorityScoreEditor({
     }
   }
 
-  const rationale = useMemo(() => buildRtpPriorityRationale(scores, criteria), [scores, criteria]);
+  const visibleScores = canWrite ? scores : initialScores;
+  const rationale = useMemo(() => buildRtpPriorityRationale(visibleScores, criteria), [visibleScores, criteria]);
+  const partial = rationale.summary.scoredCriteria > 0 && rationale.summary.scoredCriteria < RTP_PRIORITY_CRITERIA.length;
   const dirty = useMemo(() => serialize(scores) !== serialize(initialScores ?? {}), [scores, initialScores]);
 
   function setRating(key: string, value: number) {
+    if (!canWrite) return;
     setScores((prev) => {
       const next = { ...prev };
       if (value <= 0) delete next[key];
@@ -135,6 +145,7 @@ export function RtpPriorityScoreEditor({
   }
 
   async function save() {
+    if (!canWrite) return;
     setSaving(true);
     setError(null);
     try {
@@ -163,10 +174,11 @@ export function RtpPriorityScoreEditor({
           className="inline-flex items-center gap-1.5 text-left text-xs font-semibold text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {open ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-          Priority scoring: the &ldquo;why&rdquo;
+          Priority scoring and evidence
         </button>
-        <StatusBadge tone={priorityTierTone(rationale.summary.tier)}>
-          {rationale.summary.composite}/100 · {priorityTierLabel(rationale.summary.tier)}
+        <StatusBadge tone={partial ? "neutral" : priorityTierTone(rationale.summary.tier)}>
+          {rationale.summary.scoredCriteria > 0 ? `${rationale.summary.composite}/100 · ` : null}
+          {partial ? "Partial score" : priorityTierLabel(rationale.summary.tier)}
         </StatusBadge>
       </div>
 
@@ -181,51 +193,66 @@ export function RtpPriorityScoreEditor({
                 className="inline-flex items-center gap-1 rounded border border-border/60 bg-muted/30 px-2 py-0.5 text-label text-muted-foreground"
               >
                 {RTP_PRIORITY_LEVEL_LABEL[level]}
-                <strong className="text-foreground">{rationale.summary.byLevel[level]}/100</strong>
+                <strong className="text-foreground">
+                  {rationale.drivers.some((driver) => driver.level === level)
+                    ? `${rationale.summary.byLevel[level]}/100`
+                    : "Unrated"}
+                </strong>
               </span>
             ))}
           </div>
 
           <div className="rounded-md border border-border/60 bg-muted/20 p-2.5">
-            <label
-              htmlFor={`evidence-run-${linkId}`}
-              className="text-label font-semibold text-muted-foreground"
-            >
-              Representative model run (VMT/GHG evidence)
-            </label>
-            <select
-              id={`evidence-run-${linkId}`}
-              value={evidenceRunId}
-              onChange={(event) => {
-                const next = event.target.value;
-                setEvidenceRunId(next);
-                void saveEvidenceRun(next || null);
-              }}
-              disabled={savingEvidence}
-              className="mt-1 h-9 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <option value="">No run linked: VMT/GHG scored by planner judgment</option>
-              {evidenceRunId && !availableRuns.some((run) => run.id === evidenceRunId) && evidenceRunDisclosure ? (
-                // The cited run is not in the picker window (older, or no longer
-                // succeeded). Without this option the select would silently show
-                // "No run linked" while a citation exists. Disclosure, not a block.
-                <option value={evidenceRunId}>
-                  {modelingEvidence?.runTitle ?? "Currently cited run"}: {formatRtpEvidenceRunDisclosureLine(evidenceRunDisclosure)}
-                </option>
-              ) : null}
-              {availableRuns.map((run) => (
-                <option key={run.id} value={run.id}>
-                  {run.title}:{" "}
-                  {formatRtpEvidenceRunDisclosureLine({
-                    engineKey: run.engineKey || null,
-                    status: run.status,
-                    claimStatus: run.claimStatus,
-                    claimReadFailed: run.claimReadFailed,
-                    runReadFailed: false,
-                  })}
-                </option>
-              ))}
-            </select>
+            {canWrite ? (
+              <>
+                <label
+                  htmlFor={`evidence-run-${linkId}`}
+                  className="text-label font-semibold text-muted-foreground"
+                >
+                  Representative model run (VMT/GHG evidence)
+                </label>
+                <select
+                  id={`evidence-run-${linkId}`}
+                  value={evidenceRunId}
+                  onChange={(event) => {
+                    if (!canWrite) return;
+                    const next = event.target.value;
+                    setEvidenceRunId(next);
+                    void saveEvidenceRun(next || null);
+                  }}
+                  disabled={savingEvidence}
+                  className="mt-1 h-9 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <option value="">No run linked: VMT/GHG scored by planner judgment</option>
+                  {evidenceRunId && !availableRuns.some((run) => run.id === evidenceRunId) && evidenceRunDisclosure ? (
+                    // The cited run is not in the picker window (older, or no longer
+                    // succeeded). Without this option the select would silently show
+                    // "No run linked" while a citation exists. Disclosure, not a block.
+                    <option value={evidenceRunId}>
+                      {modelingEvidence?.runTitle ?? "Currently cited run"}: {formatRtpEvidenceRunDisclosureLine(evidenceRunDisclosure)}
+                    </option>
+                  ) : null}
+                  {availableRuns.map((run) => (
+                    <option key={run.id} value={run.id}>
+                      {run.title}:{" "}
+                      {formatRtpEvidenceRunDisclosureLine({
+                        engineKey: run.engineKey || null,
+                        status: run.status,
+                        claimStatus: run.claimStatus,
+                        claimReadFailed: run.claimReadFailed,
+                        runReadFailed: false,
+                      })}
+                    </option>
+                  ))}
+                </select>
+              </>
+            ) : (
+              <p className="text-label font-semibold text-muted-foreground">
+                Representative model run (VMT/GHG evidence) · {initialEvidenceRunId
+                  ? modelingEvidence?.runTitle ?? availableRuns.find((run) => run.id === initialEvidenceRunId)?.title ?? "Cited run title unavailable"
+                  : "No run cited"}
+              </p>
+            )}
             {modelingEvidence ? (
               <p className="mt-1.5 text-xs text-muted-foreground">
                 <span className="font-medium text-foreground">{modelingEvidence.runTitle ?? "Linked run"}:</span>{" "}
@@ -233,7 +260,7 @@ export function RtpPriorityScoreEditor({
               </p>
             ) : (
               <p className="mt-1.5 text-label text-muted-foreground">
-                Link a run to show its screening-grade VMT/GHG next to those criteria. The run is named with its numbers. It informs the score, it doesn&apos;t set it.
+                A cited run shows its screening-grade VMT/GHG here. It informs the score. The planner assigns the rating.
               </p>
             )}
             {evidenceRunDisclosure ? (
@@ -248,7 +275,7 @@ export function RtpPriorityScoreEditor({
                     key={warning}
                     className="mt-1 rounded border border-amber-300/60 bg-amber-50/60 px-2 py-1 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200"
                   >
-                    {warning} You can keep this citation. The warning is disclosure, not a block.
+                    {warning} {canWrite ? "You can keep this citation. The warning is disclosure, not a block." : null}
                   </p>
                 ))
               : null}
@@ -279,6 +306,7 @@ export function RtpPriorityScoreEditor({
                   */}
                   {criterion.evidence === "safety_crashes" ? (
                     <div className="mt-1.5 rounded border border-border/60 bg-muted/20 px-2 py-1.5">
+                      {safetyNotice && safetyEvidence ? <p className="mb-1 text-label text-foreground">{safetyNotice}</p> : null}
                       {safetyEvidence ? (
                         <>
                           <p className="text-label text-foreground">
@@ -294,13 +322,11 @@ export function RtpPriorityScoreEditor({
                           ))}
                         </>
                       ) : (
-                        // NOT a blank, and not "no crashes". A project nobody has
-                        // retrieved crash data for is a project nobody has looked at.
                         <p className="text-label text-muted-foreground">
-                          {RTP_SAFETY_NO_ACQUISITION_LINE}{" "}
-                          <Link href="/safety" className="underline underline-offset-2">
-                            Retrieve crash data
-                          </Link>
+                          {safetyNotice ?? RTP_SAFETY_NO_ACQUISITION_LINE}{" "}
+                          <Link href={`/safety?projectId=${encodeURIComponent(projectId)}`} className="underline underline-offset-2">
+                            Open Safety
+                          </Link> with this project’s workspace selected.
                         </p>
                       )}
                       <p className="mt-1 text-label italic text-muted-foreground">
@@ -309,28 +335,38 @@ export function RtpPriorityScoreEditor({
                     </div>
                   ) : null}
                 </div>
-                <select
-                  aria-label={`Rate: ${criterion.label}`}
-                  value={scores[criterion.key] ?? 0}
-                  onChange={(event) => setRating(criterion.key, Number(event.target.value))}
-                  className="h-9 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  {RTP_PRIORITY_RATING_SCALE.map((step) => (
-                    <option key={step.value} value={step.value}>
-                      {step.label}
-                    </option>
-                  ))}
-                </select>
+                {canWrite ? (
+                  <select
+                    aria-label={`Rate: ${criterion.label}`}
+                    value={scores[criterion.key] ?? 0}
+                    onChange={(event) => setRating(criterion.key, Number(event.target.value))}
+                    className="h-9 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {RTP_PRIORITY_RATING_SCALE.map((step) => (
+                      <option key={step.value} value={step.value}>
+                        {step.label}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    {initialScores[criterion.key]
+                      ? <>Saved rating · {RTP_PRIORITY_RATING_SCALE.find((step) => step.value === initialScores[criterion.key])?.label ?? "Unavailable"}</>
+                      : "No saved rating"}
+                  </p>
+                )}
               </li>
             ))}
           </ul>
 
           {error ? <p role="alert" className="text-xs text-red-600 dark:text-red-300">{error}</p> : null}
 
-          <Button type="button" size="sm" onClick={() => void save()} disabled={saving || !dirty}>
-            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-            Save priority scores
-          </Button>
+          {canWrite ? (
+            <Button type="button" size="sm" onClick={() => void save()} disabled={saving || !dirty}>
+              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+              Save priority scores
+            </Button>
+          ) : null}
         </div>
       ) : null}
     </div>
