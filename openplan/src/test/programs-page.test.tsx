@@ -125,6 +125,8 @@ async function renderPage(searchParams: { projectId?: string; programType?: stri
 }
 
 describe("ProgramsPage", () => {
+  const emptyCycleTitle = "No programming cycles yet";
+
   beforeEach(() => {
     // RESET, NOT CLEAR — the difference is the `mockResolvedValueOnce` QUEUE.
     //
@@ -260,13 +262,13 @@ describe("ProgramsPage", () => {
         /The workspace has 1 programming cycle, but none match status Programmed/i
       )
     ).toBeInTheDocument();
-    expect(screen.queryByText("No programming cycles")).not.toBeInTheDocument();
+    expect(screen.queryByText(emptyCycleTitle)).not.toBeInTheDocument();
   });
 
   /**
    * A FAILED READ MAY NOT BE RENDERED AS AN ANSWER.
    *
-   * "No programming cycles. Create a program record…" is a claim about this
+   * "No programming cycles yet" is a claim about this
    * workspace. A Supabase result destructured down to its `data` half gives the
    * same `null` for a failed query as for an empty table, so a broken read made
    * this page tell an agency its programming registry was empty.
@@ -281,7 +283,7 @@ describe("ProgramsPage", () => {
 
       await renderPage();
 
-      expect(screen.getByText("No programming cycles yet")).toBeInTheDocument();
+      expect(screen.getByText(emptyCycleTitle)).toBeInTheDocument();
       expect(screen.getByText("No recorded funding opportunities")).toBeInTheDocument();
       expect(screen.queryByText("Some program records unavailable")).not.toBeInTheDocument();
       expect(screen.queryByText("Programming cycles unavailable")).not.toBeInTheDocument();
@@ -295,7 +297,7 @@ describe("ProgramsPage", () => {
 
       await renderPage();
 
-      expect(screen.queryByText("No programming cycles")).not.toBeInTheDocument();
+      expect(screen.queryByText(emptyCycleTitle)).not.toBeInTheDocument();
       expect(screen.getByText("Programming cycles unavailable")).toBeInTheDocument();
       expect(screen.getByText("Some program records unavailable")).toBeInTheDocument();
       expect(
