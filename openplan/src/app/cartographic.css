@@ -2218,6 +2218,21 @@ body:not([data-map-fills-surface="true"]) .op-cart-shell:not(:has(.op-map-backdr
   }
 }
 
+/* Leave room for the current section label alongside the four fixed
+   controls on small phones. Each target stays at least 44px wide. */
+@media (max-width: 369px) {
+  body .op-cart-shell.op-cart-shell .op-cart-rail__inner {
+    padding: 0 2px;
+    gap: 0;
+  }
+  body .op-cart-shell.op-cart-shell .op-cart-rail__btn {
+    padding-inline: 1px;
+  }
+  body .op-cart-shell.op-cart-shell .op-cart-rail__btn .op-cart-rail__tip {
+    font-size: 0.75rem;
+  }
+}
+
 /*
   The one route that still reads the shared map (the Aerial index) keeps its
   map dock under the header on a phone, so its page starts below the dock. This

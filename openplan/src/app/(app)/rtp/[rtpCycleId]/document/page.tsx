@@ -339,7 +339,7 @@ export default async function RtpCycleDocumentPage({ params }: RouteContext) {
           widget beside the document; the same links under a heading read as
           part of it.
         */}
-        <aside className="xl:order-none">
+        <div className="xl:order-none">
           <nav aria-label="Contents" className="sticky top-6">
             <h2 className={SIDE_HEADING}>Contents</h2>
             <ol className="mt-3 space-y-2 text-[0.95rem] text-muted-foreground">
@@ -355,7 +355,7 @@ export default async function RtpCycleDocumentPage({ params }: RouteContext) {
               ))}
             </ol>
           </nav>
-        </aside>
+        </div>
 
         <div className={READING_COLUMN}>
           {/*

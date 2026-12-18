@@ -164,7 +164,7 @@ export function JurisdictionReadinessPanel({
   */
   if (compact) {
     return (
-      <section className="rounded-xl border border-border/70" aria-label="Jurisdiction support">
+      <div className="rounded-xl border border-border/70">
         <details className="group">
           <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 [&::-webkit-details-marker]:hidden">
             <MapPinned className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
@@ -179,7 +179,7 @@ export function JurisdictionReadinessPanel({
           </summary>
           <div className="border-t border-border/70 px-4 pb-4">{detail}</div>
         </details>
-      </section>
+      </div>
     );
   }
 

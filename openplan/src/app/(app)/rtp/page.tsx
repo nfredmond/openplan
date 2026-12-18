@@ -912,7 +912,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
           currentReimbursementFollowThroughCount={currentReimbursementFollowThroughCount}
         />
 
-        <aside className="space-y-4">
+        <div className="space-y-4">
           <RtpRegistryNextStep
             action={largestCurrentViewAction}
             href={largestCurrentViewAction ? actionHrefByKey[largestCurrentViewAction.key] : null}
@@ -952,7 +952,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
               .filter((reportId): reportId is string => Boolean(reportId))}
             modelingCountyRunId={defaultModelingCountyRunId}
           />
-        </aside>
+        </div>
       </div>
     </section>
   );

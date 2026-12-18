@@ -128,7 +128,7 @@ export function SafetyCandidateComparisonEditor({ reportId, ingestId }: { report
     if (!pointer.success) return;
     void send({ target: "generate", body: JSON.stringify({ safetyComparison: { requestId: crypto.randomUUID(), revisionId: pointer.data.revisionId, contentHash: pointer.data.hash, expectedReportRevision: context!.report.updated_at, expectedProjectRevision: context!.project.updated_at, format } }) });
   }
-  return <main className="mx-auto w-full max-w-4xl space-y-5 p-4 md:p-8" data-testid="safety-input-comparison-editor">
+  return <div className="mx-auto w-full max-w-4xl space-y-5 p-4 md:p-8" data-testid="safety-input-comparison-editor">
     <h1 className="text-2xl font-semibold">Safety evidence and applicability comparison</h1>
     <nav className="flex flex-wrap gap-4 text-sm"><Link className="underline" href="/reports">Reports</Link><Link className="underline" href={`/projects/${context.project.id}`}>Project</Link><Link className="underline" href={`/safety?projectId=${context.project.id}${selected ? `&ingestId=${selected.id}` : ""}`}>Safety evidence</Link></nav>
     <p>Compare one influence area with No Build and up to ten alternatives. Every effect remains unassessed. This review creates no forecast, score, priority, adoption, funding or eligibility decision.</p>
@@ -178,5 +178,5 @@ export function SafetyCandidateComparisonEditor({ reportId, ingestId }: { report
     {context.artifactNextCursor ? <Button type="button" variant="outline" disabled={busy} onClick={async()=>{try{const response=await fetch(`${url}${url.includes("?")?"&":"?"}artifactBefore=${context.artifactNextCursor}`);const raw=await response.json();if(!response.ok)throw new Error(raw.error);const page=contextSchema.parse(raw);setContext({...context,artifacts:[...context.artifacts,...page.artifacts],artifactNextCursor:page.artifactNextCursor});}catch{setError("Earlier files could not be loaded. Retained files remain unchanged.");}}}>Load earlier files</Button> : null}</section>
     <p className="text-sm">{SAFETY_V2_NOFO_REFUSAL}</p>
     {error ? <p role="alert" className="break-words text-sm text-destructive">{error}</p> : null}{message ? <p role="status" className="text-sm">{message}</p> : null}
-  </main>;
+  </div>;
 }

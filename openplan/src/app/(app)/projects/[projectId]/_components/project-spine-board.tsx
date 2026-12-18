@@ -154,10 +154,8 @@ export function ProjectSpineBoard({
           ))}
         </div>
 
-        <aside className="rounded-[0.5rem] border border-border/70 bg-background/75 p-4">
-          <p className="text-xs font-semibold text-muted-foreground">
-            Record status
-          </p>
+        <section aria-labelledby="project-record-status" className="rounded-[0.5rem] border border-border/70 bg-background/75 p-4">
+          <h3 id="project-record-status" className="text-sm font-semibold text-foreground">Record status</h3>
           <div className={`mt-4 grid ${statGridClass} gap-3 text-center`}>
             <div>
               <p className="text-xl font-semibold text-foreground">{summary.readyCount}</p>
@@ -204,7 +202,7 @@ export function ProjectSpineBoard({
               <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
-        </aside>
+        </section>
       </div>
 
       <div id="project-spine-readiness" className="mt-6 scroll-mt-24 border-t border-border/70 pt-6">

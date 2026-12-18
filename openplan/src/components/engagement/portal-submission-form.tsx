@@ -596,7 +596,7 @@ export function PortalSubmissionForm({
             </a>
           </div>
         ) : null}
-        <Button type="button" variant="outline" className="min-h-11" onClick={resetForm}>
+        <Button type="button" variant="outline" className="h-auto min-h-11 max-w-full whitespace-normal [overflow-wrap:anywhere]" onClick={resetForm}>
           {t("portal.shareAnother")}
         </Button>
       </div>
@@ -1262,7 +1262,7 @@ export function PortalSubmissionForm({
             key="portal-send"
             type="submit"
             disabled={isSubmitting || previewMode}
-            className="min-h-11 flex-1 justify-center"
+            className="h-auto min-h-11 min-w-0 flex-auto justify-center whitespace-normal [overflow-wrap:anywhere]"
           >
             {isSubmitting ? (
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -1275,7 +1275,7 @@ export function PortalSubmissionForm({
           <Button
             key="portal-next"
             type="button"
-            className="min-h-11 flex-1 justify-center"
+            className="h-auto min-h-11 min-w-0 flex-auto justify-center whitespace-normal [overflow-wrap:anywhere]"
             onClick={goNext}
             disabled={!canRespond}
           >

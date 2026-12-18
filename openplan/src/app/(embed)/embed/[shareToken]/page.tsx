@@ -64,7 +64,7 @@ export default async function EmbedEngagementPage({
   const search = portalSearchString(resolvedSearch);
 
   return (
-    <main dir={locale.direction} lang={locale.bcp47}>
+    <main id="main-content" tabIndex={-1} dir={locale.direction} lang={locale.bcp47}>
       <PublicMapShell
         {...buildPortalMapShellProps(bundle)}
         detailsHref={search ? `/engage/${shareToken}/about?${search}` : `/engage/${shareToken}/about`}

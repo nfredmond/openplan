@@ -496,7 +496,7 @@ export function BcaWorkbench({
           </button>
         ))}
       </nav>
-      <aside aria-label="Project place and retained analysis place" className="space-y-3 rounded border p-4 text-sm">
+      <section aria-label="Project place and retained analysis place" className="space-y-3 rounded border p-4 text-sm">
         <h2 className="text-lg font-semibold">Project place</h2>
         <p>Analysis place status: {bcaPlaceReviewLabel(placeReview.status)}.</p>
         {/* Unbound with the project place readable: an analysis saved before
@@ -519,7 +519,7 @@ export function BcaWorkbench({
             setDoc(reviewBcaProjectPlace(doc, currentPlace.snapshot));
             setNotice("Reviewed the project place for a new version. The affected-area narrative and prior saved versions remain unchanged. Review source assumptions before saving.");
           }}>Review this place for a new version</button>
-      </aside>
+      </section>
       {!parsed.success && (
         <div
           role="alert"
@@ -597,7 +597,7 @@ export function BcaWorkbench({
               />
             </div>
             {profile && (
-              <aside className="space-y-2 rounded-lg bg-card p-4">
+              <div className="space-y-2 rounded-lg bg-card p-4">
                 <h3 className="font-semibold [overflow-wrap:anywhere]">{profile.version}</h3>
                 <ul className="list-disc space-y-1 pl-5 text-sm">
                   {profile.requirements.map((r) => (
@@ -625,7 +625,7 @@ export function BcaWorkbench({
                     Read the method source
                   </a>
                 )}
-              </aside>
+              </div>
             )}
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {(

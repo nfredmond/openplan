@@ -76,7 +76,7 @@ export function PortalContextPage({
         {translator.t("portal.backToMap")}
       </a>
 
-      <div className="mt-4 flex flex-col gap-2">
+      <div className="flex flex-col gap-2 sm:mt-4">
         <PortalLanguagePicker
           locale={locale}
           messages={messages}
@@ -93,7 +93,7 @@ export function PortalContextPage({
         project's name, what it is about, whether it is open, and the promise
         that the team reads comments before they appear.
       */}
-      <header className="mt-6 max-w-3xl space-y-2" data-testid="portal-context-header">
+      <header className="max-w-3xl space-y-2 sm:mt-6" data-testid="portal-context-header">
         {project ? <p className="text-sm font-medium text-muted-foreground">{project.name}</p> : null}
         <PortalOperatorText
           as="h1"

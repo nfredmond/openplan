@@ -213,6 +213,6 @@ describe("Project Overview linked outputs", () => {
     expect(safety.queryByText(/Not linked|0 acquisitions|0 ingested/)).toBeNull();
     expect(safety.getByText(/Counts unavailable/i)).toBeInTheDocument();
     expect(screen.getByText("No scenario set").closest("a")).toHaveTextContent("0 scenario sets");
-    expect(within(screen.getByRole("complementary")).getByText("failed").parentElement).toHaveTextContent("1");
+    expect(within(screen.getByRole("region", { name: "Record status" })).getByText("failed").parentElement).toHaveTextContent("1");
   });
 });

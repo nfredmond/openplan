@@ -59,7 +59,7 @@ export default function ContactPage() {
         },
         {
           id: "accounts",
-          title: "Workspace access",
+          title: "Account setup and sign-in",
           content: (
             <p>
               <Link href="/sign-up">Create your free workspace</Link> and confirm your email address.

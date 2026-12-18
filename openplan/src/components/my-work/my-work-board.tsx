@@ -280,7 +280,7 @@ export function MyWorkBoard({
               Try another view. Unassigned work and other people&apos;s deadlines are one click
               away, and work is assigned from its own project page.
             </p>
-            <MyWorkScopeToggles scope={scope} />
+            <MyWorkScopeToggles scope={scope} label="Deadline filters" />
           </div>
         )}
       </article>

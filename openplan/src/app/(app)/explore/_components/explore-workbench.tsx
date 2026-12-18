@@ -800,7 +800,7 @@ export function ExploreWorkbench({
         ) : null}
       </div>
 
-      <aside className="analysis-explore-rail flex min-h-0 flex-col overflow-y-auto">
+      <div className="analysis-explore-rail flex min-h-0 flex-col overflow-y-auto">
         <div className="analysis-explore-rail-header">
           {/* One heading, not two. The eyebrow said "Corridor Analysis" and the
               heading under it said "Corridor analysis" again, and this page had
@@ -1113,7 +1113,7 @@ export function ExploreWorkbench({
           onCompareRun={compareRun}
           onClearComparison={clearComparison}
         />
-      </aside>
+      </div>
     </section>
   );
 }

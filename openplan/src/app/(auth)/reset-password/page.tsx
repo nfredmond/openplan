@@ -149,8 +149,7 @@ function ResetPasswordForm() {
             </p>
           ) : null}
 
-          <div className="flex flex-col gap-3 border-t border-border/60 pt-4 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-xs text-muted-foreground">Back to your workspace.</p>
+          <div className="border-t border-border/60 pt-4">
             <Button type="submit" className="min-h-11 w-full" disabled={loading}>
               {loading ? "Saving..." : "Set new password"}
             </Button>
