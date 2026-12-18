@@ -126,7 +126,7 @@ export function ComingUpRail({
     <section className="dashboard-panel" aria-labelledby="dashboard-coming-up">
       <header className="dashboard-panel-header">
         <h2 id="dashboard-coming-up" className="dashboard-panel-title">
-          Coming up
+          Dates and deadlines
         </h2>
         <span className="dashboard-panel-aside">Next {windowDays} days</span>
       </header>
@@ -175,7 +175,7 @@ export function ComingUpRail({
       {incompleteSentence ? <p className="dashboard-note">{incompleteSentence}</p> : null}
 
       <Link href={moreHref} className="dashboard-more-link">
-        {lateTotal > 3 ? `${lateTotal - 3} more overdue in My Work` : "Go to My Work"}
+        {lateTotal > 3 ? `${lateTotal - 3} more overdue in My Work` : "Go to My work"}
       </Link>
     </section>
   );

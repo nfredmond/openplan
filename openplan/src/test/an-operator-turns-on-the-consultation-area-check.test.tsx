@@ -189,7 +189,7 @@ describe("an operator can turn on the consultation-area check, where it can run"
     renderConsole();
 
     expect(
-      await screen.findByText(/Could not read whether the location check is on/i)
+      await screen.findByText(/Location check status unknown/i)
     ).toBeInTheDocument();
     // No checkbox at all: an unchecked box IS a claim, and it is one nobody
     // established.

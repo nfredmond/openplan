@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { CheckCircle2, Loader2, MapPin, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -359,10 +359,12 @@ export function PortalSubmissionForm({
   /*
     A step the resident moves to takes focus on its heading. Without this, focus
     stayed on the Next button, the new step's field sat behind it, and the move
-    from "About you" to "Send it" swaps Next for Send, so focus fell to <body>
+    from "About you" to "Final review" swaps Next for Send, so focus fell to <body>
     and a keyboard resident tabbed through the map toolbar again to find Send.
     Only a move the resident makes takes focus; opening the page does not.
   */
+  const stepCounterId = useId();
+  const nameHintId = useId();
   const stepHeadingRef = useRef<HTMLHeadingElement>(null);
   const [focusStepHeading, setFocusStepHeading] = useState(false);
   useEffect(() => {
@@ -572,7 +574,8 @@ export function PortalSubmissionForm({
     return (
       <div className={cn("space-y-3 p-5 text-center", className)} data-testid="portal-sidebar-received">
         <CheckCircle2 className="mx-auto h-9 w-9 text-[color:var(--pine)]" aria-hidden="true" />
-        <h2 ref={receivedHeadingRef} tabIndex={-1} className="text-lg font-semibold text-foreground focus:outline-none">{t("portal.received")}</h2>
+        <h2 ref={receivedHeadingRef} tabIndex={-1} className="text-lg font-semibold text-foreground focus:outline-none">{t("recovery.receipt")}</h2>
+        <p className="text-sm text-muted-foreground">{t("portal.received")}</p>
         <p className="text-sm text-muted-foreground">{t("portal.reviewNotice")}</p>
         {/* The one promise the agency must not let a resident infer wrongly:
             being read is not the same as being written back to. */}
@@ -603,7 +606,7 @@ export function PortalSubmissionForm({
   if (!acceptingSubmissions) {
     return (
       <div className={cn("space-y-3 p-5", className)} data-testid="portal-sidebar-closed">
-        <h2 className="text-lg font-semibold text-foreground">{t("portal.submissionsClosedNotice")}</h2>
+        <h2 className="text-lg font-semibold text-foreground">{t("page.submissionsClosed")}</h2>
         <p className="text-sm text-muted-foreground">{t("page.publishedFeedbackDetail")}</p>
       </div>
     );
@@ -884,15 +887,22 @@ export function PortalSubmissionForm({
 
       <div className="space-y-3" data-testid={`portal-step-${step}`}>
         <div>
-          <h2 ref={stepHeadingRef} tabIndex={-1} className="flex items-baseline justify-between gap-3 text-base font-semibold text-foreground focus:outline-none">
-            {stepTitle[step]}
-            <span className="text-xs font-medium tabular-nums text-muted-foreground">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+            <h2
+              ref={stepHeadingRef}
+              tabIndex={-1}
+              aria-describedby={stepCounterId}
+              className="text-base font-semibold text-foreground focus:outline-none"
+            >
+              {stepTitle[step]}
+            </h2>
+            <span id={stepCounterId} className="text-xs font-medium tabular-nums text-muted-foreground">
               {t("portal.stepCounter", {
                 step: formatPortalNumber(stepIndex + 1, bcp47),
                 total: formatPortalNumber(steps.length, bcp47),
               })}
             </span>
-          </h2>
+          </div>
           {stepHelp[step] ? <p className="mt-1 text-sm text-muted-foreground">{stepHelp[step]}</p> : null}
         </div>
 
@@ -1041,20 +1051,18 @@ export function PortalSubmissionForm({
         {step === "you" ? (
           <div className="space-y-4">
             <div className="space-y-1.5">
-              {/* The heading the stacked form used above the same field. It names
-                  what the field BUYS a resident — being written back to — which
-                  the field's own label ("Your name") does not. */}
-              <h4 className="text-sm font-semibold text-foreground">{t("portal.followUp")}</h4>
+              <h3 className="text-sm font-semibold text-foreground">{t("portal.followUp")}</h3>
               <label htmlFor="portal-name" className="text-sm font-medium">
                 {t("portal.nameLabel")} <span className="text-xs text-muted-foreground">({optionalHint})</span>
               </label>
               <Input
                 id="portal-name"
+                aria-describedby={nameHintId}
                 value={submittedBy}
                 onChange={(event) => setSubmittedBy(event.target.value)}
                 maxLength={200}
               />
-              <p className="text-xs text-muted-foreground">{t("portal.nameHint")}</p>
+              <p id={nameHintId} className="text-xs text-muted-foreground">{t("portal.nameHint")}</p>
             </div>
 
             {demographicsEnabled ? (
@@ -1073,7 +1081,7 @@ export function PortalSubmissionForm({
                 data-testid="portal-demographics"
               >
                 <div>
-                  <h4 className="text-sm font-semibold text-foreground">{t("portal.demographics")}</h4>
+                  <h3 className="text-sm font-semibold text-foreground">{t("portal.demographics")}</h3>
                   <p className="mt-1 text-xs text-muted-foreground">{t("portal.demographicsHint")}</p>
                 </div>
 
@@ -1189,15 +1197,21 @@ export function PortalSubmissionForm({
         {step === "send" ? (
           <div className="space-y-3">
             <div className="rounded-xl border border-border/70 bg-muted/20 p-3">
-              <p className="text-xs font-semibold text-muted-foreground">
-                {t("portal.reviewHeading")}
-              </p>
-              <p className="mt-2 whitespace-pre-wrap text-sm text-foreground" data-testid="portal-review-body">
+              <h3 className="text-sm font-semibold text-foreground">{t("portal.reviewHeading")}</h3>
+              {title.trim() ? <p className="mt-2 text-sm font-medium [overflow-wrap:anywhere]" dir="auto">{title.trim()}</p> : null}
+              <p className="mt-2 whitespace-pre-wrap text-sm text-foreground [overflow-wrap:anywhere]" dir="auto" data-testid="portal-review-body">
                 {body.trim() || t("portal.yourInputHint")}
               </p>
-              <p className="mt-2 text-xs text-muted-foreground" data-testid="portal-review-location">
-                {geometry || whereWords.trim() ? t("portal.locationSet") : t("portal.reviewNoLocation")}
-              </p>
+              <div className="mt-2 space-y-1 text-sm text-muted-foreground [overflow-wrap:anywhere]" data-testid="portal-review-location">
+                {whereWords.trim() ? <p>{t("portal.whereRecorded", { place: whereWords.trim() })}</p> : null}
+                {geometry ? <p>{t("portal.locationSet")}</p> : !whereWords.trim() ? <p>{t("portal.reviewNoLocation")}</p> : null}
+              </div>
+              {submittedBy.trim() ? (
+                <dl className="mt-3 border-t border-border pt-2 text-sm [overflow-wrap:anywhere]">
+                  <dt className="font-medium">{t("portal.followUp")}</dt>
+                  <dd dir="auto">{submittedBy.trim()}</dd>
+                </dl>
+              ) : null}
             </div>
             <p className="text-xs text-muted-foreground">{t("portal.reviewNotice")}</p>
           </div>

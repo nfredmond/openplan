@@ -270,8 +270,8 @@ test('the PDF readers accept Poppler and split its output into pages', () => {
 test('the cross-workspace page reading finds the not-found screen and any of the first account\'s strings, keeping only hashes', () => {
   const strings = lib.identifyingStrings({ reportTitle: 'Sierra County local roads safety action plan', projectName: 'Sierra County local roads', workspaceName: "O'Brien & Sons Planning", campaignTitle: 'Road safety comments' });
   assert.equal(strings.length, 4);
-  const notFound = `<main><h2>${lib.NOT_FOUND_TITLE}</h2></main>`;
-  const clean = lib.readPageForRecord({ text: `${lib.NOT_FOUND_TITLE}\nThe web address may have a small mistake in it.`, html: notFound, strings });
+  const notFound = `<main><h1>${lib.NOT_FOUND_TITLE}</h1></main>`;
+  const clean = lib.readPageForRecord({ text: `${lib.NOT_FOUND_TITLE}\nThe web address may contain a typo, or the page may have been taken down.`, html: notFound, strings });
   assert.equal(clean.notFoundRendered, true);
   assert.equal(clean.recordTextFound, false);
   assert.deepEqual(clean.searchedStringSha256, strings.map((value) => sha(value)));
@@ -286,6 +286,7 @@ test('the cross-workspace page reading finds the not-found screen and any of the
 
 test('the not-found title the journey looks for is the one the app prints', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'openplan', 'src', 'app', 'not-found.tsx'), 'utf8');
+  assert.ok(source.includes('titleAs="h1"'));
   assert.ok(source.includes(`title="${lib.NOT_FOUND_TITLE}"`));
 });
 

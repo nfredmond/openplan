@@ -51,7 +51,7 @@ export function LandUsePlanReportDetail({ report, plan, artifact, retainedContex
       <div><dt className="text-muted-foreground">Last action update retained</dt><dd>{text(action, "updated_at") ?? "Unavailable"}</dd></div>
     </dl> : null}</article>) : <p className="mt-3">No implementation actions were present in this frozen report.</p>}</section>
     {!implementation ? <section aria-labelledby="report-maps-heading" className="mt-9 border-t pt-7">
-      <h2 id="report-maps-heading" className="text-2xl font-semibold">Mapped designations retained with this version</h2>
+      <h2 id="report-maps-heading" className="text-2xl font-semibold">Saved map designations</h2>
       {designations.length ? designations.map((designation, index) => {
         const evidence = designation.layer_version_evidence && typeof designation.layer_version_evidence === "object"
           ? designation.layer_version_evidence as Record<string, unknown> : {};
@@ -67,7 +67,7 @@ export function LandUsePlanReportDetail({ report, plan, artifact, retainedContex
       }) : <p className="mt-3">No mapped designations were retained with this version.</p>}
     </section> : null}
     {!implementation ? <section aria-labelledby="report-relationships-heading" className="mt-9 border-t pt-7">
-      <h2 id="report-relationships-heading" className="text-2xl font-semibold">Related plans retained with this version</h2>
+      <h2 id="report-relationships-heading" className="text-2xl font-semibold">Saved plan relationships</h2>
       {relationships.length ? <ul className="mt-4 space-y-4">{relationships.map((relationship, index) => <li className="rounded-lg border p-4" key={text(relationship, "id") ?? index}>
         <h3 className="font-semibold">{text(relationship, "related_plan_label") ?? "Related plan label not recorded"}</h3>
         <p className="mt-1 text-sm">Relationship saved as: {(text(relationship, "relationship_kind") ?? "not recorded").replaceAll("_", " ")}</p>

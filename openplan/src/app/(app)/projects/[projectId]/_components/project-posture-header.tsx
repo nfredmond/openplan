@@ -280,11 +280,11 @@ export function ProjectPostureHeader({
             </span>
             <div>
               <p className="module-operator-eyebrow">Delivery</p>
-              <h2 className="module-operator-title">Milestones, submittals and invoices, in one place</h2>
+              <h2 className="module-operator-title">Milestones, submittals and invoices</h2>
             </div>
           </div>
           <p className="module-operator-copy">
-            The dates you have to hit, the packets you have to send, and the money you are owed, tracked on the project itself instead of in someone&apos;s notes.
+            Review project deadlines, required submittals and outstanding payments.
           </p>
           <div className="module-operator-list">
             <div className="module-operator-item">
@@ -327,7 +327,7 @@ export function ProjectPostureHeader({
               <Target className="h-5 w-5" />
             </span>
             <div className="module-section-heading">
-              <h2 className="module-section-title">This project in the regional plan</h2>
+              <h2 className="module-section-title">Regional plan links</h2>
               <p className="module-section-description">
                 Attach the project to an RTP cycle and say what role it plays and why. That is what turns a list of projects into a defensible priority order.
               </p>
@@ -391,7 +391,7 @@ export function ProjectPostureHeader({
               <FileStack className="h-5 w-5" />
             </span>
             <div className="module-section-heading">
-              <h2 className="module-section-title">Are this project’s reports up to date?</h2>
+              <h2 className="module-section-title">Report status</h2>
               <p className="module-section-description">
                 Checks cover the four most recent reports. Review the full report list before
                 deciding whether the project’s other reports are ready to share.
@@ -442,7 +442,7 @@ export function ProjectPostureHeader({
         ) : (
           <div className="mt-5 space-y-4">
             <ReportPacketCommandQueue
-              title="What to do next on this project’s reports"
+              title="Report review tasks"
               description="Review actions for the four most recent reports, listed below."
               items={projectReportQueueItems}
               emptyLabel="Nothing is waiting on this project’s reports right now."
@@ -456,14 +456,12 @@ export function ProjectPostureHeader({
                   : "border-emerald-400/35 bg-emerald-50/70 dark:border-emerald-900 dark:bg-emerald-950/20"
               }`}
             >
-              <p className="text-xs font-semibold text-muted-foreground">
-                Reporting
-              </p>
-              <h3 className="mt-2 text-sm font-semibold text-foreground">
+              <h3 className="text-sm font-semibold text-foreground">Report review status</h3>
+              <p className="mt-2 text-sm text-muted-foreground">
                 {reportAttentionCount > 0 && recommendedReport
                   ? `${recommendedReport.title} needs attention`
                   : "The recent packets are current"}
-              </h3>
+              </p>
               <p className="mt-2 text-sm text-muted-foreground">
                 {recommendedReportActionLabel}
               </p>
@@ -542,14 +540,12 @@ export function ProjectPostureHeader({
             <div className="rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <p className="text-xs font-semibold text-muted-foreground">
-                    Recent report records
-                  </p>
-                  <h3 className="mt-1 text-sm font-semibold text-foreground">
+                  <h3 className="text-sm font-semibold text-foreground">Recent reports</h3>
+                  <p className="mt-1 text-sm text-muted-foreground">
                     {reportRecordCount > projectReports.length
                       ? `Showing ${projectReports.length} most recent of ${reportRecordCount}`
                       : `Showing ${projectReports.length} most recent reports`}
-                  </h3>
+                  </p>
                 </div>
                 {reportAttentionCount > 0 ? (
                   <StatusBadge tone="warning">{reportAttentionCount} need attention</StatusBadge>

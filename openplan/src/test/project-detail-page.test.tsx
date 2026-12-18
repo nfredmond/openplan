@@ -718,7 +718,7 @@ function pagePropsFor(node: ReactNode, component: unknown): Record<string, unkno
  * deliverables; "funding" holds awards, opportunities, reimbursement invoices
  * and the budget panel; "evidence" holds datasets, runs, aerial evidence and
  * documents; "record" holds risks, issues, decisions and meetings. The page
- * banner ("Part of this page could not be read") sits above the tab strip and
+ * banner ("Partial project data unavailable") sits above the tab strip and
  * shows on every tab.
  */
 type ProjectTab = "overview" | "delivery" | "funding" | "evidence" | "record";
@@ -1707,7 +1707,8 @@ describe("ProjectDetailPage", () => {
       });
       await renderPage();
       const reporting = document.getElementById("project-reporting") as HTMLElement;
-      expect(within(reporting).getByRole("heading", { name: "Board Packet needs attention" })).toBeInTheDocument();
+      expect(within(reporting).getByRole("heading", { level: 3, name: "Report review status" })).toBeInTheDocument();
+      expect(within(reporting).getByText("Board Packet needs attention")).toBeInTheDocument();
       expect(within(reporting).getByRole("link", { name: "Open report" })).toHaveAttribute("href", "/reports/report-2#packet-release-review");
       expect(within(reporting).getByText("1 need attention")).toBeInTheDocument();
     });
@@ -1774,7 +1775,7 @@ describe("ProjectDetailPage", () => {
   it("surfaces project-linked report freshness guidance", async () => {
     await renderPage("overview");
 
-    expect(screen.getByText(/Are this project’s reports up to date\?/i)).toBeInTheDocument();
+    expect(screen.getByText(/^Report status$/i)).toBeInTheDocument();
     expect(screen.getByText(/Downtown Safety Packet needs attention/i)).toBeInTheDocument();
     expect(
       screen.getByText(/Next action: open this report and regenerate the packet, then review the hold before sharing the packet\./i)
@@ -1787,9 +1788,9 @@ describe("ProjectDetailPage", () => {
     expect(screen.getByText(/Governance holds/i)).toBeInTheDocument();
     expect(screen.getAllByText(/Blocked gate: G02/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/Packet release review/i)).toBeInTheDocument();
-    expect(screen.getByText(/Linked outputs across this project/i)).toBeInTheDocument();
-    expect(screen.getByText(/What this project feeds, and whether each one is current/i)).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: /^Linked outputs across this project/ })).toBeInTheDocument();
+    expect(screen.getByText(/Linked project records/i)).toBeInTheDocument();
+    expect(screen.getByText(/Check which records are current, missing or due for review/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /^Linked project records/ })).toBeInTheDocument();
     expect(screen.getByText(/Evidence needs review/i)).toBeInTheDocument();
     expect(screen.getByText(/Scenario basis visible/i)).toBeInTheDocument();
     expect(screen.getByText(/1 scenario set · 1 active · 1 baseline · 1 ready alternative/i)).toBeInTheDocument();
@@ -1803,16 +1804,16 @@ describe("ProjectDetailPage", () => {
     expect(screen.getAllByText(/No aerial evidence/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/4\/9 retained report items ready for handoff/i)).toBeInTheDocument();
     expect(screen.getByText(/Screening\/source-context posture only/i)).toBeInTheDocument();
-    expect(screen.getByText("Continue this pilot story")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Project or county context/i })).toHaveAttribute(
+    expect(screen.getByText("Project workflow")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Project or county/i })).toHaveAttribute(
       "href",
       "/projects/70000000-0000-4000-8000-000000000001"
     );
-    expect(screen.getByRole("link", { name: /Engagement signal/i })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /Public comments/i })).toHaveAttribute(
       "href",
       "/engagement?projectId=70000000-0000-4000-8000-000000000001"
     );
-    expectLinkByHref(/Build the report packet/i, "/reports");
+    expectLinkByHref(/Report packet/i, "/reports");
     expect(screen.getAllByText(/Refresh recommended/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/Suggested Monitor/i)).toBeInTheDocument();
     expect(
@@ -2093,7 +2094,7 @@ describe("ProjectDetailPage", () => {
     expect(screen.getAllByText("No budget entered").length).toBeGreaterThan(0);
     // Coverage copy names the partial basis instead of implying a total.
     expect(screen.getByText(/1 of 2 deliverables budgeted\./i)).toBeInTheDocument();
-    expect(screen.getByText(/Burn against entered budgets/i)).toBeInTheDocument();
+    expect(screen.getByText(/Budget and actual spending/i)).toBeInTheDocument();
     expect(screen.getByTestId("project-spend-entry-form")).toBeInTheDocument();
   });
 
@@ -2111,7 +2112,7 @@ describe("ProjectDetailPage", () => {
     expect(document.querySelector("#project-deliverables")).not.toBeNull();
     expect(document.querySelector("#project-milestones")).not.toBeNull();
     expect(document.querySelector("#project-submittals")).not.toBeNull();
-    expect(screen.getByText("Outputs to ship")).toBeInTheDocument();
+    expect(screen.getByText("Deliverables")).toBeInTheDocument();
   });
 
   it("shows an empty reporting state when no reports are linked", async () => {
@@ -2283,7 +2284,7 @@ describe("ProjectDetailPage", () => {
       render(await ProjectDetailPage({ params: Promise.resolve({ projectId: "70000000-0000-4000-8000-000000000001" }) }));
 
       expect(notFoundMock).not.toHaveBeenCalled();
-      expect(screen.getByText(/This project could not be read/i)).toBeInTheDocument();
+      expect(screen.getByText(/Project unavailable/i)).toBeInTheDocument();
       // The honest half: it must NOT claim the project is missing.
       expect(
         screen.getByText(/not a statement that the project is missing/i)
@@ -2435,7 +2436,7 @@ describe("ProjectDetailPage", () => {
       // And no disclosure at all — otherwise the banner proves nothing. Checked
       // on every tab, as the single-scroll page did.
       await expectOnEveryTab(() => {
-        expect(screen.queryByText(/Part of this page could not be read/i)).toBeNull();
+        expect(screen.queryByText(/Partial project data unavailable/i)).toBeNull();
         expect(screen.queryByText(/could not be read, so this panel is unavailable/i)).toBeNull();
       });
       // The header count is on the "overview" tab.
@@ -2652,7 +2653,7 @@ describe("ProjectDetailPage", () => {
       expect(within(board).getByText("No crash acquisition")).toBeInTheDocument();
       expect(within(board).queryByText("Could not be read")).toBeNull();
       expect(within(board).queryByText("Unavailable")).toBeNull();
-      expect(screen.queryByText(/Part of this page could not be read/i)).toBeNull();
+      expect(screen.queryByText(/Partial project data unavailable/i)).toBeNull();
     });
 
     /**
@@ -3156,7 +3157,7 @@ describe("ProjectDetailPage", () => {
       expect(screen.queryByText(/could not read client invoices billed to this project/i)).toBeNull();
       expect(screen.queryByText(/could not read this project's direct spend ledger/i)).toBeNull();
       expect(screen.queryByText(/could not read this project's stated budget/i)).toBeNull();
-      expect(screen.queryByText(/Part of this page could not be read/i)).toBeNull();
+      expect(screen.queryByText(/Partial project data unavailable/i)).toBeNull();
     });
   });
 

@@ -62,7 +62,7 @@ export function ProjectPostureUnified({
             <Compass className="h-5 w-5" />
           </span>
           <div className="module-section-heading">
-            <h2 className="module-section-title">Funding and aerial evidence, as last recorded</h2>
+            <h2 className="module-section-title">Recorded funding and aerial evidence</h2>
             <p className="module-section-description">
               These two lines are saved on the project itself, not recalculated when you open the page. So what you read here
               is exactly what the last closeout, invoice update, or evidence package wrote, the same thing anyone else on your

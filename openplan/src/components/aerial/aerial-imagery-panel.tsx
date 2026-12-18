@@ -124,7 +124,8 @@ export function AerialImageryPanel({
 
   async function deletePhoto(row: AerialImageryRow) {
     const confirmed = await confirm({
-      headline: `Delete ${row.original_filename}?`,
+      headline: "Image deletion",
+      prompt: `Delete ${row.original_filename}?`,
       consequence: "The stored photo is removed from this mission; this cannot be undone.",
       confirmLabel: "Delete this photo",
     });
@@ -235,13 +236,13 @@ export function AerialImageryPanel({
           <StateBlock
             tone="danger"
             compact
-            title="The photo list could not be loaded"
+            title="Photo list unavailable"
             description={loadError}
           />
         ) : rows && rows.length === 0 ? (
           <EmptyState
             compact
-            title="No photos yet"
+            title="No mission photos"
             description={
               canWrite
                 ? "Upload the mission's source photos to hold them in OpenPlan and build processing requests from them."

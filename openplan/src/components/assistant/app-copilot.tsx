@@ -351,7 +351,7 @@ function buildBoardStateNarrative(args: {
 
   if (args.viewMode === "triage") {
     return {
-      title: "Showing only what needs doing now",
+      title: "Immediate actions",
       detail:
         args.returningSoonCount > 0
           ? `Narrowed to what needs doing now. ${args.returningSoonCount} snoozed suggestion${args.returningSoonCount === 1 ? "" : "s"} will come back soon.`
@@ -361,27 +361,27 @@ function buildBoardStateNarrative(args: {
 
   if (args.returningSoonCount > 0) {
     return {
-      title: "Snoozed suggestions are about to come back",
+      title: "Suggestions returning soon",
       detail: `${args.returningSoonCount} snoozed suggestion${args.returningSoonCount === 1 ? " is" : "s are"} due back shortly, and ${args.shapedCount} ${args.shapedCount === 1 ? "is" : "are"} still pinned or snoozed by you.`,
     };
   }
 
   if (args.hiddenSnoozedCount > 0 && !args.showSnoozed) {
     return {
-      title: "Some suggestions are snoozed",
+      title: "Snoozed suggestions",
       detail: `${args.hiddenSnoozedCount} snoozed suggestion${args.hiddenSnoozedCount === 1 ? " is" : "s are"} hidden right now. You are looking at ${filterLabel}.`,
     };
   }
 
   if (args.shapedCount > 0) {
     return {
-      title: "You have pinned or snoozed some of these",
+      title: "Pinned and snoozed suggestions",
       detail: `${args.shapedCount} suggestion${args.shapedCount === 1 ? " is" : "s are"} pinned or snoozed, and you are looking at ${filterLabel}.`,
     };
   }
 
   return {
-    title: "Nothing is pinned or snoozed",
+    title: "No pinned or snoozed suggestions",
     detail: `You are seeing ${filterLabel}, in the order OpenPlan ranked it.`,
   };
 }
@@ -565,7 +565,7 @@ function ApprovalPayloadDisclosure({ action }: { action: AssistantQuickLinkExecu
   return (
     <div className="mt-3 rounded-[0.5rem] border border-border bg-foreground/[0.04]">
       <p className="border-b border-border px-3 py-2 text-label font-semibold text-muted-foreground">
-        Exactly what you are approving
+        Approval details
       </p>
       <dl tabIndex={0} aria-label="Full action payload" className="max-h-56 space-y-2.5 overflow-y-auto px-3 py-2.5">
         {fields.map(([key, value]) => (
@@ -977,7 +977,7 @@ function QuickLinkGrid({
         <div className="mt-3 rounded-[0.5rem] border border-border bg-foreground/[0.03] px-3.5 py-3">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <p className="text-label font-semibold text-muted-foreground">Execution posture</p>
+              <p className="text-label font-semibold text-muted-foreground">Execution status</p>
               <p className="mt-2 text-sm font-semibold text-foreground">
                 {executionSummary.futureAgentAction > 0
                   ? `${executionSummary.futureAgentAction} tracked agent action${executionSummary.futureAgentAction === 1 ? " is" : "s are"} available.`
@@ -1065,7 +1065,7 @@ function QuickLinkGrid({
         <p className="mt-2 text-label font-semibold text-muted-foreground">
           {viewMode === "triage"
             ? hasActNowGroup
-              ? "Showing only what needs doing now."
+              ? "Immediate actions."
               : "Nothing needs doing right now, so this view is empty."
             : "Showing everything, including background context."}
         </p>
@@ -1105,7 +1105,7 @@ function QuickLinkGrid({
         ) : null}
 
         <div className="mt-3 rounded-[0.5rem] border border-border bg-foreground/[0.03] px-3.5 py-3">
-          <p className="text-label font-semibold text-muted-foreground">Board cue</p>
+          <p className="text-label font-semibold text-muted-foreground">Recommended action</p>
           <p className="mt-2 text-sm font-semibold text-foreground">{boardNarrative.title}</p>
           <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{boardNarrative.detail}</p>
         </div>
@@ -1114,7 +1114,7 @@ function QuickLinkGrid({
         <div className="rounded-[0.5rem] border border-[color:color-mix(in_srgb,var(--primary)_35%,transparent)] bg-foreground/[0.03] px-4 py-3">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <p className="text-label font-semibold text-muted-foreground">Shaped operations</p>
+              <p className="text-label font-semibold text-muted-foreground">Suggested actions</p>
               <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
                 Local queue-shaping decisions stay visible here so pinned and snoozed items carry operator context, not just hidden state.
               </p>
@@ -2223,7 +2223,7 @@ export function AppCopilot({ workspaceId, workspaceName }: AppCopilotProps) {
                     </span>
                     <div className="min-w-0">
                       <p className="text-label font-semibold text-muted-foreground">Planner Agent</p>
-                      <h2 id={drawerTitleId} className="truncate text-lg font-semibold text-foreground">{summaryLabel}</h2>
+                      <h2 id={drawerTitleId} className="min-w-0 text-lg font-semibold text-foreground">{summaryLabel}</h2>
                     </div>
                   </div>
                 </div>
@@ -2495,7 +2495,7 @@ export function AppCopilot({ workspaceId, workspaceName }: AppCopilotProps) {
                           {message.text ? (
                             <div
                               className="chapter-markdown text-sm leading-relaxed text-foreground"
-                              dangerouslySetInnerHTML={{ __html: renderChapterMarkdownToHtml(message.text) }}
+                              dangerouslySetInnerHTML={{ __html: renderChapterMarkdownToHtml(message.text, 2) }}
                             />
                           ) : (
                             <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">

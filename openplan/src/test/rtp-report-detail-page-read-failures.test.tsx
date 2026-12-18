@@ -357,7 +357,7 @@ describe("the RTP branch of the report detail page does not publish a failed rea
     expect(
       screen.getAllByText(/Enabled section set still matches the packet artifact/i).length
     ).toBeGreaterThan(0);
-    expect(screen.queryByText(/Part of this report could not be read/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Partial report data unavailable/i)).not.toBeInTheDocument();
   });
 
   it("withholds the funding-posture drift row when the live funding reads FAILED", async () => {
@@ -387,7 +387,7 @@ describe("the RTP branch of the report detail page does not publish a failed rea
 
     // (b) Disclosed by name, said plainly to be a failed read. Internal page, so
     // the database's own message is shown to the person who can act on it.
-    expect(screen.getAllByText(/Part of this report could not be read/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Partial report data unavailable/i).length).toBeGreaterThan(0);
     expect(
       screen.getAllByText(/the funding awards on the projects in this RTP cycle/i).length
     ).toBeGreaterThan(0);

@@ -239,7 +239,7 @@ describe("the reimbursement lane's 'Net requested' tile", () => {
 
   it("keeps settled history and resubmission while the follow-up queue contains active claims only", async () => {
     await renderLane();
-    const queue = screen.getByText("Priority cleanup queue").parentElement?.parentElement?.parentElement;
+    const queue = screen.getByText("Reimbursement follow-up").parentElement?.parentElement?.parentElement;
     if (!queue) throw new Error("Missing follow-up queue");
     expect(within(queue).getByText("RB-002")).toBeInTheDocument();
     expect(within(queue).getByText("RB-004")).toBeInTheDocument();
@@ -256,7 +256,7 @@ describe("the reimbursement lane's 'Net requested' tile", () => {
     invoicesLimitMock.mockResolvedValue({ data: [], error: null });
     await renderLane();
     expect(screen.getByText("Funder reimbursement")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Reimbursement requests to your funders" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Funder reimbursement requests" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Reimbursement invoice records" })).toBeInTheDocument();
     expect(screen.getByText(/This register holds reimbursement requests your agency sends to its funders/)).toBeInTheDocument();
     expect(screen.queryByText(/Consulting invoices|Consulting invoice records|bills to your own clients/)).toBeNull();

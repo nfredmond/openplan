@@ -69,8 +69,8 @@ export function ProjectOverviewTab({
       <PilotWorkflowHandoff
         currentStep="context"
         projectId={project.id}
-        title="Continue this pilot story"
-        description={`${project.name} is the context anchor. Move next into analysis evidence, engagement signal, packet assembly, and readiness proof without losing the project thread.`}
+        title="Project workflow"
+        description={`${project.name} links the study area, analysis, public comments and report packet.`}
       />
 
       <ProjectStageGateBoard

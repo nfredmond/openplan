@@ -137,8 +137,8 @@ export function ModelRunHeadlineAnswer({
     // A failed read is not an absence of results. Saying "this run measured
     // nothing" because a request failed would be a claim about the model.
     return (
-      <section className="rounded-xl border border-border/70 p-5" aria-label="What this run found">
-        <h2 className="text-sm font-semibold text-foreground">What this run found</h2>
+      <section className="rounded-xl border border-border/70 p-5" aria-label="Run findings">
+        <h4 className="text-sm font-semibold text-foreground">Run findings</h4>
         <p className="mt-2 text-sm text-muted-foreground">
           OpenPlan could not read this run&rsquo;s results just now. That is a failed read, not an
           empty result. The run may well have measured everything. Reload the page to try again.
@@ -150,8 +150,8 @@ export function ModelRunHeadlineAnswer({
 
   if (state.status === "none") {
     return (
-      <section className="rounded-xl border border-border/70 p-5" aria-label="What this run found">
-        <h2 className="text-sm font-semibold text-foreground">What this run found</h2>
+      <section className="rounded-xl border border-border/70 p-5" aria-label="Run findings">
+        <h4 className="text-sm font-semibold text-foreground">Run findings</h4>
         <p className="mt-2 text-sm text-muted-foreground">
           This run did not measure daily trips or miles driven. Engines measure different things, so
           this is expected for some of them rather than a sign that anything failed.
@@ -161,8 +161,8 @@ export function ModelRunHeadlineAnswer({
   }
 
   return (
-    <section className="rounded-xl border border-border/70 p-5" aria-label="What this run found">
-      <h2 className="text-sm font-semibold text-foreground">What this run found</h2>
+    <section className="rounded-xl border border-border/70 p-5" aria-label="Run findings">
+      <h4 className="text-sm font-semibold text-foreground">Run findings</h4>
       <dl className="mt-3 grid gap-4">
         {state.figures.map((figure) => (
           <div key={figure.label}>

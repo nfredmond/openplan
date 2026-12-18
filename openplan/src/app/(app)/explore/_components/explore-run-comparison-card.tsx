@@ -88,7 +88,7 @@ export function ExploreRunComparisonCard({
         </div>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-2">
-            <CardTitle className="text-[1.02rem] font-semibold text-foreground">Run comparison</CardTitle>
+            <CardTitle className="text-[1.02rem] font-semibold text-foreground"><h2 className="min-w-0 [overflow-wrap:anywhere]">Run comparison</h2></CardTitle>
             <CardDescription className="max-w-2xl text-sm leading-6 text-muted-foreground">
               Compare the current run against a pinned baseline without losing the map or result context.
             </CardDescription>
@@ -111,7 +111,7 @@ export function ExploreRunComparisonCard({
             <div className="analysis-run-pair-board">
               <div className="analysis-run-pair-board-header">
                 <div>
-                  <p className="analysis-run-pair-board-label">Step 1 · select the two runs</p>
+                  <h3 className="analysis-run-pair-board-label">1. Comparison runs</h3>
                   <p className="analysis-run-pair-board-copy">
                     Review the current run and the pinned baseline side by side before reading score or narrative changes.
                   </p>
@@ -148,7 +148,7 @@ export function ExploreRunComparisonCard({
                       <p className="analysis-run-pair-field-value">{currentRunNarrativeLabel}</p>
                     </div>
                     <div className="analysis-run-pair-field">
-                      <p className="analysis-run-pair-field-label">Map posture</p>
+                      <p className="analysis-run-pair-field-label">Map context</p>
                       <p className="analysis-run-pair-field-value">{currentRunMapContextLabel}</p>
                     </div>
                     <div className="analysis-run-pair-field">
@@ -187,7 +187,7 @@ export function ExploreRunComparisonCard({
                       <p className="analysis-run-pair-field-value">{baselineRunNarrativeLabel}</p>
                     </div>
                     <div className="analysis-run-pair-field">
-                      <p className="analysis-run-pair-field-label">Map posture</p>
+                      <p className="analysis-run-pair-field-label">Map context</p>
                       <p className="analysis-run-pair-field-value">{baselineRunMapContextLabel}</p>
                     </div>
                     <div className="analysis-run-pair-field">
@@ -208,7 +208,7 @@ export function ExploreRunComparisonCard({
             <div className="analysis-run-history-handoff">
               <div className="analysis-run-history-handoff-header">
                 <div>
-                  <p className="analysis-run-history-handoff-label">Step 2 · review in run history</p>
+                  <h3 className="analysis-run-history-handoff-label">2. Run history</h3>
                   <p className="analysis-run-history-handoff-copy">
                     Jump to either run in history to reload the current result, replace the baseline, or clear the comparison.
                   </p>
@@ -253,8 +253,8 @@ export function ExploreRunComparisonCard({
           <section className="analysis-comparison-story-step analysis-comparison-narrative">
             <div className="analysis-comparison-narrative-header">
               <div>
-                <p className="analysis-comparison-narrative-label">Step 3 · review the differences</p>
-                <h3 className="analysis-comparison-narrative-title">{comparisonNarrativeLead.title}</h3>
+                <h3 className="analysis-comparison-narrative-label">3. Comparison findings</h3>
+                <p className="analysis-comparison-narrative-title">{comparisonNarrativeLead.title}</p>
                 <p className="analysis-comparison-narrative-copy">{comparisonNarrativeLead.detail}</p>
               </div>
               <div className="analysis-comparison-narrative-badges">
@@ -270,7 +270,7 @@ export function ExploreRunComparisonCard({
             <div className="analysis-comparison-narrative-section">
               <div className="analysis-comparison-section-header">
                 <div>
-                  <p className="analysis-comparison-section-label">Headline deltas</p>
+                  <h3 className="analysis-comparison-section-label">Key metric differences</h3>
                 </div>
                 <StatusBadge tone={comparisonChangedDeltas.length > 0 ? "info" : "neutral"}>
                   {comparisonChangedDeltas.length > 0 ? `${comparisonChangedDeltas.length} metrics moved` : "No metric movement"}
@@ -338,7 +338,7 @@ export function ExploreRunComparisonCard({
             <div className="analysis-comparison-narrative-section">
               <div className="analysis-comparison-section-header">
                 <div>
-                  <p className="analysis-comparison-section-label">Supporting evidence</p>
+                  <h3 className="analysis-comparison-section-label">Supporting evidence</h3>
                   <p className="analysis-comparison-section-copy">
                     Secondary counts help explain why the headline score movement matters operationally or why it should be treated cautiously.
                   </p>
@@ -389,7 +389,7 @@ export function ExploreRunComparisonCard({
             <div className="analysis-comparison-narrative-section is-context-evidence">
               <div className="analysis-comparison-section-header">
                 <div>
-                  <p className="analysis-comparison-section-label">Map-context evidence</p>
+                  <h3 className="analysis-comparison-section-label">Map layers and coverage</h3>
                   <p className="analysis-comparison-section-copy">
                     Use these checks to confirm whether both runs were reviewed with the same tract, crash, and overlay context.
                   </p>
@@ -474,7 +474,7 @@ export function ExploreRunComparisonCard({
 
             <div className="analysis-comparison-actions">
               <div>
-                <p className="analysis-comparison-section-label">Controls & exports</p>
+                <h3 className="analysis-comparison-section-label">Controls and exports</h3>
                 <p className="analysis-comparison-section-copy">
                   Export the comparison artifact, jump straight into the pinned baseline record, or clear the baseline to return the studio to a single-run posture.
                 </p>

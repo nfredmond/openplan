@@ -2061,9 +2061,10 @@ export function PublicSurveyForm({
       <div className="public-success-state" {...rootLanguage}>
         {receiptId ? <p className="break-all"><PortalRecoveryCopy translator={translator} message="recovery.receipt"/> {receiptId}. <a className="underline" download={`survey-receipt-${receiptId}.json`} href={`data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify({ sessionId: receiptId, answers }, null, 2))}`}><PortalRecoveryCopy translator={translator} message="recovery.saveReceipt"/></a></p> : null}
         <CheckCircle2 className="mx-auto h-9 w-9 text-[color:var(--pine)]" />
-        <h3 className="mt-4 text-xl font-semibold text-foreground">
-          <Copy of={portalMessageView(translator, "survey.received")} />
-        </h3>
+        <h2 className="mt-4 text-xl font-semibold text-foreground">
+          <Copy of={portalMessageView(translator, "recovery.receipt")} />
+        </h2>
+        <p className="mt-2 text-sm text-muted-foreground"><Copy of={portalMessageView(translator, "survey.received")} /></p>
         <div className="mt-3 space-y-2 text-sm text-muted-foreground">
           <p className="font-medium text-foreground">
             <Copy of={portalMessageView(translator, "portal.whatHappensNext")} />
@@ -2104,6 +2105,7 @@ export function PublicSurveyForm({
 
   return (
     <form className="public-form-shell" onSubmit={handleSubmit} {...rootLanguage}>
+      <h2 className="public-section-title"><Copy of={portalMessageView(translator, "survey.title")} /></h2>
       <p className="mb-3 text-xs"><PortalRecoveryCopy translator={translator} message="recovery.surveyLocal"/></p>
       {localProblem ? <div role="alert"><p><PortalRecoveryCopy translator={translator} message="recovery.unreadable"/></p><Button type="button" onClick={() => { const raw=localStorage.getItem(localAnswerKey); if(!raw)return; const url=URL.createObjectURL(new Blob([raw],{type:'application/json'})); const link=document.createElement('a');link.href=url;link.download='unreadable-survey-draft.json';link.click();URL.revokeObjectURL(url); }}><PortalRecoveryCopy translator={translator} message="recovery.download"/></Button><Button type="button" onClick={() => { localStorage.removeItem(localAnswerKey);setLocalProblem(null);setLocalReady(true);requestId.current=null;setAnswers({});setRestoredAnswers({});setFormNonce(nonce=>nonce+1); }}><PortalRecoveryCopy translator={translator} message="recovery.new"/></Button></div> : null}
       {hasUntranslatedCopy ? (

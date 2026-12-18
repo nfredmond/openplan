@@ -55,7 +55,8 @@ export function ClientInvoiceStatusControl({
 
   async function handleVoid() {
     const confirmed = await confirm({
-      headline: `Void invoice ${invoiceNumber}?`,
+      headline: "Invoice cancellation",
+      prompt: `Void invoice ${invoiceNumber}?`,
       consequence:
         "It stops counting as a receivable, its number stays claimed, and every time entry billed on its lines returns to the unbilled pool.",
       confirmLabel: "Void this invoice",

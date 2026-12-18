@@ -154,7 +154,7 @@ describe("project provider controls", () => {
   it("issues a project connection but refuses a setup file for another app or project", async () => {
     writeHandler = async () => response({ connection: { id: connectionId }, setup: { version: 1, appUrl: window.location.origin, workspaceId, projectId: connectionId,
       connectionId, expectedAuthMode: "chatgpt", token: `op_pc_${connectionId}.${"x".repeat(43)}` } });
-    await openPanel(); fireEvent.click(screen.getByText("Connect or revoke a computer"));
+    await openPanel(); fireEvent.click(screen.getByText("Computer connections"));
     fireEvent.click(screen.getByRole("button", { name: "Create project connection" }));
     await screen.findByText("The connection file did not match this project and app.");
     expect(screen.queryByRole("button", { name: "Download connection file" })).not.toBeInTheDocument();
@@ -164,7 +164,7 @@ describe("project provider controls", () => {
     const token = `op_pc_${connectionId}.${"x".repeat(43)}`;
     writeHandler = async () => response({ connection: { id: connectionId }, setup: { version: 1, appUrl: window.location.origin, workspaceId, projectId,
       connectionId, expectedAuthMode: "chatgpt", token } });
-    await openPanel(); fireEvent.click(screen.getByText("Connect or revoke a computer")); fireEvent.click(screen.getByRole("button", { name: "Create project connection" }));
+    await openPanel(); fireEvent.click(screen.getByText("Computer connections")); fireEvent.click(screen.getByRole("button", { name: "Create project connection" }));
     await screen.findByRole("button", { name: "Download connection file" }); expect(screen.queryByText(token)).not.toBeInTheDocument();
   });
   it("keeps provider work disabled while the existing approval flow is busy", async () => {
@@ -221,7 +221,7 @@ it("Claude setup downloads only its own provider binding and disappears when pro
     workspaceId, projectId, connectionId: claudeConnectionId, expectedAuthMode: "claude_subscription", token: secret } }, 201);
   await openPanel();
   fireEvent.change(screen.getByLabelText("Provider"), { target: { value: "claude" } });
-  fireEvent.click(screen.getByText("Connect or revoke a computer"));
+  fireEvent.click(screen.getByText("Computer connections"));
   fireEvent.click(screen.getByRole("button", { name: "Create project connection" }));
   await screen.findByRole("button", { name: "Download connection file" });
   expect(writes[0].body).toEqual({ workspaceId, projectId, label: "My computer", provider: "claude", authMode: "claude_subscription" });
@@ -235,7 +235,7 @@ it("a returned setup cannot silently change the chosen native provider", async (
     workspaceId, projectId, connectionId: claudeConnectionId, expectedAuthMode: "claude_subscription", token: `op_pc_${claudeConnectionId}.${"s".repeat(43)}` } }, 201);
   await openPanel();
   fireEvent.change(screen.getByLabelText("Provider"), { target: { value: "claude" } });
-  fireEvent.click(screen.getByText("Connect or revoke a computer"));
+  fireEvent.click(screen.getByText("Computer connections"));
   fireEvent.click(screen.getByRole("button", { name: "Create project connection" }));
   await screen.findByText("The connection file did not match this project and app.");
   expect(screen.queryByRole("button", { name: "Download connection file" })).not.toBeInTheDocument();
@@ -277,7 +277,7 @@ it("OpenCode connection setup fixes its native API mode and clears the secret do
   writeHandler = async () => response({ connection: { id: openCodeConnectionId }, setup: { version: 2, provider: "opencode", appUrl: window.location.origin,
     workspaceId, projectId, connectionId: openCodeConnectionId, expectedAuthMode: "opencode_api", token: secret } }, 201);
   await openPanel(); fireEvent.change(screen.getByLabelText("Provider"), { target: { value: "opencode" } });
-  fireEvent.click(screen.getByText("Connect or revoke a computer"));
+  fireEvent.click(screen.getByText("Computer connections"));
   expect(screen.getByText(/OpenCode 1.18.30/)).toBeInTheDocument();
   expect(screen.getByText(/Expected account: OpenAI API key configured in OpenCode/)).toBeInTheDocument();
   expect(screen.queryByLabelText("Expected native account")).not.toBeInTheDocument();
@@ -293,7 +293,7 @@ it.each([{ provider: "codex" }, { expectedAuthMode: "apiKey" }])("refuses a chan
   writeHandler = async () => response({ connection: { id: openCodeConnectionId }, setup: { version: 2, provider: "opencode", appUrl: window.location.origin,
     workspaceId, projectId, connectionId: openCodeConnectionId, expectedAuthMode: "opencode_api", token: `op_pc_${openCodeConnectionId}.${"s".repeat(43)}`, ...changed } }, 201);
   await openPanel(); fireEvent.change(screen.getByLabelText("Provider"), { target: { value: "opencode" } });
-  fireEvent.click(screen.getByText("Connect or revoke a computer")); fireEvent.click(screen.getByRole("button", { name: "Create project connection" }));
+  fireEvent.click(screen.getByText("Computer connections")); fireEvent.click(screen.getByRole("button", { name: "Create project connection" }));
   await screen.findByText("The connection file did not match this project and app.");
   expect(screen.queryByRole("button", { name: "Download connection file" })).not.toBeInTheDocument();
 });

@@ -30,8 +30,9 @@ export default function NotFound() {
     <main className="mx-auto flex min-h-screen max-w-2xl flex-col justify-center px-6 py-16">
       <StateBlock
         tone="warning"
-        title="We could not find that page."
-        description="The web address may have a small mistake in it, or the page may have been taken down. If you typed it from a postcard, a letter, a flyer or a poster, it is worth checking it once more. One wrong character is enough to end up here."
+        titleAs="h1"
+        title="Page not found"
+        description="The web address may contain a typo, or the page may have been taken down. If you typed it from a postcard, a letter, a flyer or a poster, check the address and try again."
         detail={
           <p className="text-sm">
             If you were sent this link by a city, county, tribal government or agency and it still does not work, contact

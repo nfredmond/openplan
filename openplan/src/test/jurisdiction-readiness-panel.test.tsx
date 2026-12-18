@@ -17,7 +17,7 @@ describe("JurisdictionReadinessPanel", () => {
       />,
     );
 
-    expect(screen.getByRole("heading", { name: "Can OpenPlan do this here?" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Jurisdiction support" })).toBeInTheDocument();
     expect(screen.getByText("Deschutes County, Oregon")).toBeInTheDocument();
     expect(screen.getByText("Partly supported")).toBeInTheDocument();
     expect(screen.getByText(/one v0\.42 Oregon start-to-handoff journey is frozen/i)).toBeInTheDocument();
@@ -116,7 +116,7 @@ describe("JurisdictionReadinessPanel", () => {
       />,
     );
 
-    expect(screen.getByRole("heading", { name: "Support could not be checked" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Support assessment unavailable" })).toBeInTheDocument();
     expect(screen.getByText("Unreadable")).toBeInTheDocument();
     expect(screen.queryByText("Not assessed here")).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /download exact readiness json/i })).not.toBeInTheDocument();

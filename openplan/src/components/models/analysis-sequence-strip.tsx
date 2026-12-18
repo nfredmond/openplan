@@ -56,10 +56,10 @@ export function AnalysisSequenceStrip({
   return (
     <section className="mb-6" data-testid="analysis-sequence">
       <h2 className="text-[1.35rem] font-semibold leading-tight tracking-tight text-foreground">
-        Travel modeling, in order
+        Travel modeling sequence
       </h2>
       <p className="mt-2 max-w-[40rem] text-sm leading-6 text-muted-foreground">
-        Each method runs on its own and the results are compared, never averaged. Corridor Analysis
+        Each method runs on its own and the results are compared, never averaged. Corridor analysis
         is not part of this sequence.
       </p>
 

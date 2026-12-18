@@ -495,7 +495,7 @@ test('project page check: the strings searched are the record\'s own names, byte
   const strings = lib.identifyingStrings(names);
   assert.deepEqual(strings, [names.projectName, names.workspaceName, names.projectSummary]);
   assert.ok(strings.length >= job.crossWorkspace.minSearchedStrings);
-  const reading = first.readPageForRecord({ text: 'We could not find that page.', html: '<h1>We could not find that page.</h1>', strings });
+  const reading = first.readPageForRecord({ text: 'Page not found', html: '<h1>Page not found</h1>', strings });
   for (const field of job.crossWorkspace.searchedStringFields) {
     assert.ok(reading.searchedStringSha256.includes(first.sha256(Buffer.from(names[field], 'utf8'))), field);
   }

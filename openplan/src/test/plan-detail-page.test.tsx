@@ -7,12 +7,8 @@ import { pagingFake } from "./helpers/paging-fake";
 /**
  * A FAILED READ MAY NOT BE RENDERED AS AN ANSWER — plan detail page.
  *
- * `const { data } = await supabase…` hands back `null` for both "there is
- * nothing here" and "this query failed". This page's empty states were written
- * for the first case, so a broken query made it say "No scenario sets linked",
- * "No campaigns linked", "No reports linked", "No model support linked yet" — a
- * plan record publicly disowning basis it actually has, and a readiness
- * checklist full of gaps a planner would then go and try to fill.
+ * A failed query can return the same null data as an empty result. Calling
+ * that an absence could cause a planner to redo completed work.
  *
  * The tests below drive the REAL page component with the REAL loading code and
  * only the Supabase client doubled, because a test that stubs the loader tests
@@ -278,11 +274,11 @@ describe("PlanDetailPage — a failed read may not be rendered as an answer", ()
     expect(screen.getByText("No scenario sets linked")).toBeInTheDocument();
     expect(screen.getByText("No campaigns linked")).toBeInTheDocument();
     expect(screen.getByText("No reports linked")).toBeInTheDocument();
-    expect(screen.getByText("No model support linked yet")).toBeInTheDocument();
+    expect(screen.getByText("No supporting models linked")).toBeInTheDocument();
     expect(screen.getByText("No explicit links yet")).toBeInTheDocument();
 
-    expect(screen.queryByText("Part of this page could not be read")).not.toBeInTheDocument();
-    expect(screen.queryByText("Scenario links could not be read")).not.toBeInTheDocument();
+    expect(screen.queryByText("Partial plan data unavailable")).not.toBeInTheDocument();
+    expect(screen.queryByText("Scenario links unavailable")).not.toBeInTheDocument();
   });
 
   /*
@@ -335,8 +331,8 @@ describe("PlanDetailPage — a failed read may not be rendered as an answer", ()
 
     // (b) the disclosure is present, by name, with the operator detail an
     //     internal page is allowed to show
-    expect(screen.getByText("Part of this page could not be read")).toBeInTheDocument();
-    expect(screen.getByText("Scenario links could not be read")).toBeInTheDocument();
+    expect(screen.getByText("Partial plan data unavailable")).toBeInTheDocument();
+    expect(screen.getByText("Scenario links unavailable")).toBeInTheDocument();
     expect(
       screen.getByText(/scenario sets on the primary project: column scenario_sets\.planning_question does not exist/)
     ).toBeInTheDocument();
@@ -357,13 +353,13 @@ describe("PlanDetailPage — a failed read may not be rendered as an answer", ()
     await renderPage("linked");
 
     expect(screen.queryByText("No campaigns linked")).not.toBeInTheDocument();
-    expect(screen.getByText("Campaign links could not be read")).toBeInTheDocument();
+    expect(screen.getByText("Campaign links unavailable")).toBeInTheDocument();
 
     // The readiness verdict lives on the "overview" tab.
     cleanup();
     await renderPage("overview");
 
-    expect(screen.getByText("Readiness cannot be assessed right now")).toBeInTheDocument();
+    expect(screen.getByText("Readiness assessment unavailable")).toBeInTheDocument();
     expect(
       screen.getByText(/Readiness, coverage and workflow posture are withheld/)
     ).toBeInTheDocument();
@@ -379,7 +375,7 @@ describe("PlanDetailPage — a failed read may not be rendered as an answer", ()
     await renderPage("linked");
 
     expect(screen.queryByText("No explicit links yet")).not.toBeInTheDocument();
-    expect(screen.getByText("The plan's link set could not be read")).toBeInTheDocument();
+    expect(screen.getByText("Direct record links unavailable")).toBeInTheDocument();
 
     // The linkage ledger count lives on the "overview" tab.
     cleanup();
@@ -462,7 +458,7 @@ describe("PlanDetailPage — a failed read may not be rendered as an answer", ()
     expect(
       screen.getByText(/How many pass every readiness check is unknown/)
     ).toBeInTheDocument();
-    expect(screen.getByText("Part of this page could not be read")).toBeInTheDocument();
+    expect(screen.getByText("Partial plan data unavailable")).toBeInTheDocument();
   });
 
   /** The control: with the link set readable, the counts and verdict come back. */
@@ -476,7 +472,7 @@ describe("PlanDetailPage — a failed read may not be rendered as an answer", ()
     expect(screen.getByText(/0 datasets/)).toBeInTheDocument();
     expect(screen.queryByText(/linkage counts unavailable/)).not.toBeInTheDocument();
     expect(screen.queryByText(/No readiness verdict is shown for this model/)).not.toBeInTheDocument();
-    expect(screen.queryByText("Part of this page could not be read")).not.toBeInTheDocument();
+    expect(screen.queryByText("Partial plan data unavailable")).not.toBeInTheDocument();
     expect(screen.queryByTestId("page-tab-unreadable-linked")).not.toBeInTheDocument();
   });
 

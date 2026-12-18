@@ -167,7 +167,7 @@ describe("a planner reaches the portfolio table on /projects", () => {
   it("renders the table above the cards, with each project's next deadline", async () => {
     await renderPage();
 
-    expect(screen.getByRole("heading", { name: /what each project needs next/i })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: /project priorities and deadlines/i })).toBeTruthy();
     expect(reportColumns).toHaveBeenCalledTimes(1);
     expect(String(reportColumns.mock.calls[0]?.[0]).split(",").map((field) => field.trim()).sort()).toEqual(
       ["generated_at", "id", "latest_artifact_kind", "project_id", "status", "title", "updated_at"]
@@ -180,8 +180,8 @@ describe("a planner reaches the portfolio table on /projects", () => {
     // ABOVE the cards: the table's heading precedes the card list's heading in
     // document order. This is the whole placement decision, so it is asserted
     // rather than assumed.
-    const table = screen.getByRole("heading", { name: /what each project needs next/i });
-    const cards = screen.getByRole("heading", { name: /^Your projects$/i });
+    const table = screen.getByRole("heading", { name: /project priorities and deadlines/i });
+    const cards = screen.getByRole("heading", { name: /^Project list$/i });
     expect(table.compareDocumentPosition(cards) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
@@ -204,7 +204,7 @@ describe("a planner reaches the portfolio table on /projects", () => {
     // The table is still on screen — a failed lane must not remove it — and it
     // shows no overdue chip, because "0 overdue" over an unreadable lane is the
     // false sentence this whole design exists to refuse.
-    expect(screen.getByRole("heading", { name: /what each project needs next/i })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: /project priorities and deadlines/i })).toBeTruthy();
     expect(screen.getByText(/could not read/i)).toBeTruthy();
     expect(screen.getByText(/project submittals/i)).toBeTruthy();
     expect(screen.queryByText(/1 overdue/)).toBeNull();
@@ -224,7 +224,7 @@ describe("a planner reaches the work-plan applier on /projects", () => {
     await renderPage();
 
     expect(
-      screen.getByRole("heading", { name: /start a project from a work-plan template/i })
+      screen.getByRole("heading", { name: /project schedule template/i })
     ).toBeTruthy();
 
     const open = screen.getByTestId("work-plan-applier-open") as HTMLButtonElement;

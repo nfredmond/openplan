@@ -49,16 +49,16 @@ function baseProps(projectId: string) {
 }
 
 /**
- * The empty-runs prompt told a planner to open Corridor Analysis and then
+ * The empty-runs prompt told a planner to open Corridor analysis and then
  * linked a bare "/explore" — from a page that KNOWS which project it is on.
  * /explore reads `?projectId=` and inherits the project's study area, so the
  * first run created from this prompt must start scoped to this project.
  */
 describe("ProjectEvidenceAndActivity", () => {
-  it("sends the first-run prompt to Corridor Analysis carrying this project", () => {
+  it("sends the first-run prompt to Corridor analysis carrying this project", () => {
     render(<ProjectEvidenceAndActivity {...baseProps("proj-a")} />);
 
-    const link = screen.getByText("Corridor Analysis").closest("a");
+    const link = screen.getByText("Corridor analysis").closest("a");
     expect(link?.getAttribute("href")).toBe("/explore?projectId=proj-a");
   });
 
@@ -67,7 +67,7 @@ describe("ProjectEvidenceAndActivity", () => {
     // "hardcodes its value".
     render(<ProjectEvidenceAndActivity {...baseProps("proj-b")} />);
 
-    const link = screen.getByText("Corridor Analysis").closest("a");
+    const link = screen.getByText("Corridor analysis").closest("a");
     expect(link?.getAttribute("href")).toBe("/explore?projectId=proj-b");
   });
 });

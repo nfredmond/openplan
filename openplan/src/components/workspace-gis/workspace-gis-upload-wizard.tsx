@@ -216,7 +216,7 @@ export function WorkspaceGisUploadWizard({
       if (convertible) {
         setStage({
           kind: "refused",
-          title: "This is a file geodatabase",
+          title: "File geodatabase export required",
           message: describeConvertibleFormatRefusal(convertible),
         });
         return;
@@ -226,7 +226,7 @@ export function WorkspaceGisUploadWizard({
       if (!sourceFormat) {
         setStage({
           kind: "refused",
-          title: "OpenPlan cannot read this file",
+          title: "Unsupported file format",
           message:
             "Upload a GeoJSON (.geojson), a KML or KMZ, or a shapefile zipped up with its .shp, .shx, .dbf and " +
             ".prj files together. A .shp on its own carries no attributes and no coordinate system.",
@@ -284,7 +284,7 @@ export function WorkspaceGisUploadWizard({
       if (!imported.ok) {
         setStage({
           kind: "refused",
-          title: "This file was not stored",
+          title: "File not stored",
           message: imported.message,
         });
         return;
@@ -331,7 +331,7 @@ export function WorkspaceGisUploadWizard({
         if (!placement.ok) {
           setStage({
             kind: "refused",
-            title: "This layer does not land where that coordinate system covers",
+            title: "Layer outside coordinate system coverage",
             message: placement.message,
           });
           return;
@@ -446,7 +446,7 @@ export function WorkspaceGisUploadWizard({
           typeof error.payload.exportPath === "string"
             ? error.payload.exportPath
             : null;
-        setStage({ kind: "refused", title: "This file was not stored", message, exportPath });
+        setStage({ kind: "refused", title: "File not stored", message, exportPath });
       }
     },
     [layerName, datumAcknowledged, existingColors, onUploaded]
@@ -487,7 +487,7 @@ export function WorkspaceGisUploadWizard({
 
       {stage.kind === "asking_crs" ? (
         <div className="op-gis-wizard__ask">
-          <h4>Which coordinate system is {stage.filename} in?</h4>
+          <h3 className="min-w-0 [overflow-wrap:anywhere]">Coordinate system for {stage.filename}</h3>
           <p>
             This shapefile has no .prj file, so nothing in it says what its numbers mean. OpenPlan
             will record whichever system you choose as <strong>your statement</strong>, not as
@@ -508,7 +508,7 @@ export function WorkspaceGisUploadWizard({
 
       {stage.kind === "refused" ? (
         <div className="op-gis-wizard__refusal" role="alert">
-          <h4>{stage.title}</h4>
+          <h3 className="min-w-0 [overflow-wrap:anywhere]">{stage.title}</h3>
           <p>{stage.message}</p>
           {stage.exportPath ? <p className="op-gis-wizard__export">{stage.exportPath}</p> : null}
           <button type="button" className="op-cart-btn" onClick={reset}>
@@ -519,7 +519,7 @@ export function WorkspaceGisUploadWizard({
 
       {stage.kind === "confirming" ? (
         <div className="op-gis-wizard__confirm">
-          <h4>Does this look right?</h4>
+          <h3 className="min-w-0 [overflow-wrap:anywhere]">Layer placement review</h3>
           <LayerPlacementPreview
             imported={stage.imported}
             entry={stage.entry}

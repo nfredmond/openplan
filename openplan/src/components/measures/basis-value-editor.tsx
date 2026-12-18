@@ -102,7 +102,7 @@ export function BasisValueEditor({ periods = [], basisDefinitions = [], ...props
 
   return (
     <section className="rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
-      <h2 id="measure-apportionment" className="text-base font-semibold">The figures the ordinance apportions on</h2>
+      <h2 id="measure-apportionment" className="text-base font-semibold">Apportionment values</h2>
       <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
         Enter each figure and cite the source named in the ordinance.
       </p>

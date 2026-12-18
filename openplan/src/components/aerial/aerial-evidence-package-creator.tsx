@@ -71,7 +71,7 @@ export function AerialEvidencePackageCreator({
     () => [
       {
         id: "what",
-        title: "What did the flight produce?",
+        title: "Flight outputs",
         hint: "Which mission it came from, and what to call it.",
         fields: [
           {
@@ -104,7 +104,7 @@ export function AerialEvidencePackageCreator({
               <Input {...flow.text("title")} placeholder="SR 49 orthomosaic and volumes" />
             </GuidedFlowRow>
 
-            <GuidedFlowRow flow={flow} name="packageType" label="What kind of package?">
+            <GuidedFlowRow flow={flow} name="packageType" label="Package type">
               <select className={selectClassName} {...flow.text("packageType")}>
                 {PACKAGE_TYPES.map((type) => (
                   <option key={type.value} value={type.value}>
@@ -118,7 +118,7 @@ export function AerialEvidencePackageCreator({
       },
       {
         id: "state",
-        title: "Where is it up to?",
+        title: "Package status",
         hint: "Both can change as the package moves through QA.",
         fields: [
           { name: "status", label: "a status" },
@@ -140,7 +140,7 @@ export function AerialEvidencePackageCreator({
             <GuidedFlowRow
               flow={flow}
               name="verificationReadiness"
-              label="How ready is it to be verified?"
+              label="Verification readiness"
             >
               <select className={selectClassName} {...flow.text("verificationReadiness")}>
                 {VERIFICATION_READINESS_OPTIONS.map((readiness) => (
@@ -151,7 +151,7 @@ export function AerialEvidencePackageCreator({
               </select>
             </GuidedFlowRow>
 
-            <GuidedFlowRow flow={flow} name="notes" label="Anything to note?">
+            <GuidedFlowRow flow={flow} name="notes" label="Package notes">
               <Textarea
                 {...flow.text("notes")}
                 placeholder="What is in the package, what is still missing, or what it should be used for."
@@ -166,7 +166,7 @@ export function AerialEvidencePackageCreator({
 
   const flow = useGuidedFlow<PackageValues>({
     id: "log-evidence-package",
-    title: "Log evidence package",
+    title: "Evidence package record",
     submitLabel: "Log the package",
     initialValues: {
       missionId: defaultMissionId ?? missionOptions[0]?.id ?? "",
@@ -212,7 +212,7 @@ export function AerialEvidencePackageCreator({
           <p className="text-label font-semibold text-muted-foreground">
             Evidence package
           </p>
-          <h3 className="text-sm font-semibold text-foreground">Log evidence package</h3>
+          <h3 className="text-sm font-semibold text-foreground">Evidence package record</h3>
         </div>
       </div>
 

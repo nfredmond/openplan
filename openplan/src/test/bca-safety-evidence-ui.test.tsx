@@ -71,5 +71,5 @@ it("prints the project place as plain dates and planner words", () => {
   const panel = screen.getByRole("complementary", { name: "Project place and retained analysis place" });
   expect(panel.textContent).not.toMatch(/\d{4}-\d{2}-\d{2}T/);
   expect(panel.textContent).not.toMatch(/insert transaction/);
-  expect(within(panel).getByText(/^On the project now:/)).toBeVisible();
+  expect(within(panel).getByText(/^Current project place:/)).toBeVisible();
 });

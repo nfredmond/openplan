@@ -67,7 +67,6 @@ export function ExploreCurrentResultCard({
     >
       <CardHeader className="gap-3 border-b border-border px-6 py-5">
         <div className="flex flex-wrap items-center gap-2">
-          <StatusBadge tone="info">Current result</StatusBadge>
           <StatusBadge tone={comparisonActive ? "warning" : "neutral"}>
             {comparisonActive ? "Paired with baseline" : "Standalone review"}
           </StatusBadge>
@@ -80,7 +79,7 @@ export function ExploreCurrentResultCard({
         </div>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-2">
-            <CardTitle className="text-[1.05rem] font-semibold text-foreground">Current Result</CardTitle>
+            <CardTitle className="text-[1.05rem] font-semibold text-foreground"><h2 className="min-w-0 [overflow-wrap:anywhere]">Current result</h2></CardTitle>
             {comparisonActive || analysisResult.aiInterpretationSource === "ai" ? (
               <CardDescription className="max-w-xl text-sm leading-6 text-muted-foreground">
                 {comparisonActive
@@ -105,7 +104,7 @@ export function ExploreCurrentResultCard({
         {comparisonActive ? (
           <div className="analysis-run-pair-bridge">
             <div>
-              <p className="analysis-run-pair-bridge-label">Current ↔ baseline bridge</p>
+              <p className="analysis-run-pair-bridge-label">Current and baseline context</p>
               <p className="analysis-run-pair-bridge-copy">
                 Review identity, capture timing, and map posture in one pass before reading the comparison board. The current result stays live; the baseline stays pinned.
               </p>
@@ -124,7 +123,7 @@ export function ExploreCurrentResultCard({
         <div className="rounded-[0.75rem] border border-border bg-[linear-gradient(180deg,rgba(16,28,39,0.94),rgba(11,20,29,0.9))] p-4 ">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="max-w-[16rem]">
-              <p className="text-label font-semibold text-[color:var(--accent-2)]">Current run posture</p>
+              <p className="text-label font-semibold text-[color:var(--accent-2)]">Current run status</p>
               <p className="mt-3 text-4xl font-semibold text-foreground">
                 {typeof analysisResult.metrics.overallScore === "number" ? analysisResult.metrics.overallScore : "—"}
               </p>
@@ -203,7 +202,7 @@ export function ExploreCurrentResultCard({
             {projectId ? (
               <div className="mt-4 border-t border-amber-200/15 pt-4" data-testid="project-effect-answer">
                 <p className="text-label font-semibold text-status-warn">
-                  Answer to the project question
+                  Project question and screening limits
                 </p>
                 <dl className="mt-3 grid gap-3 sm:grid-cols-3">
                   <div>
@@ -239,7 +238,7 @@ export function ExploreCurrentResultCard({
         <div className="rounded-[0.5rem] border border-border bg-black/15 p-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <p className="text-label font-semibold text-muted-foreground">Output actions</p>
+              <h3 className="text-label font-semibold text-muted-foreground">Output actions</h3>
               <p className="mt-2 text-sm text-muted-foreground">
                 Export the numeric record or geometry package for audit, sharing, or downstream reporting.
               </p>
@@ -258,7 +257,7 @@ export function ExploreCurrentResultCard({
         <div className="rounded-[0.5rem] border border-border bg-foreground/[0.04] p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="text-label font-semibold text-muted-foreground">Map review context</p>
+              <h3 className="text-label font-semibold text-muted-foreground">Map review context</h3>
               <p className="mt-2 text-sm text-muted-foreground">
                 Captures the current tract, crash, and overlay posture that shaped this visible result surface.
               </p>
@@ -285,7 +284,7 @@ export function ExploreCurrentResultCard({
 
         <div className="grid gap-3">
           <div className="rounded-[0.5rem] border border-border bg-foreground/[0.04] p-4">
-            <p className="text-label font-semibold text-muted-foreground">Summary brief</p>
+            <h3 className="text-label font-semibold text-muted-foreground">Summary brief</h3>
             <p className="mt-3 text-sm leading-6 text-foreground">{analysisResult.summary}</p>
           </div>
 
@@ -303,7 +302,7 @@ export function ExploreCurrentResultCard({
         <div className="rounded-[0.5rem] border border-border bg-foreground/[0.04] p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="text-label font-semibold text-muted-foreground">Data source checks</p>
+              <h3 className="text-label font-semibold text-muted-foreground">Data source checks</h3>
               <p className="mt-2 text-sm text-muted-foreground">Review source quality, fallback behavior, and narrative inputs before sharing results.</p>
             </div>
             <StatusBadge tone={sourceReviewCount > 0 ? "warning" : "success"}>

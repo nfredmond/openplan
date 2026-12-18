@@ -56,7 +56,7 @@ async function visibleProjectEntry(page, projectName) {
   await evidenceLink.click();
   await page.waitForURL(/\/projects\/[0-9a-f-]+\?tab=evidence/, { timeout: 30_000 });
   await page.reload({ waitUntil: 'networkidle' });
-  await page.locator('p:visible').filter({ hasText: /^Frozen project handoff$/ }).waitFor({ timeout: 20_000 });
+  await page.getByRole('heading', { name: 'Project evidence bundles' }).waitFor({ timeout: 20_000 });
 }
 
 async function visibleMyWorkEntry(page, title, options = {}) {
@@ -84,12 +84,12 @@ async function visibleMyWorkEntry(page, title, options = {}) {
   await evidenceLink.click();
   await page.waitForURL(/\/projects\/[0-9a-f-]+\?tab=evidence/, { timeout: 30_000 });
   await page.reload({ waitUntil: 'networkidle' });
-  await page.locator('p:visible').filter({ hasText: /^Agency decision handoff$/ }).waitFor({ timeout: 60_000 });
+  await page.getByRole('heading', { name: 'Agency decision packages' }).waitFor({ timeout: 60_000 });
 }
 
 async function freezeThroughVisibleReview(page, planTitle) {
   await page.getByRole('button', { name: 'Prepare evidence bundle', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Review project evidence bundle' });
+  const dialog = page.getByRole('dialog', { name: 'Project evidence review' });
   await dialog.waitFor({ timeout: 20_000 });
   await page.keyboard.press('Tab');
   const focusStayedInDialog = await dialog.evaluate((node) => node.contains(document.activeElement));
@@ -103,7 +103,7 @@ async function freezeThroughVisibleReview(page, planTitle) {
   await dialog.getByRole('link', { name: 'Download frozen bundle', exact: true }).waitFor({ timeout: 90_000 });
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await page.getByLabel('Assigned approver').first().waitFor({ timeout: 20_000 });
-  await page.getByText('Agency decision handoff', { exact: true }).waitFor({ timeout: 20_000 });
+  await page.getByText('Agency decision packages', { exact: true }).waitFor({ timeout: 20_000 });
 }
 
 async function main() {
@@ -288,7 +288,7 @@ async function main() {
     await approverPage.locator('[data-page-tab="evidence"]:visible').last().click();
     await approverPage.waitForURL(/\/projects\/[0-9a-f-]+\?tab=evidence/, { timeout: 30_000 });
     await approverPage.reload({ waitUntil: 'networkidle' });
-    await approverPage.locator('p:visible').filter({ hasText: /^Agency decision handoff$/ }).waitFor({ timeout: 20_000 });
+    await approverPage.locator('p:visible').filter({ hasText: /^Agency decision packages$/ }).waitFor({ timeout: 20_000 });
     const mobileApprovedReceipt = approverPage.locator('#project-decision-packages [data-decision="approved"]').last();
     await mobileApprovedReceipt.waitFor({ timeout: 20_000 });
     await mobileApprovedReceipt.scrollIntoViewIfNeeded();

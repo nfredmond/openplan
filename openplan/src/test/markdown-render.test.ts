@@ -149,3 +149,22 @@ describe("renderChapterMarkdownToHtml", () => {
     expect(html).toMatch(/<\/table>\s*<\/div>/);
   });
 });
+
+describe("chapter headings embedded in a page", () => {
+  it("nests authored titles under the host without changing the Markdown or link text", () => {
+    const source = "## *Scope*\n\n##### [Counts](#counts)\n\n### Limits\n\n## Findings";
+    const html = renderChapterMarkdownToHtml(source, 3);
+    expect(html.match(/<h[1-6]\b/g)).toEqual(["<h4", "<h5", "<h5", "<h4"]);
+    expect(html).toContain("<em>Scope</em>");
+    expect(html).toContain('<a href="#counts">Counts</a>');
+    expect(renderChapterMarkdownToHtml(source)).toContain("<h2><em>Scope</em></h2>");
+  });
+
+  it("caps deep levels and starts a fresh outline for each embedded chapter", () => {
+    expect(renderChapterMarkdownToHtml("# A\n\n## B\n\n### C", 5).match(/<h[1-6]\b/g))
+      .toEqual(["<h6", "<h6", "<h6"]);
+    const next = renderChapterMarkdownToHtml("#### [Title](javascript:alert(1))", 2);
+    expect(next).toContain('<h3 data-chapter-depth="1">Title</h3>');
+    expect(next).not.toContain("javascript:");
+  });
+});

@@ -1142,7 +1142,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
         if (summary === "explicit") expect(row).not.toHaveTextContent("Historical shared-spine totals are not recorded");
         else expect(row).toHaveTextContent("Historical shared-spine totals are not recorded");
       } else {
-        const freshness = screen.getByText("How current the generated file is").parentElement!;
+        const freshness = screen.getByText("Generated file status").parentElement!;
         expect(freshness).toHaveTextContent("Comparison evidence unassessed");
         expect(freshness).not.toHaveTextContent("Refresh recommended");
         expect(screen.getByText("Live scenario evidence unassessed")).toBeInTheDocument();
@@ -1168,7 +1168,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
         expect(row).toHaveTextContent("updated");
         expect(row).toHaveTextContent("Live shared-spine queries are pending");
       } else {
-        expect(screen.getByText("How current the generated file is").parentElement!).toHaveTextContent("Refresh recommended");
+        expect(screen.getByText("Generated file status").parentElement!).toHaveTextContent("Refresh recommended");
         expect(screen.getByText("1 source change")).toBeInTheDocument();
         expect(screen.getByText(/Review changed source areas and regenerate/)).toBeInTheDocument();
       }
@@ -1299,9 +1299,9 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     expect(within(controls).getByText("Source evidence unassessed")).toBeInTheDocument();
     expect(within(controls).getByText(/Live scenario evidence unavailable/)).toBeInTheDocument();
     expect(within(controls).queryByText(/Current \/ ready|Changed sources:/)).not.toBeInTheDocument();
-    expect(screen.getByText("How current the generated file is").parentElement!).toHaveTextContent("Source evidence unassessed");
+    expect(screen.getByText("Generated file status").parentElement!).toHaveTextContent("Source evidence unassessed");
     expect(screen.queryByText("Context captured")).not.toBeInTheDocument();
-    expect(screen.getByText("Analysis behind a grant case").parentElement!).toHaveTextContent("Modeling evidence unassessed");
+    expect(screen.getByText("Grant analysis").parentElement!).toHaveTextContent("Modeling evidence unassessed");
     expect(screen.getByText("Review unassessed supporting evidence")).toBeInTheDocument();
     expect(screen.queryByText("Refresh supporting packet before final pursue language")).not.toBeInTheDocument();
     expect(screen.queryByText("Refresh recommended")).not.toBeInTheDocument();
@@ -1318,8 +1318,8 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
       expect(safetyIngestSelectMock).toHaveBeenCalledWith("id, created_at");
       expect(safetyIngestEqProjectMock).toHaveBeenCalledWith("project_id", "project-1");
       const controls = document.getElementById("report-controls")!;
-      const packet = screen.getByText("How current the generated file is").parentElement!;
-      const grants = screen.getByText("Analysis behind a grant case").parentElement!;
+      const packet = screen.getByText("Generated file status").parentElement!;
+      const grants = screen.getByText("Grant analysis").parentElement!;
       if (state === "current" || state === "complete-writeback") {
         expect(within(controls).getByText("Current / ready")).toBeInTheDocument();
         expect(packet).toHaveTextContent("Packet current");
@@ -1439,7 +1439,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     expect(screen.queryByTestId("page-tab-unreadable-history")).not.toBeInTheDocument();
 
     expect(
-      screen.getByText("Governance and stage-gate provenance")
+      screen.getByText("Governance and stage-gate history")
     ).toBeInTheDocument();
     expect(screen.getByText("ca_stage_gates_v0_1")).toBeInTheDocument();
     expect(screen.getByText(/Version 0.1.0/i)).toBeInTheDocument();
@@ -1507,7 +1507,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
   it("shows the project records and scenario basis the packet was built from", async () => {
     await renderReport("history");
 
-    expect(screen.getByText("Project records provenance")).toBeInTheDocument();
+    expect(screen.getByText("Project record sources")).toBeInTheDocument();
     expect(screen.getByText(/ADA curb ramp package/i)).toBeInTheDocument();
     expect(screen.getByText(/Grant match exposure/i)).toBeInTheDocument();
     expect(screen.getByText(/Signal timing conflict/i)).toBeInTheDocument();
@@ -1557,8 +1557,8 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     await renderReport("packet");
 
     expect(screen.getByText("Packet release review")).toBeInTheDocument();
-    expect(screen.getByText("Carry this packet through readiness")).toBeInTheDocument();
-    expect(screen.getByText("Pre-generation readiness")).toBeInTheDocument();
+    expect(screen.getByText("Report preparation")).toBeInTheDocument();
+    expect(screen.getByText("Generation requirements")).toBeInTheDocument();
     expect(screen.getAllByText("Generation readiness blocked").length).toBeGreaterThan(0);
     expect(screen.getByText("Packet source context")).toBeInTheDocument();
     expect(screen.getByText("Funding profile scan")).toBeInTheDocument();
@@ -1569,18 +1569,18 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     expect(screen.getByText(/Funding target: Likely covered\./i)).toBeInTheDocument();
     expect(screen.getAllByText(/still uninvoiced/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/Review changed source areas and regenerate/i)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Project or county context/i })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /Project or county/i })).toHaveAttribute(
       "href",
       "/projects/project-1"
     );
-    expect(screen.getByRole("link", { name: /Engagement signal/i })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /Public comments/i })).toHaveAttribute(
       "href",
       "/engagement/campaign-1"
     );
-    expectLinkByHref(/Build the report packet/i, "/reports/72000000-0000-4000-8000-000000000001");
+    expectLinkByHref(/Report packet/i, "/reports/72000000-0000-4000-8000-000000000001");
     expect(screen.getByRole("button", { name: /Generate the report packet/i })).toBeInTheDocument();
     expect(screen.getAllByText(/Current surface/i).length).toBeGreaterThan(0);
-    expect(screen.getByText("Analysis behind a grant case")).toBeInTheDocument();
+    expect(screen.getByText("Grant analysis")).toBeInTheDocument();
     expect(screen.getByText(/Refresh supporting packet before final pursue language/i)).toBeInTheDocument();
     expect(
       screen.getAllByText(/planning support only, not proof of award likelihood/i).length
@@ -1637,7 +1637,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     expect(screen.getByText(/1 linked set/i)).toBeInTheDocument();
     expect(screen.getByText(/7 ready for handoff/i)).toBeInTheDocument();
     expect(screen.getByText(/Hold present · 1 pass \/ 1 hold/i)).toBeInTheDocument();
-    expect(screen.getByText("Drift since generation")).toBeInTheDocument();
+    expect(screen.getByText("Changes since generation")).toBeInTheDocument();
     expect(screen.getByText("Engagement handoff")).toBeInTheDocument();
     expect(screen.getAllByText("Scenario basis").length).toBeGreaterThan(1);
     expect(screen.getAllByText("Project records").length).toBeGreaterThan(0);
@@ -1976,7 +1976,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
         screen.getAllByText(/Generate the first packet before treating this report/i).length
       ).toBeGreaterThan(0);
       // And nothing is disclosed, because nothing failed.
-      expect(screen.queryByText(/Part of this report could not be read/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Partial report data unavailable/i)).not.toBeInTheDocument();
     });
 
     it("does not answer No packet when the artifact read FAILED", async () => {
@@ -2020,7 +2020,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
       // message — this is an internal page, so the reader is the person who can
       // act on it.
       expect(
-        screen.getAllByText(/Part of this report could not be read/i).length
+        screen.getAllByText(/Partial report data unavailable/i).length
       ).toBeGreaterThan(0);
       expect(
         screen.getAllByText(/this report's generated packets/i).length
@@ -2066,7 +2066,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
       // tells a planner the report does not exist when the truth is that it
       // could not be read.
       expect(notFoundMock).not.toHaveBeenCalled();
-      expect(screen.getByText(/The report record could not be read/i)).toBeInTheDocument();
+      expect(screen.getByText(/Report loading error/i)).toBeInTheDocument();
       expect(
         screen.getByText(/not a finding that the report was deleted or that it never existed/i)
       ).toBeInTheDocument();
@@ -2122,7 +2122,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
       expect(
         screen.getAllByText(/Committed awards: \$8,000,000 -> \$700,000/i).length
       ).toBeGreaterThan(0);
-      expect(screen.queryByText(/Part of this report could not be read/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Partial report data unavailable/i)).not.toBeInTheDocument();
     });
 
     it("withholds the funding-posture drift row when the live funding reads FAILED", async () => {
@@ -2199,7 +2199,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
 
       expect(screen.getByRole("heading", { level: 1, name: "Downtown Safety Packet" })).toBeInTheDocument();
       expect(notFoundMock).not.toHaveBeenCalled();
-      expect(screen.queryByText(/The report record could not be read/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Report loading error/i)).not.toBeInTheDocument();
     });
   });
   it("refuses an incomplete successful funding read while retaining the version projections", async () => {
@@ -2215,21 +2215,21 @@ it.each(["legacy", "explicit"] as const)("renders unassessed grant support for a
   await renderReport("packet");
   expectNoGuidedWorkerReads();
   expect(guidedPageMocks.controls).toHaveBeenLastCalledWith(expect.objectContaining({ driftSummary: expect.objectContaining({ changedCount: 0, labels: [] }) }));
-  const analysis = screen.getByText("Analysis behind a grant case").parentElement!;
+  const analysis = screen.getByText("Grant analysis").parentElement!;
   expect(analysis).toHaveTextContent("Modeling evidence unassessed");
   expect(analysis).not.toHaveTextContent(/Refresh recommended|should be refreshed|Appears thin|Appears decision-ready|No visible support/);
   expect(screen.getByText("Review unassessed supporting evidence")).toBeInTheDocument();
   expect(screen.getByText("Suggested decision: Monitor")).toBeInTheDocument();
   expect(screen.queryByText("Refresh supporting packet before final pursue language")).not.toBeInTheDocument();
   expect(screen.queryByText(/Changed sources:/)).not.toBeInTheDocument();
-  expect(screen.getByText("How current the generated file is").parentElement!).toHaveTextContent("Comparison evidence unassessed");
+  expect(screen.getByText("Generated file status").parentElement!).toHaveTextContent("Comparison evidence unassessed");
 });
 
 it("renders grant refresh advice for a known retained source change even with unassessed comparison evidence", async () => {
   selectRetainedScenarioFixture("legacy");
   scenarioSetsInMock.mockResolvedValue({ data: [{ id: "scenario-set-1", updated_at: "2026-03-28T17:36:00.000Z" }], error: null });
   await renderReport("packet");
-  expect(screen.getByText("Analysis behind a grant case").parentElement!).toHaveTextContent("Refresh recommended");
+  expect(screen.getByText("Grant analysis").parentElement!).toHaveTextContent("Refresh recommended");
   expect(screen.getByText("Refresh supporting packet before final pursue language")).toBeInTheDocument();
   expect(screen.getByText("Suggested decision: Monitor")).toBeInTheDocument();
 });

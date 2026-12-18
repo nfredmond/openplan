@@ -380,6 +380,30 @@ export function PublicMapShell({
         : "portal.openDetails"
   );
 
+  // Keep the language picker first. The campaign title stays above both the map
+  // and the form in reading order, including when the phone sheet is closed.
+  const campaignHeader = (
+    <header
+      className={cn(
+        "min-w-0 bg-background",
+        canShowMap && "max-h-[max(12rem,24dvh)] overflow-y-auto border-b border-border/60 lg:col-start-2 lg:row-start-1 lg:max-h-[38dvh] lg:border-s lg:border-b-0"
+      )}
+    >
+      {languageChrome ? <div className="border-b border-border/60 px-5 py-1.5">{languageChrome}</div> : null}
+      <div className={cn("px-5", canShowMap ? "py-2 lg:pt-4 lg:pb-0" : "pt-4")}>
+        <PortalOperatorText
+          as="h1"
+          className={cn(
+            "font-semibold leading-snug text-foreground [overflow-wrap:anywhere]",
+            canShowMap ? "text-base lg:text-xl" : "text-xl"
+          )}
+          value={campaignTitle}
+          translator={translator}
+        />
+      </div>
+    </header>
+  );
+
   /**
    * The scrolling body of the rail.
    *
@@ -391,32 +415,8 @@ export function PublicMapShell({
   const railBody = (className: string) => (
     <div className={className}>
         {/*
-          LANGUAGE FIRST, before a resident reads a paragraph of unexpected
-          English. Position is load-bearing: a coverage notice below the form is
-          a disclosure met after the page has already misled them, and a picker
-          below that is an exit found only by somebody who kept scrolling
-          through a language they cannot read.
-        */}
-        {languageChrome ? <div className="border-b border-border/60 px-5 py-3">{languageChrome}</div> : null}
-
-        {/*
-          AND WHAT THIS SURFACE IS STILL SAYING IN ENGLISH, which the language
-          chrome above cannot see.
-
-          `PortalLanguageNotice` discloses keys the catalog is MISSING. It is
-          silent on a complete catalog like Spanish — and this surface renders
-          English anyway when the campaign asks for demographics, because
-          `demographicLabel`'s option text is shared with the operator console's
-          aggregate views and cannot simply become catalog keys.
-
-          This notice lived inside `public-engagement-portal.tsx` until
-          2026-08-14, and this route does not render that component. So the
-          busiest public page in the product — the one a resident reaches from a
-          mailed postcard — published English option labels on a Spanish
-          consultation with nothing anywhere saying the English was a fallback
-          rather than the agency's choice. Under Title VI that is a claim about
-          what the agency published, which is why it is fixed here rather than
-          noted.
+          Some demographic options still use English terms shared with the
+          staff console. Disclose this even when the catalog is complete.
         */}
         <div className="px-5 pt-4 empty:hidden">
           <PortalPendingCopyNotice translator={translator} />
@@ -431,38 +431,7 @@ export function PublicMapShell({
           </div>
         ) : null}
 
-        {!canShowMap ? (
-          /*
-            THE MAP CANNOT BE DRAWN, said at the top of the surface that replaced
-            it. Same id and testid the display map's notice already uses, so the
-            existing guard covers this surface too and there is one string a
-            deployment can be searched for. What a member of the public needs is
-            "you can still take part"; WHY it cannot be drawn is an operator's
-            problem and is gated behind `OperatorDetail`.
-          */
-          <div
-            id="engagement-map-unavailable"
-            data-testid="engagement-map-unavailable"
-            className="mx-5 mt-4 rounded-lg border border-dashed border-border bg-secondary px-4 py-3 text-sm text-foreground"
-          >
-            <p className="font-medium text-foreground">{t("portal.mapMissingTitle")}</p>
-            <p className="mt-1.5">{t("portal.mapMissingBody")}</p>
-            <OperatorDetail>
-              <p>
-                Set NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN to a public Mapbox token (it begins with pk.) and
-                rebuild.
-              </p>
-            </OperatorDetail>
-          </div>
-        ) : null}
-
-        <div className="space-y-2 px-5 pt-4">
-          <PortalOperatorText
-            as="h1"
-            className="text-xl font-semibold leading-snug text-foreground"
-            value={campaignTitle}
-            translator={translator}
-          />
+        <div className="space-y-2 px-5 pt-2">
           {campaignDescription ? (
             <PortalOperatorText
               className="line-clamp-4 text-sm leading-relaxed text-muted-foreground"
@@ -482,6 +451,24 @@ export function PublicMapShell({
             {acceptingSubmissions ? t("page.submissionsOpen") : t("page.submissionsClosed")}
           </p>
         </div>
+
+        {!canShowMap ? (
+          // The participant can still name a street or landmark without a map.
+          <div
+            id="engagement-map-unavailable"
+            data-testid="engagement-map-unavailable"
+            className="mx-5 mt-4 rounded-lg border border-dashed border-border bg-secondary px-4 py-3 text-sm text-foreground"
+          >
+            <p className="font-medium text-foreground">{t("portal.mapMissingTitle")}</p>
+            <p className="mt-1.5">{t("portal.mapMissingBody")}</p>
+            <OperatorDetail>
+              <p>
+                Set NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN to a public Mapbox token (it begins with pk.) and
+                rebuild.
+              </p>
+            </OperatorDetail>
+          </div>
+        ) : null}
 
         {/*
           SAID ONLY WHEN IT HELPS. A map that opened on a real place shows that
@@ -565,6 +552,7 @@ export function PublicMapShell({
     return (
       <div className="mx-auto flex min-h-dvh w-full max-w-[46rem] flex-col bg-background" data-testid="portal-shell-no-map">
         <div className="flex h-full min-h-0 flex-col">
+          {campaignHeader}
           {railBody("min-h-0 flex-1 overflow-y-auto")}
           {railDoor}
         </div>
@@ -579,11 +567,12 @@ export function PublicMapShell({
       sheet's own controls below the bottom of the screen.
     */
     <div
-      className="grid h-dvh grid-rows-[minmax(0,1fr)_auto] overflow-hidden bg-background lg:grid-cols-[minmax(0,1fr)_28rem] lg:grid-rows-[minmax(0,1fr)]"
+      className="portal-map-layout grid h-dvh grid-rows-[auto_minmax(16rem,1fr)_minmax(0,auto)] overflow-hidden bg-background lg:grid-cols-[minmax(0,1fr)_28rem] lg:grid-rows-[auto_minmax(0,1fr)]"
       data-testid="portal-shell-map-first"
     >
+      {campaignHeader}
       {/* `relative`, and the map inside it is `h-full w-full` — see the stage. */}
-      <div className="relative min-h-0 lg:row-span-1">
+      <div className="relative min-h-0 lg:col-start-1 lg:row-span-2 lg:row-start-1">
         <PublicMapStage
           key={`stage-${clearToken}`}
           items={visibleItems}
@@ -648,24 +637,8 @@ export function PublicMapShell({
         matters. On `lg` the classes are overridden and it is simply the rail —
         the checkbox has no effect there and the handle is hidden.
 
-        WHAT PEEKS WHEN IT IS COLLAPSED — rewritten 2026-08-13 after measuring it
-        in a browser at 390×844, which is the only place this question has an
-        answer.
-
-        It used to be a ~50px window onto the top of the rail, complete with its
-        own scrollbar, wedged between the handle and the door link. The top of
-        the rail is the language picker, so what a resident actually met was
-        eleven of twenty-two language chips, cut off mid-row, above a scroll
-        track. Measured: the collapsed section was 152px tall and its scrolling
-        child reported `scrollHeight` 1016 inside a 51px box.
-
-        The intent behind putting the picker first — a resident who cannot read
-        this page needs the way out before they need the title — is right, and a
-        50px clipped window served it no better than nothing did. So the
-        collapsed sheet is now the handle and the door, and the picker is one tap
-        on the handle away. Closing this properly means a picker that can be
-        SHORT (a disclosure, not twenty-two chips), which lives in
-        `portal-language-picker.tsx` and belongs to whoever owns that file.
+        A collapsed sheet shows only the handle and the link to project
+        details. The campaign heading and language picker remain visible.
 
         HOW THE COLLAPSED STATE REACHES THE BODY WITHOUT JAVASCRIPT. The toggle
         checkbox moved INSIDE the section, so the handle, the body and the door
@@ -679,8 +652,8 @@ export function PublicMapShell({
         data-testid="portal-input-sheet"
         className={cn(
           "z-20 flex max-h-[9.5rem] min-h-0 flex-col overflow-hidden rounded-t-2xl border-t border-border/70 bg-background shadow-[0_-8px_30px_-12px_rgba(0,0,0,0.35)] transition-[max-height] duration-200",
-          "has-[#portal-sheet-toggle:checked]:max-h-[75dvh]",
-          "lg:max-h-none lg:rounded-none lg:border-l lg:border-t-0 lg:shadow-none"
+          "max-lg:has-[#portal-sheet-toggle:checked]:max-h-[65dvh]",
+          "lg:col-start-2 lg:row-start-2 lg:max-h-none lg:rounded-none lg:border-s lg:border-t-0 lg:shadow-none"
         )}
       >
         <input

@@ -25,9 +25,9 @@ export function ExploreGeospatialBriefing({
           <StatusBadge tone="info">Corridor context</StatusBadge>
         </div>
         <div className="space-y-2">
-          <CardTitle className="text-[1.02rem] font-semibold text-foreground">Geospatial Intelligence Briefing</CardTitle>
+          <CardTitle className="text-[1.02rem] font-semibold text-foreground"><h2 className="min-w-0 [overflow-wrap:anywhere]">Geospatial data summary</h2></CardTitle>
           <CardDescription className="max-w-xl text-sm leading-6 text-muted-foreground">
-            Real corridor-context signals and source posture for planning, grant, and engagement workflows.
+            Corridor context and data source status for planning, grant, and engagement work.
           </CardDescription>
         </div>
       </CardHeader>
@@ -54,7 +54,7 @@ export function ExploreGeospatialBriefing({
 
         <div className="grid gap-3 xl:grid-cols-2">
           <div className="rounded-[0.75rem] border border-border/80 bg-[linear-gradient(180deg,rgba(11,19,27,0.98),rgba(15,24,33,0.94))] p-5 text-foreground shadow-[0_20px_48px_rgba(0,0,0,0.16)]">
-            <p className="text-label font-semibold text-[color:var(--accent-2)]">Data fabric status</p>
+            <p className="text-label font-semibold text-[color:var(--accent-2)]">Data source status</p>
             <div className="mt-4 space-y-3">
               {geospatialSourceCards.map((item) => (
                 // `data-tone` is not decoration: the tone on this card is the

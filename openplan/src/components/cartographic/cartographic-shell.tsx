@@ -44,6 +44,7 @@ function buildNavGroups(): CartographicRailGroup[] {
     items: group.items.map((item) => ({
       href: item.href,
       label: item.label,
+      phoneLabel: item.phoneLabel,
       icon: item.icon as CartographicRailItem["icon"],
     })),
   }));

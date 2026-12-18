@@ -101,7 +101,7 @@ export function SafetyPlanSeedPanel({ opportunityId, onApplied }: {
   }
 
   return <div className="space-y-3 rounded-xl border border-border p-4" data-testid="safety-plan-seed-panel">
-    <h3 className="font-semibold">Seed from Safety plan</h3>
+    <h3 className="font-semibold">Safety plan source text</h3>
     <p className="text-sm text-muted-foreground">{SAFETY_SEED_CAVEAT}</p>
     <label className="block space-y-1 text-sm">
       <span>Exact project Safety report</span>

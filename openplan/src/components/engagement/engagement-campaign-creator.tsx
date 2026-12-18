@@ -97,8 +97,8 @@ export function EngagementCampaignCreator({
     steps: [
       {
         id: "template",
-        title: "Do you want a ready-made starting point?",
-        hint: "A template fills in some questions and categories for you. You can change all of it afterwards.",
+        title: "Campaign template",
+        hint: "Start with suggested questions and categories. You can edit them later.",
         fields: [{ name: "templateId", label: "Template" }],
         render: (flowState) => {
           const selectedTemplate = flowState.values.templateId
@@ -150,8 +150,8 @@ export function EngagementCampaignCreator({
       },
       {
         id: "about",
-        title: "What is this campaign called, and what kind is it?",
-        hint: "Residents see the title. Say what you are asking about, in their words.",
+        title: "Campaign title and type",
+        hint: "Use a title that tells residents which project or issue is open for comment.",
         fields: [
           {
             name: "title",
@@ -188,8 +188,8 @@ export function EngagementCampaignCreator({
       },
       {
         id: "context",
-        title: "Which project is this about, and what are you asking for?",
-        hint: "Both optional. A campaign can stand on its own and be linked to a project later.",
+        title: "Project and purpose",
+        hint: "You can link a project now or later.",
         fields: [
           { name: "projectId", label: "Linked project" },
           { name: "summary", label: "Summary" },
@@ -200,7 +200,7 @@ export function EngagementCampaignCreator({
               flow={flowState}
               name="projectId"
               label="Linked project (optional)"
-              hint="If the project has a study area, the campaign's public map opens there. You can set an area for this campaign specifically once it exists."
+              hint="The public map opens at the project area if one is set. You can change the map view later."
             >
               <select {...flowState.text("projectId")} className={SELECT_CLASS}>
                 <option value="">No linked project</option>
@@ -215,7 +215,7 @@ export function EngagementCampaignCreator({
               flow={flowState}
               name="summary"
               label="Summary (optional)"
-              hint="A couple of sentences: what input you are collecting, and what you will do with it."
+              hint="Describe the feedback you need and how you will use it."
             >
               <Textarea
                 {...flowState.text("summary")}
@@ -291,7 +291,7 @@ export function EngagementCampaignCreator({
       {partialTemplateNotice ? (
         <div className="mt-3 max-w-md text-left">
           <StateBlock
-            title="The campaign was created. Its starter content was not"
+            title="Incomplete campaign setup"
             description={partialTemplateNotice}
             tone="warning"
             compact

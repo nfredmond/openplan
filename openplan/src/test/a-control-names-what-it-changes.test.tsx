@@ -29,7 +29,7 @@ describe("the boundary upload names what it changes", () => {
     render(<CorridorUpload onUpload={vi.fn()} />);
     // The card's own section, so a heading elsewhere on a host page cannot
     // satisfy or break this.
-    return screen.getByRole("heading", { name: /upload a boundary file/i }).closest("section")!;
+    return screen.getByRole("heading", { name: /boundary file upload/i }).closest("section")!;
   }
 
   it("names the area being set, not a corridor", () => {

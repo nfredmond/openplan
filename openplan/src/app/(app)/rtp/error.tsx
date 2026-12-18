@@ -13,9 +13,9 @@ export default function RtpError({
     <ModuleError
       error={error}
       reset={reset}
-      moduleName="Regional Plan (RTP)"
+      moduleName="Regional plan (RTP)"
       backHref="/rtp"
-      backLabel="Back to Regional Plan (RTP)"
+      backLabel="Back to Regional plan (RTP)"
       logTag="rtp-error"
     />
   );

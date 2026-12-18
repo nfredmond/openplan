@@ -13,7 +13,7 @@ describe("published structural diagnosis Models card", () => {
   it("selects each real frozen explanation with its own exact hash, findings, and download", async () => {
     const study = await loadPublishedStructuralDiagnosisStudy();
     render(<PublishedStructuralDiagnosisCard study={study} />);
-    fireEvent.click(screen.getByText("Why this is inconclusive", { selector: "summary" }));
+    fireEvent.click(screen.getByText("Inconclusive assessment findings", { selector: "summary" }));
     const selector = screen.getByRole("combobox", { name: "Frozen county and method" });
     expect(within(selector).getAllByRole("option")).toHaveLength(study.records.length);
     for (const record of study.records) {
@@ -63,7 +63,7 @@ describe("published structural diagnosis Models card", () => {
       ],
     }} />);
     const card = screen.getByRole("region", { name: "Frozen structural diagnosis" });
-    expect(card).toHaveTextContent("Why all fourteen assessments are inconclusive");
+    expect(card).toHaveTextContent("Fourteen inconclusive assessments");
     expect(card).toHaveTextContent("does not calibrate a model, average methods");
     expect(card).toHaveTextContent("Model year, day represented, coefficients, and population vintage remain unknown");
     expect(card).toHaveTextContent("b".repeat(64));

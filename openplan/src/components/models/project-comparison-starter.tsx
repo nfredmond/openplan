@@ -179,7 +179,7 @@ export function ProjectComparisonStarter({
 
       {needsBuildAssumption ? (
         <div className="mt-5 max-w-2xl border-l-4 border-amber-500 bg-amber-50/70 px-4 py-4 dark:bg-amber-950/20" data-testid="guided-build-assumption">
-          <h3 className="text-sm font-semibold text-foreground">Save the build change before running it</h3>
+          <h3 className="text-sm font-semibold text-foreground">Build change specification</h3>
           <p className="mt-1 text-sm leading-6 text-muted-foreground">
             Enter the expected percent change in assigned daily auto trips versus no-build. A negative value means fewer auto trips.
             Use zero only when the project truly has no modeled travel-demand change; zero cannot support a build comparison here.

@@ -125,7 +125,7 @@ html.dark .op-gis-layer__swatch {
   color: var(--ink);
 }
 .op-gis-style legend,
-.op-gis-versions h5 {
+.op-gis-versions h4 {
   font-family: var(--font-mono);
   font-size: var(--fs-label);
   color: var(--muted);
@@ -249,9 +249,9 @@ html.dark .op-gis-delete__dialog {
   line-height: 1.55;
   color: var(--ink);
 }
-.op-gis-wizard__refusal h4,
-.op-gis-wizard__confirm h4,
-.op-gis-wizard__ask h4 {
+.op-gis-wizard__refusal h3,
+.op-gis-wizard__confirm h3,
+.op-gis-wizard__ask h3 {
   margin: 0;
   font-size: var(--fs-compact);
 }

@@ -101,10 +101,10 @@ function entryRow(entry: DocumentLibraryEntry) {
 function sourceGroupBlock({ source, outcome, entries }: SourceGroup) {
   return (
     <div key={source.id} className="space-y-2">
-      <p className="module-section-label">
+      <h3 className="module-section-label">
         {source.label}
         {outcome.pending || outcome.failed ? null : ` · ${outcome.count}`}
-      </p>
+      </h3>
       {outcome.pending ? (
         <p className="module-empty-state text-sm">
           This deployment&apos;s database does not carry {source.readLabel} yet. Apply the pending
@@ -147,7 +147,7 @@ export function ProjectDocumentsPanel({ library, projectId, canGenerateEvidenceB
             <FolderOpen className="h-5 w-5" />
           </span>
           <div className="module-section-heading">
-            <h2 className="module-section-title">Files on this project&apos;s record</h2>
+            <h2 className="module-section-title">Project files</h2>
           </div>
         </div>
         <Link

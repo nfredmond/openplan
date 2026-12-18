@@ -26,10 +26,10 @@ describe("GrantsFundingNeedEditorSection", () => {
       />
     );
 
-    expect(screen.getByRole("heading", { name: /^Anchor funding need for / })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /^Funding need for / })).toBeInTheDocument();
     expect(
       screen.getByRole("heading", {
-        name: /Anchor funding need for Grass Valley Corridor/,
+        name: /Funding need for Grass Valley Corridor/,
       })
     ).toBeInTheDocument();
     expect(screen.getByText("4 missing anchors")).toBeInTheDocument();
@@ -60,7 +60,7 @@ describe("GrantsFundingNeedEditorSection", () => {
       />
     );
 
-    expect(screen.queryByText("Focused from workspace queue")).not.toBeInTheDocument();
+    expect(screen.queryByText("Selected workspace priority")).not.toBeInTheDocument();
   });
 
   it("renders the focused callout with opportunity count and local match when focused", () => {
@@ -72,7 +72,7 @@ describe("GrantsFundingNeedEditorSection", () => {
       />
     );
 
-    expect(screen.getByText("Focused from workspace queue")).toBeInTheDocument();
+    expect(screen.getByText("Selected workspace priority")).toBeInTheDocument();
     expect(
       screen.getByText(/3 linked opportunities/)
     ).toBeInTheDocument();

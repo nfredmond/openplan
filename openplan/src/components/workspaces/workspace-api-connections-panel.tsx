@@ -129,7 +129,7 @@ function ApiConnections({ workspaceId, canManage }: { workspaceId: string; canMa
     if (pending || writing.current || !canManage || !connection.current_revision_id || connection.revoked_at) return;
     writing.current = true; setBusy(true);
     try {
-      const accepted = await confirm({ headline: `Revoke ${connection.current_revision?.configuration.label ?? "this API connection"}?`,
+      const accepted = await confirm({ headline: "API connection revocation", prompt: `Revoke ${connection.current_revision?.configuration.label ?? "this API connection"}?`,
         consequence: "This connection cannot be reactivated. Its configuration history remains available. Create a new connection if you need it again.", confirmLabel: "Revoke connection" });
       writing.current = false;
       if (accepted) await send({ method: "DELETE", connectionId: connection.id, revisionId: connection.current_revision_id,
@@ -138,7 +138,7 @@ function ApiConnections({ workspaceId, canManage }: { workspaceId: string; canMa
   }
 
   async function discard() {
-    const accepted = !pending || await confirm({ headline: "Discard the local draft?", consequence: "This clears the key from this form. It does not undo a change the server may already have saved. The connection list will refresh.", confirmLabel: "Discard local draft" });
+    const accepted = !pending || await confirm({ headline: "Unsaved connection settings", prompt: "Discard the local draft?", consequence: "This clears the key from this form. It does not undo a change the server may already have saved. The connection list will refresh.", confirmLabel: "Discard local draft" });
     if (!accepted) return;
     setPending(null); setDraft(emptyDraft()); setEditing(null); setWriteError(null); setMessage(null); await load();
   }
@@ -185,7 +185,7 @@ function ApiConnections({ workspaceId, canManage }: { workspaceId: string; canMa
     {message && <p role="status" className="mt-4 text-sm">{message}</p>}
     {writeError && <p role="alert" className="mt-4 text-sm text-destructive">{writeError}</p>}
     {canManage ? <form ref={formRef} onSubmit={save} className="mt-6 border-t pt-4">
-      <h3 className="mb-3 font-semibold">{editing ? `New revision of ${editing.current_revision?.configuration.label}` : "Add an API connection"}</h3>
+      <h3 className="mb-3 font-semibold">{editing ? `New revision of ${editing.current_revision?.configuration.label}` : "New API connection"}</h3>
       <fieldset disabled={busy || !!pending} className="space-y-4">
         <div className="text-sm"><label htmlFor="api-connection-name">Connection name</label><Input id="api-connection-name" required maxLength={120} value={draft.label} onChange={event => setDraft({ ...draft, label: event.target.value })} /></div>
         <div className="text-sm"><label htmlFor="api-connection-url">API base URL</label><Input id="api-connection-url" aria-describedby="api-url-help" required type="url" autoComplete="off" placeholder="https://provider.example/v1/" value={draft.endpoint} onChange={event => setDraft({ ...draft, endpoint: event.target.value })} /><p id="api-url-help" className="text-muted-foreground">Use the base URL before /chat/completions. Local HTTP requires a destination approved by the server administrator.</p></div>

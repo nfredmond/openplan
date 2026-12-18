@@ -46,7 +46,7 @@ export function SetupAdvancedGroup({ summary, children }: { summary: string; chi
           className="mt-1 h-4 w-4 shrink-0 text-muted-foreground transition group-open:rotate-90"
         />
         <span className="min-w-0">
-          <span className="block text-base font-semibold text-foreground">Advanced</span>
+          <span className="block text-base font-semibold text-foreground">Additional campaign settings</span>
           <span className="block text-sm text-muted-foreground">{summary}</span>
         </span>
       </summary>

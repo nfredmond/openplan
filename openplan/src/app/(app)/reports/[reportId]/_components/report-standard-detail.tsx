@@ -378,8 +378,8 @@ export function ReportStandardDetail({
         reportId={report.id}
         engagementCampaignId={engagementCampaign?.id ?? null}
         publicEngagementHref={engagementPublicHref}
-        title="Carry this packet through readiness"
-        description="This report is the packet-assembly step. Review the source context, refresh any drift, then move to readiness proof before using the packet externally."
+        title="Report preparation"
+        description="Review the sources and update any outdated sections before sharing this report."
       />
 
       <ReportPacketReview

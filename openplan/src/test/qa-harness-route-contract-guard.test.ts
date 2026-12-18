@@ -600,9 +600,9 @@ describe("every UI copy string the qa-harness targets still renders somewhere", 
     // exists so the scan cannot quietly degrade to matching nothing.
     const { needles } = harnessSelectorNeedles();
     expect(needles.length).toBeGreaterThan(60);
-    // Entity decoding is load-bearing: this exact selector matches the DOM
-    // but the source writes &apos;.
-    expect(corpus).toContain("Launch and track this model's runs");
+    // Check entity decoding independently of the wording of any one heading.
+    expect(decodeJsxEntities("Model&apos;s runs &amp; results")).toBe("Model's runs & results");
+    expect(corpus).toContain("Model runs");
   });
 
   it("every runtime-composed allowlist entry is still targeted by some smoke (ratchet)", () => {

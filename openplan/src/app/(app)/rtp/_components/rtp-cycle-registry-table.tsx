@@ -101,7 +101,7 @@ export function RtpCycleRegistryTable({
       <article className="module-section-surface">
         <div className="module-section-header">
           <div className="module-section-heading">
-            <h2 className="module-section-title">Tracked RTP cycles</h2>
+            <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Tracked RTP cycles</h2>
             <p className="module-section-description">
               Keep the update cadence, public-review posture, and linked packet recommendation posture visible from the same registry.
             </p>
@@ -340,7 +340,7 @@ export function RtpCycleRegistryTable({
 
         {typedCycles.length === 0 ? (
           <EmptyState
-            title={allCyclesCount > 0 ? "No cycles match the current filter" : "No plan cycles yet"}
+            title={allCyclesCount > 0 ? "No matching plan cycles" : "No plan cycles yet"}
             description={
               allCyclesCount > 0
                 ? "Try a different status, packet-attention, recent-work, queue-action, or trace-freshness filter to resume triage across the RTP registry."
@@ -361,21 +361,23 @@ export function RtpCycleRegistryTable({
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <CartographicSelectionLink
-                        href={`/rtp/${cycle.id}`}
-                        className="text-base font-semibold tracking-tight transition hover:text-foreground/80"
-                        selection={{
-                          kind: "project",
-                          title: cycle.title,
-                          kicker: `RTP · ${formatRtpCycleStatusLabel(cycle.status)}`,
-                          avatarChar: cycle.title[0],
-                          meta: [
-                            { label: "readiness", value: cycle.readiness.label },
-                          ],
-                        }}
-                      >
-                        {cycle.title}
-                      </CartographicSelectionLink>
+                      <h3 className="min-w-0 break-words [overflow-wrap:anywhere] text-base font-semibold tracking-tight">
+                        <CartographicSelectionLink
+                          href={`/rtp/${cycle.id}`}
+                          className="text-base font-semibold tracking-tight transition hover:text-foreground/80"
+                          selection={{
+                            kind: "project",
+                            title: cycle.title,
+                            kicker: `RTP · ${formatRtpCycleStatusLabel(cycle.status)}`,
+                            avatarChar: cycle.title[0],
+                            meta: [
+                              { label: "readiness", value: cycle.readiness.label },
+                            ],
+                          }}
+                        >
+                          {cycle.title}
+                        </CartographicSelectionLink>
+                      </h3>
                       <StatusBadge tone={rtpCycleStatusTone(cycle.status)}>{formatRtpCycleStatusLabel(cycle.status)}</StatusBadge>
                       <StatusBadge tone={cycle.readiness.tone}>{cycle.readiness.label}</StatusBadge>
                       {/*

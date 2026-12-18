@@ -4,7 +4,7 @@
  * Found on 2026-11-14 by an agent sending a comment with the keyboard only at
  * 390 px on a local build. After "Next", focus stayed on the button, so the new
  * step's field sat behind it in the tab order, and nothing announced the step.
- * Moving from "About you" to "Send it" swaps the Next button for the Send
+ * Moving from "About you" to "Final review" swaps the Next button for the Send
  * button, so focus fell to <body> and the resident had to tab through the whole
  * map toolbar again to find Send.
  *
@@ -80,7 +80,7 @@ describe("moving between portal steps", () => {
 
   it("still puts a resident sent back for an empty comment on the comment box", () => {
     renderRail();
-    press(/5\.\s*Send it/);
+    press(/5\.\s*Final review/);
     expect(screen.getByTestId("portal-step-what")).toBeInTheDocument();
     expect(document.activeElement).toBe(document.querySelector("#portal-body"));
   });

@@ -401,7 +401,7 @@ export function ModelDetailControls({
                   <ShieldCheck className="h-4.5 w-4.5" />
                 </span>
                 <div>
-                  <p className="text-sm font-semibold text-foreground">Capture the evidence chain, not just the title card.</p>
+                  <p className="text-sm font-semibold text-foreground">Assumptions and provenance</p>
                   <p className="mt-1 text-sm text-muted-foreground">
                     Keep assumptions, input basis, outputs, and config JSON aligned so downstream reports can trust the record.
                   </p>
@@ -450,7 +450,7 @@ export function ModelDetailControls({
 
           <TabsContent value="links" className="pt-4 space-y-4">
             <div className="rounded-[0.5rem] border border-border/70 bg-muted/20 p-4">
-              <p className="text-sm font-semibold text-foreground">Link supporting records with chips instead of platform-native multi-select.</p>
+              <p className="text-sm font-semibold text-foreground">Supporting record links</p>
               <p className="mt-1 text-sm text-muted-foreground">
                 Primary project and primary scenario anchors stay out of this additional link stack automatically.
               </p>
@@ -551,7 +551,7 @@ export function ModelDetailControls({
 
           <TabsContent value="timestamps" className="pt-4 space-y-4">
             <div className="rounded-[0.5rem] border border-border/70 bg-muted/20 p-4">
-              <p className="text-sm font-semibold text-foreground">Timebox the evidence trail.</p>
+              <p className="text-sm font-semibold text-foreground">Evidence dates</p>
               <p className="mt-1 text-sm text-muted-foreground">
                 Record when the model was last validated and when the latest run evidence was captured.
               </p>

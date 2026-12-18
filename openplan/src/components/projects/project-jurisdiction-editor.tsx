@@ -59,7 +59,7 @@ export function ProjectJurisdictionEditor({ projectId, context, revision, userId
     finally { setSaving(false); }
   }
   return <section id="project-jurisdiction" className="space-y-3 rounded-xl border border-border p-4">
-    <h3 className="font-semibold">Project jurisdiction context</h3>
+    <h2 className="font-semibold">Project jurisdictions</h2>
     <p className="text-sm text-muted-foreground">Declare the jurisdictions involved in this project separately from its study boundary. This does not establish adopting authority or legal applicability.</p>
     {invalid ? <p role="alert">Saved jurisdiction is invalid or could not be read. Jurisdiction assessment is unavailable.</p> : saved === null
       ? <p>Jurisdiction not declared.</p>

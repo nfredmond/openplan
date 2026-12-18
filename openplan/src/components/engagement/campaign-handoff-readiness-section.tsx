@@ -87,8 +87,8 @@ export function CampaignHandoffReadinessSection({
     <article className="module-section-surface">
       <div className="module-section-header">
         <div className="module-section-heading">
-          <p className="module-section-label">Handoff Readiness</p>
-          <h2 className="module-section-title">Review posture and planning handoff</h2>
+          <p className="module-section-label">Handoff readiness</p>
+          <h2 className="module-section-title">Planning handoff readiness</h2>
           <p className="module-section-description">
             Campaigns stay explicitly tied to planning context, moderation load, map coverage, and downstream report awareness.
           </p>
@@ -103,7 +103,7 @@ export function CampaignHandoffReadinessSection({
                 <StatusBadge tone={handoffReadiness.tone}>{handoffReadiness.label}</StatusBadge>
                 <StatusBadge tone="neutral">{handoffReadiness.completeCount}/{handoffReadiness.totalChecks} checks complete</StatusBadge>
               </div>
-              <h3 className="module-record-title text-[1rem]">Campaign handoff decision</h3>
+              <h3 className="module-record-title text-[1rem]">Handoff checks</h3>
               <p className="module-record-summary">{handoffReadiness.nextAction}</p>
               {readsIncomplete ? (
                 <p className="module-record-summary">
@@ -181,7 +181,7 @@ export function CampaignHandoffReadinessSection({
         {itemsUnreadable ? (
           <StateBlock
             tone="danger"
-            title="The coverage and workload figures could not be computed"
+            title="Coverage and workload figures unavailable"
             description="Moderation load, categorized coverage, map coverage, export readiness and the comment appendix are all counted from this campaign's comments, and that read failed. They are withheld rather than shown as zero. A zero here would say this campaign received no input, which nothing has established."
           />
         ) : (
@@ -211,10 +211,10 @@ export function CampaignHandoffReadinessSection({
             </div>
 
             <div className="module-note border-sky-300/40 bg-sky-50/70 dark:border-sky-900 dark:bg-sky-950/20">
-              <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">Map export readiness</p>
-              <h3 className="mt-2 text-sm font-semibold text-foreground">
+              <h3 className="text-sm font-semibold text-foreground">Map export readiness</h3>
+              <p className="mt-2 text-sm font-semibold text-foreground">
                 {counts.exportCoverage.mapReadyItems} approved item{counts.exportCoverage.mapReadyItems === 1 ? "" : "s"} ready for GIS/map export
-              </h3>
+              </p>
               <p className="mt-2 text-sm text-muted-foreground">
                 {counts.exportCoverage.handoffReadyWithoutLocation > 0
                   ? `${counts.exportCoverage.handoffReadyWithoutLocation} approved categorized item${counts.exportCoverage.handoffReadyWithoutLocation === 1 ? "" : "s"} still need a map location before they can appear in public map exports.`
@@ -239,7 +239,7 @@ export function CampaignHandoffReadinessSection({
             </StatusBadge>
           </div>
           <p className="mt-3 text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">Public-review copy guard</p>
-          <h3 className="mt-2 text-sm font-semibold text-foreground">Keep handoff language supervised and source-bound</h3>
+          <h3 className="mt-2 text-sm font-semibold text-foreground">Staff review and source limits</h3>
           <p className="mt-2 text-sm text-muted-foreground">{publicReviewCopyGuard.summary}</p>
           <p className="mt-2 text-sm text-muted-foreground">{publicReviewCopyGuard.nextCopyAction}</p>
           <div className="mt-3">
@@ -271,7 +271,7 @@ export function CampaignHandoffReadinessSection({
                       {counts.moderationQueue.uncategorizedCount} uncategorized
                     </StatusBadge>
                   </div>
-                  <h3 className="module-record-title text-[1rem]">Lightweight planning handoff cue</h3>
+                  <h3 className="module-record-title text-[1rem]">Comments for planning review</h3>
                   <p className="module-record-summary">
                     Approved items with category assignment are the cleanest candidates for report inclusion or planning review.
                   </p>
@@ -300,7 +300,7 @@ export function CampaignHandoffReadinessSection({
                     <StatusBadge tone="neutral">{counts.recentActivity.count} recent items</StatusBadge>
                   )}
                 </div>
-                <h3 className="module-record-title text-[1rem]">Recent intake signal</h3>
+                <h3 className="module-record-title text-[1rem]">Recent comment sources</h3>
                 <p className="module-record-summary">
                   {itemsUnreadable
                     ? "The comments could not be read, so the intake signal is unknown, not zero."
@@ -333,7 +333,7 @@ export function CampaignHandoffReadinessSection({
                   </StatusBadge>
                 )}
               </div>
-              <h3 className="module-record-title text-[1rem]">Create an engagement handoff packet</h3>
+              <h3 className="module-record-title text-[1rem]">Engagement handoff packet</h3>
               <p className="module-record-summary">
                 Seed a project-linked report with this campaign as an explicit source section so planning review does not rely on manual copy-paste.
               </p>

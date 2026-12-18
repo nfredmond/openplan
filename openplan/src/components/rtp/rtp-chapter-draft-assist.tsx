@@ -185,7 +185,7 @@ export function RtpChapterDraftAssist({
         <div className="flex items-start gap-2">
           <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-violet-600 dark:text-violet-300" />
           <div>
-            <p className="text-sm font-semibold text-foreground">AI chapter draft assist</p>
+            <h5 className="min-w-0 break-words [overflow-wrap:anywhere] text-sm font-semibold text-foreground">AI chapter drafting</h5>
             <p className="mt-0.5 text-xs text-muted-foreground">
               Drafts grounded prose from this cycle&apos;s recorded readiness, portfolio, funding,
               engagement, and modeling evidence. Inserted text lands in the editor below for you to
@@ -292,7 +292,7 @@ export function RtpChapterDraftAssist({
               className="rounded-xl border-l-2 border-[color:var(--copper)] bg-[color:var(--copper)]/8 px-4 py-3 text-sm"
             >
               <p className="font-semibold text-foreground">
-                This plan&rsquo;s fiscal constraint is not determined.
+                Fiscal constraint undetermined
               </p>
               <p className="mt-1.5 leading-6 text-foreground/85">
                 Nothing in this draft may state or imply that the plan is fiscally constrained, that

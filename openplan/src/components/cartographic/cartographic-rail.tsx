@@ -76,6 +76,7 @@ export const CARTOGRAPHIC_RAIL_ICON_NAMES = Object.keys(ICONS);
 export type CartographicRailItem = {
   href: string;
   label: string;
+  phoneLabel?: string;
   icon: keyof typeof ICONS;
   badge?: number | string;
 };
@@ -137,11 +138,11 @@ export function CartographicRail({ groups, accountControl }: CartographicRailPro
           without scrolling. The tab title and the workspace pill in the header
           say whose app this is.
         */}
-        <nav className="op-cart-rail__nav">
+        <nav className="op-cart-rail__nav" aria-label="Workspace navigation">
           {groups.map((group, groupIdx) => (
-            <div key={group.title} className="op-cart-rail__group">
+            <div key={group.title} className="op-cart-rail__group" role="group" aria-label={group.title}>
               {groupIdx > 0 ? <div className="op-cart-rail__sep" /> : null}
-              <p className="op-cart-rail__group-title">{group.title}</p>
+              <p className="op-cart-rail__group-title" aria-hidden="true">{group.title}</p>
               {group.items.map((item) => {
                 const Icon = ICONS[item.icon];
                 const active = isActivePath(pathname, item.href);
@@ -157,7 +158,14 @@ export function CartographicRail({ groups, accountControl }: CartographicRailPro
                     {item.badge != null ? (
                       <span className="op-cart-rail__badge">{item.badge}</span>
                     ) : null}
-                    <span className="op-cart-rail__tip">{item.label}</span>
+                    <span className="op-cart-rail__tip">
+                      {item.phoneLabel ? (
+                        <>
+                          <span className="op-cart-rail__full-name">{item.label}</span>
+                          <span className="op-cart-rail__phone-name">{item.phoneLabel}</span>
+                        </>
+                      ) : item.label}
+                    </span>
                   </Link>
                 );
               })}

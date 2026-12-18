@@ -77,8 +77,8 @@ export function CampaignModerationSummary({
             <ShieldCheck className="h-5 w-5 text-emerald-200" />
           </span>
           <div>
-            <p className="module-operator-eyebrow">Moderation Summary</p>
-            <h2 className="module-operator-title">What still needs a moderator&apos;s decision</h2>
+            <p className="module-operator-eyebrow">Moderation summary</p>
+            <h2 className="module-operator-title">Pending moderation decisions</h2>
           </div>
         </div>
         <p className="module-operator-copy">

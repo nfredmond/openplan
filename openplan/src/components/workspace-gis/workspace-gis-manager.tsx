@@ -171,7 +171,7 @@ function LayerRow({
           aria-hidden
         />
         <div className="op-gis-layer__ident">
-          <strong>{layer.name}</strong>
+          <h3 className="font-semibold [overflow-wrap:anywhere]">{layer.name}</h3>
           <span className="op-gis-layer__sub">
             {version
               ? `${version.featureCount.toLocaleString("en-US")} shapes · version ${version.versionNumber} · ${version.srs.name}`
@@ -269,7 +269,7 @@ function LayerStyleControls({
 
   return (
     <fieldset className="op-gis-style" disabled={readOnly || saving}>
-      <legend>How this layer draws</legend>
+      <legend>Layer appearance</legend>
 
       <label>
         <span>Colour</span>
@@ -393,7 +393,7 @@ function LayerVersionHistory({
 
   return (
     <div className="op-gis-versions">
-      <h5>Uploads</h5>
+      <h4>Layer uploads</h4>
       {error ? (
         <p className="op-gis-versions__error" role="alert">
           {error}
@@ -509,7 +509,7 @@ function LayerDeleteControl({
           tabIndex={-1}
           className="op-gis-delete__dialog"
           role="group"
-          aria-label="Delete this layer?"
+          aria-label="Layer deletion"
         >
           {references.deletable ? (
             <>

@@ -69,7 +69,7 @@ export function ModuleError({
   }, [error, logTag]);
 
   // Move focus to the heading, so a keyboard or screen reader user starts at
-  // the sentence that replaced the page rather than wherever focus was.
+  // the heading that replaced the page rather than wherever focus was.
   useEffect(() => {
     headingRef.current?.focus();
   }, []);
@@ -82,7 +82,7 @@ export function ModuleError({
           tabIndex={-1}
           className="text-2xl font-semibold tracking-tight text-foreground outline-none sm:text-[1.75rem]"
         >
-          {moduleName ? `${moduleName} did not load.` : "This page did not load."}
+          {moduleName ? `${moduleName} unavailable` : "Page unavailable"}
         </h1>
         <p className="text-sm leading-6 text-muted-foreground">Try again, or go back and open the page from there.</p>
         {error.digest ? (

@@ -78,7 +78,7 @@ export function GrantsReimbursementTriageSection({
     <article id="grants-reimbursement-triage" className="module-section-surface">
       <div className="module-section-header">
         <div className="module-section-heading">
-          <h2 className="module-section-title">Workspace reimbursement follow-through queue</h2>
+          <h2 className="module-section-title">Reimbursement follow-up</h2>
           <p className="module-section-description">
             Keep award-linked invoices moving. This queue surfaces overdue reimbursements, in-flight payments, and draft packets that still need follow-up.
           </p>
@@ -121,7 +121,7 @@ export function GrantsReimbursementTriageSection({
       {reimbursementPriorityQueue.length === 0 ? (
         <div className="mt-5">
           <EmptyState
-            title="No reimbursement triage items right now"
+            title="No reimbursement follow-up items"
             description="Once invoices are recorded against awards and need follow-up, this queue will show the most urgent reimbursement work across the workspace."
           />
         </div>
@@ -174,7 +174,7 @@ export function GrantsReimbursementTriageSection({
 
                   {isJustRelinkedRow && award ? (
                     <div className="mt-3 border-l-2 border-emerald-300/80 bg-emerald-50/80 px-4 py-3 text-sm text-emerald-950 dark:border-emerald-700/60 dark:bg-emerald-950/25 dark:text-emerald-100">
-                      <p className="font-semibold tracking-tight">Relink saved in this grants queue</p>
+                      <p className="font-semibold tracking-tight">Award link saved</p>
                       <p className="mt-1">This reimbursement record now counts toward workspace award totals through {award.title}.</p>
                     </div>
                   ) : null}

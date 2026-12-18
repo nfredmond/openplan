@@ -161,7 +161,7 @@ export const EN_PORTAL_MESSAGES = {
   "portal.aboutYou": "About you (only if you want to)",
   "portal.nameLabel": "Your name, or any name you want to use",
   "portal.nameHint": "Shown publicly with your comment. You can leave it blank.",
-  "portal.followUp": "Hearing back (only if you want to)",
+  "portal.followUp": "Public display name",
   "portal.followUpHint": "The team may not reply to you personally.",
   "portal.photoHint": "Attach one JPEG, PNG, or WebP photo up to {limit}.",
   "portal.photoTooLarge": "Photo is too large. The limit is {limit}.",
@@ -207,7 +207,7 @@ export const EN_PORTAL_MESSAGES = {
   "portal.commentTranslationCaveat": "Machine translation for convenience. The participant's original comment is shown above.",
   "portal.translationUnavailable":
     "This comment could not be translated right now. The original is shown.",
-  "portal.demographics": "About you (only if you want to)",
+  "portal.demographics": "Optional personal details",
   "portal.demographicsHint":
     "Never shown publicly. It helps the team see who it is hearing from.",
   /*
@@ -261,14 +261,14 @@ export const EN_PORTAL_MESSAGES = {
   "portal.drawModeArea": "An area",
 
   // --------------------------------------------- portal: the step-by-step rail
-  "portal.stepsHeading": "What you want to tell us",
+  "portal.stepsHeading": "Comment form",
   "portal.stepCounter": "Step {step} of {total}",
   "portal.next": "Next",
   "portal.back": "Back",
-  "portal.stepWhereTitle": "Show us where",
+  "portal.stepWhereTitle": "Location",
   "portal.stepWhereHelp": "Tap the map, or skip this step.",
   "portal.stepWhereHelpNoMap": "Name the street or place, or skip this step.",
-  "portal.stepWhatTitle": "Say what you think",
+  "portal.stepWhatTitle": "Your comment",
   /*
     THE ONE THING WE NEED, said as a request rather than as a verdict on the
     resident. It is shown when somebody tries to move past this step, or to send,
@@ -277,9 +277,9 @@ export const EN_PORTAL_MESSAGES = {
     an off-screen required field simply blocks the form in silence.
   */
   "portal.commentNeeded": "Please write something first. It is the one thing we need.",
-  "portal.stepExtrasTitle": "Add a photo or a topic",
+  "portal.stepExtrasTitle": "Photo and details",
   "portal.stepYouTitle": "About you",
-  "portal.stepSendTitle": "Send it",
+  "portal.stepSendTitle": "Final review",
   "portal.locationSet": "Place marked",
   "portal.clearLocation": "Remove",
   "portal.whereInWords": "Street or landmark",
@@ -287,7 +287,7 @@ export const EN_PORTAL_MESSAGES = {
   // there is no column for it — so it must be a word the reader of the comment
   // understands, in the language the resident wrote in.
   "portal.whereRecorded": "Where: {place}",
-  "portal.reviewHeading": "What you are sending",
+  "portal.reviewHeading": "Comment summary",
   "portal.reviewNoLocation": "No place marked",
 
   // ----------------------------------------------- portal: the one way onward
@@ -314,7 +314,7 @@ export const EN_PORTAL_MESSAGES = {
     problem and is disclosed separately through `OperatorDetail`, which is hidden
     from resident-facing copy by its own guard.
   */
-  "portal.mapMissingTitle": "The map cannot be shown here",
+  "portal.mapMissingTitle": "Map unavailable",
   "portal.mapMissingBody":
     "You can still tell us what you think. Answer the questions below, and describe the place in your own words.",
 
@@ -477,7 +477,7 @@ export const EN_PORTAL_MESSAGES = {
     "You can stop the emails at any time" rather than "unsubscribe anytime": the
     verb is the thing a person does, not the name of the mechanism.
   */
-  "portal.subscribeHeading": "Get email updates",
+  "portal.subscribeHeading": "Email updates",
   "portal.subscribeHint":
     "We will email you when the project team posts an update. You can stop the emails at any time.",
   "portal.subscribeEmailLabel": "Your email address",
@@ -600,7 +600,7 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
     "Esta página se abrió con un idioma ({requested}) que no está disponible aquí, por lo que se muestra en {language}.",
   "language.shareHint":
     "El idioma forma parte de la dirección web de esta página, así que un enlace que comparta se abrirá en ese idioma.",
-  "language.machineNotice": "Los botones y las instrucciones de esta página se tradujeron por máquina.",
+  "language.machineNotice": "Algunos títulos y avisos de esta página se tradujeron automáticamente.",
 
   "accessibility.heading": "Si no puede usar esta página",
   "accessibility.intro":
@@ -622,8 +622,8 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
   "provenance.unreadable.detail":
     "Esta página no pudo cargar sus traducciones, así que este texto se muestra tal como lo escribió el equipo del proyecto. No se sabe si existe una versión en {language}.",
 
-  "page.submissionsOpen": "Comentarios abiertos",
-  "page.submissionsClosed": "Comentarios cerrados",
+  "page.submissionsOpen": "Período de comentarios abierto",
+  "page.submissionsClosed": "Período de comentarios cerrado",
   "page.submissionStatusDetail":
     "El equipo del proyecto revisa los comentarios antes de mostrarlos aquí o usarlos en informes.",
   "page.publishedFeedbackDetail":
@@ -649,7 +649,7 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.aboutYou": "Sobre usted (solo si usted quiere)",
   "portal.nameLabel": "Su nombre, o el nombre que quiera usar",
   "portal.nameHint": "Se muestra públicamente con su comentario. Puede dejarlo en blanco.",
-  "portal.followUp": "Recibir respuesta (solo si usted quiere)",
+  "portal.followUp": "Nombre visible al público",
   "portal.followUpHint": "Es posible que el equipo no le responda personalmente.",
   "portal.photoHint": "Adjunte una foto JPEG, PNG o WebP de hasta {limit}.",
   "portal.photoTooLarge": "La foto es demasiado grande. El límite es {limit}.",
@@ -694,7 +694,7 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.commentTranslationCaveat": "Traducción automática para facilitar la lectura. El comentario original del participante aparece arriba.",
   "portal.translationUnavailable":
     "No se pudo traducir este comentario en este momento. Se muestra el original.",
-  "portal.demographics": "Sobre usted (solo si usted quiere)",
+  "portal.demographics": "Datos personales opcionales",
   "portal.demographicsHint":
     "Nunca se muestra públicamente. Ayuda al equipo a saber de quién recibe comentarios.",
   "portal.demographicsAge": "Su rango de edad",
@@ -812,7 +812,7 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.placeSearchMovedReadOnly": "El mapa se movió a {place}.",
   "portal.placeSearchCount": "Lugares encontrados: {count}.",
 
-  "portal.subscribeHeading": "Reciba novedades por correo electrónico",
+  "portal.subscribeHeading": "Novedades por correo electrónico",
   "portal.subscribeHint":
     "Le escribiremos cuando el equipo del proyecto publique una novedad. Puede dejar de recibir estos correos cuando quiera.",
   "portal.subscribeEmailLabel": "Su correo electrónico",
@@ -831,25 +831,25 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
     "Nadie ha dicho de qué zona trata esta página, así que el mapa empieza muy abierto. Muévalo y acérquelo al lugar del que habla, o escriba en el formulario con sus propias palabras a qué lugar se refiere.",
   "portal.mapNoAreaDismiss": "Aceptar",
 
-  "portal.stepsHeading": "Lo que nos quiere contar",
+  "portal.stepsHeading": "Formulario de comentarios",
   "portal.stepCounter": "Paso {step} de {total}",
   "portal.next": "Siguiente",
   "portal.back": "Atrás",
-  "portal.stepWhereTitle": "Muéstrenos dónde",
+  "portal.stepWhereTitle": "Ubicación",
   "portal.stepWhereHelp":
     "Toque el mapa, o salte este paso.",
   "portal.stepWhereHelpNoMap":
     "Escriba la calle o el lugar, o salte este paso.",
-  "portal.stepWhatTitle": "Diga qué opina",
+  "portal.stepWhatTitle": "Su comentario",
   "portal.commentNeeded": "Escriba algo primero, por favor. Es lo único que hace falta.",
-  "portal.stepExtrasTitle": "Añada una foto o un tema",
+  "portal.stepExtrasTitle": "Foto y detalles",
   "portal.stepYouTitle": "Sobre usted",
-  "portal.stepSendTitle": "Envíelo",
+  "portal.stepSendTitle": "Revisión final",
   "portal.locationSet": "Lugar marcado",
   "portal.clearLocation": "Quitar",
   "portal.whereInWords": "Calle o punto de referencia",
   "portal.whereRecorded": "Dónde: {place}",
-  "portal.reviewHeading": "Lo que va a enviar",
+  "portal.reviewHeading": "Resumen del comentario",
   "portal.reviewNoLocation": "Ningún lugar marcado",
 
   "portal.openDetailsSurvey": "Responder la encuesta",
@@ -859,7 +859,7 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.addYourInput": "Cuéntenos qué opina",
   "portal.hideForm": "Ocultar",
 
-  "portal.mapMissingTitle": "Aquí no se puede mostrar el mapa",
+  "portal.mapMissingTitle": "Mapa no disponible",
   "portal.mapMissingBody":
     "Aun así puede contarnos qué opina. Responda las preguntas de abajo y describa el lugar con sus propias palabras.",
 
@@ -939,20 +939,13 @@ export const PORTAL_MESSAGE_CATALOGS: Partial<Record<PortalLocale, PortalMessage
 };
 
 /**
- * Catalogs written by a machine and not yet reviewed by a person (2026-10-11),
- * one file each under `./catalogs/`. A page in one of these languages says so
- * in `language.machineNotice`. Diné Bizaad has no catalog on purpose: OpenPlan
- * does not machine-translate it. Spanish shipped before catalogs were labelled
- * by how they were made, its provenance was not recorded, and it carries no
- * notice, as before. Exclude a catalog here only when a fluent reviewer has
- * checked its file.
+ * All translated catalogs contain unreviewed machine translations. The original
+ * Spanish catalog has mixed provenance. Its notice identifies the headings
+ * and status labels translated in December 2026. Diné Bizaad has no machine
+ * catalog and is never added here.
  */
-const CATALOGS_WITHOUT_MACHINE_NOTICE: ReadonlySet<PortalMessageCatalog> = new Set([ES_PORTAL_MESSAGES]);
-
 export const PORTAL_MACHINE_TRANSLATED_LOCALES: ReadonlySet<PortalLocale> = new Set(
-  (Object.entries(PORTAL_MESSAGE_CATALOGS) as Array<[PortalLocale, PortalMessageCatalog]>)
-    .filter(([, catalog]) => !CATALOGS_WITHOUT_MACHINE_NOTICE.has(catalog))
-    .map(([code]) => code)
+  Object.keys(PORTAL_MESSAGE_CATALOGS) as PortalLocale[]
 );
 
 const ALL_KEYS = Object.keys(EN_PORTAL_MESSAGES) as PortalMessageKey[];

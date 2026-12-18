@@ -35,7 +35,7 @@ export function CountyRunModelingEvidence({ evidence }: { evidence?: CountyRunMo
     return (
       <Card className="mt-4">
         <CardHeader>
-          <CardTitle>Modeling evidence</CardTitle>
+          <CardTitle><h2 className="min-w-0 [overflow-wrap:anywhere]">Modeling evidence</h2></CardTitle>
           <CardDescription>Structured assignment evidence has not been written for this county run yet.</CardDescription>
         </CardHeader>
       </Card>
@@ -51,7 +51,7 @@ export function CountyRunModelingEvidence({ evidence }: { evidence?: CountyRunMo
     <Card className="mt-4">
       <CardHeader>
         <div className="flex flex-wrap items-center gap-2">
-          <CardTitle>Modeling evidence</CardTitle>
+          <CardTitle><h2 className="min-w-0 [overflow-wrap:anywhere]">Modeling evidence</h2></CardTitle>
           {claimDecision ? (
             <StatusBadge tone={claimStatusTone(claimDecision.claimStatus)}>
               {modelingClaimStatusLabel(claimDecision.claimStatus)}

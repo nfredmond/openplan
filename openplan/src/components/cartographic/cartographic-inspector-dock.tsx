@@ -54,7 +54,7 @@ export function CartographicInspectorDock({
             {selection.kicker ? (
               <div className="op-cart-inspector__kicker">{selection.kicker}</div>
             ) : null}
-            <div className="op-cart-inspector__title">{selection.title}</div>
+            <h2 className="op-cart-inspector__title">{selection.title}</h2>
             {selection.meta && selection.meta.length > 0 ? (
               <div className="op-cart-inspector__meta">
                 {selection.meta.map((item) => (

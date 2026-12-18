@@ -20,7 +20,7 @@ import { cn } from "@/lib/utils";
  * with no explanation.
  *
  * THE SHAPE IS COPIED FROM `workspace-gis-manager.tsx`, which had already got
- * this right and which nothing else found: a headline that asks the question, a
+ * this right and which nothing else found: a short heading, an explicit decision prompt, a
  * sentence saying exactly what is lost, the named — and where possible linked —
  * records that would be affected, and a non-destructive way out when the
  * product actually has one. "This item is in use" tells a planner nothing they
@@ -60,8 +60,10 @@ export type ConfirmAlternative = {
 };
 
 export type ConfirmRequest = {
-  /** The question itself. A planner should be able to answer from this line alone. */
+  /** Short subject for the dialog and its accessible name. */
   headline: string;
+  /** The specific decision, including the record or amount when applicable. */
+  prompt?: string;
   /** What is lost, and what recomputes without it. Plain sentences, no hedging. */
   consequence: string;
   /** Named records that refer to this one, when the caller can supply them. */
@@ -195,7 +197,7 @@ export function ConfirmDialog({
         if (event.target === event.currentTarget) onSettle(false);
       }}
       data-testid="confirm-dialog-backdrop"
-      className="m-auto w-full max-w-lg overflow-hidden rounded-[0.5rem] border border-border bg-background p-0 text-foreground shadow-xl backdrop:bg-black/50"
+      className="m-auto w-full max-w-lg overflow-hidden rounded-[0.5rem] border border-border bg-background p-0 text-start text-foreground shadow-xl backdrop:bg-black/50"
     >
       <div
         className="w-full"
@@ -220,14 +222,15 @@ export function ConfirmDialog({
         </div>
 
         <div className="space-y-3 px-5 py-4">
-          <p id={consequenceId} className="text-sm text-muted-foreground">
-            {request.consequence}
-          </p>
+          <div id={consequenceId} className="space-y-2 text-sm [overflow-wrap:anywhere]">
+            {request.prompt ? <p className="font-medium">{request.prompt}</p> : null}
+            <p className="text-muted-foreground">{request.consequence}</p>
+          </div>
 
           {request.references && request.references.length > 0 ? (
             <div className="space-y-2 rounded-[0.4rem] border border-border bg-muted/30 px-3 py-2.5">
               <p className="text-label font-semibold text-muted-foreground">
-                {request.referencesLabel ?? "What refers to it"}
+                {request.referencesLabel ?? "Linked records"}
               </p>
               <ul role="list" className="space-y-1.5">
                 {request.references.map((reference) => (

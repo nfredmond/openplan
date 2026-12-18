@@ -36,7 +36,7 @@ export function GuidedComparisonResultsPanel({
 
   return (
     <div className="mt-4 space-y-4" data-testid={`guided-results-${snapshotId}`}>
-      <p className="text-sm font-semibold tracking-tight">Four bound results, kept separate by method</p>
+      <p className="text-sm font-semibold tracking-tight">Method-specific baseline and build results</p>
       {results.map((result) => (
         <section key={result.method} className="rounded-[0.5rem] border border-border/70 bg-background/75 p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">

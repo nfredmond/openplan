@@ -37,7 +37,7 @@ import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
 import { moduleMetadata } from "@/lib/ui/page-title";
 import { formatMoney, ROUNDED_MONEY_NOTE } from "@/lib/money/format";
 
-export const metadata = moduleMetadata("Programming Cycles");
+export const metadata = moduleMetadata("Programming cycles");
 
 /** Programming-cycle totals round to the dollar; the page discloses that once. */
 function formatCurrency(value: number | string | null | undefined) {
@@ -166,18 +166,14 @@ export default async function ProgramsPage({
     return (
       <WorkspaceMembershipRequired
         moduleLabel="Programs"
-        title="Programs need a workspace"
+        title="Program workspace required"
         description="Programming cycles belong to a workspace. You are signed in, but this account is not in a workspace yet. Showing an empty list here would look like you have no cycles, which is not what this means."
       />
     );
   }
 
-  // Every read below is registered here. Destructuring only the data half of a
-  // Supabase result cannot tell "this workspace has no programming cycles" from
-  // "the programs query failed", and both catalog empty states — "No programming
-  // cycles yet" and "No funding opportunities logged yet" — state the second as
-  // the first. (Written without the literal destructuring shape on purpose:
-  // `a-page-may-not-discard-a-read-error` scans file TEXT.)
+  // A failed query must not appear as an empty list of programming cycles
+  // or funding opportunities. Record the outcome of each read.
   const reads = new ReadFailureLog();
 
   const [programsResult, projectsResult, fundingOpportunitiesResult] = await Promise.all([
@@ -553,7 +549,7 @@ export default async function ProgramsPage({
   ].filter((label): label is string => Boolean(label));
   const hasProgramCatalogFilters = activeFilterLabels.length > 0;
   const emptyProgramCatalogTitle = hasProgramCatalogFilters
-    ? "No programming cycles match these filters"
+    ? "No matching programming cycles"
     : "No programming cycles yet";
   const emptyProgramCatalogDescription = hasProgramCatalogFilters
     ? `The workspace has ${allTypedPrograms.length} programming ${
@@ -659,7 +655,7 @@ export default async function ProgramsPage({
         <div className="mb-6">
           <StateBlock
             tone="danger"
-            title="Part of this page could not be read"
+            title="Some program records unavailable"
             description={`${reads.describe()} ${reads.messages().join(" · ")}`}
           />
         </div>
@@ -714,7 +710,7 @@ export default async function ProgramsPage({
           <div className="mt-5">
             <StateBlock
               tone="danger"
-              title="Work programs could not be read"
+              title="Work programs unavailable"
               description="This is not a finding that you have none. Try again."
             />
           </div>
@@ -745,7 +741,7 @@ export default async function ProgramsPage({
       <article className="module-section-surface">
         <div className="module-section-header">
           <div className="module-section-heading">
-            <h2 className="module-section-title">Your programming cycles</h2>
+            <h2 className="module-section-title">Cycle list</h2>
             <p className="module-section-description">
               Filter by status, funding type, or linked project, then open a cycle.
             </p>
@@ -760,7 +756,7 @@ export default async function ProgramsPage({
           <div className="mt-5">
             <StateBlock
               tone="danger"
-              title="Your programming cycles could not be read"
+              title="Programming cycles unavailable"
               description="This page could not read the programs here, so it cannot list them and cannot say whether any exist. This is not a finding that you have none, and nothing has been deleted. Try again, and if it keeps happening tell whoever installed OpenPlan for your agency."
             />
           </div>
@@ -774,7 +770,7 @@ export default async function ProgramsPage({
         ) : (
           <div className="mt-5 space-y-4">
             <ReportPacketCommandQueue
-              title="Reports that need something first"
+              title="Report preparation priorities"
               description="The most pressing report work across your programming cycles, ahead of the full list below."
               items={packetQueuePrograms.slice(0, 5).map((program) => ({
                 key: program.id,
@@ -911,7 +907,7 @@ export default async function ProgramsPage({
         <FundingOpportunityCreator
           programs={typedPrograms.map((program) => ({ id: program.id, title: program.title }))}
           projects={(projectsData ?? []).map((project) => ({ id: project.id, name: project.name }))}
-          title="Log a funding opportunity"
+          title="New funding opportunity"
           description="Keep open and upcoming calls visible, even before you have set up the grant itself."
         />
 
@@ -967,21 +963,21 @@ export default async function ProgramsPage({
             <div className="mt-5">
               <StateBlock
                 tone="danger"
-                title="Your funding opportunities could not be read"
+                title="Funding opportunities unavailable"
                 description="This page could not read the funding opportunities here, so it cannot list them and cannot say whether any are logged. This is not a finding that you have none, and nothing has been deleted. Try again, and if it keeps happening tell whoever installed OpenPlan for your agency."
               />
             </div>
           ) : fundingOpportunities.length === 0 ? (
             <div className="mt-5">
               <EmptyState
-                title="No funding opportunities logged yet"
+                title="No recorded funding opportunities"
                 description="Log the first one, so open calls and upcoming cycles sit beside your programs."
               />
             </div>
           ) : (
             <div className="mt-5 space-y-4">
               <ReportPacketCommandQueue
-                title="Opportunities that need a report"
+                title="Opportunities with report needs"
                 description="Open or upcoming calls whose program still needs a report written or refreshed."
                 items={opportunityQueueItems}
                 emptyLabel="No opportunity is waiting on a report right now."

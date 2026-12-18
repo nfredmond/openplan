@@ -51,7 +51,7 @@ describe("adopted plan report custody", () => {
     await show();
     for (const text of ["SYNTHETIC frozen title", "SYNTHETIC frozen authority · SYNTHETIC frozen geography", "Retained policy text", syntheticPlanContext().place.label]) expect(screen.getByText(text)).toBeVisible();
     expect(screen.queryByText(/SYNTHETIC later/)).toBeNull();
-    expect(screen.getByRole("region", { name: "Context retained with this version" })).toBeVisible();
+    expect(screen.getByRole("region", { name: "Retained version context" })).toBeVisible();
     expect(screen.getByRole("link", { name: "Download source JSON" })).toHaveAttribute("download", `openplan-report-${reportId}-provenance.json`);
     expect(screen.getByRole("link", { name: "Download source JSON" })).toHaveAttribute("href", `/api/reports/${reportId}/provenance`);
     expect(screen.getByRole("heading", { name: "SYNTHETIC report title" }).closest("header")?.parentElement).toHaveClass("[overflow-wrap:anywhere]");
@@ -60,7 +60,7 @@ describe("adopted plan report custody", () => {
   });
   it("discloses legacy context absence without substituting current context", async () => {
     delete frozen.planContext; anchorArtifact(); await show();
-    expect(screen.getByRole("region", { name: "Context not retained with this version" })).toBeVisible();
+    expect(screen.getByRole("region", { name: "Version context not retained" })).toBeVisible();
     expect(screen.queryByText(syntheticPlanContext().place.label)).toBeNull();
   });
   it.each([

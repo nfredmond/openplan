@@ -83,7 +83,7 @@ describe("applying a work-plan template", () => {
     openToDate();
     const dialog = document.querySelector("dialog")?.textContent ?? "";
 
-    expect(dialog).toContain("Before you apply this");
+    expect(dialog).toContain("Template review");
     expect(dialog).toContain("A starter plan for a corridor study.");
     expect(dialog).toContain("Assumes a consultant-led schedule.");
     expect(dialog).toContain("6 deliverables and 3 milestones will be created");

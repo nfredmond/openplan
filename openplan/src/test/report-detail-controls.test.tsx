@@ -107,7 +107,7 @@ describe("ReportDetailControls", () => {
       citedModelRunIds={["existing-citation"]}
       fundingSummary={{ headline: "SYNTHETIC funding panel", detail: "Unrelated financial detail" }}
     />);
-    expect(screen.getByRole("heading", { name: "Edit report details" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Report details" })).toBeVisible();
     expect(screen.queryByRole("button", { name: /Generate|Regenerate/ })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Packet format")).not.toBeInTheDocument();
     expect(screen.queryByText("SYNTHETIC funding panel")).not.toBeInTheDocument();
@@ -327,8 +327,8 @@ describe("ReportDetailControls", () => {
       />
     );
 
-    expect(screen.getByText(/What this report rests on/i)).toBeInTheDocument();
-    expect(screen.getByText(/Does this packet need rebuilding\?/i)).toBeInTheDocument();
+    expect(screen.getByText(/Report sources/i)).toBeInTheDocument();
+    expect(screen.getByText(/Packet update status/i)).toBeInTheDocument();
     expect(screen.getByText(/Changed source context/i)).toBeInTheDocument();
     expect(screen.getByText(/3 source areas need review/i)).toBeInTheDocument();
     expect(screen.getByText(/2 linked runs · 1 scenario set · 6 project records/i)).toBeInTheDocument();

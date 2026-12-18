@@ -328,7 +328,7 @@ export function ReportDetailControls({
             Controls
           </p>
           <h2 className="text-xl font-semibold tracking-tight">
-            {metadataOnly ? "Edit report details" : "Edit and generate"}
+            {metadataOnly ? "Report details" : "Report settings and generation"}
           </h2>
         </div>
       </div>
@@ -629,7 +629,7 @@ export function ReportDetailControls({
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <p className="text-label font-semibold opacity-75">
-                Does this packet need rebuilding?
+                Packet update status
               </p>
               <p className="mt-1 font-semibold">{sourceReviewPosture.headline}</p>
             </div>
@@ -650,7 +650,7 @@ export function ReportDetailControls({
         {evidenceSummary ? (
           <div className="rounded-xl border border-border/70 bg-background/80 px-4 py-3 text-sm text-foreground">
             <p className="text-label font-semibold text-muted-foreground">
-              What this report rests on
+              Report sources
             </p>
             <p className="mt-1 font-semibold">{evidenceSummary.headline}</p>
             <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
@@ -684,7 +684,7 @@ export function ReportDetailControls({
         {reviewSummary ? (
           <div className="rounded-xl border border-border/70 bg-background/80 px-4 py-3 text-sm text-foreground">
             <p className="text-label font-semibold text-muted-foreground">
-              Ready to release?
+              Release readiness
             </p>
             <p className="mt-1 font-semibold">{reviewSummary.headline}</p>
             <p className="mt-1 text-xs leading-relaxed text-muted-foreground">

@@ -464,7 +464,7 @@ describe("the public measure oversight page", () => {
   }
 
   function paymentRow() {
-    const section = screen.getByRole("heading", { name: "Who asked for it and what they got" }).closest("section")!;
+    const section = screen.getByRole("heading", { name: "Recipient claims and payments" }).closest("section")!;
     return within(section).getByText("City of Example Falls").closest("tr")!;
   }
 
@@ -555,7 +555,7 @@ describe("the public measure oversight page", () => {
       tableData.measure_claims = retentionClaims();
       tableErrors[table] = { message: "PRIVATE-RETENTION-LOAD-FAILURE" };
       await renderPage();
-      const section = screen.getByRole("heading", { name: "Who asked for it and what they got" }).closest("section")!;
+      const section = screen.getByRole("heading", { name: "Recipient claims and payments" }).closest("section")!;
       expect(within(section).queryByRole("table")).toBeNull();
       expect(section.textContent).toMatch(/could not be loaded/i);
       expect(section.textContent).not.toMatch(/USD|EUR|No claims waiting|Nothing outstanding|PRIVATE-RETENTION/);
@@ -576,7 +576,7 @@ describe("the public measure oversight page", () => {
     const allocation = (tableData.measure_allocations as Array<Record<string, unknown>>)[1];
     tableData.measure_allocations = [{ ...allocation, amount: "4812340.17" }];
     await renderPage();
-    expect(figureAmount("Taken out first")).toBe(0);
+    expect(figureAmount("Deductions")).toBe(0);
     expect(screen.getByText(/The ordinance may call for no deduction/)).toBeTruthy();
     expect(screen.getByText(/If a deduction or reserve is missing from these figures, the amount left could be lower/)).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/Because not everything taken out|the amount the purposes below were given/);
@@ -699,8 +699,8 @@ describe("the public measure oversight page", () => {
 
     await renderPage();
 
-    expect(figureAmount("Received so far")).toBe(11812340.17);
-    expect(figureAmount("Asked for by cities and districts")).toBe(2660000.5);
+    expect(figureAmount("Recorded receipts")).toBe(11812340.17);
+    expect(figureAmount("Recipient claims")).toBe(2660000.5);
     expect(plain(purposeRow("Regional highway projects", "FY26 Q1").textContent)).toContain("USD 935,218.67");
     const paged = readLog.filter((read) => !["programs", "measure_funds"].includes(read.table));
     expect(paged.length).toBeGreaterThan(8);
@@ -731,8 +731,8 @@ describe("the public measure oversight page", () => {
     expect(screen.getByRole("status").textContent).toContain("unavailable rather than as zero");
     expect(screen.queryByText(/PRIVATE late page failure/)).toBeNull();
     expect(readLog.filter((read) => read.table === table).map((read) => read.range?.[0])).toEqual([0, 1]);
-    if (table !== "measure_fund_periods") expect(figureAmount("Received so far")).toBe(11812340.17);
-    if (table !== "measure_claims") expect(figureAmount("Asked for by cities and districts")).toBe(2660000.5);
+    if (table !== "measure_fund_periods") expect(figureAmount("Recorded receipts")).toBe(11812340.17);
+    if (table !== "measure_claims") expect(figureAmount("Recipient claims")).toBe(2660000.5);
     if (table === "measure_allocations") {
       const amounts = screen.getByText("Set aside").closest("table")!.querySelectorAll("tbody tr");
       expect(amounts.length).toBeGreaterThan(0);
@@ -748,19 +748,19 @@ describe("the public measure oversight page", () => {
       const row = purposeRow("Local streets and roads", "FY26 Q1");
       expect(plain(row.children[2].textContent)).toBe("USD 1,870,437.35");
       expect(row.children[3].textContent).toBe("Could not be loaded");
-      expect(plain(screen.getByText("Asked for by cities and districts").closest("div")!.textContent)).not.toContain("USD 0.00");
+      expect(plain(screen.getByText("Recipient claims").closest("div")!.textContent)).not.toContain("USD 0.00");
     }
     if (table === "measure_allocation_rules" || table === "measure_fund_periods") {
       expect(screen.queryByText("Purpose and period")).toBeNull();
     }
     if (table === "measure_recipients") {
-      const section = screen.getByRole("heading", { name: "Who asked for it and what they got" }).closest("section")!;
+      const section = screen.getByRole("heading", { name: "Recipient claims and payments" }).closest("section")!;
       expect(within(section).queryByRole("table")).toBeNull();
       expect(section.textContent).toContain("It does not mean nobody has asked");
     }
     if (table === "measure_moe_records") expect(screen.queryByText("No local-spending commitments have been recorded for this measure.")).toBeNull();
     if (table === "measure_period_off_the_top" || table === "measure_period_reserve") {
-      expect(screen.queryByText("Taken out first")).toBeNull();
+      expect(screen.queryByText("Deductions")).toBeNull();
     }
   });
 
@@ -772,7 +772,7 @@ describe("the public measure oversight page", () => {
 
     expect(screen.getByText(/could not be matched to their reporting periods/)).toBeTruthy();
     expect(screen.queryByText("Set aside")).toBeNull();
-    expect(figureAmount("Received so far")).toBe(11812340.17);
+    expect(figureAmount("Recorded receipts")).toBe(11812340.17);
     expect(document.body.innerHTML).not.toContain("private-missing-period");
   });
 
@@ -802,7 +802,7 @@ describe("the public measure oversight page", () => {
 
     expect(screen.getByText(/could not be matched to their reporting periods/)).toBeTruthy();
     expect(screen.queryByText("Set aside")).toBeNull();
-    expect(figureAmount("Received so far")).toBe(11812340.17);
+    expect(figureAmount("Recorded receipts")).toBe(11812340.17);
   });
 
   it("does not call unread purpose amounts an empty record when no independent rows remain", async () => {
@@ -813,7 +813,7 @@ describe("the public measure oversight page", () => {
 
     expect(screen.queryByText("No allocations or claims have been recorded by purpose for these periods.")).toBeNull();
     expect(screen.getByText(/The amounts by purpose could not be loaded/)).toBeTruthy();
-    expect(figureAmount("Received so far")).toBe(11812340.17);
+    expect(figureAmount("Recorded receipts")).toBe(11812340.17);
   });
 
   it("keeps internal reserve and deduction codes out of the shared response", async () => {
@@ -859,7 +859,7 @@ describe("the public measure oversight page", () => {
       expect(elementKeys(ui).join(" ")).not.toContain(forbidden);
     }
     expect(screen.getAllByText("Purpose not named in the recorded rule").length).toBeGreaterThan(0);
-    expect(figureAmount("Asked for by cities and districts")).toBe(2660000.5);
+    expect(figureAmount("Recipient claims")).toBe(2660000.5);
     const forbiddenColumns = /^(summary|description|claim_reference|decision_note|denial_reason|payment_reference|created_by|decided_by|rationale|adopted_note|stated_by|external_reference|inactive_note)$/;
     for (const read of readLog) {
       expect(read.columns.split(",").map((column) => column.trim()).filter((column) => forbiddenColumns.test(column)), read.table).toEqual([]);
@@ -1023,10 +1023,10 @@ describe("the public measure oversight page", () => {
     await renderPage();
 
     /* ---- the chain, read back off the page ---- */
-    const received = figureAmount("Received in these periods");
-    const takenOut = figureAmount("Taken out first");
-    const heldBack = figureAmount("Kept back in reserve");
-    const leftForPurposes = figureAmount("Left for the purposes below");
+    const received = figureAmount("Revenue for these periods");
+    const takenOut = figureAmount("Deductions");
+    const heldBack = figureAmount("Reserves");
+    const leftForPurposes = figureAmount("Funds allocated after deductions and reserves");
 
     expect(received).toBe(6812340.17);
     expect(takenOut).toBe(60000);
@@ -1064,7 +1064,7 @@ describe("the public measure oversight page", () => {
     seedTwoDividedQuarters();
     await renderPage();
 
-    const card = screen.getByText("Received in these periods").closest("div") as HTMLElement;
+    const card = screen.getByText("Revenue for these periods").closest("div") as HTMLElement;
     const coverage = plain(card.textContent);
     // NOT the fund's lifetime 11,812,340.17: FY26 Q2 has money recorded that
     // nobody has divided up, and counting it would manufacture a shortfall that
@@ -1114,7 +1114,7 @@ describe("the public measure oversight page", () => {
     // With the reserves gone the chain says 6,752,340.17 was left and the
     // headings still add to 6,583,012.90 — 169,327.27 short, which is exactly
     // the reserve nobody recorded.
-    expect(figureAmount("Kept back in reserve")).toBe(0);
+    expect(figureAmount("Reserves")).toBe(0);
     expect(screen.getByText("No reserves are recorded for these periods.")).toBeTruthy();
     expect(screen.getByText(/USD.169,327\.27 less than the amount left for them/)).toBeTruthy();
     const cause = screen.getByText(/nothing recorded as kept back in reserve/);
@@ -1133,8 +1133,8 @@ describe("the public measure oversight page", () => {
     // A zero here says the ordinance keeps nothing back, which is the agency's
     // word and not a failed query's — and the whole chain goes with it, because
     // the four figures only mean anything together.
-    expect(screen.queryByText("Kept back in reserve")).toBeNull();
-    expect(screen.queryByText("Taken out first")).toBeNull();
+    expect(screen.queryByText("Reserves")).toBeNull();
+    expect(screen.queryByText("Deductions")).toBeNull();
     expect(screen.getByText(/It does not mean nothing was kept back/)).toBeTruthy();
     expect(screen.getByText(/some sections are shown as unavailable rather than as zero/)).toBeTruthy();
   });
@@ -1148,7 +1148,7 @@ describe("the public measure oversight page", () => {
     // THE SENTENCE THAT MUST NOT APPEAR: a zero here says the ordinance takes
     // nothing before dividing, which for most measures is false and is the
     // agency's word, not a failed query's.
-    expect(screen.queryByText("Taken out first")).toBeNull();
+    expect(screen.queryByText("Deductions")).toBeNull();
     expect(screen.getByText(/It does not mean nothing was taken out/)).toBeTruthy();
     expect(screen.getByText(/some sections are shown as unavailable rather than as zero/)).toBeTruthy();
   });
@@ -1163,7 +1163,7 @@ describe("the public measure oversight page", () => {
     expect(
       screen.getByText(/No reporting period has been divided up under the ordinance yet/)
     ).toBeTruthy();
-    expect(screen.queryByText("Taken out first")).toBeNull();
+    expect(screen.queryByText("Deductions")).toBeNull();
   });
 
   /* ---------------- guard (iii) ---------------- */
@@ -1227,7 +1227,7 @@ describe("the public measure oversight page", () => {
     await renderPage();
 
     expect(notFoundMock).not.toHaveBeenCalled();
-    expect(screen.getByText("This record could not be loaded")).toBeTruthy();
+    expect(screen.getByText("Measure record unavailable")).toBeTruthy();
     expect(
       screen.getByText(/It does not mean the record is missing, unpublished, or that the fund has received nothing/)
     ).toBeTruthy();
@@ -1349,7 +1349,7 @@ describe("the public measure oversight page", () => {
     const body = plain(document.body.textContent);
     // The section is really on the page — otherwise both loops below would pass
     // over copy that was never rendered.
-    expect(body).toContain("What was taken out and kept back before the rest was divided");
+    expect(body).toContain("Deductions and reserves");
     expect(body).toContain("the same as the amount left for them");
     // The reserve rows are runtime-assembled sentences of their own and exist
     // in no source file for the derived guard to scan.
@@ -1391,9 +1391,9 @@ describe("the public measure oversight page", () => {
   it("speaks to residents and never to staff", async () => {
     await renderPage();
 
-    expect(screen.getByText("Where the money came from")).toBeTruthy();
-    expect(screen.getByText("What the ordinance says it must pay for")).toBeTruthy();
-    expect(screen.getByText("Who asked for it and what they got")).toBeTruthy();
+    expect(screen.getByText("Measure revenue")).toBeTruthy();
+    expect(screen.getByText("Ordinance spending requirements")).toBeTruthy();
+    expect(screen.getByText("Recipient claims and payments")).toBeTruthy();
 
     const body = plain(document.body.textContent);
     // Internal vocabulary that must not reach this surface. Each of these is a

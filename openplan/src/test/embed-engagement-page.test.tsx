@@ -264,7 +264,7 @@ describe("EmbedEngagementPage", () => {
 
     // An agency embedding the portal in an iframe has not opted its residents
     // out of being able to reach someone.
-    expect(screen.getByText(/Si no puede usar esta página/i)).toBeInTheDocument();
+    expect(screen.getByText(/Otras maneras de participar/i)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "access@city.example" })).toBeInTheDocument();
   });
 

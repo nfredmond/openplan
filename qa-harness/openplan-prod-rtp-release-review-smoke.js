@@ -461,10 +461,10 @@ async function main() {
       reviewCurrentPacketLink.click(),
     ]);
     await page.waitForLoadState('networkidle');
-    await page.getByRole('heading', { name: /Freshness against RTP source/i }).waitFor({ timeout: 30000 });
+    await page.getByRole('heading', { name: /RTP packet status/i }).waitFor({ timeout: 30000 });
     await page.getByText(/Packet posture/i).first().waitFor({ timeout: 30000 });
-    await page.getByText(/Generation-time funding posture/i).waitFor({ timeout: 30000 });
-    await page.getByText(/Current funding posture/i).waitFor({ timeout: 30000 });
+    await page.getByText(/Funding at generation/i).waitFor({ timeout: 30000 });
+    await page.getByText(/Current funding/i).waitFor({ timeout: 30000 });
     await page.getByText(/What should move around this RTP packet|What should move around this report/i).first().waitFor({ timeout: 30000 });
     await page.getByText(/1 current RTP packet still needs funding-backed release review even though packet freshness already reads current\./i).first().waitFor({ timeout: 30000 });
     notes.push('Production registry current-packet link landed on the packet release-review anchor in report detail.');
@@ -489,7 +489,7 @@ async function main() {
 
     await page.goto(`${productionBaseUrl}/reports/${ids.reportId}#drift-since-generation`, { waitUntil: 'networkidle' });
     await page.getByText(/Source drift/i).first().waitFor({ timeout: 30000 });
-    const driftPanel = page.locator('article').filter({ has: page.getByRole('heading', { name: /What changed since this packet was generated/i }) }).first();
+    const driftPanel = page.locator('article').filter({ has: page.getByRole('heading', { name: /Changes since packet generation/i }) }).first();
     await driftPanel.waitFor({ timeout: 30000 });
     const driftText = await driftPanel.textContent();
     if (!driftText || !driftText.includes('Funding posture')) {

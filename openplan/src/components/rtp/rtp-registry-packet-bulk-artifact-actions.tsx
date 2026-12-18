@@ -61,7 +61,7 @@ export function RtpRegistryPacketBulkArtifactActions({
       <div className="module-section-header">
         <div className="module-section-heading">
           <p className="module-section-label">{queueLabel}</p>
-          <h2 className="module-section-title">{title}</h2>
+          <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">{title}</h2>
           <p className="module-section-description">{description}</p>
         </div>
         <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-sky-500/12 text-sky-700 dark:text-sky-300">

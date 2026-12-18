@@ -176,7 +176,8 @@ export function RunHistory({
     // list. Falls back to the unnamed wording only if the row has gone.
     const run = runs.find((candidate) => candidate.id === id);
     const confirmed = await confirm({
-      headline: run ? `Delete “${run.title}”?` : "Delete this analysis run?",
+      headline: "Analysis run deletion",
+      prompt: run ? `Delete “${run.title}”?` : "Delete this analysis run?",
       consequence:
         "This action cannot be undone. The run's results, its map, and its written interpretation go with it.",
       confirmLabel: "Delete this run",

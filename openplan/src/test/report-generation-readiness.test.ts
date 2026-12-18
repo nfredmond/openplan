@@ -147,7 +147,7 @@ describe("report generation readiness", () => {
       grantModelingReadiness: null, grantModelingSupport: buildGrantDecisionModelingSupport(null),
       grantModelingEvidence: null, comparisonDigest: null,
     }));
-    const aggregateHeader = screen.getByText("Pre-generation readiness").parentElement!.parentElement!;
+    const aggregateHeader = screen.getByText("Generation requirements").parentElement!.parentElement!;
     expect(within(aggregateHeader).getByText("Unassessed")).toHaveAttribute("data-tone", "neutral");
     expect(within(aggregateHeader).queryByText("Ready")).not.toBeInTheDocument();
     const badges = screen.getAllByText("Generation readiness unassessed").filter((node) => node.hasAttribute("data-tone"));

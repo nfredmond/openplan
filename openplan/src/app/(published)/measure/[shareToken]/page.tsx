@@ -102,7 +102,7 @@ import {
  */
 
 export const metadata = {
-  title: "Where the money goes · Local measure oversight",
+  title: "Local measure oversight",
   description:
     "A public, read-only record of a voter-approved local measure: what the fund has received, what the ordinance says it must pay for, and who has claimed against it.",
   // The share token IS the authorization. See the `/plan` page, which learned
@@ -129,7 +129,7 @@ function recipientKindLabel(value: string | null | undefined): string {
 function Figure({ heading, figure }: { heading: string; figure: OversightFigure }) {
   return (
     <div className="rounded-lg border border-border bg-card p-4">
-      <h3 className="text-xs font-semibold text-muted-foreground">{heading}</h3>
+      <h3 className="min-w-0 break-words [overflow-wrap:anywhere] text-xs font-semibold text-muted-foreground">{heading}</h3>
       <p className="mt-1 flex flex-wrap items-baseline gap-2">
         <span className="text-2xl font-semibold tabular-nums text-foreground">{figure.amountText}</span>
         {figure.isFloor ? (
@@ -147,7 +147,7 @@ function Figure({ heading, figure }: { heading: string; figure: OversightFigure 
 function Unavailable({ heading, sentence }: { heading: string; sentence: string }) {
   return (
     <div className="rounded-lg border border-amber-300/60 bg-amber-50/60 p-4 dark:border-amber-900/50 dark:bg-amber-950/30">
-      <h3 className="text-xs font-semibold text-amber-900/80 dark:text-amber-200/80">
+      <h3 className="min-w-0 break-words [overflow-wrap:anywhere] text-xs font-semibold text-amber-900/80 dark:text-amber-200/80">
         {heading}
       </h3>
       <p className="mt-1 text-sm text-amber-900/90 dark:text-amber-200/90">{sentence}</p>
@@ -215,8 +215,8 @@ export default async function PublicMeasureOversightPage({
           <p className="text-xs font-semibold text-muted-foreground">
             {MEASURE_OVERSIGHT_COPY.pageEyebrow}
           </p>
-          <h1 className="mt-2 text-2xl font-semibold text-foreground sm:text-3xl">
-            This record could not be loaded
+          <h1 className="min-w-0 break-words [overflow-wrap:anywhere] mt-2 text-2xl font-semibold text-foreground sm:text-3xl">
+            Measure record unavailable
           </h1>
         </header>
         {/*
@@ -460,7 +460,7 @@ export default async function PublicMeasureOversightPage({
         <p className="text-xs font-semibold text-muted-foreground">
           {MEASURE_OVERSIGHT_COPY.pageEyebrow}
         </p>
-        <h1 className="mt-2 text-2xl font-semibold text-foreground sm:text-3xl">{model.title}</h1>
+        <h1 className="min-w-0 break-words [overflow-wrap:anywhere] mt-2 text-2xl font-semibold text-foreground sm:text-3xl">{model.title}</h1>
         {model.subtitleParts.length > 0 ? (
           <p className="mt-2 text-sm text-muted-foreground">{model.subtitleParts.join(" · ")}</p>
         ) : null}
@@ -488,20 +488,20 @@ export default async function PublicMeasureOversightPage({
 
       {/* ---- Where the money came from ---- */}
       <section className="mt-8">
-        <h2 className="text-lg font-semibold text-foreground">{MEASURE_OVERSIGHT_COPY.receiptsHeading}</h2>
+        <h2 className="min-w-0 break-words [overflow-wrap:anywhere] text-lg font-semibold text-foreground">{MEASURE_OVERSIGHT_COPY.receiptsHeading}</h2>
         <div className="mt-3 grid gap-3 sm:grid-cols-3">
           {model.receipts.ok ? (
-            <Figure heading="Received so far" figure={model.receipts.value.total} />
+            <Figure heading="Recorded receipts" figure={model.receipts.value.total} />
           ) : (
-            <Unavailable heading="Received so far" sentence={model.receipts.sentence} />
+            <Unavailable heading="Recorded receipts" sentence={model.receipts.sentence} />
           )}
-          <FigureSection heading="Asked for by cities and districts" section={model.askedFor} />
-          <FigureSection heading="Paid out of the fund" section={model.paidOut} />
+          <FigureSection heading="Recipient claims" section={model.askedFor} />
+          <FigureSection heading="Fund payments" section={model.paidOut} />
         </div>
 
         {model.receipts.ok ? (
           <div className="mt-4 overflow-x-auto">
-            <h3 className="text-sm font-medium text-foreground">{MEASURE_OVERSIGHT_COPY.periodsHeading}</h3>
+            <h3 className="min-w-0 break-words [overflow-wrap:anywhere] text-sm font-medium text-foreground">{MEASURE_OVERSIGHT_COPY.periodsHeading}</h3>
             <table className="mt-2 w-full min-w-[34rem] text-sm">
               <thead>
                 <tr className="border-b border-border text-left text-xs text-muted-foreground">
@@ -548,11 +548,11 @@ export default async function PublicMeasureOversightPage({
            still fails on first read. */}
       {model.division ? (
         <section className="mt-10">
-          <h2 className="text-lg font-semibold text-foreground">{MEASURE_OVERSIGHT_COPY.divisionHeading}</h2>
+          <h2 className="min-w-0 break-words [overflow-wrap:anywhere] text-lg font-semibold text-foreground">{MEASURE_OVERSIGHT_COPY.divisionHeading}</h2>
           <p className="mt-2 text-sm text-muted-foreground">{MEASURE_OVERSIGHT_COPY.divisionExplainer}</p>
           {!model.division.ok ? (
             <div className="mt-3">
-              <Unavailable heading="What was taken out first" sentence={model.division.sentence} />
+              <Unavailable heading="Deductions and reserves" sentence={model.division.sentence} />
             </div>
           ) : model.division.value.kind === "none" ? (
             <p className="mt-3 text-sm text-muted-foreground">{model.division.value.sentence}</p>
@@ -656,7 +656,7 @@ export default async function PublicMeasureOversightPage({
 
       {/* ---- What the ordinance says it must pay for ---- */}
       <section className="mt-10">
-        <h2 className="text-lg font-semibold text-foreground">{MEASURE_OVERSIGHT_COPY.ordinanceHeading}</h2>
+        <h2 className="min-w-0 break-words [overflow-wrap:anywhere] text-lg font-semibold text-foreground">{MEASURE_OVERSIGHT_COPY.ordinanceHeading}</h2>
         {model.ordinance.kind === "unavailable" ? (
           <p className="mt-2 text-sm text-muted-foreground">{model.ordinance.sentence}</p>
         ) : model.ordinance.kind === "narrative" ? (
@@ -723,7 +723,7 @@ export default async function PublicMeasureOversightPage({
 
       {/* ---- Who asked for it and what they got ---- */}
       <section className="mt-10">
-        <h2 className="text-lg font-semibold text-foreground">{MEASURE_OVERSIGHT_COPY.recipientsHeading}</h2>
+        <h2 className="min-w-0 break-words [overflow-wrap:anywhere] text-lg font-semibold text-foreground">{MEASURE_OVERSIGHT_COPY.recipientsHeading}</h2>
         {model.recipients.ok ? (
           model.recipients.value.length === 0 ? (
             <p className="mt-2 text-sm text-muted-foreground">
@@ -783,18 +783,18 @@ export default async function PublicMeasureOversightPage({
             </div>
           )
         ) : (
-          <Unavailable heading="Who asked for it" sentence={model.recipients.sentence} />
+          <Unavailable heading="Recipient records unavailable" sentence={model.recipients.sentence} />
         )}
       </section>
 
       {/* ---- What each area promised to keep spending ---- */}
       <section className="mt-10">
-        <h2 className="text-lg font-semibold text-foreground">{MEASURE_OVERSIGHT_COPY.moeHeading}</h2>
+        <h2 className="min-w-0 break-words [overflow-wrap:anywhere] text-lg font-semibold text-foreground">{MEASURE_OVERSIGHT_COPY.moeHeading}</h2>
         <p className="mt-2 text-sm text-muted-foreground">{MEASURE_OVERSIGHT_COPY.moeExplainer}</p>
         {model.moe.unavailableSentence ? (
           <div className="mt-3">
             <Unavailable
-              heading="What each area promised"
+              heading="Local spending commitments"
               sentence={model.moe.unavailableSentence}
             />
           </div>

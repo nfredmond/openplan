@@ -485,7 +485,7 @@ export function RtpCycleProjectMap(props: RtpCycleProjectMapProps) {
     <article className="module-section-surface">
       <div className="module-section-header">
         <div className="module-section-heading">
-          <h2 className="module-section-title">Where this plan is spending</h2>
+          <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Programmed project locations</h2>
           <p className="module-section-description">
             Every project programmed in this cycle that has a location recorded, coloured by whether
             it is a commitment, on the illustrative list, or still a candidate.
@@ -545,8 +545,8 @@ export function RtpCycleProjectMap(props: RtpCycleProjectMapProps) {
             <div className="rounded-[0.5rem] border border-dashed border-border/70 bg-muted/20 px-4 py-6 text-center">
               <p className="text-sm font-semibold text-foreground">
                 {collection && collection.matchedCount > 0
-                  ? "No project in this plan has a location recorded yet"
-                  : "No projects are in this plan yet"}
+                  ? "No project locations recorded"
+                  : "No projects linked"}
               </p>
               {/*
                 The second sentence is instructions, and instructions are for
@@ -567,7 +567,7 @@ export function RtpCycleProjectMap(props: RtpCycleProjectMapProps) {
             <div className="space-y-3">
               {mapStartupFailed ? (
                 <div role="status" className="rounded-[0.5rem] border border-dashed border-border/70 bg-muted/20 px-4 py-6 text-sm text-muted-foreground">
-                  <p className="font-medium text-foreground">The map could not start in this browser</p>
+                  <p className="font-medium text-foreground">Map unavailable</p>
                   <p className="mt-1.5">
                     The map library could not load or this browser could not initialize WebGL. The {drawnCount.toLocaleString("en-US")} located{" "}
                     {drawnCount === 1 ? "project" : "projects"} in this plan are still listed above.
@@ -575,7 +575,7 @@ export function RtpCycleProjectMap(props: RtpCycleProjectMapProps) {
                 </div>
               ) : backgroundFailed ? (
                 <div role="status" className="rounded-[0.5rem] border border-dashed border-border/70 bg-muted/20 px-4 py-3 text-sm text-muted-foreground">
-                  <p className="font-medium text-foreground">The map background could not be loaded</p>
+                  <p className="font-medium text-foreground">Map background unavailable</p>
                   <p className="mt-1.5">
                     The project data loaded, but the background has not appeared. The project lists,
                     counts and location disclosures are still available. This panel keeps waiting

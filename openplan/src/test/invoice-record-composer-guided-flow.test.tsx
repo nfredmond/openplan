@@ -70,7 +70,7 @@ describe("logging a consulting invoice record", () => {
       />
     );
 
-    expect(screen.getByText("Read-only for member role")).toBeInTheDocument();
+    expect(screen.getByText("Read-only invoice access")).toBeInTheDocument();
     expect(screen.queryByTestId("invoice-record-composer-open")).toBeNull();
   });
 

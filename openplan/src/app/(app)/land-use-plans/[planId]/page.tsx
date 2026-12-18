@@ -5,7 +5,7 @@ import { isUuid } from "@/lib/uuid";
 import { createClient } from "@/lib/supabase/server";
 import { recordRowIsAbsent } from "@/lib/routing/record-not-found";
 
-export const metadata = moduleMetadata("Land Use Plan");
+export const metadata = moduleMetadata("Land use plan");
 
 export default async function LandUsePlanPage({ params, searchParams }: {
   params: Promise<{ planId: string }>;

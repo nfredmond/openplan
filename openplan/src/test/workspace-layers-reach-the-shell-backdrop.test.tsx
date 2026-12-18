@@ -159,7 +159,7 @@ describe("a workspace's own layers reach the shell backdrop's panel", () => {
     });
     // Under its own heading, so a planner can tell a file they uploaded from a
     // record OpenPlan keeps.
-    expect(screen.getByText("Your map layers")).toBeInTheDocument();
+    expect(screen.getByText("Agency map layers")).toBeInTheDocument();
   });
 
   it("renders no workspace-layer group at all when the workspace has uploaded none", async () => {
@@ -168,7 +168,7 @@ describe("a workspace's own layers reach the shell backdrop's panel", () => {
     await waitFor(() => {
       expect(screen.getByText("Projects")).toBeInTheDocument();
     });
-    expect(screen.queryByText("Your map layers")).toBeNull();
+    expect(screen.queryByText("Agency map layers")).toBeNull();
   });
 
   it("draws the swatch in the layer's own stored colour", async () => {

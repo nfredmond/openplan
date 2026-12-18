@@ -672,7 +672,7 @@ export default async function ScenarioSetDetailPage({
       {/* Internal page, so the database's own message stays on it — inside the
           notice's operator disclosure. A public surface would disclose only THAT
           a read failed. */}
-      <ReadFailureNotice reads={reads} title="Part of this scenario set could not be read" />
+      <ReadFailureNotice reads={reads} title="Some scenario records unavailable" />
 
       {modelRunsSchemaPending ? (
         <SetupPendingNotice consequence="Model runs attached to these entries, and the trip-generation comparison, are not shown. That does not mean there are no model runs.">
@@ -752,7 +752,7 @@ export default async function ScenarioSetDetailPage({
           </div>
           <article className="module-section-surface">
             <div className="module-section-heading">
-              <h2 className="module-section-title">Comparison and reporting runway</h2>
+              <h2 className="module-section-title">Comparison and reporting</h2>
               <p className="module-section-description">
                 Move from registered entries into Analysis Studio review or report assembly without losing the explicit evidence trail.
               </p>
@@ -762,9 +762,9 @@ export default async function ScenarioSetDetailPage({
               <div className="module-record-row">
                 <div className="module-record-head">
                   <div className="module-record-main">
-                    <p className="module-record-title text-[1rem]">Analysis Studio handoff</p>
+                    <h3 className="module-record-title text-[1rem]">Corridor comparisons</h3>
                     <p className="module-record-summary">
-                      Ready alternatives open with the attached run as current and the baseline pinned for direct review in Analysis Studio.
+                      Open an alternative in Corridor analysis to compare its run with the pinned baseline.
                     </p>
                   </div>
                 </div>
@@ -798,7 +798,7 @@ export default async function ScenarioSetDetailPage({
               <div className="module-record-row">
                 <div className="module-record-head">
                   <div className="module-record-main">
-                    <p className="module-record-title text-[1rem]">Report linkage</p>
+                    <h3 className="module-record-title text-[1rem]">Linked reports</h3>
                     <p className="module-record-summary">
                       Reports are surfaced when they already use this scenario set&apos;s attached runs. New comparison packets can be drafted from ready evidence.
                     </p>
@@ -836,8 +836,8 @@ export default async function ScenarioSetDetailPage({
                   <ShieldCheck className="h-5 w-5 text-emerald-200" />
                 </span>
                 <div>
-                  <p className="module-operator-eyebrow">Evidence posture</p>
-                  <h2 className="module-operator-title">Run attachment stays explicit</h2>
+                  <p className="module-operator-eyebrow">Evidence status</p>
+                  <h2 className="module-operator-title">Run attachments and readiness</h2>
                 </div>
               </div>
               <p className="module-operator-copy">
@@ -852,7 +852,7 @@ export default async function ScenarioSetDetailPage({
             </article>
             <article className="module-section-surface">
               <div className="module-section-heading">
-                <h2 className="module-section-title">Source planning container</h2>
+                <h2 className="module-section-title">Parent project</h2>
                 <p className="module-section-description">
                   Scenario sets stay subordinate to projects so the registry does not split from the main OpenPlan record.
                 </p>
@@ -862,7 +862,7 @@ export default async function ScenarioSetDetailPage({
                 <div className="module-record-head">
                   <div className="module-record-main">
                     <h3 className="module-record-title text-[1.05rem]">
-                      {projectUnreadable ? "Project could not be read" : project?.name ?? "Unknown project"}
+                      {projectUnreadable ? "Project unavailable" : project?.name ?? "Unknown project"}
                     </h3>
                     <p className="module-record-summary">
                       {projectUnreadable
@@ -892,7 +892,7 @@ export default async function ScenarioSetDetailPage({
             <StateBlock
               tone="warning"
               compact
-              title="Attachable model runs could not be listed"
+              title="Available model runs unknown"
               description="The model runs offered by the attach picker below could not be read. An empty picker is not a statement that this workspace has no completed model runs."
             />
           ) : null}
@@ -937,7 +937,7 @@ export default async function ScenarioSetDetailPage({
         <div className="space-y-6">
           <article className="module-section-surface">
             <div className="module-section-heading">
-              <h2 className="module-section-title">Alternative vs baseline comparison board</h2>
+              <h2 className="module-section-title">Baseline and alternative comparisons</h2>
               <p className="module-section-description">
                 Attached runs now roll up into a decision-useful comparison surface so planners can see where each alternative actually moves the scorecard before opening Studio.
               </p>
@@ -1211,7 +1211,7 @@ export default async function ScenarioSetDetailPage({
                               Source context review
                             </p>
                             <h4 className="mt-2 text-sm font-semibold text-foreground">
-                              Structured source context was not captured
+                              Source context not recorded
                             </h4>
                           </div>
                           <StatusBadge tone="warning">Review before export</StatusBadge>

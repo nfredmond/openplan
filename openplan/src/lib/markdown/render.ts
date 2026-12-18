@@ -1,4 +1,4 @@
-import { marked, type RendererObject } from "marked";
+import { Marked, type RendererObject } from "marked";
 
 const SAFE_LINK_PROTOCOLS = new Set(["http:", "https:", "mailto:", "tel:"]);
 const SAFE_IMAGE_PROTOCOLS = new Set(["http:", "https:"]);
@@ -101,12 +101,28 @@ const safeRenderer: RendererObject = {
   },
 };
 
-marked.use({
-  gfm: true,
-  breaks: false,
-  async: false,
-  renderer: safeRenderer,
-});
+type ParentLevel = 1 | 2 | 3 | 4 | 5;
+
+/**
+ * Embed an authored outline below its host section. A chapter may start at any
+ * Markdown level or skip a level. Track the author's ancestors within this
+ * render so headings in separate chapters cannot change one another's depth.
+ * Standalone exports keep the author's original heading levels.
+ */
+function chapterParser(parentLevel?: ParentLevel) {
+  const ancestors: number[] = [];
+  const renderer: RendererObject = { ...safeRenderer };
+  if (parentLevel) {
+    renderer.heading = function ({ depth, tokens }) {
+      while (ancestors.length && ancestors[ancestors.length - 1] >= depth) ancestors.pop();
+      ancestors.push(depth);
+      const level = Math.min(6, parentLevel + ancestors.length);
+      const text = this.parser.parseInline(tokens);
+      return `<h${level} data-chapter-depth="${ancestors.length}">${text}</h${level}>\n`;
+    };
+  }
+  return new Marked({ gfm: true, breaks: false, async: false, renderer });
+}
 
 function wrapTablesForOverflow(html: string): string {
   return html.replace(
@@ -115,10 +131,10 @@ function wrapTablesForOverflow(html: string): string {
   );
 }
 
-export function renderChapterMarkdownToHtml(markdown: string | null | undefined): string {
+export function renderChapterMarkdownToHtml(markdown: string | null | undefined, parentLevel?: ParentLevel): string {
   const source = markdown?.trim();
   if (!source) return "";
-  const parsed = marked.parse(stripDangerousHtmlBlocks(source)) as string;
+  const parsed = chapterParser(parentLevel).parse(stripDangerousHtmlBlocks(source), { async: false });
   const sanitized = stripDangerousHtmlBlocks(parsed);
   return wrapTablesForOverflow(sanitized);
 }

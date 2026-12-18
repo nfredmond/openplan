@@ -72,7 +72,7 @@ export function SafetyWorkspaceLayersPanel() {
       data-testid="safety-workspace-layers"
     >
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-medium">Your agency&rsquo;s layers</h2>
+        <h2 className="text-sm font-medium">Agency map layers</h2>
         <span className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">
           {workspaceLayers.length === 0
             ? "None yet"

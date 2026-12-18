@@ -1,50 +1,38 @@
 import Link from "next/link";
 import { TopNav } from "@/components/top-nav";
+import { OpenPlanWordmark } from "@/components/openplan-wordmark";
+import "./public-site.css";
 
-export default function PublicLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+export default function PublicLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
       <TopNav />
-      <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-[88rem] flex-1 px-4 pb-14 pt-8 sm:px-6 lg:px-8 lg:pt-10">{children}</main>
-      <footer className="border-t border-border/60 bg-background/90 backdrop-blur-sm">
-        <div className="mx-auto grid w-full max-w-[88rem] gap-5 px-4 py-5 sm:px-6 lg:grid-cols-[minmax(0,1fr)_auto] lg:px-8">
-          <div className="grid gap-2 border-l-2 border-[color:var(--pine)]/50 pl-4">
-            <p className="text-label font-semibold text-muted-foreground">OpenPlan · Nat Ford Planning</p>
-            <p className="max-w-2xl text-sm text-muted-foreground">
-              Maps, projects, engagement, and report-ready planning work in one connected planning workspace.
-            </p>
+      <main id="main-content" tabIndex={-1} className="public-main">{children}</main>
+      <footer className="border-t border-border">
+        <div className="public-footer-inner">
+          <div className="space-y-2">
+            <OpenPlanWordmark />
+            <p className="text-sm text-muted-foreground">Free, open-source planning software from Nat Ford Planning</p>
           </div>
-          <div className="grid gap-3 lg:justify-items-end">
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm font-semibold text-muted-foreground">
-              <Link href="/sign-up" className="transition hover:text-foreground">
-                Sign up
-              </Link>
-              <Link href="/examples" className="transition hover:text-foreground">
-                Evidence catalog
-              </Link>
-              <Link href="/sign-in" className="transition hover:text-foreground">
-                Sign in
-              </Link>
+          <nav aria-label="Footer" className="grid gap-x-10 gap-y-4 text-sm md:grid-cols-2">
+            <div>
+              <h2 className="mb-2 font-semibold">Workspace access</h2>
+              <ul>
+                <li><Link href="/sign-up">Sign up</Link></li>
+                <li><Link href="/sign-in">Sign in</Link></li>
+              </ul>
             </div>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-medium text-muted-foreground lg:justify-end">
-              <Link href="/terms" className="transition hover:text-foreground">
-                Terms
-              </Link>
-              <Link href="/privacy" className="transition hover:text-foreground">
-                Privacy
-              </Link>
-              <Link href="/legal" className="transition hover:text-foreground">
-                Legal notice
-              </Link>
+            <div>
+              <h2 className="mb-2 font-semibold">Resources</h2>
+              <ul>
+                <li><Link href="/examples">Evidence catalog</Link></li>
+                <li><Link href="/contact">Contact</Link></li>
+                <li><Link href="/terms">Terms of use</Link></li>
+                <li><Link href="/privacy">Privacy practices</Link></li>
+                <li><Link href="/legal">Legal notice</Link></li>
+              </ul>
             </div>
-            <p className="text-sm text-muted-foreground lg:text-right">
-              Free, open-source planning software for teams that need traceable work, not another static status page.
-            </p>
-          </div>
+          </nav>
         </div>
       </footer>
     </div>

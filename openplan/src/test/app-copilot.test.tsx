@@ -457,7 +457,7 @@ describe("AppCopilot", () => {
     // The approval sheet echoes EVERY payload field in full before the Approve
     // button — the planner never approves text they were not shown.
     const sheet = within(screen.getByRole("dialog", { name: "Approve Planner Agent action" }));
-    expect(sheet.getByText("Exactly what you are approving")).toBeInTheDocument();
+    expect(sheet.getByText("Approval details")).toBeInTheDocument();
     expect(sheet.getByText(longNotes)).toBeInTheDocument();
     expect(sheet.getByText("Authorization packet")).toBeInTheDocument();
     expect(sheet.getByText(projectId)).toBeInTheDocument();
@@ -571,7 +571,7 @@ describe("AppCopilot", () => {
     expect(sheetElement).toHaveAttribute("open");
     const cancel = sheet.getByRole("button", { name: "Cancel" });
     expect(cancel, "initial approval focus belongs on the safe Cancel control").toHaveFocus();
-    const payload = sheet.getByText("Exactly what you are approving").nextElementSibling as HTMLElement;
+    const payload = sheet.getByText("Approval details").nextElementSibling as HTMLElement;
     expect(payload, "full original payload is keyboard scrollable").toHaveAttribute("tabindex", "0");
     const approve = sheet.getByRole("button", { name: "Approve action" });
     approve.focus();

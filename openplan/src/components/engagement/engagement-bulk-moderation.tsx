@@ -113,7 +113,7 @@ export function EngagementBulkModeration({
       <div className="module-section-header">
         <div className="module-section-heading">
           <p className="module-section-label">Bulk moderation</p>
-          <h2 className="module-section-title">Quick triage queue</h2>
+          <h2 className="module-section-title">Bulk comment review</h2>
           <p className="module-section-description">
             Select items and apply status changes in bulk. Showing {pendingItems.length} pending and {flaggedItems.length} flagged items.
           </p>

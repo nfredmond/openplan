@@ -186,7 +186,7 @@ export function ReportProvenanceAudit({
             </div>
             <div className="rounded-[0.5rem] border border-border/80 bg-background/80 px-4 py-3">
               <p className="text-label font-semibold text-muted-foreground">
-                Scenario spine
+                Linked scenarios
               </p>
               <p className="mt-1 text-sm font-semibold text-foreground">
                 {(storedScenarioSpineSummary?.pendingCount ??
@@ -236,7 +236,7 @@ export function ReportProvenanceAudit({
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <p className="text-label font-semibold text-muted-foreground">
-                      Scenario comparison source context
+                      Scenario comparison sources
                     </p>
                     <p className="mt-1 text-sm font-semibold text-foreground">
                       {comparisonDigest.headline}
@@ -403,7 +403,7 @@ export function ReportProvenanceAudit({
         <div id="drift-since-generation" className="mt-4 space-y-3">
           <div className="rounded-[0.5rem] border border-border/70 bg-background/80 px-4 py-3">
             <p className="text-label font-semibold text-muted-foreground">
-              Drift since generation
+              Changes since generation
             </p>
             <p className="mt-1 text-sm text-muted-foreground">
               Compact live-vs-snapshot checks for the latest artifact source context.
@@ -450,7 +450,7 @@ export function ReportProvenanceAudit({
         <div className="mt-4 space-y-3">
           <div className="rounded-[0.5rem] border border-border/70 bg-background/80 px-4 py-3">
             <p className="text-label font-semibold text-muted-foreground">
-              Governance and stage-gate provenance
+              Governance and stage-gate history
             </p>
             <p className="mt-1 text-sm text-muted-foreground">
               Compact stage-gate snapshot persisted with this artifact using the active OpenPlan summary.
@@ -540,7 +540,7 @@ export function ReportProvenanceAudit({
         <div className="mt-4 space-y-3">
           <div className="rounded-[0.5rem] border border-border/70 bg-background/80 px-4 py-3">
             <p className="text-label font-semibold text-muted-foreground">
-              Project records provenance
+              Project record sources
             </p>
             <p className="mt-1 text-sm text-muted-foreground">
               Latest attached records persisted with this artifact at generation time.

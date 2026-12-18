@@ -88,7 +88,7 @@ export function ProjectFundingAwardCreator({
     () => [
       {
         id: "award",
-        title: "What was awarded?",
+        title: "Award details",
         hint: "The award as your funder describes it, and what it is worth.",
         fields: [
           {
@@ -133,7 +133,7 @@ export function ProjectFundingAwardCreator({
             <GuidedFlowRow
               flow={flow}
               name="opportunityId"
-              label="Which opportunity did it come from?"
+              label="Funding opportunity"
               hint="Optional."
             >
               <select className={selectClassName} {...flow.text("opportunityId")}>
@@ -164,7 +164,7 @@ export function ProjectFundingAwardCreator({
               <Input {...flow.text("matchAmount")} placeholder="250000" />
             </GuidedFlowRow>
 
-            <GuidedFlowRow flow={flow} name="matchPosture" label="How is the match being met?">
+            <GuidedFlowRow flow={flow} name="matchPosture" label="Matching funds">
               <select className={selectClassName} {...flow.text("matchPosture")}>
                 {FUNDING_AWARD_MATCH_POSTURE_OPTIONS.map((option) => (
                   <option key={option.value} value={option.value}>
@@ -178,7 +178,7 @@ export function ProjectFundingAwardCreator({
       },
       {
         id: "spending",
-        title: "Where does the money stand?",
+        title: "Funding status",
         hint: "A new award has not been spent yet, unless you are recording one that closed before OpenPlan saw it.",
         fields: [
           { name: "spendingStatus", label: "a spending status" },
@@ -243,7 +243,7 @@ export function ProjectFundingAwardCreator({
         // hidden row: the flow requires every field a step DECLARES to render a
         // control, so a conditionally-rendered declared field throws on mount.
         id: "closure",
-        title: "What closed it?",
+        title: "Award closeout",
         hint: "Recording an award as already closed skips the close-out contract, so the basis is written down.",
         when: (values) => values.isAlreadyClosed,
         fields: [
@@ -304,7 +304,7 @@ export function ProjectFundingAwardCreator({
               <Input {...flow.text("expenditureDeadlineAt")} type="datetime-local" />
             </GuidedFlowRow>
 
-            <GuidedFlowRow flow={flow} name="notes" label="Anything to note?">
+            <GuidedFlowRow flow={flow} name="notes" label="Award notes">
               <Textarea
                 {...flow.text("notes")}
                 placeholder="Award terms, obligation risks, reimbursement posture, or scope notes."
@@ -399,10 +399,7 @@ export function ProjectFundingAwardCreator({
           <BadgeDollarSign className="h-4 w-4" />
         </span>
         <div>
-          <p className="text-label font-semibold text-muted-foreground">
-            Funding award
-          </p>
-          <h3 className="text-sm font-semibold text-foreground">{titleLabel}</h3>
+          <h3 className="text-sm font-semibold text-foreground">New funding award</h3>
           {description ? <p className="mt-1 text-sm text-muted-foreground">{description}</p> : null}
         </div>
       </div>

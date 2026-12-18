@@ -523,7 +523,7 @@ export function NetworkPackageUploadForm({
   return (
     <form onSubmit={(event) => void submit(event)} className="mt-5 space-y-5 rounded-lg border border-border/70 bg-background/60 p-4">
       <div>
-        <h3 className="text-sm font-semibold text-foreground">Upload a network package</h3>
+        <h3 className="text-sm font-semibold text-foreground">Network package upload</h3>
         <p className="mt-1 text-xs text-muted-foreground">
           Nodes and links are QA-checked and their geometry is not retained. The QA report and manifest are
           what the version keeps. The zones, corridors and connectors this workspace can model against are

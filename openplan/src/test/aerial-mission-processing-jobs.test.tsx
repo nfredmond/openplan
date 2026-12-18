@@ -509,7 +509,7 @@ describe("aerial mission processing jobs are visible", () => {
     const container = await renderMissionPage();
     const text = container.textContent ?? "";
 
-    expect(text).toMatch(/recorded outputs could not be read/i);
+    expect(text).toMatch(/Recorded outputs unavailable/i);
     expect(text).toMatch(/treat this as unknown, not as none/i);
   });
 
@@ -527,7 +527,7 @@ describe("aerial mission processing jobs are visible", () => {
     const container = await renderMissionPage();
     const text = container.textContent ?? "";
 
-    expect(text).toMatch(/Processing jobs could not be read/i);
+    expect(text).toMatch(/Processing jobs unavailable/i);
     expect(text).toContain("permission denied for table aerial_processing_jobs");
     expect(text).toMatch(/not the same as this mission having no processing jobs/i);
     expect(text).not.toMatch(/No imagery processing has been requested/i);
@@ -541,7 +541,7 @@ describe("aerial mission processing jobs are visible", () => {
     // read above the tabs (here, the map preview this test does not set up).
     const text = container.querySelector("#aerial-mission-processing")?.textContent ?? "";
 
-    expect(text).toMatch(/No imagery processing has been requested for this mission/i);
+    expect(text).toMatch(/No imagery processing requests/i);
     expect(text).not.toMatch(/could not be read/i);
   });
 
@@ -622,7 +622,7 @@ describe("aerial mission processing jobs are visible", () => {
     const container = await renderMissionPage();
     const text = container.textContent ?? "";
 
-    expect(text).toMatch(/Processing jobs could not be read/i);
+    expect(text).toMatch(/Processing jobs unavailable/i);
     // Case-sensitive on purpose: the chip's label is "No processing jobs", while
     // the panel's own honest disclaimer legitimately contains the lowercase
     // phrase "having no processing jobs".
@@ -691,7 +691,7 @@ describe("aerial mission processing jobs are visible", () => {
     const text = container.textContent ?? "";
 
     expect(notFoundMock).not.toHaveBeenCalled();
-    expect(text).toMatch(/This mission could not be read/i);
+    expect(text).toMatch(/Mission record unavailable/i);
     expect(text).toContain("canceling statement due to statement timeout");
     expect(text).toMatch(/not the same as the mission not existing/i);
   });
@@ -713,10 +713,10 @@ describe("aerial mission processing jobs are visible", () => {
     const container = await renderMissionPage("map");
     const text = container.textContent ?? "";
 
-    expect(text).toMatch(/Evidence packages could not be read/i);
+    expect(text).toMatch(/Evidence packages unavailable/i);
     expect(text).toMatch(/unavailable, not zero/i);
     expect(text).not.toMatch(/0 ready · 0 total/);
-    expect(text).not.toMatch(/No evidence packages yet/i);
+    expect(text).not.toMatch(/No evidence packages/i);
   });
 });
 

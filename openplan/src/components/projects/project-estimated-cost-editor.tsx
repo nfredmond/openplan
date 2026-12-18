@@ -202,7 +202,7 @@ export function ProjectEstimatedCostEditor({
       <div className="module-section-header">
         <div className="module-section-heading">
           <p className="module-section-label">Project identity</p>
-          <h2 id="estimated-project-cost-heading" className="module-section-title">Planning-level estimated project cost</h2>
+          <h2 id="estimated-project-cost-heading" className="module-section-title">Planning-level cost estimate</h2>
           <p className="module-section-description">
             The candidate&apos;s estimated capital or planning cost. This is separate from the
             project-management budget, funding need, and awards below.
@@ -236,7 +236,7 @@ export function ProjectEstimatedCostEditor({
       {canWrite ? (
         <>
           <section className="mt-5 min-w-0 rounded-lg border bg-secondary p-4" aria-labelledby="csv-project-candidate-heading">
-            <h3 id="csv-project-candidate-heading" className="font-semibold">Bring in a project candidate from CSV</h3>
+            <h3 id="csv-project-candidate-heading" className="font-semibold">Project candidate import</h3>
             <p className="mt-1 text-sm text-muted-foreground">
               OpenPlan stores and indexes the file, then lets you review one row before it changes this project.
             </p>

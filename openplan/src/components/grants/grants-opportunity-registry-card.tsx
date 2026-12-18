@@ -129,7 +129,7 @@ export function GrantsOpportunityRegistryCard({
           <StatusBadge tone={fundingOpportunityDecisionTone(opportunity.decision_state)}>
             {formatFundingOpportunityDecisionLabel(opportunity.decision_state)}
           </StatusBadge>
-          {isFocused ? <StatusBadge tone="info">Focused from workspace queue</StatusBadge> : null}
+          {isFocused ? <StatusBadge tone="info">Selected workspace priority</StatusBadge> : null}
           {closesSoon ? <StatusBadge tone="warning">Closing soon</StatusBadge> : null}
           {decisionSoon ? <StatusBadge tone="warning">Decision due soon</StatusBadge> : null}
           {projectGrantModelingEvidence ? <StatusBadge tone="info">Modeling-backed</StatusBadge> : null}
@@ -268,7 +268,7 @@ export function GrantsOpportunityRegistryCard({
         <details className="mt-4 border-t border-border/60 pt-4 text-sm" open={isFocused || undefined}>
           <summary className="flex cursor-pointer flex-wrap items-start justify-between gap-3">
             <span>
-              <span className="block font-semibold text-foreground">What to check before applying</span>
+              <span className="block font-semibold text-foreground">Application readiness checks</span>
               <span className="mt-1 block text-muted-foreground">{evidenceReadinessSummary}</span>
             </span>
             <StatusBadge

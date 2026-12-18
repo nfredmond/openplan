@@ -308,24 +308,32 @@ const TRIBAL_GOVERNMENT_NOTICE_2026_11_15: PortalCatalogSources = {
   "closed.body": "6c30f99b",
 };
 
+// Agent translations of the comment form headings in each supported language.
+// The name appears with the comment. Only the separate demographic answers are private.
+const COMMENT_FORM_HEADINGS_2026_12_18: PortalCatalogSources = {
+  "portal.stepsHeading": "7dde660c",
+  "portal.stepWhereTitle": "5bc08dc6",
+  "portal.stepWhatTitle": "587d6d33",
+  "portal.stepExtrasTitle": "8317ec1c",
+  "portal.stepSendTitle": "97732011",
+  "portal.reviewHeading": "66c09766",
+  "portal.followUp": "4dce1e91",
+  "portal.demographics": "000fa879",
+  "portal.mapMissingTitle": "3c097887",
+  "portal.subscribeHeading": "99752e05",
+};
+
 const CURRENT_ENGLISH: PortalCatalogSources = {
   ...ENGLISH_OF_2026_10_10,
   ...PUNCTUATION_ONLY_2026_11_02,
   ...TRIBAL_GOVERNMENT_NOTICE_2026_11_15,
+  ...COMMENT_FORM_HEADINGS_2026_12_18,
 };
 
 export const PORTAL_CATALOG_TRANSLATED_FROM: Partial<Record<PortalLocale, PortalCatalogSources>> = {
-  // Spanish was written key by key from July to October 2026. For each entry,
-  // git history shows the English it was written against. Two entries predate
-  // an English rewrite on 2026-10-10 and keep the fingerprint of the English
-  // they were translated from, so they show in English until refreshed.
-  es: {
-    ...CURRENT_ENGLISH,
-    // Translated 2026-07-30 from "Submissions open".
-    "page.submissionsOpen": "69e547d2",
-    // Translated 2026-07-30 from "Submissions closed".
-    "page.submissionsClosed": "6969fbd6",
-  },
+  // The Spanish comment status labels and translation notice were translated
+  // from the current English alongside the form headings on 2026-12-18.
+  es: CURRENT_ENGLISH,
   am: CURRENT_ENGLISH,
   ar: CURRENT_ENGLISH,
   bn: CURRENT_ENGLISH,
@@ -351,6 +359,4 @@ export const PORTAL_CATALOG_TRANSLATED_FROM: Partial<Record<PortalLocale, Portal
  * Entries known to be out of date: kept as a starting point for whoever
  * refreshes them, never shown. Remove a key once its translation is refreshed.
  */
-export const PORTAL_CATALOG_KNOWN_STALE: Partial<Record<PortalLocale, readonly PortalMessageKey[]>> = {
-  es: ["page.submissionsOpen", "page.submissionsClosed"],
-};
+export const PORTAL_CATALOG_KNOWN_STALE: Partial<Record<PortalLocale, readonly PortalMessageKey[]>> = {};

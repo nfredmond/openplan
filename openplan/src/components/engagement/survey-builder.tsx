@@ -604,7 +604,7 @@ export function EngagementSurveyBuilder({
       <div className="module-section-header">
         <div className="module-section-heading">
           <p className="module-section-label">Survey builder</p>
-          <h2 className="module-section-title">Survey &amp; form questions</h2>
+          <h3 className="module-section-title">Survey and form questions</h3>
           <p className="module-section-description">
             Build a structured survey participants answer alongside map comments. {liveCount} question
             {liveCount === 1 ? "" : "s"} on the public survey

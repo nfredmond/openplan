@@ -83,12 +83,12 @@ export function ProjectWorkspaceCreator() {
     () => [
       {
         id: "identity",
-        title: "What is the project?",
+        title: "Project name and description",
         // The last two sentences sat under the old "Start a project" card. They
         // are asked-for knowledge at the moment of creating, so they live on
         // the first question now. "Workspace" means a tenant everywhere else.
         hint:
-          "A name your colleagues would recognise, and what it is in one or two sentences. This adds a project to the workspace you are in now, so its analysis, reports, and records all live together. It does not create a new workspace.",
+          "Choose a name your colleagues will recognize. This adds a project to the current workspace. It does not create a new workspace.",
         fields: [
           {
             name: "projectName",
@@ -107,8 +107,8 @@ export function ProjectWorkspaceCreator() {
             <GuidedFlowRow
               flow={flow}
               name="summary"
-              label="What is it?"
-              hint="Optional. One or two sentences is plenty."
+              label="Project description"
+              hint="Optional. Summarize the project in one or two sentences."
             >
               <Textarea
                 {...flow.text("summary")}
@@ -120,7 +120,7 @@ export function ProjectWorkspaceCreator() {
       },
       {
         id: "shape",
-        title: "What kind of work is it, and where is it up to?",
+        title: "Project type, phase and status",
         hint: "All three can change at any time.",
         fields: [
           { name: "planType", label: "a project type" },
@@ -129,7 +129,7 @@ export function ProjectWorkspaceCreator() {
         ],
         render: (flow) => (
           <>
-            <GuidedFlowRow flow={flow} name="planType" label="What kind of project?">
+            <GuidedFlowRow flow={flow} name="planType" label="Project type">
               <select className={selectClassName} {...flow.text("planType")}>
                 {projectTypeOptions.map((option) => (
                   <option key={option.value} value={option.value}>
@@ -139,7 +139,7 @@ export function ProjectWorkspaceCreator() {
               </select>
             </GuidedFlowRow>
 
-            <GuidedFlowRow flow={flow} name="deliveryPhase" label="What stage is it at?">
+            <GuidedFlowRow flow={flow} name="deliveryPhase" label="Delivery phase">
               <select className={selectClassName} {...flow.text("deliveryPhase")}>
                 {deliveryPhaseOptions.map((option) => (
                   <option key={option.value} value={option.value}>
@@ -149,7 +149,7 @@ export function ProjectWorkspaceCreator() {
               </select>
             </GuidedFlowRow>
 
-            <GuidedFlowRow flow={flow} name="status" label="Is it running?">
+            <GuidedFlowRow flow={flow} name="status" label="Project status">
               <select className={selectClassName} {...flow.text("status")}>
                 {statusOptions.map((option) => (
                   <option key={option.value} value={option.value}>

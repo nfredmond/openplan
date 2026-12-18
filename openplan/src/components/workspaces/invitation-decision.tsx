@@ -86,7 +86,7 @@ export function InvitationDecision({
   if (declined) {
     return (
       <section className="rounded-lg border border-border/70 bg-background/60 px-6 py-6">
-        <h2 className="font-display text-2xl font-semibold tracking-tight">Invitation declined.</h2>
+        <h1 className="font-display text-2xl font-semibold tracking-tight">Invitation declined</h1>
         <p className="mt-2 text-sm leading-6 text-muted-foreground">
           You have not joined {workspaceName ?? "this workspace"}, and nothing was shared with it. Whoever
           invited you can see that it was declined and can send a new invitation if this was a mistake.
@@ -102,12 +102,9 @@ export function InvitationDecision({
 
   return (
     <section className="rounded-lg border border-border/70 bg-background/60 px-6 py-6">
-      <p className="text-label font-semibold text-muted-foreground">
-        Workspace invitation
-      </p>
-      <h2 className="mt-2 font-display text-3xl font-semibold tracking-tight">
-        {workspaceName ? `Join ${workspaceName}.` : "Join this workspace."}
-      </h2>
+      <h1 className="text-2xl font-semibold tracking-tight [overflow-wrap:anywhere] sm:text-3xl">
+        {workspaceName ? `Invitation to ${workspaceName}` : "Workspace invitation"}
+      </h1>
 
       <dl className="mt-5 space-y-3 border-y border-border/60 py-4 text-sm leading-6">
         <div className="flex flex-wrap gap-x-3 gap-y-1">

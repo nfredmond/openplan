@@ -559,7 +559,7 @@ export function FlightPlanEditor({
     return (
       <StateBlock
         tone="info"
-        title="This mission needs an area of interest first"
+        title="Mission area required"
         description="A flight plan is a grid that fills a boundary, and this mission does not have one yet. Draw the AOI (the Edit AOI button above), then come back here to plan the flight."
       />
     );
@@ -600,7 +600,7 @@ export function FlightPlanEditor({
       {loadState === "failed" ? (
         <StateBlock
           tone="danger"
-          title="The saved flight plan could not be read"
+          title="Saved flight plan unavailable"
           description={`${loadError ?? "Unknown error."} The form below starts blank, NOT from your saved plan. Saving now would overwrite whatever is stored. Reload the page before editing.`}
         />
       ) : null}
@@ -820,7 +820,7 @@ export function FlightPlanEditor({
       {savedPlanStale ? (
         <StateBlock
           tone="warning"
-          title="The saved plan predates these settings: regenerate"
+          title="Flight plan settings changed"
           description="The settings above no longer match the ones the saved flight lines were generated from (the mission AOI counts too). Generate again and save, or exports will stay locked. A crew must never fly lines nobody reviewed under the current settings."
           compact
         />
@@ -887,7 +887,7 @@ export function FlightPlanEditor({
             ) : null}
           </dl>
           <div className="rounded-md border border-[color:var(--line)] bg-background/60 p-3 text-xs text-muted-foreground">
-            <p className="font-medium text-foreground">Every assumption these numbers rest on</p>
+            <p className="font-medium text-foreground">Flight plan assumptions</p>
             <ul className="mt-2 list-disc space-y-1 pl-4">
               {stats.assumptions.map((assumption) => (
                 <li key={assumption}>{assumption}</li>
@@ -898,7 +898,7 @@ export function FlightPlanEditor({
       ) : null}
 
       <div className="space-y-2">
-        <p className="text-sm font-medium text-foreground">Export for the flight crew</p>
+        <p className="text-sm font-medium text-foreground">Flight crew exports</p>
         {exportsReady ? (
           <>
             <div className="flex flex-wrap items-center gap-2">

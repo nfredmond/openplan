@@ -197,7 +197,7 @@ async function main() {
     await page.waitForLoadState('networkidle');
     await page.getByText(/Latest report preview/i).waitFor({ timeout: 30000 });
 
-    const iframe = page.locator('iframe[title="Latest report artifact preview"]');
+    const iframe = page.locator('iframe[title="Latest report preview"]');
     await iframe.waitFor({ timeout: 30000 });
     const srcDoc = (await iframe.getAttribute('srcdoc')) || '';
     if (!srcDoc.includes(campaignTitle) || !srcDoc.includes('Engagement campaign summary')) {

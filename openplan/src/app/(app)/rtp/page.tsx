@@ -53,7 +53,7 @@ import {
 import type { DominantActionKey, RtpPacketReportRow } from "./_components/_types";
 import { moduleMetadata } from "@/lib/ui/page-title";
 
-export const metadata = moduleMetadata("Regional Plan (RTP)");
+export const metadata = moduleMetadata("Regional plan (RTP)");
 
 type RtpPageSearchParams = Promise<{
   status?: string;
@@ -216,7 +216,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
     return (
       <WorkspaceMembershipRequired
         moduleLabel="RTP"
-        title="Regional Plan (RTP) needs a workspace"
+        title="Workspace membership required"
         description="RTP cycles only appear inside a workspace. You are signed in, but no workspace membership was found for this account. That is why the registry is empty here, not a missing cycle."
       />
     );
@@ -835,8 +835,8 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
           tone="danger"
           title={
             rtpCyclesReadFailed
-              ? "The RTP cycle list could not be read"
-              : "Part of this registry could not be read"
+              ? "RTP cycle list unavailable"
+              : "Partial registry data unavailable"
           }
           description={`${
             rtpCyclesReadFailed
@@ -860,7 +860,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
       {fundingSchemaPending ? (
         <StateBlock
           tone="warning"
-          title="Funding records are not available yet"
+          title="Funding records unavailable"
           description="Part of the linked-project funding record is pending a database update. Funding counts and dollar totals below use only what did load. A zero or an empty list is not a finding about this workspace."
         />
       ) : null}

@@ -581,7 +581,7 @@ export function SafetyCrashMap({
         className="flex h-full flex-col items-center justify-center gap-1 rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground"
         data-testid="safety-crash-map-unavailable"
       >
-        <p className="font-medium text-foreground">The crash map can&apos;t be drawn</p>
+        <p className="font-medium text-foreground">Crash map unavailable</p>
         {cannotStart ? (
           <p>
             This browser could not start the map. The crash counts and rates on this page are

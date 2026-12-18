@@ -653,7 +653,7 @@ export function KnowledgeBaseWorkspace({
 
   return (
     <section className="module-page">
-      <PageHeader title={navLabel("/knowledge-base")} description="Your workspace's file cabinet.">
+      <PageHeader title={navLabel("/knowledge-base")} description="Upload, search and download workspace documents.">
         <p className="max-w-3xl text-sm leading-6 text-muted-foreground">
           Upload your agency&apos;s own documents (adopted plans, comment letters, prior studies, grant
           notices) so the Planner Agent and Grant Writer can ground and cite from them; images,
@@ -664,6 +664,7 @@ export function KnowledgeBaseWorkspace({
       </PageHeader>
 
       <div className="module-section-surface">
+        <h2 className="module-section-title mb-4">Document upload and text entry</h2>
         <Tabs value={mode} onValueChange={(value) => setMode(value as "upload" | "paste")}>
           <TabsList className="module-tabs-list">
             <TabsTrigger value="upload" className="module-tab-trigger">
@@ -784,7 +785,7 @@ export function KnowledgeBaseWorkspace({
 
       <div className="module-section-surface">
         <div className="module-section-header">
-          <h2 className="module-section-title">Search these documents</h2>
+          <h2 className="module-section-title">Document search</h2>
           <p className="module-section-description">
             Keyword search across the passages of every document that finished extracting. It matches
             on any significant word and ranks by relevance (<ScreeningGradeLink />, not semantic)
@@ -899,7 +900,7 @@ export function KnowledgeBaseWorkspace({
 
       <div className="module-section-surface">
         <div className="module-section-header">
-          <h2 className="module-section-title">Your documents</h2>
+          <h2 className="module-section-title">Uploaded documents</h2>
           <p className="module-section-description" data-testid="kb-list-caption">
             {listLoading
               ? "Loading documents…"
@@ -1153,7 +1154,7 @@ export function KnowledgeBaseWorkspace({
       {library ? (
         <div className="module-section-surface">
           <div className="module-section-header">
-            <h2 className="module-section-title">All files in this workspace</h2>
+            <h2 className="module-section-title">Workspace file index</h2>
             <p className="module-section-description">
               One index across every module that holds files: generated reports, grant application
               exports, client invoices, aerial imagery and deliverables, model run outputs, and the

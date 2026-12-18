@@ -46,9 +46,9 @@ import { isUuid } from "@/lib/uuid";
  */
 const READING_COLUMN = "max-w-[36rem]";
 const READING_PROSE = "text-reading leading-[1.65]";
-const SECTION_HEADING = "text-[1.5rem] font-semibold leading-snug tracking-tight";
+const SECTION_HEADING = "min-w-0 break-words [overflow-wrap:anywhere] text-[1.5rem] font-semibold leading-snug tracking-tight";
 const ITEM_HEADING = "text-[1.25rem] font-semibold leading-snug tracking-tight";
-const SIDE_HEADING = "text-reading font-semibold leading-snug text-foreground";
+const SIDE_HEADING = "min-w-0 break-words [overflow-wrap:anywhere] text-reading font-semibold leading-snug text-foreground";
 /** Space above a section ÷ space below its heading ≥ 3, so a heading belongs to what follows it. */
 const SECTION_SPACING = "mt-14";
 
@@ -159,7 +159,7 @@ export default async function RtpCycleDocumentPage({ params }: RouteContext) {
     return (
       <WorkspaceMembershipRequired
         moduleLabel="RTP"
-        title="Digital RTP document needs a workspace"
+        title="Workspace membership required"
         description="This document is assembled from a cycle that belongs to a workspace. You are signed in, but no workspace membership was found for this account."
       />
     );
@@ -184,7 +184,7 @@ export default async function RtpCycleDocumentPage({ params }: RouteContext) {
         <div className="mx-auto w-full max-w-2xl px-2 py-10">
           <StateBlock
             tone="danger"
-            title="This RTP cycle could not be read"
+            title="RTP cycle unavailable"
             description={`The query for this cycle did not complete: ${
               cycleResult.error.message ?? "no reason was returned"
             }. That is not the same as the cycle not existing. OpenPlan cannot tell you either way right now, so do not treat this page as evidence the cycle or its document is gone.`}
@@ -271,7 +271,7 @@ export default async function RtpCycleDocumentPage({ params }: RouteContext) {
       {reads.any ? (
         <StateBlock
           tone="danger"
-          title="Part of this document could not be assembled"
+          title="Partial document data unavailable"
           description={`${reads.describe()} ${reads.messages().join(" · ")}`}
         />
       ) : null}
@@ -302,7 +302,7 @@ export default async function RtpCycleDocumentPage({ params }: RouteContext) {
           <BookOpenText className="h-3.5 w-3.5" />
           Regional Transportation Plan
         </p>
-        <h1 className="mt-3 text-[2rem] font-semibold leading-tight tracking-tight sm:text-[2.35rem]">{cycle.title}</h1>
+        <h1 className="min-w-0 break-words [overflow-wrap:anywhere] mt-3 text-[2rem] font-semibold leading-tight tracking-tight sm:text-[2.35rem]">{cycle.title}</h1>
         <p className={`mt-4 ${READING_PROSE} text-muted-foreground`}>
           The whole plan on one page: what it covers, the projects it pays for, where the public
           was asked, and every chapter written so far. To change any of it, go back to the plan&apos;s
@@ -340,12 +340,12 @@ export default async function RtpCycleDocumentPage({ params }: RouteContext) {
           part of it.
         */}
         <aside className="xl:order-none">
-          <nav aria-label="On this page" className="sticky top-6">
-            <h2 className={SIDE_HEADING}>On this page</h2>
+          <nav aria-label="Contents" className="sticky top-6">
+            <h2 className={SIDE_HEADING}>Contents</h2>
             <ol className="mt-3 space-y-2 text-[0.95rem] text-muted-foreground">
-              <li><a href="#about-this-plan" className="block hover:text-foreground">What this plan covers</a></li>
-              <li><a href="#projects" className="block hover:text-foreground">Projects in this plan</a></li>
-              <li><a href="#public-input" className="block hover:text-foreground">Where the public was asked</a></li>
+              <li><a href="#about-this-plan" className="block hover:text-foreground">Plan scope</a></li>
+              <li><a href="#projects" className="block hover:text-foreground">Plan projects</a></li>
+              <li><a href="#public-input" className="block hover:text-foreground">Public engagement</a></li>
               {chapters.map((chapter) => (
                 <li key={chapter.id}>
                   <a href={`#${slugify(chapter.chapter_key || chapter.title)}`} className="block hover:text-foreground">
@@ -363,7 +363,7 @@ export default async function RtpCycleDocumentPage({ params }: RouteContext) {
             which made the shortest section on the page the busiest.
           */}
           <section id="about-this-plan">
-            <h2 className={SECTION_HEADING}>What this plan covers</h2>
+            <h2 className={SECTION_HEADING}>Plan scope</h2>
             <dl className={`mt-4 grid gap-x-8 gap-y-4 sm:grid-cols-2 ${READING_PROSE}`}>
               <div>
                 <dt className="text-sm text-muted-foreground">Area covered</dt>
@@ -393,7 +393,7 @@ export default async function RtpCycleDocumentPage({ params }: RouteContext) {
           </section>
 
           <section id="projects" className={SECTION_SPACING}>
-            <h2 className={SECTION_HEADING}>Projects in this plan</h2>
+            <h2 className={SECTION_HEADING}>Plan projects</h2>
             <p className={`mt-3 ${READING_PROSE} text-muted-foreground`}>
               The projects this plan pays for, and the reason each one is on the list.
             </p>
@@ -402,14 +402,14 @@ export default async function RtpCycleDocumentPage({ params }: RouteContext) {
               <div className="mt-5">
                 <StateBlock
                   tone="danger"
-                  title="The list of projects could not be read"
+                  title="Plan projects unavailable"
                   description="The projects linked to this plan could not be read, so this section is blank. It is not a finding that the plan has no projects, and this document must not be exported or circulated in this state."
                 />
               </div>
             ) : linkedProjects.length === 0 ? (
               <div className="mt-5">
                 <EmptyState
-                  title="No projects on this plan yet"
+                  title="No projects linked"
                   description="Add projects to this plan from its working page, and each one will appear here with the reason it made the list."
                 />
               </div>
@@ -434,7 +434,7 @@ export default async function RtpCycleDocumentPage({ params }: RouteContext) {
           </section>
 
           <section id="public-input" className={SECTION_SPACING}>
-            <h2 className={SECTION_HEADING}>Where the public was asked</h2>
+            <h2 className={SECTION_HEADING}>Public engagement</h2>
             <p className={`mt-3 ${READING_PROSE} text-muted-foreground`}>
               The places people could comment on this plan: some about the plan as a whole, some
               about a single chapter.
@@ -444,14 +444,14 @@ export default async function RtpCycleDocumentPage({ params }: RouteContext) {
               <div className="mt-5">
                 <StateBlock
                   tone="danger"
-                  title="The public engagement on this plan could not be read"
+                  title="Public engagement unavailable"
                   description="It could not be read, so this section is blank and no chapter below lists where people were asked. It is not a finding that no public engagement was carried out."
                 />
               </div>
             ) : campaigns.length === 0 ? (
               <div className="mt-5">
                 <EmptyState
-                  title="Nobody has been asked yet"
+                  title="No engagement campaigns linked"
                   description="Ask the public from this plan's working page, and what they say will show up here alongside the question they were asked."
                 />
               </div>
@@ -488,7 +488,7 @@ export default async function RtpCycleDocumentPage({ params }: RouteContext) {
             <div className={SECTION_SPACING}>
               <StateBlock
                 tone="danger"
-                title="The chapters of this plan could not be read"
+                title="Chapter text unavailable"
                 description="No chapter text is shown below because the chapters could not be loaded, not because the plan has none. This document is incomplete in an unknown way. Do not export it, and do not start rewriting sections that may already exist."
               />
             </div>
@@ -529,7 +529,7 @@ export default async function RtpCycleDocumentPage({ params }: RouteContext) {
                   <div
                     className={`chapter-markdown mt-6 ${READING_PROSE} text-foreground/90`}
                     dangerouslySetInnerHTML={{
-                      __html: renderChapterMarkdownToHtml(chapter.content_markdown),
+                      __html: renderChapterMarkdownToHtml(chapter.content_markdown, 2),
                     }}
                   />
                 ) : (
@@ -539,19 +539,19 @@ export default async function RtpCycleDocumentPage({ params }: RouteContext) {
                 )}
 
                 <div className="mt-6 border-l-2 border-border/70 pl-4">
-                  <h3 className={SIDE_HEADING}>Where this chapter stands</h3>
+                  <h3 className={SIDE_HEADING}>Chapter status</h3>
                   <p className={`mt-2 ${READING_PROSE} whitespace-pre-wrap text-muted-foreground`}>
                     {chapter.summary?.trim() || "Nobody has written a note about where this chapter stands."}
                   </p>
 
-                  <h3 className={`mt-6 ${SIDE_HEADING}`}>Notes for whoever writes this chapter</h3>
+                  <h3 className={`mt-6 ${SIDE_HEADING}`}>Editorial guidance</h3>
                   <p className={`mt-2 ${READING_PROSE} whitespace-pre-wrap text-muted-foreground`}>
                     {chapter.guidance?.trim() || "No writing notes for this chapter."}
                   </p>
 
                   {chapterCampaigns.length > 0 ? (
                     <>
-                      <h3 className={`mt-6 ${SIDE_HEADING}`}>Where the public was asked about this chapter</h3>
+                      <h3 className={`mt-6 ${SIDE_HEADING}`}>Chapter engagement</h3>
                       <ul className={`mt-2 space-y-3 ${READING_PROSE} text-muted-foreground`}>
                         {chapterCampaigns.map((campaign) => (
                           <li key={campaign.id}>

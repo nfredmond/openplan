@@ -1178,7 +1178,7 @@ export function SafetyWorkspace({
     <div className="flex min-h-0 flex-1 flex-col" data-testid="safety-map-first">
       {/* Both render nothing. The first lets the map fill the route surface
           (see the component for the 340px it reclaims); the second answers the
-          Data Hub's "Show on the map" link, which the shell used to answer and
+          Data hub's "Show on the map" link, which the shell used to answer and
           cannot any more now that this route owns its map. */}
       <SafetyMapFillsSurface />
       <SafetyLayerDeepLink onFocus={setMapFocus} />
@@ -1795,7 +1795,7 @@ export function SafetyWorkspace({
             ) : null}
             {projectId && ingest?.id && projectReports.length > 0 ? (
               <section className="rounded-lg border border-primary/25 bg-primary/5 p-3 text-xs">
-                <h2 className="text-sm font-semibold">Carry this Safety analysis into a report</h2>
+                <h2 className="text-sm font-semibold">Safety report integration</h2>
                 <p className="mt-1 text-muted-foreground">
                   Choose the exact crash acquisition in the report, save that evidence selection,
                   then generate the PDF. OpenPlan will freeze its counts, concentrations, road
@@ -1919,7 +1919,7 @@ export function SafetyWorkspace({
       {history.length > 0 && (
         <div role="tabpanel" id="safety-panel-history" aria-labelledby="safety-tab-history" hidden={panelTab !== "history"}>
         <section className="rounded-lg border p-4" aria-label="Import history">
-          <h2 className="mb-2 text-sm font-medium">What you have imported</h2>
+          <h2 className="mb-2 text-sm font-medium">Imported crash data</h2>
           <ul className="flex flex-col gap-2 text-sm">
             {history.map((entry) => (
               <li key={entry.id} className="flex flex-wrap items-center gap-2">

@@ -50,11 +50,11 @@ describe("SignUpPage", () => {
     for (const key of [...searchParamsValue.keys()]) searchParamsValue.delete(key);
   });
 
-  it("uses the confident, welcoming product voice in the sign-up header", async () => {
+  it("identifies account creation and the email to use", async () => {
     render(<SignUpPage />);
 
-    expect(await screen.findByRole("heading", { name: /Create your OpenPlan account/i })).toBeInTheDocument();
-    expect(screen.getByText(/projects, maps, engagement, and reporting come together/i)).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: /Create your OpenPlan account/i })).toBeInTheDocument();
+    expect(screen.getByText(/work email to create an account/i)).toBeInTheDocument();
     expect(screen.queryByText(/supervised early access/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/establishes the operator account only/i)).not.toBeInTheDocument();
   });
@@ -98,7 +98,7 @@ describe("SignUpPage", () => {
   it("promises no later step that no longer exists", async () => {
     render(<SignUpPage />);
 
-    await screen.findByRole("heading", { name: /Create your OpenPlan account/i });
+    await screen.findByRole("heading", { level: 1, name: /Create your OpenPlan account/i });
     expect(screen.queryByText(/Choose your workspace right after signing in/i)).not.toBeInTheDocument();
   });
 
@@ -162,7 +162,7 @@ describe("SignUpPage", () => {
   it("does not promise a ready workspace before the email is confirmed", async () => {
     render(<SignUpPage />);
 
-    await screen.findByRole("heading", { name: /Create your OpenPlan account/i });
+    await screen.findByRole("heading", { level: 1, name: /Create your OpenPlan account/i });
     expect(screen.queryByText(/ready immediately/i)).not.toBeInTheDocument();
   });
 

@@ -254,7 +254,7 @@ export function ModelRunTripGenScreen({ modelId, modelRunId, runTitle }: ModelRu
             <Car className="h-5 w-5" />
           </span>
           <div className="module-section-heading">
-            <h2 className="module-section-title">Trip generation screening worksheet</h2>
+            <h4 className="module-section-title">Trip generation screening worksheet</h4>
             <p className="module-section-description">
               Reads the trip-generation KPIs stored for run &quot;{runTitle}&quot;: daily and
               peak-hour vehicle trip ends from published public-agency average rates, plus a
