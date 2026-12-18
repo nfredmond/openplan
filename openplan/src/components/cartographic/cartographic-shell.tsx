@@ -212,7 +212,7 @@ export async function CartographicShell({ children }: { children: React.ReactNod
           />
         </div>
 
-        <div className="op-cart-account" role="group" aria-label="Account">
+        <section className="op-cart-account" aria-label="Account">
           <div className="op-cart-account__who">
             <span className="op-cart-account__email">{user?.email ?? "Guest session"}</span>
             <span className="op-cart-account__role">
@@ -230,7 +230,7 @@ export async function CartographicShell({ children }: { children: React.ReactNod
               Sign in
             </Link>
           )}
-        </div>
+        </section>
       </div>
       </AerialOrthoLayerProvider>
     </CartographicProvider>

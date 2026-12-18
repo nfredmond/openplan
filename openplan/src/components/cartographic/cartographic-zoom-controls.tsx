@@ -6,7 +6,7 @@ export function CartographicZoomControls() {
   const { mapControls } = useCartographicMapControls();
 
   return (
-    <div className="op-cart-zoom" role="group" aria-label="Zoom">
+    <section className="op-cart-zoom" aria-label="Map zoom">
       <button
         type="button"
         aria-label="Zoom in"
@@ -23,6 +23,6 @@ export function CartographicZoomControls() {
       >
         −
       </button>
-    </div>
+    </section>
   );
 }

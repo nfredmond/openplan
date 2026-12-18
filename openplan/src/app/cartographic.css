@@ -2342,7 +2342,7 @@ body[data-page-flush="true"] .op-cart-shell .op-cart-surface__body > .analysis-e
 }
 .op-cart-navsheet__link.is-active {
   background: color-mix(in srgb, var(--accent) 14%, transparent);
-  color: var(--accent);
+  color: color-mix(in srgb, var(--accent) 76%, var(--ink));
   font-weight: 600;
 }
 .op-cart-navsheet__ft {
