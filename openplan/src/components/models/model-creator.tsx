@@ -100,7 +100,7 @@ export function ModelCreator({
     () => [
       {
         id: "purpose",
-        title: "What is this model for?",
+        title: "Model purpose",
         hint: "Give it a name your colleagues would recognise, and say what decision it should help with.",
         fields: [
           { name: "title", label: "a name", required: true, requiredMessage: "Give the model a name before you create it." },
@@ -114,8 +114,8 @@ export function ModelCreator({
             <GuidedFlowRow
               flow={flow}
               name="summary"
-              label="What is it for?"
-              hint="Optional. One or two sentences is plenty."
+              label="Purpose"
+              hint="Optional. Describe the decision this model will inform."
             >
               <Textarea
                 {...flow.text("summary")}
@@ -127,7 +127,7 @@ export function ModelCreator({
       },
       {
         id: "anchor",
-        title: "What work does it belong to?",
+        title: "Planning context",
         hint: "Choose a primary project, a scenario set, or both so this model stays connected to its planning work.",
         check: (values) =>
           values.projectId || values.scenarioSetId
@@ -183,7 +183,7 @@ export function ModelCreator({
       },
       {
         id: "kind",
-        title: "What kind of model is it?",
+        title: "Model type",
         hint: "You can change both of these later.",
         fields: [
           { name: "modelFamily", label: "a model family" },
@@ -204,7 +204,7 @@ export function ModelCreator({
               flow={flow}
               name="status"
               label="Status"
-              hint="Where this model is in its life: a draft you are setting up, or something people can rely on."
+              hint="Select the current stage of development. Status alone does not establish model accuracy."
             >
               <select className={selectClassName} {...flow.text("status")}>
                 {MODEL_STATUS_OPTIONS.map((option) => (
@@ -219,7 +219,7 @@ export function ModelCreator({
       },
       {
         id: "provenance",
-        title: "Anything worth writing down for later?",
+        title: "Model notes",
         hint: "All optional. It is the sort of thing you will wish somebody had written down in two years.",
         fields: [
           { name: "configVersion", label: "a config version" },
@@ -235,7 +235,7 @@ export function ModelCreator({
               <GuidedFlowRow flow={flow} name="configVersion" label="Config version">
                 <Input {...flow.text("configVersion")} placeholder="abm-v1.3 / demand-2045-r02" />
               </GuidedFlowRow>
-              <GuidedFlowRow flow={flow} name="ownerLabel" label="Who runs it">
+              <GuidedFlowRow flow={flow} name="ownerLabel" label="Model manager">
                 <Input {...flow.text("ownerLabel")} placeholder="Modeling team / operator" />
               </GuidedFlowRow>
             </div>
@@ -246,7 +246,7 @@ export function ModelCreator({
               flow={flow}
               name="assumptionsSummary"
               label="Assumptions"
-              hint="What the model takes as given: how it was calibrated, which policies are baked in, anything that would surprise a reader."
+              hint="Note the calibration method, policy assumptions and any limits on using the results."
             >
               <Textarea
                 {...flow.text("assumptionsSummary")}
@@ -254,13 +254,13 @@ export function ModelCreator({
               />
             </GuidedFlowRow>
             <div className="grid gap-4 sm:grid-cols-2">
-              <GuidedFlowRow flow={flow} name="inputSummary" label="What goes in">
+              <GuidedFlowRow flow={flow} name="inputSummary" label="Model inputs">
                 <Textarea
                   {...flow.text("inputSummary")}
                   placeholder="Networks, land use, demand inputs, policy knobs, or linked dataset basis."
                 />
               </GuidedFlowRow>
-              <GuidedFlowRow flow={flow} name="outputSummary" label="What should come out">
+              <GuidedFlowRow flow={flow} name="outputSummary" label="Expected outputs">
                 <Textarea
                   {...flow.text("outputSummary")}
                   placeholder="What outputs should exist, where they are cited, and what is still pending."

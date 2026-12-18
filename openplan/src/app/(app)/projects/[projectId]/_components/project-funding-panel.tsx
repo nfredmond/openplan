@@ -293,9 +293,9 @@ export function ProjectFundingPanel({
             <CalendarClock className="h-5 w-5" />
           </span>
           <div className="module-section-heading">
-            <h2 className="module-section-title">Candidate funding opportunities</h2>
+            <h2 className="module-section-title">Funding needs and awards</h2>
             <p className="module-section-description">
-              This project can now carry real pursue, monitor, or skip decisions against funding opportunities, with fit and readiness notes kept on the record.
+              Compare funding needs with commitments and candidate opportunities. Record whether to pursue, monitor or skip each opportunity and explain the decision.
             </p>
           </div>
         </div>
@@ -351,15 +351,15 @@ export function ProjectFundingPanel({
 
           <div className="grid gap-4 md:grid-cols-3 mt-5">
             <div className="rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
-              <p className="text-xs font-semibold text-muted-foreground">Funding lined up</p>
+              <h3 className="text-sm font-semibold text-foreground">Committed and likely funding</h3>
               <div className="mt-2">
                 <StatusBadge tone={projectFundingStackTone(fundingStackSummary.pipelineStatus)}>{fundingStackSummary.pipelineLabel}</StatusBadge>
               </div>
-              <h3 className="mt-2 text-sm font-semibold text-foreground">
+              <p className="mt-2 text-sm text-muted-foreground">
                 {fundingStackSummary.hasTargetNeed
                   ? `${Math.round((fundingStackSummary.pipelineCoverageRatio ?? 0) * 100)}% covered by committed + likely funding`
                   : "Funding target not set yet"}
-              </h3>
+              </p>
               <p className="mt-2 text-sm text-muted-foreground">
                 {fundingStackSummary.hasTargetNeed
                   ? `${fmtCurrency(committedFundingAmount)} committed, ${fmtCurrency(likelyFundingAmount)} likely, leaving ${fmtCurrency(remainingFundingGap)} still unfunded against a ${fmtCurrency(fundingNeedAmount)} target need.`
@@ -376,20 +376,20 @@ export function ProjectFundingPanel({
               ) : null}
             </div>
             <div className="rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
-              <p className="text-xs font-semibold text-muted-foreground">Money claimed back</p>
+              <h3 className="text-sm font-semibold text-foreground">Reimbursement claims</h3>
               <div className="mt-2">
                 <StatusBadge tone={projectFundingReimbursementTone(fundingStackSummary.reimbursementStatus)}>
                   {fundingStackSummary.reimbursementLabel}
                 </StatusBadge>
               </div>
-              <h3 className="mt-2 text-sm font-semibold text-foreground">
+              <p className="mt-2 text-sm text-muted-foreground">
                 {awardInvoiceTotalsWithheldReason
                   ? "Totals withheld"
                   : fundingStackSummary.financiallyClosed ? "All awards closed"
                   : percentOfCeilings !== null
                     ? `${percentOfCeilings} of award ceilings used by gross claims`
                     : fundingStackSummary.awardCount ? "Claim coverage unassessed" : "No committed awards yet"}
-              </h3>
+              </p>
               <p className="mt-2 text-sm text-muted-foreground">
                 {awardInvoiceTotalsWithheldReason
                   ? awardInvoiceTotalsWithheldReason
@@ -417,8 +417,8 @@ export function ProjectFundingPanel({
               ) : null}
             </div>
             <div className="rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
-              <p className="text-xs font-semibold text-muted-foreground">Next obligation</p>
-              <h3 className="mt-2 text-sm font-semibold text-foreground">{obligationTitle}</h3>
+              <h3 className="text-sm font-semibold text-foreground">Next obligation</h3>
+              <p className="mt-2 text-sm text-muted-foreground">{obligationTitle}</p>
               <p className="mt-2 text-sm text-muted-foreground">{obligationDetail}</p>
             </div>
           </div>
@@ -426,10 +426,9 @@ export function ProjectFundingPanel({
           <div className="mt-5 rounded-[0.75rem] border border-border/70 bg-background/80">
             <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border/60 px-5 py-4">
               <div>
-                <p className="text-xs font-semibold text-muted-foreground">Funding profile scan</p>
-                <h3 className="mt-1 text-base font-semibold text-foreground">Target, match, obligation, reimbursement, closeout, and evidence in one row stack</h3>
+                <h3 className="mt-1 text-base font-semibold text-foreground">Grant and RTP funding review</h3>
                 <p className="mt-1 max-w-4xl text-sm text-muted-foreground">
-                  This is an operator scan for grant and RTP readiness. It keeps gaps explicit and does not claim legal compliance automation or grant-award prediction.
+                  Check the funding target, match, obligations, reimbursements, closeout and supporting evidence. This review cannot establish legal compliance or predict an award.
                 </p>
               </div>
               <div className="flex flex-col items-start gap-2 text-sm md:items-end">

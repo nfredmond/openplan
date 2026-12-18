@@ -423,8 +423,8 @@ describe("DashboardPage", () => {
     // geography row is null (unset). Activity is not the same as being set up.
     await renderPage();
 
-    expect(screen.getByRole("heading", { name: "Set up this workspace" })).toBeInTheDocument();
-    expect(screen.getByText("Tell OpenPlan where you work")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Workspace setup" })).toBeInTheDocument();
+    expect(screen.getByText("Workspace geography")).toBeInTheDocument();
     expect(screen.getByText("Start here")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Help" })).toHaveAttribute("href", "/help");
   });
@@ -442,7 +442,7 @@ describe("DashboardPage", () => {
     });
     await renderPage();
 
-    expect(screen.queryByRole("heading", { name: "Set up this workspace" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Workspace setup" })).not.toBeInTheDocument();
     const summary = screen.getByText("Setup checklist").closest("summary");
     // Project (the summary counts one) and geography. The optional AI key is
     // not one of the three counted steps.
@@ -464,7 +464,7 @@ describe("DashboardPage", () => {
     it("adds the public-comment-campaign step for an engagement arrival", async () => {
       await renderPage({ intent: "engagement" });
 
-      expect(screen.getByText("Start a public comment campaign")).toBeInTheDocument();
+      expect(screen.getByText("Public comment campaign")).toBeInTheDocument();
       expect(screen.getByRole("link", { name: /Open Engagement/ })).toHaveAttribute(
         "href",
         "/engagement"
@@ -474,7 +474,7 @@ describe("DashboardPage", () => {
     it("shows no engagement step without the intent, and ignores unknown intents", async () => {
       await renderPage({ intent: "sell-me-something" });
 
-      expect(screen.queryByText("Start a public comment campaign")).not.toBeInTheDocument();
+      expect(screen.queryByText("Public comment campaign")).not.toBeInTheDocument();
     });
   });
 
@@ -501,7 +501,7 @@ describe("DashboardPage", () => {
   });
 
   it.each(["unreadable", "limited", "unassessed", "unloaded", "empty"] as const)(
-    "only clears Needs you with complete operations reads (%s)",
+    "only clears Pending actions with complete operations reads (%s)",
     async (state) => {
       const summary = emptyWorkspaceSummary();
       loadWorkspaceOperationsSummaryForWorkspaceMock.mockResolvedValueOnce({
@@ -514,7 +514,7 @@ describe("DashboardPage", () => {
         reimbursementNotice: state === "unassessed" ? "Reimbursement availability is unassessed." : null,
       });
       await renderPage();
-      const panel = screen.getByRole("region", { name: "Needs you" });
+      const panel = screen.getByRole("region", { name: "Pending actions" });
       if (state === "empty") {
         expect(panel).toHaveTextContent("Nothing is waiting on anyone here.");
       } else {
@@ -545,7 +545,7 @@ describe("DashboardPage", () => {
       },
     });
     await renderPage();
-    const panel = screen.getByRole("region", { name: "Needs you" });
+    const panel = screen.getByRole("region", { name: "Pending actions" });
     expect(within(panel).getByRole("status")).toHaveTextContent(/could not read engagement campaigns/i);
     expect(panel).not.toHaveTextContent("sensitive database detail");
     expect(within(panel).getByRole("link", { name: "Send client bill" })).toHaveAttribute("href", "/invoicing");
@@ -558,7 +558,7 @@ describe("DashboardPage", () => {
     expect(panel).not.toHaveTextContent("more in My Work");
   });
 
-  it("lists blocked work and workspace next steps in Needs you, and dated work in Coming up", async () => {
+  it("lists blocked work and workspace next steps in Pending actions, and dated work in Dates and deadlines", async () => {
     loadMyWorkMock
       .mockResolvedValueOnce(
         myWorkResult([
@@ -571,18 +571,18 @@ describe("DashboardPage", () => {
       );
     await renderPage();
 
-    const needs = screen.getByRole("region", { name: "Needs you" });
+    const needs = screen.getByRole("region", { name: "Pending actions" });
     expect(needs).toHaveTextContent("Main Street held at design gate");
     expect(needs).toHaveTextContent("Run release review on current packets");
     expect(needs).not.toHaveTextContent("Board packet draft");
 
-    const coming = screen.getByRole("region", { name: "Coming up" });
+    const coming = screen.getByRole("region", { name: "Dates and deadlines" });
     expect(coming).toHaveTextContent("Overdue traffic study");
     expect(coming).toHaveTextContent("1 item overdue");
     expect(coming).not.toHaveTextContent("Main Street held at design gate");
   });
 
-  it("lists a missed RTP adoption date as overdue in Coming up", async () => {
+  it("lists a missed RTP adoption date as overdue in Dates and deadlines", async () => {
     loadWorkspaceDatesMock.mockResolvedValue({
       items: [],
       missed: [
@@ -604,7 +604,7 @@ describe("DashboardPage", () => {
 
     // The read is given the render's clock, so its overdue answer agrees with My Work's.
     expect(loadWorkspaceDatesMock.mock.calls[0][4]).toBeInstanceOf(Date);
-    const coming = screen.getByRole("region", { name: "Coming up" });
+    const coming = screen.getByRole("region", { name: "Dates and deadlines" });
     expect(coming).toHaveTextContent("1 item overdue");
     expect(within(coming).getByRole("link", { name: "2026 RTP update" })).toHaveAttribute("href", "/rtp/c1");
   });
@@ -615,7 +615,7 @@ describe("DashboardPage", () => {
     loadMyWorkMock.mockResolvedValueOnce(myWorkResult([])).mockResolvedValueOnce(failed);
     await renderPage();
 
-    const coming = screen.getByRole("region", { name: "Coming up" });
+    const coming = screen.getByRole("region", { name: "Dates and deadlines" });
     expect(coming).toHaveTextContent("Could not check project deliverables");
     expect(coming).not.toHaveTextContent("Nothing is due");
   });
@@ -626,7 +626,7 @@ describe("DashboardPage", () => {
     loadMyWorkMock.mockResolvedValueOnce(window === "overdue" ? partial : myWorkResult([]))
       .mockResolvedValueOnce(window === "upcoming" ? partial : myWorkResult([]));
     await renderPage();
-    const coming = screen.getByRole("region", { name: "Coming up" });
+    const coming = screen.getByRole("region", { name: "Dates and deadlines" });
     expect(coming).toHaveTextContent(/This installation does not yet include project deliverables/i);
     expect(coming).not.toHaveTextContent(/Nothing is due|Could not check/);
     expect(screen.getByText(/Monthly totals are unavailable/)).toBeVisible();
@@ -637,7 +637,7 @@ describe("DashboardPage", () => {
       items: [], missed: [], failed: ["comment periods"], pending: ["RTP adoption targets"], capped: [],
     });
     await renderPage();
-    const coming = screen.getByRole("region", { name: "Coming up" });
+    const coming = screen.getByRole("region", { name: "Dates and deadlines" });
     expect(coming).toHaveTextContent(/Could not check comment periods/);
     expect(coming).toHaveTextContent(/This installation does not yet include RTP adoption targets/);
     expect(coming).not.toHaveTextContent("Nothing is due");
@@ -649,10 +649,10 @@ describe("DashboardPage", () => {
     loadMyWorkMock.mockResolvedValueOnce(myWorkResult([])).mockResolvedValueOnce(capped);
     await renderPage();
 
-    expect(screen.getByRole("region", { name: "Coming up" })).toHaveTextContent(
+    expect(screen.getByRole("region", { name: "Dates and deadlines" })).toHaveTextContent(
       "More deliverables may be due than are shown here. Check My Work for additional items."
     );
-    expect(screen.getByRole("region", { name: "Coming up" })).not.toHaveTextContent("Nothing is due");
+    expect(screen.getByRole("region", { name: "Dates and deadlines" })).not.toHaveTextContent("Nothing is due");
   });
 
   it("discloses an overdue read failure even when the upcoming read succeeds", async () => {
@@ -660,7 +660,7 @@ describe("DashboardPage", () => {
     failed.reads.check("project deliverables", { error: { message: "private failure" } });
     loadMyWorkMock.mockResolvedValueOnce(failed).mockResolvedValueOnce(myWorkResult([]));
     await renderPage();
-    const coming = screen.getByRole("region", { name: "Coming up" });
+    const coming = screen.getByRole("region", { name: "Dates and deadlines" });
     expect(coming).toHaveTextContent("Could not check project deliverables");
     expect(coming).not.toHaveTextContent("Nothing is due");
     expect(coming).not.toHaveTextContent("private failure");
@@ -671,7 +671,7 @@ describe("DashboardPage", () => {
     failed.reads.check("model runs", { error: { message: "private failure" } });
     loadMyWorkMock.mockResolvedValueOnce(failed).mockResolvedValueOnce(myWorkResult([]));
     await renderPage();
-    const coming = screen.getByRole("region", { name: "Coming up" });
+    const coming = screen.getByRole("region", { name: "Dates and deadlines" });
     expect(coming).toHaveTextContent("Nothing is due");
     expect(coming).not.toHaveTextContent("Could not check");
   });
@@ -681,7 +681,7 @@ describe("DashboardPage", () => {
     capped.rowsRead = { deliverables: 20 };
     loadMyWorkMock.mockResolvedValueOnce(capped).mockResolvedValueOnce(myWorkResult([]));
     await renderPage();
-    const coming = screen.getByRole("region", { name: "Coming up" });
+    const coming = screen.getByRole("region", { name: "Dates and deadlines" });
     expect(coming).toHaveTextContent("More deliverables may be due");
     expect(coming).not.toHaveTextContent("Nothing is due");
   });
@@ -748,7 +748,7 @@ describe("DashboardPage", () => {
 
       // The geography step is outstanding and says so. (Emphasis sits on the
       // AI-key step, which is also outstanding and comes first.)
-      expect(screen.getByText("Tell OpenPlan where you work")).toBeInTheDocument();
+      expect(screen.getByText("Workspace geography")).toBeInTheDocument();
       expect(screen.getByText("Start here")).toBeInTheDocument();
       expect(
         screen.getByText(/Not set\. Choose it in Workspace setup & health\./)
@@ -757,7 +757,7 @@ describe("DashboardPage", () => {
         screen.getByText(/Maps, jurisdiction rules, equity data, and study-area defaults across OpenPlan all read this one setting/)
       ).toBeInTheDocument();
 
-      expect(screen.getByRole("link", { name: "Open where-you-work setting" })).toHaveAttribute(
+      expect(screen.getByRole("link", { name: "Open workspace geography" })).toHaveAttribute(
         "href",
         "/workspace",
       );
@@ -784,7 +784,7 @@ describe("DashboardPage", () => {
       expect(screen.getAllByText("Done")).toHaveLength(2);
       expect(screen.getByText("Set to Example County, Example State.")).toBeInTheDocument();
       expect(screen.getAllByText("Start here")).toHaveLength(1);
-      expect(screen.getByText("Create your first project").closest("li")!.textContent).toContain("Start here");
+      expect(screen.getByText("First project").closest("li")!.textContent).toContain("Start here");
 
     });
 
@@ -802,7 +802,7 @@ describe("DashboardPage", () => {
     it("offers the AI key as an optional step and links to integration setup while no key resolves", async () => {
       await renderFirstRun();
 
-      const step = screen.getByText("Turn on your AI assistant").closest("li");
+      const step = screen.getByText("AI assistant").closest("li");
       expect(step).not.toBeNull();
       expect(step!.textContent).toContain("Optional");
       expect(step!.textContent).not.toContain("Start here");
@@ -818,7 +818,7 @@ describe("DashboardPage", () => {
       hasAnthropicAccessMock.mockReturnValue(true);
       await renderFirstRun();
 
-      const step = screen.getByText("Turn on your AI assistant").closest("li");
+      const step = screen.getByText("AI assistant").closest("li");
       expect(step!.textContent).toContain("Done");
       expect(
         screen.getByText("On. An AI key is available to this workspace.")
@@ -859,29 +859,29 @@ describe("DashboardPage", () => {
     it("points the screening step at Corridor Analysis and reports that no runs exist", async () => {
       await renderFirstRun();
 
-      expect(screen.getByText("Run your first screening")).toBeInTheDocument();
+      expect(screen.getByText("Corridor screening")).toBeInTheDocument();
       expect(screen.getByText("No analysis runs yet.")).toBeInTheDocument();
-      expect(screen.getByRole("link", { name: /Open Corridor Analysis/ })).toHaveAttribute("href", "/explore");
+      expect(screen.getByRole("link", { name: /Open corridor analysis/ })).toHaveAttribute("href", "/explore");
     });
 
     it("offers the invite step to an owner only", async () => {
       await renderFirstRun();
 
-      expect(screen.getByText("Invite your team")).toBeInTheDocument();
+      expect(screen.getByText("Team invitations")).toBeInTheDocument();
       expect(screen.getByRole("link", { name: /Open the team panel/ })).toHaveAttribute(
         "href",
         "/workspace#workspace-team"
       );
       // The page cannot read who else is in the workspace (workspace_members
       // RLS is own-row only), so the step must not carry a completion claim.
-      expect(screen.getByText("Invite your team").closest("li")!.textContent).toContain("Optional");
+      expect(screen.getByText("Team invitations").closest("li")!.textContent).toContain("Optional");
     });
 
     it("hides the invite step from a plain member, who cannot invite anyone", async () => {
       await renderFirstRun({ role: "member" });
 
-      expect(screen.getByText("Tell OpenPlan where you work")).toBeInTheDocument();
-      expect(screen.queryByText("Invite your team")).not.toBeInTheDocument();
+      expect(screen.getByText("Workspace geography")).toBeInTheDocument();
+      expect(screen.queryByText("Team invitations")).not.toBeInTheDocument();
       expect(screen.queryByRole("link", { name: /Open the team panel/ })).not.toBeInTheDocument();
       // A member still sees the state and is told who can change it.
       expect(screen.getByText(/Not set\. A workspace owner or admin can set it\./)).toBeInTheDocument();
@@ -1010,7 +1010,7 @@ describe("DashboardPage", () => {
             : { id: "yesterday", dueOn: "2026-12-30", title: "Prior packet", isOverdue: false })])
         );
         await renderInZone("America/Los_Angeles");
-        const coming = screen.getByRole("region", { name: "Coming up" });
+        const coming = screen.getByRole("region", { name: "Dates and deadlines" });
         const todayRow = within(coming).getByRole("link", { name: "Year end packet" }).closest("li");
         const yesterdayRow = within(coming).getByRole("link", { name: "Prior packet" }).closest("li");
         expect(todayRow).toHaveTextContent("Today");

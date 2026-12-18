@@ -1,7 +1,7 @@
 /**
  * EVERY OFFERED LANGUAGE EXCEPT DINÉ BIZAAD SHIPS A CATALOG (2026-10-11).
  *
- * Nineteen catalogs were machine-translated from the English source. What a
+ * Nineteen catalogs and the Spanish form headings use machine translation. What a
  * test can hold them to is structure: the same keys, nothing empty, every
  * placeholder intact, and a page that says a machine wrote them. Whether the
  * words are RIGHT is a question for fluent readers; the review note lists the
@@ -22,12 +22,12 @@ import { createPortalTranslator } from "@/lib/engagement/portal-i18n/translator"
 
 const EN_KEYS = Object.keys(EN_PORTAL_MESSAGES).sort();
 const placeholders = (value: string) => [...value.matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort();
-const MACHINE = PORTAL_LOCALES.filter((locale) => !["en", "es", "nv"].includes(locale));
+const MACHINE = PORTAL_LOCALES.filter((locale) => !["en", "nv"].includes(locale));
 
 describe("the machine-translated catalogs", () => {
-  it("cover every offered language except English, Spanish and Diné Bizaad", () => {
+  it("include every offered language except English and Diné Bizaad", () => {
     expect([...PORTAL_MACHINE_TRANSLATED_LOCALES].sort()).toEqual([...MACHINE].sort());
-    expect(MACHINE).toHaveLength(19);
+    expect(MACHINE).toHaveLength(20);
     // OpenPlan does not machine-translate Diné Bizaad; written by people, or not at all.
     expect(PORTAL_MESSAGE_CATALOGS.nv).toBeUndefined();
     expect(PORTAL_MACHINE_TRANSLATED_LOCALES.has("nv")).toBe(false);
@@ -74,8 +74,16 @@ describe("a page says when a machine wrote its words", () => {
     expect(label.textContent).toContain(PORTAL_MESSAGE_CATALOGS.ko?.["language.machineNotice"]);
   });
 
-  it("not on English, Spanish or Diné Bizaad", () => {
-    for (const locale of ["en", "es", "nv"]) {
+  it("identifies the translated headings in the mixed Spanish catalog", () => {
+    picker("es");
+    const label = screen.getByTestId("portal-language-machine-label");
+    expect(label).toHaveAttribute("lang", "es");
+    expect(label.textContent).toContain("Traducción automática");
+    expect(label.textContent).toContain("Algunos títulos y avisos de esta página");
+  });
+
+  it("not on English or Diné Bizaad", () => {
+    for (const locale of ["en", "nv"]) {
       const { unmount } = picker(locale);
       expect(screen.queryByTestId("portal-language-machine-label"), locale).toBeNull();
       unmount();

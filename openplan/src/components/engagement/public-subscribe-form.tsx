@@ -66,7 +66,7 @@ export function PublicSubscribeForm({
     `public-subscribe-form.test.tsx` asserts they are identical so the two cannot
     drift apart unnoticed.
   */
-  const heading = translator?.t("portal.subscribeHeading") ?? "Get email updates";
+  const heading = translator?.t("portal.subscribeHeading") ?? "Email updates";
   const hint =
     translator?.t("portal.subscribeHint") ??
     "We will email you when the project team posts an update. You can stop the emails at any time.";
@@ -121,7 +121,7 @@ export function PublicSubscribeForm({
     <form onSubmit={handleSubmit} className="space-y-2">
       <div className="flex items-center gap-2">
         <Bell className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-        <p className="text-sm font-semibold text-foreground">{heading}</p>
+        <h2 className="text-sm font-semibold text-foreground">{heading}</h2>
       </div>
       <p className="text-xs text-muted-foreground">{hint}</p>
       {done ? (

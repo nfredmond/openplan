@@ -153,7 +153,7 @@ describe("CampaignPublishFlow", () => {
       );
 
       const flow = screen.getByTestId("campaign-publish-flow");
-      expect(within(flow).getByRole("heading", { name: /The public page is live/i })).toBeInTheDocument();
+      expect(within(flow).getByRole("heading", { name: /Live public page/i })).toBeInTheDocument();
       expect(within(flow).getByText(/Live · accepting submissions/i)).toBeInTheDocument();
       expect(within(flow).getByText(new RegExp("/engage/tok-live-1234567890abcdefgh"))).toBeInTheDocument();
       expect(within(flow).getByRole("link", { name: /Open portal/i })).toHaveAttribute(
@@ -445,7 +445,7 @@ describe("CampaignPublishFlow", () => {
       fireEvent.click(screen.getByRole("button", { name: /Set to Active/i }));
 
       expect(await screen.findByText(/Workspace access denied/)).toBeInTheDocument();
-      expect(screen.getByText(/That step did not save/i)).toBeInTheDocument();
+      expect(screen.getByText(/Unsaved publication settings/i)).toBeInTheDocument();
       expect(refreshMock).not.toHaveBeenCalled();
     });
   });

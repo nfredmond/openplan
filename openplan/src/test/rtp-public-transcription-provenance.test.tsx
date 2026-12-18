@@ -294,7 +294,7 @@ describe("a citation read that failed", () => {
     tableErrors.rtp_extraction_candidates = { message: "permission denied" };
     await renderPage();
 
-    expect(screen.getByText(/Part of this plan could not be loaded/i)).toBeTruthy();
+    expect(screen.getByText(/Partial plan data unavailable/i)).toBeTruthy();
     expect(screen.getByText(/the pages this plan's figures were copied from/i)).toBeTruthy();
     // And no citation is invented in its place.
     expect(screen.queryByText(/^Copied from/)).toBeNull();

@@ -421,7 +421,7 @@ export function ClientInvoiceComposer({
             </span>
             <div>
               <p className="text-label font-semibold text-muted-foreground">Client invoice</p>
-              <h2 className="text-lg font-semibold tracking-tight text-foreground">Compose a client invoice</h2>
+              <h2 className="text-lg font-semibold tracking-tight text-foreground">New client invoice</h2>
             </div>
           </div>
 

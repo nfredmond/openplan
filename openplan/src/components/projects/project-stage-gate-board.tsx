@@ -55,7 +55,7 @@ export function ProjectStageGateBoard({
             <ShieldCheck className="h-5 w-5" />
           </span>
           <div className="module-section-heading">
-            <h2 className="module-section-title">Stage-gate compliance cockpit</h2>
+            <h2 className="module-section-title">Stage-gate decisions</h2>
             <p className="module-section-description">
               This is the project-delivery control layer: where the bound template&apos;s statutory,
               environmental, outreach, and programming checkpoints stop being abstract and start
@@ -77,7 +77,7 @@ export function ProjectStageGateBoard({
         <StateBlock
           tone="danger"
           className="mt-5"
-          title="This project's gate decisions could not be read"
+          title="Gate decisions unavailable"
           description={`Nothing below is a finding: the gates are shown with an unknown state rather than as undecided, because the decision log did not load (${stageGateSummary.decisionsRead.reason}). An empty board here would not mean no decisions exist.`}
         />
       ) : null}
@@ -143,13 +143,13 @@ export function ProjectStageGateBoard({
           <div className="flex items-center gap-3">
             <FileClock className="h-5 w-5 text-amber-500" />
             <div>
-              <p className="text-xs font-semibold text-muted-foreground">Blocking condition</p>
-              <h3 className="text-sm font-semibold text-foreground">
+              <h3 className="text-sm font-semibold text-foreground">Blocking condition</h3>
+              <p className="text-sm text-muted-foreground">
                 {stageGateSummary.blockedGate?.name ??
                   (decisionsUnreadable
                     ? "Whether any gate is on hold is unknown"
                     : "No gate currently on formal hold")}
-              </h3>
+              </p>
             </div>
           </div>
           <p className="mt-3 text-sm text-muted-foreground">
@@ -170,7 +170,7 @@ export function ProjectStageGateBoard({
           <div className="flex items-center gap-3">
             <Clock3 className="h-5 w-5 text-sky-500" />
             <div>
-              <p className="text-xs font-semibold text-muted-foreground">Readiness cue</p>
+              <h3 className="text-sm font-semibold text-foreground">Next review</h3>
               {/*
                 Guarded on the same fact as the "Next gate" card above, and for
                 the same reason: this cue is derived ENTIRELY from which gates
@@ -180,13 +180,13 @@ export function ProjectStageGateBoard({
                 on a sequencing fact this page never established, two rows below
                 a card that correctly refuses to print it.
               */}
-              <h3 className="text-sm font-semibold text-foreground">
+              <p className="text-sm text-muted-foreground">
                 {decisionsUnreadable
                   ? "Which gate is next is unknown"
                   : stageGateSummary.nextGate
                     ? `${stageGateSummary.nextGate.gateId} · ${stageGateSummary.nextGate.name}`
                     : "Gate sequence complete"}
-              </h3>
+              </p>
             </div>
           </div>
           <p className="mt-3 text-sm text-muted-foreground">

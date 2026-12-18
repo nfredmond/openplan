@@ -568,7 +568,7 @@ describe("the maps that cannot draw", () => {
 
     const notice = screen.getByTestId("safety-crash-map-unavailable");
     const planner = plannerText(notice);
-    expect(planner).toContain("can't be drawn");
+    expect(planner).toContain("Crash map unavailable");
     // What still works, so an empty map is not read as missing crash data.
     expect(planner).toContain("crash counts and rates on this page are unaffected");
     expect(planner).toMatch(PLANNER_CAN_ACT);

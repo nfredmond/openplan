@@ -29,7 +29,7 @@ export async function loadEngagementReviewReportPage(client: Client, report: Rep
     .maybeSingle();
   if (job.error) {
     return <div className="mx-auto w-full max-w-5xl space-y-4 p-4 md:p-8">
-      <h1 className="text-2xl font-semibold">This engagement report could not be read</h1>
+      <h1 className="text-2xl font-semibold">Engagement report unavailable</h1>
       <p role="alert">The saved review could not be loaded. Reload this page to try again.</p>
       <Link className="underline" href="/reports">Back to Reports</Link>
     </div>;

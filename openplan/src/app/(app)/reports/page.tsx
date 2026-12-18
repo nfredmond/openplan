@@ -145,7 +145,7 @@ export default async function ReportsPage({
     return (
       <WorkspaceMembershipRequired
         moduleLabel="Reports"
-        title="Reports need a workspace"
+        title="Workspace access required"
         description="Report packets, run attachments, and artifact history only exist inside a workspace. You are signed in, but this account is not attached to one yet."
       />
     );
@@ -750,7 +750,7 @@ export default async function ReportsPage({
             </div>
           </div>
           <div>
-            <p className="module-section-label mb-2">Evidence behind the report</p>
+            <p className="module-section-label mb-2">Report evidence</p>
             <div className="module-filter-rail">
               {postureFilters.map((filter) => {
                 const active = filter.value === selectedPostureFilter;
@@ -806,7 +806,7 @@ export default async function ReportsPage({
         <div className="mt-5">
           <ReportPacketCommandQueue
             title="Report packet queue"
-            description="The reports that need something first, before the full list below."
+            description="These reports need review or updated files."
             items={reportQueueItems}
             emptyLabel={reportsReadFailed ? "Report queue unavailable." : "No queued report packet work right now."}
           />
@@ -817,7 +817,7 @@ export default async function ReportsPage({
             {/* "No reports yet" invites a planner to create work the workspace
                 may already hold. A failed read cannot make that invitation. */}
             <EmptyState
-              title={reportsReadFailed ? "Reports could not be loaded" : "No reports yet"}
+              title={reportsReadFailed ? "Report list unavailable" : "No reports yet"}
               description={reportsReadFailed
                 ? "The report registry could not be read, so nothing is listed. This does not mean the workspace has no reports. Do not regenerate on the strength of this screen."
                 : "Reports turns work from across OpenPlan into a shareable document, with every number traceable back to its source. Create your first report to assemble findings for a board, a funder, or the public."}

@@ -11,7 +11,7 @@ export function ExploreEmptyResultBoard({ projectId = null }: { projectId?: stri
     <section className="analysis-studio-surface analysis-studio-surface--empty">
       <div className="analysis-studio-heading">
         <p className="analysis-studio-label">Result board</p>
-        <h3 className="analysis-studio-title">No analysis selected</h3>
+        <h2 className="analysis-studio-title">No analysis selected</h2>
         <p className="analysis-studio-description">Run a corridor analysis or load a prior run to review metrics, narrative output, and comparisons.</p>
         {/*
           SAID BEFORE THE SETUP, not after the result. A tester spent three steps

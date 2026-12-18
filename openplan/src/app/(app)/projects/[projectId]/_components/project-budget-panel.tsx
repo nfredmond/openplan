@@ -58,7 +58,7 @@ export function ProjectBudgetPanel({
             <Wallet className="h-5 w-5" />
           </span>
           <div className="module-section-heading">
-            <h2 className="module-section-title">Burn against entered budgets</h2>
+            <h2 className="module-section-title">Budget and actual spending</h2>
             <p className="module-section-description">
               Direct spending compared with entered budgets and progress. Billing is shown separately.
               Contract management includes reviewed labor costs and remaining-work estimates.
@@ -143,7 +143,7 @@ export function ProjectBudgetPanel({
         <div>
           {snapshot.deliverables.length === 0 ? (
             <div className="module-empty-state text-sm">
-              No deliverables recorded yet, so there is nothing to judge burn against.
+              Add deliverables and budgets to compare planned and actual spending.
             </div>
           ) : (
             <div className="module-record-list">

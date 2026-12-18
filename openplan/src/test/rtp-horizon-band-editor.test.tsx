@@ -130,14 +130,14 @@ describe("RtpHorizonBandEditor", () => {
     render(<RtpHorizonBandEditor rtpCycleId={RTP_CYCLE_ID} bands={[]} canWrite />);
     fireEvent.click(screen.getByRole("button", { name: /add the first period/i }));
 
-    expect(screen.getByLabelText(/what this period is called/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^period name$/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/^first year$/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/^last year$/i)).toBeInTheDocument();
 
     // The money questions live on the flow's second step. Getting there needs
     // the years, because the primitive refuses to advance past a blank
     // required field — which is the point of it.
-    fireEvent.change(screen.getByLabelText(/what this period is called/i), {
+    fireEvent.change(screen.getByLabelText(/^period name$/i), {
       target: { value: "First ten years" },
     });
     fireEvent.change(screen.getByLabelText(/^first year$/i), { target: { value: "2026" } });
@@ -145,13 +145,13 @@ describe("RtpHorizonBandEditor", () => {
     fireEvent.click(screen.getByRole("button", { name: /^next$/i }));
 
     expect(screen.getByLabelText(/year money in this period is treated as spent/i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/how costs are reported for this period/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/cost reporting method/i)).toBeInTheDocument();
   });
 
   it("explains what a plan with no periods cannot do, rather than showing an empty box", () => {
     render(<RtpHorizonBandEditor rtpCycleId={RTP_CYCLE_ID} bands={[]} canWrite />);
 
-    expect(screen.getByText(/no planning periods yet/i)).toBeInTheDocument();
+    expect(screen.getByText(/No planning periods/i)).toBeInTheDocument();
     expect(screen.getByText(/fiscal constraint check will decline to give an answer/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /add the first period/i })).toBeInTheDocument();
   });
@@ -176,7 +176,7 @@ describe("RtpHorizonBandEditor", () => {
 
     render(<RtpHorizonBandEditor rtpCycleId={RTP_CYCLE_ID} bands={[]} canWrite />);
     fireEvent.click(screen.getByRole("button", { name: /add the first period/i }));
-    fireEvent.change(screen.getByLabelText(/what this period is called/i), {
+    fireEvent.change(screen.getByLabelText(/^period name$/i), {
       target: { value: "First ten years" },
     });
     fireEvent.change(screen.getByLabelText(/^first year$/i), { target: { value: "2026" } });
@@ -205,7 +205,7 @@ describe("RtpHorizonBandEditor", () => {
 
     render(<RtpHorizonBandEditor rtpCycleId={RTP_CYCLE_ID} bands={[]} canWrite />);
     fireEvent.click(screen.getByRole("button", { name: /add the first period/i }));
-    fireEvent.change(screen.getByLabelText(/what this period is called/i), {
+    fireEvent.change(screen.getByLabelText(/^period name$/i), {
       target: { value: "First ten years" },
     });
     fireEvent.change(screen.getByLabelText(/^first year$/i), { target: { value: "2026" } });
@@ -226,7 +226,7 @@ describe("RtpHorizonBandEditor", () => {
 
     render(<RtpHorizonBandEditor rtpCycleId={RTP_CYCLE_ID} bands={[]} canWrite />);
     fireEvent.click(screen.getByRole("button", { name: /add the first period/i }));
-    fireEvent.change(screen.getByLabelText(/what this period is called/i), {
+    fireEvent.change(screen.getByLabelText(/^period name$/i), {
       target: { value: "First ten years" },
     });
     fireEvent.change(screen.getByLabelText(/^first year$/i), { target: { value: "2026" } });
@@ -261,7 +261,7 @@ describe("RtpHorizonBandEditor", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: /add a period/i }));
-    fireEvent.change(screen.getByLabelText(/what this period is called/i), {
+    fireEvent.change(screen.getByLabelText(/^period name$/i), {
       target: { value: "Middle" },
     });
     fireEvent.change(screen.getByLabelText(/^first year$/i), { target: { value: "2036" } });

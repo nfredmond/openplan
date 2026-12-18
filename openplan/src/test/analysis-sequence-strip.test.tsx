@@ -102,12 +102,12 @@ describe("the analysis sequence strip", () => {
     expect(area.textContent).not.toContain("Nothing chosen yet");
   });
 
-  it("says Corridor Analysis is not part of this sequence", () => {
+  it("says Corridor analysis is not part of this sequence", () => {
     // The finding that produced the strip: /explore sits in the same nav group
     // and writes a different history table. Nothing on any page said so.
     render(<AnalysisSequenceStrip facts={EMPTY} />);
     expect(screen.getByTestId("analysis-sequence").textContent).toContain(
-      "Corridor Analysis is not part of this"
+      "Corridor analysis is not part of this"
     );
   });
 });

@@ -10,6 +10,8 @@ import {
   type WorkspaceInvitationRow,
 } from "@/lib/workspaces/invitations";
 
+export const metadata = { title: "Workspace invitation" };
+
 /**
  * THE PAGE WHERE SOMEONE DECIDES WHETHER TO JOIN A WORKSPACE.
  *
@@ -61,15 +63,16 @@ async function inviterEmail(
   }
 }
 
-function Refusal({ heading, detail }: { heading: string; detail: string }) {
+function Refusal({ heading, detail, requestNewLink = false }: { heading: string; detail: string; requestNewLink?: boolean }) {
   return (
     <section className="rounded-lg border border-border/70 bg-background/60 px-6 py-6">
-      <h2 className="font-display text-2xl font-semibold tracking-tight">{heading}</h2>
+      <h1 className="text-2xl font-semibold tracking-tight">{heading}</h1>
       <p className="mt-2 text-sm leading-6 text-muted-foreground">{detail}</p>
-      <p className="mt-4 text-sm leading-6 text-muted-foreground">
-        Ask whoever invited you to send a new link. An invitation can be reissued from the workspace&apos;s
-        team panel.
-      </p>
+      {requestNewLink ? (
+        <p className="mt-4 text-sm leading-6 text-muted-foreground">
+          Ask the person who invited you to send a new link from the workspace team panel.
+        </p>
+      ) : null}
     </section>
   );
 }
@@ -101,8 +104,8 @@ export default async function InvitationPage({ params }: PageProps) {
     // a replacement link that will fail in exactly the same way.
     return (
       <Refusal
-        heading="This invitation could not be loaded."
-        detail="Something went wrong reading it. This is a problem on our side, not with your link. Try again in a moment."
+        heading="Invitation temporarily unavailable"
+        detail="The invitation could not be loaded because of a problem on our side. Try the same link again in a moment."
       />
     );
   }
@@ -113,11 +116,12 @@ export default async function InvitationPage({ params }: PageProps) {
       (lookup.invitation ? isInvitationExpired(lookup.invitation) : false);
     return (
       <Refusal
-        heading={expired ? "This invitation has expired." : "This invitation is no longer open."}
+        requestNewLink
+        heading={expired ? "Expired invitation" : "Closed invitation"}
         detail={
           expired
-            ? "Invitations are time-limited, and this one has passed its expiry."
-            : "It may have already been accepted, declined, or withdrawn by the workspace."
+            ? "This invitation has expired."
+            : "This invitation is no longer open. It may have been accepted, declined or withdrawn."
         }
       />
     );
@@ -133,7 +137,7 @@ export default async function InvitationPage({ params }: PageProps) {
   if (!signedInEmail || signedInEmail !== invitation.email_normalized) {
     return (
       <Refusal
-        heading="This invitation was sent to a different address."
+        heading="Invitation for a different address"
         detail={`It was sent to ${invitation.email}, and you are signed in as ${user.email ?? "an account with no email"}. Sign in with the invited address to answer it.`}
       />
     );

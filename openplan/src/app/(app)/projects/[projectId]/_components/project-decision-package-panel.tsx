@@ -170,7 +170,7 @@ export function ProjectDecisionPackagePanel({ projectId }: { projectId: string }
   return (
     <div id="project-decision-packages" className="mb-6 rounded-[0.5rem] border border-border bg-muted/20 p-4">
       <div>
-        <p className="text-sm font-semibold">Agency decision handoff</p>
+        <h3 className="text-sm font-semibold">Agency decision packages</h3>
         <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
           Submit one exact frozen bundle to a different owner or admin. Approval saves the bundle hash; it does not publish, adopt, or validate the package.
         </p>

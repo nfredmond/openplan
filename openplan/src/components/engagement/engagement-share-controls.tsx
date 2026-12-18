@@ -207,7 +207,8 @@ export function EngagementShareControls({
 
   async function handleRegenerateLink() {
     const confirmed = await confirm({
-      headline: "Mint a replacement public link?",
+      headline: "Public link replacement",
+      prompt: "Mint a replacement public link?",
       consequence:
         "The current link stops working immediately, everywhere it has already been shared, and cannot be restored.",
       confirmLabel: "Mint a replacement link",
@@ -222,7 +223,8 @@ export function EngagementShareControls({
 
   async function handleDisableLink() {
     const confirmed = await confirm({
-      headline: "Take the public link offline?",
+      headline: "Public link deactivation",
+      prompt: "Take the public link offline?",
       consequence: "The public page stops resolving immediately.",
       confirmLabel: "Take it offline",
       cancelLabel: "Leave it online",
@@ -258,7 +260,7 @@ export function EngagementShareControls({
       <div className="module-section-header">
         <div className="module-section-heading">
           <p className="module-section-label">Public access</p>
-          <h2 className="module-section-title">Share link & public portal</h2>
+          <h3 className="module-section-title">Share link and public portal</h3>
           <p className="module-section-description">
             Configure a controlled public feedback portal for this campaign. A saved share link is only live once the
             campaign status is Active.

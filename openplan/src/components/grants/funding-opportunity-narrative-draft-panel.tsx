@@ -102,7 +102,7 @@ export function FundingOpportunityNarrativeDraftPanel({
     <div className="module-note mt-4 text-sm" data-testid="narrative-draft-panel">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="font-semibold text-foreground">Grant narrative draft</p>
+          <h4 className="font-semibold text-foreground">Grant narrative draft</h4>
           <p className="mt-1 text-muted-foreground">
             Drafts a 3-5 paragraph need/readiness narrative grounded in this opportunity, its linked
             project funding summary, and stored modeling evidence. Always operator-reviewed before it
@@ -156,7 +156,7 @@ export function FundingOpportunityNarrativeDraftPanel({
           />
           <div
             className="chapter-markdown rounded-xl border border-border/70 bg-background px-4 py-4 text-sm leading-7 text-foreground/90"
-            dangerouslySetInnerHTML={{ __html: renderChapterMarkdownToHtml(displayMarkdown ?? "") }}
+            dangerouslySetInnerHTML={{ __html: renderChapterMarkdownToHtml(displayMarkdown ?? "", 4) }}
           />
         </div>
       ) : (

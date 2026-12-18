@@ -112,7 +112,7 @@ export default async function ScenariosPage({
     return (
       <WorkspaceMembershipRequired
         moduleLabel="Scenarios"
-        title="Scenarios need a workspace"
+        title="Workspace access required"
         description="Scenario sets belong to the workspace that owns the projects they compare. You are signed in, but this account is not in a workspace yet. That, and not a missing scenario, is why nothing is listed here."
       />
     );
@@ -225,11 +225,6 @@ export default async function ScenariosPage({
   return (
     <section className="module-page">
       <PlanningContextStrip context={planningContext} />
-      <AnalysisSequenceStrip
-        facts={sequenceFacts}
-        currentStepId="comparison"
-        projectId={planningContext.status === "active" ? planningContext.project.id : null}
-      />
 
       {/* Internal page, so the database's own message stays on it — inside the
           notice's operator disclosure, where the person who can act on it will
@@ -237,7 +232,7 @@ export default async function ScenariosPage({
       <ReadFailureNotice
         className="mb-4"
         reads={reads}
-        title="Part of this catalog could not be read"
+        title="Some records unavailable"
       />
 
       <PageHeader
@@ -317,6 +312,12 @@ export default async function ScenariosPage({
         </div>
       </PageHeader>
 
+      <AnalysisSequenceStrip
+        facts={sequenceFacts}
+        currentStepId="comparison"
+        projectId={planningContext.status === "active" ? planningContext.project.id : null}
+      />
+
       <article className="module-section-surface">
         <div className="module-section-header">
           <div className="module-section-heading">
@@ -365,7 +366,7 @@ export default async function ScenariosPage({
           // that failed cannot make it.
           <div className="mt-5">
             <EmptyState
-title="Your scenario sets could not be read"
+title="Scenario sets unavailable"
               description="This list could not be loaded, so nothing is shown below. That is a failed read, not an empty list. Do not read it as a statement that no scenario sets exist."
             />
           </div>

@@ -149,7 +149,7 @@ describe("RtpReportDetail", () => {
         }}
       />
     );
-    const frame = screen.getByTitle("Latest report artifact preview");
+    const frame = screen.getByTitle("Latest report preview");
     expect(frame).toHaveAttribute("srcdoc", html);
     expect(frame).toHaveAttribute("sandbox", "allow-same-origin");
     expect(document.querySelector("style")).toBeNull();
@@ -165,7 +165,7 @@ describe("RtpReportDetail", () => {
     expect(screen.getByText("Artifact artifact-1")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Download HTML" })).toHaveAttribute("href", "/api/reports/report-1/artifacts/artifact-1/download");
     expect(screen.getByRole("link", { name: "Download PDF" })).toHaveAttribute("href", "/api/reports/report-1/artifacts/artifact-old/download");
-    expect(screen.getByText("Live comment-response posture")).toBeInTheDocument();
+    expect(screen.getByText("Public comments and responses")).toBeInTheDocument();
     expect(screen.getAllByText("Comment-response foundation ready").length).toBeGreaterThan(0);
     expect(screen.getByText("Approved categorized items ready for packet handoff.")).toBeInTheDocument();
   });
@@ -272,7 +272,7 @@ describe("RtpReportDetail", () => {
       />
     );
 
-    expect(screen.getByText("Grants follow-through")).toBeInTheDocument();
+    expect(screen.getByText("Grant actions")).toBeInTheDocument();
     expect(screen.getAllByText("Public review active").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Review loop still open").length).toBeGreaterThan(0);
     expect(screen.getByText(/Next operator move: Close pending comment review\./i)).toBeInTheDocument();

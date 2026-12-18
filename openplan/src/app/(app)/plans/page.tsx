@@ -90,7 +90,7 @@ export default async function PlansPage({
     return (
       <WorkspaceMembershipRequired
         moduleLabel="Plans"
-        title="Plans need a workspace"
+        title="Workspace membership required"
         description="Plans only appear inside a workspace. You are signed in, but this account is not in a workspace yet. That is why nothing is listed here. It does not mean a plan is missing."
       />
     );
@@ -257,7 +257,7 @@ export default async function PlansPage({
         <div className="mb-6">
           <StateBlock
             tone="danger"
-            title="Part of this page could not be read"
+            title="Partial plan data unavailable"
             description={`${reads.describe()} ${reads.messages().join(" · ")}`}
           />
         </div>
@@ -308,7 +308,7 @@ export default async function PlansPage({
       <article className="module-section-surface">
         <div className="module-section-header">
           <div className="module-section-heading">
-            <h2 className="module-section-title">Planning documents</h2>
+            <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Planning documents</h2>
             <p className="module-section-description">
               Filter by project, type, or status to isolate the plans that are ready for attention.
             </p>
@@ -364,7 +364,7 @@ export default async function PlansPage({
           <div className="mt-5">
             <StateBlock
               tone="danger"
-title="Your plans could not be read"
+title="Plan records unavailable"
               description="This page could not read your plans, so it cannot list them and cannot say whether any exist. This is not a finding that you have none, and nothing has been deleted. Try again, and if it keeps happening tell whoever installed OpenPlan for your agency."
             />
           </div>
@@ -408,7 +408,7 @@ title="Your plans could not be read"
 
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-start justify-between gap-3">
-                        <h3 className="module-record-title transition group-hover:text-primary">
+                        <h3 className="min-w-0 break-words [overflow-wrap:anywhere] module-record-title transition group-hover:text-primary">
                           {plan.title}
                         </h3>
                         <p className="module-record-stamp shrink-0">Updated {formatPlanDateTime(plan.updated_at)}</p>

@@ -6,14 +6,8 @@ import { Check, SlidersHorizontal } from "lucide-react";
 import { DASHBOARD_CHARTS, type DashboardChartId } from "@/lib/dashboard/chart-catalog";
 
 /**
- * "Choose your figures" — the control that decides which charts the dashboard
- * draws for this person.
- *
- * IT IS LABELLED BY THE QUESTION, NOT BY THE CHART. A planner does not think
- * "I want a cumulative area plot"; they think "is the public actually
- * responding". So each row leads with the question the figure answers and puts
- * the figure's own title underneath, which is also the copy standard for this
- * app — plain words, no chart vocabulary.
+ * Each switch uses the heading of the chart it controls. The description
+ * distinguishes the time period or measure without requiring chart vocabulary.
  *
  * The panel is a plain disclosure rather than a modal: it closes on Escape and
  * on a click outside, changes take effect immediately, and nothing is
@@ -85,7 +79,7 @@ export function DashboardChartPicker({
             left edge of the content at that width, so a full-bleed panel goes
             under it.
           */
-          className="absolute right-0 z-50 mt-2 w-[17.5rem] rounded-2xl border border-border/70 bg-card p-3 shadow-lg sm:w-[22rem]"
+          className="absolute right-0 z-50 mt-2 w-[17.5rem] max-w-[calc(100vw-3rem)] rounded-2xl border border-border/70 bg-card p-3 shadow-lg sm:w-[22rem]"
         >
           <p className="px-1 pb-2 text-xs leading-5 text-muted-foreground">
             Your choice is kept in this browser.
@@ -115,10 +109,10 @@ export function DashboardChartPicker({
                     </span>
                     <span className="min-w-0">
                       <span className="block text-xs font-semibold text-foreground">
-                        {chart.question}
+                        {chart.title}
                       </span>
                       <span className="block text-label leading-5 text-muted-foreground">
-                        {chart.title}
+                        {chart.summary}
                       </span>
                     </span>
                   </button>

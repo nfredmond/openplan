@@ -66,7 +66,7 @@ export type AnalysisStepState = "done" | "next" | "waiting" | "unknown";
 
 export type AnalysisStep = {
   readonly id: AnalysisStepId;
-  /** The planner's word for the work, as an instruction. */
+  /** The planning subject for this step. */
   readonly title: string;
   /** One sentence: what this step is, and why the later ones need it. */
   readonly what: string;
@@ -85,63 +85,63 @@ export type AnalysisStep = {
 export const ANALYSIS_STEPS: readonly AnalysisStep[] = [
   {
     id: "area",
-    title: "Say where you are planning",
+    title: "Analysis boundary",
     what: "Search for your county, city, or metro area, draw it on the map, or upload a boundary file. Every step after this one is measured inside it.",
     href: "/explore",
     hrefLabel: "Pick the area",
   },
   {
     id: "network",
-    title: "Use one shared road network",
+    title: "Shared road network",
     what: "Use a versioned package or let the workers build a labeled OpenStreetMap snapshot at launch. OpenPlan saves its exact digest and refuses the comparison if the methods did not share it.",
     href: "/models#network-packages",
     hrefLabel: "Choose the shared network",
   },
   {
     id: "comparison",
-    title: "Set one baseline and one build scenario",
+    title: "Baseline and build scenarios",
     what: "A scenario set holds the no-build baseline and the build option. Each side needs its own saved entry before either result can be compared.",
     href: "/scenarios",
     hrefLabel: "Set up a comparison",
   },
   {
     id: "model",
-    title: "Describe both methods",
+    title: "Model specifications",
     what: "Create separate AequilibraE and ActivitySim models for this project and scenario set. Keep each method's assumptions and limits distinct.",
     href: "/models#create-model",
     hrefLabel: "Describe a model",
   },
   {
     id: "run",
-    title: "Run AequilibraE",
+    title: "AequilibraE runs",
     what: "Run the assignment method against the shared network and saved scenarios. Worker absence, a failed run, or unloaded links must remain visible.",
     href: "/models",
     hrefLabel: "Open the AequilibraE model",
   },
   {
     id: "activitysim_run",
-    title: "Run ActivitySim separately",
+    title: "ActivitySim runs",
     what: "Run the activity-based method as its own job. Do not average it with AequilibraE or hide disagreement between the two methods.",
     href: "/models",
     hrefLabel: "Open the ActivitySim model",
   },
   {
     id: "check",
-    title: "Validate each result against observed counts",
+    title: "Observed-count validation",
     what: "Compare each method with field counts and keep every missing link, failed check, and unavailable source visible. A completed worker job is not a passed validation.",
     href: "/county-runs",
     hrefLabel: "Check a run",
   },
   {
     id: "packet",
-    title: "Save the unaveraged comparison report",
+    title: "Comparison report by method",
     what: "Put baseline and build results from both methods side by side in plain language. Preserve disagreements and every uncertainty; never replace them with one averaged number.",
     href: "/scenarios",
     hrefLabel: "Save and review the comparison",
   },
   {
     id: "claim",
-    title: "Then say what the result supports",
+    title: "Supported uses and limitations",
     what: SCREENING_GRADE_SUMMARY,
     href: null,
     hrefLabel: null,

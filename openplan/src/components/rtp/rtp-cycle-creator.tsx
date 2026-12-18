@@ -83,7 +83,7 @@ export function RtpCycleCreator() {
     () => [
       {
         id: "identity",
-        title: "Which plan cycle is this?",
+        title: "Plan cycle identity",
         hint: "The name your agency calls it by, and where it is up to.",
         fields: [
           {
@@ -100,7 +100,7 @@ export function RtpCycleCreator() {
               <Input {...flow.text("title")} placeholder="2050 Regional Transportation Plan" />
             </GuidedFlowRow>
 
-            <GuidedFlowRow flow={flow} name="status" label="Where is it up to?">
+            <GuidedFlowRow flow={flow} name="status" label="Cycle status">
               <select className={selectClassName} {...flow.text("status")}>
                 {RTP_CYCLE_STATUS_OPTIONS.map((option) => (
                   <option key={option.value} value={option.value}>
@@ -114,7 +114,7 @@ export function RtpCycleCreator() {
       },
       {
         id: "area",
-        title: "Which area does the plan cover?",
+        title: "Plan area",
         hint: "Search for the place and the label and map pin fill themselves. All of it is optional.",
         fields: [
           { name: "geographyLabel", label: "a plan area" },
@@ -197,7 +197,7 @@ export function RtpCycleCreator() {
       },
       {
         id: "dates",
-        title: "What are the dates?",
+        title: "Plan schedule",
         hint: "All optional, and easy to add from the cycle's own page later.",
         fields: [
           { name: "horizonStartYear", label: "a first year" },
@@ -250,7 +250,7 @@ export function RtpCycleCreator() {
               <Input {...flow.text("publicReviewCloseAt")} type="datetime-local" />
             </GuidedFlowRow>
 
-            <GuidedFlowRow flow={flow} name="summary" label="Anything to note?">
+            <GuidedFlowRow flow={flow} name="summary" label="Cycle summary">
               <Textarea
                 {...flow.text("summary")}
                 placeholder="What this plan cycle covers and what it has to deliver."

@@ -76,41 +76,41 @@ describe("nav registry — the single source for every nav and the auth proxy", 
       // Position 2 in the Workspace group, above Projects: the personal work
       // queue is the one surface that comes to the planner rather than being
       // gone into (design memo 2026-08-11).
-      "/my-work·My Work",
+      "/my-work·My work",
       "/projects·Projects",
       "/reports·Reports",
       "/maps·Maps",
-      "/assistant-activity·Planner Agent Activity",
+      "/assistant-activity·Planner Agent activity",
     ]);
     expect(items[1]).toEqual([
-      "/rtp·Regional Plan (RTP)",
-      "/land-use-plans·Land Use Plans",
+      "/rtp·Regional plan (RTP)",
+      "/land-use-plans·Land use plans",
       "/plans·Plans",
-      "/programs·Programming Cycles",
+      "/programs·Programming cycles",
     ]);
     expect(items[2]).toEqual([
       "/grants·Grants",
-      "/invoicing·Invoices & Reimbursements",
+      "/invoicing·Invoices & reimbursements",
     ]);
     expect(items[3]).toEqual([
       "/models·Travel modeling",
       // On the rail since October 10, 2026 (decision D4 of the October 1 UI
       // review): the modeling job's other two pages sit directly under it.
       "/scenarios·Scenarios",
-      "/county-runs·Model Validation",
-      "/explore·Corridor Analysis",
+      "/county-runs·Model validation",
+      "/explore·Corridor analysis",
       "/safety·Safety",
     ]);
     expect(items[4]).toEqual(["/engagement·Engagement"]);
     expect(items[5]).toEqual([
-      "/data-hub·Data Hub",
+      "/data-hub·Data hub",
       "/knowledge-base·Documents",
-      "/aerial·Aerial Imagery",
+      "/aerial·Aerial imagery",
       "/help·Help",
     ]);
   });
 
-  it("shows the Planner Agent Activity ledger on the rail — it is not hidden", () => {
+  it("shows Planner Agent activity in the navigation rail", () => {
     const railHrefs = buildRailGroups().flatMap((group) =>
       group.items.map((item) => item.href),
     );
@@ -134,7 +134,7 @@ describe("nav registry — the single source for every nav and the auth proxy", 
     const overview = commands.find((command) => command.href === "/dashboard");
     expect(overview?.keywords).toContain("command center");
     expect(overview?.keywords).toContain("overview");
-    // …and the retired "Analysis Studio" name still lands on Corridor Analysis.
+    // …and the retired "Analysis Studio" name still lands on Corridor analysis.
     const explore = commands.find((command) => command.href === "/explore");
     expect(explore?.keywords).toContain("analysis studio");
     // The retired "Knowledge Base" name still finds the Documents library, and
@@ -180,10 +180,10 @@ describe("nav registry — the single source for every nav and the auth proxy", 
   });
 
   it("resolves canonical labels and falls back to the href for unregistered surfaces", () => {
-    expect(navLabel("/explore")).toBe("Corridor Analysis");
+    expect(navLabel("/explore")).toBe("Corridor analysis");
     expect(navLabel("/dashboard")).toBe("Dashboard");
     expect(navLabel("/knowledge-base")).toBe("Documents");
-    expect(navLabel("/invoicing")).toBe("Invoices & Reimbursements");
+    expect(navLabel("/invoicing")).toBe("Invoices & reimbursements");
     expect(navLabel("/not-a-registered-surface")).toBe("/not-a-registered-surface");
   });
 

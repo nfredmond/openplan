@@ -16,7 +16,7 @@ import {
 } from "@/lib/assistant/activity-summary";
 import { moduleMetadata } from "@/lib/ui/page-title";
 
-export const metadata = moduleMetadata("Planner Agent Activity");
+export const metadata = moduleMetadata("Planner Agent activity");
 
 const ACTIVITY_LIMIT = 50;
 
@@ -112,8 +112,8 @@ export default async function AssistantActivityPage() {
   if (!membership || !workspace) {
     return (
       <WorkspaceMembershipRequired
-        moduleLabel="Planner Agent Activity"
-        title="Planner Agent Activity needs a workspace"
+        moduleLabel="Planner Agent activity"
+        title="Workspace access required"
         description="The Planner Agent audit trail is workspace-scoped. You are signed in, but no workspace membership was found for this account, so there is no action ledger to show yet."
       />
     );
@@ -181,7 +181,7 @@ export default async function AssistantActivityPage() {
       <article className="module-section-surface">
         <div className="module-section-header">
           <div className="module-section-heading">
-            <h2 className="module-section-title">Recorded executions in this workspace</h2>
+            <h2 className="module-section-title">Action history</h2>
             <p className="module-section-description">
               {summary.total} action{summary.total === 1 ? "" : "s"} · {summary.approvalGated} approval-gated ·{" "}
               {summary.failed} failed
@@ -200,14 +200,14 @@ export default async function AssistantActivityPage() {
         {executionsError ? (
           <div className="mt-5">
             <ErrorState
-              title="Action activity could not be loaded"
+              title="Action history unavailable"
               description="The action history could not be read, so this list may be incomplete rather than empty. It is not a finding that no actions ran. Reload, and if this keeps happening, ask whoever runs your OpenPlan deployment to check your workspace access."
             />
           </div>
         ) : executions.length === 0 ? (
           <div className="mt-5">
             <EmptyState
-              title="No Planner Agent actions to show"
+              title="No matching actions"
               description="No execution entries are available in this view. An empty list does not establish that no actions ran; check the affected project or document to confirm its state."
             />
           </div>

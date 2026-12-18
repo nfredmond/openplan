@@ -68,8 +68,8 @@ it("offers no count and no stream for a segment that could not be matched, and n
 
 it("prints the project place as plain dates and planner words", () => {
   render(<BcaWorkbench {...props} />);
-  const panel = screen.getByRole("complementary", { name: "Project place and retained analysis place" });
+  const panel = screen.getByRole("region", { name: "Project place and retained analysis place" });
   expect(panel.textContent).not.toMatch(/\d{4}-\d{2}-\d{2}T/);
   expect(panel.textContent).not.toMatch(/insert transaction/);
-  expect(within(panel).getByText(/^On the project now:/)).toBeVisible();
+  expect(within(panel).getByText(/^Current project place:/)).toBeVisible();
 });

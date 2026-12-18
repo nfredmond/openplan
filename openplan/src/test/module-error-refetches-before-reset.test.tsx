@@ -43,21 +43,21 @@ type Boundary = ComponentType<{ error: Error & { digest?: string }; reset: () =>
 
 /** Each boundary, the heading it must show, and where "back" leads. */
 const BOUNDARIES: Array<[string, Boundary, string, string | null]> = [
-  ["aerial", AerialError, "Aerial Imagery did not load.", "/aerial"],
-  ["engagement", EngagementError, "Engagement did not load.", "/engagement"],
-  ["app", AppError, "This page did not load.", "/dashboard"],
-  ["grants", GrantsError, "Grants did not load.", "/grants"],
-  ["maps", MapsError, "Maps did not load.", "/maps"],
-  ["models", ModelsError, "Models did not load.", "/models"],
-  ["plans", PlansError, "Plans did not load.", "/plans"],
-  ["programs", ProgramsError, "Programming Cycles did not load.", "/programs"],
-  ["projects", ProjectsError, "Projects did not load.", "/projects"],
-  ["reports", ReportsError, "Reports did not load.", "/reports"],
-  ["rtp", RtpError, "Regional Plan (RTP) did not load.", "/rtp"],
-  ["scenarios", ScenariosError, "Scenarios did not load.", "/scenarios"],
-  ["public", PublicError, "This page did not load.", "/"],
-  ["published", PublishedError, "This page did not load.", null],
-  ["root", RootError, "This page did not load.", "/dashboard"],
+  ["aerial", AerialError, "Aerial imagery unavailable", "/aerial"],
+  ["engagement", EngagementError, "Engagement unavailable", "/engagement"],
+  ["app", AppError, "Page unavailable", "/dashboard"],
+  ["grants", GrantsError, "Grants unavailable", "/grants"],
+  ["maps", MapsError, "Maps unavailable", "/maps"],
+  ["models", ModelsError, "Models unavailable", "/models"],
+  ["plans", PlansError, "Plans unavailable", "/plans"],
+  ["programs", ProgramsError, "Programming cycles unavailable", "/programs"],
+  ["projects", ProjectsError, "Projects unavailable", "/projects"],
+  ["reports", ReportsError, "Reports unavailable", "/reports"],
+  ["rtp", RtpError, "Regional plan (RTP) unavailable", "/rtp"],
+  ["scenarios", ScenariosError, "Scenarios unavailable", "/scenarios"],
+  ["public", PublicError, "Page unavailable", "/"],
+  ["published", PublishedError, "Page unavailable", null],
+  ["root", RootError, "Page unavailable", "/dashboard"],
 ];
 
 /** Things an error page cannot know, said as if it did. */
@@ -110,7 +110,7 @@ describe("ModuleError", () => {
     );
 
     const alert = screen.getByRole("alert");
-    const heading = screen.getByRole("heading", { level: 1, name: "Grants did not load." });
+    const heading = screen.getByRole("heading", { level: 1, name: "Grants unavailable" });
     expect(alert).toContainElement(heading);
     expect(document.activeElement).toBe(heading);
     expect(alert).not.toHaveTextContent(UNVERIFIABLE_REASSURANCE);

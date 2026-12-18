@@ -113,14 +113,14 @@ describe("Data Hub composer: the request body survived the move to guided flows"
     next();
 
     type(/^source type$/i, "census");
-    type(/who publishes it/i, "federal");
-    type(/is it working right now/i, "degraded");
-    type(/how often does it update/i, "annual");
+    type(/publisher type/i, "federal");
+    type(/connection status/i, "degraded");
+    type(/update frequency/i, "annual");
     next();
 
     type(/endpoint or source url/i, "https://api.census.gov/data/2023/acs/acs5");
-    type(/how you sign in to it/i, "api_key");
-    type(/who looks after it/i, "Priya / Data Ops");
+    type(/sign-in method/i, "api_key");
+    type(/source manager/i, "Priya / Data Ops");
     fireEvent.click(sheet(current).getByLabelText(/watch this source for policy/i));
 
     submit(/add connector/i);
@@ -147,29 +147,29 @@ describe("Data Hub composer: the request body survived the move to guided flows"
     openSheet(/add a dataset/i, "data-hub-dataset");
 
     type(/^dataset name$/i, "Equity indicators for study corridors");
-    type(/where it came from/i, CONNECTOR_ID);
+    type(/source connection/i, CONNECTOR_ID);
     type(/^linked project/i, PROJECT_ID);
-    type(/how the project uses it/i, "evidence");
+    type(/project use/i, "evidence");
     next();
 
     type(/^status$/i, "ready");
-    type(/what area it describes/i, "tract");
+    type(/geographic level/i, "tract");
     type(/coverage summary/i, "Focus zones + comparators");
     type(/^vintage/i, "ACS 2023");
-    type(/how often you refresh it/i, "annual");
+    type(/refresh frequency/i, "annual");
     next();
 
-    type(/what it draws on/i, "analysis_tracts");
-    type(/which number colours the map/i, "pctBelowPoverty");
-    type(/what to call it on the legend/i, "Poverty screening");
+    type(/map layer/i, "analysis_tracts");
+    type(/map color variable/i, "pctBelowPoverty");
+    type(/legend label/i, "Poverty screening");
     next();
 
     type(/^source url$/i, "https://api.census.gov/data/x");
-    type(/what you are allowed to do with it/i, "Public domain");
+    type(/license and permitted uses/i, "Public domain");
     type(/^schema version$/i, "v2026.03");
     type(/checksum/i, "sha256:abc");
-    type(/how many rows/i, "1842");
-    type(/how to cite it/i, "US Census Bureau, ACS 2023.");
+    type(/row count/i, "1842");
+    type(/source citation/i, "US Census Bureau, ACS 2023.");
     type(/^notes$/i, "Tract vintage is 2020.");
 
     submit(/add dataset/i);
@@ -247,9 +247,9 @@ describe("Data Hub composer: the request body survived the move to guided flows"
     next();
     next();
 
-    type(/what it draws on/i, "analysis_tracts");
-    type(/what to call it on the legend/i, "Poverty screening");
-    type(/what it draws on/i, "none");
+    type(/map layer/i, "analysis_tracts");
+    type(/legend label/i, "Poverty screening");
+    type(/map layer/i, "none");
     next();
 
     submit(/add dataset/i);
@@ -267,11 +267,11 @@ describe("Data Hub composer: the request body survived the move to guided flows"
     next();
     next();
 
-    type(/what it draws on/i, "analysis_corridor");
-    type(/which number colours the map/i, "safetyScore");
+    type(/map layer/i, "analysis_corridor");
+    type(/map color variable/i, "safetyScore");
     // Changing what it draws on must not carry a metric the new layer has no
     // column for.
-    type(/what it draws on/i, "none");
+    type(/map layer/i, "none");
     next();
 
     submit(/add dataset/i);
@@ -290,16 +290,16 @@ describe("Data Hub composer: the request body survived the move to guided flows"
     type(/^dataset \(optional\)$/i, DATASET_ID);
     next();
 
-    type(/what it was doing/i, "backfill");
-    type(/how it ended/i, "failed");
-    type(/what started it/i, "scheduled");
+    type(/job type/i, "backfill");
+    type(/job status/i, "failed");
+    type(/run method/i, "scheduled");
     type(/rows written/i, "0");
     next();
 
     type(/started at/i, "2026-08-01T09:30");
     type(/finished at/i, "2026-08-01T10:15");
-    type(/who or what started it/i, "nightly cron");
-    type(/what happened/i, "Upstream returned 503 twice.");
+    type(/initiating user or process/i, "nightly cron");
+    type(/failure details/i, "Upstream returned 503 twice.");
 
     submit(/add refresh job/i);
 

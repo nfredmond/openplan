@@ -167,9 +167,9 @@ export function ProjectRtpLinker({
             <RouteIcon className="h-5 w-5" />
           </span>
           <div className="module-section-heading">
-            <h2 className="module-section-title">Attach this project to one or more RTP cycles</h2>
+            <h2 className="module-section-title">RTP cycle assignments</h2>
             <p className="module-section-description">
-              Attaching a project to a cycle is how it shows up in the regional plan: as constrained, illustrative, or still a candidate.
+              Link this project to one or more regional transportation plan cycles. Assign a constrained, illustrative or candidate role in each cycle.
             </p>
           </div>
         </div>
@@ -178,7 +178,7 @@ export function ProjectRtpLinker({
       <div className="space-y-4">
         {existingLinks.length === 0 ? (
           <div className="module-empty-state text-sm">
-            No RTP cycles linked yet. Attach one to start building constrained, illustrative, or candidate portfolio posture.
+            No RTP cycles linked yet.
           </div>
         ) : (
           <div className="module-record-list">
@@ -332,7 +332,7 @@ export function ProjectRtpLinker({
             <p className="text-xs text-muted-foreground">
               This workspace has no RTP cycles yet, so there is nothing to attach this project to. Create one in{" "}
               <Link href="/rtp" className="font-semibold underline underline-offset-4">
-                RTP Cycles
+                RTP cycles
               </Link>{" "}
               first.
             </p>

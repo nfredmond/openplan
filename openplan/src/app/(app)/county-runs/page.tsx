@@ -20,7 +20,7 @@ import { StateBlock } from "@/components/ui/state-block";
 import { moduleMetadata } from "@/lib/ui/page-title";
 import { resolvePlanningContext } from "@/lib/projects/planning-context";
 
-export const metadata = moduleMetadata("Model Validation");
+export const metadata = moduleMetadata("Model validation");
 
 /**
  * `?projectId=` is how this page is TOLD which project it was opened for.
@@ -78,8 +78,8 @@ export default async function CountyRunsPage({
   if (!membership?.workspace_id) {
     return (
       <WorkspaceMembershipRequired
-        moduleLabel="Model Validation"
-        title="Model Validation needs a workspace"
+        moduleLabel="Model validation"
+        title="Workspace access required"
         description="Validation runs belong to a workspace. You are signed in, but this account is not in one yet. Join a workspace or create one before launching and reviewing validation runs."
       />
     );
@@ -197,18 +197,13 @@ export default async function CountyRunsPage({
   return (
     <>
       <PlanningContextStrip context={planningContext} />
-      <AnalysisSequenceStrip
-        facts={sequenceFacts}
-        currentStepId="check"
-        projectId={planningContext.status === "active" ? planningContext.project.id : null}
-      />
 
       {reads.any || projectAreaNotice ? (
         <div className="mb-4 grid gap-4">
           {reads.any ? (
             <StateBlock
               tone="danger"
-              title="Part of this page could not be read"
+              title="Some records unavailable"
               description={`${reads.describe()} ${reads.messages().join(" · ")}`}
             />
           ) : null}
@@ -216,7 +211,7 @@ export default async function CountyRunsPage({
           {projectAreaNotice ? (
             <StateBlock
               tone="warning"
-              title="This page did not open on the project’s area"
+              title="Project study area unavailable"
               description={projectAreaNotice}
               action={
                 projectRow ? (
@@ -246,7 +241,13 @@ export default async function CountyRunsPage({
           label: studyArea.originLabel,
         }}
         countyOnrampWorkerConfigured={countyOnrampWorkerConfigured}
-      />
+      >
+        <AnalysisSequenceStrip
+          facts={sequenceFacts}
+          currentStepId="check"
+          projectId={planningContext.status === "active" ? planningContext.project.id : null}
+        />
+      </CountyRunsPageClient>
     </>
   );
 }

@@ -144,7 +144,7 @@ describe("FundingOpportunityApplicationWorkspace", () => {
       origin: "safety_plan_seed", safety_seed_id: seedId(70), grounding_json: provenance, created_at: "2026-10-18T00:00:00Z",
     } } }));
     fireEvent.click(await screen.findByRole("button", { name: "Budget and cost estimate" }));
-    expect(screen.getByTestId("safety-seed-working-draft")).toHaveTextContent("Code-built Safety seed");
+    expect(screen.getByTestId("safety-seed-working-draft")).toHaveTextContent("Safety plan draft (no AI)");
     expect(screen.getByTestId("safety-seed-working-draft")).toHaveTextContent(provenance.caveat);
     expect(screen.getByRole("button", { name: "Finalize Safety seed unedited" })).toBeEnabled();
     expect(screen.queryByRole("button", { name: /Draft with AI/i })).toBeNull();
@@ -468,7 +468,7 @@ describe("FundingOpportunityApplicationWorkspace", () => {
     expect(narrative).toHaveTextContent("2 unverified items");
     expect(screen.getByTestId("application-section-budget-narrative")).toHaveTextContent("1 unfilled placeholder");
     expect(screen.getByTestId("export-draft-stamps")).toHaveTextContent(
-      "Will be stamped" + "DRAFT: 2 unverified items, 1 unfilled placeholder remain in 2 sections"
+      "Export stamps" + "DRAFT: 2 unverified items, 1 unfilled placeholder remain in 2 sections"
     );
   });
 

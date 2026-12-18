@@ -162,7 +162,8 @@ export function EngagementContextLayersPanel({
 
   async function removeLayer(layer: ContextLayerSummary) {
     const confirmed = await confirm({
-      headline: `Remove “${layer.name}” from this campaign's maps?`,
+      headline: "Campaign layer removal",
+      prompt: `Remove “${layer.name}” from this campaign's maps?`,
       consequence: "This cannot be undone.",
       confirmLabel: "Remove this layer",
     });
@@ -233,7 +234,8 @@ export function EngagementContextLayersPanel({
       // deletes nothing, so it is a caution rather than a destruction — but it
       // is still asked, because it is the step that puts geometry in public.
       const confirmed = await confirm({
-        headline: `Show “${layer.name}” to participants?`,
+        headline: "Public map visibility",
+        prompt: `Show “${layer.name}” to participants?`,
         consequence: contextLayerPublicationWarning(layer.name),
         confirmLabel: "Show it to participants",
         cancelLabel: "Keep it hidden",
@@ -249,7 +251,7 @@ export function EngagementContextLayersPanel({
       <div className="module-section-header">
         <div className="module-section-heading">
           <p className="module-section-label">Map layers</p>
-          <h2 className="module-section-title">Put your project on the map</h2>
+          <h2 className="module-section-title">Project map layers</h2>
           <p className="module-section-description">
             Upload the alignment, the parcels, the existing network: anything a resident needs to see before
             they can tell you something useful. OpenPlan reads the coordinate system from the file itself, so

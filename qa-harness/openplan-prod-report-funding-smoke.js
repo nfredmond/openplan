@@ -235,9 +235,9 @@ async function main() {
     await screenshot('prod-report-funding-01-detail-before-generate');
 
     await page.getByRole('button', { name: /Generate HTML packet/i }).click();
-    await page.locator('iframe[title="Latest report artifact preview"]').waitFor({ timeout: 30000 });
+    await page.locator('iframe[title="Latest report preview"]').waitFor({ timeout: 30000 });
     await page.getByRole('button', { name: /HTML packet/i }).waitFor({ timeout: 30000 });
-    await page.frameLocator('iframe[title="Latest report artifact preview"]').getByText(/Funding posture at generation/i).waitFor({ timeout: 30000 });
+    await page.frameLocator('iframe[title="Latest report preview"]').getByText(/Funding posture at generation/i).waitFor({ timeout: 30000 });
     notes.push('Generated a live report artifact and verified the preview embeds funding posture at generation.');
 
     await screenshot('prod-report-funding-02-detail-generated');

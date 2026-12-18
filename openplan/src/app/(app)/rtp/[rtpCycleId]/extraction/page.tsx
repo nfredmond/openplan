@@ -187,7 +187,7 @@ export default async function RtpExtractionReviewPage({ params, searchParams }: 
     return (
       <WorkspaceMembershipRequired
         moduleLabel="RTP"
-        title="Reviewing a plan document needs a workspace"
+        title="Workspace membership required"
         description="An RTP cycle belongs to the workspace preparing it. You are signed in, but no workspace membership was found for this account."
       />
     );
@@ -208,7 +208,7 @@ export default async function RtpExtractionReviewPage({ params, searchParams }: 
         <div className="mx-auto w-full max-w-2xl px-2 py-10">
           <StateBlock
             tone="danger"
-            title="This plan could not be read"
+            title="Plan record unavailable"
             description={`The query for this plan did not complete: ${
               cycleResult.error.message ?? "no reason was returned"
             }. That is not the same as the plan not existing.`}
@@ -452,7 +452,7 @@ export default async function RtpExtractionReviewPage({ params, searchParams }: 
         <article className="module-section-surface">
           <div className="module-section-header">
             <div className="module-section-heading">
-              <h1 className="module-section-title">What the plan document says</h1>
+              <h1 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Source document review</h1>
               <p className="module-section-description">
                 OpenPlan reads an adopted plan and copies out what it finds, with the page and the
                 document&apos;s own words. Nothing reaches this plan until you save it here, and what
@@ -467,7 +467,7 @@ export default async function RtpExtractionReviewPage({ params, searchParams }: 
           {reads.any ? (
             <StateBlock
               tone="danger"
-              title="Part of this page could not be read"
+              title="Partial review data unavailable"
               description={`${reads.describe()} What is missing below is not a finding. Do not treat this page as a complete picture of what has been copied out of your documents.`}
             />
           ) : null}
@@ -503,8 +503,9 @@ export default async function RtpExtractionReviewPage({ params, searchParams }: 
         <article className="module-section-surface" aria-label="Pending numeric proposals">
           <div className="module-section-header">
             <div className="module-section-heading">
-              <h2 className="module-section-title">{queueUnavailable ? "Pending review unavailable" : pending.length ? describeReconciliationRollup(rollup) : "Pending numeric proposals"}</h2>
+              <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Pending numeric proposals</h2>
               <p className="module-section-description">
+                {queueUnavailable ? "Pending review is unavailable. " : pending.length ? `${describeReconciliationRollup(rollup)} ` : ""}
                 Reconciliation covers only the proposals displayed on this page, up to {PENDING_REVIEW_PAGE_SIZE} at a time.
                 Compare them against this plan by name, period and figure. Use the next page to continue reviewing.
                 The oldest pending proposals appear first. The list can change as proposals are reviewed.
@@ -518,12 +519,12 @@ export default async function RtpExtractionReviewPage({ params, searchParams }: 
           {queueUnavailable ? (
               <StateBlock
                 tone="danger"
-                title={pagination.invalidCursor ? "This pending-review link is invalid" : "This proposal page could not be read completely"}
+                title={pagination.invalidCursor ? "Invalid pending-review link" : "Proposal data unavailable"}
                 description="The proposals or their source details could not be read, so nothing is listed here. This is not an empty-queue finding. Restart pending review or retry this page."
               />
           ) : pending.length === 0 ? (
               <EmptyState
-                title="No pending numeric proposals on this page"
+                title="No pending proposals listed"
                 description={pagination.cursor ? "No pending proposals follow this point in the current list. Restart pending review to check earlier work." : "No numeric proposals are waiting in the current list. Chapter text has its own review link above; retained readings appear in history below."}
               />
           ) : (
@@ -542,7 +543,7 @@ export default async function RtpExtractionReviewPage({ params, searchParams }: 
                 return (
                   <section key={run.id} className="space-y-3">
                     <header className="space-y-1 border-b border-border/60 pb-2">
-                      <h3 className="text-sm font-semibold text-foreground">
+                      <h3 className="min-w-0 break-words [overflow-wrap:anywhere] text-sm font-semibold text-foreground">
                         {documentTitleByRunId.get(run.id)}
                       </h3>
                       {/*
@@ -644,9 +645,9 @@ export default async function RtpExtractionReviewPage({ params, searchParams }: 
         </article>
 
         <article className="module-section-surface" aria-label="Reading history">
-          <h2 className="module-section-title">Reading history</h2>
+          <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Reading history</h2>
           <p className="text-sm text-muted-foreground">History page {pagination.historyPage}, up to {READING_HISTORY_PAGE_SIZE} readings, newest first. Pending proposals are reviewed independently above.</p>
-          {historyUnavailable ? <StateBlock tone="danger" title="Reading history is unavailable" description="This history query did not complete or could not confirm its page bounds. It does not establish that no documents have been read." />
+          {historyUnavailable ? <StateBlock tone="danger" title="Reading history unavailable" description="This history query did not complete or could not confirm its page bounds. It does not establish that no documents have been read." />
             : historyRuns.length === 0 ? <p>No readings on this history page.</p> : <ul className="mt-3 space-y-3">
               {historyRuns.map((run) => <li key={run.id} className="border-b pb-2">
                 <p className="font-medium">{firstOf(run.kb_documents)?.title?.trim() || "A document in this library"}</p>

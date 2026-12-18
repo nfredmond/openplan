@@ -101,7 +101,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
     >
       <div onKeyDown={onKeyDown}>
         <h2 id={titleId} className="sr-only">
-          Jump to a module
+          Module navigation
         </h2>
         <div className="flex items-center gap-2 border-b border-border px-3">
           <Search className="h-4 w-4 text-muted-foreground" aria-hidden="true" />

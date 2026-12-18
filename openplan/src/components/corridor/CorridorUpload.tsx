@@ -191,7 +191,7 @@ export function CorridorUpload({ onUpload, isCurrentBoundary = true }: CorridorU
             heading.
           */}
           <p className="analysis-studio-label">The area you are planning for</p>
-          <h3 className="analysis-studio-title">Upload a boundary file</h3>
+          <h3 className="analysis-studio-title">Boundary file upload</h3>
           <p className="analysis-studio-description">Have the boundary as a GIS file already? Upload it (GeoJSON, KML, KMZ, or a zipped shapefile) and it becomes the area this analysis covers, <strong>replacing whatever is already set</strong>. This does not add a corridor.</p>
         </div>
         <StatusBadge tone={fileName && isCurrentBoundary ? "success" : "neutral"}>

@@ -25,7 +25,7 @@ export function AerialOrthoLayersPanel({ compact = false }: { compact?: boolean 
   return (
     <section aria-label="Aerial imagery layers" data-testid="aerial-ortho-layers-panel">
       <div className={compact ? "mb-2 flex items-center justify-between gap-2" : "op-cart-layers__hd op-cart-layers__hd--sub"}>
-        <span>Aerial imagery</span>
+        <h3>Aerial imagery</h3>
         {compact ? (
           <span className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">
             {layers.length === 0 ? "None ready" : `${onCount} of ${layers.length} on`}

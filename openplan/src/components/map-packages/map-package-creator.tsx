@@ -71,7 +71,7 @@ export function MapPackageCreator({ workspaceId, workspaceName, projects, opport
   const steps = useMemo<GuidedFlowStep<Values>[]>(() => [
     {
       id: "project",
-      title: "Which project are the maps for?",
+      title: "Map project",
       fields: [{ name: "projectId", label: "a project", required: true }],
       render: flow => (
         <GuidedFlowRow flow={flow} name="projectId" label="Project">
@@ -83,7 +83,7 @@ export function MapPackageCreator({ workspaceId, workspaceName, projects, opport
     },
     {
       id: "purpose",
-      title: "What are they for?",
+      title: "Map purpose",
       fields: [{ name: "deliverable", label: "what the maps are for", required: true }, { name: "fundingOpportunityId", label: "a grant application" }],
       render: flow => {
         const forProject = opportunities.filter(item => item.projectId === flow.values.projectId || item.id === flow.values.fundingOpportunityId);
@@ -106,7 +106,7 @@ export function MapPackageCreator({ workspaceId, workspaceName, projects, opport
     },
     {
       id: "maker",
-      title: "Who makes the package?",
+      title: "Package preparation",
       fields: [{ name: "source", label: "who makes it", required: true }],
       render: flow => (
         <GuidedFlowRow flow={flow} name="source" label="Made by" hint={flow.values.source === "agent" ? "Claude Fable 5.1 runs the transportation GIS skill on your computer. It can take several hours." : undefined}>
@@ -119,7 +119,7 @@ export function MapPackageCreator({ workspaceId, workspaceName, projects, opport
     },
     {
       id: "computer",
-      title: "Which computer?",
+      title: "Processing computer",
       when: values => values.source === "agent",
       fields: [{ name: "connectionId", label: "a computer", required: true, requiredMessage: "Choose a connected computer, or connect this one." }],
       render: flow => {
@@ -148,7 +148,7 @@ export function MapPackageCreator({ workspaceId, workspaceName, projects, opport
     },
     {
       id: "file",
-      title: "Which package?",
+      title: "Package file",
       when: values => values.source === "upload",
       fields: [{ name: "file", label: "a ZIP file", required: true }],
       render: flow => (
@@ -160,7 +160,7 @@ export function MapPackageCreator({ workspaceId, workspaceName, projects, opport
     },
     {
       id: "details",
-      title: "Name it",
+      title: "Package name",
       fields: [{ name: "title", label: "a name", required: true }],
       check: values => (values.source === "agent" && !values.client.trim() ? { field: "client", message: "Say whose name goes on the maps." } : null),
       render: flow => (
@@ -170,10 +170,10 @@ export function MapPackageCreator({ workspaceId, workspaceName, projects, opport
           </GuidedFlowRow>
           {flow.values.source === "agent" ? (
             <>
-              <GuidedFlowRow flow={flow} name="client" label="Whose name goes on the maps">
+              <GuidedFlowRow flow={flow} name="client" label="Client name on maps">
                 <Input {...flow.text("client")} maxLength={200} />
               </GuidedFlowRow>
-              <GuidedFlowRow flow={flow} name="request" label="Anything the agent should know (optional)">
+              <GuidedFlowRow flow={flow} name="request" label="Additional instructions (optional)">
                 <Textarea {...flow.text("request")} maxLength={4000} placeholder="Figures you need, the program's map requirements, data to use." />
               </GuidedFlowRow>
               <label className="flex items-start gap-2 text-sm">
@@ -189,7 +189,7 @@ export function MapPackageCreator({ workspaceId, workspaceName, projects, opport
 
   const flow = useGuidedFlow<Values>({
     id: "make-map-package",
-    title: "Make maps",
+    title: "Map package",
     submitLabel: "Start",
     initialValues: {
       projectId: startProject, deliverable: startOpportunity ? "grant_application" : "general", fundingOpportunityId: startOpportunity,

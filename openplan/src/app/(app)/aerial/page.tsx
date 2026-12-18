@@ -28,7 +28,7 @@ import {
   withPlanningContext,
 } from "@/lib/projects/planning-context";
 
-export const metadata = moduleMetadata("Aerial Imagery");
+export const metadata = moduleMetadata("Aerial imagery");
 
 /**
  * `?projectId=` is how this register is TOLD which project it was opened for.
@@ -88,8 +88,8 @@ export default async function AerialIndexPage({
   if (!membership?.workspace_id) {
     return (
       <WorkspaceMembershipRequired
-        moduleLabel="Aerial Imagery"
-        title="Aerial Imagery needs a workspace"
+        moduleLabel="Aerial imagery"
+        title="Workspace access required"
         description="Missions and evidence packages belong to a workspace. You are signed in, but this account is not in one yet. Join a workspace or create one before planning a mission."
       />
     );
@@ -271,17 +271,17 @@ export default async function AerialIndexPage({
       // for a failed read and a narrowed register too.
       missionsUnreadable ? (
         <EmptyState
-          title="Missions could not be read"
+          title="Mission register unavailable"
           description="The mission register did not load, so this list is unavailable rather than empty. An empty list here is not evidence that no missions exist."
         />
       ) : focusLabel ? (
         <EmptyState
-          title={`No aerial missions are linked to ${focusLabel}`}
+          title={`No aerial missions for ${focusLabel}`}
           description="This register was narrowed to one project; other missions may exist in this workspace. Create a mission for this project, or clear the filter to see the whole register."
         />
       ) : (
         <EmptyState
-          title="No aerial missions recorded yet"
+          title="No aerial missions"
           description="Start the first one below. It will appear here with its evidence packages and its area on the map."
         />
       )
@@ -337,10 +337,10 @@ export default async function AerialIndexPage({
   ];
 
   return (
-    <section className="module-page space-y-6" aria-label="Aerial Imagery">
+    <section className="module-page space-y-6" aria-label="Aerial imagery">
       <SurfaceBesideTheMap />
       <PageHeader
-        title="Aerial Imagery"
+        title="Aerial imagery"
         description="Drone missions and the imagery they brought back. Each mission's area is drawn on the map."
         actions={
           <a href="#aerial-mission-launcher" className="module-inline-action">
@@ -361,13 +361,13 @@ export default async function AerialIndexPage({
       {reads.any ? (
         <StateBlock
           tone="danger"
-          title="Part of this page could not be read"
+          title="Some records unavailable"
           description={`${reads.describe()} ${reads.messages().join(" · ")}`}
         />
       ) : null}
 
       {projectFilterNotice ? (
-        <StateBlock tone="warning" title="This register was not narrowed to that project" description={projectFilterNotice} />
+        <StateBlock tone="warning" title="Project filter unavailable" description={projectFilterNotice} />
       ) : null}
 
       <PlanningContextStrip context={planningContext} />
@@ -400,7 +400,7 @@ export default async function AerialIndexPage({
 
       <section id="aerial-mission-launcher" aria-labelledby="aerial-launcher-heading" className="scroll-mt-6 space-y-2">
         <h2 id="aerial-launcher-heading" className="text-base font-semibold text-foreground">
-          Start a mission
+          Mission setup
         </h2>
         <p className="text-sm text-muted-foreground">
           {focusLabel

@@ -135,8 +135,8 @@ describe("PlansPage — a failed read may not be rendered as an answer", () => {
     await renderPage();
 
     expect(screen.getByText("No plans yet")).toBeInTheDocument();
-    expect(screen.queryByText("Part of this page could not be read")).not.toBeInTheDocument();
-    expect(screen.queryByText("Your plans could not be read")).not.toBeInTheDocument();
+    expect(screen.queryByText("Partial plan data unavailable")).not.toBeInTheDocument();
+    expect(screen.queryByText("Plan records unavailable")).not.toBeInTheDocument();
   });
 
   it("does not tell an agency its plan registry is empty when the catalog read failed", async () => {
@@ -148,8 +148,8 @@ describe("PlansPage — a failed read may not be rendered as an answer", () => {
     await renderPage();
 
     expect(screen.queryByText("No plans yet")).not.toBeInTheDocument();
-    expect(screen.getByText("Your plans could not be read")).toBeInTheDocument();
-    expect(screen.getByText("Part of this page could not be read")).toBeInTheDocument();
+    expect(screen.getByText("Plan records unavailable")).toBeInTheDocument();
+    expect(screen.getByText("Partial plan data unavailable")).toBeInTheDocument();
     expect(screen.getByText(/your plans: permission denied for table plans/)).toBeInTheDocument();
   });
 
@@ -164,7 +164,7 @@ describe("PlansPage — a failed read may not be rendered as an answer", () => {
     // The plan itself loaded, so it is still on screen — the page renders what
     // it has and discloses the rest.
     expect(screen.getAllByText("Downtown Corridor Plan").length).toBeGreaterThan(0);
-    expect(screen.getByText("Part of this page could not be read")).toBeInTheDocument();
+    expect(screen.getByText("Partial plan data unavailable")).toBeInTheDocument();
 
     // But "Missing basis: …" would be a fact about the failed read, not the plan.
     expect(screen.queryByText(/^Missing basis:/)).not.toBeInTheDocument();

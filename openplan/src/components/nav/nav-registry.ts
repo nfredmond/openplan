@@ -32,8 +32,10 @@ export type AppNavRailGroup =
 export type AppNavEntry = {
   /** Route prefix of the surface — also its auth-protection prefix. */
   href: string;
-  /** Canonical human label, used verbatim by every nav that shows one. */
+  /** Full name in the rail, navigation sheet and command palette. */
   label: string;
+  /** Short name when the current destination also appears in the phone bar. */
+  phoneLabel?: string;
   /** Which rail group the surface belongs to. */
   railGroup: AppNavRailGroup;
   /** Icon NAME, resolved against the ICONS map in cartographic-rail.tsx. */
@@ -74,6 +76,7 @@ export const APP_NAV_ENTRIES: AppNavEntry[] = [
   {
     href: "/workspace",
     label: "Workspace setup & health",
+    phoneLabel: "Workspace",
     railGroup: "workspace",
     icon: "admin",
     paletteKeywords: "settings configuration geography team keys integrations deployment health stage gates",
@@ -84,7 +87,7 @@ export const APP_NAV_ENTRIES: AppNavEntry[] = [
     // this is the one surface that comes to you, so it sits above Projects
     // rather than inside them.
     href: "/my-work",
-    label: "My Work",
+    label: "My work",
     railGroup: "workspace",
     icon: "work",
     paletteKeywords: "my work assigned to me deadlines due overdue unassigned tasks queue",
@@ -115,21 +118,24 @@ export const APP_NAV_ENTRIES: AppNavEntry[] = [
   },
   {
     href: "/assistant-activity",
-    label: "Planner Agent Activity",
+    label: "Planner Agent activity",
+    phoneLabel: "Activity",
     railGroup: "workspace",
     icon: "activity",
     paletteKeywords: "agent activity audit ledger govern",
   },
   {
     href: "/rtp",
-    label: "Regional Plan (RTP)",
+    label: "Regional plan (RTP)",
+    phoneLabel: "RTP",
     railGroup: "plans",
     icon: "rtp",
     paletteKeywords: "regional transportation plan rtp cycles",
   },
   {
     href: "/land-use-plans",
-    label: "Land Use Plans",
+    label: "Land use plans",
+    phoneLabel: "Land use",
     railGroup: "plans",
     icon: "plans",
     paletteKeywords: "general plan comprehensive plan specific plan land use elements policies adoption amendments",
@@ -137,7 +143,8 @@ export const APP_NAV_ENTRIES: AppNavEntry[] = [
   { href: "/plans", label: "Plans", railGroup: "plans", icon: "plans" },
   {
     href: "/programs",
-    label: "Programming Cycles",
+    label: "Programming cycles",
+    phoneLabel: "Programs",
     railGroup: "plans",
     icon: "programs",
     // "local measure" and its neighbours are here because a voter-approved
@@ -161,12 +168,13 @@ export const APP_NAV_ENTRIES: AppNavEntry[] = [
     // "Billing" is not a concept in OpenPlan — it is free, with no plan and no
     // checkout. What is real here is the Caltrans LAPM grant-reimbursement
     // invoice register: an agency invoicing ITS FUNDER — which is why the
-    // label says "Invoices & Reimbursements", never anything that could be
+    // label says "Invoices & reimbursements", never anything that could be
     // read as OpenPlan charging the user. The "billing" keyword is kept so a
     // saved habit still finds the right page, and "govern" so the palette
     // group the entry used to sit under still matches a search.
     href: "/invoicing",
-    label: "Invoices & Reimbursements",
+    label: "Invoices & reimbursements",
+    phoneLabel: "Invoices",
     railGroup: "funding",
     icon: "invoicing",
     paletteKeywords: "billing invoicing LAPM reimbursement govern",
@@ -174,6 +182,7 @@ export const APP_NAV_ENTRIES: AppNavEntry[] = [
   {
     href: "/models",
     label: "Travel modeling",
+    phoneLabel: "Modeling",
     railGroup: "analysis",
     icon: "models",
     paletteKeywords: "travel demand model run baseline build aequilibrae activitysim any place",
@@ -187,7 +196,8 @@ export const APP_NAV_ENTRIES: AppNavEntry[] = [
   },
   {
     href: "/county-runs",
-    label: "Model Validation",
+    label: "Model validation",
+    phoneLabel: "Validation",
     railGroup: "analysis",
     icon: "county",
     paletteKeywords:
@@ -195,7 +205,8 @@ export const APP_NAV_ENTRIES: AppNavEntry[] = [
   },
   {
     href: "/explore",
-    label: "Corridor Analysis",
+    label: "Corridor analysis",
+    phoneLabel: "Corridor",
     railGroup: "analysis",
     icon: "analysis",
     // "analysis studio" was this module's old name; kept searchable.
@@ -219,7 +230,7 @@ export const APP_NAV_ENTRIES: AppNavEntry[] = [
   },
   {
     href: "/data-hub",
-    label: "Data Hub",
+    label: "Data hub",
     railGroup: "library",
     icon: "data",
     paletteKeywords: "datasets geometry",
@@ -239,7 +250,8 @@ export const APP_NAV_ENTRIES: AppNavEntry[] = [
   },
   {
     href: "/aerial",
-    label: "Aerial Imagery",
+    label: "Aerial imagery",
+    phoneLabel: "Aerial",
     railGroup: "library",
     icon: "aerial",
     paletteKeywords: "aerial ops drone mission imagery",
@@ -272,7 +284,7 @@ export type AppNavShortcut = {
 
 export const APP_NAV_SHORTCUTS: AppNavShortcut[] = [
   {
-    // The section on Programming Cycles that lists every work program.
+    // The section on Programming cycles that lists every work program.
     // UPWP is the federal name (23 CFR 450.308); several states, California
     // among them, call the same document an OWP.
     href: "/programs#work-programs",
@@ -290,7 +302,7 @@ export const APP_NAV_SHORTCUTS: AppNavShortcut[] = [
 
 export type AppNavRailGroupDefinition = {
   title: string;
-  items: Array<{ href: string; label: string; icon: string }>;
+  items: Array<Pick<AppNavEntry, "href" | "label" | "phoneLabel" | "icon">>;
 };
 
 /** The rail's groups, in registry order, without rail-hidden surfaces. */
@@ -299,7 +311,7 @@ export function buildRailGroups(): AppNavRailGroupDefinition[] {
     title: RAIL_GROUP_TITLES[group],
     items: APP_NAV_ENTRIES.filter(
       (entry) => entry.railGroup === group && !entry.railHidden,
-    ).map(({ href, label, icon }) => ({ href, label, icon })),
+    ).map(({ href, label, phoneLabel, icon }) => ({ href, label, phoneLabel, icon })),
   }));
 }
 

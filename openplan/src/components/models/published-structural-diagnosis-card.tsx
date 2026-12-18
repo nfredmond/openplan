@@ -37,7 +37,7 @@ export function PublishedStructuralDiagnosisCard({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="module-section-label">v{study.appVersion} · seven-county frozen study</p>
-          <h2 className="module-section-title">Why all fourteen assessments are inconclusive</h2>
+          <h2 className="module-section-title">Fourteen inconclusive assessments</h2>
         </div>
         <StatusBadge tone="warning">{study.scientificOutcome}</StatusBadge>
       </div>
@@ -67,8 +67,9 @@ export function PublishedStructuralDiagnosisCard({
         </label>
         <p className="mt-2 text-xs text-muted-foreground">This is the published v{study.appVersion} diagnosis for {selected.geographyId} · {selected.method}, not a diagnosis of a current workspace run.</p>
         <details className="mt-3 min-w-0">
-          <summary className="cursor-pointer text-sm font-semibold">Why this is inconclusive</summary>
+          <summary className="cursor-pointer text-sm font-semibold">Inconclusive assessment findings</summary>
           <StructuralDiagnosisExplanation
+            headingLevel={3}
             diagnosis={selected.diagnosis}
             sha256={selected.diagnosisSha256}
             downloadHref={`/api/models/validation-structural-diagnosis/${selected.geographyId}/${selected.method}/structural-diagnosis.json`}

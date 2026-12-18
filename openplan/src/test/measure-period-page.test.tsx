@@ -117,7 +117,7 @@ describe("filing and allocating under the same period rule", () => {
     expect(basis.getByRole("option", { name: "Lane miles" })).toHaveValue("lane_miles");
     expect(basis.queryByRole("option", { name: "Population" })).toBeNull();
     expect(screen.getByText(/has no figure for vintage/)).toHaveTextContent("2025 road report");
-    const editor = within(screen.getByText("The figures the ordinance apportions on").closest("section")!);
+    const editor = within(screen.getByText("Apportionment values").closest("section")!);
     for (const [label, value] of [["Recipient", "recipient"], ["Basis", "lane_miles"],
       ["Vintage", "2025 road report"], ["Figure", "12.25"], ["Where it came from", "Certified Q1 report"]]) {
       fireEvent.change(editor.getByLabelText(label), { target: { value } });
@@ -138,7 +138,7 @@ describe("filing and allocating under the same period rule", () => {
     await showFund();
     expect(screen.getByLabelText("Basis").tagName).toBe("INPUT");
     if (kind === "narrative") {
-      expect(screen.getByText("The latest period uses a written description of the allocation rule")).toBeInTheDocument();
+      expect(screen.getByText("Written allocation rule for the latest period")).toBeInTheDocument();
     }
     fireEvent.change(screen.getByLabelText("Figures for period"), { target: { value: "p0" } });
     expect(screen.getByLabelText("Basis").tagName).toBe(kind === "no rule" ? "INPUT" : "SELECT");
@@ -164,7 +164,7 @@ describe("filing and allocating under the same period rule", () => {
 
   it("keeps the three wide tables reachable by keyboard, including empty records", async () => {
     await showFund();
-    for (const name of ["What the fund has received", "The figures the ordinance apportions on", "Maintenance of effort"]) {
+    for (const name of ["Fund receipts", "Apportionment values", "Maintenance of effort"]) {
       const region = screen.getByRole("region", { name });
       expect(region.tabIndex).toBe(0);
       expect(within(region).getByRole("table")).toBeInTheDocument();
@@ -202,7 +202,7 @@ describe("filing and allocating under the same period rule", () => {
     async (table) => {
       failure = table;
       await showFund();
-      expect(screen.getByText("The fund records are incomplete")).toBeVisible();
+      expect(screen.getByText("Fund records unavailable")).toBeVisible();
       expect(screen.getByText(/before filing a claim, reviewing balances or changing the ordinance/)).toBeVisible();
       expect(screen.queryByRole("button", { name: "Record this version" })).toBeNull();
       expect(screen.queryByLabelText("This version takes effect")).toBeNull();
@@ -352,8 +352,8 @@ describe("filing and allocating under the same period rule", () => {
   it("withholds totals and the composer when the primary claim read fails", async () => {
     failure = "measure_claims";
     await showFund();
-    expect(screen.getByText("The fund records are incomplete")).toBeInTheDocument();
-    expect(screen.queryByText("File a claim")).toBeNull();
+    expect(screen.getByText("Fund records unavailable")).toBeInTheDocument();
+    expect(screen.queryByText("New fund claim")).toBeNull();
     expect(screen.queryByText("Claims against the fund")).toBeNull();
   });
 });

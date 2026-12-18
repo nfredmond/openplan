@@ -130,7 +130,7 @@ function CreationForm({ actorId, workspaceId, canWrite, descriptorHashes }: Prop
   }
 
   return <section className="min-w-0 rounded-xl border border-border bg-card p-4 md:p-6" aria-labelledby="create-plan-title">
-    <h2 id="create-plan-title" className="text-lg font-semibold">Start a land use plan</h2>
+    <h2 id="create-plan-title" className="min-w-0 break-words [overflow-wrap:anywhere] text-lg font-semibold">New land use plan</h2>
     <p className="mt-2 max-w-prose text-sm text-muted-foreground">Identify the area and responsible bodies for this plan. Your office location does not select its law. Start with unresolved requirements or assess a sourced checklist for this plan.</p>
     {!canWrite ? <p className="mt-3 text-sm">Current staff write access is required to create or retry a plan.</p> : null}
     {form ? <div className="mt-6 space-y-6">
@@ -165,7 +165,7 @@ function CreationForm({ actorId, workspaceId, canWrite, descriptorHashes }: Prop
     {error ? <p role="alert" className="mt-4 text-sm text-destructive">{error}</p> : null}
     {notice ? <p role="status" className="mt-4 text-sm">{notice}</p> : null}
     <div className="mt-6 space-y-3 border-t border-border pt-4">
-      <h3 className="font-medium">Saved creation copies</h3>
+      <h3 className="min-w-0 break-words [overflow-wrap:anywhere] font-medium">Saved creation copies</h3>
       <p className="max-w-prose text-sm text-muted-foreground">Drafts and requests stay in this browser for this account and workspace. Opening this page sends nothing. Retry an unconfirmed request or stop it before starting another plan. Stopping returns the existing plan if creation already succeeded; it never deletes a plan.</p>
       <label className="block text-sm">Import a creation copy<input type="file" accept=".json,application/json" disabled={locked} className="mt-1 block w-full text-sm" onChange={event => {
         const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; if (!file) return;

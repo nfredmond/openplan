@@ -596,7 +596,7 @@ describe("public RTP document page — a failed gate read may not 404", () => {
     await renderPage();
 
     expect(notFoundMock).not.toHaveBeenCalled();
-    expect(screen.getByText(/This plan could not be loaded/)).toBeTruthy();
+    expect(screen.getByText(/Plan unavailable/)).toBeTruthy();
     expect(
       screen.getByText(/does not mean the plan is missing, unpublished, or withdrawn/)
     ).toBeTruthy();
@@ -617,7 +617,7 @@ describe("public RTP document page — a failed gate read may not 404", () => {
 
     await renderPage();
 
-    expect(screen.queryByText(/This plan could not be loaded/)).toBeNull();
+    expect(screen.queryByText(/Plan unavailable/)).toBeNull();
     expect(screen.getByText("Example Region RTP 2050")).toBeTruthy();
     // The review window survives the fallback — it is the reason the fallback
     // exists, since a resident reading a draft during review needs the deadline.
@@ -638,7 +638,7 @@ describe("public RTP document page — a failed gate read may not 404", () => {
     await renderPage();
 
     expect((selectCalls["rtp_cycles"] ?? []).length).toBe(1);
-    expect(screen.getByText(/This plan could not be loaded/)).toBeTruthy();
+    expect(screen.getByText(/Plan unavailable/)).toBeTruthy();
   });
 
   it("never shows the database's own message on the failure shell", async () => {
@@ -693,7 +693,8 @@ describe("public RTP document page — the chapters are the document", () => {
 
     expect(screen.getByText("Vision, goals, and policy framework")).toBeTruthy();
     // The markdown was rendered, not printed: `## Our goals` became a heading.
-    const heading = container.querySelector(".chapter-markdown h2");
+    expect(screen.getByRole("heading", { level: 3, name: "Vision, goals, and policy framework" })).toBeTruthy();
+    const heading = container.querySelector(".chapter-markdown h4");
     expect(heading?.textContent).toBe("Our goals");
     expect(screen.getByText(/Safer streets and fewer miles driven/)).toBeTruthy();
     expect(screen.queryByText(/## Our goals/)).toBeNull();
@@ -711,7 +712,7 @@ describe("public RTP document page — the chapters are the document", () => {
 
     await renderPage();
 
-    expect(screen.getByText(/The chapters of this plan could not be read/)).toBeTruthy();
+    expect(screen.getByText(/Chapters unavailable/)).toBeTruthy();
     expect(screen.getByText(/not because the plan has none/)).toBeTruthy();
     // The claim a reader would otherwise be left with.
     expect(screen.queryByText(/No chapters have been published for this plan yet/)).toBeNull();
@@ -727,7 +728,7 @@ describe("public RTP document page — the chapters are the document", () => {
     await renderPage();
 
     expect(screen.getByText(/No chapters have been published for this plan yet/)).toBeTruthy();
-    expect(screen.queryByText(/The chapters of this plan could not be read/)).toBeNull();
+    expect(screen.queryByText(/Chapters unavailable/)).toBeNull();
   });
 });
 
@@ -783,14 +784,14 @@ describe("public RTP document page — a resident is never left guessing whether
 
     await renderPage();
 
-    expect(screen.getByText(/The recorded status and the recorded dates disagree/)).toBeTruthy();
+    expect(screen.getByText(/Public review record conflict/)).toBeTruthy();
     expect(screen.getByText(/Contact the agency before relying on either/)).toBeTruthy();
   });
 
   it("raises no contradiction when status and dates agree", async () => {
     await renderPage();
 
-    expect(screen.queryByText(/The recorded status and the recorded dates disagree/)).toBeNull();
+    expect(screen.queryByText(/Public review record conflict/)).toBeNull();
   });
 });
 
@@ -820,7 +821,7 @@ describe("public RTP document page — the fiscal verdict is never computed from
     // $1,000,000 of revenue and publishes "Fiscally constrained" on a public
     // page, on the strength of a broken query.
     expect(screen.queryAllByText("Fiscally constrained")).toEqual([]);
-    expect(screen.getByText(/The financial summary could not be assembled/)).toBeTruthy();
+    expect(screen.getByText(/Financial summary unavailable/)).toBeTruthy();
     expect(screen.getByText(/could report this plan as affordable when it is not/)).toBeTruthy();
     // And the project list says the same thing in its own terms.
     expect(screen.getByText(/The project lists could not be read/)).toBeTruthy();
@@ -833,7 +834,7 @@ describe("public RTP document page — the fiscal verdict is never computed from
     await renderPage();
 
     expect(screen.queryAllByText("Fiscally constrained")).toEqual([]);
-    expect(screen.getByText(/The financial summary could not be assembled/)).toBeTruthy();
+    expect(screen.getByText(/Financial summary unavailable/)).toBeTruthy();
   });
 
   it("computes nothing when the horizon bands failed", async () => {
@@ -842,7 +843,7 @@ describe("public RTP document page — the fiscal verdict is never computed from
     await renderPage();
 
     expect(screen.queryAllByText("Fiscally constrained")).toEqual([]);
-    expect(screen.getByText(/The financial summary could not be assembled/)).toBeTruthy();
+    expect(screen.getByText(/Financial summary unavailable/)).toBeTruthy();
   });
 
   /**
@@ -925,7 +926,7 @@ describe("public RTP document page — a failed read is disclosed, never rendere
 
     await renderPage();
 
-    expect(screen.getByText(/Part of this plan could not be loaded/)).toBeTruthy();
+    expect(screen.getByText(/Partial plan data unavailable/)).toBeTruthy();
     expect(screen.getByText(/could not read the chapters of this plan/)).toBeTruthy();
     expect(screen.getByText(/would not mean the records are absent/)).toBeTruthy();
   });
@@ -943,7 +944,7 @@ describe("public RTP document page — a failed read is disclosed, never rendere
   it("stays silent when every read succeeded", async () => {
     await renderPage();
 
-    expect(screen.queryByText(/Part of this plan could not be loaded/)).toBeNull();
+    expect(screen.queryByText(/Partial plan data unavailable/)).toBeNull();
     expect(screen.queryByText(/could not be read/)).toBeNull();
     expect(screen.queryByText(/could not be assembled/)).toBeNull();
   });

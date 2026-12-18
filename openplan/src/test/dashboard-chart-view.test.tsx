@@ -82,7 +82,7 @@ describe("choosing which figures appear", () => {
   it("falls back to the default when a stored choice names nothing this release knows", () => {
     window.localStorage.setItem(dashboardChartStorageKey(USER, WORKSPACE), "a-chart-from-the-future");
     renderView();
-    expect(screen.getByRole("heading", { name: "Money drawn against each award" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Invoiced amounts by award" })).toBeInTheDocument();
     expect(screen.queryByText(/No charts are switched on/i)).not.toBeInTheDocument();
   });
 
@@ -93,9 +93,9 @@ describe("choosing which figures appear", () => {
     );
     renderView();
 
-    expect(screen.getByRole("heading", { name: "Money drawn against each award" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Invoiced amounts by award" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Composite score by run" })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Corridor runs per month" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Corridor runs by month" })).not.toBeInTheDocument();
   });
 
   it("remembers a figure being switched off, for this person and this workspace", () => {
@@ -104,7 +104,7 @@ describe("choosing which figures appear", () => {
     fireEvent.click(screen.getByTestId("dashboard-chart-picker-toggle"));
     fireEvent.click(screen.getByTestId("dashboard-chart-toggle-comments-received"));
 
-    expect(screen.queryByRole("heading", { name: "Comments coming in" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Cumulative public comments" })).not.toBeInTheDocument();
     const stored = window.localStorage.getItem(dashboardChartStorageKey(USER, WORKSPACE));
     expect(stored).not.toBeNull();
     expect(stored).not.toContain("comments-received");
@@ -204,7 +204,7 @@ describe("a figure a screen reader can read", () => {
     window.localStorage.setItem(dashboardChartStorageKey(USER, WORKSPACE), "runs-per-month");
     renderView();
 
-    const label = screen.getByRole("img", { name: /Corridor runs per month/i }).getAttribute("aria-label");
+    const label = screen.getByRole("img", { name: /Corridor runs by month/i }).getAttribute("aria-label");
     expect(label).toContain("Jun: 1");
     expect(label).toContain("Jul: 4");
     expect(label).toContain("Aug: 2");

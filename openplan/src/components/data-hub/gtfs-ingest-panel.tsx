@@ -788,7 +788,7 @@ export function GtfsIngestPanel({
       <div className="module-section-header">
         <div className="module-section-heading">
           <p className="module-section-label">Transit feeds (GTFS)</p>
-          <h2 className="module-section-title">Bring an agency&apos;s published schedule into this workspace</h2>
+          <h2 className="module-section-title">Published transit schedules</h2>
           <p className="module-section-description">
             OpenPlan reads a GTFS feed and keeps how often service runs, trip counts, headways and a derived peak
             hour. It deliberately does not store individual departure times, so it can never tell a rider when the
@@ -884,7 +884,7 @@ export function GtfsIngestPanel({
                 {caveats.length > 0 && (
                   <details className="mt-2 text-sm text-muted-foreground">
                     <summary className="cursor-pointer">
-                      What every number from this feed comes with ({caveats.length})
+                      Feed sources and limitations ({caveats.length})
                     </summary>
                     <ul className="mt-2 list-disc space-y-1 pl-5">
                       {caveats.map((caveat) => (
@@ -1387,7 +1387,7 @@ function CatalogOutcome({
 function Disclosure({ disclosure, catalogUrl }: { disclosure: CatalogDisclosure; catalogUrl: string }) {
   return (
     <details className="mt-3 text-sm text-muted-foreground" data-testid="catalog-disclosure">
-      <summary className="cursor-pointer">What this search did not show you</summary>
+      <summary className="cursor-pointer">Catalog search limitations</summary>
       <ul className="mt-2 list-disc space-y-1 pl-5">
         {disclosureLines(disclosure).map((line) => (
           <li key={line}>{line}</li>

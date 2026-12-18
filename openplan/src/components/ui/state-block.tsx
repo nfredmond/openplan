@@ -29,10 +29,12 @@ export function StateBlock({
   compact = false,
   className,
   tone = "neutral",
+  titleAs: Title = "p",
   testId,
 }: BaseStateProps & {
   icon?: React.ReactNode;
   tone?: StateTone;
+  titleAs?: "p" | "h1" | "h2" | "h3";
   detail?: React.ReactNode;
   testId?: string;
 }) {
@@ -96,7 +98,7 @@ export function StateBlock({
         </span>
 
         <div className="min-w-0 space-y-1">
-          <p className={cn("font-semibold tracking-tight", compact ? "text-sm" : "text-base")}>{title}</p>
+          <Title className={cn("font-semibold tracking-tight", Title === "h1" ? "text-2xl" : compact ? "text-sm" : "text-base")}>{title}</Title>
           {description ? <p className={cn(compact ? "text-xs" : "text-sm", styles.description)}>{description}</p> : null}
           {detail ? <div className={cn("pt-0.5", styles.description)}>{detail}</div> : null}
         </div>

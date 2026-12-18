@@ -543,7 +543,7 @@ export default async function ModelDetailPage({
       title: "Dataset links",
       unavailable: linkedDatasetsUnreadable ? unreadableCopy(datasetLinkIds.length, "dataset") : null,
       count: linkedDatasetsUnreadable ? datasetLinkIds.length : linkedDatasetsResult.data?.length ?? 0,
-      emptyCopy: "Attach datasets to make the model input basis traceable from Data Hub forward.",
+      emptyCopy: "Attach datasets to make the model input basis traceable from Data hub forward.",
       records: ((linkedDatasetsResult.data ?? []) as Array<{
         id: string;
         name: string | null;
@@ -885,7 +885,7 @@ export default async function ModelDetailPage({
         {countyRunsUnreadable ? (
           <StateBlock
             tone="warning"
-            title="Screening status could not be verified"
+            title="Screening status unverified"
             description="The county screening runs for this workspace could not be read, so this page cannot say whether a validated screening run exists. Treat modeling output here as prototype-only until it can."
             action={
               <Link
@@ -975,7 +975,7 @@ export default async function ModelDetailPage({
                 <p className="module-summary-label">Datasets</p>
                 <p className="module-summary-value">{linkSetUnreadable ? "—" : linkageCounts.datasets}</p>
                 <p className="module-summary-detail">
-                  {linkSetUnreadable ? "Link set unreadable." : "Linked Data Hub records."}
+                  {linkSetUnreadable ? "Link set unreadable." : "Linked Data hub records."}
                 </p>
               </div>
               <div className="module-summary-card">

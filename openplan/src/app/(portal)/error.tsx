@@ -25,7 +25,7 @@ export default function PortalError({
   return (
     <div className="mx-auto flex min-h-dvh max-w-xl flex-col justify-center px-6 py-16">
       <div role="alert" className="space-y-3">
-        <h1 className="text-xl font-semibold text-foreground">This page did not load.</h1>
+        <h1 className="text-xl font-semibold text-foreground">Page unavailable</h1>
         <p className="text-base leading-7 text-muted-foreground">
           Please try loading this page again in a moment.
         </p>

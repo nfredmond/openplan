@@ -79,7 +79,7 @@ export function DashboardInsights({ userId, workspaceId, series }: DashboardInsi
     <section className="dashboard-panel" aria-labelledby="dashboard-charts" data-testid="dashboard-insights">
       <header className="dashboard-panel-header">
         <h2 id="dashboard-charts" className="dashboard-panel-title">
-          Charts
+          Workspace charts
         </h2>
         <DashboardChartPicker selected={selected} onChange={choose} />
       </header>

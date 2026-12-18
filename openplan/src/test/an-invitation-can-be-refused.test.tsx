@@ -81,7 +81,7 @@ describe("an invitation can be refused", () => {
     await renderPage();
 
     // The four facts a person needs to decide, none of which the old flow showed.
-    expect(screen.getByText(/Join City of Example/i)).toBeInTheDocument();
+    expect(screen.getByText(/Invitation to City of Example/i)).toBeInTheDocument();
     expect(screen.getByText(/Create and edit workspace content/i)).toBeInTheDocument();
     expect(screen.getByText("planner@city.example")).toBeInTheDocument();
     expect(screen.getByText("director@city.example")).toBeInTheDocument();
@@ -196,7 +196,7 @@ describe("an invitation can be refused", () => {
 
     await renderPage();
 
-    expect(screen.getByText(/Join this workspace/i)).toBeInTheDocument();
+    expect(screen.getByText(/Workspace invitation/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /accept and join/i })).toBeInTheDocument();
   });
 });

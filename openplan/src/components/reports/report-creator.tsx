@@ -265,7 +265,7 @@ export function ReportCreator({
     steps: [
       {
         id: "project",
-        title: "Which project is this report about?",
+        title: "Source project",
         hint: "Reports live on a project, so the packet and its history stay with the work.",
         fields: [
           {
@@ -337,7 +337,7 @@ export function ReportCreator({
       },
       {
         id: "about",
-        title: "What kind of report, and what should it be called?",
+        title: "Report type and title",
         hint: "The type decides which sections the packet starts with. You can leave the name to us.",
         fields: [
           { name: "reportType", label: "Report type", required: true },
@@ -386,7 +386,7 @@ export function ReportCreator({
       },
       {
         id: "evidence",
-        title: "What analysis should this report cite?",
+        title: "Analysis citations",
         hint: "Optional. You can attach analysis later, and a report with nothing attached simply makes no modelling claims.",
         fields: [
           { name: "modelingCountyRunId", label: "Modeling evidence" },

@@ -250,9 +250,7 @@ export function PublicMapFeedPanel({
               {selected.submittedBy ? <span>{selected.submittedBy}</span> : null}
             </p>
             {/* A resident's own words: no `lang`, because nobody recorded which language they wrote in. */}
-            {selected.title ? (
-              <h3 className="mt-2 text-base font-semibold leading-snug text-foreground">{selected.title}</h3>
-            ) : null}
+            <h2 className="mt-2 text-base font-semibold leading-snug text-foreground">{selected.title || t("portal.feedOpen")}</h2>
             <p className="mt-1.5 whitespace-pre-wrap text-sm leading-relaxed text-foreground">{selected.body}</p>
             {selected.photoUrl ? (
               // eslint-disable-next-line @next/next/no-img-element -- short-TTL signed URL from a private bucket
@@ -291,9 +289,9 @@ export function PublicMapFeedPanel({
             */}
             {selected.teamResponses && selected.teamResponses.length > 0 ? (
               <section className="mt-5 space-y-3 border-t border-border/60 pt-4" data-testid="portal-feed-team-response">
-                <h4 className="text-xs font-semibold text-muted-foreground">
+                <h3 className="text-xs font-semibold text-muted-foreground">
                   {t("portal.feedTeamResponse")}
-                </h4>
+                </h3>
                 {selected.teamResponses.map((response) => (
                   <div key={response.id}>
                     <OperatorLine
@@ -313,9 +311,9 @@ export function PublicMapFeedPanel({
 
             {selected.replies && selected.replies.length > 0 ? (
               <section className="mt-5 border-t border-border/60 pt-4" data-testid="portal-feed-replies">
-                <h4 className="text-xs font-semibold text-muted-foreground">
+                <h3 className="text-xs font-semibold text-muted-foreground">
                   {t("portal.feedReplies", { count: formatPortalNumber(selected.replies.length, bcp47) })}
-                </h4>
+                </h3>
                 <ul className="mt-2 space-y-3">
                   {selected.replies.map((reply) => (
                     <li key={reply.id} className="border-s-2 border-border ps-3">

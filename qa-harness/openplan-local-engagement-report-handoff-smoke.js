@@ -441,7 +441,7 @@ async function main() {
     const packetPanel = page.locator('[data-page-tab-panel="packet"][data-page-tab-panel-state="open"]');
     await packetPanel.getByText(/Latest report preview/i).waitFor({ timeout: 30000 });
 
-    const iframe = packetPanel.locator('iframe[title="Latest report artifact preview"]');
+    const iframe = packetPanel.locator('iframe[title="Latest report preview"]');
     await iframe.waitFor({ timeout: 30000 });
     const srcDoc = (await iframe.getAttribute('srcdoc')) || '';
     for (const expected of [

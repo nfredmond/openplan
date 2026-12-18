@@ -183,7 +183,7 @@ function BundleReviewDialog({
       <div className="flex max-h-[92dvh] flex-col">
         <header className="flex items-start justify-between gap-4 border-b border-border px-5 py-4">
           <div>
-            <h2 id={titleId} className="text-lg font-semibold">Review project evidence bundle</h2>
+            <h2 id={titleId} className="text-lg font-semibold">Project evidence review</h2>
             <p id={detailId} className="mt-1 max-w-3xl text-sm text-muted-foreground">
               Choose the files to freeze beside the project details, source history, modeling evidence, and GeoPackage.
               This creates a retained snapshot. It does not approve, adopt, or publish anything.
@@ -420,7 +420,7 @@ export function ProjectEvidenceBundlePanel({ projectId, canGenerate }: { project
     <div className="mb-6 rounded-[0.5rem] border border-border bg-muted/20 p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-sm font-semibold">Frozen project handoff</p>
+          <h3 className="text-sm font-semibold">Project evidence bundles</h3>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
             Review candidate files, freeze their source history and gaps, then download one standard ZIP.
           </p>

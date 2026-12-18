@@ -252,7 +252,7 @@ export function CampaignPublishFlow({
   ) : null;
 
   const errorBlock = error ? (
-    <StateBlock tone="danger" title="That step did not save" description={error} compact />
+    <StateBlock tone="danger" title="Unsaved publication settings" description={error} compact />
   ) : null;
 
   if (portalState.isPubliclyReachable) {
@@ -263,8 +263,7 @@ export function CampaignPublishFlow({
       <article id="campaign-publish-flow" className="module-section-surface" data-testid="campaign-publish-flow">
         <div className="module-section-header">
           <div className="module-section-heading">
-            <p className="module-section-label">Publish</p>
-            <h2 className="module-section-title">The public page is live</h2>
+            <h3 className="module-section-title">Live public page</h3>
             <p className="module-section-description">
               {portalState.label}. {portalState.detail}
             </p>
@@ -322,11 +321,10 @@ export function CampaignPublishFlow({
     <article id="campaign-publish-flow" className="module-section-surface" data-testid="campaign-publish-flow">
       <div className="module-section-header">
         <div className="module-section-heading">
-          <p className="module-section-label">Publish</p>
-          <h2 className="module-section-title">Steps to publish</h2>
+          <h3 className="module-section-title">Publication checklist</h3>
           <p className="module-section-description">
             {portalReadiness.completeCount} of {portalReadiness.totalChecks} steps complete. Residents can open the
-            link once every step is done.
+            link when the campaign is active. Setting the map view is optional.
           </p>
         </div>
         <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-violet-500/12 text-violet-700 dark:text-violet-300">
@@ -338,7 +336,7 @@ export function CampaignPublishFlow({
         {stepOrder.map((id) => {
           if (id === "preview") {
             return (
-              <PublishStep key={id} id={id} state="optional" marker={<Eye className="h-3.5 w-3.5" />} title="Preview as a resident">
+              <PublishStep key={id} id={id} state="optional" marker={<Eye className="h-3.5 w-3.5" />} title="Public page preview">
                 {previewLink}
               </PublishStep>
             );
@@ -500,7 +498,7 @@ function PublishStep({
           {marker}
         </span>
         <div className="min-w-0 flex-1 space-y-2">
-          <p className="text-sm font-semibold text-foreground">{title}</p>
+          <h4 className="text-sm font-semibold text-foreground">{title}</h4>
           {children}
         </div>
       </div>

@@ -26,8 +26,8 @@ const publicPostureSurfaces: PublicPostureSurface[] = [
       */
       /Free, open-source planning software/i,
       /city and county planners, MPOs and RTPAs, tribes, non-profits and consultants/i,
-      /No plans, no per-seat pricing, no limit you have to pay to lift/i,
-      /no payment step anywhere in the software/i,
+      /no paid tier, per-seat charge/i,
+      /no paid tier, per-seat charge or payment step/i,
       /<nav\b[^>]*\baria-label="Source code and license"/i,
       /https:\/\/github\.com\/nfredmond\/openplan\/blob\/main\/LICENSE/i,
     ],
@@ -36,7 +36,8 @@ const publicPostureSurfaces: PublicPostureSurface[] = [
     route: "/legal",
     sourcePath: "src/app/(public)/legal/page.tsx",
     requiredMarkers: [
-      /Open-source license boundary/i,
+      /Open-source license/i,
+      /does not grant rights to Nat Ford trademarks/i,
       /No paid tier/i,
       /free to use and free to self-host/i,
       /no feature is withheld pending an upgrade/i,
@@ -46,9 +47,10 @@ const publicPostureSurfaces: PublicPostureSurface[] = [
     route: "/terms",
     sourcePath: "src/app/(public)/terms/page.tsx",
     requiredMarkers: [
-      /Apache-2\.0 software, free to use and to self-host/i,
+      /free to use and to self-host under the Apache-2\.0 license/i,
       /do not replace or narrow the Apache-2\.0 license/i,
-      /No paid tier, no gated features/i,
+      /no paid tier/i,
+      /No feature requires a paid upgrade/i,
       /not a consumer analytics product and is not sold as one/i,
     ],
   },
@@ -56,7 +58,8 @@ const publicPostureSurfaces: PublicPostureSurface[] = [
     route: "/examples",
     sourcePath: "src/app/(public)/examples/page.tsx",
     requiredMarkers: [
-      /not a product tour and not a forecasting claim/i,
+      /This run cannot support a traffic forecast or a planning decision/i,
+      /The record describes that run only/i,
       /legal notice/i,
       /Create your free workspace/i,
     ],

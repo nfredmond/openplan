@@ -460,12 +460,12 @@ async function main() {
         await clickText(portal, 'button', 'Next', { exact: true });
         await portal.waitForSelector('#portal-body', { visible: true });
         await portal.type('#portal-body', text);
-        await clickText(portal, 'button', '5. Send it');
+        await clickText(portal, 'button', '5. Final review');
       } else if (how === 'pointer') {
-        await clickText(portal, 'button', '2. Say what you think');
+        await clickText(portal, 'button', '2. Your comment');
         await portal.waitForSelector('#portal-body', { visible: true });
         await portal.type('#portal-body', text);
-        await clickText(portal, 'button', '5. Send it');
+        await clickText(portal, 'button', '5. Final review');
       } else {
         // Keyboard only: Tab, arrow keys, Enter and Space; no pointer event.
         const active = () => portal.evaluate(() => {

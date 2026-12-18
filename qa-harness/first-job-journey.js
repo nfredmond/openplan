@@ -607,10 +607,10 @@ async function main() {
         await portal.setViewport({ width: 1440, height: 1000 });
         await portal.goto(new URL(ids.portalPath, origin).href, { waitUntil: 'domcontentloaded', timeout: 120000 });
         await settle(portal);
-        await clickText(portal, 'button', '2. Say what you think');
+        await clickText(portal, 'button', '2. Your comment');
         await portal.waitForSelector('#portal-body');
         await portal.type('#portal-body', text);
-        await clickText(portal, 'button', '5. Send it');
+        await clickText(portal, 'button', '5. Final review');
         await sleep(800);
         const shareToken = ids.portalPath.split('/').pop();
         const sent = portal.waitForResponse((r) => r.url().includes(`/api/engage/${shareToken}/submit`) && r.request().method() === 'POST', { timeout: 60000 });

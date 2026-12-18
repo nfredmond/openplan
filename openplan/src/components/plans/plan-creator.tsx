@@ -71,7 +71,7 @@ export function PlanCreator({ projects }: { projects: ProjectOption[] }) {
     () => [
       {
         id: "identity",
-        title: "What is this plan?",
+        title: "Plan identity",
         hint: "A name your colleagues would recognise, and what kind of plan it is.",
         fields: [
           {
@@ -89,7 +89,7 @@ export function PlanCreator({ projects }: { projects: ProjectOption[] }) {
               <Input {...flow.text("title")} placeholder="Downtown safety action plan" />
             </GuidedFlowRow>
 
-            <GuidedFlowRow flow={flow} name="planType" label="What kind of plan is it?">
+            <GuidedFlowRow flow={flow} name="planType" label="Plan type">
               <select className={selectClassName} {...flow.text("planType")}>
                 {PLAN_TYPE_OPTIONS.map((option) => (
                   <option key={option.value} value={option.value}>
@@ -102,7 +102,7 @@ export function PlanCreator({ projects }: { projects: ProjectOption[] }) {
             <GuidedFlowRow
               flow={flow}
               name="status"
-              label="Where is it up to?"
+              label="Plan status"
               hint="You can change this any time."
             >
               <select className={selectClassName} {...flow.text("status")}>
@@ -118,7 +118,7 @@ export function PlanCreator({ projects }: { projects: ProjectOption[] }) {
       },
       {
         id: "place",
-        title: "What does it cover?",
+        title: "Plan area and horizon",
         hint: "Both optional. Linking a project now means the project page can find this plan later.",
         fields: [
           { name: "projectId", label: "a project" },
@@ -156,7 +156,7 @@ export function PlanCreator({ projects }: { projects: ProjectOption[] }) {
             <GuidedFlowRow
               flow={flow}
               name="geographyLabel"
-              label="Which area does it cover?"
+              label="Planning area"
               hint="Optional. In your own words: a corridor, a downtown, a whole county."
             >
               <Input
@@ -168,7 +168,7 @@ export function PlanCreator({ projects }: { projects: ProjectOption[] }) {
             <GuidedFlowRow
               flow={flow}
               name="horizonYear"
-              label="What year does it look ahead to?"
+              label="Horizon year"
               hint="Optional."
             >
               <Input {...flow.text("horizonYear")} type="number" placeholder="2035" />
@@ -178,7 +178,7 @@ export function PlanCreator({ projects }: { projects: ProjectOption[] }) {
       },
       {
         id: "summary",
-        title: "Anything to note?",
+        title: "Plan summary",
         hint: "Optional, and easy to add later from the plan's own page.",
         fields: [{ name: "summary", label: "a summary" }],
         render: (flow) => (

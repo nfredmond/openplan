@@ -79,7 +79,7 @@ export function RecipientComposer({
 
   return (
     <section className="rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
-      <h2 className="text-base font-semibold">Who claims against this measure</h2>
+      <h2 className="text-base font-semibold">Fund recipients</h2>
       <p className="mt-1 text-sm text-muted-foreground">
         What a recipient may claim for comes from the ordinance&rsquo;s own categories, never from what kind of
         body it is.

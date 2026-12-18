@@ -271,7 +271,7 @@ describe("a closed campaign's public page", () => {
     const { container } = render(await PublicEngagementMapPage(pageArgs(TOKEN, "en")));
 
     const notice = screen.getByTestId("closed-campaign-notice");
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("This comment period has ended.");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Closed for comments");
     expect(notice.textContent).toContain("Comments are no longer being accepted.");
     expect(notice.textContent).toContain(
       "contact the city, county, tribal government or agency that sent you this link"
@@ -298,7 +298,7 @@ describe("a closed campaign's public page", () => {
     const { container } = render(await PublicEngagementMapPage(pageArgs(TOKEN, "es")));
 
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-      "Este período de comentarios ha terminado."
+      "Período de comentarios cerrado"
     );
     const notice = screen.getByTestId("closed-campaign-notice");
     expect(notice.textContent).toContain("Ya no se aceptan comentarios.");
@@ -317,7 +317,7 @@ describe("a closed campaign's public page", () => {
     for (const metadataFor of [mapPageMetadata, aboutPageMetadata]) {
       const metadata = await metadataFor(pageArgs(TOKEN, "en"));
 
-      expect(metadata.title).toBe("This comment period has ended.");
+      expect(metadata.title).toBe("Closed for comments");
       const serialized = JSON.stringify(metadata);
       for (const text of CAMPAIGN_CONTENT) expect(serialized).not.toContain(text);
     }

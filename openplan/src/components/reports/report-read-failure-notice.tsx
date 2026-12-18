@@ -29,7 +29,7 @@ export function ReportReadFailureDisclosure({ reads }: { reads: ReadFailureLog }
     <ReadFailureNotice
       className="mb-4"
       reads={reads}
-      title="Part of this report could not be read"
+      title="Partial report data unavailable"
     />
   );
 }
@@ -46,11 +46,11 @@ export function ReportUnreadableShell({ message }: { message?: string | null }) 
     <section className="space-y-6">
       <header className="space-y-2">
         <p className="text-xs font-semibold text-muted-foreground">Report</p>
-        <h1 className="text-3xl font-semibold tracking-tight">This report could not be opened</h1>
+        <h1 className="text-3xl font-semibold tracking-tight">Report unavailable</h1>
       </header>
       <StateBlock
         tone="danger"
-        title="The report record could not be read"
+        title="Report loading error"
         description={`Nothing on this page could be loaded, because everything below is scoped to this report. This is a failed read, not a finding that the report was deleted or that it never existed. Reload, and if it persists give an operator this message: ${
           message ?? "no message reported"
         }`}

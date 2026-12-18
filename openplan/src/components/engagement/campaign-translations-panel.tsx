@@ -355,7 +355,7 @@ export function CampaignTranslationsPanel({
         history = (await response.json()).history;
       }
       const pending = prepareRetainedPublication({ userId, workspaceId, campaignId }, viewed, fieldIds, reason, history);
-      const approved = await confirm({ headline: "Publish this retained output to the public portal?", consequence: PUBLISH_MACHINE_CONSEQUENCE,
+      const approved = await confirm({ headline: "Translation publication", prompt: "Publish this retained output to the public portal?", consequence: PUBLISH_MACHINE_CONSEQUENCE,
         confirmLabel: "Publish as a machine translation", cancelLabel: "Not yet", tone: "caution" });
       if (approved) await writes.submit(pending);
       setState({ busy: null, error: null, notice: null });
@@ -364,7 +364,8 @@ export function CampaignTranslationsPanel({
 
   async function accept(keys: string[]) {
     const confirmed = await confirm({
-      headline: "Accept this wording as your agency's own?",
+      headline: "Agency translation approval",
+      prompt: "Accept this wording as your agency's own?",
       consequence: ACCEPT_CONSEQUENCE,
       confirmLabel: "Accept this wording",
       cancelLabel: "Not yet",
@@ -377,7 +378,8 @@ export function CampaignTranslationsPanel({
   async function withdraw(field: CampaignTranslatableField, targetLocale: string = locale) {
     const languageName = isPortalLocale(targetLocale) ? TRANSLATION_LANGUAGE_LABELS[targetLocale] : targetLocale;
     const confirmed = await confirm({
-      headline: `Withdraw the ${languageName} translation of “${field.label}”?`,
+      headline: "Translation withdrawal",
+      prompt: `Withdraw the ${languageName} translation of “${field.label}”?`,
       consequence: `This removes the translation from the public portal. Its words and the reason remain in private history.`,
       confirmLabel: "Withdraw this translation",
     });
@@ -408,10 +410,9 @@ export function CampaignTranslationsPanel({
       <div className="module-section-header">
         <div className="module-section-heading">
           <p className="module-section-label">Language access</p>
-          <h2 className="module-section-title">Publish this campaign in your community&rsquo;s languages</h2>
+          <h2 className="module-section-title">Public page translations</h2>
           <p className="module-section-description">
-            OpenPlan can already translate what residents tell you. This is where you translate what you
-            ask them: the campaign title, the topics, the survey questions, the updates you publish back.
+            Translate the title, topics, survey questions and public updates.
             Anything you write here is published as your agency&rsquo;s own wording. A machine translation is
             published with a caveat saying so, until someone here accepts it.
           </p>

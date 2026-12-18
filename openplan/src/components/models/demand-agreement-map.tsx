@@ -483,7 +483,7 @@ export function DemandAgreementMap({ geojsonUrl }: { geojsonUrl: string }) {
   } else if (currentLoadState.decision.status === "withhold_links") {
     content = (
       <section className="p-6" data-testid="demand-agreement-map-withheld" role="status">
-        <h3 className="text-sm font-semibold text-zinc-100">Individual-link map withheld</h3>
+        <h4 className="text-sm font-semibold text-zinc-100">Individual-link map withheld</h4>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-zinc-300">
           {currentLoadState.decision.plannerMessage}
         </p>

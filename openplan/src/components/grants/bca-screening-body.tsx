@@ -653,7 +653,7 @@ export function BcaScreeningBody({ projects, canSave }: BcaScreeningBodyProps) {
           data-testid="bca-crash-evidence"
         >
           <p className="text-label font-semibold text-muted-foreground">
-            Observed crash evidence (linked acquisition)
+            Observed crash evidence
           </p>
           <p className="mt-2 text-sm text-foreground/90" data-testid="bca-crash-evidence-citation">
             {selectedProject.crashEvidence.suggestion.citationText}

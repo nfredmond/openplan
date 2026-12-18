@@ -114,7 +114,7 @@ export function useDecisionResolution(scope: DecisionResolutionScope, options: {
     {message && <p role="status">{message}</p>}
     {!ready && <Button type="button" variant="outline" className={buttonClass} onClick={restore}>Retry resolution recovery</Button>}
     {candidate && <section aria-label="Confirm decision recovery" className="space-y-2 rounded-lg border border-amber-400 p-3 break-words">
-      <h3 className="font-semibold">Close this retained request?</h3>
+      <h3 className="font-semibold">Retained request closure</h3>
       <p>If the link was saved, its original evidence will be recovered. Otherwise this request will be cancelled so a late retry cannot save it. Existing links and history stay unchanged.</p>
       <p>Your {candidate.intents.length === 1 ? "recovery copy will" : "two recovery copies will"} be retained with the resolution receipt. Saving a new link is a separate action.</p>
       <div className="flex flex-wrap gap-2">

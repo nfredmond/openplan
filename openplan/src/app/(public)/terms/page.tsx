@@ -1,32 +1,32 @@
-import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { buildOpenPlanPublicMetadata } from "@/lib/public-page-metadata";
+import { PolicyList, ReadingPage, TopicList } from "../reading-page";
 
-export const metadata: Metadata = {
-  // No product name here: the root layout appends it via `title.template`.
-  title: "Terms of Use",
+export const metadata = buildOpenPlanPublicMetadata({
+  path: "/terms",
+  title: "Terms of use",
   description:
     "Terms of use for OpenPlan, free and open-source Apache-2.0 civic-planning software.",
-};
+});
 
 const accessBoundaries = [
   {
-    title: "Apache-2.0 software, free to use and to self-host",
+    title: "Apache-2.0 license",
     description:
       "OpenPlan source code is provided under the Apache License, Version 2.0, unless a file says otherwise. These terms cover use of a workspace on this deployment; they do not replace or narrow the Apache-2.0 license, which governs the code itself and your right to run your own copy.",
   },
   {
-    title: "No paid tier, no gated features",
+    title: "Free workspace access",
     description:
-      "Sign-up is free and immediate, and every feature is available to every workspace. There are no plans, seats, usage quotas, or payment steps, and nothing is withheld pending an upgrade.",
+      "OpenPlan has no paid tier. There are no seat charges, paid usage quotas or payment steps. No feature requires a paid upgrade.",
   },
   {
-    title: "Internal prototype posture",
+    title: "Prototype results",
     description:
-      "Several modules (notably the behavioral modeling runtime) are labeled internal prototype only. Outputs are shared with caveats rather than as planning-grade conclusions.",
+      "Several modules (including behavioral modeling) are labeled internal prototype only. Outputs are shared with caveats rather than as planning-grade conclusions.",
   },
   {
-    title: "Traceable planning work",
+    title: "Intended users",
     description:
       "OpenPlan is designed for agencies and consulting teams that need traceable planning work. It is not a consumer analytics product and is not sold as one.",
   },
@@ -51,137 +51,25 @@ const changeExpectations = [
 
 export default function TermsPage() {
   return (
-    <div className="public-page">
-      <div className="public-page-backdrop" />
-
-      <section className="public-hero-grid">
-        <article className="public-hero">
-          <p className="public-kicker">Terms of use</p>
-          <div className="public-headline-block">
-            <h1 className="public-title">How OpenPlan is made available as free, open-source software.</h1>
-            <p className="public-lead max-w-4xl">
-              OpenPlan is built by Nat Ford Planning as free, Apache-2.0 planning software. These terms describe how a workspace on this deployment may be used, plus the safeguards that protect agencies and the communities their work serves.
-            </p>
-          </div>
-
-          <div className="public-actions">
-            <Link href="/legal" className="public-primary-link">
-              Read combined legal notice
-              <ArrowRight className="h-4 w-4" />
-            </Link>
-            <Link href="/privacy" className="public-secondary-link">
-              Privacy practices
-            </Link>
-          </div>
-        </article>
-
-        <aside className="public-rail">
-          <div>
-            <p className="public-rail-kicker">What the license covers</p>
-            <h2 className="public-rail-title">Open source, with honest limits stated.</h2>
-          </div>
-          <p className="public-rail-copy">
-            The source license, the terms for using this deployment, and the screening-grade limits on modeling output are kept separate, so an agency can see what it may reuse, what it is agreeing to here, and what still needs professional review.
-          </p>
-        </aside>
-      </section>
-
-      <section className="public-content-grid public-content-grid--balanced">
-        <article className="public-surface">
-          <div className="public-section-header">
-            <div>
-              <p className="public-section-label">Access boundaries</p>
-              <h2 className="public-section-title">What the platform is and is not right now</h2>
-            </div>
-          </div>
-          <div className="public-ledger">
-            {accessBoundaries.map((item, index) => (
-              <div key={item.title} className="public-ledger-row">
-                <div className="public-ledger-index">0{index + 1}</div>
-                <div className="public-ledger-body">
-                  <h3 className="public-ledger-title">{item.title}</h3>
-                  <p className="public-ledger-copy">{item.description}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </article>
-
-        <article className="public-surface">
-          <div className="public-section-header">
-            <div>
-              <p className="public-section-label">Permitted use</p>
-              <h2 className="public-section-title">What users may do</h2>
-            </div>
-          </div>
-          <div className="public-ledger">
-            {permittedUses.map((use, index) => (
-              <div key={use} className="public-ledger-row">
-                <div className="public-ledger-index">0{index + 1}</div>
-                <div className="public-ledger-body">
-                  <p className="public-ledger-copy text-foreground">{use}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </article>
-      </section>
-
-      <section className="public-content-grid public-content-grid--balanced">
-        <article className="public-surface">
-          <div className="public-section-header">
-            <div>
-              <p className="public-section-label">Prohibited use</p>
-              <h2 className="public-section-title">What the platform is not for</h2>
-            </div>
-          </div>
-          <div className="public-ledger">
-            {prohibitedUses.map((use, index) => (
-              <div key={use} className="public-ledger-row">
-                <div className="public-ledger-index">0{index + 1}</div>
-                <div className="public-ledger-body">
-                  <p className="public-ledger-copy text-foreground">{use}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </article>
-
-        <article className="public-surface">
-          <div className="public-section-header">
-            <div>
-              <p className="public-section-label">How these terms may change</p>
-              <h2 className="public-section-title">Release posture, not final contract</h2>
-            </div>
-          </div>
-          <div className="public-ledger">
-            {changeExpectations.map((note, index) => (
-              <div key={note} className="public-ledger-row">
-                <div className="public-ledger-index">0{index + 1}</div>
-                <div className="public-ledger-body">
-                  <p className="public-ledger-copy text-foreground">{note}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </article>
-      </section>
-
-      <section className="public-content-grid">
-        <article className="public-surface">
-          <div className="public-section-header">
-            <div>
-              <p className="public-section-label">Operator</p>
-              <h2 className="public-section-title">Nat Ford Planning</h2>
-            </div>
-            <p className="public-section-description max-w-2xl">
-              OpenPlan is built and operated by Nat Ford Planning, a transportation and urban planning firm serving agencies,
-              consulting teams, tribes, and rural communities. Questions about these terms can be directed to the operator via
-              the sign-in surface&#39;s support channel once a workspace is active.
-            </p>
-          </div>
-        </article>
-      </section>
-    </div>
+    <ReadingPage
+      title="Terms of use"
+      intro="OpenPlan is free to use and to self-host under the Apache-2.0 license. These terms apply to workspaces on this installation. The license governs your rights to the source code."
+      sections={[
+        { id: "access", title: "Software and workspace access", content: <TopicList topics={accessBoundaries} /> },
+        { id: "permitted", title: "Permitted uses", content: <PolicyList items={permittedUses} /> },
+        { id: "prohibited", title: "Prohibited uses", content: <PolicyList items={prohibitedUses} /> },
+        { id: "changes", title: "Changes to these terms", content: <PolicyList items={changeExpectations} /> },
+        {
+          id: "operator",
+          title: "Site operator",
+          content: <p>Nat Ford Planning operates this installation of OpenPlan. Direct questions about these terms to the operator.</p>,
+        },
+      ]}
+    >
+      <nav className="flex flex-wrap gap-x-6 gap-y-3" aria-label="Related policies">
+        <Link href="/legal" className="public-text-link">Legal notice</Link>
+        <Link href="/privacy" className="public-text-link">Privacy practices</Link>
+      </nav>
+    </ReadingPage>
   );
 }

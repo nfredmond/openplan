@@ -17,9 +17,10 @@ describe("contact page", () => {
     render(<ContactPage />);
 
     expect(
-      screen.getByRole("heading", { name: /Questions, bug reports, and feedback/i }),
+      screen.getByRole("heading", { level: 1, name: "Contact" }),
     ).toBeInTheDocument();
-    expect(screen.getByText(/This is not a way to get access/i)).toBeInTheDocument();
+    expect(screen.getByText(/without contacting the project/i)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Create your free workspace" })).toHaveAttribute("href", "/sign-up");
 
     // The access-request letterbox is gone: no form fields of any kind.
     expect(document.querySelector("form")).toBeNull();

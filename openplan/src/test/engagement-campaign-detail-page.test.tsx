@@ -820,10 +820,10 @@ describe("EngagementCampaignDetailPage", () => {
   it("surfaces campaign-linked packet freshness guidance and handoff readiness", async () => {
     await renderPage({ tab: "record" });
 
-    expect(screen.getByText(/Campaign handoff decision/i)).toBeInTheDocument();
+    expect(screen.getByText(/Handoff checks/i)).toBeInTheDocument();
     expect(screen.getAllByText(/Nearly ready/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/close the campaign when intake is complete/i)).toBeInTheDocument();
-    expect(screen.getByText(/Reports built on this campaign/i)).toBeInTheDocument();
+    expect(screen.getByText(/Linked report packets/i)).toBeInTheDocument();
     expect(screen.getByText(/Report appendix readiness/i)).toBeInTheDocument();
     expect(screen.getByText(/1 approved public comment ready for appendix review/i)).toBeInTheDocument();
     expect(screen.getByText(/not a representativeness or legal sufficiency finding/i)).toBeInTheDocument();
@@ -993,7 +993,7 @@ describe("EngagementCampaignDetailPage", () => {
     await renderPage({ tab: "record" });
 
     expect(
-      screen.getByText(/No reports linked through this project yet/i)
+      screen.getByText(/No project reports yet/i)
     ).toBeInTheDocument();
   });
 
@@ -1011,7 +1011,7 @@ describe("EngagementCampaignDetailPage", () => {
     it("puts the upload panel on the console a planner actually opens", async () => {
       await renderPage({ tab: "setup" });
 
-      expect(screen.getByText(/Put your project on the map/i)).toBeInTheDocument();
+      expect(screen.getByText(/Project map layers/i)).toBeInTheDocument();
       expect(screen.getByRole("button", { name: /add layer/i })).toBeInTheDocument();
       expect(screen.getByLabelText(/Layer file/i)).toBeInTheDocument();
     });
@@ -1088,7 +1088,7 @@ describe("EngagementCampaignDetailPage", () => {
       await renderPage({ tab: "setup" });
 
       expect(
-        screen.getByRole("heading", { name: /publish this campaign in your community.s languages/i })
+        screen.getByRole("heading", { name: /Public page translations/i })
       ).toBeInTheDocument();
     });
 
@@ -1247,7 +1247,7 @@ describe("EngagementCampaignDetailPage", () => {
    * await …`, which is the same `null` for "this campaign has no comments" and
    * "the query failed". The console's empty states are written for the first,
    * so a broken query rendered sentences a moderator has no way to doubt:
-   * "No intake items yet" on a live campaign says the community did not
+   * "No comments yet" on a live campaign says the community did not
    * respond, and "No categories yet" says the backlog is unclassified.
    *
    * The campaign read was worse than that: it was `if (!campaignData)
@@ -1269,7 +1269,7 @@ describe("EngagementCampaignDetailPage", () => {
       await renderPage();
 
       expect(notFoundMock).not.toHaveBeenCalled();
-      expect(screen.getByText(/This campaign could not be read/i)).toBeInTheDocument();
+      expect(screen.getByText(/Campaign unavailable/i)).toBeInTheDocument();
       expect(screen.getByText(/permission denied for table engagement_campaigns/)).toBeInTheDocument();
       expect(screen.getByText(/not the same as the campaign not existing/i)).toBeInTheDocument();
     });
@@ -1288,24 +1288,24 @@ describe("EngagementCampaignDetailPage", () => {
       const failItems = () =>
         itemsOrderMock.mockResolvedValueOnce({ data: null, error: { message: "statement timeout" } });
 
-      // The false empties checked on EVERY tab: "No intake items yet" is drawn
+      // The false empties checked on EVERY tab: "No comments yet" is drawn
       // on Responses and Record, "Pending: 0" on Responses, and a single tab
       // would leave the others unwatched.
       for (const tab of CAMPAIGN_TABS) {
         await renderTabAfresh(tab, failItems);
         // Proof this tab was rendered from the failure, not from the defaults.
-        expect(screen.getByText(/Part of this campaign could not be read/i)).toBeInTheDocument();
-        expect(screen.queryByText("No intake items yet")).not.toBeInTheDocument();
+        expect(screen.getByText(/Partial campaign data unavailable/i)).toBeInTheDocument();
+        expect(screen.queryByText("No comments yet")).not.toBeInTheDocument();
         expect(screen.queryByText("No flagged items")).not.toBeInTheDocument();
         expect(screen.queryByText("Pending: 0")).not.toBeInTheDocument();
       }
 
       await renderTabAfresh("responses", failItems);
-      expect(screen.getByText(/Part of this campaign could not be read/i)).toBeInTheDocument();
+      expect(screen.getByText(/Partial campaign data unavailable/i)).toBeInTheDocument();
       // Named in the top-of-page disclosure and again where the list would be.
       expect(screen.getAllByText(/the comments on this campaign/i).length).toBeGreaterThan(0);
       expect(screen.getByText(/statement timeout/)).toBeInTheDocument();
-      expect(screen.getByText(/This campaign's comments could not be read/i)).toBeInTheDocument();
+      expect(screen.getByText(/Campaign comments unavailable/i)).toBeInTheDocument();
       // …and the moderation workload is withheld rather than reported as zero.
       expect(screen.getByText(/Moderation workload unavailable/i)).toBeInTheDocument();
 
@@ -1337,7 +1337,7 @@ describe("EngagementCampaignDetailPage", () => {
       for (const tab of CAMPAIGN_TABS) {
         await renderTabAfresh(tab, failItems);
         // Proof this tab was rendered from the failure, not from the defaults.
-        expect(screen.getByText(/Part of this campaign could not be read/i)).toBeInTheDocument();
+        expect(screen.getByText(/Partial campaign data unavailable/i)).toBeInTheDocument();
         // The green "clean backlog" verdict, and the coverage/export figures.
         expect(screen.queryByText(/0 uncategorized/)).not.toBeInTheDocument();
         expect(screen.queryByText(/0 handoff-ready/)).not.toBeInTheDocument();
@@ -1350,7 +1350,7 @@ describe("EngagementCampaignDetailPage", () => {
 
       await renderTabAfresh("record", failItems);
       // Withheld as a block, and said once rather than left to be inferred.
-      expect(screen.getByText(/coverage and workload figures could not be computed/i)).toBeInTheDocument();
+      expect(screen.getByText(/coverage and workload figures unavailable/i)).toBeInTheDocument();
     });
 
     /**
@@ -1380,7 +1380,7 @@ describe("EngagementCampaignDetailPage", () => {
 
       expect(screen.getByTestId("engagement-report-create-button")).toBeInTheDocument();
       expect(screen.queryByText(/Packet creation is unavailable/i)).not.toBeInTheDocument();
-      expect(screen.queryByText(/coverage and workload figures could not be computed/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/coverage and workload figures unavailable/i)).not.toBeInTheDocument();
       expect(screen.getByText(/0 uncategorized/)).toBeInTheDocument();
       expect(screen.getByText(/still need classification/)).toBeInTheDocument();
       expect(screen.getByText(/ready for GIS\/map export/)).toBeInTheDocument();
@@ -1391,12 +1391,12 @@ describe("EngagementCampaignDetailPage", () => {
 
       await renderPage();
 
-      expect(screen.getByText("No intake items yet")).toBeInTheDocument();
+      expect(screen.getByText("No comments yet")).toBeInTheDocument();
       expect(screen.getByText("No flagged items")).toBeInTheDocument();
       expect(screen.getByText("Pending: 0")).toBeInTheDocument();
       expect(screen.queryByText(/Moderation workload unavailable/i)).not.toBeInTheDocument();
-      expect(screen.queryByText(/Part of this campaign could not be read/i)).not.toBeInTheDocument();
-      expect(screen.queryByText(/This campaign's comments could not be read/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Partial campaign data unavailable/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Campaign comments unavailable/i)).not.toBeInTheDocument();
     });
 
     it("does not present an unread category list as a campaign with no categories", async () => {
@@ -1408,7 +1408,7 @@ describe("EngagementCampaignDetailPage", () => {
       await renderPage({ tab: "setup" });
 
       expect(screen.queryByText("No categories yet")).not.toBeInTheDocument();
-      expect(screen.getByText(/This campaign's categories could not be read/i)).toBeInTheDocument();
+      expect(screen.getByText(/Comment categories unavailable/i)).toBeInTheDocument();
       // Matched on the planner's phrasing: the same label also appears in the
       // operator disclosure, beside the database's own message.
       expect(screen.getByText(/could not read this campaign's comment categories/i)).toBeInTheDocument();
@@ -1420,7 +1420,7 @@ describe("EngagementCampaignDetailPage", () => {
       await renderPage({ tab: "setup" });
 
       expect(screen.getByText("No categories yet")).toBeInTheDocument();
-      expect(screen.queryByText(/This campaign's categories could not be read/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Comment categories unavailable/i)).not.toBeInTheDocument();
     });
 
     it("does not call a linked campaign unlinked because the project could not be read", async () => {
@@ -1435,7 +1435,7 @@ describe("EngagementCampaignDetailPage", () => {
       for (const tab of CAMPAIGN_TABS) {
         await renderTabAfresh(tab, failProject);
         // Proof this tab was rendered from the failure, not from the defaults.
-        expect(screen.getByText(/Part of this campaign could not be read/i)).toBeInTheDocument();
+        expect(screen.getByText(/Partial campaign data unavailable/i)).toBeInTheDocument();
         expect(screen.queryByText("Unlinked")).not.toBeInTheDocument();
         expect(screen.queryByText("No project linked yet")).not.toBeInTheDocument();
         expect(screen.queryByText("Unlinked project")).not.toBeInTheDocument();
@@ -1444,7 +1444,8 @@ describe("EngagementCampaignDetailPage", () => {
       await renderTabAfresh("record", failProject);
       // Said where the project would be named, and again where its reports
       // would have been listed.
-      expect(screen.getAllByText(/The linked project could not be read/i).length).toBeGreaterThan(1);
+      expect(screen.getByText(/The linked project could not be read/i)).toBeInTheDocument();
+      expect(screen.getByText("Linked project unavailable")).toBeInTheDocument();
       expect(screen.getByText(/this is not an unlinked campaign/i)).toBeInTheDocument();
     });
 
@@ -1453,8 +1454,8 @@ describe("EngagementCampaignDetailPage", () => {
 
       await renderPage({ tab: "record" });
 
-      expect(screen.queryByText(/No reports linked through this project yet/i)).not.toBeInTheDocument();
-      expect(screen.getByText(/Reports on this project could not be listed/i)).toBeInTheDocument();
+      expect(screen.queryByText(/No project reports yet/i)).not.toBeInTheDocument();
+      expect(screen.getByText(/Project reports unavailable/i)).toBeInTheDocument();
       expect(screen.getByText(/could not read reports on the linked project/i)).toBeInTheDocument();
     });
 
@@ -1463,7 +1464,7 @@ describe("EngagementCampaignDetailPage", () => {
 
       await renderPage({ tab: "record" });
 
-      expect(screen.getByText(/Which reports source this campaign could not be read/i)).toBeInTheDocument();
+      expect(screen.getByText(/Campaign source references unavailable/i)).toBeInTheDocument();
       expect(screen.getByText(/That is the fallback label, not a finding/i)).toBeInTheDocument();
     });
   });
@@ -1565,11 +1566,11 @@ describe("EngagementCampaignDetailPage", () => {
 
       await renderPage({ tab: "setup" });
 
-      expect(screen.getByText(/The attached RTP cycle could not be read/i)).toBeInTheDocument();
+      expect(screen.getByText(/Linked RTP cycle unavailable/i)).toBeInTheDocument();
       expect(screen.getByText(/failed read, not a missing attachment/i)).toBeInTheDocument();
       expect(screen.queryByText(/not attached to an RTP cycle/i)).not.toBeInTheDocument();
       // Named in the top-of-page disclosure with the other failed reads.
-      expect(screen.getByText(/Part of this campaign could not be read/i)).toBeInTheDocument();
+      expect(screen.getByText(/Partial campaign data unavailable/i)).toBeInTheDocument();
     });
   });
 
@@ -1609,7 +1610,7 @@ describe("EngagementCampaignDetailPage", () => {
       await renderPage({ tab: "setup" });
 
       const flow = screen.getByTestId("campaign-publish-flow");
-      expect(within(flow).getByRole("heading", { name: /The public page is live/i })).toBeInTheDocument();
+      expect(within(flow).getByRole("heading", { name: /Live public page/i })).toBeInTheDocument();
       expect(within(flow).getByRole("link", { name: /Preview as a resident/i })).toHaveAttribute(
         "href",
         "/engagement/50000000-0000-4000-8000-000000000001/preview"
@@ -1638,7 +1639,7 @@ describe("EngagementCampaignDetailPage", () => {
       expect(screen.getByTestId("publish-step-active_status")).toHaveAttribute("data-state", "todo");
       expect(within(flow).getByRole("button", { name: /Generate link/i })).toBeInTheDocument();
       expect(within(flow).getByRole("button", { name: /Set to Active/i })).toBeInTheDocument();
-      expect(within(flow).queryByRole("heading", { name: /The public page is live/i })).not.toBeInTheDocument();
+      expect(within(flow).queryByRole("heading", { name: /Live public page/i })).not.toBeInTheDocument();
     });
 
     it("marks the steps the campaign has genuinely completed as done", async () => {
@@ -2065,15 +2066,15 @@ describe("EngagementCampaignDetailPage", () => {
       await renderTabAfresh("setup");
       // Setup surfaces.
       expect(screen.getByTestId("campaign-publish-flow")).toBeInTheDocument();
-      expect(screen.getByRole("heading", { name: /Survey & form questions/i })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: /Survey and form questions/i })).toBeInTheDocument();
       expect(screen.getByText(/RTP attachment/)).toBeInTheDocument();
       expect(screen.getByRole("heading", { name: "Comment categories" })).toBeInTheDocument();
       // Portal surfaces and intake.
-      expect(screen.getByText(/Put your project on the map/i)).toBeInTheDocument();
-      expect(screen.getByText(/Comments that did not come through the portal/i)).toBeInTheDocument();
-      expect(screen.getByText(/If a resident cannot use the portal/i)).toBeInTheDocument();
+      expect(screen.getByText(/Project map layers/i)).toBeInTheDocument();
+      expect(screen.getByText(/Comments from other channels/i)).toBeInTheDocument();
+      expect(screen.getByText(/^Alternative participation methods$/i)).toBeInTheDocument();
       expect(
-        screen.getByRole("heading", { name: /publish this campaign in your community.s languages/i })
+        screen.getByRole("heading", { name: /Public page translations/i })
       ).toBeInTheDocument();
       // Settings, public access and adding a comment by hand.
       expect(screen.getByTestId("engagement-campaign-controls")).toBeInTheDocument();
@@ -2084,7 +2085,7 @@ describe("EngagementCampaignDetailPage", () => {
       // Moderation, and reporting back on what was heard.
       expect(screen.getByTestId("engagement-bulk-moderation")).toBeInTheDocument();
       expect(screen.getByTestId("engagement-item-registry")).toBeInTheDocument();
-      expect(screen.getByRole("heading", { name: /You said \/ We did/i })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: /^Staff responses$/i })).toBeInTheDocument();
 
       await renderTabAfresh("analysis");
       // Analysis.
@@ -2094,8 +2095,8 @@ describe("EngagementCampaignDetailPage", () => {
 
       await renderTabAfresh("record");
       // Full-width readiness/report sections.
-      expect(screen.getByText(/Campaign handoff decision/i)).toBeInTheDocument();
-      expect(screen.getByText(/Reports built on this campaign/i)).toBeInTheDocument();
+      expect(screen.getByText(/Handoff checks/i)).toBeInTheDocument();
+      expect(screen.getByText(/Linked report packets/i)).toBeInTheDocument();
     });
 
     /*
@@ -2111,7 +2112,7 @@ describe("EngagementCampaignDetailPage", () => {
 
       await renderTabAfresh("setup");
       expect(panelOf(screen.getByTestId("campaign-publish-flow"))).toBe("setup");
-      expect(panelOf(screen.getByRole("heading", { name: /Survey & form questions/i }))).toBe("setup");
+      expect(panelOf(screen.getByRole("heading", { name: /Survey and form questions/i }))).toBe("setup");
       assertPrecedes(tabLink("setup"), tabLink("analysis"));
     });
 
@@ -2119,7 +2120,7 @@ describe("EngagementCampaignDetailPage", () => {
       THE SETUP TAB IN TWO GROUPS. The two-month review (October 12, 2026)
       found twelve sections on Setup with the map area and public access last,
       and the report-back builder placed before any comment existed. These pin
-      what a planner sees before opening anything: the "Before publishing"
+      what a planner sees before opening anything: the "Publication setup"
       group, in order, and an Advanced group that is closed but still holds
       every other capability. Visibility is jsdom's reading of a closed
       <details>, so a group rendered open fails here.
@@ -2130,10 +2131,10 @@ describe("EngagementCampaignDetailPage", () => {
         campaignMaybeSingleMock.mockResolvedValueOnce({ ...existing, data: { ...existing.data, status: "draft" } })
       );
 
-      const before = screen.getByRole("region", { name: "Before publishing" });
+      const before = screen.getByRole("region", { name: "Publication setup" });
       const flow = within(before).getByTestId("campaign-publish-flow");
       const categories = within(before).getByRole("heading", { name: "Comment categories" });
-      const questions = within(before).getByRole("heading", { name: /Survey & form questions/i });
+      const questions = within(before).getByRole("heading", { name: /Survey and form questions/i });
       // Categories before the questions that use them.
       assertPrecedes(flow, categories);
       assertPrecedes(categories, questions);
@@ -2143,7 +2144,7 @@ describe("EngagementCampaignDetailPage", () => {
       expect(advanced.tagName).toBe("DETAILS");
       expect(advanced).not.toHaveAttribute("open");
       assertPrecedes(before, advanced);
-      expect(within(advanced).getByText(/^Advanced$/)).toBeVisible();
+      expect(within(advanced).getByText(/^Additional campaign settings$/)).toBeVisible();
     });
 
     it("keeps every other Setup capability in the closed Advanced group", async () => {
@@ -2151,10 +2152,10 @@ describe("EngagementCampaignDetailPage", () => {
       const advanced = screen.getByTestId("setup-advanced");
 
       for (const content of [
-        within(advanced).getByText(/Put your project on the map/i),
-        within(advanced).getByRole("heading", { name: /publish this campaign in your community.s languages/i }),
-        within(advanced).getByText(/Comments that did not come through the portal/i),
-        within(advanced).getByText(/If a resident cannot use the portal/i),
+        within(advanced).getByText(/Project map layers/i),
+        within(advanced).getByRole("heading", { name: /Public page translations/i }),
+        within(advanced).getByText(/Comments from other channels/i),
+        within(advanced).getByText(/^Alternative participation methods$/i),
         within(advanced).getByText(/RTP attachment/),
         within(advanced).getByTestId("engagement-campaign-controls"),
         within(advanced).getByTestId("engagement-share-controls"),
@@ -2163,16 +2164,16 @@ describe("EngagementCampaignDetailPage", () => {
         expect(content).not.toBeVisible();
       }
       // None of it leaked into the open group, which a live page names for
-      // what it is rather than "Before publishing".
-      expect(within(screen.getByRole("region", { name: "Public page" })).queryByTestId("engagement-share-controls")).toBeNull();
+      // what it is rather than "Publication setup".
+      expect(within(screen.getByRole("region", { name: "Public page setup" })).queryByTestId("engagement-share-controls")).toBeNull();
     });
 
     it("moves the report-back builder off Setup and onto Responses", async () => {
       await renderTabAfresh("setup");
-      expect(screen.queryByRole("heading", { name: /You said \/ We did/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: /^Staff responses$/i })).not.toBeInTheDocument();
 
       await renderTabAfresh("responses");
-      const reportBack = screen.getByRole("heading", { name: /You said \/ We did/i });
+      const reportBack = screen.getByRole("heading", { name: /^Staff responses$/i });
       expect(panelOf(reportBack)).toBe("responses");
       // After the comments it answers.
       assertPrecedes(screen.getByTestId("engagement-item-registry"), reportBack);

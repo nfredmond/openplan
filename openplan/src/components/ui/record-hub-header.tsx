@@ -33,8 +33,8 @@ export function RecordHubHeader({
         <Link href={parentHref} className="transition hover:text-foreground">
           {parentLabel}
         </Link>
-        <ArrowRight className="h-4 w-4" aria-hidden="true" />
-        <span className="text-foreground">{title}</span>
+        <ArrowRight className="hidden h-4 w-4 shrink-0 sm:block" aria-hidden="true" />
+        <span aria-current="page" className="hidden min-w-0 truncate text-foreground sm:block">{title}</span>
       </nav>
       <h1 className="module-intro-title">{title}</h1>
       {status ? <div className="flex flex-wrap items-center gap-2">{status}</div> : null}

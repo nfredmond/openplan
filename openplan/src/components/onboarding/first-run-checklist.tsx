@@ -306,7 +306,7 @@ export function FirstRunChecklist({
       <FirstRunStep
         index={1}
         icon={FolderKanban}
-        title="Create your first project"
+        title="First project"
         status={projectStatus}
         emphasis={emphasizeProject}
         state={
@@ -323,7 +323,7 @@ export function FirstRunChecklist({
       <FirstRunStep
         index={geographyIndex}
         icon={MapPin}
-        title="Tell OpenPlan where you work"
+        title="Workspace geography"
         status={homeGeographyUnreadable ? "optional" : homeGeographyIsSet ? "done" : "todo"}
         emphasis={emphasizeGeography}
         state={geographyState}
@@ -334,7 +334,7 @@ export function FirstRunChecklist({
         }
         action={
           !homeGeographyIsSet && canManageWorkspace && !geographyPickerIsHere
-            ? { href: "/workspace", label: "Open where-you-work setting" }
+            ? { href: "/workspace", label: "Open workspace geography" }
             : undefined
         }
       >
@@ -348,7 +348,7 @@ export function FirstRunChecklist({
         <FirstRunStep
           index={3}
           icon={MessageSquareShare}
-          title="Start a public comment campaign"
+          title="Public comment campaign"
           status={engagementStatus}
           emphasis={emphasizeEngagement}
           state={
@@ -368,7 +368,7 @@ export function FirstRunChecklist({
       <FirstRunStep
         index={screeningIndex}
         icon={Radar}
-        title="Run your first screening"
+        title="Corridor screening"
         status={runsUnreadable ? "todo" : hasRuns ? "done" : "todo"}
         state={
           runsUnreadable
@@ -377,8 +377,8 @@ export function FirstRunChecklist({
               ? "This workspace has saved analysis runs."
               : "No analysis runs yet."
         }
-        unlocks="Corridor Analysis scores a corridor or study area using available data and saves the run to this workspace. Check coverage before comparing options. A screening-grade score can guide further study. It cannot establish a forecast or replace engineering design."
-        action={hasRuns ? undefined : { href: "/explore", label: "Open Corridor Analysis" }}
+        unlocks="Corridor analysis scores a corridor or study area using available data and saves the run to this workspace. Check coverage before comparing options. A screening-grade score can guide further study. It cannot establish a forecast or replace engineering design."
+        action={hasRuns ? undefined : { href: "/explore", label: "Open corridor analysis" }}
       />
 
       {/* Optional, and never emphasized: nothing else depends on it. The
@@ -386,7 +386,7 @@ export function FirstRunChecklist({
       <FirstRunStep
         index={aiKeyIndex}
         icon={Sparkles}
-        title="Turn on your AI assistant"
+        title="AI assistant"
         status={aiKeyConfigured ? "done" : "optional"}
         anchorId="workspace-ai-key"
         state={aiKeyState}
@@ -413,7 +413,7 @@ export function FirstRunChecklist({
         <FirstRunStep
           index={teamIndex}
           icon={Users}
-          title="Invite your team"
+          title="Team invitations"
           status="optional"
           state="A workspace works fine alone, and teammates can join at any time."
           unlocks="Everyone you invite works in this same workspace (the same projects, runs, engagement campaigns, and packets) with the role you give them. Invitations are links you send yourself; OpenPlan does not email them."

@@ -85,7 +85,7 @@ describe("a finished run states what it found", () => {
 
     render(<ModelRunHeadlineAnswer modelId="m1" modelRunId="r1" engineKey="aequilibrae" />);
 
-    const panel = (await screen.findByLabelText(/what this run found/i)) as HTMLElement;
+    const panel = (await screen.findByLabelText(/run findings/i)) as HTMLElement;
     expect(panel.textContent).toMatch(/screening-grade/i);
   });
 
@@ -97,7 +97,7 @@ describe("a finished run states what it found", () => {
 
     await screen.findByText(/1,000/);
     expect(screen.queryByText(/Trips on an average day/i)).toBeNull();
-    const panel = screen.getByLabelText(/what this run found/i);
+    const panel = screen.getByLabelText(/run findings/i);
     expect(panel.textContent).not.toMatch(/\b0\s*trips\b/);
   });
 
@@ -108,7 +108,7 @@ describe("a finished run states what it found", () => {
 
     render(<ModelRunHeadlineAnswer modelId="m1" modelRunId="r1" engineKey="aequilibrae" />);
 
-    const panel = (await screen.findByLabelText(/what this run found/i)) as HTMLElement;
+    const panel = (await screen.findByLabelText(/run findings/i)) as HTMLElement;
     await waitFor(() => expect(panel.textContent).toMatch(/could not read/i));
     expect(panel.textContent).toMatch(/failed read, not an empty result/i);
     // It must not assert the run measured nothing.
@@ -120,7 +120,7 @@ describe("a finished run states what it found", () => {
 
     render(<ModelRunHeadlineAnswer modelId="m1" modelRunId="r1" engineKey="aequilibrae" />);
 
-    const panel = (await screen.findByLabelText(/what this run found/i)) as HTMLElement;
+    const panel = (await screen.findByLabelText(/run findings/i)) as HTMLElement;
     await waitFor(() => expect(panel.textContent).toMatch(/did not measure/i));
     expect(panel.textContent).toMatch(/expected for some of them/i);
   });

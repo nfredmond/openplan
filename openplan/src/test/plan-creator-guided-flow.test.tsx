@@ -64,14 +64,14 @@ describe("the plan creator asks in steps and posts what it always posted", () =>
   it("sends every field, with blanks absent rather than empty", async () => {
     open();
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Downtown safety plan" } });
-    fireEvent.change(screen.getByLabelText("What kind of plan is it?"), {
+    fireEvent.change(screen.getByLabelText("Plan type"), {
       target: { value: "safety" },
     });
     next();
     fireEvent.change(screen.getByLabelText("Primary project"), {
       target: { value: PROJECTS[0].id },
     });
-    fireEvent.change(screen.getByLabelText("What year does it look ahead to?"), {
+    fireEvent.change(screen.getByLabelText("Horizon year"), {
       target: { value: "2035" },
     });
     next();
@@ -105,7 +105,7 @@ describe("the plan creator asks in steps and posts what it always posted", () =>
     open();
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "A plan" } });
     next();
-    fireEvent.change(screen.getByLabelText("What year does it look ahead to?"), {
+    fireEvent.change(screen.getByLabelText("Horizon year"), {
       target: { value: "20355" },
     });
     next();

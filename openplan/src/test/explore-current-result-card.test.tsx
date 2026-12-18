@@ -103,7 +103,7 @@ describe("ExploreCurrentResultCard", () => {
       />
     );
 
-    expect(screen.getByText("Current Result")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Current result" })).toBeInTheDocument();
     expect(screen.getByText("Standalone review")).toBeInTheDocument();
     expect(screen.getByText("Deterministic narrative")).toBeInTheDocument();
     expect(screen.getByText("Map context pending")).toBeInTheDocument();
@@ -179,7 +179,7 @@ describe("ExploreCurrentResultCard", () => {
   it("answers a project-effect question without presenting current conditions as a forecast", () => {
     render(<ExploreCurrentResultCard {...buildProps({ projectId: "project-1" })} />);
 
-    expect(screen.getByText("Answer to the project question")).toBeInTheDocument();
+    expect(screen.getByText("Project question and screening limits")).toBeInTheDocument();
     expect(screen.getByText(/not measured by this run\. these are current conditions/i)).toBeInTheDocument();
     expect(screen.getByText(/cannot be determined from a current-conditions screen/i)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /start the guided baseline-versus-build setup/i })).toHaveAttribute(
