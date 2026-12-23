@@ -73,7 +73,7 @@
     "csv-parse": "^7.0.2",
     "jszip": "^3.10.1",
     "lucide-react": "^0.575.0",
-    "mammoth": "^1.12.0",
+    "mammoth": "^1.12.3",
     "mapbox-gl": "^3.20.0",
     "maplibre-gl": "^6.13.0",
     "marked": "^14.1.4",
@@ -135,7 +135,7 @@
     },
     "follow-redirects": "1.16.2",
     "@hono/node-server": "2.1.6",
-    "hono": "4.13.16",
+    "hono": "4.13.26",
     "typescript-eslint": "8.73.0",
     "@typescript-eslint/typescript-estree@8.73.0": {
       "minimatch": "11.0.10"
