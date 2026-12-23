@@ -64,7 +64,7 @@ describe("retained decision synthesis presentation", () => {
     fireEvent.change(screen.getByLabelText("Project decision"), { target: { value: address.decisionId } });
     fireEvent.click(screen.getByRole("button", { name: "Review current sources" }));
     await waitFor(() => expect(screen.getAllByText("1 review-group histories, 3 saved response-link actions.")).toHaveLength(2));
-    expect(within(screen.getByRole("group", { name: "Review a response and decision" })).getByRole("region", { name: "Retained synthesis evidence" })).toBeVisible();
+    expect(within(screen.getByRole("group", { name: "Response and decision selection" })).getByRole("region", { name: "Retained synthesis evidence" })).toBeVisible();
   });
   it("distinguishes legacy uncaptured history and an observed empty history", async () => {
     const old = JSON.parse(native.initial.entries[0].context_text);

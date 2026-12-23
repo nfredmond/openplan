@@ -142,7 +142,7 @@ export default async function EngagementPage({
     return (
       <WorkspaceMembershipRequired
         moduleLabel="Engagement"
-        title="Engagement needs a workspace"
+        title="Workspace access required"
         description="Campaigns, moderation queues, and comment categories only exist inside a workspace. You are signed in, but this account is not in a workspace yet."
       />
     );
@@ -483,12 +483,12 @@ export default async function EngagementPage({
               // make it — this render does not know whether any exist.
               <StateBlock
                 tone="danger"
-                title="Your campaigns could not be listed"
+                title="Campaign list unavailable"
                 description="This list could not be read, so OpenPlan cannot say whether you have any campaigns. This is not a finding that you have none. Reload, and if it keeps failing the error is shown at the top of this page."
               />
             ) : (
               <EmptyState
-                title={hasActiveFilters ? "No campaigns match these filters" : "No campaigns yet"}
+                title={hasActiveFilters ? "No matching campaigns" : "No campaigns yet"}
                 description={
                   hasActiveFilters
                     ? `This catalog is filtered to ${activeFilterLabels.join(", ")}. Clear the filters to see every campaign in this workspace. An empty filtered list is not a statement that none exist.`

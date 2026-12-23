@@ -420,7 +420,7 @@ describe("ProjectsPage", () => {
       "/api/projects/export/workbook"
     );
     expect(screen.getByRole("link", { name: "Download project workbook" })).toHaveAttribute("download");
-    expect(screen.getByRole("heading", { name: "Import project list" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Project list import" })).toBeInTheDocument();
     expect(screen.getByText(/up to 2,000 rows and 10 MiB/i)).toBeInTheDocument();
     expect(screen.getByText(/Every row starts as skip/i)).toBeInTheDocument();
     expect(screen.getByText("Capital programme")).toBeInTheDocument();
@@ -459,7 +459,7 @@ describe("ProjectsPage", () => {
     expect(within(reportAttention).getByText("2")).toBeInTheDocument();
     expect(within(reportAttention).getByText("1 on governance hold")).toBeInTheDocument();
 
-    expect(screen.getAllByText(/What this project needs next/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/^Next action$/i).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Downtown Safety Packet/i).length).toBeGreaterThan(0);
     expect(
       screen.getByText(/Next action: open this report and regenerate the packet\./i)
@@ -519,9 +519,9 @@ describe("ProjectsPage", () => {
 
       expect(screen.queryByText(/Create your first project to start tracking/i)).toBeNull();
       expect(
-        screen.getByText(/Your projects could not be read, so this list is unavailable/i)
+        screen.getByText(/OpenPlan could not load the project list. Existing projects may still be on file/i)
       ).toBeInTheDocument();
-      expect(screen.getByText(/Part of this page could not be read/i)).toBeInTheDocument();
+      expect(screen.getByText(/Partial project list unavailable/i)).toBeInTheDocument();
       expect(screen.getByText(/This page could not read your projects\./i)).toBeInTheDocument();
       // Internal page: the operator gets the database's own message.
       expect(screen.getByText(/permission denied for table projects/i)).toBeInTheDocument();
@@ -534,8 +534,8 @@ describe("ProjectsPage", () => {
 
       expect(screen.getByText(/Create your first project to start tracking/i)).toBeInTheDocument();
       // No disclosure anywhere — otherwise the banner above proves nothing.
-      expect(screen.queryByText(/Part of this page could not be read/i)).toBeNull();
-      expect(screen.queryByText(/could not be read, so this list is unavailable/i)).toBeNull();
+      expect(screen.queryByText(/Partial project list unavailable/i)).toBeNull();
+      expect(screen.queryByText(/OpenPlan could not load the project list/i)).toBeNull();
     });
 
     it("does not say 'No report records linked yet' when the reports read FAILED", async () => {
@@ -636,7 +636,7 @@ describe("ProjectsPage", () => {
 
       await renderPage();
 
-      expect(screen.getByText(/Part of this page could not be read/i)).toBeInTheDocument();
+      expect(screen.getByText(/Partial project list unavailable/i)).toBeInTheDocument();
       expect(
         screen.getByText(/could not read report packets\./i)
       ).toBeInTheDocument();

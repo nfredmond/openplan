@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BookOpen, ExternalLink, Gauge, LifeBuoy, Wrench } from "lucide-react";
+import { ExternalLink, LifeBuoy } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 
 import { APP_NAV_ENTRIES, buildRailGroups } from "@/components/nav/nav-registry";
@@ -18,7 +18,7 @@ import { moduleMetadata } from "@/lib/ui/page-title";
 
 export const metadata = moduleMetadata(
   "Help",
-  "What OpenPlan is, what each module does, where the setup guides live, and who fixes what."
+  "OpenPlan workspace setup, screening guidance, module directory and troubleshooting."
 );
 
 /**
@@ -32,9 +32,9 @@ const REPO_URL = "https://github.com/nfredmond/openplan";
 const OPERATOR_DOCS = [
   {
     href: `${REPO_URL}/blob/main/README.md`,
-    label: "Running OpenPlan on one computer",
+    label: "Single-computer installation",
     description:
-      "The step-by-step install guide, assuming nothing. It walks through installing Node and Docker on Windows, macOS, and Linux.",
+      "Installation instructions for Node and Docker on Windows, macOS and Linux.",
   },
   {
     href: `${REPO_URL}/blob/main/openplan/docs/FIRST_DEPLOYMENT.md`,
@@ -46,7 +46,7 @@ const OPERATOR_DOCS = [
     href: `${REPO_URL}/blob/main/openplan/docs/SELF_HOSTING.md`,
     label: "Self-hosting reference",
     description:
-      "What every service OpenPlan uses is for, and what to check when something misbehaves.",
+      "Service settings, requirements and troubleshooting.",
   },
 ] as const;
 
@@ -63,15 +63,15 @@ export default function HelpPage() {
     <section className="module-page mx-auto w-full max-w-[38rem]">
       <PageHeader
         title="Help"
-        description="What OpenPlan is, and how it fits together. OpenPlan is a free, open-source workbench for the people who plan communities: regional agencies, cities, counties, tribes, consultancies, and independent planners. It brings transportation analysis, community engagement, and project and grant management into one place, so a piece of work moves between them without being re-entered. Everything in it is free: there is no paid tier and no payment step."
+        description="OpenPlan is free, open-source software for transportation analysis, public engagement, project management and grants. There is no paid tier or payment step."
       />
 
       {/* Getting started: the same list the workspace bootstrap API returns,
           rendered where a person can actually read it. */}
-      <article className="mt-8 border-t border-border/60 pt-8">
+      <article className="border-t border-border/60 pt-6">
         <div className="module-section-header">
           <div className="module-section-heading">
-            <h2 className="module-section-title">The first things to do in a new workspace</h2>
+            <h2 className="module-section-title">Getting started</h2>
             <p className="module-section-description">
               Six steps, in order. The dashboard tracks the state of the most important ones.
             </p>
@@ -85,13 +85,9 @@ export default function HelpPage() {
       </article>
 
       {/* Every screening badge links to this explanation. Legal cites the same dated example. */}
-      <article id="screening-grade" className="mt-8 border-t border-border/60 pt-8 scroll-mt-24">
+      <article id="screening-grade" className="border-t border-border/60 pt-6 scroll-mt-24">
         <div className="module-section-header">
           <div className="module-section-heading">
-            <p className="module-section-label">
-              <Gauge className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />
-              Reading results
-            </p>
             <h2 className="module-section-title">{SCREENING_GRADE_TITLE}</h2>
             <p className="module-section-description">{SCREENING_GRADE_SUMMARY}</p>
           </div>
@@ -99,8 +95,8 @@ export default function HelpPage() {
 
         <div className="mt-4 grid gap-6">
           <div>
-            <h3 className="text-xs font-semibold text-muted-foreground">
-              What you can conclude from it
+            <h3 className="text-base font-semibold text-foreground">
+              Supported uses
             </h3>
             <ul className="mt-2 list-disc space-y-1.5 pl-6 text-base leading-6 text-foreground/90">
               {SCREENING_GRADE_SAFE_TO_CONCLUDE.map((item) => (
@@ -109,8 +105,8 @@ export default function HelpPage() {
             </ul>
           </div>
           <div>
-            <h3 className="text-xs font-semibold text-muted-foreground">
-              What it is not
+            <h3 className="text-base font-semibold text-foreground">
+              Limits on interpretation
             </h3>
             <ul className="mt-2 list-disc space-y-1.5 pl-6 text-base leading-6 text-foreground/90">
               {SCREENING_GRADE_NOT_SAFE_TO_CONCLUDE.map((item) => (
@@ -121,8 +117,8 @@ export default function HelpPage() {
         </div>
 
         <div className="mt-5 border-l-2 border-border pl-4">
-          <h3 className="text-xs font-semibold text-muted-foreground">
-            What the published example measured
+          <h3 className="text-base font-semibold text-foreground">
+            Published traffic comparison
           </h3>
           <p className="mt-2 text-base leading-6 text-foreground/90">
             {describePublishedComparison()}
@@ -133,8 +129,7 @@ export default function HelpPage() {
         </div>
 
         <p className="mt-4 text-base leading-6 text-muted-foreground">
-          The formal version of this boundary (what an agency is agreeing to when it publishes
-          something OpenPlan produced) is in the{" "}
+          For guidance on publishing results, see the{" "}
           <a
             href="/legal"
             className="font-semibold underline underline-offset-4 hover:text-foreground"
@@ -145,19 +140,19 @@ export default function HelpPage() {
         </p>
       </article>
 
-      {/* Which features need AI. The key list is AI_KEY_FEATURES, the same list
+      {/* AI features and requirements. The key list is AI_KEY_FEATURES, the same list
           the dashboard checklist's AI step names, so the two cannot disagree. */}
-      <article className="mt-8 border-t border-border/60 pt-8">
+      <article className="border-t border-border/60 pt-6">
         <div className="module-section-header">
           <div className="module-section-heading">
-            <h2 className="module-section-title">Which features need AI</h2>
+            <h2 className="module-section-title">AI features and requirements</h2>
             <p className="module-section-description">
               OpenPlan itself is free. AI features run on your own account with an AI provider, and
               usage is billed by the provider, not by OpenPlan.
             </p>
           </div>
         </div>
-        <p className="mt-3 text-base leading-6 text-muted-foreground">These need an Anthropic key:</p>
+        <h3 className="mt-4 text-base font-semibold">Features that require an Anthropic key</h3>
         <ul aria-label="Features that need an Anthropic key" className="mt-2 list-disc space-y-1.5 pl-6 text-base text-foreground/90">
           {AI_KEY_FEATURES.map((feature) => (
             <li key={feature.short}>{feature.help}</li>
@@ -173,7 +168,7 @@ export default function HelpPage() {
           </Link>
           .
         </p>
-        <p className="mt-3 text-base leading-6 text-muted-foreground">These need AI set up another way:</p>
+        <h3 className="mt-4 text-base font-semibold">Other AI connections</h3>
         <ul aria-label="Features that need AI set up another way" className="mt-2 list-disc space-y-1.5 pl-6 text-base text-foreground/90">
           <li>Maps. Claude Fable 5.1 makes map packages on your own computer. Uploading a package you already have needs no AI.</li>
           <li>Suggested comment themes. These need an AI connection, and whoever installed OpenPlan must turn them on.</li>
@@ -185,19 +180,19 @@ export default function HelpPage() {
 
       {/* The modules, using the nav's own labels and groups so this page can
           never disagree with the rail about what a module is called. */}
-      <article className="mt-8 border-t border-border/60 pt-8">
+      <article className="border-t border-border/60 pt-6">
         <div className="module-section-header">
           <div className="module-section-heading">
-            <h2 className="module-section-title">What each part of OpenPlan does</h2>
+            <h2 className="module-section-title">Module directory</h2>
             <p className="module-section-description">
-              Grouped the same way as the navigation rail on the left.
+              Modules follow the same order as the main navigation.
             </p>
           </div>
         </div>
         <div className="mt-4 space-y-6">
           {groups.map((group) => (
             <div key={group.title}>
-              <h3 className="text-xs font-semibold text-muted-foreground">
+              <h3 className="text-base font-semibold text-foreground">
                 {group.title}
               </h3>
               <ul className="mt-2 divide-y divide-border/60">
@@ -220,7 +215,7 @@ export default function HelpPage() {
           ))}
           {specialistPages.length > 0 ? (
             <div>
-              <h3 className="text-xs font-semibold text-muted-foreground">
+              <h3 className="text-base font-semibold text-foreground">
                 Specialist modeling pages
               </h3>
               <p className="mt-1 text-base leading-6 text-muted-foreground">
@@ -243,47 +238,33 @@ export default function HelpPage() {
 
       {/* Who fixes what. Worded so a planner knows which problems are theirs
           to solve and which belong to whoever runs the deployment. */}
-      <article className="mt-8 border-t border-border/60 pt-8">
+      <article className="border-t border-border/60 pt-6">
         <div className="module-section-header">
           <div className="module-section-heading">
-            <p className="module-section-label">
-              <Wrench className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />
-              When something is switched off
-            </p>
             <h2 className="module-section-title">
-              Some fixes need whoever operates this deployment
+              Server configuration issues
             </h2>
           </div>
         </div>
         <div className="mt-3 space-y-3 text-base leading-6 text-muted-foreground">
           <p>
-            OpenPlan is software your organization (or a host acting for it) runs on a server. A
-            few capabilities (maps, AI assistance, Census-backed equity data, the modeling worker
-            that executes large runs) depend on keys and services that are set up on that server,
-            not inside these pages. When one of them is missing, the affected pages say so plainly
-            instead of showing an empty result.
+            Maps, Census data and modeling services depend on server settings. A notice that a
+            feature is disabled or limited by configuration describes the installation. It says
+            nothing about the data available for your area.
           </p>
           <p>
-            If you see a message that a capability is <em>switched off or limited by
-            configuration</em>, nothing about your account, your data, or your area caused it, and
-            nothing you can click in the app will fix it. Copy the message and hand it to whoever
-            operates this deployment: your IT staff, the consultant who set OpenPlan up, or
-            whoever installed it. Each message names exactly what to change, and none of the fixes
-            cost anything: OpenPlan itself is free, and the keys it uses have free tiers that cover
-            normal planning work.
+            Send the notice to the person who manages your OpenPlan installation. They can check
+            the service settings and any provider charges. For workspace AI keys, contact a
+            workspace owner or administrator.
           </p>
         </div>
       </article>
 
       {/* The operator guides, linked from inside the app so a planner can hand
           the right document to the right person. */}
-      <article className="mt-8 border-t border-border/60 pt-8">
+      <article className="border-t border-border/60 pt-6">
         <div className="module-section-header">
           <div className="module-section-heading">
-            <p className="module-section-label">
-              <BookOpen className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />
-              Guides
-            </p>
             <h2 className="module-section-title">Setup and operating guides</h2>
             <p className="module-section-description">
               Written for whoever installs or runs OpenPlan. They open on GitHub, where the

@@ -270,7 +270,7 @@ function inlinePendingSchemaRegexes(source: string): number {
  * leave it unlisted.
  */
 const KNOWN_INLINE_DETECTORS: ReadonlyArray<readonly [string, number]> = [
-  ["src/app/(app)/reports/[reportId]/_components/_helpers.ts", 2],
+  ["src/app/(app)/reports/[reportId]/_components/_helpers.ts", 1],
   ["src/app/api/analysis/context/route.ts", 1],
   ["src/lib/engagement/campaign-translations.ts", 1],
   ["src/lib/models/evidence-backbone.ts", 1],

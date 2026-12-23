@@ -164,12 +164,12 @@ describe("ExploreResultsBoard", () => {
       />
     );
 
-    expect(screen.getByText("Current Result")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Current result" })).toBeInTheDocument();
     expect(screen.getByText("Downtown access check")).toBeInTheDocument();
     expect(screen.getByText("Export Metrics CSV")).toBeInTheDocument();
     expect(screen.getByText("Export Result GeoJSON")).toBeInTheDocument();
-    expect(screen.getByText("Geospatial Intelligence Briefing")).toBeInTheDocument();
-    expect(screen.getByText("Methods, Assumptions & AI Disclosure")).toBeInTheDocument();
+    expect(screen.getByText("Geospatial data summary")).toBeInTheDocument();
+    expect(screen.getByText("Methods, assumptions, and AI disclosure")).toBeInTheDocument();
     expect(screen.getByText("Census / ACS 5-Year")).toBeInTheDocument();
     expect(screen.getByText("Source checks look good")).toBeInTheDocument();
   });

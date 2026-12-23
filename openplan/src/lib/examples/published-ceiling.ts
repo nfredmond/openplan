@@ -4,6 +4,9 @@ import {
   NEVADA_COUNTY_SCREENING_GATE,
 } from "./nevada-county-2026-03-24";
 
+// The public example uses the same observations as the published comparison.
+export { NEVADA_COUNTY_COUNT_MAP as PUBLISHED_COUNT_MAP } from "./nevada-county-2026-03-24";
+
 /**
  * The largest observed error comes only from published examples. Keep
  * private workspace observations off public pages. Adding an example

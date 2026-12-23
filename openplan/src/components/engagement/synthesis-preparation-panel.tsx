@@ -94,7 +94,7 @@ function Preparation({ userId, workspaceId, campaignId, sourceId, sourceSha256, 
   const canChange = ready && confirmed && !busy && !blocked && !pending && actorId === userId && !cancelled && !state?.cancelled &&
     (stage !== "thematic" || thematicInputsReady);
   return <section aria-label="Request preparation" className="min-w-0 space-y-3 rounded border border-border p-3">
-    <div className="flex flex-wrap items-center justify-between gap-2"><h4 className="font-semibold">Prepare this source for analysis</h4>
+    <div className="flex flex-wrap items-center justify-between gap-2"><h4 className="font-semibold">Source preparation for analysis</h4>
       <Button type="button" variant="outline" disabled={busy} onClick={() => void refresh()}>Refresh preparation status</Button></div>
     <p className="max-w-prose text-sm text-muted-foreground">Preparation organizes this saved source for analysis. It does not send contributions to a provider or approve findings.</p>
     {busy ? <p role="status">Checking preparation…</p> : null}

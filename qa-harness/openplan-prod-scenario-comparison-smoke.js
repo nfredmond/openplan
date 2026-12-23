@@ -193,7 +193,7 @@ async function main() {
       for (let attempt = 0; attempt < 10; attempt += 1) {
         const text = await page.locator('body').innerText();
         boardReady =
-          text.includes('Alternative vs baseline comparison board') &&
+          text.includes('Baseline and alternative comparisons') &&
           text.includes('Alternative Transit + Bike Upgrade vs Baseline Existing Conditions') &&
           text.includes('OVERALL SCORE');
         if (boardReady) break;

@@ -160,7 +160,7 @@ export function InvoiceFundingAwardLinker({
           </div>
 
           <div className="flex flex-col gap-3 md:flex-row md:items-center">
-            {terms?.award.latest_handoff_revision_id?<details><summary>Review award terms for this binding</summary><pre className="whitespace-pre-wrap break-words text-xs">{JSON.stringify(terms.history,null,2)}</pre><label><input type="checkbox" checked={reviewed} onChange={(e)=>setReviewed(e.target.checked)}/> I reviewed the current award conditions and currency.</label></details>:null}
+            {terms?.award.latest_handoff_revision_id?<details><summary>Award terms for this invoice link</summary><pre className="whitespace-pre-wrap break-words text-xs">{JSON.stringify(terms.history,null,2)}</pre><label><input type="checkbox" checked={reviewed} onChange={(e)=>setReviewed(e.target.checked)}/> I reviewed the current award conditions and currency.</label></details>:null}
       <select
               aria-label="Funding award link"
               className="module-select md:max-w-sm"

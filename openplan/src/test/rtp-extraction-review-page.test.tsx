@@ -253,9 +253,8 @@ beforeEach(() => {
 describe("the review screen's header", () => {
   it("rolls the verdicts up, naming the conflicts", async () => {
     await renderPage();
-    expect(
-      screen.getByRole("heading", { name: "1 new · 1 conflicts with what you have" })
-    ).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Pending numeric proposals" })).toBeVisible();
+    expect(screen.getByText(/1 new · 1 conflicts with what you have/)).toBeVisible();
   });
 
   it("says how many proposals the reading DROPPED and why", async () => {
@@ -355,7 +354,7 @@ describe("failed reads are never rendered as answers", () => {
     tableErrors.rtp_extraction_candidates = { message: "permission denied" };
     await renderPage();
 
-    expect(screen.getByText(/Part of this page could not be read/i)).toBeTruthy();
+    expect(screen.getByText(/Partial review data unavailable/i)).toBeTruthy();
     expect(screen.getByText(/what was copied out of those documents/i)).toBeTruthy();
     expect(
       screen.getByText(/could not be read, so nothing is listed here/i)
@@ -366,7 +365,7 @@ describe("failed reads are never rendered as answers", () => {
     tableErrors.rtp_cycles = { message: "connection reset" };
     await renderPage();
     expect(notFoundMock).not.toHaveBeenCalled();
-    expect(screen.getByText("This plan could not be read")).toBeTruthy();
+    expect(screen.getByText("Plan record unavailable")).toBeTruthy();
   });
 
   it("404s only for a plan that genuinely is not there", async () => {

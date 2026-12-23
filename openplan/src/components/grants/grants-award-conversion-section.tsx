@@ -34,7 +34,7 @@ export function GrantsAwardConversionSection({
       {awardCommandCallout}
       <div className="module-section-header">
         <div className="module-section-heading">
-          <h2 className="module-section-title">Awarded opportunities still missing committed award records</h2>
+          <h2 className="module-section-title">Awarded opportunities without award records</h2>
           <p className="module-section-description">
             Close the gap between an opportunity marked awarded and the committed award record that reimbursement and invoicing build on.
           </p>
@@ -55,7 +55,7 @@ export function GrantsAwardConversionSection({
         >
           {activeFocusedOpportunityId === awardConversionOpportunity.id ? (
             <div className="mb-3 rounded-2xl border border-sky-300/70 bg-sky-50/80 px-4 py-3 text-sm text-sky-950 dark:border-sky-700/60 dark:bg-sky-950/25 dark:text-sky-100">
-              <p className="font-semibold tracking-tight">Focused from workspace queue</p>
+              <p className="font-semibold tracking-tight">Selected workspace priority</p>
               <p className="mt-1">This award creator is pre-targeted to {awardConversionOpportunity.title} so you can record the exact committed award flagged next in the queue.</p>
             </div>
           ) : null}
@@ -66,7 +66,7 @@ export function GrantsAwardConversionSection({
             defaultProgramId={awardConversionOpportunity.program?.id ?? null}
             defaultTitle={`${awardConversionOpportunity.title} award`}
             canRecordClosure={canRecordClosure}
-            titleLabel="Create the lead award record now"
+            titleLabel="New committed award record"
             description={`Convert ${awardConversionOpportunity.title} into a committed award record here so reimbursement and invoicing can start from the shared grant record.`}
           />
         </div>
@@ -92,11 +92,11 @@ export function GrantsAwardConversionSection({
                   <div>
                     <div className="flex flex-wrap gap-2">
                       <StatusBadge tone="warning">Award record missing</StatusBadge>
-                      {activeFocusedOpportunityId === opportunity.id ? <StatusBadge tone="info">Focused from workspace queue</StatusBadge> : null}
+                      {activeFocusedOpportunityId === opportunity.id ? <StatusBadge tone="info">Selected workspace priority</StatusBadge> : null}
                       {opportunity.project ? <StatusBadge tone="info">{opportunity.project.name}</StatusBadge> : null}
                       {opportunity.program ? <StatusBadge tone="info">{opportunity.program.title}</StatusBadge> : null}
                     </div>
-                    <h3 className="mt-3 text-base font-semibold text-foreground">{opportunity.title}</h3>
+                    <h3 className="mt-3 text-base font-semibold text-foreground [overflow-wrap:anywhere]">{opportunity.title}</h3>
                     <p className="mt-1 text-sm text-muted-foreground">
                       {opportunity.summary || "This opportunity is marked awarded, but the committed award record has not been logged yet."}
                     </p>

@@ -486,7 +486,7 @@ function ClaimVersionControls({
           }}
         >
           <div ref={confirmationSummary} tabIndex={-1} className="md:col-span-2 rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
-            <h4 id={`${confirmationId}-title`} className="font-medium">{claimAction(pending).label}</h4>
+            <h4 id={`${confirmationId}-title`} className="font-medium [overflow-wrap:anywhere]">{claimAction(pending).label}</h4>
             <p id={`${confirmationId}-summary`} className="mt-1 text-sm [overflow-wrap:anywhere]">
               {claim.claimReference ? `Claim ${claim.claimReference}` : "Claim without a reference"} for {claim.recipientName}.
               {" "}{money(claim.grossAmount)} claimed. {money(claim.netAmount)} net.

@@ -719,7 +719,7 @@ export function ModelRunManager({
     <article className="module-section-surface">
       <div className="module-section-header">
         <div className="module-section-heading">
-          <h2 className="module-section-title">Launch and track this model&apos;s runs</h2>
+          <h2 className="module-section-title">Model runs</h2>
           <p className="module-section-description">
             Each launch keeps an exact copy of its inputs, so a run can always be traced back to what went into it. Attach the results to the right scenario entry when they arrive.
           </p>
@@ -780,7 +780,7 @@ export function ModelRunManager({
       <div className="mt-5 grid gap-4 lg:grid-cols-[0.92fr_1.08fr]">
         <div className="rounded-[0.5rem] border border-border/70 bg-background/75 p-5 space-y-4">
           <div>
-            <p className="text-sm font-semibold text-foreground">Launch run</p>
+            <h3 className="text-sm font-semibold text-foreground">Run setup</h3>
             <p className="mt-1 text-sm text-muted-foreground">
               Use the model&apos;s defaults, then optionally attach the results to a specific scenario entry.
             </p>
@@ -885,7 +885,7 @@ export function ModelRunManager({
                   This workspace has no transit feed in use yet. Bring your agency&apos;s GTFS feed in
                   from the{" "}
                   <Link href="/data-hub" className="underline underline-offset-2">
-                    Data Hub
+                    Data hub
                   </Link>{" "}
                   to model transit from it. Without one, the modeling worker picks a feed the way it
                   always has: one the deployment&apos;s operator configured, one discovered in the
@@ -1274,7 +1274,7 @@ export function ModelRunManager({
         <div className="rounded-[0.5rem] border border-border/70 bg-background/75 p-5">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <p className="text-sm font-semibold text-foreground">Run history</p>
+              <h3 className="text-sm font-semibold text-foreground">Run history</h3>
               <p className="mt-1 text-sm text-muted-foreground">The latest runs launched from this model.</p>
             </div>
             <StatusBadge tone={modelRuns.length > 0 ? "info" : "neutral"}>{modelRuns.length} stored</StatusBadge>
@@ -1586,8 +1586,12 @@ function RunAccuracyByClass({
           {worst.length ? (
             <details className="mt-2 text-xs">
               <summary className="cursor-pointer text-muted-foreground">
-                The {worst.length} least-matched stations
+                Station volume ratios
               </summary>
+              <p className="mt-1 text-muted-foreground">
+                Up to five stations appear in order of the largest relative differences between modeled
+                and observed traffic. Twice and half the observed volume rank equally.
+              </p>
               <ul className="mt-1 space-y-0.5">
                 {worst.map((row) => (
                   <li key={row.label} className="text-muted-foreground">

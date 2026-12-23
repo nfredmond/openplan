@@ -85,7 +85,7 @@ async function main() {
     await page.getByTestId('model-creator-open').click();
     await page.getByLabel('Name').waitFor();
     await page.getByLabel('Name').fill(`Behavioral demand acceptance ${stamp}`);
-    await page.getByLabel('What is it for?').fill('Verify the complete dual-demand production handoff from a planner-facing model run.');
+    await page.getByLabel('Purpose', { exact: true }).fill('Verify the complete dual-demand production handoff from a planner-facing model run.');
     await page.getByRole('button', { name: /^Next$/ }).click();
     await page.getByLabel('Primary project').selectOption({ label: projectName });
     await page.getByRole('button', { name: /^Next$/ }).click();

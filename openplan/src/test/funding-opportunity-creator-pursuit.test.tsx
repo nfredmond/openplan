@@ -35,7 +35,7 @@ describe("FundingOpportunityCreator pursuit-kind selector", () => {
     render(<FundingOpportunityCreator programs={[]} projects={[]} />);
     fireEvent.click(screen.getByTestId("funding-opportunity-creator-open"));
 
-    const kindSelect = screen.getByLabelText("What kind of pursuit?") as HTMLSelectElement;
+    const kindSelect = screen.getByLabelText("Opportunity type") as HTMLSelectElement;
     expect(kindSelect.value).toBe("grant");
     // The solicitation input only exists for proposals.
     expect(screen.queryByLabelText(/Solicitation number/)).not.toBeInTheDocument();
@@ -58,7 +58,7 @@ describe("FundingOpportunityCreator pursuit-kind selector", () => {
     render(<FundingOpportunityCreator programs={[]} projects={[]} />);
     fireEvent.click(screen.getByTestId("funding-opportunity-creator-open"));
 
-    fireEvent.change(screen.getByLabelText("What kind of pursuit?"), { target: { value: "proposal" } });
+    fireEvent.change(screen.getByLabelText("Opportunity type"), { target: { value: "proposal" } });
     fireEvent.change(screen.getByLabelText("Opportunity name"), {
       target: { value: "On-call planning services RFP" },
     });
@@ -86,7 +86,7 @@ describe("FundingOpportunityCreator pursuit-kind selector", () => {
     render(<FundingOpportunityCreator programs={[]} projects={[]} />);
     fireEvent.click(screen.getByTestId("funding-opportunity-creator-open"));
 
-    fireEvent.change(screen.getByLabelText("What kind of pursuit?"), {
+    fireEvent.change(screen.getByLabelText("Opportunity type"), {
       target: { value: "proposal" },
     });
     fireEvent.change(screen.getByLabelText("Opportunity name"), {
@@ -98,7 +98,7 @@ describe("FundingOpportunityCreator pursuit-kind selector", () => {
     });
 
     fireEvent.click(screen.getByRole("button", { name: /^Back/ }));
-    fireEvent.change(screen.getByLabelText("What kind of pursuit?"), {
+    fireEvent.change(screen.getByLabelText("Opportunity type"), {
       target: { value: "grant" },
     });
 
@@ -117,7 +117,7 @@ describe("FundingOpportunityCreator pursuit-kind selector", () => {
     render(<FundingOpportunityCreator programs={[]} projects={[]} />);
     fireEvent.click(screen.getByTestId("funding-opportunity-creator-open"));
 
-    fireEvent.change(screen.getByLabelText("What kind of pursuit?"), {
+    fireEvent.change(screen.getByLabelText("Opportunity type"), {
       target: { value: "proposal" },
     });
     fireEvent.change(screen.getByLabelText("Opportunity name"), {

@@ -518,9 +518,8 @@ describe("PublicEngagementPage", () => {
     // The chrome, from the catalog — not a machine call at request time.
     expect(screen.getByRole("navigation", { name: "Idioma" })).toBeInTheDocument();
     expect(portalSection(container)?.getAttribute("lang")).toBe("es");
-    // Except a Spanish entry made from English that has since been rewritten:
-    // it shows the current English until someone refreshes it.
-    expect(screen.getByText(EN_MESSAGES["page.submissionsOpen"])).toBeInTheDocument();
+    expect(screen.getByText("Período de comentarios abierto")).toBeInTheDocument();
+    expect(screen.queryByText(EN_MESSAGES["page.submissionsOpen"])).toBeNull();
   });
 
   /**
@@ -578,7 +577,7 @@ describe("PublicEngagementPage", () => {
   it("offers a resident who cannot use the page a way to take part anyway", async () => {
     await renderPage();
 
-    expect(screen.getByText(/If you cannot use this page/i)).toBeInTheDocument();
+    expect(screen.getByText(/Other ways to take part/i)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "access@city.example" })).toBeInTheDocument();
     expect(screen.getByText("Paper copies at the front desk.")).toBeInTheDocument();
   });
@@ -743,9 +742,11 @@ describe("PublicEngagementPage", () => {
     await renderPage({ lang: "es" });
 
     expect(screen.getByText("Campaña de escucha del centro")).toBeInTheDocument();
-    // Operator-authored text carries NO caveat. Adding one would train
-    // residents to ignore the badge that appears on text a machine wrote.
-    expect(screen.queryByText(/Traducción automática/)).toBeNull();
+    // Only the interface has a machine translation label. The agency's
+    // own translated title must never receive it.
+    const badge = screen.getByTestId("portal-language-machine-label");
+    expect(screen.getAllByText(/Traducción automática/)).toEqual([badge]);
+    expect(screen.getByRole("navigation", { name: "Idioma" })).toContainElement(badge);
     expect(screen.queryByText(/Traducido automáticamente/)).toBeNull();
   });
 

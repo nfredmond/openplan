@@ -629,7 +629,7 @@ function FundingAwardCloseoutRow({
 
           {award.currentRevisionId ? null : (
             <fieldset className="mt-3 space-y-1.5 text-xs">
-              <legend className="text-label font-semibold text-muted-foreground">How did it finish?</legend>
+              <legend className="text-label font-semibold text-muted-foreground">Award closeout basis</legend>
               <label className="flex items-start gap-2">
                 <input
                   type="radio"

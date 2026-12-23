@@ -176,7 +176,7 @@ describe("project evidence bundle reachability", () => {
     });
 
     fireEvent.click(prepare);
-    expect(await screen.findByRole("dialog", { name: "Review project evidence bundle" })).toBeVisible();
+    expect(await screen.findByRole("dialog", { name: "Project evidence review" })).toBeVisible();
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(screen.getByText("Project record")).toBeVisible();
     expect(screen.getByText("Reports")).toBeVisible();

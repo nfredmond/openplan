@@ -176,7 +176,8 @@ export function CountyRunDetailClient({
 
   const cancelRun = async () => {
     if (!(await confirm({
-      headline: "Stop this model run?",
+      headline: "Model run cancellation",
+      prompt: "Stop this model run?",
       consequence:
         "OpenPlan will ask the worker to stop this attempt. Its partial files will remain in the attempt directory, and you can start a new attempt later.",
       confirmLabel: "Stop this run",
@@ -339,7 +340,7 @@ export function CountyRunDetailClient({
 
       <StateBlock
         className="mt-4"
-        title="How to read this page"
+        title="County run interpretation"
         description="Use the stage and status badges for the current recorded state, use the guidance card for safe claims and next actions, and read the files below as evidence of what happened, not proof the run finished."
         tone="info"
         compact
@@ -349,7 +350,7 @@ export function CountyRunDetailClient({
 
       <Card className="mt-4">
         <CardHeader>
-          <CardTitle>Where these numbers came from</CardTitle>
+          <CardTitle><h2 className="min-w-0 [overflow-wrap:anywhere]">Run sources and methods</h2></CardTitle>
           <CardDescription>
             One file you can attach to a grant application. It says which data the figures came
             from and when that data was published, how finely the area was divided, whether the
@@ -374,7 +375,7 @@ export function CountyRunDetailClient({
       <Card className="mt-4">
         <CardHeader>
           <div className="flex flex-wrap items-center gap-2">
-            <CardTitle>Manifest proof checklist</CardTitle>
+            <CardTitle><h2 className="min-w-0 [overflow-wrap:anywhere]">Manifest verification checklist</h2></CardTitle>
             <StatusBadge tone={manifestProof.proofStatusTone}>{manifestProof.proofStatusLabel}</StatusBadge>
           </div>
           <CardDescription>
@@ -441,7 +442,7 @@ export function CountyRunDetailClient({
       <div className="mt-4 grid gap-4 xl:grid-cols-3">
         <Card>
           <CardHeader>
-            <CardTitle>Runtime summary</CardTitle>
+            <CardTitle><h2 className="min-w-0 [overflow-wrap:anywhere]">Runtime summary</h2></CardTitle>
             <CardDescription>High-level outputs from the county screening run.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-2 text-sm text-muted-foreground">
@@ -454,7 +455,7 @@ export function CountyRunDetailClient({
 
         <Card>
           <CardHeader>
-            <CardTitle>Validation summary</CardTitle>
+            <CardTitle><h2 className="min-w-0 [overflow-wrap:anywhere]">Validation summary</h2></CardTitle>
             <CardDescription>Shown when a local validation slice exists.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-2 text-sm text-muted-foreground">
@@ -483,7 +484,7 @@ export function CountyRunDetailClient({
 
         <Card>
           <CardHeader>
-            <CardTitle>Guidance</CardTitle>
+            <CardTitle><h2 className="min-w-0 [overflow-wrap:anywhere]">Result uses and next steps</h2></CardTitle>
             <CardDescription>What this run&apos;s results can and cannot support.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3 text-sm text-muted-foreground">
@@ -502,7 +503,7 @@ export function CountyRunDetailClient({
       <div className="mt-4 grid gap-4 xl:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle>Artifacts</CardTitle>
+            <CardTitle><h2 className="min-w-0 [overflow-wrap:anywhere]">Run files</h2></CardTitle>
             <CardDescription>Files recorded for this county run.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3 text-sm">
@@ -521,7 +522,7 @@ export function CountyRunDetailClient({
 
         <Card>
           <CardHeader>
-            <CardTitle>Worker handoff</CardTitle>
+            <CardTitle><h2 className="min-w-0 [overflow-wrap:anywhere]">Worker handoff</h2></CardTitle>
             <CardDescription>The stored handoff for this run: what a worker or an operator needs to run the county setup.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3 text-sm text-muted-foreground">
@@ -602,7 +603,7 @@ export function CountyRunDetailClient({
 
       <Card className="mt-4">
         <CardHeader>
-          <CardTitle>Caveats</CardTitle>
+          <CardTitle><h2 className="min-w-0 [overflow-wrap:anywhere]">Caveats</h2></CardTitle>
           <CardDescription>These should remain visible whenever the county state is interpreted.</CardDescription>
         </CardHeader>
         <CardContent>

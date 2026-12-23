@@ -15,7 +15,7 @@ const createClientMock = vi.fn();
 vi.mock("@/lib/reports/packet-freshness-loader", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/reports/packet-freshness-loader")>();
   return { ...actual, loadReportPacketFreshness: async (_client: unknown, options: Parameters<typeof actual.loadReportPacketFreshness>[1]) => {
-    const reports = await reportsLimitMock.mock.results.at(-1)?.value;
+    const reports = options.reportIds?.length ? await reportsLimitMock.mock.results.at(-1)?.value : null;
     const projects = await projectSingleMock.mock.results.at(-1)?.value;
     const artifacts = await reportArtifactsOrderMock();
     const projectRows = Array.isArray(projects?.data) ? projects.data : projects?.data ? [projects.data] : [];
@@ -127,9 +127,11 @@ const modelRunKpisInRunMock = vi.fn(() => ({ in: modelRunKpisInKpiMock }));
 const modelRunKpisSelectMock = vi.fn((_columns: string) => ({ in: modelRunKpisInRunMock }));
 
 const reportsLimitMock = vi.fn();
-const reportsOrderMock = vi.fn(() => ({ limit: reportsLimitMock }));
+const reportsTieMock = vi.fn(() => ({ limit: reportsLimitMock }));
+const reportsOrderMock = vi.fn(() => ({ order: reportsTieMock }));
 const reportsEqMock = vi.fn(() => ({ order: reportsOrderMock }));
-const reportsSelectMock = vi.fn(() => ({ eq: reportsEqMock }));
+const reportsWorkspaceMock = vi.fn(() => ({ eq: reportsEqMock }));
+const reportsSelectMock = vi.fn(() => ({ eq: reportsWorkspaceMock }));
 
 const scenarioSetsLimitMock = vi.fn();
 const scenarioSetsOrderMock = vi.fn(() => ({ limit: scenarioSetsLimitMock }));
@@ -173,7 +175,8 @@ const engagementItemsInMock = vi.fn(() => ({ order: engagementItemsOrderMock }))
 const engagementItemsSelectMock = vi.fn(() => ({ in: engagementItemsInMock }));
 
 const stageGateLimitMock = vi.fn();
-const stageGateOrderMock = vi.fn(() => ({ limit: stageGateLimitMock }));
+const stageGateIdOrderMock = vi.fn(() => ({ limit: stageGateLimitMock }));
+const stageGateOrderMock = vi.fn(() => ({ order: stageGateIdOrderMock }));
 // Two `.eq()` links: workspace_id, then project_id. Gate decisions became
 // project-scoped in 20260728000011 — a workspace-wide read put one project's
 // recorded verdicts on every other project's board.
@@ -292,12 +295,23 @@ const datasetLinksSelectMock = vi.fn(() => ({ eq: datasetLinksEqMock }));
 
 const projectRtpLinksOrderMock = vi.fn();
 const projectRtpLinksEqMock = vi.fn(() => ({ order: projectRtpLinksOrderMock }));
-const projectRtpLinksSelectMock = vi.fn(() => ({ eq: projectRtpLinksEqMock }));
+const projectRtpLinksWorkspaceMock = vi.fn(() => ({ eq: projectRtpLinksEqMock }));
+const projectRtpLinksSelectMock = vi.fn(() => ({ eq: projectRtpLinksWorkspaceMock }));
 
 const rtpCyclesOrderMock = vi.fn();
 const rtpCyclesEqMock = vi.fn(() => ({ order: rtpCyclesOrderMock }));
-const rtpCyclesInMock = vi.fn();
-const rtpCyclesSelectMock = vi.fn(() => ({ eq: rtpCyclesEqMock, in: rtpCyclesInMock }));
+const rtpCyclesSelectMock = vi.fn(() => ({ eq: rtpCyclesEqMock }));
+
+const rtpCycle = {
+  id: "cycle-1", workspace_id: "workspace-1", title: "Regional plan 2050", status: "draft",
+  geography_label: "Study area", horizon_start_year: 2026, horizon_end_year: 2050,
+};
+const rtpLink = {
+  id: "link-1", workspace_id: rtpCycle.workspace_id, project_id: "70000000-0000-4000-8000-000000000001",
+  rtp_cycle_id: rtpCycle.id, portfolio_role: "constrained", priority_rationale: null, priority_scores: {},
+  evidence_model_run_id: null, created_at: "2026-07-01T00:00:00.000Z", horizon_band_id: null,
+  estimated_cost: null, cost_basis_year: null,
+};
 
 const projectFundingProfileMaybeSingleMock = vi.fn();
 const projectFundingProfileLimitMock = vi.fn();
@@ -338,9 +352,12 @@ const connectorsSelectMock = vi.fn(() => ({ in: connectorsInMock }));
 // whatever is asked of it, which is precisely why this defect class shipped
 // undetected: a harness that cannot fail a specific read cannot see the bug.
 const safetyIngestsLimitMock = vi.fn();
-const safetyIngestsOrderMock = vi.fn(() => ({ limit: safetyIngestsLimitMock }));
-const safetyIngestsEqMock = vi.fn(() => ({ order: safetyIngestsOrderMock }));
-const safetyIngestsSelectMock = vi.fn(() => ({ eq: safetyIngestsEqMock }));
+const crashQuery = {
+  eq: vi.fn().mockReturnThis(),
+  order: vi.fn().mockReturnThis(),
+  limit: safetyIngestsLimitMock,
+};
+const safetyIngestsSelectMock = vi.fn(() => crashQuery);
 
 const aerialMissionsOrderMock = vi.fn();
 const aerialMissionsEqMock = vi.fn(() => ({ order: aerialMissionsOrderMock }));
@@ -616,7 +633,9 @@ vi.mock("@/components/projects/project-record-composer", () => ({
 }));
 
 vi.mock("@/components/projects/project-rtp-linker", () => ({
-  ProjectRtpLinker: () => <div data-testid="project-rtp-linker" />,
+  ProjectRtpLinker: ({ safetyNotice, safetyEvidence }: {
+    safetyNotice: string | null; safetyEvidence: { ingestId: string } | null;
+  }) => <div data-testid="project-rtp-linker" data-crash-id={safetyEvidence?.ingestId} data-crash-notice={safetyNotice} />,
 }));
 
 vi.mock("@/components/projects/project-funding-profile-editor", () => ({
@@ -718,7 +737,7 @@ function pagePropsFor(node: ReactNode, component: unknown): Record<string, unkno
  * deliverables; "funding" holds awards, opportunities, reimbursement invoices
  * and the budget panel; "evidence" holds datasets, runs, aerial evidence and
  * documents; "record" holds risks, issues, decisions and meetings. The page
- * banner ("Part of this page could not be read") sits above the tab strip and
+ * banner ("Partial project data unavailable") sits above the tab strip and
  * shows on every tab.
  */
 type ProjectTab = "overview" | "delivery" | "funding" | "evidence" | "record";
@@ -783,6 +802,8 @@ function retainedReportJurisdiction(baseline: "current" | "missing" | "invalid")
 describe("ProjectDetailPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    projectRtpLinksOrderMock.mockReset();
+    rtpCyclesOrderMock.mockReset();
     kbEstimateSingleMock.mockResolvedValue({ data: null, error: null });
 
     authGetUserMock.mockResolvedValue({
@@ -911,7 +932,7 @@ describe("ProjectDetailPage", () => {
     campaignProjectsEqMock.mockResolvedValue({ data: [], error: null });
     engagementCampaignsLimitMock.mockResolvedValue({ data: [], error: null });
     engagementItemsLimitMock.mockResolvedValue({ data: [], error: null });
-    stageGateLimitMock.mockResolvedValue({ data: [], error: null });
+    stageGateLimitMock.mockResolvedValue({ data: [], error: null, count: 0 });
     milestonesLimitMock.mockResolvedValue({ data: [], error: null });
     submittalsLimitMock.mockResolvedValue({ data: [], error: null });
     deliverablesLimitMock.mockResolvedValue({ data: [], error: null });
@@ -924,9 +945,8 @@ describe("ProjectDetailPage", () => {
     meetingsLimitMock.mockResolvedValue({ data: [], error: null });
     invoicesLimitMock.mockResolvedValue({ data: [], error: null });
     datasetLinksOrderMock.mockResolvedValue({ data: [], error: null });
-    projectRtpLinksOrderMock.mockResolvedValue({ data: [], error: null });
-    rtpCyclesOrderMock.mockResolvedValue({ data: [], error: null });
-    rtpCyclesInMock.mockResolvedValue({ data: [], error: null });
+    projectRtpLinksOrderMock.mockResolvedValue({ data: [], count: 0, error: null });
+    rtpCyclesOrderMock.mockResolvedValue({ data: [], count: 0, error: null });
     projectFundingProfileMaybeSingleMock.mockResolvedValue({ data: null, error: null });
     projectFundingProfileLimitMock.mockResolvedValue({ data: [], error: null });
     fundingAwardsLimitMock.mockResolvedValue({ data: [], error: null });
@@ -938,7 +958,7 @@ describe("ProjectDetailPage", () => {
     connectorsInMock.mockResolvedValue({ data: [], error: null });
     aerialMissionsOrderMock.mockResolvedValue({ data: [], error: null });
     aerialPackagesOrderMock.mockResolvedValue({ data: [], error: null });
-    safetyIngestsLimitMock.mockResolvedValue({ data: [], error: null });
+    safetyIngestsLimitMock.mockReset().mockResolvedValue({ data: [], count: 0, error: null });
     kbHeadCountEqMock.mockResolvedValue({ count: 0, error: null });
     kbLibraryLimitMock.mockResolvedValue({ data: [], error: null });
     reportArtifactsLibraryLimitMock.mockResolvedValue({ data: [], error: null });
@@ -952,6 +972,7 @@ describe("ProjectDetailPage", () => {
       data: [
         {
           id: "report-1",
+          workspace_id: "workspace-1", project_id: "70000000-0000-4000-8000-000000000001",
           title: "Downtown Safety Packet",
           summary: "Packet with corridor safety recommendations.",
           report_type: "project_status",
@@ -962,6 +983,7 @@ describe("ProjectDetailPage", () => {
         },
         {
           id: "report-2",
+          workspace_id: "workspace-1", project_id: "70000000-0000-4000-8000-000000000001",
           title: "Board Packet",
           summary: null,
           report_type: "board_packet",
@@ -1274,19 +1296,9 @@ describe("ProjectDetailPage", () => {
   it("asks the database for geometry_ref on model_run_kpis (the run-level filter's load-bearing column)", async () => {
     // The KPI read fires only when a link cites an evidence run, so seed one.
     projectRtpLinksOrderMock.mockResolvedValueOnce({
-      data: [
-        {
-          id: "link-1",
-          rtp_cycle_id: "cycle-1",
-          portfolio_role: "constrained",
-          priority_rationale: null,
-          priority_scores: {},
-          evidence_model_run_id: "run-9",
-          created_at: "2026-07-01T00:00:00.000Z",
-        },
-      ],
-      error: null,
+      data: [{ ...rtpLink, evidence_model_run_id: "run-9" }], count: 1, error: null,
     });
+    rtpCyclesOrderMock.mockResolvedValueOnce({ data: [rtpCycle], count: 1, error: null });
     render(await ProjectDetailPage({ params: Promise.resolve({ projectId: "70000000-0000-4000-8000-000000000001" }) }));
 
     // The mocked client returns the fixture whatever columns are asked for,
@@ -1374,6 +1386,88 @@ describe("ProjectDetailPage", () => {
     expect(screen.getByRole("option", { name: /Harbor sketch 2050 · succeeded/ })).toBeInTheDocument();
   });
 
+  it("links to every overview section and keeps technical identifiers out of view", async () => {
+    await renderPage("overview");
+    const nav = within(screen.getByRole("navigation", { name: "On this overview" }));
+    for (const [label, id] of [
+      ["Review decisions", "project-governance"],
+      ["Reports", "project-reporting"],
+      ["Linked work", "project-spine-crosslinks"],
+      ["Changes since the last packet", "project-spine-readiness"],
+      ["Project details", "project-identity"],
+    ]) {
+      expect(nav.getByRole("link", { name: label })).toHaveAttribute("href", "#" + id);
+      expect(document.querySelectorAll("#" + id)).toHaveLength(1);
+      const target = document.getElementById(id)!;
+      target.focus();
+      expect(target).toHaveFocus();
+    }
+    expect(document.body).toHaveTextContent("· OpenPlan QA · Updated");
+    expect(workspaceSelectMock).toHaveBeenCalledWith(expect.stringContaining("id, name,"));
+    expect(document.body).not.toHaveTextContent(/Workspace slug|ca_stage_gates_v0_1|deferred_to_|Continue this pilot story/i);
+    expect(workspaceSelectMock).toHaveBeenCalledWith(expect.stringContaining("stage_gate_template_id, stage_gate_template_version"));
+    expect(workspaceSelectMock).toHaveBeenCalledWith(expect.stringContaining("stage_gate_template_selection"));
+    expect(workspaceSelectMock).toHaveBeenCalledWith(expect.stringContaining("home_subdivision_code"));
+    expect(stageGateSelectMock).toHaveBeenCalledWith(
+      "id, workspace_id, project_id, gate_id, decision, rationale, decided_at, missing_artifacts", { count: "exact" }
+    );
+    expect(stageGateEqMock).toHaveBeenCalledWith("workspace_id", "workspace-1");
+    expect(stageGateEqProjectMock).toHaveBeenCalledWith("project_id", "70000000-0000-4000-8000-000000000001");
+    expect(stageGateOrderMock).toHaveBeenCalledWith("decided_at", { ascending: false });
+    expect(stageGateIdOrderMock).toHaveBeenCalledWith("id", { ascending: false });
+    expect(buildProjectStageGateSummaryMock).toHaveBeenCalledWith([], expect.objectContaining({
+      templateId: "ca_stage_gates_v0_1", projectId: "70000000-0000-4000-8000-000000000001",
+    }));
+  });
+
+  it.each(["unknown template", "no workspace", "different workspace", "two errors", "two throws", "error with stale data"])(
+    "preserves the project but withholds decisions for %s", async (problem) => {
+      const row = { id: "workspace-1", name: "Workspace from read", stage_gate_template_id: "ca_stage_gates_v0_1" };
+      const diagnostic = "PRIVATE_READ_DIAGNOSTIC";
+      if (problem === "two throws") {
+        workspaceSingleMock.mockRejectedValueOnce(new Error(diagnostic)).mockRejectedValueOnce(new Error(diagnostic));
+      } else if (problem === "two errors" || problem === "error with stale data") {
+        const failed = { data: problem === "two errors" ? null : row, error: { message: diagnostic } };
+        workspaceSingleMock.mockResolvedValueOnce(failed).mockResolvedValueOnce(failed);
+      } else {
+        workspaceSingleMock.mockResolvedValueOnce({
+          data: problem === "no workspace" ? null : problem === "different workspace"
+            ? { ...row, id: "elsewhere" } : { ...row, stage_gate_template_id: "UNKNOWN_PRIVATE_TEMPLATE" },
+          error: null,
+        });
+      }
+      await renderPage();
+      const section = screen.getByRole("region", { name: "Project review unavailable" });
+      expect(section).toHaveAttribute("id", "project-governance");
+      expect(section).toHaveTextContent(problem === "unknown template"
+        ? "the workspace uses a review template that is unavailable here"
+        : "the workspace review template could not be read");
+      expect(document.body).not.toHaveTextContent(/PRIVATE_READ_DIAGNOSTIC|UNKNOWN_PRIVATE_TEMPLATE|Interim default gates/);
+      if (problem === "unknown template") {
+        expect(document.body).toHaveTextContent("· Workspace from read · Updated");
+      } else {
+        expect(document.body).toHaveTextContent("· Unknown workspace · Updated");
+        expect(document.body).not.toHaveTextContent("Workspace from read");
+      }
+      expect(within(section).queryByRole("button")).toBeNull();
+      expect(document.getElementById("project-reporting")).toBeInTheDocument();
+      expect(document.getElementById("project-identity")).toBeInTheDocument();
+      expect(stageGateSelectMock).not.toHaveBeenCalled();
+      expect(buildProjectStageGateSummaryMock).not.toHaveBeenCalled();
+      expect(notFoundMock).not.toHaveBeenCalled();
+    }
+  );
+
+  it("uses the narrower successful workspace read with an explicit interim warning", async () => {
+    workspaceSingleMock.mockResolvedValueOnce({ data: null, error: { message: "PRIVATE_READ_DIAGNOSTIC" } });
+    await renderPage();
+    expect(workspaceSelectMock).toHaveBeenNthCalledWith(2, "id, name, slug, stage_gate_template_id, stage_gate_template_version, created_at");
+    expect(workspaceEqMock).toHaveBeenNthCalledWith(2, "id", "workspace-1");
+    expect(screen.getByText(/Interim default gates/)).toBeInTheDocument();
+    expect(stageGateSelectMock).toHaveBeenCalledOnce();
+    expect(document.body).not.toHaveTextContent("PRIVATE_READ_DIAGNOSTIC");
+  });
+
   it("says the stage-gate template was assumed when the workspace has stated no geography", async () => {
     // The default fixture is a trigger-provisioned workspace: it holds the
     // stage_gate_template_id the migration's DEFAULT gave it and has no home
@@ -1384,6 +1478,8 @@ describe("ProjectDetailPage", () => {
       screen.getByText(/Interim default gates, not your jurisdiction's/)
     ).toBeInTheDocument();
     expect(screen.getByText(/has not stated where it works/)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "California review checklist" })).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/Stage-Gate Scaffold/);
     expect(screen.getByText(/not authoritative for this agency/)).toBeInTheDocument();
   });
 
@@ -1707,9 +1803,10 @@ describe("ProjectDetailPage", () => {
       });
       await renderPage();
       const reporting = document.getElementById("project-reporting") as HTMLElement;
-      expect(within(reporting).getByRole("heading", { name: "Board Packet needs attention" })).toBeInTheDocument();
+      expect(within(reporting).getByRole("heading", { level: 3, name: "Report review status" })).toBeInTheDocument();
+      expect(within(reporting).getByText("Board Packet needs attention")).toBeInTheDocument();
       expect(within(reporting).getByRole("link", { name: "Open report" })).toHaveAttribute("href", "/reports/report-2#packet-release-review");
-      expect(within(reporting).getByText("1 need attention")).toBeInTheDocument();
+      expect(within(reporting).getByText("1 needs attention")).toBeInTheDocument();
     });
 
     it("keeps the grant advice unassessed when retained packet reads fail", async () => {
@@ -1747,12 +1844,188 @@ describe("ProjectDetailPage", () => {
       expect(summary.queryByText(/create the first/i)).toBeNull();
       expect(summary.getAllByText("Unavailable")).toHaveLength(5);
       expect(summary.getByText(detail)).toBeInTheDocument();
-      expect(summary.getByRole("link", { name: "Open reports" })).toHaveAttribute("href", "/reports");
+      expect(summary.getByRole("link", { name: "Open reports" })).toHaveAttribute("href", "/reports?projectId=70000000-0000-4000-8000-000000000001");
+    });
+
+    it.each([
+      "missing count", "negative count", "fractional count", "missing rows", "short page", "empty page",
+      "too many rows", "wrong project", "wrong workspace", "missing ID", "duplicate ID", "thrown read",
+    ])("withholds recent report conclusions on a %s", async (fault) => {
+      const answer = await reportsLimitMock();
+      const [first, second] = answer.data;
+      const result = { ...answer };
+      switch (fault) {
+        case "missing count": result.count = null; break;
+        case "negative count": result.count = -1; break;
+        case "fractional count": result.count = 2.25; break;
+        case "missing rows": result.count = 0; result.data = null; break;
+        case "short page": result.count = 12; break;
+        case "empty page": result.data = []; break;
+        case "too many rows": result.count = 1; break;
+        case "wrong project": result.data = [first, { ...second, project_id: "another-project" }]; break;
+        case "wrong workspace": result.data = [first, { ...second, workspace_id: "another-workspace" }]; break;
+        case "missing ID": result.data = [first, { ...second, id: " " }]; break;
+        case "duplicate ID": result.data = [first, { ...second, id: first.id }]; break;
+      }
+      if (fault === "thrown read") reportsLimitMock.mockRejectedValueOnce(new Error("report-list-internal-sentinel"));
+      else reportsLimitMock.mockResolvedValueOnce(result);
+      await renderPage();
+      const reportList = within(document.getElementById("project-reporting") as HTMLElement);
+      expect(reportList.getAllByText("Unavailable")).toHaveLength(5);
+      expect(reportList.getByText(/The report list could not be read/)).toBeVisible();
+      expect(reportList.queryByText(/No reports are linked|packets current|most recent packet current|Downtown Safety Packet|Board Packet/i)).toBeNull();
+      expect(document.body.textContent).not.toContain("report-list-internal-sentinel");
+      expect(packetProjectionMock.mock.calls.at(-1)?.[1]).toMatchObject({ reportIds: [] });
+    });
+
+    it("names one reviewed report and its packet without implying a larger sample", async () => {
+      const answer = await reportsLimitMock();
+      reportsLimitMock.mockResolvedValueOnce({ ...answer, data: [answer.data[0]], count: 1 });
+      packetEvidencePatch.mockImplementationOnce((db) => {
+        db.reports[0].updated_at = GENERATED;
+        db.reports[0].generated_at = GENERATED;
+        db.report_artifacts = db.report_artifacts.filter((a) => a.report_id === db.reports[0].id);
+        db.report_artifacts.forEach((artifact) => {
+          artifact.generated_at = GENERATED;
+          artifact.metadata_json = currentArtifactMetadata(db.projects[0], GENERATED);
+        });
+      });
+      await renderPage();
+      const reportList = within(document.getElementById("project-reporting") as HTMLElement);
+      expect(reportList.getByText("Showing the most recent report")).toBeVisible();
+      expect(reportList.getByRole("heading", { name: "Report status" })).toBeVisible();
+      expect(reportList.getByText("This check covers the only report linked to this project.")).toBeVisible();
+      expect(reportList.getByText("Linked report")).toBeVisible();
+      const written = document.getElementById("project-reporting")!.querySelectorAll("h2, h3, h4, p");
+      for (const item of written) expect(item.textContent).not.toMatch(/\breports\b|\bpackets\b/i);
+      expect(reportList.getByText("Most recent packet current")).toBeVisible();
+      expect(reportList.getByText("The most recent packet is current")).toBeVisible();
+      expect(reportList.queryByText(/1 most recent reports|recent packets current/i)).toBeNull();
+    });
+
+    it("shows a single draft as needing its first packet", async () => {
+      const answer = await reportsLimitMock();
+      const draft = { ...answer.data[0], status: "draft", generated_at: null, latest_artifact_kind: null };
+      reportsLimitMock.mockResolvedValueOnce({ ...answer, data: [draft], count: 1 });
+      reportArtifactsOrderMock.mockResolvedValueOnce({ data: [], error: null });
+      await renderPage();
+      const section = document.getElementById("project-reporting")!;
+      const reportList = within(section);
+      expect(reportList.getByText("1 needs attention")).toBeVisible();
+      expect(reportList.getByText("Showing the most recent report")).toBeVisible();
+      expect(section).toHaveTextContent("No generated packet is attached to this report yet.");
+      expect(section.textContent).not.toMatch(/\bcurrent\b/i);
+      for (const item of section.querySelectorAll("h2, h3, h4, p")) {
+        expect(item.textContent).not.toMatch(/\breports\b|\bpackets\b/i);
+      }
+    });
+
+    function checkRegionalCounts(values: string[]) {
+      const plan = within(screen.getByRole("heading", { name: "Regional plan links" }).closest("article")!);
+      const counts = ["Linked cycles", "Constrained", "Illustrative", "Candidate"].map(
+        (label) => plan.getByText(label).closest(".module-summary-card")!.querySelector(".module-summary-value")!.textContent
+      );
+      expect(counts).toEqual(values);
+      const summary = screen.getByText("RTP cycles").closest(".module-summary-card")!;
+      expect(summary.querySelector(".module-summary-value")!.textContent).toBe(values[0]);
+    }
+
+    it("describes plan cycles without asking a viewer to edit the project", async () => {
+      projectMembershipMaybeSingleMock.mockResolvedValueOnce({ data: { role: "viewer" }, error: null });
+      await renderPage();
+      const region = within(screen.getByRole("heading", { name: "Regional plan links" }).closest("article")!);
+      expect(region.getByText("Each count covers regional transportation plan cycles for this project.")).toBeVisible();
+      expect(region.queryByText(/Attach the project/)).toBeNull();
+      expect(region.getByText("Cycles that include this project in the fiscally constrained plan.")).toBeVisible();
+      expect(region.getByText("Cycles that list this project for possible future funding.")).toBeVisible();
+      expect(region.getByText("Cycles that list this project for consideration.")).toBeVisible();
+    });
+
+    it("gives staff a setup step for unavailable regional plan links", async () => {
+      projectRtpLinksOrderMock.mockResolvedValueOnce({ data: null, error: { code: "42P01", message: 'relation "project_rtp_cycle_links" does not exist' } });
+      await renderPage();
+      expect(screen.getByText(/Regional plan links and counts are unavailable until setup is complete/)).toBeVisible();
+      expect(screen.getByText(/Whoever runs this OpenPlan can turn it on/)).toBeVisible();
+      expect(document.body.textContent).not.toContain("Run the latest migration");
+      checkRegionalCounts(Array(4).fill("Unavailable"));
+      expect(screen.queryByTestId("project-rtp-linker")).toBeNull();
+    });
+
+    it("counts regional plan roles within the project and workspace", async () => {
+      projectRtpLinksOrderMock.mockResolvedValueOnce({ data: [rtpLink], count: 1, error: null });
+      rtpCyclesOrderMock.mockResolvedValueOnce({ data: [rtpCycle], count: 1, error: null });
+      await renderPage();
+      checkRegionalCounts(["1", "1", "0", "0"]);
+      expect(screen.getByTestId("project-rtp-linker")).toBeVisible();
+      expect(projectRtpLinksSelectMock).toHaveBeenCalledWith(
+        "id, workspace_id, project_id, rtp_cycle_id, portfolio_role, priority_rationale, priority_scores, evidence_model_run_id, horizon_band_id, estimated_cost, cost_basis_year, created_at",
+        { count: "exact" }
+      );
+      expect(projectRtpLinksWorkspaceMock).toHaveBeenCalledWith("workspace_id", "workspace-1");
+      expect(projectRtpLinksEqMock).toHaveBeenCalledWith("project_id", rtpLink.project_id);
+      expect(rtpCyclesSelectMock).toHaveBeenCalledWith(
+        "id, workspace_id, title, status, geography_label, horizon_start_year, horizon_end_year", { count: "exact" }
+      );
+      expect(rtpCyclesEqMock).toHaveBeenCalledWith("workspace_id", "workspace-1");
+    });
+
+    it("shows genuine zero regional links when both lists are empty", async () => {
+      await renderPage();
+      checkRegionalCounts(["0", "0", "0", "0"]);
+      expect(screen.getByTestId("project-rtp-linker")).toBeVisible();
+    });
+
+    it.each([
+      "link error", "cycle error", "link rejection", "cycle rejection", "missing count", "short list",
+      "short cycles", "missing cycle", "foreign link", "foreign project", "foreign cycle", "unknown role",
+      "empty link ID", "empty cycle ID", "duplicate cycle", "duplicate link ID", "duplicate assignment",
+    ])("withholds regional counts and editing on %s", async (fault) => {
+      const denial = { message: "Read failed", code: "42501" };
+      const links = [{ ...rtpLink }];
+      const cycles = [{ ...rtpCycle }];
+      switch (fault) {
+        case "missing cycle": cycles.length = 0; break;
+        case "foreign link": links[0].workspace_id = "foreign"; break;
+        case "foreign project": links[0].project_id = "foreign"; break;
+        case "foreign cycle": cycles[0].workspace_id = "foreign"; break;
+        case "unknown role": links[0].portfolio_role = "invalid"; break;
+        case "empty link ID": links[0].id = " "; break;
+        case "empty cycle ID": cycles[0].id = links[0].rtp_cycle_id = " "; break;
+        case "duplicate cycle": cycles.push({ ...rtpCycle }); break;
+        case "duplicate link ID":
+          cycles.push({ ...rtpCycle, id: "cycle-2" });
+          links.push({ ...rtpLink, rtp_cycle_id: "cycle-2" });
+          break;
+        case "duplicate assignment": links.push({ ...rtpLink, id: "link-2" }); break;
+      }
+      if (fault === "link rejection") projectRtpLinksOrderMock.mockRejectedValueOnce(new Error("link rejection"));
+      else projectRtpLinksOrderMock.mockResolvedValueOnce({
+        data: links, count: fault === "missing count" ? null : fault === "short list" ? 2 : links.length,
+        error: fault === "link error" ? denial : null,
+      });
+      if (fault === "cycle rejection") rtpCyclesOrderMock.mockRejectedValueOnce(new Error("cycle rejection"));
+      else rtpCyclesOrderMock.mockResolvedValueOnce({
+        data: cycles, count: fault === "short cycles" ? 2 : cycles.length, error: fault === "cycle error" ? denial : null,
+      });
+      await renderPage();
+      checkRegionalCounts(Array(4).fill("Unavailable"));
+      expect(screen.getByText(/Regional plan links could not be read/)).toBeVisible();
+      expect(screen.queryByTestId("project-rtp-linker")).toBeNull();
+      expect(screen.queryByText(/RTP 1 linked/)).toBeNull();
     });
 
     it("keeps the four-report scope visible when all recent reports are current", async () => {
       const answer = await reportsLimitMock();
-      reportsLimitMock.mockResolvedValue({ ...answer, count: 12 });
+      const additional = ["3", "4"].map((number) => ({
+        ...answer.data[1], id: "report-" + number, title: "Council report " + number,
+      }));
+      reportsLimitMock.mockResolvedValue({ ...answer, data: [...answer.data, ...additional], count: 12 });
+      const artifacts = await reportArtifactsOrderMock();
+      reportArtifactsOrderMock.mockResolvedValue({
+        ...artifacts, data: [...artifacts.data, ...additional.map((report) => ({
+          ...artifacts.data[1], report_id: report.id, id: "artifact-" + report.id,
+        }))],
+      });
       packetEvidencePatch.mockImplementationOnce((db) => {
         db.reports.forEach((report) => { report.updated_at = GENERATED; report.generated_at = GENERATED; });
         db.report_artifacts.forEach((artifact) => {
@@ -1763,9 +2036,26 @@ describe("ProjectDetailPage", () => {
       await renderPage();
       const reporting = document.getElementById("project-reporting") as HTMLElement;
       expect(within(reporting).getByText("Recent packets current")).toBeInTheDocument();
+      const cards = reporting.querySelectorAll('a[id^="project-report-"]');
+      expect(cards).toHaveLength(4);
+      for (const card of cards) {
+        const detail = card.querySelector("p.mt-3")!.textContent!;
+        expect(detail.trim()).not.toBe("");
+        expect(card.textContent!.split(detail)).toHaveLength(2);
+      }
       expect(within(reporting).getByText("The recent packets are current")).toBeInTheDocument();
-      expect(within(reporting).getByText("Showing 2 most recent of 12")).toBeInTheDocument();
-      expect(within(reporting).getByText(/Checks cover the four most recent reports/)).toBeInTheDocument();
+      expect(within(reporting).getByText("Showing 4 most recent of 12")).toBeInTheDocument();
+      expect(within(reporting).getByRole("link", { name: "Open reports" })).toHaveAttribute(
+        "href", "/reports?projectId=70000000-0000-4000-8000-000000000001"
+      );
+      expect(within(reporting).getByText(/Checks cover up to four recent reports/)).toBeInTheDocument();
+      expect(reportsSelectMock).toHaveBeenCalledWith(
+        "id, workspace_id, project_id, title, summary, report_type, status, updated_at, generated_at, latest_artifact_kind",
+        { count: "exact" }
+      );
+      expect(reportsWorkspaceMock).toHaveBeenCalledWith("workspace_id", "workspace-1");
+      expect(reportsOrderMock).toHaveBeenCalledWith("updated_at", { ascending: false });
+      expect(reportsTieMock).toHaveBeenCalledWith("id", { ascending: false });
       expect(reportsLimitMock).toHaveBeenCalledWith(4);
       expect(reportsEqMock).toHaveBeenCalledWith("project_id", "70000000-0000-4000-8000-000000000001");
     });
@@ -1774,7 +2064,7 @@ describe("ProjectDetailPage", () => {
   it("surfaces project-linked report freshness guidance", async () => {
     await renderPage("overview");
 
-    expect(screen.getByText(/Are this project’s reports up to date\?/i)).toBeInTheDocument();
+    expect(screen.getByText(/^Report status$/i)).toBeInTheDocument();
     expect(screen.getByText(/Downtown Safety Packet needs attention/i)).toBeInTheDocument();
     expect(
       screen.getByText(/Next action: open this report and regenerate the packet, then review the hold before sharing the packet\./i)
@@ -1787,13 +2077,13 @@ describe("ProjectDetailPage", () => {
     expect(screen.getByText(/Governance holds/i)).toBeInTheDocument();
     expect(screen.getAllByText(/Blocked gate: G02/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/Packet release review/i)).toBeInTheDocument();
-    expect(screen.getByText(/Linked outputs across this project/i)).toBeInTheDocument();
-    expect(screen.getByText(/What this project feeds, and whether each one is current/i)).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: /^Linked outputs across this project/ })).toBeInTheDocument();
+    expect(screen.getByText(/Linked project records/i)).toBeInTheDocument();
+    expect(screen.getByText(/Check which records are current, missing or due for review/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /^Linked project records/ })).toBeInTheDocument();
     expect(screen.getByText(/Evidence needs review/i)).toBeInTheDocument();
     expect(screen.getByText(/Scenario basis visible/i)).toBeInTheDocument();
     expect(screen.getByText(/1 scenario set · 1 active · 1 baseline · 1 ready alternative/i)).toBeInTheDocument();
-    expect(screen.getByText(/Review the scenario set, then confirm downstream report packets reference the same comparison basis/i)).toBeInTheDocument();
+    expect(screen.getByText(/Review the scenario set, then confirm report packets reference the same comparison basis/i)).toBeInTheDocument();
     expect(screen.getAllByText(/Scenario evidence is planning-support context only/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/Funding target missing/i)).toBeInTheDocument();
     expect(screen.getByText(/Set the funding need and local match target before using this project in RTP or grant tables/i)).toBeInTheDocument();
@@ -1802,17 +2092,20 @@ describe("ProjectDetailPage", () => {
     expect(screen.getByText(/Source context linked/i)).toBeInTheDocument();
     expect(screen.getAllByText(/No aerial evidence/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/4\/9 retained report items ready for handoff/i)).toBeInTheDocument();
-    expect(screen.getByText(/Screening\/source-context posture only/i)).toBeInTheDocument();
-    expect(screen.getByText("Continue this pilot story")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Project or county context/i })).toHaveAttribute(
-      "href",
-      "/projects/70000000-0000-4000-8000-000000000001"
+    expect(screen.getByText(/Screening and source context only\. No validated behavioral forecast or autonomous model decision is implied\./i)).toBeInTheDocument();
+    const related = within(screen.getByRole("navigation", { name: "Related work" }));
+    expect(related.getByRole("link", { name: "Project overview" })).toHaveAttribute(
+      "href", "/projects/70000000-0000-4000-8000-000000000001"
     );
-    expect(screen.getByRole("link", { name: /Engagement signal/i })).toHaveAttribute(
-      "href",
-      "/engagement?projectId=70000000-0000-4000-8000-000000000001"
+    expect(related.getByRole("link", { name: "Public engagement" })).toHaveAttribute(
+      "href", "/engagement?projectId=70000000-0000-4000-8000-000000000001"
     );
-    expectLinkByHref(/Build the report packet/i, "/reports");
+    expect(related.getByRole("link", { name: "Explore this project" })).toHaveAttribute(
+      "href", "/explore?projectId=70000000-0000-4000-8000-000000000001"
+    );
+    expect(related.getByRole("link", { name: "Reports for this project" })).toHaveAttribute(
+      "href", "/reports?projectId=70000000-0000-4000-8000-000000000001"
+    );
     expect(screen.getAllByText(/Refresh recommended/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/Suggested Monitor/i)).toBeInTheDocument();
     expect(
@@ -1880,6 +2173,7 @@ describe("ProjectDetailPage", () => {
       data: [
         {
           id: "report-2",
+          workspace_id: "workspace-1", project_id: "70000000-0000-4000-8000-000000000001",
           title: "Board Packet",
           summary: null,
           report_type: "board_packet",
@@ -1890,6 +2184,7 @@ describe("ProjectDetailPage", () => {
         },
         {
           id: "report-1",
+          workspace_id: "workspace-1", project_id: "70000000-0000-4000-8000-000000000001",
           title: "Downtown Safety Packet",
           summary: "Packet with corridor safety recommendations.",
           report_type: "project_status",
@@ -1979,7 +2274,7 @@ describe("ProjectDetailPage", () => {
     expect(projectSelectMock).toHaveBeenCalledWith(expect.stringContaining("jurisdiction_context"));
     expect(packetProjectionMock).toHaveBeenCalledWith(expect.stringContaining("report_artifacts!report_id(id, generated_at, metadata_json)"), expect.objectContaining({ projectId: "70000000-0000-4000-8000-000000000001", reportIds: expect.arrayContaining(["report-1", "report-2"]) }));
     expect(screen.getAllByText(/Blocked gate: G02/i).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(baseline === "current" ? /1 need attention/i : /2 need attention/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(baseline === "current" ? /1 needs attention/i : /2 need attention/i).length).toBeGreaterThan(0);
   });
 
   it("keeps artifact-backed linked reports in current-packet posture when report generated_at is null", async () => {
@@ -2001,6 +2296,7 @@ describe("ProjectDetailPage", () => {
       data: [
         {
           id: "report-1",
+          workspace_id: "workspace-1", project_id: "70000000-0000-4000-8000-000000000001",
           title: "Downtown Safety Packet",
           summary: "Packet with corridor safety recommendations.",
           report_type: "project_status",
@@ -2011,6 +2307,7 @@ describe("ProjectDetailPage", () => {
         },
         {
           id: "report-2",
+          workspace_id: "workspace-1", project_id: "70000000-0000-4000-8000-000000000001",
           title: "Board Packet",
           summary: null,
           report_type: "board_packet",
@@ -2093,7 +2390,7 @@ describe("ProjectDetailPage", () => {
     expect(screen.getAllByText("No budget entered").length).toBeGreaterThan(0);
     // Coverage copy names the partial basis instead of implying a total.
     expect(screen.getByText(/1 of 2 deliverables budgeted\./i)).toBeInTheDocument();
-    expect(screen.getByText(/Burn against entered budgets/i)).toBeInTheDocument();
+    expect(screen.getByText(/Budget and actual spending/i)).toBeInTheDocument();
     expect(screen.getByTestId("project-spend-entry-form")).toBeInTheDocument();
   });
 
@@ -2111,7 +2408,7 @@ describe("ProjectDetailPage", () => {
     expect(document.querySelector("#project-deliverables")).not.toBeNull();
     expect(document.querySelector("#project-milestones")).not.toBeNull();
     expect(document.querySelector("#project-submittals")).not.toBeNull();
-    expect(screen.getByText("Outputs to ship")).toBeInTheDocument();
+    expect(screen.getByText("Deliverables")).toBeInTheDocument();
   });
 
   it("shows an empty reporting state when no reports are linked", async () => {
@@ -2283,7 +2580,7 @@ describe("ProjectDetailPage", () => {
       render(await ProjectDetailPage({ params: Promise.resolve({ projectId: "70000000-0000-4000-8000-000000000001" }) }));
 
       expect(notFoundMock).not.toHaveBeenCalled();
-      expect(screen.getByText(/This project could not be read/i)).toBeInTheDocument();
+      expect(screen.getByText(/Project unavailable/i)).toBeInTheDocument();
       // The honest half: it must NOT claim the project is missing.
       expect(
         screen.getByText(/not a statement that the project is missing/i)
@@ -2435,7 +2732,7 @@ describe("ProjectDetailPage", () => {
       // And no disclosure at all — otherwise the banner proves nothing. Checked
       // on every tab, as the single-scroll page did.
       await expectOnEveryTab(() => {
-        expect(screen.queryByText(/Part of this page could not be read/i)).toBeNull();
+        expect(screen.queryByText(/Partial project data unavailable/i)).toBeNull();
         expect(screen.queryByText(/could not be read, so this panel is unavailable/i)).toBeNull();
       });
       // The header count is on the "overview" tab.
@@ -2567,16 +2864,10 @@ describe("ProjectDetailPage", () => {
       return document.getElementById("project-spine-crosslinks") as HTMLElement;
     }
 
-    /**
-     * The lane NAME appears twice on this board once the lane leads the queue —
-     * once on its own row and once in the "First operator move" aside — so the
-     * row has to be picked by the thing only a row has: it is a link.
-     */
     function crosslinkRow(laneName: string) {
-      return within(crosslinkBoard())
-        .getAllByText(laneName)
-        .map((node) => node.closest("a"))
-        .find((node): node is HTMLAnchorElement => Boolean(node)) as HTMLElement;
+      const link = within(crosslinkBoard()).getAllByText(laneName).find((node) => node.closest("a"));
+      expect(link?.closest("a")).toHaveAttribute("href");
+      return link?.closest("article") as HTMLElement;
     }
 
     it("keeps a linked campaign visible before any report artifact exists", async () => {
@@ -2624,9 +2915,12 @@ describe("ProjectDetailPage", () => {
       await renderPage();
 
       expect(
-        screen.getByText(/could not read crash acquisitions linked to this project/i)
+        screen.getByText(/could not read crash records linked to this project/i)
       ).toBeInTheDocument();
-      expect(screen.getByText(/permission denied for table safety_crash_ingests/i)).toBeInTheDocument();
+      expect(document.body.textContent).not.toContain("permission denied for table safety_crash_ingests");
+      expect(screen.getByTestId("project-rtp-linker")).toHaveAttribute(
+        "data-crash-notice", "Crash records could not be verified. Check Safety before using this rating."
+      );
 
       // THE LIE FIRST, deliberately. These are the two sentences the board
       // printed over a failed read, so asserting their absence before asserting
@@ -2637,10 +2931,66 @@ describe("ProjectDetailPage", () => {
         within(board).queryByText(/No crash acquisition is linked to this project yet\./i)
       ).toBeNull();
 
-      const safetyRow = within(board).getByText("Could not be read").closest("a") as HTMLElement;
+      const safetyRow = within(board).getByText("Could not be read").closest("article") as HTMLElement;
       expect(within(safetyRow).getByText("Unavailable")).toBeInTheDocument();
       expect(within(safetyRow).queryByText("Not linked")).toBeNull();
-      expect(within(safetyRow).getByText(/an unreadable lane is not an empty one/i)).toBeInTheDocument();
+      expect(within(safetyRow).getByText(/Unreadable records are not evidence of an empty result/i)).toBeInTheDocument();
+    });
+
+    it("keeps a failed crash request distinct from a completed request for zero crashes", async () => {
+      const failed = {
+        id: "crash-attempt", project_id: rtpLink.project_id, workspace_id: "workspace-1",
+        status: "failed", created_at: "2026-12-04T00:00:00Z", source_label: "County file",
+        coverage_state: "source_unavailable", crash_count: 0, geocoded_count: 0,
+      };
+      safetyIngestsLimitMock.mockResolvedValueOnce({ data: [failed], count: 1, error: null });
+      await renderPage();
+      const board = crosslinkBoard();
+      expect(within(board).getByText("The latest crash data request failed.")).toBeVisible();
+      const request = crosslinkRow("Safety evidence");
+      expect(within(request).getByText("Open Safety to check request status and coverage before citing crash counts.")).toBeVisible();
+      const disclosure = request.querySelector("summary");
+      expect(disclosure).toBeVisible();
+      fireEvent.click(disclosure!);
+      expect(within(request).getByText("This request cannot establish how many crashes occurred.")).toBeVisible();
+      expect(within(board).queryByText(/0 ingested|returned no crash records|No crash acquisition/)).toBeNull();
+      expect(screen.getByTestId("project-rtp-linker")).toHaveAttribute(
+        "data-crash-notice", "The latest crash data request failed. No completed crash data is available. Crash totals are unknown."
+      );
+    });
+
+    it("keeps earlier crash evidence on the project when a newer request is pending", async () => {
+      const latest = {
+        id: "request-nine", project_id: rtpLink.project_id, workspace_id: "workspace-1",
+        status: "pending", created_at: "2026-12-05T00:00:00Z", source_label: "County file",
+        coverage_state: "switrs_legacy_local", crash_count: 0, geocoded_count: 0,
+      };
+      const completed = {
+        ...latest, id: "completed", status: "ready", created_at: "2026-12-01T00:00:00Z",
+        source_id: "county", years_requested: [2025], crash_count: 5, geocoded_count: 3, stored_count: 3,
+      };
+      safetyIngestsLimitMock.mockResolvedValueOnce({ data: [latest], count: 9, error: null })
+        .mockResolvedValueOnce({ data: [completed], count: 1, error: null });
+      const rpc = vi.fn().mockResolvedValue({ data: null, error: { message: "sentinel" } });
+      createClientMock.mockResolvedValueOnce({
+        auth: { getUser: authGetUserMock }, from: fromMock,
+        rpc: (name: string, args: { p_project_id: string }) =>
+          name === "safety_crash_evidence_counts" ? rpc(name, args) : budgetRpcMock(name, args),
+      });
+      await renderPage();
+      const board = crosslinkBoard();
+      expect(within(board).getByText("The latest crash data request is waiting to start.")).toBeVisible();
+      expect(within(board).getByText("9 crash data requests")).toBeVisible();
+      expect(within(board).queryByText(/0 ingested|returned no crash records/)).toBeNull();
+      const linker = screen.getByTestId("project-rtp-linker");
+      expect(linker).toHaveAttribute("data-crash-id", "completed");
+      expect(linker).toHaveAttribute(
+        "data-crash-notice", "The latest crash data request is waiting to start. These records come from the last completed request."
+      );
+      expect(rpc).toHaveBeenCalledExactlyOnceWith("safety_crash_evidence_counts", {
+        p_workspace_id: "workspace-1", p_ingest_ids: ["completed"],
+      });
+      expect(document.body.textContent).not.toContain("sentinel");
     });
 
     it("still says the safety lane is empty when the read SUCCEEDS with nothing", async () => {
@@ -2652,7 +3002,7 @@ describe("ProjectDetailPage", () => {
       expect(within(board).getByText("No crash acquisition")).toBeInTheDocument();
       expect(within(board).queryByText("Could not be read")).toBeNull();
       expect(within(board).queryByText("Unavailable")).toBeNull();
-      expect(screen.queryByText(/Part of this page could not be read/i)).toBeNull();
+      expect(screen.queryByText(/Partial project data unavailable/i)).toBeNull();
     });
 
     /**
@@ -2691,7 +3041,7 @@ describe("ProjectDetailPage", () => {
       const rollup = document.getElementById("project-spine-readiness") as HTMLElement;
       expect(
         within(rollup).getByText(
-          "Aerial evidence could not be read, so this rollup cannot say whether it is linked."
+          "Aerial evidence could not be read, so whether it is linked remains unknown."
         )
       ).toBeInTheDocument();
       // The lane's count line goes too: "0 missions · 0 packages" printed beside
@@ -3156,7 +3506,7 @@ describe("ProjectDetailPage", () => {
       expect(screen.queryByText(/could not read client invoices billed to this project/i)).toBeNull();
       expect(screen.queryByText(/could not read this project's direct spend ledger/i)).toBeNull();
       expect(screen.queryByText(/could not read this project's stated budget/i)).toBeNull();
-      expect(screen.queryByText(/Part of this page could not be read/i)).toBeNull();
+      expect(screen.queryByText(/Partial project data unavailable/i)).toBeNull();
     });
   });
 

@@ -28,7 +28,7 @@ export function NeedsYouList({
     <section className="dashboard-panel" aria-labelledby="dashboard-needs-you">
       <header className="dashboard-panel-header">
         <h2 id="dashboard-needs-you" className="dashboard-panel-title">
-          Needs you
+          Pending actions
         </h2>
         {items.length > 0 ? <span className="dashboard-panel-aside">{items.length} open</span> : null}
       </header>
@@ -56,7 +56,7 @@ export function NeedsYouList({
       {incompleteSentence ? <p className="dashboard-note">{incompleteSentence}</p> : null}
 
       <Link href={moreHref} className="dashboard-more-link">
-        Open My Work
+        Open My work
       </Link>
     </section>
   );

@@ -197,7 +197,7 @@ describe("CountyRunDetailClient", () => {
   it("renders the manifest proof checklist with inputs, artifacts, validation, next action, and caveats", () => {
     render(<CountyRunDetailClient countyRunId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" />);
 
-    expect(screen.getByText("Manifest proof checklist")).toBeInTheDocument();
+    expect(screen.getByText("Manifest verification checklist")).toBeInTheDocument();
     expect(screen.getByText("Manifest and validation proof present")).toBeInTheDocument();
     expect(screen.getByText("Inputs captured")).toBeInTheDocument();
     expect(screen.getByText("06057")).toBeInTheDocument();

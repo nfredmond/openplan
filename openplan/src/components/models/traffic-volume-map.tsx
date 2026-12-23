@@ -232,7 +232,7 @@ export function TrafficVolumeMap({
   if (MAP_ENGINE.kind === "none" || cannotStart) {
     return (
       <MapUnavailableNotice
-        title="The traffic volume map can't be drawn here"
+        title="Traffic volume map unavailable"
         cause={cannotStart ? "cannot_start" : "not_set_up"}
         unusableToken={MAP_ENGINE.kind === "none" && MAP_ENGINE.unusableToken}
       />

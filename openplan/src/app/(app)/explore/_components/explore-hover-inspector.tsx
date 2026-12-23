@@ -113,10 +113,9 @@ export function ExploreHoverInspector({
     <section className="analysis-studio-surface">
       <div className="analysis-studio-header">
         <div className="analysis-studio-heading">
-          <p className="analysis-studio-label">Map intelligence</p>
-          <h3 className="analysis-studio-title">Live hover inspector</h3>
+          <h2 className="analysis-studio-title">Map feature details</h2>
           <p className="analysis-studio-description">
-            Hover a census tract or crash point on the map to inspect its attributes here.
+            Move the pointer over a census tract or crash location to see its details.
           </p>
         </div>
         <StatusBadge tone={hoveredTract || hoveredCrash ? "success" : "neutral"}>

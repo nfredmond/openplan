@@ -107,7 +107,7 @@ export function LandUsePlanFreezeControl(props: Props) {
     {refreshRequired ? <Button variant="outline" disabled={busy} onClick={() => void refreshCurrentPlan()}>Refresh current plan</Button> : null}
     {!ready ? <Button variant="outline" onClick={read} disabled={busy}>Read saved requests again</Button> : null}
     {pending.length > 0 ? <div className="space-y-3 border-l-2 border-amber-500 pl-4">
-      <h3 className="font-semibold">Unconfirmed freeze requests</h3>
+      <h3 className="min-w-0 break-words [overflow-wrap:anywhere] font-semibold">Unconfirmed freeze requests</h3>
       <p className="max-w-prose text-sm text-muted-foreground">Retry uses the original saved request. It may freeze that draft if the first request did not arrive. It does not include unsaved edits. Newer saved edits cause a conflict.</p>
       {pending.map(record => <div key={record.key} className="space-y-2">
         <p className="text-sm">{record.pending ? `Saved request for draft ${record.pending.versionNumber}` : "Unreadable saved request. Preserve a copy before reviewing the current draft."}</p>

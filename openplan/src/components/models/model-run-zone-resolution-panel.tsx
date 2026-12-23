@@ -129,7 +129,7 @@ export function ModelRunZoneResolutionPanel({
       <div className="flex items-center gap-2">
         <Ruler className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
         <p className="text-label font-semibold text-muted-foreground">
-          What this zone system can support
+          Zone resolution and supported uses
         </p>
         {state.status === "measured" ? (
           <StatusBadge tone={state.supportsLinkLevelValidation ? "success" : "warning"}>

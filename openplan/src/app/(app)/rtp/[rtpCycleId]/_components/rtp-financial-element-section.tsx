@@ -101,7 +101,7 @@ export function RtpFinancialElementSection({
   <article className="module-section-surface">
     <div className="module-section-header">
       <div className="module-section-heading">
-        <h2 className="module-section-title">Can this plan be paid for?</h2>
+        <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Financial element</h2>
         <p className="module-section-description">
           The constrained programme, the revenue behind it, and the cost of operating and
           maintaining the system, compared period by period.
@@ -127,7 +127,7 @@ export function RtpFinancialElementSection({
     {readFailed ? (
       <StateBlock
         tone="danger"
-        title="The financial element could not be fully read"
+        title="Financial element unavailable"
         description="Part of this plan's finances could not be loaded, so no fiscal-constraint finding is shown. This is not a finding that the plan has no revenue or no costs. Do not re-enter figures on the strength of this page."
       />
     ) : (
@@ -214,7 +214,7 @@ export function RtpFinancialElementSection({
   <article className="module-section-surface">
     <div className="module-section-header">
       <div className="module-section-heading">
-        <h2 className="module-section-title">What this plan is trying to move</h2>
+        <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Performance measures</h2>
         <p className="module-section-description">
           Baselines and targets, with the source each baseline came from.
         </p>
@@ -227,7 +227,7 @@ export function RtpFinancialElementSection({
     {measuresReadFailed ? (
       <StateBlock
         tone="danger"
-        title="Performance measures could not be read"
+        title="Performance measures unavailable"
         description="This plan's performance measures could not be loaded, so none are listed. This is not a finding that the plan has none."
       />
     ) : (

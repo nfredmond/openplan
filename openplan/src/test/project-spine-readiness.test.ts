@@ -58,6 +58,7 @@ describe("project spine readiness rollup", () => {
 
     expect(rollup.status).toBe("stale_needs_review");
     expect(rollup.staleCount).toBe(3);
+    expect(rollup.headline).toBe("Some linked project outputs need review before reuse.");
     expect(rollup.lanes.find((lane) => lane.key === "grants")?.status).toBe("stale_needs_review");
     expect(rollup.lanes.find((lane) => lane.key === "engagement")?.detail).toContain("latest campaign status");
     expect(rollup.detail).toContain("not automatically certifying");
@@ -170,5 +171,45 @@ describe("shared report advice readiness", () => {
     }).lanes.find((lane) => lane.key === "reports");
     expect(reports?.headline).toContain("Among the 4 most recent reports");
     expect(reports?.countLabel).toBe("12 reports linked; 4 most recent reviewed");
+  });
+});
+
+
+describe("report review scope wording", () => {
+  it.each([
+    { reviewedCount: undefined, count: 1, headline: "The linked packet looks current based on the recorded checks.", countLabel: "1 report" },
+    { reviewedCount: 1, count: 1, headline: "The most recent packet looks current based on the recorded checks.", countLabel: "1 report linked; most recent report reviewed" },
+    { reviewedCount: 1, count: 12, headline: "The most recent packet looks current based on the recorded checks.", countLabel: "12 reports linked; most recent report reviewed" },
+    { reviewedCount: 0, count: 12, headline: "No recent reports were reviewed. Check the reports before reusing a packet.", countLabel: "12 reports linked; no recent reports reviewed" },
+    { reviewedCount: 4, count: 12, headline: "Among the 4 most recent reports, linked report packets look current from recorded freshness checks.", countLabel: "12 reports linked; 4 most recent reviewed" },
+  ])("labels the reviewed report sample with $reviewedCount reviewed and $count linked", ({ reviewedCount, count, headline, countLabel }) => {
+    const reports = buildProjectSpineReadinessRollup({ ...baseInput,
+      reports: { ...baseInput.reports, count, reviewedCount },
+    }).lanes.find((lane) => lane.key === "reports");
+    expect(reports).toMatchObject({ headline, countLabel, status: reviewedCount === 0 ? "stale_needs_review" : "ready_current" });
+    if (reviewedCount === 0) {
+      expect(reports?.detail).toBe("Review the recent reports before assessing packet evidence or freshness.");
+      expect(reports?.headline).not.toMatch(/looks? current/i);
+    }
+  });
+
+  it("labels an empty linked report set without implying a reviewed sample", () => {
+    const reports = buildProjectSpineReadinessRollup({ ...baseInput,
+      reports: { count: 0, reviewedCount: 0, latestUpdatedAt: null, refreshRecommendedCount: 0,
+        noPacketCount: 0, evidenceBackedCount: 0, comparisonBackedCount: 0 },
+    }).lanes.find((lane) => lane.key === "reports");
+    expect(reports).toMatchObject({ status: "missing_not_linked",
+      headline: "No recent reports were reviewed. No report packet is linked yet.",
+      countLabel: "0 reports linked; no recent reports reviewed" });
+  });
+
+  it.each([
+    { unassessedCount: 1, governanceHoldCount: 0, headline: "In the most recent report, review unassessed report evidence before deciding whether to regenerate or reuse packets.", detail: "1 with evidence unassessed." },
+    { unassessedCount: 0, governanceHoldCount: 1, headline: "In the most recent report, at least one report packet has a governance hold to review.", detail: "1 governance hold." },
+  ])("keeps singular report warnings scoped with $unassessedCount unassessed and $governanceHoldCount held", ({ unassessedCount, governanceHoldCount, headline, detail }) => {
+    const reports = buildProjectSpineReadinessRollup({ ...baseInput,
+      reports: { ...baseInput.reports, count: 12, reviewedCount: 1, unassessedCount, governanceHoldCount },
+    }).lanes.find((lane) => lane.key === "reports");
+    expect(reports).toMatchObject({ status: "stale_needs_review", headline, detail });
   });
 });

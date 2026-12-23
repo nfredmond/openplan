@@ -79,7 +79,7 @@ export function WorkProgramSources({ programId, workspaceId, sources, documents,
     finally { setBusy(false); }
   }
   return <section className="space-y-4 rounded-lg border p-4">
-    <h2 className="text-xl font-semibold">Predecessor and source documents</h2>
+    <h3 className="text-xl font-semibold">Predecessor and source documents</h3>
     <p className="text-sm text-muted-foreground">Keep the predecessor, each amendment and comparison program as separate originals. Imported approval and prior-year money provide context; they grant no new spending authority.</p>
     {canWrite && <fieldset disabled={busy} className="grid min-w-0 gap-4 md:grid-cols-2">
       <SelectField label="Retained PDF" value={documentId} onChange={(value) => { setDocumentId(value); setExtractionId(""); setFile(null); }}><option value="">Choose a document</option>{[...documents, ...uploaded.filter((row) => !documents.some((document) => document.id === row.id))].map((document) => <option key={document.id} value={document.id}>{document.title}</option>)}</SelectField>

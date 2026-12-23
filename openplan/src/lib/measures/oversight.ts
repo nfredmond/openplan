@@ -46,8 +46,8 @@ import { formatMoney } from "@/lib/money/format";
  * 3. NO INTERNAL VOCABULARY REACHES THE PAGE. "Off the top", "apportionment
  *    basis", "maintenance of effort", "sub-recipient", "computation basis" are
  *    staff words. The copy constants below are the only words this surface
- *    uses, they live here where a test can read them, and the section headings
- *    are questions a resident would actually ask.
+ *    uses, they live here where a test can read them, and the headings name
+ *    the amounts and commitments residents can check.
  *
  * ============================================================================
  * WHAT THIS MODULE COMPUTES, AND WHAT IT REFUSES TO
@@ -89,12 +89,12 @@ import { formatMoney } from "@/lib/money/format";
 
 export const MEASURE_OVERSIGHT_COPY = {
   pageEyebrow: "Voter-approved local measure · Public view",
-  receiptsHeading: "Where the money came from",
-  divisionHeading: "What was taken out and kept back before the rest was divided",
-  ordinanceHeading: "What the ordinance says it must pay for",
-  recipientsHeading: "Who asked for it and what they got",
-  moeHeading: "What each area promised to keep spending on its own",
-  periodsHeading: "Every reporting period on the record",
+  receiptsHeading: "Measure revenue",
+  divisionHeading: "Deductions and reserves",
+  ordinanceHeading: "Ordinance spending requirements",
+  recipientsHeading: "Recipient claims and payments",
+  moeHeading: "Local spending commitments",
+  periodsHeading: "Reporting periods",
 
   /**
    * The standing note under the title. It says three things a committee member
@@ -150,14 +150,14 @@ export const MEASURE_OVERSIGHT_COPY = {
    * THE CHAIN'S OWN LABELS, shared by the public page and the annual statement.
    *
    * They were inline JSX on the page until the statement grew the same section.
-   * Two spellings of "Taken out first" would drift within a release, and a
+   * Two spellings of "Deductions" would drift within a release, and a
    * committee member reading the page beside the document they filed has no way
    * to tell a renamed heading from a different figure. `division-copy-is-shared`
    * in `measure-oversight-statement.test.ts` holds both surfaces to these.
    */
-  divisionReceivedHeading: "Received in these periods",
-  divisionTakenOutHeading: "Taken out first",
-  divisionHeldBackHeading: "Kept back in reserve",
+  divisionReceivedHeading: "Revenue for these periods",
+  divisionTakenOutHeading: "Deductions",
+  divisionHeldBackHeading: "Reserves",
   /*
    * RENAMED FROM "Left to divide" on 2026-08-12, because the figure under it
    * changed meaning. It used to be `received − taken out`, which for a fund
@@ -166,13 +166,13 @@ export const MEASURE_OVERSIGHT_COPY = {
    * and a heading saying "left to divide" over that number would invite the
    * reader to look for a division that had already happened.
    */
-  divisionLeftHeading: "Left for the purposes below",
-  divisionClauseColumn: "What it is for",
+  divisionLeftHeading: "Funds allocated after deductions and reserves",
+  divisionClauseColumn: "Deduction purpose",
   divisionAmountColumn: "Amount taken",
-  divisionNoteColumn: "What the ordinance says about it",
-  divisionReserveClauseColumn: "What is being kept back",
+  divisionNoteColumn: "Ordinance provision",
+  divisionReserveClauseColumn: "Reserve purpose",
   divisionReserveAmountColumn: "Amount kept back",
-  divisionReserveSourceColumn: "Kept back out of",
+  divisionReserveSourceColumn: "Reserve source",
 
   moeExplainer:
     "Some measures require each area to keep spending its own money on the same purposes, so that the " +
@@ -1417,7 +1417,7 @@ export function buildMeasureOversightModel(input: MeasureOversightInput): Measur
     return recipientNames.get(recipientId ?? "")?.name ?? "An area the agency has not named";
   };
 
-  /* ---- Where the money came from ---- */
+  /* ---- Measure revenue ---- */
   let receipts: OversightSection<OversightReceipts>;
   if (!input.receiptResult.ok) {
     receipts = {
@@ -1536,7 +1536,7 @@ export function buildMeasureOversightModel(input: MeasureOversightInput): Measur
     };
   }
 
-  /* ---- What the ordinance says it must pay for ---- */
+  /* ---- Ordinance spending requirements ---- */
   let ordinance: OversightOrdinance;
   /**
    * Σ THE AMOUNTS THIS PAGE ACTUALLY PRINTS under the ordinance's headings.

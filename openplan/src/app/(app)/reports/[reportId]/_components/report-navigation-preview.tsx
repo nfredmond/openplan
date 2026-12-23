@@ -35,7 +35,7 @@ export function ReportNavigationPreview({
               Navigation
             </p>
             <h2 className="text-xl font-semibold tracking-tight">
-              Related surfaces
+              Related records
             </h2>
           </div>
         </div>

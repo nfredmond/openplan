@@ -1423,7 +1423,7 @@ export function safetyActionPlanMarkup(
     : `<h3>Countermeasures</h3>
       <p>Proposed by staff for review. Attaching a countermeasure is not an engineering finding, and no crash reduction is estimated here.</p>
       <ul>${draft.treatments.map((treatment) => `<li><strong>${esc(roadDisplayName(treatment.segmentLabel))}</strong> (${treatment.rank === null ? "not among the listed segments for this report's years" : `${rowNumbers.has(treatment.segmentId) ? `No. ${rowNumbers.get(treatment.segmentId)}, ` : ""}rank ${treatment.rank}`}${locations[treatment.segmentId] ? `, ${esc(locations[treatment.segmentId])}` : ""}):
-        <ul>${treatment.countermeasures.map((item) => `<li>${esc(item.name)}.${item.listStatus ? `<span class="list-status">${esc(item.listStatus)}</span>` : ""} Addresses: ${esc(item.addresses)} Crash types: ${esc(item.crashTypes.join(", "))}. Source: <a class="source-url" href="${esc(item.sourceUrl)}">${esc(item.sourceUrl)}</a>. ${esc(item.cmfNote)}</li>`).join("")}</ul>
+        <ul>${treatment.countermeasures.map((item) => `<li class="countermeasure-note">${esc(item.name)}.${item.listStatus ? `<span class="list-status">${esc(item.listStatus)}</span>` : ""} Addresses: ${esc(item.addresses)} Crash types: ${esc(item.crashTypes.join(", "))}. Source: <a class="source-url" href="${esc(item.sourceUrl)}">${esc(item.sourceUrl)}</a>. ${esc(item.cmfNote)}</li>`).join("")}</ul>
       </li>`).join("")}</ul>
       <p class="source-line">${esc(draft.countermeasureSourceLine)}</p>`;
 
@@ -2197,7 +2197,7 @@ const REPORT_DOCUMENT_STYLES = `
       .geo-figure figcaption p { margin: 6px 0 0; }
       .safety-network-map { margin: 14px 0; break-inside: avoid; }
       .safety-network-map figcaption { margin-top: 8px; font-size: 13px; line-height: 1.5; color: #3b4952; }
-      tr { break-inside: avoid; }
+      tr, .countermeasure-note { break-inside: avoid; }
       th, td { text-align: left; vertical-align: top; padding: 6px 8px; }
       table.wrap-cells { width: 100%; table-layout: fixed; }
       table.wrap-cells th, table.wrap-cells td { overflow-wrap: anywhere; }

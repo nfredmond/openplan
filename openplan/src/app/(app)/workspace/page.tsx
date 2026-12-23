@@ -68,7 +68,7 @@ export default async function WorkspacePage() {
     return (
       <WorkspaceMembershipRequired
         moduleLabel="Workspace setup & health"
-        title="Workspace setup needs a workspace"
+        title="Workspace access required"
         description="Create or join a workspace before configuring its geography, team, integrations, delivery gates, or deployment health."
         primaryHref="/projects"
         primaryLabel="Create or open a project workspace"
@@ -121,7 +121,7 @@ export default async function WorkspacePage() {
     <section className="module-page">
       <PageHeader
         title={navLabel("/workspace")}
-        description="Configure the facts and services every project shares. This page is also where an owner checks whether the deployment and both modeling workers can do their jobs."
+        description="Manage geography, team access and integrations for all projects. Workspace owners and administrators can also check server and modeling services."
       >
         <div className="flex flex-wrap gap-2">
           <div className="module-record-chip">

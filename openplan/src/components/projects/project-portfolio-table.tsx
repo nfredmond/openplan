@@ -59,7 +59,7 @@ export function ProjectPortfolioTable({ summary }: { summary: ProjectPortfolioSu
     <article className="module-section-surface" id="portfolio-table">
       <div className="module-section-header">
         <div className="module-section-heading">
-          <h2 className="module-section-title">What each project needs next</h2>
+          <h2 className="module-section-title">Project priorities and deadlines</h2>
         </div>
         <span className="module-record-chip">
           <TableProperties className="h-3.5 w-3.5" />

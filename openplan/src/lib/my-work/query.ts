@@ -39,7 +39,7 @@ import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { parseSortableDate, sortDeadlineItemsBy } from "@/lib/work/deadlines";
 import { isUuid } from "@/lib/uuid";
 
-import { MY_WORK_SOURCES, type MyWorkSource } from "./sources";
+import { collapseToHeldGates, MY_WORK_SOURCES, type MyWorkSource } from "./sources";
 import { MY_WORK_LOADER_SOURCES, type MyWorkLoaderOutcome, type MyWorkLoaderSource } from "./stale-evidence";
 import {
   DEFAULT_MY_WORK_SCOPE,
@@ -81,6 +81,7 @@ export const MY_WORK_DEPARTED_FILTER_MAX_ROSTER = 100;
 type WorkReadResult = {
   data: unknown;
   error: { message?: string | null } | null;
+  count?: number | null;
 };
 
 type WorkQuery = PromiseLike<WorkReadResult> & {
@@ -95,10 +96,11 @@ type WorkQuery = PromiseLike<WorkReadResult> & {
   lte(column: string, value: string): WorkQuery;
   order(column: string, options: { ascending: boolean }): WorkQuery;
   limit(count: number): WorkQuery;
+  range(from: number, to: number): WorkQuery;
 };
 
 type WorkReadClient = {
-  from(table: string): { select(columns: string): WorkQuery };
+  from(table: string): { select(columns: string, options?: { count: "exact" }): WorkQuery };
 };
 
 export type OtherWorkspaceDecisionPackageWorkResult = {
@@ -348,6 +350,83 @@ function applyStaticFilters(query: WorkQuery, source: MyWorkSource): WorkQuery {
   return next;
 }
 
+/**
+ * Scan only the gate log in bounded pages. A current hold can be older than
+ * thousands of decisions on another gate. Exact scoped counts distinguish a
+ * complete history from a response cut short by a server cap. A failed scan
+ * discards its rows through the existing source outcome, so it cannot say clear.
+ */
+async function readStageGateHistory(
+  client: WorkReadClient,
+  source: MyWorkSource,
+  options: { workspaceId: string; limitPerSource: number }
+): Promise<WorkReadResult> {
+  const pageSize = 200;
+  const rows: Array<Record<string, unknown>> = [];
+  const seenIds = new Set<string>();
+  let total: number | undefined;
+  let previous: { decidedAt: number; fraction: string; id: string } | undefined;
+  for (let offset = 0; ; offset += pageSize) {
+    const page = await client
+      .from(source.table)
+      .select(source.select, { count: "exact" })
+      .eq(source.workspaceFilterColumn, options.workspaceId)
+      .order("decided_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(pageSize)
+      .range(offset, offset + pageSize - 1);
+    if (page.error) return { data: null, error: page.error };
+    if (typeof page.count !== "number" || !Number.isSafeInteger(page.count) || page.count < 0) {
+      throw new Error("Stage-gate history count is unavailable");
+    }
+    if (total !== undefined && page.count !== total) {
+      throw new Error("Stage-gate history changed during paging");
+    }
+    total = page.count;
+    const expected = Math.min(pageSize, Math.max(0, total - offset));
+    if (!Array.isArray(page.data) || page.data.length !== expected) {
+      throw new Error("Stage-gate history page is incomplete");
+    }
+    for (const value of page.data) {
+      if (!value || typeof value !== "object" || Array.isArray(value)) {
+        throw new Error("Stage-gate history row is unreadable");
+      }
+      const row = value as Record<string, unknown>;
+      const id = typeof row.id === "string" ? row.id : "";
+      const projectId = typeof row.project_id === "string" ? row.project_id : "";
+      const gateId = typeof row.gate_id === "string" ? row.gate_id : "";
+      const embed: unknown = Array.isArray(row.projects) ? row.projects[0] : row.projects;
+      const project = embed && typeof embed === "object" && !Array.isArray(embed)
+        ? embed as Record<string, unknown> : null;
+      if (!id.trim() || !projectId.trim() || !gateId.trim()) {
+        throw new Error("Stage-gate history identity is missing");
+      }
+      if (row.workspace_id !== options.workspaceId || !project || project.id !== projectId) {
+        throw new Error("Stage-gate history row is outside the requested scope");
+      }
+      if (seenIds.has(id)) throw new Error("Stage-gate history pages overlap");
+      const decidedAt = typeof row.decided_at === "string" ? Date.parse(row.decided_at) : NaN;
+      if (!Number.isFinite(decidedAt) || (row.decision !== "HOLD" && row.decision !== "PASS")) {
+        throw new Error("Stage-gate history decision is unreadable");
+      }
+      // PostgreSQL keeps microseconds that Date.parse rounds to milliseconds.
+      // Retain the remaining fraction when checking the database's tie order.
+      const fraction = (/\.(\d+)(?:Z|[+-]\d{2}:\d{2})$/i.exec(String(row.decided_at))?.[1] ?? "")
+        .slice(3).padEnd(6, "0");
+      if (previous && (decidedAt > previous.decidedAt || (decidedAt === previous.decidedAt &&
+        (fraction > previous.fraction || (fraction === previous.fraction && id >= previous.id))))) {
+        throw new Error("Stage-gate history order is inconsistent");
+      }
+      seenIds.add(id);
+      previous = { decidedAt, fraction, id };
+      rows.push(row);
+    }
+    if (offset + page.data.length >= total || collapseToHeldGates(rows).length >= options.limitPerSource) {
+      return { data: rows, error: null };
+    }
+  }
+}
+
 async function readSource(
   client: WorkReadClient,
   source: MyWorkSource,
@@ -365,6 +444,9 @@ async function readSource(
   }
 ): Promise<{ result: WorkReadResult; departedIncluded: boolean }> {
   try {
+    if (source.id === "stage_gate_holds") {
+      return { result: await readStageGateHistory(client, source, options), departedIncluded: true };
+    }
     const base = client
       .from(source.table)
       .select(source.select)

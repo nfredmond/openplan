@@ -42,7 +42,7 @@ async function openActualInventory() {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => inventory }));
   render(<ProjectEvidenceBundlePanel projectId={PROJECT.id} canGenerate />);
   fireEvent.click(await screen.findByRole("button", { name: "Prepare evidence bundle" }));
-  return within(await screen.findByRole("dialog", { name: "Review project evidence bundle" }));
+  return within(await screen.findByRole("dialog", { name: "Project evidence review" }));
 }
 
 beforeEach(() => {

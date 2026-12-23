@@ -85,8 +85,8 @@ export function ScenarioLinkedReportsSection({
             </p>
             <h3 className="mt-2 text-sm font-semibold text-foreground">
               {linkedReportAttentionCount > 0 && recommendedLinkedReport
-                ? `${recommendedLinkedReport.title ?? "Linked report"} needs packet attention`
-                : "Linked packets look current"}
+                ? `${recommendedLinkedReport.title ?? "Linked report"}: packet review`
+                : "Current linked report packets"}
             </h3>
             <p className="mt-2 text-sm text-muted-foreground">
               {recommendedLinkedReport

@@ -19,10 +19,6 @@ function noticeClass(tone: "info" | "success" | "danger") {
   return `border-l-2 px-4 py-3 text-sm ${toneMap[tone]}`;
 }
 
-function frameClassName() {
-  return "w-full max-w-xl border border-border/70 bg-[linear-gradient(180deg,rgba(255,255,255,0.8),rgba(248,250,247,0.95))] shadow-[0_20px_44px_rgba(15,23,42,0.05)] dark:bg-[linear-gradient(180deg,rgba(15,23,32,0.9),rgba(11,18,26,0.96))]";
-}
-
 function SignUpForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -118,13 +114,11 @@ function SignUpForm() {
   }
 
   return (
-    <section className={frameClassName()}>
+    <section className="rounded-xl border border-border bg-card shadow-sm">
       <header className="border-b border-border/60 px-6 py-5 sm:px-7">
-        <p className="text-label font-semibold text-muted-foreground">Create account</p>
-        <h2 className="mt-2 font-display text-3xl font-semibold tracking-tight">Create your OpenPlan account.</h2>
+        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Create your OpenPlan account</h1>
         <p className="mt-2 text-sm leading-6 text-muted-foreground">
-          Free and open source. Your workspace is where projects, maps, engagement, and reporting
-          come together. No payment, no access queue.
+          OpenPlan is free and open source. Use your work email to create an account.
         </p>
       </header>
 
@@ -223,8 +217,7 @@ function SignUpForm() {
           ) : null}
 
           <div className="flex flex-col gap-3 border-t border-border/60 pt-4 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-sm text-muted-foreground">Your workspace is created with your account.</p>
-            <Button type="submit" className="sm:min-w-44" disabled={loading}>
+            <Button type="submit" className="min-h-11 w-full" disabled={loading}>
               {loading ? "Creating account..." : "Create account"}
             </Button>
           </div>
@@ -263,7 +256,7 @@ export default function SignUpPage() {
   return (
     <Suspense
       fallback={
-        <section className={frameClassName()}>
+        <section className="rounded-xl border border-border bg-card shadow-sm">
           <div className="px-6 py-6 text-sm text-muted-foreground sm:px-7">Loading sign-up…</div>
         </section>
       }

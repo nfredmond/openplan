@@ -49,7 +49,7 @@ function openToDates() {
   render(<ProgramCreator projects={PROJECTS} />);
   fireEvent.click(screen.getByTestId("program-creator-open"));
   fireEvent.change(screen.getByLabelText("Name"), { target: { value: "2027 RTIP package" } });
-  fireEvent.change(screen.getByLabelText("Which funding cycle?"), {
+  fireEvent.change(screen.getByLabelText("Funding cycle"), {
     target: { value: "2027 RTIP" },
   });
   next();

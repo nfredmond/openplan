@@ -457,12 +457,8 @@ describe("ProgramDetailPage", () => {
   /**
    * A FAILED READ MAY NOT BE RENDERED AS AN ANSWER.
    *
-   * This page's empty states were written for "there is genuinely nothing here",
-   * and a Supabase result destructured down to its `data` half gives the same
-   * `null` for a failed query. So a broken read made a programming cycle say
-   * "No plan basis linked" and "No funding opportunities linked yet" — a package
-   * disowning basis it actually has, in front of the person assembling it for a
-   * funder.
+   * An empty query and a failed query can both return null data. Only a
+   * successful read can establish that no plans or funding sources are linked.
    *
    * These drive the real page with the real loading code and only the Supabase
    * client doubled. The first test is the control: without it, a page that
@@ -472,17 +468,17 @@ describe("ProgramDetailPage", () => {
     it("still shows the ordinary empty states when every read SUCCEEDS and there is genuinely nothing", async () => {
       await renderPage("linked");
 
-      expect(screen.getByText("No plan basis linked")).toBeInTheDocument();
+      expect(screen.getByText("No linked plans")).toBeInTheDocument();
       expect(screen.getByText("No engagement evidence linked")).toBeInTheDocument();
       expect(screen.getByText("No supporting models visible")).toBeInTheDocument();
 
-      expect(screen.queryByText("Part of this page could not be read")).not.toBeInTheDocument();
-      expect(screen.queryByText("Plan links could not be read")).not.toBeInTheDocument();
+      expect(screen.queryByText("Some program records unavailable")).not.toBeInTheDocument();
+      expect(screen.queryByText("Plan links unavailable")).not.toBeInTheDocument();
 
       cleanup();
       await renderPage("funding");
 
-      expect(screen.getByText("No funding opportunities linked yet")).toBeInTheDocument();
+      expect(screen.getByText("No linked funding opportunities")).toBeInTheDocument();
     });
 
     it("replaces the plan empty state with a disclosure when the plan read fails, and leaves the other sections alone", async () => {
@@ -494,12 +490,12 @@ describe("ProgramDetailPage", () => {
       await renderPage("linked");
 
       // (a) the false absence sentence is gone
-      expect(screen.queryByText("No plan basis linked")).not.toBeInTheDocument();
+      expect(screen.queryByText("No linked plans")).not.toBeInTheDocument();
 
       // (b) the disclosure is present, by name, with the operator detail an
       //     internal page is allowed to show
-      expect(screen.getByText("Part of this page could not be read")).toBeInTheDocument();
-      expect(screen.getByText("Plan links could not be read")).toBeInTheDocument();
+      expect(screen.getByText("Some program records unavailable")).toBeInTheDocument();
+      expect(screen.getByText("Plan links unavailable")).toBeInTheDocument();
       expect(
         screen.getByText(/plans on the primary project: column plans\.horizon_year does not exist/)
       ).toBeInTheDocument();
@@ -509,7 +505,7 @@ describe("ProgramDetailPage", () => {
 
       cleanup();
       await renderPage("funding");
-      expect(screen.getByText("No funding opportunities linked yet")).toBeInTheDocument();
+      expect(screen.getByText("No linked funding opportunities")).toBeInTheDocument();
     });
 
     it("does not claim a cycle has no funding opportunities when the opportunity read failed", async () => {
@@ -520,8 +516,8 @@ describe("ProgramDetailPage", () => {
 
       await renderPage("funding");
 
-      expect(screen.queryByText("No funding opportunities linked yet")).not.toBeInTheDocument();
-      expect(screen.getByText("Funding opportunities could not be read")).toBeInTheDocument();
+      expect(screen.queryByText("No linked funding opportunities")).not.toBeInTheDocument();
+      expect(screen.getByText("Funding opportunities unavailable")).toBeInTheDocument();
       // A dollar total is the most quotable number on the page; $0 from a failed
       // read would read as a finding about the cycle.
       expect(screen.queryByText("$0")).not.toBeInTheDocument();
@@ -529,7 +525,7 @@ describe("ProgramDetailPage", () => {
       // The plan lane is untouched, so it still states its real emptiness.
       cleanup();
       await renderPage("linked");
-      expect(screen.getByText("No plan basis linked")).toBeInTheDocument();
+      expect(screen.getByText("No linked plans")).toBeInTheDocument();
     });
 
     it("withholds the readiness verdict rather than reporting gaps that came from a failed read", async () => {
@@ -540,15 +536,15 @@ describe("ProgramDetailPage", () => {
 
       // The readiness verdict lives on the "overview" tab.
       await renderPage("overview");
-      expect(screen.getByText("Readiness cannot be assessed right now")).toBeInTheDocument();
+      expect(screen.getByText("Readiness assessment unavailable")).toBeInTheDocument();
 
       // The empty states that a lost link set would falsely produce live on the
       // "linked" tab, so that is where their absence has to be checked.
       cleanup();
       await renderPage("linked");
-      expect(screen.queryByText("No plan basis linked")).not.toBeInTheDocument();
+      expect(screen.queryByText("No linked plans")).not.toBeInTheDocument();
       expect(screen.queryByText("No engagement evidence linked")).not.toBeInTheDocument();
-      expect(screen.queryByText("No project links yet")).not.toBeInTheDocument();
+      expect(screen.queryByText("No linked projects")).not.toBeInTheDocument();
     });
 
     /**
@@ -700,7 +696,7 @@ describe("ProgramDetailPage", () => {
       await renderPage("overview");
 
       expect(workProgramLinks()).toEqual([null, null]);
-      expect(screen.queryByText("Part of this page could not be read")).not.toBeInTheDocument();
+      expect(screen.queryByText("Some program records unavailable")).not.toBeInTheDocument();
       // One row is enough to know, from each of the three tables, for this program.
       for (const table of Object.keys(workProgramRecordLimitMocks) as WorkProgramRecordTable[]) {
         expect(workProgramRecordSelectMock).toHaveBeenCalledWith(table, "id");
@@ -731,7 +727,7 @@ describe("ProgramDetailPage", () => {
       await renderPage("overview");
 
       expect(workProgramLinks()[0]).toBeInTheDocument();
-      expect(screen.getByText("Part of this page could not be read")).toBeInTheDocument();
+      expect(screen.getByText("Some program records unavailable")).toBeInTheDocument();
       expect(screen.getByText(/work program sources: permission denied/)).toBeInTheDocument();
     });
   });

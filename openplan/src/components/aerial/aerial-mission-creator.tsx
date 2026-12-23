@@ -54,7 +54,7 @@ type MissionValues = {
  */
 export function AerialMissionCreator({
   projectId,
-  titleLabel = "Log aerial mission",
+  titleLabel = "Aerial mission record",
   description,
   defaultGeographyLabel = null,
 }: {
@@ -80,7 +80,7 @@ export function AerialMissionCreator({
     () => [
       {
         id: "what",
-        title: "What was flown?",
+        title: "Mission record",
         hint: "A name you would recognise later, and what kind of flight it was.",
         fields: [
           {
@@ -98,7 +98,7 @@ export function AerialMissionCreator({
               <Input {...flow.text("title")} placeholder="SR 49 corridor lidar capture" />
             </GuidedFlowRow>
 
-            <GuidedFlowRow flow={flow} name="missionType" label="What kind of flight?">
+            <GuidedFlowRow flow={flow} name="missionType" label="Flight type">
               <select className="module-select" {...flow.text("missionType")}>
                 {MISSION_TYPES.map((type) => (
                   <option key={type} value={type}>
@@ -108,7 +108,7 @@ export function AerialMissionCreator({
               </select>
             </GuidedFlowRow>
 
-            <GuidedFlowRow flow={flow} name="status" label="Where is it up to?">
+            <GuidedFlowRow flow={flow} name="status" label="Mission status">
               <select className="module-select" {...flow.text("status")}>
                 {MISSION_STATUSES.map((status) => (
                   <option key={status} value={status}>
@@ -122,7 +122,7 @@ export function AerialMissionCreator({
       },
       {
         id: "where",
-        title: "Where and when?",
+        title: "Mission location and date",
         hint: "All optional. A mission is still worth logging without them.",
         fields: [
           { name: "geographyLabel", label: "the area flown" },
@@ -134,7 +134,7 @@ export function AerialMissionCreator({
             <GuidedFlowRow
               flow={flow}
               name="geographyLabel"
-              label="Which area was flown?"
+              label="Flight area"
               hint={
                 defaultGeographyLabel
                   ? "Starting from this project's study area. Narrow it to what was actually flown."
@@ -144,11 +144,11 @@ export function AerialMissionCreator({
               <Input {...flow.text("geographyLabel")} placeholder="Study corridor, Segment A" />
             </GuidedFlowRow>
 
-            <GuidedFlowRow flow={flow} name="collectedAt" label="When was it collected?">
+            <GuidedFlowRow flow={flow} name="collectedAt" label="Collection date">
               <Input type="datetime-local" {...flow.text("collectedAt")} />
             </GuidedFlowRow>
 
-            <GuidedFlowRow flow={flow} name="notes" label="Anything worth noting?">
+            <GuidedFlowRow flow={flow} name="notes" label="Mission notes">
               <Textarea
                 {...flow.text("notes")}
                 placeholder="Flight conditions, what was covered, known gaps, or what still needs doing."

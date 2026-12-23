@@ -5,10 +5,11 @@ import { Button } from '@/components/ui/button';
 import { calendarDayOf, instantFromWallClock, timeZoneInputLabel, UTC_TIME_ZONE, type WorkspaceCalendar } from '@/lib/time/workspace-calendar';
 type Job={id:string;report_id:string;scope:string;snapshot_format:number|null;filters_json:Record<string,unknown>;snapshot_sha256:string;status:string;phase:string;failure_detail:string|null;created_at:string;artifacts_json:Array<{format:string;checksum:string;byteLength:number}>};
 /** `calendar` is the workspace calendar; the received-date filters are whole days on it. Absent means UTC, said so. */
-export function EngagementReviewFiles({campaignId,reportId,categories=[],calendar}:{campaignId:string;reportId?:string;categories?:Array<{id:string;label:string}>;calendar?:WorkspaceCalendar}) {
+export function EngagementReviewFiles({campaignId,reportId,readOnly=false,categories=[],calendar}:{campaignId:string;reportId?:string;readOnly?:boolean;categories?:Array<{id:string;label:string}>;calendar?:WorkspaceCalendar}) {
  const timeZone=calendar?.timeZone??UTC_TIME_ZONE,zoneLabel=timeZoneInputLabel(calendar);
  const [jobs,setJobs]=useState<Job[]>([]),[scope,setScope]=useState('internal'),[status,setStatus]=useState('all'),[error,setError]=useState<string|null>(null),[busy,setBusy]=useState(false);
- const [canWrite,setCanWrite]=useState(false),[categoryId,setCategoryId]=useState('');
+ const [canEditCampaign,setCanEditCampaign]=useState(false),[categoryId,setCategoryId]=useState('');
+ const canWrite=canEditCampaign && !readOnly;
  const storageKey=`openplan-engagement-export-request:${campaignId}`;
  const [from,setFrom]=useState(''),[to,setTo]=useState('');
  const [request,setRequest]=useState<{id:string;payload:string}|null>(null);
@@ -16,7 +17,7 @@ export function EngagementReviewFiles({campaignId,reportId,categories=[],calenda
   let cancelled=false;
   queueMicrotask(()=>{try {const raw=localStorage.getItem(storageKey);if(!raw||cancelled)return;const saved=JSON.parse(raw),selection=JSON.parse(saved.payload);if(typeof saved.id!=='string'||!['public','internal'].includes(selection.scope)||!selection.filters)throw Error('Unreadable saved export selection');setRequest(saved);setScope(selection.scope);setStatus(selection.filters.status||'all');setFrom(calendarDayOf(selection.filters.from,timeZone)??'');setTo(calendarDayOf(selection.filters.to,timeZone)??'');setCategoryId(selection.filters.categoryIds?.[0]||'');}catch{if(!cancelled)setError('A previous export selection could not be restored. Existing jobs remain below.');}});
 
-  const load=async()=>{try{const response=await fetch(`/api/engagement/campaigns/${campaignId}/reports${reportId?`?reportId=${reportId}`:''}`);const payload=await response.json();if(cancelled)return;if(!response.ok)throw new Error(payload.error||'Files unavailable');setJobs(payload.jobs);setCanWrite(payload.canWrite===true);}catch(cause){if(!cancelled)setError(cause instanceof Error?cause.message:'Files unavailable');}};
+  const load=async()=>{try{const response=await fetch(`/api/engagement/campaigns/${campaignId}/reports${reportId?`?reportId=${reportId}`:''}`);const payload=await response.json();if(cancelled)return;if(!response.ok)throw new Error(payload.error||'Files unavailable');setJobs(payload.jobs);setCanEditCampaign(payload.canWrite===true);}catch(cause){if(!cancelled)setError(cause instanceof Error?cause.message:'Files unavailable');}};
   void load();const timer=setInterval(load,3000);return()=>{cancelled=true;clearInterval(timer);};
  },[campaignId,reportId,storageKey,timeZone]);
  async function queue() {

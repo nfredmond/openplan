@@ -106,7 +106,7 @@ async function uploadThroughTheWizard(catalog: WorkspaceGisLayerListing[]) {
   fireEvent.change(input, { target: { files: [geojsonFile()] } });
 
   // The real confirmation step — nothing is stored before a planner answers it.
-  await screen.findByText("Does this look right?");
+  await screen.findByText("Layer placement review");
   fireEvent.click(screen.getByRole("button", { name: "Yes, add this layer" }));
 
   await waitFor(() => expect(createWorkspaceGisLayer).toHaveBeenCalled());

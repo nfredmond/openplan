@@ -792,7 +792,7 @@ export function ScenarioEntryRegistry({
       <article className="module-section-surface">
         <div className="module-section-header">
           <div className="module-section-heading">
-            <h2 className="module-section-title">Anchor scenario</h2>
+            <h2 className="module-section-title">Baseline scenario</h2>
             <p className="module-section-description">
               The baseline stays visually separate so reviewers can see what every alternative is being compared against.
             </p>
@@ -898,7 +898,7 @@ export function ScenarioEntryRegistry({
             </p>
           </div>
           <div className="rounded-[0.5rem] border border-border/70 bg-background/80 p-4">
-            <p className="text-sm font-semibold tracking-tight">Baseline posture</p>
+            <p className="text-sm font-semibold tracking-tight">Baseline status</p>
             <p className="mt-2 text-lg font-semibold tracking-tight">
               {unreadable.entries
                 ? "Unreadable"

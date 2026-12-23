@@ -311,7 +311,7 @@ export function EngagementCampaignControls({
       <div className="module-section-header">
         <div className="module-section-heading">
           <p className="module-section-label">Controls</p>
-          <h2 className="module-section-title">Campaign metadata</h2>
+          <h3 className="module-section-title">Campaign metadata</h3>
           <p className="module-section-description">
             Keep the campaign title, linkage, and status explicit so intake review stays auditable.
           </p>
@@ -596,7 +596,7 @@ export function EngagementCampaignControls({
         <div className="mt-3">
           {framingError ? (
             <StateBlock
-              title="Could not read where the public map opens"
+              title="Public map starting view unavailable"
               description={framingError}
               tone="danger"
               compact
@@ -706,7 +706,7 @@ export function EngagementCampaignControls({
         ) : geofence.enabled === null ? (
           <div className="mt-3">
             <StateBlock
-              title="Could not read whether the location check is on"
+              title="Location check status unknown"
               description="The campaign loaded but this setting did not. It is not known whether pins outside the campaign area are being refused, so nothing is claimed here either way. Reload the page; if it persists, whoever runs this deployment needs to look at it."
               tone="danger"
               compact

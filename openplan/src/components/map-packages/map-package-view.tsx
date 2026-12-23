@@ -57,7 +57,7 @@ export function MapPackageView({ initial, initialFiles }: { initial: MapPackageV
   }, [active, record.id]);
 
   async function stop() {
-    const yes = await confirm({ headline: "Stop this package?", consequence: "The agent stops at its next check-in. Its folder stays on that computer.", confirmLabel: "Stop the package" });
+    const yes = await confirm({ headline: "Package cancellation", consequence: "The agent stops at its next check-in. Its folder stays on that computer.", confirmLabel: "Stop the package" });
     if (!yes) return;
     setStopping(true);
     setError(null);
@@ -112,7 +112,7 @@ export function MapPackageView({ initial, initialFiles }: { initial: MapPackageV
 
       {gates.length ? (
         <section aria-labelledby="map-package-gates" className="space-y-1">
-          <h2 id="map-package-gates" className="text-base font-semibold">Review</h2>
+          <h2 id="map-package-gates" className="text-base font-semibold">Review status</h2>
           <ul className="flex flex-wrap gap-2 text-xs">
             {gates.map(([gate, status]) => (
               <li key={gate}><StatusBadge tone={status === "passed" ? "success" : "neutral"}>{gate.replaceAll("_", " ")}: {status}</StatusBadge></li>
@@ -131,7 +131,7 @@ export function MapPackageView({ initial, initialFiles }: { initial: MapPackageV
                   // eslint-disable-next-line @next/next/no-img-element -- streamed through an access-checked route, not a static asset
                   <img src={`/api/map-packages/${record.id}/files/${encodeURIComponent(figure.preview)}`} alt={figure.alt ?? figure.title} loading="lazy" className="w-full rounded border border-border" />
                 ) : null}
-                <p className="text-sm font-medium">{[figure.figure, figure.title].filter(Boolean).join(". ")}</p>
+                <h3 className="text-sm font-medium [overflow-wrap:anywhere]">{[figure.figure, figure.title].filter(Boolean).join(". ")}</h3>
               </li>
             ))}
           </ul>
@@ -140,7 +140,7 @@ export function MapPackageView({ initial, initialFiles }: { initial: MapPackageV
 
       {record.state === "ready" ? (
         <section aria-labelledby="map-package-next" className="space-y-2 text-sm">
-          <h2 id="map-package-next" className="text-base font-semibold">Build it in ArcGIS Pro or QGIS</h2>
+          <h2 id="map-package-next" className="text-base font-semibold">ArcGIS Pro and QGIS setup</h2>
           <ol className="list-decimal space-y-1 pl-5">
             <li>Download the package and unzip it to a short local folder, such as <code>C:\GIS\</code>.</li>
             <li>For ArcGIS Pro, give <code>arcgis/AGENT_PROMPT.md</code> to an agent with computer use on that computer, or follow <code>arcgis/README.md</code>.</li>

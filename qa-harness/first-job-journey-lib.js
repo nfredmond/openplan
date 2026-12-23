@@ -610,7 +610,7 @@ function definitionLimits({ sourceConfirmed = false, job = loadFirstJobDefinitio
 const PAGE_ANSWERED_OK_LIMIT = limitFromDefinition('report-page-answers-200-with-not-found-screen');
 
 /** The title of the app's not-found screen (openplan/src/app/not-found.tsx). */
-const NOT_FOUND_TITLE = 'We could not find that page.';
+const NOT_FOUND_TITLE = 'Page not found';
 
 /**
  * The first account's identifying strings for the page check: report title,

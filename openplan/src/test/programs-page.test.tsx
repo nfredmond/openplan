@@ -125,6 +125,8 @@ async function renderPage(searchParams: { projectId?: string; programType?: stri
 }
 
 describe("ProgramsPage", () => {
+  const emptyCycleTitle = "No programming cycles yet";
+
   beforeEach(() => {
     // RESET, NOT CLEAR — the difference is the `mockResolvedValueOnce` QUEUE.
     //
@@ -254,19 +256,19 @@ describe("ProgramsPage", () => {
   it("explains when filters hide existing programming cycles", async () => {
     await renderPage({ status: "programmed" });
 
-    expect(screen.getByText("No programming cycles match these filters")).toBeInTheDocument();
+    expect(screen.getByText("No matching programming cycles")).toBeInTheDocument();
     expect(
       screen.getByText(
         /The workspace has 1 programming cycle, but none match status Programmed/i
       )
     ).toBeInTheDocument();
-    expect(screen.queryByText("No programming cycles yet")).not.toBeInTheDocument();
+    expect(screen.queryByText(emptyCycleTitle)).not.toBeInTheDocument();
   });
 
   /**
    * A FAILED READ MAY NOT BE RENDERED AS AN ANSWER.
    *
-   * "No programming cycles yet. Create a program record…" is a claim about this
+   * "No programming cycles yet" is a claim about this
    * workspace. A Supabase result destructured down to its `data` half gives the
    * same `null` for a failed query as for an empty table, so a broken read made
    * this page tell an agency its programming registry was empty.
@@ -281,10 +283,10 @@ describe("ProgramsPage", () => {
 
       await renderPage();
 
-      expect(screen.getByText("No programming cycles yet")).toBeInTheDocument();
-      expect(screen.getByText("No funding opportunities logged yet")).toBeInTheDocument();
-      expect(screen.queryByText("Part of this page could not be read")).not.toBeInTheDocument();
-      expect(screen.queryByText("Your programming cycles could not be read")).not.toBeInTheDocument();
+      expect(screen.getByText(emptyCycleTitle)).toBeInTheDocument();
+      expect(screen.getByText("No recorded funding opportunities")).toBeInTheDocument();
+      expect(screen.queryByText("Some program records unavailable")).not.toBeInTheDocument();
+      expect(screen.queryByText("Programming cycles unavailable")).not.toBeInTheDocument();
     });
 
     it("does not tell an agency its programming registry is empty when the catalog read failed", async () => {
@@ -295,9 +297,9 @@ describe("ProgramsPage", () => {
 
       await renderPage();
 
-      expect(screen.queryByText("No programming cycles yet")).not.toBeInTheDocument();
-      expect(screen.getByText("Your programming cycles could not be read")).toBeInTheDocument();
-      expect(screen.getByText("Part of this page could not be read")).toBeInTheDocument();
+      expect(screen.queryByText(emptyCycleTitle)).not.toBeInTheDocument();
+      expect(screen.getByText("Programming cycles unavailable")).toBeInTheDocument();
+      expect(screen.getByText("Some program records unavailable")).toBeInTheDocument();
       expect(
         screen.getByText(/the programming-cycle catalog: permission denied for table programs/)
       ).toBeInTheDocument();
@@ -311,12 +313,12 @@ describe("ProgramsPage", () => {
 
       await renderPage();
 
-      expect(screen.queryByText("No funding opportunities logged yet")).not.toBeInTheDocument();
-      expect(screen.getByText("Your funding opportunities could not be read")).toBeInTheDocument();
+      expect(screen.queryByText("No recorded funding opportunities")).not.toBeInTheDocument();
+      expect(screen.getByText("Funding opportunities unavailable")).toBeInTheDocument();
 
       // The program catalog read succeeded, so it still renders its real rows.
       expect(screen.getAllByText(/2027 RTIP/i).length).toBeGreaterThan(0);
-      expect(screen.queryByText("Your programming cycles could not be read")).not.toBeInTheDocument();
+      expect(screen.queryByText("Programming cycles unavailable")).not.toBeInTheDocument();
     });
   });
 
@@ -448,7 +450,7 @@ describe("ProgramsPage", () => {
 
       await renderPage();
 
-      expect(screen.getByText("Work programs could not be read")).toBeInTheDocument();
+      expect(screen.getByText("Work programs unavailable")).toBeInTheDocument();
       expect(screen.queryByText(/None yet\./)).not.toBeInTheDocument();
       // The measure fund needs no work program read, so it is still offered.
       expect(doorList().getByRole("link", { name: "Measure A" })).toBeInTheDocument();
@@ -463,7 +465,7 @@ describe("ProgramsPage", () => {
 
       await renderPage();
 
-      expect(screen.getByText("Work programs could not be read")).toBeInTheDocument();
+      expect(screen.getByText("Work programs unavailable")).toBeInTheDocument();
       expect(screen.queryByText(/None yet\./)).not.toBeInTheDocument();
     });
 

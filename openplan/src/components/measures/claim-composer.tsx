@@ -78,7 +78,7 @@ export function ClaimComposer({
   if (!periods.length) {
     return (
       <section className="rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
-        <h2 className="text-base font-semibold">File a claim</h2>
+        <h2 className="text-base font-semibold">New fund claim</h2>
         <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
           Open a period for the spending before filing a claim.
         </p>
@@ -88,7 +88,7 @@ export function ClaimComposer({
 
   return (
     <section className="rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
-      <h2 className="text-base font-semibold">File a claim</h2>
+      <h2 className="text-base font-semibold">New fund claim</h2>
       <p id="claim-category-source" role="status" className="mt-1 text-sm text-muted-foreground">
         {guidance}
       </p>

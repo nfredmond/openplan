@@ -86,11 +86,14 @@ type CreateResponse = {
   reportId: string;
 };
 
-type ProjectReportGuidance = {
+export type ProjectReportGuidance = {
   reportCount: number;
   refreshRecommendedCount: number;
   noPacketCount: number;
   comparisonBackedCount: number;
+  currentPacketCount: number;
+  unassessedPacketCount: number;
+  unavailablePacketCount: number;
   recommendedReportId: string | null;
   recommendedReportTitle: string | null;
 };
@@ -106,33 +109,35 @@ function formatGuidanceCounts({
   refreshRecommendedCount,
   noPacketCount,
   comparisonBackedCount,
-}: Pick<
-  ProjectReportGuidance,
-  "refreshRecommendedCount" | "noPacketCount" | "comparisonBackedCount"
->) {
+  currentPacketCount,
+  unassessedPacketCount,
+  unavailablePacketCount,
+}: ProjectReportGuidance) {
   const parts: string[] = [];
 
   if (refreshRecommendedCount > 0) {
-    parts.push(`${refreshRecommendedCount} refresh recommended`);
+    parts.push(`${refreshRecommendedCount} ${refreshRecommendedCount === 1 ? "packet needs" : "packets need"} a refresh.`);
   }
 
   if (noPacketCount > 0) {
-    parts.push(`${noPacketCount} without packet`);
+    parts.push(`${noPacketCount} ${noPacketCount === 1 ? "report has" : "reports have"} no packet.`);
   }
 
   if (comparisonBackedCount > 0) {
-    parts.push(`${comparisonBackedCount} comparison-backed`);
+    parts.push(`${comparisonBackedCount} ${comparisonBackedCount === 1 ? "report includes" : "reports include"} a comparison.`);
   }
 
-  if (parts.length === 0) {
-    return "Latest packet looks current.";
+  if (unavailablePacketCount > 0) {
+    parts.push(`Evidence is unavailable for ${unavailablePacketCount} ${unavailablePacketCount === 1 ? "report" : "reports"}.`);
+  }
+  if (unassessedPacketCount > 0) {
+    parts.push(`Evidence remains unassessed for ${unassessedPacketCount} ${unassessedPacketCount === 1 ? "report" : "reports"}.`);
+  }
+  if (currentPacketCount > 0) {
+    parts.push(`${currentPacketCount} ${currentPacketCount === 1 ? "packet is" : "packets are"} current.`);
   }
 
-  if (parts.length === 1) {
-    return `${parts[0]}.`;
-  }
-
-  return `${parts[0]} and ${parts[1]}.`;
+  return parts.join(" ");
 }
 
 function pickDefaultModelingCountyRunId(
@@ -265,8 +270,7 @@ export function ReportCreator({
     steps: [
       {
         id: "project",
-        title: "Which project is this report about?",
-        hint: "Reports live on a project, so the packet and its history stay with the work.",
+        title: "Source project",
         fields: [
           {
             name: "projectId",
@@ -276,6 +280,9 @@ export function ReportCreator({
           },
         ],
         render: (flowState) => {
+          const selected = projectFor(flowState.values);
+          const field = flowState.fieldProps("projectId");
+          const descriptionId = "report-creator-selected-project";
           const guidance = flowState.values.projectId
             ? reportGuidanceByProject[flowState.values.projectId] ?? null
             : null;
@@ -284,7 +291,10 @@ export function ReportCreator({
             <>
               <GuidedFlowRow flow={flowState} name="projectId" label="Project">
                 <select
-                  {...flowState.fieldProps("projectId")}
+                  {...field}
+                  aria-describedby={
+                    [field["aria-describedby"], selected && descriptionId].filter(Boolean).join(" ") || undefined
+                  }
                   className={SELECT_CLASS}
                   value={flowState.values.projectId}
                   onChange={(event) => chooseProject(flowState, event.target.value)}
@@ -295,12 +305,18 @@ export function ReportCreator({
                     </option>
                   ))}
                 </select>
+                {selected ? (
+                  <p id={descriptionId} className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
+                    This report and its history stay with <strong>{selected.name}</strong>.
+                  </p>
+                ) : null}
               </GuidedFlowRow>
 
               {guidance ? (
                 <div
                   className={`rounded-[0.5rem] border px-4 py-3 text-sm ${
-                    guidance.refreshRecommendedCount > 0 || guidance.noPacketCount > 0
+                    guidance.refreshRecommendedCount > 0 || guidance.noPacketCount > 0 ||
+                    guidance.unavailablePacketCount > 0 || guidance.unassessedPacketCount > 0
                       ? "border-amber-300/70 bg-amber-50 text-amber-950 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100"
                       : guidance.comparisonBackedCount > 0
                         ? "border-sky-300/70 bg-sky-50 text-sky-950 dark:border-sky-900 dark:bg-sky-950/30 dark:text-sky-100"
@@ -313,7 +329,7 @@ export function ReportCreator({
                       <p className="font-semibold">
                         This project already has {formatReportCountLabel(guidance.reportCount)}.
                       </p>
-                      <p className="text-xs leading-relaxed text-current/80">
+                      <p className="text-xs leading-relaxed text-current/80 [overflow-wrap:anywhere]">
                         {formatGuidanceCounts(guidance)}
                         {guidance.recommendedReportTitle
                           ? ` Review ${guidance.recommendedReportTitle} before creating another packet unless you need a separate report record.`
@@ -337,7 +353,7 @@ export function ReportCreator({
       },
       {
         id: "about",
-        title: "What kind of report, and what should it be called?",
+        title: "Report type and title",
         hint: "The type decides which sections the packet starts with. You can leave the name to us.",
         fields: [
           { name: "reportType", label: "Report type", required: true },
@@ -386,7 +402,7 @@ export function ReportCreator({
       },
       {
         id: "evidence",
-        title: "What analysis should this report cite?",
+        title: "Analysis citations",
         hint: "Optional. You can attach analysis later, and a report with nothing attached simply makes no modelling claims.",
         fields: [
           { name: "modelingCountyRunId", label: "Modeling evidence" },

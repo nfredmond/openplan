@@ -43,17 +43,17 @@ export function DeploymentHealthPanel({ health, workerHealth }: { health: Deploy
         <div>
           <h2 className="text-sm font-semibold text-foreground">
             {configProblems && blocked
-              ? "Some capabilities are switched off by configuration"
+              ? "Disabled features"
               : configProblems
-                ? "Some capabilities are limited by configuration"
+                ? "Feature limitations"
                 : workerNeedsAttention
-                  ? "Modeling worker health needs attention"
-                  : "Modeling workers are reporting"}
+                  ? "Modeling worker issues"
+                  : "Modeling worker status"}
           </h2>
           <p className="mt-1 text-xs text-muted-foreground">
             {configProblems
-              ? "These are settings of this OpenPlan deployment, not limits of your data or your area."
-              : "This is deployment-wide operating health, not a reading about any model run already underway."}
+              ? "Server settings limit the features below. They do not indicate gaps in local data."
+              : "These checks cover the services that run models. Check individual runs for progress and results."}
           </p>
         </div>
       </div>

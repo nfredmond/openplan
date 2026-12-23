@@ -252,7 +252,7 @@ export function ParticipationHeatmapMap({
   if (MAP_ENGINE.kind === "none" || cannotStart) {
     return (
       <MapUnavailableNotice
-        title="The participation heatmap can't be drawn here"
+        title="Participation heatmap unavailable"
         cause={cannotStart ? "cannot_start" : "not_set_up"}
         unusableToken={MAP_ENGINE.kind === "none" && MAP_ENGINE.unusableToken}
         className="text-xs"

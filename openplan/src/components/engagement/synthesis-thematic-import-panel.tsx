@@ -113,7 +113,7 @@ export function SynthesisThematicImportPanel({ scope: suppliedScope, snapshot, r
   }
   const draft = working.draft, stale = draft && (draft.parentId !== revision.id || draft.parentSha256 !== revision.sha256 || !revision.current);
   return <section aria-label="Import a machine proposal" className="min-w-0 space-y-4 rounded border p-3">
-    <h5 className="font-semibold">Inspect and import a machine proposal</h5>
+    <h5 className="font-semibold">Machine proposal review and import</h5>
     <p className="text-sm">Import replaces this draft’s title, notes and groups with the selected machine proposal. Earlier revisions and their approvals remain unchanged. Import does not approve, publish or run a model.</p>
     {error ? <p role="alert" className="break-words">{error}</p> : null}{notice ? <p role="status">{notice}</p> : null}
     {blocked ? <><p role="alert">Browser recovery needs attention. Preserve the exact copy before starting another selection.</p><details><summary>Latest import recovery text</summary><pre className="whitespace-pre-wrap break-all text-xs">{JSON.stringify(working, null, 2)}</pre></details></> : null}
@@ -131,7 +131,7 @@ export function SynthesisThematicImportPanel({ scope: suppliedScope, snapshot, r
     {reading ? <p role="status">Reconstructing the selected original proposal and its evidence.</p> : null}
     {preview ? <><p role="status">{statusText[preview.preview.status]} {preview.preview.cancelled ? "The original request is cancelled. Inspection and import do not renew execution." : ""}</p>
       {preview.proposal && preview.preview.origin ? <>
-        <SynthesisThematicEvidence origin={preview.preview.origin} proposal={preview.proposal} snapshot={snapshot} />
+        <SynthesisThematicEvidence origin={preview.preview.origin} proposal={preview.proposal} snapshot={snapshot} headingLevel={6} />
         {!draft ? <><p>Replacement preview: revision {revision.number}, “{revision.title}”, has {revision.groupCount} groups. The proposed draft has {preview.proposal.groups.length} groups. Complete earlier wording remains in revision history.</p>
           <Button type="button" className="h-auto min-h-10 max-w-full whitespace-normal" disabled={!ready || blocked || busy || disabled || !revision.current}
             onClick={() => update({ ...workingRef.current, draft: { parentId: revision.id, parentSha256: revision.sha256, parentNumber: revision.number,

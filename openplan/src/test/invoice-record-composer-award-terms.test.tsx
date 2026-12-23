@@ -67,7 +67,7 @@ describe("invoice award review lifecycle, prepared and unrun",()=>{
     fireEvent.change(screen.getByLabelText("Gross amount"), { target: { value: "100.01" } });
     expect(checkbox()).toBeChecked();
     next();
-    fireEvent.change(screen.getByLabelText("Anything to note?"), { target: { value: "Synthetic record only" } });
+    fireEvent.change(screen.getByLabelText("Invoice notes"), { target: { value: "Synthetic record only" } });
     expect(checkbox()).toBeChecked();
     expect(within(dialog()).getByText(`Current version: ${r1}. Currency: EUR.`)).toBeInTheDocument();
     save();

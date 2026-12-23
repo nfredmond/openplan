@@ -18,7 +18,7 @@ import { hashFrozenRecord } from "@/lib/land-use-plans/versioning";
 import { planDescriptorSelectionKey } from "@/lib/land-use-plans/plan-kind-rules";
 import { snapshotPlanDescriptor } from "@/lib/land-use-plans/descriptor-snapshot";
 
-export const metadata = moduleMetadata("Land Use Plans");
+export const metadata = moduleMetadata("Land use plans");
 
 export default async function LandUsePlansPage() {
   const supabase = await createClient();
@@ -26,7 +26,7 @@ export default async function LandUsePlansPage() {
   const auth = authResult.data;
   if (!auth.user) redirect("/sign-in");
   const { membership } = await loadCurrentWorkspaceMembership(supabase, auth.user.id);
-  if (!membership) return <WorkspaceMembershipRequired moduleLabel="Land Use Plans" title="Land use plans need a team" description="Drafts, evidence, review, adoption, and implementation history belong to an agency team." />;
+  if (!membership) return <WorkspaceMembershipRequired moduleLabel="Land use plans" title="Workspace membership required" description="Drafts, evidence, review, adoption, and implementation history belong to an agency team." />;
   const plansResult = await supabase.from("land_use_plans")
     .select("id, title, descriptor_id, plan_kind_key, authority_label, geography_label, current_working_version_id, current_adopted_version_id, updated_at, land_use_plan_versions!land_use_plan_versions_plan_id_workspace_id_fkey(id, version_number, state, content_hash)")
     .eq("workspace_id", membership.workspace_id).order("updated_at", { ascending: false });
@@ -68,7 +68,7 @@ export default async function LandUsePlansPage() {
             return (
               <Link key={plan.id} href={`/land-use-plans/${plan.id}`} className="rounded-xl border border-border bg-card p-5 shadow-sm transition hover:border-primary/50 hover:shadow-md">
                 <p className="text-xs font-semibold text-muted-foreground">{descriptor?.planKinds.find((kind) => kind.key === plan.plan_kind_key)?.label ?? plan.plan_kind_key}</p>
-                <h2 className="mt-1 text-lg font-semibold">{plan.title}</h2>
+                <h2 className="min-w-0 break-words [overflow-wrap:anywhere] mt-1 text-lg font-semibold">{plan.title}</h2>
                 <p className="mt-2 text-sm text-muted-foreground">{plan.authority_label} · {plan.geography_label}</p>
                 <p className="mt-4 text-sm font-medium">{active ? `Version ${active.version_number} · ${active.state.replaceAll("_", " ")}` : "Version unavailable"}</p>
                 {!descriptor?.configured ? <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">Local legal requirements not configured</p> : null}
@@ -82,7 +82,7 @@ export default async function LandUsePlansPage() {
           header button's #create-land-use-plan link opens it, because Chrome
           expands a closed disclosure that holds the link's target. */}
       <details className="rtp-cycle-more" open={!unreadable && !plans?.length ? true : undefined}>
-        <summary>Start a land use plan</summary>
+        <summary>New land use plan</summary>
         <div id="create-land-use-plan" className="mt-3 scroll-mt-24">
           <LandUsePlanCreator actorId={auth.user.id} workspaceId={membership.workspace_id}
             canWrite={canAccessWorkspaceAction("plans.write", membership.role)} descriptorHashes={descriptorHashes} />

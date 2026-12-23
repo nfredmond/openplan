@@ -62,7 +62,7 @@ export function OnboardingWizard({ defaultWorkspaceName = "" }: { defaultWorkspa
         {step === "name" ? (
           <div className="mt-3 space-y-5">
             <div>
-              <h1 className="text-xl font-semibold text-foreground">Set up your workspace</h1>
+              <h1 className="text-xl font-semibold text-foreground">Workspace setup</h1>
               <p className="mt-1 text-sm text-muted-foreground">
                 A workspace is your agency&apos;s home for projects, models, engagement, grants, and reports. Name it to
                 get started. You can invite teammates later.
@@ -97,12 +97,12 @@ export function OnboardingWizard({ defaultWorkspaceName = "" }: { defaultWorkspa
           <div className="mt-3 space-y-5">
             <div>
               <h1 className="text-xl font-semibold text-foreground">
-                {createdName ? `“${createdName}” is ready.` : "Your workspace is ready."}
+                {createdName || "New workspace"}
               </h1>
               <p className="mt-1 text-sm text-muted-foreground">
-                It is empty, and it does not know where you work yet. Your workspace overview lists what
-                is set up so far and what each remaining step turns on, starting with the place you
-                plan for, which every map, jurisdiction rule, and equity layer in OpenPlan reads.
+                Your workspace is ready. Use the dashboard checklist to choose your planning area
+                and create your first project. The area sets the defaults for maps, jurisdiction
+                rules and equity data.
               </p>
             </div>
 

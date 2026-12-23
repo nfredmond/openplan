@@ -9,7 +9,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
  * THE CSV CANDIDATE NOTE SITS ON A SURFACE THE PALETTE TEST MEASURES.
  *
  * Lane 84 ran axe-core 4.11.1 on the project Funding tab in dark mode at 1440
- * px: the muted note under "Bring in a project candidate from CSV" measured
+ * px: the muted note under "Project candidate import" measured
  * 3.88:1 (#90959c on #33393d). The section was painted `bg-muted/20`, a tint of
  * the muted TEXT colour (KI-2026-11-14-111), which
  * `palette-text-clears-every-surface.test.ts` does not measure. `bg-secondary`
@@ -35,7 +35,7 @@ describe("the CSV candidate section on the Funding tab", () => {
         documents={[]}
       />
     );
-    const section = screen.getByRole("region", { name: "Bring in a project candidate from CSV" });
+    const section = screen.getByRole("region", { name: "Project candidate import" });
     expect(section.className.split(/\s+/)).toContain("bg-secondary");
     expect(section.className).not.toMatch(/(?<![\w:-])bg-muted(?![\w-])/);
   });

@@ -117,7 +117,8 @@ describe("bounded pending review source tests, all UNRUN", () => {
     expect(queue.getByText(/Version 00000000-0000-4000-8000-0000000003e9/)).toBeInTheDocument();
     expect(queue.getAllByRole("link", { name: "Page 112" })[0]).toHaveAttribute("href", `/api/knowledge-base/documents/${uuid(501)}/download`);
     expect(queue.getAllByRole("button", { name: "Save into the plan" })).toHaveLength(25);
-    expect(queue.getByRole("heading", { name: "25 new" })).toBeVisible();
+    expect(queue.getByRole("heading", { name: "Pending numeric proposals" })).toBeVisible();
+    expect(queue.getByText(/^25 new /)).toBeVisible();
     expect(queue.getByText(/Reconciliation covers only the proposals displayed on this page/)).toBeVisible();
     const history = within(screen.getByRole("article", { name: "Reading history" }));
     expect(history.queryByText("Retained source 1")).toBeNull();
@@ -156,18 +157,18 @@ describe("bounded pending review source tests, all UNRUN", () => {
   });
   it.each(["pending", "sources"])("P2_READ_FAILURE_%s: renders an unavailable page, never an empty or reconciled queue", async (kind) => {
     failed = kind; await show(); const queue = pendingRegion();
-    expect(queue.getByRole("heading", { name: "Pending review unavailable" })).toBeVisible();
+    expect(queue.getByText(/^Pending review is unavailable\./)).toBeVisible();
     expect(queue.getByText(/This is not an empty-queue finding/)).toBeVisible();
     expect(queue.queryByText(/25 new/)).toBeNull(); expect(queue.queryByRole("link", { name: "Next pending proposals" })).toBeNull();
   });
   it.each(["unknown-count", "short-response", "missing-source"])("P2_COMPLETENESS_%s: refuses unconfirmed completeness", async (mode) => {
     missingCount = mode === "unknown-count"; truncatePending = mode === "short-response"; omitSource = mode === "missing-source";
-    await show(); expect(pendingRegion().getByRole("heading", { name: "Pending review unavailable" })).toBeVisible();
+    await show(); expect(pendingRegion().getByText(/^Pending review is unavailable\./)).toBeVisible();
     expect(pendingRegion().queryByText(/End of the current pending list/)).toBeNull();
   });
   it("P2_INVALID_NAVIGATION: rejects partial/injected cursors and offers a valid restart", async () => {
     await show({ afterId: "bad),or(anything)" }); const queue = pendingRegion();
-    expect(queue.getByText("This pending-review link is invalid")).toBeVisible();
+    expect(queue.getByText("Invalid pending-review link")).toBeVisible();
     expect(queue.getByRole("link", { name: "Restart pending review" })).toHaveAttribute("href", `/rtp/${cycle}/extraction`);
     expect(reads.some((read) => read.cursor)).toBe(false);
   });
@@ -195,12 +196,12 @@ describe("bounded pending review source tests, all UNRUN", () => {
   });
   it("P2_HISTORY_FAILURE_IS_SEPARATE: history failure cannot hide or empty pending review", async () => {
     failed = "history"; await show();
-    expect(screen.getByText("Reading history is unavailable")).toBeVisible();
+    expect(screen.getByText("Reading history unavailable")).toBeVisible();
     expect(pendingRegion().getByText(String(candidateRows()[0].source_quote))).toBeVisible();
   });
   it("P2_INVALID_HISTORY_LINK: invalid history bounds have a valid recovery link and preserve pending proposals", async () => {
     await show({ historyPage: "-1" });
-    expect(screen.getByText("Reading history is unavailable")).toBeVisible();
+    expect(screen.getByText("Reading history unavailable")).toBeVisible();
     expect(screen.getByRole("link", { name: "Restart reading history" })).toHaveAttribute("href", `/rtp/${cycle}/extraction`);
     expect(pendingRegion().getByText(String(candidateRows()[0].source_quote))).toBeVisible();
   });

@@ -68,7 +68,7 @@ describe("ExploreHoverInspector", () => {
       />
     );
 
-    expect(screen.getByText("Live hover inspector")).toBeInTheDocument();
+    expect(screen.getByText("Map feature details")).toBeInTheDocument();
     expect(screen.getAllByText("Poverty share").length).toBeGreaterThan(0);
     expect(screen.getByText("Nevada City Tract")).toBeInTheDocument();
     expect(screen.getByText("GEOID 06057000100")).toBeInTheDocument();

@@ -509,7 +509,8 @@ export function RtpFinancialLedgerEditor({
     // Asked before, not undone after: the row is deleted outright, and it is
     // money in a financial element a board may already have adopted.
     const confirmed = await confirm({
-      headline: `Remove “${line.sourceName}” (${formatAmount(line.amount)}) from this plan's financial element?`,
+      headline: "Funding source removal",
+      prompt: `Remove “${line.sourceName}” (${formatAmount(line.amount)}) from this plan's financial element?`,
       consequence:
         "This cannot be undone, and the fiscal-constraint check will be recomputed without it.",
       confirmLabel: "Remove this line",
@@ -644,7 +645,7 @@ export function RtpFinancialLedgerEditor({
             onSubmit={(event) => handleUpdate(event, line)}
             className="space-y-3 rounded-[0.5rem] border border-border/60 bg-muted/20 p-4"
           >
-            <p className="text-xs font-semibold text-muted-foreground">Edit ledger line</p>
+            <p className="text-xs font-semibold text-muted-foreground">Ledger line details</p>
             {renderScopedError(saveKey)}
             {renderDraftFields(`rtp-ledger-edit-${line.id}`, { allowBandChange: bands.length > 1 })}
             <div className="flex items-center gap-2">
@@ -756,7 +757,7 @@ export function RtpFinancialLedgerEditor({
     return (
       <section className="space-y-3">
         <div>
-          <h3 className="text-sm font-semibold text-foreground">Revenues and costs</h3>
+          <h3 className="min-w-0 break-words [overflow-wrap:anywhere] text-sm font-semibold text-foreground">Revenues and costs</h3>
         </div>
         <p className="rounded-[0.5rem] border border-dashed border-border/70 bg-muted/20 px-4 py-3 text-sm text-muted-foreground">
           {canWrite
@@ -777,7 +778,7 @@ export function RtpFinancialLedgerEditor({
         a card inside a card is the one arrangement that reads as a mistake.
       */}
       <div>
-        <h3 className="text-sm font-semibold text-foreground">Revenues and costs</h3>
+        <h3 className="min-w-0 break-words [overflow-wrap:anywhere] text-sm font-semibold text-foreground">Revenues and costs</h3>
         <p className="text-xs text-muted-foreground">
           What this plan expects to receive, and what it expects to spend, in each period. Subtotals below are the
           amounts as entered; the fiscal-constraint check restates them in year-of-expenditure dollars when this plan
@@ -890,7 +891,7 @@ export function RtpFinancialLedgerEditor({
                   className="space-y-3 rounded-[0.5rem] border border-border/60 bg-muted/20 p-4"
                 >
                   <p className="text-xs font-semibold text-muted-foreground">
-                    Add a line to {band.label}
+                    New ledger line for {band.label}
                   </p>
                   {renderScopedError(addKey)}
                   {renderDraftFields(`rtp-ledger-add-${band.id}`)}

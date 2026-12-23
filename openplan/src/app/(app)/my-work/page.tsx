@@ -13,7 +13,7 @@ import { moduleMetadata } from "@/lib/ui/page-title";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { loadWorkspaceContext } from "@/lib/workspaces/current";
 
-export const metadata = moduleMetadata("My Work");
+export const metadata = moduleMetadata("My work");
 
 /**
  * /my-work — one queue for everything a planner is on the hook for.
@@ -59,7 +59,7 @@ export default async function MyWorkPage({
     return (
       <WorkspaceMembershipRequired
         moduleLabel="My work"
-        title="My work needs a workspace"
+        title="Workspace access required"
         description="This page lists the deliverables, milestones, submittals and deadlines of a workspace's projects. You are signed in, but this account is not in a workspace yet. A workspace is normally created for you when you sign up. Reload your workspace, or ask an owner/admin to add you to the correct one."
         primaryHref="/dashboard"
         primaryLabel="Go to your workspace"

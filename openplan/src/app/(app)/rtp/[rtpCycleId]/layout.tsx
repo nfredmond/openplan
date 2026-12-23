@@ -22,7 +22,7 @@ export async function generateMetadata({
     table: "rtp_cycles",
     nameColumn: "title",
     id: rtpCycleId,
-    moduleName: "RTP Cycles",
+    moduleName: "RTP cycles",
   });
 }
 

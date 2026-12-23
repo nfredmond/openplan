@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  * `console.warn`, behind a `process.env.NODE_ENV !== "production"` guard. In
  * production that branch is stripped, so a planner whose agency has forty
  * uploaded layers, on a flaky connection or against a database hiccup, saw a
- * Layers panel with no "Your map layers" section at all. Nothing was wrong on
+ * Layers panel with no "Agency map layers" section at all. Nothing was wrong on
  * screen. It simply said, in the only way a panel can, that they had none.
  *
  * This is the defect class three other lanes closed the same week — crash
@@ -221,6 +221,6 @@ describe("a layer catalog that could not be read is not a workspace with no laye
 
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.queryByText(/could not load/i)).toBeNull();
-    expect(screen.getByText("Your map layers")).toBeInTheDocument();
+    expect(screen.getByText("Agency map layers")).toBeInTheDocument();
   });
 });

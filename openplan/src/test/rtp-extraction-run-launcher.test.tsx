@@ -96,7 +96,7 @@ describe("document reading scope", () => {
     render(launcher());
     expect(within(source()).getAllByRole("option")).toHaveLength(2);
     expect(within(source()).queryByRole("option", { name: "SYNTHETIC unreadable scan" })).toBeNull();
-    fireEvent.click(screen.getByText("1 document in this library cannot be transcribed from"));
+    fireEvent.click(screen.getByText("1 document unavailable for transcription"));
     expect(screen.getByText("No indexed text is available.", { exact: false })).toBeVisible();
     expect(fetchMock).not.toHaveBeenCalled();
   });

@@ -10,7 +10,7 @@ import {
 } from "@/lib/engagement/public-portal-data";
 import type { ResolvedPortalLocale } from "@/lib/engagement/portal-i18n/locales";
 import type { PortalMessageBundle } from "@/lib/engagement/portal-i18n/translator";
-import { ClosedCampaignPage } from "../closed-campaign";
+import { ClosedCampaignPage, closedCampaignTitle } from "../closed-campaign";
 import { PORTAL_LOCALE_QUERY_PARAM } from "@/lib/engagement/portal-i18n/locales";
 import {
   portalRequestedLocale,
@@ -70,7 +70,7 @@ export async function generateMetadata({
   if (loaded.closed) {
     // No campaign title or description: a closed campaign shows a notice only.
     return {
-      title: createPortalTranslator(loaded.messages).t("closed.title"),
+      title: closedCampaignTitle(createPortalTranslator(loaded.messages)).sentence,
       robots: { index: false, follow: false },
     };
   }

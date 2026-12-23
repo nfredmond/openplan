@@ -123,7 +123,7 @@ describe("AssistantActivityPage", () => {
   it("renders the audit ledger with action labels, approval class, hash, and failure detail", async () => {
     await renderPage();
 
-    expect(screen.getByRole("heading", { name: "Planner Agent Activity" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Planner Agent activity" })).toBeInTheDocument();
     expect(screen.getByTestId("submittal-recovery")).toHaveAttribute("data-workspace", WORKSPACE_ID);
 
     // Summary line above the list.
@@ -165,7 +165,7 @@ describe("AssistantActivityPage", () => {
 
     await renderPage();
 
-    expect(screen.getByText("No Planner Agent actions to show")).toBeInTheDocument();
+    expect(screen.getByText("No matching actions")).toBeInTheDocument();
     expect(screen.getByText(/An empty list does not establish that no actions ran/)).toBeInTheDocument();
     expect(screen.getByText(/0 actions · 0 approval-gated · 0 failed/)).toBeInTheDocument();
   });
@@ -176,7 +176,7 @@ describe("AssistantActivityPage", () => {
     await renderPage();
 
     expect(
-      screen.getByText("Planner Agent Activity needs a workspace")
+      screen.getByText("Workspace access required")
     ).toBeInTheDocument();
     // "provisioned" is founder-provisioning vocabulary from a reversed posture;
     // the product is self-serve and the word must not come back.

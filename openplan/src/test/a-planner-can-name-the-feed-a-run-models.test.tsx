@@ -183,7 +183,7 @@ describe("choosing the feed a model run models transit from", () => {
     expect(launch?.body).not.toHaveProperty("transitFeedId");
   });
 
-  it("says so, and points at the Data Hub, when the workspace has no feed in use", () => {
+  it("says so, and points at the Data hub, when the workspace has no feed in use", () => {
     // An empty picker and "you have not ingested a feed" look identical; the
     // second is a fact and the first is a shrug.
     renderManager({ transitFeeds: [] });
@@ -191,7 +191,7 @@ describe("choosing the feed a model run models transit from", () => {
 
     const block = screen.getByTestId("managed-run-transit-feed");
     expect(block).toHaveTextContent(/no transit feed in use yet/i);
-    expect(block).toHaveTextContent(/Data Hub/);
+    expect(block).toHaveTextContent(/Data hub/);
   });
 });
 

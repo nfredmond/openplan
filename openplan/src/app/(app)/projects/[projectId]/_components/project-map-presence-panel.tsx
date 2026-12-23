@@ -66,7 +66,7 @@ export function ProjectMapPresencePanel({
             <MapIcon className="h-5 w-5" />
           </span>
           <div className="module-section-heading">
-            <h2 className="module-section-title">Where this project is</h2>
+            <h2 className="module-section-title">Project location</h2>
             <p className="module-section-description">
               Review the saved project boundary, site marker and corridors together. Draw or upload a
               location or corridor below. Save changes to include them on this map and in exports.

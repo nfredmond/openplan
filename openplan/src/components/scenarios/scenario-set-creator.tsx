@@ -70,7 +70,7 @@ export function ScenarioSetCreator({
     () => [
       {
         id: "question",
-        title: "What are you trying to find out?",
+        title: "Comparison purpose",
         hint: "The question this set of scenarios should answer. You can change it later.",
         fields: [
           {
@@ -90,7 +90,7 @@ export function ScenarioSetCreator({
             <GuidedFlowRow
               flow={flow}
               name="planningQuestion"
-              label="What decision should it help with?"
+              label="Planning decision"
               hint="Optional. In plain words: what would you like to be able to say at the end?"
             >
               <Textarea
@@ -103,7 +103,7 @@ export function ScenarioSetCreator({
       },
       {
         id: "anchor",
-        title: "Which project is it for?",
+        title: "Project association",
         hint: "A scenario set stays attached to one project.",
         fields: [
           {
@@ -129,7 +129,7 @@ export function ScenarioSetCreator({
             <GuidedFlowRow
               flow={flow}
               name="summary"
-              label="Anything to note?"
+              label="Scenario set summary"
               hint="Optional."
             >
               <Textarea

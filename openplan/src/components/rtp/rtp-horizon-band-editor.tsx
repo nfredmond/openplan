@@ -566,7 +566,8 @@ export function RtpHorizonBandEditor({ rtpCycleId, bands, canWrite }: RtpHorizon
     // programmed into this period silently loses its period assignment, because
     // that foreign key is ON DELETE SET NULL.
     const confirmed = await confirm({
-      headline: `Remove the period “${band.label}” (${band.startYear}–${band.endYear}) from this plan?`,
+      headline: "Planning period removal",
+      prompt: `Remove the period “${band.label}” (${band.startYear}–${band.endYear}) from this plan?`,
       consequence:
         "This cannot be undone. Any projects programmed into it will be left without a period, and the " +
         "fiscal-constraint check will be recomputed without it.",
@@ -638,13 +639,13 @@ export function RtpHorizonBandEditor({ rtpCycleId, bands, canWrite }: RtpHorizon
     costEstimateBasis: RtpHorizonBandInput["costEstimateBasis"];
   }>({
     id: "rtp-band-new",
-    title: "Add a planning period",
+    title: "New planning period",
     submitLabel: "Add period",
     initialValues: EMPTY_DRAFT,
     steps: [
       {
         id: "years",
-        title: "What is this period called, and which years does it cover?",
+        title: "Period name and years",
         hint: "A planning period is a span of years. Money raised in it pays for what is built in it.",
         fields: [
           {
@@ -683,7 +684,7 @@ export function RtpHorizonBandEditor({ rtpCycleId, bands, canWrite }: RtpHorizon
             <GuidedFlowRow
               flow={flow}
               name="label"
-              label="What this period is called"
+              label="Period name"
               hint="Your agency's own name for it: “First ten years”, “2035–2050”, “Phase 2”. It appears on every financial table in this plan."
             >
               <Input {...flow.text("label")} placeholder="First ten years" maxLength={LABEL_MAX_LENGTH} />
@@ -713,7 +714,7 @@ export function RtpHorizonBandEditor({ rtpCycleId, bands, canWrite }: RtpHorizon
       },
       {
         id: "money",
-        title: "When is money in this period treated as spent?",
+        title: "Expenditure year",
         hint: "This decides how every escalated dollar in the period is calculated.",
         fields: [
           { name: "escalationTargetYear", label: "Year money is treated as spent" },
@@ -780,7 +781,7 @@ export function RtpHorizonBandEditor({ rtpCycleId, bands, canWrite }: RtpHorizon
                 </p>
               </GuidedFlowRow>
 
-              <GuidedFlowRow flow={flow} name="costEstimateBasis" label="How costs are reported for this period">
+              <GuidedFlowRow flow={flow} name="costEstimateBasis" label="Cost reporting method">
                 <select {...flow.text("costEstimateBasis")} className={SELECT_CLASS}>
                   {COST_BASIS_OPTIONS.map((option) => (
                     <option key={option.value} value={option.value}>
@@ -827,7 +828,7 @@ export function RtpHorizonBandEditor({ rtpCycleId, bands, canWrite }: RtpHorizon
     <section className="space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 className="text-sm font-semibold text-foreground">Planning periods</h3>
+          <h3 className="min-w-0 break-words [overflow-wrap:anywhere] text-sm font-semibold text-foreground">Planning periods</h3>
           <p className="text-xs text-muted-foreground">
             The spans of years this plan programmes money across. Every revenue line, cost line and programmed project
             belongs to one of them.
@@ -846,7 +847,7 @@ export function RtpHorizonBandEditor({ rtpCycleId, bands, canWrite }: RtpHorizon
           <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-sky-500/12 text-sky-700 dark:text-sky-300">
             <CalendarRange className="h-5 w-5" />
           </span>
-          <p className="mt-3 text-sm font-semibold text-foreground">This plan has no planning periods yet</p>
+          <p className="mt-3 text-sm font-semibold text-foreground">No planning periods</p>
           <p className="mx-auto mt-1.5 max-w-prose text-sm text-muted-foreground">
             A financial plan works period by period: money raised in a span of years pays for what is built in that
             same span. Until at least one period exists there is nowhere to record revenue, nowhere to record operations
@@ -905,7 +906,7 @@ export function RtpHorizonBandEditor({ rtpCycleId, bands, canWrite }: RtpHorizon
                 <li key={band.id}>
                   <HorizonBandForm
                     idPrefix={`rtp-band-${band.id}`}
-                    heading={`Edit ${band.label}`}
+                    heading={`Planning period: ${band.label}`}
                     initialDraft={draftFromBand(band)}
                     submitLabel="Save period"
                     isSaving={isPending}

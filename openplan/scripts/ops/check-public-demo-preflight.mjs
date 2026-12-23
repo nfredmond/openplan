@@ -241,9 +241,9 @@ async function assertHtmlRouteMarkers(origin, pathname, routeLabel, requiredMark
  */
 export const EXAMPLES_REQUIRED_MARKERS = [
   // The page's own title.
-  "Evidence catalog: screening proof with caveats intact",
+  "Nevada County traffic screening",
   // Provenance: one finished run shown as-is, not a live feed and not a montage.
-  "One completed run, verbatim",
+  "OpenPlan compared one AequilibraE run with five Caltrans",
   // The screening gate exactly as the run recorded it.
   "internal prototype only",
   // The worst number, on the page rather than buried. Digits without the
@@ -256,9 +256,9 @@ export const EXAMPLES_REQUIRED_MARKERS = [
   // The first caveat, quoted verbatim from the validation artifact.
   "screening-grade only",
   // The page's promise about its own method.
-  "Caveats are quoted verbatim from the validation artifact",
+  "caveats are quoted directly from the validation record",
   // A snapshot is not a live status.
-  "not a guarantee of current runtime state",
+  "The record describes that run only",
 ];
 
 /**

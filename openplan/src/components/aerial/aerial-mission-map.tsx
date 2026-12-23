@@ -468,7 +468,7 @@ export function AerialMissionMap({
         </MapUnavailableNotice>
       ) : !hasSomethingToDraw ? (
         <div className="rounded-[0.5rem] border border-dashed border-border/70 bg-muted/20 px-4 py-6 text-center">
-          <p className="text-sm font-semibold text-foreground">Nothing to place on a map yet</p>
+          <p className="text-sm font-semibold text-foreground">No mapped mission evidence</p>
           <p className="mx-auto mt-1.5 max-w-prose text-sm text-muted-foreground">
             {photoState.status === "loading"
               ? "Checking this mission's photo locations…"
@@ -477,7 +477,7 @@ export function AerialMissionMap({
         </div>
       ) : mapStartupFailed ? (
         <div className="rounded-[0.5rem] border border-dashed border-border/70 bg-muted/20 px-4 py-6 text-sm text-muted-foreground">
-          <p className="font-medium text-foreground">The map could not start in this browser</p>
+          <p className="font-medium text-foreground">Mission map unavailable</p>
           <p className="mt-1.5">
             The map needs WebGL. The mission&apos;s imagery is still available from the imagery panel
             and the processing jobs list.
@@ -504,7 +504,7 @@ export function AerialMissionMap({
               className="inline-block h-2.5 w-3.5 rounded-[2px] border-2"
               style={{ borderColor: AREA_COLOR, backgroundColor: `${AREA_COLOR}1f` }}
             />
-            Area to fly
+            Mission area
           </label>
         ) : (
           <span>No area drawn yet</span>

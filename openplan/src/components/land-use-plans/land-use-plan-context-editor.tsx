@@ -232,7 +232,7 @@ export function LandUsePlanContextEditor(props: Props) {
   const ownedKey = form ? `openplan:plan-context:${actorId}:${workspaceId}:${planId}:draft:${form.instanceId}` : null;
   const recovery = records.filter(record => record.key !== ownedKey);
   return <section className="min-w-0 space-y-5 rounded-xl border border-border bg-card p-5" aria-label="Plan context">
-    <div className="space-y-2"><h2 className="text-lg font-semibold">Plan area and responsible bodies</h2>
+    <div className="space-y-2"><h2 className="min-w-0 break-words [overflow-wrap:anywhere] text-lg font-semibold">Plan area and responsible bodies</h2>
       <p className="max-w-prose text-sm text-muted-foreground">Save the area covered by this plan, its responsible bodies and the sources for its applicability assessment. An office location does not establish these facts.</p>
       {!props.working ? <p className="text-sm text-muted-foreground">This is the current plan context and request recovery. Frozen versions retain their own reviewed context. Start a working revision before preparing a new save.</p> : null}
     </div>
@@ -243,13 +243,13 @@ export function LandUsePlanContextEditor(props: Props) {
     {current ? <details className="min-w-0 border-y border-border py-3"><summary className="cursor-pointer text-sm font-medium">Current saved context</summary>
       <div className="mt-3 space-y-2 text-sm">{current.contextState.status === "legacy" ? <p>No structured authority assessment is retained for this historical plan.</p> : <>
         <p>Plan area: {current.contextState.context.place.label}</p><p>Responsible bodies: {current.contextState.context.assessment.authorities.map(body => body.label).join(", ")}</p>
-        <p>{current.contextState.context.assessment.applicability.explanation}</p><details><summary className="cursor-pointer">View saved assessment and sources</summary>
+        <p>{current.contextState.context.assessment.applicability.explanation}</p><details><summary className="cursor-pointer">Saved assessment and sources</summary>
           <ul className="mt-3 space-y-3">{current.contextState.context.assessment.authorities.map(body => <li key={body.id} className="space-y-1"><p className="font-medium">{body.label}</p><p>{body.role}. Body type: {body.kind.replaceAll("_", " ")}. Jurisdiction: {body.jurisdiction ? [body.jurisdiction.country,body.jurisdiction.subdivision].filter(Boolean).join(", ") : "Not assessed"}.</p>
             {body.sourceUrls.length ? <ul className="list-disc pl-5">{body.sourceUrls.map((url,index) => <li key={`${index}:${url}`}><a className="break-all underline" href={url} target="_blank" rel="noopener noreferrer">{url}</a></li>)}</ul> : <p className="text-muted-foreground">No authority source recorded.</p>}</li>)}</ul>
           {current.contextState.context.assessment.applicability.status === "staff_assessed" ? <div className="mt-3"><p className="font-medium">Staff assessment sources</p><ul className="list-disc pl-5">{current.contextState.context.assessment.applicability.sourceUrls.map((url,index) => <li key={`${index}:${url}`}><a className="break-all underline" href={url} target="_blank" rel="noopener noreferrer">{url}</a></li>)}</ul></div> : <p className="mt-3">Applicability remains unresolved.</p>}
         </details></>}
         <p className="break-all text-xs text-muted-foreground">Context hash: {current.contextHash ?? "No retained context"}</p></div></details> : <p className="text-sm">The current context has not been verified. Existing recovery copies remain available.</p>}
-    {recovery.length > 0 ? <div className="space-y-3"><h3 className="font-semibold">Browser recovery copies</h3><p className="max-w-prose text-sm text-muted-foreground">An unconfirmed request may already have saved. Retry its exact request to find out. Keeping a copy aside does not cancel it. Download copies before clearing browser storage.</p>
+    {recovery.length > 0 ? <div className="space-y-3"><h3 className="min-w-0 break-words [overflow-wrap:anywhere] font-semibold">Browser recovery copies</h3><p className="max-w-prose text-sm text-muted-foreground">An unconfirmed request may already have saved. Retry its exact request to find out. Keeping a copy aside does not cancel it. Download copies before clearing browser storage.</p>
       {recovery.map(record => <article key={record.key} className="min-w-0 space-y-2 border-l-2 border-border pl-3">
         <p className="text-sm">{record.archived ? "Preserved copy" : record.value?.kind === "pending" ? "Unconfirmed save request" : record.value?.kind === "draft" ? "Saved browser draft" : "Unreadable copy"}{record.value ? `, ${record.value.savedAt}` : ""}</p>
         {record.value ? <p className="break-all text-xs text-muted-foreground">Original working version: {record.value.base.versionId}</p> : null}
@@ -271,7 +271,7 @@ export function LandUsePlanContextEditor(props: Props) {
       }).catch(() => { if (run === generation.current) setError("The recovery file could not be read. Keep the original."); });
     }}/></label>
     {form ? <>
-      {stale ? <div className="space-y-3 rounded-lg border border-amber-300 p-3 text-sm dark:border-amber-900"><h3 className="font-semibold">Review this older draft against the saved context</h3>
+      {stale ? <div className="space-y-3 rounded-lg border border-amber-300 p-3 text-sm dark:border-amber-900"><h3 className="min-w-0 break-words [overflow-wrap:anywhere] font-semibold">Earlier draft comparison</h3>
         <p>This copy keeps its original assessment. It cannot save against a newer version or context without your review.</p>
         <p className="break-all">Original version: {form.base.versionId}<br/>Original context hash: {form.base.contextHash ?? "No retained context"}</p>
         <p>Original plan area: {form.draft.place.label}. Current saved plan area: {current?.contextState.status === "retained" ? current.contextState.context.place.label : "No retained plan area"}.</p>

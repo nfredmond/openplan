@@ -95,7 +95,7 @@ describe("GrantsOpportunityRegistryCard", () => {
       "data-opportunity-id",
       "op-1"
     );
-    expect(screen.queryByText("Focused from workspace queue")).not.toBeInTheDocument();
+    expect(screen.queryByText("Selected workspace priority")).not.toBeInTheDocument();
     expect(screen.queryByText("Modeling-backed")).not.toBeInTheDocument();
   });
 
@@ -143,7 +143,7 @@ describe("GrantsOpportunityRegistryCard", () => {
       />
     );
 
-    expect(screen.getByText("Focused from workspace queue")).toBeInTheDocument();
+    expect(screen.getByText("Selected workspace priority")).toBeInTheDocument();
     expect(container.querySelector(".ring-2")).not.toBeNull();
   });
 
@@ -157,7 +157,7 @@ describe("GrantsOpportunityRegistryCard", () => {
       />
     );
 
-    expect(screen.queryByText("Focused from workspace queue")).not.toBeInTheDocument();
+    expect(screen.queryByText("Selected workspace priority")).not.toBeInTheDocument();
     expect(container.querySelector(".ring-2")).toBeNull();
   });
 
@@ -238,7 +238,7 @@ describe("GrantsOpportunityRegistryCard", () => {
       />
     );
 
-    expect(screen.getByText("What to check before applying")).toBeInTheDocument();
+    expect(screen.getByText("Application readiness checks")).toBeInTheDocument();
     expect(screen.getByText("Fit notes documented")).toBeInTheDocument();
     expect(screen.getByText("Source anchors documented")).toBeInTheDocument();
     expect(screen.getByText("Match and reimbursement noted")).toBeInTheDocument();

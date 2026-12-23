@@ -149,7 +149,7 @@ export function TranscribedChapterBlockCard({
     >
       <div className="flex flex-wrap items-center gap-2">
         <span className="rounded border border-border/70 bg-muted/30 px-2 py-0.5 text-label font-medium text-muted-foreground">
-          The plan&apos;s own words
+          Copied source text
         </span>
         <span className="inline-flex items-center gap-1 text-label text-muted-foreground">
           <FileText className="h-3 w-3" aria-hidden="true" />

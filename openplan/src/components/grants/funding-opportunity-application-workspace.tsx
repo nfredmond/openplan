@@ -571,9 +571,7 @@ export function FundingOpportunityApplicationWorkspace({
     <div className="module-note mt-4 text-sm" data-testid="application-workspace">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="font-semibold text-foreground">
-            {pursuitKind === "proposal" ? "Proposal workspace" : "Grant application workspace"}
-          </p>
+          <h4 className="font-semibold text-foreground">{pursuitKind === "proposal" ? "Proposal workspace" : "Grant application workspace"}</h4>
           <p className="mt-1 text-muted-foreground">
             {pursuitKind === "proposal"
               ? "Assemble this RFP/RFQ response section by section: the proposal template seeds the structure, sections draft against workspace evidence (team qualifications only from uploaded documents), and the checklist tracks what the submission must carry. Every section is operator-reviewed before it is final."
@@ -704,7 +702,7 @@ export function FundingOpportunityApplicationWorkspace({
                 ))}
 
                 <div className="rounded-xl border border-dashed border-border/70 px-3 py-3">
-                  <p className="font-semibold text-foreground">Add a custom section</p>
+                  <p className="font-semibold text-foreground">Custom section</p>
                   <div className="mt-2 space-y-2">
                     <Input
                       aria-label="New section title"
@@ -770,7 +768,7 @@ export function FundingOpportunityApplicationWorkspace({
 
                 <div className="rounded-xl border border-border/70 bg-background/70 px-3 py-3" data-testid="application-export">
                   <p className="font-semibold text-foreground">
-                    {pursuitKind === "proposal" ? "Export proposal packet" : "Export application packet"}
+                    {pursuitKind === "proposal" ? "Proposal packet export" : "Application packet export"}
                   </p>
                   <p className="mt-1 text-muted-foreground">
                     One PDF: the cover, every section, the attachment checklist, and who
@@ -779,7 +777,7 @@ export function FundingOpportunityApplicationWorkspace({
                   </p>
                   {pendingDraftStamps.length > 0 ? (
                     <div className="mt-2 text-[color:var(--copper)]" data-testid="export-draft-stamps">
-                      <p className="font-semibold">Will be stamped</p>
+                      <p className="font-semibold">Export stamps</p>
                       <ul className="list-disc pl-5">
                         {pendingDraftStamps.map((stamp) => (
                           <li key={stamp}>{stamp}</li>
@@ -868,7 +866,7 @@ export function FundingOpportunityApplicationWorkspace({
                 </div>
 
                 <div className="rounded-xl border border-dashed border-border/70 px-3 py-3">
-                  <p className="font-semibold text-foreground">Add a checklist item</p>
+                  <p className="font-semibold text-foreground">New checklist item</p>
                   <div className="mt-2 flex flex-wrap items-center gap-2">
                     <Input
                       aria-label="New attachment title"
@@ -940,15 +938,17 @@ function SectionRowView({
       data-testid={`application-section-${section.section_key}`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <button
-          type="button"
-          className="flex items-center gap-2 text-left font-semibold text-foreground"
-          onClick={onToggle}
-          aria-expanded={isExpanded}
-        >
-          {isExpanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-          {section.title}
-        </button>
+        <h5 className="min-w-0">
+          <button
+            type="button"
+            className="flex items-center gap-2 text-left font-semibold text-foreground"
+            onClick={onToggle}
+            aria-expanded={isExpanded}
+          >
+            {isExpanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+            {section.title}
+          </button>
+        </h5>
         <div className="flex flex-wrap items-center gap-1.5">
           <StatusBadge tone={SECTION_STATUS_TONES[section.status]}>
             {SECTION_STATUS_LABELS[section.status]}
@@ -1033,7 +1033,7 @@ function SectionDetailView({
   const displayDraftHtml = useMemo(
     () =>
       latestDraft
-        ? renderChapterMarkdownToHtml(stripFactCitationTokens(latestDraft.draft_markdown))
+        ? renderChapterMarkdownToHtml(stripFactCitationTokens(latestDraft.draft_markdown), 5)
         : null,
     [latestDraft]
   );
@@ -1041,7 +1041,7 @@ function SectionDetailView({
   const displayFinalHtml = useMemo(
     () =>
       section.final_markdown
-        ? renderChapterMarkdownToHtml(stripFactCitationTokens(section.final_markdown))
+        ? renderChapterMarkdownToHtml(stripFactCitationTokens(section.final_markdown), 5)
         : null,
     [section.final_markdown]
   );
@@ -1173,7 +1173,7 @@ function SectionDetailView({
       ) : null}
       {safetySeed ? (
         <div className="space-y-2" data-testid="safety-seed-working-draft">
-          <p className="font-semibold">Code-built Safety seed · {formatDate(latestDraft!.created_at)} · review before use</p>
+          <p className="font-semibold">Safety plan draft (no AI) · {formatDate(latestDraft!.created_at)} · review before use</p>
           <p>{safetySeed!.caveat}</p>
           <pre className="whitespace-pre-wrap break-words rounded-xl border p-3">{latestDraft!.draft_markdown}</pre>
         </div>

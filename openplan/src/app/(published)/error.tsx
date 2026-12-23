@@ -26,7 +26,7 @@ export default function PublishedError({
   return (
     <main className="mx-auto flex min-h-[60vh] max-w-xl flex-col justify-center px-6 py-16">
       <div role="alert" className="space-y-3">
-        <h1 className="text-xl font-semibold text-foreground">This page did not load.</h1>
+        <h1 className="min-w-0 break-words [overflow-wrap:anywhere] text-xl font-semibold text-foreground">Page unavailable</h1>
         <p className="text-base leading-7 text-muted-foreground">Please try again in a moment.</p>
         <p className="text-base leading-7 text-muted-foreground">
           If it keeps happening, contact the agency that sent you this link and tell them the page would not open.

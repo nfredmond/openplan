@@ -359,12 +359,12 @@ export default async function SafetyPage({
     */
     <section className="module-page flex h-full min-h-0 flex-col gap-4">
       <PlanningContextStrip context={planningContext} />
-      <ReadFailureNotice reads={reads} title="Part of this page could not be read" />
+      <ReadFailureNotice reads={reads} title="Some records unavailable" />
 
       {projectAreaNotice ? (
         <StateBlock
           tone="warning"
-          title="This page did not open on the project's study area"
+          title="Project study area unavailable"
           description={projectAreaNotice}
           detail={
             projectSchemaPending ? (

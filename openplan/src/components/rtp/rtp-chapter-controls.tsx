@@ -70,7 +70,7 @@ export function RtpChapterControls({ rtpCycleId, chapter }: Props) {
     <article className="module-section-surface">
       <div className="module-section-header">
         <div className="module-section-heading">
-          <h2 className="module-section-title">Edit chapter workflow</h2>
+          <h4 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Chapter details</h4>
           <p className="module-section-description">
             Move this section from shell to working draft with explicit status, summary, and editorial guidance.
           </p>
@@ -178,7 +178,7 @@ export function RtpChapterControls({ rtpCycleId, chapter }: Props) {
           ) : contentMarkdown.trim() ? (
             <div
               className="chapter-markdown rounded-xl border border-border/70 bg-background px-4 py-4 text-sm leading-7 text-foreground/90"
-              dangerouslySetInnerHTML={{ __html: renderChapterMarkdownToHtml(contentMarkdown) }}
+              dangerouslySetInnerHTML={{ __html: renderChapterMarkdownToHtml(contentMarkdown, 4) }}
             />
           ) : (
             <div className="rounded-xl border border-dashed border-border/70 bg-background px-4 py-6 text-center text-sm text-muted-foreground">

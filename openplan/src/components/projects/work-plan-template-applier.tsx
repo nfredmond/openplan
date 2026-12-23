@@ -84,7 +84,7 @@ export function WorkPlanTemplateApplier({
     () => [
       {
         id: "what",
-        title: "Which project, and which template?",
+        title: "Project and template",
         hint: "A template writes the deliverables and milestones this kind of work normally carries.",
         fields: [
           {
@@ -128,7 +128,7 @@ export function WorkPlanTemplateApplier({
       },
       {
         id: "when",
-        title: "What day does its schedule start from?",
+        title: "Schedule start date",
         hint: "Every date in the template is counted forward from this one.",
         fields: [
           {
@@ -177,7 +177,7 @@ export function WorkPlanTemplateApplier({
               {template ? (
                 <div className="rounded-[0.5rem] border border-border/70 bg-background/70 px-3 py-3">
                   <p className="text-label font-semibold text-muted-foreground">
-                    Before you apply this
+                    Template review
                   </p>
                   {template.description ? (
                     <p className="mt-1.5 text-sm leading-relaxed text-foreground">
@@ -252,7 +252,7 @@ export function WorkPlanTemplateApplier({
     <article className="module-section-surface" id="work-plan-templates">
       <div className="module-section-header">
         <div className="module-section-heading">
-          <h2 className="module-section-title">Start a project from a work-plan template</h2>
+          <h3 className="module-section-title">Project schedule template</h3>
         </div>
         <span className="module-record-chip">
           <ClipboardList className="h-3.5 w-3.5" />

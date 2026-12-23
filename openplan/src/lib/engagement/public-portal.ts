@@ -270,7 +270,7 @@ export function getPublicPortalReadiness(
   const checks: PublicPortalReadinessCheck[] = [
     {
       id: "share_token",
-      label: "Make the public link",
+      label: "Public link",
       passed: Boolean(shareToken),
       detail: shareToken
         ? "The public link is saved."
@@ -278,7 +278,7 @@ export function getPublicPortalReadiness(
     },
     {
       id: "active_status",
-      label: "Go live",
+      label: "Publication status",
       passed: campaign.status === "active",
       detail:
         campaign.status === "active"
@@ -287,7 +287,7 @@ export function getPublicPortalReadiness(
     },
     {
       id: "public_description",
-      label: "Describe the project for residents",
+      label: "Project description",
       passed: publicDescription.length >= 24,
       detail:
         publicDescription.length >= 24
@@ -296,7 +296,7 @@ export function getPublicPortalReadiness(
     },
     {
       id: "submission_mode",
-      label: "Let residents comment",
+      label: "Comment settings",
       passed: allowsSubmissions || submissionsClosed,
       // "Waits for review" is the moderation rule a planner has to know before
       // turning comments on; it stays in the done wording too.
@@ -328,7 +328,7 @@ export function getPublicPortalReadiness(
   */
   checks.push({
     id: "map_opens_somewhere",
-    label: "Choose where the map opens",
+    label: "Initial map view",
     // An unreadable area is NOT a missing one. It passes rather than sending a
     // planner to set something that may already be there; the console's own
     // area panel is where a failed read is reported.

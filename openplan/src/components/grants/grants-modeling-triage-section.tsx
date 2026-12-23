@@ -35,7 +35,7 @@ export function GrantsModelingTriageSection({
     <article className="module-section-surface">
       <div className="module-section-header">
         <div className="module-section-heading">
-          <h2 className="module-section-title">See where grant modeling support looks strongest, thin, or stale</h2>
+          <h2 className="module-section-title">Grant modeling evidence</h2>
           <p className="module-section-description">
             Saved scenario comparison context stays visible here before you open a funding opportunity or change a grant decision. Treat it as planning support only, not proof of award likelihood or a replacement for funding-source review.
           </p>
@@ -53,7 +53,7 @@ export function GrantsModelingTriageSection({
             <div>
               <p className="text-sm font-semibold text-foreground">Appears decision-ready</p>
               <p className="mt-1 text-sm text-muted-foreground">
-                Current packets with ready saved comparisons and visible indicator deltas.
+                Current packets with ready saved comparisons and visible indicator changes.
               </p>
             </div>
             <StatusBadge tone="success">{decisionReadyModelingProjects.length}</StatusBadge>
@@ -109,7 +109,7 @@ export function GrantsModelingTriageSection({
         <div className="module-subpanel">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <p className="text-sm font-semibold text-foreground">Appears thin</p>
+              <p className="text-sm font-semibold text-foreground">Limited modeling support</p>
               <p className="mt-1 text-sm text-muted-foreground">
                 Comparison-backed support exists, but the signal is still light for grant triage.
               </p>

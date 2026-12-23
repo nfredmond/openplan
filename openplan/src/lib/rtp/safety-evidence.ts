@@ -176,7 +176,7 @@ export function formatRtpSafetyEvidenceLine(evidence: RtpSafetyEvidence): string
  * same distinction the whole Safety module is built on, one level up.
  */
 export const RTP_SAFETY_NO_ACQUISITION_LINE =
-  "No crash acquisition is linked to this project, so there is nothing observed to show here. That is a gap in what has been retrieved, not a finding that no collisions occurred.";
+  "No crash records are linked to this project. The number of crashes is unknown.";
 
 /**
  * The sentence stating what this evidence is FOR, rendered with it.
@@ -185,7 +185,7 @@ export const RTP_SAFETY_NO_ACQUISITION_LINE =
  * score. The VMT/GHG criteria carry the same statement and it has held.
  */
 export const RTP_SAFETY_EVIDENCE_INFORMS_ONLY =
-  "These are observed collisions in the acquisition's study area. They inform this rating; they do not set it, and OpenPlan will not derive a priority score from them.";
+  "Crash records from the study area inform this rating. They do not set it. OpenPlan will not derive a priority score from them.";
 
 /**
  * One project's observed collisions, from ingest rows the caller already read.

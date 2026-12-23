@@ -107,6 +107,7 @@ export function ReadFailureNotice({
   description,
   className,
   compact = false,
+  showTechnicalDetails = true,
   testId,
 }: {
   reads: ReadFailureLog;
@@ -114,13 +115,17 @@ export function ReadFailureNotice({
   description?: string;
   className?: string;
   compact?: boolean;
+  /** Omit the diagnostic entirely on records shared with readers. */
+  showTechnicalDetails?: boolean;
   testId?: string;
 }) {
   if (!reads.any) {
     return null;
   }
 
-  const messages = reads.messages();
+  const action = showTechnicalDetails
+    ? READ_FAILURE_PLANNER_ACTION
+    : "Reload this page. If the problem continues, contact your workspace administrator.";
   const plannerSentence = description ?? reads.describe();
 
   return (
@@ -130,10 +135,10 @@ export function ReadFailureNotice({
       tone="danger"
       title={title}
       description={
-        plannerSentence ? `${plannerSentence} ${READ_FAILURE_PLANNER_ACTION}` : READ_FAILURE_PLANNER_ACTION
+        plannerSentence ? `${plannerSentence} ${action}` : action
       }
       testId={testId}
-      detail={
+      detail={showTechnicalDetails ? (
         <OperatorDetail>
           <p>
             Each line is the failed read and the message the database returned for it. Check this
@@ -141,14 +146,14 @@ export function ReadFailureNotice({
             migrations, then reload.
           </p>
           <ul className="space-y-0.5">
-            {messages.map((message) => (
+            {reads.messages().map((message) => (
               <li key={message} className="break-words font-mono">
                 {message}
               </li>
             ))}
           </ul>
         </OperatorDetail>
-      }
+      ) : null}
     />
   );
 }

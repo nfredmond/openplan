@@ -114,7 +114,7 @@ export function useTranslationResolution(scope: GenerationEditorScope, options: 
     {message && <p role="status">{message}</p>}
     {!ready && <Button type="button" variant="outline" className={buttonClass} onClick={restore}>Retry resolution recovery</Button>}
     {candidate && <section aria-label="Confirm generation resolution" className="space-y-2 rounded-lg border border-amber-400 p-3 break-words">
-      <h3 className="font-semibold">Close this retained request?</h3>
+      <h3 className="font-semibold">Retained request closure</h3>
       <p>Waiting work will be cancelled. Work already running may still finish. Existing output and history will remain saved. The original request cannot start again.</p>
       <p>Your {candidate.intents.length === 1 ? "recovery copy will" : "two recovery copies will"} be retained with the resolution receipt. Generating replacement output is a separate action.</p>
       <div className="flex flex-wrap gap-2">

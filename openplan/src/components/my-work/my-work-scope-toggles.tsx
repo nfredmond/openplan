@@ -19,9 +19,9 @@ import {
  * state — Nathaniel's decision (2026-08-11): "nothing is assigned to you" is a
  * dead end unless the next question is right there.
  */
-export function MyWorkScopeToggles({ scope }: { scope: MyWorkScope }) {
+export function MyWorkScopeToggles({ scope, label = "Assignment filters" }: { scope: MyWorkScope; label?: string }) {
   return (
-    <nav className="module-filter-rail" aria-label="Which work to show">
+    <nav className="module-filter-rail" aria-label={label}>
       {MY_WORK_SCOPES.map((candidate) => {
         const active = candidate === scope;
         return (

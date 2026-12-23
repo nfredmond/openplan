@@ -245,7 +245,7 @@ async function main() {
     notes.push('Created model with embedded corridor run-template defaults.');
 
     await page.goto(`${baseUrl}/models/${ids.modelId}`, { waitUntil: 'networkidle' });
-    await page.getByText("Launch and track this model's runs", { exact: true }).waitFor({ timeout: 20000 });
+    await page.getByText("Model runs", { exact: true }).waitFor({ timeout: 20000 });
     await page.locator('#managed-run-scenario').selectOption(ids.alternativeEntryId);
     await screenshot('local-analysis-report-linkage-01-model-launch-ready');
 
@@ -386,7 +386,7 @@ async function main() {
     const packetPanel = page.locator('[data-page-tab-panel="packet"][data-page-tab-panel-state="open"]');
     await packetPanel.getByText(/Latest report preview/i).waitFor({ timeout: 30000 });
 
-    const iframe = packetPanel.locator('iframe[title="Latest report artifact preview"]');
+    const iframe = packetPanel.locator('iframe[title="Latest report preview"]');
     await iframe.waitFor({ timeout: 30000 });
     const srcDoc = (await iframe.getAttribute('srcdoc')) || '';
     for (const expected of [

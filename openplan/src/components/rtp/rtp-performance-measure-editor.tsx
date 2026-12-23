@@ -639,7 +639,8 @@ export function RtpPerformanceMeasureEditor({
 
   async function handleRemove(measure: RtpPerformanceMeasureRow) {
     const confirmed = await confirm({
-      headline: `Remove the performance measure “${measure.label}” from this plan?`,
+      headline: "Performance measure removal",
+      prompt: `Remove the performance measure “${measure.label}” from this plan?`,
       consequence: "Its baseline, target, and data source are deleted with it.",
       confirmLabel: "Remove this measure",
     });
@@ -673,7 +674,7 @@ export function RtpPerformanceMeasureEditor({
     <article className="module-section-surface">
       <div className="module-section-header">
         <div className="module-section-heading">
-          <h2 className="module-section-title">Performance measures</h2>
+          <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Performance measures</h2>
           <p className="module-section-description">
             What this plan is trying to change, stated as numbers: where the region stands now, where it intends to
             be, and where those numbers come from.
@@ -738,7 +739,7 @@ export function RtpPerformanceMeasureEditor({
                           </span>
                         ) : null}
                       </div>
-                      <h3 className="module-record-title">{measure.label}</h3>
+                      <h3 className="min-w-0 break-words [overflow-wrap:anywhere] module-record-title">{measure.label}</h3>
                       {/* The page this baseline was copied from. Nothing for a typed one. */}
                       {transcriptions?.[measure.id] ? (
                         <ExtractionProvenanceChip
@@ -814,7 +815,7 @@ export function RtpPerformanceMeasureEditor({
                   {canWrite && isEditing ? (
                     <form className="space-y-4 rounded-[0.5rem] border border-border/70 bg-muted/20 p-4" onSubmit={handleSubmit}>
                       <p className="text-xs font-semibold text-muted-foreground">
-                        Edit performance measure
+                        Performance measure details
                       </p>
                       <MeasureFields
                         idPrefix={`rtp-performance-measure-${measure.id}`}
@@ -844,7 +845,7 @@ export function RtpPerformanceMeasureEditor({
           openForm === "create" ? (
             <form className="space-y-4 rounded-[0.5rem] border border-border/70 bg-muted/20 p-4" onSubmit={handleSubmit}>
               <p className="text-xs font-semibold text-muted-foreground">
-                Add performance measure
+                New performance measure
               </p>
               <MeasureFields
                 idPrefix="rtp-performance-measure-new"

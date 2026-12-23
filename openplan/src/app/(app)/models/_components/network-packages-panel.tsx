@@ -80,7 +80,7 @@ export async function NetworkPackagesPanel({ workspaceId }: { workspaceId: strin
       <article id="network-packages" className="module-section-surface">
         <StateBlock
           tone="warning"
-          title="Network packages could not be loaded"
+          title="Network packages unavailable"
           description="The workspace's network package records did not load. Retry, and if this persists check the deployment's database logs. This panel refuses to present a load failure as an empty catalog."
         />
       </article>
@@ -163,7 +163,7 @@ export async function NetworkPackagesPanel({ workspaceId }: { workspaceId: strin
         <div className="mt-5">
           <StateBlock
             tone="neutral"
-            title="No network packages ingested yet"
+            title="No ingested network packages"
             description={INGEST_HOW_TO}
           />
         </div>

@@ -7,10 +7,12 @@ import type { SynthesisSourceSnapshot } from "@/lib/engagement/synthesis-sources
 import { inspectThematicPreview, type ThematicBrowserScope, type ThematicProposalDisplay } from "@/lib/engagement/synthesis-thematic-browser";
 
 type Origin = NonNullable<SynthesisReviewContent["machineOrigin"]>;
-type Props = { origin: Origin; proposal: ThematicProposalDisplay; snapshot: SynthesisSourceSnapshot };
+type Props = { origin: Origin; proposal: ThematicProposalDisplay; snapshot: SynthesisSourceSnapshot; headingLevel?: 5 | 6 };
 
 /** Present machine claims beside their retained context and the original contribution. */
-export function SynthesisThematicEvidence({ origin, proposal, snapshot }: Props) {
+export function SynthesisThematicEvidence({ origin, proposal, snapshot, headingLevel = 5 }: Props) {
+  const Heading = headingLevel === 5 ? "h5" : "h6";
+  const DetailHeading = headingLevel === 5 ? "h6" : "p";
   const [selected, setSelected] = useState<string | null>(null), [search, setSearch] = useState(""), [page, setPage] = useState(0);
   const selectedRef = useRef<HTMLElement>(null);
   function downloadOriginal(kind: "proposal" | "history") {
@@ -35,13 +37,13 @@ export function SynthesisThematicEvidence({ origin, proposal, snapshot }: Props)
       else setSelected(sourceId);
     }}>Inspect {byId.get(sourceId)?.label.toLocaleLowerCase() ?? "referenced contribution"}</Button>;
   return <section aria-label="Original machine proposal evidence" className="min-w-0 space-y-4 rounded border p-3">
-    <h5 className="font-semibold">Original machine proposal</h5>
+    <Heading className="font-semibold">Original machine proposal</Heading>
     <p className="text-sm">Machine-generated, unreviewed wording. Citations identify retained evidence; they do not establish that the interpretation is accurate. Counts describe contributions, not distinct people or representative support.</p>
     <p className="font-medium break-words">{proposal.title}</p>
     <p className="whitespace-pre-wrap break-words">{proposal.notes || "No machine notes were supplied."}</p>
     <p>{proposal.assignedSourceCount} assigned contributions; {proposal.unassignedSourceIds.length} unassigned; {proposal.overlappingSourceCount} appear in more than one group.</p>
     <section aria-label="Machine proposal uncertainty" className="space-y-2">
-      <h6 className="font-semibold">Thematic uncertainty</h6>
+      <DetailHeading className="font-semibold">Thematic uncertainty</DetailHeading>
       {proposal.thematicUncertainties.length ? <ul className="list-disc pl-5 space-y-1">{proposal.thematicUncertainties.map((text, index) => <li key={index} className="whitespace-pre-wrap break-words">{text}</li>)}</ul>
         : <p>No thematic uncertainty was reported by the model. This is not evidence that uncertainty is absent.</p>}
       <p className="text-sm">Earlier contextual uncertainty remains with each contribution below.</p>
@@ -63,7 +65,7 @@ export function SynthesisThematicEvidence({ origin, proposal, snapshot }: Props)
       </li>)}</ul>
     </details>
     <section aria-label="Browse original contributions" className="space-y-3">
-      <h6 className="font-semibold">Original contributions and retained context</h6>
+      <DetailHeading className="font-semibold">Original contributions and retained context</DetailHeading>
       <label className="block">Find a contribution<input type="search" className="block w-full min-w-0 rounded border p-2" value={search} onChange={event => { setSearch(event.target.value); setPage(0); }} /></label>
       <p>{filtered.length} matching contributions. Page {page + 1} of {Math.max(1, Math.ceil(filtered.length / 20))}.</p>
       <div className="flex flex-wrap gap-2"><Button type="button" variant="outline" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous contributions</Button>
@@ -71,10 +73,10 @@ export function SynthesisThematicEvidence({ origin, proposal, snapshot }: Props)
       <ul className="flex flex-wrap gap-2">{filtered.slice(page * 20, (page + 1) * 20).map(row => <li key={row.id}>{sourceButton(row.id)}</li>)}</ul>
     </section>
     {selected ? <section ref={selectedRef} tabIndex={-1} aria-label="Selected contribution evidence" className="rounded border p-3 space-y-3 outline-offset-4">
-      <h6 className="font-semibold">{contribution?.label ?? "Referenced contribution unavailable"}</h6>
+      <DetailHeading className="font-semibold">{contribution?.label ?? "Referenced contribution unavailable"}</DetailHeading>
       {contribution?.prompt ? <p className="whitespace-pre-wrap break-words">Historical question: {contribution.prompt}</p> : null}
       <p className="whitespace-pre-wrap break-words">{contribution?.text ?? "The original contribution is not available in this saved source."}</p>
-      <h6 className="font-semibold">Earlier machine context</h6>
+      <DetailHeading className="font-semibold">Earlier machine context</DetailHeading>
       {context ? <><ol className="list-decimal pl-5 space-y-2">{context.notes.map(note => <li key={note.id} className="whitespace-pre-wrap break-words">{note.text}</li>)}</ol>
         {!context.notes.length ? <p>No contextual notes were retained.</p> : null}
         <p className="font-medium">Retained contextual uncertainty</p>

@@ -15,7 +15,7 @@ describe("report artifact preview sandbox", () => {
       />,
     );
 
-    const frame = screen.getByTitle("Latest report artifact preview");
+    const frame = screen.getByTitle("Latest report preview");
     expect(frame).toHaveAttribute("sandbox", "allow-same-origin");
     expect(frame.getAttribute("sandbox")).not.toContain("allow-scripts");
   });

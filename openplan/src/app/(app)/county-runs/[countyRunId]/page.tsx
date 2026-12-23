@@ -38,7 +38,7 @@ export default async function CountyRunDetailPage({ params, searchParams }: Coun
     return (
       <WorkspaceMembershipRequired
         moduleLabel="County onboarding"
-        title="County run detail needs a workspace"
+        title="Workspace access required"
         description="A county run's outputs belong to the workspace that produced them. You are signed in, but this account is not in a workspace yet, so there is nothing here to review."
       />
     );

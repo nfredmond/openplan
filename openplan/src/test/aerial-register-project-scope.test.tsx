@@ -166,11 +166,11 @@ describe("The aerial register says whose missions it is showing", () => {
 
     await renderAerial({ projectId: PROJECT_ID });
 
-    expect(screen.getByText(/No aerial missions are linked to US-33 interchange study/i)).toBeInTheDocument();
+    expect(screen.getByText(/No aerial missions for US-33 interchange study/i)).toBeInTheDocument();
     expect(screen.getByText(/other missions may exist in this workspace/i)).toBeInTheDocument();
     // The unfiltered sentence is a claim about the whole workspace, and this
     // render has not looked at the whole workspace.
-    expect(screen.queryByText(/No aerial missions recorded yet/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^No aerial missions$/i)).not.toBeInTheDocument();
   });
 
   it("refuses a project this workspace does not have instead of reporting it has no missions", async () => {
@@ -196,7 +196,7 @@ describe("The aerial register says whose missions it is showing", () => {
 
     await renderAerial({ projectId: PROJECT_ID });
 
-    expect(screen.getByText(/Part of this page could not be read/i)).toBeInTheDocument();
+    expect(screen.getByText(/Some records unavailable/i)).toBeInTheDocument();
     expect(screen.getByText(/permission denied for table projects/)).toBeInTheDocument();
     expect(screen.getByText(/whose record could not be read/i)).toBeInTheDocument();
   });
@@ -220,7 +220,7 @@ describe("The aerial register says whose missions it is showing", () => {
 
     await renderAerial();
 
-    expect(screen.getByText(/Missions could not be read/i)).toBeInTheDocument();
+    expect(screen.getByText(/Mission register unavailable/i)).toBeInTheDocument();
     expect(screen.getByText(/not evidence that no missions exist/i)).toBeInTheDocument();
     expect(screen.getByText(/relation aerial_missions does not exist/)).toBeInTheDocument();
     expect(screen.getByText("count unavailable")).toBeInTheDocument();

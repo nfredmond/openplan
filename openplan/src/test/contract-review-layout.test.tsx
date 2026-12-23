@@ -37,10 +37,10 @@ it("keeps imported drafts read-only to staff and orders dated sources without mu
  const buttons=screen.getAllByRole("button",{name:"Correct this source"});expect(buttons[0]).toBeEnabled();expect(buttons[1]).toBeDisabled();expect(screen.getByText("2026-09-08 · Time recorded by finance · 2.00 hours")).toBeInTheDocument();expect(JSON.stringify(f.state.actuals)).toBe(original);
 });
 
-it("gives external consultants a My Work return path and their invoice submissions",()=>{
- const f=deliveryFixture();f.state.role="consultant";f.state.baselines=[];render(<ContractManagement initial={f.state}/>);expect(screen.getByRole("link",{name:"My Work"})).toHaveAttribute("href",`/my-work?workspaceId=${f.state.engagement.workspace_id}`);expect(screen.queryByRole("link",{name:"Project"})).toBeNull();expect(screen.queryByRole("link",{name:"Invoicing register"})).toBeNull();expect(screen.getByRole("button",{name:"Received invoices"})).toBeInTheDocument();expect(screen.queryByRole("button",{name:"Actuals"})).toBeNull();expect(screen.getByText(/Use Received invoices to submit an original invoice/)).toBeInTheDocument();
+it("gives external consultants a My work return path and their invoice submissions",()=>{
+ const f=deliveryFixture();f.state.role="consultant";f.state.baselines=[];render(<ContractManagement initial={f.state}/>);expect(screen.getByRole("link",{name:"My work"})).toHaveAttribute("href",`/my-work?workspaceId=${f.state.engagement.workspace_id}`);expect(screen.queryByRole("link",{name:"Project"})).toBeNull();expect(screen.queryByRole("link",{name:"Invoicing register"})).toBeNull();expect(screen.getByRole("button",{name:"Received invoices"})).toBeInTheDocument();expect(screen.queryByRole("button",{name:"Actuals"})).toBeNull();expect(screen.getByText(/Use Received invoices to submit an original invoice/)).toBeInTheDocument();
 });
-it("opens the accounting reconciliation form from its My Work destination",()=>{
+it("opens the accounting reconciliation form from its My work destination",()=>{
  const f=deliveryFixture();f.state.role="finance";window.history.replaceState({},"","?tab=accounting");vi.stubGlobal("fetch",vi.fn().mockResolvedValue({ok:true,json:async()=>[]}));render(<ContractManagement initial={f.state}/>);expect(screen.getByRole("heading",{name:"Accounting and payroll reconciliation"})).toBeInTheDocument();window.history.replaceState({},"","/");
 });
 
@@ -72,9 +72,9 @@ it("clears a returned-invoice form when recovered submission changes the retaine
  const f=deliveryFixture();f.state.role="consultant";f.state.openForWork=true;
  const returned={id:"returned-version",invoice_id:"invoice",version:2,state:"returned" as const,created_at:"2026-09-08",content:{number:"SYNTHETIC-RECOVER",date:"2026-09-08",currency:"USD",total:"25.00",fileId:"synthetic-file",lines:[]},review_note:"Synthetic return"};f.state.receivedInvoices=[returned];
  const send=vi.fn(),view=render(<ReceivedInvoicePanel state={f.state} send={send} busy={false}/>);
- fireEvent.click(screen.getByRole("button",{name:"Correct returned invoice"}));expect(screen.getByRole("heading",{name:"Correct returned invoice SYNTHETIC-RECOVER"})).toBeInTheDocument();
+ fireEvent.click(screen.getByRole("button",{name:"Correct returned invoice"}));expect(screen.getByRole("heading",{name:"Returned invoice correction: SYNTHETIC-RECOVER"})).toBeInTheDocument();
  view.rerender(<ReceivedInvoicePanel state={{...f.state,receivedInvoices:[returned,{...returned,id:"submitted-version",version:3,state:"submitted"}]}} send={send} busy={false}/>);
- expect(screen.queryByRole("heading",{name:"Correct returned invoice SYNTHETIC-RECOVER"})).toBeNull();expect(screen.getByRole("heading",{name:"Submit a received invoice"})).toBeInTheDocument();expect(screen.getByLabelText("Received invoice number")).toHaveValue("");
+ expect(screen.queryByRole("heading",{name:"Returned invoice correction: SYNTHETIC-RECOVER"})).toBeNull();expect(screen.getByRole("heading",{name:"New received invoice"})).toBeInTheDocument();expect(screen.getByLabelText("Received invoice number")).toHaveValue("");
 });
 it("offers finance approval only after the project manager review is recorded",()=>{
  const f=deliveryFixture();f.state.role="owner";f.state.openForWork=true;

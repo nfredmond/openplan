@@ -63,7 +63,7 @@ describe("ProjectEstimatedCostEditor", () => {
     );
 
     expect(screen.getByText(/separate from the project-management budget/i)).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: /Planning-level estimated project cost/i }).closest("article")).toHaveClass("min-w-0", "max-w-full");
+    expect(screen.getByRole("heading", { name: /Planning-level cost estimate/i }).closest("article")).toHaveClass("min-w-0", "max-w-full");
     expect(screen.getByLabelText(/Project candidates CSV/i)).toHaveClass("min-w-0", "max-w-full");
     fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "1200000" } });
     fireEvent.change(screen.getByLabelText("Currency"), { target: { value: "CAD" } });

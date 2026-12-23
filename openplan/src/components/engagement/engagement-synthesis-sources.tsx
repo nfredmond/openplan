@@ -199,7 +199,7 @@ function SourcePanel({ userId, workspaceId, campaignId, categories }: SynthesisC
       <SynthesisSourceInspection snapshot={inspection.snapshot} sha256={inspection.snapshotSha256} />
       <SynthesisGenerationCreatePanel userId={userId} workspaceId={workspaceId} campaignId={campaignId}
         sourceId={inspection.requestId} sourceSha256={inspection.snapshotSha256} choiceMemory={generationChoiceMemory(inspection)} onAccessLost={loseReviewAccess} onCreated={generationCreated} />
-      <details className="border-y border-border py-3"><summary className="cursor-pointer font-medium">Browse saved generation requests</summary><div className="pt-3">
+      <details className="border-y border-border py-3"><summary className="cursor-pointer font-medium">Saved generation requests</summary><div className="pt-3">
         <SynthesisRequestHistoryPanel key={generationHistoryVersion} userId={userId} workspaceId={workspaceId} campaignId={campaignId}
           sourceId={inspection.requestId} sourceSha256={inspection.snapshotSha256} onAccessLost={loseReviewAccess} />
       </div></details>

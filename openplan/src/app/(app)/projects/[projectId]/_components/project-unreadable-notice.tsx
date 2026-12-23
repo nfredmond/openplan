@@ -24,7 +24,8 @@ export function ProjectUnreadableNotice({ message }: { message?: string | null }
       </div>
       <StateBlock
         tone="danger"
-        title="This project could not be read"
+        titleAs="h1"
+        title="Project unavailable"
         description={
           "The database refused the read for this project, so nothing below could be loaded. " +
           "This is not a statement that the project is missing. It may exist and be perfectly " +

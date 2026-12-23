@@ -69,7 +69,7 @@ describe("HelpPage", () => {
   it("lists every feature that needs an AI key, plus the two that need AI set up another way", () => {
     render(<HelpPage />);
 
-    expect(screen.getByRole("heading", { name: "Which features need AI" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "AI features and requirements" })).toBeInTheDocument();
 
     const keyList = within(screen.getByRole("list", { name: "Features that need an Anthropic key" }));
     const keyItems = keyList.getAllByRole("listitem").map((item) => item.textContent);
@@ -97,10 +97,10 @@ describe("HelpPage", () => {
     render(<HelpPage />);
 
     expect(
-      screen.getByRole("heading", { name: /Some fixes need whoever operates this deployment/ })
+      screen.getByRole("heading", { name: /Server configuration issues/ })
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/nothing about your account, your data, or your area caused it/i)
+      screen.getByText(/Send the notice to the person who manages your OpenPlan installation/i)
     ).toBeInTheDocument();
   });
 

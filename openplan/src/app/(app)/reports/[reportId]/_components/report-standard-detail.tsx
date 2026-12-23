@@ -5,7 +5,10 @@ import Link from "next/link";
 import { CartographicSurfaceWide } from "@/components/cartographic/cartographic-surface-wide";
 import { PilotWorkflowHandoff } from "@/components/operations/pilot-workflow-handoff";
 import { ReportDetailControls, type ReportSafetyIngestOption } from "@/components/reports/report-detail-controls";
-import { ReportNarrativeDraftPanel } from "@/components/reports/report-narrative-draft-panel";
+import { DraftGroundingLine, ReportNarrativeDraftPanel } from "@/components/reports/report-narrative-draft-panel";
+import { stripFactCitationTokens } from "@/lib/grants/narrative-grounding";
+import { ReportReadOnlyDetails } from "@/components/reports/report-read-only-details";
+import { ReportSavedEvidence } from "@/components/reports/report-saved-evidence";
 import { RecordHubHeader } from "@/components/ui/record-hub-header";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
@@ -36,7 +39,6 @@ import { ReportPacketReview } from "./report-packet-review";
 import { ReportProvenanceAudit } from "./report-provenance-audit";
 import type {
   EngagementCampaignLinkRow,
-  LinkedRunRow,
   ReportArtifact,
   ReportProjectRow,
   ReportRow,
@@ -74,6 +76,8 @@ const REPORT_HEADER_ANCHORS = [
 ] as const;
 
 type ReportStandardDetailProps = {
+  canWrite?: boolean;
+  permissionsUnavailable?: boolean;
   guidedComparison?: ComponentProps<typeof ReportDetailControls>["guidedComparison"];
   /**
    * The page's query string. The active tab is read out of it here rather than
@@ -91,11 +95,14 @@ type ReportStandardDetailProps = {
   report: ReportRow;
   project: ReportProjectRow | null;
   workspace: { name: string | null } | null;
-  runs: LinkedRunRow[];
+  savedRunCount: number;
   /** Succeeded worker model runs the attach control may cite (engine + status shown). */
   citeableModelRuns?: Array<{ id: string; title: string; engineKey: string; status: string }>;
   /** Model runs this report currently cites, in citation order. */
   citedModelRunIds?: string[];
+  /** Saved labels only, never additional picker choices. */
+  citedModelRunDetails?: ComponentProps<typeof ReportSavedEvidence>["citedModelRunDetails"];
+  citationLinksUnreadable?: boolean;
   agreementEvidence?: ReportAgreementEvidence[];
   agreementCorridorSelections?: AgreementCorridorSelection[];
   aerialOrthoCatalog?: AerialOrthoCatalog;
@@ -116,22 +123,26 @@ type ReportStandardDetailProps = {
   currentReportComparisonDigest: ReportComparisonSnapshotDigest | null;
   /** AI narrative assist for the whitelisted section(s); null hides the panel
    * (RTP/campaign targets, or no whitelisted section enabled). */
-  narrativeDraftPanelProps?: ComponentProps<typeof ReportNarrativeDraftPanel> | null;
+  narrativeDraftPanelProps?: (ComponentProps<typeof ReportNarrativeDraftPanel> & { draftsUnavailable?: boolean }) | null;
   compositionAuditProps: ReportCompositionAuditProps;
   provenanceAuditProps: StandardReportProvenanceProps;
   navigationPreviewProps: ReportNavigationPreviewProps;
 };
 
 export function ReportStandardDetail({
+  canWrite = false,
+  permissionsUnavailable = false,
   guidedComparison,
   searchParams,
   unreadableByTab,
   report,
   project,
   workspace,
-  runs,
+  savedRunCount,
   citeableModelRuns = [],
   citedModelRunIds = [],
+  citedModelRunDetails = [],
+  citationLinksUnreadable = false,
   agreementEvidence = [],
   agreementCorridorSelections = [],
   aerialOrthoCatalog,
@@ -232,7 +243,7 @@ export function ReportStandardDetail({
   return (
     <section className="module-page space-y-6">
     {report.project_id && report.report_type === "project_status" ? <Link className="mb-4 inline-block underline" href={`/reports/${report.id}?safetyComparison=1`}>Open Safety evidence and applicability comparison</Link> : null}
-      {engagementCampaign ? <EngagementReviewFiles campaignId={engagementCampaign.id} reportId={report.id} /> : null}
+      {engagementCampaign ? <EngagementReviewFiles campaignId={engagementCampaign.id} reportId={report.id} readOnly={!canWrite} /> : null}
       <CartographicSurfaceWide />
       <RecordHubHeader
         parentHref="/reports"
@@ -260,14 +271,16 @@ export function ReportStandardDetail({
         }
         description={
           report.summary ||
-          "No summary yet. Say what this report is for, and OpenPlan can generate it as a web page you can send."
+          (canWrite ? "No summary yet. Say what this report is for, and OpenPlan can generate it as a web page you can send."
+            : "No summary has been saved.")
         }
       />
 
       {/* Above the tab strip on purpose: generating the packet, and the
           drift it reports, apply to the whole report whichever tab is open. */}
       <div id="report-controls">
-        <ReportDetailControls
+        {citationLinksUnreadable ? <p role="alert">Saved run citations could not be read. Reload this report before changing its evidence selections. Existing downloads remain available.</p> : null}
+        {canWrite && !citationLinksUnreadable ? <ReportDetailControls
           report={{
             id: report.id,
             title: report.title,
@@ -288,7 +301,21 @@ export function ReportStandardDetail({
           safetyIngestOptions={safetyIngestOptions}
           safetyIngestSelections={safetyIngestSelections}
           initialSafetyIngestId={initialSafetyIngestId}
-        />
+        /> : <>
+          {canWrite ? <article className="module-section-surface" aria-label="Saved report details">
+            <h2 className="module-section-title">Report details</h2>
+            <dl><dt>Title</dt><dd>{report.title}</dd><dt>Summary</dt><dd>{report.summary || "No summary recorded."}</dd><dt>Status</dt><dd>{formatReportStatusLabel(report.status)}</dd></dl>
+          </article> : <ReportReadOnlyDetails report={report} permissionsUnavailable={permissionsUnavailable} />}
+          <ReportSavedEvidence
+            modelRunOptions={citeableModelRuns} citedModelRunIds={citedModelRunIds}
+            citedModelRunDetails={citedModelRunDetails} citationLinksUnreadable={citationLinksUnreadable}
+            agreementEvidence={agreementEvidence} agreementCorridorSelections={agreementCorridorSelections}
+            guidedComparison={guidedComparison}
+            aerialOrthoCatalog={aerialOrthoCatalog} aerialOrthoSelections={aerialOrthoSelections}
+            safetyIngestOptions={safetyIngestOptions} safetyIngestSelections={safetyIngestSelections}
+            evidenceSummary={evidenceSummaryDigest} fundingSummary={fundingSummaryDigest}
+          />
+        </>}
       </div>
 
       <PageTabNav
@@ -306,7 +333,7 @@ export function ReportStandardDetail({
           <p className="module-summary-label">
             {isCampaignTarget ? "Engagement campaign" : "Project"}
           </p>
-          <p className="module-summary-value truncate text-xl">
+          <p className="module-summary-value whitespace-normal text-base leading-snug [overflow-wrap:anywhere]">
             {isCampaignTarget
               ? engagementCampaign?.title ?? "Unknown campaign"
               : project?.name ?? "Unknown"}
@@ -314,14 +341,14 @@ export function ReportStandardDetail({
         </div>
         <div className="module-summary-card">
           <p className="module-summary-label">Workspace</p>
-          <p className="module-summary-value truncate text-xl">
+          <p className="module-summary-value whitespace-normal text-base leading-snug [overflow-wrap:anywhere]">
             {workspace?.name ?? "Unknown"}
           </p>
         </div>
         <div className="module-summary-card">
           <p className="module-summary-label">Linked runs</p>
           <p className="module-summary-value text-xl tabular-nums">
-            {runs.length}
+            {citationLinksUnreadable ? "Unavailable" : savedRunCount}
           </p>
         </div>
         <div className="module-summary-card">
@@ -348,7 +375,7 @@ export function ReportStandardDetail({
                   : (fundingSnapshot.uninvoicedAwardAmount ?? 0) > 0
                     ? `${formatCurrency(fundingSnapshot.uninvoicedAwardAmount)} still uninvoiced.`
                     : fundingSnapshot.reimbursementLabel
-              : "Generate a packet and the funding picture at that moment is saved with it."}
+              : "A generated report includes the funding information available at the time."}
           </p>
         </div>
       </div>
@@ -374,15 +401,17 @@ export function ReportStandardDetail({
 
       <PilotWorkflowHandoff
         currentStep="packet"
+        canGenerateReport={canWrite}
         projectId={project?.id ?? null}
         reportId={report.id}
         engagementCampaignId={engagementCampaign?.id ?? null}
         publicEngagementHref={engagementPublicHref}
-        title="Carry this packet through readiness"
-        description="This report is the packet-assembly step. Review the source context, refresh any drift, then move to readiness proof before using the packet externally."
+        title={canWrite ? "Report preparation" : "Report sources"}
+        description="Review the project, analysis and public comments before sharing the report."
       />
 
       <ReportPacketReview
+        canWrite={canWrite}
         report={report}
         projectId={project?.id ?? null}
         packetFreshness={currentReportPacketFreshness}
@@ -393,18 +422,48 @@ export function ReportStandardDetail({
         comparisonDigest={currentReportComparisonDigest}
       />
 
-      {narrativeDraftPanelProps ? <ReportNarrativeDraftPanel {...narrativeDraftPanelProps} /> : null}
+      {narrativeDraftPanelProps?.draftsUnavailable ? (
+        <article id="report-narrative-draft-panel" className="module-section-surface" role="alert">
+          <h2 className="module-section-title">Section narrative drafts</h2>
+          <p>Saved drafts could not be verified. Reload this report before reviewing or editing drafts.</p>
+        </article>
+      ) : narrativeDraftPanelProps ? canWrite
+        ? <ReportNarrativeDraftPanel {...narrativeDraftPanelProps} />
+        : <article id="report-narrative-draft-panel" className="module-section-surface">
+            <h2 className="module-section-title">Section narrative drafts</h2>
+            <p>Only accepted drafts appear in the generated report.</p>
+            {narrativeDraftPanelProps.sections.map((section) => {
+              const draft = narrativeDraftPanelProps.initialDrafts[section.sectionKey];
+              return <div key={section.sectionKey} className="mt-4 space-y-2">
+                <h3>{section.title}</h3>
+                {draft ? <>
+                  <p>Saved draft status: {draft.status}.</p>
+                  {draft.model ? <p>Draft model: {draft.model}</p> : null}
+                  <DraftGroundingLine draft={draft} anchorId={`narrative-grounding-line-${section.sectionKey}`} />
+                  <p className="whitespace-pre-wrap">{stripFactCitationTokens(draft.accepted_markdown ?? draft.draft_markdown)}</p>
+                </> : <p>No saved draft.</p>}
+              </div>;
+            })}
+          </article>
+        : null}
 
       <ReportNavigationPreview {...navigationPreviewProps} />
       </PageTabPanel>
 
       <PageTabPanel tabKey="evidence" active={activeTab === "evidence"}>
-      <ReportCompositionAudit {...compositionAuditProps} />
+      <ReportCompositionAudit
+        {...compositionAuditProps}
+        savedRunCount={savedRunCount}
+        canWrite={canWrite}
+        citationLinksUnreadable={citationLinksUnreadable}
+      />
       </PageTabPanel>
 
       <PageTabPanel tabKey="history" active={activeTab === "history"}>
       <ReportProvenanceAudit
         {...provenanceAuditProps}
+        savedRunCount={savedRunCount}
+        citationLinksUnreadable={citationLinksUnreadable}
         driftActionByKey={driftActionByKey}
         comparisonDigest={currentReportComparisonDigest}
       />

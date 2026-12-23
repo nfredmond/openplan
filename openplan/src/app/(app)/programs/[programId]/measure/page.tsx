@@ -112,13 +112,14 @@ export default async function MeasureFundPage({ params }: PageProps) {
   if (program.program_type !== "local_measure") {
     return (
       <div className="space-y-6 p-6">
+        <h1 className="text-xl font-semibold [overflow-wrap:anywhere]">{program.title}</h1>
         <Link href={`/programs/${programId}`} className="inline-flex items-center gap-2 text-sm text-muted-foreground">
           <ArrowLeft className="h-4 w-4" />
           Back to the program
         </Link>
         <StateBlock
           tone="warning"
-          title="This program is not a local measure"
+          title="Local measure required"
           description="A measure fund records a voter-approved tax, what it receives, how the ordinance splits it, and the claims cities and districts make against it. Change this program's type to Local measure to set one up."
         />
       </div>
@@ -147,9 +148,10 @@ export default async function MeasureFundPage({ params }: PageProps) {
   if (fundUnreadable) {
     return (
       <div className="space-y-6 p-6">
+        <h1 className="text-xl font-semibold [overflow-wrap:anywhere]">{program.title}</h1>
         <StateBlock
           tone="danger"
-          title="The measure fund could not be read"
+          title="Measure fund unavailable"
           description={`${reads.describe()} ${reads.messages().join(" · ")}`}
         />
       </div>
@@ -159,6 +161,7 @@ export default async function MeasureFundPage({ params }: PageProps) {
   if (!fund) {
     return (
       <div className="space-y-6 p-6">
+        <h1 className="text-xl font-semibold [overflow-wrap:anywhere]">{program.title}</h1>
         <Link href={`/programs/${programId}`} className="inline-flex items-center gap-2 text-sm text-muted-foreground">
           <ArrowLeft className="h-4 w-4" />
           Back to {program.title}
@@ -168,7 +171,7 @@ export default async function MeasureFundPage({ params }: PageProps) {
         ) : (
           <StateBlock
             tone="info"
-            title="No measure fund is set up yet"
+            title="No measure fund recorded"
             description="Someone with edit access needs to record the ordinance behind this program before the fund can track receipts and claims."
           />
         )}
@@ -218,10 +221,11 @@ export default async function MeasureFundPage({ params }: PageProps) {
   if (reads.any) {
     return (
       <div className="space-y-6 p-6">
+        <h1 className="text-xl font-semibold [overflow-wrap:anywhere]">{program.title}</h1>
         <Link href={`/programs/${programId}`}>Back to {program.title}</Link>
         <StateBlock
           tone="danger"
-          title="The fund records are incomplete"
+          title="Fund records unavailable"
           description={`${reads.describe()} Refresh the page before filing a claim, reviewing balances or changing the ordinance.`}
         />
       </div>
@@ -367,13 +371,13 @@ export default async function MeasureFundPage({ params }: PageProps) {
       {reads.any ? (
         <StateBlock
           tone="danger"
-          title="Part of this page could not be read"
+          title="Some measure records unavailable"
           description={`${reads.describe()} ${reads.messages().join(" · ")}`}
         />
       ) : null}
 
       <header>
-        <h1 className="text-xl font-semibold">{program.title}</h1>
+        <h1 className="text-xl font-semibold [overflow-wrap:anywhere]">{program.title}</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           {fund.rate_label ? `${fund.rate_label} · ` : ""}
           {fund.ordinance_reference ?? "No ordinance reference recorded"} · {currencyCode}
@@ -383,7 +387,7 @@ export default async function MeasureFundPage({ params }: PageProps) {
       {ruleUnreadableMessage ? (
         <StateBlock
           tone="warning"
-          title="Check the allocation rule for the latest period"
+          title="Latest allocation rule review"
           description={ruleUnreadableMessage}
         />
       ) : null}
@@ -391,7 +395,7 @@ export default async function MeasureFundPage({ params }: PageProps) {
       {rule && isNarrativeRule(rule) ? (
         <StateBlock
           tone="info"
-          title="The latest period uses a written description of the allocation rule"
+          title="Written allocation rule for the latest period"
           description="For that period, enter the allocations by hand. Claims use the categories recorded for the period you select."
         />
       ) : null}
@@ -418,7 +422,7 @@ export default async function MeasureFundPage({ params }: PageProps) {
       ) : (
         <StateBlock
           tone="danger"
-          title="The fund's receipts could not be read"
+          title="Fund receipts unavailable"
           description={`${receiptLedgerResult.message} This is a read failure, not an empty fund.`}
         />
       )}
@@ -623,7 +627,7 @@ export default async function MeasureFundPage({ params }: PageProps) {
       ) : (
         <StateBlock
           tone="danger"
-          title="The claims could not be read"
+          title="Fund claims unavailable"
           description={`${claimLedgerResult.message} This is a read failure, not a fund with no claims.`}
         />
       )}

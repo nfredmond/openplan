@@ -72,14 +72,14 @@ export function PortalLanguagePicker({
   return (
     <nav aria-label={translator.t("language.pickerLabel")} className={cn("text-sm", className)}>
       <details className="group">
-        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-md font-semibold text-foreground [&::-webkit-details-marker]:hidden">
+        <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-1 rounded-md font-semibold text-foreground [&::-webkit-details-marker]:hidden">
           <Languages className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
           <span className="text-muted-foreground">{translator.t("language.pickerLabel")}</span>
           <span lang={locale.bcp47} dir={PORTAL_LOCALE_DIRECTION[locale.locale]}>
             {currentName}
           </span>
           {/*
-            A machine wrote this language's buttons and instructions: said as a
+            Machine translation of interface text is disclosed as a
             label on the language itself, not as another notice box above the
             page. The full sentence is the label's description.
           */}
@@ -95,7 +95,7 @@ export function PortalLanguagePicker({
             </span>
           ) : null}
           <ChevronDown
-            className="ml-auto h-4 w-4 text-muted-foreground transition-transform group-open:rotate-180"
+            className="ms-auto h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
             aria-hidden="true"
           />
         </summary>

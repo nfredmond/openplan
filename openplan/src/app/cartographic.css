@@ -1909,6 +1909,7 @@ body[data-map-reading="true"] .op-cart-surface {
    screen.
    ========================================================================= */
 
+.op-cart-rail__phone-name,
 .op-cart-rail__more {
   display: none;
 }
@@ -2169,9 +2170,15 @@ body:not([data-map-fills-surface="true"]) .op-cart-shell:not(:has(.op-map-backdr
   body .op-cart-shell.op-cart-shell .op-cart-rail__btn:not([data-phone-bar]):not(.op-cart-rail__more) {
     display: none;
   }
+  body .op-cart-shell.op-cart-shell .op-cart-rail__full-name {
+    display: none;
+  }
+  body .op-cart-shell.op-cart-shell .op-cart-rail__phone-name {
+    display: inline;
+  }
   body .op-cart-shell.op-cart-shell .op-cart-rail__btn {
-    flex: 1 1 0;
-    min-width: 0;
+    flex: 1 1 auto;
+    min-width: 44px;
     height: 52px;
     margin: 0;
     padding: 0 2px;
@@ -2197,8 +2204,9 @@ body:not([data-map-fills-surface="true"]) .op-cart-shell:not(:has(.op-map-backdr
     width: auto;
     max-width: 100%;
     height: auto;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    text-align: center;
+    white-space: normal;
+    overflow-wrap: anywhere;
     opacity: 1;
     font-size: var(--fs-label);
     line-height: 1.1;
@@ -2207,6 +2215,21 @@ body:not([data-map-fills-surface="true"]) .op-cart-shell:not(:has(.op-map-backdr
     background: transparent;
     color: var(--accent);
     font-weight: 600;
+  }
+}
+
+/* Leave room for the current section label alongside the four fixed
+   controls on small phones. Each target stays at least 44px wide. */
+@media (max-width: 369px) {
+  body .op-cart-shell.op-cart-shell .op-cart-rail__inner {
+    padding: 0 2px;
+    gap: 0;
+  }
+  body .op-cart-shell.op-cart-shell .op-cart-rail__btn {
+    padding-inline: 1px;
+  }
+  body .op-cart-shell.op-cart-shell .op-cart-rail__btn .op-cart-rail__tip {
+    font-size: 0.75rem;
   }
 }
 
@@ -2319,7 +2342,7 @@ body[data-page-flush="true"] .op-cart-shell .op-cart-surface__body > .analysis-e
 }
 .op-cart-navsheet__link.is-active {
   background: color-mix(in srgb, var(--accent) 14%, transparent);
-  color: var(--accent);
+  color: color-mix(in srgb, var(--accent) 76%, var(--ink));
   font-weight: 600;
 }
 .op-cart-navsheet__ft {
@@ -2511,5 +2534,22 @@ body[data-page-flush="true"] .op-cart-shell .op-cart-surface__body > .analysis-e
   body[data-surface-beside-map="true"] .op-cart-shell.op-cart-shell .op-cart-rail ~ .op-cart-surface,
   body[data-surface-beside-map="true"] .op-cart-shell.op-cart-shell .op-cart-rail:is(:hover, :focus-within) ~ .op-cart-surface {
     top: 244px;
+  }
+}
+
+/* A short screen cannot fit the title, map controls, attribution and comment
+   fields in separate panes. Let the page scroll with the open form. */
+@media (width < 64rem) and (height < 42rem) {
+  .portal-map-layout {
+    height: auto;
+    min-height: 100dvh;
+    grid-template-rows: auto minmax(16rem, 50dvh) auto;
+    overflow: visible;
+  }
+
+  .portal-map-layout > header,
+  .portal-map-layout > section:has(#portal-sheet-toggle:checked) {
+    max-height: none;
+    overflow: visible;
   }
 }

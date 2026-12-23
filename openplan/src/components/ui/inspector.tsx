@@ -25,7 +25,7 @@ export function Inspector({
     >
       <header className="inspector-header flex flex-col gap-1">
         <div className="flex items-start justify-between gap-3">
-          <h3 className="inspector-title text-sm font-semibold text-foreground">{title}</h3>
+          <h2 className="inspector-title text-sm font-semibold text-foreground">{title}</h2>
           {actions ? <div className="inspector-actions flex items-center gap-2">{actions}</div> : null}
         </div>
         {subtitle ? <p className="inspector-subtitle text-xs text-muted-foreground">{subtitle}</p> : null}

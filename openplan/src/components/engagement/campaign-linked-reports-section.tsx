@@ -21,12 +21,8 @@ import {
  * repo's 1,200-line ceiling, and this section is the most self-contained thing
  * on it: it is pure presentation over values the page has already computed.
  *
- * AND ITS EMPTY STATES ARE THE POINT. Each of the four branches below is a
- * different fact and they were once one: a failed read of the project, or of
- * the reports, rendered "No reports linked through this project yet" — a
- * campaign told its reporting lane is empty because a query never returned.
- * A read that failed may not be rendered as an answer, so the branches are
- * ordered failure-first: unreadable, then genuinely absent.
+ * Report failed project and report queries before considering empty states.
+ * A query error cannot establish that the campaign has no linked reports.
  */
 
 export type CampaignLinkedReport = {
@@ -68,7 +64,7 @@ export function CampaignLinkedReportsSection({
     <article className="module-section-surface">
       <div className="module-section-header">
         <div className="module-section-heading">
-          <p className="module-section-label">Report Awareness</p>
+          <p className="module-section-label">Project reports</p>
           <h2 className="module-section-title">Project-linked reports</h2>
           <p className="module-section-description">
             Reports from every covered project, with explicit engagement sources identified separately.
@@ -83,7 +79,7 @@ export function CampaignLinkedReportsSection({
         <div className="mt-5">
           <StateBlock
             tone="danger"
-            title="The linked project could not be read, so its reports were not looked up"
+            title="Linked project unavailable"
             description="This campaign is linked to a project. Because that record could not be read, OpenPlan cannot say which reports exist on it. This is not a campaign without reporting."
             compact
           />
@@ -92,7 +88,7 @@ export function CampaignLinkedReportsSection({
         <div className="mt-5">
           <StateBlock
             tone="danger"
-            title="Reports on this project could not be listed"
+            title="Project reports unavailable"
             description="The report list could not be read, so OpenPlan cannot say whether this project has reports. This is not a statement that none exist."
             compact
           />
@@ -108,7 +104,7 @@ export function CampaignLinkedReportsSection({
       ) : reports.length === 0 ? (
         <div className="mt-5">
           <EmptyState
-            title="No reports linked through this project yet"
+            title="No project reports yet"
             description="Project-linked reports will appear here once reporting catches up with the campaign."
             compact
           />
@@ -126,7 +122,7 @@ export function CampaignLinkedReportsSection({
           {reportSectionLinksUnreadable ? (
             <StateBlock
               tone="danger"
-              title="Which reports source this campaign could not be read"
+              title="Campaign source references unavailable"
               description="The report sections could not be read, so every report below is shown as project-linked only. That is the fallback label, not a finding. A report may well already name this campaign as a source."
               compact
             />
@@ -138,14 +134,14 @@ export function CampaignLinkedReportsSection({
                 : "border-emerald-400/35 bg-emerald-50/70 dark:border-emerald-900 dark:bg-emerald-950/20"
             }`}
           >
-            <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-              Reports built on this campaign
-            </p>
-            <h3 className="mt-2 text-sm font-semibold text-foreground">
+            <h3 className="text-sm font-semibold text-foreground">
+              Linked report packets
+            </h3>
+            <p className="mt-2 text-sm font-semibold text-foreground">
               {packetAttentionCount > 0 && recommendedReport
                 ? `${recommendedReport.title} needs packet attention`
                 : "Linked campaign packets look current"}
-            </h3>
+            </p>
             <p className="mt-2 text-sm text-muted-foreground">
               {recommendedReport
                 ? getReportPacketActionLabel(recommendedReport.packetFreshness.label)

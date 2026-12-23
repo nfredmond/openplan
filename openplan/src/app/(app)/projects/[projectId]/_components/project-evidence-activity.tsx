@@ -92,7 +92,7 @@ export function ProjectEvidenceAndActivity({
           </div>
           {dataHubMigrationPending ? (
             <div className="module-alert mt-5 text-sm">
-              Project-linked datasets will appear here once the Data Hub schema is available in this environment.
+              Project-linked datasets will appear here once the Data hub schema is available in this environment.
             </div>
           ) : linkedDatasetsReadFailed ? (
             <div className="module-alert mt-5 text-sm">
@@ -101,7 +101,7 @@ export function ProjectEvidenceAndActivity({
             </div>
           ) : linkedDatasets.length === 0 ? (
             <div className="module-empty-state mt-5 text-sm">
-              No datasets linked yet. Use <Link href="/data-hub" className="font-semibold text-foreground underline">Data Hub</Link> to register a source and connect it back to this project.
+              No datasets linked yet. Use <Link href="/data-hub" className="font-semibold text-foreground underline">Data hub</Link> to register a source and connect it back to this project.
             </div>
           ) : (
             <div className="mt-5 module-record-list">
@@ -134,7 +134,7 @@ export function ProjectEvidenceAndActivity({
                 <Clock3 className="h-5 w-5" />
               </span>
               <div className="module-section-heading">
-                <h2 className="module-section-title">Latest runs in this project workspace</h2>
+                <h2 className="module-section-title">Recent analysis runs</h2>
               </div>
             </div>
           </div>
@@ -148,7 +148,7 @@ export function ProjectEvidenceAndActivity({
               {/* Carries the project: /explore reads `?projectId=` and inherits
                   this project's study area, so the first run starts scoped to
                   the project this panel just said had none. */}
-              No runs yet. Use <Link href={`/explore?projectId=${projectId}`} className="font-semibold text-foreground underline">Corridor Analysis</Link> to create the first project-linked run.
+              No runs yet. Use <Link href={`/explore?projectId=${projectId}`} className="font-semibold text-foreground underline">Corridor analysis</Link> to create the first project-linked run.
             </div>
           ) : (
             <div className="mt-5 module-record-list">
@@ -180,7 +180,7 @@ export function ProjectEvidenceAndActivity({
               <Radar className="h-5 w-5" />
             </span>
             <div className="module-section-heading">
-              <h2 className="module-section-title">Field collection and evidence packages</h2>
+              <h2 className="module-section-title">Aerial missions and evidence packages</h2>
               <p className="module-section-description">
                 Aerial missions and evidence packages linked to this project. Evidence package readiness flows into the project evidence chain.
               </p>
