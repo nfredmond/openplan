@@ -881,7 +881,9 @@ async function loadSuggestionFixture(kind: "project" | "program", fixture: Sugge
     workspace_members: { data: membership, error: null },
     projects: { data: project, error: null },
     programs: { data: program, error: null },
-    workspaces: { data: null, error: null },
+    // The project read trusts the workspace row only when its id matches.
+    workspaces: { data: { id: "workspace-1", stage_gate_template_id: null, stage_gate_template_version: null }, error: null },
+    stage_gate_decisions: { data: [], count: 0, error: null },
     project_funding_profiles: { data: fixture.fundingNeedAmount === undefined ? null : {
       project_id: fixture.profileProjectId ?? projectId, funding_need_amount: fixture.fundingNeedAmount, local_match_need_amount: 0,
     }, error: fixture.profileError ? { message: "profile read denied" } : null },
