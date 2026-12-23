@@ -1,0 +1,289 @@
+{
+  "tier": "FROZEN_SOURCE_ASSESSMENT_ONLY_NOT_CI_OR_NATIVE_APPROVAL",
+  "recommendation": "Additional guarded existing live-RLS CI tier, conditional on owned clone/isolation/capture/cleanup and separate ROOT source/CI approval; private proposal remains HELD",
+  "own": {
+    "HEAD": "98833fbffc78a693bd5ce6bd8b3ab6e227835a28",
+    "app": "a238785cf72fce241237bb7691e4e4ea4907c3b4",
+    "binding": "gpt-6.1-sol/high original assigned dd1f8bad no nested"
+  },
+  "readonlyJoined": {
+    "HEAD": "deb402eb3b41b2cba5c0f29c9e0361b3157032f4",
+    "app": "6c2a06933a1eebed4d2a18c88769c15bea1a7868",
+    "status": "clean at final metadata read"
+  },
+  "ROOTAcceptance": {
+    "path": "/home/nathaniel/.local/state/openplan/pr332-qa-gate-3d62558-20261017-root-review/ROOT_PR332_ALL13_CHECKS_12.json",
+    "bytes": 5864,
+    "sha256": "b0ff449f025b8f40499a68664388e79b5be4189d905d0dfb06082c100fe95c07",
+    "mode": "0o600",
+    "uid": 1000,
+    "gid": 1000,
+    "dev": 66308,
+    "inode": 134261555,
+    "mtime_ns": 1792241059023187421
+  },
+  "actualSavedCI": {
+    "run": 39030153061,
+    "job": 117388821596,
+    "PRHead": "deb402eb3b41b2cba5c0f29c9e0361b3157032f4",
+    "checkout": "a48c9bba7992925c0c92506c3380f934e243059d",
+    "checkoutRootTree": "b5c4e065f7e8ebb5dd6140fa8580987a7ca804c7",
+    "checkoutAppTree": "6c2a06933a1eebed4d2a18c88769c15bea1a7868",
+    "sourceBlobComparisons": 435,
+    "sourceMismatches": [],
+    "filesPassed": 115,
+    "testsPassed": 1559,
+    "testsSkipped": 125,
+    "viewportCampaignAccepted": false,
+    "installed426BodyACLOrHistoryReadback": false
+  },
+  "preservation": {
+    "comparisons": 1418,
+    "distinctPaths": 1046,
+    "mismatches": [],
+    "current426BodiesMatched": true
+  },
+  "report": {
+    "path": "/home/nathaniel/.t3/worktrees/openplan/t3-dd1f8bad/docs/reviews/2026-10-17-public-designation-viewport-native-preparation/existing-rls-ci-source-assessment/REPORT.md",
+    "bytes": 7144,
+    "sha256": "72260a53842ccee7677ebe169817179f899e153e103a5e19764fe4a77647f838",
+    "mode": "0o664",
+    "uid": 1000,
+    "gid": 1000,
+    "dev": 66308,
+    "inode": 188357412,
+    "mtime_ns": 1792275097552978707
+  },
+  "newPrivatePins": [
+    {
+      "path": "/home/nathaniel/.local/state/openplan/public-designation-viewport-native-preparation-20261017/existing-rls-ci-source-assessment/CI_CHECKOUT_SOURCE_JOIN.json",
+      "bytes": 105931,
+      "sha256": "1613b33652f95b260ec6ccac00f64470cdbc684ae384942bb09eab36ca432cf7",
+      "mode": "0o600",
+      "uid": 1000,
+      "gid": 1000,
+      "dev": 66308,
+      "inode": 135572258,
+      "mtime_ns": 1792274905467596720
+    },
+    {
+      "path": "/home/nathaniel/.local/state/openplan/public-designation-viewport-native-preparation-20261017/existing-rls-ci-source-assessment/COVERAGE_AND_OWNERSHIP_DESIGN.json",
+      "bytes": 3450,
+      "sha256": "68f68fb9bd0021e530dbaf5a5ce905c70bf5c6228c3b6812ac0fa21081f4f7c8",
+      "mode": "0o600",
+      "uid": 1000,
+      "gid": 1000,
+      "dev": 66308,
+      "inode": 135572260,
+      "mtime_ns": 1792275036826073426
+    },
+    {
+      "path": "/home/nathaniel/.local/state/openplan/public-designation-viewport-native-preparation-20261017/existing-rls-ci-source-assessment/FINAL_PRESERVATION_READBACK.json",
+      "bytes": 833086,
+      "sha256": "d48681d1d9f64fd6c5a525af237a9b395936cb24108fcbb116a7ea5c10d37d70",
+      "mode": "0o600",
+      "uid": 1000,
+      "gid": 1000,
+      "dev": 66308,
+      "inode": 135572263,
+      "mtime_ns": 1792275133699426962
+    },
+    {
+      "path": "/home/nathaniel/.local/state/openplan/public-designation-viewport-native-preparation-20261017/existing-rls-ci-source-assessment/GITHUB_CHECKOUT_READ_RECEIPT.json",
+      "bytes": 287,
+      "sha256": "ae626c94575136599a07b6cfbc29121ff7973fc016ad1a162389a995e7d04521",
+      "mode": "0o600",
+      "uid": 1000,
+      "gid": 1000,
+      "dev": 66308,
+      "inode": 135572254,
+      "mtime_ns": 1792274877778228471
+    },
+    {
+      "path": "/home/nathaniel/.local/state/openplan/public-designation-viewport-native-preparation-20261017/existing-rls-ci-source-assessment/GITHUB_READ_RECEIPT.json",
+      "bytes": 1240,
+      "sha256": "6114131eb08c0b68f90463fc1bb0f322d9b1ba484dcb2f7f7a8a8a06d806b11a",
+      "mode": "0o600",
+      "uid": 1000,
+      "gid": 1000,
+      "dev": 66308,
+      "inode": 135572250,
+      "mtime_ns": 1792274803356990599
+    },
+    {
+      "path": "/home/nathaniel/.local/state/openplan/public-designation-viewport-native-preparation-20261017/existing-rls-ci-source-assessment/GITHUB_TREE_READ_RECEIPT.json",
+      "bytes": 300,
+      "sha256": "3f693a94d32e8887a218ee8e619f6f4ce7b235ab773512cd92c1d5b063b2d75a",
+      "mode": "0o600",
+      "uid": 1000,
+      "gid": 1000,
+      "dev": 66308,
+      "inode": 135572257,
+      "mtime_ns": 1792274905403595927
+    },
+    {
+      "path": "/home/nathaniel/.local/state/openplan/public-designation-viewport-native-preparation-20261017/existing-rls-ci-source-assessment/LIVE_COHORT_SOURCE_PINS.json",
+      "bytes": 48496,
+      "sha256": "2878b22dda6be4a446223413640ca377ee49b751995b178ea0753e083e2b409c",
+      "mode": "0o600",
+      "uid": 1000,
+      "gid": 1000,
+      "dev": 66308,
+      "inode": 135572262,
+      "mtime_ns": 1792275133526660795
+    },
+    {
+      "path": "/home/nathaniel/.local/state/openplan/public-designation-viewport-native-preparation-20261017/existing-rls-ci-source-assessment/PRESERVATION_START.json",
+      "bytes": 26828,
+      "sha256": "4c7f7db96d0e27e16798144d0f16dff2c0c782093e5c48e03682e79d7c116ffd",
+      "mode": "0o600",
+      "uid": 1000,
+      "gid": 1000,
+      "dev": 66308,
+      "inode": 135572245,
+      "mtime_ns": 1792274783880088957
+    },
+    {
+      "path": "/home/nathaniel/.local/state/openplan/public-designation-viewport-native-preparation-20261017/existing-rls-ci-source-assessment/READER_FACTS.json",
+      "bytes": 973,
+      "sha256": "d5fe6205fa78e07200bb039ab0dc2314610a36e49fb04db5b04ee242f5546521",
+      "mode": "0o600",
+      "uid": 1000,
+      "gid": 1000,
+      "dev": 66308,
+      "inode": 135572261,
+      "mtime_ns": 1792275036826340741
+    },
+    {
+      "path": "/home/nathaniel/.local/state/openplan/public-designation-viewport-native-preparation-20261017/existing-rls-ci-source-assessment/SAVED_JOB_FACTS.json",
+      "bytes": 13180,
+      "sha256": "d96d9eee13b46f43a35d29c05c520be51028b28bcd7e30228c6b9db71038e327",
+      "mode": "0o600",
+      "uid": 1000,
+      "gid": 1000,
+      "dev": 66308,
+      "inode": 135572251,
+      "mtime_ns": 1792275036826232256
+    },
+    {
+      "path": "/home/nathaniel/.local/state/openplan/public-designation-viewport-native-preparation-20261017/existing-rls-ci-source-assessment/SOURCE_INPUT_PINS.json",
+      "bytes": 10401,
+      "sha256": "bd8b84a99ccac83a4f76abb3b5903ddcb602f1845bb579cbbf255331f0d052ad",
+      "mode": "0o600",
+      "uid": 1000,
+      "gid": 1000,
+      "dev": 66308,
+      "inode": 135572259,
+      "mtime_ns": 1792275036821609519
+    },
+    {
+      "path": "/home/nathaniel/.local/state/openplan/public-designation-viewport-native-preparation-20261017/existing-rls-ci-source-assessment/checkout-merge-commit.json",
+      "bytes": 2621,
+      "sha256": "76b9f4361b8e5b651f250cad5593d95dece9711d24094dc7086babd866ac7936",
+      "mode": "0o600",
+      "uid": 1000,
+      "gid": 1000,
+      "dev": 66308,
+      "inode": 135572252,
+      "mtime_ns": 1792274877778023835
+    },
+    {
+      "path": "/home/nathaniel/.local/state/openplan/public-designation-viewport-native-preparation-20261017/existing-rls-ci-source-assessment/checkout-merge-commit.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "mode": "0o600",
+      "uid": 1000,
+      "gid": 1000,
+      "dev": 66308,
+      "inode": 135572253,
+      "mtime_ns": 1792274877778023835
+    },
+    {
+      "path": "/home/nathaniel/.local/state/openplan/public-designation-viewport-native-preparation-20261017/existing-rls-ci-source-assessment/checkout-merge-tree.json",
+      "bytes": 5739824,
+      "sha256": "d36141d4b701b8d97637c1e1365c0573d9ee3f2b0f63ebb3fd903694d5026887",
+      "mode": "0o600",
+      "uid": 1000,
+      "gid": 1000,
+      "dev": 66308,
+      "inode": 135572255,
+      "mtime_ns": 1792274905318664165
+    },
+    {
+      "path": "/home/nathaniel/.local/state/openplan/public-designation-viewport-native-preparation-20261017/existing-rls-ci-source-assessment/checkout-merge-tree.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "mode": "0o600",
+      "uid": 1000,
+      "gid": 1000,
+      "dev": 66308,
+      "inode": 135572256,
+      "mtime_ns": 1792274905400595890
+    },
+    {
+      "path": "/home/nathaniel/.local/state/openplan/public-designation-viewport-native-preparation-20261017/existing-rls-ci-source-assessment/job-117388821596.json",
+      "bytes": 2668,
+      "sha256": "5037502fd636d786f65ece72e47fc52db9a3bdb58c15f6562c9ab70b9d69f453",
+      "mode": "0o600",
+      "uid": 1000,
+      "gid": 1000,
+      "dev": 66308,
+      "inode": 135572246,
+      "mtime_ns": 1792274802424661815
+    },
+    {
+      "path": "/home/nathaniel/.local/state/openplan/public-designation-viewport-native-preparation-20261017/existing-rls-ci-source-assessment/job-117388821596.json.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "mode": "0o600",
+      "uid": 1000,
+      "gid": 1000,
+      "dev": 66308,
+      "inode": 135572247,
+      "mtime_ns": 1792274802424661815
+    },
+    {
+      "path": "/home/nathaniel/.local/state/openplan/public-designation-viewport-native-preparation-20261017/existing-rls-ci-source-assessment/job-117388821596.raw.log",
+      "bytes": 402683,
+      "sha256": "20f2fe4d7426f02402b8b5fbc6d9b4dab9fb6e7a01efd84d843b5ca4e2719d17",
+      "mode": "0o600",
+      "uid": 1000,
+      "gid": 1000,
+      "dev": 66308,
+      "inode": 135572248,
+      "mtime_ns": 1792274803356165942
+    },
+    {
+      "path": "/home/nathaniel/.local/state/openplan/public-designation-viewport-native-preparation-20261017/existing-rls-ci-source-assessment/job-117388821596.raw.log.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "mode": "0o600",
+      "uid": 1000,
+      "gid": 1000,
+      "dev": 66308,
+      "inode": 135572249,
+      "mtime_ns": 1792274803356165942
+    }
+  ],
+  "proposedCoreFileOwnership": [
+    "openplan/src/test/public-designation-viewport-native-rls.test.ts",
+    "openplan/src/test/fixtures/land-use-plans/viewport-native.sql",
+    "openplan/src/test/fixtures/land-use-plans/viewport-native-expected.json",
+    "openplan/package.json",
+    ".github/workflows/rls-isolation.yml"
+  ],
+  "SQLFixtureConsumerHarnessRunnerRequestGrantAuthored": false,
+  "projectImportsTestsCompileDepsNativeOrWorkflowDispatch": false,
+  "readonlyGitHubAPIFetch": true,
+  "sourceJoined": false,
+  "commit": false,
+  "successorAuthorized": false,
+  "unproved": [
+    "CI and private no-TCP/resources are different contracts.",
+    "All426 semantic/source-to-built-artifact and complete installed history/body/ACL custody remain open.",
+    "Seven fault owner/bypass/role/catalogue and complete raw-result vector prerequisites require future native observation.",
+    "Existing helper cleanup, timeout/backend and raw stream bounds require scoped review.",
+    "CI raw artifact retention is absent in the existing workflow and needs a minimal separately approved source change.",
+    "Native viewport, real Auth/JWT, SDK/performance/build/browser390/artifact/practitioner/M1/science/fullV1/release holds remain."
+  ]
+}

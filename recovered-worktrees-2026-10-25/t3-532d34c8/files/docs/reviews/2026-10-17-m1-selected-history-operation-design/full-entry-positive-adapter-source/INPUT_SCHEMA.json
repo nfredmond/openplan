@@ -1,0 +1,19 @@
+{
+  "arguments": {
+    "adapter_raw": "Exact active adapter bytes",
+    "announce": "Future ROOT durable event callback; error must stop",
+    "bindings": "Exact tuple7 lowercase SHA256 strings for NEW future TEST-only authority files, AUTH_NAMES order",
+    "candidate_raw": "Exact310591 bytes/SHA2565b91089c6cf99876e45592ab127a701fc6af624e09d1108e5326be43d4d1bcc2",
+    "namespace_links": "Four externally pinned SUPPLIED strings for net/pid/mnt/user; not actual observations",
+    "raw_routes": "Exact14 logical paths -> /tmp/m1-full-positive-fixtures/raw-<index>.bin, original RAW_PATHS order",
+    "source_buffers": "Exact dict of five canonical names to actual original bytes; expected size/hash in PINS",
+    "specs": "Exact frozen CASE_MAP.json"
+  },
+  "authorityEpochOrFixtureCreationImplemented": false,
+  "futureFreshRootSourceAndOPReviewsRequired": true,
+  "notAnAdmission": true,
+  "physicalExecutionDenialRequiredBeforeFirstSubject": true,
+  "realEnvironmentRequired": true,
+  "realUIDGIDRequired": 1000,
+  "sourceOnly": true
+}

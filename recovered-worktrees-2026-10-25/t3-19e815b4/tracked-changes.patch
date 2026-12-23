@@ -1,0 +1,702 @@
+diff --git a/.github/workflows/rls-isolation.yml b/.github/workflows/rls-isolation.yml
+index 65c9b544b..cea14e6a4 100644
+--- a/.github/workflows/rls-isolation.yml
++++ b/.github/workflows/rls-isolation.yml
+@@ -48,6 +48,9 @@ jobs:
+         run: npm exec -- supabase db reset
+ 
+       - name: Run live RLS isolation proof
++        env:
++          OPENPLAN_CHAT_NATIVE_FIXTURE: '1'
++          OPENPLAN_SUPABASE_WORKDIR: '${{ github.workspace }}/openplan'
+         run: npm run test:rls-live
+ 
+       - name: Stop Supabase
+diff --git a/docs/reviews/2026-10-21-a0-api-chat-source/IMPLEMENTATION.md b/docs/reviews/2026-10-21-a0-api-chat-source/IMPLEMENTATION.md
+index 9f9263a43..a997d98ab 100644
+--- a/docs/reviews/2026-10-21-a0-api-chat-source/IMPLEMENTATION.md
++++ b/docs/reviews/2026-10-21-a0-api-chat-source/IMPLEMENTATION.md
+@@ -838,3 +838,142 @@ mounted project journey. Real-provider authentication, terms, billing and
+ usefulness, installed Codex/Claude Code/OpenCode, remaining APIs and all 19
+ contexts, races, independent restore, hosted operation and full A0/v1 remain
+ open. Broad and production profiles stay CLOSED. No scientific claim changes.
++
++
++## R48 prepares bounded non-SQL integration repairs; joined acceptance stays open
++
++October 22, 2026 UTC. This isolated implementation starts at the prepared
++05dd3e8da4a4572437f06e771b0a2477873e681f branch, fetches the exact local
++candidate commit, and fast-forwards normally to
++d9e5f78de31aef6db38febe53c36cba58f9e4313. The clean base app tree is
++3997e6d12b4e1b1bcb53f5f22605609168c1d473. Worktree is
++/home/nathaniel/.t3/worktrees/openplan/t3-19e815b4, branch
++t3/pr365-non-sql-integration-repair. Live settings identify codex,
++gpt-6.1-sol, high reasoning and priority service. Root owns the join after
++R47 and R48 handbacks; this note is a separate append after R47's note.
++
++The two new chat routes call the actual API audit logger for successful,
++withheld and refused outcomes. Context contains fixed outcome names, closed
++operation names, numeric statuses and release booleans. Questions, canonical
++payloads, draft bodies, credentials and backend error text are not audit
++context. Cookie authentication, browser origin checks, existing consent,
++current-access helpers, canonical wire and original action authority remain.
++The three runtime installation/pool settings now appear as commented examples
++with honest unset/refusal behavior. The maintained live RLS test list names
++both chat native files. Package dependencies, version and lock stay exact.
++The actual new copy removes two planner-facing workspace modifiers and the
++financial-record noun. Existing baseline counts and ledger terms stay exact.
++The matching panel and mounted-copilot test selectors follow the changed label.
++
++The role guard declares only the exact chat route as personal disclosure and
++custody transport. A bounded command-inventory assertion refuses a new command
++under that exception; no chat endpoint family is exempted. Original business
++approval and write gates remain. The reference guard's 182-less-than-182 failure
++comes from four imported frozen-object projection properties that the TypeScript
++query-site scanner leaves unknown. It now resolves direct frozen literal
++properties, keeps mutable/computed/spread/getter/shadowed cases unknown, and
++anchors all four actual chat reads to their tables and expressions. An invalid
++project column fails the schema assertion. The existing unknown ceiling remains
++less than 182; no threshold, view exception or case is removed. SQL schema and
++policy parsers, inventory and unread-column sources receive no edit.
++
++The restored ordinary run passes 133 tests across 12 files, zero failures,
++skips or todo. Strict scoped lint passes nine TypeScript files; diff checking
++passes. The harmless cohort passes 77 cases, with zero skips. Thirteen targeted
++faults fail the intended audit, access/origin, projection, command, copy,
++selection, setting, live-registration and launcher assertions. The mounted
++harmless control passes one case with 26 selector skips. Its launcher fault
++fails that case with the same 26 skips; the checkbox fault has 24 selector
++skips. Every mutation restores exact bytes and filesystem mode. Initial
++expectation failures, the first role-inventory control's accidental inclusion
++of GET operations, and the original CI failures remain in the private packet.
++All ordinary runs use one worker, no file parallelism, a 6 GiB heap and disabled
++Vitest caching. No native fixture is discovered or executed by these commands.
++
++Two integration boundaries remain with root. The unchanged destructive guard
++still flags migration430 line 56, UPDATE of the freshly created private policy
++pins after the additional policies are installed. R48 changes neither that
++statement nor its allowance. At this base there is no flagged public-wrapper
++DROP to approve. Both newly registered native files still require their existing
++OPENPLAN_CHAT_NATIVE_FIXTURE opt-in and an absolute isolated stack path. The
++maintained workflow does not supply those inputs; its wiring is outside this
++lane's package-test-list-only permission. Registration alone does not establish
++native execution. R47 owns the separate SQL, event pagination, schema inventory,
++unread-column and PL/pgSQL failures. They are neither duplicated nor waived.
++
++All 430 SQL sources, including the 429 released migrations, and all six original
++authority bodies remain byte-exact. The private exact-lock install has 969
++matching installed records and package versions. No dependency is borrowed and
++no prior build exists in this worktree. chat-tools.ts and the separate model
++retry lane stay untouched. Compiler remains CLOSED. No database/native/HTTP,
++provider/account/model, browser, build, commit, push, PR/CI operation or delegation
++runs. Full CI remains failed at the retained d9e5 checkpoint and joined checks
++remain unrun. This is source preparation with ordinary controls, not a release
++or repaired-source visible acceptance. Broad and production admissions remain
++CLOSED. Full A0 across all 19 contexts, API and installed backends, the scientific
++floor and complete v1 contract stay binding. No Nathaniel decision is assumed
++missing.
++
++Private packet:
++/home/nathaniel/.local/state/openplan/a0-ci-product-integration-repair-20261022-r48.
++
++
++## R48 continuation-01 closes the two authorized source integration boundaries
++
++October 22, 2026 UTC. Root accepts the narrow migration430 UPDATE rationale
++and authorizes the maintained RLS test-step inputs. This continuation changes
++only .github/workflows/rls-isolation.yml, no-destructive-migration.test.ts,
++package-scripts-resolve.test.ts and this separate append. All other R48 source
++bodies and the complete original R48 packet retain exact bytes and modes.
++Worktree remains /home/nathaniel/.t3/worktrees/openplan/t3-19e815b4 on branch
++t3/pr365-non-sql-integration-repair, HEAD
++d9e5f78de31aef6db38febe53c36cba58f9e4313. R47 is not joined. Live settings
++remain codex/gpt-6.1-sol, high reasoning and priority service.
++
++One file-and-kind UPDATE entry records the technical lead's authorized
++rationale. The private schema/table are newly created in the same BEGIN
++migration; eight earlier rows capture policy sets, and their fresh fingerprints
++are recomputed after seven cloned and five explicit policies. No preexisting
++tenant/history data changes; an existing schema fails creation rather than
++replaying. Historical test-comment wording about human review stays exact and
++is not recast as a new human-review claim. The accompanying assertion permits
++only the exact single top-level source_policy_pins/policy_fingerprint(table_oid)
++UPDATE. It pins fresh schema/table creation, transaction boundaries, the eight
++seeded relations and seed/policy/refresh order. The coarse file/kind entry cannot
++alone admit an added tenant UPDATE, a retargeted tenant UPDATE or another private
++UPDATE in that file. Shared parsers and production SQL remain unchanged.
++
++The existing live RLS test step now supplies OPENPLAN_CHAT_NATIVE_FIXTURE='1'
++and OPENPLAN_SUPABASE_WORKDIR='${{ github.workspace }}/openplan'. Its job still
++uses ./openplan as the CLI cwd. Both native gates and the actual two-file test
++list remain. The new package-script assertion anchors the exact maintained job,
++test step, environment, cwd, script gate, file list and existing native source
++gates. Supabase start/reset/stop, other environment, restore-drill workflow,
++profile enablement, native clocks, privileges and fixture assertions stay exact.
++No native or remote workflow execution follows from this source wiring.
++
++The restored ordinary cohort passes 139 tests across 13 files, with zero
++failures, skips or todo. Scoped lint passes all 11 changed TypeScript files
++across R48 and this continuation; diff checks pass. A harmless SQL comment and
++workflow comment survive all 11 focused guard cases. Five targeted faults each
++fail exactly one named assertion: added tenant UPDATE, retargeted tenant UPDATE,
++added private UPDATE, missing native opt-in and wrong native workdir. Every
++control restores exact source bytes and filesystem modes. All ordinary runs
++remain serial with one worker, no file parallelism, no Vitest cache and a 6 GiB
++heap. The controls only mutate source text read by ordinary tests. No SQL is
++executed, and no native file is invoked even for skipped discovery.
++
++The original CI failures and original R48 boundary report remain historical
++records. This note supersedes only those two unresolved source boundaries.
++Statement scanning does not prove runtime SQL, RLS or effective privileges;
++workflow source assertions do not prove GitHub execution or the installed stack.
++Root owns the R47/R48 join and the single later joined compiler admission.
++Compiler remains CLOSED here. No database/native/HTTP, provider/account/model,
++browser, build, PR/CI operation, commit, push or delegation runs. Broad and
++production admissions stay CLOSED; full A0 across all 19 contexts and API/installed
++backends, scientific validation and the complete v1 contract remain binding.
++No Nathaniel decision is missing. This remains source preparation with ordinary
++controls, not a release or joined native/visible acceptance.
++
++Continuation packet:
++/home/nathaniel/.local/state/openplan/a0-ci-product-integration-repair-20261022-r48/continuation-01.
+diff --git a/openplan/.env.example b/openplan/.env.example
+index d30998268..3a6d5a379 100644
+--- a/openplan/.env.example
++++ b/openplan/.env.example
+@@ -56,6 +56,14 @@ OPENPLAN_SUPABASE_WORKDIR=
+ OPENPLAN_DOCUMENT_EXPORT_WORK_DIR=
+ 
+ # --- Optional: specific subsystems -----------------------------------------
++# Saved API chat execution identity. Each value must match the separately
++# admitted installation, execution pool and immutable pool configuration revision.
++# Unset or mismatched values refuse chat preparation and model dispatch.
++# These settings do not admit a profile; broad and production admissions stay closed.
++# OPENPLAN_INSTALLATION_ID=
++# OPENPLAN_CHAT_POOL_ID=
++# OPENPLAN_CHAT_POOL_REVISION=
++
+ # Canonical public origin of this deployment (e.g. https://plan.example.gov).
+ # Governs the canonical URL and social-preview origin of every public page.
+ # On Vercel it falls back to the deployment URL; on any other host, unset
+diff --git a/openplan/package.json b/openplan/package.json
+index 12a9f0e92..025554bda 100644
+--- a/openplan/package.json
++++ b/openplan/package.json
+@@ -13,7 +13,7 @@
+     "lint": "eslint --max-warnings 0",
+     "test": "vitest run",
+     "test:workspace-selection-hardening": "vitest run src/test/workspace-membership-current.test.ts src/test/workspace-membership-query-guard.test.ts src/test/plans-route.test.ts src/test/programs-route.test.ts src/test/funding-opportunities-route.test.ts src/test/models-route.test.ts src/test/rtp-cycles-route.test.ts src/test/engagement-campaigns-route.test.ts src/test/current-workspace-route.test.ts src/test/assistant-context-route.test.ts src/test/assistant-route.test.ts",
+-    "test:rls-live": "OPENPLAN_RLS_LIVE_TEST=1 node --env-file-if-exists=.env.local node_modules/vitest/vitest.mjs run src/test/synthesis-execution-queue-rls.test.ts src/test/bca-workbench-rls.test.ts src/test/engagement-synthesis-generation-worker-live.test.ts src/test/engagement-synthesis-generation-requests-rls.test.ts src/test/engagement-synthesis-generation-plan-rls.test.ts src/test/engagement-synthesis-preparation-queue-rls.test.ts src/test/engagement-synthesis-generation-execution-rls.test.ts src/test/engagement-synthesis-generation-selections-rls.test.ts src/test/engagement-synthesis-generation-history-rls.test.ts src/test/engagement-synthesis-context-requests-rls.test.ts src/test/engagement-synthesis-context-plans-rls.test.ts src/test/engagement-synthesis-context-execution-rls.test.ts src/test/engagement-synthesis-context-history-rls.test.ts src/test/application-search-path-rls.test.ts src/test/engagement-synthesis-response-candidate-rls.test.ts src/test/engagement-synthesis-approval-join-rls.test.ts src/test/engagement-synthesis-approvals-rls.test.ts src/test/engagement-synthesis-review-join-rls.test.ts src/test/engagement-synthesis-reviews-rls.test.ts src/test/engagement-synthesis-sources-rls.test.ts src/test/engagement-report-history-activation-rls.test.ts src/test/engagement-public-copy-privacy-rls.test.ts src/test/decision-resolution-activation-rls.test.ts src/test/engagement-decision-link-activation-rls.test.ts src/test/engagement-public-translation-queue-rls.test.ts src/test/translation-generation-resolution-live.test.ts src/test/engagement-translation-read-concurrency.test.ts src/test/engagement-translation-command-activation-rls.test.ts src/test/engagement-translation-history-receipts-rls.test.ts src/test/engagement-translation-history-rls.test.ts src/test/engagement-translation-scope-rls.test.ts src/test/provider-api-worker-live.test.ts src/test/assistant-api-turns-rls.test.ts src/test/provider-api-connections-concurrency.test.ts src/test/provider-api-connections-rls.test.ts src/test/assistant-provider-concurrency.test.ts src/test/assistant-provider-turns-rls.test.ts src/test/assistant-submittal-receipt-concurrency.test.ts src/test/assistant-submittal-receipt-rls.test.ts src/test/assistant-hold-receipt-concurrency.test.ts src/test/assistant-hold-receipt-rls.test.ts src/test/contract-delivery-envelope-rls.test.ts src/test/contract-delivery-version-rls.test.ts src/test/contract-source-visibility-rls.test.ts src/test/contract-practice-rpc-rls.test.ts src/test/contract-billing-direction-rls.test.ts src/test/contract-pending-reviews-rls.test.ts src/test/contract-responses-rls.test.ts src/test/contract-closeout-rls.test.ts src/test/contract-calculation-jobs-rls.test.ts src/test/contract-staff-schedule-rls.test.ts src/test/contract-delivery-rls.test.ts src/test/contract-master-authorization-rls.test.ts src/test/contract-agency-reconciliation-rls.test.ts src/test/contract-accounting-reconciliation-rls.test.ts src/test/contract-reconciliation-rls.test.ts src/test/work-program-reporting-rls.test.ts src/test/work-program-reimbursement-rls.test.ts src/test/work-program-closeout-rls.test.ts src/test/work-program-workflow-rls.test.ts src/test/work-program-evidence-date-workspace-calendar-rls.test.ts src/test/work-program-rls.test.ts src/test/work-program-recovery-rls.test.ts src/test/safety-acquisition-custody-rls-live.test.ts src/test/rls-isolation.test.ts src/test/rls-viewer-denial.test.ts src/test/migration-schema-drift.test.ts src/test/policies-are-enforced-guard.test.ts src/test/gtfs-feed-status-mirrors-its-current-version.test.ts src/test/gtfs-persist.test.ts src/test/rtp-extraction-rls.test.ts src/test/rtp-manual-source-rls.test.ts src/test/measure-fund-rls.test.ts src/test/project-portfolio-import-rls.test.ts src/test/project-evidence-bundle-rls.test.ts src/test/decision-package-rls-live.test.ts src/test/model-truth-rls-live.test.ts src/test/evidence-dependency-freshness-live.test.ts src/test/model-validation-assessment-rls-live.test.ts src/test/model-validation-structural-diagnosis-rls-live.test.ts src/test/model-validation-instrument-v2-rls-live.test.ts src/test/attempt-instrument-member-read-rls.test.ts src/test/model-validation-instrument-v2-metadata-live.test.ts src/test/model-structural-demand-diagnosis-rls-live.test.ts src/test/model-distributed-work-loading-rls-live.test.ts src/test/engagement-synthesis-thematic-requests-rls.test.ts src/test/engagement-synthesis-thematic-choices-rls.test.ts src/test/engagement-synthesis-thematic-preparation-rls.test.ts src/test/engagement-synthesis-thematic-inputs-rls.test.ts src/test/engagement-synthesis-thematic-input-seals-rls.test.ts src/test/engagement-synthesis-thematic-plans-rls.test.ts src/test/engagement-synthesis-thematic-execution-rls.test.ts src/test/measure-period-parent-migration.test.ts src/test/review-finance-integrity-rls.test.ts src/test/artifact-storage-writes-rls.test.ts src/test/engagement-synthesis-thematic-discovery-rls.test.ts src/test/engagement-synthesis-request-discovery-rls.test.ts src/test/land-use-plan-context-persistence-rls.test.ts src/test/land-use-plan-draft-revision-rls.test.ts src/test/land-use-plan-freeze-persistence-rls.test.ts src/test/land-use-plan-creation-rls.test.ts src/test/land-use-plan-creation-cancellation-rls.test.ts src/test/land-use-plan-cascade-rls.test.ts src/test/land-use-plan-rule-reconciliation-rls.test.ts src/test/land-use-implementation-report-transaction-rls.test.ts src/test/project-map-packages-rls.test.ts src/test/engagement-survey-question-counts-rls.test.ts src/test/contract-completed-review-rls.test.ts src/test/work-program-money-integrity-rls.test.ts src/test/contract-money-integrity-rls.test.ts src/test/client-invoice-lifecycle-rls.test.ts src/test/permission-integrity-rls.test.ts src/test/workspace-time-zone-rls.test.ts src/test/model-historical-run-decision-rls-live.test.ts src/test/owp-program-type-rls.test.ts src/test/workspace-account-limits-rls.test.ts src/test/grant-deadline-changes-rls.test.ts src/test/ss4a-safety-seed-rls.test.ts",
++    "test:rls-live": "OPENPLAN_RLS_LIVE_TEST=1 node --env-file-if-exists=.env.local node_modules/vitest/vitest.mjs run src/test/provider-chat-custody-native.test.ts src/test/provider-chat-custody-http-native.test.ts src/test/synthesis-execution-queue-rls.test.ts src/test/bca-workbench-rls.test.ts src/test/engagement-synthesis-generation-worker-live.test.ts src/test/engagement-synthesis-generation-requests-rls.test.ts src/test/engagement-synthesis-generation-plan-rls.test.ts src/test/engagement-synthesis-preparation-queue-rls.test.ts src/test/engagement-synthesis-generation-execution-rls.test.ts src/test/engagement-synthesis-generation-selections-rls.test.ts src/test/engagement-synthesis-generation-history-rls.test.ts src/test/engagement-synthesis-context-requests-rls.test.ts src/test/engagement-synthesis-context-plans-rls.test.ts src/test/engagement-synthesis-context-execution-rls.test.ts src/test/engagement-synthesis-context-history-rls.test.ts src/test/application-search-path-rls.test.ts src/test/engagement-synthesis-response-candidate-rls.test.ts src/test/engagement-synthesis-approval-join-rls.test.ts src/test/engagement-synthesis-approvals-rls.test.ts src/test/engagement-synthesis-review-join-rls.test.ts src/test/engagement-synthesis-reviews-rls.test.ts src/test/engagement-synthesis-sources-rls.test.ts src/test/engagement-report-history-activation-rls.test.ts src/test/engagement-public-copy-privacy-rls.test.ts src/test/decision-resolution-activation-rls.test.ts src/test/engagement-decision-link-activation-rls.test.ts src/test/engagement-public-translation-queue-rls.test.ts src/test/translation-generation-resolution-live.test.ts src/test/engagement-translation-read-concurrency.test.ts src/test/engagement-translation-command-activation-rls.test.ts src/test/engagement-translation-history-receipts-rls.test.ts src/test/engagement-translation-history-rls.test.ts src/test/engagement-translation-scope-rls.test.ts src/test/provider-api-worker-live.test.ts src/test/assistant-api-turns-rls.test.ts src/test/provider-api-connections-concurrency.test.ts src/test/provider-api-connections-rls.test.ts src/test/assistant-provider-concurrency.test.ts src/test/assistant-provider-turns-rls.test.ts src/test/assistant-submittal-receipt-concurrency.test.ts src/test/assistant-submittal-receipt-rls.test.ts src/test/assistant-hold-receipt-concurrency.test.ts src/test/assistant-hold-receipt-rls.test.ts src/test/contract-delivery-envelope-rls.test.ts src/test/contract-delivery-version-rls.test.ts src/test/contract-source-visibility-rls.test.ts src/test/contract-practice-rpc-rls.test.ts src/test/contract-billing-direction-rls.test.ts src/test/contract-pending-reviews-rls.test.ts src/test/contract-responses-rls.test.ts src/test/contract-closeout-rls.test.ts src/test/contract-calculation-jobs-rls.test.ts src/test/contract-staff-schedule-rls.test.ts src/test/contract-delivery-rls.test.ts src/test/contract-master-authorization-rls.test.ts src/test/contract-agency-reconciliation-rls.test.ts src/test/contract-accounting-reconciliation-rls.test.ts src/test/contract-reconciliation-rls.test.ts src/test/work-program-reporting-rls.test.ts src/test/work-program-reimbursement-rls.test.ts src/test/work-program-closeout-rls.test.ts src/test/work-program-workflow-rls.test.ts src/test/work-program-evidence-date-workspace-calendar-rls.test.ts src/test/work-program-rls.test.ts src/test/work-program-recovery-rls.test.ts src/test/safety-acquisition-custody-rls-live.test.ts src/test/rls-isolation.test.ts src/test/rls-viewer-denial.test.ts src/test/migration-schema-drift.test.ts src/test/policies-are-enforced-guard.test.ts src/test/gtfs-feed-status-mirrors-its-current-version.test.ts src/test/gtfs-persist.test.ts src/test/rtp-extraction-rls.test.ts src/test/rtp-manual-source-rls.test.ts src/test/measure-fund-rls.test.ts src/test/project-portfolio-import-rls.test.ts src/test/project-evidence-bundle-rls.test.ts src/test/decision-package-rls-live.test.ts src/test/model-truth-rls-live.test.ts src/test/evidence-dependency-freshness-live.test.ts src/test/model-validation-assessment-rls-live.test.ts src/test/model-validation-structural-diagnosis-rls-live.test.ts src/test/model-validation-instrument-v2-rls-live.test.ts src/test/attempt-instrument-member-read-rls.test.ts src/test/model-validation-instrument-v2-metadata-live.test.ts src/test/model-structural-demand-diagnosis-rls-live.test.ts src/test/model-distributed-work-loading-rls-live.test.ts src/test/engagement-synthesis-thematic-requests-rls.test.ts src/test/engagement-synthesis-thematic-choices-rls.test.ts src/test/engagement-synthesis-thematic-preparation-rls.test.ts src/test/engagement-synthesis-thematic-inputs-rls.test.ts src/test/engagement-synthesis-thematic-input-seals-rls.test.ts src/test/engagement-synthesis-thematic-plans-rls.test.ts src/test/engagement-synthesis-thematic-execution-rls.test.ts src/test/measure-period-parent-migration.test.ts src/test/review-finance-integrity-rls.test.ts src/test/artifact-storage-writes-rls.test.ts src/test/engagement-synthesis-thematic-discovery-rls.test.ts src/test/engagement-synthesis-request-discovery-rls.test.ts src/test/land-use-plan-context-persistence-rls.test.ts src/test/land-use-plan-draft-revision-rls.test.ts src/test/land-use-plan-freeze-persistence-rls.test.ts src/test/land-use-plan-creation-rls.test.ts src/test/land-use-plan-creation-cancellation-rls.test.ts src/test/land-use-plan-cascade-rls.test.ts src/test/land-use-plan-rule-reconciliation-rls.test.ts src/test/land-use-implementation-report-transaction-rls.test.ts src/test/project-map-packages-rls.test.ts src/test/engagement-survey-question-counts-rls.test.ts src/test/contract-completed-review-rls.test.ts src/test/work-program-money-integrity-rls.test.ts src/test/contract-money-integrity-rls.test.ts src/test/client-invoice-lifecycle-rls.test.ts src/test/permission-integrity-rls.test.ts src/test/workspace-time-zone-rls.test.ts src/test/model-historical-run-decision-rls-live.test.ts src/test/owp-program-type-rls.test.ts src/test/workspace-account-limits-rls.test.ts src/test/grant-deadline-changes-rls.test.ts src/test/ss4a-safety-seed-rls.test.ts",
+     "test:watch": "vitest",
+     "test:shuffled": "node scripts/ops/test-shuffled.mjs",
+     "seed:workspace-isolation": "tsx scripts/seed-local-workspace-isolation.ts",
+diff --git a/openplan/src/app/api/assistant/providers/chat/intents/route.ts b/openplan/src/app/api/assistant/providers/chat/intents/route.ts
+index e35ec0ffe..e03842e31 100644
+--- a/openplan/src/app/api/assistant/providers/chat/intents/route.ts
++++ b/openplan/src/app/api/assistant/providers/chat/intents/route.ts
+@@ -1,5 +1,6 @@
+ import { NextRequest } from "next/server";
+ import { z } from "zod";
++import { createApiAuditLogger } from "@/lib/observability/audit";
+ import { chatIntentRpc, readChatIntentReview } from "@/lib/assistant/provider-chat-intents";
+ import { providerBody, providerError, providerJson, providerUser, requireProviderBrowserOrigin, ProviderRequestError } from "@/lib/assistant/provider-server";
+ 
+@@ -10,22 +11,27 @@ const command = z.discriminatedUnion("operation", [
+   z.object({ operation: z.literal("repeat"), intentId: z.string().uuid(), repeatRequestId: z.string().uuid(), acknowledgePossibleDuplicate: z.literal(true) }).strict(),
+ ]);
+ export async function GET(request: NextRequest) {
++  const audit = createApiAuditLogger("assistant.providers.chat.intents.get", request);
+   try {
+     if (request.headers.has("authorization")) throw new ProviderRequestError("chat_human_cookie_session_required", 401);
+     const input = z.object({ intentId: z.string().uuid(), review: z.enum(["true"]).optional() }).strict().parse(Object.fromEntries(request.nextUrl.searchParams));
+     const { client } = await providerUser(), status = await chatIntentRpc(client, "status", input.intentId);
+-    if (!input.review) return providerJson(status);
++    if (!input.review) { audit.info("intent_status_read", { status: 200 }); return providerJson(status); }
+     // A failed body check never turns a status-only recovery into a new card.
+     const review = await readChatIntentReview(client, input.intentId);
++    audit.info("intent_review_read", { status: 200 });
+     return providerJson({ status, review });
+-  } catch (error) { return providerError(error); }
++  } catch (error) { const response = providerError(error); audit.warn("request_refused", { status: response.status }); return response; }
+ }
+ export async function POST(request: NextRequest) {
++  const audit = createApiAuditLogger("assistant.providers.chat.intents.post", request);
+   try {
+     requireProviderBrowserOrigin(request);
+     if (request.headers.has("authorization")) throw new ProviderRequestError("chat_human_cookie_session_required", 401);
+     const body = await providerBody(request, command), { client } = await providerUser();
+     const { operation, intentId, ...payload } = body;
+-    return providerJson(await chatIntentRpc(client, operation, intentId, payload));
+-  } catch (error) { return providerError(error); }
++    const result = await chatIntentRpc(client, operation, intentId, payload);
++    audit.info("intent_command_completed", { operation, status: 200 });
++    return providerJson(result);
++  } catch (error) { const response = providerError(error); audit.warn("request_refused", { status: response.status }); return response; }
+ }
+diff --git a/openplan/src/app/api/assistant/providers/chat/route.ts b/openplan/src/app/api/assistant/providers/chat/route.ts
+index 9ed0ef6c3..5ef9f718d 100644
+--- a/openplan/src/app/api/assistant/providers/chat/route.ts
++++ b/openplan/src/app/api/assistant/providers/chat/route.ts
+@@ -1,5 +1,6 @@
+ import { NextRequest } from "next/server";
+ import { z } from "zod";
++import { createApiAuditLogger } from "@/lib/observability/audit";
+ import { providerBody, providerBrowserOrigin, providerError, providerJson, providerUser, requireProviderBrowserOrigin, ProviderRequestError } from "@/lib/assistant/provider-server";
+ import { chatOwnerView, chatPrepareSchema, chatSessionRpc, driveChatTurn, loadChatOptions, prepareChatGrant, readChatSnapshot } from "@/lib/assistant/provider-chat-server";
+ 
+@@ -17,31 +18,47 @@ function rejectPersonalToken(request: Request) {
+   if (request.headers.has("authorization")) throw new ProviderRequestError("chat_human_cookie_session_required", 401);
+ }
+ export async function GET(request: NextRequest) {
++  const audit = createApiAuditLogger("assistant.providers.chat.get", request);
+   try {
+     rejectPersonalToken(request);
+     const { client } = await providerUser(), query = Object.fromEntries(request.nextUrl.searchParams);
+     if (query.operation === "options") {
+       const input = z.object({ operation: z.literal("options"), workspaceId: z.string().uuid() }).strict().parse(query);
+       const options = await loadChatOptions(client, input.workspaceId);
++      audit.info("options_read", { status: 200 });
+       return providerJson({ status: options.length ? "admitted" : "unassessed", options: options.map(o => ({ id: o.id, selection: o.record.selection })) });
+     }
+     if (query.operation === "history") {
+       const input = z.object({ operation: z.literal("history"), workspaceId: z.string().uuid() }).strict().parse(query);
+-      return providerJson(await chatSessionRpc(client, "history", null, { workspaceId: input.workspaceId }));
++      const history = await chatSessionRpc(client, "history", null, { workspaceId: input.workspaceId });
++      audit.info("history_read", { status: 200 });
++      return providerJson(history);
+     }
+     const input = z.object({ turnId: z.string().uuid(), afterSequence: z.coerce.number().int().min(0).default(0) }).strict().parse(query);
+     const minimal = await chatSessionRpc(client, "metadata", input.turnId);
+-    try { const { snapshot, grant } = await readChatSnapshot(client, input.turnId, input.afterSequence); return providerJson({ released: true, ...chatOwnerView(snapshot, grant) }); }
+-    catch { return providerJson({ released: false, ...await chatSessionRpc(client, "metadata", input.turnId), recoveryHref: minimal.recoveryHref }); }
+-  } catch (error) { return providerError(error); }
++    try {
++      const { snapshot, grant } = await readChatSnapshot(client, input.turnId, input.afterSequence);
++      const view = chatOwnerView(snapshot, grant);
++      audit.info("progress_read", { status: 200, released: true });
++      return providerJson({ released: true, ...view });
++    } catch {
++      const metadata = await chatSessionRpc(client, "metadata", input.turnId);
++      audit.warn("progress_withheld", { status: 200, released: false });
++      return providerJson({ released: false, ...metadata, recoveryHref: minimal.recoveryHref });
++    }
++  } catch (error) { const response = providerError(error); audit.warn("request_refused", { status: response.status }); return response; }
+ }
+ export async function POST(request: NextRequest) {
++  const audit = createApiAuditLogger("assistant.providers.chat.post", request);
+   try {
+     requireProviderBrowserOrigin(request); rejectPersonalToken(request);
+     const body = await providerBody(request, command), { client, userId } = await providerUser();
+-    if (body.operation === "prepare") return providerJson(await prepareChatGrant(client, userId, providerBrowserOrigin(request), body.input), 201);
+-    if (body.operation === "accept") return providerJson(await chatSessionRpc(client, "accept", body.turnId, { digest: body.digest, acceptanceRequestId: body.acceptanceRequestId }));
+-    if (body.operation === "cancel") return providerJson(await chatSessionRpc(client, "cancel", body.turnId));
+-    return providerJson(await driveChatTurn(client, userId, body.turnId, request.signal));
+-  } catch (error) { return providerError(error); }
++    const result = body.operation === "prepare" ? await prepareChatGrant(client, userId, providerBrowserOrigin(request), body.input)
++      : body.operation === "accept" ? await chatSessionRpc(client, "accept", body.turnId, { digest: body.digest, acceptanceRequestId: body.acceptanceRequestId })
++      : body.operation === "cancel" ? await chatSessionRpc(client, "cancel", body.turnId)
++      : await driveChatTurn(client, userId, body.turnId, request.signal);
++    const status = body.operation === "prepare" ? 201 : 200;
++    audit.info("command_completed", { operation: body.operation, status });
++    return providerJson(result, status);
++  } catch (error) { const response = providerError(error); audit.warn("request_refused", { status: response.status }); return response; }
+ }
+diff --git a/openplan/src/components/assistant/provider-chat-panel.tsx b/openplan/src/components/assistant/provider-chat-panel.tsx
+index 3c2f8dc2f..609710e8e 100644
+--- a/openplan/src/components/assistant/provider-chat-panel.tsx
++++ b/openplan/src/components/assistant/provider-chat-panel.tsx
+@@ -159,9 +159,9 @@ export function ProviderChatPanel({ workspaceId, projectId, onReview }: { worksp
+   for (const turn of readTurns) if (turn.workspaceId === workspaceId) retainedTurns.set(turn.id, turn);
+   if (active && !retainedTurns.has(active)) retainedTurns.set(active, { id: active, state: "unassessed" });
+   return <section ref={panelRef} tabIndex={-1} aria-label="Saved API Planner Agent chat" className="min-w-0 rounded-lg border border-border bg-background p-3 text-sm text-foreground">
+-    <button type="button" aria-expanded={opened} onClick={() => setOpened(v => !v)}>Saved API chat · workspace and selected projects</button>
++    <button type="button" aria-expanded={opened} onClick={() => setOpened(v => !v)}>Saved API chat · shared context and selected projects</button>
+     {opened ? <div className="mt-3 min-w-0 space-y-3">
+-      <p>This first profile excludes runs, financial records, documents, history and searches. Installed Codex, Claude Code, OpenCode and the remaining contexts and tools remain unfinished.</p>
++      <p>This first profile excludes runs, financial data, documents, history and searches. Installed Codex, Claude Code, OpenCode and the remaining contexts and tools remain unfinished.</p>
+       {error ? <p role="alert">{error}</p> : null}
+       <button type="button" onClick={() => setShowRecovery(v => !v)}>Read original approved-submittal results</button>
+       {showRecovery ? <div><p>This recovery uses original approval permissions, separately from chat-body access.</p><ApprovedSubmittalRecovery workspaceId={workspaceId} /></div> : null}
+@@ -169,7 +169,7 @@ export function ProviderChatPanel({ workspaceId, projectId, onReview }: { worksp
+       <label className="block">Saved API and model<select aria-label="Saved API and model" value={selected} disabled={busy} className="block w-full border border-border bg-background text-foreground" onChange={e => { setSelected(e.target.value); invalidate(); }}>
+         <option value="">Choose an admitted saved API/model</option>{options.map(o => <option key={o.id} value={o.id}>{o.selection.modelId} · {o.selection.endpoint} · {o.selection.authMode}</option>)}</select></label>
+       <label className="block">Additional selected project IDs, optional<input aria-label="Additional selected project IDs" className="block w-full border border-border bg-background text-foreground" value={additionalIds} disabled={busy} onChange={e => { setAdditionalIds(e.target.value); invalidate(); }} /></label>
+-      <label className="flex gap-2"><input type="checkbox" checked={includeIndex} disabled={busy} onChange={e => { setIncludeIndex(e.target.checked); invalidate(); }} />Allow the separate workspace-wide project index, at most 25 names/statuses. Listing does not authorize deeper reads.</label>
++      <label className="flex gap-2"><input type="checkbox" checked={includeIndex} disabled={busy} onChange={e => { setIncludeIndex(e.target.checked); invalidate(); }} />Allow the separate project list here, at most 25 names/statuses. Listing does not authorize deeper reads.</label>
+       <label className="block">Saved API chat question<textarea aria-label="Saved API chat question" className="block w-full border border-border bg-background text-foreground" maxLength={2000} value={question} disabled={busy} onChange={e => { setQuestion(e.target.value); invalidate(); }} /></label>
+       <button type="button" disabled={busy || !selected || !question.trim()} onClick={() => { void prepare(); }}>Preview exact disclosure</button>
+       {prepared && grant ? <div aria-label="Exact API chat disclosure" className="space-y-2 border border-border p-2">
+diff --git a/openplan/src/test/app-copilot.test.tsx b/openplan/src/test/app-copilot.test.tsx
+index 6c7db51c2..a12be08ba 100644
+--- a/openplan/src/test/app-copilot.test.tsx
++++ b/openplan/src/test/app-copilot.test.tsx
+@@ -559,7 +559,7 @@ describe("AppCopilot", () => {
+     await openPanel();
+     const parent = screen.getByRole("dialog");
+     expect(parent.tagName).toBe("DIALOG");
+-    fireEvent.click(screen.getByRole("button", { name: /Saved API chat · workspace/ }));
++    fireEvent.click(screen.getByRole("button", { name: /Saved API chat · shared context/ }));
+     const turns = await screen.findByLabelText("Retained chat turns");
+     fireEvent.change(turns, { target: { value: turnId } });
+     const reviewButton = await screen.findByRole("button", { name: "Review exact draft submittal" });
+diff --git a/openplan/src/test/migrations/no-destructive-migration.test.ts b/openplan/src/test/migrations/no-destructive-migration.test.ts
+index f2d3fabe5..1c1d6b8c6 100644
+--- a/openplan/src/test/migrations/no-destructive-migration.test.ts
++++ b/openplan/src/test/migrations/no-destructive-migration.test.ts
+@@ -39,6 +39,16 @@ type DestructiveKind =
+  * still fails.
+  */
+ const ALLOWLIST: ReadonlyArray<{ file: string; kind: DestructiveKind; reason: string }> = [
++  {
++    file: "20261021215752_assistant_chat_turns.sql",
++    kind: "update",
++    reason:
++      "Technical lead authorizes this ordinary release change: source_policy_pins belongs to the private schema/table " +
++      "newly created in the same BEGIN migration. Eight rows inserted earlier capture policy sets; only their fresh " +
++      "fingerprints are recomputed after seven cloned policies and five explicit policies. No preexisting tenant or " +
++      "history data changes. An existing schema fails creation rather than replaying. The scoped assertion below " +
++      "pins the single exact UPDATE, fresh schema/table and creation/seed/policy order.",
++  },
+   { file: "20260908000005_engagement_report_delivery.sql", kind: "update", reason: "Adds XLSX and ZIP to the existing private report-artifacts bucket MIME list, preserving every existing type and unrestricted null settings. Changes no user files." },
+   { file: "20260907000004_work_program_export_custody.sql", kind: "update", reason: "Adds text/html to the existing private Documents bucket MIME list; preserves all existing types and unrestricted null configuration. Does not modify user files." },
+   { file: "20260907000005_work_program_recovery_forward_repair.sql", kind: "update", reason: "Idempotent forward repair of the same additive private-bucket MIME extension; no content or financial rows changed." },
+@@ -195,6 +205,58 @@ function destructiveStatementsIn(file: string): DestructiveKind[] {
+ describe("no migration destroys data without a reviewed allowlist entry", () => {
+   const files = migrationFiles();
+ 
++  it("limits the chat UPDATE allowance to one exact refresh of freshly created private policy pins", () => {
++    const sql = blankComments(readMigration("20261021215752_assistant_chat_turns.sql"));
++    const normalize = (statement: string) => statement.trim().replace(/\s+/g, " ");
++    const topLevel = blankDollarQuoted(sql);
++    const parts = splitTopLevel(topLevel, ";");
++    const statements = parts.map(normalize).filter(Boolean);
++    const offsetOf = (statement: string) => {
++      const part = parts.find(candidate => normalize(candidate) === statement);
++      expect(part, "The ordered statement must exist at top level").toBeDefined();
++      return topLevel.indexOf(part!) + part!.search(/\S/);
++    };
++    const refresh = "UPDATE assistant_chat_private.source_policy_pins SET fingerprint=assistant_chat_private.policy_fingerprint(table_oid)";
++    expect(statements.filter(statement => classifyDestructive(statement) === "update"),
++      "The chat allowance admits only the single reviewed private fingerprint UPDATE").toEqual([refresh]);
++    expect(statements[0]).toBe("BEGIN");
++    expect(statements.at(-1)).toBe("COMMIT");
++    expect(statements.filter(statement => /^(?:BEGIN|COMMIT|ROLLBACK|START TRANSACTION)\b/i.test(statement)))
++      .toEqual(["BEGIN", "COMMIT"]);
++    const schema = "CREATE SCHEMA assistant_chat_private";
++    const table = "CREATE TABLE assistant_chat_private.source_policy_pins(table_oid oid PRIMARY KEY, fingerprint text NOT NULL)";
++    expect(statements.filter(statement => /^CREATE SCHEMA\b/i.test(statement))).toEqual([schema]);
++    expect(statements.filter(statement => /^CREATE TABLE assistant_chat_private\.source_policy_pins\b/i.test(statement))).toEqual([table]);
++    expect(statements.indexOf(schema)).toBeLessThan(statements.indexOf(table));
++    expect(statements.indexOf(table)).toBeLessThan(statements.indexOf(refresh));
++
++    // Inspect the seed block without changing the shared SQL parser. Runtime
++    // bodies elsewhere remain outside this migration-time UPDATE guard.
++    const seeds = [...sql.matchAll(/DO \$body\$([\s\S]*?)END \$body\$/g)]
++      .filter(match => match[1].includes("INSERT INTO assistant_chat_private.source_policy_pins"));
++    expect(seeds).toHaveLength(1);
++    const seed = seeds[0];
++    expect(seed.index).toBeGreaterThan(offsetOf(table));
++    const relations = seed[1].match(/FOREACH t IN ARRAY ARRAY\[([\s\S]*?)\] LOOP/);
++    expect(relations).not.toBeNull();
++    expect(relations![1].replace(/\s+/g, "")).toBe([
++      "public.workspaces", "public.workspace_members", "public.projects",
++      "public.workspace_provider_api_connections", "public.workspace_provider_api_revisions",
++      "public.usage_events", "public.assistant_action_approvals", "public.assistant_action_executions",
++    ].map(name => "'" + name + "'::regclass").join(","));
++    expect(normalize(seed[1])).toContain("INSERT INTO assistant_chat_private.source_policy_pins VALUES(t,assistant_chat_private.policy_fingerprint(t));");
++    const seedEnd = seed.index! + seed[0].length;
++    const policyNames = ["assistant_chat_approval_insert", "assistant_chat_usage_insert", "assistant_chat_usage_read",
++      "assistant_chat_approval_read", "assistant_chat_execution_read"];
++    for (const name of policyNames) {
++      const declarations = statements.filter(statement => statement.startsWith("CREATE POLICY " + name + " "));
++      expect(declarations, name + " is one top-level policy").toHaveLength(1);
++      const policy = offsetOf(declarations[0]);
++      expect(policy, name + " follows the fresh seed").toBeGreaterThan(seedEnd);
++      expect(policy, name + " precedes the fingerprint refresh").toBeLessThan(offsetOf(refresh));
++    }
++  });
++
+   it("scans a real migration set (guard is not vacuous)", () => {
+     expect(files.length).toBeGreaterThan(150);
+   });
+diff --git a/openplan/src/test/package-scripts-resolve.test.ts b/openplan/src/test/package-scripts-resolve.test.ts
+index b7f2fef14..443b7aafd 100644
+--- a/openplan/src/test/package-scripts-resolve.test.ts
++++ b/openplan/src/test/package-scripts-resolve.test.ts
+@@ -1,6 +1,7 @@
+ import { existsSync, readdirSync, readFileSync } from "node:fs";
+ import path from "node:path";
+ import { describe, expect, it } from "vitest";
++import { stripSourceComments } from "@/test/helpers/source-text";
+ 
+ /**
+  * A package.json script that names a deleted file breaks silently, because the
+@@ -124,6 +125,38 @@ function scriptsOf(dir: string): Record<string, string> {
+ }
+ 
+ describe("package.json scripts: every path they name resolves", () => {
++  it("wires both chat native files through the maintained isolated RLS job and both opt-ins", () => {
++    const workflow = readFileSync(path.join(REPO_ROOT, ".github/workflows/rls-isolation.yml"), "utf8");
++    const lines = workflow.split(/\r?\n/).filter(line => line.trim() && !line.trimStart().startsWith("#"));
++    const jobs = lines.flatMap((line, index) => line === "  rls-isolation:" ? [index] : []);
++    expect(jobs).toHaveLength(1);
++    const following = lines.slice(jobs[0] + 1);
++    const nextJob = following.findIndex(line => /^  \S/.test(line));
++    const job = nextJob < 0 ? following : following.slice(0, nextJob);
++    expect(job.join("\n")).toContain("      run:\n        working-directory: ./openplan");
++    const steps = job.flatMap((line, index) => line === "      - name: Run live RLS isolation proof" ? [index] : []);
++    expect(steps).toHaveLength(1);
++    const followingStep = job.slice(steps[0] + 1);
++    const nextStep = followingStep.findIndex(line => /^      - /.test(line));
++    const step = [job[steps[0]], ...(nextStep < 0 ? followingStep : followingStep.slice(0, nextStep))];
++    expect(step, "The maintained RLS test step must supply the chat opt-in and the actual absolute CLI cwd").toEqual([
++      "      - name: Run live RLS isolation proof",
++      "        env:",
++      "          OPENPLAN_CHAT_NATIVE_FIXTURE: '1'",
++      "          OPENPLAN_SUPABASE_WORKDIR: '${{ github.workspace }}/openplan'",
++      "        run: npm run test:rls-live",
++    ]);
++    const script = scriptsOf(APP_ROOT)["test:rls-live"];
++    expect(script).toMatch(/^OPENPLAN_RLS_LIVE_TEST=1 node /);
++    const paths = scriptFilePaths(script);
++    for (const file of ["src/test/provider-chat-custody-native.test.ts", "src/test/provider-chat-custody-http-native.test.ts"]) {
++      expect(paths.filter(candidate => candidate === file), file + " runs in the maintained RLS job").toHaveLength(1);
++      const source = stripSourceComments(readFileSync(path.join(APP_ROOT, file), "utf8"));
++      expect(source).toMatch(/^const live = LIVE_RLS && process\.env\.OPENPLAN_CHAT_NATIVE_FIXTURE === "1" \? describe : describe\.skip;/m);
++      expect(source).toMatch(/if \(!isAbsolute\((?:workdir|process\.env\.OPENPLAN_SUPABASE_WORKDIR \?\? "")\)\)/);
++    }
++  });
++
+   it("names no file that is missing from disk", () => {
+     const missing: string[] = [];
+ 
+diff --git a/openplan/src/test/provider-chat-panel.test.tsx b/openplan/src/test/provider-chat-panel.test.tsx
+index ca3c56703..2589e1e93 100644
+--- a/openplan/src/test/provider-chat-panel.test.tsx
++++ b/openplan/src/test/provider-chat-panel.test.tsx
+@@ -16,7 +16,7 @@ async function open(saved: unknown[] = [], progress: unknown = {}) {
+   return reply(progress);
+  });
+  const review = vi.fn(); render(<ProviderChatPanel workspaceId={id.workspace} projectId={id.project} onReview={review} />);
+- fireEvent.click(screen.getByRole("button", { name: /Saved API chat · workspace/ }));
++ fireEvent.click(screen.getByRole("button", { name: /Saved API chat · shared context/ }));
+  await screen.findByText(/No saved API\/model has an admitted/); return review;
+ }
+ describe("normal saved API chat panel", () => {
+@@ -38,7 +38,7 @@ describe("normal saved API chat panel", () => {
+  });
+  it("requires an explicit admitted selection and defaults the workspace index off", async () => {
+   await open(); expect(screen.getByRole("button", { name: "Preview exact disclosure" })).toBeDisabled();
+-  expect(screen.getByRole("checkbox", { name: /separate workspace-wide project index/ })).not.toBeChecked();
++  expect(screen.getByRole("checkbox", { name: /separate project list here/ })).not.toBeChecked();
+   expect(fetchMock.mock.calls.every(([, init]) => !init?.method || init.method === "GET")).toBe(true);
+  });
+  it("reopens retained progress using GET without new generation or approval", async () => {
+@@ -96,7 +96,7 @@ describe("active retained history identity", () => {
+    return read(new URL(url, "http://localhost").searchParams.get("turnId")!);
+   });
+   render(<ProviderChatPanel workspaceId={id.workspace} projectId={id.project} onReview={onReview} />);
+-  fireEvent.click(screen.getByRole("button", { name: /Saved API chat · workspace/ }));
++  fireEvent.click(screen.getByRole("button", { name: /Saved API chat · shared context/ }));
+   await screen.findByRole("option", { name: /synthetic-model/ });
+   fireEvent.change(screen.getByLabelText("Saved API and model"), { target: { value: id.capability } });
+   fireEvent.change(screen.getByLabelText("Saved API chat question"), { target: { value: grant.packet.question } });
+@@ -137,8 +137,8 @@ describe("active retained history identity", () => {
+   const onReview = await start({ lost, read: async () => reply(retained(state)) });
+   await expectSelected(state);
+   expect(screen.getByRole("alert")).toHaveTextContent("Possible provider usage remains unknown");
+-  fireEvent.click(screen.getByRole("button", { name: /Saved API chat · workspace/ }));
+-  fireEvent.click(screen.getByRole("button", { name: /Saved API chat · workspace/ }));
++  fireEvent.click(screen.getByRole("button", { name: /Saved API chat · shared context/ }));
++  fireEvent.click(screen.getByRole("button", { name: /Saved API chat · shared context/ }));
+   await expectSelected(state);
+   expectWrites(lost); expect(onReview).not.toHaveBeenCalled();
+  });
+@@ -160,8 +160,8 @@ describe("active retained history identity", () => {
+     texts: [{ stepId: id.step, text: "Checked retained answer", terminal: "stop", receiptHash: "a".repeat(64) }] });
+    return prior(url, init);
+   });
+-  fireEvent.click(screen.getByRole("button", { name: /Saved API chat · workspace/ }));
+-  fireEvent.click(screen.getByRole("button", { name: /Saved API chat · workspace/ }));
++  fireEvent.click(screen.getByRole("button", { name: /Saved API chat · shared context/ }));
++  fireEvent.click(screen.getByRole("button", { name: /Saved API chat · shared context/ }));
+   await expectSelected("succeeded");
+   await act(async () => pendingHistory.resolve(reply({ turns: [older] })));
+   const turns = await expectSelected("succeeded");
+@@ -223,7 +223,7 @@ describe("prepared disclosure release and same-intent recovery", () => {
+    return reply(progress);
+   });
+   render(<ProviderChatPanel workspaceId={id.workspace} projectId={id.project} onReview={vi.fn()} />);
+-  fireEvent.click(screen.getByRole("button", { name: /Saved API chat · workspace/ }));
++  fireEvent.click(screen.getByRole("button", { name: /Saved API chat · shared context/ }));
+   await screen.findByRole("option", { name: /synthetic-model/ });
+   fireEvent.change(screen.getByLabelText("Saved API and model"), { target: { value: id.capability } });
+   fireEvent.change(screen.getByLabelText("Saved API chat question"), { target: { value: "Synthetic request" } });
+@@ -264,8 +264,8 @@ describe("prepared disclosure release and same-intent recovery", () => {
+   });
+   // Remount the polling effect by toggling its own visibility, without changing
+   // turn selection or invalidating the prepared disclosure through navigation.
+-  fireEvent.click(screen.getByRole("button", { name: /Saved API chat · workspace/ }));
+-  fireEvent.click(screen.getByRole("button", { name: /Saved API chat · workspace/ }));
++  fireEvent.click(screen.getByRole("button", { name: /Saved API chat · shared context/ }));
++  fireEvent.click(screen.getByRole("button", { name: /Saved API chat · shared context/ }));
+   await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+   expect(screen.queryByLabelText("Exact API chat disclosure")).toBeNull();
+   expect(screen.queryByText("Retained answer canary")).toBeNull();
+@@ -283,7 +283,7 @@ describe("prepared disclosure release and same-intent recovery", () => {
+    return reply(progress);
+   });
+   render(<ProviderChatPanel workspaceId={id.workspace} projectId={id.project} onReview={onReview} />);
+-  fireEvent.click(screen.getByRole("button", { name: /Saved API chat · workspace/ }));
++  fireEvent.click(screen.getByRole("button", { name: /Saved API chat · shared context/ }));
+   await screen.findByLabelText("Retained chat turns");
+   fireEvent.change(screen.getByLabelText("Retained chat turns"), { target: { value: id.turn } });
+   await screen.findByRole("button", { name: "Review exact draft submittal" });
+diff --git a/openplan/src/test/reference-count-projection-guard.test.ts b/openplan/src/test/reference-count-projection-guard.test.ts
+index 8d40548c0..9a928a409 100644
+--- a/openplan/src/test/reference-count-projection-guard.test.ts
++++ b/openplan/src/test/reference-count-projection-guard.test.ts
+@@ -6,6 +6,7 @@ import { collectSupabaseSelectSites, type SupabaseSelectSite } from "./supabase-
+ import { loadSchemaInventory } from "./migrations/schema-inventory";
+ import { MODEL_LINK_TARGETS } from "@/lib/models/link-targets";
+ import { PROJECT_JURISDICTION_COLUMNS } from "@/lib/projects/project-jurisdiction";
++import { CHAT_PROJECTION } from "@/lib/assistant/provider-chat-task";
+ 
+ /**
+  * REGRESSION GUARD — a query may not name a column the table might not have.
+@@ -128,6 +129,45 @@ function checkableSites(): SupabaseSelectSite[] {
+ }
+ 
+ describe("reference count projections", () => {
++  it("checks every saved-chat frozen projection at its actual table and expression", () => {
++    const sites = selectSites.filter(site => site.file === "src/lib/assistant/provider-chat-projection.ts");
++    expect(sites.map(({ table, projectionExpression, projection }) => ({ table, projectionExpression, projection }))).toEqual([
++      { table: "workspace_members", projectionExpression: "CHAT_PROJECTION.membership", projection: CHAT_PROJECTION.membership },
++      { table: "workspaces", projectionExpression: "CHAT_PROJECTION.workspace", projection: CHAT_PROJECTION.workspace },
++      { table: "projects", projectionExpression: "CHAT_PROJECTION.project", projection: CHAT_PROJECTION.project },
++      { table: "projects", projectionExpression: "CHAT_PROJECTION.index", projection: CHAT_PROJECTION.index },
++    ]);
++    for (const site of sites) {
++      expect(site.projection).not.toBeNull();
++      expect(projectionColumns(site.projection!).filter(column => !schema.hasColumn(site.table!, column))).toEqual([]);
++    }
++  });
++
++  it("resolves imported frozen literal properties but keeps mutable and computed properties unknown", () => {
++    const directory = mkdtempSync(path.join(tmpdir(), "openplan-frozen-projection-"));
++    const file = path.join(directory, "reader.ts");
++    try {
++      writeFileSync(path.join(directory, "columns.ts"), `
++        export const FROZEN = Object.freeze({ project: "id, workspace_id", computed: makeColumns() });
++        export const MUTABLE = { project: "id" };
++        export const SPREAD = Object.freeze({ project: "id", ...other });
++        export const GETTER = Object.freeze({ get project() { return "id"; } });
++      `);
++      writeFileSync(file, `
++        import { FROZEN, MUTABLE, SPREAD, GETTER } from "./columns";
++        db.from("projects").select(FROZEN.project);
++        db.from("projects").select(FROZEN.computed);
++        db.from("projects").select(FROZEN.missing);
++        db.from("projects").select(MUTABLE.project);
++        db.from("projects").select(SPREAD.project);
++        db.from("projects").select(GETTER.project);
++      `);
++      expect(collectSupabaseSelectSites({ files: [file] }).map(site => site.projection)).toEqual(["id, workspace_id", null, null, null, null, null]);
++      writeFileSync(file, `import { FROZEN } from "./columns"; function read(FROZEN) { db.from("projects").select(FROZEN.project); }`);
++      expect(collectSupabaseSelectSites({ files: [file] }).map(site => site.projection)).toEqual([null]);
++    } finally { rmSync(directory, { recursive: true, force: true }); }
++  });
++
+   it("resolves the Safety seed's complete acquisition projection against the schema", () => {
+     const sites = selectSites.filter((site) =>
+       site.file === "src/app/api/funding-opportunities/[opportunityId]/application/safety-seed/route.ts" &&
+diff --git a/openplan/src/test/supabase-call-sites.ts b/openplan/src/test/supabase-call-sites.ts
+index 978594927..7fa767771 100644
+--- a/openplan/src/test/supabase-call-sites.ts
++++ b/openplan/src/test/supabase-call-sites.ts
+@@ -625,18 +625,20 @@ export function collectSupabaseSelectSites(options: CollectOptions = {}): Supaba
+      */
+     const literalProjection = (argument: ts.Node): string | null => {
+       if (ts.isStringLiteralLike(argument)) return argument.text;
+-      if (!ts.isIdentifier(argument)) return null;
++      const property = ts.isPropertyAccessExpression(argument) && ts.isIdentifier(argument.expression) ? argument : null;
++      const identifier = property ? property.expression as ts.Identifier : ts.isIdentifier(argument) ? argument : null;
++      if (!identifier) return null;
+ 
+-      const declaration = lookup(declarations, argument.text, argument.getStart(source));
++      const declaration = lookup(declarations, identifier.text, argument.getStart(source));
+       if (!declaration) {
+-        if (localNames.has(argument.text)) return null;
++        if (localNames.has(identifier.text)) return null;
+         // Read direct named exports without executing a module. Computed values,
+         // mutable bindings, packages and re-exports remain unknown.
+         for (const statement of source.statements) {
+           if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
+           const clause = statement.importClause;
+           if (!clause || clause.isTypeOnly || !clause.namedBindings || !ts.isNamedImports(clause.namedBindings)) continue;
+-          const binding = clause.namedBindings.elements.find((entry) => !entry.isTypeOnly && entry.name.text === argument.text);
++          const binding = clause.namedBindings.elements.find((entry) => !entry.isTypeOnly && entry.name.text === identifier.text);
+           if (!binding) continue;
+           const specifier = statement.moduleSpecifier.text;
+           const base = specifier.startsWith("@/") ? path.join(SRC_DIR, specifier.slice(2))
+@@ -651,13 +653,27 @@ export function collectSupabaseSelectSites(options: CollectOptions = {}): Supaba
+             if (!ts.isVariableStatement(exported) || !(exported.declarationList.flags & ts.NodeFlags.Const) ||
+               !exported.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)) continue;
+             const value = exported.declarationList.declarations.find((entry) => ts.isIdentifier(entry.name) && entry.name.text === exportedName)?.initializer;
+-            if (value && ts.isStringLiteralLike(value)) return value.text;
++            if (!property && value && ts.isStringLiteralLike(value)) return value.text;
++            // A frozen object's own literal property is fixed too. Do not infer
++            // values through spreads, getters, mutable objects or computed keys.
++            if (property && value && ts.isCallExpression(value) && value.arguments.length === 1 &&
++              ts.isPropertyAccessExpression(value.expression) && ts.isIdentifier(value.expression.expression) &&
++              value.expression.expression.text === "Object" && value.expression.name.text === "freeze") {
++              const object = value.arguments[0];
++              if (!ts.isObjectLiteralExpression(object) || object.properties.some((entry) =>
++                !ts.isPropertyAssignment(entry) || !ts.isIdentifier(entry.name))) return null;
++              const entries = object.properties.filter((entry) => ts.isPropertyAssignment(entry) && entry.name.getText(imported) === property.name.text);
++              if (entries.length !== 1) return null;
++              const entry = entries[0];
++              return ts.isPropertyAssignment(entry) && ts.isStringLiteralLike(entry.initializer) ? entry.initializer.text : null;
++            }
+           }
+           return null;
+         }
+         return null;
+       }
+ 
++      if (property) return null;
+       const text = declaration.initializer.trim();
+       const quoted = text.match(/^(["'`])([\s\S]*)\1$/);
+       // A template literal with an interpolation is not a fixed projection.
+diff --git a/openplan/src/test/workspace-write-role-gate-guard.test.ts b/openplan/src/test/workspace-write-role-gate-guard.test.ts
+index 955ced1c9..a0dbd0e80 100644
+--- a/openplan/src/test/workspace-write-role-gate-guard.test.ts
++++ b/openplan/src/test/workspace-write-role-gate-guard.test.ts
+@@ -146,6 +146,7 @@ const UNGATED_BY_DESIGN: Record<string, string> = {
+   "assistant/chat/route.ts": "reads context and answers; performs no workspace write",
+   "assistant/providers/connections/route.ts": "personal scoped connection state only; current project membership checked in SQL; no business effect",
+   "assistant/providers/turns/route.ts": "personal retained answers and draft proposals only; current project membership checked in SQL; effects require the existing separately authorized action route",
++  "assistant/providers/chat/route.ts": "cookie-session disclosure consent and personal chat custody only; current source access is rechecked before release; proposals require separate human approval and the original role-gated business route",
+   "assistant/providers/native/route.ts": "project-scoped bearer capability with current membership checks; retains private answers, never executes business actions",
+   "map-packages/connector/route.ts": "project-scoped connector bearer, no session; every SQL function re-checks that the requester still holds owner, admin or member, and the only writes are the package's own state and files",
+ 
+@@ -184,6 +185,18 @@ function mutatingWorkspaceRoutes(): RouteFile[] {
+ }
+ 
+ describe("every mutating workspace route authorizes by ROLE, not by row visibility", () => {
++  it("limits the saved-chat exception to its four personal disclosure and custody commands", () => {
++    const route = mutatingWorkspaceRoutes().find(candidate => candidate.id === "assistant/providers/chat/route.ts");
++    expect(route).toBeDefined();
++    const executable = route!.source.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, "");
++    const command = executable.match(/const command = z\.discriminatedUnion\("operation", \[([\s\S]*?)\n\]\);/);
++    expect(command).not.toBeNull();
++    expect([...command![1].matchAll(/operation:\s*z\.literal\("([^"]+)"\)/g)].map(match => match[1]))
++      .toEqual(["prepare", "accept", "drive", "cancel"]);
++    expect(Object.keys(UNGATED_BY_DESIGN).filter(id => id.startsWith("assistant/providers/chat/")))
++      .toEqual(["assistant/providers/chat/route.ts"]);
++  });
++
+   it("calls the GTFS human gate in write mode and returns refusal before command dispatch", () => {
+     const routes = mutatingWorkspaceRoutes();
+     for (const [id, command] of [

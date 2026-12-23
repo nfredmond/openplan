@@ -1,0 +1,14 @@
+worktree: t3-507902a1
+branch: work/award-invoice-modal-source-correction-20261019-r1
+HEAD: bae4c3196ca753e368928e030399900ba810500a
+HEAD on a remote: yes
+
+On branch work/award-invoice-modal-source-correction-20261019-r1
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+	modified:   docs/reviews/2026-10-18-award-condition-handoff/STATUS.md
+	modified:   openplan/src/components/invoicing/invoice-record-composer.tsx
+	modified:   openplan/src/test/invoice-record-composer-award-terms.test.tsx
+
+no changes added to commit (use "git add" and/or "git commit -a")

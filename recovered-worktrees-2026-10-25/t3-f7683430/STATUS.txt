@@ -1,0 +1,38 @@
+worktree: t3-f7683430
+branch: t3/aerial-direct-photo-intake-design
+HEAD: 981446636dc28a2ac61cfeb676e0156bdfbf22b9
+HEAD on a remote: yes
+
+On branch t3/aerial-direct-photo-intake-design
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+	modified:   openplan/docs/SELF_HOSTING.md
+	modified:   openplan/src/app/api/aerial/missions/[missionId]/imagery/[imageryId]/route.ts
+	modified:   openplan/src/app/api/aerial/missions/[missionId]/imagery/route.ts
+	modified:   openplan/src/components/aerial/aerial-imagery-panel.tsx
+	modified:   openplan/src/lib/aerial/imagery.ts
+	modified:   openplan/src/lib/workspaces/storage-quota.ts
+	modified:   openplan/src/test/aerial-imagery-exif.test.ts
+	modified:   openplan/src/test/aerial-imagery-item-routes.test.ts
+	modified:   openplan/src/test/aerial-imagery-route.test.ts
+	modified:   openplan/src/test/every-api-route-has-a-caller.test.ts
+	modified:   openplan/src/test/refused-aerial-actions-stay-refused.test.ts
+	modified:   openplan/src/test/workspace-account-limits-rls.test.ts
+	modified:   openplan/vercel.json
+
+Untracked files:
+  (use "git add <file>..." to include in what will be committed)
+	openplan/src/app/api/aerial/missions/[missionId]/imagery/uploads/
+	openplan/src/app/api/cron/sweep-aerial-photo-intakes/
+	openplan/src/lib/aerial/imagery-intake.ts
+	openplan/src/lib/aerial/imagery-upload-client.ts
+	openplan/src/test/aerial-imagery-panel.test.tsx
+	openplan/src/test/aerial-photo-intake-migration.test.ts
+	openplan/src/test/aerial-photo-intake-rls-live.test.ts
+	openplan/src/test/aerial-photo-intake-routes.test.ts
+	openplan/src/test/aerial-photo-intake.test.ts
+	openplan/src/test/aerial-photo-upload-client.test.ts
+	openplan/supabase/migrations/20261019174746_aerial_photo_intakes.sql
+
+no changes added to commit (use "git add" and/or "git commit -a")

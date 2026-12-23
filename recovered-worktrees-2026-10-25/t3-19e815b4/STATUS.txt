@@ -1,0 +1,29 @@
+worktree: t3-19e815b4
+branch: t3/pr365-non-sql-integration-repair
+HEAD: d9e5f78de31aef6db38febe53c36cba58f9e4313
+HEAD on a remote: yes
+
+On branch t3/pr365-non-sql-integration-repair
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+	modified:   .github/workflows/rls-isolation.yml
+	modified:   docs/reviews/2026-10-21-a0-api-chat-source/IMPLEMENTATION.md
+	modified:   openplan/.env.example
+	modified:   openplan/package.json
+	modified:   openplan/src/app/api/assistant/providers/chat/intents/route.ts
+	modified:   openplan/src/app/api/assistant/providers/chat/route.ts
+	modified:   openplan/src/components/assistant/provider-chat-panel.tsx
+	modified:   openplan/src/test/app-copilot.test.tsx
+	modified:   openplan/src/test/migrations/no-destructive-migration.test.ts
+	modified:   openplan/src/test/package-scripts-resolve.test.ts
+	modified:   openplan/src/test/provider-chat-panel.test.tsx
+	modified:   openplan/src/test/reference-count-projection-guard.test.ts
+	modified:   openplan/src/test/supabase-call-sites.ts
+	modified:   openplan/src/test/workspace-write-role-gate-guard.test.ts
+
+Untracked files:
+  (use "git add <file>..." to include in what will be committed)
+	openplan/src/test/provider-chat-route-audit.test.ts
+
+no changes added to commit (use "git add" and/or "git commit -a")

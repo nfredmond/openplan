@@ -1,0 +1,963 @@
+diff --git a/openplan/src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx b/openplan/src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx
+index c2c5a9c5e..085f34006 100644
+--- a/openplan/src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx
++++ b/openplan/src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx
+@@ -74,6 +74,7 @@ const REPORT_HEADER_ANCHORS = [
+ ] as const;
+ 
+ type ReportStandardDetailProps = {
++  guidedComparison?: ComponentProps<typeof ReportDetailControls>["guidedComparison"];
+   /**
+    * The page's query string. The active tab is read out of it here rather than
+    * passed separately, so there is exactly one place that decides which tab a
+@@ -123,6 +124,7 @@ type ReportStandardDetailProps = {
+ };
+ 
+ export function ReportStandardDetail({
++  guidedComparison,
+   searchParams,
+   unreadableByTab,
+   report,
+@@ -283,6 +285,7 @@ export function ReportStandardDetail({
+           fundingSummary={fundingSummaryDigest}
+           modelRunOptions={citeableModelRuns}
+           citedModelRunIds={citedModelRunIds}
++          guidedComparison={guidedComparison}
+           agreementEvidence={agreementEvidence}
+           agreementCorridorSelections={agreementCorridorSelections}
+           aerialOrthoCatalog={aerialOrthoCatalog}
+diff --git a/openplan/src/app/(app)/reports/[reportId]/page.tsx b/openplan/src/app/(app)/reports/[reportId]/page.tsx
+index 956a8b4f2..a397fdef9 100644
+--- a/openplan/src/app/(app)/reports/[reportId]/page.tsx
++++ b/openplan/src/app/(app)/reports/[reportId]/page.tsx
+@@ -1,4 +1,6 @@
+ import { reportJurisdictionState } from "@/lib/reports/jurisdiction-freshness";
++import { objectRecord, readGuidedComparisonSelection, type GuidedComparisonSelectionV1 } from "@/lib/reports/guided-comparison";
++import { verifyGuidedComparisonReport } from "@/lib/reports/guided-comparison-server";
+ import { getReportPacketFreshness } from "@/lib/reports/catalog";
+ import { artifactGenerationWritebackIsCurrent } from "@/lib/reports/report-registry-freshness";
+ import { notFound, redirect } from "next/navigation";
+@@ -375,6 +377,22 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
+   const typedRunCitations = buildTypedRunCitations(reportRunLinks, citedModelRuns, citedCountyRuns);
+   const citedModelRunIdsInOrder = typedRunCitations.filter((citation) => citation.kind === "model").map((citation) => citation.runId);
+   const agreementPanel = project ? await loadReportDualDemandAgreementPanel({ supabase, modelRunIds: citedModelRunIdsInOrder, workspaceId: report.workspace_id, projectId: project.id, reportMetadata: report.metadata_json }) : { evidence: [], selections: [] };
++  let guidedSelection: GuidedComparisonSelectionV1 | null = null;
++  let guidedProblem: string | null = null;
++  try {
++    guidedSelection = readGuidedComparisonSelection(report.metadata_json);
++    if (guidedSelection && project) await verifyGuidedComparisonReport({ client: supabase,
++      workspaceId: report.workspace_id, projectId: project.id, reportType: report.report_type,
++      snapshotId: guidedSelection.snapshotId, saved: guidedSelection });
++    else if (guidedSelection) throw new Error("The selected comparison has no project target.");
++  } catch (error) {
++    guidedProblem = error instanceof Error ? error.message : "The selected comparison could not be verified.";
++  }
++  const guidedPanel = project && report.report_type === "analysis_summary" ? {
++    projectId: project.id, snapshotId: guidedSelection?.snapshotId ?? null,
++    bindingSha256: guidedSelection?.bindingSha256 ?? null, problem: guidedProblem,
++    includedRunIds: guidedSelection?.payload.sources.map((source) => source.runId) ?? [],
++  } : undefined;
+   const aerialOrthoCatalog = project ? await loadReportAerialOrthoCatalog({ supabase, workspaceId: report.workspace_id, projectId: project.id }) : { state: "absent" as const, layers: [], notes: [] };
+   const safetyIngestOptionsResult = project
+     ? await loadReportSafetyIngestOptions(supabase, report.workspace_id, project.id)
+@@ -1045,6 +1063,12 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
+     sourceContext ? evidenceChainSummary : null
+   );
+   const driftItems: DriftItem[] = [];
++  const frozenGuided = objectRecord(latestArtifact?.metadata_json?.guidedComparisonSelectionV1);
++  if (guidedSelection || frozenGuided || guidedProblem) driftItems.push({ key: "guided_comparison", label: "Selected guided comparison",
++    status: guidedProblem || frozenGuided?.bindingSha256 !== guidedSelection?.bindingSha256 ? "updated" : "unchanged",
++    detail: guidedProblem ?? (frozenGuided?.bindingSha256 !== guidedSelection?.bindingSha256
++      ? "The saved report selection differs from the retained artifact. Historical downloads keep their original comparison."
++      : "The selected four outputs, KPI receipts, assumptions, population and artifact bytes match the saved binding.") });
+ 
+   const packetGeneratedAt = latestArtifact?.generated_at ?? report.generated_at;
+   const artifactSafetyDriftItem = buildArtifactSafetyReadDriftItem(latestArtifact?.metadata_json);
+@@ -1276,6 +1300,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
+     sourceContext,
+     driftedSourceCount: driftedItems.length,
+     comparisonAggregate: currentReportComparisonAggregate,
++    guidedComparison: guidedPanel ? { selected: Boolean(guidedSelection), problem: guidedProblem } : undefined,
+     fundingSnapshot,
+     datasetOutputContexts,
+     // Refresh-log rows are operator-recorded, never executed by OpenPlan; a
+@@ -1288,6 +1313,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
+     <>
+     <PlanningContextStripForProject requestedProjectId={query.projectId} project={project} error={projectResult.error} className="mb-4" /><ReportReadFailureDisclosure reads={reads} />
+     <ReportStandardDetail
++      guidedComparison={guidedPanel}
+       searchParams={query}
+       unreadableByTab={buildReportUnreadableByTab({ artifactsUnreadable, sectionsUnreadable, projectRecordsUnreadable: projectRecordReadFailures.size > 0, stageGatesUnreadable: Boolean(stageGateLiveReadFailure), crashEvidenceUnreadable: Boolean(safetyEvidenceLiveReadFailure) })}
+       report={report}
+diff --git a/openplan/src/app/api/reports/[reportId]/generate/route.ts b/openplan/src/app/api/reports/[reportId]/generate/route.ts
+index 450a9d978..7ad357751 100644
+--- a/openplan/src/app/api/reports/[reportId]/generate/route.ts
++++ b/openplan/src/app/api/reports/[reportId]/generate/route.ts
+@@ -34,6 +34,8 @@ import {
+ } from "@/lib/safety/high-injury-network-loader";
+ import { ACS_YEAR } from "@/lib/data-sources/census";
+ import { NextRequest, NextResponse } from "next/server";
++import { readGuidedComparisonSelection, includeGuidedScenarioBasis, type GuidedComparisonSelectionV1 } from "@/lib/reports/guided-comparison";
++import { verifyGuidedComparisonReport } from "@/lib/reports/guided-comparison-server";
+ import { z } from "zod";
+ import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
+ import { createApiAuditLogger } from "@/lib/observability/audit";
+@@ -689,6 +691,18 @@ export async function POST(request: NextRequest, context: RouteContext) {
+       );
+     }
+ 
++    let guidedComparison: GuidedComparisonSelectionV1 | null = null;
++    try {
++      const saved = readGuidedComparisonSelection(report.metadata_json);
++      if (saved) {
++        if (!report.project_id || report.rtp_cycle_id || report.engagement_campaign_id) throw new Error("Guided comparisons require a project analysis summary.");
++        guidedComparison = await verifyGuidedComparisonReport({ client: supabase, workspaceId: report.workspace_id,
++          projectId: report.project_id, reportType: report.report_type, snapshotId: saved.snapshotId, saved });
++      }
++    } catch (error) {
++      return NextResponse.json({ error: error instanceof Error ? error.message : "The selected guided comparison could not be verified." }, { status: 409 });
++    }
++
+     if (report.rtp_cycle_id) {
+       const [workspaceResult, cycleResult, sectionsResult] = await Promise.all([
+         supabase.from("workspaces").select("id, name").eq("id", report.workspace_id).maybeSingle(),
+@@ -1910,9 +1924,11 @@ export async function POST(request: NextRequest, context: RouteContext) {
+     const runIds = reportRunLinkRows
+       .map((item) => item.run_id)
+       .filter((value): value is string => Boolean(value));
+-    const citedModelRunIds = reportRunLinkRows
++    const manualModelRunIds = reportRunLinkRows
+       .map((item) => item.model_run_id ?? null)
+       .filter((value): value is string => Boolean(value));
++    const guidedRunIds = new Set(guidedComparison?.payload.sources.map((source) => source.runId) ?? []);
++    const citedModelRunIds = [...new Set([...manualModelRunIds, ...guidedRunIds])];
+     const citedCountyRunIds = reportRunLinkRows
+       .map((item) => item.county_run_id ?? null)
+       .filter((value): value is string => Boolean(value));
+@@ -1994,12 +2010,17 @@ export async function POST(request: NextRequest, context: RouteContext) {
+     // weaker one here. Best-effort: a failed claim read marks every row
+     // `claimReadFailed`, so the packet says the tier COULD NOT BE READ rather
+     // than that no claim decision exists.
+-    const citedModelRuns = await withCitedModelRunClaimTiers(
++    const manualCitedModelRuns = await withCitedModelRunClaimTiers(
+       supabase,
+       reportRunLinkRows
+-        .map((item) => (item.model_run_id ? citedModelRunMap.get(item.model_run_id) ?? null : null))
++        .map((item) => (item.model_run_id && !guidedRunIds.has(item.model_run_id) ? citedModelRunMap.get(item.model_run_id) ?? null : null))
+         .filter((item): item is NonNullable<typeof item> => Boolean(item))
+     );
++    const citedModelRuns = [...manualCitedModelRuns, ...(guidedComparison?.payload.sources ?? []).map((source) => ({
++      ...citedModelRunMap.get(source.runId)!,
++      claimStatus: source.decision.claim_status as import("@/lib/models/evidence-backbone").ModelingClaimStatus,
++      claimReadFailed: false,
++    }))];
+     const citedCountyRuns = reportRunLinkRows
+       .map((item) => (item.county_run_id ? citedCountyRunMap.get(item.county_run_id) ?? null : null))
+       .filter((item): item is NonNullable<typeof item> => Boolean(item));
+@@ -2104,7 +2125,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
+       return NextResponse.json({ error: "Failed to load scenario provenance" }, { status: 500 });
+     }
+ 
+-    const scenarioSetLinks = scenarioSetLinksResult.data;
++    const scenarioSetLinks = includeGuidedScenarioBasis(scenarioSetLinksResult.data, guidedComparison);
+     // Same refusal as the RTP branch, for the same reason: `modelingEvidence`
+     // becomes a COUNT and a claim-tier list in a packet an agency hands a
+     // funder, and a zero derived from a failed read is indistinguishable from a
+@@ -2578,6 +2599,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
+       modelingEvidence,
+       citedModelRuns,
+       dualDemandAgreementSnapshotsV1,
++      guidedComparison,
+       aerialOrthoPreview: frozenAerial?.status === "verified"
+         ? { snapshot: frozenAerial.snapshot, imageSrc: "" }
+         : null,
+@@ -2626,6 +2648,16 @@ export async function POST(request: NextRequest, context: RouteContext) {
+ 
+     let artifactStoragePath: string | null = null;
+     let pdfEngine: ReportPdfEngine | null = null;
++    async function recheckGuidedBeforeStorage(): Promise<NextResponse | null> {
++      if (!guidedComparison) return null;
++      try {
++        await verifyGuidedComparisonReport({ client: supabase, workspaceId: report.workspace_id,
++          projectId: report.project_id!, reportType: report.report_type, snapshotId: guidedComparison.snapshotId, saved: guidedComparison });
++        return null;
++      } catch (error) {
++        return NextResponse.json({ error: error instanceof Error ? error.message : "The selected comparison changed before storage." }, { status: 409 });
++      }
++    }
+     const reportTitleForPdf = typeof report.title === "string" && report.title.trim()
+       ? report.title.trim()
+       : "OpenPlan report";
+@@ -2645,6 +2677,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
+         });
+       }
+       const pdfBuffer = Buffer.from(rendered.bytes);
++      const guidedRefusal = await recheckGuidedBeforeStorage();
++      if (guidedRefusal) return guidedRefusal;
+       const storagePath = `${report.workspace_id}/${report.id}/${artifactId}.pdf`;
+       const notStored = await storeReportArtifactFile({
+         serviceSupabase,
+@@ -2659,6 +2693,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
+       artifactStoragePath = storagePath;
+     } else {
+       const storagePath = `${report.workspace_id}/${report.id}/${artifactId}.html`;
++      const guidedRefusal = await recheckGuidedBeforeStorage();
++      if (guidedRefusal) return guidedRefusal;
+       // Storage bucket allowlists compare the media type literally. Charset
+       // belongs on the download response, not in the stored object's type.
+       const notStored = await storeReportArtifactFile({
+@@ -2674,6 +2710,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
+       artifactStoragePath = storagePath;
+     }
+     const artifactMetadata = {
++      ...(guidedComparison ? { guidedComparisonSelectionV1: guidedComparison } : {}),
+       safetyPlanSnapshotV1,
+       generationWriteback: null,
+       metadata_schema_version: "2026-04",
+@@ -2708,6 +2745,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
+           runName: run.run_name,
+           stage: run.stage,
+         })),
++        guidedComparisonSelectionV1: guidedComparison,
+         scenarioSetLinkCount: scenarioSetLinks.length,
+         scenarioSetLinks,
+         scenarioSpineSummary,
+diff --git a/openplan/src/app/api/reports/[reportId]/route.ts b/openplan/src/app/api/reports/[reportId]/route.ts
+index 5aec5bb7f..16ef27b0d 100644
+--- a/openplan/src/app/api/reports/[reportId]/route.ts
++++ b/openplan/src/app/api/reports/[reportId]/route.ts
+@@ -7,6 +7,8 @@ import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
+ import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
+ import { loadReportAccess as sharedLoadReportAccess } from "@/lib/reports/api";
+ import { REPORT_SUMMARY_MAX_LENGTH, REPORT_TITLE_MAX_LENGTH } from "@/lib/reports/text-limits";
++import { guidedComparisonRequestSchema, verifyGuidedComparisonReport } from "@/lib/reports/guided-comparison-server";
++import { writeGuidedComparisonSelection, type GuidedComparisonSelectionV1 } from "@/lib/reports/guided-comparison";
+ import {
+   loadReportDualDemandAgreements,
+   readAgreementCorridorSelections,
+@@ -43,6 +45,7 @@ const patchReportSchema = z
+     // Typed evidence citations (report_runs.model_run_id / county_run_id);
+     // each replaces only its own kind.
+     modelRunIds: z.array(z.string().uuid()).max(20).optional(),
++    guidedComparisonSelectionV1: guidedComparisonRequestSchema,
+     agreementCorridorSelections: z
+       .array(
+         z.object({
+@@ -335,6 +338,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
+       {
+         report: access.report,
+         agreementCorridorSelections: readAgreementCorridorSelections(access.report.metadata_json),
++        guidedComparisonSelectionV1: access.report.metadata_json?.guidedComparisonSelectionV1 ?? null,
+         aerialOrthoSelections: readReportAerialOrthoSelections(access.report.metadata_json),
+         safetyIngestSelections: readReportSafetyIngestSelections(access.report.metadata_json),
+         project,
+@@ -588,6 +592,19 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
+       }
+     }
+ 
++    let guidedSelection: GuidedComparisonSelectionV1 | null | undefined;
++    if (parsed.data.guidedComparisonSelectionV1 !== undefined) {
++      guidedSelection = null;
++      if (parsed.data.guidedComparisonSelectionV1) {
++        if (!access.report.project_id) return NextResponse.json({ error: "Guided comparisons require a project analysis summary." }, { status: 400 });
++        try {
++          guidedSelection = await verifyGuidedComparisonReport({ client: access.supabase, workspaceId: access.report.workspace_id,
++            projectId: access.report.project_id, reportType: access.report.report_type ?? "", snapshotId: parsed.data.guidedComparisonSelectionV1.snapshotId });
++        } catch (error) {
++          return NextResponse.json({ error: error instanceof Error ? error.message : "Guided comparison could not be verified." }, { status: 409 });
++        }
++      }
++    }
+     const reportUpdate: Record<string, unknown> = {};
+     if (parsed.data.title !== undefined) {
+       reportUpdate.title = parsed.data.title;
+@@ -611,6 +628,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
+       reportUpdate.status = parsed.data.status;
+     }
+     let nextReportMetadata: unknown = access.report.metadata_json;
++    if (guidedSelection !== undefined) nextReportMetadata = writeGuidedComparisonSelection(nextReportMetadata, guidedSelection);
+     if (parsed.data.agreementCorridorSelections || parsed.data.modelRunIds) {
+       nextReportMetadata = writeAgreementCorridorSelections(
+         nextReportMetadata,
+@@ -629,7 +647,14 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
+     if (nextReportMetadata !== access.report.metadata_json) reportUpdate.metadata_json = nextReportMetadata;
+ 
+     if (Object.keys(reportUpdate).length > 0) {
+-      const { error: updateError } = await access.supabase.from("reports").update(reportUpdate).eq("id", access.report.id);
++      const update = access.supabase.from("reports").update(reportUpdate).eq("id", access.report.id);
++      // Selection and its four derived citations have one metadata authority.
++      // A concurrent metadata save must not lose unrelated evidence selections.
++      const writesMetadata = Object.hasOwn(reportUpdate, "metadata_json");
++      const metadataMatched = !writesMetadata ? update : access.report.metadata_json === null
++        ? update.is("metadata_json", null) : update.eq("metadata_json", JSON.stringify(access.report.metadata_json ?? {}));
++      const updateResult = !writesMetadata ? await update : await metadataMatched.select("id").maybeSingle();
++      const updateError = updateResult.error;
+ 
+       if (updateError) {
+         audit.error("report_update_failed", {
+@@ -639,6 +664,9 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
+         });
+         return NextResponse.json({ error: "Failed to update report" }, { status: 500 });
+       }
++      if (writesMetadata && !("data" in updateResult && updateResult.data)) {
++        return NextResponse.json({ error: "The report changed while its evidence was being saved. Reopen and review the current selections." }, { status: 409 });
++      }
+     }
+ 
+     if (parsed.data.runIds) {
+@@ -795,6 +823,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
+       {
+         success: true,
+         reportId: access.report.id,
++        guidedComparisonSelectionV1: guidedSelection === undefined ? access.report.metadata_json?.guidedComparisonSelectionV1 ?? null : guidedSelection,
+         agreementCorridorSelections: finalAgreementSelections,
+         aerialOrthoSelections: finalAerialOrthoSelections,
+         safetyIngestSelections: finalSafetyIngestSelections,
+diff --git a/openplan/src/app/api/reports/route.ts b/openplan/src/app/api/reports/route.ts
+index 14cc2df62..aeb75b20b 100644
+--- a/openplan/src/app/api/reports/route.ts
++++ b/openplan/src/app/api/reports/route.ts
+@@ -13,6 +13,8 @@ import {
+ import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
+ import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
+ import { REPORT_SUMMARY_MAX_LENGTH, REPORT_TITLE_MAX_LENGTH } from "@/lib/reports/text-limits";
++import { guidedComparisonRequestSchema, verifyGuidedComparisonReport } from "@/lib/reports/guided-comparison-server";
++import { writeGuidedComparisonSelection, type GuidedComparisonSelectionV1 } from "@/lib/reports/guided-comparison";
+ 
+ const reportsFilterSchema = z.object({
+   projectId: z.string().uuid().optional(),
+@@ -34,6 +36,7 @@ const createReportSchema = z
+     // Typed evidence citations: worker model runs and county validation runs
+     // a packet cites directly (report_runs.model_run_id / county_run_id).
+     modelRunIds: z.array(z.string().uuid()).max(20).optional(),
++    guidedComparisonSelectionV1: guidedComparisonRequestSchema,
+     countyRunIds: z.array(z.string().uuid()).max(20).optional(),
+     sections: z
+       .array(
+@@ -337,6 +340,17 @@ export async function POST(request: NextRequest) {
+       return NextResponse.json({ error: "Workspace access denied" }, { status: 403 });
+     }
+ 
++    let guidedSelection: GuidedComparisonSelectionV1 | null = null;
++    if (parsed.data.guidedComparisonSelectionV1) {
++      if (target.kind !== "project") return NextResponse.json({ error: "Guided comparisons require a project analysis summary." }, { status: 400 });
++      try {
++        guidedSelection = await verifyGuidedComparisonReport({ client: supabase, workspaceId: target.workspaceId,
++          projectId: target.id, reportType: parsed.data.reportType, snapshotId: parsed.data.guidedComparisonSelectionV1.snapshotId });
++      } catch (error) {
++        return NextResponse.json({ error: error instanceof Error ? error.message : "Guided comparison could not be verified." }, { status: 409 });
++      }
++    }
++
+     if (target.kind === "project" && runIds.length > 0) {
+       const { data: runRows, error: runError } = await supabase
+         .from("runs")
+@@ -467,7 +481,7 @@ export async function POST(request: NextRequest) {
+                 detail: "Created RTP packet record.",
+               },
+             }
+-          : {},
++          : guidedSelection ? writeGuidedComparisonSelection({}, guidedSelection) : {},
+     };
+ 
+     let reportInsertResult = await supabase
+diff --git a/openplan/src/components/reports/report-creator.tsx b/openplan/src/components/reports/report-creator.tsx
+index 6b8d0c940..f02554bce 100644
+--- a/openplan/src/components/reports/report-creator.tsx
++++ b/openplan/src/components/reports/report-creator.tsx
+@@ -1,4 +1,5 @@
+ "use client";
++import { GuidedComparisonPicker } from "@/components/reports/guided-comparison-picker";
+ 
+ /**
+  * Making a new report packet, as three questions instead of a wall of fields.
+@@ -174,6 +175,7 @@ function formatValidationSummary(value: Record<string, unknown> | null) {
+ }
+ 
+ type ReportFlowValues = {
++  guidedSnapshotId: string | null;
+   projectId: string;
+   reportType: ReportType;
+   title: string;
+@@ -213,6 +215,7 @@ export function ReportCreator({
+         modelingCountyRuns
+       ),
+       runIds: [],
++      guidedSnapshotId: null,
+     }),
+     [initialProject, modelingCountyRuns]
+   );
+@@ -236,6 +239,7 @@ export function ReportCreator({
+     const workspaceId = projects.find((project) => project.id === nextProjectId)?.workspace_id ?? null;
+     flow.setValues({
+       projectId: nextProjectId,
++      guidedSnapshotId: null,
+       runIds: flow.values.runIds.filter((runId) =>
+         runs.some((run) => run.id === runId && (!workspaceId || run.workspace_id === workspaceId))
+       ),
+@@ -377,6 +381,7 @@ export function ReportCreator({
+         hint: "Optional. You can attach analysis later, and a report with nothing attached simply makes no modelling claims.",
+         fields: [
+           { name: "modelingCountyRunId", label: "Modeling evidence" },
++          { name: "guidedSnapshotId", label: "Saved guided comparison" },
+           { name: "runIds", label: "Linked analysis runs" },
+         ],
+         render: (flowState) => {
+@@ -407,6 +412,9 @@ export function ReportCreator({
+ 
+           return (
+             <>
++              {project && flowState.values.reportType === "analysis_summary" ? <GuidedComparisonPicker
++                projectId={project.id} value={flowState.values.guidedSnapshotId}
++                onChange={(snapshotId) => flowState.setValue("guidedSnapshotId", snapshotId)} /> : null}
+               <div className="space-y-2">
+                 <div className="flex items-center justify-between gap-3">
+                   <label
+@@ -533,6 +541,8 @@ export function ReportCreator({
+             (project ? defaultReportTitle(project.name, values.reportType) : values.title),
+           summary: values.summary,
+           reportType: values.reportType,
++          ...(values.reportType === "analysis_summary" && values.guidedSnapshotId
++            ? { guidedComparisonSelectionV1: { snapshotId: values.guidedSnapshotId } } : {}),
+           runIds: values.runIds,
+           ...(values.modelingCountyRunId
+             ? { modelingCountyRunId: values.modelingCountyRunId }
+diff --git a/openplan/src/components/reports/report-detail-controls.tsx b/openplan/src/components/reports/report-detail-controls.tsx
+index 542a46594..e92ba0f3d 100644
+--- a/openplan/src/components/reports/report-detail-controls.tsx
++++ b/openplan/src/components/reports/report-detail-controls.tsx
+@@ -1,6 +1,8 @@
+ "use client";
+ 
+ import { useState } from "react";
++import { GuidedComparisonPicker } from "@/components/reports/guided-comparison-picker";
++import type { GuidedComparisonSelectionV1 } from "@/lib/reports/guided-comparison";
+ import { useRouter } from "next/navigation";
+ import { AlertTriangle, Check, FileCog, Loader2, Save, WandSparkles } from "lucide-react";
+ import { Button } from "@/components/ui/button";
+@@ -37,6 +39,7 @@ export type ReportSafetyIngestOption = {
+ };
+ 
+ type ReportDraft = {
++  guidedSnapshotId: string | null;
+   title: string;
+   summary: string;
+   status: string;
+@@ -93,6 +96,7 @@ export function ReportDetailControls({
+   safetyIngestOptions = [],
+   safetyIngestSelections = [],
+   initialSafetyIngestId = null,
++  guidedComparison,
+ }: {
+   report: {
+     id: string;
+@@ -132,8 +136,11 @@ export function ReportDetailControls({
+   safetyIngestOptions?: ReportSafetyIngestOption[];
+   safetyIngestSelections?: ReportSafetyIngestSelection[];
+   initialSafetyIngestId?: string | null;
++  guidedComparison?: { projectId: string; snapshotId: string | null; bindingSha256: string | null; problem: string | null; includedRunIds: string[] };
+ }) {
+   const router = useRouter();
++  const [guidedSnapshotId, setGuidedSnapshotId] = useState(guidedComparison?.snapshotId ?? null);
++  const [resealGuided, setResealGuided] = useState(false);
+   const [title, setTitle] = useState(report.title);
+   const [summary, setSummary] = useState(report.summary ?? "");
+   const [status, setStatus] = useState(report.status);
+@@ -152,6 +159,7 @@ export function ReportDetailControls({
+   // A carried selection is a draft, not saved evidence. Only a successful save
+   // advances this baseline; later edits stay pending even if a save is in flight.
+   const [savedDraft, setSavedDraft] = useState<ReportDraft>(() => ({
++    guidedSnapshotId: guidedComparison?.snapshotId ?? null,
+     title: report.title.trim(),
+     summary: (report.summary ?? "").trim(),
+     status: report.status,
+@@ -161,6 +169,7 @@ export function ReportDetailControls({
+     safetyIngestId: safetyIngestSelections[0]?.ingestId ?? null,
+   }));
+   const draft = {
++    guidedSnapshotId,
+     title: title.trim(),
+     summary: summary.trim(),
+     status,
+@@ -171,6 +180,8 @@ export function ReportDetailControls({
+     safetyIngestId: selectedSafetyIngestId,
+   };
+   const hasUnsavedChanges = draft.title !== savedDraft.title
++    || draft.guidedSnapshotId !== savedDraft.guidedSnapshotId
++    || resealGuided
+     || draft.summary !== savedDraft.summary
+     || draft.status !== savedDraft.status
+     || !sameIdSet(draft.modelRunIds, savedDraft.modelRunIds)
+@@ -228,6 +239,8 @@ export function ReportDetailControls({
+           title: draft.title,
+           summary: draft.summary || null,
+           status,
++          ...(resealGuided || draft.guidedSnapshotId !== savedDraft.guidedSnapshotId
++            ? { guidedComparisonSelectionV1: draft.guidedSnapshotId ? { snapshotId: draft.guidedSnapshotId } : null } : {}),
+           ...(modelRunSelectionChanged ? { modelRunIds: selectedModelRunIds } : {}),
+           ...(agreementSelectionChanged || modelRunSelectionChanged
+             ? { agreementCorridorSelections: finalAgreementSelections }
+@@ -241,12 +254,14 @@ export function ReportDetailControls({
+         }),
+       });
+ 
+-      const payload = (await response.json()) as { error?: string };
++      const payload = (await response.json()) as { error?: string; guidedComparisonSelectionV1?: GuidedComparisonSelectionV1 | null };
+       if (!response.ok) {
+         throw new Error(payload.error || "Failed to update report");
+       }
+ 
+-      setSavedDraft(draft);
++      setSavedDraft({ ...draft, guidedSnapshotId: payload.guidedComparisonSelectionV1 === undefined
++        ? draft.guidedSnapshotId : payload.guidedComparisonSelectionV1?.snapshotId ?? null });
++      setResealGuided(false);
+       router.refresh();
+     } catch (submitError) {
+       setError(
+@@ -319,6 +334,14 @@ export function ReportDetailControls({
+       {metadataOnly ? <p className="mt-3 text-sm text-muted-foreground">Changes here update the title, summary and filing status. Saved file contents stay unchanged.</p> : null}
+       <form className="mt-5 space-y-4" onSubmit={handleSave}>
+         <fieldset disabled={isGenerating} className="space-y-4">
++        {!metadataOnly && guidedComparison ? <div className="space-y-2">
++          <GuidedComparisonPicker projectId={guidedComparison.projectId} value={guidedSnapshotId} onChange={setGuidedSnapshotId} />
++          {guidedComparison.bindingSha256 ? <p className="break-all text-sm">Saved comparison binding SHA-256: {guidedComparison.bindingSha256}</p> : null}
++          {guidedComparison.includedRunIds.length ? <p className="break-all text-sm">Included by the saved comparison: {guidedComparison.includedRunIds.join(", ")}. These citations follow the snapshot selection.</p> : null}
++          {guidedComparison.problem ? <p role="alert">{guidedComparison.problem} Historical files retain their original bytes. Clear or review and save the selection before generating again.</p> : null}
++          {guidedComparison.problem && guidedSnapshotId ? <Button type="button" variant="outline" onClick={() => setResealGuided(true)}>Review and save this exact snapshot again</Button> : null}
++          {guidedComparison.problem ? <Button type="button" variant="outline" onClick={() => { setGuidedSnapshotId(null); setResealGuided(true); }}>Clear saved comparison selection</Button> : null}
++        </div> : null}
+         {/* Title */}
+         <div className="space-y-1.5">
+           <label
+diff --git a/openplan/src/lib/reports/api.ts b/openplan/src/lib/reports/api.ts
+index ecb956dce..6a91f1459 100644
+--- a/openplan/src/lib/reports/api.ts
++++ b/openplan/src/lib/reports/api.ts
+@@ -48,6 +48,7 @@ type QueryClientLike = {
+ };
+ 
+ export type ReportRegistryRow = {
++  metadata_json?: Record<string, unknown> | null;
+   id: string;
+   workspace_id: string;
+   project_id: string | null;
+@@ -81,7 +82,7 @@ export type ReportRegistryRow = {
+ };
+ 
+ const REPORT_REGISTRY_COLUMNS =
+-  "id, workspace_id, project_id, rtp_cycle_id, title, report_type, status, summary, generated_at, latest_artifact_kind, created_at, updated_at, projects(id, name), rtp_cycles(id, title, updated_at)";
++  "id, workspace_id, project_id, rtp_cycle_id, title, report_type, status, summary, generated_at, latest_artifact_kind, metadata_json, created_at, updated_at, projects(id, name), rtp_cycles(id, title, updated_at)";
+ 
+ const REPORT_REGISTRY_COLUMNS_WITH_CAMPAIGN = `${REPORT_REGISTRY_COLUMNS}, engagement_campaign_id, engagement_campaigns(id, title), land_use_plan_id, land_use_plans(id, title)`;
+ 
+diff --git a/openplan/src/lib/reports/generation-readiness.ts b/openplan/src/lib/reports/generation-readiness.ts
+index 66138c22d..8f51bd091 100644
+--- a/openplan/src/lib/reports/generation-readiness.ts
++++ b/openplan/src/lib/reports/generation-readiness.ts
+@@ -242,6 +242,7 @@ export function buildReportGenerationReadiness(input: {
+   sourceContext: Record<string, unknown> | null;
+   driftedSourceCount: number;
+   comparisonAggregate?: ReportComparisonSnapshotAggregate | null;
++  guidedComparison?: { selected: boolean; problem: string | null };
+   fundingSnapshot?: ReportFundingSnapshot | null;
+   datasetOutputContexts?: DatasetDependentOutputContext[];
+   /**
+@@ -306,7 +307,16 @@ export function buildReportGenerationReadiness(input: {
+ 
+   const checks = [
+     sourceContextCheck,
+-    comparisonContextCheck(input.comparisonAggregate),
++    input.guidedComparison?.problem ? {
++      id: "comparison_context" as const, label: "Selected guided comparison", status: "blocked" as const,
++      statusLabel: "Selected evidence cannot be verified", detail: input.guidedComparison.problem,
++      nextAction: "Review and save the exact comparison again, or clear the selection. Historical artifacts remain available.",
++    } : input.guidedComparison?.selected ? {
++      id: "comparison_context" as const, label: "Selected guided comparison", status: "ready" as const,
++      statusLabel: "Exact four-output selection verified",
++      detail: "The selected snapshot supplies separate worker outputs. Analysis Studio attachments are not required for this comparison.",
++      nextAction: "Generate after reviewing the retained assumptions and scientific caveats.",
++    } : comparisonContextCheck(input.comparisonAggregate),
+     fundingCheck(fundingProfileScan, fundingSnapshotIncomplete),
+     dataLineageCheck(dataLineageSummary, input.refreshLogNote ?? null),
+   ];
+diff --git a/openplan/src/lib/reports/html.ts b/openplan/src/lib/reports/html.ts
+index 12b07b671..012bbeef6 100644
+--- a/openplan/src/lib/reports/html.ts
++++ b/openplan/src/lib/reports/html.ts
+@@ -1,4 +1,6 @@
+ import type { AttemptInstrument } from "@/lib/models/attempt-instrument-read";
++import type { GuidedComparisonSelectionV1 } from "@/lib/reports/guided-comparison";
++import { guidedComparisonReportMarkup } from "@/lib/reports/guided-comparison-html";
+ import { buildSourceTransparency } from "@/lib/analysis/source-transparency";
+ import { getManagedRunModeDefinition } from "@/lib/models/run-modes";
+ import {
+@@ -250,6 +252,7 @@ export type ReportGenerationData = {
+   safetyActionPlan?: SafetyActionPlanSectionDraft | { kind: "stale_acquisition" } | null;
+   /** Optional so pre-typed-evidence callers keep working; absent reads as none. */
+   citedModelRuns?: ReportCitedModelRun[];
++  guidedComparison?: GuidedComparisonSelectionV1 | null;
+   dualDemandAgreementSnapshotsV1?: DualDemandAgreementSnapshotV1[];
+   aerialOrthoPreview?: {
+     snapshot: FrozenReportAerialOrthoSnapshotV1;
+@@ -1779,7 +1782,8 @@ function sectionMarkup(sectionKey: string, data: ReportGenerationData): string {
+   }
+ 
+   if (sectionKey === "run_summaries" || sectionKey === "analysis_summaries") {
+-    const citedModelRuns = data.citedModelRuns ?? [];
++    const guidedIds = new Set(data.guidedComparison?.payload.sources.map((source) => source.runId) ?? []);
++    const citedModelRuns = (data.citedModelRuns ?? []).filter((run) => !guidedIds.has(run.id));
+     const citedCountyRuns = data.citedCountyRuns ?? [];
+     const runCards = [
+       ...data.runs.map((run) => runMarkup(run)),
+@@ -2048,6 +2052,7 @@ export function buildReportHtml(data: ReportGenerationData): string {
+       )}
+       ${evidenceChainMarkup(evidenceChainSummary)}
+       ${jurisdictionReadinessMarkup(data.jurisdictionReadiness)}
++      ${guidedComparisonReportMarkup(data.guidedComparison)}
+       ${modelingEvidenceMarkup(data.modelingEvidence)}
+       ${reportEvidenceDescriptorMarkup(data)}
+       ${dualDemandAgreementMarkup(data.dualDemandAgreementSnapshotsV1 ?? [])}
+diff --git a/openplan/src/lib/reports/report-registry-freshness.ts b/openplan/src/lib/reports/report-registry-freshness.ts
+index b2408c7db..0e5fc2f31 100644
+--- a/openplan/src/lib/reports/report-registry-freshness.ts
++++ b/openplan/src/lib/reports/report-registry-freshness.ts
+@@ -1,6 +1,7 @@
+ import { getReportPacketFreshness, resolveReportPacketSourceUpdatedAt, type ReportJurisdictionState } from "./catalog";
+ import { PACKET_FRESHNESS_LABELS } from "./packet-labels";
+ import type { ReportDriftSummary } from "./source-review-posture";
++import { guidedReportCanonicalJson, readGuidedComparisonSelection } from "./guided-comparison";
+ 
+ function asRecord(value: unknown): Record<string, unknown> | null {
+   return value && typeof value === "object" && !Array.isArray(value)
+@@ -103,11 +104,25 @@ export function resolveTrackedReportSourceUpdatedAt(input: {
+ 
+ /** Shared row adapter keeps overview and registry writeback handling consistent. */
+ export function resolveReportPacketRowFreshness(
+-  report: { latest_artifact_kind: string | null; generated_at: string | null; updated_at: string },
++  report: { latest_artifact_kind: string | null; generated_at: string | null; updated_at: string; metadata_json?: Record<string, unknown> | null },
+   artifact: { generated_at: string; metadata_json: Record<string, unknown> | null } | null | undefined,
+   jurisdictionState?: ReportJurisdictionState,
+ ) {
+   const generatedAt = artifact?.generated_at ?? report.generated_at;
++  if (generatedAt && report.metadata_json !== undefined) {
++    try {
++      readGuidedComparisonSelection(report.metadata_json);
++      readGuidedComparisonSelection(artifact?.metadata_json);
++    } catch {
++      return { label: PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED, tone: "warning" as const,
++        detail: "A saved guided comparison binding is unavailable or unsupported. Reopen the report to review it. Historical files remain available." };
++    }
++  }
++  if (generatedAt && report.metadata_json !== undefined && guidedReportCanonicalJson(report.metadata_json?.guidedComparisonSelectionV1 ?? null) !==
++      guidedReportCanonicalJson(artifact?.metadata_json?.guidedComparisonSelectionV1 ?? null)) {
++    return { label: PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED, tone: "warning" as const,
++      detail: "The saved guided comparison differs from the retained artifact. Reopen the report to verify current evidence before generating again. Historical files keep their original comparison." };
++  }
+   const writebackCurrent = artifactGenerationWritebackIsCurrent(artifact?.metadata_json, report.updated_at);
+   return getReportPacketFreshness({ latestArtifactKind: report.latest_artifact_kind, generatedAt,
+     generationWritebackCurrent: writebackCurrent, jurisdictionState,
+diff --git a/openplan/src/test/create-forms-report-creator-project-change.test.tsx b/openplan/src/test/create-forms-report-creator-project-change.test.tsx
+index 297e4f8ff..8a95e8f79 100644
+--- a/openplan/src/test/create-forms-report-creator-project-change.test.tsx
++++ b/openplan/src/test/create-forms-report-creator-project-change.test.tsx
+@@ -104,6 +104,26 @@ function back() {
+ }
+ 
+ describe("ReportCreator: moving the project moves the workspace", () => {
++  it("prunes an explicit comparison even when moving to another project in the same workspace", async () => {
++    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => new Response(JSON.stringify(init?.method === "POST" ? { reportId: "report-x" }
++      : { options: [{ id: "saved-snapshot", projectId: url.includes("project-b") ? "project-b" : "project-a", label: "Saved exact comparison" }] }), { status: init?.method === "POST" ? 201 : 200 }));
++    render(<ReportCreator projects={PROJECTS.map((project) => ({ ...project, workspace_id: WS_A }))} runs={[]} />);
++    open(); next();
++    fireEvent.change(sheet().getByLabelText("Report type"), { target: { value: "analysis_summary" } });
++    next();
++    await waitFor(() => expect(sheet().getByRole("option", { name: /Saved exact comparison/ })).toBeInTheDocument());
++    expect(sheet().getByLabelText("Saved baseline and build comparison")).toHaveValue("");
++    fireEvent.change(sheet().getByLabelText("Saved baseline and build comparison"), { target: { value: "saved-snapshot" } });
++    back(); back();
++    fireEvent.change(sheet().getByLabelText(/^project$/i), { target: { value: "project-b" } });
++    next(); next();
++    expect(sheet().getByLabelText("Saved baseline and build comparison")).toHaveValue("");
++    fireEvent.click(sheet().getByRole("button", { name: /create report/i }));
++    await waitFor(() => expect(fetchMock.mock.calls.some((call) => (call as [string, RequestInit])[1]?.method === "POST")).toBe(true));
++    const posted = fetchMock.mock.calls.find((call) => (call as [string, RequestInit])[1]?.method === "POST") as [string, RequestInit];
++    expect(JSON.parse(String(posted[1].body))).toMatchObject({ projectId: "project-b", reportType: "analysis_summary" });
++    expect(JSON.parse(String(posted[1].body)).guidedComparisonSelectionV1).toBeUndefined();
++  });
+   beforeEach(() => {
+     vi.clearAllMocks();
+     fetchMock.mockResolvedValue(
+diff --git a/openplan/src/test/report-artifact-download-route.test.ts b/openplan/src/test/report-artifact-download-route.test.ts
+index 3daa5176e..91e3c1170 100644
+--- a/openplan/src/test/report-artifact-download-route.test.ts
++++ b/openplan/src/test/report-artifact-download-route.test.ts
+@@ -122,6 +122,15 @@ describe("GET /api/reports/[reportId]/artifacts/[artifactId]/download", () => {
+     );
+   });
+ 
++  it("keeps an authorized historical PDF downloadable when the current comparison cannot be verified", async () => {
++    reportRow = { ...reportRow, project_id: "66666666-6666-4666-8666-666666666666", report_type: "analysis_summary",
++      metadata_json: { guidedComparisonSelectionV1: { version: 999, snapshotId: "missing-current-source" } } };
++    const response = await downloadArtifact(request(), ctx());
++    expect(response.status).toBe(307);
++    expect(createSignedUrlMock).toHaveBeenCalledWith(`${WORKSPACE_ID}/${REPORT_ID}/${ARTIFACT_ID}.pdf`, 900, expect.any(Object));
++    expect(fromMock.mock.calls.every(([table]) => ["reports", "workspace_members", "report_artifacts"].includes(table))).toBe(true);
++  });
++
+   it("returns 401 when unauthenticated", async () => {
+     authGetUserMock.mockResolvedValue({ data: { user: null } });
+     expect((await downloadArtifact(request(), ctx())).status).toBe(401);
+@@ -230,6 +239,15 @@ describe("GET /api/reports/[reportId]/artifacts/[artifactId]/download", () => {
+       expect(createSignedUrlMock).not.toHaveBeenCalled();
+     });
+ 
++    it("returns the exact retained HTML despite an invalid current comparison selection", async () => {
++      reportRow = { ...reportRow, metadata_json: { guidedComparisonSelectionV1: { version: 999 } } };
++      artifactRow = { ...artifactRow, metadata_json: { htmlContent: "<h1>Retained original</h1><p>Exact 450,909.6; prototype only.</p>" } };
++      const response = await downloadArtifact(request(), ctx());
++      expect(response.status).toBe(200);
++      expect(await response.text()).toBe("<h1>Retained original</h1><p>Exact 450,909.6; prototype only.</p>");
++      expect(createSignedUrlMock).not.toHaveBeenCalled();
++    });
++
+     it("says a recorded artifact has no file rather than 404ing as if it did not exist", async () => {
+       artifactRow = { ...(artifactRow as object), artifact_kind: "pdf", metadata_json: {} };
+ 
+diff --git a/openplan/src/test/report-detail-route.test.ts b/openplan/src/test/report-detail-route.test.ts
+index 4a1b10c11..bd44dc88f 100644
+--- a/openplan/src/test/report-detail-route.test.ts
++++ b/openplan/src/test/report-detail-route.test.ts
+@@ -2,6 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
+ import { NextRequest } from "next/server";
+ 
+ const createClientMock = vi.fn();
++const verifyGuidedReportMock = vi.fn();
++vi.mock("@/lib/reports/guided-comparison-server", async (importOriginal) => ({
++  ...await importOriginal<typeof import("@/lib/reports/guided-comparison-server")>(),
++  verifyGuidedComparisonReport: (...args: unknown[]) => verifyGuidedReportMock(...args),
++}));
+ const createApiAuditLoggerMock = vi.fn();
+ const authGetUserMock = vi.fn();
+ 
+@@ -147,6 +152,11 @@ import { GET as getReportDetail, PATCH as patchReportDetail } from "@/app/api/re
+ describe("/api/reports/[reportId]", () => {
+   beforeEach(() => {
+     vi.clearAllMocks();
++    verifyGuidedReportMock.mockReset();
++    const updated = { data: { id: "11111111-1111-4111-8111-111111111111" }, error: null };
++    const metadataQuery = { select: vi.fn(() => ({ maybeSingle: async () => updated })) };
++    reportUpdateEqMock.mockReset().mockReturnValue({ eq: vi.fn(() => metadataQuery), is: vi.fn(() => metadataQuery),
++      then: (resolve: (value: typeof updated) => unknown) => Promise.resolve(updated).then(resolve) });
+ 
+     createApiAuditLoggerMock.mockReturnValue(mockAudit);
+     authGetUserMock.mockResolvedValue({
+@@ -361,6 +371,42 @@ describe("/api/reports/[reportId]", () => {
+     );
+   }
+ 
++  it("saves, reopens, keeps on omission, and explicitly clears the sealed selection", async () => {
++    const previous = { unrelated: "retained", aerialOrthoSelections: [] };
++    const row = { id: "11111111-1111-4111-8111-111111111111", workspace_id: "33333333-3333-4333-8333-333333333333",
++      project_id: "44444444-4444-4444-8444-444444444444", report_type: "analysis_summary", metadata_json: previous };
++    reportMaybeSingleMock.mockResolvedValue({ data: row, error: null });
++    const selection = { version: 1, snapshotId: "99999999-9999-4999-8999-999999999999", bindingSha256: "a".repeat(64), payload: { source: "server" } };
++    verifyGuidedReportMock.mockResolvedValue(selection);
++    const compareMetadata = vi.fn(() => ({ select: vi.fn(() => ({ maybeSingle: vi.fn(async () => ({ data: { id: row.id }, error: null })) })) }));
++    reportUpdateEqMock.mockImplementation(() => ({ eq: compareMetadata }));
++    const saved = await patchWith({ guidedComparisonSelectionV1: { snapshotId: selection.snapshotId } });
++    expect(saved.status).toBe(200);
++    expect(await saved.json()).toMatchObject({ guidedComparisonSelectionV1: selection });
++    expect(reportUpdateMock).toHaveBeenLastCalledWith({ metadata_json: { ...previous, guidedComparisonSelectionV1: selection } });
++    expect(compareMetadata).toHaveBeenCalledWith("metadata_json", JSON.stringify(previous));
++    expect(reportRunsDeleteMock).not.toHaveBeenCalled();
++    expect(reportRunsInsertMock).not.toHaveBeenCalled();
++    row.metadata_json = { ...previous, guidedComparisonSelectionV1: selection } as typeof previous;
++    const reopened = await getReportDetail(new NextRequest("http://localhost/api/reports/1"), { params: Promise.resolve({ reportId: row.id }) });
++    expect(await reopened.json()).toMatchObject({ guidedComparisonSelectionV1: selection });
++    reportUpdateEqMock.mockResolvedValue({ error: null });
++    await patchWith({ title: "Ordinary metadata edit" });
++    expect(reportUpdateMock).toHaveBeenLastCalledWith({ title: "Ordinary metadata edit" });
++    reportUpdateEqMock.mockImplementation(() => ({ eq: compareMetadata }));
++    const cleared = await patchWith({ guidedComparisonSelectionV1: null });
++    expect(cleared.status).toBe(200);
++    expect(reportUpdateMock).toHaveBeenLastCalledWith({ metadata_json: { ...previous, guidedComparisonSelectionV1: null } });
++  });
++
++  it("refuses a concurrent selection save rather than overwriting newer metadata", async () => {
++    const compareMetadata = vi.fn(() => ({ select: vi.fn(() => ({ maybeSingle: vi.fn(async () => ({ data: null, error: null })) })) }));
++    reportUpdateEqMock.mockImplementation(() => ({ eq: compareMetadata }));
++    const response = await patchWith({ guidedComparisonSelectionV1: null });
++    expect(response.status).toBe(409);
++    expect(reportRunsDeleteMock).not.toHaveBeenCalled();
++  });
++
+   it("PATCH saves a safety action plan against the acquisition it selects", async () => {
+     safetyIngestInMock.mockResolvedValueOnce({ data: [{ id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" }], error: null });
+     const response = await patchWith({
+diff --git a/openplan/src/test/report-generate-route.test.ts b/openplan/src/test/report-generate-route.test.ts
+index a96c68854..fcc848576 100644
+--- a/openplan/src/test/report-generate-route.test.ts
++++ b/openplan/src/test/report-generate-route.test.ts
+@@ -1,4 +1,10 @@
+ import { buildSafetySeedPreview } from "@/lib/grants/ss4a-safety-seed";
++import { guidedReportSelectionFixture } from "@/test/fixtures/guided-report-evidence";
++const verifyGuidedReportMock = vi.hoisted(() => vi.fn());
++vi.mock("@/lib/reports/guided-comparison-server", async (importOriginal) => ({
++  ...await importOriginal<typeof import("@/lib/reports/guided-comparison-server")>(),
++  verifyGuidedComparisonReport: (...args: unknown[]) => verifyGuidedReportMock(...args),
++}));
+ import { SAFETY_PLAN_PERSISTENCE_VERSION, type SafetyPlanPersistence } from "@/lib/reports/safety-plan-persistence";
+ import { safetySeedFixture } from "./fixtures/grants/safety-seed";
+ import { readSafetyPlanSnapshot } from "@/lib/reports/safety-plan-snapshot";
+@@ -709,6 +715,7 @@ function reportNamesCountyRun(overrides: Record<string, unknown> = {}) {
+ describe("POST /api/reports/[reportId]/generate", () => {
+   beforeEach(() => {
+     vi.clearAllMocks();
++    verifyGuidedReportMock.mockReset();
+     safetyRoadReadMock.mockReset().mockResolvedValue({ data: [], error: null });
+     safetyRoadWriteMock.mockReset().mockResolvedValue({ error: null });
+     tigerRoadsMock.mockReset().mockResolvedValue({ roads: [], coverageLimit: "No source road fixture", sourceVintage: null });
+@@ -1083,6 +1090,53 @@ describe("POST /api/reports/[reportId]/generate", () => {
+     });
+   });
+ 
++  it("freezes the verified selection, derives four citations, and passes the comparison to ordinary report HTML", async () => {
++    const selection = guidedReportSelectionFixture();
++    reportNamesCountyRun({ report_type: "analysis_summary", modeling_county_run_id: null, metadata_json: { guidedComparisonSelectionV1: selection } });
++    reportRunsOrderMock.mockResolvedValueOnce({ data: [], error: null });
++    modelRunsInMock.mockResolvedValueOnce({ data: selection.payload.sources.map((source) => ({ id: source.runId, run_title: `${source.method} ${source.role}`,
++      engine_key: source.method === "aequilibrae" ? "aequilibrae" : "behavioral_demand", status: "succeeded", result_summary_json: {} })), error: null });
++    verifyGuidedReportMock.mockResolvedValue(selection);
++    const response = await postGenerate(new NextRequest("http://localhost/api/reports/1/generate", { method: "POST", headers: { "content-type": "application/json" },
++      body: JSON.stringify({ format: "html" }) }), { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) });
++    expect(response.status).toBe(200);
++    expect(verifyGuidedReportMock).toHaveBeenCalledTimes(2);
++    expect(verifyGuidedReportMock).toHaveBeenCalledWith(expect.objectContaining({ saved: selection, snapshotId: selection.snapshotId,
++      workspaceId: "33333333-3333-4333-8333-333333333333", projectId: "44444444-4444-4444-8444-444444444444" }));
++    const inserted = artifactsInsertMock.mock.calls.at(-1)![0];
++    expect(inserted.metadata_json).toMatchObject({ guidedComparisonSelectionV1: selection,
++      sourceContext: { citedModelRunCount: 4, scenarioSetLinkCount: 1, guidedComparisonSelectionV1: selection } });
++    expect(inserted.metadata_json!.htmlContent).toContain("450,909.6");
++    expect(inserted.metadata_json!.htmlContent).toContain("398,090.6");
++    expect(inserted.metadata_json!.htmlContent).not.toContain("No KPI summary");
++  });
++
++  it.each(["unknown version", "unverifiable evidence"])("refuses %s before storing a new artifact", async (reason) => {
++    const selection = guidedReportSelectionFixture();
++    reportNamesCountyRun({ report_type: "analysis_summary", metadata_json: { guidedComparisonSelectionV1: reason === "unknown version" ? { ...selection, version: 2 } : selection } });
++    verifyGuidedReportMock.mockRejectedValue(new Error("Selected artifact hash changed"));
++    const response = await postGenerate(new NextRequest("http://localhost/api/reports/1/generate", { method: "POST", headers: { "content-type": "application/json" },
++      body: JSON.stringify({ format: "html" }) }), { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) });
++    expect(response.status).toBe(409);
++    expect(serviceStorageUploadMock).not.toHaveBeenCalled();
++    expect(artifactsInsertMock).not.toHaveBeenCalled();
++  });
++
++  it("refuses evidence that changes after assembly and before storage", async () => {
++    const selection = guidedReportSelectionFixture();
++    reportNamesCountyRun({ report_type: "analysis_summary", modeling_county_run_id: null, metadata_json: { guidedComparisonSelectionV1: selection } });
++    reportRunsOrderMock.mockResolvedValueOnce({ data: [], error: null });
++    modelRunsInMock.mockResolvedValueOnce({ data: selection.payload.sources.map((source) => ({ id: source.runId, run_title: source.method,
++      engine_key: source.method === "aequilibrae" ? "aequilibrae" : "behavioral_demand", status: "succeeded", result_summary_json: {} })), error: null });
++    verifyGuidedReportMock.mockResolvedValueOnce(selection).mockRejectedValueOnce(new Error("Source changed before storage"));
++    const response = await postGenerate(new NextRequest("http://localhost/api/reports/1/generate", { method: "POST", headers: { "content-type": "application/json" },
++      body: JSON.stringify({ format: "html" }) }), { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) });
++    expect(response.status).toBe(409);
++    expect(verifyGuidedReportMock).toHaveBeenCalledTimes(2);
++    expect(serviceStorageUploadMock).not.toHaveBeenCalled();
++    expect(artifactsInsertMock).not.toHaveBeenCalled();
++  });
++
+   it("reads the report revision and joins completed writeback to the generated artifact", async () => {
+     const response = await postGenerate(new NextRequest("http://localhost/api/reports/1/generate", {
+       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ format: "html" }),
+diff --git a/openplan/src/test/report-unsaved-generation.test.tsx b/openplan/src/test/report-unsaved-generation.test.tsx
+index a3c485125..fff0c1584 100644
+--- a/openplan/src/test/report-unsaved-generation.test.tsx
++++ b/openplan/src/test/report-unsaved-generation.test.tsx
+@@ -29,6 +29,25 @@ beforeEach(() => { invokeGenerate = undefined; fetchMock.mockReset().mockImpleme
+ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+ 
+ describe("Report draft custody", () => {
++  it("requires saving an explicit comparison before its actual generate handler can run", async () => {
++    const snapshotId = "77777777-7777-4777-8777-777777777777";
++    fetchMock.mockImplementation(async (_url, init) => init?.method === "PATCH"
++      ? new Response(JSON.stringify({ guidedComparisonSelectionV1: { version: 1, snapshotId } }), { status: 200 })
++      : new Response(JSON.stringify({ options: [{ id: snapshotId, projectId: "project", label: "Exact comparison" }] }), { status: 200 }));
++    render(<ReportDetailControls report={report} guidedComparison={{ projectId: "project", snapshotId: null, bindingSha256: null, problem: null, includedRunIds: [] }} />);
++    await screen.findByRole("option", { name: /Exact comparison/ });
++    expect(screen.getByLabelText("Saved baseline and build comparison")).toHaveValue("");
++    fireEvent.change(screen.getByLabelText("Saved baseline and build comparison"), { target: { value: snapshotId } });
++    expect(generate()).toBeDisabled();
++    await act(async () => { await invokeGenerate!(); });
++    expect(fetchMock.mock.calls.some((call) => String(call[0]).endsWith("/generate"))).toBe(false);
++    fireEvent.click(save());
++    await waitFor(() => expect(generate()).toBeEnabled());
++    const savedCall = fetchMock.mock.calls.find((call) => call[1]?.method === "PATCH")!;
++    expect(JSON.parse(String(savedCall[1]?.body))).toMatchObject({ guidedComparisonSelectionV1: { snapshotId } });
++    expect(JSON.parse(String(savedCall[1]?.body)).guidedComparisonSelectionV1.payload).toBeUndefined();
++  });
++
+   it.each([
+     ["Title", "New title"], ["Summary", "New summary"], ["Status", "archived"],
+   ])("requires saving a changed %s on its own", async (label, value) => {
+diff --git a/openplan/src/test/reports-route.test.ts b/openplan/src/test/reports-route.test.ts
+index ce65e45b4..987344c3c 100644
+--- a/openplan/src/test/reports-route.test.ts
++++ b/openplan/src/test/reports-route.test.ts
+@@ -2,6 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
+ import { NextRequest } from "next/server";
+ 
+ const createClientMock = vi.fn();
++const verifyGuidedReportMock = vi.fn();
++vi.mock("@/lib/reports/guided-comparison-server", async (importOriginal) => ({
++  ...await importOriginal<typeof import("@/lib/reports/guided-comparison-server")>(),
++  verifyGuidedComparisonReport: (...args: unknown[]) => verifyGuidedReportMock(...args),
++}));
+ const createServiceRoleClientMock = vi.fn();
+ const createApiAuditLoggerMock = vi.fn();
+ const authGetUserMock = vi.fn();
+@@ -137,6 +142,7 @@ function jsonRequest(payload: unknown) {
+ describe("/api/reports", () => {
+   beforeEach(() => {
+     vi.clearAllMocks();
++    verifyGuidedReportMock.mockReset();
+     executionInsertMock.mockReset().mockResolvedValue({ error: null });
+     rtpCycleMaybeSingleMock.mockResolvedValue({ data: {
+       id: "77777777-7777-4777-8777-777777777777", workspace_id: "44444444-4444-4444-8444-444444444444",
+@@ -238,6 +244,35 @@ describe("/api/reports", () => {
+     });
+   });
+ 
++  it("creates an explicit server-sealed comparison without writing four duplicate citation rows", async () => {
++    const selection = { version: 1, snapshotId: "99999999-9999-4999-8999-999999999999", bindingSha256: "a".repeat(64), payload: { source: "server evidence" } };
++    verifyGuidedReportMock.mockResolvedValue(selection);
++    const response = await postReports(jsonRequest({ projectId: "33333333-3333-4333-8333-333333333333", reportType: "analysis_summary",
++      guidedComparisonSelectionV1: { snapshotId: selection.snapshotId } }));
++    expect(response.status).toBe(201);
++    expect(verifyGuidedReportMock).toHaveBeenCalledWith(expect.objectContaining({
++      workspaceId: "44444444-4444-4444-8444-444444444444", projectId: "33333333-3333-4333-8333-333333333333", reportType: "analysis_summary", snapshotId: selection.snapshotId,
++    }));
++    expect(reportsInsertMock).toHaveBeenCalledWith(expect.objectContaining({ metadata_json: { guidedComparisonSelectionV1: selection } }));
++    expect(reportRunsInsertMock).not.toHaveBeenCalled();
++  });
++
++  it("refuses client-computed comparison payloads and unknown versions before writing", async () => {
++    const response = await postReports(jsonRequest({ projectId: "33333333-3333-4333-8333-333333333333", reportType: "analysis_summary",
++      guidedComparisonSelectionV1: { snapshotId: "99999999-9999-4999-8999-999999999999", version: 2, payload: { value: 999 } } }));
++    expect(response.status).toBe(400);
++    expect(reportsInsertMock).not.toHaveBeenCalled();
++    expect(verifyGuidedReportMock).not.toHaveBeenCalled();
++  });
++
++  it("does not save an unverifiable selected comparison", async () => {
++    verifyGuidedReportMock.mockRejectedValue(new Error("Selected artifact hash changed"));
++    const response = await postReports(jsonRequest({ projectId: "33333333-3333-4333-8333-333333333333", reportType: "analysis_summary",
++      guidedComparisonSelectionV1: { snapshotId: "99999999-9999-4999-8999-999999999999" } }));
++    expect(response.status).toBe(409);
++    expect(reportsInsertMock).not.toHaveBeenCalled();
++  });
++
+   it("rejects invalid optional RTP approval before creating a report or its sections", async () => {
+     const request = jsonRequest({ rtpCycleId: "77777777-7777-4777-8777-777777777777", reportType: "board_packet" });
+     request.headers.set("x-openplan-assistant-execution-source", "planner_agent_quick_link");

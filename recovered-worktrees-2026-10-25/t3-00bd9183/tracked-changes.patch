@@ -1,0 +1,1424 @@
+diff --git a/openplan/src/app/(app)/grants/award-conditions/page.tsx b/openplan/src/app/(app)/grants/award-conditions/page.tsx
+index 53cb088a6..17d53fdfa 100644
+--- a/openplan/src/app/(app)/grants/award-conditions/page.tsx
++++ b/openplan/src/app/(app)/grants/award-conditions/page.tsx
+@@ -1,9 +1,15 @@
+ import Link from "next/link";
++import { moduleMetadata } from "@/lib/ui/page-title";
++import { SetupPendingNotice } from "@/components/ui/setup-pending-notice";
++import { OperatorDetail, READ_FAILURE_PLANNER_ACTION } from "@/components/ui/read-failure-notice";
++import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
+ import { createClient } from "@/lib/supabase/server";
+ import { ProjectFundingAwardCreator } from "@/components/projects/project-funding-award-creator";
+ import { AwardConditionHandoff } from "@/components/grants/award-condition-handoff";
+ import { HANDOFF_AWARD_SELECT } from "@/lib/grants/award-handoff";
+ 
++export const metadata = moduleMetadata("Award conditions");
++
+ export default async function AwardConditionsPage({ searchParams }: { searchParams: Promise<{ opportunityId?: string; awardId?: string }> }) {
+   const params = await searchParams; const client = await createClient();
+   const { data: { user } } = await client.auth.getUser();
+@@ -13,18 +19,21 @@ export default async function AwardConditionsPage({ searchParams }: { searchPara
+     const award = await client.from("funding_awards").select("id, funding_opportunity_id").eq("id", params.awardId).maybeSingle();
+     opportunityId = award.data?.funding_opportunity_id ?? undefined;
+   }
+-  if (!opportunityId) return <main className="module-page"><Link href="/grants">Back to Grants</Link><h1>Record award conditions</h1><p>Select the linked grant opportunity first. An unlinked award needs an explicit matching opportunity.</p></main>;
++  if (!opportunityId) return <main className="module-page"><Link href="/grants">Back to Grants</Link><h1>Save award conditions</h1><p>Select the linked grant opportunity first. An unlinked award needs an explicit matching opportunity.</p></main>;
+   const opportunity = await client.from("funding_opportunities").select("id, workspace_id, project_id, program_id, title, pursuit_kind, expected_award_amount").eq("id", opportunityId).maybeSingle();
+   const o = opportunity.data;
+   if (!o || opportunity.error || o.pursuit_kind !== "grant" || !o.project_id) return <p>Select a grant linked to a project. <Link href="/grants">Return to Grants</Link></p>;
+   const awards = await client.from("funding_awards").select(HANDOFF_AWARD_SELECT, { count: "exact" }).eq("workspace_id", o.workspace_id).eq("project_id", o.project_id).order("created_at");
+-  if (awards.error || awards.count !== awards.data?.length) return <p>Award conditions are unavailable. Apply the award-handoff migration and retry. No handoff was recorded.</p>;
++  if (awards.error || awards.count !== awards.data?.length) {
++    if (looksLikePendingSchema(awards.error?.message)) return <SetupPendingNotice consequence="Award conditions are unavailable. No handoff was saved.">Apply migration 20261018000003_award_condition_handoff, then retry.</SetupPendingNotice>;
++    return <main className="module-page"><p>Award conditions could not be read completely. No handoff was saved. {READ_FAILURE_PLANNER_ACTION}</p><OperatorDetail>{awards.error?.message ?? "The exact count does not match the returned award set."}</OperatorDetail></main>;
++  }
+   const available = awards.data.filter((a) => !a.funding_opportunity_id || a.funding_opportunity_id === o.id);
+   return <main className="module-page space-y-6">
+     <Link href="/grants?tab=awards">Back to Grants</Link>
+-    <header><h1 className="text-2xl font-semibold">Record award conditions</h1><p>{o.title}</p><p className="text-sm text-muted-foreground">Select the specific award. Review the application beside actual notice terms. Issuance, recipient acceptance and spending authorization remain separate.</p></header>
++    <header><h1 className="text-2xl font-semibold">Save award conditions</h1><p>{o.title}</p><p className="text-sm text-muted-foreground">Select the specific award. Review the application beside actual notice terms. Issuance, recipient acceptance and spending authorization remain separate.</p></header>
+     {available.map((a) => <AwardConditionHandoff key={a.id} awardId={a.id} opportunityId={o.id} title={a.title} initiallyOpen={a.id === params.awardId} />)}
+-    {!available.length ? <p>No matching award exists yet. Record it below, then select the returned award here.</p> : null}
++    {!available.length ? <p>No matching award exists yet. Add it below, then select the returned award here.</p> : null}
+     <ProjectFundingAwardCreator projectId={o.project_id} opportunityOptions={[{ id: o.id, title: o.title }]} defaultOpportunityId={o.id} defaultProgramId={o.program_id} titleLabel="Record another award" description="Multiple awards may fund the same opportunity and project. The creator remains separate from source-confirmed conditions." />
+   </main>;
+ }
+diff --git a/openplan/src/app/(app)/grants/page.tsx b/openplan/src/app/(app)/grants/page.tsx
+index 5fa0b5a9d..48dd9fba2 100644
+--- a/openplan/src/app/(app)/grants/page.tsx
++++ b/openplan/src/app/(app)/grants/page.tsx
+@@ -277,7 +277,7 @@ export default async function GrantsPage({
+     fundingAwardsData = legacyAwardsRead.data;
+   }
+ 
+-  if([opportunitiesRead,fundingAwardsRead,fundingInvoicesRead].some((r)=>!r.error && r.count!==r.data?.length))return <p>Complete grant funding records are unavailable. Totals remain unassessed.</p>;
++  if([opportunitiesRead,fundingAwardsRead,fundingInvoicesRead].some((r)=>!r.error && r.count!==r.data?.length))return <p>Complete grant funding details are unavailable. Totals remain unassessed.</p>;
+   /**
+    * WHAT COULD NOT BE READ ON THIS PAGE.
+    *
+diff --git a/openplan/src/app/(app)/programs/[programId]/page.tsx b/openplan/src/app/(app)/programs/[programId]/page.tsx
+index 7060cc586..e45159dfc 100644
+--- a/openplan/src/app/(app)/programs/[programId]/page.tsx
++++ b/openplan/src/app/(app)/programs/[programId]/page.tsx
+@@ -961,8 +961,8 @@ export default async function ProgramDetailPage({
+                           <div className="space-y-1.5">
+                             <div className="flex flex-wrap items-start justify-between gap-3">
+                               <h3 className="module-record-title text-[1.02rem]">{opportunity.title}</h3>
+-                              <Link className="text-sm underline" href={`/grants/award-conditions?opportunityId=${opportunity.id}`}>Record award conditions</Link>
+-                              {opportunity.has_source_backed_issuance?<p className="text-sm">Source-backed issuance recorded, independent of pursuit status.</p>:null}
++                              <Link className="text-sm underline" href={`/grants/award-conditions?opportunityId=${opportunity.id}`}>Save award conditions</Link>
++                              {opportunity.has_source_backed_issuance?<p className="text-sm">Source-backed issuance is documented, independent of pursuit status.</p>:null}
+                               <p className="module-record-stamp">Updated {formatProgramDateTime(opportunity.updated_at)}</p>
+                             </div>
+                             <p className="module-record-summary line-clamp-2">
+diff --git a/openplan/src/app/(app)/projects/[projectId]/_components/project-funding-panel.tsx b/openplan/src/app/(app)/projects/[projectId]/_components/project-funding-panel.tsx
+index 877ca2a3c..10545ed8d 100644
+--- a/openplan/src/app/(app)/projects/[projectId]/_components/project-funding-panel.tsx
++++ b/openplan/src/app/(app)/projects/[projectId]/_components/project-funding-panel.tsx
+@@ -456,7 +456,7 @@ export function ProjectFundingPanel({
+                       <div className="space-y-1.5">
+                         <div className="flex flex-wrap items-start justify-between gap-3">
+                           <h3 className="module-record-title">{award.title}</h3>
+-                          <Link className="text-sm underline" href={`/grants/award-conditions?awardId=${award.id}`}>Record award conditions and view history</Link>
++                          <Link className="text-sm underline" href={`/grants/award-conditions?awardId=${award.id}`}>Save award conditions and view history</Link>
+                           <p className="module-record-stamp">Updated {fmtDateTime(award.updated_at)}</p>
+                         </div>
+                         <p className="module-record-summary">{award.notes || "No award notes recorded yet."}</p>
+diff --git a/openplan/src/app/(app)/projects/[projectId]/page.tsx b/openplan/src/app/(app)/projects/[projectId]/page.tsx
+index 4750f61d5..4aab7ec4b 100644
+--- a/openplan/src/app/(app)/projects/[projectId]/page.tsx
++++ b/openplan/src/app/(app)/projects/[projectId]/page.tsx
+@@ -640,7 +640,7 @@ export default async function ProjectDetailPage({
+     )
+     .eq("project_id", project.id)
+     .order("updated_at", { ascending: false });
+-  if(!fundingAwardsResult.error && fundingAwardsResult.count!==fundingAwardsResult.data?.length)return <p>Complete project funding records are unavailable. Totals remain unassessed.</p>;
++  if(!fundingAwardsResult.error && fundingAwardsResult.count!==fundingAwardsResult.data?.length)return <p>Complete project funding details are unavailable. Totals remain unassessed.</p>;
+   const fundingAwards = looksLikePendingSchema(fundingAwardsResult.error?.message)
+     ? []
+     : ((fundingAwardsResult.data ?? []) as FundingAwardRow[]).map((item) => ({
+@@ -668,7 +668,7 @@ export default async function ProjectDetailPage({
+     )
+     .eq("project_id", project.id)
+     .order("updated_at", { ascending: false });
+-  if(!fundingOpportunitiesResult.error && fundingOpportunitiesResult.count!==fundingOpportunitiesResult.data?.length)return <p>Complete project funding records are unavailable. Totals remain unassessed.</p>;
++  if(!fundingOpportunitiesResult.error && fundingOpportunitiesResult.count!==fundingOpportunitiesResult.data?.length)return <p>Complete project funding details are unavailable. Totals remain unassessed.</p>;
+   const fundingOpportunities = looksLikePendingSchema(fundingOpportunitiesResult.error?.message)
+     ? []
+     : ((fundingOpportunitiesResult.data ?? []) as FundingOpportunityRow[]).map((item) => ({
+diff --git a/openplan/src/app/(app)/reports/[reportId]/_components/_helpers.ts b/openplan/src/app/(app)/reports/[reportId]/_components/_helpers.ts
+index cfae8b43f..fcabf2e8c 100644
+--- a/openplan/src/app/(app)/reports/[reportId]/_components/_helpers.ts
++++ b/openplan/src/app/(app)/reports/[reportId]/_components/_helpers.ts
+@@ -396,7 +396,8 @@ export async function loadProjectFundingSourceRows(
+       .order("created_at", { ascending: false }),
+   ]);
+ 
+-  assertCompleteFundingRead(awardsResult,opportunitiesResult,invoicesResult);
++  // Failed reads keep their named disclosure below; successful partial sets still refuse.
++  assertCompleteFundingRead(...[awardsResult, opportunitiesResult, invoicesResult].filter((result) => !result.error));
+   return {
+     profile: (profileResult.data ?? null) as Awaited<
+       ReturnType<typeof loadProjectFundingSourceRows>
+diff --git a/openplan/src/app/(app)/reports/[reportId]/page.tsx b/openplan/src/app/(app)/reports/[reportId]/page.tsx
+index 234b139e7..c54ca9c68 100644
+--- a/openplan/src/app/(app)/reports/[reportId]/page.tsx
++++ b/openplan/src/app/(app)/reports/[reportId]/page.tsx
+@@ -525,7 +525,8 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
+       current.push(invoice);
+       rtpFundingInvoicesByProjectId.set(invoice.project_id, current);
+     }
+-    if(rtpLinkedProjectIds.length) assertCompleteFundingRead(rtpFundingAwardsResult,rtpFundingOpportunitiesResult,rtpBillingInvoicesResult);
++    // Failed reads keep their named disclosure below; successful partial sets still refuse.
++    if (rtpLinkedProjectIds.length) assertCompleteFundingRead(...[rtpFundingAwardsResult, rtpFundingOpportunitiesResult, rtpBillingInvoicesResult].filter((result) => !result.error));
+     const currentRtpFundingSnapshot = buildPortfolioFundingSnapshot({
+       projects: rtpLinkedProjectIds.map((projectId) => ({
+         profile: rtpFundingProfileByProjectId.get(projectId) ?? null,
+diff --git a/openplan/src/app/api/reports/[reportId]/narrative-draft/route.ts b/openplan/src/app/api/reports/[reportId]/narrative-draft/route.ts
+index b7d073881..98061afae 100644
+--- a/openplan/src/app/api/reports/[reportId]/narrative-draft/route.ts
++++ b/openplan/src/app/api/reports/[reportId]/narrative-draft/route.ts
+@@ -317,7 +317,6 @@ export async function POST(request: NextRequest, context: RouteContext) {
+           .order("sort_order", { ascending: true })) as unknown as typeof reportRunLinksResult;
+       }
+ 
+-      assertCompleteFundingRead(fundingAwardsResult,fundingOpportunitiesResult,billingInvoicesResult);
+       const loadErrors = [
+         projectResult.error,
+         reportRunLinksResult.error,
+@@ -337,6 +336,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
+         return NextResponse.json({ error: "Failed to load report source records" }, { status: 500 });
+       }
+ 
++      assertCompleteFundingRead(fundingAwardsResult, fundingOpportunitiesResult, billingInvoicesResult);
+       const reportRunLinkRows = (reportRunLinksResult.data ?? []) as Array<{
+         run_id?: string | null;
+         model_run_id?: string | null;
+diff --git a/openplan/src/app/api/rtp-cycles/[rtpCycleId]/chapters/[chapterId]/draft/route.ts b/openplan/src/app/api/rtp-cycles/[rtpCycleId]/chapters/[chapterId]/draft/route.ts
+index 3ca3bcf68..870f01fbe 100644
+--- a/openplan/src/app/api/rtp-cycles/[rtpCycleId]/chapters/[chapterId]/draft/route.ts
++++ b/openplan/src/app/api/rtp-cycles/[rtpCycleId]/chapters/[chapterId]/draft/route.ts
+@@ -386,7 +386,6 @@ export async function POST(request: NextRequest, context: RouteContext) {
+               { data: [], error: null },
+             ];
+ 
+-      if(linkedProjectIds.length) assertCompleteFundingRead(fundingAwardsResult,fundingOpportunitiesResult,invoicesResult);
+       const fundingFailure = refuseOnEvidenceReadFailure(audit, chapter.id, [
+         ["project funding profiles", fundingProfilesResult],
+         ["funding awards", fundingAwardsResult],
+@@ -394,6 +393,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
+         ["grant reimbursement invoices", invoicesResult],
+       ]);
+       if (fundingFailure) return fundingFailure;
++      if (linkedProjectIds.length) assertCompleteFundingRead(fundingAwardsResult, fundingOpportunitiesResult, invoicesResult);
+ 
+       type ByProject<T> = Map<string, T[]>;
+       const groupByProject = <T extends { project_id: string }>(rows: T[] | null | undefined): ByProject<T> => {
+diff --git a/openplan/src/components/grants/award-condition-handoff.tsx b/openplan/src/components/grants/award-condition-handoff.tsx
+index a8607493f..24415e904 100644
+--- a/openplan/src/components/grants/award-condition-handoff.tsx
++++ b/openplan/src/components/grants/award-condition-handoff.tsx
+@@ -101,7 +101,7 @@ function AwardConditionHandoffSession({ awardId, opportunityId, title, initially
+           {history?.application?<details open><summary>Current application text and recorded editor/provenance</summary><pre className="whitespace-pre-wrap break-words text-xs">{JSON.stringify(history.application,null,2)}</pre></details>:null}
+           <p className="text-sm">Current application text does not prove what was submitted. Historical exports and external receipt remain separately qualified.</p>
+           {history?.history.map((r) => <details key={r.id}><summary>Revision {r.sequence}, {r.created_at}</summary><pre className="whitespace-pre-wrap break-words text-xs">{JSON.stringify({ proposal: r.proposal, terms: r.terms, receipt: r.receipt }, null, 2)}</pre></details>)}
+-          {!history?.history.length ? <p className="text-sm">The complete current application will appear in the review before recording.</p> : null}
++          {!history?.history.length ? <p className="text-sm">The complete current application will appear before you save the handoff.</p> : null}
+         </div>
+         <fieldset disabled={!!review || busy || !history || recoveryBlocked} className="min-w-0 space-y-3"><legend className="font-semibold">Actual notice terms</legend>
+           <Field label="Recorded award ceiling, actual amount" value={String(terms.ceiling)} change={(v) => set("ceiling", v)} />
+@@ -118,8 +118,8 @@ function AwardConditionHandoffSession({ awardId, opportunityId, title, initially
+           <Field label="Disposition provision in this notice/amendment" value={terms.issuanceDisposition.evidence} change={(v)=>set("issuanceDisposition",{...terms.issuanceDisposition,evidence:v})}/>
+           {terms.issuanceDisposition.state!=='issued'?<Field label="Earlier retained revision corrected or rescinded" value={terms.issuanceDisposition.priorRevisionId??''} change={(v)=>set("issuanceDisposition",{...terms.issuanceDisposition,priorRevisionId:v||null})}/>:null}
+           <NoticeSources terms={terms} change={setTerms} />
+-          <label className="grid gap-1 text-sm">Recipient acceptance/decline source<select className="module-select" value={terms.acceptanceSourceId??''} onChange={(e)=>set("acceptanceSourceId",e.target.value||null)}><option value="">Not recorded</option>{terms.sources.map((source)=><option key={source.id} value={source.id}>{source.version||source.id}</option>)}</select></label>
+-          <label className="grid gap-1 text-sm">Spending authorization source<select className="module-select" value={terms.authorization.sourceId??''} onChange={(e)=>set("authorization",{...terms.authorization,sourceId:e.target.value||null})}><option value="">Not recorded</option>{terms.sources.map((source)=><option key={source.id} value={source.id}>{source.version||source.id}</option>)}</select></label>
++          <label className="grid gap-1 text-sm">Recipient acceptance/decline source<select className="module-select" value={terms.acceptanceSourceId??''} onChange={(e)=>set("acceptanceSourceId",e.target.value||null)}><option value="">Not entered</option>{terms.sources.map((source)=><option key={source.id} value={source.id}>{source.version||source.id}</option>)}</select></label>
++          <label className="grid gap-1 text-sm">Spending authorization source<select className="module-select" value={terms.authorization.sourceId??''} onChange={(e)=>set("authorization",{...terms.authorization,sourceId:e.target.value||null})}><option value="">Not entered</option>{terms.sources.map((source)=><option key={source.id} value={source.id}>{source.version||source.id}</option>)}</select></label>
+           <OccurrenceEditor legacy={history?.legacyObligations??[]} rows={terms.occurrences} change={(v) => set("occurrences",v)} />
+           {history?.invoices.length ? <div className="space-y-2"><h3 className="font-semibold">Earlier invoice applicability</h3><p className="text-sm">Original invoice versions stay unchanged. Explicitly carry compatible invoices to the new current version, with a reason. Unknown currency or unbound invoices remain unassessed.</p>{history.invoices.map((invoice)=><div key={invoice.id}><label><input type="checkbox" disabled={!invoice.award_handoff_revision_id || invoice.currency_code!==terms.currency.code} checked={terms.invoiceApplicability.some((i)=>i.invoiceId===invoice.id)} onChange={(e)=>set("invoiceApplicability",e.target.checked?[...terms.invoiceApplicability,{invoiceId:invoice.id,reason:''}]:terms.invoiceApplicability.filter((i)=>i.invoiceId!==invoice.id))}/>{invoice.invoice_number}, {invoice.status}, {invoice.currency_code??'currency unknown'}, original terms {invoice.award_handoff_revision_id??'unbound'}</label>{terms.invoiceApplicability.some((i)=>i.invoiceId===invoice.id)?<Field label="Source-backed applicability reason" value={terms.invoiceApplicability.find((i)=>i.invoiceId===invoice.id)!.reason} change={(v)=>set("invoiceApplicability",terms.invoiceApplicability.map((i)=>i.invoiceId===invoice.id?{...i,reason:v}:i))}/>:null}</div>)}</div>:null}
+ 
+@@ -128,7 +128,7 @@ function AwardConditionHandoffSession({ awardId, opportunityId, title, initially
+       </div>
+       {review ? <div className="space-y-3"><h2 className="font-semibold">Review the exact handoff</h2><ReviewTerms terms={review.reviewed.terms as AwardTerms}/><details><summary>Exact proposal, sources and review record</summary><pre className="max-h-[32rem] overflow-auto whitespace-pre-wrap break-words text-xs">{JSON.stringify(review.reviewed,null,2)}</pre></details>
+         <label className="flex gap-2 text-sm"><input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />I checked the actual notice, entered amounts, independent authority states and occurrence reconciliation.</label>
+-        <Button disabled={busy || !confirmed} onClick={() => void apply()}>Record handoff or recover exact receipt</Button>
++        <Button disabled={busy || !confirmed} onClick={() => void apply()}>Save handoff or recover exact receipt</Button>
+         <Button variant="outline" disabled={busy} onClick={() => { sessionStorage.removeItem(storageKey); retainReview(null); setKey(crypto.randomUUID()); setConfirmed(false); void load("rebase"); }}>Discard review and reload current sources</Button>
+       </div> : <Button disabled={busy || !history || recoveryBlocked} onClick={() => void preview()}>Review handoff</Button>}
+       <p role="status" className="text-sm whitespace-pre-wrap">{message}</p>
+@@ -139,7 +139,7 @@ function AwardConditionHandoffSession({ awardId, opportunityId, title, initially
+ function NoticeSources({ terms, change }: { terms: AwardTerms; change: (t: AwardTerms) => void }) {
+   const notice = terms.sources.find((s) => s.id === terms.noticeSourceId) ?? { family: "kb_pdf" as const, id: "", version: "", sourceDate: "", citation: "" };
+   function update(field: "id" | "version" | "sourceDate" | "citation", value: string) { const next = { ...notice, [field]: value }; change({ ...terms, noticeSourceId: next.id, sources: [next,...terms.sources.filter((s)=>s.id!==terms.noticeSourceId)] }); }
+-  return <div className="space-y-3"><h3 className="font-semibold">Retained actual notice</h3><p className="text-sm">Upload the ordinary PDF in Documents, then copy its document ID. Management exports, private attachments and URLs are excluded. This source must be intended for all workspace members.</p>{(['id','version','sourceDate','citation'] as const).map((field) => <Field key={field} label={`Notice ${field}`} value={notice[field]} change={(v) => update(field,v)} />)}
++  return <div className="space-y-3"><h3 className="font-semibold">Retained actual notice</h3><p className="text-sm">Upload the ordinary PDF in Documents, then copy its document ID. Management exports, private attachments and URLs are excluded. This source must be intended for everyone with membership here.</p>{(['id','version','sourceDate','citation'] as const).map((field) => <Field key={field} label={`Notice ${field}`} value={notice[field]} change={(v) => update(field,v)} />)}
+     {terms.sources.filter((s)=>s.id!==terms.noticeSourceId).map((source,index)=><fieldset key={index} className="space-y-2"><legend>Supporting retained PDF</legend>{(['id','version','sourceDate','citation'] as const).map((field)=><Field key={field} label={`Supporting source ${field}`} value={source[field]} change={(v)=>change({...terms,sources:terms.sources.map((s)=>s===source?{...s,[field]:v}:s)})}/>)}</fieldset>)}
+     <Button type="button" variant="outline" onClick={()=>change({...terms,sources:[...terms.sources,{family:'kb_pdf',id:'',version:'',sourceDate:'',citation:''}]})}>Add supporting PDF</Button>
+   </div>;
+diff --git a/openplan/src/components/grants/award-funding-facts.tsx b/openplan/src/components/grants/award-funding-facts.tsx
+index 4ba5d8cee..ab93883ad 100644
+--- a/openplan/src/components/grants/award-funding-facts.tsx
++++ b/openplan/src/components/grants/award-funding-facts.tsx
+@@ -2,5 +2,5 @@ import { comparableAwardFunding, type ComparableAward, type ComparableFunding }
+ import { formatMoney } from "@/lib/money/format";
+ export function AwardFundingFacts({ awards, snapshot }: { awards?: ComparableAward[]; snapshot?: ComparableFunding }) {
+   const facts = snapshot ?? comparableAwardFunding(awards ?? []);
+-  return <div className="space-y-1 text-sm"><p>Recorded award ceilings: {facts.ceiling === null ? "Unassessed" : formatMoney(facts.ceiling,{ precision:'cents',currency:facts.currency, currencyDisplay:'code' })}</p><p>Recorded match: {facts.match === null ? "Unassessed" : formatMoney(facts.match,{ precision:'cents',currency:facts.currency, currencyDisplay:'code' })}</p>{facts.reasons.map((reason) => <p key={reason}>{reason}</p>)}<p>These ceilings do not establish spending authorization or available cash. Funding-gap comparisons require a compatible target currency and cost basis.</p></div>;
++  return <div className="space-y-1 text-sm"><p>Recorded award ceilings: {facts.ceiling === null ? "Unassessed" : formatMoney(facts.ceiling,{ precision:'cents',currency:facts.currency, currencyDisplay:'code' })}</p><p>Recorded match: {facts.match === null ? "Unassessed" : formatMoney(facts.match,{ precision:'cents',currency:facts.currency, currencyDisplay:'code' })}</p>{facts.reasons.map((reason) => <p key={reason}>{reason}</p>)}<p>These ceilings do not establish spending authorization or available cash. Funding-gap comparisons require a compatible target currency and matching cost years and estimation assumptions.</p></div>;
+ }
+diff --git a/openplan/src/components/grants/grants-opportunity-registry-card.tsx b/openplan/src/components/grants/grants-opportunity-registry-card.tsx
+index ae551417c..297f5e263 100644
+--- a/openplan/src/components/grants/grants-opportunity-registry-card.tsx
++++ b/openplan/src/components/grants/grants-opportunity-registry-card.tsx
+@@ -277,8 +277,8 @@ export function GrantsOpportunityRegistryCard({
+           />
+         ) : null}
+ 
+-        {pursuitKind === "grant" && opportunity.project ? <Link className="text-sm font-semibold underline" href={`/grants/award-conditions?opportunityId=${opportunity.id}`}>Record award conditions</Link> : null}
+-        {opportunity.has_source_backed_issuance ? <p className="text-sm">Source-backed award issuance recorded. Pursuit and administrative status remain separate.</p> : null}
++        {pursuitKind === "grant" && opportunity.project ? <Link className="text-sm font-semibold underline" href={`/grants/award-conditions?opportunityId=${opportunity.id}`}>Save award conditions</Link> : null}
++        {opportunity.has_source_backed_issuance ? <p className="text-sm">Source-backed award issuance is documented. Pursuit and administrative status remain separate.</p> : null}
+         <FundingOpportunityApplicationWorkspace
+           opportunityId={opportunity.id}
+           pursuitKind={pursuitKind}
+diff --git a/openplan/src/lib/grants/narrative-evidence.ts b/openplan/src/lib/grants/narrative-evidence.ts
+index d920badf2..adcca7f0e 100644
+--- a/openplan/src/lib/grants/narrative-evidence.ts
++++ b/openplan/src/lib/grants/narrative-evidence.ts
+@@ -378,7 +378,8 @@ export async function assembleOpportunityEvidence(
+         .limit(10),
+     ]);
+ 
+-    assertCompleteFundingRead(awardsResult,projectOpportunitiesResult,invoicesResult);
++    // Failed reads keep their named disclosure below; successful partial sets still refuse.
++    assertCompleteFundingRead(...[awardsResult, projectOpportunitiesResult, invoicesResult].filter((result) => !result.error));
+     collectReadFailure("the linked project", projectResult);
+     collectReadFailure("the project's funding profile", profileResult);
+     collectReadFailure("the project's funding awards", awardsResult);
+diff --git a/openplan/src/lib/projects/rtp-posture-writeback.ts b/openplan/src/lib/projects/rtp-posture-writeback.ts
+index 1a58d01e2..33fb6fa44 100644
+--- a/openplan/src/lib/projects/rtp-posture-writeback.ts
++++ b/openplan/src/lib/projects/rtp-posture-writeback.ts
+@@ -1,3 +1,4 @@
++import { isWriteFailure, writeMatchedNoRows } from "@/lib/http/write-outcome";
+ import { assessedFundingNumber } from "@/lib/grants/award-handoff";
+ import type { SupabaseClient } from "@supabase/supabase-js";
+ import {
+@@ -60,7 +61,8 @@ export async function rebuildProjectRtpPosture({
+   now = () => new Date(),
+ }: RebuildProjectRtpPostureInput): Promise<RtpPostureWritebackResult> {
+   const invalidation=await supabase.from("projects").update({rtp_posture:null,rtp_posture_updated_at:null}).eq("id",projectId).eq("workspace_id",workspaceId).select("funding_source_epoch").maybeSingle();
+-  if(invalidation.error)return {posture:null,updatedAt:null,error:{message:"Cannot invalidate previous RTP posture before rebuild",code:invalidation.error.code}};
++  if (writeMatchedNoRows(invalidation)) return {posture:null,updatedAt:null,error:{code:"PT409",message:"No project matched posture invalidation. No rebuild was persisted."}};
++  if(isWriteFailure(invalidation.error))return {posture:null,updatedAt:null,error:{message:"Cannot invalidate previous RTP posture before rebuild",code:invalidation.error?.code}};
+   const epoch: number | string | undefined = invalidation.data?.funding_source_epoch;
+   if (epoch === undefined || (typeof epoch === 'number' ? !Number.isSafeInteger(epoch) || epoch < 0 : !/^\d+$/.test(epoch))) return {posture:null,updatedAt:null,error:{message:"Exact funding source epoch unavailable; posture remains invalidated"}};
+   const profileResult = await supabase
+@@ -180,7 +182,7 @@ export async function rebuildProjectRtpPosture({
+     .select("id")
+     .maybeSingle();
+ 
+-  if (!updateResult.error && !updateResult.data) return {posture:null,updatedAt:null,error:{code:"PT409",message:"Funding sources changed during rebuild. Stale posture was not persisted; rebuild from current sources."}};
++  if (writeMatchedNoRows(updateResult)) return {posture:null,updatedAt:null,error:{code:"PT409",message:"Funding sources changed during rebuild. Stale posture was not persisted; rebuild from current sources."}};
+   if (updateResult.error) {
+     return {
+       posture,
+diff --git a/openplan/src/test/a-rejected-claim-is-not-money-you-drew.test.tsx b/openplan/src/test/a-rejected-claim-is-not-money-you-drew.test.tsx
+index 609ba59a9..81ecefb90 100644
+--- a/openplan/src/test/a-rejected-claim-is-not-money-you-drew.test.tsx
++++ b/openplan/src/test/a-rejected-claim-is-not-money-you-drew.test.tsx
+@@ -274,18 +274,18 @@ describe("finding B — a rejected claim is excluded from every 'requested' figu
+       />
+     );
+ 
+-    // This surface rounds to whole dollars. $119,999.67 is still claimable;
++    // This surface preserves cents. $119,999.67 is still claimable;
+     // the defect rendered $6,000 — the rejected $64,000.00 and the unsent
+     // $50,000.00 draft both subtracted from what may still be invoiced.
+     expect(uninvoicedCommittedAmount).toBeCloseTo(119999.67, 2);
+-    expect(screen.getByText("$120,000")).toBeInTheDocument();
+-    expect(screen.queryByText("$6,000")).not.toBeInTheDocument();
++    expect(screen.getByText("$119,999.67")).toBeInTheDocument();
++    expect(screen.queryByText("$5,999.67")).not.toBeInTheDocument();
+ 
+     // "Requested" is the claimed total, not the register total…
+-    expect(screen.getByText("$130,000")).toBeInTheDocument();
+-    expect(screen.queryByText("$244,000")).not.toBeInTheDocument();
++    expect(screen.getByText("$130,000.33")).toBeInTheDocument();
++    expect(screen.queryByText("$244,000.33")).not.toBeInTheDocument();
+     // …and what was excluded is disclosed rather than silently dropped.
+-    expect(screen.getByText(/\$64,000 across 1 rejected record is excluded/)).toBeInTheDocument();
++    expect(screen.getByText(/\$64,000\.00 across 1 rejected record is excluded/)).toBeInTheDocument();
+   });
+ 
+   it("the project funding panel's award row reports claims, not the register", () => {
+diff --git a/openplan/src/test/award-condition-handoff-lifecycle.test.tsx b/openplan/src/test/award-condition-handoff-lifecycle.test.tsx
+index 568a2a037..6be7930db 100644
+--- a/openplan/src/test/award-condition-handoff-lifecycle.test.tsx
++++ b/openplan/src/test/award-condition-handoff-lifecycle.test.tsx
+@@ -38,7 +38,7 @@ describe("handoff editing reconciliation, prepared and unrun",()=>{
+     render(<AwardConditionHandoff awardId={awardId} opportunityId={opportunityId} title="Synthetic award" initiallyOpen/>);
+     await screen.findByText(/Current terms/, {exact:false});
+     fireEvent.click(screen.getByLabelText(/I checked the actual notice/));
+-    fireEvent.click(screen.getByRole("button",{name:"Record handoff or recover exact receipt"}));
++    fireEvent.click(screen.getByRole("button",{name:"Save handoff or recover exact receipt"}));
+     await screen.findByText(/exact reviewed request remains retained/);
+     expect(JSON.parse(sessionStorage.getItem(`award-handoff-pending:${awardId}`)!)).toEqual(retained);
+     expect(JSON.parse(applied[0]).reviewed).toEqual(retained.reviewed);
+@@ -61,8 +61,8 @@ describe("handoff editing reconciliation, prepared and unrun",()=>{
+     }));
+     render(<AwardConditionHandoff awardId={awardId} opportunityId={opportunityId} title="Synthetic award" initiallyOpen/>);
+     await waitFor(()=>expect(screen.getByRole("button",{name:"Review handoff"})).toBeEnabled());preparePreview();
+-    await screen.findByRole("button",{name:"Record handoff or recover exact receipt"});
+-    fireEvent.click(screen.getByLabelText(/I checked the actual notice/));fireEvent.click(screen.getByRole("button",{name:"Record handoff or recover exact receipt"}));
++    await screen.findByRole("button",{name:"Save handoff or recover exact receipt"});
++    fireEvent.click(screen.getByLabelText(/I checked the actual notice/));fireEvent.click(screen.getByRole("button",{name:"Save handoff or recover exact receipt"}));
+     await waitFor(()=>expect(screen.getByRole("button",{name:"Review handoff"})).toBeEnabled());
+     expect(sessionStorage.getItem(`award-handoff-pending:${awardId}`)).toBeNull();preparePreview();
+     await waitFor(()=>expect(previews).toHaveLength(2));
+@@ -79,7 +79,7 @@ describe("handoff editing reconciliation, prepared and unrun",()=>{
+     await waitFor(()=>expect(fetchMock).toHaveBeenCalledTimes(1));
+     await act(async()=>resolveRead(reply(history(r2,o2))));
+     expect(sessionStorage.getItem(`award-handoff-pending:${awardId}`)).toBe(JSON.stringify(retained));
+-    expect(screen.getByRole("button",{name:"Record handoff or recover exact receipt"})).toBeInTheDocument();
++    expect(screen.getByRole("button",{name:"Save handoff or recover exact receipt"})).toBeInTheDocument();
+     expect(screen.getByLabelText("Recorded award ceiling, actual amount")).toBeDisabled();
+     expect(fetchMock).toHaveBeenCalledTimes(1);
+   });
+diff --git a/openplan/src/test/award-obligation-deadline-conflict.test.ts b/openplan/src/test/award-obligation-deadline-conflict.test.ts
+index 513553cb1..706f0e92d 100644
+--- a/openplan/src/test/award-obligation-deadline-conflict.test.ts
++++ b/openplan/src/test/award-obligation-deadline-conflict.test.ts
+@@ -7,9 +7,9 @@ describe("award obligation deadline conflicts", () => {
+     const award = db.funding_awards.find(row => row.id === AWARD_MIRRORED)!;
+     award.obligation_due_at = "2026-08-01T00:00:00Z";
+     const { result, selects } = await loadSeededMyWork({ db });
+-    expect(selects.funding_awards.split(", ")).toContain("obligation_due_at");
+-    expect(selects.project_milestones.split(", ")).toContain("target_date");
+-    expect(selects.project_milestones.split(", ")).toContain("funding_award_id");
++    expect(selects.legacy_calendar_funding_awards.split(", ")).toContain("obligation_due_at");
++    expect(selects.active_project_milestones.split(", ")).toContain("target_date");
++    expect(selects.active_project_milestones.split(", ")).toContain("funding_award_id");
+     const current = result.items.find(item => item.id === AWARD_MIRRORED);
+     expect(current).toMatchObject({ dueOn: "2026-08-01T00:00:00Z", isOverdue: true });
+     expect(current?.detail).toContain("linked milestone has a different or unreadable deadline");
+diff --git a/openplan/src/test/billing-invoice-composer.test.tsx b/openplan/src/test/billing-invoice-composer.test.tsx
+index 20fa79900..3d6de7606 100644
+--- a/openplan/src/test/billing-invoice-composer.test.tsx
++++ b/openplan/src/test/billing-invoice-composer.test.tsx
+@@ -72,13 +72,14 @@ describe("InvoiceRecordComposer", () => {
+     expect(previewCard).not.toBeNull();
+     const preview = within(previewCard as HTMLElement);
+     expect(preview.getByText("Gross amount")).toBeInTheDocument();
+-    expect(preview.getByText("Retention (0.00%)")).toBeInTheDocument();
+-    expect(preview.getAllByText("$0.00")).toHaveLength(3);
++    expect(preview.getByText("Retention (0%)")).toBeInTheDocument();
++    expect(preview.getAllByText("Not recorded")).toHaveLength(3);
++    expect(preview.queryByText("$0.00")).not.toBeInTheDocument();
+ 
+     fireEvent.change(grossAmountInput, { target: { value: "12500" } });
+     fireEvent.change(retentionPercentInput, { target: { value: "5" } });
+ 
+-    expect(preview.getByText("Retention (5.00%)")).toBeInTheDocument();
++    expect(preview.getByText("Retention (5%)")).toBeInTheDocument();
+     expect(preview.getByText("$12,500.00")).toBeInTheDocument();
+     expect(preview.getByText("$625.00")).toBeInTheDocument();
+     expect(preview.getByText("$11,875.00")).toBeInTheDocument();
+@@ -96,7 +97,7 @@ describe("InvoiceRecordComposer", () => {
+ 
+     fireEvent.change(screen.getByLabelText("Gross amount"), { target: { value: "3200" } });
+ 
+-    expect(screen.getByText("Retention (0.00%)")).toBeInTheDocument();
++    expect(screen.getByText("Retention (0%)")).toBeInTheDocument();
+     expect(screen.getAllByText("$3,200.00")).toHaveLength(2);
+   });
+ 
+diff --git a/openplan/src/test/billing-invoice-funding-award-linker.test.tsx b/openplan/src/test/billing-invoice-funding-award-linker.test.tsx
+index dd77348dc..ff2364805 100644
+--- a/openplan/src/test/billing-invoice-funding-award-linker.test.tsx
++++ b/openplan/src/test/billing-invoice-funding-award-linker.test.tsx
+@@ -1,5 +1,5 @@
+ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+-import { beforeEach, describe, expect, it, vi } from "vitest";
++import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+ 
+ const refreshMock = vi.fn();
+ 
+@@ -12,15 +12,20 @@ vi.mock("next/navigation", () => ({
+ import { InvoiceFundingAwardLinker } from "@/components/invoicing/invoice-funding-award-linker";
+ 
+ describe("InvoiceFundingAwardLinker", () => {
++  afterEach(() => vi.unstubAllGlobals());
+   beforeEach(() => {
+     refreshMock.mockReset();
+     vi.restoreAllMocks();
+   });
+ 
+   it("filters award options to the linked project and patches the invoice link", async () => {
+-    const fetchMock = vi.fn().mockResolvedValue({
+-      ok: true,
+-      json: async () => ({ invoice: { id: "invoice-1" } }),
++    const fetchMock = vi.fn(async (url: string) => {
++      if (url === "/api/funding-awards/award-1/handoff") return {
++        ok: true,
++        json: async () => ({ award: { current_handoff_revision_id: "revision-1", latest_handoff_revision_id: "revision-1", currency_code: "USD" }, history: [{ id: "revision-1", terms: { ceiling: "1200.35" } }] }),
++      };
++      if (url === "/api/invoicing/invoices/invoice-1") return { ok: true, json: async () => ({ invoice: { id: "invoice-1" } }) };
++      throw new Error(`Unexpected request ${url}`);
+     });
+     vi.stubGlobal("fetch", fetchMock);
+ 
+@@ -43,13 +48,18 @@ describe("InvoiceFundingAwardLinker", () => {
+     expect(screen.queryByRole("option", { name: "RAISE 2027" })).not.toBeInTheDocument();
+ 
+     fireEvent.change(select, { target: { value: "award-1" } });
++    const review = await screen.findByLabelText("I reviewed the current award conditions and currency.");
++    fireEvent.click(screen.getByRole("button", { name: "Save funding link" }));
++    expect(await screen.findByText("Review effective award terms before linking.")).toBeInTheDocument();
++    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(["/api/funding-awards/award-1/handoff"]);
++    fireEvent.click(review);
+     fireEvent.click(screen.getByRole("button", { name: "Save funding link" }));
+ 
+     await waitFor(() => {
+       expect(fetchMock).toHaveBeenCalledWith("/api/invoicing/invoices/invoice-1", {
+         method: "PATCH",
+         headers: { "content-type": "application/json" },
+-        body: JSON.stringify({ workspaceId: "workspace-1", fundingAwardId: "award-1" }),
++        body: JSON.stringify({ workspaceId: "workspace-1", fundingAwardId: "award-1", awardHandoffRevisionId: "revision-1", currencyCode: "USD" }),
+       });
+       expect(refreshMock).toHaveBeenCalled();
+     });
+diff --git a/openplan/src/test/calendar-day-slices-guard.test.ts b/openplan/src/test/calendar-day-slices-guard.test.ts
+index b3ce7bc36..9b0dc1189 100644
+--- a/openplan/src/test/calendar-day-slices-guard.test.ts
++++ b/openplan/src/test/calendar-day-slices-guard.test.ts
+@@ -37,6 +37,7 @@ const SOURCE_DATE = "A date carried by source data (a crash record or a data vin
+ const DISPLAY_ONLY = "Shows a recorded instant as its UTC day in a sentence. Not a stamp or a deadline comparison; not converted in this change.";
+ 
+ const ALLOWED: readonly AllowedSlice[] = [
++  { file: "src/lib/grants/award-handoff.ts", snippet: "date.toISOString().slice(0, 10) === s", reason: ROUND_TRIP },
+   { file: "src/app/api/analysis/route.ts", snippet: "droppedSentenceIssues.slice(0, 10)", reason: NOT_A_DATE },
+   { file: "src/app/api/projects/[projectId]/bca-analyses/route.ts", snippet: "issues.slice(0, 10)", reason: NOT_A_DATE },
+   { file: "src/lib/engagement/survey.ts", snippet: "texts.slice(0, 10)", reason: NOT_A_DATE },
+@@ -162,6 +163,15 @@ describe("calendar-day slices in server code", () => {
+     expect(found.some(isAllowed)).toBe(false);
+   });
+ 
++  it("limits the award date exception to a date-only round trip", () => {
++    const file = "src/lib/grants/award-handoff.ts";
++    const findings = findCalendarDaySlices(file, [
++      "return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === s;",
++      "const today = new Date().toISOString().slice(0, 10);",
++    ].join("\n"));
++    expect(findings.map(isAllowed)).toEqual([true, false]);
++  });
++
+   it("finds a real set of slices to judge (the scan is not vacuous)", () => {
+     expect(scan().length).toBeGreaterThanOrEqual(ALLOWED.length);
+   });
+diff --git a/openplan/src/test/every-record-patch-field-is-sent-by-a-caller.test.ts b/openplan/src/test/every-record-patch-field-is-sent-by-a-caller.test.ts
+index 5c41cd7ff..252a99289 100644
+--- a/openplan/src/test/every-record-patch-field-is-sent-by-a-caller.test.ts
++++ b/openplan/src/test/every-record-patch-field-is-sent-by-a-caller.test.ts
+@@ -60,14 +60,9 @@ const ROUTE_URL_FRAGMENT = "/records/${";
+  * the reason it is still open. Delete an entry the moment a surface sends it —
+  * a stale entry fails below.
+  *
+- * `note` (2026-08-11): the milestone and submittal branches accept a free-text
+- * note, and only the CREATE composer ever writes one. Editing a recorded note
+- * is the same shipped-invisible shape as reassignment was, found by this guard
+- * on the day it was written, and left as its own change rather than smuggled
+- * into the reassignment one.
++ * The award outcome editor now sends `note`; no unsent field remains.
+  */
+ const KNOWN_UNSENT: Record<string, string> = {
+-  note: "Milestone/submittal notes are writable only at creation; no edit surface exists yet.",
+ };
+ 
+ /** A minimal core the parser must find, or the parser itself is broken. */
+diff --git a/openplan/src/test/funding-award-closeout-control.test.tsx b/openplan/src/test/funding-award-closeout-control.test.tsx
+index 949b613aa..20fd6736c 100644
+--- a/openplan/src/test/funding-award-closeout-control.test.tsx
++++ b/openplan/src/test/funding-award-closeout-control.test.tsx
+@@ -79,7 +79,7 @@ describe("FundingAwardCloseoutPanel", () => {
+     const refusalText = normalizedTextOf(refusal);
+ 
+     expect(refusalText).toContain(
+-      "Paid invoices cover $400,000 of the $1,000,000 awarded (40%) — $600,000 is still short."
++      "Paid invoices cover $400,000.00 of the $1,000,000.00 awarded (40%) \u2014 $600,000.00 is still short."
+     );
+     expect(refusalText).toContain("2 paid invoices · $400,000");
+     // The middle bucket holds internal-review, submitted and approved-for-payment
+@@ -234,7 +234,7 @@ describe("FundingAwardCloseoutPanel", () => {
+ 
+     const outcome = normalizedTextOf(await screen.findByRole("status"));
+     expect(outcome).toContain("Closed out ATP Cycle 7 construction.");
+-    expect(outcome).toContain("Marked fully spent against $1,000,000 paid on the $1,000,000 awarded.");
++    expect(outcome).toContain("Marked fully spent against $1,000,000.00 paid on the $1,000,000.00 awarded.");
+     // The route logs and swallows a failed milestone insert or posture rebuild and
+     // still answers 200, so the confirmation may not report them as done.
+     expect(outcome).toContain("does not report on those two writes");
+@@ -326,7 +326,7 @@ describe("FundingAwardCloseoutPanel", () => {
+     fireEvent.click(screen.getByRole("button", { name: "Confirm close-out" }));
+ 
+     const refusalText = normalizedTextOf(await screen.findByRole("alert"));
+-    expect(refusalText).toContain("Paid invoices cover $100,000 of the $500,000 awarded (20%)");
++    expect(refusalText).toContain("Paid invoices cover $100,000.00 of the $500,000.00 awarded (20%)");
+     expect(refusalText).toContain("refusal arrived without its invoice breakdown");
+     expect(refusalText).not.toMatch(/0 paid invoice/);
+   });
+@@ -404,7 +404,7 @@ describe("FundingAwardCloseoutPanel", () => {
+     // not being fully covered — which reads as a bug in the refusal.
+     expect(refusalText).toContain("(99%)");
+     expect(refusalText).not.toContain("(100%)");
+-    expect(refusalText).toContain("$1,000 is still short");
++    expect(refusalText).toContain("$1,000.00 is still short");
+   });
+ 
+   /**
+diff --git a/openplan/src/test/funding-award-update-route.test.ts b/openplan/src/test/funding-award-update-route.test.ts
+index 291f86eed..9c59bc003 100644
+--- a/openplan/src/test/funding-award-update-route.test.ts
++++ b/openplan/src/test/funding-award-update-route.test.ts
+@@ -1,3 +1,4 @@
++vi.mock("server-only", () => ({}));
+ import { beforeEach, describe, expect, it, vi } from "vitest";
+ import { NextRequest } from "next/server";
+ 
+@@ -83,6 +84,9 @@ function awardRow(overrides: Record<string, unknown> = {}) {
+     workspace_id: WORKSPACE_ID,
+     project_id: PROJECT_ID,
+     title: "ATP award",
++    latest_handoff_revision_id: null,
++    current_handoff_revision_id: null,
++    currency_code: null,
+     awarded_amount: 1_000_000,
+     spending_status: "active",
+     closure_basis: null,
+diff --git a/openplan/src/test/funding-awards-closeout-route.test.ts b/openplan/src/test/funding-awards-closeout-route.test.ts
+index 6ea09a624..fdebe458f 100644
+--- a/openplan/src/test/funding-awards-closeout-route.test.ts
++++ b/openplan/src/test/funding-awards-closeout-route.test.ts
+@@ -1,3 +1,4 @@
++vi.mock("server-only", () => ({}));
+ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+ import { NextRequest } from "next/server";
+ 
+@@ -82,6 +83,9 @@ describe("POST /api/funding-awards/[awardId]/closeout", () => {
+         workspace_id: WORKSPACE_ID,
+         project_id: PROJECT_ID,
+         title: "ATP award",
++        latest_handoff_revision_id: null,
++        current_handoff_revision_id: null,
++        currency_code: null,
+         awarded_amount: 1_000_000,
+         spending_status: "active",
+         obligation_due_at: "2026-07-01T00:00:00Z",
+@@ -241,6 +245,9 @@ describe("POST /api/funding-awards/[awardId]/closeout", () => {
+         workspace_id: WORKSPACE_ID,
+         project_id: PROJECT_ID,
+         title: "ATP award",
++        latest_handoff_revision_id: null,
++        current_handoff_revision_id: null,
++        currency_code: null,
+         awarded_amount: 1_000_000,
+         spending_status: "fully_spent",
+         obligation_due_at: "2026-07-01T00:00:00Z",
+@@ -431,6 +438,9 @@ describe("POST /api/funding-awards/[awardId]/closeout", () => {
+         workspace_id: WORKSPACE_ID,
+         project_id: PROJECT_ID,
+         title: "Historic ATP award",
++        latest_handoff_revision_id: null,
++        current_handoff_revision_id: null,
++        currency_code: null,
+         awarded_amount: 1_000_000,
+         spending_status: "fully_spent",
+         closure_basis: "recorded_on_import",
+diff --git a/openplan/src/test/funding-narrative-draft-route.test.ts b/openplan/src/test/funding-narrative-draft-route.test.ts
+index a505ad2c1..8a16b9d17 100644
+--- a/openplan/src/test/funding-narrative-draft-route.test.ts
++++ b/openplan/src/test/funding-narrative-draft-route.test.ts
+@@ -1,3 +1,4 @@
++import { exactCountResult } from "./helpers/exact-count-result";
+ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+ import { NextRequest } from "next/server";
+ 
+@@ -140,7 +141,7 @@ function clientWith(fail?: (table: string, columns: string) => ReadResult | null
+         return { insert: draftInsertMock } as unknown as Record<string, unknown>;
+       }
+       let columns = "";
+-      const resolve = () => fail?.(table, columns) ?? succeeding(table, columns);
++      const resolve = () => exactCountResult(fail?.(table, columns) ?? succeeding(table, columns));
+       const chain: Record<string, unknown> = {
+         select: (cols: string) => {
+           columns = cols;
+diff --git a/openplan/src/test/funding-opportunity-narrative-route.test.ts b/openplan/src/test/funding-opportunity-narrative-route.test.ts
+index d0cc1c7bd..c3fceb6e9 100644
+--- a/openplan/src/test/funding-opportunity-narrative-route.test.ts
++++ b/openplan/src/test/funding-opportunity-narrative-route.test.ts
+@@ -1,3 +1,4 @@
++import { exactCountResult } from "./helpers/exact-count-result";
+ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+ import { NextRequest } from "next/server";
+ import { BCA_NARRATIVE_CAVEAT } from "@/lib/bca/parameters";
+@@ -467,7 +468,8 @@ describe("/api/funding-opportunities/[opportunityId]/narrative-draft", () => {
+ 
+     // Generic awaitable query chain: every builder method returns the chain,
+     // awaiting it (or calling maybeSingle) yields the canned result.
+-    function chainable(result: { data: unknown; error: null }) {
++    function chainable(fixture: { data: unknown; error: null }) {
++      const result = exactCountResult(fixture);
+       const chain: Record<string, unknown> = {
+         maybeSingle: vi.fn(async () => result),
+         then: (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) =>
+diff --git a/openplan/src/test/grants-page.test.tsx b/openplan/src/test/grants-page.test.tsx
+index f8fd2f513..fc51a7ce4 100644
+--- a/openplan/src/test/grants-page.test.tsx
++++ b/openplan/src/test/grants-page.test.tsx
+@@ -1,3 +1,4 @@
++import { exactCountResult } from "./helpers/exact-count-result";
+ import { render, screen } from "@testing-library/react";
+ import type { ComponentPropsWithoutRef } from "react";
+ import { beforeEach, describe, expect, it, vi } from "vitest";
+@@ -12,7 +13,7 @@ const loadWorkspaceOperationsSummaryForWorkspaceMock = vi.fn();
+ const fundingOpportunityDecisionControlsMock = vi.fn();
+ 
+ const fundingOpportunitiesOrderMock = vi.fn();
+-const fundingOpportunitiesEqMock = vi.fn(() => ({ order: fundingOpportunitiesOrderMock }));
++const fundingOpportunitiesEqMock = vi.fn(() => ({ order: (...args: unknown[]) => fundingOpportunitiesOrderMock(...args).then(exactCountResult) }));
+ const fundingOpportunitiesSelectMock = vi.fn(() => ({ eq: fundingOpportunitiesEqMock }));
+ 
+ const projectsOrderMock = vi.fn();
+@@ -24,14 +25,14 @@ const programsEqMock = vi.fn(() => ({ order: programsOrderMock }));
+ const programsSelectMock = vi.fn(() => ({ eq: programsEqMock }));
+ 
+ const fundingAwardsOrderMock = vi.fn();
+-const fundingAwardsEqMock = vi.fn(() => ({ order: fundingAwardsOrderMock }));
++const fundingAwardsEqMock = vi.fn(() => ({ order: (...args: unknown[]) => fundingAwardsOrderMock(...args).then(exactCountResult) }));
+ // The column list is a recorded argument, not a detail: a Supabase select string
+ // is never checked against the schema, so a column this page stops asking for
+ // simply arrives as `undefined` with nothing failing anywhere.
+ const fundingAwardsSelectMock = vi.fn((_columns: string) => ({ eq: fundingAwardsEqMock }));
+ 
+ const invoiceRecordsOrderMock = vi.fn();
+-const invoiceRecordsEqMock = vi.fn(() => ({ order: invoiceRecordsOrderMock }));
++const invoiceRecordsEqMock = vi.fn(() => ({ order: (...args: unknown[]) => invoiceRecordsOrderMock(...args).then(exactCountResult) }));
+ const invoiceRecordsSelectMock = vi.fn(() => ({ eq: invoiceRecordsEqMock }));
+ 
+ const projectFundingProfilesEqMock = vi.fn();
+@@ -218,6 +219,10 @@ function seedClosedAward(closure: {
+         project_id: "project-1",
+         program_id: null,
+         title: "Safety corridor construction award",
++        latest_handoff_revision_id: null,
++        current_handoff_revision_id: null,
++        currency_code: null,
++        has_source_backed_issuance: false,
+         awarded_amount: 250000,
+         match_amount: 0,
+         obligation_due_at: null,
+@@ -246,6 +251,10 @@ function seedComposerStackAward() {
+         project_id: "project-1",
+         program_id: null,
+         title: "Safety corridor construction award",
++        latest_handoff_revision_id: null,
++        current_handoff_revision_id: null,
++        currency_code: null,
++        has_source_backed_issuance: false,
+         awarded_amount: 250000,
+         match_amount: 0,
+         obligation_due_at: null,
+@@ -838,4 +847,15 @@ describe("GrantsPage", () => {
+ 
+     expect(screen.getAllByText(/this is the lead step/)).toHaveLength(1);
+   });
++  it("requests complete version-bound funding sources and refuses a truncated successful read", async () => {
++    fundingAwardsOrderMock.mockResolvedValueOnce({ data: [], count: 1, error: null });
++    await renderPage();
++    expect(screen.getByText("Complete grant funding details are unavailable. Totals remain unassessed.")).toBeInTheDocument();
++    for (const select of [fundingAwardsSelectMock, fundingOpportunitiesSelectMock, invoiceRecordsSelectMock]) {
++      expect(select).toHaveBeenCalledWith(expect.any(String), { count: "exact" });
++    }
++    const columns = fundingAwardsSelectMock.mock.calls[0][0];
++    for (const field of ["currency_code", "current_handoff_revision_id", "latest_handoff_revision_id", "has_source_backed_issuance"]) expect(columns).toContain(field);
++  });
++
+ });
+diff --git a/openplan/src/test/helpers/fake-my-work-tables.ts b/openplan/src/test/helpers/fake-my-work-tables.ts
+index df151e600..957ce0770 100644
+--- a/openplan/src/test/helpers/fake-my-work-tables.ts
++++ b/openplan/src/test/helpers/fake-my-work-tables.ts
+@@ -46,6 +46,9 @@ const RELATIONS: Record<string, Record<string, { fk: string; parent: string }>>
+   },
+   land_use_plan_versions: { land_use_plans: { fk: "plan_id", parent: "land_use_plans" } },
+   project_deliverables: { projects: { fk: "project_id", parent: "projects" } },
++  active_project_milestones: { projects: { fk: "project_id", parent: "projects" } },
++  active_project_submittals: { projects: { fk: "project_id", parent: "projects" } },
++  legacy_calendar_funding_awards: { projects: { fk: "project_id", parent: "projects" } },
+   project_milestones: { projects: { fk: "project_id", parent: "projects" } },
+   project_submittals: { projects: { fk: "project_id", parent: "projects" } },
+   project_issues: { projects: { fk: "project_id", parent: "projects" } },
+@@ -306,6 +309,20 @@ function runQuery(
+   return rows;
+ }
+ 
++/** Model the three security-invoker views without replacing their base history. */
++function withAwardCalendarViews(db: Db): Db {
++  const current = db.current_award_handoff_records ?? [];
++  const active = (table: string, key: string) => (db[table] ?? []).filter((row) =>
++    row.handoff_origin_revision_id == null || current.some((occurrence) => occurrence[key] === row.id)
++  );
++  return {
++    ...db,
++    active_project_milestones: active("project_milestones", "milestone_id"),
++    active_project_submittals: active("project_submittals", "submittal_id"),
++    legacy_calendar_funding_awards: (db.funding_awards ?? []).filter((row) => row.current_handoff_revision_id == null),
++  };
++}
++
+ type FakeResult = { data: unknown; error: { message: string } | null };
+ 
+ export function createFakeSupabase(db: Db, failures: Record<string, string> = {}) {
+@@ -396,7 +413,7 @@ export function createFakeSupabase(db: Db, failures: Record<string, string> = {}
+               const failure = failures[table];
+               const result: FakeResult = failure
+                 ? { data: null, error: { message: failure } }
+-                : { data: runQuery(db, table, select, filters, order, limitCount), error: null };
++                : { data: runQuery(withAwardCalendarViews(db), table, select, filters, order, limitCount), error: null };
+               return Promise.resolve(result).then(resolve, reject);
+             },
+           };
+diff --git a/openplan/src/test/invoicing-read-failures.test.tsx b/openplan/src/test/invoicing-read-failures.test.tsx
+index 65a676c93..67e494b6f 100644
+--- a/openplan/src/test/invoicing-read-failures.test.tsx
++++ b/openplan/src/test/invoicing-read-failures.test.tsx
+@@ -62,7 +62,11 @@ const milestonesSelectMock = vi.fn(() => ({ in: milestonesInMock }));
+ const submittalsInMock = vi.fn(async () => ({ data: [], error: null }));
+ const submittalsSelectMock = vi.fn(() => ({ in: submittalsInMock }));
+ 
++const fulfillmentInMock = vi.fn(async () => ({ data: [], count: 0, error: null }));
++const fulfillmentSelectMock = vi.fn(() => ({ in: fulfillmentInMock }));
++
+ const fromMock = vi.fn((table: string) => {
++  if (table === "funding_award_handoff_fulfillment") return { select: fulfillmentSelectMock };
+   if (table === "workspace_members") return { select: membersSelectMock };
+   if (table === "workspaces") return { select: workspaceSelectMock };
+   if (table === "projects") return { select: projectsSelectMock };
+@@ -274,6 +278,13 @@ describe("the reimbursement lane does not render a failed read as an answer", ()
+       screen.getAllByText(/permission denied for table "funding_awards"/i).length
+     ).toBeGreaterThan(0);
+   });
++  it("discloses an incomplete fulfillment read without calling it an empty schedule", async () => {
++    fulfillmentInMock.mockResolvedValueOnce({ data: [], count: 1, error: null });
++    await renderLane();
++    expect(fulfillmentSelectMock).toHaveBeenCalledWith("award_id, revision_id, submittal_status, submitted_at, fulfillment_evidence, milestone_status, actual_date", { count: "exact" });
++    expect(screen.getAllByText(/managed award fulfillment/i).length).toBeGreaterThan(0);
++  });
++
+ });
+ 
+ describe("the invoicing page does not render a failed membership read as an answer", () => {
+@@ -318,4 +329,5 @@ describe("the invoicing page does not render a failed membership read as an answ
+       screen.getAllByText(/permission denied for table "workspace_members"/i).length
+     ).toBeGreaterThan(0);
+   });
++
+ });
+diff --git a/openplan/src/test/my-work-dates-on-the-workspace-calendar.test.tsx b/openplan/src/test/my-work-dates-on-the-workspace-calendar.test.tsx
+index 31bb89a98..1bebaf36a 100644
+--- a/openplan/src/test/my-work-dates-on-the-workspace-calendar.test.tsx
++++ b/openplan/src/test/my-work-dates-on-the-workspace-calendar.test.tsx
+@@ -187,7 +187,7 @@ describe("My Work dates on the workspace calendar", () => {
+       fake.queries.find((query) => query.table === table)?.ops.filter((op) => ["lt", "gte", "lte"].includes(op.verb));
+ 
+     const la = (await read(LA, { dueOnOrAfter: "2026-10-10", dueOnOrBefore: "2026-11-01", datedOnly: true })).fake;
+-    expect(opsOf(la, "funding_awards")).toEqual([
++    expect(opsOf(la, "legacy_calendar_funding_awards")).toEqual([
+       { verb: "gte", args: ["obligation_due_at", "2026-10-10T07:00:00.000Z"] },
+       // November 2 starts at 08:00 UTC in Pacific standard time.
+       { verb: "lt", args: ["obligation_due_at", "2026-11-02T08:00:00.000Z"] },
+@@ -198,7 +198,7 @@ describe("My Work dates on the workspace calendar", () => {
+     ]);
+ 
+     const tokyo = (await read(TOKYO, { dueBefore: "2026-10-10" })).fake;
+-    expect(opsOf(tokyo, "funding_awards")).toEqual([
++    expect(opsOf(tokyo, "legacy_calendar_funding_awards")).toEqual([
+       { verb: "lt", args: ["obligation_due_at", "2026-10-09T15:00:00.000Z"] },
+     ]);
+   });
+diff --git a/openplan/src/test/my-work-query.test.ts b/openplan/src/test/my-work-query.test.ts
+index 2cad9fdd4..8a8817acf 100644
+--- a/openplan/src/test/my-work-query.test.ts
++++ b/openplan/src/test/my-work-query.test.ts
+@@ -296,7 +296,7 @@ describe("my work — the union read", () => {
+     expect(item.detail).not.toContain("Funds must be obligated");
+     expect(item.dueOn).toBe(award.obligation_due_at);
+     expect(idsOf(result.items)).toContain("m-obligation");
+-    expect(selects.funding_awards.split(",").map(x => x.trim())).toContain("closure_basis");
++    expect(selects.legacy_calendar_funding_awards.split(",").map(x => x.trim())).toContain("closure_basis");
+   });
+ 
+   it("reports each source's own count after de-duplication", async () => {
+@@ -330,7 +330,7 @@ describe("my work — the union read", () => {
+     expect(blocks.deadlines[0].href).toBe(`/projects/${P1}#project-deliverables`);
+     expect(result.items.find((item) => item.id === "d-unassigned")).toBeUndefined();
+     expect(selects.project_deliverables).toContain("owner_label");
+-    expect(selects.project_milestones).toContain("funding_award_id");
++    expect(selects.active_project_milestones).toContain("funding_award_id");
+   });
+ });
+ 
+diff --git a/openplan/src/test/pdf-writer-confinement-guard.test.ts b/openplan/src/test/pdf-writer-confinement-guard.test.ts
+index 69cf93c67..0d3f96e48 100644
+--- a/openplan/src/test/pdf-writer-confinement-guard.test.ts
++++ b/openplan/src/test/pdf-writer-confinement-guard.test.ts
+@@ -21,6 +21,8 @@ import { describe, expect, it } from "vitest";
+ 
+ const SRC = path.join(process.cwd(), "src");
+ const WRITER = path.join(SRC, "lib", "reports", "pdf-writer.ts");
++const NOTICE_READER = path.join(SRC, "lib", "grants", "award-handoff-server.ts");
++const NOTICE_HEADER_CHECK = 'bytes.subarray(0, 5).equals(Buffer.from("%PDF-"))';
+ 
+ function walk(dir: string): string[] {
+   return readdirSync(dir).flatMap((entry) => {
+@@ -48,6 +50,11 @@ function codeOf(file: string): string {
+   return stripSourceComments(readFileSync(file, "utf8"));
+ }
+ 
++/** Exclude one exact read-only comparison, while scanning the rest of its module. */
++function assemblyCode(file: string, source: string): string {
++  return file === NOTICE_READER ? source.replace(NOTICE_HEADER_CHECK, "verifiedNoticeHeader") : source;
++}
++
+ /** Structural markers only a PDF assembler emits. */
+ const PDF_STRUCTURE_MARKERS = [
+   /%PDF-/,
+@@ -61,7 +68,7 @@ describe("PDF writer confinement", () => {
+     const offenders: string[] = [];
+ 
+     for (const file of otherProductFiles()) {
+-      const source = codeOf(file);
++      const source = assemblyCode(file, codeOf(file));
+       for (const marker of PDF_STRUCTURE_MARKERS) {
+         if (marker.test(source)) {
+           offenders.push(`${path.relative(process.cwd(), file)} → ${marker}`);
+@@ -72,6 +79,16 @@ describe("PDF writer confinement", () => {
+     expect(offenders).toEqual([]);
+   });
+ 
++  it("allows the notice header reader but still rejects a writer beside it", () => {
++    const source = codeOf(NOTICE_READER);
++    expect(source.split(NOTICE_HEADER_CHECK)).toHaveLength(2);
++    expect(PDF_STRUCTURE_MARKERS.some((marker) => marker.test(assemblyCode(NOTICE_READER, NOTICE_HEADER_CHECK)))).toBe(false);
++    for (const writer of ['Buffer.from("%PDF-1.4")', '"<< /Type /Pages >>"', '"startxref"']) {
++      expect(PDF_STRUCTURE_MARKERS.some((marker) => marker.test(assemblyCode(NOTICE_READER, `${NOTICE_HEADER_CHECK}; ${writer}`)))).toBe(true);
++    }
++    expect(PDF_STRUCTURE_MARKERS.some((marker) => marker.test(assemblyCode("another-reader.ts", NOTICE_HEADER_CHECK)))).toBe(true);
++  });
++
+   it("carries no truncation of its own content", () => {
+     const source = codeOf(WRITER);
+     // The bug this module replaced was `.slice(0, 48)` / `.slice(0, 60)`.
+diff --git a/openplan/src/test/project-record-assignment-round-trip.test.ts b/openplan/src/test/project-record-assignment-round-trip.test.ts
+index 6258b1543..6f0a5197a 100644
+--- a/openplan/src/test/project-record-assignment-round-trip.test.ts
++++ b/openplan/src/test/project-record-assignment-round-trip.test.ts
+@@ -103,6 +103,15 @@ function rlsClient() {
+       }
+ 
+       return {
++        select: (columns: string) => {
++          expect(columns).toBe("id, project_id, funding_award_id, handoff_origin_revision_id");
++          const filters: Record<string, string> = {};
++          const query = {
++            eq: (column: string, value: string) => { filters[column] = value; return query; },
++            maybeSingle: async () => ({ data: filters.id === RECORD_ID && filters.project_id === requestedProjectId ? { id: RECORD_ID, project_id: requestedProjectId, funding_award_id: null, handoff_origin_revision_id: null } : null, error: null }),
++          };
++          return query;
++        },
+         insert: (row: Record<string, unknown>) => {
+           writes.push({ table, op: "insert", row });
+           return { select: () => ({ single: async () => ({ data: recordRow(table), error: null }) }) };
+diff --git a/openplan/src/test/report-detail-page.test.tsx b/openplan/src/test/report-detail-page.test.tsx
+index b32f456d0..175ea7537 100644
+--- a/openplan/src/test/report-detail-page.test.tsx
++++ b/openplan/src/test/report-detail-page.test.tsx
+@@ -1,3 +1,4 @@
++import { exactCountResult } from "./helpers/exact-count-result";
+ import { buildProjectJurisdictionReadinessExportPayload } from "@/lib/jurisdiction-readiness/payload";
+ import { jurisdictionReadinessRegistrySha256 } from "@/lib/jurisdiction-readiness/custody";
+ import { PROJECT_JURISDICTION_COLUMNS } from "@/lib/projects/project-jurisdiction";
+@@ -83,19 +84,19 @@ const scenarioComparisonSnapshotsSelectMock = vi.fn(() => ({ in: scenarioCompari
+ 
+ const projectFundingProfileMaybeSingleMock = vi.fn();
+ const projectFundingProfileEqMock = vi.fn(() => ({ maybeSingle: projectFundingProfileMaybeSingleMock }));
+-const projectFundingProfileSelectMock = vi.fn(() => ({ eq: projectFundingProfileEqMock, in: vi.fn(async () => ({ data: [], error: null })) }));
++const projectFundingProfileSelectMock = vi.fn(() => ({ eq: projectFundingProfileEqMock, in: vi.fn(async () => ({ data: [], count: 0, error: null })) }));
+ 
+ const fundingAwardsOrderMock = vi.fn();
+-const fundingAwardsEqMock = vi.fn(() => ({ order: fundingAwardsOrderMock }));
+-const fundingAwardsSelectMock = vi.fn(() => ({ eq: fundingAwardsEqMock, in: vi.fn(async () => ({ data: [], error: null })) }));
++const fundingAwardsEqMock = vi.fn(() => ({ order: (...args: unknown[]) => fundingAwardsOrderMock(...args).then(exactCountResult) }));
++const fundingAwardsSelectMock = vi.fn((_columns: string) => ({ eq: fundingAwardsEqMock, in: vi.fn(async () => ({ data: [], count: 0, error: null })) }));
+ 
+ const fundingOpportunitiesOrderMock = vi.fn();
+-const fundingOpportunitiesEqMock = vi.fn(() => ({ order: fundingOpportunitiesOrderMock }));
+-const fundingOpportunitiesSelectMock = vi.fn(() => ({ eq: fundingOpportunitiesEqMock, in: vi.fn(async () => ({ data: [], error: null })) }));
++const fundingOpportunitiesEqMock = vi.fn(() => ({ order: (...args: unknown[]) => fundingOpportunitiesOrderMock(...args).then(exactCountResult) }));
++const fundingOpportunitiesSelectMock = vi.fn((_columns: string) => ({ eq: fundingOpportunitiesEqMock, in: vi.fn(async () => ({ data: [], count: 0, error: null })) }));
+ 
+ const billingInvoicesOrderMock = vi.fn();
+-const billingInvoicesEqMock = vi.fn(() => ({ order: billingInvoicesOrderMock }));
+-const billingInvoicesSelectMock = vi.fn(() => ({ eq: billingInvoicesEqMock, in: vi.fn(async () => ({ data: [], error: null })) }));
++const billingInvoicesEqMock = vi.fn(() => ({ order: (...args: unknown[]) => billingInvoicesOrderMock(...args).then(exactCountResult) }));
++const billingInvoicesSelectMock = vi.fn((_columns: string) => ({ eq: billingInvoicesEqMock, in: vi.fn(async () => ({ data: [], count: 0, error: null })) }));
+ 
+ const dataDatasetLinksOrderMock = vi.fn();
+ const dataDatasetLinksEqMock = vi.fn(() => ({ order: dataDatasetLinksOrderMock }));
+@@ -737,7 +738,11 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
+       data: [
+         {
+           id: "award-1",
+-          awarded_amount: 700000,
++          latest_handoff_revision_id: null,
++        current_handoff_revision_id: null,
++        currency_code: null,
++        has_source_backed_issuance: false,
++        awarded_amount: 700000,
+           match_amount: 100000,
+           risk_flag: null,
+           obligation_due_at: "2026-06-30T00:00:00.000Z",
+@@ -1721,4 +1726,13 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
+       expect(screen.queryByText(/The report record could not be read/i)).not.toBeInTheDocument();
+     });
+   });
++  it("refuses an incomplete successful funding read while retaining the version projections", async () => {
++    fundingAwardsOrderMock.mockResolvedValueOnce({ data: [], count: 1, error: null });
++    await expect(ReportDetailPage({ params: Promise.resolve({ reportId: "report-1" }), searchParams: Promise.resolve({}) })).rejects.toThrow("No partial financial snapshot is accepted");
++    for (const select of [fundingAwardsSelectMock, fundingOpportunitiesSelectMock, billingInvoicesSelectMock]) expect(select).toHaveBeenCalledWith(expect.any(String), { count: "exact" });
++    const columns = fundingAwardsSelectMock.mock.calls[0][0];
++    for (const field of ["currency_code", "current_handoff_revision_id", "latest_handoff_revision_id"]) expect(columns).toContain(field);
++    expect(billingInvoicesSelectMock.mock.calls[0][0]).toContain("handoff_applicable_revision_id");
++  });
++
+ });
+diff --git a/openplan/src/test/report-lane-citations-carry-their-claim-tier.test.tsx b/openplan/src/test/report-lane-citations-carry-their-claim-tier.test.tsx
+index 13f375087..c158e3a60 100644
+--- a/openplan/src/test/report-lane-citations-carry-their-claim-tier.test.tsx
++++ b/openplan/src/test/report-lane-citations-carry-their-claim-tier.test.tsx
+@@ -1,3 +1,4 @@
++import { exactCountResult } from "./helpers/exact-count-result";
+ import { attemptInstrumentFixture } from "./fixtures/attempt-instruments";
+ import { ATTEMPT_INSTRUMENT_PROJECTION } from "@/lib/models/attempt-instrument-read";
+ import { readFileSync } from "node:fs";
+@@ -59,7 +60,7 @@ const selectCalls: Record<string, string[]> = {};
+ let tableData: Record<string, unknown>;
+ let tableErrors: Record<string, { message: string; code?: string }>;
+ 
+-type FakeResult = { data: unknown; error: { message: string; code?: string } | null };
++type FakeResult = { data: unknown; count?: number | null; error: { message: string; code?: string } | null };
+ 
+ function fakeQuery(tableName: string) {
+   let rangeStart = 0;
+@@ -70,7 +71,7 @@ function fakeQuery(tableName: string) {
+     // let a surface look correct while ignoring the error entirely.
+     if (error) return { data: null, error };
+     const seeded = tableData[tableName];
+-    return { data: Array.isArray(seeded) ? seeded.slice(rangeStart, rangeEnd) : seeded === undefined ? [] : seeded, error: null };
++    return { ...exactCountResult({ data: seeded === undefined ? [] : seeded, error: null }), data: Array.isArray(seeded) ? seeded.slice(rangeStart, rangeEnd) : seeded === undefined ? [] : seeded };
+   };
+   const q: Record<string, unknown> = {};
+   q.range = (from: number, to: number) => { rangeStart = from; rangeEnd = to + 1; return q; };
+diff --git a/openplan/src/test/report-narrative-draft-route.test.ts b/openplan/src/test/report-narrative-draft-route.test.ts
+index e6c70a8bb..67017e693 100644
+--- a/openplan/src/test/report-narrative-draft-route.test.ts
++++ b/openplan/src/test/report-narrative-draft-route.test.ts
+@@ -1,3 +1,4 @@
++import { exactCountResult } from "./helpers/exact-count-result";
+ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+ import { NextRequest } from "next/server";
+ 
+@@ -90,13 +91,22 @@ const baseProject = {
+ 
+ // Generic awaitable query chain: every builder method returns the chain,
+ // awaiting it (or calling maybeSingle) yields the canned result.
+-function chainable(result: { data: unknown; error: { message: string; code?: string } | null }) {
++type ReadFixture = { data: unknown; error: { message: string; code?: string } | null; count?: number | null };
++type FinancialTable = "funding_awards" | "funding_opportunities" | "billing_invoice_records";
++type FinancialSelect = { table: FinancialTable; columns: string; options?: { count?: string } };
++
++function chainable(fixture: ReadFixture, onSelect?: (columns: string, options?: { count?: string }) => void) {
++  const result = exactCountResult(fixture);
+   const chain: Record<string, unknown> = {
+     maybeSingle: vi.fn(async () => result),
+     then: (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) =>
+       Promise.resolve(result).then(resolve, reject),
+   };
+-  for (const method of ["select", "eq", "neq", "in", "order", "limit"]) {
++  chain.select = vi.fn((columns: string, options?: { count?: string }) => {
++    onSelect?.(columns, options);
++    return chain;
++  });
++  for (const method of ["eq", "neq", "in", "order", "limit"]) {
+     chain[method] = vi.fn(() => chain);
+   }
+   return chain;
+@@ -105,7 +115,9 @@ function chainable(result: { data: unknown; error: { message: string; code?: str
+ function installClient(overrides?: {
+   report?: Record<string, unknown> | null;
+   membership?: Record<string, unknown> | null;
++  financialReads?: Partial<Record<FinancialTable, ReadFixture>>;
+ }) {
++  const financialSelects: FinancialSelect[] = [];
+   const report = overrides?.report === undefined ? baseReport : overrides.report;
+   const membership =
+     overrides?.membership === undefined
+@@ -117,6 +129,11 @@ function installClient(overrides?: {
+     rpc: (...args: unknown[]) => rpcMock(...args),
+     from: vi.fn((table: string) => {
+       if (table === "document_narrative_drafts") return { insert: draftInsertMock };
++      if (table === "funding_awards" || table === "funding_opportunities" || table === "billing_invoice_records") {
++        return chainable(overrides?.financialReads?.[table] ?? { data: [], error: null }, (columns, options) => {
++          financialSelects.push({ table, columns, options });
++        });
++      }
+       if (table === "reports") return chainable({ data: report, error: null });
+       if (table === "workspace_members") return chainable({ data: membership, error: null });
+       if (table === "projects") return chainable({ data: baseProject, error: null });
+@@ -146,11 +163,32 @@ function installClient(overrides?: {
+           error: null,
+         });
+       }
+-      // funding_awards, funding_opportunities, billing_invoice_records — empty
+-      // is a valid posture for all.
+       return chainable({ data: [], error: null });
+     }),
+   });
++  return financialSelects;
++}
++
++const FINANCIAL_PROJECTIONS: Record<FinancialTable, string> = {
++  funding_awards: "id, awarded_amount, match_amount, risk_flag, obligation_due_at, updated_at, created_at, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance",
++  funding_opportunities: "id, expected_award_amount, decision_state, opportunity_status, closes_at, updated_at, created_at, has_source_backed_issuance",
++  billing_invoice_records: "id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, created_at, award_handoff_revision_id, currency_code, handoff_applicable_revision_id",
++};
++const FINANCIAL_TABLES = Object.keys(FINANCIAL_PROJECTIONS) as FinancialTable[];
++const FINANCIAL_COMPLETENESS_ERROR = "Complete funding currency/version source sets are unavailable. No partial financial snapshot is accepted.";
++
++/** Each complete legacy set has one row; only the selected count changes in a refusal case. */
++function financialReads(): Record<FinancialTable, ReadFixture> {
++  const awardId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
++  return {
++    funding_awards: { data: [{ id: awardId, awarded_amount: "100.01", match_amount: "0.00", risk_flag: "none", obligation_due_at: null, updated_at: null, created_at: null, latest_handoff_revision_id: null, current_handoff_revision_id: null, currency_code: null, has_source_backed_issuance: false }], count: 1, error: null },
++    funding_opportunities: { data: [{ id: "ffffffff-ffff-4fff-8fff-ffffffffffff", expected_award_amount: "25.01", decision_state: "pursue", opportunity_status: "open", closes_at: null, updated_at: null, created_at: null, has_source_backed_issuance: false }], count: 1, error: null },
++    billing_invoice_records: { data: [{ id: "11111111-1111-4111-8111-111111111111", funding_award_id: awardId, status: "paid", amount: "10.01", retention_percent: "0", retention_amount: "0.00", net_amount: "10.01", due_date: null, invoice_date: null, created_at: null, award_handoff_revision_id: null, currency_code: null, handoff_applicable_revision_id: null }], count: 1, error: null },
++  };
++}
++
++function expectFinancialSelects(selects: FinancialSelect[]) {
++  expect(selects).toEqual(FINANCIAL_TABLES.map((table) => ({ table, columns: FINANCIAL_PROJECTIONS[table], options: { count: "exact" } })));
+ }
+ 
+ describe("/api/reports/[reportId]/narrative-draft", () => {
+@@ -341,6 +379,55 @@ describe("/api/reports/[reportId]/narrative-draft", () => {
+     );
+   });
+ 
++  it("report financial completeness accepts three complete one-row source sets", async () => {
++    const selects = installClient({ financialReads: financialReads() });
++    const response = await postNarrativeDraft(jsonRequest(), routeContext());
++    expect(response.status).toBe(201);
++    expectFinancialSelects(selects);
++    expect(generateTextMock).toHaveBeenCalledTimes(1);
++    expect(anthropicMock).toHaveBeenCalledTimes(1);
++    expect(recordAiUsageEventMock).toHaveBeenCalledTimes(1);
++    expect(draftInsertMock).toHaveBeenCalledTimes(1);
++    expect(mockAudit.error).not.toHaveBeenCalled();
++  });
++
++  it.each(FINANCIAL_TABLES.flatMap((table) => [0, 2].map((count) => ({ table, count }))))(
++    "report financial completeness refuses $table count=$count with one successful row",
++    async ({ table, count }) => {
++      const reads = financialReads();
++      reads[table] = { ...reads[table], count };
++      const selects = installClient({ financialReads: reads });
++      const response = await postNarrativeDraft(jsonRequest(), routeContext());
++      expect(response.status).toBe(500);
++      expect(await response.json()).toEqual({ error: "Unexpected error while drafting narrative" });
++      expectFinancialSelects(selects);
++      expect(mockAudit.error).toHaveBeenCalledWith("narrative_draft_unhandled_error", expect.objectContaining({
++        error: expect.objectContaining({ name: "Error", message: FINANCIAL_COMPLETENESS_ERROR }),
++      }));
++      expect(generateTextMock).not.toHaveBeenCalled();
++      expect(anthropicMock).not.toHaveBeenCalled();
++      expect(recordAiUsageEventMock).not.toHaveBeenCalled();
++      expect(draftInsertMock).not.toHaveBeenCalled();
++    }
++  );
++
++  it("report financial completeness keeps a failed read in its named source-error branch", async () => {
++    const reads = financialReads();
++    reads.funding_awards = { data: null, count: null, error: { code: "42501", message: "permission denied for table funding_awards" } };
++    const selects = installClient({ financialReads: reads });
++    const response = await postNarrativeDraft(jsonRequest(), routeContext());
++    expect(response.status).toBe(500);
++    expect(await response.json()).toEqual({ error: "Failed to load report source records" });
++    expectFinancialSelects(selects);
++    expect(mockAudit.error).toHaveBeenCalledWith("narrative_draft_load_failed", {
++      reportId: REPORT_ID, message: "permission denied for table funding_awards", code: "42501",
++    });
++    expect(generateTextMock).not.toHaveBeenCalled();
++    expect(anthropicMock).not.toHaveBeenCalled();
++    expect(recordAiUsageEventMock).not.toHaveBeenCalled();
++    expect(draftInsertMock).not.toHaveBeenCalled();
++  });
++
+   it("respects the OPENPLAN_ASSISTANT_MODEL override", async () => {
+     vi.stubEnv("OPENPLAN_ASSISTANT_MODEL", "claude-haiku-4-5");
+ 
+diff --git a/openplan/src/test/rtp-chapter-draft-route.test.ts b/openplan/src/test/rtp-chapter-draft-route.test.ts
+index 6f6033dde..024716bc9 100644
+--- a/openplan/src/test/rtp-chapter-draft-route.test.ts
++++ b/openplan/src/test/rtp-chapter-draft-route.test.ts
+@@ -1,3 +1,4 @@
++import { exactCountResult } from "./helpers/exact-count-result";
+ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+ import { NextRequest } from "next/server";
+ import { ENGAGEMENT_NARRATIVE_CAVEAT } from "@/lib/grants/engagement-evidence";
+@@ -98,7 +99,12 @@ const baseCycle = {
+   public_review_close_at: null,
+ };
+ 
+-function chainable(result: { data: unknown; error: { message: string } | null }) {
++type ReadFixture = { data: unknown; error: { message: string } | null; count?: number | null };
++type FinancialTable = "funding_awards" | "funding_opportunities" | "billing_invoice_records";
++type FinancialSelect = { table: FinancialTable; columns: string; options?: { count?: string } };
++
++function chainable(fixture: ReadFixture, onSelect?: (columns: string, options?: { count?: string }) => void) {
++  const result = exactCountResult(fixture);
+   const chain: Record<string, unknown> = {
+     maybeSingle: vi.fn(async () => result),
+     then: (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) =>
+@@ -116,7 +122,11 @@ function chainable(result: { data: unknown; error: { message: string } | null })
+       return { data: rows.slice(from, toInclusive + 1), error: null };
+     }),
+   };
+-  for (const method of ["select", "eq", "in", "order", "limit"]) {
++  chain.select = vi.fn((columns: string, options?: { count?: string }) => {
++    onSelect?.(columns, options);
++    return chain;
++  });
++  for (const method of ["eq", "in", "order", "limit"]) {
+     chain[method] = vi.fn(() => chain);
+   }
+   return chain;
+@@ -133,7 +143,9 @@ function installClient(overrides?: {
+    * nothing.
+    */
+   readErrors?: Record<string, { message: string }>;
++  financialReads?: Partial<Record<FinancialTable, ReadFixture>>;
+ }) {
++  const financialSelects: FinancialSelect[] = [];
+   const chapter = overrides?.chapter === undefined ? baseChapter : overrides.chapter;
+   const membership =
+     overrides?.membership === undefined
+@@ -152,6 +164,11 @@ function installClient(overrides?: {
+         return { ...lookup, insert: draftInsertMock, update: updateMock };
+       }
+       if (readError) return chainable({ data: null, error: readError });
++      if (table === "funding_awards" || table === "funding_opportunities" || table === "billing_invoice_records") {
++        return chainable(overrides?.financialReads?.[table] ?? { data: [], error: null }, (columns, options) => {
++          financialSelects.push({ table, columns, options });
++        });
++      }
+       if (table === "rtp_cycle_chapters") return chainable({ data: chapter, error: null });
+       if (table === "workspace_members") return chainable({ data: membership, error: null });
+       if (table === "rtp_cycles") return chainable({ data: baseCycle, error: null });
+@@ -218,10 +235,33 @@ function installClient(overrides?: {
+           error: null,
+         });
+       }
+-      // funding_awards, funding_opportunities, billing_invoice_records
+       return chainable({ data: [], error: null });
+     }),
+   });
++  return financialSelects;
++}
++
++const FINANCIAL_PROJECTIONS: Record<FinancialTable, string> = {
++  funding_awards: "project_id, awarded_amount, match_amount, risk_flag, obligation_due_at, updated_at, created_at, id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance",
++  funding_opportunities: "project_id, expected_award_amount, decision_state, opportunity_status, closes_at, updated_at, created_at, has_source_backed_issuance",
++  billing_invoice_records: "project_id, status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, created_at, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id",
++};
++const FINANCIAL_TABLES = Object.keys(FINANCIAL_PROJECTIONS) as FinancialTable[];
++const FINANCIAL_COMPLETENESS_ERROR = "Complete funding currency/version source sets are unavailable. No partial financial snapshot is accepted.";
++
++/** Each complete legacy set has one row; only the selected count changes in a refusal case. */
++function financialReads(): Record<FinancialTable, ReadFixture> {
++  const projectId = "44444444-4444-4444-8444-444444444444";
++  const awardId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
++  return {
++    funding_awards: { data: [{ project_id: projectId, id: awardId, awarded_amount: "100.01", match_amount: "0.00", risk_flag: "none", obligation_due_at: null, updated_at: null, created_at: null, latest_handoff_revision_id: null, current_handoff_revision_id: null, currency_code: null, has_source_backed_issuance: false }], count: 1, error: null },
++    funding_opportunities: { data: [{ project_id: projectId, expected_award_amount: "25.01", decision_state: "pursue", opportunity_status: "open", closes_at: null, updated_at: null, created_at: null, has_source_backed_issuance: false }], count: 1, error: null },
++    billing_invoice_records: { data: [{ project_id: projectId, status: "paid", amount: "10.01", retention_percent: "0", retention_amount: "0.00", net_amount: "10.01", due_date: null, invoice_date: null, created_at: null, funding_award_id: awardId, award_handoff_revision_id: null, currency_code: null, handoff_applicable_revision_id: null }], count: 1, error: null },
++  };
++}
++
++function expectFinancialSelects(selects: FinancialSelect[]) {
++  expect(selects).toEqual(FINANCIAL_TABLES.map((table) => ({ table, columns: FINANCIAL_PROJECTIONS[table], options: { count: "exact" } })));
+ }
+ 
+ const updateSingleMock = vi.fn();
+@@ -384,6 +424,38 @@ describe("/api/rtp-cycles/[rtpCycleId]/chapters/[chapterId]/draft POST", () => {
+     );
+   });
+ 
++  it("chapter financial completeness accepts three complete one-row source sets", async () => {
++    const selects = installClient({ financialReads: financialReads() });
++    const response = await postChapterDraft(jsonRequest("POST"), routeContext());
++    expect(response.status).toBe(201);
++    expectFinancialSelects(selects);
++    expect(generateTextMock).toHaveBeenCalledTimes(1);
++    expect(anthropicMock).toHaveBeenCalledTimes(1);
++    expect(recordAiUsageEventMock).toHaveBeenCalledTimes(1);
++    expect(draftInsertMock).toHaveBeenCalledTimes(1);
++    expect(mockAudit.error).not.toHaveBeenCalled();
++  });
++
++  it.each(FINANCIAL_TABLES.flatMap((table) => [0, 2].map((count) => ({ table, count }))))(
++    "chapter financial completeness refuses $table count=$count with one successful row",
++    async ({ table, count }) => {
++      const reads = financialReads();
++      reads[table] = { ...reads[table], count };
++      const selects = installClient({ financialReads: reads });
++      const response = await postChapterDraft(jsonRequest("POST"), routeContext());
++      expect(response.status).toBe(500);
++      expect(await response.json()).toEqual({ error: "Unexpected error while drafting chapter" });
++      expectFinancialSelects(selects);
++      expect(mockAudit.error).toHaveBeenCalledWith("chapter_draft_unhandled_error", expect.objectContaining({
++        error: expect.objectContaining({ name: "Error", message: FINANCIAL_COMPLETENESS_ERROR }),
++      }));
++      expect(generateTextMock).not.toHaveBeenCalled();
++      expect(anthropicMock).not.toHaveBeenCalled();
++      expect(recordAiUsageEventMock).not.toHaveBeenCalled();
++      expect(draftInsertMock).not.toHaveBeenCalled();
++    }
++  );
++
+   it("respects the OPENPLAN_ASSISTANT_MODEL override", async () => {
+     vi.stubEnv("OPENPLAN_ASSISTANT_MODEL", "claude-haiku-4-5");
+     const response = await postChapterDraft(jsonRequest("POST"), routeContext());
+diff --git a/openplan/src/test/rtp-cycle-export-route.test.ts b/openplan/src/test/rtp-cycle-export-route.test.ts
+index 2802041ff..7e0605872 100644
+--- a/openplan/src/test/rtp-cycle-export-route.test.ts
++++ b/openplan/src/test/rtp-cycle-export-route.test.ts
+@@ -216,7 +216,7 @@ describe("GET /api/rtp-cycles/[rtpCycleId]/export", () => {
+     // This section used to be ABSENT from this document while the board packet
+     // contained it, and neither document said so.
+     expect(html).toContain("Funding source context");
+-    expect(html).toContain("committed funding captured");
++    expect(html).toContain("recorded award ceilings captured");
+     // And the public-review posture card, which was also packet-only.
+     expect(html).toContain("cycle targets");
+   });
+diff --git a/openplan/src/test/rtp-page.test.tsx b/openplan/src/test/rtp-page.test.tsx
+index b9f5e7879..a98aa3313 100644
+--- a/openplan/src/test/rtp-page.test.tsx
++++ b/openplan/src/test/rtp-page.test.tsx
+@@ -1,3 +1,4 @@
++import { exactCountResult } from "./helpers/exact-count-result";
+ import { render, screen, within } from "@testing-library/react";
+ import type { ComponentPropsWithoutRef } from "react";
+ import { beforeEach, describe, expect, it, vi } from "vitest";
+@@ -25,13 +26,13 @@ const fundingProfilesInMock = vi.fn();
+ const fundingProfilesSelectMock = vi.fn(() => ({ in: fundingProfilesInMock }));
+ 
+ const fundingAwardsInMock = vi.fn();
+-const fundingAwardsSelectMock = vi.fn(() => ({ in: fundingAwardsInMock }));
++const fundingAwardsSelectMock = vi.fn(() => ({ in: (...args: unknown[]) => fundingAwardsInMock(...args).then(exactCountResult) }));
+ 
+ const fundingOpportunitiesInMock = vi.fn();
+-const fundingOpportunitiesSelectMock = vi.fn(() => ({ in: fundingOpportunitiesInMock }));
++const fundingOpportunitiesSelectMock = vi.fn(() => ({ in: (...args: unknown[]) => fundingOpportunitiesInMock(...args).then(exactCountResult) }));
+ 
+ const billingInvoicesInMock = vi.fn();
+-const billingInvoicesSelectMock = vi.fn(() => ({ in: billingInvoicesInMock }));
++const billingInvoicesSelectMock = vi.fn(() => ({ in: (...args: unknown[]) => billingInvoicesInMock(...args).then(exactCountResult) }));
+ 
+ const reportSectionsInMock = vi.fn();
+ const reportSectionsSelectMock = vi.fn(() => ({ in: reportSectionsInMock }));
+diff --git a/openplan/src/test/rtp-pages-disclose-failed-reads.test.tsx b/openplan/src/test/rtp-pages-disclose-failed-reads.test.tsx
+index d39419df5..a54e9d44f 100644
+--- a/openplan/src/test/rtp-pages-disclose-failed-reads.test.tsx
++++ b/openplan/src/test/rtp-pages-disclose-failed-reads.test.tsx
+@@ -1,3 +1,4 @@
++import { exactCountResult } from "./helpers/exact-count-result";
+ import { cleanup, render, screen } from "@testing-library/react";
+ import type { ComponentPropsWithoutRef } from "react";
+ import { beforeEach, describe, expect, it, vi } from "vitest";
+@@ -53,7 +54,8 @@ const OK: QueryResult = { data: [], error: null };
+  */
+ let selectCalls: Record<string, string[]> = {};
+ 
+-function makeQuery(result: QueryResult, table?: string) {
++function makeQuery(fixture: QueryResult, table?: string) {
++  const result = exactCountResult(fixture);
+   const query: Record<string, unknown> = {};
+   for (const method of ["select", "eq", "in", "not", "is", "order", "limit", "gte", "lte", "neq", "filter", "or"]) {
+     query[method] = vi.fn((...args: unknown[]) => {
+diff --git a/openplan/src/test/rtp-posture-writeback.test.ts b/openplan/src/test/rtp-posture-writeback.test.ts
+index 4709af21a..29d2d0c3f 100644
+--- a/openplan/src/test/rtp-posture-writeback.test.ts
++++ b/openplan/src/test/rtp-posture-writeback.test.ts
+@@ -54,6 +54,7 @@ function buildSupabase({
+   awardsError,
+   updateError,
+   advanceEpochAfterAwardRead = false,
++  invalidationResult,
+ }: {
+   profile: ProjectFundingProfileRow | null;
+   awards: FundingAwardRow[];
+@@ -63,6 +64,7 @@ function buildSupabase({
+   awardsError?: { message: string; code?: string };
+   updateError?: { message: string; code?: string };
+   advanceEpochAfterAwardRead?: boolean;
++  invalidationResult?: { data: { funding_source_epoch: number } | null; error: { code: string; details?: string; message: string } | null };
+ }) {
+   const capturedUpdate: CapturedUpdate = { values: undefined, where: [] };
+   let epoch=7; let persisted:unknown=null;
+@@ -130,7 +132,7 @@ function buildSupabase({
+         const isFinal=values?.rtp_posture!==null;
+         if(isFinal)capturedUpdate.values=values;
+         const query={eq:(column:string,value:string|number)=>{where.push([column,value]);return query;},select:()=>query,maybeSingle:async()=>{
+-          if(!isFinal){persisted=null;return {data:{funding_source_epoch:epoch},error:null};}
++          if(!isFinal){if(invalidationResult)return invalidationResult;persisted=null;return {data:{funding_source_epoch:epoch},error:null};}
+           capturedUpdate.where=where;
+           const matched=where.some(([column,value])=>column==='funding_source_epoch' && value===epoch);
+           if(matched && !updateError)persisted=values?.rtp_posture;
+@@ -344,4 +346,22 @@ describe("rebuildProjectRtpPosture", () => {
+     for(const field of ['id','current_handoff_revision_id','latest_handoff_revision_id','currency_code','has_source_backed_issuance'])expect(projections.funding_awards.split(', ')).toContain(field);
+   });
+ 
++  it.each([
++    { data: null, error: null },
++    { data: null, error: { code: "PGRST116", details: "The result contains 0 rows", message: "No rows" } },
++  ])("refuses a zero-row invalidation before reading funding or persisting ($error)", async (invalidationResult) => {
++    const { supabase, capturedUpdate, projections } = buildSupabase({ profile: null, awards: [], invalidationResult });
++    const result = await rebuildProjectRtpPosture({ supabase, projectId: "project-1", workspaceId: "workspace-1" });
++    expect(result).toEqual({ posture: null, updatedAt: null, error: { code: "PT409", message: "No project matched posture invalidation. No rebuild was persisted." } });
++    expect(projections).toEqual({});
++    expect(capturedUpdate.values).toBeUndefined();
++  });
++
++  it("keeps a real invalidation failure distinct from zero matched rows", async () => {
++    const { supabase, projections } = buildSupabase({ profile: null, awards: [], invalidationResult: { data: null, error: { code: "42501", message: "Permission denied" } } });
++    const result = await rebuildProjectRtpPosture({ supabase, projectId: "project-1", workspaceId: "workspace-1" });
++    expect(result.error).toEqual({ code: "42501", message: "Cannot invalidate previous RTP posture before rebuild" });
++    expect(projections).toEqual({});
++  });
++
+ });
+diff --git a/openplan/src/test/rtp-report-detail-page-read-failures.test.tsx b/openplan/src/test/rtp-report-detail-page-read-failures.test.tsx
+index 23dc71183..f6bcd9bf5 100644
+--- a/openplan/src/test/rtp-report-detail-page-read-failures.test.tsx
++++ b/openplan/src/test/rtp-report-detail-page-read-failures.test.tsx
+@@ -1,3 +1,4 @@
++import { exactCountResult } from "./helpers/exact-count-result";
+ import { render, screen } from "@testing-library/react";
+ import { beforeEach, describe, expect, it, vi } from "vitest";
+ 
+@@ -160,13 +161,13 @@ const rtpFundingProfilesInMock = vi.fn();
+ const rtpFundingProfilesSelectMock = vi.fn(() => ({ in: rtpFundingProfilesInMock }));
+ 
+ const rtpFundingAwardsInMock = vi.fn();
+-const rtpFundingAwardsSelectMock = vi.fn(() => ({ in: rtpFundingAwardsInMock }));
++const rtpFundingAwardsSelectMock = vi.fn(() => ({ in: (...args: unknown[]) => rtpFundingAwardsInMock(...args).then(exactCountResult) }));
+ 
+ const rtpFundingOpportunitiesInMock = vi.fn();
+-const rtpFundingOpportunitiesSelectMock = vi.fn(() => ({ in: rtpFundingOpportunitiesInMock }));
++const rtpFundingOpportunitiesSelectMock = vi.fn(() => ({ in: (...args: unknown[]) => rtpFundingOpportunitiesInMock(...args).then(exactCountResult) }));
+ 
+ const rtpBillingInvoicesInMock = vi.fn();
+-const rtpBillingInvoicesSelectMock = vi.fn(() => ({ in: rtpBillingInvoicesInMock }));
++const rtpBillingInvoicesSelectMock = vi.fn(() => ({ in: (...args: unknown[]) => rtpBillingInvoicesInMock(...args).then(exactCountResult) }));
+ 
+ const fromMock = vi.fn((table: string) => {
+   if (table === "reports") return { select: reportSelectMock };
+diff --git a/openplan/src/test/the-register-caption-matches-its-figure.test.tsx b/openplan/src/test/the-register-caption-matches-its-figure.test.tsx
+index 437f14184..fa26b10d8 100644
+--- a/openplan/src/test/the-register-caption-matches-its-figure.test.tsx
++++ b/openplan/src/test/the-register-caption-matches-its-figure.test.tsx
+@@ -50,7 +50,11 @@ const milestonesSelectMock = vi.fn(() => ({ in: milestonesInMock }));
+ const submittalsInMock = vi.fn(async () => ({ data: [], error: null }));
+ const submittalsSelectMock = vi.fn(() => ({ in: submittalsInMock }));
+ 
++const fulfillmentInMock = vi.fn(async () => ({ data: [], count: 0, error: null }));
++const fulfillmentSelectMock = vi.fn(() => ({ in: fulfillmentInMock }));
++
+ const fromMock = vi.fn((table: string) => {
++  if (table === "funding_award_handoff_fulfillment") return { select: fulfillmentSelectMock };
+   if (table === "workspace_members") return { select: membersSelectMock };
+   if (table === "workspaces") return { select: workspaceSelectMock };
+   if (table === "projects") return { select: projectsSelectMock };

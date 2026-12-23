@@ -1,0 +1,226 @@
+{
+  "activeFinalSeal": "SEAL_FINAL.json",
+  "cause": "Redundant os.chmod0600 of new private files after first comparison changed copy ctimes only.",
+  "copyBytesModesOwnersDeviceInodeMtimeExact": true,
+  "initialEvidence": {
+    "bytes": 12182,
+    "gid": 1000,
+    "metadata": {
+      "ctimeNs": 1792229528325635803,
+      "device": 66308,
+      "inode": 188259664,
+      "mtimeNs": 1792229528325635803
+    },
+    "mode": 420,
+    "path": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/harness-reader-amendment-design-r1/EVIDENCE_PINS.json",
+    "sha256": "0b7813174101bdb2b39d91384073d4eb59cef7f7193082c040f1b41b7886204c",
+    "uid": 1000
+  },
+  "initialSeal": {
+    "bytes": 11954,
+    "gid": 1000,
+    "metadata": {
+      "ctimeNs": 1792229528328281326,
+      "device": 66308,
+      "inode": 165194496,
+      "mtimeNs": 1792229528328281326
+    },
+    "mode": 384,
+    "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-reader-amendment-design-r1/SEAL.json",
+    "sha256": "3480f65954c8c08bc6a0cecbe9bba6f7ac93fe272879c6a3d8374ab427b2bce8",
+    "uid": 1000
+  },
+  "noRuntime": true,
+  "noSourceControlChange": true,
+  "oldOriginalDescriptors149Exact": true,
+  "rawObservedDifferences": [
+    {
+      "current": {
+        "bytes": 4980,
+        "gid": 1000,
+        "metadata": {
+          "ctimeNs": 1792229528324138758,
+          "device": 66308,
+          "inode": 165456504,
+          "mtimeNs": 1792229158758492909
+        },
+        "mode": 384,
+        "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-reader-amendment-design-r1/originals/r2-strict_reader.py.source.txt",
+        "sha256": "aedded0c3c7dcdee37d9eebb819813c3707d027ec371d9f0991e48bc1e1f313e",
+        "uid": 1000
+      },
+      "difference": {
+        "ctimeNs": {
+          "after": 1792229528324138758,
+          "before": 1792229158758492909
+        }
+      },
+      "original": {
+        "bytes": 4980,
+        "gid": 1000,
+        "metadata": {
+          "ctimeNs": 1792225722492729245,
+          "device": 66308,
+          "inode": 165194469,
+          "mtimeNs": 1792225296405643583
+        },
+        "mode": 384,
+        "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/strict_reader.py",
+        "sha256": "aedded0c3c7dcdee37d9eebb819813c3707d027ec371d9f0991e48bc1e1f313e",
+        "uid": 1000
+      },
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-reader-amendment-design-r1/originals/r2-strict_reader.py.source.txt"
+    },
+    {
+      "current": {
+        "bytes": 6223,
+        "gid": 1000,
+        "metadata": {
+          "ctimeNs": 1792229528324138758,
+          "device": 66308,
+          "inode": 165456505,
+          "mtimeNs": 1792229158758646238
+        },
+        "mode": 384,
+        "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-reader-amendment-design-r1/originals/r2-reader_controls.py.source.txt",
+        "sha256": "8ed97a23a3f3b3794ce44f2cd204b04168b1850f144b013af8e404ab57dc947d",
+        "uid": 1000
+      },
+      "difference": {
+        "ctimeNs": {
+          "after": 1792229528324138758,
+          "before": 1792229158758646238
+        }
+      },
+      "original": {
+        "bytes": 6223,
+        "gid": 1000,
+        "metadata": {
+          "ctimeNs": 1792225722492729245,
+          "device": 66308,
+          "inode": 165194470,
+          "mtimeNs": 1792225356396359634
+        },
+        "mode": 384,
+        "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/reader_controls.py",
+        "sha256": "8ed97a23a3f3b3794ce44f2cd204b04168b1850f144b013af8e404ab57dc947d",
+        "uid": 1000
+      },
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-reader-amendment-design-r1/originals/r2-reader_controls.py.source.txt"
+    },
+    {
+      "current": {
+        "bytes": 19502,
+        "gid": 1000,
+        "metadata": {
+          "ctimeNs": 1792229528324138758,
+          "device": 66308,
+          "inode": 165456506,
+          "mtimeNs": 1792229158758812763
+        },
+        "mode": 384,
+        "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-reader-amendment-design-r1/originals/r2-supplied_adapter.py.source.txt",
+        "sha256": "3a9051166e0dd000ae591f9161f9588d8de7e38c1a2c0e16b8143648409049c9",
+        "uid": 1000
+      },
+      "difference": {
+        "ctimeNs": {
+          "after": 1792229528324138758,
+          "before": 1792229158758812763
+        }
+      },
+      "original": {
+        "bytes": 19502,
+        "gid": 1000,
+        "metadata": {
+          "ctimeNs": 1792225722492729245,
+          "device": 66308,
+          "inode": 165194444,
+          "mtimeNs": 1792225685294285293
+        },
+        "mode": 384,
+        "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/supplied_adapter.py",
+        "sha256": "3a9051166e0dd000ae591f9161f9588d8de7e38c1a2c0e16b8143648409049c9",
+        "uid": 1000
+      },
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-reader-amendment-design-r1/originals/r2-supplied_adapter.py.source.txt"
+    },
+    {
+      "current": {
+        "bytes": 12488,
+        "gid": 1000,
+        "metadata": {
+          "ctimeNs": 1792229528324138758,
+          "device": 66308,
+          "inode": 165456507,
+          "mtimeNs": 1792229158758976902
+        },
+        "mode": 384,
+        "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-reader-amendment-design-r1/originals/r2-controls.py.source.txt",
+        "sha256": "03842ac78178493398d132eccba1c73aaf22ed798a02ce1a671854ee29c1b5de",
+        "uid": 1000
+      },
+      "difference": {
+        "ctimeNs": {
+          "after": 1792229528324138758,
+          "before": 1792229158758976902
+        }
+      },
+      "original": {
+        "bytes": 12488,
+        "gid": 1000,
+        "metadata": {
+          "ctimeNs": 1792225722492729245,
+          "device": 66308,
+          "inode": 165194467,
+          "mtimeNs": 1792225621050518470
+        },
+        "mode": 384,
+        "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+        "sha256": "03842ac78178493398d132eccba1c73aaf22ed798a02ce1a671854ee29c1b5de",
+        "uid": 1000
+      },
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-reader-amendment-design-r1/originals/r2-controls.py.source.txt"
+    },
+    {
+      "current": {
+        "bytes": 17393,
+        "gid": 1000,
+        "metadata": {
+          "ctimeNs": 1792229528324138758,
+          "device": 66308,
+          "inode": 165456508,
+          "mtimeNs": 1792229158759126304
+        },
+        "mode": 384,
+        "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-reader-amendment-design-r1/originals/r3-m1_gap_reader.py.source.txt",
+        "sha256": "79fe13a03cd2c6013b33469cc47d4598c278b5536a4046b667228e808c07a2fd",
+        "uid": 1000
+      },
+      "difference": {
+        "ctimeNs": {
+          "after": 1792229528324138758,
+          "before": 1792229158759126304
+        }
+      },
+      "original": {
+        "bytes": 17393,
+        "gid": 1000,
+        "metadata": {
+          "ctimeNs": 1792228263487030911,
+          "device": 66308,
+          "inode": 165456479,
+          "mtimeNs": 1792228263487030911
+        },
+        "mode": 384,
+        "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_reader.py",
+        "sha256": "79fe13a03cd2c6013b33469cc47d4598c278b5536a4046b667228e808c07a2fd",
+        "uid": 1000
+      },
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-reader-amendment-design-r1/originals/r3-m1_gap_reader.py.source.txt"
+    }
+  ],
+  "schema": "M1_HARNESS_METADATA_CORRECTION_01",
+  "sourceOnly": true,
+  "supersedes": "Current small-copy metadata in initial before/after inventory only. Initial files/seal retained unchanged as historical preparation."
+}

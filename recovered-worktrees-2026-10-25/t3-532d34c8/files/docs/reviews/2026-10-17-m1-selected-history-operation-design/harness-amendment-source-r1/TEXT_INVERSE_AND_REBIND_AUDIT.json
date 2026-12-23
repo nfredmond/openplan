@@ -1,0 +1,619 @@
+{
+  "approvedChanges": [
+    "recursive comparison",
+    "independent finalization",
+    "exact ownership/token state",
+    "outcome extraction",
+    "caller primary/readback finalization"
+  ],
+  "checks": {
+    "chainRawClassifierBodiesExact": true,
+    "controlVariantAndAssertionPrefixExact": true,
+    "oneActualCallerSite": true,
+    "outcomeExtractionExactExceptApprovedTypedComparisons": true,
+    "protectedAdapterConstantsExact": true,
+    "singleFDCreateExact": true
+  },
+  "compiled": false,
+  "evaluated": false,
+  "newSelection": {
+    "cleanup": 8,
+    "comparison": 5,
+    "outcomeChecker": 4,
+    "r3Reader": 11,
+    "total": 28
+  },
+  "oldCohortsUnchanged": true,
+  "parsed": false,
+  "rebindings": [
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 158,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 158,
+      "sourceLine": "        value = dispatch(f, spec['operation'])  # FRAME:exercise-call"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 36,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 36,
+      "sourceLine": "        return m.decode_json(b'\"\\xff\"')  # FRAME:invalid-utf8"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 202,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 202,
+      "sourceLine": "                outcome = exercise(f, spec)  # FRAME:run-exercise"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 170,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 170,
+      "sourceLine": "        raise AssertionError(spec['missingRefusal'])  # ORIGIN:missing-refusal"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 158,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 158,
+      "sourceLine": "        value = dispatch(f, spec['operation'])  # FRAME:exercise-call"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 38,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 38,
+      "sourceLine": "        return m.exact_keys({'x': 1, 'extra': 2}, ('x',), 'supplied:exact-key')  # FRAME:extra-key"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 158,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 158,
+      "sourceLine": "        value = dispatch(f, spec['operation'])  # FRAME:exercise-call"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 42,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 42,
+      "sourceLine": "        return m.load_chain(f.bindings, lambda: None)  # FRAME:chain"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 202,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 202,
+      "sourceLine": "                outcome = exercise(f, spec)  # FRAME:run-exercise"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 170,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 170,
+      "sourceLine": "        raise AssertionError(spec['missingRefusal'])  # ORIGIN:missing-refusal"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 158,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 158,
+      "sourceLine": "        value = dispatch(f, spec['operation'])  # FRAME:exercise-call"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 40,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 40,
+      "sourceLine": "        return m.load_chain({}, lambda: None)  # FRAME:binding-type"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 158,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 158,
+      "sourceLine": "        value = dispatch(f, spec['operation'])  # FRAME:exercise-call"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 42,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 42,
+      "sourceLine": "        return m.load_chain(f.bindings, lambda: None)  # FRAME:chain"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 202,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 202,
+      "sourceLine": "                outcome = exercise(f, spec)  # FRAME:run-exercise"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 170,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 170,
+      "sourceLine": "        raise AssertionError(spec['missingRefusal'])  # ORIGIN:missing-refusal"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 158,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 158,
+      "sourceLine": "        value = dispatch(f, spec['operation'])  # FRAME:exercise-call"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 42,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 42,
+      "sourceLine": "        return m.load_chain(f.bindings, lambda: None)  # FRAME:chain"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 158,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 158,
+      "sourceLine": "        value = dispatch(f, spec['operation'])  # FRAME:exercise-call"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 42,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 42,
+      "sourceLine": "        return m.load_chain(f.bindings, lambda: None)  # FRAME:chain"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 158,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 158,
+      "sourceLine": "        value = dispatch(f, spec['operation'])  # FRAME:exercise-call"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 47,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 47,
+      "sourceLine": "        return m.read_file(f.path('/m1/test/input.bin'), 8, lambda: None, expected, private=True)  # FRAME:read"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 202,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 202,
+      "sourceLine": "                outcome = exercise(f, spec)  # FRAME:run-exercise"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 170,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 170,
+      "sourceLine": "        raise AssertionError(spec['missingRefusal'])  # ORIGIN:missing-refusal"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 158,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 158,
+      "sourceLine": "        value = dispatch(f, spec['operation'])  # FRAME:exercise-call"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 47,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 47,
+      "sourceLine": "        return m.read_file(f.path('/m1/test/input.bin'), 8, lambda: None, expected, private=True)  # FRAME:read"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/supplied_adapter.py",
+      "newLine": 141,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/supplied_adapter.py",
+      "oldLine": 136,
+      "sourceLine": "            raise self.read_error  # ORIGIN:supplied-read-primary"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/supplied_adapter.py",
+      "newLine": 168,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/supplied_adapter.py",
+      "oldLine": 161,
+      "sourceLine": "            raise OSError('supplied-close-after-real-close')  # ORIGIN:read-close"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/supplied_adapter.py",
+      "newLine": 168,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/supplied_adapter.py",
+      "oldLine": 161,
+      "sourceLine": "            raise OSError('supplied-close-after-real-close')  # ORIGIN:read-close"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 158,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 158,
+      "sourceLine": "        value = dispatch(f, spec['operation'])  # FRAME:exercise-call"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 47,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 47,
+      "sourceLine": "        return m.read_file(f.path('/m1/test/input.bin'), 8, lambda: None, expected, private=True)  # FRAME:read"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 202,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 202,
+      "sourceLine": "                outcome = exercise(f, spec)  # FRAME:run-exercise"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 170,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 170,
+      "sourceLine": "        raise AssertionError(spec['missingRefusal'])  # ORIGIN:missing-refusal"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/supplied_adapter.py",
+      "newLine": 156,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/supplied_adapter.py",
+      "oldLine": 151,
+      "sourceLine": "            raise OSError('supplied-file-fsync-after-real-fsync')  # ORIGIN:file-fsync"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 158,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 158,
+      "sourceLine": "        value = dispatch(f, spec['operation'])  # FRAME:exercise-call"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 50,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 50,
+      "sourceLine": "        return f.store.record('entry.intent.json', {'tier': 'SUPPLIED_WRITER_FIXTURE_ONLY'})  # FRAME:record"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/supplied_adapter.py",
+      "newLine": 173,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/supplied_adapter.py",
+      "oldLine": 164,
+      "sourceLine": "            raise OSError('supplied-directory-close-after-real-close')  # ORIGIN:directory-close"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 158,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 158,
+      "sourceLine": "        value = dispatch(f, spec['operation'])  # FRAME:exercise-call"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 50,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 50,
+      "sourceLine": "        return f.store.record('entry.intent.json', {'tier': 'SUPPLIED_WRITER_FIXTURE_ONLY'})  # FRAME:record"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 158,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 158,
+      "sourceLine": "        value = dispatch(f, spec['operation'])  # FRAME:exercise-call"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 62,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 62,
+      "sourceLine": "        return m.guard_observation(raw, chain, None, {'/m1/test/input.bin'})  # FRAME:raw"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 202,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 202,
+      "sourceLine": "                outcome = exercise(f, spec)  # FRAME:run-exercise"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 170,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 170,
+      "sourceLine": "        raise AssertionError(spec['missingRefusal'])  # ORIGIN:missing-refusal"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 158,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 158,
+      "sourceLine": "        value = dispatch(f, spec['operation'])  # FRAME:exercise-call"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 62,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 62,
+      "sourceLine": "        return m.guard_observation(raw, chain, None, {'/m1/test/input.bin'})  # FRAME:raw"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 158,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 158,
+      "sourceLine": "        value = dispatch(f, spec['operation'])  # FRAME:exercise-call"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 62,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 62,
+      "sourceLine": "        return m.guard_observation(raw, chain, None, {'/m1/test/input.bin'})  # FRAME:raw"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 158,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 158,
+      "sourceLine": "        value = dispatch(f, spec['operation'])  # FRAME:exercise-call"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 62,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 62,
+      "sourceLine": "        return m.guard_observation(raw, chain, None, {'/m1/test/input.bin'})  # FRAME:raw"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 158,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 158,
+      "sourceLine": "        value = dispatch(f, spec['operation'])  # FRAME:exercise-call"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 62,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 62,
+      "sourceLine": "        return m.guard_observation(raw, chain, None, {'/m1/test/input.bin'})  # FRAME:raw"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 202,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 202,
+      "sourceLine": "                outcome = exercise(f, spec)  # FRAME:run-exercise"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 170,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 170,
+      "sourceLine": "        raise AssertionError(spec['missingRefusal'])  # ORIGIN:missing-refusal"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 158,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 158,
+      "sourceLine": "        value = dispatch(f, spec['operation'])  # FRAME:exercise-call"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 62,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 62,
+      "sourceLine": "        return m.guard_observation(raw, chain, None, {'/m1/test/input.bin'})  # FRAME:raw"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 158,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 158,
+      "sourceLine": "        value = dispatch(f, spec['operation'])  # FRAME:exercise-call"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 64,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 64,
+      "sourceLine": "        return m.expected_alias_path('/a', {'/a': {'target': '/b'}, '/b': {'target': '/a'}})  # FRAME:alias"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 202,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 202,
+      "sourceLine": "                outcome = exercise(f, spec)  # FRAME:run-exercise"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 170,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 170,
+      "sourceLine": "        raise AssertionError(spec['missingRefusal'])  # ORIGIN:missing-refusal"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/supplied_adapter.py",
+      "newLine": 118,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/supplied_adapter.py",
+      "oldLine": 117,
+      "sourceLine": "            raise OSError(self.probe_errno, 'supplied-open-refusal')  # ORIGIN:probe-open"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 158,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 158,
+      "sourceLine": "        value = dispatch(f, spec['operation'])  # FRAME:exercise-call"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 66,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 66,
+      "sourceLine": "        return m.erofs_probe('/m1/test/erofs-probe')  # FRAME:erofs"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 202,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 202,
+      "sourceLine": "                outcome = exercise(f, spec)  # FRAME:run-exercise"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 170,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 170,
+      "sourceLine": "        raise AssertionError(spec['missingRefusal'])  # ORIGIN:missing-refusal"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 158,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 158,
+      "sourceLine": "        value = dispatch(f, spec['operation'])  # FRAME:exercise-call"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 70,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 70,
+      "sourceLine": "        return boundary.deadline()  # FRAME:deadline"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 202,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 202,
+      "sourceLine": "                outcome = exercise(f, spec)  # FRAME:run-exercise"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 170,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 170,
+      "sourceLine": "        raise AssertionError(spec['missingRefusal'])  # ORIGIN:missing-refusal"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 158,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 158,
+      "sourceLine": "        value = dispatch(f, spec['operation'])  # FRAME:exercise-call"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 74,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 74,
+      "sourceLine": "        return m.validate_result(result, boundary)  # FRAME:classifier"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 202,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 202,
+      "sourceLine": "                outcome = exercise(f, spec)  # FRAME:run-exercise"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 170,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 170,
+      "sourceLine": "        raise AssertionError(spec['missingRefusal'])  # ORIGIN:missing-refusal"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 158,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 158,
+      "sourceLine": "        value = dispatch(f, spec['operation'])  # FRAME:exercise-call"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 76,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 76,
+      "sourceLine": "        return m.output_audit()  # FRAME:output"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 202,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 202,
+      "sourceLine": "                outcome = exercise(f, spec)  # FRAME:run-exercise"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 170,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 170,
+      "sourceLine": "        raise AssertionError(spec['missingRefusal'])  # ORIGIN:missing-refusal"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 158,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 158,
+      "sourceLine": "        value = dispatch(f, spec['operation'])  # FRAME:exercise-call"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "newLine": 78,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "oldLine": 78,
+      "sourceLine": "        return m.consume_entry_state(object(), None)  # FRAME:unissued"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/reader_controls.py",
+      "newLine": 31,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/reader_controls.py",
+      "oldLine": 30,
+      "sourceLine": "        module.read(report, case_map)  # FRAME:reader-call"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/reader_controls.py",
+      "newLine": 31,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/reader_controls.py",
+      "oldLine": 30,
+      "sourceLine": "        module.read(report, case_map)  # FRAME:reader-call"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/reader_controls.py",
+      "newLine": 31,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/reader_controls.py",
+      "oldLine": 30,
+      "sourceLine": "        module.read(report, case_map)  # FRAME:reader-call"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/reader_controls.py",
+      "newLine": 31,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/reader_controls.py",
+      "oldLine": 30,
+      "sourceLine": "        module.read(report, case_map)  # FRAME:reader-call"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/reader_controls.py",
+      "newLine": 76,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/reader_controls.py",
+      "oldLine": 75,
+      "sourceLine": "            checked_refusal(bypass, changed, case_map, 'definition-report:message:' + selected)  # FRAME:reader-bypass-call"
+    },
+    {
+      "newFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/reader_controls.py",
+      "newLine": 39,
+      "oldFile": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/reader_controls.py",
+      "oldLine": 38,
+      "sourceLine": "    raise AssertionError('reader-missing-message-refusal')  # ORIGIN:reader-missing-message-refusal"
+    }
+  ],
+  "sourceOnly": true
+}

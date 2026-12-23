@@ -1,0 +1,13 @@
+worktree: t3-1548f2de
+branch: t3/fix-recovery-private-file-fixtures
+HEAD: 51cbccc5b629a5d23d5cc07544527ab6eac1e4d4
+HEAD on a remote: yes
+
+On branch t3/fix-recovery-private-file-fixtures
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+	modified:   workers/aequilibrae_worker/test_main_common_population_dispatch.py
+	modified:   workers/aequilibrae_worker/test_model_common_population_setup_recovery.py
+
+no changes added to commit (use "git add" and/or "git commit -a")

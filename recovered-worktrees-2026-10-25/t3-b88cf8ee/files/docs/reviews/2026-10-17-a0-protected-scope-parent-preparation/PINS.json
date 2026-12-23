@@ -1,0 +1,1522 @@
+{
+  "acceptedParentSHA256": {
+    "collector.py": "7e99a7bfa036c8b35c477eb034d4adc9d409b54d2304a21f591a655dfe866040",
+    "custody.py": "d2d1f17f9e0abba8af5f47a551af9c9131fda1d09c736e6b58f5db38b66b7fd2",
+    "fixed-contract.json": "91292e69956500428851f467a2966ee6c65b88a7d2385c41648f73d17fa57bd1",
+    "outer.py": "34a7102ddaec30825bdc160374f6a36f1c23f63e046bf886121bfe7998c64cf0"
+  },
+  "acceptedSubjectRuntimeSHA256": {
+    "catalogue.py": "c8069cffd2d2fef9a4f88b37c67bba5d26fbc2703dd3dda8a898bc7c49ad1712",
+    "catalogue_policy.py": "78443e24f37fe48cc4141f39de7458d3a9125e3d76b2d68c23087f3e31d532d0",
+    "catalogue_transport.py": "5eda399672d026f31bcb5ca7d6178676b1b6e8940b5f538409e043a7e4c8fe0a"
+  },
+  "authorApp": "3e85cdc3916a81260bebc96c86ced4fd2c76b168",
+  "authorHEAD": "e9cf8e564a0a0a133cf321d4e0a9c5a00843a419",
+  "bindings": {
+    "added": 23,
+    "frozenDesigns": 7,
+    "newExternal": 377,
+    "old354Exact": true,
+    "oldExternal": 354,
+    "parentWillNotClaimIndependent377Or304Reconstruction": true,
+    "recordProvenance": 26
+  },
+  "commitAuthorized": false,
+  "existingInputs": {
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/actual-run-pins.json": {
+      "bytes": 830147,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "1e4915d5b3810f2f4087589b019e30fc47157faf92d50532ffb6fbb043b95266",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/catalogue-bindings.json": {
+      "bytes": 109016,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "c5864c04c3a062b71f85655f357040c4d20acd4843a7044793a37e4ba86fd430",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/dependency-controls/restored/capture/request-001/input.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/dependency-controls/restored/capture/request-002/input.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/dependency-controls/restored/capture/request-003/input.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/dependency-controls/restored/capture/request-004/dependent.sql": {
+      "bytes": 177996,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "d0880d2d570785d92415b94fc155464b5b064d2c7b7d9783fb9b68c7121540af",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/dependency-controls/restored/capture/request-004/input.bin": {
+      "bytes": 1654,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "7cdedd57bd5d1abb5b7c1dc2770c24e5a0e79bd96025df3188c6fcd2d4e0ba54",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/dependency-controls/restored/capture/request-005/dependent.sql": {
+      "bytes": 214685,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "8696d62a6847098d33a9fa60f20578716e432d4775677d7845a80a4f7ea407cf",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/dependency-controls/restored/capture/request-005/input.bin": {
+      "bytes": 1654,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "7cdedd57bd5d1abb5b7c1dc2770c24e5a0e79bd96025df3188c6fcd2d4e0ba54",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/dependency-controls/restored/capture/request-006/dependent.sql": {
+      "bytes": 177996,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "d0880d2d570785d92415b94fc155464b5b064d2c7b7d9783fb9b68c7121540af",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/dependency-controls/restored/capture/request-006/input.bin": {
+      "bytes": 1654,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "7cdedd57bd5d1abb5b7c1dc2770c24e5a0e79bd96025df3188c6fcd2d4e0ba54",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/dependency-controls/restored/capture/request-007/input.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/runtime/catalogue.py": {
+      "bytes": 12581,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "2ef99693ce6c464a9c3b8d85302b0559b12bbc16221050c32562e45643c56cb9",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/runtime/catalogue_policy.py": {
+      "bytes": 54123,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "bd5f8ec3d0ba929a47ce4fc990c16be03a55f766d89ecb64c7ecd3a341fcb2f3",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/runtime/catalogue_transport.py": {
+      "bytes": 13302,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "5eda399672d026f31bcb5ca7d6178676b1b6e8940b5f538409e043a7e4c8fe0a",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/catalogue-bindings.json": {
+      "bytes": 117970,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "baa9a13966d2d7f8d466550e6970a4ab6b09f02658d4a82c3d9fb893194bfc42",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/CONFIG.json": {
+      "bytes": 1240565,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "a939bb1fdaed6ba119cd981001083f8a23075f7c425d2aeef532e438da77983e",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/HANDOFF.json": {
+      "bytes": 7629,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "b1444b399c6acb0a66e56c9b00d3e09f3833cdcb9f6b893ac4ac6a634ae71fee",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/MODEL_EXPECTATIONS.json": {
+      "bytes": 20833,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "0b9f50c5967afac2f47b68518ff4c48b98760520a69f5801914722821a73c018",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/prepared-window-pins.json": {
+      "bytes": 807288,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "f4ab2503af35771dd099b60e6d58aea47dc444c651c2e7504cc01c694ae78cbd",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/test-03/scratch/restored/outcome.json": {
+      "bytes": 290865,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "c95d205dd0a8b7d8a6b35b425b576049269c40f82c59c322a9752646e8f65432",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/test-03/scratch/restored/source-root/catalogue-attempt/request-001/input.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/test-03/scratch/restored/source-root/catalogue-attempt/request-001/intent.json": {
+      "bytes": 653,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "a499e9c72f2eb5396e841692911400a0ef1947688508d67d16f21d49b1a456aa",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/test-03/scratch/restored/source-root/catalogue-attempt/request-002/input.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/test-03/scratch/restored/source-root/catalogue-attempt/request-002/intent.json": {
+      "bytes": 785,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "90ad78cc4c6092ad4eb333d00ddf70f6ab9a6f7fd92fc5a406a141caf1863867",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/test-03/scratch/restored/source-root/catalogue-attempt/request-003/input.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/test-03/scratch/restored/source-root/catalogue-attempt/request-003/intent.json": {
+      "bytes": 536,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "01edb9d71e19025b67cd12ce3ce1d7607231b45965a5571867d36454ea762f6f",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/test-03/scratch/restored/source-root/catalogue-attempt/request-004/dependent.sql": {
+      "bytes": 177996,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "d0880d2d570785d92415b94fc155464b5b064d2c7b7d9783fb9b68c7121540af",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/test-03/scratch/restored/source-root/catalogue-attempt/request-004/input.bin": {
+      "bytes": 1654,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "7cdedd57bd5d1abb5b7c1dc2770c24e5a0e79bd96025df3188c6fcd2d4e0ba54",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/test-03/scratch/restored/source-root/catalogue-attempt/request-004/intent.json": {
+      "bytes": 840,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "cd72290bd02498f94082f1a75ff9da712c5f2faaf3591711aa10e9f10e747b6b",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/test-03/scratch/restored/source-root/catalogue-attempt/request-005/dependent.sql": {
+      "bytes": 214685,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "8696d62a6847098d33a9fa60f20578716e432d4775677d7845a80a4f7ea407cf",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/test-03/scratch/restored/source-root/catalogue-attempt/request-005/input.bin": {
+      "bytes": 1654,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "7cdedd57bd5d1abb5b7c1dc2770c24e5a0e79bd96025df3188c6fcd2d4e0ba54",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/test-03/scratch/restored/source-root/catalogue-attempt/request-005/intent.json": {
+      "bytes": 840,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "cd72290bd02498f94082f1a75ff9da712c5f2faaf3591711aa10e9f10e747b6b",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/test-03/scratch/restored/source-root/catalogue-attempt/request-006/dependent.sql": {
+      "bytes": 177996,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "d0880d2d570785d92415b94fc155464b5b064d2c7b7d9783fb9b68c7121540af",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/test-03/scratch/restored/source-root/catalogue-attempt/request-006/input.bin": {
+      "bytes": 1654,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "7cdedd57bd5d1abb5b7c1dc2770c24e5a0e79bd96025df3188c6fcd2d4e0ba54",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/test-03/scratch/restored/source-root/catalogue-attempt/request-006/intent.json": {
+      "bytes": 840,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "cd72290bd02498f94082f1a75ff9da712c5f2faaf3591711aa10e9f10e747b6b",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/test-03/scratch/restored/source-root/catalogue-attempt/request-007/input.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/test-03/scratch/restored/source-root/catalogue-attempt/request-007/intent.json": {
+      "bytes": 785,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "90ad78cc4c6092ad4eb333d00ddf70f6ab9a6f7fd92fc5a406a141caf1863867",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runtime/catalogue.py": {
+      "bytes": 40150,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "c8069cffd2d2fef9a4f88b37c67bba5d26fbc2703dd3dda8a898bc7c49ad1712",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runtime/catalogue_policy.py": {
+      "bytes": 54136,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "78443e24f37fe48cc4141f39de7458d3a9125e3d76b2d68c23087f3e31d532d0",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runtime/catalogue_transport.py": {
+      "bytes": 13302,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "5eda399672d026f31bcb5ca7d6178676b1b6e8940b5f538409e043a7e4c8fe0a",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/scope-amendment-record.json": {
+      "bytes": 17760,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "baa3c0895d6a6170728c9042538be91d316f38880b961dbf11100cee6af715a6",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-dependency-multiset-root-decision-20261016/ACCEPTANCE.json": {
+      "bytes": 5876,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "a0250b5a70458261d801a213dbb0e7e314559115dd3b712858be24d48c82df12",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-trial03-source-review-09/FRESH_ROOT_PREFLIGHT_09.json": {
+      "bytes": 1195,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "dc66fbd92a836d18feffc0442bfba9e5106258a5271e357454a163482f19176c",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-trial03-source-review-09/ROOT_EXACT_PURE_PUBLICATION_09.json": {
+      "bytes": 2637,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "5ec0d0c8c5dceba652a8f3fe4c878c5b4b72481d0412631487f66dd6f2f32554",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-trial03-source-review-09/ROOT_INDEPENDENT_SUBJECT_REVIEW_DISPOSITION_11.json": {
+      "bytes": 1536,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "d440de5ad3ff3b9f93a774874c061a1af30feb5e4192874d208afb8c0a9c7274",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-trial03-source-review-09/ROOT_SAVED_DATA_ACCEPTANCE_09.json": {
+      "bytes": 997113,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "9616c53b7921b4c2564a1d77f2e9a2558536c2c603f17091f1a0052778a038d9",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-trial03-source-review-09/ROOT_TRIAL03_SOURCE_METADATA_AUDIT_09.json": {
+      "bytes": 1406936,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "78905cc8e1aff4d221572cbd9d19c2ebf16f908ac8c57edab6a95653d625dd2d",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-assessment-source-review-01/SOURCE_DISPOSITION_01.json": {
+      "bytes": 2349,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "2ef8b4859f9490ea8ccd5fc6d83f8536280167617ddb3bd6dbe2f0a5fb669e99",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/bindings/source-pins.json": {
+      "bytes": 201496,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "b374b14a2b2fa10eb694fbb8d9de887bdd6879fbe68d20f1af717ceadd20d7ec",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-011/input.bin": {
+      "bytes": 1152,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "98e8946f654ebb28744a7bcc9f616d83d941763c90a175084c593ff75a1e5295",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-011/stdout.bin": {
+      "bytes": 85048,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e2915fb33d95ead898968356773c47e78157ab3b8333d32d7f9223c31e086ba6",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-025/stdout.bin": {
+      "bytes": 36485,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "2298b93c21f645780879875df6fd2d9a089e0465afba61b1500163794ffa0ffc",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-027/stdout.bin": {
+      "bytes": 18046,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "ce436b0c64e2328e2c3d36c536a2480a58870a37762f6cb87f9d3dea15595748",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/definitions.json": {
+      "bytes": 18320,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "58ad19c09a454e9bf8628d05a10805390dc0ae290250afab1a6af0f29b2932ba",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/exact-history.json": {
+      "bytes": 28404,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "d77cc5a2384ee0fc1d63abab79451a27098e6c4feca5eea806c6e0a0211b440b",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/history.json": {
+      "bytes": 9379,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "500decb275d3e9b1c6bcb2d9cd843d45910eca1367588fc13838dc3cc9f7f9c7",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-root-decision-20261016/actual-post18-map.json": {
+      "bytes": 44876,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "5cbab573022aacd137848e6149bd2804a4e44fa1ad3ee3eba1b7f2d1d27411e8",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-native18-root-decision-20261016/retained-audit-result.json": {
+      "bytes": 54993,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "9cf510784a241c47c744686a5d0833d3d5ba4f8c2ad435ff5b64cb7147a74cfc",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016/protected-scope-query-design.json": {
+      "bytes": 2349,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "f5f5f9f4e1b35e9ef5b85e40edde6ca64990a32a3adbb858e7ed1baaa1ab9cf8",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-post18-fixture-preparation-20261016/protected-scope-query-design.json": {
+      "bytes": 1864,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e33d8811e2c8f17c8719ca2de2e083efb327cbc4840302a5a59e314b77d43a27",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-protected-scope-parent-preparation-20261017/ACCEPTED78_BEFORE.json": {
+      "bytes": 26304,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "267485a1096537007d598e129436f128204f2a10c187419c59fe47fb88377a9b",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/a0-protected-scope-parent-preparation-20261017/READER_NOTES.json": {
+      "bytes": 572,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "8ccbc67c30a2af6cd46d07655959654bbb9c105cd6e6e5782052ce2c1162de04",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-allocation-root-decision-20261016/ACCEPTANCE.json": {
+      "bytes": 1400,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "c58b677eb4043a4b8969dbc5187a9e176b84be70e0447065738b6695ccd3b897",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-allocation-root-decision-20261016/NATIVE_AUDIT.json": {
+      "bytes": 7551,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "7231f7fed96e9202b83f3c905f8416a6a12280a99aa318e2f9236564bad2d20b",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-allocation-root-decision-20261016/NATIVE_PROOF_MANIFEST.json": {
+      "bytes": 41437,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "6ed4e8dd64a1a0956d6facab1b874fb71cfa0fae244e6bb94729c9925aa70079",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-catalog-outer-transport-20261016/collector.py": {
+      "bytes": 11991,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "05bc862604ebc65bf52ae5f58565cf30f765080d8df5bc14b142ba481d8066cc",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-010/input.bin": {
+      "bytes": 151641,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "ca2e2f70ac17c044a01ec2483e1fe61ced6c5350c7892800019786bc3f2640c6",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-010/intent.json": {
+      "bytes": 764,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "df05d329300ce71835fc54a01bfbc14bac3821f19b69611e0eeab2e5c832153f",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-010/returned-process.json": {
+      "bytes": 45,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "d8c57d0cb2436751d5bfc0db15ac8b40da80e9ac951025f7e40feb78d8c6b3fc",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-010/stderr.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-010/stdout.bin": {
+      "bytes": 151115,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "bc86317c3fbfc12bfa9ad2ec12556b62f10cc2dde3da04074cfe40d17e8525ff",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-010/terminal.json": {
+      "bytes": 421,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "f87609bfadb248fd1d6fd1c52fec30cad822e58d572984a9e351a833ea4d98cd",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-012/input.bin": {
+      "bytes": 5052,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "18a5162fa1394a4c71c124da599afbd75134c79929c5a86329f063e73f5f39a3",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-012/intent.json": {
+      "bytes": 803,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "5085c5250c3c280e8449c20dffb8f034902d13de4b00f99d111d8e511573d767",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-012/returned-process.json": {
+      "bytes": 45,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "ca7e307dfa8e9c717dbffdf162a8eb076a6f1ac49aff424c24e1113d76254972",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-012/stderr.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-012/stdout.bin": {
+      "bytes": 2149,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "a2bf65254c682522b09a4796d0b78b18e33aac82fbb7d13da2cd29e5406a2a1a",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-012/terminal.json": {
+      "bytes": 416,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "27f68e2406f0108a25c3c7638835e8be904df3172fc2721a02945a33d942378c",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-014/input.bin": {
+      "bytes": 6648,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "938f78f8f0b7201e1986a41e496351f85307c0608e61dd13574c60dec7705e0e",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-014/intent.json": {
+      "bytes": 764,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "7f72ead72e24c167faea8bd19eee0a12c4878c638df17cd21bed5195cad4cf48",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-014/returned-process.json": {
+      "bytes": 45,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "5f5a5d9c8debfcbafdc4b9256529039a2ee3d319e805c16c41e5cdfa274c00e7",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-014/stderr.bin": {
+      "bytes": 0,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-014/stdout.bin": {
+      "bytes": 150786,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "c6952474a9d9b6f3d567fcd4bab53934e6fd899bade78a127098198e10876b4b",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-014/terminal.json": {
+      "bytes": 421,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "41c333b8fc7e9f708f3fb9855d3f19e13fb10bd5cc60ecccf70b03105217ee67",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-2448aaae/docs/reviews/2026-10-17-a0-multiset-native-operation-independent/EVIDENCE_PINS.json": {
+      "bytes": 123316,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "4290245dd20aa87b531566c93598487400df54cbd34798e1b6bfba024ce68fbc",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-2448aaae/docs/reviews/2026-10-17-a0-multiset-native-operation-independent/REPORT.md": {
+      "bytes": 47097,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "66c92e6ea4196be95a5c012d4b3430031f7015154e9b8697ab6abb94bac3c02a",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-2448aaae/docs/reviews/2026-10-17-a0-multiset-native-operation-independent/REVIEW_BRIEF.md": {
+      "bytes": 22657,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "9c980549ab7555b9f4c9a4b1af2c7309891f627b5084c4221b3b22e344d34f5e",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-2448aaae/docs/reviews/2026-10-17-a0-multiset-native-operation-independent/VALIDATION.md": {
+      "bytes": 13157,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "f7dbbf00b510c4b7629ac526327f0c915b2a4c6d5a42d0c32e3242bac3a93162",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-40bfca48/docs/reviews/2026-10-16-a0-dependency-multiset-independent/EVIDENCE_PINS.json": {
+      "bytes": 12545,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "790e6071ea5981c2dbea41a54bbbc2a1bc3a543dd8ed8e2cff96f11f5d2f0560",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-40bfca48/docs/reviews/2026-10-16-a0-dependency-multiset-independent/REPORT.md": {
+      "bytes": 22716,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "07c48ac38c866357cc24d2448ada87eaea489a8411906bd6af66ff4630c86a57",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-40bfca48/docs/reviews/2026-10-16-a0-dependency-multiset-independent/VALIDATION.md": {
+      "bytes": 15457,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "0a3d3a4e680da48ca594c860a72eaecab04ca99c7766add1070670583b14c728",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-56d9df63/docs/reviews/2026-10-17-a0-multiset-parent-independent/EVIDENCE_PINS.json": {
+      "bytes": 51280,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "3adbde730a96d2b561864ae086fb698baff57ed9ea0390c7075da0627e1a4daa",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-56d9df63/docs/reviews/2026-10-17-a0-multiset-parent-independent/REPORT.md": {
+      "bytes": 32756,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "7722b820a5adf00f137ef9309274fc203870e2b552bcafeaa876855913595188",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-56d9df63/docs/reviews/2026-10-17-a0-multiset-parent-independent/REVIEW_BRIEF.md": {
+      "bytes": 12110,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "7ea628ce7629ae6e420d94372c00c3fc9bc3a586262fa64c12fac8a8fb60d8b1",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-56d9df63/docs/reviews/2026-10-17-a0-multiset-parent-independent/VALIDATION.md": {
+      "bytes": 15977,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "da108484908416a281130da3b7cd4f7c6657d86c6568de584c0291563fb001a9",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-8fd50882/docs/reviews/2026-10-17-a0-protected-scope-subject-independent/EVIDENCE_PINS.json": {
+      "bytes": 61918,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "c87a0fa6429d460f2e999058b65e90e6f8c282e9d49c0492ab60581e491c58ec",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-8fd50882/docs/reviews/2026-10-17-a0-protected-scope-subject-independent/REPORT.md": {
+      "bytes": 19055,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "f2b230308948158e30bc414e30355eb63e1cf0dd65fddf6da3725082fcc2e6c0",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-8fd50882/docs/reviews/2026-10-17-a0-protected-scope-subject-independent/VALIDATION.md": {
+      "bytes": 10252,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "5a40483ea678769570f3d19e6f554442e687053a9fdc40434bdeba01505492c8",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-catalogue-dependency-multiset-correction/PARENT_CORRELATION_DESIGN.md": {
+      "bytes": 6057,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "6df49d214bf13632cc57fffc1d400d11ab923fae4dc8a4cb974439f4032c5e37",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-catalogue-dependency-multiset-correction/PARENT_CORRELATION_DISPOSITION.md": {
+      "bytes": 3266,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "f5814f49020df2525b190297d808da0ae8a67d5d0d8bb1c1c7412dad25c471c1",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-multiset-parent-correlation-correction/FIXED_JOIN_MAP.md": {
+      "bytes": 6478,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "546a82e749909f0fb1992467aece6dbf902f3b74745e437acf988176d3bc1f05",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-multiset-parent-correlation-correction/PARENT_CONTRACT.md": {
+      "bytes": 9739,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "2cd7049e4359341063aebf92f3c961a889bace95ad74abb721d055a46e8c8740",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-multiset-parent-correlation-correction/collector.py": {
+      "bytes": 6662,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "7e99a7bfa036c8b35c477eb034d4adc9d409b54d2304a21f591a655dfe866040",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-multiset-parent-correlation-correction/custody.py": {
+      "bytes": 24907,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "d2d1f17f9e0abba8af5f47a551af9c9131fda1d09c736e6b58f5db38b66b7fd2",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-multiset-parent-correlation-correction/fixed-contract.json": {
+      "bytes": 13678,
+      "gid": 1000,
+      "mode": 384,
+      "sha256": "91292e69956500428851f467a2966ee6c65b88a7d2385c41648f73d17fa57bd1",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-multiset-parent-correlation-correction/outer.py": {
+      "bytes": 9961,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "34a7102ddaec30825bdc160374f6a36f1c23f63e046bf886121bfe7998c64cf0",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-trigger-catalogue-operation-proposal/outer.py": {
+      "bytes": 10077,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "0f09b658b7f25b59afe6a8d82fc2631b17efde3d0e3b1092899c2b56f9f3aed3",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-multiset-native-operation-proposal/AUTHORITY_CONTRACT.md": {
+      "bytes": 8893,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "6ca325ddf1e7f715977e897ba75ac26cc764d46411c0b5bfcccc7d7b8e4127ac",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-multiset-native-operation-proposal/OPERATION_FILE_ALLOWLIST.json": {
+      "bytes": 52695,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "ff6c75bbace32643f6c76aeb25f10b9ad24a4237214c76c75174757fac1ca276",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-multiset-native-operation-proposal/PARENT_RECIPE.md": {
+      "bytes": 11350,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "7b074d8a0029acbe5382a04604027bb305ee257b17b9b38bf702791cbfe7194b",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-multiset-native-operation-proposal/REPORT.md": {
+      "bytes": 20795,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "956eeaffb72c6f8dc73cb2adef614d376a48f8e1d50b8edc5d3a9ef9ac375d22",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-multiset-native-operation-proposal/scope-amendment-design-20261017/DESIGN.md": {
+      "bytes": 14562,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "1d9a4356e50d724ec9f466ffad840a879bd393cb51d608db037658d3ad29f350",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-multiset-native-operation-proposal/scope-amendment-design-20261017/FOOTPRINT_AND_BINDINGS.md": {
+      "bytes": 15323,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "8efed5d320a7a0522e4da10efee01f0657aef7ba7b142477e1608e8cab68db80",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/EVIDENCE_INDEX.json": {
+      "bytes": 32776,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "500ec771ec0e58dd823bd3b3b7b181a2fa028179daf7069512fa4f85d70ec330",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/REPORT.md": {
+      "bytes": 11288,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "2c368d468846baff7fb344c59d5521aa17ffb971cc811f5a8fa1cf96205eae78",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/SOURCE_DELTA.md": {
+      "bytes": 13982,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "ffc4b1214a08568423482a497dc6ac17aad89ab17bba5fcf05848671b1a34d37",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/VALIDATION.md": {
+      "bytes": 6895,
+      "gid": 1000,
+      "mode": 436,
+      "sha256": "f4846a948654b3a4caf7d9aa310c89de9d316b844cef46cb37b87c5f97c7f5c3",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/runtime/catalogue.py": {
+      "bytes": 40150,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "c8069cffd2d2fef9a4f88b37c67bba5d26fbc2703dd3dda8a898bc7c49ad1712",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/runtime/catalogue_policy.py": {
+      "bytes": 54136,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "78443e24f37fe48cc4141f39de7458d3a9125e3d76b2d68c23087f3e31d532d0",
+      "uid": 1000
+    },
+    "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/runtime/catalogue_transport.py": {
+      "bytes": 13302,
+      "gid": 1000,
+      "mode": 420,
+      "sha256": "5eda399672d026f31bcb5ca7d6178676b1b6e8940b5f538409e043a7e4c8fe0a",
+      "uid": 1000
+    }
+  },
+  "fixtureLaunchable": false,
+  "footprintUnchanged": {
+    "ROOTFreshIdentityAuditRequired": true,
+    "RRReadOnlyCaptures": 3,
+    "acceptedChildStderrBytes": 0,
+    "authorityBytes": 1048576,
+    "captureRecordBytes": 8388608,
+    "childAggregateStderrBytes": 65536,
+    "childAggregateStdoutBytes": 8388608,
+    "children": 7,
+    "compilerDevice": 66308,
+    "compilerInode": 133604183,
+    "completeInvocationTier": "TRANSITIVE_SEVEN_REQUEST_CUSTODY_NOT_DIRECT_FIELD",
+    "cpuPercent": 50,
+    "inputBytes": 2097152,
+    "memoryBytes": 536870912,
+    "nativeManagerSeconds": 180,
+    "oneNBEXHeldThroughWaitAndCustody": true,
+    "parentSeconds": 205,
+    "parentStderrBytes": 65536,
+    "parentStdoutBytes": 1048576,
+    "postshow": false,
+    "sourceHardcodesCompilerDeviceInode": false,
+    "swapBytes": 0,
+    "tasksMax": 64,
+    "toolSeconds": 220
+  },
+  "inputGroups": {
+    "ROOT_dispositions": [
+      "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-trial03-source-review-09/ROOT_INDEPENDENT_SUBJECT_REVIEW_DISPOSITION_11.json"
+    ],
+    "ROOT_pure_evidence": [
+      "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-trial03-source-review-09/ROOT_SAVED_DATA_ACCEPTANCE_09.json",
+      "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-trial03-source-review-09/ROOT_TRIAL03_SOURCE_METADATA_AUDIT_09.json",
+      "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-trial03-source-review-09/FRESH_ROOT_PREFLIGHT_09.json",
+      "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-trial03-source-review-09/ROOT_EXACT_PURE_PUBLICATION_09.json"
+    ],
+    "accepted_parent": [
+      "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-multiset-parent-correlation-correction/outer.py",
+      "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-multiset-parent-correlation-correction/custody.py",
+      "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-multiset-parent-correlation-correction/collector.py",
+      "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-multiset-parent-correlation-correction/fixed-contract.json"
+    ],
+    "accepted_pure_source_evidence": [
+      "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/MODEL_EXPECTATIONS.json",
+      "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/HANDOFF.json",
+      "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/CONFIG.json",
+      "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/prepared-window-pins.json",
+      "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/test-03/scratch/restored/outcome.json"
+    ],
+    "accepted_subject": [
+      "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/catalogue-bindings.json",
+      "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runtime/catalogue.py",
+      "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runtime/catalogue_policy.py",
+      "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runtime/catalogue_transport.py"
+    ],
+    "accepted_subject_public_copies": [
+      "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/runtime/catalogue.py",
+      "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/runtime/catalogue_policy.py",
+      "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/runtime/catalogue_transport.py"
+    ],
+    "construction_intents": [
+      "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/test-03/scratch/restored/source-root/catalogue-attempt/request-001/intent.json",
+      "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/test-03/scratch/restored/source-root/catalogue-attempt/request-002/intent.json",
+      "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/test-03/scratch/restored/source-root/catalogue-attempt/request-003/intent.json",
+      "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/test-03/scratch/restored/source-root/catalogue-attempt/request-004/intent.json",
+      "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/test-03/scratch/restored/source-root/catalogue-attempt/request-005/intent.json",
+      "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/test-03/scratch/restored/source-root/catalogue-attempt/request-006/intent.json",
+      "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/test-03/scratch/restored/source-root/catalogue-attempt/request-007/intent.json"
+    ],
+    "historical_source_ledger": [
+      "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/bindings/source-pins.json"
+    ],
+    "new_accepted_pure_construction": [
+      "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/test-03/scratch/restored/source-root/catalogue-attempt/request-001/input.bin",
+      "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/test-03/scratch/restored/source-root/catalogue-attempt/request-002/input.bin",
+      "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/test-03/scratch/restored/source-root/catalogue-attempt/request-003/input.bin",
+      "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/test-03/scratch/restored/source-root/catalogue-attempt/request-004/input.bin",
+      "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/test-03/scratch/restored/source-root/catalogue-attempt/request-004/dependent.sql",
+      "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/test-03/scratch/restored/source-root/catalogue-attempt/request-005/input.bin",
+      "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/test-03/scratch/restored/source-root/catalogue-attempt/request-005/dependent.sql",
+      "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/test-03/scratch/restored/source-root/catalogue-attempt/request-006/input.bin",
+      "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/test-03/scratch/restored/source-root/catalogue-attempt/request-006/dependent.sql",
+      "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/test-03/scratch/restored/source-root/catalogue-attempt/request-007/input.bin"
+    ],
+    "old_exact33_sources": [
+      "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/actual-run-pins.json",
+      "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/catalogue-bindings.json",
+      "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/dependency-controls/restored/capture/request-001/input.bin",
+      "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/dependency-controls/restored/capture/request-002/input.bin",
+      "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/dependency-controls/restored/capture/request-003/input.bin",
+      "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/dependency-controls/restored/capture/request-004/dependent.sql",
+      "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/dependency-controls/restored/capture/request-004/input.bin",
+      "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/dependency-controls/restored/capture/request-005/dependent.sql",
+      "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/dependency-controls/restored/capture/request-005/input.bin",
+      "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/dependency-controls/restored/capture/request-006/dependent.sql",
+      "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/dependency-controls/restored/capture/request-006/input.bin",
+      "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/dependency-controls/restored/capture/request-007/input.bin",
+      "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/runtime/catalogue.py",
+      "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/runtime/catalogue_policy.py",
+      "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/runtime/catalogue_transport.py",
+      "/home/nathaniel/.local/state/openplan/a0-dependency-multiset-root-decision-20261016/ACCEPTANCE.json",
+      "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-025/stdout.bin",
+      "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-027/stdout.bin",
+      "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/definitions.json",
+      "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/exact-history.json",
+      "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/history.json",
+      "/home/nathaniel/.local/state/openplan/a0-native18-root-decision-20261016/actual-post18-map.json",
+      "/home/nathaniel/.local/state/openplan/a0-native18-root-decision-20261016/retained-audit-result.json",
+      "/home/nathaniel/.local/state/openplan/budget-catalog-outer-transport-20261016/collector.py",
+      "/home/nathaniel/.t3/worktrees/openplan/t3-40bfca48/docs/reviews/2026-10-16-a0-dependency-multiset-independent/REPORT.md",
+      "/home/nathaniel/.t3/worktrees/openplan/t3-40bfca48/docs/reviews/2026-10-16-a0-dependency-multiset-independent/VALIDATION.md",
+      "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-catalogue-dependency-multiset-correction/PARENT_CORRELATION_DESIGN.md",
+      "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-catalogue-dependency-multiset-correction/PARENT_CORRELATION_DISPOSITION.md",
+      "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-multiset-parent-correlation-correction/collector.py",
+      "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-multiset-parent-correlation-correction/custody.py",
+      "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-multiset-parent-correlation-correction/fixed-contract.json",
+      "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-multiset-parent-correlation-correction/outer.py",
+      "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-trigger-catalogue-operation-proposal/outer.py"
+    ],
+    "original_context": [
+      "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-multiset-parent-correlation-correction/PARENT_CONTRACT.md",
+      "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-16-a0-multiset-parent-correlation-correction/FIXED_JOIN_MAP.md",
+      "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-multiset-native-operation-proposal/REPORT.md",
+      "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-multiset-native-operation-proposal/PARENT_RECIPE.md",
+      "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-multiset-native-operation-proposal/AUTHORITY_CONTRACT.md",
+      "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-multiset-native-operation-proposal/OPERATION_FILE_ALLOWLIST.json",
+      "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-multiset-native-operation-proposal/scope-amendment-design-20261017/DESIGN.md",
+      "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-multiset-native-operation-proposal/scope-amendment-design-20261017/FOOTPRINT_AND_BINDINGS.md",
+      "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/SOURCE_DELTA.md",
+      "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/REPORT.md",
+      "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/VALIDATION.md",
+      "/home/nathaniel/.t3/worktrees/openplan/t3-b88cf8ee/docs/reviews/2026-10-17-a0-protected-scope-amendment/EVIDENCE_INDEX.json"
+    ],
+    "preservation": [
+      "/home/nathaniel/.local/state/openplan/a0-protected-scope-parent-preparation-20261017/ACCEPTED78_BEFORE.json"
+    ],
+    "reader_notes": [
+      "/home/nathaniel/.local/state/openplan/a0-protected-scope-parent-preparation-20261017/READER_NOTES.json"
+    ],
+    "record_and_provenance": [
+      "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/scope-amendment-record.json",
+      "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-011/input.bin",
+      "/home/nathaniel/.local/state/openplan/a0-native18-continuation-20261016/stages/apply18/controller/request-011/stdout.bin",
+      "/home/nathaniel/.local/state/openplan/a0-post18-catalogue-namespace-correction-20261016/protected-scope-query-design.json",
+      "/home/nathaniel/.local/state/openplan/a0-post18-fixture-preparation-20261016/protected-scope-query-design.json",
+      "/home/nathaniel/.local/state/openplan/budget-allocation-root-decision-20261016/ACCEPTANCE.json",
+      "/home/nathaniel/.local/state/openplan/budget-allocation-root-decision-20261016/NATIVE_AUDIT.json",
+      "/home/nathaniel/.local/state/openplan/budget-allocation-root-decision-20261016/NATIVE_PROOF_MANIFEST.json",
+      "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-010/input.bin",
+      "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-010/intent.json",
+      "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-010/returned-process.json",
+      "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-010/stderr.bin",
+      "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-010/stdout.bin",
+      "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-010/terminal.json",
+      "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-012/input.bin",
+      "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-012/intent.json",
+      "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-012/returned-process.json",
+      "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-012/stderr.bin",
+      "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-012/stdout.bin",
+      "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-012/terminal.json",
+      "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-014/input.bin",
+      "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-014/intent.json",
+      "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-014/returned-process.json",
+      "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-014/stderr.bin",
+      "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-014/stdout.bin",
+      "/home/nathaniel/.local/state/openplan/budget-native-allocation-preparation-20261016/runtime-allocation-v1/stages/allocate/request-014/terminal.json",
+      "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-assessment-source-review-01/SOURCE_DISPOSITION_01.json"
+    ],
+    "reviews": [
+      "/home/nathaniel/.t3/worktrees/openplan/t3-8fd50882/docs/reviews/2026-10-17-a0-protected-scope-subject-independent/REPORT.md",
+      "/home/nathaniel/.t3/worktrees/openplan/t3-8fd50882/docs/reviews/2026-10-17-a0-protected-scope-subject-independent/VALIDATION.md",
+      "/home/nathaniel/.t3/worktrees/openplan/t3-8fd50882/docs/reviews/2026-10-17-a0-protected-scope-subject-independent/EVIDENCE_PINS.json",
+      "/home/nathaniel/.t3/worktrees/openplan/t3-56d9df63/docs/reviews/2026-10-17-a0-multiset-parent-independent/REPORT.md",
+      "/home/nathaniel/.t3/worktrees/openplan/t3-56d9df63/docs/reviews/2026-10-17-a0-multiset-parent-independent/VALIDATION.md",
+      "/home/nathaniel/.t3/worktrees/openplan/t3-56d9df63/docs/reviews/2026-10-17-a0-multiset-parent-independent/REVIEW_BRIEF.md",
+      "/home/nathaniel/.t3/worktrees/openplan/t3-56d9df63/docs/reviews/2026-10-17-a0-multiset-parent-independent/EVIDENCE_PINS.json",
+      "/home/nathaniel/.t3/worktrees/openplan/t3-40bfca48/docs/reviews/2026-10-16-a0-dependency-multiset-independent/REPORT.md",
+      "/home/nathaniel/.t3/worktrees/openplan/t3-40bfca48/docs/reviews/2026-10-16-a0-dependency-multiset-independent/VALIDATION.md",
+      "/home/nathaniel/.t3/worktrees/openplan/t3-40bfca48/docs/reviews/2026-10-16-a0-dependency-multiset-independent/EVIDENCE_PINS.json",
+      "/home/nathaniel/.t3/worktrees/openplan/t3-2448aaae/docs/reviews/2026-10-17-a0-multiset-native-operation-independent/REPORT.md",
+      "/home/nathaniel/.t3/worktrees/openplan/t3-2448aaae/docs/reviews/2026-10-17-a0-multiset-native-operation-independent/VALIDATION.md",
+      "/home/nathaniel/.t3/worktrees/openplan/t3-2448aaae/docs/reviews/2026-10-17-a0-multiset-native-operation-independent/REVIEW_BRIEF.md",
+      "/home/nathaniel/.t3/worktrees/openplan/t3-2448aaae/docs/reviews/2026-10-17-a0-multiset-native-operation-independent/EVIDENCE_PINS.json"
+    ]
+  },
+  "native": false,
+  "newConstructionOraclesOnly": [
+    {
+      "argvChangedOnlyFor": "unit",
+      "fixedStdoutBytes": 16384,
+      "fixedTimeout": 5,
+      "oracles": {
+        "input.bin": {
+          "bytesEqualOld": true,
+          "oldPath": "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/dependency-controls/restored/capture/request-001/input.bin",
+          "path": "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/test-03/scratch/restored/source-root/catalogue-attempt/request-001/input.bin",
+          "pin": {
+            "bytes": 0,
+            "gid": 1000,
+            "mode": 384,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "uid": 1000
+          }
+        }
+      },
+      "purpose": "manager-self",
+      "request": 1
+    },
+    {
+      "argvChangedOnlyFor": null,
+      "fixedStdoutBytes": 65536,
+      "fixedTimeout": 10,
+      "oracles": {
+        "input.bin": {
+          "bytesEqualOld": true,
+          "oldPath": "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/dependency-controls/restored/capture/request-002/input.bin",
+          "path": "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/test-03/scratch/restored/source-root/catalogue-attempt/request-002/input.bin",
+          "pin": {
+            "bytes": 0,
+            "gid": 1000,
+            "mode": 384,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "uid": 1000
+          }
+        }
+      },
+      "purpose": "native",
+      "request": 2
+    },
+    {
+      "argvChangedOnlyFor": null,
+      "fixedStdoutBytes": 4096,
+      "fixedTimeout": 5,
+      "oracles": {
+        "input.bin": {
+          "bytesEqualOld": true,
+          "oldPath": "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/dependency-controls/restored/capture/request-003/input.bin",
+          "path": "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/test-03/scratch/restored/source-root/catalogue-attempt/request-003/input.bin",
+          "pin": {
+            "bytes": 0,
+            "gid": 1000,
+            "mode": 384,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "uid": 1000
+          }
+        }
+      },
+      "purpose": "native",
+      "request": 3
+    },
+    {
+      "argvChangedOnlyFor": "absent credential names",
+      "fixedStdoutBytes": 8388608,
+      "fixedTimeout": 45,
+      "oracles": {
+        "dependent.sql": {
+          "bytesEqualOld": true,
+          "oldPath": "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/dependency-controls/restored/capture/request-004/dependent.sql",
+          "path": "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/test-03/scratch/restored/source-root/catalogue-attempt/request-004/dependent.sql",
+          "pin": {
+            "bytes": 177996,
+            "gid": 1000,
+            "mode": 384,
+            "sha256": "d0880d2d570785d92415b94fc155464b5b064d2c7b7d9783fb9b68c7121540af",
+            "uid": 1000
+          }
+        },
+        "input.bin": {
+          "bytesEqualOld": true,
+          "oldPath": "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/dependency-controls/restored/capture/request-004/input.bin",
+          "path": "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/test-03/scratch/restored/source-root/catalogue-attempt/request-004/input.bin",
+          "pin": {
+            "bytes": 1654,
+            "gid": 1000,
+            "mode": 384,
+            "sha256": "7cdedd57bd5d1abb5b7c1dc2770c24e5a0e79bd96025df3188c6fcd2d4e0ba54",
+            "uid": 1000
+          }
+        }
+      },
+      "purpose": "native",
+      "request": 4
+    },
+    {
+      "argvChangedOnlyFor": "absent credential names",
+      "fixedStdoutBytes": 8388608,
+      "fixedTimeout": 45,
+      "oracles": {
+        "dependent.sql": {
+          "bytesEqualOld": true,
+          "oldPath": "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/dependency-controls/restored/capture/request-005/dependent.sql",
+          "path": "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/test-03/scratch/restored/source-root/catalogue-attempt/request-005/dependent.sql",
+          "pin": {
+            "bytes": 214685,
+            "gid": 1000,
+            "mode": 384,
+            "sha256": "8696d62a6847098d33a9fa60f20578716e432d4775677d7845a80a4f7ea407cf",
+            "uid": 1000
+          }
+        },
+        "input.bin": {
+          "bytesEqualOld": true,
+          "oldPath": "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/dependency-controls/restored/capture/request-005/input.bin",
+          "path": "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/test-03/scratch/restored/source-root/catalogue-attempt/request-005/input.bin",
+          "pin": {
+            "bytes": 1654,
+            "gid": 1000,
+            "mode": 384,
+            "sha256": "7cdedd57bd5d1abb5b7c1dc2770c24e5a0e79bd96025df3188c6fcd2d4e0ba54",
+            "uid": 1000
+          }
+        }
+      },
+      "purpose": "native",
+      "request": 5
+    },
+    {
+      "argvChangedOnlyFor": "absent credential names",
+      "fixedStdoutBytes": 8388608,
+      "fixedTimeout": 45,
+      "oracles": {
+        "dependent.sql": {
+          "bytesEqualOld": true,
+          "oldPath": "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/dependency-controls/restored/capture/request-006/dependent.sql",
+          "path": "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/test-03/scratch/restored/source-root/catalogue-attempt/request-006/dependent.sql",
+          "pin": {
+            "bytes": 177996,
+            "gid": 1000,
+            "mode": 384,
+            "sha256": "d0880d2d570785d92415b94fc155464b5b064d2c7b7d9783fb9b68c7121540af",
+            "uid": 1000
+          }
+        },
+        "input.bin": {
+          "bytesEqualOld": true,
+          "oldPath": "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/dependency-controls/restored/capture/request-006/input.bin",
+          "path": "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/test-03/scratch/restored/source-root/catalogue-attempt/request-006/input.bin",
+          "pin": {
+            "bytes": 1654,
+            "gid": 1000,
+            "mode": 384,
+            "sha256": "7cdedd57bd5d1abb5b7c1dc2770c24e5a0e79bd96025df3188c6fcd2d4e0ba54",
+            "uid": 1000
+          }
+        }
+      },
+      "purpose": "native",
+      "request": 6
+    },
+    {
+      "argvChangedOnlyFor": null,
+      "fixedStdoutBytes": 65536,
+      "fixedTimeout": 10,
+      "oracles": {
+        "input.bin": {
+          "bytesEqualOld": true,
+          "oldPath": "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/dependency-controls/restored/capture/request-007/input.bin",
+          "path": "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017/runner-preparation/trial03/test-03/scratch/restored/source-root/catalogue-attempt/request-007/input.bin",
+          "pin": {
+            "bytes": 0,
+            "gid": 1000,
+            "mode": 384,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "uid": 1000
+          }
+        }
+      },
+      "purpose": "native",
+      "request": 7
+    }
+  ],
+  "notAnOperatingLedgerOrProposal": true,
+  "proposedSchemaChoices": {
+    "acceptedPureManifestProposedMembers": [
+      "/home/nathaniel/.local/state/openplan/a0-catalogue-dependency-multiset-correction-20261016/actual-run-pins.json",
+      "/home/nathaniel/.local/state/openplan/a0-multiset-native-operation-root-review-20261017/scope-amendment-trial03-source-review-09/ROOT_SAVED_DATA_ACCEPTANCE_09.json"
+    ],
+    "admissionSchemaUnchanged": 1,
+    "fixed26InputSourcesOnly": true,
+    "fixedContractSchema": 2,
+    "historicalSourceReview": {
+      "commit": "222d7c7894a15052190b4a8dc98991e0b1f3fe6e",
+      "reportSHA256": "07c48ac38c866357cc24d2448ada87eaea489a8411906bd6af66ff4630c86a57",
+      "subject": "310bfb2cc617fdc210f52cc9b1e6d1c3e3f2e205",
+      "validationSHA256": "0a3d3a4e680da48ca594c860a72eaecab04ca99c7766add1070670583b14c728"
+    },
+    "newParentReviewJoinedLaterInWholePreflightRiskHashesNotSelfReferencedContract": true,
+    "noGenericAdmissionFieldAdded": true,
+    "operatingLedgerExactFields": [
+      "schema",
+      "files"
+    ],
+    "operatingLedgerSchema": 1,
+    "originalScopeSHA256": "450162489323f8e76e68614e7411001098892984e38d265ae6f2ed2e03bc7371",
+    "postFailureDispositionExactFields": [
+      "freshRiskDecisionSHA256",
+      "freshRiskEvidenceSHA256",
+      "oldAttempts",
+      "readOnlyContinuationAccepted"
+    ],
+    "prospectiveLedgerAccounting": {
+      "difference": "Retain old accepted PURE manifest as history and add ROOT trial03 acceptance; replace ten query construction paths in their existing slots. ROOT disposition required.",
+      "newPureAcceptanceAdded": 1,
+      "newSubjectReviewFilesAdded": 2,
+      "oldSlots": 33,
+      "pathReplacements": 18,
+      "priorDesignProposed": 62,
+      "provenanceAndRecordAdded": 27,
+      "totalProposed": 63
+    },
+    "recordBytesBound": 65536,
+    "recordHashBeforeDecode": "baa3c0895d6a6170728c9042538be91d316f38880b961dbf11100cee6af715a6",
+    "recordOwnerMode": {
+      "gid": 1000,
+      "mode": 384,
+      "uid": 1000
+    },
+    "rootIntentExactFields": [
+      "admissionSHA256",
+      "sourceReviewSHA256",
+      "operationReviewSHA256",
+      "bindingsSHA256",
+      "preflightSHA256",
+      "operationProposalPinsSHA256",
+      "parentSourceSHA256",
+      "collectorSHA256",
+      "correlationSourceSHA256",
+      "fixedContractSHA256",
+      "argv",
+      "deadlineSeconds",
+      "stdoutLimit",
+      "stderrLimit",
+      "unit",
+      "uid",
+      "nativeOperationGranted",
+      "exclusive",
+      "notBefore",
+      "notAfter",
+      "retry",
+      "freshRiskDecisionSHA256",
+      "freshRiskEvidenceSHA256"
+    ],
+    "scopeAmendmentFields": [
+      "record",
+      "inputs",
+      "originalScopeSHA256",
+      "expectedScope",
+      "authorityTier"
+    ],
+    "scopeExpected": {
+      "databaseRows": 616,
+      "valueBytes": 85178,
+      "valueSHA256": "8203352a0f6ac515705897681157bb2ce316545e7c755d34e88ce9a24027d4a9"
+    },
+    "scopeExpectedFields": [
+      "databaseRows",
+      "valueBytes",
+      "valueSHA256"
+    ],
+    "scopeRecordFields": [
+      "path",
+      "pin"
+    ],
+    "sourceReview": {
+      "commit": "ad70561d8f685f37043ee3dcc25fc881ce0126aa",
+      "reportSHA256": "f2b230308948158e30bc414e30355eb63e1cf0dd65fddf6da3725082fcc2e6c0",
+      "subject": "e9cf8e564a0a0a133cf321d4e0a9c5a00843a419",
+      "validationSHA256": "5a40483ea678769570f3d19e6f554442e687053a9fdc40434bdeba01505492c8"
+    }
+  },
+  "prospectiveControlsOnly": {
+    "boundaryNames": [
+      "new_subject_review_binding",
+      "fixed_record_provenance_bridge",
+      "record_derived_scope_output",
+      "three_failure_risk_list"
+    ],
+    "intactNamedPairs": 4,
+    "noControlCodeOrFixtureAuthored": true,
+    "noOldCohortReplay": true,
+    "observationsProposed": 16,
+    "readerControls": 6,
+    "staticReachableReasonAndUniqueAnchorsRequiredAfterROOTShapeChoice": true,
+    "survivors": 2
+  },
+  "protectedA0": {
+    "app": "d577a9cd955018b3253f42b3d9af2a96a9a10b53",
+    "connector": "228ce912b1cf63dba408445422dc6e2b690d91f4",
+    "migrations": 421,
+    "oid": 6227945,
+    "source": "f8a571bb0a18b8b6501870acb5ef1e760d487e1c",
+    "systemIdentifier": "7683856985084612646",
+    "target": "openplan_a0_limit_c730358675ac8bb47ac15fdd"
+  },
+  "reviewGitCurrentJoins": {
+    "222d7c7894a15052190b4a8dc98991e0b1f3fe6e": {
+      "directory": "/home/nathaniel/.t3/worktrees/openplan/t3-40bfca48/docs/reviews/2026-10-16-a0-dependency-multiset-independent",
+      "files": {
+        "EVIDENCE_PINS.json": {
+          "bytes": 12545,
+          "gid": 1000,
+          "gitBlobSHA1": "e7dbe2f29c9cc8f5dc5cb63d3564c42cfe8f260f",
+          "mode": 420,
+          "sha256": "790e6071ea5981c2dbea41a54bbbc2a1bc3a543dd8ed8e2cff96f11f5d2f0560",
+          "uid": 1000
+        },
+        "REPORT.md": {
+          "bytes": 22716,
+          "gid": 1000,
+          "gitBlobSHA1": "f29fe7b5fe15744b46d7a373883c754672e1c41b",
+          "mode": 420,
+          "sha256": "07c48ac38c866357cc24d2448ada87eaea489a8411906bd6af66ff4630c86a57",
+          "uid": 1000
+        },
+        "VALIDATION.md": {
+          "bytes": 15457,
+          "gid": 1000,
+          "gitBlobSHA1": "852ac99033aa4a88508fbaf0d46de1dbe62b9f7d",
+          "mode": 420,
+          "sha256": "0a3d3a4e680da48ca594c860a72eaecab04ca99c7766add1070670583b14c728",
+          "uid": 1000
+        }
+      }
+    },
+    "a77eb053f18592c6364297cb8089f4e76be9af0a": {
+      "directory": "/home/nathaniel/.t3/worktrees/openplan/t3-2448aaae/docs/reviews/2026-10-17-a0-multiset-native-operation-independent",
+      "files": {
+        "EVIDENCE_PINS.json": {
+          "bytes": 123316,
+          "gid": 1000,
+          "gitBlobSHA1": "f79885e79d876fb8db94c5f0b4d6361b795d1381",
+          "mode": 384,
+          "sha256": "4290245dd20aa87b531566c93598487400df54cbd34798e1b6bfba024ce68fbc",
+          "uid": 1000
+        },
+        "REPORT.md": {
+          "bytes": 47097,
+          "gid": 1000,
+          "gitBlobSHA1": "1215efb696ad1b6f0f4a6b33fbef180bfa8dd70b",
+          "mode": 436,
+          "sha256": "66c92e6ea4196be95a5c012d4b3430031f7015154e9b8697ab6abb94bac3c02a",
+          "uid": 1000
+        },
+        "REVIEW_BRIEF.md": {
+          "bytes": 22657,
+          "gid": 1000,
+          "gitBlobSHA1": "36422f7229fa601f1003f6f80bedfcbce6152aca",
+          "mode": 436,
+          "sha256": "9c980549ab7555b9f4c9a4b1af2c7309891f627b5084c4221b3b22e344d34f5e",
+          "uid": 1000
+        },
+        "VALIDATION.md": {
+          "bytes": 13157,
+          "gid": 1000,
+          "gitBlobSHA1": "7ae5b1f139c1349749b650330fe088c8e3ebb06b",
+          "mode": 436,
+          "sha256": "f7dbbf00b510c4b7629ac526327f0c915b2a4c6d5a42d0c32e3242bac3a93162",
+          "uid": 1000
+        }
+      }
+    },
+    "ad70561d8f685f37043ee3dcc25fc881ce0126aa": {
+      "directory": "/home/nathaniel/.t3/worktrees/openplan/t3-8fd50882/docs/reviews/2026-10-17-a0-protected-scope-subject-independent",
+      "files": {
+        "EVIDENCE_PINS.json": {
+          "bytes": 61918,
+          "gid": 1000,
+          "gitBlobSHA1": "d43e3b94f301d714b5034b3a594d45ba37baafe0",
+          "mode": 420,
+          "sha256": "c87a0fa6429d460f2e999058b65e90e6f8c282e9d49c0492ab60581e491c58ec",
+          "uid": 1000
+        },
+        "REPORT.md": {
+          "bytes": 19055,
+          "gid": 1000,
+          "gitBlobSHA1": "b126d73315ff3085b07b22b9a54470078356e1f5",
+          "mode": 420,
+          "sha256": "f2b230308948158e30bc414e30355eb63e1cf0dd65fddf6da3725082fcc2e6c0",
+          "uid": 1000
+        },
+        "VALIDATION.md": {
+          "bytes": 10252,
+          "gid": 1000,
+          "gitBlobSHA1": "d8c425c86a2ca61cf9ce5947e9acdc4e45a5b6c5",
+          "mode": 420,
+          "sha256": "5a40483ea678769570f3d19e6f554442e687053a9fdc40434bdeba01505492c8",
+          "uid": 1000
+        }
+      }
+    },
+    "f265799f59adcad90a7c05f9ce4fe43b40d66444": {
+      "directory": "/home/nathaniel/.t3/worktrees/openplan/t3-56d9df63/docs/reviews/2026-10-17-a0-multiset-parent-independent",
+      "files": {
+        "EVIDENCE_PINS.json": {
+          "bytes": 51280,
+          "gid": 1000,
+          "gitBlobSHA1": "2a331824b438b05bd875ea30376d211257316f8e",
+          "mode": 384,
+          "sha256": "3adbde730a96d2b561864ae086fb698baff57ed9ea0390c7075da0627e1a4daa",
+          "uid": 1000
+        },
+        "REPORT.md": {
+          "bytes": 32756,
+          "gid": 1000,
+          "gitBlobSHA1": "f877bea92ccdf00406f4e623fb54c67591d7e81b",
+          "mode": 436,
+          "sha256": "7722b820a5adf00f137ef9309274fc203870e2b552bcafeaa876855913595188",
+          "uid": 1000
+        },
+        "REVIEW_BRIEF.md": {
+          "bytes": 12110,
+          "gid": 1000,
+          "gitBlobSHA1": "581ad6db6861ee163b3a49eaafadb4af96637562",
+          "mode": 436,
+          "sha256": "7ea628ce7629ae6e420d94372c00c3fc9bc3a586262fa64c12fac8a8fb60d8b1",
+          "uid": 1000
+        },
+        "VALIDATION.md": {
+          "bytes": 15977,
+          "gid": 1000,
+          "gitBlobSHA1": "17707059ea9e0848ad7a6757bf2bc859a2d13e99",
+          "mode": 436,
+          "sha256": "da108484908416a281130da3b7cd4f7c6657d86c6568de584c0291563fb001a9",
+          "uid": 1000
+        }
+      }
+    }
+  },
+  "runtimeAuthorized": false,
+  "sourceClosureComplete": false,
+  "sourceLedgerShapeOnly": {
+    "absolute": 663,
+    "allBodiesRehashedHere": false,
+    "entries": 1126,
+    "migrations": 421,
+    "relative": 463
+  },
+  "sourceOnlyLiteralChoices": {
+    "SUBJECT": "/home/nathaniel/.local/state/openplan/a0-catalogue-protected-scope-amendment-20261017",
+    "UNIT": "openplan-a0-catalogue-protected-scope-amendment-20261017",
+    "futureParentRootAbsent": true,
+    "parentROOT": "/home/nathaniel/.local/state/openplan/a0-protected-scope-parent-20261017",
+    "preparationROOT": "/home/nathaniel/.local/state/openplan/a0-protected-scope-parent-preparation-20261017",
+    "requiresROOTDisposition": true
+  },
+  "successorAuthorized": false,
+  "tier": "FIRST_PARENT_SOURCE_PLAN_AND_EXISTING_EVIDENCE_PINS_ONLY"
+}

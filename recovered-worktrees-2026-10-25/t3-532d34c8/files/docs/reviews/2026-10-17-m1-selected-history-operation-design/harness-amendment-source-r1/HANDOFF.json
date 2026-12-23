@@ -1,0 +1,118 @@
+{
+  "canonicalModuleNames": [
+    "m1_harness_finalization",
+    "m1_harness_control_support",
+    "m1_harness_reader_sensitivity",
+    "m1_harness_cleanup_controls"
+  ],
+  "combinedEntryUnimplemented": true,
+  "footprint": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/harness-amendment-source-r1/FD_EXCEPTION_FOOTPRINT.md",
+  "history": "UNASSESSED",
+  "nextAuthority": "Separate ROOT source review. No successor follows this packet.",
+  "noFirstR3Report": true,
+  "originalNativeRuntimeCandidate": {
+    "aliases": 51,
+    "altered": false,
+    "bytes": 96262681,
+    "nativeClosure": "UNASSIGNED_NOT_ADMITTED",
+    "regularFiles": 1261,
+    "threeRuntimePlusTwoArchiveReadbackBytes": 321252653
+  },
+  "originalPreservationCount": 178,
+  "ownership": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/harness-amendment-source-r1/FUNCTION_OWNERSHIP.md",
+  "productionOracleApproval": null,
+  "report": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/harness-amendment-source-r1/REPORT.md",
+  "rootPhysicalLockThroughTerminal": "NOT_EXERCISED_OR_IMPLEMENTED",
+  "runtimeFootprintUnassigned": true,
+  "schema": "M1_HARNESS_AMENDMENT_HELD_SOURCE_HANDOFF_V1",
+  "selection": {
+    "cleanup": 8,
+    "comparison": 5,
+    "dynamicDefinitions": 16,
+    "expectedIntactRefusals": 10,
+    "expectedPositiveRows": 11,
+    "outcomeChecker": 4,
+    "r3Reader": 11,
+    "selectedOmissions": 7,
+    "total": 28
+  },
+  "sourceDelta": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/harness-amendment-source-r1/SOURCE_FINAL.delta",
+  "sourceOnly": true,
+  "sourceReferences": [
+    {
+      "bytes": 12417,
+      "gid": 1000,
+      "mode": 384,
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "sha256": "a2fe9ed794b4ad3380e7ec6a75c192c1229739a71ad3c5bcd0a5086353ad34c6",
+      "uid": 1000
+    },
+    {
+      "bytes": 11488,
+      "gid": 1000,
+      "mode": 384,
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_cleanup_controls.py",
+      "sha256": "7d00c99445752950c21e8dbb7dc52773e85f0936dd060f782bed440b86fed428",
+      "uid": 1000
+    },
+    {
+      "bytes": 8209,
+      "gid": 1000,
+      "mode": 384,
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_control_support.py",
+      "sha256": "078cf9fac989a37ba5bdb143cf311cd487a551137f92f29708119ddf0f2002e4",
+      "uid": 1000
+    },
+    {
+      "bytes": 4479,
+      "gid": 1000,
+      "mode": 384,
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_finalization.py",
+      "sha256": "3221563c1ec2ad01562090ee2f069a1c24629fe9198192d7fb60d6dfc78f27a4",
+      "uid": 1000
+    },
+    {
+      "bytes": 14523,
+      "gid": 1000,
+      "mode": 384,
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_reader_sensitivity.py",
+      "sha256": "c6623a3f7ba18c526ea25feb1a8618ad059a320ce2fee0a20e581c14080ce3cf",
+      "uid": 1000
+    },
+    {
+      "bytes": 7086,
+      "gid": 1000,
+      "mode": 384,
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/reader_controls.py",
+      "sha256": "fd16cdd2881e28da999e4b34b7638204a8789714fcf9ec07b87947845519fc31",
+      "uid": 1000
+    },
+    {
+      "bytes": 5675,
+      "gid": 1000,
+      "mode": 384,
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/strict_reader.py",
+      "sha256": "92b51e5b11b5c7168bb6ddece700291f5a88d3f4618709002fd2b9e799c5c199",
+      "uid": 1000
+    },
+    {
+      "bytes": 21185,
+      "gid": 1000,
+      "mode": 384,
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/supplied_adapter.py",
+      "sha256": "bd52d1cb3c87f5cc464aa3fa188aaac76735b8fc59cb0e06da093a9a0aeae303",
+      "uid": 1000
+    },
+    {
+      "bytes": 17393,
+      "gid": 1000,
+      "mode": 384,
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_reader.py",
+      "sha256": "79fe13a03cd2c6013b33469cc47d4598c278b5536a4046b667228e808c07a2fd",
+      "uid": 1000
+    }
+  ],
+  "status": "FROZEN_SOURCE_FOR_ROOT_REVIEW_NO_RUNTIME",
+  "successfulFullEntry": "REQUIRED_UNPROVED",
+  "trace": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/harness-amendment-source-r1/CONTROL_TRACE_MAP_FINAL.json"
+}

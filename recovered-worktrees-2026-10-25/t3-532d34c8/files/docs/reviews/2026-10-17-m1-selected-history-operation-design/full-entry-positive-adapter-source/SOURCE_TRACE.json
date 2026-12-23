@@ -1,0 +1,72 @@
+{
+  "cleanupTrace": [
+    "Every Owner registered before metadata probe; both pipe ends registered before either probe",
+    "Close ATTEMPTED before delegate; returned close becomes CLOSED_RETURNED; UNKNOWN never retries",
+    "Original capture helper independently finalizes selector/streams/pipes and terminal callback",
+    "Original caller independently attempts archive postread/close/source/mount/operation record",
+    "Original entry independently attempts safe final callbacks/audit/entry terminal",
+    "Model finalizer independently attempts every owned FD, each exact module slot, original cwd, original source buffers and final state",
+    "Reader record FD close uses shared primary-preserving finalizer",
+    "Unknown cleanup/foreign/import/type/suffix errors stop; none count as protocol kill"
+  ],
+  "locations": [
+    {
+      "line": 55,
+      "literalSourceLine": "        raise FullPositiveRefusal(reason)  # ORIGIN:adapter-refusal",
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/full-entry-positive-adapter-source/full_positive_adapter.py",
+      "sourceSHA256": "eac963a0368b04cbbfa9febfedea0557b6101f068fa23e9fd2fb9d96aa6b90a3"
+    },
+    {
+      "line": 314,
+      "literalSourceLine": "        require(type(argv) in (list,tuple) and tuple(argv)==ARGV,'full-positive:popen-argv')  # FENCE:literal-popen-argv",
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/full-entry-positive-adapter-source/full_positive_adapter.py",
+      "sourceSHA256": "eac963a0368b04cbbfa9febfedea0557b6101f068fa23e9fd2fb9d96aa6b90a3"
+    },
+    {
+      "line": 10,
+      "literalSourceLine": "ARGV_ANCHOR = b\"        require(type(argv) in (list,tuple) and tuple(argv)==ARGV,'full-positive:popen-argv')  # FENCE:literal-popen-argv\\n\"",
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/full-entry-positive-adapter-source/full_positive_controls.py",
+      "sourceSHA256": "16d19d09fbfd95e993c77dd43d6777868db01fa210f9a4a312e12826a0a573d3"
+    },
+    {
+      "line": 34,
+      "literalSourceLine": "        process=protocol.popen(argv,**given)  # FRAME:protocol-unit-call",
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/full-entry-positive-adapter-source/full_positive_controls.py",
+      "sourceSHA256": "16d19d09fbfd95e993c77dd43d6777868db01fa210f9a4a312e12826a0a573d3"
+    },
+    {
+      "line": 50,
+      "literalSourceLine": "            protocol.popen(argv,**kwargs())  # FRAME:intact-argv-call",
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/full-entry-positive-adapter-source/full_positive_controls.py",
+      "sourceSHA256": "16d19d09fbfd95e993c77dd43d6777868db01fa210f9a4a312e12826a0a573d3"
+    },
+    {
+      "line": 65,
+      "literalSourceLine": "    raise AssertionError('full-positive:missing-literal-argv-refusal')  # ORIGIN:missing-literal-argv-refusal",
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/full-entry-positive-adapter-source/full_positive_controls.py",
+      "sourceSHA256": "16d19d09fbfd95e993c77dd43d6777868db01fa210f9a4a312e12826a0a573d3"
+    },
+    {
+      "line": 82,
+      "literalSourceLine": "            missing_refusal(module)  # FRAME:omission-oracle-call",
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/full-entry-positive-adapter-source/full_positive_controls.py",
+      "sourceSHA256": "16d19d09fbfd95e993c77dd43d6777868db01fa210f9a4a312e12826a0a573d3"
+    },
+    {
+      "line": 103,
+      "literalSourceLine": "        result=entry.run_operation(entry.ExternalBindings(*bindings))  # FRAME:published-original-entry",
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/full-entry-positive-adapter-source/full_positive_controls.py",
+      "sourceSHA256": "16d19d09fbfd95e993c77dd43d6777868db01fa210f9a4a312e12826a0a573d3"
+    }
+  ],
+  "observed": false,
+  "positiveTrace": [
+    "Original published run -> captured original _run_bound_entry -> actual load_chain and candidate hash -> actual five source reads/import intent -> original four-module exec loop",
+    "Original issuer -> original consume exact one-use state -> actual core selection/argv -> initial snapshot and preopen raw -> held archive prehash",
+    "Actual before-tool snapshot/raw -> unchanged capture helper -> actual shared ProcessProtocol argv/kwargs -> real pipes/selector/output streams -> supplied return0",
+    "Actual core.assess_production(None,None) -> exact HistoryUnassessed before stream access -> assessment2/acceptedfalse record",
+    "Held archive posthash -> actual close -> final source snapshot/raw -> operation terminal -> original validate_result identity predicate",
+    "Actual complete conjunction16 prior ACKs/no partials -> actual entry terminal writer ACK -> actual typed source reader -> independent owned cleanup"
+  ],
+  "sourceOnly": true
+}

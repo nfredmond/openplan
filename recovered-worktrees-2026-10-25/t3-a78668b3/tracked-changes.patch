@@ -1,0 +1,1419 @@
+diff --git a/docs/reviews/2026-10-18-grant-deadline-alerts/STATUS.md b/docs/reviews/2026-10-18-grant-deadline-alerts/STATUS.md
+index 3834fa9e1..40af8a47b 100644
+--- a/docs/reviews/2026-10-18-grant-deadline-alerts/STATUS.md
++++ b/docs/reviews/2026-10-18-grant-deadline-alerts/STATUS.md
+@@ -94,3 +94,17 @@ loaded-page run completes the exact link and retained-clear check. Those failed
+ attempts remain failed. This is agent-run local workflow evidence, not hosted,
+ full Stage A, simultaneous-session or official-notice verification. Private
+ receipts stay in v1-grant-combined-browser-20261018/preview03/browser04/.
++
++## Rollout compatibility correction, source only
++
++Independent r2 review rejects targeted insertion; r3 rejects the table-valued
++outcome response because the API row cap can suppress digests after commit.
++Both failed candidates and full objections remain private. The r4 source
++successor keeps the targetless invoker RPC but returns one scalar JSONB envelope
++with full nested outcomes and checked counts. The client requires the exact
++protocol, counts, facts and identity bijection before counting or composing mail.
++Application reminders and full kind coexistence remain pending activation.
++Proposed 000004 stays outside migration inventory; retirement and rollback-floor
++admission remain root-held. All r4 tests and SQL are UNRUN. Historical targets,
++receipts and root's reported r3 checks remain separate. Private frozen successor:
++`~/.local/state/openplan/v1-deadline-rollout-compatibility-20261018/r4/HANDOFF.md`.
+diff --git a/openplan/src/app/api/cron/sweep-deadlines/route.ts b/openplan/src/app/api/cron/sweep-deadlines/route.ts
+index 481a3f9c8..6cd304f14 100644
+--- a/openplan/src/app/api/cron/sweep-deadlines/route.ts
++++ b/openplan/src/app/api/cron/sweep-deadlines/route.ts
+@@ -97,6 +97,8 @@ export async function GET(request: NextRequest) {
+ 
+     audit.info("cron_sweep_deadlines_completed", {
+       notificationsCreated: result.notificationsCreated,
++      notificationsAlreadyPresent: result.notificationsAlreadyPresent,
++      notificationsDeferred: result.deferredByOldKey.length,
+       digestsComposed: result.digestsComposed,
+       emailsDelivered: result.emailsDelivered,
+       emailsSkipped: result.emailsSkipped,
+@@ -120,6 +122,8 @@ export async function GET(request: NextRequest) {
+     return NextResponse.json(
+       {
+         notificationsCreated: result.notificationsCreated,
++        notificationsAlreadyPresent: result.notificationsAlreadyPresent,
++        deferredByOldKey: result.deferredByOldKey,
+         digestsComposed: result.digestsComposed,
+         emailsDelivered: result.emailsDelivered,
+         emailsSkipped: result.emailsSkipped,
+diff --git a/openplan/src/lib/notifications/work.ts b/openplan/src/lib/notifications/work.ts
+index a703e2358..2d593b8ad 100644
+--- a/openplan/src/lib/notifications/work.ts
++++ b/openplan/src/lib/notifications/work.ts
+@@ -39,9 +39,9 @@ import { fundingAwardObligationReview } from "@/lib/programs/catalog";
+  *
+  * ====================================================== IDEMPOTENCY, EXACTLY
+  *
+- * The insert names the unique index from 20260811000007 as its ON CONFLICT
+- * target and asks for only the rows that were actually created. Those rows —
+- * not the candidate list — are what the email is built from. So a second run on
++ * The service-only batch RPC uses targetless ON CONFLICT DO NOTHING and
++ * classifies every request. Only rows actually inserted form the digest.
++ * The email uses those rows, rather than the candidate list. A second run on
+  * the same day inserts nothing and sends nothing, and the guarantee is a
+  * database constraint rather than a timestamp comparison somebody has to keep
+  * getting right. {@link WORK_NOTIFICATION_IDEMPOTENCY_COLUMNS} is pinned
+@@ -162,9 +162,9 @@ export type WorkNotificationKind = (typeof WORK_NOTIFICATION_KINDS)[number];
+ export type WorkReminderKind = Exclude<WorkNotificationKind, "grant_deadline_changed">;
+ 
+ /**
+- * The unique index that makes the sweep idempotent. Named here because the
+- * insert has to send it as its ON CONFLICT target, and asserted against the
+- * migration so the two can never drift.
++ * The full reminder identity enforced after activation. The batch RPC handles
++ * both indexes without choosing an arbiter. An opposite kind suppressed by the
++ * old key is explicitly deferred; a same-kind duplicate is already present.
+  */
+ export const WORK_NOTIFICATION_IDEMPOTENCY_COLUMNS = [
+   "subject_table",
+@@ -198,6 +198,79 @@ export type WorkNotificationRow = {
+   body: string;
+ };
+ 
++/** Exact nested outcome fields; the scalar RPC has no table projection. */
++export const WORK_NOTIFICATION_WRITE_COLUMNS =
++  "workspace_id, recipient_user_id, kind, subject_table, subject_id, project_id, due_on, title, body, classification, blocking_kind";
++export const WORK_NOTIFICATION_WRITE_PROTOCOL = "work_reminder_batch_v1";
++
++type ReminderWriteOutcome = WorkNotificationRow & {
++  classification: "inserted" | "duplicate" | "deferred_old_key";
++  blocking_kind: WorkReminderKind | null;
++};
++
++export type DeferredWorkReminder = Pick<WorkNotificationRow,
++  "workspace_id" | "recipient_user_id" | "kind" | "subject_table" | "subject_id" | "due_on"
++> & { blockingKind: WorkReminderKind };
++
++function reminderIdentity(row: WorkNotificationRow): string {
++  return JSON.stringify([row.workspace_id, row.subject_table, row.subject_id, row.recipient_user_id, row.due_on, row.kind]);
++}
++
++/** Refuse incomplete, duplicated, foreign or altered response rows before counting or sending. */
++function readReminderWriteOutcomes(data: unknown, requested: readonly WorkNotificationRow[]): ReminderWriteOutcome[] {
++  if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("The reminder write returned an invalid scalar envelope.");
++  const envelope = data as Record<string, unknown>;
++  const envelopeFields = ["protocol", "requested_count", "inserted_count", "duplicate_count", "deferred_count", "outcomes"];
++  const countFields = ["requested_count", "inserted_count", "duplicate_count", "deferred_count"] as const;
++  if (Object.keys(envelope).length !== envelopeFields.length || envelopeFields.some((field) => !Object.hasOwn(envelope, field)) ||
++    envelope.protocol !== WORK_NOTIFICATION_WRITE_PROTOCOL || countFields.some((field) =>
++      typeof envelope[field] !== "number" || !Number.isSafeInteger(envelope[field]) || (envelope[field] as number) < 0)) {
++    throw new Error("The reminder write returned an invalid envelope protocol or count.");
++  }
++  const counts = {
++    requested: envelope.requested_count as number, inserted: envelope.inserted_count as number,
++    duplicate: envelope.duplicate_count as number, deferred: envelope.deferred_count as number,
++  };
++  if (counts.requested !== requested.length || counts.inserted + counts.duplicate + counts.deferred !== counts.requested) {
++    throw new Error("The reminder write returned inconsistent envelope counts.");
++  }
++  const rows = envelope.outcomes;
++  const expected = new Map(requested.map((row) => [reminderIdentity(row), row]));
++  if (expected.size !== requested.length || !Array.isArray(rows) || rows.length !== requested.length) {
++    throw new Error("The reminder write returned an incomplete or ambiguous batch classification.");
++  }
++  const fields = WORK_NOTIFICATION_WRITE_COLUMNS.split(", ");
++  const seen = new Set<string>();
++  const outcomes = rows.map((value: unknown): ReminderWriteOutcome => {
++    if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("The reminder write returned an invalid row.");
++    const row = value as Record<string, unknown>;
++    if (Object.keys(row).length !== fields.length || fields.some((field) => !Object.hasOwn(row, field))) {
++      throw new Error("The reminder write returned an invalid projection.");
++    }
++    const original = expected.get(JSON.stringify([row.workspace_id, row.subject_table, row.subject_id, row.recipient_user_id, row.due_on, row.kind]));
++    if (!original || seen.has(reminderIdentity(original)) ||
++      (Object.keys(original) as Array<keyof WorkNotificationRow>).some((field) => row[field] !== original[field])) {
++      throw new Error("The reminder write returned a duplicate, foreign or altered identity or fact.");
++    }
++    const classification = row.classification;
++    const blocker = WORK_NOTIFICATION_KINDS.find((kind): kind is WorkReminderKind => kind !== "grant_deadline_changed" && kind === row.blocking_kind);
++    if (classification !== "inserted" && classification !== "duplicate" && classification !== "deferred_old_key") {
++      throw new Error("The reminder write returned an invalid conflict classification.");
++    }
++    if (classification === "deferred_old_key" ? !blocker || blocker === original.kind : row.blocking_kind !== null) {
++      throw new Error("The reminder write returned an invalid conflict classification.");
++    }
++    seen.add(reminderIdentity(original));
++    return { ...original, classification, blocking_kind: blocker ?? null };
++  });
++  if (outcomes.filter((row) => row.classification === "inserted").length !== counts.inserted ||
++    outcomes.filter((row) => row.classification === "duplicate").length !== counts.duplicate ||
++    outcomes.filter((row) => row.classification === "deferred_old_key").length !== counts.deferred) {
++    throw new Error("The reminder write returned counts that disagree with its outcomes.");
++  }
++  return outcomes;
++}
++
+ /**
+  * A candidate before the roster has been consulted. `needsReview` marks a
+  * closed award whose obligation deadline a person must check: it is listed for
+@@ -210,7 +283,7 @@ export type WorkSweepSourceOutcome = {
+   scanned: number;
+   /** Of those, rows that became a notification candidate. */
+   candidates: number;
+-  /** The deployment is behind 20260811000007 or an earlier migration. */
++  /** The source needs a migration or the separate reminder-kind activation. */
+   pending: boolean;
+   failed: boolean;
+   message: string | null;
+@@ -234,6 +307,9 @@ export type WorkSweepResult = {
+   perSource: Record<WorkReminderKind, WorkSweepSourceOutcome>;
+   /** Notification rows the database actually created (duplicates are not counted). */
+   notificationsCreated: number;
++  notificationsAlreadyPresent: number;
++  /** Exact suppressed identities, never counted as inserted or delivered. */
++  deferredByOldKey: DeferredWorkReminder[];
+   /** Digest emails composed — one per recipient with at least one new notification. */
+   digestsComposed: number;
+   emailsDelivered: number;
+@@ -246,7 +322,7 @@ export type WorkSweepResult = {
+   departedRecipients: number;
+   /** Workspaces skipped because no roster read succeeded — named, never silent. */
+   workspacesWithoutRoster: string[];
+-  /** The insert's own failure, if the database refused it. */
++  /** A refused write or untrusted response; no inserted count or digest is claimed. */
+   writeError: string | null;
+   /**
+    * The digest names the workspace it is about. True when that read failed, so
+@@ -1205,12 +1281,10 @@ type SweepQuery = PromiseLike<SweepReadResult> & {
+  * convention, and visible where it happens.
+  */
+ export type WorkSweepClient = {
++  rpc(name: "work_notification_kind_activation"): PromiseLike<SweepReadResult>;
++  rpc(name: "insert_work_notification_reminders", args: { p_rows: readonly WorkNotificationRow[] }): PromiseLike<SweepReadResult>;
+   from(table: string): {
+     select(columns: string): SweepQuery;
+-    upsert(
+-      rows: readonly WorkNotificationRow[],
+-      options: { onConflict: string; ignoreDuplicates: boolean }
+-    ): { select(columns: string): PromiseLike<SweepReadResult> };
+   };
+   auth: RosterServiceClient["auth"];
+ };
+@@ -1408,6 +1482,30 @@ export async function sweepWorkDeadlines(
+     context: SweepSourceContext;
+   }> = [];
+   for (const source of WORK_SWEEP_SOURCES) {
++    if (source.kind === "grant_application_due") {
++      const outcome = emptyOutcome();
++      try {
++        const activation = await client.rpc("work_notification_kind_activation");
++        if (activation.error) {
++          outcome.message = activation.error.message ?? "The reminder activation read failed.";
++          outcome.pending = looksLikePendingSchema(outcome.message);
++          outcome.failed = !outcome.pending;
++        } else if (activation.data === false) {
++          outcome.pending = true;
++          outcome.message = "Application reminders await the separate reminder-kind activation after older sweep writers retire.";
++        } else if (activation.data !== true) {
++          outcome.failed = true;
++          outcome.message = "The reminder activation read returned an invalid value.";
++        }
++      } catch (error) {
++        outcome.failed = true;
++        outcome.message = error instanceof Error ? error.message : "The reminder activation read threw.";
++      }
++      if (outcome.pending || outcome.failed) {
++        reads.push({ source, rows: [], outcome, context: EMPTY_SWEEP_CONTEXT });
++        continue;
++      }
++    }
+     const { rows, outcome } = await readSource(client, source, now, horizonDays, limit);
+     // The second read, when a source declares one, and only when the first
+     // found something: a failure here costs the reminder its figure, never the
+@@ -1446,6 +1544,8 @@ export async function sweepWorkDeadlines(
+     horizonDays,
+     perSource,
+     notificationsCreated: 0,
++    notificationsAlreadyPresent: 0,
++    deferredByOldKey: [],
+     digestsComposed: 0,
+     emailsDelivered: 0,
+     emailsSkipped: 0,
+@@ -1491,22 +1591,29 @@ export async function sweepWorkDeadlines(
+ 
+   if (eligible.length === 0) return result;
+ 
+-  // ── the write. ON CONFLICT DO NOTHING against the migration's unique index,
+-  // returning ONLY what was created — which is what the digest is built from.
+-  let created: Array<Record<string, unknown>> = [];
++  // Classify the complete batch before trusting any inserted count or digest.
++  let created: ReminderWriteOutcome[] = [];
+   try {
+-    const write = await client
+-      .from("work_notifications")
+-      .upsert(
+-        eligible.map(({ isOverdue: _isOverdue, needsReview: _needsReview, ...row }) => row),
+-        { onConflict: WORK_NOTIFICATION_IDEMPOTENCY_COLUMNS.join(","), ignoreDuplicates: true }
+-      )
+-      .select("subject_table, subject_id, recipient_user_id, due_on, workspace_id, kind");
++    const requested = eligible.map(({ isOverdue: _isOverdue, needsReview: _needsReview, ...row }) => row);
++    if (new Set(requested.map(reminderIdentity)).size !== requested.length) {
++      throw new Error("The reminder request contains duplicate identities.");
++    }
++    const write = await client.rpc("insert_work_notification_reminders", { p_rows: requested });
+     if (write.error) {
+       result.writeError = write.error.message ?? "the database returned no reason";
+       return result;
+     }
+-    created = (write.data ?? []) as Array<Record<string, unknown>>;
++    const outcomes = readReminderWriteOutcomes(write.data, requested);
++    created = outcomes.filter((row) => row.classification === "inserted");
++    result.notificationsAlreadyPresent = outcomes.filter((row) => row.classification === "duplicate").length;
++    result.deferredByOldKey = outcomes.flatMap((row) => row.classification === "deferred_old_key" && row.blocking_kind ? [{
++      workspace_id: row.workspace_id, recipient_user_id: row.recipient_user_id, kind: row.kind,
++      subject_table: row.subject_table, subject_id: row.subject_id, due_on: row.due_on, blockingKind: row.blocking_kind,
++    }] : []);
++    for (const kind of new Set(result.deferredByOldKey.map((row) => row.kind))) {
++      result.perSource[kind].pending = true;
++      result.perSource[kind].message = "Reminders blocked by an existing opposite kind await the separate reminder-kind activation.";
++    }
+   } catch (error) {
+     result.writeError = error instanceof Error ? error.message : "the reminder write threw";
+     return result;
+diff --git a/openplan/src/test/grant-deadline-changes-rls.test.ts b/openplan/src/test/grant-deadline-changes-rls.test.ts
+index 5cb7811bc..cafa5e6b9 100644
+--- a/openplan/src/test/grant-deadline-changes-rls.test.ts
++++ b/openplan/src/test/grant-deadline-changes-rls.test.ts
+@@ -1,6 +1,7 @@
+ import { randomUUID } from "node:crypto";
+ import { execFileSync } from "node:child_process";
+-import { isAbsolute } from "node:path";
++import { readFileSync } from "node:fs";
++import { isAbsolute, join } from "node:path";
+ import { beforeAll, describe, expect, it } from "vitest";
+ import { LIVE_RLS } from "./local-supabase-env";
+ import { resolveLocalDbContainer } from "./helpers/live-catalog";
+@@ -18,7 +19,7 @@ live("grant deadline changes, atomic retention and access (20261018000001)", ()
+   });
+ 
+   function exercise(body: string) {
+-    const ids = Object.fromEntries(["creator", "outsider", "viewer", "opportunity", "unknown", "departed"].map((key) => [key, randomUUID()]));
++    const ids = Object.fromEntries(["creator", "outsider", "viewer", "opportunity", "unknown", "departed", "project", "award", "deliverable"].map((key) => [key, randomUUID()]));
+     const sql = `BEGIN;
+       INSERT INTO auth.users(id,email) VALUES
+         ('@creator','@creator@example.test'), ('@outsider','@outsider@example.test'), ('@viewer','@viewer@example.test');
+@@ -35,7 +36,7 @@ live("grant deadline changes, atomic retention and access (20261018000001)", ()
+           '2026-10-18T18:00:00.123456Z','2026-10-18T17:00:00Z');
+       ${body}
+       SELECT 'GRANT_DEADLINE_ASSERTIONS_REACHED'; ROLLBACK;`.replace(
+-      /@(creator|outsider|viewer|opportunity|unknown|departed)/g, (_, key: string) => ids[key],
++      /@(creator|outsider|viewer|opportunity|unknown|departed|project|award|deliverable)/g, (_, key: string) => ids[key],
+     );
+     const output = execFileSync("docker", ["exec", "-i", container, "psql", "-X", "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-At"], {
+       input: sql, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"],
+@@ -43,6 +44,252 @@ live("grant deadline changes, atomic retention and access (20261018000001)", ()
+     expect(output).toContain("GRANT_DEADLINE_ASSERTIONS_REACHED");
+   }
+ 
++  const awardFixture = `
++    INSERT INTO public.projects(id,workspace_id,name) VALUES('@project',pg_temp.grant_workspace(),'Synthetic rollout project');
++    INSERT INTO public.project_deliverables(id,project_id,title,due_date,status,assignee_user_id)
++      VALUES('@deliverable','@project','Unrelated deliverable','2026-10-19','in_progress','@creator');
++    INSERT INTO public.funding_awards(id,workspace_id,project_id,title,created_by,spending_status,obligation_due_at,expenditure_deadline_at)
++      VALUES('@award',pg_temp.grant_workspace(),'@project','Same award','@creator','active','2026-10-19T01:30:00Z','2026-10-19T01:30:00Z');
++    CREATE FUNCTION pg_temp.reminder_batch() RETURNS jsonb LANGUAGE sql AS $f$
++      SELECT jsonb_agg(jsonb_build_object('workspace_id',pg_temp.grant_workspace(),'recipient_user_id','@creator',
++        'kind',v.kind,'subject_table',v.subject_table,'subject_id',v.subject_id,'project_id','@project',
++        'due_on','2026-10-19','title',v.title,'body','Synthetic '||v.kind))
++      FROM (VALUES ('deliverable_due','project_deliverables','@deliverable','Unrelated deliverable'),
++        ('award_obligation_due','funding_awards','@award','Same award'),
++        ('award_expenditure_due','funding_awards','@award','Same award')) AS v(kind,subject_table,subject_id,title);
++    $f$;`;
++
++  function activationProposal() {
++    return readFileSync(join(process.cwd(), "..", "docs/reviews/2026-10-18-grant-deadline-alerts/20261018000004_work_notification_kind_activation.sql"), "utf8")
++      .replace(/^BEGIN;|^COMMIT;/gm, "");
++  }
++
++  it.each([[false, 1000], [true, 1000], [false, 100], [true, 100]] as const)(
++    "keeps the whole scalar envelope under the REST relational row-cap model, active=%s cap=%s", (active, cap) => exercise(`
++      INSERT INTO public.projects(id,workspace_id,name) VALUES('@project',pg_temp.grant_workspace(),'Scalar cap fixture');
++      ${active ? activationProposal() : ""}
++      SET LOCAL ROLE service_role;
++      DO $$ DECLARE request_rows jsonb; envelope jsonb; new_row jsonb; BEGIN
++        PERFORM pg_temp.assert_grant((SELECT NOT p.proretset AND p.prorettype='jsonb'::regtype
++          FROM pg_proc p WHERE p.oid='public.insert_work_notification_reminders(jsonb)'::regprocedure),'RPC is a capped rowset instead of scalar jsonb');
++        SELECT jsonb_agg(jsonb_build_object('workspace_id',pg_temp.grant_workspace(),'recipient_user_id','@creator',
++          'kind',CASE WHEN n<=600 THEN 'deliverable_due' WHEN n<=1000 THEN 'milestone_due' ELSE 'submittal_due' END,
++          'subject_table',CASE WHEN n<=600 THEN 'project_deliverables' WHEN n<=1000 THEN 'project_milestones' ELSE 'project_submittals' END,
++          'subject_id',gen_random_uuid(),'project_id','@project','due_on','2026-10-19','title','Cap row '||n,'body','Cap body '||n))
++          INTO request_rows FROM generate_series(1,1001) n;
++        -- Model max_rows on the outer response relation, never on nested JSON.
++        SELECT value INTO envelope FROM (SELECT public.insert_work_notification_reminders(request_rows) AS value) scalar_response LIMIT ${cap};
++        PERFORM pg_temp.assert_grant(envelope->>'protocol'='work_reminder_batch_v1'
++          AND (SELECT count(*)=6 FROM jsonb_object_keys(envelope)) AND jsonb_array_length(envelope->'outcomes')=1001
++          AND (envelope->>'requested_count')::int=1001 AND (envelope->>'inserted_count')::int=1001
++          AND (envelope->>'duplicate_count')::int=0 AND (envelope->>'deferred_count')::int=0,'Initial 1001 scalar outcomes lost');
++        PERFORM pg_temp.assert_grant((SELECT count(*)=${cap} FROM (SELECT value FROM jsonb_array_elements(envelope->'outcomes') LIMIT ${cap}) capped),
++          'Relational cap control did not truncate the old rowset shape');
++        PERFORM pg_temp.assert_grant((SELECT count(*)=1001 FROM jsonb_array_elements(request_rows) i
++          JOIN jsonb_array_elements(envelope->'outcomes') o ON o.value-ARRAY['classification','blocking_kind']=i.value
++          WHERE o.value->>'classification'='inserted' AND o.value->'blocking_kind'='null'::jsonb),'Initial facts or inserted statuses changed');
++        SELECT value INTO envelope FROM (SELECT public.insert_work_notification_reminders(request_rows) AS value) scalar_response LIMIT ${cap};
++        PERFORM pg_temp.assert_grant(jsonb_array_length(envelope->'outcomes')=1001 AND (envelope->>'requested_count')::int=1001
++          AND (envelope->>'inserted_count')::int=0 AND (envelope->>'duplicate_count')::int=1001
++          AND (envelope->>'deferred_count')::int=0,'Repeated 1001 scalar outcomes incomplete');
++        new_row := jsonb_build_object('workspace_id',pg_temp.grant_workspace(),'recipient_user_id','@creator',
++          'kind','submittal_due','subject_table','project_submittals','subject_id',gen_random_uuid(),'project_id','@project',
++          'due_on','2026-10-19','title','Only new submittal','body','Only new body');
++        request_rows := request_rows || jsonb_build_array(new_row);
++        SELECT value INTO envelope FROM (SELECT public.insert_work_notification_reminders(request_rows) AS value) scalar_response LIMIT ${cap};
++        PERFORM pg_temp.assert_grant(jsonb_array_length(envelope->'outcomes')=1002 AND (envelope->>'requested_count')::int=1002
++          AND (envelope->>'inserted_count')::int=1 AND (envelope->>'duplicate_count')::int=1001
++          AND (envelope->>'deferred_count')::int=0,'Retained duplicates hid the new scalar outcome');
++        PERFORM pg_temp.assert_grant((SELECT count(*)=1002 FROM jsonb_array_elements(request_rows) i
++          JOIN jsonb_array_elements(envelope->'outcomes') o ON o.value-ARRAY['classification','blocking_kind']=i.value),'Mixed full-fact bijection incomplete');
++        PERFORM pg_temp.assert_grant((SELECT count(*)=1 AND bool_and(r.value-ARRAY['classification','blocking_kind']=new_row)
++          FROM jsonb_array_elements(envelope->'outcomes') r WHERE r.value->>'classification'='inserted'),'Inserted identity includes a retained duplicate');
++        SELECT value INTO envelope FROM (SELECT public.insert_work_notification_reminders(request_rows) AS value) scalar_response LIMIT ${cap};
++        PERFORM pg_temp.assert_grant(jsonb_array_length(envelope->'outcomes')=1002 AND (envelope->>'requested_count')::int=1002
++          AND (envelope->>'inserted_count')::int=0 AND (envelope->>'duplicate_count')::int=1002
++          AND (envelope->>'deferred_count')::int=0,'Mixed repeat not fully duplicate');
++        PERFORM pg_temp.assert_grant((SELECT count(*)=1002 FROM public.work_notifications WHERE project_id='@project'), 'Batch replay changed stored count');
++      END $$;
++      RESET ROLE;`),
++  );
++
++  it.each([
++    [false, null], [false, "award_obligation_due"], [false, "award_expenditure_due"],
++    [true, null], [true, "award_obligation_due"], [true, "award_expenditure_due"],
++  ] as const)("classifies every same-award kind and unrelated deliverable, active=%s retained=%s", (active, retainedKind) => exercise(`
++    ${awardFixture}
++    DO $$ BEGIN
++      IF ${retainedKind ? `'${retainedKind}'` : "NULL"} IS NOT NULL THEN
++        INSERT INTO public.work_notifications(workspace_id,recipient_user_id,kind,subject_table,subject_id,project_id,due_on,title,body)
++          VALUES(pg_temp.grant_workspace(),'@creator',${retainedKind ? `'${retainedKind}'` : "NULL"},'funding_awards','@award','@project','2026-10-19','Old title','Old body')
++          ON CONFLICT(subject_table,subject_id,recipient_user_id,due_on) DO NOTHING;
++      END IF;
++    END $$;
++    ${active ? activationProposal() : ""}
++    SET LOCAL ROLE service_role;
++    DO $$ DECLARE envelope jsonb; outcomes jsonb; repeated jsonb; BEGIN
++      envelope := public.insert_work_notification_reminders(pg_temp.reminder_batch());
++      outcomes := envelope->'outcomes';
++      PERFORM pg_temp.assert_grant((SELECT count(*)=6 FROM jsonb_object_keys(envelope))
++        AND envelope->>'protocol'='work_reminder_batch_v1' AND (envelope->>'requested_count')::integer=3
++        AND (envelope->>'inserted_count')::integer=${active ? (retainedKind ? 2 : 3) : (retainedKind ? 1 : 2)}
++        AND (envelope->>'duplicate_count')::integer=${retainedKind ? 1 : 0}
++        AND (envelope->>'deferred_count')::integer=${active ? 0 : 1},'Wrong scalar envelope or counts');
++      PERFORM pg_temp.assert_grant(jsonb_array_length(outcomes)=3,'Incomplete batch classification');
++      PERFORM pg_temp.assert_grant((SELECT count(*)=3 FROM jsonb_array_elements(pg_temp.reminder_batch()) i
++        JOIN jsonb_array_elements(outcomes) o ON o.value-ARRAY['classification','blocking_kind']=i.value),'Kinds, dates or request facts changed');
++      PERFORM pg_temp.assert_grant((SELECT count(*)=${active ? (retainedKind ? 2 : 3) : (retainedKind ? 1 : 2)} FROM jsonb_array_elements(outcomes) r WHERE r->>'classification'='inserted'),'Wrong inserted count');
++      PERFORM pg_temp.assert_grant((SELECT count(*)=${retainedKind ? 1 : 0} FROM jsonb_array_elements(outcomes) r WHERE r->>'classification'='duplicate'),'Same-kind duplicate misclassified');
++      PERFORM pg_temp.assert_grant((SELECT count(*)=${active ? 0 : 1} FROM jsonb_array_elements(outcomes) r WHERE r->>'classification'='deferred_old_key'),'Opposite kind silently lost');
++      PERFORM pg_temp.assert_grant(NOT EXISTS(SELECT 1 FROM jsonb_array_elements(outcomes) r
++        WHERE r->>'classification'='deferred_old_key' AND (r->>'subject_id'<>'@award' OR r->>'blocking_kind'=r->>'kind' OR r->>'blocking_kind' IS NULL)),'Deferred identity or blocker wrong');
++      PERFORM pg_temp.assert_grant(EXISTS(SELECT 1 FROM public.work_notifications WHERE subject_id='@deliverable' AND kind='deliverable_due'),'Award collision aborted unrelated deliverable');
++      PERFORM pg_temp.assert_grant((SELECT count(*)=${active ? 2 : 1} FROM public.work_notifications WHERE subject_id='@award'),'Wrong retained award kinds');
++      repeated := public.insert_work_notification_reminders(pg_temp.reminder_batch())->'outcomes';
++      PERFORM pg_temp.assert_grant((SELECT count(*)=0 FROM jsonb_array_elements(repeated) r WHERE r->>'classification'='inserted'),'Retry inserts duplicates');
++      PERFORM pg_temp.assert_grant((SELECT count(*)=${active ? 3 : 2} FROM jsonb_array_elements(repeated) r WHERE r->>'classification'='duplicate'),'Retry loses same-kind identity');
++      PERFORM pg_temp.assert_grant((SELECT count(*)=${active ? 0 : 1} FROM jsonb_array_elements(repeated) r WHERE r->>'classification'='deferred_old_key'),'Retry hides deferral');
++      PERFORM pg_temp.assert_grant((SELECT obligation_due_at='2026-10-19T01:30:00Z' AND expenditure_deadline_at=obligation_due_at AND spending_status='active' FROM public.funding_awards WHERE id='@award'),'Raw award deadlines changed');
++      IF ${retainedKind ? `'${retainedKind}'` : "NULL"} IS NOT NULL THEN
++        PERFORM pg_temp.assert_grant(EXISTS(SELECT 1 FROM public.work_notifications WHERE subject_id='@award'
++          AND kind=${retainedKind ? `'${retainedKind}'` : "NULL"} AND title='Old title' AND body='Old body' AND due_on='2026-10-19'),'Old row rewritten');
++      END IF;
++    END $$;
++    RESET ROLE;`));
++
++  it("refuses invalid typed rows and rolls back unrelated inserts when classification evidence is missing", () => exercise(`
++    ${awardFixture}
++    CREATE FUNCTION pg_temp.suppress_rollout_expenditure() RETURNS trigger LANGUAGE plpgsql AS $f$
++      BEGIN IF NEW.kind='award_expenditure_due' THEN RETURN NULL; END IF; RETURN NEW; END;
++    $f$;
++    CREATE TRIGGER test_rollout_suppression BEFORE INSERT ON public.work_notifications
++      FOR EACH ROW EXECUTE FUNCTION pg_temp.suppress_rollout_expenditure();
++    SET LOCAL ROLE service_role;
++    DO $$ DECLARE valid jsonb; invalid jsonb; BEGIN
++      SELECT jsonb_agg(r.value) INTO valid FROM jsonb_array_elements(pg_temp.reminder_batch()) r WHERE r.value->>'kind'<>'award_obligation_due';
++      BEGIN
++        PERFORM public.insert_work_notification_reminders(valid);
++        RAISE EXCEPTION 'Missing classification accepted';
++      EXCEPTION WHEN check_violation THEN
++        PERFORM pg_temp.assert_grant(SQLERRM='work_reminder_classification_missing','Wrong classification refusal');
++      END;
++      PERFORM pg_temp.assert_grant(NOT EXISTS(SELECT 1 FROM public.work_notifications WHERE subject_id IN ('@award','@deliverable')),'Unrelated row committed after refusal');
++      FOREACH invalid IN ARRAY ARRAY[
++        jsonb_build_array((valid->0)-'kind'),
++        jsonb_build_array(jsonb_set(valid->0,'{due_on}','null')),
++        jsonb_build_array(jsonb_set(valid->0,'{due_on}','"2026-10-19T00:00:00Z"')),
++        jsonb_build_array(jsonb_set(valid->0,'{kind}','"grant_deadline_changed"')),
++        jsonb_build_array(jsonb_set(valid->0,'{body}','false')),
++        jsonb_build_array(jsonb_set(valid->0,'{project_id}','42')),
++        jsonb_build_array((valid->0)||jsonb_build_object('deadline_change_id','@opportunity')),
++        jsonb_build_array(valid->0,valid->0)
++      ] LOOP
++        BEGIN PERFORM public.insert_work_notification_reminders(invalid); RAISE EXCEPTION 'Invalid row accepted';
++        EXCEPTION WHEN check_violation THEN NULL; END;
++      END LOOP;
++      BEGIN
++        PERFORM public.insert_work_notification_reminders(jsonb_build_array(jsonb_set(valid->0,'{subject_id}','"not-a-uuid"')));
++        RAISE EXCEPTION 'Invalid UUID accepted';
++      EXCEPTION WHEN invalid_text_representation THEN NULL; END;
++    END $$;
++    RESET ROLE;
++    DROP TRIGGER test_rollout_suppression ON public.work_notifications;`));
++
++  it("rolls back the full batch if an insert trigger changes a requested fact or the kind key is missing", () => exercise(`
++    ${awardFixture}
++    CREATE FUNCTION pg_temp.rewrite_rollout_body() RETURNS trigger LANGUAGE plpgsql AS $f$
++      BEGIN NEW.body := 'Rewritten fact'; RETURN NEW; END;
++    $f$;
++    CREATE TRIGGER test_rollout_rewrite BEFORE INSERT ON public.work_notifications
++      FOR EACH ROW EXECUTE FUNCTION pg_temp.rewrite_rollout_body();
++    DO $$ BEGIN
++      BEGIN PERFORM public.insert_work_notification_reminders(pg_temp.reminder_batch());
++        RAISE EXCEPTION 'Changed inserted fact accepted';
++      EXCEPTION WHEN check_violation THEN
++        PERFORM pg_temp.assert_grant(SQLERRM='work_reminder_inserted_facts_changed','Wrong fact-change refusal');
++      END;
++      PERFORM pg_temp.assert_grant(NOT EXISTS(SELECT 1 FROM public.work_notifications WHERE subject_id IN ('@award','@deliverable')),'Fact-change refusal left rows');
++    END $$;
++    DROP TRIGGER test_rollout_rewrite ON public.work_notifications;
++    DROP INDEX public.ux_work_notifications_subject_recipient_kind;
++    DO $$ BEGIN
++      BEGIN PERFORM public.insert_work_notification_reminders(pg_temp.reminder_batch());
++        RAISE EXCEPTION 'Missing kind key accepted';
++      EXCEPTION WHEN check_violation THEN
++        PERFORM pg_temp.assert_grant(SQLERRM='work_reminder_kind_key_missing','Wrong missing-key refusal');
++      END;
++      PERFORM pg_temp.assert_grant(NOT EXISTS(SELECT 1 FROM public.work_notifications WHERE subject_id IN ('@award','@deliverable')),'Missing-key refusal left rows');
++    END $$;`));
++
++  it("keeps old and targeted writers idempotent after stage one without 42P10", () => exercise(`
++    SET LOCAL ROLE service_role;
++    DO $$ DECLARE conflict_columns text; BEGIN
++      PERFORM pg_temp.assert_grant(public.work_notification_kind_activation()=false,'Stage one activated application reminders');
++      FOREACH conflict_columns IN ARRAY ARRAY[
++        'subject_table,subject_id,recipient_user_id,due_on',
++        'subject_table,subject_id,recipient_user_id,due_on,kind',
++        'subject_table,subject_id,recipient_user_id,due_on'
++      ] LOOP
++        EXECUTE 'INSERT INTO public.work_notifications
++          (workspace_id,recipient_user_id,kind,subject_table,subject_id,due_on,title,body)
++          VALUES (pg_temp.grant_workspace(),''@creator'',''grant_decision_due'',
++            ''funding_opportunities'',''@opportunity'',''2026-10-18'',''Synthetic old writer'',''Retained reminder'')
++          ON CONFLICT (' || conflict_columns || ') DO NOTHING';
++      END LOOP;
++      PERFORM pg_temp.assert_grant((SELECT count(*)=1 FROM public.work_notifications WHERE subject_id='@opportunity' AND due_on IS NOT NULL),'Old/bridge retries duplicated or lost reminders');
++      PERFORM pg_temp.assert_grant((SELECT count(*)=2 FROM public.work_notifications WHERE subject_id='@opportunity' AND due_on IS NULL),'Old writer damaged event notices');
++      PERFORM pg_temp.assert_grant((SELECT count(*)=1 AND bool_and(r.value->>'classification'='duplicate' AND r.value->'project_id'='null'::jsonb)
++        FROM jsonb_array_elements(public.insert_work_notification_reminders(jsonb_build_array(jsonb_build_object(
++          'workspace_id',pg_temp.grant_workspace(),'recipient_user_id','@creator','kind','grant_decision_due',
++          'subject_table','funding_opportunities','subject_id','@opportunity','project_id',NULL,
++          'due_on','2026-10-18','title','Synthetic old writer','body','Retained reminder')))->'outcomes') r(value)),'Bridge lost old nullable-project duplicate');
++      BEGIN
++        INSERT INTO public.work_notifications(workspace_id,recipient_user_id,kind,subject_table,subject_id,due_on,title,body)
++          VALUES(pg_temp.grant_workspace(),'@creator','grant_application_due','funding_opportunities','@opportunity','2026-10-18','Synthetic application','Same instant');
++        RAISE EXCEPTION 'Stage one unexpectedly permits distinct-kind duplicate dates';
++      EXCEPTION WHEN unique_violation THEN NULL; END;
++    END $$;
++    RESET ROLE;`));
++
++  it("activates distinct same-instant kinds without breaking the bridge and records the old-writer rollback limit", () => {
++    // Exercise the exact proposal inside this rollback-only fixture. It remains
++    // outside migration up and does not write migration history.
++    const proposal = activationProposal();
++    exercise(`
++      DO $$ BEGIN
++        PERFORM pg_temp.assert_grant(public.work_notification_kind_activation()=false,'Expected stage one before proposal');
++      END $$;
++      INSERT INTO public.work_notifications(workspace_id,recipient_user_id,kind,subject_table,subject_id,due_on,title,body)
++        VALUES(pg_temp.grant_workspace(),'@creator','grant_decision_due','funding_opportunities','@opportunity','2026-10-18','Synthetic decision','Retained decision')
++        ON CONFLICT(subject_table,subject_id,recipient_user_id,due_on,kind) DO NOTHING;
++      ${proposal}
++      UPDATE public.funding_opportunities SET decision_due_at=closes_at WHERE id='@opportunity';
++      DO $$ DECLARE attempt integer; BEGIN
++        PERFORM pg_temp.assert_grant(public.work_notification_kind_activation()=true,'Proposal did not activate');
++        PERFORM pg_temp.assert_grant((SELECT closes_at=decision_due_at FROM public.funding_opportunities WHERE id='@opportunity'),'Due instants differ');
++        FOR attempt IN 1..2 LOOP
++          INSERT INTO public.work_notifications(workspace_id,recipient_user_id,kind,subject_table,subject_id,due_on,title,body)
++            VALUES(pg_temp.grant_workspace(),'@creator','grant_decision_due','funding_opportunities','@opportunity','2026-10-18','Synthetic decision','Retained decision'),
++              (pg_temp.grant_workspace(),'@creator','grant_application_due','funding_opportunities','@opportunity','2026-10-18','Synthetic application','Same instant')
++            ON CONFLICT(subject_table,subject_id,recipient_user_id,due_on,kind) DO NOTHING;
++        END LOOP;
++        PERFORM pg_temp.assert_grant((SELECT count(*)=2 AND count(DISTINCT kind)=2 AND count(DISTINCT due_on)=1 FROM public.work_notifications WHERE subject_id='@opportunity' AND due_on IS NOT NULL),'Active kinds collapsed or retries duplicated');
++        PERFORM pg_temp.assert_grant((SELECT count(*)=3 FROM public.work_notifications WHERE subject_id='@opportunity' AND due_on IS NULL),'Activation damaged event notices');
++        BEGIN
++          INSERT INTO public.work_notifications(workspace_id,recipient_user_id,kind,subject_table,subject_id,due_on,title,body)
++            VALUES(pg_temp.grant_workspace(),'@creator','grant_decision_due','funding_opportunities','@opportunity','2026-10-18','Unsupported old build','Old writer')
++            ON CONFLICT(subject_table,subject_id,recipient_user_id,due_on) DO NOTHING;
++          RAISE EXCEPTION 'Old writer unexpectedly supported after activation';
++        EXCEPTION WHEN SQLSTATE '42P10' THEN NULL; END;
++        BEGIN
++          CREATE UNIQUE INDEX ux_work_notifications_subject_recipient
++            ON public.work_notifications(subject_table,subject_id,recipient_user_id,due_on);
++          RAISE EXCEPTION 'Four-column rollback unexpectedly preserves both kinds';
++        EXCEPTION WHEN unique_violation THEN NULL; END;
++        PERFORM pg_temp.assert_grant((SELECT count(*)=2 FROM public.work_notifications WHERE subject_id='@opportunity' AND due_on IS NOT NULL),'Rollback probe removed reminders');
++      END $$;`);
++  });
++
+   it("retains initial, same-day, repeated, cleared and re-added facts without rewriting prior instants", () => exercise(`
+     DO $$ BEGIN
+       PERFORM pg_temp.assert_grant((SELECT count(*)=2 FROM public.funding_opportunity_deadline_changes WHERE opportunity_id='@opportunity'),'Initial dates not retained');
+@@ -118,6 +365,15 @@ live("grant deadline changes, atomic retention and access (20261018000001)", ()
+         BEGIN DELETE FROM public.funding_opportunity_deadline_changes WHERE opportunity_id='@opportunity';
+           RAISE EXCEPTION 'Direct journal delete accepted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+         PERFORM pg_temp.assert_grant(NOT has_function_privilege(current_user,'public.record_funding_opportunity_deadline_changes()','EXECUTE'),'Capture function exposed');
++        PERFORM pg_temp.assert_grant(has_function_privilege(current_user,'public.work_notification_kind_activation()','EXECUTE')=(writer='service_role'),'Activation read privilege wrong');
++        PERFORM pg_temp.assert_grant(has_function_privilege(current_user,'public.insert_work_notification_reminders(jsonb)','EXECUTE')=(writer='service_role'),'Batch RPC privilege wrong');
++        IF writer='service_role' THEN
++          PERFORM pg_temp.assert_grant(public.insert_work_notification_reminders('[]'::jsonb)=jsonb_build_object(
++            'protocol','work_reminder_batch_v1','requested_count',0,'inserted_count',0,'duplicate_count',0,'deferred_count',0,'outcomes','[]'::jsonb),'Empty scalar batch wrong');
++        ELSE
++          BEGIN PERFORM public.insert_work_notification_reminders('[]'::jsonb);
++            RAISE EXCEPTION 'Batch RPC client execution accepted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
++        END IF;
+         RESET ROLE;
+       END LOOP;
+       SET LOCAL ROLE anon;
+diff --git a/openplan/src/test/grant-deadline-notifications.test.ts b/openplan/src/test/grant-deadline-notifications.test.ts
+index 06b0fbd52..4e33d1372 100644
+--- a/openplan/src/test/grant-deadline-notifications.test.ts
++++ b/openplan/src/test/grant-deadline-notifications.test.ts
+@@ -1,12 +1,15 @@
+-import { describe, expect, it, vi } from "vitest";
+-import { loadWorkNotifications, sweepWorkDeadlines, WORK_SWEEP_SOURCES, type WorkSweepClient } from "@/lib/notifications/work";
+-import { FakeWorkDb } from "./helpers/fake-work-notification-tables";
+-import { blankComments, readMigration } from "./migrations/read-migrations";
++import { readFileSync } from "node:fs";
++import path from "node:path";
++import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
++import { loadWorkNotifications, sweepWorkDeadlines, WORK_NOTIFICATION_WRITE_COLUMNS, WORK_NOTIFICATION_WRITE_PROTOCOL, WORK_SWEEP_SOURCES, type WorkSweepClient } from "@/lib/notifications/work";
++import { capWorkRpcRows, FakeWorkDb, workNotificationUniqueKey, type FakeWorkDbOptions } from "./helpers/fake-work-notification-tables";
++import { blankComments, migrationFiles, readMigration } from "./migrations/read-migrations";
+ import { loadSchemaInventory } from "./migrations/schema-inventory";
+ import { loadGrantInventory } from "./migrations/grant-inventory";
+ 
+ const MIGRATION = "20261018000001_grant_deadline_changes.sql";
+ const sql = () => blankComments(readMigration(MIGRATION));
++const activationProposal = "20261018000004_work_notification_kind_activation.sql";
+ const workspace = "11111111-1111-4111-8111-111111111111";
+ const creator = "aaaaaaaa-0000-4000-8000-00000000000a";
+ const now = new Date("2026-10-18T18:00:00Z");
+@@ -21,13 +24,129 @@ async function sweep(rows: Array<Record<string, unknown>>, errors = {}) {
+     funding_opportunities: rows,
+     workspaces: [{ id: workspace, name: "Synthetic workspace", time_zone: "Pacific/Honolulu" }],
+     workspace_reminder_preferences: [{ workspace_id: workspace, advance_days: 1, email_digest_enabled: false }],
+-  }, errors });
++  }, errors, reminderStage: "active" });
+   const loadRoster = vi.fn(async () => ({ ok: true as const, members: [{ userId: creator, email: null, role: "member" }] }));
+   const result = await sweepWorkDeadlines(db as unknown as WorkSweepClient, { now, loadRoster });
+   return { db, result, loadRoster };
+ }
+ 
+ describe("recorded grant deadline notifications", () => {
++  it("preserves the old arbiter in stage one and keeps activation outside migration up", () => {
++    expect(workNotificationUniqueKey("ux_work_notifications_subject_recipient"))
++      .toEqual(["subject_table", "subject_id", "recipient_user_id", "due_on"]);
++    expect(workNotificationUniqueKey()).toEqual(["subject_table", "subject_id", "recipient_user_id", "due_on", "kind"]);
++    expect(sql()).not.toMatch(/DROP\s+INDEX\s+public\.ux_work_notifications_subject_recipient\b/);
++    expect(sql()).toMatch(/work_notification_kind_activation\(\)[\s\S]*?SELECT false;/);
++    expect(sql()).toContain("GRANT EXECUTE ON FUNCTION public.work_notification_kind_activation() TO service_role");
++    expect(sql()).toContain("REVOKE ALL ON FUNCTION public.work_notification_kind_activation() FROM PUBLIC, anon, authenticated, service_role");
++    expect(migrationFiles()).not.toContain(activationProposal);
++    const proposal = blankComments(readFileSync(path.join(process.cwd(), "..", "docs/reviews/2026-10-18-grant-deadline-alerts", activationProposal), "utf8"));
++    expect(proposal).toContain("DROP INDEX public.ux_work_notifications_subject_recipient;");
++    expect(proposal).toMatch(/work_notification_kind_activation\(\)[\s\S]*?SELECT true;/);
++    expect(proposal).not.toMatch(/DROP\s+INDEX[^;]*subject_recipient_kind|DELETE FROM|UPDATE public\.work_notifications/);
++  });
++
++  it("declares a service-only invoker batch writer with targetless insertion and post-conflict classification", () => {
++    const source = sql();
++    const writer = source.slice(source.indexOf("CREATE FUNCTION public.insert_work_notification_reminders(p_rows jsonb)"),
++      source.indexOf("CREATE FUNCTION public.record_funding_opportunity_deadline_changes()"));
++    expect(writer).toMatch(/LANGUAGE plpgsql VOLATILE SECURITY INVOKER SET search_path = ''/);
++    expect(writer).toMatch(/insert_work_notification_reminders\(p_rows jsonb\)\s+RETURNS jsonb\s+LANGUAGE/);
++    expect(writer).not.toMatch(/RETURNS TABLE|RETURNS SETOF|RETURN QUERY|RETURN NEXT/);
++    expect(writer).toContain("'protocol','work_reminder_batch_v1'");
++    for (const field of ["requested_count", "inserted_count", "duplicate_count", "deferred_count", "outcomes"]) {
++      expect(writer).toContain(`'${field}'`);
++    }
++    expect(writer).toContain("ON CONFLICT DO NOTHING");
++    expect(writer).not.toMatch(/ON CONFLICT\s*\(|(?:^|\n)\s*EXECUTE\b|SECURITY DEFINER|EXCEPTION\s+WHEN|UPDATE public|DELETE FROM/i);
++    expect(writer).toContain("FOR SHARE");
++    expect(writer).toContain("LOCK TABLE public.work_notifications IN ROW EXCLUSIVE MODE");
++    expect(writer).toContain("'duplicate'");
++    expect(writer).toContain("'deferred_old_key'");
++    expect(writer).toContain("work_reminder_classification_missing");
++    expect(writer).toContain("work_reminder_kind_key_missing");
++    expect(writer).toContain("work_reminder_inserted_facts_changed");
++    expect(writer).toContain("pg_catalog.jsonb_array_length(p_rows)");
++    expect(writer).toContain("subject_id uuid, project_id uuid, due_on date, title text, body text");
++    expect(writer).toContain("REVOKE ALL ON FUNCTION public.insert_work_notification_reminders(jsonb) FROM PUBLIC, anon, authenticated, service_role");
++    expect(writer).toContain("GRANT EXECUTE ON FUNCTION public.insert_work_notification_reminders(jsonb) TO service_role");
++  });
++
++  it("lets an old four-column writer insert and retry after stage one without 42P10", async () => {
++    const db = new FakeWorkDb({ tables: {} });
++    const row = { workspace_id: workspace, recipient_user_id: creator, subject_table: "funding_opportunities", subject_id: "one",
++      kind: "grant_decision_due", due_on: "2026-10-19", title: "Synthetic", body: "Existing reminder", project_id: null };
++    const write = () => db.from("work_notifications").upsert([row], {
++      onConflict: "subject_table,subject_id,recipient_user_id,due_on", ignoreDuplicates: true,
++    }).select("subject_id,kind");
++    expect(await write()).toEqual({ data: [{ subject_id: "one", kind: "grant_decision_due" }], error: null });
++    expect(await write()).toEqual({ data: [], error: null });
++    expect(db.notifications).toHaveLength(1);
++  });
++
++  it("models the stage-one four-column collision and the active-stage old-writer refusal", async () => {
++    const row = { workspace_id: workspace, recipient_user_id: creator, subject_table: "funding_opportunities", subject_id: "one",
++      kind: "grant_decision_due", due_on: "2026-10-19", title: "Synthetic", body: "Existing reminder", project_id: null };
++    const bridge = new FakeWorkDb({ tables: {} });
++    bridge.notifications.push(row);
++    const blocked = await bridge.from("work_notifications").upsert([{ ...row, kind: "grant_application_due" }], {
++      onConflict: "subject_table,subject_id,recipient_user_id,due_on,kind", ignoreDuplicates: true,
++    }).select("kind");
++    expect(blocked.error?.message).toContain("23505");
++    expect(bridge.notifications).toEqual([row]);
++    const active = new FakeWorkDb({ tables: {}, reminderStage: "active" });
++    const retired = await active.from("work_notifications").upsert([row], {
++      onConflict: "subject_table,subject_id,recipient_user_id,due_on", ignoreDuplicates: true,
++    }).select("kind");
++    expect(retired.error?.message).toContain("42P10");
++    expect(active.notifications).toHaveLength(0);
++  });
++
++  it("runs the bridge sweep while explicitly deferring application reminders, including a same-instant collision", async () => {
++    const db = new FakeWorkDb({ tables: { funding_opportunities: [opportunity("one"), opportunity("other", "monitor")],
++      workspaces: [{ id: workspace, time_zone: "UTC" }] } });
++    db.notifications.push({ recipient_user_id: creator, subject_table: "funding_opportunities", subject_id: "one",
++      kind: "grant_decision_due", due_on: "2026-10-19" });
++    const options = { now, horizonDays: 7, loadRoster: async () => ({ ok: true as const, members: [{ userId: creator, email: null, role: "member" }] }) };
++    const result = await sweepWorkDeadlines(db as unknown as WorkSweepClient, options);
++    expect(result.writeError).toBeNull();
++    expect(result.notificationsCreated).toBe(1);
++    expect(result.digestsComposed).toBe(1);
++    expect(result.perSource.grant_application_due).toMatchObject({ pending: true, failed: false, scanned: 0, candidates: 0 });
++    expect(result.perSource.grant_application_due.message).toContain("older sweep writers retire");
++    expect(db.rpcCalls).toEqual(["work_notification_kind_activation", "insert_work_notification_reminders"]);
++    expect(db.reads.some((read) => read.table === "funding_opportunities" && read.select.includes("closes_at"))).toBe(false);
++    expect(db.notifications.map((row) => row.kind)).toEqual(["grant_decision_due", "grant_decision_due"]);
++    expect((await sweepWorkDeadlines(db as unknown as WorkSweepClient, options)).notificationsCreated).toBe(0);
++    expect(db.upsertCalls).toHaveLength(0);
++    expect(Object.keys((db.reminderWriteResponses[0] as { outcomes: object[] }).outcomes[0]).sort())
++      .toEqual(WORK_NOTIFICATION_WRITE_COLUMNS.split(", ").sort());
++  });
++
++  it.each([null, "true", {}, 0])("keeps invalid activation %j failed rather than treating it as active", async (data) => {
++    const db = new FakeWorkDb({ tables: { funding_opportunities: [opportunity("one")] }, activationResult: { data, error: null } });
++    const result = await sweepWorkDeadlines(db as unknown as WorkSweepClient, { now });
++    expect(result.perSource.grant_application_due).toMatchObject({ pending: false, failed: true, scanned: 0 });
++    expect(db.notifications).toHaveLength(0);
++  });
++
++  it.each([
++    ["Could not find the function public.work_notification_kind_activation in the schema cache", true],
++    ["permission denied for function work_notification_kind_activation", false],
++  ] as const)("reports an activation read error: %s", async (message, pending) => {
++    const db = new FakeWorkDb({ tables: {}, activationResult: { data: null, error: { message } } });
++    const result = await sweepWorkDeadlines(db as unknown as WorkSweepClient, { now });
++    expect(result.perSource.grant_application_due).toMatchObject({ pending, failed: !pending, message });
++  });
++
++  it("reports a thrown activation read and keeps other sources readable", async () => {
++    const db = new FakeWorkDb({ tables: {} });
++    vi.spyOn(db, "rpc").mockImplementationOnce(() => Promise.reject(new Error("Synthetic activation failure")));
++    const result = await sweepWorkDeadlines(db as unknown as WorkSweepClient, { now });
++    expect(result.perSource.grant_application_due).toMatchObject({ pending: false, failed: true, message: "Synthetic activation failure" });
++    expect(result.perSource.grant_decision_due).toMatchObject({ pending: false, failed: false });
++  });
++
+   it("reminds pursued application closes, retaining closed but excluding ended pursuits", async () => {
+     const rows = [opportunity("active"), opportunity("missed", "pursue", "closed"),
+       ...["monitor", "under_review", "awarded", "denied", "skip"].map((d) => opportunity(d, d)),
+@@ -61,7 +180,7 @@ describe("recorded grant deadline notifications", () => {
+   it("filters pursuit before the source cap so monitors cannot hide a current application", async () => {
+     const db = new FakeWorkDb({ tables: { funding_opportunities: [
+       { ...opportunity("monitor", "monitor"), closes_at: "2020-01-01T00:00:00Z" }, opportunity("active"),
+-    ] } });
++    ] }, reminderStage: "active" });
+     await sweepWorkDeadlines(db as unknown as WorkSweepClient, { now, limitPerSource: 1, horizonDays: 7,
+       loadRoster: async () => ({ ok: true, members: [{ userId: creator, email: null, role: "member" }] }),
+     });
+@@ -84,11 +203,12 @@ describe("recorded grant deadline notifications", () => {
+     expect(result.perSource.grant_application_due).toMatchObject({ failed: true, pending: false, message: "synthetic read failure", scanned: 0 });
+   });
+ 
+-  it("keeps both reminder kinds for the same subject/day and counts only the inserted kind", async () => {
++  it("keeps both same-instant reminder kinds at the active stage and counts only the inserted kind", async () => {
++    expect(opportunity("one").closes_at).toBe(opportunity("one").decision_due_at);
+     const db = new FakeWorkDb({ tables: {
+       funding_opportunities: [opportunity("one", "monitor")],
+       workspaces: [{ id: workspace, name: "Synthetic workspace", time_zone: "UTC" }],
+-    } });
++    }, reminderStage: "active" });
+     const options = { now, horizonDays: 7, loadRoster: vi.fn(async () => ({ ok: true as const, members: [{ userId: creator, email: null, role: "member" }] })) };
+     const first = await sweepWorkDeadlines(db as unknown as WorkSweepClient, options);
+     expect(first.notificationsCreated).toBe(1);
+@@ -97,7 +217,7 @@ describe("recorded grant deadline notifications", () => {
+     expect(read).toBeTruthy();
+     // Change pursuit state through the same fixture row, as after a saved decision.
+     const rows = [opportunity("one")];
+-    const secondDb = new FakeWorkDb({ tables: { funding_opportunities: rows, workspaces: [{ id: workspace, time_zone: "UTC" }] } });
++    const secondDb = new FakeWorkDb({ tables: { funding_opportunities: rows, workspaces: [{ id: workspace, time_zone: "UTC" }] }, reminderStage: "active" });
+     secondDb.notifications.push(...db.notifications);
+     const second = await sweepWorkDeadlines(secondDb as unknown as WorkSweepClient, options);
+     expect(second.notificationsCreated).toBe(1);
+@@ -106,7 +226,9 @@ describe("recorded grant deadline notifications", () => {
+     const repeated = await sweepWorkDeadlines(secondDb as unknown as WorkSweepClient, options);
+     expect(repeated.notificationsCreated).toBe(0);
+     expect(repeated.digestsComposed).toBe(0);
+-    expect(secondDb.upsertCalls[0].onConflict).toBe("subject_table,subject_id,recipient_user_id,due_on,kind");
++    expect(secondDb.upsertCalls).toHaveLength(0);
++    expect(Object.keys((secondDb.reminderWriteResponses[0] as { outcomes: object[] }).outcomes[0]).sort())
++      .toEqual(WORK_NOTIFICATION_WRITE_COLUMNS.split(", ").sort());
+   });
+ 
+   it("keeps separate same-day notices, null due dates, exact change text and original opportunity links", async () => {
+@@ -142,8 +264,12 @@ describe("recorded grant deadline notifications", () => {
+     expect(source).toContain("WHEN NEW.created_by IS NULL THEN 'creator_unknown'");
+     expect(source).toContain("ELSE 'creator_not_member'");
+     expect(source).toContain("INSERT INTO public.funding_opportunity_deadline_changes");
+-    expect(source).toContain("INSERT INTO public.work_notifications");
+-    expect(source).not.toMatch(/EXCEPTION\s+WHEN|ON CONFLICT|::date|date_trunc|enqueue|http/i);
++    // Keep the original no-swallowed-failure/no-conflict rule on the journal
++    // capture body. The separate reminder RPC intentionally handles conflicts.
++    const capture = source.slice(source.indexOf("CREATE FUNCTION public.record_funding_opportunity_deadline_changes()"),
++      source.indexOf("CREATE FUNCTION public.keep_funding_deadline_facts_immutable()"));
++    expect(capture).toContain("INSERT INTO public.work_notifications");
++    expect(capture).not.toMatch(/EXCEPTION\s+WHEN|ON CONFLICT|::date|date_trunc|enqueue|http/i);
+     expect(source).toContain("'funding_opportunities', NEW.id, change_id, NULL, NULL");
+     expect(source).toContain("'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'");
+     expect(source).toContain("'Actor unknown. '");
+@@ -168,7 +294,7 @@ describe("recorded grant deadline notifications", () => {
+     expect(source).toContain("wm.workspace_id = funding_opportunity_deadline_changes.workspace_id");
+     expect(source).toContain("wm.user_id = (SELECT auth.uid())");
+     expect(source).toContain("REFERENCES public.funding_opportunity_deadline_changes(id, workspace_id, opportunity_id)");
+-    expect(source.match(/SET search_path = ''/g)).toHaveLength(2);
++    expect(source.match(/SET search_path = ''/g)).toHaveLength(4);
+     for (const fn of ["record_funding_opportunity_deadline_changes", "keep_funding_deadline_facts_immutable"]) {
+       expect(source).toContain(`REVOKE ALL ON FUNCTION public.${fn}() FROM PUBLIC, anon, authenticated, service_role`);
+     }
+@@ -178,3 +304,170 @@ describe("recorded grant deadline notifications", () => {
+     expect(source).toContain("RAISE EXCEPTION 'funding_opportunity_identity_immutable'");
+   });
+ });
++
++describe("rollout batch classification across existing award kinds", () => {
++  const project = "bbbbbbbb-0000-4000-8000-00000000000b";
++  const awardId = "cccccccc-0000-4000-8000-00000000000c";
++  const due = "2026-10-19T01:30:00Z";
++  const kinds = ["award_obligation_due", "award_expenditure_due"] as const;
++  let resendKey: string | undefined;
++  beforeEach(() => { resendKey = process.env.RESEND_API_KEY; delete process.env.RESEND_API_KEY; });
++  afterEach(() => { if (resendKey === undefined) delete process.env.RESEND_API_KEY; else process.env.RESEND_API_KEY = resendKey; });
++
++  function batch(options: Partial<FakeWorkDbOptions> = {}) {
++    const award = { id: awardId, workspace_id: workspace, project_id: project, created_by: creator,
++      title: "Same award", spending_status: "active", obligation_due_at: due, expenditure_deadline_at: due,
++      awarded_amount: 100, match_amount: 0, match_posture: "not_required" };
++    const db = new FakeWorkDb({ tables: {
++      funding_awards: [award], workspaces: [{ id: workspace, time_zone: "UTC", name: "Synthetic workspace" }],
++      project_deliverables: [{ id: "deliverable", project_id: project, assignee_user_id: creator, title: "Unrelated deliverable",
++        due_date: "2026-10-19", status: "in_progress", projects: { id: project, workspace_id: workspace, name: "Synthetic project" } }],
++    }, ...options });
++    const run = () => sweepWorkDeadlines(db as unknown as WorkSweepClient, { now, horizonDays: 7,
++      loadRoster: async () => ({ ok: true as const, members: [{ userId: creator, email: "synthetic@example.test", role: "member" }] }),
++    });
++    return { db, award, run };
++  }
++
++  it.each([null, ...kinds])("keeps unrelated delivery and explicitly defers the old-key collision, retained=%s", async (retainedKind) => {
++    const { db, award, run } = batch();
++    const original = { ...award };
++    const retained = { workspace_id: workspace, recipient_user_id: creator, subject_table: "funding_awards", subject_id: awardId,
++      kind: retainedKind, due_on: "2026-10-19", title: "Retained old title", body: "Retained old body", project_id: project };
++    if (retainedKind) db.notifications.push({ ...retained });
++    const result = await run();
++    expect(result.writeError).toBeNull();
++    expect(result.notificationsCreated).toBe(retainedKind ? 1 : 2);
++    expect(result.notificationsAlreadyPresent).toBe(retainedKind ? 1 : 0);
++    expect(result.deferredByOldKey).toHaveLength(1);
++    const deferred = result.deferredByOldKey[0];
++    expect(kinds).toContain(deferred.kind);
++    expect(deferred).toMatchObject({ workspace_id: workspace, recipient_user_id: creator, subject_table: "funding_awards",
++      subject_id: awardId, due_on: "2026-10-19", blockingKind: retainedKind ?? "award_obligation_due" });
++    expect(deferred.kind).not.toBe(deferred.blockingKind);
++    expect(result.perSource[deferred.kind]).toMatchObject({ pending: true, failed: false, candidates: 1 });
++    expect(result.perSource.grant_application_due.pending).toBe(true);
++    expect(db.notifications.some((row) => row.subject_id === "deliverable")).toBe(true);
++    expect(db.notifications.filter((row) => row.subject_id === awardId)).toHaveLength(1);
++    if (retainedKind) expect(db.notifications.find((row) => row.subject_id === awardId)).toEqual(retained);
++    expect(result.digestsComposed).toBe(1);
++    expect(db.outbox).toHaveLength(1);
++    expect(db.outbox[0].payload_json).toMatchObject({ itemCount: result.notificationsCreated });
++    const submitted = db.reminderWriteCalls[0].rows.filter((row) => row.subject_table === "funding_awards");
++    expect(submitted.map((row) => row.kind).sort()).toEqual([...kinds].sort());
++    expect(submitted.every((row) => row.subject_id === awardId && row.due_on === "2026-10-19")).toBe(true);
++    const repeat = await run();
++    expect(repeat).toMatchObject({ writeError: null, notificationsCreated: 0, notificationsAlreadyPresent: 2, digestsComposed: 0 });
++    expect(repeat.deferredByOldKey).toEqual(result.deferredByOldKey);
++    expect(db.outbox).toHaveLength(1);
++    expect(award).toEqual(original);
++  });
++
++  it.each([false, true])("inserts both award kinds after activation without an arbiter race, activation during write=%s", async (activateBeforeWrite) => {
++    const { db, award, run } = batch(activateBeforeWrite ? { activateBeforeWrite: true } : { reminderStage: "active" });
++    const result = await run();
++    expect(result).toMatchObject({ writeError: null, notificationsCreated: 3, deferredByOldKey: [], digestsComposed: 1 });
++    expect(db.notifications.filter((row) => row.subject_id === awardId).map((row) => row.kind).sort()).toEqual([...kinds].sort());
++    expect(db.outbox[0].payload_json).toMatchObject({ itemCount: 3 });
++    expect(result.perSource.grant_application_due.pending).toBe(activateBeforeWrite);
++    expect(award.obligation_due_at).toBe(due);
++    expect(award.expenditure_deadline_at).toBe(due);
++    expect((await run()).digestsComposed).toBe(0);
++  });
++
++  it.each([
++    "null", "missing_row", "duplicate_row", "missing_kind", "missing_due", "missing_classification", "extra_field",
++    "foreign_subject", "changed_date", "changed_kind", "changed_body", "unknown_classification", "missing_blocker", "same_blocker",
++  ])("refuses malformed batch return %s before claiming an inserted row or composing a digest", async (fault) => {
++    const { db, run } = batch({ reminderWriteResult: (envelope) => {
++      const changed = (envelope.outcomes as Array<Record<string, unknown>>).map((row) => ({ ...row }));
++      const deferred = changed.find((row) => row.classification === "deferred_old_key");
++      if (fault === "null") return null;
++      if (fault === "missing_row") return { ...envelope, outcomes: changed.slice(1) };
++      if (fault === "duplicate_row") return { ...envelope, outcomes: changed.map(() => changed[0]) };
++      if (fault === "missing_kind") delete changed[0].kind;
++      if (fault === "missing_due") delete changed[0].due_on;
++      if (fault === "missing_classification") delete changed[0].classification;
++      if (fault === "extra_field") changed[0].unexpected = true;
++      if (fault === "foreign_subject") changed[0].subject_id = "foreign";
++      if (fault === "changed_date") changed[0].due_on = "2026-10-20";
++      if (fault === "changed_kind") changed[0].kind = "award_expenditure_due";
++      if (fault === "changed_body") changed[0].body = "rewritten";
++      if (fault === "unknown_classification") changed[0].classification = "delivered";
++      if (fault === "missing_blocker" && deferred) deferred.blocking_kind = null;
++      if (fault === "same_blocker" && deferred) deferred.blocking_kind = deferred.kind;
++      return { ...envelope, outcomes: changed };
++    } });
++    const result = await run();
++    expect(result.writeError).not.toBeNull();
++    expect(result).toMatchObject({ notificationsCreated: 0, notificationsAlreadyPresent: 0, deferredByOldKey: [], digestsComposed: 0 });
++    expect(db.outbox).toHaveLength(0);
++  });
++
++  it.each([
++    "array", "missing_protocol", "wrong_protocol", "extra_field", "missing_count", "string_count", "negative_count",
++    "fraction_count", "unsafe_count", "nan_count", "wrong_requested_count", "wrong_sum", "wrong_status_counts", "missing_outcomes",
++  ])("refuses scalar envelope fault %s before any counts or mail", async (fault) => {
++    const { db, run } = batch({ reminderWriteResult: (response) => {
++      const envelope = { ...response };
++      if (fault === "array") return envelope.outcomes;
++      if (fault === "missing_protocol") delete envelope.protocol;
++      if (fault === "wrong_protocol") envelope.protocol = "unknown";
++      if (fault === "extra_field") envelope.extra = true;
++      if (fault === "missing_count") delete envelope.inserted_count;
++      if (fault === "string_count") envelope.inserted_count = "2";
++      if (fault === "negative_count") envelope.inserted_count = -1;
++      if (fault === "fraction_count") envelope.inserted_count = 0.5;
++      if (fault === "unsafe_count") envelope.inserted_count = Number.MAX_SAFE_INTEGER + 1;
++      if (fault === "nan_count") envelope.inserted_count = Number.NaN;
++      if (fault === "wrong_requested_count") envelope.requested_count = 4;
++      if (fault === "wrong_sum") envelope.inserted_count = 3;
++      if (fault === "wrong_status_counts") { envelope.inserted_count = 1; envelope.duplicate_count = 1; }
++      if (fault === "missing_outcomes") delete envelope.outcomes;
++      return envelope;
++    } });
++    const result = await run();
++    expect(result.writeError).not.toBeNull();
++    expect(result).toMatchObject({ notificationsCreated: 0, notificationsAlreadyPresent: 0, deferredByOldKey: [], digestsComposed: 0 });
++    expect(db.outbox).toHaveLength(0);
++  });
++
++  it.each([
++    ["bridge", 1000], ["active", 1000], ["bridge", 100], ["active", 100],
++  ] as const)("retains 1001 nested outcomes under the RPC row-cap model, stage=%s max_rows=%s", async (reminderStage, rpcMaxRows) => {
++    const id = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
++    const projects = { id: project, workspace_id: workspace, name: "Cap fixture" };
++    const common = { project_id: project, assignee_user_id: creator, status: "in_progress", projects };
++    const deliverables = Array.from({ length: 600 }, (_, i) => ({ ...common, id: id(i + 1), title: `Deliverable ${i}`, due_date: "2026-10-19" }));
++    const milestones = Array.from({ length: 400 }, (_, i) => ({ ...common, id: id(i + 601), title: `Milestone ${i}`, target_date: "2026-10-19" }));
++    const submittal = { ...common, id: id(1001), title: "Only new submittal", status: "draft", due_date: "2026-10-19" };
++    const db = new FakeWorkDb({ reminderStage, rpcMaxRows, tables: {
++      project_deliverables: deliverables, project_milestones: milestones, project_submittals: [submittal],
++      workspaces: [{ id: workspace, time_zone: "UTC", name: "Cap fixture" }],
++    } });
++    db.notifications.push(...[...deliverables, ...milestones].map((row, i) => ({ workspace_id: workspace, recipient_user_id: creator,
++      subject_table: i < 600 ? "project_deliverables" : "project_milestones", subject_id: row.id,
++      kind: i < 600 ? "deliverable_due" : "milestone_due", due_on: "2026-10-19", project_id: project, title: "Retained title", body: "Retained body" })));
++    const before = db.notifications.map((row) => ({ ...row }));
++    expect(capWorkRpcRows(before, rpcMaxRows)).toHaveLength(rpcMaxRows);
++    const run = () => sweepWorkDeadlines(db as unknown as WorkSweepClient, { now, horizonDays: 7,
++      loadRoster: async () => ({ ok: true as const, members: [{ userId: creator, email: "cap@example.test", role: "member" }] }),
++    });
++    const result = await run();
++    expect(result).toMatchObject({ writeError: null, notificationsCreated: 1, notificationsAlreadyPresent: 1000, deferredByOldKey: [], digestsComposed: 1 });
++    expect(db.reminderWriteCalls).toHaveLength(1);
++    expect(db.reminderWriteCalls[0].rows).toHaveLength(1001);
++    expect(db.reminderWriteResponses[0]).toMatchObject({ protocol: WORK_NOTIFICATION_WRITE_PROTOCOL, requested_count: 1001,
++      inserted_count: 1, duplicate_count: 1000, deferred_count: 0, outcomes: expect.any(Array) });
++    expect((db.reminderWriteResponses[0] as { outcomes: unknown[] }).outcomes).toHaveLength(1001);
++    expect(db.outbox).toHaveLength(1);
++    expect(db.outbox[0].payload_json).toMatchObject({ itemCount: 1 });
++    expect(db.outbox[0].body).toContain("Only new submittal");
++    expect(db.outbox[0].body).not.toContain("Deliverable 0");
++    expect(db.notifications.slice(0, 1000)).toEqual(before);
++    const repeat = await run();
++    expect(repeat).toMatchObject({ writeError: null, notificationsCreated: 0, notificationsAlreadyPresent: 1001, digestsComposed: 0 });
++    expect(db.reminderWriteCalls).toHaveLength(2);
++    expect(db.outbox).toHaveLength(1);
++  });
++});
+diff --git a/openplan/src/test/helpers/fake-work-notification-tables.ts b/openplan/src/test/helpers/fake-work-notification-tables.ts
+index 8b1cc2533..5fa3abfd7 100644
+--- a/openplan/src/test/helpers/fake-work-notification-tables.ts
++++ b/openplan/src/test/helpers/fake-work-notification-tables.ts
+@@ -12,14 +12,16 @@ import path from "node:path";
+  *    do what they say, and a fixture row that should have been filtered out is
+  *    genuinely absent.
+  *
+- * 2. ITS UNIQUENESS COMES FROM THE MIGRATION. `work_notifications`' idempotency
+- *    is a unique index in 20260811000007. A fake that de-duplicated on a
++ * 2. ITS UNIQUENESS COMES FROM THE MIGRATIONS. Stage one retains the index
++ *    from 20260811000007 and adds the kind-aware key in 20261018000001.
++ *    A fake that de-duplicated on a
+  *    hardcoded key would keep the double-run test green with the index deleted,
+  *    which is the exact shape of a guard that proves nothing. {@link
+- *    workNotificationUniqueKey} reads the index out of the migration — SQL
++ *    workNotificationUniqueKey} reads each index out of the corpus, with SQL
+  *    comments blanked first, because a `--` line describing the index is not
+- *    the index — so removing the line from the SQL removes the de-duplication
+- *    here and the double-run test fails.
++ *    the index. Legacy targeted upserts still model 42P10 and non-target
++ *    23505. The batch RPC instead models targetless insertion and explicitly
++ *    classifies each request. This does not execute PostgreSQL or PostgREST.
+  */
+ 
+ import { blankComments, migrationFiles, readMigration } from "../migrations/read-migrations";
+@@ -31,12 +33,12 @@ export const WORK_NOTIFICATIONS_MIGRATION = "20260811000007_work_notifications.s
+  * declares them. Empty when there is no such index — which is what makes the
+  * mutation visible rather than absorbed.
+  */
+-export function workNotificationUniqueKey(): string[] {
++export function workNotificationUniqueKey(index = "ux_work_notifications_subject_recipient_kind"): string[] {
+   let key: string[] = [];
+   for (const file of migrationFiles()) {
+     const sql = blankComments(readMigration(file));
+-    if (/DROP\s+INDEX\s+(?:public\.)?ux_work_notifications_subject_recipient\b/i.test(sql)) key = [];
+-    const match = sql.match(/CREATE\s+UNIQUE\s+INDEX(?:\s+IF\s+NOT\s+EXISTS)?\s+ux_work_notifications_subject_recipient\s+ON\s+(?:public\.)?work_notifications\s*\(([^)]*)\)/i);
++    if (new RegExp(`DROP\\s+INDEX\\s+(?:public\\.)?${index}\\b`, "i").test(sql)) key = [];
++    const match = sql.match(new RegExp(`CREATE\\s+UNIQUE\\s+INDEX(?:\\s+IF\\s+NOT\\s+EXISTS)?\\s+${index}\\s+ON\\s+(?:public\\.)?work_notifications\\s*\\(([^)]*)\\)`, "i"));
+     if (match) key = match[1].split(",").map((column) => column.trim());
+   }
+   return key;
+@@ -106,6 +108,11 @@ export function migrationExists(): boolean {
+ 
+ type Row = Record<string, unknown>;
+ 
++/** Model only the relational row cap, not byte limits or real HTTP behavior. */
++export function capWorkRpcRows(data: unknown, maxRows: number): unknown {
++  return Array.isArray(data) ? data.slice(0, maxRows) : data;
++}
++
+ type Filter =
+   | { kind: "eq"; column: string; value: unknown }
+   | { kind: "neq"; column: string; value: unknown }
+@@ -151,8 +158,14 @@ export type FakeWorkDbOptions = {
+   tables: Record<string, Row[]>;
+   /** Per-table read errors, so a source can fail while the others succeed. */
+   errors?: Record<string, { message: string }>;
+-  /** Overrides the migration-derived key; only the guard-the-guard test uses it. */
++  /** Overrides all migration-derived keys for guard controls. */
+   uniqueKey?: string[];
++  /** The corpus installs bridge. Active models the separate proposed migration. */
++  reminderStage?: "bridge" | "active";
++  activationResult?: { data: unknown; error: { message: string } | null };
++  reminderWriteResult?: (envelope: Row) => unknown;
++  activateBeforeWrite?: boolean;
++  rpcMaxRows?: number;
+ };
+ 
+ export class FakeWorkDb {
+@@ -161,16 +174,71 @@ export class FakeWorkDb {
+   readonly outbox: Row[] = [];
+   /** Every upsert attempt, whether or not it created anything. */
+   readonly upsertCalls: Array<{ rows: Row[]; onConflict: string; ignoreDuplicates: boolean }> = [];
++  readonly rpcCalls: string[] = [];
++  readonly reminderWriteCalls: Array<{ rows: readonly Row[] }> = [];
++  readonly reminderWriteResponses: unknown[] = [];
+ 
+   private readonly tables: Record<string, Row[]>;
+   private readonly errors: Record<string, { message: string }>;
+-  private readonly uniqueKey: string[];
++  private readonly uniqueKeys: string[][];
++  private readonly activationResult: { data: unknown; error: { message: string } | null };
++  private readonly reminderWriteResult?: (envelope: Row) => unknown;
++  private readonly activateBeforeWrite: boolean;
++  private readonly rpcMaxRows: number;
+   private outboxSequence = 0;
+ 
+   constructor(options: FakeWorkDbOptions) {
+     this.tables = options.tables;
+     this.errors = options.errors ?? {};
+-    this.uniqueKey = options.uniqueKey ?? workNotificationUniqueKey();
++    this.uniqueKeys = options.uniqueKey ? [options.uniqueKey] : [
++      workNotificationUniqueKey(),
++      ...(options.reminderStage === "active" ? [] : [workNotificationUniqueKey("ux_work_notifications_subject_recipient")]),
++    ];
++    this.activationResult = options.activationResult ?? { data: options.reminderStage === "active", error: null };
++    this.reminderWriteResult = options.reminderWriteResult;
++    this.activateBeforeWrite = options.activateBeforeWrite ?? false;
++    this.rpcMaxRows = options.rpcMaxRows ?? 1000;
++  }
++
++  async rpc(name: string, args?: { p_rows: readonly Row[] }) {
++    this.rpcCalls.push(name);
++    if (name === "work_notification_kind_activation") return this.activationResult;
++    if (name !== "insert_work_notification_reminders" || !args) throw new Error(`Unexpected RPC: ${name}`);
++    this.reminderWriteCalls.push({ rows: args.p_rows });
++    if (this.errors.work_notifications) return { data: null, error: this.errors.work_notifications };
++    const keys = this.activateBeforeWrite ? [workNotificationUniqueKey()] : this.uniqueKeys;
++    if (!keys.some((key) => key.length === 5 && key.includes("kind"))) {
++      return { data: null, error: { message: "work_reminder_kind_key_missing" } };
++    }
++    const staged: Row[] = [];
++    const inserted = new Set<Row>();
++    const equal = (left: Row, right: Row, key: readonly string[]) => key.length > 0 && key.every((field) =>
++      left[field] !== null && left[field] !== undefined && left[field] === right[field]);
++    // One targetless insert, then a separate classification read of current rows.
++    for (const row of args.p_rows) {
++      if ([...this.notifications, ...staged].some((existing) => keys.some((key) => equal(row, existing, key)))) continue;
++      staged.push({ id: `notification-${this.notifications.length + staged.length + 1}`, ...row });
++      inserted.add(row);
++    }
++    const outcomes: Row[] = [];
++    const full = ["workspace_id", "subject_table", "subject_id", "recipient_user_id", "due_on", "kind"];
++    const legacy = keys.find((key) => key.length === 4 && !key.includes("kind"));
++    for (const row of args.p_rows) {
++      const current = [...this.notifications, ...staged];
++      const same = current.find((stored) => equal(row, stored, full));
++      const opposite = legacy && current.find((stored) => stored.workspace_id === row.workspace_id && stored.kind !== row.kind && equal(row, stored, legacy));
++      const classification = inserted.has(row) ? "inserted" : same ? "duplicate" : opposite ? "deferred_old_key" : null;
++      if (!classification) return { data: null, error: { message: "work_reminder_classification_missing" } };
++      outcomes.push({ ...row, classification, blocking_kind: classification === "deferred_old_key" && opposite ? opposite.kind : null });
++    }
++    this.notifications.push(...staged);
++    const envelope = { protocol: "work_reminder_batch_v1", requested_count: args.p_rows.length,
++      inserted_count: outcomes.filter((row) => row.classification === "inserted").length,
++      duplicate_count: outcomes.filter((row) => row.classification === "duplicate").length,
++      deferred_count: outcomes.filter((row) => row.classification === "deferred_old_key").length, outcomes };
++    const data = capWorkRpcRows(this.reminderWriteResult ? this.reminderWriteResult(envelope) : envelope, this.rpcMaxRows);
++    this.reminderWriteResponses.push(data);
++    return { data, error: null };
+   }
+ 
+   /** The auth-admin surface the real roster helper resolves emails through. */
+@@ -193,23 +261,26 @@ export class FakeWorkDb {
+           // Stored rows stay complete; callers receive the flat columns they requested.
+           select: async (columns: string) => {
+             if (this.errors[table]) return { data: null, error: this.errors[table] };
++            const target = options.onConflict.split(",").map((column) => column.trim()).sort().join(",");
++            if (!this.uniqueKeys.some((key) => key.length > 0 && [...key].sort().join(",") === target)) {
++              return { data: null, error: { message: "42P10: no unique or exclusion constraint matching the ON CONFLICT specification" } };
++            }
+             const created: Row[] = [];
++            const staged: Row[] = [];
+             for (const row of rows) {
+-              // No key columns (the index was removed) => nothing is a
+-              // duplicate, which is precisely the regression.
+-              const key = this.uniqueKey.map((column) => String(row[column])).join("::");
+-              const exists =
+-                this.uniqueKey.length > 0 &&
+-                this.notifications.some(
+-                  (existing) => this.uniqueKey.map((column) => String(existing[column])).join("::") === key
+-                );
+-              if (exists && options.ignoreDuplicates) continue;
+-              const stored: Row = { id: `notification-${this.notifications.length + 1}`, ...row };
+-              this.notifications.push(stored);
++              const conflicts = this.uniqueKeys.filter((key) => key.length > 0 &&
++                key.every((column) => row[column] !== null && row[column] !== undefined) &&
++                [...this.notifications, ...staged].some((existing) => key.every((column) => existing[column] === row[column])));
++              const targetConflict = conflicts.some((key) => [...key].sort().join(",") === target);
++              if (targetConflict && options.ignoreDuplicates) continue;
++              if (conflicts.length > 0) return { data: null, error: { message: "23505: conflict with a different unique index" } };
++              const stored: Row = { id: `notification-${this.notifications.length + staged.length + 1}`, ...row };
++              staged.push(stored);
+               created.push(columns.trim() === "*" ? { ...stored } : Object.fromEntries(
+                 columns.split(",").map((column) => column.trim()).map((column) => [column, stored[column]])
+               ));
+             }
++            this.notifications.push(...staged);
+             return { data: created, error: null };
+           },
+         };
+diff --git a/openplan/src/test/work-deadline-cron-route.test.ts b/openplan/src/test/work-deadline-cron-route.test.ts
+index d2c9cea12..69a89f2a5 100644
+--- a/openplan/src/test/work-deadline-cron-route.test.ts
++++ b/openplan/src/test/work-deadline-cron-route.test.ts
+@@ -97,6 +97,8 @@ function emptyResult() {
+       },
+     },
+     notificationsCreated: 4,
++    notificationsAlreadyPresent: 0,
++    deferredByOldKey: [],
+     digestsComposed: 2,
+     emailsDelivered: 0,
+     emailsSkipped: 2,
+@@ -190,6 +192,30 @@ describe("the deadline sweep cron route", () => {
+     expect(response.status).toBe(500);
+   });
+ 
++  it("exposes stage-one application reminders as pending instead of a quiet successful source", async () => {
++    const result = emptyResult();
++    sweepMock.mockResolvedValue({ ...result, perSource: { ...result.perSource,
++      grant_application_due: { scanned: 0, candidates: 0, pending: true, failed: false,
++        message: "Application reminders await the separate reminder-kind activation after older sweep writers retire.", truncated: false },
++    } });
++    const response = await GET(request({ authorization: `Bearer ${SECRET}` }));
++    expect(response.status).toBe(200);
++    expect((await response.json()).unreadableSources).toContain("grant_application_due:pending_migration");
++  });
++
++  it("returns deferred old-key identities separately from inserted and already-present counts", async () => {
++    const result = emptyResult();
++    const deferred = { workspace_id: "workspace", recipient_user_id: "recipient", subject_table: "funding_awards", subject_id: "award",
++      kind: "award_expenditure_due", due_on: "2026-10-19", blockingKind: "award_obligation_due" };
++    sweepMock.mockResolvedValue({ ...result, notificationsCreated: 1, notificationsAlreadyPresent: 1, deferredByOldKey: [deferred],
++      perSource: { ...result.perSource, award_expenditure_due: { ...result.perSource.award_expenditure_due, pending: true } },
++    });
++    const response = await GET(request({ authorization: `Bearer ${SECRET}` }));
++    expect(response.status).toBe(200);
++    expect(await response.json()).toMatchObject({ notificationsCreated: 1, notificationsAlreadyPresent: 1, deferredByOldKey: [deferred],
++      unreadableSources: expect.arrayContaining(["award_expenditure_due:pending_migration"]) });
++  });
++
+   it("is actually scheduled — daily, in vercel.json", () => {
+     const config = JSON.parse(
+       fs.readFileSync(path.join(process.cwd(), "vercel.json"), "utf8")
+diff --git a/openplan/src/test/work-notification-sweep.test.ts b/openplan/src/test/work-notification-sweep.test.ts
+index 292d5617c..614f366c7 100644
+--- a/openplan/src/test/work-notification-sweep.test.ts
++++ b/openplan/src/test/work-notification-sweep.test.ts
+@@ -8,6 +8,7 @@ import {
+   WORK_NOTIFICATION_KINDS,
+   WORK_NOTIFICATION_IDEMPOTENCY_COLUMNS,
+   WORK_NOTIFICATION_INBOX_COLUMNS,
++  WORK_NOTIFICATION_WRITE_COLUMNS,
+   WORK_SWEEP_SOURCES,
+   type WorkSweepClient,
+ } from "@/lib/notifications/work";
+@@ -408,9 +409,8 @@ afterEach(() => {
+ describe("the daily deadline sweep", () => {
+   it("is backed by a migration whose unique index is what makes it idempotent", () => {
+     expect(migrationExists()).toBe(true);
+-    // The code names these columns as its ON CONFLICT target; the database
+-    // enforces them. Pinning the two together is what stops a rename in one
+-    // place from turning the guarantee off in the other.
++    // The full identity remains kind-aware. The RPC handles both uniqueness
++    // stages with targetless insertion; the database still enforces this key.
+     expect(workNotificationUniqueKey()).toEqual([...WORK_NOTIFICATION_IDEMPOTENCY_COLUMNS]);
+   });
+ 
+@@ -524,9 +524,11 @@ describe("the daily deadline sweep", () => {
+ 
+     // And it did TRY — the idempotency is the database's, not a pre-read that
+     // could get out of step with it.
+-    expect(db.upsertCalls).toHaveLength(2);
+-    expect(db.upsertCalls[1].ignoreDuplicates).toBe(true);
+-    expect(db.upsertCalls[1].onConflict).toBe(WORK_NOTIFICATION_IDEMPOTENCY_COLUMNS.join(","));
++    expect(db.reminderWriteCalls).toHaveLength(2);
++    expect(db.upsertCalls).toHaveLength(0);
++    expect(Object.keys((db.reminderWriteResponses[1] as { outcomes: object[] }).outcomes[0]).sort())
++      .toEqual(WORK_NOTIFICATION_WRITE_COLUMNS.split(", ").sort());
++    expect(second.notificationsAlreadyPresent).toBe(10);
+   });
+ 
+   it("mails a second digest that contains ONLY what is genuinely new", async () => {
+diff --git a/openplan/supabase/migrations/20261018000001_grant_deadline_changes.sql b/openplan/supabase/migrations/20261018000001_grant_deadline_changes.sql
+index a56576c6d..3cc850286 100644
+--- a/openplan/supabase/migrations/20261018000001_grant_deadline_changes.sql
++++ b/openplan/supabase/migrations/20261018000001_grant_deadline_changes.sql
+@@ -50,9 +50,12 @@ ALTER TABLE public.work_notifications ADD CONSTRAINT work_notifications_kind_che
+   'grant_decision_due', 'grant_application_due', 'grant_deadline_changed',
+   'award_obligation_due', 'award_expenditure_due', 'measure_claim_review_due'
+ ));
+--- A decision and application can be due on the same day for the same subject.
+-DROP INDEX public.ux_work_notifications_subject_recipient;
+-CREATE UNIQUE INDEX ux_work_notifications_subject_recipient
++-- Stage one preserves the four-column arbiter used by the running build.
++-- This additional key remains before and after activation. The batch RPC
++-- handles conflicts with either key without naming an arbiter.
++-- Application reminders stay pending until a later release removes the old
++-- index and activates them together, after every four-column writer retires.
++CREATE UNIQUE INDEX ux_work_notifications_subject_recipient_kind
+   ON public.work_notifications (subject_table, subject_id, recipient_user_id, due_on, kind);
+ CREATE UNIQUE INDEX ux_work_notifications_deadline_change_recipient
+   ON public.work_notifications (deadline_change_id, recipient_user_id)
+@@ -60,6 +63,161 @@ CREATE UNIQUE INDEX ux_work_notifications_deadline_change_recipient
+ CREATE INDEX idx_work_notifications_recipient_newest_unread
+   ON public.work_notifications (recipient_user_id, created_at DESC) WHERE is_read = false;
+ 
++CREATE FUNCTION public.work_notification_kind_activation()
++RETURNS boolean LANGUAGE sql STABLE SECURITY INVOKER SET search_path = '' AS $$
++  SELECT false;
++$$;
++REVOKE ALL ON FUNCTION public.work_notification_kind_activation() FROM PUBLIC, anon, authenticated, service_role;
++GRANT EXECUTE ON FUNCTION public.work_notification_kind_activation() TO service_role;
++
++-- One batch and one targetless insert work with either uniqueness stage.
++-- VOLATILE gives the classification queries a fresh READ COMMITTED snapshot
++-- after an insert waits for a concurrent conflicting writer. Missing evidence
++-- raises and rolls the whole RPC back. Row locks retain classification evidence
++-- until commit; the table lock prevents activation between insert and classify.
++CREATE FUNCTION public.insert_work_notification_reminders(p_rows jsonb)
++RETURNS jsonb
++LANGUAGE plpgsql VOLATILE SECURITY INVOKER SET search_path = '' AS $$
++DECLARE
++  requested record;
++  actual record;
++  inserted_rows jsonb;
++  requested_rows jsonb;
++  identity_key text;
++  legacy_key boolean;
++  outcome text;
++  blocker text;
++  outcome_rows jsonb[] := ARRAY[]::jsonb[];
++  inserted_count integer := 0;
++  duplicate_count integer := 0;
++  deferred_count integer := 0;
++BEGIN
++  IF p_rows IS NULL OR pg_catalog.jsonb_typeof(p_rows) <> 'array' THEN
++    RAISE EXCEPTION 'work_reminder_batch_invalid' USING ERRCODE = '23514';
++  END IF;
++  IF EXISTS (SELECT 1 FROM pg_catalog.jsonb_array_elements(p_rows) AS e(value)
++    WHERE pg_catalog.jsonb_typeof(e.value) <> 'object'
++      OR NOT (e.value ?& ARRAY['workspace_id','recipient_user_id','kind','subject_table','subject_id','project_id','due_on','title','body'])
++      OR (SELECT count(*) FROM pg_catalog.jsonb_object_keys(e.value)) <> 9
++      OR EXISTS (SELECT 1 FROM pg_catalog.jsonb_each(e.value) AS f(key,value)
++        WHERE (f.key <> 'project_id' AND pg_catalog.jsonb_typeof(f.value) <> 'string')
++          OR (f.key = 'project_id' AND pg_catalog.jsonb_typeof(f.value) NOT IN ('string','null')))
++      OR (e.value->>'due_on') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$') THEN
++    RAISE EXCEPTION 'work_reminder_row_shape_invalid' USING ERRCODE = '23514';
++  END IF;
++  IF EXISTS (SELECT 1 FROM pg_catalog.jsonb_to_recordset(p_rows) AS r(
++    workspace_id uuid, recipient_user_id uuid, kind text, subject_table text,
++    subject_id uuid, project_id uuid, due_on date, title text, body text)
++    WHERE r.workspace_id IS NULL OR r.recipient_user_id IS NULL OR r.subject_id IS NULL
++      OR r.due_on IS NULL OR r.title IS NULL OR r.body IS NULL OR r.subject_table = ''
++      OR r.kind NOT IN ('deliverable_due','milestone_due','submittal_due','invoice_due',
++        'grant_decision_due','grant_application_due','award_obligation_due',
++        'award_expenditure_due','measure_claim_review_due'))
++    OR (SELECT count(DISTINCT (r.workspace_id,r.subject_table,r.subject_id,r.recipient_user_id,r.due_on,r.kind))
++      FROM pg_catalog.jsonb_to_recordset(p_rows) AS r(
++        workspace_id uuid, recipient_user_id uuid, kind text, subject_table text,
++        subject_id uuid, project_id uuid, due_on date, title text, body text)) <> pg_catalog.jsonb_array_length(p_rows) THEN
++    RAISE EXCEPTION 'work_reminder_values_or_identity_invalid' USING ERRCODE = '23514';
++  END IF;
++  SELECT COALESCE(pg_catalog.jsonb_object_agg(
++    pg_catalog.jsonb_build_array(r.workspace_id,r.subject_table,r.subject_id,r.recipient_user_id,r.due_on,r.kind)::text,
++    pg_catalog.to_jsonb(r)), '{}'::jsonb) INTO requested_rows
++  FROM pg_catalog.jsonb_to_recordset(p_rows) AS r(
++    workspace_id uuid, recipient_user_id uuid, kind text, subject_table text,
++    subject_id uuid, project_id uuid, due_on date, title text, body text);
++
++  LOCK TABLE public.work_notifications IN ROW EXCLUSIVE MODE;
++  IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_index i
++    WHERE i.indexrelid = pg_catalog.to_regclass('public.ux_work_notifications_subject_recipient_kind')
++      AND i.indrelid = 'public.work_notifications'::regclass
++      AND i.indisunique AND i.indisvalid AND i.indisready AND i.indimmediate
++      AND i.indpred IS NULL AND i.indexprs IS NULL AND i.indnkeyatts = 5
++      AND ARRAY(SELECT pg_catalog.pg_get_indexdef(i.indexrelid,n,true)
++        FROM pg_catalog.generate_series(1,5) AS n)
++        = ARRAY['subject_table','subject_id','recipient_user_id','due_on','kind']) THEN
++    RAISE EXCEPTION 'work_reminder_kind_key_missing' USING ERRCODE = '23514';
++  END IF;
++  SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_index i
++    WHERE i.indexrelid = pg_catalog.to_regclass('public.ux_work_notifications_subject_recipient')
++      AND i.indrelid = 'public.work_notifications'::regclass
++      AND i.indisunique AND i.indisvalid AND i.indisready AND i.indimmediate
++      AND i.indpred IS NULL AND i.indexprs IS NULL AND i.indnkeyatts = 4
++      AND ARRAY(SELECT pg_catalog.pg_get_indexdef(i.indexrelid,n,true)
++        FROM pg_catalog.generate_series(1,4) AS n)
++        = ARRAY['subject_table','subject_id','recipient_user_id','due_on']) INTO legacy_key;
++
++  WITH inserted AS (
++    INSERT INTO public.work_notifications AS n
++      (workspace_id,recipient_user_id,kind,subject_table,subject_id,project_id,due_on,title,body)
++    SELECT r.workspace_id,r.recipient_user_id,r.kind,r.subject_table,r.subject_id,r.project_id,r.due_on,r.title,r.body
++    FROM pg_catalog.jsonb_to_recordset(p_rows) AS r(
++      workspace_id uuid, recipient_user_id uuid, kind text, subject_table text,
++      subject_id uuid, project_id uuid, due_on date, title text, body text)
++    ON CONFLICT DO NOTHING
++    RETURNING n.workspace_id,n.recipient_user_id,n.kind,n.subject_table,n.subject_id,n.project_id,n.due_on,n.title,n.body
++  ) SELECT COALESCE(pg_catalog.jsonb_object_agg(
++    pg_catalog.jsonb_build_array(inserted.workspace_id,inserted.subject_table,inserted.subject_id,inserted.recipient_user_id,inserted.due_on,inserted.kind)::text,
++    pg_catalog.to_jsonb(inserted)), '{}'::jsonb) INTO inserted_rows FROM inserted;
++
++  IF EXISTS (SELECT 1 FROM pg_catalog.jsonb_each(inserted_rows) AS a(key,value)
++    WHERE (requested_rows->a.key) IS DISTINCT FROM a.value) THEN
++    RAISE EXCEPTION 'work_reminder_inserted_facts_changed' USING ERRCODE = '23514';
++  END IF;
++
++  FOR requested IN SELECT * FROM pg_catalog.jsonb_to_recordset(p_rows) AS r(
++    workspace_id uuid, recipient_user_id uuid, kind text, subject_table text,
++    subject_id uuid, project_id uuid, due_on date, title text, body text)
++  LOOP
++    identity_key := pg_catalog.jsonb_build_array(requested.workspace_id,requested.subject_table,
++      requested.subject_id,requested.recipient_user_id,requested.due_on,requested.kind)::text;
++    IF inserted_rows ? identity_key THEN
++      SELECT x.* INTO actual FROM pg_catalog.jsonb_to_record(inserted_rows->identity_key) AS x(
++        workspace_id uuid, recipient_user_id uuid, kind text, subject_table text,
++        subject_id uuid, project_id uuid, due_on date, title text, body text);
++      outcome_rows := pg_catalog.array_append(outcome_rows, pg_catalog.to_jsonb(actual) ||
++        pg_catalog.jsonb_build_object('classification','inserted','blocking_kind',NULL));
++      inserted_count := inserted_count + 1;
++      CONTINUE;
++    END IF;
++
++    outcome := NULL;
++    blocker := NULL;
++    SELECT n.kind INTO blocker FROM public.work_notifications n
++      WHERE n.workspace_id=requested.workspace_id AND n.subject_table=requested.subject_table
++        AND n.subject_id=requested.subject_id AND n.recipient_user_id=requested.recipient_user_id
++        AND n.due_on=requested.due_on AND n.kind=requested.kind FOR SHARE;
++    IF FOUND THEN
++      outcome := 'duplicate';
++      blocker := NULL;
++    ELSIF legacy_key THEN
++      SELECT n.kind INTO blocker FROM public.work_notifications n
++        WHERE n.workspace_id=requested.workspace_id AND n.subject_table=requested.subject_table
++          AND n.subject_id=requested.subject_id AND n.recipient_user_id=requested.recipient_user_id
++          AND n.due_on=requested.due_on AND n.kind<>requested.kind FOR SHARE;
++      IF FOUND THEN outcome := 'deferred_old_key'; END IF;
++    END IF;
++    IF outcome IS NULL THEN
++      RAISE EXCEPTION 'work_reminder_classification_missing' USING ERRCODE = '23514';
++    END IF;
++    outcome_rows := pg_catalog.array_append(outcome_rows, pg_catalog.to_jsonb(requested) ||
++      pg_catalog.jsonb_build_object('classification',outcome,'blocking_kind',blocker));
++    IF outcome = 'duplicate' THEN duplicate_count := duplicate_count + 1;
++    ELSE deferred_count := deferred_count + 1; END IF;
++  END LOOP;
++  IF pg_catalog.cardinality(outcome_rows) <> pg_catalog.jsonb_array_length(p_rows)
++    OR inserted_count + duplicate_count + deferred_count <> pg_catalog.jsonb_array_length(p_rows) THEN
++    RAISE EXCEPTION 'work_reminder_envelope_counts_invalid' USING ERRCODE = '23514';
++  END IF;
++  -- A scalar envelope is one API value. max_rows does not page its nested array.
++  RETURN pg_catalog.jsonb_build_object('protocol','work_reminder_batch_v1',
++    'requested_count',pg_catalog.jsonb_array_length(p_rows),'inserted_count',inserted_count,
++    'duplicate_count',duplicate_count,'deferred_count',deferred_count,
++    'outcomes',pg_catalog.to_jsonb(outcome_rows));
++END;
++$$;
++REVOKE ALL ON FUNCTION public.insert_work_notification_reminders(jsonb) FROM PUBLIC, anon, authenticated, service_role;
++GRANT EXECUTE ON FUNCTION public.insert_work_notification_reminders(jsonb) TO service_role;
++
+ -- No direct journal writes, even with the service role. The trigger needs
+ -- definer privileges solely to append journal/notice rows and check membership.
+ CREATE FUNCTION public.record_funding_opportunity_deadline_changes()

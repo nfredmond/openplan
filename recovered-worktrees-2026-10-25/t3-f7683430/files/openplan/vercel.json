@@ -1,0 +1,46 @@
+{
+  "installCommand": "npm ci",
+  "buildCommand": "npm run build",
+  "functions": {
+    "src/app/api/reports/[reportId]/generate/route.ts": {
+      "maxDuration": 60,
+      "memory": 1024
+    },
+    "src/app/api/report/route.ts": {
+      "maxDuration": 60,
+      "memory": 1024
+    },
+    "src/app/api/rtp-cycles/[rtpCycleId]/export/route.ts": {
+      "maxDuration": 60,
+      "memory": 1024
+    }
+  },
+  "crons": [
+    {
+      "path": "/api/cron/sweep-aerial-photo-intakes",
+      "schedule": "*/15 * * * *"
+    },
+    {
+      "path": "/api/cron/reap-model-runs",
+      "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/reap-gtfs-ingests",
+      "schedule": "*/15 * * * *"
+    },
+    {
+      "path": "/api/cron/sweep-deadlines",
+      "schedule": "0 13 * * *"
+    },
+    {
+      "path": "/api/cron/sweep-engagement-photos",
+      "schedule": "30 10 * * *"
+    }
+  ],
+  "git": {
+    "deploymentEnabled": {
+      "**": false,
+      "main": true
+    }
+  }
+}

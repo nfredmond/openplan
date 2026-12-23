@@ -1,0 +1,59 @@
+worktree: t3-00bd9183
+branch: t3/award-347-ci-fixture-corrections
+HEAD: 41639a5dae7a3d355955f01184d464011a22eb1f
+HEAD on a remote: yes
+
+On branch t3/award-347-ci-fixture-corrections
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+	modified:   openplan/src/app/(app)/grants/award-conditions/page.tsx
+	modified:   openplan/src/app/(app)/grants/page.tsx
+	modified:   openplan/src/app/(app)/programs/[programId]/page.tsx
+	modified:   openplan/src/app/(app)/projects/[projectId]/_components/project-funding-panel.tsx
+	modified:   openplan/src/app/(app)/projects/[projectId]/page.tsx
+	modified:   openplan/src/app/(app)/reports/[reportId]/_components/_helpers.ts
+	modified:   openplan/src/app/(app)/reports/[reportId]/page.tsx
+	modified:   openplan/src/app/api/reports/[reportId]/narrative-draft/route.ts
+	modified:   openplan/src/app/api/rtp-cycles/[rtpCycleId]/chapters/[chapterId]/draft/route.ts
+	modified:   openplan/src/components/grants/award-condition-handoff.tsx
+	modified:   openplan/src/components/grants/award-funding-facts.tsx
+	modified:   openplan/src/components/grants/grants-opportunity-registry-card.tsx
+	modified:   openplan/src/lib/grants/narrative-evidence.ts
+	modified:   openplan/src/lib/projects/rtp-posture-writeback.ts
+	modified:   openplan/src/test/a-rejected-claim-is-not-money-you-drew.test.tsx
+	modified:   openplan/src/test/award-condition-handoff-lifecycle.test.tsx
+	modified:   openplan/src/test/award-obligation-deadline-conflict.test.ts
+	modified:   openplan/src/test/billing-invoice-composer.test.tsx
+	modified:   openplan/src/test/billing-invoice-funding-award-linker.test.tsx
+	modified:   openplan/src/test/calendar-day-slices-guard.test.ts
+	modified:   openplan/src/test/every-record-patch-field-is-sent-by-a-caller.test.ts
+	modified:   openplan/src/test/funding-award-closeout-control.test.tsx
+	modified:   openplan/src/test/funding-award-update-route.test.ts
+	modified:   openplan/src/test/funding-awards-closeout-route.test.ts
+	modified:   openplan/src/test/funding-narrative-draft-route.test.ts
+	modified:   openplan/src/test/funding-opportunity-narrative-route.test.ts
+	modified:   openplan/src/test/grants-page.test.tsx
+	modified:   openplan/src/test/helpers/fake-my-work-tables.ts
+	modified:   openplan/src/test/invoicing-read-failures.test.tsx
+	modified:   openplan/src/test/my-work-dates-on-the-workspace-calendar.test.tsx
+	modified:   openplan/src/test/my-work-query.test.ts
+	modified:   openplan/src/test/pdf-writer-confinement-guard.test.ts
+	modified:   openplan/src/test/project-record-assignment-round-trip.test.ts
+	modified:   openplan/src/test/report-detail-page.test.tsx
+	modified:   openplan/src/test/report-lane-citations-carry-their-claim-tier.test.tsx
+	modified:   openplan/src/test/report-narrative-draft-route.test.ts
+	modified:   openplan/src/test/rtp-chapter-draft-route.test.ts
+	modified:   openplan/src/test/rtp-cycle-export-route.test.ts
+	modified:   openplan/src/test/rtp-page.test.tsx
+	modified:   openplan/src/test/rtp-pages-disclose-failed-reads.test.tsx
+	modified:   openplan/src/test/rtp-posture-writeback.test.ts
+	modified:   openplan/src/test/rtp-report-detail-page-read-failures.test.tsx
+	modified:   openplan/src/test/the-register-caption-matches-its-figure.test.tsx
+
+Untracked files:
+  (use "git add <file>..." to include in what will be committed)
+	openplan/src/test/award-ci-fixture-contracts.test.ts
+	openplan/src/test/helpers/exact-count-result.ts
+
+no changes added to commit (use "git add" and/or "git commit -a")

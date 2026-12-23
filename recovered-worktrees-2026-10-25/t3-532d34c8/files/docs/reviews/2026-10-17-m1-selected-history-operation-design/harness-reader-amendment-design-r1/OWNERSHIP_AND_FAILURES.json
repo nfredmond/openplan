@@ -1,0 +1,68 @@
+{
+  "actions": [
+    "registry ownership observation",
+    "initial FD leak observation",
+    "each input byte/mode check",
+    "real global delegate check",
+    "each owned unattempted close",
+    "owned module removal if identity matches",
+    "own local reference release",
+    "final source hash",
+    "final source identity readback",
+    "post-cleanup ownership/unknown-state check"
+  ],
+  "additionalRequiredCallerBoundary": "controls.py finally: release and both final source checks must become independent actions; no implementation yet.",
+  "affectedNewCopies": [
+    "strict_reader.py",
+    "reader_controls.py",
+    "supplied_adapter.py"
+  ],
+  "existingReasonsRetained": [
+    "reader:module-collision",
+    "reader:module-replaced-before-restoration",
+    "reader:source-not-restored",
+    "fixture:module-replaced",
+    "fixture:owned-fd-leak",
+    "fixture:input-bytes-or-mode-changed",
+    "fixture:global-delegate-changed"
+  ],
+  "fd": {
+    "afterError": "UNKNOWN remains failure. Do not retry an ambiguous token or report FD empty.",
+    "beforeClose": "Record attempt before saved-real-close; retain fd and identity diagnostics.",
+    "controlFinally": "Use saved real delegates for proven-owned, proven-unattempted FDs only; preserve primary and each secondary.",
+    "integerReuse": "New open creates new token; never use stale close-attempt identity for reused fd.",
+    "owner": "Per-open identity token plus fixture-local registry; integer alone insufficient.",
+    "remainingActions": "Attempt every separately owned unattempted token; no short-circuit after a close error.",
+    "states": [
+      "OWNED_UNATTEMPTED",
+      "CLOSE_ATTEMPTED",
+      "CLOSED_RETURNED",
+      "UNKNOWN_AFTER_ERROR"
+    ],
+    "suppliedFailure": "Control performs actual owned close exactly once then raises; control knows closed, subject records failure."
+  },
+  "limits": [
+    "Constructor-before-controller-try setup remains separate.",
+    "No promise to recover state after arbitrary kernel close/storage failure.",
+    "No durability/native/global supervisor proof from these primitive controls.",
+    "No new boundary implementation until ROOT disposition."
+  ],
+  "newSharedDefinition": "PROPOSED m1_harness_finalization; not authored or imported.",
+  "primary": {
+    "capture": "exact object + saved __traceback__ before finally",
+    "noPrimary": "Exact HarnessFinalizationError:harness:finalization-failed; never success.",
+    "onNoSecondary": "Original bare raise continues; normal return unchanged.",
+    "onSecondary": "Same primary with saved traceback, secondary issues structure retains original cause/context/suppress flag; additional propagation frames frozen later.",
+    "owner": "Calling new reader_controls or controls frame"
+  },
+  "registry": {
+    "foreignSlot": "Retain foreign object; record original named registry error; attempt later actions.",
+    "loaderFailure": "Apply same independent finalizer while preserving original setup/import error; no unconditional del.",
+    "localReference": "Clear only own fixture.module reference; unexpected foreign reference remains visible failure.",
+    "ownSlot": "Remove only if sys.modules.get(name) is that exact module.",
+    "owner": "Local ModuleType reference, retained before exec",
+    "realStdlibGlobals": "No global monkeypatch or whole interpreter-cache restoration claim."
+  },
+  "schema": "M1_HARNESS_AMENDMENT_OWNERSHIP_DESIGN_V1",
+  "sourceOnly": true
+}

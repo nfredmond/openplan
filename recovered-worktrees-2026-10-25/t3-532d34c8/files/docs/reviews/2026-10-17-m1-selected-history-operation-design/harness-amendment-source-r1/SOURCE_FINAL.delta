@@ -1,0 +1,345 @@
+--- frozen-r2/strict_reader.py
++++ new-harness/strict_reader.py
+@@ -12,7 +12,7 @@
+ 
+ 
+ def same(left, right):
+-    return json.dumps(left, sort_keys=True, allow_nan=False) == json.dumps(right, sort_keys=True, allow_nan=False)
++    return _typed_same(left, right)
+ 
+ 
+ def check_diagnostics(actual, expected, name):
+@@ -63,7 +63,7 @@
+         require(actual['fullClass'] == expected['fullClass'], 'definition-report:class:' + name)
+         require(actual['message'] == expected['message'], 'definition-report:message:' + name)  # FENCE:message
+         require(same(actual['frames'], expected['frames']), 'definition-report:frames:' + name)
+-        require(actual['cause'] == expected['cause'] and actual['context'] == expected['context'],
++        require(same(actual['cause'], expected['cause']) and same(actual['context'], expected['context']),
+                 'definition-report:chain:' + name)
+         check_diagnostics(actual['diagnostics'], expected['diagnostics'], name)
+         check_diagnostics(actual['secondaryDiagnostics'], expected['secondaryDiagnostics'], name)
+@@ -78,3 +78,25 @@
+              'definition-report:restoration:' + wanted['id'])
+     return dict(tier='EXACT_SUPPLIED_DEFINITION_REPORT_ONLY', accepted=True, history='UNASSESSED',
+                 productionOracleApproval=None, nativeOrOperatingAcceptance=False)
++
++
++def _typed_same(left, right):
++    json.dumps(left, sort_keys=True, allow_nan=False)
++    json.dumps(right, sort_keys=True, allow_nan=False)
++    return _exact_tree(left, right)
++
++
++def _exact_tree(left, right):
++    if type(left) is not type(right):
++        return False
++    if type(left) is dict:
++        if len(left) != len(right):
++            return False
++        for key in left:
++            matching = [other for other in right if type(other) is type(key) and other == key]
++            if len(matching) != 1 or not _exact_tree(left[key], right[matching[0]]):
++                return False
++        return True
++    if type(left) in (list, tuple):
++        return len(left) == len(right) and all(_exact_tree(a, b) for a, b in zip(left, right))
++    return left == right
+--- frozen-r2/reader_controls.py
++++ new-harness/reader_controls.py
+@@ -17,11 +17,12 @@
+     sys.modules[name] = module
+     try:
+         exec(compile(raw, module.__file__, 'exec'), vars(module))
+-        if module.read.__globals__ is not vars(module) or module.require.__globals__ is not vars(module):
++        if any(type(getattr(module, n)) is not types.FunctionType or getattr(module, n).__globals__ is not vars(module) for n in ('read', 'require', 'same', '_typed_same', '_exact_tree')):
+             raise AssertionError('reader:detached-function-globals')
+         return module
+-    except BaseException:
+-        del sys.modules[name]
++    except BaseException as error:
++        finish_owned(error, error.__traceback__, [('reader.load.module:' + name,
++            lambda: remove_owned_module(name, module, AssertionError('reader:module-replaced-before-restoration')))])
+         raise
+ 
+ 
+@@ -39,11 +40,11 @@
+ 
+ 
+ def run_reader_controls(report, case_map, raw, read_map, announce):
+-    rows, owned = [], []
++    rows, owned, primary, saved_tb = [], [], None, None
+     before = hashlib.sha256(raw).hexdigest()
+     try:
+         reader = load_reader(raw, 'm1_definition_reader_intact', announce)
+-        owned.append(reader)
++        owned.append(('m1_definition_reader_intact', reader))
+         selected = next(w['id'] for w in case_map['cases'] if w['kind'] == 'refusal')
+         index = next(i for i, w in enumerate(case_map['cases']) if w['id'] == selected)
+         harmless = copy.deepcopy(report)
+@@ -68,7 +69,7 @@
+             raise AssertionError('reader:message-anchor-not-unique')
+         mutant = text.replace(MESSAGE_ANCHOR, '        pass  # Omitted exact structured-message fence only.', 1).encode()
+         bypass = load_reader(mutant, 'm1_definition_reader_message_omission', announce)
+-        owned.append(bypass)
++        owned.append(('m1_definition_reader_message_omission', bypass))
+         changed = copy.deepcopy(report)
+         changed['rows'][index]['error']['message'] += ':wrong-refusal-suffix'
+         try:
+@@ -82,27 +83,54 @@
+                             for f in traceback.extract_tb(error.__traceback__)],
+                     traceback=''.join(traceback.format_exception(error)))))
+         restored = load_reader(raw, 'm1_definition_reader_restored', announce)
+-        owned.append(restored)
++        owned.append(('m1_definition_reader_restored', restored))
+         rows.append(dict(id='reader-restored', status='RESTORED', value=restored.read(report, case_map), error=None))
+-        if len(rows) != len(read_map['cases']):
+-            raise AssertionError('reader-outcome:count')
+-        for row, expected in zip(rows, read_map['cases']):
+-            if row['id'] != expected['id'] or row['status'] != expected['status'] or row['value'] != expected['value']:
+-                raise AssertionError('reader-outcome:identity')
+-            found, wanted = row['error'], expected['error']
+-            if wanted is None:
+-                if found is not None: raise AssertionError('reader-outcome:unexpected-error')
+-                continue
+-            if any(found[k] != wanted[k] for k in ('fullClass', 'message', 'frames')):
+-                raise AssertionError('reader-outcome:class-message-frames')
+-            if not found['traceback'].startswith(wanted['tracePrefix']) or not found['traceback'].endswith(wanted['traceSuffix']):
+-                raise AssertionError('reader-outcome:trace-framing')
++        check_reader_outcomes(reader, rows, read_map)
++
++
++
++
++
++
++
++
++
++
++
++
+         return dict(rows=rows, calls=8, strictReaderDefinitions=3, sameSubjectReport=True,
+                     strictReaderSHA256=before, readerSourceRestored=True)
++    except BaseException as error:
++        primary, saved_tb = error, error.__traceback__
++        raise
+     finally:
+-        for module in reversed(owned):
+-            if sys.modules.get(module.__name__) is not module:
+-                raise AssertionError('reader:module-replaced-before-restoration')
+-            del sys.modules[module.__name__]
+-        if hashlib.sha256(raw).hexdigest() != before:
+-            raise AssertionError('reader:source-not-restored')
++        actions = []
++        for name, module in reversed(owned):
++            actions.append(('reader.module:' + name, lambda n=name, m=module:
++                remove_owned_module(n, m, AssertionError('reader:module-replaced-before-restoration'))))
++        actions.append(('reader.source', lambda: _reader_source_check(raw, before)))
++        finish_owned(primary, saved_tb, actions)
++
++
++def check_reader_outcomes(reader, rows, read_map):
++    if len(rows) != len(read_map['cases']):
++        raise AssertionError('reader-outcome:count')
++    for row, expected in zip(rows, read_map['cases']):
++        if row['id'] != expected['id'] or row['status'] != expected['status'] or not reader.same(row['value'], expected['value']):
++            raise AssertionError('reader-outcome:identity')
++        found, wanted = row['error'], expected['error']
++        if wanted is None:
++            if found is not None: raise AssertionError('reader-outcome:unexpected-error')
++            continue
++        if any(not reader.same(found[k], wanted[k]) for k in ('fullClass', 'message', 'frames')):
++            raise AssertionError('reader-outcome:class-message-frames')
++        if not found['traceback'].startswith(wanted['tracePrefix']) or not found['traceback'].endswith(wanted['traceSuffix']):
++            raise AssertionError('reader-outcome:trace-framing')
++
++
++def _reader_source_check(raw, before):
++    if hashlib.sha256(raw).hexdigest() != before:
++        raise AssertionError('reader:source-not-restored')
++
++
++from m1_harness_finalization import finish_owned, remove_owned_module
+--- frozen-r2/supplied_adapter.py
++++ new-harness/supplied_adapter.py
+@@ -103,6 +103,7 @@
+         self.environ = dict(PATH='/usr/bin', HOME='/tmp/home', TMPDIR='/tmp', PWD=OUT,
+                             LANG='C', LC_ALL='C', PYTHONDONTWRITEBYTECODE='1', INVOCATION_ID=INV)
+         self.fds = set()
++        self.fd_tokens, self.tokens = {}, []
+         self.operations = []
+         self.close_error = False
+         self.file_fsync_error = False
+@@ -121,7 +122,11 @@
+             fixture_require(dir_fd in self.fds and '/' not in logical, 'fixture:dir-fd-scope')
+             physical = logical
+         fd = os.open(physical, flags, mode, dir_fd=dir_fd)
++        token = FDToken(fd, 'fixture-fd-' + str(len(self.tokens)))
++        self.fd_tokens[fd] = token
++        self.tokens.append(token)
+         self.fds.add(fd)
++        token.capture_identity()
+         self.operations.append('open.directory' if stat.S_ISDIR(os.fstat(fd).st_mode) else 'open.file')
+         return fd
+ 
+@@ -154,14 +159,18 @@
+         fixture_require(fd in self.fds, 'fixture:close-unowned-or-repeated')
+         directory = stat.S_ISDIR(os.fstat(fd).st_mode)
+         self.operations.append('close.directory' if directory else 'close.file')
+-        os.close(fd)
++        self.fd_tokens[fd].close_once()
+         self.fds.remove(fd)
+         if self.close_error and not directory:
+             self.close_error = False
+-            raise OSError('supplied-close-after-real-close')  # ORIGIN:read-close
++            error = OSError('supplied-close-after-real-close')
++            self.fd_tokens[fd].wrapper_error = error
++            raise error  # ORIGIN:read-close
+         if self.directory_close_error and directory:
+             self.directory_close_error = False
+-            raise OSError('supplied-directory-close-after-real-close')  # ORIGIN:directory-close
++            error = OSError('supplied-directory-close-after-real-close')
++            self.fd_tokens[fd].wrapper_error = error
++            raise error  # ORIGIN:directory-close
+ 
+     def link(self, source, target, *, src_dir_fd, dst_dir_fd, follow_symlinks):
+         fixture_require(src_dir_fd in self.fds and dst_dir_fd in self.fds, 'fixture:link-unowned')
+@@ -213,6 +222,7 @@
+         self.clock = types.SimpleNamespace(monotonic_ns=lambda: 2000000000, time_ns=lambda: 1000000000)
+         self.sys = types.SimpleNamespace(argv=[], modules=sys.modules)
+         self.module = None
++        self.module_name = None
+         self.supplied_ro = {'/run', '/var', '/dev', INPUT}
+         self.inputs = {}
+         self.chain = None
+@@ -265,22 +275,29 @@
+                        for p in [self.input] + sorted(self.chain_dir.iterdir())}
+ 
+     def restore_check(self):
+-        try:
+-            fixture_require(not self.os.fds, 'fixture:owned-fd-leak')
+-            for name, (raw, mode) in self.inputs.items():
++        actions = [('fixture.fd-empty-before', lambda: fixture_require(not self.os.fds, 'fixture:owned-fd-leak'))]
++        for name, (raw, mode) in self.inputs.items():
++            def check(name=name, raw=raw, mode=mode):
+                 path = RealPath(name)
+                 fixture_require(path.read_bytes() == raw and stat.S_IMODE(path.lstat().st_mode) == mode,
+                                 'fixture:input-bytes-or-mode-changed')
+-            fixture_require(self.before_real == (os.open, os.read, os.write, os.close, os.fsync,
+-                                                  dict(os.environ), list(sys.argv)), 'fixture:global-delegate-changed')
+-            return {'inputBytesModesExact': True, 'actualOwnedFDsEmpty': True,
+-                    'globalDelegatesEnvironmentArgvExact': True, 'kernelSignals': 0,
+-                    'realToolCalls': 0, 'nativeBodiesRead': False}
+-        finally:
+-            # Unknown leaks stay failures; saved real close prevents an injected close from recurring.
+-            for fd in tuple(self.os.fds):
+-                os.close(fd)
+-                self.os.fds.remove(fd)
++            actions.append(('fixture.input:' + name, check))
++        actions.append(('fixture.globals', lambda: fixture_require(
++            self.before_real == (os.open, os.read, os.write, os.close, os.fsync, dict(os.environ), list(sys.argv)),
++            'fixture:global-delegate-changed')))
++        for token in tuple(self.os.tokens):
++            actions.append(('fixture.close:' + token.label, lambda t=token: self._finish_token(t)))
++        actions.append(('fixture.fd-state-after', lambda: fixture_require(not self.os.fds
++            and all(t.state == 'CLOSED_RETURNED' for t in self.os.tokens), 'fixture:owned-fd-state-unproved')))
++        finish_owned(None, None, actions)
++        return {'inputBytesModesExact': True, 'actualOwnedFDsEmpty': True,
++                'globalDelegatesEnvironmentArgvExact': True, 'kernelSignals': 0,
++                'realToolCalls': 0, 'nativeBodiesRead': False}
++
++    def _finish_token(self, token):
++        token.ensure_closed()
++        if self.os.fd_tokens.get(token.fd) is token:
++            self.os.fds.discard(token.fd)
+ 
+     def make_chain(self, change=None):
+         m = self.module
+@@ -382,19 +399,34 @@
+     announce(dict(event='BEFORE_ACTUAL_DEFINITION', tier=TIER, case=case_id, module=name,
+                   virtualFile=filename, sourceSHA256=digest(source_bytes), operatingAuthority=False))
+     sys.modules[name] = module
++    fixture.module, fixture.module_name = module, name
+     try:
+         exec(compile(source_bytes, filename, 'exec'), vars(module))
+-        fixture.module = module
+         return module
+-    except BaseException:
+-        del sys.modules[name]
++    except BaseException as error:
++        finish_owned(error, error.__traceback__, [('fixture.load.module:' + name,
++            lambda: remove_owned_module(name, module, FixtureConflict('fixture:module-replaced'))),
++            ('fixture.load.reference', lambda: _release_reference(fixture, module))])
+         raise
+ 
+ 
+ def release(fixture, module):
+-    fixture_require(sys.modules.get(module.__name__) is module, 'fixture:module-replaced')
+-    try:
+-        return fixture.restore_check()
+-    finally:
+-        del sys.modules[module.__name__]
+-        fixture.module = None
++    restored = {}
++    actions = []
++    if module is not None:
++        name = fixture.module_name
++        actions.append(('fixture.module:' + name, lambda:
++            remove_owned_module(name, module, FixtureConflict('fixture:module-replaced'))))
++    actions.append(('fixture.restore', lambda: restored.update(fixture.restore_check())))
++    actions.append(('fixture.reference', lambda: _release_reference(fixture, module)))
++    finish_owned(None, None, actions)
++    return restored
++
++
++def _release_reference(fixture, module):
++    fixture_require(fixture.module is module, 'fixture:module-reference-replaced')
++    fixture.module = None
++    fixture.module_name = None
++
++
++from m1_harness_finalization import FDToken, finish_owned, remove_owned_module
+--- frozen-r2/controls.py
++++ new-harness/controls.py
+@@ -193,7 +193,7 @@
+         announce(dict(event='CONTROL_ENTRY', tier=TIER, case=spec['id'], operatingAuthority=False))
+         f = Fixture(scratch, spec['id'])
+         module = None
+-        primary = None
++        primary = saved_tb = None
+         try:
+             variant = source_variant(source_bytes, spec)
+             module = construct(variant, f, spec['id'], announce)
+@@ -208,20 +208,20 @@
+                        sourceSHA256=hashlib.sha256(variant).hexdigest(), **outcome)
+             rows.append(row)
+         except BaseException as error:
+-            primary = error
++            primary, saved_tb = error, error.__traceback__
+             raise
+         finally:
+-            if module is not None:
+-                try:
+-                    restored = release(f, module)
+-                    literal_assert(hashlib.sha256(source_bytes).hexdigest() == ENTRY_SHA, 'source:final-entry-hash')
+-                    literal_assert(frozen_source_readback() == source_identity, 'source:final-entry-bytes-mode-identity')
+-                    restoration.append(dict(id=spec['id'], **restored))
+-                except BaseException as cleanup:
+-                    if primary is not None:
+-                        primary.add_note('definition-control finalization failed: ' + full_class(cleanup) + ':' + str(cleanup))
+-                        raise primary.with_traceback(primary.__traceback__) from cleanup
+-                    raise
++            restored = {}
++            actions = [('control.release', lambda: restored.update(release(f, module))),
++                ('control.final-source-hash', lambda: literal_assert(
++                    hashlib.sha256(source_bytes).hexdigest() == ENTRY_SHA, 'source:final-entry-hash')),
++                ('control.final-source-identity', lambda: literal_assert(
++                    frozen_source_readback() == source_identity, 'source:final-entry-bytes-mode-identity'))]
++            finish_owned(primary, saved_tb, actions)
++            restoration.append(dict(id=spec['id'], **restored))
+     return dict(tier=TIER, sourceSHA256=ENTRY_SHA, rows=rows, restoration=restoration,
+                 actualDefinitionConstructions=len(rows), realToolCalls=0, kernelSignals=0,
+                 history='UNASSESSED', productionOracleApproval=None, fullEntryInvoked=False)
++
++
++from m1_harness_finalization import finish_owned

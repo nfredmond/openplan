@@ -1,0 +1,394 @@
+{
+  "currentAuthority": true,
+  "implementation": false,
+  "newCopiesBytesModesExact": 5,
+  "noCommit": true,
+  "noGrant": true,
+  "noRunner": true,
+  "originalsExact": 149,
+  "privateFiles": [
+    {
+      "bytes": 3299,
+      "gid": 1000,
+      "metadata": {
+        "ctimeNs": 1792229528324138758,
+        "device": 66308,
+        "inode": 165194493,
+        "mtimeNs": 1792229475434454144
+      },
+      "mode": 384,
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-reader-amendment-design-r1/CLEANUP_EDIT_LOCATIONS.json",
+      "sha256": "d56020db91c53328f52c108c4e1c61a94a4f9b3e49ea27a9d899c8119c89559a",
+      "uid": 1000
+    },
+    {
+      "bytes": 3015,
+      "gid": 1000,
+      "metadata": {
+        "ctimeNs": 1792229528324138758,
+        "device": 66308,
+        "inode": 165194489,
+        "mtimeNs": 1792229246908606000
+      },
+      "mode": 384,
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-reader-amendment-design-r1/COMPARISON_DELTA_DESIGN.json",
+      "sha256": "669051683ef25d1bac608e320ef924c29c9b031f4b605fd8427ab294e2665338",
+      "uid": 1000
+    },
+    {
+      "bytes": 9617,
+      "gid": 1000,
+      "metadata": {
+        "ctimeNs": 1792229528324138758,
+        "device": 66308,
+        "inode": 165194490,
+        "mtimeNs": 1792229418384794757
+      },
+      "mode": 384,
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-reader-amendment-design-r1/CONTROL_SELECTION.json",
+      "sha256": "9df45dde96c1c6caa7b6556cc2cf367dfe02451588f2ce96b0accffc334161c8",
+      "uid": 1000
+    },
+    {
+      "bytes": 2544,
+      "gid": 1000,
+      "metadata": {
+        "ctimeNs": 1792229528324138758,
+        "device": 66308,
+        "inode": 165194492,
+        "mtimeNs": 1792229418385153554
+      },
+      "mode": 384,
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-reader-amendment-design-r1/EXCEPTION_TRACE_PLAN.json",
+      "sha256": "193cfb9852a0e9660db7c04466ae2b69eea12d79ec9338285ff097acb628b1f0",
+      "uid": 1000
+    },
+    {
+      "bytes": 8572,
+      "gid": 1000,
+      "metadata": {
+        "ctimeNs": 1792229570868094354,
+        "device": 66308,
+        "inode": 165194497,
+        "mtimeNs": 1792229570868094354
+      },
+      "mode": 384,
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-reader-amendment-design-r1/METADATA_CORRECTION_01.json",
+      "sha256": "636b4574e9fbd0751c468af46c0ab05b59971007b551ea5b68464790a0b8672b",
+      "uid": 1000
+    },
+    {
+      "bytes": 3453,
+      "gid": 1000,
+      "metadata": {
+        "ctimeNs": 1792229528323865663,
+        "device": 66308,
+        "inode": 165194491,
+        "mtimeNs": 1792229418384931515
+      },
+      "mode": 384,
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-reader-amendment-design-r1/OWNERSHIP_AND_FAILURES.json",
+      "sha256": "a7223748ac5bc669072518244b389d9ca3f69dd6b4eb83e28ffbb3ee2f19ba3f",
+      "uid": 1000
+    },
+    {
+      "bytes": 79104,
+      "gid": 1000,
+      "metadata": {
+        "ctimeNs": 1792229528324138758,
+        "device": 66308,
+        "inode": 165194494,
+        "mtimeNs": 1792229528323865663
+      },
+      "mode": 384,
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-reader-amendment-design-r1/PRESERVATION_AFTER.json",
+      "sha256": "086324f711d4673e4b9ac34b83611cab2cf521f468ffae9a4fe8698c38e4cb6f",
+      "uid": 1000
+    },
+    {
+      "bytes": 79038,
+      "gid": 1000,
+      "metadata": {
+        "ctimeNs": 1792229528324138758,
+        "device": 66308,
+        "inode": 165194487,
+        "mtimeNs": 1792229158759637509
+      },
+      "mode": 384,
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-reader-amendment-design-r1/PRESERVATION_BEFORE.json",
+      "sha256": "156cdc5ca1f1111ebf0fe49689e2244da9c6ba1257ceaeef5ecd432e9071bfd5",
+      "uid": 1000
+    },
+    {
+      "bytes": 79508,
+      "gid": 1000,
+      "metadata": {
+        "ctimeNs": 1792229570868555244,
+        "device": 66308,
+        "inode": 165194498,
+        "mtimeNs": 1792229570868555244
+      },
+      "mode": 384,
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-reader-amendment-design-r1/PRESERVATION_FINAL.json",
+      "sha256": "d9ed21d837bead2248d8205626498d482a91eab8571e2b4c101f36434311404a",
+      "uid": 1000
+    },
+    {
+      "bytes": 4036,
+      "gid": 1000,
+      "metadata": {
+        "ctimeNs": 1792229528324138758,
+        "device": 66308,
+        "inode": 165194488,
+        "mtimeNs": 1792229246908416262
+      },
+      "mode": 384,
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-reader-amendment-design-r1/PROPOSED_COMPARISON.delta.txt",
+      "sha256": "6e80ff1b36bb37de2400d3ea1cba8cb9f65d2c8412ec85a543e51d34a0a4eedf",
+      "uid": 1000
+    },
+    {
+      "bytes": 11954,
+      "gid": 1000,
+      "metadata": {
+        "ctimeNs": 1792229528328281326,
+        "device": 66308,
+        "inode": 165194496,
+        "mtimeNs": 1792229528328281326
+      },
+      "mode": 384,
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-reader-amendment-design-r1/SEAL.json",
+      "sha256": "3480f65954c8c08bc6a0cecbe9bba6f7ac93fe272879c6a3d8374ab427b2bce8",
+      "uid": 1000
+    },
+    {
+      "bytes": 10926,
+      "gid": 1000,
+      "metadata": {
+        "ctimeNs": 1792229528326933202,
+        "device": 66308,
+        "inode": 165194495,
+        "mtimeNs": 1792229528326933202
+      },
+      "mode": 384,
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-reader-amendment-design-r1/SOURCE_PINS.json",
+      "sha256": "243f922e8933af5ce17b1922de5423a5386d3912d9f12717b536b146d487ef63",
+      "uid": 1000
+    },
+    {
+      "bytes": 12488,
+      "gid": 1000,
+      "metadata": {
+        "ctimeNs": 1792229528324138758,
+        "device": 66308,
+        "inode": 165456507,
+        "mtimeNs": 1792229158758976902
+      },
+      "mode": 384,
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-reader-amendment-design-r1/originals/r2-controls.py.source.txt",
+      "sha256": "03842ac78178493398d132eccba1c73aaf22ed798a02ce1a671854ee29c1b5de",
+      "uid": 1000
+    },
+    {
+      "bytes": 6223,
+      "gid": 1000,
+      "metadata": {
+        "ctimeNs": 1792229528324138758,
+        "device": 66308,
+        "inode": 165456505,
+        "mtimeNs": 1792229158758646238
+      },
+      "mode": 384,
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-reader-amendment-design-r1/originals/r2-reader_controls.py.source.txt",
+      "sha256": "8ed97a23a3f3b3794ce44f2cd204b04168b1850f144b013af8e404ab57dc947d",
+      "uid": 1000
+    },
+    {
+      "bytes": 4980,
+      "gid": 1000,
+      "metadata": {
+        "ctimeNs": 1792229528324138758,
+        "device": 66308,
+        "inode": 165456504,
+        "mtimeNs": 1792229158758492909
+      },
+      "mode": 384,
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-reader-amendment-design-r1/originals/r2-strict_reader.py.source.txt",
+      "sha256": "aedded0c3c7dcdee37d9eebb819813c3707d027ec371d9f0991e48bc1e1f313e",
+      "uid": 1000
+    },
+    {
+      "bytes": 19502,
+      "gid": 1000,
+      "metadata": {
+        "ctimeNs": 1792229528324138758,
+        "device": 66308,
+        "inode": 165456506,
+        "mtimeNs": 1792229158758812763
+      },
+      "mode": 384,
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-reader-amendment-design-r1/originals/r2-supplied_adapter.py.source.txt",
+      "sha256": "3a9051166e0dd000ae591f9161f9588d8de7e38c1a2c0e16b8143648409049c9",
+      "uid": 1000
+    },
+    {
+      "bytes": 17393,
+      "gid": 1000,
+      "metadata": {
+        "ctimeNs": 1792229528324138758,
+        "device": 66308,
+        "inode": 165456508,
+        "mtimeNs": 1792229158759126304
+      },
+      "mode": 384,
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-reader-amendment-design-r1/originals/r3-m1_gap_reader.py.source.txt",
+      "sha256": "79fe13a03cd2c6013b33469cc47d4598c278b5536a4046b667228e808c07a2fd",
+      "uid": 1000
+    }
+  ],
+  "publicFiles": [
+    {
+      "bytes": 3299,
+      "gid": 1000,
+      "metadata": {
+        "ctimeNs": 1792229528323865663,
+        "device": 66308,
+        "inode": 188259660,
+        "mtimeNs": 1792229475434515500
+      },
+      "mode": 420,
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/harness-reader-amendment-design-r1/CLEANUP_EDIT_LOCATIONS.json",
+      "sha256": "d56020db91c53328f52c108c4e1c61a94a4f9b3e49ea27a9d899c8119c89559a",
+      "uid": 1000
+    },
+    {
+      "bytes": 9617,
+      "gid": 1000,
+      "metadata": {
+        "ctimeNs": 1792229528323865663,
+        "device": 66308,
+        "inode": 188259656,
+        "mtimeNs": 1792229418384863877
+      },
+      "mode": 420,
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/harness-reader-amendment-design-r1/CONTROL_SELECTION.json",
+      "sha256": "9df45dde96c1c6caa7b6556cc2cf367dfe02451588f2ce96b0accffc334161c8",
+      "uid": 1000
+    },
+    {
+      "bytes": 10360,
+      "gid": 1000,
+      "metadata": {
+        "ctimeNs": 1792229528323865663,
+        "device": 66308,
+        "inode": 188259650,
+        "mtimeNs": 1792229335504761663
+      },
+      "mode": 420,
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/harness-reader-amendment-design-r1/DESIGN_AND_SCOPE.md",
+      "sha256": "e886f171a2cb986da84b4fa8db7e5e7ff3cd35975ce68c42efaa431cb8be5189",
+      "uid": 1000
+    },
+    {
+      "bytes": 12182,
+      "gid": 1000,
+      "metadata": {
+        "ctimeNs": 1792229528325635803,
+        "device": 66308,
+        "inode": 188259664,
+        "mtimeNs": 1792229528325635803
+      },
+      "mode": 420,
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/harness-reader-amendment-design-r1/EVIDENCE_PINS.json",
+      "sha256": "0b7813174101bdb2b39d91384073d4eb59cef7f7193082c040f1b41b7886204c",
+      "uid": 1000
+    },
+    {
+      "bytes": 2544,
+      "gid": 1000,
+      "metadata": {
+        "ctimeNs": 1792229528323865663,
+        "device": 66308,
+        "inode": 188259658,
+        "mtimeNs": 1792229418385189141
+      },
+      "mode": 420,
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/harness-reader-amendment-design-r1/EXCEPTION_TRACE_PLAN.json",
+      "sha256": "193cfb9852a0e9660db7c04466ae2b69eea12d79ec9338285ff097acb628b1f0",
+      "uid": 1000
+    },
+    {
+      "bytes": 3857,
+      "gid": 1000,
+      "metadata": {
+        "ctimeNs": 1792229528323865663,
+        "device": 66308,
+        "inode": 188259661,
+        "mtimeNs": 1792229475461575900
+      },
+      "mode": 420,
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/harness-reader-amendment-design-r1/FOOTPRINT_AND_STOP_BOUNDARIES.md",
+      "sha256": "5be5ac56c7e96de088791a7e5e2184c64b6679d5f170cac8814bc1a7a69d6b96",
+      "uid": 1000
+    },
+    {
+      "bytes": 8572,
+      "gid": 1000,
+      "metadata": {
+        "ctimeNs": 1792229570868227826,
+        "device": 66308,
+        "inode": 188259665,
+        "mtimeNs": 1792229570868227826
+      },
+      "mode": 420,
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/harness-reader-amendment-design-r1/METADATA_CORRECTION_01.json",
+      "sha256": "636b4574e9fbd0751c468af46c0ab05b59971007b551ea5b68464790a0b8672b",
+      "uid": 1000
+    },
+    {
+      "bytes": 3453,
+      "gid": 1000,
+      "metadata": {
+        "ctimeNs": 1792229528323865663,
+        "device": 66308,
+        "inode": 188259657,
+        "mtimeNs": 1792229418384967182
+      },
+      "mode": 420,
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/harness-reader-amendment-design-r1/OWNERSHIP_AND_FAILURES.json",
+      "sha256": "a7223748ac5bc669072518244b389d9ca3f69dd6b4eb83e28ffbb3ee2f19ba3f",
+      "uid": 1000
+    },
+    {
+      "bytes": 4036,
+      "gid": 1000,
+      "metadata": {
+        "ctimeNs": 1792229528323865663,
+        "device": 66308,
+        "inode": 188259642,
+        "mtimeNs": 1792229246908486054
+      },
+      "mode": 420,
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/harness-reader-amendment-design-r1/PROPOSED_COMPARISON.delta.txt",
+      "sha256": "6e80ff1b36bb37de2400d3ea1cba8cb9f65d2c8412ec85a543e51d34a0a4eedf",
+      "uid": 1000
+    }
+  ],
+  "sourceBoundaryDispositionRequired": true,
+  "sourceControlExecution": false,
+  "sourceOnly": true,
+  "supersedesInitialEvidenceForCopyCtimesOnly": {
+    "bytes": 12182,
+    "gid": 1000,
+    "metadata": {
+      "ctimeNs": 1792229528325635803,
+      "device": 66308,
+      "inode": 188259664,
+      "mtimeNs": 1792229528325635803
+    },
+    "mode": 420,
+    "path": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/harness-reader-amendment-design-r1/EVIDENCE_PINS.json",
+    "sha256": "0b7813174101bdb2b39d91384073d4eb59cef7f7193082c040f1b41b7886204c",
+    "uid": 1000
+  }
+}

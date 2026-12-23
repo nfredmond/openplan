@@ -1,0 +1,573 @@
+{
+  "status": "NORMATIVE_SOURCE_DESIGN_ONLY_NOT_EXECUTABLE_OR_AN_ADMISSION",
+  "ownership": {
+    "new": [
+      "openplan/src/test/helpers/viewport-native-custody.ts",
+      "openplan/src/test/viewport-native-custody.test.ts",
+      "openplan/src/test/public-designation-viewport-native-rls.test.ts",
+      "openplan/src/test/fixtures/land-use-plans/viewport-native.sql",
+      "openplan/src/test/fixtures/land-use-plans/viewport-native-expected.json"
+    ],
+    "narrowExisting": [
+      "openplan/package.json: append only the named native file to test:rls-live; unit controls use ordinary test discovery",
+      ".github/workflows/rls-isolation.yml: one always-attempted synthetic-only artifact upload step after live tests, before existing always-stop"
+    ],
+    "readOnlyReuse": [
+      "requireContractVerificationStack as one rejection filter, not an operating authorization",
+      "frozen independent fixture/expectation/wire/source-transform data"
+    ],
+    "unchanged": [
+      "generic synthesis-probe-database.ts",
+      "generic rollback-sql-connection.ts",
+      "all production source/migrations including426",
+      "shared Vitest config and existing suites",
+      "old packets and proof tiers"
+    ],
+    "futureOnly": true
+  },
+  "admissionRequirements": {
+    "recordNotCreated": true,
+    "jobContextClaims": [
+      "GITHUB_ACTIONS must equal true",
+      "GITHUB_REPOSITORY must be nfredmond/openplan",
+      "GITHUB_WORKFLOW must be RLS Isolation",
+      "GITHUB_JOB must be rls-isolation",
+      "run_id/run_attempt/job SHA/ref and actual checkout HEAD/app tree retained as claims and compared to later independent GitHub audit, not crypto provenance"
+    ],
+    "target": [
+      "fresh source checkout matches reviewed proof/fixture/expectation/helper/426/workflow/package pins",
+      "LIVE_RLS explicit opt-in; never auto-select an available database",
+      "reject active .env files and ambient app/libpq/Docker target or credential selectors by presence, no values retained",
+      "reviewed config.toml bytes and db.port54322; never read a DB URL from ambient variables",
+      "fixed local Unix Docker endpoint only; no remote Docker context or user Docker credentials",
+      "exact one inspected running supabase_db_openplan target with project label openplan, expected5432-to54322 mapping, actual container ID/image ID/digest, Created and selected mounts/caps recorded",
+      "use returned immutable container ID thereafter, never re-resolve by a name after replacement",
+      "requireContractVerificationStack remains a filter; its CI-name exception cannot itself authorize writes",
+      "existing source postgres database tables/functions/roles/settings never changed; cluster catalogue writes limited to creation/comment/drop of the new clone"
+    ],
+    "rejectAmbientNames": [
+      "OPENPLAN_SUPABASE_WORKDIR",
+      "DATABASE_URL",
+      "DIRECT_URL",
+      "SUPABASE_DB_URL",
+      "SUPABASE_URL",
+      "SUPABASE_SERVICE_ROLE_KEY",
+      "SUPABASE_ANON_KEY",
+      "NEXT_PUBLIC_SUPABASE_URL",
+      "NEXT_PUBLIC_SUPABASE_ANON_KEY",
+      "PGHOST",
+      "PGPORT",
+      "PGDATABASE",
+      "PGUSER",
+      "PGPASSWORD",
+      "PGSERVICE",
+      "PGSERVICEFILE",
+      "PGPASSFILE",
+      "PGOPTIONS",
+      "DOCKER_HOST",
+      "DOCKER_CONTEXT",
+      "DOCKER_CONFIG",
+      "DOCKER_TLS_VERIFY",
+      "DOCKER_CERT_PATH"
+    ],
+    "envFileRule": "Reject active .env* files in application/repository roots. Only explicitly reviewed tracked example templates may exist; do not open secret values. No env-file is adopted.",
+    "childEnvironment": "Fresh explicit allowlist/private HOME+Docker config and fixed local daemon/socket, explicit local psql socket/user/database/no password prompt/no passfile/service file. No inherited Node options, PG selectors, credentials or image pulls. Exact argv/env keys need later source review.",
+    "never": [
+      "no provider/Auth API/session or shared actors",
+      "no source DB row export; schema-only snapshot is new CI source state, not an old archive",
+      "no global-role mutation, trigger disable, repair, FORCE or backend termination"
+    ]
+  },
+  "operationBudget": {
+    "setupMaximum": 12,
+    "setupInOrder": [
+      "engine-context",
+      "container-binding",
+      "source-binding-and-name-absence",
+      "schema-capture",
+      "create-clone",
+      "publish-marker",
+      "verify-marker",
+      "restore-schema",
+      "clone-binding",
+      "seed-fixture-once",
+      "fixture-readback",
+      "source-recheck-before-RPC"
+    ],
+    "RPCChildrenExact": 18,
+    "RPCPlan": [
+      {
+        "slot": 1,
+        "kind": "harmless",
+        "caseIndices": [
+          0,
+          20
+        ],
+        "calls": 21
+      },
+      {
+        "slot": 2,
+        "kind": "harmless",
+        "caseIndices": [
+          21,
+          70
+        ],
+        "calls": 50
+      },
+      {
+        "slot": 3,
+        "kind": "original",
+        "caseIndices": [
+          0,
+          20
+        ],
+        "calls": 21
+      },
+      {
+        "slot": 4,
+        "kind": "original",
+        "caseIndices": [
+          21,
+          70
+        ],
+        "calls": 50
+      },
+      {
+        "slot": 5,
+        "kind": "fault",
+        "name": "WESTERN_WINDOW",
+        "calls": 1
+      },
+      {
+        "slot": 6,
+        "kind": "restored",
+        "name": "WESTERN_WINDOW",
+        "calls": 1
+      },
+      {
+        "slot": 7,
+        "kind": "fault",
+        "name": "POSITIVE_SEAM",
+        "calls": 1
+      },
+      {
+        "slot": 8,
+        "kind": "restored",
+        "name": "POSITIVE_SEAM",
+        "calls": 1
+      },
+      {
+        "slot": 9,
+        "kind": "fault",
+        "name": "NEGATIVE_SEAM",
+        "calls": 1
+      },
+      {
+        "slot": 10,
+        "kind": "restored",
+        "name": "NEGATIVE_SEAM",
+        "calls": 1
+      },
+      {
+        "slot": 11,
+        "kind": "fault",
+        "name": "PARTIAL_CAP",
+        "calls": 1
+      },
+      {
+        "slot": 12,
+        "kind": "restored",
+        "name": "PARTIAL_CAP",
+        "calls": 1
+      },
+      {
+        "slot": 13,
+        "kind": "fault",
+        "name": "VERSION_SCOPE",
+        "calls": 1
+      },
+      {
+        "slot": 14,
+        "kind": "restored",
+        "name": "VERSION_SCOPE",
+        "calls": 1
+      },
+      {
+        "slot": 15,
+        "kind": "fault",
+        "name": "INVOKER",
+        "calls": 1
+      },
+      {
+        "slot": 16,
+        "kind": "restored",
+        "name": "INVOKER",
+        "calls": 1
+      },
+      {
+        "slot": 17,
+        "kind": "fault",
+        "name": "NULL_LIMIT",
+        "calls": 1
+      },
+      {
+        "slot": 18,
+        "kind": "restored",
+        "name": "NULL_LIMIT",
+        "calls": 1
+      }
+    ],
+    "finallyMaximum": 4,
+    "finallyInOrder": [
+      "owned-clone activity/state/storage observation",
+      "fresh cleanup-marker-OID-owner validation",
+      "conditional no-FORCE drop",
+      "clone absence plus original source/body-owner-ACL-policy/role recheck"
+    ],
+    "directChildMaximum": 34,
+    "noAutoRetryOrFallback": true,
+    "nativeStatementsNotEqualToChildren": "156 subject evaluations plus separate emission/assertion, setup/capture/role/catalogue statements. Docker exec/PG backend/daemon processes are additional roles, not hidden inside a claim of18 total processes."
+  },
+  "lifecycle": {
+    "cloneName": "openplan_viewport_probe_<32 lowercase hex>; future random nonce, not assigned now",
+    "marker": "viewport-probe-owner:<independent32 lowercase hex>; future value, not assigned now",
+    "states": [
+      "INIT",
+      "TARGET_BOUND",
+      "SOURCE_BOUND",
+      "ARCHIVE_READY",
+      "CREATE_SENT",
+      "CREATED_UNMARKED",
+      "MARKER_PUBLISHED",
+      "MARKED_OWNED",
+      "RESTORED",
+      "CLONE_BOUND",
+      "FIXTURE_READY",
+      "EXERCISING",
+      "CLEANUP_ELIGIBLE",
+      "DROP_SENT",
+      "ABSENT",
+      "COMPLETE",
+      "FAILED_RETAINED",
+      "UNKNOWN_RETAINED"
+    ],
+    "creation": "Enter protected ownership/finally scope before the first child. Retain candidate name/absence and intent before create. Record actual returned client PID immediately after spawn, before stream setup. On create exit0 set in-memory created=true/CREATED_UNMARKED immediately before marker or receipt I/O.",
+    "markerGap": "CREATE DATABASE and COMMENT cannot be one atomic transaction. Failed/unknown creation or failed/lost marker publication remains UNKNOWN_RETAINED. Do not repair, retry, read-to-adopt, publish a replacement marker or drop. Mark publication acknowledged only from its own normal exit0, then require separate exact marker/OID/owner readback before MARKED_OWNED.",
+    "cleanupEligibility": "Only previously MARKED_OWNED plus fresh same container/clone name/OID/owner/comment readback and no unresolved or foreign sessions may reach DROP_SENT. Cleanup checks never upgrade a failed publication. No default unmarked cleanup.",
+    "cloneBinding": "Source and clone must join exact426 prosrc/signature/language/STABLE/INVOKER/proconfig/owner/raw ACLs; GIS columns/constraints/indexes/FKs/triggers/policies/RLS/FORCE RLS; membership helpers/policies; extension schema/version/function bindings; actual role OIDs/flags/memberships and session identity. Explicitly classify schema-only omissions, do not invent history rows or database settings. Record actual auth.uid() for each controlled identity and reject inconsistent/stale individual versus JSON request claim settings; no fabricated helper or JWT.",
+    "fixture": "Seed once, commit only inside owned clone. Require zero pre-existing fixture IDs/data and exact frozen2019-feature/2046-six-table seed counts plus declared trigger writes. All18 serial clients use that fixture; no reseed per client. Context/membership/variant changes roll back per client.",
+    "sourceMutation": "No DDL/DML in the source database; only reads/schema capture there. New clone create/comment/drop necessarily touch shared cluster database catalogue, not old application objects. Global roles stay unchanged.",
+    "terminal": "COMPLETE requires18 exact accepted child outcomes/156 subject calls, all seven strict faults/restored cases, exact final source readbacks, confirmed clone absence and complete retained receipts. Any unavailable/failed cleanup or missing terminal is FAILED/UNKNOWN, never green."
+  },
+  "capture": {
+    "unchangedStdout": "UTF-8, no BOM/CR/header/array wrapper; LF JSONL; frozen begin and end frames. Raw row top-level keys exactly id,feature_index,geometry_geojson,properties,matched_count in that order. Retain native nested JSONB and all properties/private_note. No new ordinal field is added to the frozen row.",
+    "matchedCount": "JSON string, canonical nonnegative int8 decimal: 0 or [1-9][0-9]*. Never floating point/JS Number. Native null draw fields stay null.",
+    "ordinality": "One new temp capture relation per RPC client, maximum one concurrent; actual WITH ORDINALITY retained there and joined to raw byte/line offsets in sidecar. Emit in that returned ordinal order, never sort by expected IDs or feature index.",
+    "sentinel": "Zero or over-cap match is exactly one row with four NULL draw fields and actual canonical matched_count. Empty output is not zero. Explicit native1001 complete row case stays distinct from limit1000 over-cap sentinel and PostgREST transport.",
+    "caseBoundary": "Capture exactly one subject evaluation, retain actual native refusal SQLSTATE/full message only from that call. Setup/capture writes/role changes are outside the subject-error boundary. Max selected capture1001 draw rows plus one status row; extra/malformed/missing rows STOP.",
+    "rawBeforeAssertion": "Complete native result/emission statement first. Parent receives full end frame and completes bounded raw-file writes/flush observation before sending the separate independent native assertion statement to the same client session. No second RPC. Missing/blocked end or write stops before assertion. Hard filesystem durability/latency is not claimed.",
+    "assertionChannel": "Separate stderr machine frame VIEWPORT_ASSERTION=<one JSON object with actual sqlstate and full message from the native assertion diagnostic boundary>; raw stderr also retained. No prefilled expected values in actual fields. A named fault needs exactly one complete native P0001 diagnostic with exact declared message, expected raw vector, normal psql ON_ERROR_STOP script exit3 (compatibility remains to be established) and EOFs. Original/harmless/restored need native success, zero child exit and exact result vectors. Wrong code/message/suffix/extra frame, parse42601, signal, timeout or setup failure is STOP.",
+    "perPhysicalRPCStreamBytes": 262144,
+    "perPhysicalSetupTextStreamBytes": 131072,
+    "schemaArchiveBytes": 33554432,
+    "schemaArchiveDestination": "Private runner scratch only; never uploaded or decoded as proof here. Hash/observed size retained; cap exceed STOP.",
+    "byteCounters": "Each stream retains observed/retained counts and SHA256, EOF/partial flags and exact bound. Beyond-cap bytes are not silently accepted; bounded drain may hash observed suffix without retaining it. Hash covers only actually observed bytes, not an unknown unseen tail.",
+    "bufferScope": "Bound readline fragments, queued writes and process buffers as well as retained files. Prefix capture after cap/timeout is explicitly partial and never an accepted case.",
+    "producerCompatibility": "Future implementation must establish the installed psql/native JSON/flush/diagnostic contract and strict parser sensitivity; this design has executed no producer.",
+    "nativeWaitContract": {
+      "harmlessOriginalRestored": {
+        "normalExit": 0,
+        "signal": null,
+        "completeEOFsRequired": true
+      },
+      "namedFault": {
+        "normalExit": 3,
+        "signal": null,
+        "exactSQLSTATE": "P0001",
+        "fullMessage": "exact selected NATIVE_* label, no suffix/prefix match",
+        "completeEOFsRequired": true
+      },
+      "other": "STOP, including any other nonzero/signal/unknown. Proposed exit3 is a strict source contract, not a measured installed-psql result."
+    }
+  },
+  "bounds": {
+    "CIActualSource": "Workflow ubuntu-latest and Node24; no explicit job timeout, memory/swap/CPU/tasks/disk/network quota. Docker daemon and service workers are outside a Node child timeout. Prior saved job2167.30s for Vitest is observation only.",
+    "proposedScopedTestMilliseconds": 280000,
+    "mainBudgetMilliseconds": 250000,
+    "reservedFinallyMilliseconds": 30000,
+    "singleMetadataOrDDLChildMilliseconds": 10000,
+    "schemaCaptureMilliseconds": 30000,
+    "schemaRestoreMilliseconds": 45000,
+    "fixtureSeedMilliseconds": 20000,
+    "physicalRPCClientMilliseconds": 20000,
+    "boundedPostAbortWaitDrainMilliseconds": 2000,
+    "deadlineRule": "Every operation uses min(its ceiling, remaining phase budget); no per-call reset of aggregate deadline. Finally operations are independently attempted within reserved budget; an unattempted exhausted-budget action is explicit UNKNOWN, not success. Stop on first unexpected primary failure.",
+    "SQLTimeout": "Future sessions set bounded statement/lock timeouts; no change to global role settings. Client expiry never proves backend termination.",
+    "ownAbortOnly": "At most one abort signal to an actually returned owned client PID as needed; independent bounded wait/drain. No container/daemon/other process/backend kill. Record actual backend PID/current_database before first clone write; unresolved activity refuses normal drop.",
+    "storageObservations": [
+      "actual schema archive bytes",
+      "actual retained artifact bytes",
+      "clone database size when observed",
+      "available scratch bytes before and finally when available",
+      "projected actual container configured memory/swap/CPU/PIDs/mount metadata"
+    ],
+    "notProved": [
+      "no daemon containment",
+      "no fixed total daemon/backend/entrypoint process count",
+      "no hard cluster/WAL/container-storage quota",
+      "no physical volume erasure",
+      "no hard filesystem I/O or fsync durability bound",
+      "no private300s/noTCP equivalence"
+    ]
+  },
+  "futureRecordSchemas": {
+    "context": {
+      "required": [
+        "schemaVersion",
+        "actual CI context claims",
+        "actual checkout HEAD/app tree",
+        "source/helper/fixture/expected/426/workflow pins",
+        "actual selected tool path/byte pins",
+        "selected container identity/image/ports/mount/cap metadata",
+        "selector-presence booleans only",
+        "independent audit pending"
+      ],
+      "unknown": "null with reason, never zero/empty invented identity",
+      "fields": {
+        "schemaVersion": "literal viewport-native-custody.v1",
+        "ciClaims": "object of selected nonsecret strings/integers",
+        "checkoutHead": "40hex",
+        "appTree": "40hex",
+        "sourcePins": "array of {relativePath,bytes,sha256}",
+        "tools": "array of {role,actualPath,sha256}",
+        "target": "{daemonEndpoint,daemonID,containerID,imageID,selectedDigest,portMappings,projectLabel,createdObservation,mountProjection,capProjection}",
+        "selectorPresence": "record<string,boolean> without values",
+        "auditTier": "literal CI_NATIVE_ADDITIONAL_PENDING_INDEPENDENT_AUDIT"
+      }
+    },
+    "operation": {
+      "required": [
+        "operation ID and plan role",
+        "exact actual argv/cwd and input byte hash",
+        "ceilings/deadline observations",
+        "actual returned client PID or explicit spawn failure",
+        "actual backend PID/database when measured",
+        "normal exit/signal/UNKNOWN wait status",
+        "stdout/stderr observed and retained counts/hashes/EOFs",
+        "primary exception class/message/traceback",
+        "operation-specific secondary failures"
+      ],
+      "fields": {
+        "operationId": "fixed plan ID",
+        "role": "setup|RPC|finally",
+        "argv": "actual string[] without credential arguments",
+        "cwd": "actual owned path",
+        "inputSha256": "64hex|null",
+        "returnedPid": "positive integer|null",
+        "backendPid": "positive integer|null",
+        "backendDatabase": "exact clone name|null",
+        "deadline": "{ceilingMs,remainingAtStartMs,elapsedMs,timedOut:boolean}",
+        "wait": "{normalExit:integer|null,signal:string|null,known:boolean}",
+        "stdout": "{observedBytes,retainedBytes,observedSha256,retainedSha256,eof:boolean,partial:boolean,capBytes}",
+        "stderr": "same bounded stream schema",
+        "primary": "{class,message,traceback}|null",
+        "secondaries": "array of {operation,class,message,traceback}"
+      }
+    },
+    "ownership": {
+      "required": [
+        "candidate name",
+        "pre-create absence observation",
+        "creation sent flag",
+        "actual returned create PID/status",
+        "in-memory created tracking event",
+        "marker-publication PID/status",
+        "acknowledged marker publication boolean",
+        "verified clone OID/owner/comment",
+        "current lifecycle state",
+        "cleanup eligibility and reason",
+        "drop PID/status",
+        "fresh absence result or UNKNOWN"
+      ],
+      "fields": {
+        "candidateName": "validated viewport prefix plus32hex",
+        "absenceBeforeCreate": "boolean|null",
+        "createSent": "boolean",
+        "createClientPid": "positive integer|null",
+        "createExit": "integer|null",
+        "createdObserved": "boolean|null",
+        "createdTrackedBeforeMarker": "boolean",
+        "markerPublicationAcknowledged": "boolean",
+        "markerClientPid": "positive integer|null",
+        "markerExit": "integer|null",
+        "verifiedCloneOID": "positive integer|null",
+        "verifiedOwnerOID": "positive integer|null",
+        "verifiedMarker": "exact own synthetic marker|null",
+        "state": "one lifecycle enum",
+        "cleanupEligible": "boolean",
+        "cleanupReason": "exact reason string",
+        "dropClientPid": "positive integer|null",
+        "dropExit": "integer|null",
+        "absentFinally": "boolean|null"
+      }
+    },
+    "case": {
+      "required": [
+        "exact case/variant identity",
+        "actor/session/current role observations",
+        "one actual subject-call ordinal",
+        "actual definition/body-owner-ACL readbacks",
+        "actual raw byte offsets and returned ordinals",
+        "actual native refusal or success footprint",
+        "raw retention completed before separate assertion sent",
+        "actual assertion diagnostic",
+        "strict classification and reason"
+      ],
+      "fields": {
+        "caseId": "exact frozen string",
+        "slot": "integer1..18",
+        "variant": "harmless|original|one selected fault|restored",
+        "sourceTransformPin": "{sourceSha256,anchorCount,variantSha256}",
+        "sessionIdentity": "{sessionUser,currentUser,roleOID,roleFlags,authUID,backendPID,database}",
+        "actualDefinitionPin": "{signature,bodySha256,ownerOID,ACLs,proconfig,securityMode}",
+        "raw": "{stdoutStartByte,stdoutEndByte,rawSha256,observedOrdinalByteOffsets}",
+        "rawRetentionBeforeAssertion": "boolean with observed write/flush result",
+        "nativeOutcome": "success vector|actual explicit refusal|UNKNOWN",
+        "assertion": "actual diagnostic frame plus native wait result",
+        "classification": "ACCEPTED_ORIGINAL|ACCEPTED_HARMLESS|ACCEPTED_NAMED_FAULT|ACCEPTED_RESTORED|STOP",
+        "reason": "full exact classifier reason"
+      }
+    },
+    "terminal": {
+      "required": [
+        "primary retained without replacement",
+        "each cleanup attempt/skip/error independently",
+        "actual18 child count/156 subject evaluations or partial counts",
+        "original source finally comparison",
+        "clone absence or retained-UNKNOWN ownership data",
+        "artifact inventory/hash/completeness",
+        "nonzero for cleanup-only/record failures"
+      ],
+      "durability": "Parent terminal cannot certify its own write/close; later ROOT saved-artifact audit is acceptance boundary.",
+      "fields": {
+        "status": "PASSED|FAILED|UNKNOWN",
+        "primary": "original exception structure|null",
+        "secondaries": "operation-specific array",
+        "cleanup": "array of {operation,attempted:boolean,skipReason:string|null,outcome}",
+        "actualRPCChildren": "nonnegative integer, not copied expected18",
+        "actualSubjectDispatches": "nonnegative integer from exact single-call input/receipt joins, not copied expected156",
+        "sourceFinally": "{comparedPins,mismatches}|UNKNOWN",
+        "cloneFinally": "ownership record",
+        "artifacts": "{observedBytes,fileCount,manifestSha256,complete:boolean}",
+        "recordFailures": "array of independent write/close failure details"
+      }
+    }
+  },
+  "exceptionPrecedence": [
+    "Protect spawn/returned-PID/capture setup before optional receipt work.",
+    "On primary failure, preserve its built-in class, full message, traceback and partial output.",
+    "Independently attempt owned close/rollback/wait/drain, marker validation/drop only when eligible, source readback, each raw stream/terminal write and each close.",
+    "Append secondary operation/class/message/traceback without replacing primary. Cleanup-only or record failure is nonzero.",
+    "If storage is unusable, do not claim receipt durability; missing required records STOP."
+  ],
+  "artifacts": {
+    "rootPattern": "Fresh atomic mkdir runner.temp/openplan-viewport-native-evidence, refusing EEXIST; O_EXCL/NOFOLLOW regular files, no append/adopt/symlink; publish/ allowlist only",
+    "privateModes": "directories0700/files0600 while owned by test",
+    "publishedMaximumBytes": 33554432,
+    "uncompressedSizeNotQuota": true,
+    "allowlist": [
+      "selected context/source/tool/catalogue bind JSON",
+      "operation/ownership/case/primary-secondary/finally receipts",
+      "complete or explicitly partial synthetic RPC stdout/stderr",
+      "projected safe setup outputs and diagnostic streams",
+      "exact426 harmless/fault/restored definition text and hashes",
+      "terminal and SHA256 byte manifest"
+    ],
+    "exclude": [
+      "schema archive",
+      "whole Docker inspect/config/env/status dumps",
+      "passwords/keys/JWT/provider or real user data",
+      "host paths or unrelated files outside exact allowlist",
+      "old proof corpora"
+    ],
+    "privacy": "private_note is only the exact frozen synthetic string. Clone is schema-only plus declared synthetic rows; artifacts may be public. Never treat a field name as a privacy filter or upload unrelated response data.",
+    "workflowDelta": "One pinned upload-artifact step, always-attempted after live test and before existing always-stop; only publish/ subtree. No new service, reset, retry or change to existing Stop.",
+    "uploadActionCommit": "ea165f8d65b6e75b540449e92b4886f43607fa02",
+    "actionInterfaceOnlyRead": true,
+    "actionBundledRuntimeSemanticsNotAssessed": true,
+    "inputs": {
+      "name": "viewport-native-${run_id}-${run_attempt}",
+      "retention-days": 14,
+      "if-no-files-found": "error",
+      "overwrite": false,
+      "include-hidden-files": false
+    },
+    "failure": "Partial safe files and failure receipts remain eligible. Missing files/manifest, over-budget inventory, upload failure or cancellation is not acceptance. Unknown/nonallowlisted files never enter publish/. No cleanup removes failed partial proof.",
+    "retentionLimit": "GitHub artifact expiry remains14days; later independent ROOT download/pins needed for durable local evidence. No upload occurs now."
+  },
+  "futureSensitivityRequirements": [
+    {
+      "boundary": "target admission",
+      "harmless": "actual validator with harmless source comment accepts valid synthetic context",
+      "wrong": "hosted/ambient selector must refuse before first child; targeted guard omission reaches independent missing-refusal assertion",
+      "method": "Exercise the actual new helper/validator under a restricted IO facade. No expected-value validator stub, global process monkeypatch, native mutation or extra viewport RPC."
+    },
+    {
+      "boundary": "marker gap",
+      "harmless": "confirmed create/publication/readback permits owned cleanup",
+      "wrong": "failed/lost marker acknowledgement must retain UNKNOWN and make zero drop calls, even if a synthetic later lookup could match"
+    },
+    {
+      "boundary": "capture/classifier",
+      "harmless": "full valid raw vector and exact diagnostic accepted",
+      "wrong": "truncated/endless stream or wrong-code/suffixed message never a named kill; targeted selected guard removal reaches named missing-refusal assertion"
+    },
+    {
+      "boundary": "primary/cleanup",
+      "harmless": "normal close/finally preserves success",
+      "wrong": "injected primary plus independent cleanup/write failures retain primary and all secondaries; cleanup-only fails"
+    }
+  ],
+  "implementationOrRuntimeAuthorized": false,
+  "wireShapes": {
+    "begin": {
+      "orderedFields": {
+        "kind": "literal begin",
+        "case": "exact frozen case string"
+      }
+    },
+    "row": {
+      "orderedFields": {
+        "id": "UUID JSON string|null",
+        "feature_index": "native int4 integer|null",
+        "geometry_geojson": "native JSONB value|null",
+        "properties": "complete native JSONB object|null",
+        "matched_count": "canonical nonnegative int8 decimal JSON string"
+      },
+      "extraFields": false
+    },
+    "refusal": {
+      "orderedFields": {
+        "kind": "literal refusal",
+        "sqlstate": "actual five-character native SQLSTATE",
+        "message": "actual full native message"
+      }
+    },
+    "end": {
+      "orderedFields": {
+        "kind": "literal end",
+        "case": "same exact case string",
+        "rows": "actual materialized nonboolean integer,0..1001"
+      }
+    },
+    "assertionDiagnostic": {
+      "channel": "stderr frame, not frozen stdout JSONL",
+      "prefix": "VIEWPORT_ASSERTION=",
+      "fields": {
+        "sqlstate": "actual native code,00000 for successful assertion or actual failure code",
+        "message": "null on success or full actual native diagnostic string"
+      },
+      "source": "Actual separate assertion statement diagnostics, never expected-value substitution"
+    }
+  }
+}

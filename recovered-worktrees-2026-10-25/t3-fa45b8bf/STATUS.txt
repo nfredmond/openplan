@@ -1,0 +1,40 @@
+worktree: t3-fa45b8bf
+branch: t3/review-guided-comparison-report-source
+HEAD: 5806266ceaf5d9fdbfccb0685bab2c3b02c30a55
+HEAD on a remote: yes
+
+On branch t3/review-guided-comparison-report-source
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+	modified:   openplan/src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx
+	modified:   openplan/src/app/(app)/reports/[reportId]/page.tsx
+	modified:   openplan/src/app/api/reports/[reportId]/generate/route.ts
+	modified:   openplan/src/app/api/reports/[reportId]/route.ts
+	modified:   openplan/src/app/api/reports/route.ts
+	modified:   openplan/src/components/reports/report-creator.tsx
+	modified:   openplan/src/components/reports/report-detail-controls.tsx
+	modified:   openplan/src/lib/reports/api.ts
+	modified:   openplan/src/lib/reports/generation-readiness.ts
+	modified:   openplan/src/lib/reports/html.ts
+	modified:   openplan/src/lib/reports/report-registry-freshness.ts
+	modified:   openplan/src/test/create-forms-report-creator-project-change.test.tsx
+	modified:   openplan/src/test/report-artifact-download-route.test.ts
+	modified:   openplan/src/test/report-detail-route.test.ts
+	modified:   openplan/src/test/report-generate-route.test.ts
+	modified:   openplan/src/test/report-unsaved-generation.test.tsx
+	modified:   openplan/src/test/reports-route.test.ts
+
+Untracked files:
+  (use "git add <file>..." to include in what will be committed)
+	openplan/src/app/api/reports/guided-comparisons/
+	openplan/src/components/reports/guided-comparison-picker.tsx
+	openplan/src/lib/reports/guided-comparison-html.ts
+	openplan/src/lib/reports/guided-comparison-server.ts
+	openplan/src/lib/reports/guided-comparison.ts
+	openplan/src/test/fixtures/guided-report-evidence.ts
+	openplan/src/test/report-guided-comparison-rendering.test.ts
+	openplan/src/test/report-guided-comparison-server.test.ts
+	openplan/supabase/migrations/20261019070000_guided_comparison_report_evidence.sql
+
+no changes added to commit (use "git add" and/or "git commit -a")

@@ -1,0 +1,1865 @@
+{
+  "actualDefinitionConstructions": 39,
+  "baselineNamedChecks": 12,
+  "baselineTopLevelSelectedFunctionCalls": 13,
+  "cases": [
+    {
+      "coverage": "SUPPLIED_DEFINITION_ONLY",
+      "error": null,
+      "id": "h00-harmless-first",
+      "intactClass": null,
+      "intactMessage": null,
+      "kind": "harmless",
+      "missingRefusal": "missing-refusal:h00-harmless-first",
+      "module": "m1_definition_h00_harmless_first",
+      "mutation": {
+        "kind": "harmless"
+      },
+      "operation": "baseline",
+      "status": "SURVIVED",
+      "traceDerivedFrom": "FROZEN_SOURCE_LITERALS_AND_CALL_STRUCTURE_ONLY_NOT_OBSERVED",
+      "value": {
+        "aliasResolver": true,
+        "classifier": true,
+        "decoder": true,
+        "exactKeys": true,
+        "outputAudit": true,
+        "realRead": true,
+        "realWriterAck": true,
+        "suppliedDeadline": true,
+        "suppliedEROFS": true,
+        "suppliedRawGuard": true,
+        "syntheticChain": true,
+        "types": true
+      },
+      "variantSHA256": "476dbb95ab0da4d170fb378eb05ff98da5904865caaeb1eeeb08a4ac6ec8ba09"
+    },
+    {
+      "coverage": "SUPPLIED_DEFINITION_ONLY",
+      "error": null,
+      "id": "b00-baseline",
+      "intactClass": null,
+      "intactMessage": null,
+      "kind": "success",
+      "missingRefusal": "missing-refusal:b00-baseline",
+      "module": "m1_definition_b00_baseline",
+      "mutation": null,
+      "operation": "baseline",
+      "status": "PASS",
+      "traceDerivedFrom": "FROZEN_SOURCE_LITERALS_AND_CALL_STRUCTURE_ONLY_NOT_OBSERVED",
+      "value": {
+        "aliasResolver": true,
+        "classifier": true,
+        "decoder": true,
+        "exactKeys": true,
+        "outputAudit": true,
+        "realRead": true,
+        "realWriterAck": true,
+        "suppliedDeadline": true,
+        "suppliedEROFS": true,
+        "suppliedRawGuard": true,
+        "syntheticChain": true,
+        "types": true
+      },
+      "variantSHA256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec"
+    },
+    {
+      "coverage": "SUPPLIED_DEFINITION_ONLY",
+      "error": {
+        "cause": null,
+        "context": null,
+        "diagnostics": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "exercise",
+            "line": 158
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "dispatch",
+            "line": 36
+          },
+          {
+            "file": "/m1-supplied/j01-utf8/operation_entry.py",
+            "function": "decode_json",
+            "line": 274
+          }
+        ],
+        "fullClass": "builtins.UnicodeDecodeError",
+        "message": "'utf-8' codec can't decode byte 0xff in position 1: invalid start byte",
+        "secondaryDiagnostics": null,
+        "tracePrefix": "Traceback ",
+        "traceSuffix": "UnicodeDecodeError: 'utf-8' codec can't decode byte 0xff in position 1: invalid start byte\n"
+      },
+      "id": "j01-utf8",
+      "intactClass": "builtins.UnicodeDecodeError",
+      "intactMessage": "'utf-8' codec can't decode byte 0xff in position 1: invalid start byte",
+      "kind": "refusal",
+      "missingRefusal": "missing-refusal:j01-utf8",
+      "module": "m1_definition_j01_utf8",
+      "mutation": null,
+      "operation": "invalid-utf8",
+      "status": "REFUSED",
+      "traceDerivedFrom": "FROZEN_SOURCE_LITERALS_AND_CALL_STRUCTURE_ONLY_NOT_OBSERVED",
+      "value": null,
+      "variantSHA256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec"
+    },
+    {
+      "coverage": "SUPPLIED_DEFINITION_ONLY",
+      "error": {
+        "cause": null,
+        "context": null,
+        "diagnostics": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "run_controls",
+            "line": 202
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "exercise",
+            "line": 170
+          }
+        ],
+        "fullClass": "builtins.AssertionError",
+        "message": "missing-refusal:j01-utf8-omission",
+        "secondaryDiagnostics": null,
+        "tracePrefix": "Traceback ",
+        "traceSuffix": "AssertionError: missing-refusal:j01-utf8-omission\n"
+      },
+      "id": "j01-utf8-omission",
+      "intactClass": "builtins.UnicodeDecodeError",
+      "intactMessage": "'utf-8' codec can't decode byte 0xff in position 1: invalid start byte",
+      "kind": "fault",
+      "missingRefusal": "missing-refusal:j01-utf8-omission",
+      "module": "m1_definition_j01_utf8_omission",
+      "mutation": {
+        "id": "utf8",
+        "kind": "targeted",
+        "lineCountPreserved": true,
+        "new": "raw.decode('latin-1'), object_pairs_hook=pairs",
+        "occurrences": 1,
+        "old": "raw.decode('utf-8'), object_pairs_hook=pairs",
+        "startLine": 274
+      },
+      "operation": "invalid-utf8",
+      "status": "KILLED",
+      "traceDerivedFrom": "FROZEN_SOURCE_LITERALS_AND_CALL_STRUCTURE_ONLY_NOT_OBSERVED",
+      "value": null,
+      "variantSHA256": "c2978d61aaeafd1c823d02514311d2c1cc5079953c3cb74b4a15f36261b1aa6d"
+    },
+    {
+      "coverage": "SUPPLIED_DEFINITION_ONLY",
+      "error": {
+        "cause": null,
+        "context": null,
+        "diagnostics": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "exercise",
+            "line": 158
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "dispatch",
+            "line": 38
+          },
+          {
+            "file": "/m1-supplied/j02-extra-key/operation_entry.py",
+            "function": "exact_keys",
+            "line": 264
+          },
+          {
+            "file": "/m1-supplied/j02-extra-key/operation_entry.py",
+            "function": "require",
+            "line": 87
+          }
+        ],
+        "fullClass": "m1_definition_j02_extra_key.EntryRefusal",
+        "message": "supplied:exact-key",
+        "secondaryDiagnostics": null,
+        "tracePrefix": "Traceback ",
+        "traceSuffix": "m1_definition_j02_extra_key.EntryRefusal: supplied:exact-key\n"
+      },
+      "id": "j02-extra-key",
+      "intactClass": "{module}.EntryRefusal",
+      "intactMessage": "supplied:exact-key",
+      "kind": "refusal",
+      "missingRefusal": "missing-refusal:j02-extra-key",
+      "module": "m1_definition_j02_extra_key",
+      "mutation": null,
+      "operation": "extra-key",
+      "status": "REFUSED",
+      "traceDerivedFrom": "FROZEN_SOURCE_LITERALS_AND_CALL_STRUCTURE_ONLY_NOT_OBSERVED",
+      "value": null,
+      "variantSHA256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec"
+    },
+    {
+      "coverage": "SUPPLIED_DEFINITION_ONLY",
+      "error": {
+        "cause": null,
+        "context": null,
+        "diagnostics": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "exercise",
+            "line": 158
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "dispatch",
+            "line": 42
+          },
+          {
+            "file": "/m1-supplied/t01-chain-bool/operation_entry.py",
+            "function": "load_chain",
+            "line": 322
+          },
+          {
+            "file": "/m1-supplied/t01-chain-bool/operation_entry.py",
+            "function": "require",
+            "line": 87
+          }
+        ],
+        "fullClass": "m1_definition_t01_chain_bool.EntryRefusal",
+        "message": "selected-history:request-contract",
+        "secondaryDiagnostics": null,
+        "tracePrefix": "Traceback ",
+        "traceSuffix": "m1_definition_t01_chain_bool.EntryRefusal: selected-history:request-contract\n"
+      },
+      "id": "t01-chain-bool",
+      "intactClass": "{module}.EntryRefusal",
+      "intactMessage": "selected-history:request-contract",
+      "kind": "refusal",
+      "missingRefusal": "missing-refusal:t01-chain-bool",
+      "module": "m1_definition_t01_chain_bool",
+      "mutation": null,
+      "operation": "chain-type",
+      "status": "REFUSED",
+      "traceDerivedFrom": "FROZEN_SOURCE_LITERALS_AND_CALL_STRUCTURE_ONLY_NOT_OBSERVED",
+      "value": null,
+      "variantSHA256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec"
+    },
+    {
+      "coverage": "SUPPLIED_DEFINITION_ONLY",
+      "error": {
+        "cause": null,
+        "context": null,
+        "diagnostics": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "run_controls",
+            "line": 202
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "exercise",
+            "line": 170
+          }
+        ],
+        "fullClass": "builtins.AssertionError",
+        "message": "missing-refusal:t01-type-omission",
+        "secondaryDiagnostics": null,
+        "tracePrefix": "Traceback ",
+        "traceSuffix": "AssertionError: missing-refusal:t01-type-omission\n"
+      },
+      "id": "t01-type-omission",
+      "intactClass": "{module}.EntryRefusal",
+      "intactMessage": "selected-history:request-contract",
+      "kind": "fault",
+      "missingRefusal": "missing-refusal:t01-type-omission",
+      "module": "m1_definition_t01_type_omission",
+      "mutation": {
+        "id": "bool-int",
+        "kind": "targeted",
+        "lineCountPreserved": true,
+        "new": "    return left == right\n",
+        "occurrences": 1,
+        "old": "    return (json.dumps(left, sort_keys=True, separators=(',', ':'), allow_nan=False)\n            == json.dumps(right, sort_keys=True, separators=(',', ':'), allow_nan=False))",
+        "startLine": 280
+      },
+      "operation": "chain-type",
+      "status": "KILLED",
+      "traceDerivedFrom": "FROZEN_SOURCE_LITERALS_AND_CALL_STRUCTURE_ONLY_NOT_OBSERVED",
+      "value": null,
+      "variantSHA256": "c314d07f67cd9a3eaf556bef020d7de35c174f8548f157afae0f2e232f47c0b8"
+    },
+    {
+      "coverage": "SUPPLIED_DEFINITION_ONLY",
+      "error": {
+        "cause": null,
+        "context": null,
+        "diagnostics": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "exercise",
+            "line": 158
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "dispatch",
+            "line": 40
+          },
+          {
+            "file": "/m1-supplied/a01-binding-type/operation_entry.py",
+            "function": "load_chain",
+            "line": 286
+          },
+          {
+            "file": "/m1-supplied/a01-binding-type/operation_entry.py",
+            "function": "require",
+            "line": 87
+          }
+        ],
+        "fullClass": "m1_definition_a01_binding_type.EntryRefusal",
+        "message": "selected-history:external-binding-type",
+        "secondaryDiagnostics": null,
+        "tracePrefix": "Traceback ",
+        "traceSuffix": "m1_definition_a01_binding_type.EntryRefusal: selected-history:external-binding-type\n"
+      },
+      "id": "a01-binding-type",
+      "intactClass": "{module}.EntryRefusal",
+      "intactMessage": "selected-history:external-binding-type",
+      "kind": "refusal",
+      "missingRefusal": "missing-refusal:a01-binding-type",
+      "module": "m1_definition_a01_binding_type",
+      "mutation": null,
+      "operation": "binding-type",
+      "status": "REFUSED",
+      "traceDerivedFrom": "FROZEN_SOURCE_LITERALS_AND_CALL_STRUCTURE_ONLY_NOT_OBSERVED",
+      "value": null,
+      "variantSHA256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec"
+    },
+    {
+      "coverage": "SUPPLIED_DEFINITION_ONLY",
+      "error": {
+        "cause": null,
+        "context": null,
+        "diagnostics": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "exercise",
+            "line": 158
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "dispatch",
+            "line": 42
+          },
+          {
+            "file": "/m1-supplied/a02-chain-hash/operation_entry.py",
+            "function": "load_chain",
+            "line": 295
+          },
+          {
+            "file": "/m1-supplied/a02-chain-hash/operation_entry.py",
+            "function": "require",
+            "line": 87
+          }
+        ],
+        "fullClass": "m1_definition_a02_chain_hash.EntryRefusal",
+        "message": "selected-history:authority-file-hash:source-set",
+        "secondaryDiagnostics": null,
+        "tracePrefix": "Traceback ",
+        "traceSuffix": "m1_definition_a02_chain_hash.EntryRefusal: selected-history:authority-file-hash:source-set\n"
+      },
+      "id": "a02-chain-hash",
+      "intactClass": "{module}.EntryRefusal",
+      "intactMessage": "selected-history:authority-file-hash:source-set",
+      "kind": "refusal",
+      "missingRefusal": "missing-refusal:a02-chain-hash",
+      "module": "m1_definition_a02_chain_hash",
+      "mutation": null,
+      "operation": "chain-hash",
+      "status": "REFUSED",
+      "traceDerivedFrom": "FROZEN_SOURCE_LITERALS_AND_CALL_STRUCTURE_ONLY_NOT_OBSERVED",
+      "value": null,
+      "variantSHA256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec"
+    },
+    {
+      "coverage": "SUPPLIED_DEFINITION_ONLY",
+      "error": {
+        "cause": null,
+        "context": null,
+        "diagnostics": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "run_controls",
+            "line": 202
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "exercise",
+            "line": 170
+          }
+        ],
+        "fullClass": "builtins.AssertionError",
+        "message": "missing-refusal:a02-hash-omission",
+        "secondaryDiagnostics": null,
+        "tracePrefix": "Traceback ",
+        "traceSuffix": "AssertionError: missing-refusal:a02-hash-omission\n"
+      },
+      "id": "a02-hash-omission",
+      "intactClass": "{module}.EntryRefusal",
+      "intactMessage": "selected-history:authority-file-hash:source-set",
+      "kind": "fault",
+      "missingRefusal": "missing-refusal:a02-hash-omission",
+      "module": "m1_definition_a02_hash_omission",
+      "mutation": {
+        "id": "chain-hash",
+        "kind": "targeted",
+        "lineCountPreserved": true,
+        "new": "        pass",
+        "occurrences": 1,
+        "old": "        require(found['sha256'] == sha, 'selected-history:authority-file-hash:' + name)",
+        "startLine": 295
+      },
+      "operation": "chain-hash",
+      "status": "KILLED",
+      "traceDerivedFrom": "FROZEN_SOURCE_LITERALS_AND_CALL_STRUCTURE_ONLY_NOT_OBSERVED",
+      "value": null,
+      "variantSHA256": "0a5fd42a7db3db96c2f73c8bc6e9731d3b8fc88c5d7d84abb2dade36f23f6cd4"
+    },
+    {
+      "coverage": "SUPPLIED_DEFINITION_ONLY",
+      "error": {
+        "cause": null,
+        "context": null,
+        "diagnostics": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "exercise",
+            "line": 158
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "dispatch",
+            "line": 42
+          },
+          {
+            "file": "/m1-supplied/a03-frozen-hash/operation_entry.py",
+            "function": "load_chain",
+            "line": 312
+          },
+          {
+            "file": "/m1-supplied/a03-frozen-hash/operation_entry.py",
+            "function": "require",
+            "line": 87
+          }
+        ],
+        "fullClass": "m1_definition_a03_frozen_hash.EntryRefusal",
+        "message": "selected-history:frozen-source",
+        "secondaryDiagnostics": null,
+        "tracePrefix": "Traceback ",
+        "traceSuffix": "m1_definition_a03_frozen_hash.EntryRefusal: selected-history:frozen-source\n"
+      },
+      "id": "a03-frozen-hash",
+      "intactClass": "{module}.EntryRefusal",
+      "intactMessage": "selected-history:frozen-source",
+      "kind": "refusal",
+      "missingRefusal": "missing-refusal:a03-frozen-hash",
+      "module": "m1_definition_a03_frozen_hash",
+      "mutation": null,
+      "operation": "chain-frozen",
+      "status": "REFUSED",
+      "traceDerivedFrom": "FROZEN_SOURCE_LITERALS_AND_CALL_STRUCTURE_ONLY_NOT_OBSERVED",
+      "value": null,
+      "variantSHA256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec"
+    },
+    {
+      "coverage": "SUPPLIED_DEFINITION_ONLY",
+      "error": {
+        "cause": null,
+        "context": null,
+        "diagnostics": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "exercise",
+            "line": 158
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "dispatch",
+            "line": 42
+          },
+          {
+            "file": "/m1-supplied/a04-receipt-pid/operation_entry.py",
+            "function": "load_chain",
+            "line": 362
+          },
+          {
+            "file": "/m1-supplied/a04-receipt-pid/operation_entry.py",
+            "function": "require",
+            "line": 87
+          }
+        ],
+        "fullClass": "m1_definition_a04_receipt_pid.EntryRefusal",
+        "message": "selected-history:entry-pid-inv-scope",
+        "secondaryDiagnostics": null,
+        "tracePrefix": "Traceback ",
+        "traceSuffix": "m1_definition_a04_receipt_pid.EntryRefusal: selected-history:entry-pid-inv-scope\n"
+      },
+      "id": "a04-receipt-pid",
+      "intactClass": "{module}.EntryRefusal",
+      "intactMessage": "selected-history:entry-pid-inv-scope",
+      "kind": "refusal",
+      "missingRefusal": "missing-refusal:a04-receipt-pid",
+      "module": "m1_definition_a04_receipt_pid",
+      "mutation": null,
+      "operation": "chain-pid",
+      "status": "REFUSED",
+      "traceDerivedFrom": "FROZEN_SOURCE_LITERALS_AND_CALL_STRUCTURE_ONLY_NOT_OBSERVED",
+      "value": null,
+      "variantSHA256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec"
+    },
+    {
+      "coverage": "SUPPLIED_DEFINITION_ONLY",
+      "error": {
+        "cause": null,
+        "context": null,
+        "diagnostics": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "exercise",
+            "line": 158
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "dispatch",
+            "line": 47
+          },
+          {
+            "file": "/m1-supplied/f01-read-hash/operation_entry.py",
+            "function": "read_file",
+            "line": 177
+          },
+          {
+            "file": "/m1-supplied/f01-read-hash/operation_entry.py",
+            "function": "propagate",
+            "line": 115
+          },
+          {
+            "file": "/m1-supplied/f01-read-hash/operation_entry.py",
+            "function": "read_file",
+            "line": 165
+          },
+          {
+            "file": "/m1-supplied/f01-read-hash/operation_entry.py",
+            "function": "require",
+            "line": 87
+          }
+        ],
+        "fullClass": "m1_definition_f01_read_hash.EntryRefusal",
+        "message": "selected-history:input-hash",
+        "secondaryDiagnostics": null,
+        "tracePrefix": "Traceback ",
+        "traceSuffix": "m1_definition_f01_read_hash.EntryRefusal: selected-history:input-hash\n"
+      },
+      "id": "f01-read-hash",
+      "intactClass": "{module}.EntryRefusal",
+      "intactMessage": "selected-history:input-hash",
+      "kind": "refusal",
+      "missingRefusal": "missing-refusal:f01-read-hash",
+      "module": "m1_definition_f01_read_hash",
+      "mutation": null,
+      "operation": "read-hash",
+      "status": "REFUSED",
+      "traceDerivedFrom": "FROZEN_SOURCE_LITERALS_AND_CALL_STRUCTURE_ONLY_NOT_OBSERVED",
+      "value": null,
+      "variantSHA256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec"
+    },
+    {
+      "coverage": "SUPPLIED_DEFINITION_ONLY",
+      "error": {
+        "cause": null,
+        "context": null,
+        "diagnostics": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "run_controls",
+            "line": 202
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "exercise",
+            "line": 170
+          }
+        ],
+        "fullClass": "builtins.AssertionError",
+        "message": "missing-refusal:f01-hash-omission",
+        "secondaryDiagnostics": null,
+        "tracePrefix": "Traceback ",
+        "traceSuffix": "AssertionError: missing-refusal:f01-hash-omission\n"
+      },
+      "id": "f01-hash-omission",
+      "intactClass": "{module}.EntryRefusal",
+      "intactMessage": "selected-history:input-hash",
+      "kind": "fault",
+      "missingRefusal": "missing-refusal:f01-hash-omission",
+      "module": "m1_definition_f01_hash_omission",
+      "mutation": {
+        "id": "read-hash",
+        "kind": "targeted",
+        "lineCountPreserved": true,
+        "new": "            pass",
+        "occurrences": 1,
+        "old": "            require(used == expected['bytes'] and sha == expected['sha256'], 'selected-history:input-hash')",
+        "startLine": 165
+      },
+      "operation": "read-hash",
+      "status": "KILLED",
+      "traceDerivedFrom": "FROZEN_SOURCE_LITERALS_AND_CALL_STRUCTURE_ONLY_NOT_OBSERVED",
+      "value": null,
+      "variantSHA256": "4a3739a8e4c00f128faa4de9951389d8f4abfe15cdcca33261b0b7bd94c03170"
+    },
+    {
+      "coverage": "SUPPLIED_DEFINITION_ONLY",
+      "error": {
+        "cause": {
+          "frames": [],
+          "fullClass": "m1_definition_f02_primary_close.EntryFinalizationError",
+          "message": "selected-history:read-finalization"
+        },
+        "context": null,
+        "diagnostics": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "exercise",
+            "line": 158
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "dispatch",
+            "line": 47
+          },
+          {
+            "file": "/m1-supplied/f02-primary-close/operation_entry.py",
+            "function": "read_file",
+            "line": 177
+          },
+          {
+            "file": "/m1-supplied/f02-primary-close/operation_entry.py",
+            "function": "propagate",
+            "line": 114
+          },
+          {
+            "file": "/m1-supplied/f02-primary-close/operation_entry.py",
+            "function": "read_file",
+            "line": 155
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/supplied_adapter.py",
+            "function": "read",
+            "line": 136
+          }
+        ],
+        "fullClass": "supplied_adapter.SuppliedReadError",
+        "message": "supplied-read-primary",
+        "secondaryDiagnostics": [
+          {
+            "frameHeaders": [
+              "  File \"/m1-supplied/f02-primary-close/operation_entry.py\", line 102, in attempt",
+              "  File \"/m1-supplied/f02-primary-close/operation_entry.py\", line 176, in <lambda>",
+              "  File \"/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/supplied_adapter.py\", line 161, in close"
+            ],
+            "fullClass": "builtins.OSError",
+            "message": "supplied-close-after-real-close",
+            "operation": "read.close:/m1/test/input.bin",
+            "tracePrefix": "Traceback ",
+            "traceSuffix": "OSError: supplied-close-after-real-close\n"
+          }
+        ],
+        "tracePrefix": "m1_definition_f02_primary_close.EntryFinalizationError: selected-history:read-finalization\n\nThe above exception was the direct cause of the following exception:\n\nTraceback ",
+        "traceSuffix": "supplied_adapter.SuppliedReadError: supplied-read-primary\n"
+      },
+      "id": "f02-primary-close",
+      "intactClass": "supplied_adapter.SuppliedReadError",
+      "intactMessage": "supplied-read-primary",
+      "kind": "refusal",
+      "missingRefusal": "missing-refusal:f02-primary-close",
+      "module": "m1_definition_f02_primary_close",
+      "mutation": null,
+      "operation": "read-primary-close",
+      "status": "REFUSED",
+      "traceDerivedFrom": "FROZEN_SOURCE_LITERALS_AND_CALL_STRUCTURE_ONLY_NOT_OBSERVED",
+      "value": null,
+      "variantSHA256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec"
+    },
+    {
+      "coverage": "SUPPLIED_DEFINITION_ONLY",
+      "error": {
+        "cause": null,
+        "context": null,
+        "diagnostics": [
+          {
+            "frameHeaders": [
+              "  File \"/m1-supplied/f03-close-only/operation_entry.py\", line 102, in attempt",
+              "  File \"/m1-supplied/f03-close-only/operation_entry.py\", line 176, in <lambda>",
+              "  File \"/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/supplied_adapter.py\", line 161, in close"
+            ],
+            "fullClass": "builtins.OSError",
+            "message": "supplied-close-after-real-close",
+            "operation": "read.close:/m1/test/input.bin",
+            "tracePrefix": "Traceback ",
+            "traceSuffix": "OSError: supplied-close-after-real-close\n"
+          }
+        ],
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "exercise",
+            "line": 158
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "dispatch",
+            "line": 47
+          },
+          {
+            "file": "/m1-supplied/f03-close-only/operation_entry.py",
+            "function": "read_file",
+            "line": 177
+          },
+          {
+            "file": "/m1-supplied/f03-close-only/operation_entry.py",
+            "function": "propagate",
+            "line": 117
+          }
+        ],
+        "fullClass": "m1_definition_f03_close_only.EntryFinalizationError",
+        "message": "selected-history:read-finalization",
+        "secondaryDiagnostics": null,
+        "tracePrefix": "Traceback ",
+        "traceSuffix": "m1_definition_f03_close_only.EntryFinalizationError: selected-history:read-finalization\n"
+      },
+      "id": "f03-close-only",
+      "intactClass": "{module}.EntryFinalizationError",
+      "intactMessage": "selected-history:read-finalization",
+      "kind": "refusal",
+      "missingRefusal": "missing-refusal:f03-close-only",
+      "module": "m1_definition_f03_close_only",
+      "mutation": null,
+      "operation": "read-close",
+      "status": "REFUSED",
+      "traceDerivedFrom": "FROZEN_SOURCE_LITERALS_AND_CALL_STRUCTURE_ONLY_NOT_OBSERVED",
+      "value": null,
+      "variantSHA256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec"
+    },
+    {
+      "coverage": "SUPPLIED_DEFINITION_ONLY",
+      "error": {
+        "cause": null,
+        "context": null,
+        "diagnostics": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "run_controls",
+            "line": 202
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "exercise",
+            "line": 170
+          }
+        ],
+        "fullClass": "builtins.AssertionError",
+        "message": "missing-refusal:f03-cleanup-omission",
+        "secondaryDiagnostics": null,
+        "tracePrefix": "Traceback ",
+        "traceSuffix": "AssertionError: missing-refusal:f03-cleanup-omission\n"
+      },
+      "id": "f03-cleanup-omission",
+      "intactClass": "{module}.EntryFinalizationError",
+      "intactMessage": "selected-history:read-finalization",
+      "kind": "fault",
+      "missingRefusal": "missing-refusal:f03-cleanup-omission",
+      "module": "m1_definition_f03_cleanup_omission",
+      "mutation": {
+        "id": "close-only",
+        "kind": "targeted",
+        "lineCountPreserved": true,
+        "new": "    if False:\n        raise EntryFinalizationError(reason, diagnostics)",
+        "occurrences": 1,
+        "old": "    if issues:\n        raise EntryFinalizationError(reason, diagnostics)",
+        "startLine": 116
+      },
+      "operation": "read-close",
+      "status": "KILLED",
+      "traceDerivedFrom": "FROZEN_SOURCE_LITERALS_AND_CALL_STRUCTURE_ONLY_NOT_OBSERVED",
+      "value": null,
+      "variantSHA256": "3b978cb565696e6ffd061d23325033ed6d0d4ad0b16858e735284ae4fa1dc590"
+    },
+    {
+      "coverage": "SUPPLIED_DEFINITION_ONLY",
+      "error": {
+        "cause": null,
+        "context": null,
+        "diagnostics": [
+          {
+            "frameHeaders": [
+              "  File \"/m1-supplied/w01-file-fsync/operation_entry.py\", line 102, in attempt",
+              "  File \"/m1-supplied/w01-file-fsync/operation_entry.py\", line 217, in <lambda>",
+              "  File \"/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/supplied_adapter.py\", line 151, in fsync"
+            ],
+            "fullClass": "builtins.OSError",
+            "message": "supplied-file-fsync-after-real-fsync",
+            "operation": "record.file.fsync:entry.intent.json",
+            "tracePrefix": "Traceback ",
+            "traceSuffix": "OSError: supplied-file-fsync-after-real-fsync\n"
+          }
+        ],
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "exercise",
+            "line": 158
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "dispatch",
+            "line": 50
+          },
+          {
+            "file": "/m1-supplied/w01-file-fsync/operation_entry.py",
+            "function": "record",
+            "line": 231
+          },
+          {
+            "file": "/m1-supplied/w01-file-fsync/operation_entry.py",
+            "function": "propagate",
+            "line": 117
+          }
+        ],
+        "fullClass": "m1_definition_w01_file_fsync.EntryFinalizationError",
+        "message": "selected-history:record-finalization",
+        "secondaryDiagnostics": null,
+        "tracePrefix": "Traceback ",
+        "traceSuffix": "m1_definition_w01_file_fsync.EntryFinalizationError: selected-history:record-finalization\n"
+      },
+      "id": "w01-file-fsync",
+      "intactClass": "{module}.EntryFinalizationError",
+      "intactMessage": "selected-history:record-finalization",
+      "kind": "refusal",
+      "missingRefusal": "missing-refusal:w01-file-fsync",
+      "module": "m1_definition_w01_file_fsync",
+      "mutation": null,
+      "operation": "record-fsync",
+      "status": "REFUSED",
+      "traceDerivedFrom": "FROZEN_SOURCE_LITERALS_AND_CALL_STRUCTURE_ONLY_NOT_OBSERVED",
+      "value": null,
+      "variantSHA256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec"
+    },
+    {
+      "coverage": "SUPPLIED_DEFINITION_ONLY",
+      "error": {
+        "cause": null,
+        "context": null,
+        "diagnostics": [
+          {
+            "frameHeaders": [
+              "  File \"/m1-supplied/w02-directory-close/operation_entry.py\", line 102, in attempt",
+              "  File \"/m1-supplied/w02-directory-close/operation_entry.py\", line 229, in <lambda>",
+              "  File \"/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/supplied_adapter.py\", line 164, in close"
+            ],
+            "fullClass": "builtins.OSError",
+            "message": "supplied-directory-close-after-real-close",
+            "operation": "record.directory.close:entry.intent.json",
+            "tracePrefix": "Traceback ",
+            "traceSuffix": "OSError: supplied-directory-close-after-real-close\n"
+          }
+        ],
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "exercise",
+            "line": 158
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "dispatch",
+            "line": 50
+          },
+          {
+            "file": "/m1-supplied/w02-directory-close/operation_entry.py",
+            "function": "record",
+            "line": 231
+          },
+          {
+            "file": "/m1-supplied/w02-directory-close/operation_entry.py",
+            "function": "propagate",
+            "line": 117
+          }
+        ],
+        "fullClass": "m1_definition_w02_directory_close.EntryFinalizationError",
+        "message": "selected-history:record-finalization",
+        "secondaryDiagnostics": null,
+        "tracePrefix": "Traceback ",
+        "traceSuffix": "m1_definition_w02_directory_close.EntryFinalizationError: selected-history:record-finalization\n"
+      },
+      "id": "w02-directory-close",
+      "intactClass": "{module}.EntryFinalizationError",
+      "intactMessage": "selected-history:record-finalization",
+      "kind": "refusal",
+      "missingRefusal": "missing-refusal:w02-directory-close",
+      "module": "m1_definition_w02_directory_close",
+      "mutation": null,
+      "operation": "record-dirclose",
+      "status": "REFUSED",
+      "traceDerivedFrom": "FROZEN_SOURCE_LITERALS_AND_CALL_STRUCTURE_ONLY_NOT_OBSERVED",
+      "value": null,
+      "variantSHA256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec"
+    },
+    {
+      "coverage": "SUPPLIED_DEFINITION_ONLY",
+      "error": {
+        "cause": null,
+        "context": null,
+        "diagnostics": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "exercise",
+            "line": 158
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "dispatch",
+            "line": 62
+          },
+          {
+            "file": "/m1-supplied/n01-uid-map/operation_entry.py",
+            "function": "guard_observation",
+            "line": 401
+          },
+          {
+            "file": "/m1-supplied/n01-uid-map/operation_entry.py",
+            "function": "require",
+            "line": 87
+          }
+        ],
+        "fullClass": "m1_definition_n01_uid_map.EntryRefusal",
+        "message": "selected-history:uid-gid-map",
+        "secondaryDiagnostics": null,
+        "tracePrefix": "Traceback ",
+        "traceSuffix": "m1_definition_n01_uid_map.EntryRefusal: selected-history:uid-gid-map\n"
+      },
+      "id": "n01-uid-map",
+      "intactClass": "{module}.EntryRefusal",
+      "intactMessage": "selected-history:uid-gid-map",
+      "kind": "refusal",
+      "missingRefusal": "missing-refusal:n01-uid-map",
+      "module": "m1_definition_n01_uid_map",
+      "mutation": null,
+      "operation": "raw-uid",
+      "status": "REFUSED",
+      "traceDerivedFrom": "FROZEN_SOURCE_LITERALS_AND_CALL_STRUCTURE_ONLY_NOT_OBSERVED",
+      "value": null,
+      "variantSHA256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec"
+    },
+    {
+      "coverage": "SUPPLIED_DEFINITION_ONLY",
+      "error": {
+        "cause": null,
+        "context": null,
+        "diagnostics": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "run_controls",
+            "line": 202
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "exercise",
+            "line": 170
+          }
+        ],
+        "fullClass": "builtins.AssertionError",
+        "message": "missing-refusal:n01-uid-omission",
+        "secondaryDiagnostics": null,
+        "tracePrefix": "Traceback ",
+        "traceSuffix": "AssertionError: missing-refusal:n01-uid-omission\n"
+      },
+      "id": "n01-uid-omission",
+      "intactClass": "{module}.EntryRefusal",
+      "intactMessage": "selected-history:uid-gid-map",
+      "kind": "fault",
+      "missingRefusal": "missing-refusal:n01-uid-omission",
+      "module": "m1_definition_n01_uid_omission",
+      "mutation": {
+        "id": "uid",
+        "kind": "targeted",
+        "lineCountPreserved": true,
+        "new": "    pass\n\n\n\n",
+        "occurrences": 1,
+        "old": "    require(raw['resUID'] == raw['resGID'] == [1000, 1000, 1000]\n        and status['Uid'].split() == status['Gid'].split() == ['1000'] * 4\n        and [[int(x) for x in line.split()] for line in raw['uid_map'].splitlines()] == [[1000, 1000, 1]]\n        and [[int(x) for x in line.split()] for line in raw['gid_map'].splitlines()] == [[1000, 1000, 1]],\n        'selected-history:uid-gid-map')",
+        "startLine": 401
+      },
+      "operation": "raw-uid",
+      "status": "KILLED",
+      "traceDerivedFrom": "FROZEN_SOURCE_LITERALS_AND_CALL_STRUCTURE_ONLY_NOT_OBSERVED",
+      "value": null,
+      "variantSHA256": "412ba65e81cc51e81598bd3bf0825e48ee58bfb6f45b59369c7fd392f6d7e32d"
+    },
+    {
+      "coverage": "SUPPLIED_DEFINITION_ONLY",
+      "error": {
+        "cause": null,
+        "context": null,
+        "diagnostics": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "exercise",
+            "line": 158
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "dispatch",
+            "line": 62
+          },
+          {
+            "file": "/m1-supplied/n02-resource/operation_entry.py",
+            "function": "guard_observation",
+            "line": 417
+          },
+          {
+            "file": "/m1-supplied/n02-resource/operation_entry.py",
+            "function": "require",
+            "line": 87
+          }
+        ],
+        "fullClass": "m1_definition_n02_resource.EntryRefusal",
+        "message": "selected-history:resource-caps",
+        "secondaryDiagnostics": null,
+        "tracePrefix": "Traceback ",
+        "traceSuffix": "m1_definition_n02_resource.EntryRefusal: selected-history:resource-caps\n"
+      },
+      "id": "n02-resource",
+      "intactClass": "{module}.EntryRefusal",
+      "intactMessage": "selected-history:resource-caps",
+      "kind": "refusal",
+      "missingRefusal": "missing-refusal:n02-resource",
+      "module": "m1_definition_n02_resource",
+      "mutation": null,
+      "operation": "raw-resource",
+      "status": "REFUSED",
+      "traceDerivedFrom": "FROZEN_SOURCE_LITERALS_AND_CALL_STRUCTURE_ONLY_NOT_OBSERVED",
+      "value": null,
+      "variantSHA256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec"
+    },
+    {
+      "coverage": "SUPPLIED_DEFINITION_ONLY",
+      "error": {
+        "cause": null,
+        "context": null,
+        "diagnostics": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "exercise",
+            "line": 158
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "dispatch",
+            "line": 62
+          },
+          {
+            "file": "/m1-supplied/n03-security/operation_entry.py",
+            "function": "guard_observation",
+            "line": 406
+          },
+          {
+            "file": "/m1-supplied/n03-security/operation_entry.py",
+            "function": "require",
+            "line": 87
+          }
+        ],
+        "fullClass": "m1_definition_n03_security.EntryRefusal",
+        "message": "selected-history:security",
+        "secondaryDiagnostics": null,
+        "tracePrefix": "Traceback ",
+        "traceSuffix": "m1_definition_n03_security.EntryRefusal: selected-history:security\n"
+      },
+      "id": "n03-security",
+      "intactClass": "{module}.EntryRefusal",
+      "intactMessage": "selected-history:security",
+      "kind": "refusal",
+      "missingRefusal": "missing-refusal:n03-security",
+      "module": "m1_definition_n03_security",
+      "mutation": null,
+      "operation": "raw-security",
+      "status": "REFUSED",
+      "traceDerivedFrom": "FROZEN_SOURCE_LITERALS_AND_CALL_STRUCTURE_ONLY_NOT_OBSERVED",
+      "value": null,
+      "variantSHA256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec"
+    },
+    {
+      "coverage": "SUPPLIED_DEFINITION_ONLY",
+      "error": {
+        "cause": null,
+        "context": null,
+        "diagnostics": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "exercise",
+            "line": 158
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "dispatch",
+            "line": 62
+          },
+          {
+            "file": "/m1-supplied/n04-environment/operation_entry.py",
+            "function": "guard_observation",
+            "line": 420
+          },
+          {
+            "file": "/m1-supplied/n04-environment/operation_entry.py",
+            "function": "require",
+            "line": 87
+          }
+        ],
+        "fullClass": "m1_definition_n04_environment.EntryRefusal",
+        "message": "selected-history:private-environment-cwd",
+        "secondaryDiagnostics": null,
+        "tracePrefix": "Traceback ",
+        "traceSuffix": "m1_definition_n04_environment.EntryRefusal: selected-history:private-environment-cwd\n"
+      },
+      "id": "n04-environment",
+      "intactClass": "{module}.EntryRefusal",
+      "intactMessage": "selected-history:private-environment-cwd",
+      "kind": "refusal",
+      "missingRefusal": "missing-refusal:n04-environment",
+      "module": "m1_definition_n04_environment",
+      "mutation": null,
+      "operation": "raw-env",
+      "status": "REFUSED",
+      "traceDerivedFrom": "FROZEN_SOURCE_LITERALS_AND_CALL_STRUCTURE_ONLY_NOT_OBSERVED",
+      "value": null,
+      "variantSHA256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec"
+    },
+    {
+      "coverage": "SUPPLIED_DEFINITION_ONLY",
+      "error": {
+        "cause": null,
+        "context": null,
+        "diagnostics": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "exercise",
+            "line": 158
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "dispatch",
+            "line": 62
+          },
+          {
+            "file": "/m1-supplied/n05-named-ro/operation_entry.py",
+            "function": "guard_observation",
+            "line": 442
+          },
+          {
+            "file": "/m1-supplied/n05-named-ro/operation_entry.py",
+            "function": "require",
+            "line": 87
+          }
+        ],
+        "fullClass": "m1_definition_n05_named_ro.EntryRefusal",
+        "message": "selected-history:named-ro-mount",
+        "secondaryDiagnostics": null,
+        "tracePrefix": "Traceback ",
+        "traceSuffix": "m1_definition_n05_named_ro.EntryRefusal: selected-history:named-ro-mount\n"
+      },
+      "id": "n05-named-ro",
+      "intactClass": "{module}.EntryRefusal",
+      "intactMessage": "selected-history:named-ro-mount",
+      "kind": "refusal",
+      "missingRefusal": "missing-refusal:n05-named-ro",
+      "module": "m1_definition_n05_named_ro",
+      "mutation": null,
+      "operation": "raw-named-ro",
+      "status": "REFUSED",
+      "traceDerivedFrom": "FROZEN_SOURCE_LITERALS_AND_CALL_STRUCTURE_ONLY_NOT_OBSERVED",
+      "value": null,
+      "variantSHA256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec"
+    },
+    {
+      "coverage": "SUPPLIED_DEFINITION_ONLY",
+      "error": {
+        "cause": null,
+        "context": null,
+        "diagnostics": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "run_controls",
+            "line": 202
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "exercise",
+            "line": 170
+          }
+        ],
+        "fullClass": "builtins.AssertionError",
+        "message": "missing-refusal:n05-ro-omission",
+        "secondaryDiagnostics": null,
+        "tracePrefix": "Traceback ",
+        "traceSuffix": "AssertionError: missing-refusal:n05-ro-omission\n"
+      },
+      "id": "n05-ro-omission",
+      "intactClass": "{module}.EntryRefusal",
+      "intactMessage": "selected-history:named-ro-mount",
+      "kind": "fault",
+      "missingRefusal": "missing-refusal:n05-ro-omission",
+      "module": "m1_definition_n05_ro_omission",
+      "mutation": {
+        "id": "named-ro",
+        "kind": "targeted",
+        "lineCountPreserved": true,
+        "new": "    pass\n",
+        "occurrences": 1,
+        "old": "    require(all(p in mounts and all('ro' in flags for flags in mounts[p]) and\n                os.statvfs(p).f_flag & os.ST_RDONLY for p in readonly), 'selected-history:named-ro-mount')",
+        "startLine": 442
+      },
+      "operation": "raw-named-ro",
+      "status": "KILLED",
+      "traceDerivedFrom": "FROZEN_SOURCE_LITERALS_AND_CALL_STRUCTURE_ONLY_NOT_OBSERVED",
+      "value": null,
+      "variantSHA256": "f960748559c3a762dc1763d6ca7fd00827702d3f78d5c20b6dcf4c85079a36ac"
+    },
+    {
+      "coverage": "SUPPLIED_DEFINITION_ONLY",
+      "error": {
+        "cause": null,
+        "context": null,
+        "diagnostics": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "exercise",
+            "line": 158
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "dispatch",
+            "line": 62
+          },
+          {
+            "file": "/m1-supplied/n06-unexpected-rw/operation_entry.py",
+            "function": "guard_observation",
+            "line": 438
+          },
+          {
+            "file": "/m1-supplied/n06-unexpected-rw/operation_entry.py",
+            "function": "require",
+            "line": 87
+          }
+        ],
+        "fullClass": "m1_definition_n06_unexpected_rw.EntryRefusal",
+        "message": "selected-history:unexpected-rw-mount",
+        "secondaryDiagnostics": null,
+        "tracePrefix": "Traceback ",
+        "traceSuffix": "m1_definition_n06_unexpected_rw.EntryRefusal: selected-history:unexpected-rw-mount\n"
+      },
+      "id": "n06-unexpected-rw",
+      "intactClass": "{module}.EntryRefusal",
+      "intactMessage": "selected-history:unexpected-rw-mount",
+      "kind": "refusal",
+      "missingRefusal": "missing-refusal:n06-unexpected-rw",
+      "module": "m1_definition_n06_unexpected_rw",
+      "mutation": null,
+      "operation": "raw-rw",
+      "status": "REFUSED",
+      "traceDerivedFrom": "FROZEN_SOURCE_LITERALS_AND_CALL_STRUCTURE_ONLY_NOT_OBSERVED",
+      "value": null,
+      "variantSHA256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec"
+    },
+    {
+      "coverage": "SUPPLIED_DEFINITION_ONLY",
+      "error": {
+        "cause": null,
+        "context": null,
+        "diagnostics": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "exercise",
+            "line": 158
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "dispatch",
+            "line": 64
+          },
+          {
+            "file": "/m1-supplied/l01-alias-cycle/operation_entry.py",
+            "function": "expected_alias_path",
+            "line": 499
+          }
+        ],
+        "fullClass": "m1_definition_l01_alias_cycle.EntryRefusal",
+        "message": "selected-history:alias-cycle",
+        "secondaryDiagnostics": null,
+        "tracePrefix": "Traceback ",
+        "traceSuffix": "m1_definition_l01_alias_cycle.EntryRefusal: selected-history:alias-cycle\n"
+      },
+      "id": "l01-alias-cycle",
+      "intactClass": "{module}.EntryRefusal",
+      "intactMessage": "selected-history:alias-cycle",
+      "kind": "refusal",
+      "missingRefusal": "missing-refusal:l01-alias-cycle",
+      "module": "m1_definition_l01_alias_cycle",
+      "mutation": null,
+      "operation": "alias-cycle",
+      "status": "REFUSED",
+      "traceDerivedFrom": "FROZEN_SOURCE_LITERALS_AND_CALL_STRUCTURE_ONLY_NOT_OBSERVED",
+      "value": null,
+      "variantSHA256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec"
+    },
+    {
+      "coverage": "SUPPLIED_DEFINITION_ONLY",
+      "error": {
+        "cause": null,
+        "context": null,
+        "diagnostics": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "run_controls",
+            "line": 202
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "exercise",
+            "line": 170
+          }
+        ],
+        "fullClass": "builtins.AssertionError",
+        "message": "missing-refusal:l01-cycle-omission",
+        "secondaryDiagnostics": null,
+        "tracePrefix": "Traceback ",
+        "traceSuffix": "AssertionError: missing-refusal:l01-cycle-omission\n"
+      },
+      "id": "l01-cycle-omission",
+      "intactClass": "{module}.EntryRefusal",
+      "intactMessage": "selected-history:alias-cycle",
+      "kind": "fault",
+      "missingRefusal": "missing-refusal:l01-cycle-omission",
+      "module": "m1_definition_l01_cycle_omission",
+      "mutation": {
+        "id": "alias",
+        "kind": "targeted",
+        "lineCountPreserved": true,
+        "new": "    return path",
+        "occurrences": 1,
+        "old": "    raise EntryRefusal('selected-history:alias-cycle')",
+        "startLine": 499
+      },
+      "operation": "alias-cycle",
+      "status": "KILLED",
+      "traceDerivedFrom": "FROZEN_SOURCE_LITERALS_AND_CALL_STRUCTURE_ONLY_NOT_OBSERVED",
+      "value": null,
+      "variantSHA256": "72090bbcb601af4f6692ff713bdcc7b10eb9ac6f0377bf51cd082f5ff0b35018"
+    },
+    {
+      "coverage": "SUPPLIED_DEFINITION_ONLY",
+      "error": {
+        "cause": null,
+        "context": {
+          "frames": [
+            {
+              "file": "/m1-supplied/e01-erofs30/operation_entry.py",
+              "function": "erofs_probe",
+              "line": 456
+            },
+            {
+              "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/supplied_adapter.py",
+              "function": "open",
+              "line": 117
+            }
+          ],
+          "fullClass": "builtins.PermissionError",
+          "message": "[Errno 13] supplied-open-refusal"
+        },
+        "diagnostics": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "exercise",
+            "line": 158
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "dispatch",
+            "line": 66
+          },
+          {
+            "file": "/m1-supplied/e01-erofs30/operation_entry.py",
+            "function": "erofs_probe",
+            "line": 466
+          },
+          {
+            "file": "/m1-supplied/e01-erofs30/operation_entry.py",
+            "function": "propagate",
+            "line": 115
+          },
+          {
+            "file": "/m1-supplied/e01-erofs30/operation_entry.py",
+            "function": "erofs_probe",
+            "line": 458
+          },
+          {
+            "file": "/m1-supplied/e01-erofs30/operation_entry.py",
+            "function": "require",
+            "line": 87
+          }
+        ],
+        "fullClass": "m1_definition_e01_erofs30.EntryRefusal",
+        "message": "selected-history:erofs30",
+        "secondaryDiagnostics": null,
+        "tracePrefix": "Traceback ",
+        "traceSuffix": "m1_definition_e01_erofs30.EntryRefusal: selected-history:erofs30\n"
+      },
+      "id": "e01-erofs30",
+      "intactClass": "{module}.EntryRefusal",
+      "intactMessage": "selected-history:erofs30",
+      "kind": "refusal",
+      "missingRefusal": "missing-refusal:e01-erofs30",
+      "module": "m1_definition_e01_erofs30",
+      "mutation": null,
+      "operation": "erofs",
+      "status": "REFUSED",
+      "traceDerivedFrom": "FROZEN_SOURCE_LITERALS_AND_CALL_STRUCTURE_ONLY_NOT_OBSERVED",
+      "value": null,
+      "variantSHA256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec"
+    },
+    {
+      "coverage": "SUPPLIED_DEFINITION_ONLY",
+      "error": {
+        "cause": null,
+        "context": null,
+        "diagnostics": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "run_controls",
+            "line": 202
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "exercise",
+            "line": 170
+          }
+        ],
+        "fullClass": "builtins.AssertionError",
+        "message": "missing-refusal:e01-errno-omission",
+        "secondaryDiagnostics": null,
+        "tracePrefix": "Traceback ",
+        "traceSuffix": "AssertionError: missing-refusal:e01-errno-omission\n"
+      },
+      "id": "e01-errno-omission",
+      "intactClass": "{module}.EntryRefusal",
+      "intactMessage": "selected-history:erofs30",
+      "kind": "fault",
+      "missingRefusal": "missing-refusal:e01-errno-omission",
+      "module": "m1_definition_e01_errno_omission",
+      "mutation": {
+        "id": "erofs",
+        "kind": "targeted",
+        "lineCountPreserved": true,
+        "new": "            pass",
+        "occurrences": 1,
+        "old": "            require(error.errno == errno.EROFS, 'selected-history:erofs30')",
+        "startLine": 458
+      },
+      "operation": "erofs",
+      "status": "KILLED",
+      "traceDerivedFrom": "FROZEN_SOURCE_LITERALS_AND_CALL_STRUCTURE_ONLY_NOT_OBSERVED",
+      "value": null,
+      "variantSHA256": "94420312ecd7cc7f923ea71332bfae19418600104f980baa2403204e48cf5a9f"
+    },
+    {
+      "coverage": "SUPPLIED_DEFINITION_ONLY",
+      "error": {
+        "cause": null,
+        "context": null,
+        "diagnostics": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "exercise",
+            "line": 158
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "dispatch",
+            "line": 70
+          },
+          {
+            "file": "/m1-supplied/d01-expiry/operation_entry.py",
+            "function": "deadline",
+            "line": 538
+          },
+          {
+            "file": "/m1-supplied/d01-expiry/operation_entry.py",
+            "function": "require",
+            "line": 87
+          }
+        ],
+        "fullClass": "m1_definition_d01_expiry.EntryRefusal",
+        "message": "selected-history:admission-expired",
+        "secondaryDiagnostics": null,
+        "tracePrefix": "Traceback ",
+        "traceSuffix": "m1_definition_d01_expiry.EntryRefusal: selected-history:admission-expired\n"
+      },
+      "id": "d01-expiry",
+      "intactClass": "{module}.EntryRefusal",
+      "intactMessage": "selected-history:admission-expired",
+      "kind": "refusal",
+      "missingRefusal": "missing-refusal:d01-expiry",
+      "module": "m1_definition_d01_expiry",
+      "mutation": null,
+      "operation": "deadline",
+      "status": "REFUSED",
+      "traceDerivedFrom": "FROZEN_SOURCE_LITERALS_AND_CALL_STRUCTURE_ONLY_NOT_OBSERVED",
+      "value": null,
+      "variantSHA256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec"
+    },
+    {
+      "coverage": "SUPPLIED_DEFINITION_ONLY",
+      "error": {
+        "cause": null,
+        "context": null,
+        "diagnostics": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "run_controls",
+            "line": 202
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "exercise",
+            "line": 170
+          }
+        ],
+        "fullClass": "builtins.AssertionError",
+        "message": "missing-refusal:d01-expiry-omission",
+        "secondaryDiagnostics": null,
+        "tracePrefix": "Traceback ",
+        "traceSuffix": "AssertionError: missing-refusal:d01-expiry-omission\n"
+      },
+      "id": "d01-expiry-omission",
+      "intactClass": "{module}.EntryRefusal",
+      "intactMessage": "selected-history:admission-expired",
+      "kind": "fault",
+      "missingRefusal": "missing-refusal:d01-expiry-omission",
+      "module": "m1_definition_d01_expiry_omission",
+      "mutation": {
+        "id": "deadline",
+        "kind": "targeted",
+        "lineCountPreserved": true,
+        "new": "        pass\n",
+        "occurrences": 1,
+        "old": "        require(grant['notBeforeEpochNS'] <= time.time_ns() <= grant['expiresEpochNS'],\n                'selected-history:admission-expired')",
+        "startLine": 538
+      },
+      "operation": "deadline",
+      "status": "KILLED",
+      "traceDerivedFrom": "FROZEN_SOURCE_LITERALS_AND_CALL_STRUCTURE_ONLY_NOT_OBSERVED",
+      "value": null,
+      "variantSHA256": "08a1267ccbe7842a689ca017c4bed3c854b8b9dbbb4ffc48fc3b75e2456fae42"
+    },
+    {
+      "coverage": "SUPPLIED_DEFINITION_ONLY",
+      "error": {
+        "cause": null,
+        "context": null,
+        "diagnostics": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "exercise",
+            "line": 158
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "dispatch",
+            "line": 74
+          },
+          {
+            "file": "/m1-supplied/c01-classifier/operation_entry.py",
+            "function": "validate_result",
+            "line": 505
+          },
+          {
+            "file": "/m1-supplied/c01-classifier/operation_entry.py",
+            "function": "require",
+            "line": 87
+          }
+        ],
+        "fullClass": "m1_definition_c01_classifier.EntryRefusal",
+        "message": "selected-history:terminal-state",
+        "secondaryDiagnostics": null,
+        "tracePrefix": "Traceback ",
+        "traceSuffix": "m1_definition_c01_classifier.EntryRefusal: selected-history:terminal-state\n"
+      },
+      "id": "c01-classifier",
+      "intactClass": "{module}.EntryRefusal",
+      "intactMessage": "selected-history:terminal-state",
+      "kind": "refusal",
+      "missingRefusal": "missing-refusal:c01-classifier",
+      "module": "m1_definition_c01_classifier",
+      "mutation": null,
+      "operation": "classifier",
+      "status": "REFUSED",
+      "traceDerivedFrom": "FROZEN_SOURCE_LITERALS_AND_CALL_STRUCTURE_ONLY_NOT_OBSERVED",
+      "value": null,
+      "variantSHA256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec"
+    },
+    {
+      "coverage": "SUPPLIED_DEFINITION_ONLY",
+      "error": {
+        "cause": null,
+        "context": null,
+        "diagnostics": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "run_controls",
+            "line": 202
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "exercise",
+            "line": 170
+          }
+        ],
+        "fullClass": "builtins.AssertionError",
+        "message": "missing-refusal:c01-classifier-omission",
+        "secondaryDiagnostics": null,
+        "tracePrefix": "Traceback ",
+        "traceSuffix": "AssertionError: missing-refusal:c01-classifier-omission\n"
+      },
+      "id": "c01-classifier-omission",
+      "intactClass": "{module}.EntryRefusal",
+      "intactMessage": "selected-history:terminal-state",
+      "kind": "fault",
+      "missingRefusal": "missing-refusal:c01-classifier-omission",
+      "module": "m1_definition_c01_classifier_omission",
+      "mutation": {
+        "id": "classifier",
+        "kind": "targeted",
+        "lineCountPreserved": true,
+        "new": "    pass\n\n\n\n\n\n\n\n\n\n",
+        "occurrences": 1,
+        "old": "    require(type(result) is dict and result is boundary.operation_terminal\n        and type(assessment) is dict and result.get('operationStatus') == 'CAPTURED_UNASSESSED'\n        and type(result.get('managerExit')) is int and result['managerExit'] == 0\n        and type(result.get('rawToolReturncode')) is int and result['rawToolReturncode'] == 0\n        and type(assessment.get('assessmentExit')) is int and assessment['assessmentExit'] == 2\n        and assessment.get('accepted') is False and assessment.get('envelope') == 'UNASSESSED'\n        and assessment.get('history') == result.get('history') == 'UNASSESSED'\n        and assessment.get('fullClass') == 'history_core.HistoryUnassessed'\n        and assessment.get('message') == 'history-oracle-absent'\n        and result.get('finalizationIssues') == [] and result.get('terminalRecordFailure') is None,\n        'selected-history:terminal-state')",
+        "startLine": 505
+      },
+      "operation": "classifier",
+      "status": "KILLED",
+      "traceDerivedFrom": "FROZEN_SOURCE_LITERALS_AND_CALL_STRUCTURE_ONLY_NOT_OBSERVED",
+      "value": null,
+      "variantSHA256": "dfdd8584758490632d064b4a6d9203305acd3159ed9419084bc1f2fc9c1f30ec"
+    },
+    {
+      "coverage": "SUPPLIED_DEFINITION_ONLY",
+      "error": {
+        "cause": null,
+        "context": null,
+        "diagnostics": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "exercise",
+            "line": 158
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "dispatch",
+            "line": 76
+          },
+          {
+            "file": "/m1-supplied/o01-output-entry/operation_entry.py",
+            "function": "output_audit",
+            "line": 476
+          },
+          {
+            "file": "/m1-supplied/o01-output-entry/operation_entry.py",
+            "function": "require",
+            "line": 87
+          }
+        ],
+        "fullClass": "m1_definition_o01_output_entry.EntryRefusal",
+        "message": "selected-history:unexpected-output-entry",
+        "secondaryDiagnostics": null,
+        "tracePrefix": "Traceback ",
+        "traceSuffix": "m1_definition_o01_output_entry.EntryRefusal: selected-history:unexpected-output-entry\n"
+      },
+      "id": "o01-output-entry",
+      "intactClass": "{module}.EntryRefusal",
+      "intactMessage": "selected-history:unexpected-output-entry",
+      "kind": "refusal",
+      "missingRefusal": "missing-refusal:o01-output-entry",
+      "module": "m1_definition_o01_output_entry",
+      "mutation": null,
+      "operation": "output-extra",
+      "status": "REFUSED",
+      "traceDerivedFrom": "FROZEN_SOURCE_LITERALS_AND_CALL_STRUCTURE_ONLY_NOT_OBSERVED",
+      "value": null,
+      "variantSHA256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec"
+    },
+    {
+      "coverage": "SUPPLIED_DEFINITION_ONLY",
+      "error": {
+        "cause": null,
+        "context": null,
+        "diagnostics": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "run_controls",
+            "line": 202
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "exercise",
+            "line": 170
+          }
+        ],
+        "fullClass": "builtins.AssertionError",
+        "message": "missing-refusal:o01-output-omission",
+        "secondaryDiagnostics": null,
+        "tracePrefix": "Traceback ",
+        "traceSuffix": "AssertionError: missing-refusal:o01-output-omission\n"
+      },
+      "id": "o01-output-omission",
+      "intactClass": "{module}.EntryRefusal",
+      "intactMessage": "selected-history:unexpected-output-entry",
+      "kind": "fault",
+      "missingRefusal": "missing-refusal:o01-output-omission",
+      "module": "m1_definition_o01_output_omission",
+      "mutation": {
+        "id": "output",
+        "kind": "targeted",
+        "lineCountPreserved": true,
+        "new": "        pass",
+        "occurrences": 1,
+        "old": "        require(path.name in allowed, 'selected-history:unexpected-output-entry')",
+        "startLine": 476
+      },
+      "operation": "output-extra",
+      "status": "KILLED",
+      "traceDerivedFrom": "FROZEN_SOURCE_LITERALS_AND_CALL_STRUCTURE_ONLY_NOT_OBSERVED",
+      "value": null,
+      "variantSHA256": "3c8b15a7733fcee4a25402a3f3ce3636469cfa50eccfab4b0d01b7ffd9de72e4"
+    },
+    {
+      "coverage": "SUPPLIED_DEFINITION_ONLY",
+      "error": {
+        "cause": null,
+        "context": null,
+        "diagnostics": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "exercise",
+            "line": 158
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+            "function": "dispatch",
+            "line": 78
+          },
+          {
+            "file": "/m1-supplied/s01-unissued-state/operation_entry.py",
+            "function": "consume",
+            "line": 774
+          },
+          {
+            "file": "/m1-supplied/s01-unissued-state/operation_entry.py",
+            "function": "require",
+            "line": 87
+          }
+        ],
+        "fullClass": "m1_definition_s01_unissued_state.EntryRefusal",
+        "message": "selected-history:entry-state-once",
+        "secondaryDiagnostics": null,
+        "tracePrefix": "Traceback ",
+        "traceSuffix": "m1_definition_s01_unissued_state.EntryRefusal: selected-history:entry-state-once\n"
+      },
+      "id": "s01-unissued-state",
+      "intactClass": "{module}.EntryRefusal",
+      "intactMessage": "selected-history:entry-state-once",
+      "kind": "refusal",
+      "missingRefusal": "missing-refusal:s01-unissued-state",
+      "module": "m1_definition_s01_unissued_state",
+      "mutation": null,
+      "operation": "unissued",
+      "status": "REFUSED",
+      "traceDerivedFrom": "FROZEN_SOURCE_LITERALS_AND_CALL_STRUCTURE_ONLY_NOT_OBSERVED",
+      "value": null,
+      "variantSHA256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec"
+    },
+    {
+      "coverage": "SUPPLIED_DEFINITION_ONLY",
+      "error": null,
+      "id": "r00-restored",
+      "intactClass": null,
+      "intactMessage": null,
+      "kind": "restored",
+      "missingRefusal": "missing-refusal:r00-restored",
+      "module": "m1_definition_r00_restored",
+      "mutation": null,
+      "operation": "baseline",
+      "status": "RESTORED",
+      "traceDerivedFrom": "FROZEN_SOURCE_LITERALS_AND_CALL_STRUCTURE_ONLY_NOT_OBSERVED",
+      "value": {
+        "aliasResolver": true,
+        "classifier": true,
+        "decoder": true,
+        "exactKeys": true,
+        "outputAudit": true,
+        "realRead": true,
+        "realWriterAck": true,
+        "suppliedDeadline": true,
+        "suppliedEROFS": true,
+        "suppliedRawGuard": true,
+        "syntheticChain": true,
+        "types": true
+      },
+      "variantSHA256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec"
+    }
+  ],
+  "faultCount": 12,
+  "fullEntryInvoked": false,
+  "functionCallCountLimit": "Top-level selected calls only; nested helper/FD calls and constructor calls are not included. No observed call count.",
+  "history": "UNASSESSED",
+  "intactRefusals": 24,
+  "noOldCohort": true,
+  "plannedTopLevelSelectedFunctionCalls": 75,
+  "productionOracleApproval": null,
+  "sourceSHA256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec",
+  "tier": "SUPPLIED_DEFINITIONS_AND_OWNED_REAL_FDS_ONLY"
+}

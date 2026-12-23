@@ -1,0 +1,11 @@
+worktree: t3-532d34c8
+branch: t3/land-use-context-geography-correction
+HEAD: 417931df11009dc080329887ac3419ad94003b05
+HEAD on a remote: no
+
+On branch t3/land-use-context-geography-correction
+Untracked files:
+  (use "git add <file>..." to include in what will be committed)
+	docs/reviews/2026-10-17-m1-selected-history-operation-design/
+
+nothing added to commit but untracked files present (use "git add" to track)

@@ -1,0 +1,76 @@
+{
+  "anchors": [
+    {
+      "id": "C03-type-omission",
+      "line": 90,
+      "lineCountPreserved": true,
+      "new": "    pass\n\n",
+      "occurrences": 1,
+      "old": "    if type(left) is not type(right):\n        return False\n",
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/strict_reader.py",
+      "variantSHA256": "5c2722875e13f57b895d7a56a9fb14b47cd5d2eff17c8b1811fadff9ad20ef92"
+    },
+    {
+      "id": "H04-later-close-omission",
+      "line": 41,
+      "lineCountPreserved": true,
+      "new": "    for operation, action in (item for item in actions if item[0] != 'fd.second'):\n",
+      "occurrences": 1,
+      "old": "    for operation, action in actions:\n",
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_finalization.py",
+      "variantSHA256": "08cd1a276025599fd23a1ef92e4f82fcf8ecd148131d6a21d741d9837a1cf7e9"
+    },
+    {
+      "id": "H05-primary-replacement",
+      "line": 63,
+      "lineCountPreserved": true,
+      "new": "        raise secondary  # Omitted primary preservation only.\n",
+      "occurrences": 1,
+      "old": "        raise BaseException.with_traceback(primary, saved_tb) from secondary  # ORIGIN:preserve-primary\n",
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_finalization.py",
+      "variantSHA256": "2fee235e07e34f3f3bf23375b6bac9597d4d97d913fbf34c864905c243748b4a"
+    },
+    {
+      "id": "H06-foreign-deletion",
+      "line": 69,
+      "lineCountPreserved": true,
+      "new": "    pass\n\n",
+      "occurrences": 1,
+      "old": "    if sys.modules.get(name) is not module:\n        raise refusal  # ORIGIN:foreign-registry-refusal\n",
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_finalization.py",
+      "variantSHA256": "ffb67afc8ceaacc1cc4b522ea09820c69f379bac5b18a2605daa764a33325597"
+    },
+    {
+      "id": "R08-message-omission",
+      "line": 63,
+      "lineCountPreserved": true,
+      "new": "    for key in ('fullClass', 'frames', 'suppressContext'):\n",
+      "occurrences": 1,
+      "old": "    for key in ('fullClass', 'message', 'frames', 'suppressContext'):\n",
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_reader.py",
+      "variantSHA256": "cd93d2f5e76e8fad771246541a589f2e20463af7ad3ed1dd1b099fb9a0c1c372"
+    },
+    {
+      "id": "R09-type-omission",
+      "line": 28,
+      "lineCountPreserved": true,
+      "new": "    pass\n",
+      "occurrences": 1,
+      "old": "    require(type(value) is type(wanted), reason + ':type')\n",
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_reader.py",
+      "variantSHA256": "f84b333a5aea6ceed43e5de515a155b18ee2fb6b3c99fd8e767d889746b7d9b1"
+    },
+    {
+      "id": "O02-comparison-omission",
+      "line": 119,
+      "lineCountPreserved": true,
+      "new": "        if row['id'] != expected['id'] or row['status'] != expected['status'] or row['value'] != expected['value']:\n",
+      "occurrences": 1,
+      "old": "        if row['id'] != expected['id'] or row['status'] != expected['status'] or not reader.same(row['value'], expected['value']):\n",
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/reader_controls.py",
+      "variantSHA256": "dfa19cc5c6d6559934ac3b84d23d70b2303a3e1936a20c2c26de5b76db15d048"
+    }
+  ],
+  "count": 7,
+  "sourceOnly": true
+}

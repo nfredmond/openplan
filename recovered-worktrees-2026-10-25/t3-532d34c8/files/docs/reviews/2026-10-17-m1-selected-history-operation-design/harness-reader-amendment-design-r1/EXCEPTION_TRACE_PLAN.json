@@ -1,0 +1,51 @@
+{
+  "actualReaderSHA256": "79fe13a03cd2c6013b33469cc47d4598c278b5536a4046b667228e808c07a2fd",
+  "cleanupDiagnostics": "Ordered operation/fullClass/complete message/actual frames/nested issues plus original-primary chain. No generic exit kill.",
+  "completeFutureHarnessFrames": "UNASSIGNED_BEFORE_SOURCE_IMPLEMENTATION",
+  "existingR2Reasons": [
+    "definition-report:chain:supplied-nested-type",
+    "reader-outcome:identity",
+    "reader-outcome:class-message-frames"
+  ],
+  "expectedRawFormatting": "Fully qualified structured classes; built-in raw traceback display names stay separately literal.",
+  "guardLocations": [
+    {
+      "function": "require",
+      "line": 23,
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_reader.py",
+      "sourceLine": "        raise ReportRefusal(reason)"
+    },
+    {
+      "function": "exact",
+      "line": 28,
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_reader.py",
+      "sourceLine": "    require(type(value) is type(wanted), reason + ':type')"
+    },
+    {
+      "function": "exact",
+      "line": 38,
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_reader.py",
+      "sourceLine": "        require(value == wanted, reason + ':value')"
+    },
+    {
+      "function": "error_view",
+      "line": 65,
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_reader.py",
+      "sourceLine": "    raw_trace(value['rawTraceback'], wanted, reason)"
+    },
+    {
+      "function": "error_view",
+      "line": 67,
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_reader.py",
+      "sourceLine": "    error_view(value['context'], wanted['context'], reason + ':context')"
+    },
+    {
+      "function": "finalization",
+      "line": 132,
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_reader.py",
+      "sourceLine": "    terminal(value['terminal'], expected['terminal'], reason + ':terminal')"
+    }
+  ],
+  "scope": "No observed trace learning; no simulated frame claims presented as old actual report facts.",
+  "sourceOnly": true
+}

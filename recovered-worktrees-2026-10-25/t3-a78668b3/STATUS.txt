@@ -1,0 +1,24 @@
+worktree: t3-a78668b3
+branch: t3/deadline-alert-staged-conflict-key
+HEAD: c16fea6c1b5029ade8d9c089a834706fd2f1b5bd
+HEAD on a remote: yes
+
+On branch t3/deadline-alert-staged-conflict-key
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+	modified:   docs/reviews/2026-10-18-grant-deadline-alerts/STATUS.md
+	modified:   openplan/src/app/api/cron/sweep-deadlines/route.ts
+	modified:   openplan/src/lib/notifications/work.ts
+	modified:   openplan/src/test/grant-deadline-changes-rls.test.ts
+	modified:   openplan/src/test/grant-deadline-notifications.test.ts
+	modified:   openplan/src/test/helpers/fake-work-notification-tables.ts
+	modified:   openplan/src/test/work-deadline-cron-route.test.ts
+	modified:   openplan/src/test/work-notification-sweep.test.ts
+	modified:   openplan/supabase/migrations/20261018000001_grant_deadline_changes.sql
+
+Untracked files:
+  (use "git add <file>..." to include in what will be committed)
+	docs/reviews/2026-10-18-grant-deadline-alerts/20261018000004_work_notification_kind_activation.sql
+
+no changes added to commit (use "git add" and/or "git commit -a")

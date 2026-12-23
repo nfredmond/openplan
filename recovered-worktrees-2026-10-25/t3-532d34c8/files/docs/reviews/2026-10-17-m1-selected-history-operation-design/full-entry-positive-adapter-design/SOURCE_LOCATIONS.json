@@ -1,0 +1,180 @@
+{
+  "locations": [
+    {
+      "line": 127,
+      "literalSourceLine": "def read_file(path, limit, deadline, expected=None, retain=True, private=False, canonical=True):",
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/operation_entry.py",
+      "sha256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec"
+    },
+    {
+      "line": 181,
+      "literalSourceLine": "class RecordStore:",
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/operation_entry.py",
+      "sha256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec"
+    },
+    {
+      "line": 239,
+      "literalSourceLine": "def observe():",
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/operation_entry.py",
+      "sha256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec"
+    },
+    {
+      "line": 284,
+      "literalSourceLine": "def load_chain(bindings, deadline):",
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/operation_entry.py",
+      "sha256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec"
+    },
+    {
+      "line": 397,
+      "literalSourceLine": "def guard_observation(raw, chain, baseline_mounts, readonly):",
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/operation_entry.py",
+      "sha256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec"
+    },
+    {
+      "line": 469,
+      "literalSourceLine": "def output_audit():",
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/operation_entry.py",
+      "sha256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec"
+    },
+    {
+      "line": 502,
+      "literalSourceLine": "def validate_result(result, boundary):",
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/operation_entry.py",
+      "sha256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec"
+    },
+    {
+      "line": 557,
+      "literalSourceLine": "    def verify_modules(self):",
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/operation_entry.py",
+      "sha256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec"
+    },
+    {
+      "line": 575,
+      "literalSourceLine": "    def snapshot(self, stage):",
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/operation_entry.py",
+      "sha256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec"
+    },
+    {
+      "line": 661,
+      "literalSourceLine": "def _run_bound_entry(bindings, issue, consume_identity):",
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/operation_entry.py",
+      "sha256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec"
+    },
+    {
+      "line": 702,
+      "literalSourceLine": "        for name in MODULES:",
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/operation_entry.py",
+      "sha256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec"
+    },
+    {
+      "line": 708,
+      "literalSourceLine": "            exec(compile(source_bytes[module.__file__], module.__file__, 'exec'), vars(module))",
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/operation_entry.py",
+      "sha256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec"
+    },
+    {
+      "line": 735,
+      "literalSourceLine": "        complete = (primary is None and not issues and result_valid",
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/operation_entry.py",
+      "sha256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec"
+    },
+    {
+      "line": 765,
+      "literalSourceLine": "def private_entry_pair():",
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/operation_entry.py",
+      "sha256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec"
+    },
+    {
+      "line": 802,
+      "literalSourceLine": "run_operation, consume_entry_state = private_entry_pair()",
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/operation_entry.py",
+      "sha256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec"
+    },
+    {
+      "line": 50,
+      "literalSourceLine": "    consume_entry_state(boundary, capture_after_separate_root_admission)",
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/operation_caller.py",
+      "sha256": "26e630898ccf12a5bf95eed13cee2c41cf359740cfd3302e1b5f3242dae0b971"
+    },
+    {
+      "line": 88,
+      "literalSourceLine": "        boundary.verify_initial_admission()",
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/operation_caller.py",
+      "sha256": "26e630898ccf12a5bf95eed13cee2c41cf359740cfd3302e1b5f3242dae0b971"
+    },
+    {
+      "line": 92,
+      "literalSourceLine": "        archive.path_metadata(expected)",
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/operation_caller.py",
+      "sha256": "26e630898ccf12a5bf95eed13cee2c41cf359740cfd3302e1b5f3242dae0b971"
+    },
+    {
+      "line": 102,
+      "literalSourceLine": "        returned = capture.capture_once(list(core.FIXED_ARGV), boundary.environment,",
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/operation_caller.py",
+      "sha256": "26e630898ccf12a5bf95eed13cee2c41cf359740cfd3302e1b5f3242dae0b971"
+    },
+    {
+      "line": 111,
+      "literalSourceLine": "            core.assess_production(None, None)",
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/operation_caller.py",
+      "sha256": "26e630898ccf12a5bf95eed13cee2c41cf359740cfd3302e1b5f3242dae0b971"
+    },
+    {
+      "line": 127,
+      "literalSourceLine": "                attempt('archive.postparse-readback', final_archive_readback)",
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/operation_caller.py",
+      "sha256": "26e630898ccf12a5bf95eed13cee2c41cf359740cfd3302e1b5f3242dae0b971"
+    },
+    {
+      "line": 131,
+      "literalSourceLine": "            attempt('archive.close', lambda: os.close(fd))",
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/operation_caller.py",
+      "sha256": "26e630898ccf12a5bf95eed13cee2c41cf359740cfd3302e1b5f3242dae0b971"
+    },
+    {
+      "line": 140,
+      "literalSourceLine": "    if missing:  # M1 oracle-presence fence, before any stream access.",
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/history_core.py",
+      "sha256": "f030a173c7bddcb7ed2bb0ec1d57e2adb09cd7e9118137552f7b611c04fad26d"
+    },
+    {
+      "line": 161,
+      "literalSourceLine": "def assess_production(stream, oracle_bytes):",
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/history_core.py",
+      "sha256": "f030a173c7bddcb7ed2bb0ec1d57e2adb09cd7e9118137552f7b611c04fad26d"
+    },
+    {
+      "line": 29,
+      "literalSourceLine": "def capture_once(argv, environment, deadline, record, chunk_size):",
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/history_stream_capture.py",
+      "sha256": "9d15d5edd87eb3cd578ed80fb8e21660262bbbef0e134572f4dfbd889992f53f"
+    },
+    {
+      "line": 63,
+      "literalSourceLine": "        process = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,",
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/history_stream_capture.py",
+      "sha256": "9d15d5edd87eb3cd578ed80fb8e21660262bbbef0e134572f4dfbd889992f53f"
+    },
+    {
+      "line": 114,
+      "literalSourceLine": "        terminal = {'pid': process.pid if process else None,",
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/history_stream_capture.py",
+      "sha256": "9d15d5edd87eb3cd578ed80fb8e21660262bbbef0e134572f4dfbd889992f53f"
+    },
+    {
+      "line": 31,
+      "literalSourceLine": "def path_metadata(expected):",
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/archive_checks.py",
+      "sha256": "43e1d48440a8b59dd7735577c2be88a10d41e9956d70a8ce6a6f5f6fc5ff748b"
+    },
+    {
+      "line": 54,
+      "literalSourceLine": "def binary_readback(fd, expected, expected_sha, deadline):",
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/archive_checks.py",
+      "sha256": "43e1d48440a8b59dd7735577c2be88a10d41e9956d70a8ce6a6f5f6fc5ff748b"
+    }
+  ],
+  "parsed": false,
+  "sourceOnly": true
+}

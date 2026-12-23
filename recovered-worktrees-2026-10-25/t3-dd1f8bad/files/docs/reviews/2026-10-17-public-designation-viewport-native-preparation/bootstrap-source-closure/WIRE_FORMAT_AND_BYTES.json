@@ -1,0 +1,59 @@
+{
+  "state": "PROPOSED_SOURCE_CONTRACT_NO_CONSUMER_OR_NATIVE_RESULT",
+  "existingExpectedResultsSHA256": "7c49a577b5d52dd779c3e3a7e9c9d960372ce88690db83bafcf11c06f6b1337c",
+  "selectedProducer": null,
+  "finalWireFormatDisposed": false,
+  "proposalForROOTReview": {
+    "encoding": "UTF-8",
+    "framing": "one JSON object and LF per returned native row; per-case framing still requires disposition",
+    "keys": [
+      "id",
+      "feature_index",
+      "geometry_geojson",
+      "properties",
+      "matched_count"
+    ],
+    "id": "UUID string or null",
+    "feature_index": "JSON integer or null; no bool/string coercion",
+    "geometry_geojson": "JSON object or null",
+    "properties": "JSON object or null",
+    "matched_count": "nonnegative canonical decimal ASCII STRING, preserving native int8 exactly; no float or JS Number conversion",
+    "sentinel": "id,feature_index,geometry_geojson,properties all null; count string remains exact",
+    "order": "retain observed native row order; no consumer sorting; single-call observation is not outer ORDER BY guarantee"
+  },
+  "generalRPCResponseBound": null,
+  "reason": "Geometry and JSONB properties have no schema byte ceiling. Producer spacing/framing and literal synthetic property keys are not fixed. Frozen E/F property descriptors are prose, not serialized bytes.",
+  "conditionalConservativeBudgetNotAnApprovedFixture": {
+    "assumptions": [
+      "UUID string38 bytes including quotes",
+      "nonnegative int4 at most10 decimal bytes",
+      "each geometry JSON value at most128 UTF-8 bytes",
+      "each properties JSON value at most128 UTF-8 bytes",
+      "nonnegative int8 decimal STRING at most21 bytes including quotes",
+      "five fixed key names total54 ASCII bytes",
+      "top-level jsonb-style spaces9 and LF1 byte; no driver notice/header/array framing included"
+    ],
+    "fixedKeyAndPunctuationBytes": 75,
+    "uuidBytes": 38,
+    "int4Bytes": 10,
+    "geometryValueBytes": 128,
+    "propertyValueBytes": 128,
+    "int8StringBytes": 21,
+    "topSpacesAndLFBytes": 10,
+    "perRowBytes": 410,
+    "complete1000RowsBytes": 410000,
+    "complete1001RowsBytes": 410410,
+    "oldProposedStreamAllowanceBytes": 262144,
+    "allowanceAdmitted": false,
+    "capIncreaseAuthorized": false,
+    "actualObservedBytes": null
+  },
+  "requiredBeforeConsumer": [
+    "Pin actual producer/version/argv and no-header/no-notice framing as source first",
+    "Choose literal fixture property representation without changing declared identities or expected sets",
+    "Account complete cap responses, sentinel, case framing, repeated calls and separate diagnostics",
+    "Refuse partial/truncated streams; no count-only substitute when complete draw expected",
+    "Keep PostgREST/SDK bigint conversion and row limits outside native SQL proof"
+  ],
+  "executed": false
+}

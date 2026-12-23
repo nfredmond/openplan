@@ -1,0 +1,4240 @@
+{
+  "actualFullEntryPositive": "REQUIRED_UNPROVED",
+  "cases": {
+    "E01-early-binding": {
+      "afterRunRefusal": null,
+      "error": {
+        "cause": {
+          "cause": null,
+          "context": null,
+          "diagnostics": {
+            "issues": [
+              {
+                "error": {
+                  "frames": [
+                    {
+                      "file": "/m1-gap/E01-early-binding/operation_entry.py",
+                      "function": "attempt",
+                      "line": 102
+                    },
+                    {
+                      "file": "/m1-gap/E01-early-binding/operation_entry.py",
+                      "function": "<lambda>",
+                      "line": 730
+                    },
+                    {
+                      "file": "/m1-gap/E01-early-binding/operation_entry.py",
+                      "function": "require",
+                      "line": 87
+                    }
+                  ],
+                  "fullClass": "operation_entry.EntryRefusal",
+                  "message": "selected-history:final-source-not-admitted",
+                  "traceClass": "operation_entry.EntryRefusal",
+                  "tracePrefix": "Traceback (most recent call last):\n"
+                },
+                "operation": "entry.final-source-not-admitted"
+              }
+            ],
+            "terminal": {
+              "ackNames": [
+                "entry.intent.json",
+                "entry.raw.final.json",
+                "entry.raw.initial.json"
+              ],
+              "ackTier": "ACTUAL_TEST_FD",
+              "issues": [
+                {
+                  "error": {
+                    "frames": [
+                      {
+                        "file": "/m1-gap/E01-early-binding/operation_entry.py",
+                        "function": "attempt",
+                        "line": 102
+                      },
+                      {
+                        "file": "/m1-gap/E01-early-binding/operation_entry.py",
+                        "function": "<lambda>",
+                        "line": 730
+                      },
+                      {
+                        "file": "/m1-gap/E01-early-binding/operation_entry.py",
+                        "function": "require",
+                        "line": 87
+                      }
+                    ],
+                    "fullClass": "operation_entry.EntryRefusal",
+                    "message": "selected-history:final-source-not-admitted",
+                    "traceClass": "operation_entry.EntryRefusal",
+                    "tracePrefix": "Traceback (most recent call last):\n"
+                  },
+                  "operation": "entry.final-source-not-admitted"
+                }
+              ],
+              "literals": {
+                "accepted": false,
+                "assessmentExit": null,
+                "history": "UNASSESSED",
+                "managerExit": 1,
+                "operationStatus": "FAILED",
+                "operationTerminal": null,
+                "parentCustodyAndLockTerminal": "ROOT_OUTER_REQUIRED_NOT_SELF_ATTESTED",
+                "productionOracleApproval": null,
+                "rawCaptureTerminal": null,
+                "rawToolReturncode": null,
+                "recordCallbackFailures": {},
+                "retry": false,
+                "snapshotProgress": {},
+                "terminalRecordAttempted": true
+              },
+              "primary": {
+                "frames": [
+                  {
+                    "file": "/m1-gap/E01-early-binding/operation_entry.py",
+                    "function": "_run_bound_entry",
+                    "line": 680
+                  },
+                  {
+                    "file": "/m1-gap/E01-early-binding/operation_entry.py",
+                    "function": "load_chain",
+                    "line": 286
+                  },
+                  {
+                    "file": "/m1-gap/E01-early-binding/operation_entry.py",
+                    "function": "require",
+                    "line": 87
+                  }
+                ],
+                "fullClass": "operation_entry.EntryRefusal",
+                "message": "selected-history:external-binding-type",
+                "traceClass": "operation_entry.EntryRefusal",
+                "tracePrefix": "Traceback (most recent call last):\n"
+              },
+              "recordFailure": null
+            }
+          },
+          "frames": [],
+          "fullClass": "operation_entry.EntryFinalizationError",
+          "message": "selected-history:entry-finalization",
+          "originalPrimaryFields": true,
+          "suppressContext": false,
+          "traceClass": "operation_entry.EntryFinalizationError",
+          "tracePrefix": "operation_entry.EntryFinalizationError: selected-history:entry-finalization\n"
+        },
+        "context": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+            "function": "run_one",
+            "line": 111
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+            "function": "exercise",
+            "line": 45
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+            "function": "execute",
+            "line": 565
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+            "function": "early_case",
+            "line": 541
+          },
+          {
+            "file": "/m1-gap/E01-early-binding/operation_entry.py",
+            "function": "_run_bound_entry",
+            "line": 759
+          },
+          {
+            "file": "/m1-gap/E01-early-binding/operation_entry.py",
+            "function": "propagate",
+            "line": 114
+          },
+          {
+            "file": "/m1-gap/E01-early-binding/operation_entry.py",
+            "function": "_run_bound_entry",
+            "line": 680
+          },
+          {
+            "file": "/m1-gap/E01-early-binding/operation_entry.py",
+            "function": "load_chain",
+            "line": 286
+          },
+          {
+            "file": "/m1-gap/E01-early-binding/operation_entry.py",
+            "function": "require",
+            "line": 87
+          }
+        ],
+        "fullClass": "operation_entry.EntryRefusal",
+        "message": "selected-history:external-binding-type",
+        "suppressContext": true,
+        "traceClass": "operation_entry.EntryRefusal",
+        "tracePrefix": "operation_entry.EntryFinalizationError: selected-history:entry-finalization\n\nThe above exception was the direct cause of the following exception:\n\nTraceback (most recent call last):\n"
+      },
+      "extraStateKeys": [
+        "ownedRecords"
+      ],
+      "ioEvents": [
+        "open:/m1/source/extraction-output-01",
+        "open:/m1/source/extraction-output-01/entry.intent.json.partial",
+        "write:/m1/source/extraction-output-01/entry.intent.json.partial",
+        "fsync:/m1/source/extraction-output-01/entry.intent.json.partial",
+        "close:/m1/source/extraction-output-01/entry.intent.json.partial",
+        "link:entry.intent.json.partial->entry.intent.json",
+        "unlink:entry.intent.json.partial",
+        "fsync:/m1/source/extraction-output-01",
+        "close:/m1/source/extraction-output-01",
+        "open:/m1/source/extraction-output-01",
+        "open:/m1/source/extraction-output-01/entry.raw.initial.json.partial",
+        "write:/m1/source/extraction-output-01/entry.raw.initial.json.partial",
+        "fsync:/m1/source/extraction-output-01/entry.raw.initial.json.partial",
+        "close:/m1/source/extraction-output-01/entry.raw.initial.json.partial",
+        "link:entry.raw.initial.json.partial->entry.raw.initial.json",
+        "unlink:entry.raw.initial.json.partial",
+        "fsync:/m1/source/extraction-output-01",
+        "close:/m1/source/extraction-output-01",
+        "open:/m1/source/extraction-output-01",
+        "open:/m1/source/extraction-output-01/entry.raw.final.json.partial",
+        "write:/m1/source/extraction-output-01/entry.raw.final.json.partial",
+        "fsync:/m1/source/extraction-output-01/entry.raw.final.json.partial",
+        "close:/m1/source/extraction-output-01/entry.raw.final.json.partial",
+        "link:entry.raw.final.json.partial->entry.raw.final.json",
+        "unlink:entry.raw.final.json.partial",
+        "fsync:/m1/source/extraction-output-01",
+        "close:/m1/source/extraction-output-01",
+        "open:/m1/source/extraction-output-01",
+        "open:/m1/source/extraction-output-01/entry.terminal.json.partial",
+        "write:/m1/source/extraction-output-01/entry.terminal.json.partial",
+        "fsync:/m1/source/extraction-output-01/entry.terminal.json.partial",
+        "close:/m1/source/extraction-output-01/entry.terminal.json.partial",
+        "link:entry.terminal.json.partial->entry.terminal.json",
+        "unlink:entry.terminal.json.partial",
+        "fsync:/m1/source/extraction-output-01",
+        "close:/m1/source/extraction-output-01"
+      ],
+      "memoryTerminal": {
+        "ackNames": [
+          "entry.intent.json",
+          "entry.raw.final.json",
+          "entry.raw.initial.json"
+        ],
+        "ackTier": "ACTUAL_TEST_FD",
+        "issues": [
+          {
+            "error": {
+              "frames": [
+                {
+                  "file": "/m1-gap/E01-early-binding/operation_entry.py",
+                  "function": "attempt",
+                  "line": 102
+                },
+                {
+                  "file": "/m1-gap/E01-early-binding/operation_entry.py",
+                  "function": "<lambda>",
+                  "line": 730
+                },
+                {
+                  "file": "/m1-gap/E01-early-binding/operation_entry.py",
+                  "function": "require",
+                  "line": 87
+                }
+              ],
+              "fullClass": "operation_entry.EntryRefusal",
+              "message": "selected-history:final-source-not-admitted",
+              "traceClass": "operation_entry.EntryRefusal",
+              "tracePrefix": "Traceback (most recent call last):\n"
+            },
+            "operation": "entry.final-source-not-admitted"
+          }
+        ],
+        "literals": {
+          "accepted": false,
+          "assessmentExit": null,
+          "history": "UNASSESSED",
+          "managerExit": 1,
+          "operationStatus": "FAILED",
+          "operationTerminal": null,
+          "parentCustodyAndLockTerminal": "ROOT_OUTER_REQUIRED_NOT_SELF_ATTESTED",
+          "productionOracleApproval": null,
+          "rawCaptureTerminal": null,
+          "rawToolReturncode": null,
+          "recordCallbackFailures": {},
+          "retry": false,
+          "snapshotProgress": {},
+          "terminalRecordAttempted": true
+        },
+        "primary": {
+          "frames": [
+            {
+              "file": "/m1-gap/E01-early-binding/operation_entry.py",
+              "function": "_run_bound_entry",
+              "line": 680
+            },
+            {
+              "file": "/m1-gap/E01-early-binding/operation_entry.py",
+              "function": "load_chain",
+              "line": 286
+            },
+            {
+              "file": "/m1-gap/E01-early-binding/operation_entry.py",
+              "function": "require",
+              "line": 87
+            }
+          ],
+          "fullClass": "operation_entry.EntryRefusal",
+          "message": "selected-history:external-binding-type",
+          "traceClass": "operation_entry.EntryRefusal",
+          "tracePrefix": "Traceback (most recent call last):\n"
+        },
+        "recordFailure": null
+      },
+      "ownedFDPeak": 2,
+      "ownedRecordNames": [
+        "entry.intent.json",
+        "entry.raw.final.json",
+        "entry.raw.initial.json",
+        "entry.terminal.json"
+      ],
+      "prewriteTerminal": {
+        "ackNames": [
+          "entry.intent.json",
+          "entry.raw.final.json",
+          "entry.raw.initial.json"
+        ],
+        "ackTier": "ACTUAL_TEST_FD",
+        "issues": [
+          {
+            "error": {
+              "frames": [
+                {
+                  "file": "/m1-gap/E01-early-binding/operation_entry.py",
+                  "function": "attempt",
+                  "line": 102
+                },
+                {
+                  "file": "/m1-gap/E01-early-binding/operation_entry.py",
+                  "function": "<lambda>",
+                  "line": 730
+                },
+                {
+                  "file": "/m1-gap/E01-early-binding/operation_entry.py",
+                  "function": "require",
+                  "line": 87
+                }
+              ],
+              "fullClass": "operation_entry.EntryRefusal",
+              "message": "selected-history:final-source-not-admitted",
+              "traceClass": "operation_entry.EntryRefusal",
+              "tracePrefix": "Traceback (most recent call last):\n"
+            },
+            "operation": "entry.final-source-not-admitted"
+          }
+        ],
+        "literals": {
+          "accepted": false,
+          "assessmentExit": null,
+          "history": "UNASSESSED",
+          "managerExit": 1,
+          "operationStatus": "FAILED",
+          "operationTerminal": null,
+          "parentCustodyAndLockTerminal": "ROOT_OUTER_REQUIRED_NOT_SELF_ATTESTED",
+          "productionOracleApproval": null,
+          "rawCaptureTerminal": null,
+          "rawToolReturncode": null,
+          "recordCallbackFailures": {},
+          "retry": false,
+          "snapshotProgress": {},
+          "terminalRecordAttempted": true
+        },
+        "primary": {
+          "frames": [
+            {
+              "file": "/m1-gap/E01-early-binding/operation_entry.py",
+              "function": "_run_bound_entry",
+              "line": 680
+            },
+            {
+              "file": "/m1-gap/E01-early-binding/operation_entry.py",
+              "function": "load_chain",
+              "line": 286
+            },
+            {
+              "file": "/m1-gap/E01-early-binding/operation_entry.py",
+              "function": "require",
+              "line": 87
+            }
+          ],
+          "fullClass": "operation_entry.EntryRefusal",
+          "message": "selected-history:external-binding-type",
+          "traceClass": "operation_entry.EntryRefusal",
+          "tracePrefix": "Traceback (most recent call last):\n"
+        },
+        "recordFailure": null
+      },
+      "stateLiterals": {
+        "actualFullEntryPositive": "REQUIRED_UNPROVED",
+        "consumed": false,
+        "namespaceObservation": "SUPPLIED_NOT_KERNEL",
+        "nativeOrSourceCustodyEligible": false,
+        "operationSourceApproval": null,
+        "originalDriverObjectPreserved": null,
+        "ownedFDsBeforeRestoration": 0,
+        "productionOracleApproval": null,
+        "value": null
+      },
+      "terminalFile": "entry.terminal.json"
+    },
+    "E02-terminal-fsync": {
+      "afterRunRefusal": null,
+      "error": {
+        "cause": {
+          "cause": null,
+          "context": null,
+          "diagnostics": {
+            "issues": [
+              {
+                "error": {
+                  "frames": [
+                    {
+                      "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                      "function": "attempt",
+                      "line": 102
+                    },
+                    {
+                      "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                      "function": "<lambda>",
+                      "line": 730
+                    },
+                    {
+                      "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                      "function": "require",
+                      "line": 87
+                    }
+                  ],
+                  "fullClass": "operation_entry.EntryRefusal",
+                  "message": "selected-history:final-source-not-admitted",
+                  "traceClass": "operation_entry.EntryRefusal",
+                  "tracePrefix": "Traceback (most recent call last):\n"
+                },
+                "operation": "entry.final-source-not-admitted"
+              },
+              {
+                "error": {
+                  "entryDiagnostics": [
+                    {
+                      "error": {
+                        "frames": [
+                          {
+                            "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                            "function": "attempt",
+                            "line": 102
+                          },
+                          {
+                            "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                            "function": "<lambda>",
+                            "line": 217
+                          },
+                          {
+                            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+                            "function": "fsync",
+                            "line": 196
+                          }
+                        ],
+                        "fullClass": "builtins.OSError",
+                        "message": "gap:terminal-fsync-after-real-fsync",
+                        "traceClass": "OSError",
+                        "tracePrefix": "Traceback (most recent call last):\n"
+                      },
+                      "operation": "record.file.fsync:entry.terminal.json"
+                    }
+                  ],
+                  "frames": [
+                    {
+                      "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                      "function": "_run_bound_entry",
+                      "line": 754
+                    },
+                    {
+                      "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                      "function": "record",
+                      "line": 231
+                    },
+                    {
+                      "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                      "function": "propagate",
+                      "line": 117
+                    }
+                  ],
+                  "fullClass": "operation_entry.EntryFinalizationError",
+                  "message": "selected-history:record-finalization",
+                  "traceClass": "operation_entry.EntryFinalizationError",
+                  "tracePrefix": "Traceback (most recent call last):\n"
+                },
+                "operation": "entry.terminal-record"
+              }
+            ],
+            "terminal": {
+              "ackNames": [
+                "entry.intent.json",
+                "entry.raw.final.json",
+                "entry.raw.initial.json"
+              ],
+              "ackTier": "ACTUAL_TEST_FD",
+              "issues": [
+                {
+                  "error": {
+                    "frames": [
+                      {
+                        "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                        "function": "attempt",
+                        "line": 102
+                      },
+                      {
+                        "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                        "function": "<lambda>",
+                        "line": 730
+                      },
+                      {
+                        "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                        "function": "require",
+                        "line": 87
+                      }
+                    ],
+                    "fullClass": "operation_entry.EntryRefusal",
+                    "message": "selected-history:final-source-not-admitted",
+                    "traceClass": "operation_entry.EntryRefusal",
+                    "tracePrefix": "Traceback (most recent call last):\n"
+                  },
+                  "operation": "entry.final-source-not-admitted"
+                },
+                {
+                  "error": {
+                    "entryDiagnostics": [
+                      {
+                        "error": {
+                          "frames": [
+                            {
+                              "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                              "function": "attempt",
+                              "line": 102
+                            },
+                            {
+                              "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                              "function": "<lambda>",
+                              "line": 217
+                            },
+                            {
+                              "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+                              "function": "fsync",
+                              "line": 196
+                            }
+                          ],
+                          "fullClass": "builtins.OSError",
+                          "message": "gap:terminal-fsync-after-real-fsync",
+                          "traceClass": "OSError",
+                          "tracePrefix": "Traceback (most recent call last):\n"
+                        },
+                        "operation": "record.file.fsync:entry.terminal.json"
+                      }
+                    ],
+                    "frames": [
+                      {
+                        "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                        "function": "_run_bound_entry",
+                        "line": 754
+                      },
+                      {
+                        "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                        "function": "record",
+                        "line": 231
+                      },
+                      {
+                        "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                        "function": "propagate",
+                        "line": 117
+                      }
+                    ],
+                    "fullClass": "operation_entry.EntryFinalizationError",
+                    "message": "selected-history:record-finalization",
+                    "traceClass": "operation_entry.EntryFinalizationError",
+                    "tracePrefix": "Traceback (most recent call last):\n"
+                  },
+                  "operation": "entry.terminal-record"
+                }
+              ],
+              "literals": {
+                "accepted": false,
+                "assessmentExit": null,
+                "history": "UNASSESSED",
+                "managerExit": 1,
+                "operationStatus": "FAILED",
+                "operationTerminal": null,
+                "parentCustodyAndLockTerminal": "ROOT_OUTER_REQUIRED_NOT_SELF_ATTESTED",
+                "productionOracleApproval": null,
+                "rawCaptureTerminal": null,
+                "rawToolReturncode": null,
+                "recordCallbackFailures": {},
+                "retry": false,
+                "snapshotProgress": {},
+                "terminalRecordAttempted": true
+              },
+              "primary": {
+                "frames": [
+                  {
+                    "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                    "function": "_run_bound_entry",
+                    "line": 680
+                  },
+                  {
+                    "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                    "function": "load_chain",
+                    "line": 286
+                  },
+                  {
+                    "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                    "function": "require",
+                    "line": 87
+                  }
+                ],
+                "fullClass": "operation_entry.EntryRefusal",
+                "message": "selected-history:external-binding-type",
+                "traceClass": "operation_entry.EntryRefusal",
+                "tracePrefix": "Traceback (most recent call last):\n"
+              },
+              "recordFailure": {
+                "entryDiagnostics": [
+                  {
+                    "error": {
+                      "frames": [
+                        {
+                          "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                          "function": "attempt",
+                          "line": 102
+                        },
+                        {
+                          "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                          "function": "<lambda>",
+                          "line": 217
+                        },
+                        {
+                          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+                          "function": "fsync",
+                          "line": 196
+                        }
+                      ],
+                      "fullClass": "builtins.OSError",
+                      "message": "gap:terminal-fsync-after-real-fsync",
+                      "traceClass": "OSError",
+                      "tracePrefix": "Traceback (most recent call last):\n"
+                    },
+                    "operation": "record.file.fsync:entry.terminal.json"
+                  }
+                ],
+                "frames": [
+                  {
+                    "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                    "function": "_run_bound_entry",
+                    "line": 754
+                  },
+                  {
+                    "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                    "function": "record",
+                    "line": 231
+                  },
+                  {
+                    "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                    "function": "propagate",
+                    "line": 117
+                  }
+                ],
+                "fullClass": "operation_entry.EntryFinalizationError",
+                "message": "selected-history:record-finalization",
+                "traceClass": "operation_entry.EntryFinalizationError",
+                "tracePrefix": "Traceback (most recent call last):\n"
+              }
+            }
+          },
+          "frames": [],
+          "fullClass": "operation_entry.EntryFinalizationError",
+          "message": "selected-history:entry-finalization",
+          "originalPrimaryFields": true,
+          "suppressContext": false,
+          "traceClass": "operation_entry.EntryFinalizationError",
+          "tracePrefix": "operation_entry.EntryFinalizationError: selected-history:entry-finalization\n"
+        },
+        "context": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+            "function": "run_one",
+            "line": 111
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+            "function": "exercise",
+            "line": 45
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+            "function": "execute",
+            "line": 565
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+            "function": "early_case",
+            "line": 541
+          },
+          {
+            "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+            "function": "_run_bound_entry",
+            "line": 759
+          },
+          {
+            "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+            "function": "propagate",
+            "line": 114
+          },
+          {
+            "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+            "function": "_run_bound_entry",
+            "line": 680
+          },
+          {
+            "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+            "function": "load_chain",
+            "line": 286
+          },
+          {
+            "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+            "function": "require",
+            "line": 87
+          }
+        ],
+        "fullClass": "operation_entry.EntryRefusal",
+        "message": "selected-history:external-binding-type",
+        "suppressContext": true,
+        "traceClass": "operation_entry.EntryRefusal",
+        "tracePrefix": "operation_entry.EntryFinalizationError: selected-history:entry-finalization\n\nThe above exception was the direct cause of the following exception:\n\nTraceback (most recent call last):\n"
+      },
+      "extraStateKeys": [
+        "ownedRecords"
+      ],
+      "ioEvents": [
+        "open:/m1/source/extraction-output-01",
+        "open:/m1/source/extraction-output-01/entry.intent.json.partial",
+        "write:/m1/source/extraction-output-01/entry.intent.json.partial",
+        "fsync:/m1/source/extraction-output-01/entry.intent.json.partial",
+        "close:/m1/source/extraction-output-01/entry.intent.json.partial",
+        "link:entry.intent.json.partial->entry.intent.json",
+        "unlink:entry.intent.json.partial",
+        "fsync:/m1/source/extraction-output-01",
+        "close:/m1/source/extraction-output-01",
+        "open:/m1/source/extraction-output-01",
+        "open:/m1/source/extraction-output-01/entry.raw.initial.json.partial",
+        "write:/m1/source/extraction-output-01/entry.raw.initial.json.partial",
+        "fsync:/m1/source/extraction-output-01/entry.raw.initial.json.partial",
+        "close:/m1/source/extraction-output-01/entry.raw.initial.json.partial",
+        "link:entry.raw.initial.json.partial->entry.raw.initial.json",
+        "unlink:entry.raw.initial.json.partial",
+        "fsync:/m1/source/extraction-output-01",
+        "close:/m1/source/extraction-output-01",
+        "open:/m1/source/extraction-output-01",
+        "open:/m1/source/extraction-output-01/entry.raw.final.json.partial",
+        "write:/m1/source/extraction-output-01/entry.raw.final.json.partial",
+        "fsync:/m1/source/extraction-output-01/entry.raw.final.json.partial",
+        "close:/m1/source/extraction-output-01/entry.raw.final.json.partial",
+        "link:entry.raw.final.json.partial->entry.raw.final.json",
+        "unlink:entry.raw.final.json.partial",
+        "fsync:/m1/source/extraction-output-01",
+        "close:/m1/source/extraction-output-01",
+        "open:/m1/source/extraction-output-01",
+        "open:/m1/source/extraction-output-01/entry.terminal.json.partial",
+        "write:/m1/source/extraction-output-01/entry.terminal.json.partial",
+        "fsync:/m1/source/extraction-output-01/entry.terminal.json.partial",
+        "close:/m1/source/extraction-output-01/entry.terminal.json.partial",
+        "fsync:/m1/source/extraction-output-01",
+        "close:/m1/source/extraction-output-01"
+      ],
+      "memoryTerminal": {
+        "ackNames": [
+          "entry.intent.json",
+          "entry.raw.final.json",
+          "entry.raw.initial.json"
+        ],
+        "ackTier": "ACTUAL_TEST_FD",
+        "issues": [
+          {
+            "error": {
+              "frames": [
+                {
+                  "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                  "function": "attempt",
+                  "line": 102
+                },
+                {
+                  "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                  "function": "<lambda>",
+                  "line": 730
+                },
+                {
+                  "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                  "function": "require",
+                  "line": 87
+                }
+              ],
+              "fullClass": "operation_entry.EntryRefusal",
+              "message": "selected-history:final-source-not-admitted",
+              "traceClass": "operation_entry.EntryRefusal",
+              "tracePrefix": "Traceback (most recent call last):\n"
+            },
+            "operation": "entry.final-source-not-admitted"
+          },
+          {
+            "error": {
+              "entryDiagnostics": [
+                {
+                  "error": {
+                    "frames": [
+                      {
+                        "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                        "function": "attempt",
+                        "line": 102
+                      },
+                      {
+                        "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                        "function": "<lambda>",
+                        "line": 217
+                      },
+                      {
+                        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+                        "function": "fsync",
+                        "line": 196
+                      }
+                    ],
+                    "fullClass": "builtins.OSError",
+                    "message": "gap:terminal-fsync-after-real-fsync",
+                    "traceClass": "OSError",
+                    "tracePrefix": "Traceback (most recent call last):\n"
+                  },
+                  "operation": "record.file.fsync:entry.terminal.json"
+                }
+              ],
+              "frames": [
+                {
+                  "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                  "function": "_run_bound_entry",
+                  "line": 754
+                },
+                {
+                  "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                  "function": "record",
+                  "line": 231
+                },
+                {
+                  "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                  "function": "propagate",
+                  "line": 117
+                }
+              ],
+              "fullClass": "operation_entry.EntryFinalizationError",
+              "message": "selected-history:record-finalization",
+              "traceClass": "operation_entry.EntryFinalizationError",
+              "tracePrefix": "Traceback (most recent call last):\n"
+            },
+            "operation": "entry.terminal-record"
+          }
+        ],
+        "literals": {
+          "accepted": false,
+          "assessmentExit": null,
+          "history": "UNASSESSED",
+          "managerExit": 1,
+          "operationStatus": "FAILED",
+          "operationTerminal": null,
+          "parentCustodyAndLockTerminal": "ROOT_OUTER_REQUIRED_NOT_SELF_ATTESTED",
+          "productionOracleApproval": null,
+          "rawCaptureTerminal": null,
+          "rawToolReturncode": null,
+          "recordCallbackFailures": {},
+          "retry": false,
+          "snapshotProgress": {},
+          "terminalRecordAttempted": true
+        },
+        "primary": {
+          "frames": [
+            {
+              "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+              "function": "_run_bound_entry",
+              "line": 680
+            },
+            {
+              "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+              "function": "load_chain",
+              "line": 286
+            },
+            {
+              "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+              "function": "require",
+              "line": 87
+            }
+          ],
+          "fullClass": "operation_entry.EntryRefusal",
+          "message": "selected-history:external-binding-type",
+          "traceClass": "operation_entry.EntryRefusal",
+          "tracePrefix": "Traceback (most recent call last):\n"
+        },
+        "recordFailure": {
+          "entryDiagnostics": [
+            {
+              "error": {
+                "frames": [
+                  {
+                    "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                    "function": "attempt",
+                    "line": 102
+                  },
+                  {
+                    "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                    "function": "<lambda>",
+                    "line": 217
+                  },
+                  {
+                    "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+                    "function": "fsync",
+                    "line": 196
+                  }
+                ],
+                "fullClass": "builtins.OSError",
+                "message": "gap:terminal-fsync-after-real-fsync",
+                "traceClass": "OSError",
+                "tracePrefix": "Traceback (most recent call last):\n"
+              },
+              "operation": "record.file.fsync:entry.terminal.json"
+            }
+          ],
+          "frames": [
+            {
+              "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+              "function": "_run_bound_entry",
+              "line": 754
+            },
+            {
+              "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+              "function": "record",
+              "line": 231
+            },
+            {
+              "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+              "function": "propagate",
+              "line": 117
+            }
+          ],
+          "fullClass": "operation_entry.EntryFinalizationError",
+          "message": "selected-history:record-finalization",
+          "traceClass": "operation_entry.EntryFinalizationError",
+          "tracePrefix": "Traceback (most recent call last):\n"
+        }
+      },
+      "ownedFDPeak": 2,
+      "ownedRecordNames": [
+        "entry.intent.json",
+        "entry.raw.final.json",
+        "entry.raw.initial.json",
+        "entry.terminal.json.partial"
+      ],
+      "prewriteTerminal": {
+        "ackNames": [
+          "entry.intent.json",
+          "entry.raw.final.json",
+          "entry.raw.initial.json"
+        ],
+        "ackTier": "ACTUAL_TEST_FD",
+        "issues": [
+          {
+            "error": {
+              "frames": [
+                {
+                  "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                  "function": "attempt",
+                  "line": 102
+                },
+                {
+                  "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                  "function": "<lambda>",
+                  "line": 730
+                },
+                {
+                  "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                  "function": "require",
+                  "line": 87
+                }
+              ],
+              "fullClass": "operation_entry.EntryRefusal",
+              "message": "selected-history:final-source-not-admitted",
+              "traceClass": "operation_entry.EntryRefusal",
+              "tracePrefix": "Traceback (most recent call last):\n"
+            },
+            "operation": "entry.final-source-not-admitted"
+          }
+        ],
+        "literals": {
+          "accepted": false,
+          "assessmentExit": null,
+          "history": "UNASSESSED",
+          "managerExit": 1,
+          "operationStatus": "FAILED",
+          "operationTerminal": null,
+          "parentCustodyAndLockTerminal": "ROOT_OUTER_REQUIRED_NOT_SELF_ATTESTED",
+          "productionOracleApproval": null,
+          "rawCaptureTerminal": null,
+          "rawToolReturncode": null,
+          "recordCallbackFailures": {},
+          "retry": false,
+          "snapshotProgress": {},
+          "terminalRecordAttempted": true
+        },
+        "primary": {
+          "frames": [
+            {
+              "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+              "function": "_run_bound_entry",
+              "line": 680
+            },
+            {
+              "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+              "function": "load_chain",
+              "line": 286
+            },
+            {
+              "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+              "function": "require",
+              "line": 87
+            }
+          ],
+          "fullClass": "operation_entry.EntryRefusal",
+          "message": "selected-history:external-binding-type",
+          "traceClass": "operation_entry.EntryRefusal",
+          "tracePrefix": "Traceback (most recent call last):\n"
+        },
+        "recordFailure": null
+      },
+      "stateLiterals": {
+        "actualFullEntryPositive": "REQUIRED_UNPROVED",
+        "consumed": false,
+        "namespaceObservation": "SUPPLIED_NOT_KERNEL",
+        "nativeOrSourceCustodyEligible": false,
+        "operationSourceApproval": null,
+        "originalDriverObjectPreserved": null,
+        "ownedFDsBeforeRestoration": 0,
+        "productionOracleApproval": null,
+        "value": null
+      },
+      "terminalFile": "entry.terminal.json.partial"
+    },
+    "F01-issue-consume": {
+      "afterRunRefusal": null,
+      "error": null,
+      "extraStateKeys": [],
+      "ioEvents": [],
+      "ownedFDPeak": 0,
+      "stateLiterals": {
+        "actualFullEntryPositive": "REQUIRED_UNPROVED",
+        "consumed": true,
+        "namespaceObservation": "SUPPLIED_NOT_KERNEL",
+        "nativeOrSourceCustodyEligible": false,
+        "operationSourceApproval": null,
+        "originalDriverObjectPreserved": null,
+        "ownedFDsBeforeRestoration": 0,
+        "productionOracleApproval": null,
+        "value": {
+          "consumed": true
+        }
+      }
+    },
+    "F02-second-consume": {
+      "afterRunRefusal": null,
+      "error": {
+        "cause": null,
+        "context": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+            "function": "run_one",
+            "line": 111
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+            "function": "exercise",
+            "line": 45
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+            "function": "execute",
+            "line": 563
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+            "function": "factory_case",
+            "line": 488
+          },
+          {
+            "file": "/m1-gap/F02-second-consume/operation_entry.py",
+            "function": "run",
+            "line": 795
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+            "function": "finite_runner",
+            "line": 466
+          },
+          {
+            "file": "/m1-gap/F02-second-consume/operation_entry.py",
+            "function": "consume",
+            "line": 774
+          },
+          {
+            "file": "/m1-gap/F02-second-consume/operation_entry.py",
+            "function": "require",
+            "line": 87
+          }
+        ],
+        "fullClass": "operation_entry.EntryRefusal",
+        "message": "selected-history:entry-state-once",
+        "suppressContext": false,
+        "traceClass": "operation_entry.EntryRefusal",
+        "tracePrefix": "Traceback (most recent call last):\n"
+      },
+      "extraStateKeys": [],
+      "ioEvents": [],
+      "ownedFDPeak": 0,
+      "stateLiterals": {
+        "actualFullEntryPositive": "REQUIRED_UNPROVED",
+        "consumed": true,
+        "namespaceObservation": "SUPPLIED_NOT_KERNEL",
+        "nativeOrSourceCustodyEligible": false,
+        "operationSourceApproval": null,
+        "originalDriverObjectPreserved": null,
+        "ownedFDsBeforeRestoration": 0,
+        "productionOracleApproval": null,
+        "value": null
+      }
+    },
+    "F03-wrong-caller": {
+      "afterRunRefusal": null,
+      "error": {
+        "cause": null,
+        "context": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+            "function": "run_one",
+            "line": 111
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+            "function": "exercise",
+            "line": 45
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+            "function": "execute",
+            "line": 563
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+            "function": "factory_case",
+            "line": 488
+          },
+          {
+            "file": "/m1-gap/F03-wrong-caller/operation_entry.py",
+            "function": "run",
+            "line": 795
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+            "function": "finite_runner",
+            "line": 462
+          },
+          {
+            "file": "/m1-gap/F03-wrong-caller/operation_entry.py",
+            "function": "consume",
+            "line": 774
+          },
+          {
+            "file": "/m1-gap/F03-wrong-caller/operation_entry.py",
+            "function": "require",
+            "line": 87
+          }
+        ],
+        "fullClass": "operation_entry.EntryRefusal",
+        "message": "selected-history:entry-state-once",
+        "suppressContext": false,
+        "traceClass": "operation_entry.EntryRefusal",
+        "tracePrefix": "Traceback (most recent call last):\n"
+      },
+      "extraStateKeys": [],
+      "ioEvents": [],
+      "ownedFDPeak": 0,
+      "stateLiterals": {
+        "actualFullEntryPositive": "REQUIRED_UNPROVED",
+        "consumed": false,
+        "namespaceObservation": "SUPPLIED_NOT_KERNEL",
+        "nativeOrSourceCustodyEligible": false,
+        "operationSourceApproval": null,
+        "originalDriverObjectPreserved": null,
+        "ownedFDsBeforeRestoration": 0,
+        "productionOracleApproval": null,
+        "value": null
+      }
+    },
+    "F04-driver-failure-revoke": {
+      "afterRunRefusal": {
+        "cause": null,
+        "context": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+            "function": "factory_case",
+            "line": 495
+          },
+          {
+            "file": "/m1-gap/F04-driver-failure-revoke/operation_entry.py",
+            "function": "consume",
+            "line": 774
+          },
+          {
+            "file": "/m1-gap/F04-driver-failure-revoke/operation_entry.py",
+            "function": "require",
+            "line": 87
+          }
+        ],
+        "fullClass": "operation_entry.EntryRefusal",
+        "message": "selected-history:entry-state-once",
+        "suppressContext": false,
+        "traceClass": "operation_entry.EntryRefusal",
+        "tracePrefix": "Traceback (most recent call last):\n"
+      },
+      "error": {
+        "cause": null,
+        "context": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+            "function": "run_one",
+            "line": 111
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+            "function": "exercise",
+            "line": 45
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+            "function": "execute",
+            "line": 563
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+            "function": "factory_case",
+            "line": 501
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+            "function": "factory_case",
+            "line": 488
+          },
+          {
+            "file": "/m1-gap/F04-driver-failure-revoke/operation_entry.py",
+            "function": "run",
+            "line": 795
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+            "function": "finite_runner",
+            "line": 457
+          }
+        ],
+        "fullClass": "m1_gap_support.SuppliedDriverError",
+        "message": "gap:driver-after-issue",
+        "suppressContext": false,
+        "traceClass": "m1_gap_support.SuppliedDriverError",
+        "tracePrefix": "Traceback (most recent call last):\n"
+      },
+      "extraStateKeys": [],
+      "ioEvents": [],
+      "ownedFDPeak": 0,
+      "stateLiterals": {
+        "actualFullEntryPositive": "REQUIRED_UNPROVED",
+        "consumed": false,
+        "namespaceObservation": "SUPPLIED_NOT_KERNEL",
+        "nativeOrSourceCustodyEligible": false,
+        "operationSourceApproval": null,
+        "originalDriverObjectPreserved": true,
+        "ownedFDsBeforeRestoration": 0,
+        "productionOracleApproval": null,
+        "value": null
+      }
+    },
+    "F05-pid-changed": {
+      "afterRunRefusal": null,
+      "error": {
+        "cause": null,
+        "context": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+            "function": "run_one",
+            "line": 111
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+            "function": "exercise",
+            "line": 45
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+            "function": "execute",
+            "line": 563
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+            "function": "factory_case",
+            "line": 488
+          },
+          {
+            "file": "/m1-gap/F05-pid-changed/operation_entry.py",
+            "function": "run",
+            "line": 795
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+            "function": "finite_runner",
+            "line": 464
+          },
+          {
+            "file": "/m1-gap/F05-pid-changed/operation_entry.py",
+            "function": "consume",
+            "line": 774
+          },
+          {
+            "file": "/m1-gap/F05-pid-changed/operation_entry.py",
+            "function": "require",
+            "line": 87
+          }
+        ],
+        "fullClass": "operation_entry.EntryRefusal",
+        "message": "selected-history:entry-state-once",
+        "suppressContext": false,
+        "traceClass": "operation_entry.EntryRefusal",
+        "tracePrefix": "Traceback (most recent call last):\n"
+      },
+      "extraStateKeys": [],
+      "ioEvents": [],
+      "ownedFDPeak": 0,
+      "stateLiterals": {
+        "actualFullEntryPositive": "REQUIRED_UNPROVED",
+        "consumed": false,
+        "namespaceObservation": "SUPPLIED_NOT_KERNEL",
+        "nativeOrSourceCustodyEligible": false,
+        "operationSourceApproval": null,
+        "originalDriverObjectPreserved": null,
+        "ownedFDsBeforeRestoration": 0,
+        "productionOracleApproval": null,
+        "value": null
+      }
+    },
+    "F06-state-omission": {
+      "afterRunRefusal": null,
+      "error": {
+        "cause": null,
+        "context": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+            "function": "run_one",
+            "line": 111
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+            "function": "exercise",
+            "line": 50
+          }
+        ],
+        "fullClass": "builtins.AssertionError",
+        "message": "gap:state-missing-refusal",
+        "suppressContext": false,
+        "traceClass": "AssertionError",
+        "tracePrefix": "Traceback (most recent call last):\n"
+      },
+      "extraStateKeys": [],
+      "ioEvents": [],
+      "ownedFDPeak": 0,
+      "stateLiterals": {
+        "actualFullEntryPositive": "REQUIRED_UNPROVED",
+        "consumed": true,
+        "namespaceObservation": "SUPPLIED_NOT_KERNEL",
+        "nativeOrSourceCustodyEligible": false,
+        "operationSourceApproval": null,
+        "originalDriverObjectPreserved": null,
+        "ownedFDsBeforeRestoration": 0,
+        "productionOracleApproval": null,
+        "value": null
+      }
+    },
+    "F07-double-issue": {
+      "afterRunRefusal": null,
+      "error": {
+        "cause": null,
+        "context": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+            "function": "run_one",
+            "line": 111
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+            "function": "exercise",
+            "line": 45
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+            "function": "execute",
+            "line": 563
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+            "function": "factory_case",
+            "line": 488
+          },
+          {
+            "file": "/m1-gap/F07-double-issue/operation_entry.py",
+            "function": "run",
+            "line": 795
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+            "function": "finite_runner",
+            "line": 459
+          },
+          {
+            "file": "/m1-gap/F07-double-issue/operation_entry.py",
+            "function": "issue",
+            "line": 787
+          },
+          {
+            "file": "/m1-gap/F07-double-issue/operation_entry.py",
+            "function": "require",
+            "line": 87
+          }
+        ],
+        "fullClass": "operation_entry.EntryRefusal",
+        "message": "selected-history:entry-state-issue",
+        "suppressContext": false,
+        "traceClass": "operation_entry.EntryRefusal",
+        "tracePrefix": "Traceback (most recent call last):\n"
+      },
+      "extraStateKeys": [],
+      "ioEvents": [],
+      "ownedFDPeak": 0,
+      "stateLiterals": {
+        "actualFullEntryPositive": "REQUIRED_UNPROVED",
+        "consumed": false,
+        "namespaceObservation": "SUPPLIED_NOT_KERNEL",
+        "nativeOrSourceCustodyEligible": false,
+        "operationSourceApproval": null,
+        "originalDriverObjectPreserved": null,
+        "ownedFDsBeforeRestoration": 0,
+        "productionOracleApproval": null,
+        "value": null
+      }
+    },
+    "G00-harmless-first": {
+      "afterRunRefusal": null,
+      "error": null,
+      "extraStateKeys": [],
+      "ioEvents": [],
+      "ownedFDPeak": 0,
+      "stateLiterals": {
+        "actualFullEntryPositive": "REQUIRED_UNPROVED",
+        "consumed": false,
+        "namespaceObservation": "SUPPLIED_NOT_KERNEL",
+        "nativeOrSourceCustodyEligible": false,
+        "operationSourceApproval": null,
+        "originalDriverObjectPreserved": null,
+        "ownedFDsBeforeRestoration": 0,
+        "productionOracleApproval": null,
+        "value": {
+          "actualVerifierReturned": true
+        }
+      }
+    },
+    "M01-identity-baseline": {
+      "afterRunRefusal": null,
+      "error": null,
+      "extraStateKeys": [],
+      "ioEvents": [],
+      "ownedFDPeak": 0,
+      "stateLiterals": {
+        "actualFullEntryPositive": "REQUIRED_UNPROVED",
+        "consumed": false,
+        "namespaceObservation": "SUPPLIED_NOT_KERNEL",
+        "nativeOrSourceCustodyEligible": false,
+        "operationSourceApproval": null,
+        "originalDriverObjectPreserved": null,
+        "ownedFDsBeforeRestoration": 0,
+        "productionOracleApproval": null,
+        "value": {
+          "actualVerifierReturned": true
+        }
+      }
+    },
+    "M02-module-file": {
+      "afterRunRefusal": null,
+      "error": {
+        "cause": null,
+        "context": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+            "function": "run_one",
+            "line": 111
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+            "function": "exercise",
+            "line": 45
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+            "function": "execute",
+            "line": 562
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+            "function": "identity_case",
+            "line": 482
+          },
+          {
+            "file": "/m1-gap/M02-module-file/operation_entry.py",
+            "function": "verify_modules",
+            "line": 561
+          },
+          {
+            "file": "/m1-gap/M02-module-file/operation_entry.py",
+            "function": "require",
+            "line": 87
+          }
+        ],
+        "fullClass": "operation_entry.EntryRefusal",
+        "message": "selected-history:module-identity",
+        "suppressContext": false,
+        "traceClass": "operation_entry.EntryRefusal",
+        "tracePrefix": "Traceback (most recent call last):\n"
+      },
+      "extraStateKeys": [],
+      "ioEvents": [],
+      "ownedFDPeak": 0,
+      "stateLiterals": {
+        "actualFullEntryPositive": "REQUIRED_UNPROVED",
+        "consumed": false,
+        "namespaceObservation": "SUPPLIED_NOT_KERNEL",
+        "nativeOrSourceCustodyEligible": false,
+        "operationSourceApproval": null,
+        "originalDriverObjectPreserved": null,
+        "ownedFDsBeforeRestoration": 0,
+        "productionOracleApproval": null,
+        "value": null
+      }
+    },
+    "M03-function-globals": {
+      "afterRunRefusal": null,
+      "error": {
+        "cause": null,
+        "context": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+            "function": "run_one",
+            "line": 111
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+            "function": "exercise",
+            "line": 45
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+            "function": "execute",
+            "line": 562
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+            "function": "identity_case",
+            "line": 482
+          },
+          {
+            "file": "/m1-gap/M03-function-globals/operation_entry.py",
+            "function": "verify_modules",
+            "line": 566
+          },
+          {
+            "file": "/m1-gap/M03-function-globals/operation_entry.py",
+            "function": "require",
+            "line": 87
+          }
+        ],
+        "fullClass": "operation_entry.EntryRefusal",
+        "message": "selected-history:actual-function-globals",
+        "suppressContext": false,
+        "traceClass": "operation_entry.EntryRefusal",
+        "tracePrefix": "Traceback (most recent call last):\n"
+      },
+      "extraStateKeys": [],
+      "ioEvents": [],
+      "ownedFDPeak": 0,
+      "stateLiterals": {
+        "actualFullEntryPositive": "REQUIRED_UNPROVED",
+        "consumed": false,
+        "namespaceObservation": "SUPPLIED_NOT_KERNEL",
+        "nativeOrSourceCustodyEligible": false,
+        "operationSourceApproval": null,
+        "originalDriverObjectPreserved": null,
+        "ownedFDsBeforeRestoration": 0,
+        "productionOracleApproval": null,
+        "value": null
+      }
+    },
+    "M04-consume-identity": {
+      "afterRunRefusal": null,
+      "error": {
+        "cause": null,
+        "context": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+            "function": "run_one",
+            "line": 111
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+            "function": "exercise",
+            "line": 45
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+            "function": "execute",
+            "line": 562
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+            "function": "identity_case",
+            "line": 482
+          },
+          {
+            "file": "/m1-gap/M04-consume-identity/operation_entry.py",
+            "function": "verify_modules",
+            "line": 568
+          },
+          {
+            "file": "/m1-gap/M04-consume-identity/operation_entry.py",
+            "function": "require",
+            "line": 87
+          }
+        ],
+        "fullClass": "operation_entry.EntryRefusal",
+        "message": "selected-history:protected-module-values",
+        "suppressContext": false,
+        "traceClass": "operation_entry.EntryRefusal",
+        "tracePrefix": "Traceback (most recent call last):\n"
+      },
+      "extraStateKeys": [],
+      "ioEvents": [],
+      "ownedFDPeak": 0,
+      "stateLiterals": {
+        "actualFullEntryPositive": "REQUIRED_UNPROVED",
+        "consumed": false,
+        "namespaceObservation": "SUPPLIED_NOT_KERNEL",
+        "nativeOrSourceCustodyEligible": false,
+        "operationSourceApproval": null,
+        "originalDriverObjectPreserved": null,
+        "ownedFDsBeforeRestoration": 0,
+        "productionOracleApproval": null,
+        "value": null
+      }
+    },
+    "M05-globals-omission": {
+      "afterRunRefusal": null,
+      "error": {
+        "cause": null,
+        "context": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+            "function": "run_one",
+            "line": 111
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+            "function": "exercise",
+            "line": 48
+          }
+        ],
+        "fullClass": "builtins.AssertionError",
+        "message": "gap:module-globals-missing-refusal",
+        "suppressContext": false,
+        "traceClass": "AssertionError",
+        "tracePrefix": "Traceback (most recent call last):\n"
+      },
+      "extraStateKeys": [],
+      "ioEvents": [],
+      "ownedFDPeak": 0,
+      "stateLiterals": {
+        "actualFullEntryPositive": "REQUIRED_UNPROVED",
+        "consumed": false,
+        "namespaceObservation": "SUPPLIED_NOT_KERNEL",
+        "nativeOrSourceCustodyEligible": false,
+        "operationSourceApproval": null,
+        "originalDriverObjectPreserved": null,
+        "ownedFDsBeforeRestoration": 0,
+        "productionOracleApproval": null,
+        "value": null
+      }
+    },
+    "R00-restored": {
+      "afterRunRefusal": null,
+      "error": null,
+      "extraStateKeys": [],
+      "ioEvents": [],
+      "ownedFDPeak": 0,
+      "stateLiterals": {
+        "actualFullEntryPositive": "REQUIRED_UNPROVED",
+        "consumed": false,
+        "namespaceObservation": "SUPPLIED_NOT_KERNEL",
+        "nativeOrSourceCustodyEligible": false,
+        "operationSourceApproval": null,
+        "originalDriverObjectPreserved": null,
+        "ownedFDsBeforeRestoration": 0,
+        "productionOracleApproval": null,
+        "value": {
+          "actualVerifierReturned": true
+        }
+      }
+    },
+    "S01-reduced-ack": {
+      "afterRunRefusal": null,
+      "error": null,
+      "extraStateKeys": [
+        "progress",
+        "independentCounts",
+        "quarantine",
+        "recordFailures"
+      ],
+      "ioEvents": [
+        "open:/m1/authority/source-set.json",
+        "close:/m1/authority/source-set.json",
+        "open:/m1/authority/source-review.json",
+        "close:/m1/authority/source-review.json",
+        "open:/m1/authority/request.json",
+        "close:/m1/authority/request.json",
+        "open:/m1/authority/config.json",
+        "close:/m1/authority/config.json",
+        "open:/m1/authority/op-review.json",
+        "close:/m1/authority/op-review.json",
+        "open:/m1/authority/grant.json",
+        "close:/m1/authority/grant.json",
+        "open:/m1/authority/entry-receipt.json",
+        "close:/m1/authority/entry-receipt.json",
+        "open:/m1/test/files/runtime.bin",
+        "close:/m1/test/files/runtime.bin",
+        "open:/m1/source/archive_checks.py",
+        "close:/m1/source/archive_checks.py",
+        "open:/m1/source/history_core.py",
+        "close:/m1/source/history_core.py",
+        "open:/m1/source/history_stream_capture.py",
+        "close:/m1/source/history_stream_capture.py",
+        "open:/m1/source/operation_caller.py",
+        "close:/m1/source/operation_caller.py",
+        "open:/m1/source/operation_entry.py",
+        "close:/m1/source/operation_entry.py",
+        "open:/m1/test/files/data.bin",
+        "close:/m1/test/files/data.bin"
+      ],
+      "ownedFDPeak": 1,
+      "snapshot": {
+        "counts": {
+          "authorityReads": 7,
+          "dataBytes": 8,
+          "dataFiles": 1,
+          "fullSnapshotEligible": false,
+          "readFileCalls": 14,
+          "runtimeBytes": 8,
+          "runtimeFiles": 1,
+          "sourceBytes": 71796,
+          "sourceFiles": 5
+        },
+        "filePins": {
+          "/m1/source/archive_checks.py": {
+            "bytes": 2724,
+            "mode": 384,
+            "sha256": "43e1d48440a8b59dd7735577c2be88a10d41e9956d70a8ce6a6f5f6fc5ff748b"
+          },
+          "/m1/source/history_core.py": {
+            "bytes": 7777,
+            "mode": 384,
+            "sha256": "f030a173c7bddcb7ed2bb0ec1d57e2adb09cd7e9118137552f7b611c04fad26d"
+          },
+          "/m1/source/history_stream_capture.py": {
+            "bytes": 6674,
+            "mode": 384,
+            "sha256": "9d15d5edd87eb3cd578ed80fb8e21660262bbbef0e134572f4dfbd889992f53f"
+          },
+          "/m1/source/operation_caller.py": {
+            "bytes": 8108,
+            "mode": 384,
+            "sha256": "26e630898ccf12a5bf95eed13cee2c41cf359740cfd3302e1b5f3242dae0b971"
+          },
+          "/m1/source/operation_entry.py": {
+            "bytes": 46513,
+            "mode": 384,
+            "sha256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec"
+          },
+          "/m1/test/files/data.bin": {
+            "bytes": 8,
+            "mode": 384,
+            "sha256": "518eb489f60a447de5a00d1cb3241acb3dc25006857574891cbb721a32bde3c0"
+          },
+          "/m1/test/files/runtime.bin": {
+            "bytes": 8,
+            "mode": 384,
+            "sha256": "722a291430d5538210d48d906f87af85f36e391773fae5fb527f816bee159f73"
+          }
+        },
+        "progress": {
+          "initial": {
+            "aliasesCompleted": 1,
+            "currentPath": null,
+            "dataFilesCompleted": 1,
+            "phase": "record",
+            "readbacksComplete": true,
+            "recordAcknowledged": true,
+            "runtimeBytesCompleted": 8,
+            "runtimeFilesCompleted": 1,
+            "sourceFilesCompleted": 5,
+            "stage": "initial",
+            "unfinishedInputBytes": "UNKNOWN_NOT_INFERRED"
+          }
+        },
+        "quarantine": [
+          {
+            "name": "source.initial.json",
+            "preAckProgress": {
+              "aliasesCompleted": 1,
+              "currentPath": null,
+              "dataFilesCompleted": 1,
+              "phase": "record",
+              "readbacksComplete": true,
+              "recordAcknowledged": false,
+              "runtimeBytesCompleted": 8,
+              "runtimeFilesCompleted": 1,
+              "sourceFilesCompleted": 5,
+              "stage": "initial",
+              "unfinishedInputBytes": "UNKNOWN_NOT_INFERRED"
+            },
+            "stage": "initial"
+          }
+        ],
+        "recordFailures": {}
+      },
+      "stateLiterals": {
+        "actualFullEntryPositive": "REQUIRED_UNPROVED",
+        "consumed": false,
+        "namespaceObservation": "SUPPLIED_NOT_KERNEL",
+        "nativeOrSourceCustodyEligible": false,
+        "operationSourceApproval": null,
+        "originalDriverObjectPreserved": null,
+        "ownedFDsBeforeRestoration": 0,
+        "productionOracleApproval": null
+      }
+    },
+    "S02-runtime-hash": {
+      "afterRunRefusal": null,
+      "error": {
+        "cause": null,
+        "context": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+            "function": "run_one",
+            "line": 111
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+            "function": "exercise",
+            "line": 45
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+            "function": "execute",
+            "line": 564
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+            "function": "snapshot_case",
+            "line": 528
+          },
+          {
+            "file": "/m1-gap/S02-runtime-hash/operation_entry.py",
+            "function": "snapshot",
+            "line": 588
+          },
+          {
+            "file": "/m1-gap/S02-runtime-hash/operation_entry.py",
+            "function": "read_file",
+            "line": 177
+          },
+          {
+            "file": "/m1-gap/S02-runtime-hash/operation_entry.py",
+            "function": "propagate",
+            "line": 115
+          },
+          {
+            "file": "/m1-gap/S02-runtime-hash/operation_entry.py",
+            "function": "read_file",
+            "line": 165
+          },
+          {
+            "file": "/m1-gap/S02-runtime-hash/operation_entry.py",
+            "function": "require",
+            "line": 87
+          }
+        ],
+        "fullClass": "operation_entry.EntryRefusal",
+        "message": "selected-history:input-hash",
+        "suppressContext": false,
+        "traceClass": "operation_entry.EntryRefusal",
+        "tracePrefix": "Traceback (most recent call last):\n"
+      },
+      "extraStateKeys": [
+        "progress",
+        "independentCounts",
+        "quarantine",
+        "recordFailures"
+      ],
+      "ioEvents": [
+        "open:/m1/authority/source-set.json",
+        "close:/m1/authority/source-set.json",
+        "open:/m1/authority/source-review.json",
+        "close:/m1/authority/source-review.json",
+        "open:/m1/authority/request.json",
+        "close:/m1/authority/request.json",
+        "open:/m1/authority/config.json",
+        "close:/m1/authority/config.json",
+        "open:/m1/authority/op-review.json",
+        "close:/m1/authority/op-review.json",
+        "open:/m1/authority/grant.json",
+        "close:/m1/authority/grant.json",
+        "open:/m1/authority/entry-receipt.json",
+        "close:/m1/authority/entry-receipt.json",
+        "open:/m1/test/files/runtime.bin",
+        "close:/m1/test/files/runtime.bin"
+      ],
+      "ownedFDPeak": 1,
+      "snapshot": {
+        "counts": {
+          "authorityReads": 7,
+          "dataBytes": 0,
+          "dataFiles": 0,
+          "fullSnapshotEligible": false,
+          "readFileCalls": 8,
+          "runtimeBytes": 8,
+          "runtimeFiles": 1,
+          "sourceBytes": 0,
+          "sourceFiles": 0
+        },
+        "filePins": {
+          "/m1/source/archive_checks.py": {
+            "bytes": 2724,
+            "mode": 384,
+            "sha256": "43e1d48440a8b59dd7735577c2be88a10d41e9956d70a8ce6a6f5f6fc5ff748b"
+          },
+          "/m1/source/history_core.py": {
+            "bytes": 7777,
+            "mode": 384,
+            "sha256": "f030a173c7bddcb7ed2bb0ec1d57e2adb09cd7e9118137552f7b611c04fad26d"
+          },
+          "/m1/source/history_stream_capture.py": {
+            "bytes": 6674,
+            "mode": 384,
+            "sha256": "9d15d5edd87eb3cd578ed80fb8e21660262bbbef0e134572f4dfbd889992f53f"
+          },
+          "/m1/source/operation_caller.py": {
+            "bytes": 8108,
+            "mode": 384,
+            "sha256": "26e630898ccf12a5bf95eed13cee2c41cf359740cfd3302e1b5f3242dae0b971"
+          },
+          "/m1/source/operation_entry.py": {
+            "bytes": 46513,
+            "mode": 384,
+            "sha256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec"
+          },
+          "/m1/test/files/data.bin": {
+            "bytes": 8,
+            "mode": 384,
+            "sha256": "518eb489f60a447de5a00d1cb3241acb3dc25006857574891cbb721a32bde3c0"
+          },
+          "/m1/test/files/runtime.bin": {
+            "bytes": 8,
+            "mode": 384,
+            "sha256": "722a291430d5538210d48d906f87af85f36e391773fae5fb527f816bee159f73"
+          }
+        },
+        "progress": {
+          "initial": {
+            "aliasesCompleted": 0,
+            "currentPath": "/m1/test/files/runtime.bin",
+            "dataFilesCompleted": 0,
+            "phase": "runtime",
+            "readbacksComplete": false,
+            "recordAcknowledged": false,
+            "runtimeBytesCompleted": 0,
+            "runtimeFilesCompleted": 0,
+            "sourceFilesCompleted": 0,
+            "stage": "initial",
+            "unfinishedInputBytes": "UNKNOWN_NOT_INFERRED"
+          }
+        },
+        "quarantine": [],
+        "recordFailures": {}
+      },
+      "stateLiterals": {
+        "actualFullEntryPositive": "REQUIRED_UNPROVED",
+        "consumed": false,
+        "namespaceObservation": "SUPPLIED_NOT_KERNEL",
+        "nativeOrSourceCustodyEligible": false,
+        "operationSourceApproval": null,
+        "originalDriverObjectPreserved": null,
+        "ownedFDsBeforeRestoration": 0,
+        "productionOracleApproval": null,
+        "value": null
+      }
+    },
+    "S03-quarantine-refusal": {
+      "afterRunRefusal": null,
+      "error": {
+        "cause": null,
+        "context": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+            "function": "run_one",
+            "line": 111
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+            "function": "exercise",
+            "line": 45
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+            "function": "execute",
+            "line": 564
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+            "function": "snapshot_case",
+            "line": 528
+          },
+          {
+            "file": "/m1-gap/S03-quarantine-refusal/operation_entry.py",
+            "function": "snapshot",
+            "line": 620
+          },
+          {
+            "file": "/m1-gap/S03-quarantine-refusal/operation_entry.py",
+            "function": "record",
+            "line": 547
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+            "function": "record",
+            "line": 235
+          }
+        ],
+        "fullClass": "m1_gap_support.QuarantineRecordError",
+        "message": "gap:quarantine-record-refused:source.initial.json",
+        "suppressContext": false,
+        "traceClass": "m1_gap_support.QuarantineRecordError",
+        "tracePrefix": "Traceback (most recent call last):\n"
+      },
+      "extraStateKeys": [
+        "progress",
+        "independentCounts",
+        "quarantine",
+        "recordFailures"
+      ],
+      "ioEvents": [
+        "open:/m1/authority/source-set.json",
+        "close:/m1/authority/source-set.json",
+        "open:/m1/authority/source-review.json",
+        "close:/m1/authority/source-review.json",
+        "open:/m1/authority/request.json",
+        "close:/m1/authority/request.json",
+        "open:/m1/authority/config.json",
+        "close:/m1/authority/config.json",
+        "open:/m1/authority/op-review.json",
+        "close:/m1/authority/op-review.json",
+        "open:/m1/authority/grant.json",
+        "close:/m1/authority/grant.json",
+        "open:/m1/authority/entry-receipt.json",
+        "close:/m1/authority/entry-receipt.json",
+        "open:/m1/test/files/runtime.bin",
+        "close:/m1/test/files/runtime.bin",
+        "open:/m1/source/archive_checks.py",
+        "close:/m1/source/archive_checks.py",
+        "open:/m1/source/history_core.py",
+        "close:/m1/source/history_core.py",
+        "open:/m1/source/history_stream_capture.py",
+        "close:/m1/source/history_stream_capture.py",
+        "open:/m1/source/operation_caller.py",
+        "close:/m1/source/operation_caller.py",
+        "open:/m1/source/operation_entry.py",
+        "close:/m1/source/operation_entry.py",
+        "open:/m1/test/files/data.bin",
+        "close:/m1/test/files/data.bin"
+      ],
+      "ownedFDPeak": 1,
+      "snapshot": {
+        "counts": {
+          "authorityReads": 7,
+          "dataBytes": 8,
+          "dataFiles": 1,
+          "fullSnapshotEligible": false,
+          "readFileCalls": 14,
+          "runtimeBytes": 8,
+          "runtimeFiles": 1,
+          "sourceBytes": 71796,
+          "sourceFiles": 5
+        },
+        "filePins": {
+          "/m1/source/archive_checks.py": {
+            "bytes": 2724,
+            "mode": 384,
+            "sha256": "43e1d48440a8b59dd7735577c2be88a10d41e9956d70a8ce6a6f5f6fc5ff748b"
+          },
+          "/m1/source/history_core.py": {
+            "bytes": 7777,
+            "mode": 384,
+            "sha256": "f030a173c7bddcb7ed2bb0ec1d57e2adb09cd7e9118137552f7b611c04fad26d"
+          },
+          "/m1/source/history_stream_capture.py": {
+            "bytes": 6674,
+            "mode": 384,
+            "sha256": "9d15d5edd87eb3cd578ed80fb8e21660262bbbef0e134572f4dfbd889992f53f"
+          },
+          "/m1/source/operation_caller.py": {
+            "bytes": 8108,
+            "mode": 384,
+            "sha256": "26e630898ccf12a5bf95eed13cee2c41cf359740cfd3302e1b5f3242dae0b971"
+          },
+          "/m1/source/operation_entry.py": {
+            "bytes": 46513,
+            "mode": 384,
+            "sha256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec"
+          },
+          "/m1/test/files/data.bin": {
+            "bytes": 8,
+            "mode": 384,
+            "sha256": "518eb489f60a447de5a00d1cb3241acb3dc25006857574891cbb721a32bde3c0"
+          },
+          "/m1/test/files/runtime.bin": {
+            "bytes": 8,
+            "mode": 384,
+            "sha256": "722a291430d5538210d48d906f87af85f36e391773fae5fb527f816bee159f73"
+          }
+        },
+        "progress": {
+          "initial": {
+            "aliasesCompleted": 1,
+            "currentPath": null,
+            "dataFilesCompleted": 1,
+            "phase": "record",
+            "readbacksComplete": true,
+            "recordAcknowledged": false,
+            "runtimeBytesCompleted": 8,
+            "runtimeFilesCompleted": 1,
+            "sourceFilesCompleted": 5,
+            "stage": "initial",
+            "unfinishedInputBytes": "UNKNOWN_NOT_INFERRED"
+          }
+        },
+        "quarantine": [
+          {
+            "name": "source.initial.json",
+            "preAckProgress": {
+              "aliasesCompleted": 1,
+              "currentPath": null,
+              "dataFilesCompleted": 1,
+              "phase": "record",
+              "readbacksComplete": true,
+              "recordAcknowledged": false,
+              "runtimeBytesCompleted": 8,
+              "runtimeFilesCompleted": 1,
+              "sourceFilesCompleted": 5,
+              "stage": "initial",
+              "unfinishedInputBytes": "UNKNOWN_NOT_INFERRED"
+            },
+            "stage": "initial"
+          }
+        ],
+        "recordFailures": {
+          "source.initial.json": {
+            "frames": [
+              {
+                "file": "/m1-gap/S03-quarantine-refusal/operation_entry.py",
+                "function": "record",
+                "line": 547
+              },
+              {
+                "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+                "function": "record",
+                "line": 235
+              }
+            ],
+            "fullClass": "m1_gap_support.QuarantineRecordError",
+            "message": "gap:quarantine-record-refused:source.initial.json",
+            "traceClass": "m1_gap_support.QuarantineRecordError",
+            "tracePrefix": "Traceback (most recent call last):\n"
+          }
+        }
+      },
+      "stateLiterals": {
+        "actualFullEntryPositive": "REQUIRED_UNPROVED",
+        "consumed": false,
+        "namespaceObservation": "SUPPLIED_NOT_KERNEL",
+        "nativeOrSourceCustodyEligible": false,
+        "operationSourceApproval": null,
+        "originalDriverObjectPreserved": null,
+        "ownedFDsBeforeRestoration": 0,
+        "productionOracleApproval": null,
+        "value": null
+      }
+    },
+    "S04-identity-changed": {
+      "afterRunRefusal": null,
+      "error": {
+        "cause": null,
+        "context": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+            "function": "run_one",
+            "line": 111
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+            "function": "exercise",
+            "line": 45
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+            "function": "execute",
+            "line": 564
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+            "function": "snapshot_case",
+            "line": 533
+          },
+          {
+            "file": "/m1-gap/S04-identity-changed/operation_entry.py",
+            "function": "snapshot",
+            "line": 614
+          },
+          {
+            "file": "/m1-gap/S04-identity-changed/operation_entry.py",
+            "function": "require",
+            "line": 87
+          }
+        ],
+        "fullClass": "operation_entry.EntryRefusal",
+        "message": "selected-history:source-identity-changed",
+        "suppressContext": false,
+        "traceClass": "operation_entry.EntryRefusal",
+        "tracePrefix": "Traceback (most recent call last):\n"
+      },
+      "extraStateKeys": [
+        "progress",
+        "independentCounts",
+        "quarantine",
+        "recordFailures"
+      ],
+      "ioEvents": [
+        "open:/m1/authority/source-set.json",
+        "close:/m1/authority/source-set.json",
+        "open:/m1/authority/source-review.json",
+        "close:/m1/authority/source-review.json",
+        "open:/m1/authority/request.json",
+        "close:/m1/authority/request.json",
+        "open:/m1/authority/config.json",
+        "close:/m1/authority/config.json",
+        "open:/m1/authority/op-review.json",
+        "close:/m1/authority/op-review.json",
+        "open:/m1/authority/grant.json",
+        "close:/m1/authority/grant.json",
+        "open:/m1/authority/entry-receipt.json",
+        "close:/m1/authority/entry-receipt.json",
+        "open:/m1/test/files/runtime.bin",
+        "close:/m1/test/files/runtime.bin",
+        "open:/m1/source/archive_checks.py",
+        "close:/m1/source/archive_checks.py",
+        "open:/m1/source/history_core.py",
+        "close:/m1/source/history_core.py",
+        "open:/m1/source/history_stream_capture.py",
+        "close:/m1/source/history_stream_capture.py",
+        "open:/m1/source/operation_caller.py",
+        "close:/m1/source/operation_caller.py",
+        "open:/m1/source/operation_entry.py",
+        "close:/m1/source/operation_entry.py",
+        "open:/m1/test/files/data.bin",
+        "close:/m1/test/files/data.bin",
+        "open:/m1/authority/source-set.json",
+        "close:/m1/authority/source-set.json",
+        "open:/m1/authority/source-review.json",
+        "close:/m1/authority/source-review.json",
+        "open:/m1/authority/request.json",
+        "close:/m1/authority/request.json",
+        "open:/m1/authority/config.json",
+        "close:/m1/authority/config.json",
+        "open:/m1/authority/op-review.json",
+        "close:/m1/authority/op-review.json",
+        "open:/m1/authority/grant.json",
+        "close:/m1/authority/grant.json",
+        "open:/m1/authority/entry-receipt.json",
+        "close:/m1/authority/entry-receipt.json",
+        "open:/m1/test/files/runtime.bin",
+        "close:/m1/test/files/runtime.bin",
+        "open:/m1/source/archive_checks.py",
+        "close:/m1/source/archive_checks.py",
+        "open:/m1/source/history_core.py",
+        "close:/m1/source/history_core.py",
+        "open:/m1/source/history_stream_capture.py",
+        "close:/m1/source/history_stream_capture.py",
+        "open:/m1/source/operation_caller.py",
+        "close:/m1/source/operation_caller.py",
+        "open:/m1/source/operation_entry.py",
+        "close:/m1/source/operation_entry.py",
+        "open:/m1/test/files/data.bin",
+        "close:/m1/test/files/data.bin"
+      ],
+      "ownedFDPeak": 1,
+      "snapshot": {
+        "counts": {
+          "authorityReads": 14,
+          "dataBytes": 16,
+          "dataFiles": 2,
+          "fullSnapshotEligible": false,
+          "readFileCalls": 28,
+          "runtimeBytes": 16,
+          "runtimeFiles": 2,
+          "sourceBytes": 143592,
+          "sourceFiles": 10
+        },
+        "filePins": {
+          "/m1/source/archive_checks.py": {
+            "bytes": 2724,
+            "mode": 384,
+            "sha256": "43e1d48440a8b59dd7735577c2be88a10d41e9956d70a8ce6a6f5f6fc5ff748b"
+          },
+          "/m1/source/history_core.py": {
+            "bytes": 7777,
+            "mode": 384,
+            "sha256": "f030a173c7bddcb7ed2bb0ec1d57e2adb09cd7e9118137552f7b611c04fad26d"
+          },
+          "/m1/source/history_stream_capture.py": {
+            "bytes": 6674,
+            "mode": 384,
+            "sha256": "9d15d5edd87eb3cd578ed80fb8e21660262bbbef0e134572f4dfbd889992f53f"
+          },
+          "/m1/source/operation_caller.py": {
+            "bytes": 8108,
+            "mode": 384,
+            "sha256": "26e630898ccf12a5bf95eed13cee2c41cf359740cfd3302e1b5f3242dae0b971"
+          },
+          "/m1/source/operation_entry.py": {
+            "bytes": 46513,
+            "mode": 384,
+            "sha256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec"
+          },
+          "/m1/test/files/data.bin": {
+            "bytes": 8,
+            "mode": 384,
+            "sha256": "518eb489f60a447de5a00d1cb3241acb3dc25006857574891cbb721a32bde3c0"
+          },
+          "/m1/test/files/runtime.bin": {
+            "bytes": 8,
+            "mode": 384,
+            "sha256": "722a291430d5538210d48d906f87af85f36e391773fae5fb527f816bee159f73"
+          }
+        },
+        "progress": {
+          "before-tool": {
+            "aliasesCompleted": 1,
+            "currentPath": "/m1/test/links/runtime-link",
+            "dataFilesCompleted": 1,
+            "phase": "alias",
+            "readbacksComplete": false,
+            "recordAcknowledged": false,
+            "runtimeBytesCompleted": 8,
+            "runtimeFilesCompleted": 1,
+            "sourceFilesCompleted": 5,
+            "stage": "before-tool",
+            "unfinishedInputBytes": "UNKNOWN_NOT_INFERRED"
+          },
+          "initial": {
+            "aliasesCompleted": 1,
+            "currentPath": null,
+            "dataFilesCompleted": 1,
+            "phase": "record",
+            "readbacksComplete": true,
+            "recordAcknowledged": true,
+            "runtimeBytesCompleted": 8,
+            "runtimeFilesCompleted": 1,
+            "sourceFilesCompleted": 5,
+            "stage": "initial",
+            "unfinishedInputBytes": "UNKNOWN_NOT_INFERRED"
+          }
+        },
+        "quarantine": [
+          {
+            "name": "source.initial.json",
+            "preAckProgress": {
+              "aliasesCompleted": 1,
+              "currentPath": null,
+              "dataFilesCompleted": 1,
+              "phase": "record",
+              "readbacksComplete": true,
+              "recordAcknowledged": false,
+              "runtimeBytesCompleted": 8,
+              "runtimeFilesCompleted": 1,
+              "sourceFilesCompleted": 5,
+              "stage": "initial",
+              "unfinishedInputBytes": "UNKNOWN_NOT_INFERRED"
+            },
+            "stage": "initial"
+          }
+        ],
+        "recordFailures": {}
+      },
+      "stateLiterals": {
+        "actualFullEntryPositive": "REQUIRED_UNPROVED",
+        "consumed": false,
+        "namespaceObservation": "SUPPLIED_NOT_KERNEL",
+        "nativeOrSourceCustodyEligible": false,
+        "operationSourceApproval": null,
+        "originalDriverObjectPreserved": null,
+        "ownedFDsBeforeRestoration": 0,
+        "productionOracleApproval": null,
+        "value": null
+      }
+    },
+    "S05-identity-omission": {
+      "afterRunRefusal": null,
+      "error": {
+        "cause": null,
+        "context": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+            "function": "run_one",
+            "line": 111
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+            "function": "exercise",
+            "line": 52
+          }
+        ],
+        "fullClass": "builtins.AssertionError",
+        "message": "gap:snapshot-identity-missing-refusal",
+        "suppressContext": false,
+        "traceClass": "AssertionError",
+        "tracePrefix": "Traceback (most recent call last):\n"
+      },
+      "extraStateKeys": [
+        "progress",
+        "independentCounts",
+        "quarantine",
+        "recordFailures"
+      ],
+      "ioEvents": [
+        "open:/m1/authority/source-set.json",
+        "close:/m1/authority/source-set.json",
+        "open:/m1/authority/source-review.json",
+        "close:/m1/authority/source-review.json",
+        "open:/m1/authority/request.json",
+        "close:/m1/authority/request.json",
+        "open:/m1/authority/config.json",
+        "close:/m1/authority/config.json",
+        "open:/m1/authority/op-review.json",
+        "close:/m1/authority/op-review.json",
+        "open:/m1/authority/grant.json",
+        "close:/m1/authority/grant.json",
+        "open:/m1/authority/entry-receipt.json",
+        "close:/m1/authority/entry-receipt.json",
+        "open:/m1/test/files/runtime.bin",
+        "close:/m1/test/files/runtime.bin",
+        "open:/m1/source/archive_checks.py",
+        "close:/m1/source/archive_checks.py",
+        "open:/m1/source/history_core.py",
+        "close:/m1/source/history_core.py",
+        "open:/m1/source/history_stream_capture.py",
+        "close:/m1/source/history_stream_capture.py",
+        "open:/m1/source/operation_caller.py",
+        "close:/m1/source/operation_caller.py",
+        "open:/m1/source/operation_entry.py",
+        "close:/m1/source/operation_entry.py",
+        "open:/m1/test/files/data.bin",
+        "close:/m1/test/files/data.bin",
+        "open:/m1/authority/source-set.json",
+        "close:/m1/authority/source-set.json",
+        "open:/m1/authority/source-review.json",
+        "close:/m1/authority/source-review.json",
+        "open:/m1/authority/request.json",
+        "close:/m1/authority/request.json",
+        "open:/m1/authority/config.json",
+        "close:/m1/authority/config.json",
+        "open:/m1/authority/op-review.json",
+        "close:/m1/authority/op-review.json",
+        "open:/m1/authority/grant.json",
+        "close:/m1/authority/grant.json",
+        "open:/m1/authority/entry-receipt.json",
+        "close:/m1/authority/entry-receipt.json",
+        "open:/m1/test/files/runtime.bin",
+        "close:/m1/test/files/runtime.bin",
+        "open:/m1/source/archive_checks.py",
+        "close:/m1/source/archive_checks.py",
+        "open:/m1/source/history_core.py",
+        "close:/m1/source/history_core.py",
+        "open:/m1/source/history_stream_capture.py",
+        "close:/m1/source/history_stream_capture.py",
+        "open:/m1/source/operation_caller.py",
+        "close:/m1/source/operation_caller.py",
+        "open:/m1/source/operation_entry.py",
+        "close:/m1/source/operation_entry.py",
+        "open:/m1/test/files/data.bin",
+        "close:/m1/test/files/data.bin"
+      ],
+      "ownedFDPeak": 1,
+      "snapshot": {
+        "counts": {
+          "authorityReads": 14,
+          "dataBytes": 16,
+          "dataFiles": 2,
+          "fullSnapshotEligible": false,
+          "readFileCalls": 28,
+          "runtimeBytes": 16,
+          "runtimeFiles": 2,
+          "sourceBytes": 143592,
+          "sourceFiles": 10
+        },
+        "filePins": {
+          "/m1/source/archive_checks.py": {
+            "bytes": 2724,
+            "mode": 384,
+            "sha256": "43e1d48440a8b59dd7735577c2be88a10d41e9956d70a8ce6a6f5f6fc5ff748b"
+          },
+          "/m1/source/history_core.py": {
+            "bytes": 7777,
+            "mode": 384,
+            "sha256": "f030a173c7bddcb7ed2bb0ec1d57e2adb09cd7e9118137552f7b611c04fad26d"
+          },
+          "/m1/source/history_stream_capture.py": {
+            "bytes": 6674,
+            "mode": 384,
+            "sha256": "9d15d5edd87eb3cd578ed80fb8e21660262bbbef0e134572f4dfbd889992f53f"
+          },
+          "/m1/source/operation_caller.py": {
+            "bytes": 8108,
+            "mode": 384,
+            "sha256": "26e630898ccf12a5bf95eed13cee2c41cf359740cfd3302e1b5f3242dae0b971"
+          },
+          "/m1/source/operation_entry.py": {
+            "bytes": 46513,
+            "mode": 384,
+            "sha256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec"
+          },
+          "/m1/test/files/data.bin": {
+            "bytes": 8,
+            "mode": 384,
+            "sha256": "518eb489f60a447de5a00d1cb3241acb3dc25006857574891cbb721a32bde3c0"
+          },
+          "/m1/test/files/runtime.bin": {
+            "bytes": 8,
+            "mode": 384,
+            "sha256": "722a291430d5538210d48d906f87af85f36e391773fae5fb527f816bee159f73"
+          }
+        },
+        "progress": {
+          "before-tool": {
+            "aliasesCompleted": 1,
+            "currentPath": null,
+            "dataFilesCompleted": 1,
+            "phase": "record",
+            "readbacksComplete": true,
+            "recordAcknowledged": true,
+            "runtimeBytesCompleted": 8,
+            "runtimeFilesCompleted": 1,
+            "sourceFilesCompleted": 5,
+            "stage": "before-tool",
+            "unfinishedInputBytes": "UNKNOWN_NOT_INFERRED"
+          },
+          "initial": {
+            "aliasesCompleted": 1,
+            "currentPath": null,
+            "dataFilesCompleted": 1,
+            "phase": "record",
+            "readbacksComplete": true,
+            "recordAcknowledged": true,
+            "runtimeBytesCompleted": 8,
+            "runtimeFilesCompleted": 1,
+            "sourceFilesCompleted": 5,
+            "stage": "initial",
+            "unfinishedInputBytes": "UNKNOWN_NOT_INFERRED"
+          }
+        },
+        "quarantine": [
+          {
+            "name": "source.initial.json",
+            "preAckProgress": {
+              "aliasesCompleted": 1,
+              "currentPath": null,
+              "dataFilesCompleted": 1,
+              "phase": "record",
+              "readbacksComplete": true,
+              "recordAcknowledged": false,
+              "runtimeBytesCompleted": 8,
+              "runtimeFilesCompleted": 1,
+              "sourceFilesCompleted": 5,
+              "stage": "initial",
+              "unfinishedInputBytes": "UNKNOWN_NOT_INFERRED"
+            },
+            "stage": "initial"
+          },
+          {
+            "name": "source.before-tool.json",
+            "preAckProgress": {
+              "aliasesCompleted": 1,
+              "currentPath": null,
+              "dataFilesCompleted": 1,
+              "phase": "record",
+              "readbacksComplete": true,
+              "recordAcknowledged": false,
+              "runtimeBytesCompleted": 8,
+              "runtimeFilesCompleted": 1,
+              "sourceFilesCompleted": 5,
+              "stage": "before-tool",
+              "unfinishedInputBytes": "UNKNOWN_NOT_INFERRED"
+            },
+            "stage": "before-tool"
+          }
+        ],
+        "recordFailures": {}
+      },
+      "stateLiterals": {
+        "actualFullEntryPositive": "REQUIRED_UNPROVED",
+        "consumed": false,
+        "namespaceObservation": "SUPPLIED_NOT_KERNEL",
+        "nativeOrSourceCustodyEligible": false,
+        "operationSourceApproval": null,
+        "originalDriverObjectPreserved": null,
+        "ownedFDsBeforeRestoration": 0,
+        "productionOracleApproval": null,
+        "value": null
+      }
+    },
+    "S06-ack-omission": {
+      "afterRunRefusal": null,
+      "error": {
+        "cause": null,
+        "context": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+            "function": "run_one",
+            "line": 111
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+            "function": "exercise",
+            "line": 54
+          }
+        ],
+        "fullClass": "builtins.AssertionError",
+        "message": "gap:snapshot-ack-not-recorded",
+        "suppressContext": false,
+        "traceClass": "AssertionError",
+        "tracePrefix": "Traceback (most recent call last):\n"
+      },
+      "extraStateKeys": [
+        "progress",
+        "independentCounts",
+        "quarantine",
+        "recordFailures"
+      ],
+      "ioEvents": [
+        "open:/m1/authority/source-set.json",
+        "close:/m1/authority/source-set.json",
+        "open:/m1/authority/source-review.json",
+        "close:/m1/authority/source-review.json",
+        "open:/m1/authority/request.json",
+        "close:/m1/authority/request.json",
+        "open:/m1/authority/config.json",
+        "close:/m1/authority/config.json",
+        "open:/m1/authority/op-review.json",
+        "close:/m1/authority/op-review.json",
+        "open:/m1/authority/grant.json",
+        "close:/m1/authority/grant.json",
+        "open:/m1/authority/entry-receipt.json",
+        "close:/m1/authority/entry-receipt.json",
+        "open:/m1/test/files/runtime.bin",
+        "close:/m1/test/files/runtime.bin",
+        "open:/m1/source/archive_checks.py",
+        "close:/m1/source/archive_checks.py",
+        "open:/m1/source/history_core.py",
+        "close:/m1/source/history_core.py",
+        "open:/m1/source/history_stream_capture.py",
+        "close:/m1/source/history_stream_capture.py",
+        "open:/m1/source/operation_caller.py",
+        "close:/m1/source/operation_caller.py",
+        "open:/m1/source/operation_entry.py",
+        "close:/m1/source/operation_entry.py",
+        "open:/m1/test/files/data.bin",
+        "close:/m1/test/files/data.bin"
+      ],
+      "ownedFDPeak": 1,
+      "snapshot": {
+        "counts": {
+          "authorityReads": 7,
+          "dataBytes": 8,
+          "dataFiles": 1,
+          "fullSnapshotEligible": false,
+          "readFileCalls": 14,
+          "runtimeBytes": 8,
+          "runtimeFiles": 1,
+          "sourceBytes": 71796,
+          "sourceFiles": 5
+        },
+        "filePins": {
+          "/m1/source/archive_checks.py": {
+            "bytes": 2724,
+            "mode": 384,
+            "sha256": "43e1d48440a8b59dd7735577c2be88a10d41e9956d70a8ce6a6f5f6fc5ff748b"
+          },
+          "/m1/source/history_core.py": {
+            "bytes": 7777,
+            "mode": 384,
+            "sha256": "f030a173c7bddcb7ed2bb0ec1d57e2adb09cd7e9118137552f7b611c04fad26d"
+          },
+          "/m1/source/history_stream_capture.py": {
+            "bytes": 6674,
+            "mode": 384,
+            "sha256": "9d15d5edd87eb3cd578ed80fb8e21660262bbbef0e134572f4dfbd889992f53f"
+          },
+          "/m1/source/operation_caller.py": {
+            "bytes": 8108,
+            "mode": 384,
+            "sha256": "26e630898ccf12a5bf95eed13cee2c41cf359740cfd3302e1b5f3242dae0b971"
+          },
+          "/m1/source/operation_entry.py": {
+            "bytes": 46513,
+            "mode": 384,
+            "sha256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec"
+          },
+          "/m1/test/files/data.bin": {
+            "bytes": 8,
+            "mode": 384,
+            "sha256": "518eb489f60a447de5a00d1cb3241acb3dc25006857574891cbb721a32bde3c0"
+          },
+          "/m1/test/files/runtime.bin": {
+            "bytes": 8,
+            "mode": 384,
+            "sha256": "722a291430d5538210d48d906f87af85f36e391773fae5fb527f816bee159f73"
+          }
+        },
+        "progress": {
+          "initial": {
+            "aliasesCompleted": 1,
+            "currentPath": null,
+            "dataFilesCompleted": 1,
+            "phase": "record",
+            "readbacksComplete": true,
+            "recordAcknowledged": false,
+            "runtimeBytesCompleted": 8,
+            "runtimeFilesCompleted": 1,
+            "sourceFilesCompleted": 5,
+            "stage": "initial",
+            "unfinishedInputBytes": "UNKNOWN_NOT_INFERRED"
+          }
+        },
+        "quarantine": [
+          {
+            "name": "source.initial.json",
+            "preAckProgress": {
+              "aliasesCompleted": 1,
+              "currentPath": null,
+              "dataFilesCompleted": 1,
+              "phase": "record",
+              "readbacksComplete": true,
+              "recordAcknowledged": false,
+              "runtimeBytesCompleted": 8,
+              "runtimeFilesCompleted": 1,
+              "sourceFilesCompleted": 5,
+              "stage": "initial",
+              "unfinishedInputBytes": "UNKNOWN_NOT_INFERRED"
+            },
+            "stage": "initial"
+          }
+        ],
+        "recordFailures": {}
+      },
+      "stateLiterals": {
+        "actualFullEntryPositive": "REQUIRED_UNPROVED",
+        "consumed": false,
+        "namespaceObservation": "SUPPLIED_NOT_KERNEL",
+        "nativeOrSourceCustodyEligible": false,
+        "operationSourceApproval": null,
+        "originalDriverObjectPreserved": null,
+        "ownedFDsBeforeRestoration": 0,
+        "productionOracleApproval": null,
+        "value": null
+      }
+    },
+    "T01-fragment-complete": {
+      "afterRunRefusal": null,
+      "error": null,
+      "extraStateKeys": [
+        "quarantine",
+        "actualPrecedingCustodyProven"
+      ],
+      "ioEvents": [],
+      "memoryTerminal": {
+        "ackNames": [
+          "archive.postparse.json",
+          "archive.preparse.json",
+          "entry.intent.json",
+          "entry.raw.before-tool.json",
+          "entry.raw.final.json",
+          "entry.raw.initial.json",
+          "entry.raw.preopen.json",
+          "entry.subject-import-intent.json",
+          "history.assessment.json",
+          "history.intent.json",
+          "history.returned.json",
+          "history.terminal.json",
+          "operation.terminal.json",
+          "source.before-tool.json",
+          "source.final.json",
+          "source.initial.json"
+        ],
+        "ackTier": "QUARANTINE",
+        "issues": [],
+        "literals": {
+          "accepted": false,
+          "assessmentExit": 2,
+          "history": "UNASSESSED",
+          "managerExit": 0,
+          "operationStatus": "CAPTURED_UNASSESSED",
+          "operationTerminal": {
+            "tier": "SUPPLIED_GAP_MODELS_AND_OWNED_REAL_FDS_ONLY"
+          },
+          "outputArtifactAudit": {
+            "entries": {}
+          },
+          "parentCustodyAndLockTerminal": "ROOT_OUTER_REQUIRED_NOT_SELF_ATTESTED",
+          "productionOracleApproval": null,
+          "rawCaptureTerminal": {
+            "returncode": 0
+          },
+          "rawToolReturncode": 0,
+          "recordCallbackFailures": {},
+          "retry": false,
+          "snapshotProgress": {},
+          "terminalRecordAttempted": true
+        },
+        "primary": null,
+        "recordFailure": null
+      },
+      "ownedFDPeak": 0,
+      "prewriteTerminal": {
+        "ackNames": [
+          "archive.postparse.json",
+          "archive.preparse.json",
+          "entry.intent.json",
+          "entry.raw.before-tool.json",
+          "entry.raw.final.json",
+          "entry.raw.initial.json",
+          "entry.raw.preopen.json",
+          "entry.subject-import-intent.json",
+          "history.assessment.json",
+          "history.intent.json",
+          "history.returned.json",
+          "history.terminal.json",
+          "operation.terminal.json",
+          "source.before-tool.json",
+          "source.final.json",
+          "source.initial.json"
+        ],
+        "ackTier": "QUARANTINE",
+        "issues": [],
+        "literals": {
+          "accepted": false,
+          "assessmentExit": 2,
+          "history": "UNASSESSED",
+          "managerExit": 0,
+          "operationStatus": "CAPTURED_UNASSESSED",
+          "operationTerminal": {
+            "tier": "SUPPLIED_GAP_MODELS_AND_OWNED_REAL_FDS_ONLY"
+          },
+          "outputArtifactAudit": {
+            "entries": {}
+          },
+          "parentCustodyAndLockTerminal": "ROOT_OUTER_REQUIRED_NOT_SELF_ATTESTED",
+          "productionOracleApproval": null,
+          "rawCaptureTerminal": {
+            "returncode": 0
+          },
+          "rawToolReturncode": 0,
+          "recordCallbackFailures": {},
+          "retry": false,
+          "snapshotProgress": {},
+          "terminalRecordAttempted": true
+        },
+        "primary": null,
+        "recordFailure": null
+      },
+      "stateLiterals": {
+        "actualFullEntryPositive": "REQUIRED_UNPROVED",
+        "actualPrecedingCustodyProven": false,
+        "consumed": false,
+        "namespaceObservation": "SUPPLIED_NOT_KERNEL",
+        "nativeOrSourceCustodyEligible": false,
+        "operationSourceApproval": null,
+        "originalDriverObjectPreserved": null,
+        "ownedFDsBeforeRestoration": 0,
+        "productionOracleApproval": null,
+        "value": {
+          "accepted": false,
+          "assessmentExit": 2,
+          "history": "UNASSESSED",
+          "managerExit": 0,
+          "terminal": {
+            "accepted": false,
+            "assessmentExit": 2,
+            "committedRecordAcknowledgmentsBeforeThisRecord": {
+              "archive.postparse.json": {
+                "durable": false,
+                "tier": "SUPPLIED_GAP_MODELS_AND_OWNED_REAL_FDS_ONLY"
+              },
+              "archive.preparse.json": {
+                "durable": false,
+                "tier": "SUPPLIED_GAP_MODELS_AND_OWNED_REAL_FDS_ONLY"
+              },
+              "entry.intent.json": {
+                "durable": false,
+                "tier": "SUPPLIED_GAP_MODELS_AND_OWNED_REAL_FDS_ONLY"
+              },
+              "entry.raw.before-tool.json": {
+                "durable": false,
+                "tier": "SUPPLIED_GAP_MODELS_AND_OWNED_REAL_FDS_ONLY"
+              },
+              "entry.raw.final.json": {
+                "durable": false,
+                "tier": "SUPPLIED_GAP_MODELS_AND_OWNED_REAL_FDS_ONLY"
+              },
+              "entry.raw.initial.json": {
+                "durable": false,
+                "tier": "SUPPLIED_GAP_MODELS_AND_OWNED_REAL_FDS_ONLY"
+              },
+              "entry.raw.preopen.json": {
+                "durable": false,
+                "tier": "SUPPLIED_GAP_MODELS_AND_OWNED_REAL_FDS_ONLY"
+              },
+              "entry.subject-import-intent.json": {
+                "durable": false,
+                "tier": "SUPPLIED_GAP_MODELS_AND_OWNED_REAL_FDS_ONLY"
+              },
+              "history.assessment.json": {
+                "durable": false,
+                "tier": "SUPPLIED_GAP_MODELS_AND_OWNED_REAL_FDS_ONLY"
+              },
+              "history.intent.json": {
+                "durable": false,
+                "tier": "SUPPLIED_GAP_MODELS_AND_OWNED_REAL_FDS_ONLY"
+              },
+              "history.returned.json": {
+                "durable": false,
+                "tier": "SUPPLIED_GAP_MODELS_AND_OWNED_REAL_FDS_ONLY"
+              },
+              "history.terminal.json": {
+                "durable": false,
+                "tier": "SUPPLIED_GAP_MODELS_AND_OWNED_REAL_FDS_ONLY"
+              },
+              "operation.terminal.json": {
+                "durable": false,
+                "tier": "SUPPLIED_GAP_MODELS_AND_OWNED_REAL_FDS_ONLY"
+              },
+              "source.before-tool.json": {
+                "durable": false,
+                "tier": "SUPPLIED_GAP_MODELS_AND_OWNED_REAL_FDS_ONLY"
+              },
+              "source.final.json": {
+                "durable": false,
+                "tier": "SUPPLIED_GAP_MODELS_AND_OWNED_REAL_FDS_ONLY"
+              },
+              "source.initial.json": {
+                "durable": false,
+                "tier": "SUPPLIED_GAP_MODELS_AND_OWNED_REAL_FDS_ONLY"
+              }
+            },
+            "entryFinalizationIssues": [],
+            "history": "UNASSESSED",
+            "managerExit": 0,
+            "operationStatus": "CAPTURED_UNASSESSED",
+            "operationTerminal": {
+              "tier": "SUPPLIED_GAP_MODELS_AND_OWNED_REAL_FDS_ONLY"
+            },
+            "outputArtifactAudit": {
+              "entries": {}
+            },
+            "parentCustodyAndLockTerminal": "ROOT_OUTER_REQUIRED_NOT_SELF_ATTESTED",
+            "primaryFailure": null,
+            "productionOracleApproval": null,
+            "rawCaptureTerminal": {
+              "returncode": 0
+            },
+            "rawToolReturncode": 0,
+            "recordCallbackFailures": {},
+            "retry": false,
+            "snapshotProgress": {},
+            "terminalRecordAttempted": true,
+            "terminalRecordFailure": null
+          },
+          "terminalCommitAcknowledgment": {
+            "durable": false,
+            "name": "entry.terminal.json",
+            "tier": "SUPPLIED_GAP_MODELS_AND_OWNED_REAL_FDS_ONLY"
+          }
+        }
+      }
+    },
+    "T02-result-invalid": {
+      "afterRunRefusal": null,
+      "error": {
+        "cause": null,
+        "context": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+            "function": "run_one",
+            "line": 111
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+            "function": "exercise",
+            "line": 45
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+            "function": "execute",
+            "line": 566
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+            "function": "fragment_case",
+            "line": 559
+          },
+          {
+            "file": "/m1-gap/T02-result-invalid/operation_entry.py",
+            "function": "terminal_fragment_model",
+            "line": 760
+          },
+          {
+            "file": "/m1-gap/T02-result-invalid/operation_entry.py",
+            "function": "require",
+            "line": 87
+          }
+        ],
+        "fullClass": "operation_entry.EntryRefusal",
+        "message": "selected-history:entry-incomplete",
+        "suppressContext": false,
+        "traceClass": "operation_entry.EntryRefusal",
+        "tracePrefix": "Traceback (most recent call last):\n"
+      },
+      "extraStateKeys": [
+        "quarantine",
+        "actualPrecedingCustodyProven"
+      ],
+      "ioEvents": [],
+      "memoryTerminal": {
+        "ackNames": [
+          "archive.postparse.json",
+          "archive.preparse.json",
+          "entry.intent.json",
+          "entry.raw.before-tool.json",
+          "entry.raw.final.json",
+          "entry.raw.initial.json",
+          "entry.raw.preopen.json",
+          "entry.subject-import-intent.json",
+          "history.assessment.json",
+          "history.intent.json",
+          "history.returned.json",
+          "history.terminal.json",
+          "operation.terminal.json",
+          "source.before-tool.json",
+          "source.final.json",
+          "source.initial.json"
+        ],
+        "ackTier": "QUARANTINE",
+        "issues": [],
+        "literals": {
+          "accepted": false,
+          "assessmentExit": null,
+          "history": "UNASSESSED",
+          "managerExit": 1,
+          "operationStatus": "FAILED",
+          "operationTerminal": {
+            "tier": "SUPPLIED_GAP_MODELS_AND_OWNED_REAL_FDS_ONLY"
+          },
+          "outputArtifactAudit": {
+            "entries": {}
+          },
+          "parentCustodyAndLockTerminal": "ROOT_OUTER_REQUIRED_NOT_SELF_ATTESTED",
+          "productionOracleApproval": null,
+          "rawCaptureTerminal": {
+            "returncode": 0
+          },
+          "rawToolReturncode": 0,
+          "recordCallbackFailures": {},
+          "retry": false,
+          "snapshotProgress": {},
+          "terminalRecordAttempted": true
+        },
+        "primary": null,
+        "recordFailure": null
+      },
+      "ownedFDPeak": 0,
+      "prewriteTerminal": {
+        "ackNames": [
+          "archive.postparse.json",
+          "archive.preparse.json",
+          "entry.intent.json",
+          "entry.raw.before-tool.json",
+          "entry.raw.final.json",
+          "entry.raw.initial.json",
+          "entry.raw.preopen.json",
+          "entry.subject-import-intent.json",
+          "history.assessment.json",
+          "history.intent.json",
+          "history.returned.json",
+          "history.terminal.json",
+          "operation.terminal.json",
+          "source.before-tool.json",
+          "source.final.json",
+          "source.initial.json"
+        ],
+        "ackTier": "QUARANTINE",
+        "issues": [],
+        "literals": {
+          "accepted": false,
+          "assessmentExit": null,
+          "history": "UNASSESSED",
+          "managerExit": 1,
+          "operationStatus": "FAILED",
+          "operationTerminal": {
+            "tier": "SUPPLIED_GAP_MODELS_AND_OWNED_REAL_FDS_ONLY"
+          },
+          "outputArtifactAudit": {
+            "entries": {}
+          },
+          "parentCustodyAndLockTerminal": "ROOT_OUTER_REQUIRED_NOT_SELF_ATTESTED",
+          "productionOracleApproval": null,
+          "rawCaptureTerminal": {
+            "returncode": 0
+          },
+          "rawToolReturncode": 0,
+          "recordCallbackFailures": {},
+          "retry": false,
+          "snapshotProgress": {},
+          "terminalRecordAttempted": true
+        },
+        "primary": null,
+        "recordFailure": null
+      },
+      "stateLiterals": {
+        "actualFullEntryPositive": "REQUIRED_UNPROVED",
+        "actualPrecedingCustodyProven": false,
+        "consumed": false,
+        "namespaceObservation": "SUPPLIED_NOT_KERNEL",
+        "nativeOrSourceCustodyEligible": false,
+        "operationSourceApproval": null,
+        "originalDriverObjectPreserved": null,
+        "ownedFDsBeforeRestoration": 0,
+        "productionOracleApproval": null,
+        "value": null
+      }
+    },
+    "T03-result-omission": {
+      "afterRunRefusal": null,
+      "error": {
+        "cause": null,
+        "context": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+            "function": "run_one",
+            "line": 111
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+            "function": "exercise",
+            "line": 56
+          }
+        ],
+        "fullClass": "builtins.AssertionError",
+        "message": "gap:terminal-result-missing-refusal",
+        "suppressContext": false,
+        "traceClass": "AssertionError",
+        "tracePrefix": "Traceback (most recent call last):\n"
+      },
+      "extraStateKeys": [
+        "quarantine",
+        "actualPrecedingCustodyProven"
+      ],
+      "ioEvents": [],
+      "memoryTerminal": {
+        "ackNames": [
+          "archive.postparse.json",
+          "archive.preparse.json",
+          "entry.intent.json",
+          "entry.raw.before-tool.json",
+          "entry.raw.final.json",
+          "entry.raw.initial.json",
+          "entry.raw.preopen.json",
+          "entry.subject-import-intent.json",
+          "history.assessment.json",
+          "history.intent.json",
+          "history.returned.json",
+          "history.terminal.json",
+          "operation.terminal.json",
+          "source.before-tool.json",
+          "source.final.json",
+          "source.initial.json"
+        ],
+        "ackTier": "QUARANTINE",
+        "issues": [],
+        "literals": {
+          "accepted": false,
+          "assessmentExit": 2,
+          "history": "UNASSESSED",
+          "managerExit": 0,
+          "operationStatus": "CAPTURED_UNASSESSED",
+          "operationTerminal": {
+            "tier": "SUPPLIED_GAP_MODELS_AND_OWNED_REAL_FDS_ONLY"
+          },
+          "outputArtifactAudit": {
+            "entries": {}
+          },
+          "parentCustodyAndLockTerminal": "ROOT_OUTER_REQUIRED_NOT_SELF_ATTESTED",
+          "productionOracleApproval": null,
+          "rawCaptureTerminal": {
+            "returncode": 0
+          },
+          "rawToolReturncode": 0,
+          "recordCallbackFailures": {},
+          "retry": false,
+          "snapshotProgress": {},
+          "terminalRecordAttempted": true
+        },
+        "primary": null,
+        "recordFailure": null
+      },
+      "ownedFDPeak": 0,
+      "prewriteTerminal": {
+        "ackNames": [
+          "archive.postparse.json",
+          "archive.preparse.json",
+          "entry.intent.json",
+          "entry.raw.before-tool.json",
+          "entry.raw.final.json",
+          "entry.raw.initial.json",
+          "entry.raw.preopen.json",
+          "entry.subject-import-intent.json",
+          "history.assessment.json",
+          "history.intent.json",
+          "history.returned.json",
+          "history.terminal.json",
+          "operation.terminal.json",
+          "source.before-tool.json",
+          "source.final.json",
+          "source.initial.json"
+        ],
+        "ackTier": "QUARANTINE",
+        "issues": [],
+        "literals": {
+          "accepted": false,
+          "assessmentExit": 2,
+          "history": "UNASSESSED",
+          "managerExit": 0,
+          "operationStatus": "CAPTURED_UNASSESSED",
+          "operationTerminal": {
+            "tier": "SUPPLIED_GAP_MODELS_AND_OWNED_REAL_FDS_ONLY"
+          },
+          "outputArtifactAudit": {
+            "entries": {}
+          },
+          "parentCustodyAndLockTerminal": "ROOT_OUTER_REQUIRED_NOT_SELF_ATTESTED",
+          "productionOracleApproval": null,
+          "rawCaptureTerminal": {
+            "returncode": 0
+          },
+          "rawToolReturncode": 0,
+          "recordCallbackFailures": {},
+          "retry": false,
+          "snapshotProgress": {},
+          "terminalRecordAttempted": true
+        },
+        "primary": null,
+        "recordFailure": null
+      },
+      "stateLiterals": {
+        "actualFullEntryPositive": "REQUIRED_UNPROVED",
+        "actualPrecedingCustodyProven": false,
+        "consumed": false,
+        "namespaceObservation": "SUPPLIED_NOT_KERNEL",
+        "nativeOrSourceCustodyEligible": false,
+        "operationSourceApproval": null,
+        "originalDriverObjectPreserved": null,
+        "ownedFDsBeforeRestoration": 0,
+        "productionOracleApproval": null,
+        "value": null
+      }
+    },
+    "T04-partial-output": {
+      "afterRunRefusal": null,
+      "error": {
+        "cause": null,
+        "context": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+            "function": "run_one",
+            "line": 111
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+            "function": "exercise",
+            "line": 45
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+            "function": "execute",
+            "line": 566
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+            "function": "fragment_case",
+            "line": 559
+          },
+          {
+            "file": "/m1-gap/T04-partial-output/operation_entry.py",
+            "function": "terminal_fragment_model",
+            "line": 760
+          },
+          {
+            "file": "/m1-gap/T04-partial-output/operation_entry.py",
+            "function": "require",
+            "line": 87
+          }
+        ],
+        "fullClass": "operation_entry.EntryRefusal",
+        "message": "selected-history:entry-incomplete",
+        "suppressContext": false,
+        "traceClass": "operation_entry.EntryRefusal",
+        "tracePrefix": "Traceback (most recent call last):\n"
+      },
+      "extraStateKeys": [
+        "quarantine",
+        "actualPrecedingCustodyProven"
+      ],
+      "ioEvents": [],
+      "memoryTerminal": {
+        "ackNames": [
+          "archive.postparse.json",
+          "archive.preparse.json",
+          "entry.intent.json",
+          "entry.raw.before-tool.json",
+          "entry.raw.final.json",
+          "entry.raw.initial.json",
+          "entry.raw.preopen.json",
+          "entry.subject-import-intent.json",
+          "history.assessment.json",
+          "history.intent.json",
+          "history.returned.json",
+          "history.terminal.json",
+          "operation.terminal.json",
+          "source.before-tool.json",
+          "source.final.json",
+          "source.initial.json"
+        ],
+        "ackTier": "QUARANTINE",
+        "issues": [],
+        "literals": {
+          "accepted": false,
+          "assessmentExit": null,
+          "history": "UNASSESSED",
+          "managerExit": 1,
+          "operationStatus": "FAILED",
+          "operationTerminal": {
+            "tier": "SUPPLIED_GAP_MODELS_AND_OWNED_REAL_FDS_ONLY"
+          },
+          "outputArtifactAudit": {
+            "entries": {
+              "entry.intent.json.partial": 37
+            }
+          },
+          "parentCustodyAndLockTerminal": "ROOT_OUTER_REQUIRED_NOT_SELF_ATTESTED",
+          "productionOracleApproval": null,
+          "rawCaptureTerminal": {
+            "returncode": 0
+          },
+          "rawToolReturncode": 0,
+          "recordCallbackFailures": {},
+          "retry": false,
+          "snapshotProgress": {},
+          "terminalRecordAttempted": true
+        },
+        "primary": null,
+        "recordFailure": null
+      },
+      "ownedFDPeak": 0,
+      "prewriteTerminal": {
+        "ackNames": [
+          "archive.postparse.json",
+          "archive.preparse.json",
+          "entry.intent.json",
+          "entry.raw.before-tool.json",
+          "entry.raw.final.json",
+          "entry.raw.initial.json",
+          "entry.raw.preopen.json",
+          "entry.subject-import-intent.json",
+          "history.assessment.json",
+          "history.intent.json",
+          "history.returned.json",
+          "history.terminal.json",
+          "operation.terminal.json",
+          "source.before-tool.json",
+          "source.final.json",
+          "source.initial.json"
+        ],
+        "ackTier": "QUARANTINE",
+        "issues": [],
+        "literals": {
+          "accepted": false,
+          "assessmentExit": null,
+          "history": "UNASSESSED",
+          "managerExit": 1,
+          "operationStatus": "FAILED",
+          "operationTerminal": {
+            "tier": "SUPPLIED_GAP_MODELS_AND_OWNED_REAL_FDS_ONLY"
+          },
+          "outputArtifactAudit": {
+            "entries": {
+              "entry.intent.json.partial": 37
+            }
+          },
+          "parentCustodyAndLockTerminal": "ROOT_OUTER_REQUIRED_NOT_SELF_ATTESTED",
+          "productionOracleApproval": null,
+          "rawCaptureTerminal": {
+            "returncode": 0
+          },
+          "rawToolReturncode": 0,
+          "recordCallbackFailures": {},
+          "retry": false,
+          "snapshotProgress": {},
+          "terminalRecordAttempted": true
+        },
+        "primary": null,
+        "recordFailure": null
+      },
+      "stateLiterals": {
+        "actualFullEntryPositive": "REQUIRED_UNPROVED",
+        "actualPrecedingCustodyProven": false,
+        "consumed": false,
+        "namespaceObservation": "SUPPLIED_NOT_KERNEL",
+        "nativeOrSourceCustodyEligible": false,
+        "operationSourceApproval": null,
+        "originalDriverObjectPreserved": null,
+        "ownedFDsBeforeRestoration": 0,
+        "productionOracleApproval": null,
+        "value": null
+      }
+    },
+    "T05-partial-omission": {
+      "afterRunRefusal": null,
+      "error": {
+        "cause": null,
+        "context": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+            "function": "run_one",
+            "line": 111
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+            "function": "exercise",
+            "line": 58
+          }
+        ],
+        "fullClass": "builtins.AssertionError",
+        "message": "gap:terminal-partial-missing-refusal",
+        "suppressContext": false,
+        "traceClass": "AssertionError",
+        "tracePrefix": "Traceback (most recent call last):\n"
+      },
+      "extraStateKeys": [
+        "quarantine",
+        "actualPrecedingCustodyProven"
+      ],
+      "ioEvents": [],
+      "memoryTerminal": {
+        "ackNames": [
+          "archive.postparse.json",
+          "archive.preparse.json",
+          "entry.intent.json",
+          "entry.raw.before-tool.json",
+          "entry.raw.final.json",
+          "entry.raw.initial.json",
+          "entry.raw.preopen.json",
+          "entry.subject-import-intent.json",
+          "history.assessment.json",
+          "history.intent.json",
+          "history.returned.json",
+          "history.terminal.json",
+          "operation.terminal.json",
+          "source.before-tool.json",
+          "source.final.json",
+          "source.initial.json"
+        ],
+        "ackTier": "QUARANTINE",
+        "issues": [],
+        "literals": {
+          "accepted": false,
+          "assessmentExit": 2,
+          "history": "UNASSESSED",
+          "managerExit": 0,
+          "operationStatus": "CAPTURED_UNASSESSED",
+          "operationTerminal": {
+            "tier": "SUPPLIED_GAP_MODELS_AND_OWNED_REAL_FDS_ONLY"
+          },
+          "outputArtifactAudit": {
+            "entries": {
+              "entry.intent.json.partial": 37
+            }
+          },
+          "parentCustodyAndLockTerminal": "ROOT_OUTER_REQUIRED_NOT_SELF_ATTESTED",
+          "productionOracleApproval": null,
+          "rawCaptureTerminal": {
+            "returncode": 0
+          },
+          "rawToolReturncode": 0,
+          "recordCallbackFailures": {},
+          "retry": false,
+          "snapshotProgress": {},
+          "terminalRecordAttempted": true
+        },
+        "primary": null,
+        "recordFailure": null
+      },
+      "ownedFDPeak": 0,
+      "prewriteTerminal": {
+        "ackNames": [
+          "archive.postparse.json",
+          "archive.preparse.json",
+          "entry.intent.json",
+          "entry.raw.before-tool.json",
+          "entry.raw.final.json",
+          "entry.raw.initial.json",
+          "entry.raw.preopen.json",
+          "entry.subject-import-intent.json",
+          "history.assessment.json",
+          "history.intent.json",
+          "history.returned.json",
+          "history.terminal.json",
+          "operation.terminal.json",
+          "source.before-tool.json",
+          "source.final.json",
+          "source.initial.json"
+        ],
+        "ackTier": "QUARANTINE",
+        "issues": [],
+        "literals": {
+          "accepted": false,
+          "assessmentExit": 2,
+          "history": "UNASSESSED",
+          "managerExit": 0,
+          "operationStatus": "CAPTURED_UNASSESSED",
+          "operationTerminal": {
+            "tier": "SUPPLIED_GAP_MODELS_AND_OWNED_REAL_FDS_ONLY"
+          },
+          "outputArtifactAudit": {
+            "entries": {
+              "entry.intent.json.partial": 37
+            }
+          },
+          "parentCustodyAndLockTerminal": "ROOT_OUTER_REQUIRED_NOT_SELF_ATTESTED",
+          "productionOracleApproval": null,
+          "rawCaptureTerminal": {
+            "returncode": 0
+          },
+          "rawToolReturncode": 0,
+          "recordCallbackFailures": {},
+          "retry": false,
+          "snapshotProgress": {},
+          "terminalRecordAttempted": true
+        },
+        "primary": null,
+        "recordFailure": null
+      },
+      "stateLiterals": {
+        "actualFullEntryPositive": "REQUIRED_UNPROVED",
+        "actualPrecedingCustodyProven": false,
+        "consumed": false,
+        "namespaceObservation": "SUPPLIED_NOT_KERNEL",
+        "nativeOrSourceCustodyEligible": false,
+        "operationSourceApproval": null,
+        "originalDriverObjectPreserved": null,
+        "ownedFDsBeforeRestoration": 0,
+        "productionOracleApproval": null,
+        "value": null
+      }
+    },
+    "T06-final-source-missing": {
+      "afterRunRefusal": null,
+      "error": {
+        "cause": null,
+        "context": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+            "function": "run_one",
+            "line": 111
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+            "function": "exercise",
+            "line": 45
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+            "function": "execute",
+            "line": 566
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+            "function": "fragment_case",
+            "line": 559
+          },
+          {
+            "file": "/m1-gap/T06-final-source-missing/operation_entry.py",
+            "function": "terminal_fragment_model",
+            "line": 760
+          },
+          {
+            "file": "/m1-gap/T06-final-source-missing/operation_entry.py",
+            "function": "require",
+            "line": 87
+          }
+        ],
+        "fullClass": "operation_entry.EntryRefusal",
+        "message": "selected-history:entry-incomplete",
+        "suppressContext": false,
+        "traceClass": "operation_entry.EntryRefusal",
+        "tracePrefix": "Traceback (most recent call last):\n"
+      },
+      "extraStateKeys": [
+        "quarantine",
+        "actualPrecedingCustodyProven"
+      ],
+      "ioEvents": [],
+      "memoryTerminal": {
+        "ackNames": [
+          "archive.postparse.json",
+          "archive.preparse.json",
+          "entry.intent.json",
+          "entry.raw.before-tool.json",
+          "entry.raw.final.json",
+          "entry.raw.initial.json",
+          "entry.raw.preopen.json",
+          "entry.subject-import-intent.json",
+          "history.assessment.json",
+          "history.intent.json",
+          "history.returned.json",
+          "history.terminal.json",
+          "operation.terminal.json",
+          "source.before-tool.json",
+          "source.final.json",
+          "source.initial.json"
+        ],
+        "ackTier": "QUARANTINE",
+        "issues": [],
+        "literals": {
+          "accepted": false,
+          "assessmentExit": null,
+          "history": "UNASSESSED",
+          "managerExit": 1,
+          "operationStatus": "FAILED",
+          "operationTerminal": {
+            "tier": "SUPPLIED_GAP_MODELS_AND_OWNED_REAL_FDS_ONLY"
+          },
+          "outputArtifactAudit": {
+            "entries": {}
+          },
+          "parentCustodyAndLockTerminal": "ROOT_OUTER_REQUIRED_NOT_SELF_ATTESTED",
+          "productionOracleApproval": null,
+          "rawCaptureTerminal": {
+            "returncode": 0
+          },
+          "rawToolReturncode": 0,
+          "recordCallbackFailures": {},
+          "retry": false,
+          "snapshotProgress": {},
+          "terminalRecordAttempted": true
+        },
+        "primary": null,
+        "recordFailure": null
+      },
+      "ownedFDPeak": 0,
+      "prewriteTerminal": {
+        "ackNames": [
+          "archive.postparse.json",
+          "archive.preparse.json",
+          "entry.intent.json",
+          "entry.raw.before-tool.json",
+          "entry.raw.final.json",
+          "entry.raw.initial.json",
+          "entry.raw.preopen.json",
+          "entry.subject-import-intent.json",
+          "history.assessment.json",
+          "history.intent.json",
+          "history.returned.json",
+          "history.terminal.json",
+          "operation.terminal.json",
+          "source.before-tool.json",
+          "source.final.json",
+          "source.initial.json"
+        ],
+        "ackTier": "QUARANTINE",
+        "issues": [],
+        "literals": {
+          "accepted": false,
+          "assessmentExit": null,
+          "history": "UNASSESSED",
+          "managerExit": 1,
+          "operationStatus": "FAILED",
+          "operationTerminal": {
+            "tier": "SUPPLIED_GAP_MODELS_AND_OWNED_REAL_FDS_ONLY"
+          },
+          "outputArtifactAudit": {
+            "entries": {}
+          },
+          "parentCustodyAndLockTerminal": "ROOT_OUTER_REQUIRED_NOT_SELF_ATTESTED",
+          "productionOracleApproval": null,
+          "rawCaptureTerminal": {
+            "returncode": 0
+          },
+          "rawToolReturncode": 0,
+          "recordCallbackFailures": {},
+          "retry": false,
+          "snapshotProgress": {},
+          "terminalRecordAttempted": true
+        },
+        "primary": null,
+        "recordFailure": null
+      },
+      "stateLiterals": {
+        "actualFullEntryPositive": "REQUIRED_UNPROVED",
+        "actualPrecedingCustodyProven": false,
+        "consumed": false,
+        "namespaceObservation": "SUPPLIED_NOT_KERNEL",
+        "nativeOrSourceCustodyEligible": false,
+        "operationSourceApproval": null,
+        "originalDriverObjectPreserved": null,
+        "ownedFDsBeforeRestoration": 0,
+        "productionOracleApproval": null,
+        "value": null
+      }
+    },
+    "T07-final-source-omission": {
+      "afterRunRefusal": null,
+      "error": {
+        "cause": null,
+        "context": null,
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+            "function": "run_one",
+            "line": 111
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+            "function": "exercise",
+            "line": 60
+          }
+        ],
+        "fullClass": "builtins.AssertionError",
+        "message": "gap:terminal-readback-missing-refusal",
+        "suppressContext": false,
+        "traceClass": "AssertionError",
+        "tracePrefix": "Traceback (most recent call last):\n"
+      },
+      "extraStateKeys": [
+        "quarantine",
+        "actualPrecedingCustodyProven"
+      ],
+      "ioEvents": [],
+      "memoryTerminal": {
+        "ackNames": [
+          "archive.postparse.json",
+          "archive.preparse.json",
+          "entry.intent.json",
+          "entry.raw.before-tool.json",
+          "entry.raw.final.json",
+          "entry.raw.initial.json",
+          "entry.raw.preopen.json",
+          "entry.subject-import-intent.json",
+          "history.assessment.json",
+          "history.intent.json",
+          "history.returned.json",
+          "history.terminal.json",
+          "operation.terminal.json",
+          "source.before-tool.json",
+          "source.final.json",
+          "source.initial.json"
+        ],
+        "ackTier": "QUARANTINE",
+        "issues": [],
+        "literals": {
+          "accepted": false,
+          "assessmentExit": 2,
+          "history": "UNASSESSED",
+          "managerExit": 0,
+          "operationStatus": "CAPTURED_UNASSESSED",
+          "operationTerminal": {
+            "tier": "SUPPLIED_GAP_MODELS_AND_OWNED_REAL_FDS_ONLY"
+          },
+          "outputArtifactAudit": {
+            "entries": {}
+          },
+          "parentCustodyAndLockTerminal": "ROOT_OUTER_REQUIRED_NOT_SELF_ATTESTED",
+          "productionOracleApproval": null,
+          "rawCaptureTerminal": {
+            "returncode": 0
+          },
+          "rawToolReturncode": 0,
+          "recordCallbackFailures": {},
+          "retry": false,
+          "snapshotProgress": {},
+          "terminalRecordAttempted": true
+        },
+        "primary": null,
+        "recordFailure": null
+      },
+      "ownedFDPeak": 0,
+      "prewriteTerminal": {
+        "ackNames": [
+          "archive.postparse.json",
+          "archive.preparse.json",
+          "entry.intent.json",
+          "entry.raw.before-tool.json",
+          "entry.raw.final.json",
+          "entry.raw.initial.json",
+          "entry.raw.preopen.json",
+          "entry.subject-import-intent.json",
+          "history.assessment.json",
+          "history.intent.json",
+          "history.returned.json",
+          "history.terminal.json",
+          "operation.terminal.json",
+          "source.before-tool.json",
+          "source.final.json",
+          "source.initial.json"
+        ],
+        "ackTier": "QUARANTINE",
+        "issues": [],
+        "literals": {
+          "accepted": false,
+          "assessmentExit": 2,
+          "history": "UNASSESSED",
+          "managerExit": 0,
+          "operationStatus": "CAPTURED_UNASSESSED",
+          "operationTerminal": {
+            "tier": "SUPPLIED_GAP_MODELS_AND_OWNED_REAL_FDS_ONLY"
+          },
+          "outputArtifactAudit": {
+            "entries": {}
+          },
+          "parentCustodyAndLockTerminal": "ROOT_OUTER_REQUIRED_NOT_SELF_ATTESTED",
+          "productionOracleApproval": null,
+          "rawCaptureTerminal": {
+            "returncode": 0
+          },
+          "rawToolReturncode": 0,
+          "recordCallbackFailures": {},
+          "retry": false,
+          "snapshotProgress": {},
+          "terminalRecordAttempted": true
+        },
+        "primary": null,
+        "recordFailure": null
+      },
+      "stateLiterals": {
+        "actualFullEntryPositive": "REQUIRED_UNPROVED",
+        "actualPrecedingCustodyProven": false,
+        "consumed": false,
+        "namespaceObservation": "SUPPLIED_NOT_KERNEL",
+        "nativeOrSourceCustodyEligible": false,
+        "operationSourceApproval": null,
+        "originalDriverObjectPreserved": null,
+        "ownedFDsBeforeRestoration": 0,
+        "productionOracleApproval": null,
+        "value": null
+      }
+    },
+    "T08-terminal-callback": {
+      "afterRunRefusal": null,
+      "error": {
+        "cause": null,
+        "context": null,
+        "diagnostics": {
+          "issues": [
+            {
+              "error": {
+                "frames": [
+                  {
+                    "file": "/m1-gap/T08-terminal-callback/operation_entry.py",
+                    "function": "terminal_fragment_model",
+                    "line": 754
+                  },
+                  {
+                    "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+                    "function": "record",
+                    "line": 235
+                  }
+                ],
+                "fullClass": "m1_gap_support.QuarantineRecordError",
+                "message": "gap:quarantine-record-refused:entry.terminal.json",
+                "traceClass": "m1_gap_support.QuarantineRecordError",
+                "tracePrefix": "Traceback (most recent call last):\n"
+              },
+              "operation": "entry.terminal-record"
+            }
+          ],
+          "terminal": {
+            "ackNames": [
+              "archive.postparse.json",
+              "archive.preparse.json",
+              "entry.intent.json",
+              "entry.raw.before-tool.json",
+              "entry.raw.final.json",
+              "entry.raw.initial.json",
+              "entry.raw.preopen.json",
+              "entry.subject-import-intent.json",
+              "history.assessment.json",
+              "history.intent.json",
+              "history.returned.json",
+              "history.terminal.json",
+              "operation.terminal.json",
+              "source.before-tool.json",
+              "source.final.json",
+              "source.initial.json"
+            ],
+            "ackTier": "QUARANTINE",
+            "issues": [
+              {
+                "error": {
+                  "frames": [
+                    {
+                      "file": "/m1-gap/T08-terminal-callback/operation_entry.py",
+                      "function": "terminal_fragment_model",
+                      "line": 754
+                    },
+                    {
+                      "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+                      "function": "record",
+                      "line": 235
+                    }
+                  ],
+                  "fullClass": "m1_gap_support.QuarantineRecordError",
+                  "message": "gap:quarantine-record-refused:entry.terminal.json",
+                  "traceClass": "m1_gap_support.QuarantineRecordError",
+                  "tracePrefix": "Traceback (most recent call last):\n"
+                },
+                "operation": "entry.terminal-record"
+              }
+            ],
+            "literals": {
+              "accepted": false,
+              "assessmentExit": 2,
+              "history": "UNASSESSED",
+              "managerExit": 1,
+              "operationStatus": "FAILED",
+              "operationTerminal": {
+                "tier": "SUPPLIED_GAP_MODELS_AND_OWNED_REAL_FDS_ONLY"
+              },
+              "outputArtifactAudit": {
+                "entries": {}
+              },
+              "parentCustodyAndLockTerminal": "ROOT_OUTER_REQUIRED_NOT_SELF_ATTESTED",
+              "productionOracleApproval": null,
+              "rawCaptureTerminal": {
+                "returncode": 0
+              },
+              "rawToolReturncode": 0,
+              "recordCallbackFailures": {},
+              "retry": false,
+              "snapshotProgress": {},
+              "terminalRecordAttempted": true
+            },
+            "primary": null,
+            "recordFailure": {
+              "frames": [
+                {
+                  "file": "/m1-gap/T08-terminal-callback/operation_entry.py",
+                  "function": "terminal_fragment_model",
+                  "line": 754
+                },
+                {
+                  "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+                  "function": "record",
+                  "line": 235
+                }
+              ],
+              "fullClass": "m1_gap_support.QuarantineRecordError",
+              "message": "gap:quarantine-record-refused:entry.terminal.json",
+              "traceClass": "m1_gap_support.QuarantineRecordError",
+              "tracePrefix": "Traceback (most recent call last):\n"
+            }
+          }
+        },
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+            "function": "run_one",
+            "line": 111
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+            "function": "exercise",
+            "line": 45
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+            "function": "execute",
+            "line": 566
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+            "function": "fragment_case",
+            "line": 559
+          },
+          {
+            "file": "/m1-gap/T08-terminal-callback/operation_entry.py",
+            "function": "terminal_fragment_model",
+            "line": 759
+          },
+          {
+            "file": "/m1-gap/T08-terminal-callback/operation_entry.py",
+            "function": "propagate",
+            "line": 117
+          }
+        ],
+        "fullClass": "operation_entry.EntryFinalizationError",
+        "message": "selected-history:entry-finalization",
+        "suppressContext": false,
+        "traceClass": "operation_entry.EntryFinalizationError",
+        "tracePrefix": "Traceback (most recent call last):\n"
+      },
+      "extraStateKeys": [
+        "quarantine",
+        "actualPrecedingCustodyProven"
+      ],
+      "ioEvents": [],
+      "memoryTerminal": {
+        "ackNames": [
+          "archive.postparse.json",
+          "archive.preparse.json",
+          "entry.intent.json",
+          "entry.raw.before-tool.json",
+          "entry.raw.final.json",
+          "entry.raw.initial.json",
+          "entry.raw.preopen.json",
+          "entry.subject-import-intent.json",
+          "history.assessment.json",
+          "history.intent.json",
+          "history.returned.json",
+          "history.terminal.json",
+          "operation.terminal.json",
+          "source.before-tool.json",
+          "source.final.json",
+          "source.initial.json"
+        ],
+        "ackTier": "QUARANTINE",
+        "issues": [
+          {
+            "error": {
+              "frames": [
+                {
+                  "file": "/m1-gap/T08-terminal-callback/operation_entry.py",
+                  "function": "terminal_fragment_model",
+                  "line": 754
+                },
+                {
+                  "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+                  "function": "record",
+                  "line": 235
+                }
+              ],
+              "fullClass": "m1_gap_support.QuarantineRecordError",
+              "message": "gap:quarantine-record-refused:entry.terminal.json",
+              "traceClass": "m1_gap_support.QuarantineRecordError",
+              "tracePrefix": "Traceback (most recent call last):\n"
+            },
+            "operation": "entry.terminal-record"
+          }
+        ],
+        "literals": {
+          "accepted": false,
+          "assessmentExit": 2,
+          "history": "UNASSESSED",
+          "managerExit": 1,
+          "operationStatus": "FAILED",
+          "operationTerminal": {
+            "tier": "SUPPLIED_GAP_MODELS_AND_OWNED_REAL_FDS_ONLY"
+          },
+          "outputArtifactAudit": {
+            "entries": {}
+          },
+          "parentCustodyAndLockTerminal": "ROOT_OUTER_REQUIRED_NOT_SELF_ATTESTED",
+          "productionOracleApproval": null,
+          "rawCaptureTerminal": {
+            "returncode": 0
+          },
+          "rawToolReturncode": 0,
+          "recordCallbackFailures": {},
+          "retry": false,
+          "snapshotProgress": {},
+          "terminalRecordAttempted": true
+        },
+        "primary": null,
+        "recordFailure": {
+          "frames": [
+            {
+              "file": "/m1-gap/T08-terminal-callback/operation_entry.py",
+              "function": "terminal_fragment_model",
+              "line": 754
+            },
+            {
+              "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+              "function": "record",
+              "line": 235
+            }
+          ],
+          "fullClass": "m1_gap_support.QuarantineRecordError",
+          "message": "gap:quarantine-record-refused:entry.terminal.json",
+          "traceClass": "m1_gap_support.QuarantineRecordError",
+          "tracePrefix": "Traceback (most recent call last):\n"
+        }
+      },
+      "ownedFDPeak": 0,
+      "prewriteTerminal": {
+        "ackNames": [
+          "archive.postparse.json",
+          "archive.preparse.json",
+          "entry.intent.json",
+          "entry.raw.before-tool.json",
+          "entry.raw.final.json",
+          "entry.raw.initial.json",
+          "entry.raw.preopen.json",
+          "entry.subject-import-intent.json",
+          "history.assessment.json",
+          "history.intent.json",
+          "history.returned.json",
+          "history.terminal.json",
+          "operation.terminal.json",
+          "source.before-tool.json",
+          "source.final.json",
+          "source.initial.json"
+        ],
+        "ackTier": "QUARANTINE",
+        "issues": [],
+        "literals": {
+          "accepted": false,
+          "assessmentExit": 2,
+          "history": "UNASSESSED",
+          "managerExit": 0,
+          "operationStatus": "CAPTURED_UNASSESSED",
+          "operationTerminal": {
+            "tier": "SUPPLIED_GAP_MODELS_AND_OWNED_REAL_FDS_ONLY"
+          },
+          "outputArtifactAudit": {
+            "entries": {}
+          },
+          "parentCustodyAndLockTerminal": "ROOT_OUTER_REQUIRED_NOT_SELF_ATTESTED",
+          "productionOracleApproval": null,
+          "rawCaptureTerminal": {
+            "returncode": 0
+          },
+          "rawToolReturncode": 0,
+          "recordCallbackFailures": {},
+          "retry": false,
+          "snapshotProgress": {},
+          "terminalRecordAttempted": true
+        },
+        "primary": null,
+        "recordFailure": null
+      },
+      "stateLiterals": {
+        "actualFullEntryPositive": "REQUIRED_UNPROVED",
+        "actualPrecedingCustodyProven": false,
+        "consumed": false,
+        "namespaceObservation": "SUPPLIED_NOT_KERNEL",
+        "nativeOrSourceCustodyEligible": false,
+        "operationSourceApproval": null,
+        "originalDriverObjectPreserved": null,
+        "ownedFDsBeforeRestoration": 0,
+        "productionOracleApproval": null,
+        "value": null
+      }
+    }
+  },
+  "futureInterpreterClosure": "UNASSESSED",
+  "method": "Independent literal call graph plus unique text line anchors; no AST, import, compile, evaluation or observed traceback learning.",
+  "outcomesObserved": false,
+  "schema": "M1_GAP30_FROZEN_STATIC_TRACES_V1",
+  "sourceEvaluation": false,
+  "sourceReadbackCorrections": [
+    "attempt invokes its action at frozen source line102, not try-line101.",
+    "RecordStore propagates its fsync-only failure at line231, not acknowledgment assignment235.",
+    "The fsync callback lambda is line217, not conditional220.",
+    "Source-only event observers add link/unlink labels; support frame locations re-derived from unique markers.",
+    "Independent restoration finalizer retains each cleanup frame and nested restoration issues; all support locations shifted by the exact added source lines.",
+    "Raw traceback uses separately literal built-in display names AssertionError/OSError. Structured fullClass and actual type identity remain fully qualified and exact. No arbitrary prefix normalization."
+  ],
+  "supersedesUnexecuted": "TRACE_INVENTORY_FINAL.json"
+}

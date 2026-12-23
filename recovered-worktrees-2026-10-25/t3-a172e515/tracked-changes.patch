@@ -1,0 +1,384 @@
+diff --git a/.dockerignore b/.dockerignore
+index db2335dc1..814133651 100644
+--- a/.dockerignore
++++ b/.dockerignore
+@@ -6,8 +6,8 @@
+ # runs, so without this file `docker build` appears to hang for many minutes
+ # and can fill a disk — with no message naming the cause.
+ #
+-# Only `workers/county_onramp_worker/Dockerfile` builds from the repo root; the
+-# other workers build from their own directories and are unaffected.
++# County, standalone AequilibraE and shared-model images build from the repo
++# root so their shared modeling sources retain the same relative paths.
+ 
+ # Build output and installed dependencies — rebuilt or reinstalled in-image.
+ node_modules/
+diff --git a/.github/workflows/compact-graph-native.yml b/.github/workflows/compact-graph-native.yml
+index 596078352..f76d5759d 100644
+--- a/.github/workflows/compact-graph-native.yml
++++ b/.github/workflows/compact-graph-native.yml
+@@ -68,7 +68,7 @@ jobs:
+         include:
+           - image: standalone
+             dockerfile: workers/aequilibrae_worker/Dockerfile
+-            context: workers/aequilibrae_worker
++            context: .
+           - image: shared-models
+             dockerfile: workers/hosted-models/Dockerfile
+             context: .
+diff --git a/openplan/src/lib/models/common-population-launch.ts b/openplan/src/lib/models/common-population-launch.ts
+index dcdeac1bc..92761b1bd 100644
+--- a/openplan/src/lib/models/common-population-launch.ts
++++ b/openplan/src/lib/models/common-population-launch.ts
+@@ -155,13 +155,16 @@ async function resolveCommonPopulationLaunch(args: CommonPopulationLaunchArgs):
+   const entries = z.array(entrySchema).safeParse(buildRead.data);
+   if (!entries.success) return repair("common_population_comparison_scope_invalid", "The guided scenario records are incomplete.");
+   const builds = entries.data.filter((candidate) => candidate.entry_type === "alternative");
+-  if (!builds.some((build) => hasCurrentChange(build.assumptions_json)) && !hasCurrentChange(entry.assumptions_json)) return { state: "not_applicable" };
++  // The guided producer sends the baseline first, before the planner saves a
++  // build assumption. Retain its population now; reuse still validates the change.
++  const generatesBaseline = method === "aequilibrae" && entry.id === set.baseline_entry_id;
++  if (!generatesBaseline && !builds.some((build) => hasCurrentChange(build.assumptions_json)) && !hasCurrentChange(entry.assumptions_json)) return { state: "not_applicable" };
+   const baselines = entries.data.filter((candidate) => candidate.id === set.baseline_entry_id);
+   const sourceBaseline = baselines[0];
+   const build = builds[0];
+   if (baselines.length !== 1 || !sourceBaseline || sourceBaseline.entry_type !== "baseline" || sourceBaseline.scenario_set_id !== set.id ||
+       builds.length !== 1 || !build || build.scenario_set_id !== set.id || build.entry_type !== "alternative" ||
+-      !parseGuidedBuildAssumption(build.assumptions_json) ||
++      (!generatesBaseline && !parseGuidedBuildAssumption(build.assumptions_json)) ||
+       (entry.id !== set.baseline_entry_id && entry.id !== build.id) ||
+       (entry.id === set.baseline_entry_id ? entry.entry_type !== "baseline" :
+         entry.entry_type !== "alternative" || !jsonValuesEqual(entry.assumptions_json, build.assumptions_json))) {
+@@ -179,7 +182,7 @@ async function resolveCommonPopulationLaunch(args: CommonPopulationLaunchArgs):
+   if (stamp.sourceId !== descriptor.id || stamp.vintage !== descriptor.vintage) {
+     return repair("common_population_source_mismatch", "The supplied demographics do not match the registered population source. Rebuild the launch inputs.");
+   }
+-  if (method === "aequilibrae" && entry.id === set.baseline_entry_id) {
++  if (generatesBaseline) {
+     return { state: "ready", request: { schema: SCHEMA, custody, mode: "generate", comparisonPolicy: POLICY, sourceProfile } };
+   }
+ 
+diff --git a/openplan/src/test/common-population-launch.test.ts b/openplan/src/test/common-population-launch.test.ts
+index 04a7c654d..a19a5357f 100644
+--- a/openplan/src/test/common-population-launch.test.ts
++++ b/openplan/src/test/common-population-launch.test.ts
+@@ -84,6 +84,40 @@ function stageFixture() {
+ }
+ 
+ describe("server-selected common-population launch", () => {
++  it.each(["managed_attempt", "legacy_stage_snapshot"] as const)("retains the fresh guided baseline before any build assumption with %s custody", async (custody) => {
++    const f = fixture();
++    f.tables.scenario_entries = [baseline, { ...build, assumptions_json: {} }];
++    expect(await prepareCommonPopulationLaunch({ ...f.args, custody, scenarioEntry: baseline }))
++      .toEqual({ state: "ready", request: { ...generated, custody } });
++    expect(f.calls).toContainEqual({ table: "scenario_entries", method: "select", args: ["id, scenario_set_id, entry_type, assumptions_json"] });
++    expect(f.calls.map((call) => call.table)).not.toContain("model_runs");
++    expect(f.readOutputs).not.toHaveBeenCalled();
++    expect(f.readStageCustody).not.toHaveBeenCalled();
++  });
++
++  it("still refuses an invalid current build change on reuse", async () => {
++    const f = fixture();
++    const invalidBuild = { ...build, assumptions_json: { guidedProjectChange: {
++      kind: "assigned_auto_trip_change_pct", autoTripChangePct: -91, basis: "Planner sensitivity input",
++    } } };
++    f.tables.scenario_entries = [baseline, invalidBuild];
++    expect(await prepareCommonPopulationLaunch({ ...f.args, scenarioEntry: invalidBuild }))
++      .toMatchObject({ state: "repair", repairState: "common_population_comparison_scope_invalid" });
++    expect(f.calls.map((call) => call.table)).not.toContain("model_runs");
++  });
++
++  it.each(["missing baseline", "wrong baseline type", "duplicate build", "wrong entry scope"])("keeps %s invalid before a fresh guided baseline", async (fault) => {
++    const f = fixture();
++    const emptyBuild = { ...build, assumptions_json: {} };
++    f.tables.scenario_entries = fault === "missing baseline" ? [emptyBuild]
++      : fault === "wrong baseline type" ? [{ ...baseline, entry_type: "alternative" }, emptyBuild]
++      : fault === "duplicate build" ? [baseline, emptyBuild, { ...emptyBuild, id: id(80) }]
++      : [baseline, emptyBuild];
++    expect(await prepareCommonPopulationLaunch({ ...f.args,
++      scenarioEntry: fault === "wrong entry scope" ? { ...baseline, scenario_set_id: id(80) } : baseline,
++    })).toMatchObject({ state: "repair", repairState: "common_population_comparison_scope_invalid" });
++  });
++
+   it("generates only the first guided AequilibraE baseline from the actual supplied adapter profile", async () => {
+     const f = fixture();
+     expect(await prepareCommonPopulationLaunch({ ...f.args, scenarioEntry: baseline })).toEqual({ state: "ready", request: generated });
+diff --git a/openplan/src/test/model-run-common-population-route.test.ts b/openplan/src/test/model-run-common-population-route.test.ts
+index daf0d56b3..a88d79885 100644
+--- a/openplan/src/test/model-run-common-population-route.test.ts
++++ b/openplan/src/test/model-run-common-population-route.test.ts
+@@ -47,6 +47,7 @@ const artifact = { id: id(8), run_id: id(7), stage_id: id(9), attempt_id: null,
+ const inserts: Array<{ table: string; value: unknown }> = [];
+ const projections: Array<{ table: string; columns: string }> = [];
+ let selectedEntry: typeof baseline;
++let buildEntry: typeof baseline;
+ let sourceStatus: string;
+ 
+ function installClient() {
+@@ -57,7 +58,7 @@ function installClient() {
+       let inserted = false;
+       const data = () => {
+         if (inserted) return null;
+-        if (table === "scenario_entries") return [baseline, build];
++        if (table === "scenario_entries") return [baseline, buildEntry];
+         if (table === "scenario_sets") return [{ id: id(4), workspace_id: id(2), project_id: id(3), baseline_entry_id: id(5) }];
+         if (table === "models") return [model];
+         if (table === "model_runs") return [{ id: id(7), model_id: id(1), workspace_id: id(2), project_id: id(3), scenario_set_id: id(4),
+@@ -91,7 +92,7 @@ const context = { params: Promise.resolve({ modelId: id(1) }) };
+ 
+ beforeEach(() => {
+   vi.clearAllMocks(); inserts.length = 0; projections.length = 0;
+-  selectedEntry = baseline; sourceStatus = "succeeded";
++  selectedEntry = baseline; buildEntry = structuredClone(build); sourceStatus = "succeeded";
+   mocks.access.mockResolvedValue({ model, membership: { role: "owner" }, allowed: true, error: null });
+   mocks.zoneAttributes.mockResolvedValue({ version: "zone-attributes-v1", status: "supplied", storageRef: "storage://run-artifacts/owned/zone-attributes.json",
+     sourceId: "us_census_acs5", vintage: "2023", demographics: { status: "supplied", geographies: 2 }, geographyIndexTruncated: false });
+@@ -106,6 +107,19 @@ beforeEach(() => {
+ });
+ 
+ describe("common-population request at the real model run creation route", () => {
++  it("stamps the first new-project baseline while the producer's build assumption is still empty", async () => {
++    buildEntry = { ...build, assumptions_json: {} };
++    const response = await POST(request(), context);
++    expect(response.status).toBe(201);
++    expect(inserts.find((write) => write.table === "model_runs")?.value).toMatchObject({
++      scenario_entry_id: baseline.id, assumption_snapshot_json: {}, input_snapshot_json: { commonPopulation: generated },
++    });
++    expect(projections).toContainEqual({ table: "scenario_entries", columns: "id, scenario_set_id, label, entry_type, status, assumptions_json" });
++    expect(projections).toContainEqual({ table: "scenario_entries", columns: "id, scenario_set_id, entry_type, assumptions_json" });
++    expect(projections.some((read) => read.table === "model_runs")).toBe(false);
++    expect(mocks.outputs).not.toHaveBeenCalled();
++  });
++
+   it("stamps a server-derived generate request and ignores caller source paths", async () => {
+     const response = await POST(request({ commonPopulation: { mode: "reuse", source: { file_url: "/caller/path", artifactId: id(99) } } }), context);
+     expect(response.status).toBe(201);
+diff --git a/openplan/src/test/project-comparison-route.test.ts b/openplan/src/test/project-comparison-route.test.ts
+index 67f5374fa..e666a1837 100644
+--- a/openplan/src/test/project-comparison-route.test.ts
++++ b/openplan/src/test/project-comparison-route.test.ts
+@@ -209,6 +209,7 @@ describe("project comparison starter route", () => {
+     expect(second.status).toBe(200);
+     expect(fake.tables.scenario_sets).toHaveLength(1);
+     expect(fake.tables.scenario_entries.map((row) => row.entry_type)).toEqual(["baseline", "alternative"]);
++    expect(fake.tables.scenario_entries.map((row) => row.assumptions_json)).toEqual([{}, {}]);
+     expect(fake.tables.models).toHaveLength(2);
+     expect(fake.tables.models.map((row) => row.model_family)).toEqual(["travel_demand", "activity_based_model"]);
+     expect(fake.tables.models.every((row) => row.output_summary === "No modeled output yet.")).toBe(true);
+diff --git a/workers/aequilibrae_worker/DEPLOY.md b/workers/aequilibrae_worker/DEPLOY.md
+index ddfce3fc3..324f17490 100644
+--- a/workers/aequilibrae_worker/DEPLOY.md
++++ b/workers/aequilibrae_worker/DEPLOY.md
+@@ -36,6 +36,14 @@ the CPython 3.11 Linux x86_64 wheel of AequilibraE 1.6.2. Other wheels or platfo
+ refuse that build check. This is a compatibility boundary, not scientific
+ validation. A fresh image build and runtime journey remain separate checks.
+ 
++Build this image from the repository root. It retains the worker under
++`/app/workers/aequilibrae_worker` and shared population sources under
++`/app/scripts/modeling`. Both assignment image recipes import the actual
++population library and synthesis sources during the build. This import check
++does not execute a model or establish scientific validity. The standalone
++worker still supports polling and push operation independently of the shared
++model host.
++
+ ## Required Environment Variables
+ 
+ Both values come from **your own** Supabase project — the same one the OpenPlan app points at.
+@@ -81,18 +89,17 @@ curl -L https://fly.io/install.sh | sh
+ # 2. Login
+ fly auth login
+ 
+-# 3. Deploy from the worker directory. `fly launch` asks for a region — pick the
++# 3. Deploy from the repository root. `fly launch` asks for a region, pick the
+ #    one nearest you and your Supabase project; this repo ships no default,
+ #    because there is no such thing as a default place.
+-cd workers/aequilibrae_worker
+-fly launch --copy-config --yes
++fly launch --config workers/aequilibrae_worker/fly.toml --copy-config --yes
+ 
+ # 4. Set secrets
+-fly secrets set SUPABASE_URL="https://<your-project-ref>.supabase.co"
+-fly secrets set SUPABASE_SERVICE_ROLE_KEY="<your-key-from-.env.local>"
++fly secrets set --config workers/aequilibrae_worker/fly.toml SUPABASE_URL="https://<your-project-ref>.supabase.co"
++fly secrets set --config workers/aequilibrae_worker/fly.toml SUPABASE_SERVICE_ROLE_KEY="<your-key-from-.env.local>"
+ 
+ # 5. Verify
+-fly logs
++fly logs --config workers/aequilibrae_worker/fly.toml
+ ```
+ 
+ Then tell the app a poller exists: `OPENPLAN_MODELING_WORKER=deployed`. A poller exposes nothing to
+@@ -101,13 +108,13 @@ probe, so that declaration is the only way the app can be honest at the launch b
+ ## Option B: Fly.io — push pool (scales to zero)
+ 
+ ```bash
+-cd workers/aequilibrae_worker
++# Run from the repository root.
+ 
+ # 1. A separate Fly app, from the push config.
+-fly launch --config fly.push.toml --copy-config --yes
++fly launch --config workers/aequilibrae_worker/fly.push.toml --copy-config --yes
+ 
+ # 2. Secrets, including the shared secret the app will present.
+-fly secrets set --config fly.push.toml \
++fly secrets set --config workers/aequilibrae_worker/fly.push.toml \
+   SUPABASE_URL="https://<your-project-ref>.supabase.co" \
+   SUPABASE_SERVICE_ROLE_KEY="<your-key>" \
+   OPENPLAN_MODELING_WORKER_TOKEN="$(openssl rand -hex 32)"
+@@ -158,8 +165,9 @@ npm install -g @railway/cli
+ # 2. Login
+ railway login
+ 
+-# 3. Deploy
+-cd workers/aequilibrae_worker
++# 3. Deploy from the repository root. In the service settings, keep Root
++#    Directory empty and set Config File Path to
++#    workers/aequilibrae_worker/railway.json. Upload the repository root.
+ railway init
+ railway up
+ 
+@@ -177,8 +185,8 @@ railway variables set OPENPLAN_MODELING_WORKER_TOKEN="<the same secret the app h
+ ## Option D: Any Docker Host
+ 
+ ```bash
+-# Build
+-docker build -t openplan-aeq-worker .
++# Build from the repository root, including the shared modeling sources.
++docker build -f workers/aequilibrae_worker/Dockerfile -t openplan-aeq-worker .
+ 
+ # Polling (default)
+ docker run -d --restart=always \
+diff --git a/workers/aequilibrae_worker/Dockerfile b/workers/aequilibrae_worker/Dockerfile
+index 0b68285b4..fab010994 100644
+--- a/workers/aequilibrae_worker/Dockerfile
++++ b/workers/aequilibrae_worker/Dockerfile
+@@ -14,18 +14,20 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
+ WORKDIR /app
+ 
+ # Install Python dependencies
+-COPY requirements.txt .
++COPY workers/aequilibrae_worker/requirements.txt .
+ RUN pip install --no-cache-dir -r requirements.txt
+ 
+-# Copy ALL worker Python modules via a glob. main.py's import graph pulls in
+-# data_pipeline/lodes/resident_vmt/gateways/mode_choice/count_validation/
+-# time_of_day/etc. — every module must be present or the image crashes at import
+-# on startup. An explicit enumeration has silently omitted a new stdlib sibling
+-# TWICE (mode_choice.py, then time_of_day.py); a glob makes that impossible.
+-# Test/off-run-path scripts ride along harmlessly (CMD runs only main.py).
+-COPY *.py .
++# Build from the repository root. Keep the worker and shared modeling sources
++# at their repository-relative paths so population_library resolves both.
++# Copy all worker modules so a new sibling import cannot be omitted.
++WORKDIR /app/workers/aequilibrae_worker
++COPY workers/aequilibrae_worker/*.py .
+ RUN python -c "from model_assignment_graph_adapter import supported_engine; supported_engine()"
+-COPY data/ data/
++COPY workers/aequilibrae_worker/data/ data/
++COPY scripts/modeling /app/scripts/modeling
++# Import the actual shared library and synthesis dependency graph without
++# loading main.py, contacting providers, or constructing a population.
++RUN python -c "from model_common_population_package import population_library; population_library(); from synthetic_population import synthesize_study_area; assert callable(synthesize_study_area)"
+ 
+ # Set environment defaults for cloud
+ ENV SPATIALITE_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu/mod_spatialite.so
+diff --git a/workers/aequilibrae_worker/fly.push.toml b/workers/aequilibrae_worker/fly.push.toml
+index b9888c561..224bafad4 100644
+--- a/workers/aequilibrae_worker/fly.push.toml
++++ b/workers/aequilibrae_worker/fly.push.toml
+@@ -5,8 +5,9 @@
+ # INSTEAD of fly.toml (which is the always-on polling configuration), as a
+ # separate app:
+ #
+-#   fly launch --config fly.push.toml --copy-config --yes
+-#   fly secrets set --config fly.push.toml \
++#   fly launch --config workers/aequilibrae_worker/fly.push.toml --copy-config --yes
++# Run from the repository root so shared modeling sources enter the image.
++#   fly secrets set --config workers/aequilibrae_worker/fly.push.toml \
+ #       SUPABASE_URL="https://<your-project-ref>.supabase.co" \
+ #       SUPABASE_SERVICE_ROLE_KEY="<your-service-role-key>" \
+ #       OPENPLAN_MODELING_WORKER_TOKEN="<the same secret the app has>"
+@@ -48,7 +49,7 @@ kill_signal = "SIGTERM"
+ kill_timeout = "5m"
+ 
+ [build]
+-  dockerfile = "Dockerfile"
++  dockerfile = "workers/aequilibrae_worker/Dockerfile"
+ 
+ [env]
+   AEQ_WORKER_MODE = "push"
+diff --git a/workers/aequilibrae_worker/fly.toml b/workers/aequilibrae_worker/fly.toml
+index bc2e138c5..5a794cc81 100644
+--- a/workers/aequilibrae_worker/fly.toml
++++ b/workers/aequilibrae_worker/fly.toml
+@@ -10,8 +10,8 @@
+ # in whether Fly may stop the machine, and getting that wrong in this direction
+ # gives you a worker that is asleep whenever a run is queued.
+ #
+-# Deploy: fly launch --copy-config --yes
+-# Then set secrets: fly secrets set SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=...
++# From the repository root: fly launch --config workers/aequilibrae_worker/fly.toml --copy-config --yes
++# Then set secrets: fly secrets set --config workers/aequilibrae_worker/fly.toml SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=...
+ # Full instructions for both modes: DEPLOY.md
+ 
+ app = "openplan-aeq-worker"
+@@ -23,7 +23,7 @@ app = "openplan-aeq-worker"
+ # `fly regions set <region>`.
+ 
+ [build]
+-  dockerfile = "Dockerfile"
++  dockerfile = "workers/aequilibrae_worker/Dockerfile"
+ 
+ [env]
+   # Polling is also the default in code; stated here so the deployed
+diff --git a/workers/aequilibrae_worker/railway.json b/workers/aequilibrae_worker/railway.json
+index f714ad38c..c66955de4 100644
+--- a/workers/aequilibrae_worker/railway.json
++++ b/workers/aequilibrae_worker/railway.json
+@@ -2,7 +2,7 @@
+   "$schema": "https://railway.app/railway.schema.json",
+   "build": {
+     "builder": "DOCKERFILE",
+-    "dockerfilePath": "Dockerfile"
++    "dockerfilePath": "workers/aequilibrae_worker/Dockerfile"
+   },
+   "deploy": {
+     "startCommand": "python main.py",
+diff --git a/workers/aequilibrae_worker/render.yaml b/workers/aequilibrae_worker/render.yaml
+index c3b16668c..3f9aca73c 100644
+--- a/workers/aequilibrae_worker/render.yaml
++++ b/workers/aequilibrae_worker/render.yaml
+@@ -51,7 +51,7 @@ services:
+     name: openplan-modeling-worker
+     runtime: docker
+     dockerfilePath: ./workers/aequilibrae_worker/Dockerfile
+-    dockerContext: ./workers/aequilibrae_worker
++    dockerContext: .
+     plan: free
+     # /healthz is the worker's own health path (TRIGGER_HEALTH_PATH in main.py).
+     # Render polls it to decide whether a deploy succeeded, so a worker that
+diff --git a/workers/aequilibrae_worker/test_dependency_pins.py b/workers/aequilibrae_worker/test_dependency_pins.py
+index 6ff7676f4..b4e5a63a9 100644
+--- a/workers/aequilibrae_worker/test_dependency_pins.py
++++ b/workers/aequilibrae_worker/test_dependency_pins.py
+@@ -119,7 +119,7 @@ def _adapter_after_sources(path: str, copy: str, command: str) -> None:
+ 
+ 
+ def test_standalone_image_checks_the_adapter_after_copying_sources():
+-    _adapter_after_sources(ASSIGNMENT_DOCKERFILE, 'COPY *.py .',
++    _adapter_after_sources(ASSIGNMENT_DOCKERFILE, 'COPY workers/aequilibrae_worker/*.py .',
+         'RUN python -c "from model_assignment_graph_adapter import supported_engine; supported_engine()"')
+ 
+ 
+diff --git a/workers/hosted-models/Dockerfile b/workers/hosted-models/Dockerfile
+index 6879fa445..92e81d61f 100644
+--- a/workers/hosted-models/Dockerfile
++++ b/workers/hosted-models/Dockerfile
+@@ -17,6 +17,7 @@ COPY workers/aequilibrae_worker ./workers/aequilibrae_worker
+ RUN cd /app/workers/aequilibrae_worker && /opt/aequilibrae/bin/python -c "from model_assignment_graph_adapter import supported_engine; supported_engine()"
+ COPY workers/activitysim_worker ./workers/activitysim_worker
+ COPY scripts/modeling ./scripts/modeling
++RUN cd /app/workers/aequilibrae_worker && /opt/aequilibrae/bin/python -c "from model_common_population_package import population_library; population_library(); from synthetic_population import synthesize_study_area; assert callable(synthesize_study_area)"
+ COPY data/modeling ./data/modeling
+ RUN /opt/activitysim/bin/python -c "import sys; sys.path.insert(0, '/app/scripts/modeling'); from activitysim_accepted_components import resolve_accepted_components; print('Verified accepted component assets:', len(resolve_accepted_components()))"
+ COPY workers/hosted-models/supervise.py ./supervise.py

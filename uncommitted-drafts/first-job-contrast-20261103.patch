@@ -1,0 +1,122 @@
+diff --git a/openplan/src/app/globals.css b/openplan/src/app/globals.css
+index 5e20a959a..99af8ad00 100644
+--- a/openplan/src/app/globals.css
++++ b/openplan/src/app/globals.css
+@@ -113,12 +113,16 @@
+   --map-park: #cfd9b9;
+   --ink: #1a1a1a;
+   --ink-2: #4a4a4a;
+-  --muted: #716b63;
++  /* Was #716b63: 4.12:1 on --secondary and 4.31:1 on a 6% --primary banner tint. */
++  --muted: #68625b;
+   --line: rgba(0, 0, 0, 0.1);
+   --panel: rgba(255, 255, 255, 0.94);
+   --panel-solid: #ffffff;
+-  /* Was #e45635: white on it was 3.70:1 and it was 3.28:1 as link text. */
+-  --accent: #c03f1c;
++  /*
++    Was #e45635: white on it was 3.70:1 and it was 3.28:1 as link text. Then
++    #c03f1c, which was 4.32:1 as link text on a 6% --primary banner tint.
++  */
++  --accent: #b13a1a;
+   --accent-2: #1f6b5e;
+   --urgent: #c4391f;
+   /*
+@@ -343,7 +347,7 @@
+   --map-park: #d8dde0;
+   --ink: #16191c;
+   --ink-2: #43484d;
+-  --muted: #686d74;
++  --muted: #62666d;
+   --line: rgba(0, 0, 0, 0.1);
+   --panel: rgba(255, 255, 255, 0.94);
+   --panel-solid: #ffffff;
+@@ -382,7 +386,7 @@
+   --map-park: #c6d7cf;
+   --ink: #101a24;
+   --ink-2: #3b4b5a;
+-  --muted: #5e6e7d;
++  --muted: #576674;
+   --line: rgba(12, 32, 52, 0.12);
+   --panel: rgba(255, 255, 255, 0.94);
+   --panel-solid: #ffffff;
+@@ -421,11 +425,11 @@
+   --map-park: #cbdcbb;
+   --ink: #141a12;
+   --ink-2: #414c3c;
+-  --muted: #64705e;
++  --muted: #5e6958;
+   --line: rgba(20, 40, 20, 0.12);
+   --panel: rgba(255, 255, 255, 0.94);
+   --panel-solid: #ffffff;
+-  --accent: #15803d;
++  --accent: #137538;
+   --accent-2: #4d7c0f;
+   --pine-deep: #14532d;
+ }
+@@ -460,7 +464,7 @@
+   --map-park: #cdd4c4;
+   --ink: #190f1d;
+   --ink-2: #4a3d51;
+-  --muted: #73687a;
++  --muted: #6a6071;
+   --line: rgba(40, 20, 50, 0.12);
+   --panel: rgba(255, 255, 255, 0.94);
+   --panel-solid: #ffffff;
+diff --git a/openplan/src/components/ui/page-tab-nav.tsx b/openplan/src/components/ui/page-tab-nav.tsx
+index b591e0a30..aa800244a 100644
+--- a/openplan/src/components/ui/page-tab-nav.tsx
++++ b/openplan/src/components/ui/page-tab-nav.tsx
+@@ -93,7 +93,7 @@ export function PageTabNav<Key extends string>({
+               aria-current={isActive ? "page" : undefined}
+               className={cn(
+                 "module-tab-trigger inline-flex items-center whitespace-nowrap text-sm font-medium transition",
+-                isActive ? "text-foreground" : "text-foreground/60 hover:text-foreground",
++                isActive ? "text-foreground" : "text-muted-foreground hover:text-foreground",
+               )}
+             >
+               {tab.label}
+diff --git a/openplan/src/components/ui/tabs.tsx b/openplan/src/components/ui/tabs.tsx
+index 7f73dcda3..25b594a62 100644
+--- a/openplan/src/components/ui/tabs.tsx
++++ b/openplan/src/components/ui/tabs.tsx
+@@ -30,7 +30,7 @@ const tabsListVariants = cva(
+   {
+     variants: {
+       variant: {
+-        default: "bg-muted",
++        default: "bg-secondary",
+         line: "gap-1 bg-transparent",
+       },
+     },
+@@ -64,7 +64,7 @@ function TabsTrigger({
+     <TabsPrimitive.Trigger
+       data-slot="tabs-trigger"
+       className={cn(
+-        "focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:outline-ring text-foreground/60 hover:text-foreground dark:text-muted-foreground dark:hover:text-foreground relative inline-flex h-[calc(100%-1px)] flex-1 items-center justify-center gap-1.5 rounded-md border border-transparent px-2 py-1 text-sm font-medium whitespace-nowrap transition-all group-data-[orientation=vertical]/tabs:w-full group-data-[orientation=vertical]/tabs:justify-start focus-visible:ring-[3px] focus-visible:outline-1 disabled:pointer-events-none disabled:opacity-50 group-data-[variant=default]/tabs-list:data-[state=active]:shadow-sm group-data-[variant=line]/tabs-list:data-[state=active]:shadow-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
++        "focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:outline-ring text-muted-foreground hover:text-foreground relative inline-flex h-[calc(100%-1px)] flex-1 items-center justify-center gap-1.5 rounded-md border border-transparent px-2 py-1 text-sm font-medium whitespace-nowrap transition-all group-data-[orientation=vertical]/tabs:w-full group-data-[orientation=vertical]/tabs:justify-start focus-visible:ring-[3px] focus-visible:outline-1 disabled:pointer-events-none disabled:opacity-50 group-data-[variant=default]/tabs-list:data-[state=active]:shadow-sm group-data-[variant=line]/tabs-list:data-[state=active]:shadow-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+         "group-data-[variant=line]/tabs-list:bg-transparent group-data-[variant=line]/tabs-list:data-[state=active]:bg-transparent dark:group-data-[variant=line]/tabs-list:data-[state=active]:border-transparent dark:group-data-[variant=line]/tabs-list:data-[state=active]:bg-transparent",
+         "data-[state=active]:bg-background dark:data-[state=active]:text-foreground dark:data-[state=active]:border-input dark:data-[state=active]:bg-input/30 data-[state=active]:text-foreground",
+         "after:bg-foreground after:absolute after:opacity-0 after:transition-opacity group-data-[orientation=horizontal]/tabs:after:inset-x-0 group-data-[orientation=horizontal]/tabs:after:bottom-[-5px] group-data-[orientation=horizontal]/tabs:after:h-0.5 group-data-[orientation=vertical]/tabs:after:inset-y-0 group-data-[orientation=vertical]/tabs:after:-right-1 group-data-[orientation=vertical]/tabs:after:w-0.5 group-data-[variant=line]/tabs-list:data-[state=active]:after:opacity-100",
+diff --git a/openplan/src/lib/theme/palettes.ts b/openplan/src/lib/theme/palettes.ts
+index 796e6e443..1349ff527 100644
+--- a/openplan/src/lib/theme/palettes.ts
++++ b/openplan/src/lib/theme/palettes.ts
+@@ -64,7 +64,7 @@ export const PALETTES: readonly PaletteDefinition[] = [
+     label: "Cartographic",
+     description: "The OpenPlan default: parchment and ink, with copper and pine accents.",
+     swatch: {
+-      light: { bg: "#f4f1ec", panel: "#ffffff", accent: "#c03f1c", accent2: "#1f6b5e" },
++      light: { bg: "#f4f1ec", panel: "#ffffff", accent: "#b13a1a", accent2: "#1f6b5e" },
+       dark: { bg: "#111618", panel: "#1c2225", accent: "#ff7a58", accent2: "#6dc6b5" },
+     },
+   },
+@@ -91,7 +91,7 @@ export const PALETTES: readonly PaletteDefinition[] = [
+     label: "Meadow",
+     description: "Greens and moss. Reads well alongside parks, land use and open space.",
+     swatch: {
+-      light: { bg: "#f3f6f1", panel: "#ffffff", accent: "#15803d", accent2: "#4d7c0f" },
++      light: { bg: "#f3f6f1", panel: "#ffffff", accent: "#137538", accent2: "#4d7c0f" },
+       dark: { bg: "#101613", panel: "#1a231d", accent: "#86efac", accent2: "#bef264" },
+     },
+   },

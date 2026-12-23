@@ -1,0 +1,14 @@
+worktree: t3-5e6140f6
+branch: t3/fix-stack-ci-failures
+HEAD: 55af5cc124aa90dac905d3636263eeed33e41023
+HEAD on a remote: no
+
+On branch t3/fix-stack-ci-failures
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+	modified:   openplan/src/components/grants/funding-opportunity-deadline-editor.tsx
+	modified:   openplan/src/components/my-work/notification-inbox.tsx
+	modified:   openplan/src/lib/grants/deadline-edit.ts
+
+no changes added to commit (use "git add" and/or "git commit -a")

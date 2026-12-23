@@ -1,0 +1,14 @@
+worktree: t3-05eafbde
+branch: (detached)
+HEAD: aa76bacc33df3be83349127dd32f1a9b6dd3f221
+HEAD on a remote: yes
+
+HEAD detached at aa76bacc3
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+	modified:   openplan/src/app/(app)/rtp/[rtpCycleId]/page.tsx
+	modified:   openplan/src/app/(app)/rtp/page.tsx
+	modified:   openplan/src/test/rtp-pages-disclose-failed-reads.test.tsx
+
+no changes added to commit (use "git add" and/or "git commit -a")

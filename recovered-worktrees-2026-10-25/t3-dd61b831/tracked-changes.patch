@@ -1,0 +1,511 @@
+diff --git a/openplan/src/components/safety/high-injury-network-panel.tsx b/openplan/src/components/safety/high-injury-network-panel.tsx
+index f3c76790a..ffd2519f3 100644
+--- a/openplan/src/components/safety/high-injury-network-panel.tsx
++++ b/openplan/src/components/safety/high-injury-network-panel.tsx
+@@ -5,6 +5,7 @@ import {
+   describeHighInjuryNetworkCoverage,
+   describeHighInjuryNetworkMethod,
+   describeHighInjuryNetworkUnavailable,
++  describeHighInjuryNetworkYears,
+   highInjuryNetworkMeasureLabel,
+   type HighInjuryNetwork,
+   type HighInjuryNetworkSegment,
+@@ -41,11 +42,6 @@ type Props = {
+   saveRequest?: (reportId: string, body: unknown) => Promise<{ ok: boolean; error?: string }>;
+ };
+ 
+-function yearsText(years: readonly number[]): string {
+-  if (years.length === 0) return "years not recorded";
+-  return years.length === 1 ? String(years[0]) : `${years[0]}–${years[years.length - 1]}`;
+-}
+-
+ async function patchReport(reportId: string, body: unknown): Promise<{ ok: boolean; error?: string }> {
+   const response = await fetch(`/api/reports/${reportId}`, {
+     method: "PATCH",
+@@ -229,7 +225,7 @@ export function HighInjuryNetworkPanel({
+         <dt className="font-medium text-foreground">Method</dt>
+         <dd>{describeHighInjuryNetworkMethod(network.method, network.parameters)}</dd>
+         <dt className="font-medium text-foreground">Years</dt>
+-        <dd>{yearsText(network.years)}</dd>
++        <dd>{describeHighInjuryNetworkYears(network.years)}</dd>
+         <dt className="font-medium text-foreground">Source</dt>
+         <dd>
+           {sourceLabel ?? "Crash source not recorded"}
+diff --git a/openplan/src/lib/reports/safety-action-plan.ts b/openplan/src/lib/reports/safety-action-plan.ts
+index b3e0a4247..821df9fc0 100644
+--- a/openplan/src/lib/reports/safety-action-plan.ts
++++ b/openplan/src/lib/reports/safety-action-plan.ts
+@@ -16,6 +16,7 @@ import {
+   describeHighInjuryNetworkCoverage,
+   describeHighInjuryNetworkMethod,
+   describeHighInjuryNetworkUnavailable,
++  describeHighInjuryNetworkYears,
+   highInjuryNetworkMeasureLabel,
+   type HighInjuryNetwork,
+ } from "@/lib/safety/high-injury-network";
+@@ -204,12 +205,6 @@ export type SafetyActionPlanSectionDraft = {
+   draftNotice: string;
+ };
+ 
+-function yearsText(years: readonly number[]): string {
+-  if (years.length === 0) return "Years not recorded";
+-  const sorted = [...years].sort((a, b) => a - b);
+-  return sorted.length === 1 ? String(sorted[0]) : `${sorted[0]}–${sorted[sorted.length - 1]}`;
+-}
+-
+ /**
+  * Build the draft section. `evidence` null means the crash summary could not be
+  * read; `network` undefined means it was not computed for this packet. Both
+@@ -260,8 +255,8 @@ export function buildSafetyActionPlanSection(input: {
+       measureLabel: highInjuryNetworkMeasureLabel(network.basis, network.method),
+       method: describeHighInjuryNetworkMethod(network.method, network.parameters),
+       coverage: describeHighInjuryNetworkCoverage(network),
+-      years: yearsText(network.years),
+-      sourceLine: `Source: ${sourceLabel}, ${yearsText(network.years)}.${roads}`,
++      years: describeHighInjuryNetworkYears(network.years),
++      sourceLine: `Source: ${sourceLabel}. ${describeHighInjuryNetworkYears(network.years)}.${roads}`,
+       rows: network.segments.map((segment) => ({
+         rank: segment.rank,
+         tied: segment.tied,
+diff --git a/openplan/src/lib/safety/high-injury-network-loader.ts b/openplan/src/lib/safety/high-injury-network-loader.ts
+index 351a168d3..d052673a8 100644
+--- a/openplan/src/lib/safety/high-injury-network-loader.ts
++++ b/openplan/src/lib/safety/high-injury-network-loader.ts
+@@ -39,6 +39,8 @@ export type HighInjuryNetworkScope = {
+   ingestId: string;
+   bbox: { minLon: number; minLat: number; maxLon: number; maxLat: number };
+   severities: readonly CrashSeverity[];
++  /** Exact requested-year membership, when supplied; not observation coverage. */
++  years?: readonly number[];
+   yearFrom?: number;
+   yearTo?: number;
+ };
+@@ -58,6 +60,18 @@ function readRow(row: unknown): HighInjuryNetworkCrash | null {
+   return { id: record.id, longitude, latitude, severity: record.severity };
+ }
+ 
++/** Validate the requested set and intersect it with optional map bounds. */
++function selectedYears(years: readonly number[], yearFrom?: number, yearTo?: number): number[] | null {
++  const validYear = (year: number) => Number.isInteger(year) && year >= 1900 && year <= 2100;
++  if (!Array.isArray(years) || years.length === 0 || !years.every(validYear)) return null;
++  if (yearFrom !== undefined && !validYear(yearFrom)) return null;
++  if (yearTo !== undefined && !validYear(yearTo)) return null;
++  const selected = [...new Set(years)].filter((year) =>
++    (yearFrom === undefined || year >= yearFrom) && (yearTo === undefined || year <= yearTo)
++  ).sort((a, b) => a - b);
++  return selected.length > 0 ? selected : null;
++}
++
+ /**
+  * Read every severe crash in scope, page by page under the row cap, and check
+  * the pages add up to the database's exact count. A short read is a failure,
+@@ -68,6 +82,10 @@ export async function loadHighInjuryNetworkCrashes(
+   scope: HighInjuryNetworkScope,
+   maxCrashes: number = HIGH_INJURY_NETWORK_MAX_CRASHES,
+ ): Promise<HighInjuryNetworkCrashRead> {
++  // Omitted years preserve the low-level loader's existing range-only callers.
++  // An explicit missing/invalid set must never become an unfiltered read.
++  const years = scope.years === undefined ? undefined : selectedYears(scope.years, scope.yearFrom, scope.yearTo);
++  if (years === null) return { status: "failed" };
+   const page = (from: number) => {
+     let query = supabase
+       .from("safety_crashes")
+@@ -79,6 +97,7 @@ export async function loadHighInjuryNetworkCrashes(
+       .gte("latitude", scope.bbox.minLat)
+       .lte("latitude", scope.bbox.maxLat)
+       .in("severity", [...scope.severities]);
++    if (years !== undefined) query = query.in("collision_year", years);
+     if (scope.yearFrom !== undefined) query = query.gte("collision_year", scope.yearFrom);
+     if (scope.yearTo !== undefined) query = query.lte("collision_year", scope.yearTo);
+     return query.order("id", { ascending: true }).range(from, from + PAGE_SIZE - 1);
+@@ -129,6 +148,7 @@ export async function buildHighInjuryNetworkForIngest(
+     ingestId: string;
+     severityCompleteness: string | null | undefined;
+     bbox: HighInjuryNetworkScope["bbox"];
++    /** Requested years to filter exactly, not complete observation duration. */
+     years: readonly number[];
+     yearFrom?: number;
+     yearTo?: number;
+@@ -138,12 +158,15 @@ export async function buildHighInjuryNetworkForIngest(
+   const basis = highInjuryNetworkBasis(input.severityCompleteness);
+   if (!basis) return { status: "unavailable", reason: "severity_coverage_unknown", basis: null };
+   if (input.roads === null) return { status: "unavailable", reason: "road_read_failed", basis };
++  const years = selectedYears(input.years, input.yearFrom, input.yearTo);
++  if (years === null) return { status: "unavailable", reason: "year_scope_unavailable", basis };
+ 
+   const read = await loadHighInjuryNetworkCrashes(supabase, {
+     workspaceId: input.workspaceId,
+     ingestId: input.ingestId,
+     bbox: input.bbox,
+     severities: highInjuryNetworkSeverities(basis),
++    years,
+     yearFrom: input.yearFrom,
+     yearTo: input.yearTo,
+   });
+@@ -155,6 +178,6 @@ export async function buildHighInjuryNetworkForIngest(
+     crashesConsidered: read.count,
+     basis,
+     roads: input.roads,
+-    years: input.years,
++    years,
+   });
+ }
+diff --git a/openplan/src/lib/safety/high-injury-network.ts b/openplan/src/lib/safety/high-injury-network.ts
+index 8103088c1..5cc0f3b89 100644
+--- a/openplan/src/lib/safety/high-injury-network.ts
++++ b/openplan/src/lib/safety/high-injury-network.ts
+@@ -65,6 +65,7 @@ export type HighInjuryNetworkUnavailableReason =
+   | "crash_read_failed"
+   | "too_many_crashes"
+   | "road_read_failed"
++  | "year_scope_unavailable"
+   | "custody_unavailable";
+ 
+ export type HighInjuryNetwork =
+@@ -77,6 +78,7 @@ export type HighInjuryNetwork =
+       status: "computed";
+       basis: HighInjuryNetworkBasis;
+       method: HighInjuryNetworkMethod;
++      /** Exact requested-year selection, not evidence of complete observation. */
+       years: number[];
+       /** Ranked, at most `listLimit` long. */
+       segments: HighInjuryNetworkSegment[];
+@@ -139,6 +141,15 @@ export function highInjuryNetworkMeasureLabel(basis: HighInjuryNetworkBasis, met
+   return basis === "ksi" ? `${crashes} ${scope}` : `${crashes} ${scope} (fatal crashes only)`;
+ }
+ 
++/** List sparse selections without implying that the intervening years were selected. */
++export function describeHighInjuryNetworkYears(years: readonly number[]): string {
++  const sorted = [...new Set(years)].sort((a, b) => a - b);
++  if (sorted.length === 0) return "Requested crash years not recorded";
++  const contiguous = sorted.every((year, index) => index === 0 || year === sorted[index - 1] + 1);
++  const label = sorted.length > 1 && contiguous ? `${sorted[0]}–${sorted[sorted.length - 1]}` : sorted.join(", ");
++  return `Requested crash years: ${label}`;
++}
++
+ /** One sentence on how the ranking was built. */
+ export function describeHighInjuryNetworkMethod(
+   method: HighInjuryNetworkMethod,
+@@ -161,6 +172,8 @@ export function describeHighInjuryNetworkUnavailable(reason: HighInjuryNetworkUn
+       return "This area holds more severe crashes than OpenPlan ranks in one pass. Pick a smaller study area. No ranking is shown rather than a partial one.";
+     case "road_read_failed":
+       return "Stored road lines could not be read, so no high-injury network is ranked. That is a failed read, not an absence of roads.";
++    case "year_scope_unavailable":
++      return "Requested crash years are missing, invalid, or outside the selected range, so no high-injury network is ranked. This does not establish zero crashes or complete observation coverage.";
+     case "custody_unavailable":
+       return "This acquisition's stored records do not reconcile with its recorded total, so no high-injury network is ranked.";
+   }
+@@ -576,8 +589,9 @@ export function computeHighInjuryNetwork(input: {
+ /** Plain coverage sentence: what was placed, what was listed, what was left out. */
+ export function describeHighInjuryNetworkCoverage(network: Extract<HighInjuryNetwork, { status: "computed" }>): string {
+   const crashWord = network.basis === "ksi" ? "fatal or serious-injury crashes" : "fatal crashes";
++  const periodCaveat = " Requested years filter stored crashes; they do not establish complete observation coverage or an annual denominator. Unavailable years are not zero-crash observations.";
+   if (network.crashesConsidered === 0) {
+-    return `No ${crashWord} are recorded here for these years. That is not a finding that the roads are safe.`;
++    return `No ${crashWord} are recorded here for these years. That is not a finding that the roads are safe.${periodCaveat}`;
+   }
+   const notPlaced = network.crashesConsidered - network.crashesPlaced;
+   const placedSentence = network.method === "road_segments"
+@@ -591,7 +605,7 @@ export function describeHighInjuryNetworkCoverage(network: Extract<HighInjuryNet
+   const listedSentence = network.segments.length > 0
+     ? ` The ${network.segments.length} listed ${network.method === "road_segments" ? "pieces" : "squares"} hold ${network.listedCrashes.toLocaleString("en-US")} of them${network.listedMiles === null ? "" : ` on ${network.listedMiles.toFixed(1)} miles`}.`
+     : "";
+-  return placedSentence + notPlacedSentence + listedSentence;
++  return placedSentence + notPlacedSentence + listedSentence + periodCaveat;
+ }
+ 
+ export type HighInjuryNetworkFeatureCollection = {
+diff --git a/openplan/src/test/report-generate-route.test.ts b/openplan/src/test/report-generate-route.test.ts
+index a96c68854..1ec980574 100644
+--- a/openplan/src/test/report-generate-route.test.ts
++++ b/openplan/src/test/report-generate-route.test.ts
+@@ -3,6 +3,7 @@ import { SAFETY_PLAN_PERSISTENCE_VERSION, type SafetyPlanPersistence } from "@/l
+ import { safetySeedFixture } from "./fixtures/grants/safety-seed";
+ import { readSafetyPlanSnapshot } from "@/lib/reports/safety-plan-snapshot";
+ import * as safetyPlanBuilder from "@/lib/reports/safety-action-plan";
++import type { HighInjuryNetworkCrashQuery } from "@/lib/safety/high-injury-network-loader";
+ import { PROJECT_PLACE_COLUMN_NAMES } from "@/lib/projects/project-place";
+ import { collectSupabaseSelectSites } from "./supabase-call-sites";
+ import Database from "better-sqlite3";
+@@ -1325,7 +1326,11 @@ describe("POST /api/reports/[reportId]/generate", () => {
+     );
+   });
+ 
+-  it("freezes the exact typed Safety builder result and composes generation's own revisions into seed preview", async () => {
++  it.each([
++    { requestedYears: [2022, 2020, 2022], selectedYears: [2020, 2022], count: 2 },
++    { requestedYears: [2024], selectedYears: [2024], count: 0 },
++    { requestedYears: [], selectedYears: null, count: null },
++  ])("freezes exact Safety membership and period labels for $requestedYears through generation and seed preview", async ({ requestedYears, selectedYears, count }) => {
+     const fixture = safetySeedFixture();
+     const projectId = "44444444-4444-4444-8444-444444444444";
+     const reportId = "11111111-1111-4111-8111-111111111111";
+@@ -1335,8 +1340,54 @@ describe("POST /api/reports/[reportId]/generate", () => {
+       report_type: "project_status", status: "draft", created_at: "2026-03-14T00:00:00.000Z", generated_at: null,
+       metadata_json: fixture.report.metadata_json };
+     reportMaybeSingleMock.mockResolvedValueOnce({ data: report, error: null });
+-    const acquisition = { ...fixture.acquisition, project_id: projectId };
++    // Deliberate out-of-period and undated fixture rows challenge the query.
++    // They do not assert that a real acquisition contains out-of-period rows.
++    const crashRows = [2019, 2020, 2021, 2022, 2023, null].map((year, index) => ({
++      id: `crash-${index}`, workspace_id: workspaceId, ingest_id: fixture.acquisition.id,
++      longitude: 0, latitude: 0, severity: "fatal", collision_year: year,
++    }));
++    const predicates: Array<{ method: string; column: string; value: unknown }> = [];
++    const crashSelect = vi.fn((_columns: string, _options?: { count: "exact" }) => {
++      const filters: Array<(row: typeof crashRows[number]) => boolean> = [];
++      let start = 0;
++      let end = 999;
++      const query: HighInjuryNetworkCrashQuery = {
++        eq: (column, value) => {
++          predicates.push({ method: "eq", column, value });
++          filters.push((row) => row[column as keyof typeof row] === value);
++          return query;
++        },
++        gte: (column, value) => {
++          predicates.push({ method: "gte", column, value });
++          filters.push((row) => row[column as keyof typeof row] !== null && Number(row[column as keyof typeof row]) >= Number(value));
++          return query;
++        },
++        lte: (column, value) => {
++          predicates.push({ method: "lte", column, value });
++          filters.push((row) => row[column as keyof typeof row] !== null && Number(row[column as keyof typeof row]) <= Number(value));
++          return query;
++        },
++        in: (column, values) => {
++          predicates.push({ method: "in", column, value: values });
++          filters.push((row) => values.includes(row[column as keyof typeof row]));
++          return query;
++        },
++        order: () => query,
++        range: (from, to) => { start = from; end = to; return query; },
++        then(resolve, reject) {
++          const matching = crashRows.filter((row) => filters.every((filter) => filter(row)));
++          return Promise.resolve({ data: matching.slice(start, end + 1).map(({ id, longitude, latitude, severity }) => ({ id, longitude, latitude, severity })), count: matching.length, error: null }).then(resolve, reject);
++        },
++      };
++      return query;
++    });
++    const member = await createClientMock();
++    createClientMock.mockResolvedValue({ ...member, from: (table: string) => table === "safety_crashes" ? { select: crashSelect } : fromMock(table) });
++    const acquisition = { ...fixture.acquisition, project_id: projectId, min_lon: -1, min_lat: -1, max_lon: 1, max_lat: 1,
++      years_requested: requestedYears, crash_count: crashRows.length, geocoded_count: crashRows.length, stored_count: crashRows.length };
+     safetyIngestOrderMock.mockResolvedValueOnce({ data: [acquisition], error: null });
++    rpcMock.mockImplementation(async (name: string) => ({ data: name === "safety_crash_evidence_counts"
++      ? [{ ingest_id: acquisition.id, dimension: "severity", value: "fatal", record_count: crashRows.length }] : [], error: null }));
+     const effects: string[] = [];
+     const persisted: Array<{ artifact: { id: string; report_id: string; generated_at: string; metadata_json: Record<string, unknown> }; reportUpdatedAt: string; projectUpdatedAt: string; persistence: SafetyPlanPersistence }> = [];
+     const service = createServiceRoleClientMock.getMockImplementation()!();
+@@ -1366,6 +1417,27 @@ describe("POST /api/reports/[reportId]/generate", () => {
+       const snapshot = readSafetyPlanSnapshot(result.artifact.metadata_json.safetyPlanSnapshotV1)!;
+       expect(snapshot).not.toBeNull(); expect(snapshot.draft).toEqual(builder.mock.results.at(-1)!.value);
+       expect(snapshot.selection).toEqual(fixture.report.metadata_json.safetyActionPlan);
++      expect(snapshot.acquisition.years_requested).toEqual(requestedYears);
++      if (selectedYears === null) {
++        expect(crashSelect).not.toHaveBeenCalled();
++        expect(snapshot.draft.network).toMatchObject({ kind: "unavailable", reason: expect.stringContaining("Requested crash years are missing") });
++      } else {
++        expect(crashSelect).toHaveBeenCalledWith("id, longitude, latitude, severity", { count: "exact" });
++        expect(predicates).toContainEqual({ method: "in", column: "collision_year", value: selectedYears });
++        expect(predicates).toContainEqual({ method: "eq", column: "workspace_id", value: workspaceId });
++        expect(predicates).toContainEqual({ method: "eq", column: "ingest_id", value: acquisition.id });
++        expect(builder.mock.calls.at(-1)![0].network).toMatchObject({ status: "computed", years: selectedYears, crashesConsidered: count });
++        const network = snapshot.draft.network;
++        if (network.kind !== "computed") throw new Error("expected generated network");
++        expect(network.years).toBe(`Requested crash years: ${selectedYears.join(", ")}`);
++        expect(network.rows.reduce((sum, row) => sum + row.crashCount, 0)).toBe(count);
++        expect(network.coverage).toContain("do not establish complete observation coverage or an annual denominator");
++        expect(result.artifact.metadata_json.htmlContent).toContain(network.years);
++        expect(result.artifact.metadata_json.htmlContent).toContain("do not establish complete observation coverage");
++        expect(network.sourceLine).not.toContain("2020–2022");
++        expect(network.measureLabel).toContain("fatal crashes only");
++        expect(network.rows.every((row) => row.seriousInjuryCrashCount === null)).toBe(true);
++      }
+       expect(effects).toEqual(["artifact insert: P1", "report writeback: P2", "artifact receipt: P3"]);
+       const rows = { ...fixture, opportunity: { ...fixture.opportunity, project_id: projectId, workspace_id: workspaceId },
+         project: { ...fixture.project, id: projectId, workspace_id: workspaceId, updated_at: result.projectUpdatedAt },
+diff --git a/openplan/src/test/safety-action-plan-section.test.ts b/openplan/src/test/safety-action-plan-section.test.ts
+index f4a6dc9aa..45bf692e4 100644
+--- a/openplan/src/test/safety-action-plan-section.test.ts
++++ b/openplan/src/test/safety-action-plan-section.test.ts
+@@ -99,12 +99,24 @@ describe("the draft section", () => {
+     expect(draft.crashSummary.sourceLine).toContain(evidence().citationText);
+     expect(draft.crashSummary.figures.find((figure) => figure.label === "Fatal or serious-injury crashes")?.value).toBe(15);
+     if (draft.network.kind !== "computed") throw new Error("expected a network");
+-    expect(draft.network.sourceLine).toBe("Source: Statewide crash file, 2022–2024. Road lines: U.S. Census TIGER/Line roads 2025-01-01.");
++    expect(draft.network.sourceLine).toBe("Source: Statewide crash file. Requested crash years: 2022–2024. Road lines: U.S. Census TIGER/Line roads 2025-01-01.");
+     expect(draft.network.measureLabel).toBe("Fatal and serious-injury crashes per mile");
+     expect(draft.network.rows[0].countermeasureNames).toEqual(["Lighting", "Leading Pedestrian Interval"]);
+     expect(draft.countermeasureSourceLine).toContain("Retrieved");
+   });
+ 
++  it("lists sparse requested years without asserting complete coverage or an annual denominator", () => {
++    const sparse = { ...network(), years: [2024, 2020, 2022] } as HighInjuryNetwork;
++    const draft = buildSafetyActionPlanSection({ plan: PLAN, evidence: evidence(), network: sparse });
++    if (draft.network.kind !== "computed") throw new Error("expected a network");
++    expect(draft.network.years).toBe("Requested crash years: 2020, 2022, 2024");
++    expect(draft.network.sourceLine).not.toContain("2020–2024");
++    expect(draft.network.coverage).toContain("do not establish complete observation coverage or an annual denominator");
++    const html = safetyActionPlanMarkup(draft);
++    expect(html).toContain("Requested crash years: 2020, 2022, 2024");
++    expect(html).toContain("do not establish complete observation coverage");
++  });
++
+   it("keeps an attachment whose segment left the list, with no rank", () => {
+     const draft = buildSafetyActionPlanSection({ plan: PLAN, evidence: evidence(), network: network() });
+     expect(draft.treatments.map((treatment) => [treatment.segmentLabel, treatment.rank])).toEqual([
+diff --git a/openplan/src/test/safety-high-injury-network-loader.test.ts b/openplan/src/test/safety-high-injury-network-loader.test.ts
+index 099f17867..8a9c6219d 100644
+--- a/openplan/src/test/safety-high-injury-network-loader.test.ts
++++ b/openplan/src/test/safety-high-injury-network-loader.test.ts
+@@ -16,7 +16,7 @@ import {
+   type HighInjuryNetworkSupabaseLike,
+ } from "@/lib/safety/high-injury-network-loader";
+ 
+-type Row = { id: string; longitude: number; latitude: number; severity: string };
++type Row = { id: string; longitude: number; latitude: number; severity: string; collision_year: number | null };
+ type Call = { method: string; args: unknown[] };
+ 
+ const ROW_CAP = 1000;
+@@ -34,20 +34,34 @@ function fakeSupabase(
+           selects.push({ columns, options: selectOptions });
+           let from = 0;
+           let to = rows.length - 1;
++          const yearPredicates: Array<(year: number | null) => boolean> = [];
+           const query: HighInjuryNetworkCrashQuery = {
+             eq: (...args) => { calls.push({ method: "eq", args }); return query; },
+-            gte: (...args) => { calls.push({ method: "gte", args }); return query; },
+-            lte: (...args) => { calls.push({ method: "lte", args }); return query; },
+-            in: (...args) => { calls.push({ method: "in", args }); return query; },
++            gte: (column, value) => {
++              calls.push({ method: "gte", args: [column, value] });
++              if (column === "collision_year") yearPredicates.push((year) => year !== null && year >= Number(value));
++              return query;
++            },
++            lte: (column, value) => {
++              calls.push({ method: "lte", args: [column, value] });
++              if (column === "collision_year") yearPredicates.push((year) => year !== null && year <= Number(value));
++              return query;
++            },
++            in: (column, values) => {
++              calls.push({ method: "in", args: [column, values] });
++              if (column === "collision_year") yearPredicates.push((year) => year !== null && values.includes(year));
++              return query;
++            },
+             order: (...args) => { calls.push({ method: "order", args }); return query; },
+             range: (start, end) => { from = start; to = end; return query; },
+             then(resolve, reject) {
++              const matching = rows.filter((row) => yearPredicates.every((predicate) => predicate(row.collision_year)));
+               const capped = Math.min(to, from + (options.rowCap ?? ROW_CAP) - 1);
+-              const page = options.dropAfterFirstPage && from > 0 ? [] : rows.slice(from, capped + 1);
++              const page = options.dropAfterFirstPage && from > 0 ? [] : matching.slice(from, capped + 1);
+               return Promise.resolve({
+                 data: options.error ? null : page,
+                 error: options.error ?? null,
+-                count: options.count === undefined ? rows.length : options.count,
++                count: options.count === undefined ? matching.length : options.count,
+               }).then(resolve, reject);
+             },
+           };
+@@ -72,10 +86,42 @@ function rowsOf(count: number): Row[] {
+     longitude: 0.0001 * index,
+     latitude: 0,
+     severity: index % 3 === 0 ? "fatal" : "severe_injury",
++    collision_year: 2024,
+   }));
+ }
+ 
+ describe("reading severe crashes for the network", () => {
++  it("filters every page and exact count to sparse requested years without filling the gap", async () => {
++    const rows = rowsOf(3500).map((row, index) => ({ ...row, collision_year: [2020, 2021, 2022, null][index % 4] }));
++    const { supabase, selects, calls } = fakeSupabase(rows, { rowCap: 500 });
++    const read = await loadHighInjuryNetworkCrashes(supabase, { ...SCOPE, years: [2022, 2020, 2022] });
++    expect(read).toMatchObject({ status: "read", count: 1750 });
++    if (read.status !== "read") throw new Error("expected exact-year read");
++    expect(read.crashes.map((row) => row.id)).toEqual(rows.filter((row) => row.collision_year === 2020 || row.collision_year === 2022).map((row) => row.id));
++    expect(selects).toHaveLength(4);
++    expect(selects.every((select) => select.columns === "id, longitude, latitude, severity")).toBe(true);
++    expect(calls.filter((call) => call.method === "in" && call.args[0] === "collision_year")).toEqual(
++      Array.from({ length: 4 }, () => ({ method: "in", args: ["collision_year", [2020, 2022]] })),
++    );
++  });
++
++  it("preserves range-only and unbounded reads when no exact set is supplied", async () => {
++    const rows = rowsOf(5).map((row, index) => ({ ...row, collision_year: [2019, 2020, 2021, 2022, null][index] }));
++    const { supabase, calls } = fakeSupabase(rows);
++    const ranged = await loadHighInjuryNetworkCrashes(supabase, { ...SCOPE, yearFrom: 2020, yearTo: 2021 });
++    expect(ranged).toMatchObject({ status: "read", count: 2 });
++    if (ranged.status !== "read") throw new Error("expected range read");
++    expect(ranged.crashes.map((row) => row.id)).toEqual(rows.slice(1, 3).map((row) => row.id));
++    expect(calls).not.toContainEqual({ method: "in", args: ["collision_year", expect.anything()] });
++    expect(await loadHighInjuryNetworkCrashes(supabase, SCOPE)).toMatchObject({ status: "read", count: 5 });
++  });
++
++  it.each([{ years: [] }, { years: [2022.5] }, { years: [NaN] }, { years: [1899] }, { years: [2101] }])("refuses explicit invalid year membership $years before querying", async ({ years }) => {
++    const { supabase, selects } = fakeSupabase(rowsOf(1));
++    expect(await loadHighInjuryNetworkCrashes(supabase, { ...SCOPE, years })).toEqual({ status: "failed" });
++    expect(selects).toHaveLength(0);
++  });
++
+   it("reads past the row cap until the pages add up to the exact count", async () => {
+     const { supabase, selects, calls } = fakeSupabase(rowsOf(2500));
+     const read = await loadHighInjuryNetworkCrashes(supabase, { ...SCOPE, yearFrom: 2020, yearTo: 2024 });
+@@ -153,7 +199,7 @@ describe("what the route gets back", () => {
+   });
+ 
+   it("asks for fatal crashes only when the source records only deaths", async () => {
+-    const { supabase, calls } = fakeSupabase(rowsOf(3).map((row) => ({ ...row, severity: "fatal" })));
++    const { supabase, calls } = fakeSupabase(rowsOf(3).map((row) => ({ ...row, severity: "fatal", collision_year: 2022 })));
+     const network = await buildHighInjuryNetworkForIngest(supabase, {
+       workspaceId: "w-1",
+       ingestId: "i-1",
+@@ -166,6 +212,27 @@ describe("what the route gets back", () => {
+     expect(network).toMatchObject({ status: "computed", basis: "fatal_only", crashesConsidered: 3 });
+   });
+ 
++  it("uses the same exact bounded selection for membership and output labels", async () => {
++    const { supabase, calls } = fakeSupabase(rowsOf(4).map((row, index) => ({ ...row, collision_year: 2020 + index })));
++    const network = await buildHighInjuryNetworkForIngest(supabase, {
++      workspaceId: SCOPE.workspaceId, ingestId: SCOPE.ingestId, bbox: SCOPE.bbox,
++      severityCompleteness: "kabco_full", years: [2023, 2020, 2022, 2022], yearFrom: 2021, yearTo: 2022, roads: [],
++    });
++    expect(network).toMatchObject({ status: "computed", years: [2022], crashesConsidered: 1 });
++    expect(calls).toContainEqual({ method: "in", args: ["collision_year", [2022]] });
++    expect(calls).toContainEqual({ method: "gte", args: ["collision_year", 2021] });
++    expect(calls).toContainEqual({ method: "lte", args: ["collision_year", 2022] });
++  });
++
++  it.each([{ years: [] }, { years: [2022.5] }, { years: [2020] }])("withholds a missing, invalid or disjoint period $years instead of returning zero", async ({ years }) => {
++    const { supabase, selects } = fakeSupabase(rowsOf(1));
++    expect(await buildHighInjuryNetworkForIngest(supabase, {
++      workspaceId: SCOPE.workspaceId, ingestId: SCOPE.ingestId, bbox: SCOPE.bbox,
++      severityCompleteness: "kabco_full", years, yearFrom: 2022, roads: [],
++    })).toEqual({ status: "unavailable", reason: "year_scope_unavailable", basis: "ksi" });
++    expect(selects).toHaveLength(0);
++  });
++
+   it("turns a failed read into an unavailable state with its reason", async () => {
+     const { supabase } = fakeSupabase(rowsOf(5), { error: { message: "boom" } });
+     const network = await buildHighInjuryNetworkForIngest(supabase, {
+diff --git a/openplan/src/test/safety-high-injury-network-panel.test.tsx b/openplan/src/test/safety-high-injury-network-panel.test.tsx
+index 86a1e1ac1..a14b833ba 100644
+--- a/openplan/src/test/safety-high-injury-network-panel.test.tsx
++++ b/openplan/src/test/safety-high-injury-network-panel.test.tsx
+@@ -103,6 +103,17 @@ function renderPanel(overrides: Partial<Parameters<typeof HighInjuryNetworkPanel
+ afterEach(() => cleanup());
+ 
+ describe("the ranked table", () => {
++  it("lists sparse requested years and keeps observation coverage unknown", () => {
++    const sparse = network();
++    if (sparse.status !== "computed") throw new Error("expected a network");
++    sparse.years = [2020, 2022, 2024];
++    renderPanel({ network: sparse });
++    const facts = screen.getByTestId("safety-hin-facts").textContent ?? "";
++    expect(facts).toContain("Requested crash years: 2020, 2022, 2024");
++    expect(facts).not.toContain("2020–2024");
++    expect(facts).toContain("do not establish complete observation coverage or an annual denominator");
++  });
++
+   it("states method, years, source and coverage beside the numbers", () => {
+     renderPanel();
+     expect(screen.getByTestId("safety-hin-measure").textContent).toBe("Fatal and serious-injury crashes per mile");

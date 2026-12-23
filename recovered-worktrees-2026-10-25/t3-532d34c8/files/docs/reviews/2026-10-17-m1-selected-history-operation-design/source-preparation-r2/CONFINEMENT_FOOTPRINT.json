@@ -1,0 +1,563 @@
+{
+  "actualNativeClosure": "UNASSIGNED_NOT_ADMITTED",
+  "aliases": {
+    "/bin": {
+      "gid": 0,
+      "mode": 511,
+      "target": "usr/bin",
+      "uid": 0
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/artifact-request-r1/libraries/ld-linux-x86-64.so.2": {
+      "gid": 1000,
+      "mode": 511,
+      "ownerTier": "PROPOSED_RECREATED_NAMESPACE_LINK_NOT_HOST_OWNER_PROOF",
+      "target": "/usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/artifact-request-r1/libraries/libc.so.6": {
+      "gid": 1000,
+      "mode": 511,
+      "ownerTier": "PROPOSED_RECREATED_NAMESPACE_LINK_NOT_HOST_OWNER_PROOF",
+      "target": "/usr/lib/x86_64-linux-gnu/libc.so.6",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/artifact-request-r1/libraries/libcom_err.so.2": {
+      "gid": 1000,
+      "mode": 511,
+      "ownerTier": "PROPOSED_RECREATED_NAMESPACE_LINK_NOT_HOST_OWNER_PROOF",
+      "target": "/usr/lib/x86_64-linux-gnu/libcom_err.so.2.1",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/artifact-request-r1/libraries/libcrypto.so.3": {
+      "gid": 1000,
+      "mode": 511,
+      "ownerTier": "PROPOSED_RECREATED_NAMESPACE_LINK_NOT_HOST_OWNER_PROOF",
+      "target": "/usr/lib/x86_64-linux-gnu/libcrypto.so.3",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/artifact-request-r1/libraries/libgssapi_krb5.so.2": {
+      "gid": 1000,
+      "mode": 511,
+      "ownerTier": "PROPOSED_RECREATED_NAMESPACE_LINK_NOT_HOST_OWNER_PROOF",
+      "target": "/usr/lib/x86_64-linux-gnu/libgssapi_krb5.so.2.2",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/artifact-request-r1/libraries/libk5crypto.so.3": {
+      "gid": 1000,
+      "mode": 511,
+      "ownerTier": "PROPOSED_RECREATED_NAMESPACE_LINK_NOT_HOST_OWNER_PROOF",
+      "target": "/usr/lib/x86_64-linux-gnu/libk5crypto.so.3.1",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/artifact-request-r1/libraries/libkeyutils.so.1": {
+      "gid": 1000,
+      "mode": 511,
+      "ownerTier": "PROPOSED_RECREATED_NAMESPACE_LINK_NOT_HOST_OWNER_PROOF",
+      "target": "/usr/lib/x86_64-linux-gnu/libkeyutils.so.1.10",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/artifact-request-r1/libraries/libkrb5.so.3": {
+      "gid": 1000,
+      "mode": 511,
+      "ownerTier": "PROPOSED_RECREATED_NAMESPACE_LINK_NOT_HOST_OWNER_PROOF",
+      "target": "/usr/lib/x86_64-linux-gnu/libkrb5.so.3.3",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/artifact-request-r1/libraries/libkrb5support.so.0": {
+      "gid": 1000,
+      "mode": 511,
+      "ownerTier": "PROPOSED_RECREATED_NAMESPACE_LINK_NOT_HOST_OWNER_PROOF",
+      "target": "/usr/lib/x86_64-linux-gnu/libkrb5support.so.0.1",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/artifact-request-r1/libraries/liblber.so.2": {
+      "gid": 1000,
+      "mode": 511,
+      "ownerTier": "PROPOSED_RECREATED_NAMESPACE_LINK_NOT_HOST_OWNER_PROOF",
+      "target": "/usr/lib/x86_64-linux-gnu/liblber.so.2.0.200",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/artifact-request-r1/libraries/libldap.so.2": {
+      "gid": 1000,
+      "mode": 511,
+      "ownerTier": "PROPOSED_RECREATED_NAMESPACE_LINK_NOT_HOST_OWNER_PROOF",
+      "target": "/usr/lib/x86_64-linux-gnu/libldap.so.2.0.200",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/artifact-request-r1/libraries/liblz4.so.1": {
+      "gid": 1000,
+      "mode": 511,
+      "ownerTier": "PROPOSED_RECREATED_NAMESPACE_LINK_NOT_HOST_OWNER_PROOF",
+      "target": "/usr/lib/x86_64-linux-gnu/liblz4.so.1.10.0",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/artifact-request-r1/libraries/libpq.so.5": {
+      "gid": 1000,
+      "mode": 511,
+      "ownerTier": "PROPOSED_RECREATED_NAMESPACE_LINK_NOT_HOST_OWNER_PROOF",
+      "target": "/usr/lib/x86_64-linux-gnu/libpq.so.5.18",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/artifact-request-r1/libraries/libresolv.so.2": {
+      "gid": 1000,
+      "mode": 511,
+      "ownerTier": "PROPOSED_RECREATED_NAMESPACE_LINK_NOT_HOST_OWNER_PROOF",
+      "target": "/usr/lib/x86_64-linux-gnu/libresolv.so.2",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/artifact-request-r1/libraries/libsasl2.so.2": {
+      "gid": 1000,
+      "mode": 511,
+      "ownerTier": "PROPOSED_RECREATED_NAMESPACE_LINK_NOT_HOST_OWNER_PROOF",
+      "target": "/usr/lib/x86_64-linux-gnu/libsasl2.so.2.0.25",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/artifact-request-r1/libraries/libssl.so.3": {
+      "gid": 1000,
+      "mode": 511,
+      "ownerTier": "PROPOSED_RECREATED_NAMESPACE_LINK_NOT_HOST_OWNER_PROOF",
+      "target": "/usr/lib/x86_64-linux-gnu/libssl.so.3",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/artifact-request-r1/libraries/libxxhash.so.0": {
+      "gid": 1000,
+      "mode": 511,
+      "ownerTier": "PROPOSED_RECREATED_NAMESPACE_LINK_NOT_HOST_OWNER_PROOF",
+      "target": "/usr/lib/x86_64-linux-gnu/libxxhash.so.0.8.3",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/artifact-request-r1/libraries/libz.so.1": {
+      "gid": 1000,
+      "mode": 511,
+      "ownerTier": "PROPOSED_RECREATED_NAMESPACE_LINK_NOT_HOST_OWNER_PROOF",
+      "target": "/usr/lib/x86_64-linux-gnu/libz.so.1.3.1",
+      "uid": 1000
+    },
+    "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/artifact-request-r1/libraries/libzstd.so.1": {
+      "gid": 1000,
+      "mode": 511,
+      "ownerTier": "PROPOSED_RECREATED_NAMESPACE_LINK_NOT_HOST_OWNER_PROOF",
+      "target": "/usr/lib/x86_64-linux-gnu/libzstd.so.1.5.7",
+      "uid": 1000
+    },
+    "/lib": {
+      "gid": 0,
+      "mode": 511,
+      "target": "usr/lib",
+      "uid": 0
+    },
+    "/lib64": {
+      "gid": 0,
+      "mode": 511,
+      "target": "usr/lib64",
+      "uid": 0
+    },
+    "/sbin": {
+      "gid": 0,
+      "mode": 511,
+      "target": "usr/sbin",
+      "uid": 0
+    },
+    "/usr/bin/python3": {
+      "gid": 0,
+      "mode": 511,
+      "target": "python3.14",
+      "uid": 0
+    },
+    "/usr/lib/x86_64-linux-gnu/libX11.so.6": {
+      "gid": 0,
+      "mode": 511,
+      "target": "libX11.so.6.4.0",
+      "uid": 0
+    },
+    "/usr/lib/x86_64-linux-gnu/libXau.so.6": {
+      "gid": 0,
+      "mode": 511,
+      "target": "libXau.so.6.0.0",
+      "uid": 0
+    },
+    "/usr/lib/x86_64-linux-gnu/libXdmcp.so.6": {
+      "gid": 0,
+      "mode": 511,
+      "target": "libXdmcp.so.6.0.0",
+      "uid": 0
+    },
+    "/usr/lib/x86_64-linux-gnu/libXext.so.6": {
+      "gid": 0,
+      "mode": 511,
+      "target": "libXext.so.6.4.0",
+      "uid": 0
+    },
+    "/usr/lib/x86_64-linux-gnu/libXft.so.2": {
+      "gid": 0,
+      "mode": 511,
+      "target": "libXft.so.2.3.6",
+      "uid": 0
+    },
+    "/usr/lib/x86_64-linux-gnu/libXrender.so.1": {
+      "gid": 0,
+      "mode": 511,
+      "target": "libXrender.so.1.3.0",
+      "uid": 0
+    },
+    "/usr/lib/x86_64-linux-gnu/libXss.so.1": {
+      "gid": 0,
+      "mode": 511,
+      "target": "libXss.so.1.0.0",
+      "uid": 0
+    },
+    "/usr/lib/x86_64-linux-gnu/libbrotlicommon.so.1": {
+      "gid": 0,
+      "mode": 511,
+      "target": "libbrotlicommon.so.1.2.0",
+      "uid": 0
+    },
+    "/usr/lib/x86_64-linux-gnu/libbrotlidec.so.1": {
+      "gid": 0,
+      "mode": 511,
+      "target": "libbrotlidec.so.1.2.0",
+      "uid": 0
+    },
+    "/usr/lib/x86_64-linux-gnu/libbz2.so.1.0": {
+      "gid": 0,
+      "mode": 511,
+      "target": "libbz2.so.1.0.4",
+      "uid": 0
+    },
+    "/usr/lib/x86_64-linux-gnu/libexpat.so.1": {
+      "gid": 0,
+      "mode": 511,
+      "target": "libexpat.so.1.11.2",
+      "uid": 0
+    },
+    "/usr/lib/x86_64-linux-gnu/libffi.so.8": {
+      "gid": 0,
+      "mode": 511,
+      "target": "libffi.so.8.2.0",
+      "uid": 0
+    },
+    "/usr/lib/x86_64-linux-gnu/libfontconfig.so.1": {
+      "gid": 0,
+      "mode": 511,
+      "target": "libfontconfig.so.1.16.1",
+      "uid": 0
+    },
+    "/usr/lib/x86_64-linux-gnu/libfreetype.so.6": {
+      "gid": 0,
+      "mode": 511,
+      "target": "libfreetype.so.6.20.5",
+      "uid": 0
+    },
+    "/usr/lib/x86_64-linux-gnu/libgdbm.so.6": {
+      "gid": 0,
+      "mode": 511,
+      "target": "libgdbm.so.6.0.0",
+      "uid": 0
+    },
+    "/usr/lib/x86_64-linux-gnu/liblzma.so.5": {
+      "gid": 0,
+      "mode": 511,
+      "target": "liblzma.so.5.8.3",
+      "uid": 0
+    },
+    "/usr/lib/x86_64-linux-gnu/libncursesw.so.6": {
+      "gid": 0,
+      "mode": 511,
+      "target": "libncursesw.so.6.6",
+      "uid": 0
+    },
+    "/usr/lib/x86_64-linux-gnu/libpanelw.so.6": {
+      "gid": 0,
+      "mode": 511,
+      "target": "libpanelw.so.6.6",
+      "uid": 0
+    },
+    "/usr/lib/x86_64-linux-gnu/libpng16.so.16": {
+      "gid": 0,
+      "mode": 511,
+      "target": "libpng16.so.16.57.0",
+      "uid": 0
+    },
+    "/usr/lib/x86_64-linux-gnu/libreadline.so.8": {
+      "gid": 0,
+      "mode": 511,
+      "target": "libreadline.so.8.3",
+      "uid": 0
+    },
+    "/usr/lib/x86_64-linux-gnu/libsqlite3.so.0": {
+      "gid": 0,
+      "mode": 511,
+      "target": "libsqlite3.so.0.8.6",
+      "uid": 0
+    },
+    "/usr/lib/x86_64-linux-gnu/libtinfo.so.6": {
+      "gid": 0,
+      "mode": 511,
+      "target": "libtinfo.so.6.6",
+      "uid": 0
+    },
+    "/usr/lib/x86_64-linux-gnu/libuuid.so.1": {
+      "gid": 0,
+      "mode": 511,
+      "target": "libuuid.so.1.3.0",
+      "uid": 0
+    },
+    "/usr/lib/x86_64-linux-gnu/libxcb.so.1": {
+      "gid": 0,
+      "mode": 511,
+      "target": "libxcb.so.1.1.0",
+      "uid": 0
+    },
+    "/usr/lib/x86_64-linux-gnu/libz.so.1": {
+      "gid": 0,
+      "mode": 511,
+      "target": "libz.so.1.3.1",
+      "uid": 0
+    },
+    "/usr/lib/x86_64-linux-gnu/libzstd.so.1": {
+      "gid": 0,
+      "mode": 511,
+      "target": "libzstd.so.1.5.7",
+      "uid": 0
+    },
+    "/usr/lib64/ld-linux-x86-64.so.2": {
+      "gid": 0,
+      "mode": 511,
+      "target": "../lib/x86_64-linux-gnu/ld-linux-x86-64.so.2",
+      "uid": 0
+    }
+  },
+  "artifactAuditScope": "Entry audits new owned output only with2MiB terminal reserve. ROOT must separately implement aggregate output+attempt+supervisor96MiB audit before protected supervisor terminal/unlock.",
+  "candidateManifest": {
+    "descriptor": {
+      "bytes": 310591,
+      "gid": 1000,
+      "mode": 384,
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/CANDIDATE_RUNTIME_METADATA.json",
+      "sha256": "5b91089c6cf99876e45592ab127a701fc6af624e09d1108e5326be43d4d1bcc2",
+      "uid": 1000
+    },
+    "hostSource": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/CANDIDATE_RUNTIME_METADATA.json",
+    "memberFilesFreshlyReadOrProbed": false,
+    "namespacePath": "/m1/metadata/candidate-runtime.json"
+  },
+  "cgroupMetadataAlias": {
+    "hostSource": null,
+    "namespacePath": "/m1/cgroup",
+    "state": "ROOT_ACTUAL_UNIT_UNASSIGNED_RO"
+  },
+  "dataFileMappings": [
+    {
+      "access": "RO",
+      "bodyKind": "RETAINED_SELECTION_DESCRIPTOR_ONLY_THIS_R2_MAPPING_STEP",
+      "bodyReadNow": false,
+      "destination": "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/history-consumer-source-preparation-r1/reviewed-history.list",
+      "retainedDescriptor": {
+        "bytes": 146,
+        "gid": 1000,
+        "mode": 384,
+        "path": "/home/nathaniel/.local/state/openplan/m1-history-capture-operation-preparation-20261016/reviewed-history.list",
+        "sha256": "1d734465ad89f4d6cbdac4392bef29d748ae2e2e71c004440496869a131c52ab",
+        "uid": 1000
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-history-capture-operation-preparation-20261016/reviewed-history.list"
+    },
+    {
+      "access": "RO",
+      "bodyReadNow": false,
+      "destination": "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/empty-root-toc-consumer-preparation-r2/output-01/toc.stdout.bin",
+      "requiredBy": "UNCHANGED_CORE_VALIDATE_SELECTION",
+      "retainedDescriptor": {
+        "bytes": 706854,
+        "gid": 1000,
+        "mode": 384,
+        "sha256": "802b17ac728118d4245b5aa61ca6ccf92045157a12a508f0eb46e8be08e0d9a1",
+        "uid": 1000
+      },
+      "source": "/home/nathaniel/.local/state/openplan/land-use-context-native-preparation-20261016/empty-root-toc-consumer-preparation-r2/output-01/toc.stdout.bin"
+    },
+    {
+      "access": "RO_ONLY_AFTER_SEPARATE_EXACT_GRANT",
+      "destination": "/home/nathaniel/.local/state/openplan/gtfs-managed-ingestion-proof-20261009/project-geography-preview-final-20261015/source-private.dump",
+      "freshMetadataOrContentReadNow": false,
+      "retainedMetadata": {
+        "bytes": 16232305,
+        "ctimeNs": 1792053880663155876,
+        "device": 66308,
+        "gid": 1000,
+        "inode": 180785957,
+        "mode": 384,
+        "mtimeNs": 1792053880663155876,
+        "path": "/home/nathaniel/.local/state/openplan/gtfs-managed-ingestion-proof-20261009/project-geography-preview-final-20261015/source-private.dump",
+        "regularFile": true,
+        "resolvedPath": "/home/nathaniel/.local/state/openplan/gtfs-managed-ingestion-proof-20261009/project-geography-preview-final-20261015/source-private.dump",
+        "uid": 1000
+      },
+      "retainedSHA256": "181caa01d5ebe66b50da9dcba1242b225e75cfdc8bd0fe03e3c4a9ae86e4d398",
+      "source": "/home/nathaniel/.local/state/openplan/gtfs-managed-ingestion-proof-20261009/project-geography-preview-final-20261015/source-private.dump"
+    }
+  ],
+  "noWholeUsrHostRootDonorCredentialsOrOldCorpusMount": true,
+  "prospectiveAuthorityAliases": [
+    {
+      "hostSource": null,
+      "namespacePath": "/m1/authority/source-set.json",
+      "state": "ROOT_UNASSIGNED_NOT_CREATED"
+    },
+    {
+      "hostSource": null,
+      "namespacePath": "/m1/authority/source-review.json",
+      "state": "ROOT_UNASSIGNED_NOT_CREATED"
+    },
+    {
+      "hostSource": null,
+      "namespacePath": "/m1/authority/request.json",
+      "state": "ROOT_UNASSIGNED_NOT_CREATED"
+    },
+    {
+      "hostSource": null,
+      "namespacePath": "/m1/authority/config.json",
+      "state": "ROOT_UNASSIGNED_NOT_CREATED"
+    },
+    {
+      "hostSource": null,
+      "namespacePath": "/m1/authority/op-review.json",
+      "state": "ROOT_UNASSIGNED_NOT_CREATED"
+    },
+    {
+      "hostSource": null,
+      "namespacePath": "/m1/authority/grant.json",
+      "state": "ROOT_UNASSIGNED_NOT_CREATED"
+    },
+    {
+      "hostSource": null,
+      "namespacePath": "/m1/authority/entry-receipt.json",
+      "state": "ROOT_UNASSIGNED_NOT_CREATED"
+    }
+  ],
+  "prospectiveRW": [
+    {
+      "hostSource": null,
+      "namespacePath": "/m1/source/extraction-output-01",
+      "state": "ROOT_UNASSIGNED_NOT_CREATED"
+    },
+    {
+      "hostSource": null,
+      "namespacePath": "/m1/observer",
+      "state": "ROOT_UNASSIGNED_NOT_CREATED"
+    },
+    {
+      "hostSource": null,
+      "namespacePath": "/tmp",
+      "state": "PRIVATE_NAMESPACE_TMPFS_NOT_CREATED"
+    },
+    {
+      "device": "1:3",
+      "namespacePath": "/dev/null",
+      "state": "DESTINATION_BEFORE_ROOT_RO_FINAL_NULL_ONLY"
+    }
+  ],
+  "protectedFixedPaths": "Tool/archive/selection/TOC literals unchanged from coref030. Only module/source/callback/output logical aliases are new.",
+  "rawAllowedAuxiliaryMountpoints": [
+    "/",
+    "/proc",
+    "/dev",
+    "/m1/cgroup"
+  ],
+  "rawUnknownROorRWMount": "REFUSE; ROOT must review exact bwrap layout before any future window. No learned/blanket auxiliary mount allowance.",
+  "runtimeAliases": 51,
+  "runtimeBytes": 96262681,
+  "runtimeFileMappingRule": {
+    "access": "FILE_RO_ONLY",
+    "freshBodyOrMetadataRead": false,
+    "hostSource": "Each exact canonical key in pinned candidate files",
+    "libraryAliases": "Recreate19 exact private-prefix links from pinned aliases, not a host library-directory bind",
+    "loader": "Protected /lib64 alias resolves to pinned canonical loader via selected aliases",
+    "namespacePath": "Same exact absolute key"
+  },
+  "runtimeFiles": "Exact1261 records referenced in pinned candidate manifest; no body copies and no pruning.",
+  "runtimeRegularFiles": 1261,
+  "sourceModules": [
+    {
+      "access": "EXACT_SINGLE_FILE_RO",
+      "descriptor": {
+        "bytes": 46513,
+        "gid": 1000,
+        "mode": 384,
+        "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/operation_entry.py",
+        "sha256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec",
+        "uid": 1000
+      },
+      "hostSource": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/operation_entry.py",
+      "moduleIdentity": "operation_entry",
+      "namespacePath": "/m1/source/operation_entry.py",
+      "publicCopyExecuted": false,
+      "publicReviewCopy": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/source-preparation-r2/review-source/operation_entry.py"
+    },
+    {
+      "access": "EXACT_SINGLE_FILE_RO",
+      "descriptor": {
+        "bytes": 8108,
+        "gid": 1000,
+        "mode": 384,
+        "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/operation_caller.py",
+        "sha256": "26e630898ccf12a5bf95eed13cee2c41cf359740cfd3302e1b5f3242dae0b971",
+        "uid": 1000
+      },
+      "hostSource": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/operation_caller.py",
+      "moduleIdentity": "operation_caller",
+      "namespacePath": "/m1/source/operation_caller.py",
+      "publicCopyExecuted": false,
+      "publicReviewCopy": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/source-preparation-r2/review-source/operation_caller.py"
+    },
+    {
+      "access": "EXACT_SINGLE_FILE_RO",
+      "descriptor": {
+        "bytes": 6674,
+        "gid": 1000,
+        "mode": 384,
+        "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/history_stream_capture.py",
+        "sha256": "9d15d5edd87eb3cd578ed80fb8e21660262bbbef0e134572f4dfbd889992f53f",
+        "uid": 1000
+      },
+      "hostSource": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/history_stream_capture.py",
+      "moduleIdentity": "history_stream_capture",
+      "namespacePath": "/m1/source/history_stream_capture.py",
+      "publicCopyExecuted": false,
+      "publicReviewCopy": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/source-preparation-r2/review-source/history_stream_capture.py"
+    },
+    {
+      "access": "EXACT_SINGLE_FILE_RO",
+      "descriptor": {
+        "bytes": 7777,
+        "gid": 1000,
+        "mode": 384,
+        "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/history_core.py",
+        "sha256": "f030a173c7bddcb7ed2bb0ec1d57e2adb09cd7e9118137552f7b611c04fad26d",
+        "uid": 1000
+      },
+      "hostSource": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/history_core.py",
+      "moduleIdentity": "history_core",
+      "namespacePath": "/m1/source/history_core.py",
+      "publicCopyExecuted": false,
+      "publicReviewCopy": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/source-preparation-r2/review-source/history_core.py"
+    },
+    {
+      "access": "EXACT_SINGLE_FILE_RO",
+      "descriptor": {
+        "bytes": 2724,
+        "gid": 1000,
+        "mode": 384,
+        "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/archive_checks.py",
+        "sha256": "43e1d48440a8b59dd7735577c2be88a10d41e9956d70a8ce6a6f5f6fc5ff748b",
+        "uid": 1000
+      },
+      "hostSource": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/archive_checks.py",
+      "moduleIdentity": "archive_checks",
+      "namespacePath": "/m1/source/archive_checks.py",
+      "publicCopyExecuted": false,
+      "publicReviewCopy": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/source-preparation-r2/review-source/archive_checks.py"
+    }
+  ],
+  "tier": "SOURCE_ALIAS_DESIGN_ONLY_NOT_ACTUAL_NAMESPACE_OR_CONFIG"
+}

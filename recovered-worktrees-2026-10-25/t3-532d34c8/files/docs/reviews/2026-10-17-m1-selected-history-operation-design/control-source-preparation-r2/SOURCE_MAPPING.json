@@ -1,0 +1,164 @@
+{
+  "actualWholeEntryInvoked": false,
+  "history": "UNASSESSED",
+  "mountsExcluded": [
+    "tool",
+    "archive",
+    "TOC body",
+    "native library body",
+    "app",
+    "old control cohorts",
+    "database",
+    "credentials"
+  ],
+  "parentObligations": [
+    "exact ROOT grant and future pure dispatch",
+    "full current source/fixture mode and hash preflight/final custody",
+    "finite interpreter ELF closure and sandbox",
+    "physical supervisor lock through protected terminal",
+    "aggregate artifact audit"
+  ],
+  "physicalScratchAllocated": false,
+  "productionOracleApproval": null,
+  "protectedValuesRebound": false,
+  "readOnlyInputs": [
+    {
+      "hostSource": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/supplied_adapter.py",
+      "moduleName": "supplied_adapter",
+      "pin": {
+        "bytes": 19502,
+        "gid": 1000,
+        "mode": 384,
+        "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/supplied_adapter.py",
+        "sha256": "3a9051166e0dd000ae591f9161f9588d8de7e38c1a2c0e16b8143648409049c9",
+        "uid": 1000
+      },
+      "prospectiveNamespacePath": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/supplied_adapter.py",
+      "readOnly": true,
+      "role": "supplied_adapter.py"
+    },
+    {
+      "hostSource": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "moduleName": "controls",
+      "pin": {
+        "bytes": 12488,
+        "gid": 1000,
+        "mode": 384,
+        "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+        "sha256": "03842ac78178493398d132eccba1c73aaf22ed798a02ce1a671854ee29c1b5de",
+        "uid": 1000
+      },
+      "prospectiveNamespacePath": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "readOnly": true,
+      "role": "controls.py"
+    },
+    {
+      "hostSource": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/strict_reader.py",
+      "moduleName": "strict_reader",
+      "pin": {
+        "bytes": 4980,
+        "gid": 1000,
+        "mode": 384,
+        "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/strict_reader.py",
+        "sha256": "aedded0c3c7dcdee37d9eebb819813c3707d027ec371d9f0991e48bc1e1f313e",
+        "uid": 1000
+      },
+      "prospectiveNamespacePath": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/strict_reader.py",
+      "readOnly": true,
+      "role": "strict_reader.py"
+    },
+    {
+      "hostSource": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/reader_controls.py",
+      "moduleName": "reader_controls",
+      "pin": {
+        "bytes": 6223,
+        "gid": 1000,
+        "mode": 384,
+        "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/reader_controls.py",
+        "sha256": "8ed97a23a3f3b3794ce44f2cd204b04168b1850f144b013af8e404ab57dc947d",
+        "uid": 1000
+      },
+      "prospectiveNamespacePath": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/reader_controls.py",
+      "readOnly": true,
+      "role": "reader_controls.py"
+    },
+    {
+      "hostSource": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/CASE_MAP.json",
+      "pin": {
+        "bytes": 74550,
+        "gid": 1000,
+        "mode": 384,
+        "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/CASE_MAP.json",
+        "sha256": "b0b62be97ad0367ecf4ae5a5cc20ecc9fc01a5cfee15ac0c2064dedaf4746a25",
+        "uid": 1000
+      },
+      "prospectiveNamespacePath": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/CASE_MAP.json",
+      "readOnly": true,
+      "role": "CASE_MAP.json"
+    },
+    {
+      "hostSource": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/READ_MAP.json",
+      "pin": {
+        "bytes": 6116,
+        "gid": 1000,
+        "mode": 384,
+        "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/READ_MAP.json",
+        "sha256": "10da53e31953b8b58b6c1c9db8de447df4fb7cdc00b364e92f29035f45b88dd2",
+        "uid": 1000
+      },
+      "prospectiveNamespacePath": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/READ_MAP.json",
+      "readOnly": true,
+      "role": "READ_MAP.json"
+    },
+    {
+      "definitionIdentity": "m1_definition_<case-id>",
+      "hostSource": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/operation_entry.py",
+      "pin": {
+        "bytes": 46513,
+        "gid": 1000,
+        "mode": 384,
+        "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/operation_entry.py",
+        "sha256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec",
+        "uid": 1000
+      },
+      "prospectiveNamespacePath": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/operation_entry.py",
+      "readOnly": true,
+      "role": "frozen actual subject source",
+      "virtualFilename": "/m1-supplied/<case-id>/operation_entry.py"
+    }
+  ],
+  "realIODependencies": [
+    "saved os.open/read/write/fstat/fsync/close/link/unlink",
+    "actual hashlib.sha256",
+    "actual JSON decoder/schema/cross-binding validators"
+  ],
+  "requiredGapsDesign": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/control-source-preparation-r2/GAP_CONSTRUCTION_DESIGN.md",
+  "rootOuterCreated": false,
+  "runtimeClosure": "ROOT_FUTURE_EXACT_PURE_SELECTION_UNASSIGNED",
+  "suppliedObservations": [
+    "logical path routes",
+    "raw namespace/mount/UID/resource/security data",
+    "module-local environment and cwd",
+    "synthetic argv and PID4242",
+    "synthetic monotonic/wall time",
+    "EROFS open errno"
+  ],
+  "suppliedRoutes": [
+    {
+      "contentBytes": 8,
+      "logical": "/m1/test/input.bin",
+      "physical": "NEW_TEST_SCRATCH/<case>/files/input.bin"
+    },
+    {
+      "logical": "/m1/source/extraction-output-01",
+      "operatingOutput": false,
+      "physical": "NEW_TEST_SCRATCH/<case>/records"
+    },
+    {
+      "logical": "/m1/authority/<seven-exact-names>.json",
+      "operatingAuthority": false,
+      "physical": "NEW_TEST_SCRATCH/<case>/chain/<name>.json"
+    }
+  ],
+  "tier": "PROSPECTIVE_PURE_SOURCE_MAP_NOT_RUNNER_OR_REQUEST"
+}

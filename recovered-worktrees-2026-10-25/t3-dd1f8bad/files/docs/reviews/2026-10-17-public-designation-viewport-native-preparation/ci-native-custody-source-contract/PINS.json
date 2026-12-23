@@ -1,0 +1,239 @@
+{
+  "tier": "FROZEN_SOURCE_CONTRACT_FOR_ROOT_REVIEW_ONLY",
+  "ownHEAD": "98833fbffc78a693bd5ce6bd8b3ab6e227835a28",
+  "ownApp": "a238785cf72fce241237bb7691e4e4ea4907c3b4",
+  "readonlyJoinedHEAD": "deb402eb3b41b2cba5c0f29c9e0361b3157032f4",
+  "readonlyJoinedApp": "6c2a06933a1eebed4d2a18c88769c15bea1a7868",
+  "model": "gpt-6.1-sol/high",
+  "nestedAgents": 0,
+  "publicContract": {
+    "path": "/home/nathaniel/.t3/worktrees/openplan/t3-dd1f8bad/docs/reviews/2026-10-17-public-designation-viewport-native-preparation/ci-native-custody-source-contract/CONTRACT.md",
+    "bytes": 7183,
+    "sha256": "cfa519d50fa101dfe0017f6593c1857f243985ef2841fa00cb44d3500463a5bc",
+    "mode": "0o664",
+    "uid": 1000,
+    "gid": 1000,
+    "dev": 66308,
+    "inode": 188357420,
+    "mtime_ns": 1792275834282695679
+  },
+  "ownershipAndTypedSchemas": {
+    "path": "/home/nathaniel/.t3/worktrees/openplan/t3-dd1f8bad/docs/reviews/2026-10-17-public-designation-viewport-native-preparation/ci-native-custody-source-contract/OWNERSHIP_AND_SCHEMAS.json",
+    "bytes": 28431,
+    "sha256": "75d9dda035e3ad8f80b172628341041ab785e26f3ed939c5e8d5d4962bf42d19",
+    "mode": "0o644",
+    "uid": 1000,
+    "gid": 1000,
+    "dev": 66308,
+    "inode": 188357419,
+    "mtime_ns": 1792275834251293636
+  },
+  "privateSourcePins": [
+    {
+      "path": "/home/nathaniel/.local/state/openplan/public-designation-viewport-native-preparation-20261017/ci-native-custody-source-contract/ACTION_METADATA_READ_RECEIPT.json",
+      "bytes": 263,
+      "sha256": "942a1a13302ae58815fab4276c39677cf255d1595a2f1a589d17f5cced4a0729",
+      "mode": "0o600",
+      "uid": 1000,
+      "gid": 1000,
+      "dev": 66308,
+      "inode": 135703320,
+      "mtime_ns": 1792275513195376949
+    },
+    {
+      "path": "/home/nathaniel/.local/state/openplan/public-designation-viewport-native-preparation-20261017/ci-native-custody-source-contract/ACTION_SOURCE_READ_RECEIPT.json",
+      "bytes": 539,
+      "sha256": "be3d698e1214392a9c9ca40bed37fa671acc8c5ea7bba56a396b7c94244a68de",
+      "mode": "0o600",
+      "uid": 1000,
+      "gid": 1000,
+      "dev": 66308,
+      "inode": 135703323,
+      "mtime_ns": 1792275523305426268
+    },
+    {
+      "path": "/home/nathaniel/.local/state/openplan/public-designation-viewport-native-preparation-20261017/ci-native-custody-source-contract/FINAL_SOURCE_READBACK.json",
+      "bytes": 15796,
+      "sha256": "7724cfd4de1f1deef517dd83fba1e1c4bccbab476817ecf22479304db2e3c028",
+      "mode": "0o600",
+      "uid": 1000,
+      "gid": 1000,
+      "dev": 66308,
+      "inode": 135703324,
+      "mtime_ns": 1792275871955474217
+    },
+    {
+      "path": "/home/nathaniel/.local/state/openplan/public-designation-viewport-native-preparation-20261017/ci-native-custody-source-contract/PRESERVATION_START.json",
+      "bytes": 10464,
+      "sha256": "066e564eb3643dda8666c90b29fdfcbd7d8fded8c6f990ed26b7a5a26dd362b2",
+      "mode": "0o600",
+      "uid": 1000,
+      "gid": 1000,
+      "dev": 66308,
+      "inode": 135703316,
+      "mtime_ns": 1792275512741644871
+    },
+    {
+      "path": "/home/nathaniel/.local/state/openplan/public-designation-viewport-native-preparation-20261017/ci-native-custody-source-contract/SOURCE_INPUT_PINS.json",
+      "bytes": 4120,
+      "sha256": "89d6d24b3925d443cc7f955490df2ee0e4c9612d4c545fbb7850c1a338da61e3",
+      "mode": "0o600",
+      "uid": 1000,
+      "gid": 1000,
+      "dev": 66308,
+      "inode": 135703317,
+      "mtime_ns": 1792275512742531855
+    },
+    {
+      "path": "/home/nathaniel/.local/state/openplan/public-designation-viewport-native-preparation-20261017/ci-native-custody-source-contract/UPLOAD_ACTION_SOURCE_METADATA.json",
+      "bytes": 5344,
+      "sha256": "4c29fe3df659bb78a4d4873d5a64ee3e2a6cb8efded882ac7f1bcf16556ce11b",
+      "mode": "0o600",
+      "uid": 1000,
+      "gid": 1000,
+      "dev": 66308,
+      "inode": 135703321,
+      "mtime_ns": 1792275523305227703
+    },
+    {
+      "path": "/home/nathaniel/.local/state/openplan/public-designation-viewport-native-preparation-20261017/ci-native-custody-source-contract/UPLOAD_ACTION_TAG_METADATA.json",
+      "bytes": 343,
+      "sha256": "11d527e9dd398225cfa3ccd343842edafe56f865982da11ac358e77eb6a472cf",
+      "mode": "0o600",
+      "uid": 1000,
+      "gid": 1000,
+      "dev": 66308,
+      "inode": 135703318,
+      "mtime_ns": 1792275513195172633
+    },
+    {
+      "path": "/home/nathaniel/.local/state/openplan/public-designation-viewport-native-preparation-20261017/ci-native-custody-source-contract/UPLOAD_ACTION_TAG_METADATA.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "mode": "0o600",
+      "uid": 1000,
+      "gid": 1000,
+      "dev": 66308,
+      "inode": 135703319,
+      "mtime_ns": 1792275513195172633
+    },
+    {
+      "path": "/home/nathaniel/.local/state/openplan/public-designation-viewport-native-preparation-20261017/ci-native-custody-source-contract/upload-artifact.action.yml.data",
+      "bytes": 3159,
+      "sha256": "29b21270ff44638a165ea12abb4481796770c629e513217af7b4df1aa3821177",
+      "mode": "0o600",
+      "uid": 1000,
+      "gid": 1000,
+      "dev": 66308,
+      "inode": 135703322,
+      "mtime_ns": 1792275523305299890
+    }
+  ],
+  "readback": {
+    "comparisons": 33,
+    "distinctPaths": 33,
+    "mismatches": [],
+    "prior22BodiesAndSealPreserved": true,
+    "frozenCohortAndWire": [
+      {
+        "path": "/home/nathaniel/.t3/worktrees/openplan/t3-dd1f8bad/docs/reviews/2026-10-17-public-designation-viewport-native-preparation/EXPECTED_RESULTS.json",
+        "bytes": 44768,
+        "sha256": "7c49a577b5d52dd779c3e3a7e9c9d960372ce88690db83bafcf11c06f6b1337c",
+        "mode": "0o664",
+        "uid": 1000,
+        "gid": 1000,
+        "dev": 66308,
+        "inode": 188259630,
+        "mtime_ns": 1792229061312506873
+      },
+      {
+        "path": "/home/nathaniel/.t3/worktrees/openplan/t3-dd1f8bad/docs/reviews/2026-10-17-public-designation-viewport-native-preparation/locked-platform-tuple-source-closure/WIRE_CONTRACT.json",
+        "bytes": 2584,
+        "sha256": "6becfbd16a60ed631d42aaa98a4fab46957d7a3c7acb259418f6a752d9dd1360",
+        "mode": "0o644",
+        "uid": 1000,
+        "gid": 1000,
+        "dev": 66308,
+        "inode": 188357081,
+        "mtime_ns": 1792232947777856570
+      },
+      {
+        "path": "/home/nathaniel/.local/state/openplan/public-designation-viewport-native-preparation-20261017/locked-platform-tuple-source-closure/LITERAL_BYTE_CALCULATION.json",
+        "bytes": 24846,
+        "sha256": "6c0471350c44add5614cf8037f920a9742adc2cc12e5e1d9ec6c68589be236af",
+        "mode": "0o600",
+        "uid": 1000,
+        "gid": 1000,
+        "dev": 66308,
+        "inode": 134523661,
+        "mtime_ns": 1792232465807987748
+      }
+    ]
+  },
+  "selectedArtifactActionSource": {
+    "commit": "ea165f8d65b6e75b540449e92b4886f43607fa02",
+    "interfacePin": {
+      "path": "/home/nathaniel/.local/state/openplan/public-designation-viewport-native-preparation-20261017/ci-native-custody-source-contract/upload-artifact.action.yml.data",
+      "bytes": 3159,
+      "sha256": "29b21270ff44638a165ea12abb4481796770c629e513217af7b4df1aa3821177",
+      "mode": "0o600",
+      "uid": 1000,
+      "gid": 1000,
+      "dev": 66308,
+      "inode": 135703322,
+      "mtime_ns": 1792275523305299890
+    },
+    "actualActionInvoked": false,
+    "bundledRuntimeSemanticsAssessed": false
+  },
+  "futureOwnership": {
+    "new": [
+      "openplan/src/test/helpers/viewport-native-custody.ts",
+      "openplan/src/test/viewport-native-custody.test.ts",
+      "openplan/src/test/public-designation-viewport-native-rls.test.ts",
+      "openplan/src/test/fixtures/land-use-plans/viewport-native.sql",
+      "openplan/src/test/fixtures/land-use-plans/viewport-native-expected.json"
+    ],
+    "narrowExisting": [
+      "openplan/package.json: append only the named native file to test:rls-live; unit controls use ordinary test discovery",
+      ".github/workflows/rls-isolation.yml: one always-attempted synthetic-only artifact upload step after live tests, before existing always-stop"
+    ],
+    "readOnlyReuse": [
+      "requireContractVerificationStack as one rejection filter, not an operating authorization",
+      "frozen independent fixture/expectation/wire/source-transform data"
+    ],
+    "unchanged": [
+      "generic synthesis-probe-database.ts",
+      "generic rollback-sql-connection.ts",
+      "all production source/migrations including426",
+      "shared Vitest config and existing suites",
+      "old packets and proof tiers"
+    ],
+    "futureOnly": true
+  },
+  "constraints": {
+    "RPCs": 156,
+    "RPCClients": 18,
+    "namedFaults": 7,
+    "directChildrenMaximum": 34,
+    "privateBootstrapEquivalent": false
+  },
+  "noActualOperatingArtifacts": [
+    "no fixture/SQL/consumer/harness/helper implementation",
+    "no runner/request/grant/admission/epoch/attempt",
+    "no native tools/services/socket/SQL/tests/imports/compile/dependencies/direction",
+    "no workflow edit/CI dispatch/retry",
+    "no commit/push/source join"
+  ],
+  "onlyNewExternalReads": "Two readonly official GitHub action tag/source API reads, not action execution",
+  "remainingLimits": [
+    "Installed producer exit3/JSON/flush/diagnostic compatibility unproved.",
+    "Clone ownership/body/ACL/policy/extension binds are future prerequisites, not observations.",
+    "All new guards/capture/lifecycle/finally source controls unexecuted.",
+    "No Docker daemon containment, hard cluster/WAL quota, physical erasure or hard filesystem I/O/durability proof.",
+    "GitHub action interface pinned, bundled runtime source and actual upload remain later review/evidence.",
+    "Private no-TCP/resource holds and all old proof tiers unchanged."
+  ],
+  "implementationOrSuccessorAuthorized": false,
+  "commit": false
+}

@@ -1,0 +1,54 @@
+diff --git a/openplan/supabase/config.toml b/openplan/supabase/config.toml
+index e28ba8387..7f59e769b 100644
+--- a/openplan/supabase/config.toml
++++ b/openplan/supabase/config.toml
+@@ -1,9 +1,10 @@
++project_id = "review92"
+ # A string used to distinguish different Supabase projects on the same host. Defaults to the
+ # working directory name when running `supabase init`.
+ [api]
+ enabled = true
+ # Port to use for the API URL.
+-port = 54321
++port = 58571
+ # Schemas to expose in your API. Tables, views and stored procedures in this schema will get API
+ # endpoints. `public` and `storage` are always included.
+ schemas = ["public", "graphql_public"]
+@@ -52,9 +53,9 @@ otp_expiry = 3600
+ 
+ [db]
+ # Port to use for the local database URL.
+-port = 54322
++port = 58572
+ # Port used by db diff command to initialize the shadow database.
+-shadow_port = 54320
++shadow_port = 58570
+ # The database major version to use. This has to be the same as your remote database's. Run `SHOW
+ # server_version;` on the remote database to check.
+ major_version = 17
+@@ -62,7 +63,7 @@ major_version = 17
+ [studio]
+ enabled = true
+ # Port to use for Supabase Studio.
+-port = 54323
++port = 58573
+ # External URL of the API server that frontend connects to.
+ api_url = "http://127.0.0.1"
+ # OpenAI API Key to use for Supabase AI in the Supabase Studio.
+@@ -73,7 +74,7 @@ openai_api_key = "env(OPENAI_API_KEY)"
+ [inbucket]
+ enabled = true
+ # Port to use for the email testing server web interface.
+-port = 54324
++port = 58574
+ # Uncomment to expose additional ports for testing user applications that send emails.
+ # smtp_port = 54325
+ # pop3_port = 54326
+@@ -119,6 +120,6 @@ auth_token = "env(SUPABASE_AUTH_SMS_TWILIO_AUTH_TOKEN)"
+ 
+ [analytics]
+ enabled = false
+-port = 54327
++port = 58577
+ # Configure one of the supported backends: `postgres`, `bigquery`.
+ backend = "postgres"

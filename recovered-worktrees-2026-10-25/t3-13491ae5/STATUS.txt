@@ -1,0 +1,11 @@
+worktree: t3-13491ae5
+branch: t3/a0-expected-scope-record-review
+HEAD: 05dd3e8da4a4572437f06e771b0a2477873e681f
+HEAD on a remote: yes
+
+On branch t3/a0-expected-scope-record-review
+Untracked files:
+  (use "git add <file>..." to include in what will be committed)
+	docs/reviews/2026-10-17-a0-expected-scope-record-independent/
+
+nothing added to commit but untracked files present (use "git add" to track)

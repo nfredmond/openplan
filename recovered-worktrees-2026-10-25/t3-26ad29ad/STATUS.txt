@@ -1,0 +1,21 @@
+worktree: t3-26ad29ad
+branch: (detached)
+HEAD: aa76bacc33df3be83349127dd32f1a9b6dd3f221
+HEAD on a remote: yes
+
+HEAD detached at aa76bacc3
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+	modified:   docs/reviews/2026-10-18-award-condition-handoff/STATUS.md
+	modified:   openplan/src/app/api/funding-awards/[awardId]/route.ts
+	modified:   openplan/src/lib/grants/award-handoff-server.ts
+	modified:   openplan/src/test/award-condition-handoff-rls.test.ts
+	modified:   openplan/src/test/award-handoff-server.test.ts
+
+Untracked files:
+  (use "git add <file>..." to include in what will be committed)
+	openplan/src/test/managed-award-reopen-route.test.ts
+	openplan/supabase/migrations/20261019101500_managed_award_reopen_status.sql
+
+no changes added to commit (use "git add" and/or "git commit -a")

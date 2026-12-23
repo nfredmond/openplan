@@ -1,0 +1,134 @@
+{
+  "caseCount": 39,
+  "countTrace": "39 actual entry module constructions +3 strict-reader module constructions +3 support module constructions (adapter,controls,reader_controls) =45 planned source definitions when supports load once. No old frozen support module executes.",
+  "entrySHA256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec",
+  "fullEntryInvocations": 0,
+  "mutations": [
+    {
+      "case": "j01-utf8-omission",
+      "id": "utf8",
+      "kind": "targeted",
+      "lineCountPreserved": true,
+      "new": "raw.decode('latin-1'), object_pairs_hook=pairs",
+      "occurrences": 1,
+      "old": "raw.decode('utf-8'), object_pairs_hook=pairs",
+      "startLine": 274
+    },
+    {
+      "case": "t01-type-omission",
+      "id": "bool-int",
+      "kind": "targeted",
+      "lineCountPreserved": true,
+      "new": "    return left == right\n",
+      "occurrences": 1,
+      "old": "    return (json.dumps(left, sort_keys=True, separators=(',', ':'), allow_nan=False)\n            == json.dumps(right, sort_keys=True, separators=(',', ':'), allow_nan=False))",
+      "startLine": 280
+    },
+    {
+      "case": "a02-hash-omission",
+      "id": "chain-hash",
+      "kind": "targeted",
+      "lineCountPreserved": true,
+      "new": "        pass",
+      "occurrences": 1,
+      "old": "        require(found['sha256'] == sha, 'selected-history:authority-file-hash:' + name)",
+      "startLine": 295
+    },
+    {
+      "case": "f01-hash-omission",
+      "id": "read-hash",
+      "kind": "targeted",
+      "lineCountPreserved": true,
+      "new": "            pass",
+      "occurrences": 1,
+      "old": "            require(used == expected['bytes'] and sha == expected['sha256'], 'selected-history:input-hash')",
+      "startLine": 165
+    },
+    {
+      "case": "f03-cleanup-omission",
+      "id": "close-only",
+      "kind": "targeted",
+      "lineCountPreserved": true,
+      "new": "    if False:\n        raise EntryFinalizationError(reason, diagnostics)",
+      "occurrences": 1,
+      "old": "    if issues:\n        raise EntryFinalizationError(reason, diagnostics)",
+      "startLine": 116
+    },
+    {
+      "case": "n01-uid-omission",
+      "id": "uid",
+      "kind": "targeted",
+      "lineCountPreserved": true,
+      "new": "    pass\n\n\n\n",
+      "occurrences": 1,
+      "old": "    require(raw['resUID'] == raw['resGID'] == [1000, 1000, 1000]\n        and status['Uid'].split() == status['Gid'].split() == ['1000'] * 4\n        and [[int(x) for x in line.split()] for line in raw['uid_map'].splitlines()] == [[1000, 1000, 1]]\n        and [[int(x) for x in line.split()] for line in raw['gid_map'].splitlines()] == [[1000, 1000, 1]],\n        'selected-history:uid-gid-map')",
+      "startLine": 401
+    },
+    {
+      "case": "n05-ro-omission",
+      "id": "named-ro",
+      "kind": "targeted",
+      "lineCountPreserved": true,
+      "new": "    pass\n",
+      "occurrences": 1,
+      "old": "    require(all(p in mounts and all('ro' in flags for flags in mounts[p]) and\n                os.statvfs(p).f_flag & os.ST_RDONLY for p in readonly), 'selected-history:named-ro-mount')",
+      "startLine": 442
+    },
+    {
+      "case": "l01-cycle-omission",
+      "id": "alias",
+      "kind": "targeted",
+      "lineCountPreserved": true,
+      "new": "    return path",
+      "occurrences": 1,
+      "old": "    raise EntryRefusal('selected-history:alias-cycle')",
+      "startLine": 499
+    },
+    {
+      "case": "e01-errno-omission",
+      "id": "erofs",
+      "kind": "targeted",
+      "lineCountPreserved": true,
+      "new": "            pass",
+      "occurrences": 1,
+      "old": "            require(error.errno == errno.EROFS, 'selected-history:erofs30')",
+      "startLine": 458
+    },
+    {
+      "case": "d01-expiry-omission",
+      "id": "deadline",
+      "kind": "targeted",
+      "lineCountPreserved": true,
+      "new": "        pass\n",
+      "occurrences": 1,
+      "old": "        require(grant['notBeforeEpochNS'] <= time.time_ns() <= grant['expiresEpochNS'],\n                'selected-history:admission-expired')",
+      "startLine": 538
+    },
+    {
+      "case": "c01-classifier-omission",
+      "id": "classifier",
+      "kind": "targeted",
+      "lineCountPreserved": true,
+      "new": "    pass\n\n\n\n\n\n\n\n\n\n",
+      "occurrences": 1,
+      "old": "    require(type(result) is dict and result is boundary.operation_terminal\n        and type(assessment) is dict and result.get('operationStatus') == 'CAPTURED_UNASSESSED'\n        and type(result.get('managerExit')) is int and result['managerExit'] == 0\n        and type(result.get('rawToolReturncode')) is int and result['rawToolReturncode'] == 0\n        and type(assessment.get('assessmentExit')) is int and assessment['assessmentExit'] == 2\n        and assessment.get('accepted') is False and assessment.get('envelope') == 'UNASSESSED'\n        and assessment.get('history') == result.get('history') == 'UNASSESSED'\n        and assessment.get('fullClass') == 'history_core.HistoryUnassessed'\n        and assessment.get('message') == 'history-oracle-absent'\n        and result.get('finalizationIssues') == [] and result.get('terminalRecordFailure') is None,\n        'selected-history:terminal-state')",
+      "startLine": 505
+    },
+    {
+      "case": "o01-output-omission",
+      "id": "output",
+      "kind": "targeted",
+      "lineCountPreserved": true,
+      "new": "        pass",
+      "occurrences": 1,
+      "old": "        require(path.name in allowed, 'selected-history:unexpected-output-entry')",
+      "startLine": 476
+    }
+  ],
+  "preservedEntryLines": true,
+  "readerCalls": 8,
+  "readerDefinitions": 3,
+  "sourceParsedCompiledImportedEvaluatedTested": false,
+  "tier": "UNEXECUTED_TEXT_ANCHORS_NOT_SYNTAX_OR_RUNTIME_EVIDENCE",
+  "uniqueMutationAnchors": 12
+}

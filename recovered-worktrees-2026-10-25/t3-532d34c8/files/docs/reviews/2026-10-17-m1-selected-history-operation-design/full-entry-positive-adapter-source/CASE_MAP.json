@@ -1,0 +1,144 @@
+{
+  "FP02-wrong-literal-argv": {
+    "frames": [
+      {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/full-entry-positive-adapter-source/full_positive_controls.py",
+        "function": "intact_refusal",
+        "line": 50
+      },
+      {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/full-entry-positive-adapter-source/full_positive_adapter.py",
+        "function": "popen",
+        "line": 314
+      },
+      {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/full-entry-positive-adapter-source/full_positive_adapter.py",
+        "function": "require",
+        "line": 55
+      }
+    ],
+    "fullClass": "full_positive_adapter.FullPositiveRefusal",
+    "message": "full-positive:popen-argv",
+    "tracePrefix": "Traceback (most recent call last):\n",
+    "traceSuffix": "full_positive_adapter.FullPositiveRefusal: full-positive:popen-argv\n"
+  },
+  "FP03-protocol-omission": {
+    "frames": [
+      {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/full-entry-positive-adapter-source/full_positive_controls.py",
+        "function": "omission",
+        "line": 82
+      },
+      {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/full-entry-positive-adapter-source/full_positive_controls.py",
+        "function": "missing_refusal",
+        "line": 65
+      }
+    ],
+    "fullClass": "builtins.AssertionError",
+    "message": "full-positive:missing-literal-argv-refusal",
+    "tracePrefix": "Traceback (most recent call last):\n",
+    "traceSuffix": "AssertionError: full-positive:missing-literal-argv-refusal\n"
+  },
+  "adapterSHA256": "eac963a0368b04cbbfa9febfedea0557b6101f068fa23e9fd2fb9d96aa6b90a3",
+  "ids": [
+    "FP00-harmless-first",
+    "FP01-full-positive",
+    "FP02-wrong-literal-argv",
+    "FP03-protocol-omission",
+    "FP04-restored"
+  ],
+  "outcomes": "UNEXECUTED",
+  "rows": {
+    "FP00-harmless-first": {
+      "error": null,
+      "status": "SURVIVED",
+      "value": {
+        "pipePairs": 2,
+        "realPopen": false,
+        "suppliedProcess": true,
+        "wholeEntry": false
+      }
+    },
+    "FP01-full-positive": {
+      "error": null,
+      "status": "PASS",
+      "value": {
+        "accepted": false,
+        "actualModuleLoop": 4,
+        "actualSubjectFDsClosed": true,
+        "assessmentExit": 2,
+        "capturedBodyRead": false,
+        "history": "UNASSESSED",
+        "identityBoundary": "ORIGINAL_VALIDATE_RESULT_IS_PREDICATE_EXECUTED",
+        "managerExit": 0,
+        "nativeToolCalls": 0,
+        "parentAggregateAudit": "ROOT_REQUIRED_SEPARATELY",
+        "productionOracleApproval": null,
+        "records": 17,
+        "tier": "SUPPLIED_FULL_ENTRY_AND_OWNED_REAL_FDS_ONLY"
+      }
+    },
+    "FP02-wrong-literal-argv": {
+      "error": {
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/full-entry-positive-adapter-source/full_positive_controls.py",
+            "function": "intact_refusal",
+            "line": 50
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/full-entry-positive-adapter-source/full_positive_adapter.py",
+            "function": "popen",
+            "line": 314
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/full-entry-positive-adapter-source/full_positive_adapter.py",
+            "function": "require",
+            "line": 55
+          }
+        ],
+        "fullClass": "full_positive_adapter.FullPositiveRefusal",
+        "message": "full-positive:popen-argv",
+        "tracePrefix": "Traceback (most recent call last):\n",
+        "traceSuffix": "full_positive_adapter.FullPositiveRefusal: full-positive:popen-argv\n"
+      },
+      "status": "REFUSED",
+      "value": null
+    },
+    "FP03-protocol-omission": {
+      "error": {
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/full-entry-positive-adapter-source/full_positive_controls.py",
+            "function": "omission",
+            "line": 82
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/full-entry-positive-adapter-source/full_positive_controls.py",
+            "function": "missing_refusal",
+            "line": 65
+          }
+        ],
+        "fullClass": "builtins.AssertionError",
+        "message": "full-positive:missing-literal-argv-refusal",
+        "tracePrefix": "Traceback (most recent call last):\n",
+        "traceSuffix": "AssertionError: full-positive:missing-literal-argv-refusal\n"
+      },
+      "status": "KILLED",
+      "value": null
+    },
+    "FP04-restored": {
+      "error": null,
+      "status": "RESTORED",
+      "value": {
+        "pipePairs": 2,
+        "realPopen": false,
+        "suppliedProcess": true,
+        "wholeEntry": false
+      }
+    }
+  },
+  "schema": "M1_FP5_SUPPLIED_SOURCE_EXPECTATIONS_V1",
+  "sourceOnly": true
+}

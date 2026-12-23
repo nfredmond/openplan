@@ -1,0 +1,867 @@
+diff --git a/openplan/src/app/(app)/projects/[projectId]/page.tsx b/openplan/src/app/(app)/projects/[projectId]/page.tsx
+index a5e97b852..66ce1498e 100644
+--- a/openplan/src/app/(app)/projects/[projectId]/page.tsx
++++ b/openplan/src/app/(app)/projects/[projectId]/page.tsx
+@@ -164,7 +164,7 @@ export default async function ProjectDetailPage({
+   const projectResult = await supabase
+     .from("projects")
+     .select(
+-      "id, workspace_id, name, summary, status, plan_type, delivery_phase, estimated_cost_amount, estimated_cost_currency, estimated_cost_basis_year, estimated_cost_source_document_id, estimated_cost_recorded_at, created_at, updated_at, rtp_posture, rtp_posture_updated_at, jurisdiction_context, latitude, longitude, place_source, place_kind, place_ref, place_label, place_country_code, place_subdivision_code, place_min_lon, place_min_lat, place_max_lon, place_max_lat, place_geometry_geojson, place_set_at"
++      "id, workspace_id, name, summary, status, plan_type, delivery_phase, estimated_cost_amount::text, estimated_cost_currency, estimated_cost_basis_year, estimated_cost_source_document_id, estimated_cost_recorded_at, created_at, updated_at, rtp_posture, rtp_posture_updated_at, jurisdiction_context, latitude, longitude, place_source, place_kind, place_ref, place_label, place_country_code, place_subdivision_code, place_min_lon, place_min_lat, place_max_lon, place_max_lat, place_geometry_geojson, place_set_at"
+     )
+     .eq("id", projectId)
+     .single();
+diff --git a/openplan/src/app/api/projects/[projectId]/route.ts b/openplan/src/app/api/projects/[projectId]/route.ts
+index 17ca2826e..cb285c02d 100644
+--- a/openplan/src/app/api/projects/[projectId]/route.ts
++++ b/openplan/src/app/api/projects/[projectId]/route.ts
+@@ -2,10 +2,11 @@ import { requireProviderBrowserOrigin } from "@/lib/assistant/provider-server";
+ import { projectJurisdictionInputSchema, resolveProjectJurisdiction } from "@/lib/projects/project-jurisdiction";
+ import { NextRequest, NextResponse } from "next/server";
+ import { z } from "zod";
++import { projectEstimateDecimal, projectEstimateRequestData } from "@/lib/projects/estimated-cost";
+ import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
+ import { createApiAuditLogger } from "@/lib/observability/audit";
+ import { loadProjectAccess } from "@/lib/programs/api";
+-import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
++import { BODY_LIMITS, readJsonWithLimit } from "@/lib/http/body-limit";
+ import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
+ import {
+   projectDeliveryPhaseSchema,
+@@ -59,7 +60,13 @@ export const runtime = "nodejs";
+ const paramsSchema = z.object({ projectId: z.string().uuid() });
+ 
+ const estimatedCostSchema = z.object({
+-  amount: z.number().finite().positive().max(1_000_000_000_000_000),
++  amount: z.union([z.number(), z.string()]).transform((value, context) => {
++    try { return projectEstimateDecimal(value); }
++    catch {
++      context.addIssue({ code: "custom", message: "Use a positive decimal estimate with whole cents, at most 1000000000000000." });
++      return z.NEVER;
++    }
++  }),
+   currency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/, "Use a three-letter currency code."),
+   basisYear: z.number().int().min(1800).max(3000).nullable().optional(),
+   sourceDocumentId: z.string().uuid().nullable().optional(),
+@@ -169,10 +176,10 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ p
+       return NextResponse.json({ error: "Invalid project id" }, { status: 400 });
+     }
+ 
+-    const body = await readJsonOrNullWithLimit(request, BODY_LIMITS.normalJson);
++    const body = await readJsonWithLimit(request, BODY_LIMITS.normalJson);
+     if (!body.ok) return body.response;
+ 
+-    const payload = patchProjectSchema.safeParse(body.data);
++    const payload = patchProjectSchema.safeParse(projectEstimateRequestData(body.text, body.parseError ? null : body.data));
+     if (!payload.success) {
+       audit.warn("validation_failed", { issues: payload.error.issues });
+       return NextResponse.json(
+@@ -311,7 +318,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ p
+       .from("projects")
+       .update(updates)
+       .eq("id", project.id)
+-      .select(`id, name, summary, status, plan_type, delivery_phase, estimated_cost_amount, estimated_cost_currency, estimated_cost_basis_year, estimated_cost_source_document_id, estimated_cost_recorded_at, updated_at, ${PROJECT_PLACE_COLUMNS}`)
++      .select(`id, name, summary, status, plan_type, delivery_phase, estimated_cost_amount::text, estimated_cost_currency, estimated_cost_basis_year, estimated_cost_source_document_id, estimated_cost_recorded_at, updated_at, ${PROJECT_PLACE_COLUMNS}`)
+       .single();
+ 
+     if (isWriteFailure(error)) {
+diff --git a/openplan/src/app/api/projects/export/workbook/route.ts b/openplan/src/app/api/projects/export/workbook/route.ts
+index 3846ee7bc..73c9e4346 100644
+--- a/openplan/src/app/api/projects/export/workbook/route.ts
++++ b/openplan/src/app/api/projects/export/workbook/route.ts
+@@ -20,7 +20,7 @@ const PROJECT_EXPORT_COLUMNS = [
+   "status",
+   "plan_type",
+   "delivery_phase",
+-  "estimated_cost_amount",
++  "estimated_cost_amount::text",
+   "estimated_cost_currency",
+   "estimated_cost_basis_year",
+   "estimated_cost_source_document_id",
+diff --git a/openplan/src/app/api/reports/[reportId]/generate/route.ts b/openplan/src/app/api/reports/[reportId]/generate/route.ts
+index 450a9d978..c9574ca94 100644
+--- a/openplan/src/app/api/reports/[reportId]/generate/route.ts
++++ b/openplan/src/app/api/reports/[reportId]/generate/route.ts
+@@ -150,7 +150,7 @@ const PACKET_PROJECT_OPTIONAL_COLUMN_GROUPS = [
+ ] as const;
+ // Keep the initial projection literal so the source guard checks every column.
+ // Route tests pin parity with the four independently removable groups above.
+-const PACKET_PROJECT_COLUMNS = "id, workspace_id, name, summary, status, plan_type, delivery_phase, created_at, updated_at, jurisdiction_context, place_source, place_kind, place_ref, place_label, place_country_code, place_subdivision_code, place_min_lon, place_min_lat, place_max_lon, place_max_lat, place_geometry_geojson, place_set_at, estimated_cost_amount, estimated_cost_currency, estimated_cost_basis_year, estimated_cost_source_document_id, latitude, longitude";
++const PACKET_PROJECT_COLUMNS = "id, workspace_id, name, summary, status, plan_type, delivery_phase, created_at, updated_at, jurisdiction_context, place_source, place_kind, place_ref, place_label, place_country_code, place_subdivision_code, place_min_lon, place_min_lat, place_max_lon, place_max_lat, place_geometry_geojson, place_set_at, estimated_cost_amount::text, estimated_cost_currency, estimated_cost_basis_year, estimated_cost_source_document_id, latitude, longitude";
+ 
+ /**
+  * A read whose ABSENCE is honest when the schema is genuinely not there: no
+@@ -1604,12 +1604,12 @@ export async function POST(request: NextRequest, context: RouteContext) {
+       const message = projectResultForPacket.error?.message;
+       const missingColumn = readPendingSchemaMissingColumn(message, "projects");
+       const missing = PACKET_PROJECT_OPTIONAL_COLUMN_GROUPS.find(group => group.columns.some(column =>
+-        column === missingColumn && projectColumnsForPacket.includes(column)
++        column === missingColumn && projectColumnsForPacket.some(selected => selected.split("::")[0] === column)
+       ));
+       if (!missing) break;
+       if (missing.kind === "geography") projectGeographyReadState = "schema_pending";
+       if (missing.kind === "jurisdiction") projectJurisdictionSchemaPending = true;
+-      projectColumnsForPacket = projectColumnsForPacket.filter(column => !missing.columns.some(unavailable => unavailable === column));
++      projectColumnsForPacket = projectColumnsForPacket.filter(column => !missing.columns.some(unavailable => unavailable === column.split("::")[0]));
+       audit.warn("report_project_columns_schema_pending", {
+         reportId: report.id,
+         projectId: report.project_id,
+diff --git a/openplan/src/components/projects/project-estimated-cost-editor.tsx b/openplan/src/components/projects/project-estimated-cost-editor.tsx
+index 9bc9d6dc1..1ce413f81 100644
+--- a/openplan/src/components/projects/project-estimated-cost-editor.tsx
++++ b/openplan/src/components/projects/project-estimated-cost-editor.tsx
+@@ -4,6 +4,7 @@ import { parse as parseCsv } from "csv-parse/browser/esm/sync";
+ import { useRouter } from "next/navigation";
+ import { useMemo, useState } from "react";
+ import type { DocumentLibraryEntry, LinkedDocumentLibraryEntry } from "@/lib/document-library/types";
++import { formatProjectEstimate, projectEstimateDecimal } from "@/lib/projects/estimated-cost";
+ 
+ type ProjectCostRecord = {
+   id: string;
+@@ -24,20 +25,6 @@ type ProjectEstimatedCostEditorProps = {
+ type CsvPreview = { columns: string[]; rows: string[][]; truncated: boolean };
+ type CsvSelection = { name: string; summary: string };
+ 
+-function displayCost(amount: number | string, currency: string): string {
+-  const numeric = typeof amount === "number" ? amount : Number.parseFloat(amount);
+-  if (!Number.isFinite(numeric)) return `${currency} ${amount}`;
+-  try {
+-    return new Intl.NumberFormat("en-US", {
+-      style: "currency",
+-      currency,
+-      maximumFractionDigits: 0,
+-    }).format(numeric);
+-  } catch {
+-    return `${currency} ${numeric.toLocaleString("en-US")}`;
+-  }
+-}
+-
+ function suggestedColumn(columns: string[], patterns: RegExp[]): string {
+   const index = columns.findIndex((column) => patterns.some((pattern) => pattern.test(column.trim())));
+   return index < 0 ? "" : String(index);
+@@ -172,11 +159,16 @@ export function ProjectEstimatedCostEditor({
+   function selectCandidate(row: string[]) {
+     if (nameColumn === "" || costColumn === "") return;
+     const name = row[Number(nameColumn)]?.trim() ?? "";
+-    const parsedAmount = Number.parseFloat((row[Number(costColumn)] ?? "").replace(/[$,\s]/g, ""));
++    let parsedAmount: string;
++    try { parsedAmount = projectEstimateDecimal(row[Number(costColumn)] ?? ""); }
++    catch {
++      setMessage("Enter a positive decimal cost with whole cents, without currency marks, grouping or exponent notation.");
++      return;
++    }
+     const selectedCurrency = currencyColumn
+       ? (row[Number(currencyColumn)] ?? "").trim().toUpperCase()
+       : currency.trim().toUpperCase();
+-    if (!name || !Number.isFinite(parsedAmount) || parsedAmount <= 0 || !/^[A-Z]{3}$/.test(selectedCurrency)) {
++    if (!name || !/^[A-Z]{3}$/.test(selectedCurrency)) {
+       setMessage("Choose name and cost columns, and enter a three-letter currency code before using this row.");
+       return;
+     }
+@@ -187,6 +179,19 @@ export function ProjectEstimatedCostEditor({
+     setMessage(`${name} selected. Save below to apply it to this project.`);
+   }
+ 
++  function submitEstimate() {
++    try {
++      const exactAmount = projectEstimateDecimal(amount);
++      const year = priceYear.trim();
++      if (year && (!/^\d{4}$/.test(year) || Number(year) < 1800 || Number(year) > 3000)) {
++        throw new Error("Enter one whole price year from 1800 through 3000, or leave it unknown.");
++      }
++      void save({ amount: exactAmount, currency: currency.trim().toUpperCase(), basisYear: year ? Number(year) : null, sourceDocumentId: sourceDocumentId || null });
++    } catch (error) {
++      setMessage(error instanceof Error ? error.message : "Could not read the estimate.");
++    }
++  }
++
+   const currentSource = estimateSource.entry;
+   const sourceDisclosure = estimateSource.status === "pending"
+     ? "The linked source document is not available yet because the document schema is pending."
+@@ -211,7 +216,7 @@ export function ProjectEstimatedCostEditor({
+ 
+       {project.estimated_cost_amount !== null && project.estimated_cost_currency ? (
+         <div className="mt-4 rounded-lg border bg-background/70 p-3 text-sm">
+-          <p className="font-semibold">{displayCost(project.estimated_cost_amount, project.estimated_cost_currency)}</p>
++          <p className="font-semibold">{formatProjectEstimate(project.estimated_cost_amount, project.estimated_cost_currency)}</p>
+           <p className="text-muted-foreground">
+             {project.estimated_cost_basis_year ? `Price year ${project.estimated_cost_basis_year}. ` : "Price year not entered. "}
+             {currentSource
+@@ -274,7 +279,7 @@ export function ProjectEstimatedCostEditor({
+             ) : null}
+           </section>
+ 
+-          <form className="mt-4 grid min-w-0 gap-3 md:grid-cols-4" onSubmit={(event) => { event.preventDefault(); void save({ amount: Number.parseFloat(amount), currency: currency.trim().toUpperCase(), basisYear: priceYear ? Number.parseInt(priceYear, 10) : null, sourceDocumentId: sourceDocumentId || null }); }}>
++          <form className="mt-4 grid min-w-0 gap-3 md:grid-cols-4" onSubmit={(event) => { event.preventDefault(); submitEstimate(); }}>
+             <label className="grid gap-1 text-sm">Amount<input className="rounded-md border bg-background px-3 py-2" inputMode="decimal" required min="0.01" step="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} /></label>
+             <label className="grid gap-1 text-sm">Currency<input className="rounded-md border bg-background px-3 py-2" required minLength={3} maxLength={3} placeholder="USD" value={currency} onChange={(event) => setCurrency(event.target.value.toUpperCase())} /></label>
+             <label className="grid gap-1 text-sm">Price year (optional)<input className="rounded-md border bg-background px-3 py-2" type="number" min={1800} max={3000} value={priceYear} onChange={(event) => setPriceYear(event.target.value)} /></label>
+diff --git a/openplan/src/lib/money/format.ts b/openplan/src/lib/money/format.ts
+index 42bc79c38..f725424ed 100644
+--- a/openplan/src/lib/money/format.ts
++++ b/openplan/src/lib/money/format.ts
+@@ -61,8 +61,10 @@ export const DEFAULT_MONEY_CURRENCY = "USD";
+  * - `auto` — whole when the figure is a whole number of dollars, to the cent
+  *   otherwise. For entered ledger lines in plan documents, where "$1,200,000"
+  *   is the spelling a reader expects but "$0.30" must not be written "$0".
++ * - `hundredths` explicitly shows two decimal places for a record whose
++ *   storage contract uses cents, independently of the currency's minor unit.
+  */
+-export type MoneyPrecision = "whole" | "cents" | "auto";
++export type MoneyPrecision = "whole" | "cents" | "auto" | "hundredths";
+ 
+ export type FormatMoneyOptions = {
+   precision: MoneyPrecision;
+@@ -88,7 +90,7 @@ const formatterCache = new Map<string, Intl.NumberFormat>();
+  */
+ function formatter(
+   currency: string,
+-  mode: "whole" | "exact",
++  mode: "whole" | "exact" | "hundredths",
+   currencyDisplay: "symbol" | "code"
+ ): Intl.NumberFormat | null {
+   const key = `${currency}|${mode}|${currencyDisplay}`;
+@@ -99,7 +101,8 @@ function formatter(
+       style: "currency",
+       currency,
+       currencyDisplay,
+-      ...(mode === "whole" ? { minimumFractionDigits: 0, maximumFractionDigits: 0 } : {}),
++      ...(mode === "whole" ? { minimumFractionDigits: 0, maximumFractionDigits: 0 }
++        : mode === "hundredths" ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : {}),
+     });
+   } catch {
+     // An unknown ISO code. See `formatMoney`.
+@@ -143,7 +146,9 @@ export function formatMoney(
+ 
+   const currency = options.currency?.trim() ? options.currency.trim().toUpperCase() : DEFAULT_MONEY_CURRENCY;
+ 
+-  const mode: "whole" | "exact" =
++  // Project estimate storage declares hundredths independently of a currency's
++  // minor unit. This explicit mode preserves those digits for JPY and KWD too.
++  const mode: "whole" | "exact" | "hundredths" = options.precision === "hundredths" ? "hundredths" :
+     options.precision === "whole" || (options.precision === "auto" && decimalUnitsAtScale(amount, 0, false) !== null)
+       ? "whole"
+       : "exact";
+diff --git a/openplan/src/lib/project-evidence-bundles/generated-records.ts b/openplan/src/lib/project-evidence-bundles/generated-records.ts
+index e431e14e1..aadd91991 100644
+--- a/openplan/src/lib/project-evidence-bundles/generated-records.ts
++++ b/openplan/src/lib/project-evidence-bundles/generated-records.ts
+@@ -258,7 +258,7 @@ export async function loadProjectEvidenceGeneratedFiles(
+   const [projectRead, corridorRead, datasetRead, modelRead, countyRunRead, crashIngestRead, campaignRead] = await Promise.all([
+     client
+       .from("projects")
+-      .select("*")
++      .select("*, estimated_cost_amount_exact:estimated_cost_amount::text")
+       .eq("id", project.id)
+       .eq("workspace_id", project.workspace_id)
+       .maybeSingle(),
+@@ -402,7 +402,13 @@ export async function loadProjectEvidenceGeneratedFiles(
+   // Keep the trusted row intact for strict parsing; external context is a different schema.
+   const trustedProject = projectRead.data as ProjectJurisdictionRow & { id: string };
+   const externalReadiness = buildProjectJurisdictionReadinessExportPayload(trustedProject, jurisdictionReadinessRegistrySha256());
+-  const projectRecord = { ...(withoutPersonalIdentifiers(projectRead.data) as Record<string, unknown>), jurisdiction_context: externalReadiness.context };
++  // The full-row JSON numeric is already parsed by the SDK. Replace it with
++  // the separately cast value before creating either export or revision hash.
++  const { estimated_cost_amount_exact: exactEstimate, ...projectFields } = projectRead.data as Record<string, unknown>;
++  if (exactEstimate !== null && typeof exactEstimate !== "string") {
++    throw new ProjectEvidenceBundleError("missing_evidence", "Exact project estimate could not be read.");
++  }
++  const projectRecord = { ...(withoutPersonalIdentifiers(projectFields) as Record<string, unknown>), estimated_cost_amount: exactEstimate, jurisdiction_context: externalReadiness.context };
+   const gpkg = buildProjectGeoPackage({
+     project: trustedProject as ProjectGeoPackageProject,
+     corridors: (corridorRead.data ?? []) as ProjectCorridorRow[],
+diff --git a/openplan/src/lib/projects/portfolio-import.ts b/openplan/src/lib/projects/portfolio-import.ts
+index a57529905..a3463c1ad 100644
+--- a/openplan/src/lib/projects/portfolio-import.ts
++++ b/openplan/src/lib/projects/portfolio-import.ts
+@@ -1,4 +1,5 @@
+ import { createHash } from "node:crypto";
++import { projectEstimateDecimal } from "@/lib/projects/estimated-cost";
+ import { parse as parseCsv } from "csv-parse/sync";
+ import {
+   PORTFOLIO_IMPORT_MAX_BYTES,
+@@ -188,11 +189,17 @@ function scaledDecimal(raw: string, scale: PortfolioCostScale): string | null {
+     scaled = `${digits.slice(0, decimalAt)}.${digits.slice(decimalAt)}`;
+   }
+ 
+-  if (!scaled.includes(".")) return scaled.replace(/^0+(?=\d)/, "");
+-  const [scaledWhole, scaledFraction] = scaled.split(".");
+-  const normalizedWhole = scaledWhole.replace(/^0+(?=\d)/, "");
+-  const normalizedFraction = scaledFraction.replace(/0+$/, "");
+-  return normalizedFraction ? `${normalizedWhole}.${normalizedFraction}` : normalizedWhole;
++  if (!scaled.includes(".")) scaled = scaled.replace(/^0+(?=\d)/, "");
++  else {
++    const [scaledWhole, scaledFraction] = scaled.split(".");
++    const normalizedWhole = scaledWhole.replace(/^0+(?=\d)/, "");
++    const normalizedFraction = scaledFraction.replace(/0+$/, "");
++    scaled = normalizedFraction ? `${normalizedWhole}.${normalizedFraction}` : normalizedWhole;
++  }
++  // Keep preview/receipt spelling compatible, but validate the final scaled
++  // amount with the same exact-cent and range boundary as project PATCH.
++  try { projectEstimateDecimal(scaled); } catch { return null; }
++  return scaled;
+ }
+ 
+ function validateMapping(mapping: PortfolioImportMapping, headerCount: number): void {
+diff --git a/openplan/src/lib/reports/html.ts b/openplan/src/lib/reports/html.ts
+index 12b07b671..c3186bed6 100644
+--- a/openplan/src/lib/reports/html.ts
++++ b/openplan/src/lib/reports/html.ts
+@@ -1,4 +1,5 @@
+ import type { AttemptInstrument } from "@/lib/models/attempt-instrument-read";
++import { formatProjectEstimate } from "@/lib/projects/estimated-cost";
+ import { buildSourceTransparency } from "@/lib/analysis/source-transparency";
+ import { getManagedRunModeDefinition } from "@/lib/models/run-modes";
+ import {
+@@ -923,7 +924,7 @@ function estimatedProjectCostMarkup(project: ProjectRecord): string {
+   const priceYear = project.estimated_cost_basis_year
+     ? ` Price year ${esc(String(project.estimated_cost_basis_year))}.`
+     : " Price year not entered.";
+-  return `<p><strong>Planning-level estimated project cost:</strong> ${esc(formatMoney(project.estimated_cost_amount, { precision: "whole", currency: project.estimated_cost_currency, currencyDisplay: "code" }))}.${priceYear}${source} This is separate from the project-management budget, funding need, and awards.</p>`;
++  return `<p><strong>Planning-level estimated project cost:</strong> ${esc(formatProjectEstimate(project.estimated_cost_amount, project.estimated_cost_currency))}.${priceYear}${source} This is separate from the project-management budget, funding need, and awards.</p>`;
+ }
+ 
+ function projectRecordsProvenanceMarkup(data: ReportGenerationData): string {
+diff --git a/openplan/src/test/a-safety-project-packet-carries-its-crashes.test.ts b/openplan/src/test/a-safety-project-packet-carries-its-crashes.test.ts
+index 99b6943b4..f01ab0168 100644
+--- a/openplan/src/test/a-safety-project-packet-carries-its-crashes.test.ts
++++ b/openplan/src/test/a-safety-project-packet-carries-its-crashes.test.ts
+@@ -260,7 +260,7 @@ describe("a safety project's packet carries its crashes", () => {
+         ...base,
+         project: {
+           ...base.project,
+-          estimated_cost_amount: 1_200_000,
++          estimated_cost_amount: "999999999999999.99",
+           estimated_cost_currency: "CAD",
+           estimated_cost_basis_year: 2026,
+           estimated_cost_source_document_id: "doc-1",
+@@ -268,7 +268,7 @@ describe("a safety project's packet carries its crashes", () => {
+         },
+       });
+       expect(html).toContain("CAD");
+-      expect(html).toContain("1,200,000");
++      expect(html).toContain("999,999,999,999,999.99");
+       expect(html).toContain("Price year 2026");
+       expect(html).toContain("Source: projects.csv");
+       expect(html).toContain("separate from the project-management budget");
+diff --git a/openplan/src/test/portfolio-import-review.test.ts b/openplan/src/test/portfolio-import-review.test.ts
+index cd07a8c20..e80b56a80 100644
+--- a/openplan/src/test/portfolio-import-review.test.ts
++++ b/openplan/src/test/portfolio-import-review.test.ts
+@@ -17,6 +17,33 @@ function bytes(value: string): Uint8Array {
+ }
+ 
+ describe("reviewPortfolioImport", () => {
++  it.each([
++    ["999999999999999.99", true], ["0.01", true], ["1.2300", true],
++    ["", false], ["0", false], ["1e3", false], ["12junk", false],
++    ["1,000", false], ["$25", false], ["1.001", false], ["1000000000000000.01", false],
++  ] as const)("validates the complete scaled CSV estimate %s", (value, valid) => {
++    const review = reviewPortfolioImport({
++      bytes: bytes(`Name,Cost\nCandidate,"${value}"`), mapping: { name: 0, estimatedCost: 1 },
++      defaults: { ...defaults, cost: { currency: "USD", scale: "ones", priceYear: null } },
++    });
++    expect(review.rows[0].errors.length === 0).toBe(valid);
++    if (valid) {
++      expect(review.rows[0].estimatedCost?.priceYear).toBeNull();
++      expect(review.rows[0].estimatedCost?.amount).toBe(value === "1.2300" ? "1.23" : value);
++    } else {
++      expect(review.rows[0].estimatedCost).toBeNull();
++      expect(review.rows[0].errors.map(issue => issue.code)).toContain("invalid_cost");
++    }
++  });
++
++  it("checks fractional cents after scaling without rounding", () => {
++    const review = reviewPortfolioImport({ bytes: bytes("Name,Cost\nExact,0.00001\nSubcent,0.000001"),
++      mapping: { name: 0, estimatedCost: 1 },
++      defaults: { ...defaults, cost: { currency: "USD", scale: "thousands", priceYear: null } },
++    });
++    expect(review.rows[0].estimatedCost?.amount).toBe("0.01");
++    expect(review.rows[1].estimatedCost).toBeNull();
++  });
+   it("parses quoted Unicode cells and keeps unmapped fields out of project rows", () => {
+     const review = reviewPortfolioImport({
+       bytes: bytes(
+diff --git a/openplan/src/test/project-detail-page.test.tsx b/openplan/src/test/project-detail-page.test.tsx
+index 27bb03df1..4ad9c5e6a 100644
+--- a/openplan/src/test/project-detail-page.test.tsx
++++ b/openplan/src/test/project-detail-page.test.tsx
+@@ -2025,7 +2025,7 @@ describe("ProjectDetailPage", () => {
+     await renderPage("delivery");
+ 
+     expect(projectSelectMock, "project page must read the complete geography and jurisdiction projection").toHaveBeenCalledWith(
+-      "id, workspace_id, name, summary, status, plan_type, delivery_phase, estimated_cost_amount, estimated_cost_currency, estimated_cost_basis_year, estimated_cost_source_document_id, estimated_cost_recorded_at, created_at, updated_at, rtp_posture, rtp_posture_updated_at, jurisdiction_context, latitude, longitude, place_source, place_kind, place_ref, place_label, place_country_code, place_subdivision_code, place_min_lon, place_min_lat, place_max_lon, place_max_lat, place_geometry_geojson, place_set_at"
++      "id, workspace_id, name, summary, status, plan_type, delivery_phase, estimated_cost_amount::text, estimated_cost_currency, estimated_cost_basis_year, estimated_cost_source_document_id, estimated_cost_recorded_at, created_at, updated_at, rtp_posture, rtp_posture_updated_at, jurisdiction_context, latitude, longitude, place_source, place_kind, place_ref, place_label, place_country_code, place_subdivision_code, place_min_lon, place_min_lat, place_max_lon, place_max_lat, place_geometry_geojson, place_set_at"
+     );
+     expect(screen.getByText("No milestones recorded yet.")).toBeInTheDocument();
+     expect(screen.getByText("No submittals recorded yet.")).toBeInTheDocument();
+diff --git a/openplan/src/test/project-estimated-cost-editor.test.tsx b/openplan/src/test/project-estimated-cost-editor.test.tsx
+index 06e850c98..d17b455e6 100644
+--- a/openplan/src/test/project-estimated-cost-editor.test.tsx
++++ b/openplan/src/test/project-estimated-cost-editor.test.tsx
+@@ -74,7 +74,7 @@ describe("ProjectEstimatedCostEditor", () => {
+     const request = fetchMock.mock.calls[0][1] as RequestInit;
+     expect(JSON.parse(String(request.body))).toEqual({
+       estimatedCost: {
+-        amount: 1_200_000,
++        amount: "1200000.00",
+         currency: "CAD",
+         basisYear: 2026,
+         sourceDocumentId: "22222222-2222-4222-8222-222222222222",
+@@ -116,7 +116,7 @@ describe("ProjectEstimatedCostEditor", () => {
+     await screen.findByText(/stored and indexed/i);
+     expect(screen.getByRole("cell", { name: "Example Corridor Complete Street" })).toBeInTheDocument();
+     fireEvent.click(screen.getAllByRole("button", { name: /Use this candidate/i })[0]);
+-    expect(screen.getByLabelText("Amount")).toHaveValue("4200000");
++    expect(screen.getByLabelText("Amount")).toHaveValue("4200000.00");
+     expect(screen.getByLabelText("Currency")).toHaveValue("USD");
+     fireEvent.click(screen.getByRole("button", { name: /Apply selected project/i }));
+ 
+@@ -129,7 +129,7 @@ describe("ProjectEstimatedCostEditor", () => {
+       name: "Example Corridor Complete Street",
+       summary: "Sidewalks, lighting and crossings",
+       estimatedCost: {
+-        amount: 4_200_000,
++        amount: "4200000.00",
+         currency: "USD",
+         basisYear: null,
+         sourceDocumentId: documentId,
+@@ -208,7 +208,63 @@ describe("ProjectEstimatedCostEditor", () => {
+     fireEvent.click(screen.getByRole("button", { name: "Save estimated cost" }));
+     await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+     expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({ estimatedCost: {
+-      amount: 4_200_000, currency: "USD", basisYear: null, sourceDocumentId: savedSource.id,
++      amount: "4200000.00", currency: "USD", basisYear: null, sourceDocumentId: savedSource.id,
+     } });
+   });
++
++  it("displays and submits unusual large exact cents with an unknown year", async () => {
++    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response("{}", { status: 200 }));
++    vi.stubGlobal("fetch", fetchMock);
++    render(<ProjectEstimatedCostEditor project={{ ...savedProject, estimated_cost_amount: "999999999999999.99" }} canWrite documents={[]} estimateSource={{ status: "unlinked", entry: null }} />);
++    expect(screen.getByText(/999,999,999,999,999\.99/)).toBeInTheDocument();
++    expect(screen.getByText(/Price year not entered/)).toBeInTheDocument();
++    fireEvent.click(screen.getByRole("button", { name: "Save estimated cost" }));
++    await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
++    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).estimatedCost).toMatchObject({ amount: "999999999999999.99", basisYear: null });
++  });
++
++  it.each(["", " ", "12junk", "1e3", "$25", "1,000", "1 000", "0", "-1", "1.001", "1000000000000000.01"])("refuses manual input %s without sending a request", value => {
++    const fetchMock = vi.fn();
++    vi.stubGlobal("fetch", fetchMock);
++    render(<ProjectEstimatedCostEditor project={savedProject} canWrite documents={[]} estimateSource={{ status: "unlinked", entry: null }} />);
++    fireEvent.change(screen.getByLabelText("Amount"), { target: { value } });
++    fireEvent.submit(screen.getByRole("button", { name: "Save estimated cost" }).closest("form")!);
++    expect(fetchMock).not.toHaveBeenCalled();
++    expect(screen.getByRole("status")).toHaveTextContent(/decimal|fractional cents|greater than/);
++  });
++
++  it.each(["", "0", "1e3", "12junk", "$12", "1,000", "1 000", "1.001", "1000000000000000.01", "999999999999999.99"])("reviews CSV amount %s without coercion or source-file edits", async value => {
++    const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => String(input).startsWith("/api/knowledge-base/documents?")
++      ? new Response(JSON.stringify({ document: { id: savedSource.id, title: "estimate.csv" } }), { status: 201 })
++      : new Response("{}", { status: 200 }));
++    vi.stubGlobal("fetch", fetchMock);
++    render(<ProjectEstimatedCostEditor project={savedProject} canWrite documents={[]} estimateSource={{ status: "unlinked", entry: null }} />);
++    const csv = `name,cost_usd\nCandidate,"${value}"`;
++    const file = new File([csv], "estimate.csv", { type: "text/csv" });
++    Object.defineProperty(file, "text", { value: async () => csv });
++    fireEvent.change(screen.getByLabelText(/Project candidates CSV/), { target: { files: [file] } });
++    await screen.findByText(/stored and indexed/);
++    expect(fetchMock.mock.calls[0][1]?.body).toBe(file);
++    fireEvent.click(screen.getByRole("button", { name: "Use this candidate" }));
++    if (value === "999999999999999.99") {
++      expect(screen.getByLabelText("Amount")).toHaveValue(value);
++      fireEvent.click(screen.getByRole("button", { name: "Apply selected project" }));
++      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
++      expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body)).estimatedCost).toMatchObject({ amount: value, basisYear: null, sourceDocumentId: savedSource.id });
++    } else {
++      expect(screen.getByRole("status")).toHaveTextContent(/whole cents/);
++      expect(screen.queryByRole("button", { name: "Apply selected project" })).not.toBeInTheDocument();
++      expect(fetchMock).toHaveBeenCalledOnce();
++    }
++  });
++
++  it("sends a coherent null clear independently of an invalid draft", async () => {
++    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response("{}", { status: 200 }));
++    vi.stubGlobal("fetch", fetchMock);
++    render(<ProjectEstimatedCostEditor project={savedProject} canWrite documents={[]} estimateSource={{ status: "unlinked", entry: null }} />);
++    fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "junk" } });
++    fireEvent.click(screen.getByRole("button", { name: "Clear estimate" }));
++    await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
++    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({ estimatedCost: null });
++  });
+ });
+diff --git a/openplan/src/test/project-evidence-generated-pagination.test.ts b/openplan/src/test/project-evidence-generated-pagination.test.ts
+index b1e7a56d6..336b2168d 100644
+--- a/openplan/src/test/project-evidence-generated-pagination.test.ts
++++ b/openplan/src/test/project-evidence-generated-pagination.test.ts
+@@ -4,7 +4,7 @@ vi.mock("@/lib/project-evidence-bundles/engagement-export-privacy", () => ({ loa
+ import { loadProjectEvidenceGeneratedFiles } from "@/lib/project-evidence-bundles/generated-records";
+ 
+ const project = { jurisdiction_context: null, id: "11111111-1111-4111-8111-111111111111", workspace_id: "22222222-2222-4222-8222-222222222222", name: "Synthetic complete export", status: "active", plan_type: "corridor_plan", delivery_phase: "planning", created_at: "2026-10-01T00:00:00Z", updated_at: "2026-10-01T00:00:00Z" };
+-function fixture(failSecondPage: false | string = false) {
++function fixture(failSecondPage: false | string = false, includeExactEstimate = true) {
+  const tables: Record<string, Record<string, unknown>[]> = {};
+  for (const table of ["models", "model_runs", "model_run_artifacts", "county_runs", "modeling_source_manifests", "modeling_validation_results", "modeling_claim_decisions", "modeling_validation_assessments", "modeling_validation_structural_diagnoses", "modeling_validation_instrument_v2_custody", "model_attempt_instrument_custody", "modeling_structural_demand_diagnosis_custody", "modeling_distributed_work_loading_custody", "data_dataset_project_links"]) {
+   tables[table] = Array.from({ length: 7 }, (_, i) => ({ id: `${table}-${i}`, dataset_id: `dataset-${i}`, workspace_id: project.workspace_id, project_id: project.id, created_at: project.updated_at }));
+@@ -20,7 +20,10 @@ function fixture(failSecondPage: false | string = false) {
+  const calls: { table: string; orders: string[]; projection?: string; filters: [string, unknown][]; range?: number[] }[] = [];
+  const client = { from(table: string) {
+   const call = { table, projection: "", filters: [] as [string, unknown][], orders: [] as string[], range: undefined as number[] | undefined }; calls.push(call);
+-  const query = { select(projection: string) { call.projection = projection; return query; }, eq(column: string, value: string) { call.filters.push([column, value]); return query; }, in(column: string, values: string[]) { call.filters.push([column, values]); return query; }, order(column: string) { call.orders.push(column); return query; }, range(from: number, to: number) { call.range = [from, to]; return query; }, maybeSingle: async () => ({ data: project, error: null }), then(resolve: (value: unknown) => unknown) {
++  const query = { select(projection: string) { call.projection = projection; return query; }, eq(column: string, value: string) { call.filters.push([column, value]); return query; }, in(column: string, values: string[]) { call.filters.push([column, values]); return query; }, order(column: string) { call.orders.push(column); return query; }, range(from: number, to: number) { call.range = [from, to]; return query; }, maybeSingle: async () => ({ data: {
++    ...project, estimated_cost_amount: Number("999999999999999.99"),
++    ...(includeExactEstimate && call.projection.includes("estimated_cost_amount_exact:estimated_cost_amount::text") ? { estimated_cost_amount_exact: "999999999999999.99" } : {}),
++  }, error: null }), then(resolve: (value: unknown) => unknown) {
+    const start = call.range?.[0] ?? 0;
+    const error = table === failSecondPage && start > 0 ? { message: "Synthetic page outage" } : null;
+    let data = (tables[table] ?? []).slice(start, start + 3);
+@@ -31,10 +34,18 @@ function fixture(failSecondPage: false | string = false) {
+  return { client, calls, tables };
+ }
+ describe("generated project evidence complete reads", () => {
++ it("refuses a missing exact estimate projection instead of exporting a rounded numeric fallback", async () => {
++  const { client } = fixture(false, false);
++  await expect(loadProjectEvidenceGeneratedFiles(client, project, new Date(project.updated_at))).rejects.toThrow("Exact project estimate could not be read");
++ });
+  it("preserves every model, run and custody record under a smaller response cap", async () => {
+   const { client, calls } = fixture();
+   const result = await loadProjectEvidenceGeneratedFiles(client, project, new Date(project.updated_at));
+-  expect(calls.find(call => call.table === "projects")?.projection).toBe("*");
++  expect(calls.find(call => call.table === "projects")?.projection).toBe("*, estimated_cost_amount_exact:estimated_cost_amount::text");
++  expect(result.projectRecord.estimated_cost_amount).toBe("999999999999999.99");
++  const projectJson = JSON.parse(result.files.find(file => file.path === "project/project.json")!.bytes.toString());
++  expect(projectJson.estimated_cost_amount).toBe("999999999999999.99");
++  expect(projectJson).not.toHaveProperty("estimated_cost_amount_exact");
+   expect(JSON.parse(result.files.find(file => file.path === "project/project.json")!.bytes.toString()).jurisdiction_context).toBeNull();
+   expect(JSON.parse(result.files.find(file => file.path === "project/jurisdiction-readiness.json")!.bytes.toString()).contextSource).toBe("legacy_study_place");
+   const file = result.files.find(file => file.sourceId === "modeling_evidence")!;
+diff --git a/openplan/src/test/project-jurisdiction-export-corrections.test.ts b/openplan/src/test/project-jurisdiction-export-corrections.test.ts
+index 06221e57d..dd80ee2b0 100644
+--- a/openplan/src/test/project-jurisdiction-export-corrections.test.ts
++++ b/openplan/src/test/project-jurisdiction-export-corrections.test.ts
+@@ -36,7 +36,7 @@ it("carries minimized same-revision canonical material through real generated fi
+     const query = {
+       select(columns: string) { calls.push({ table, columns }); return query; },
+       eq() { return query; }, in() { return query; }, order() { return query; }, range() { return query; },
+-      async maybeSingle() { return { data: sourceProject, error: null }; },
++      async maybeSingle() { return { data: { ...sourceProject, estimated_cost_amount_exact: null }, error: null }; },
+       then(resolve: (value: unknown) => unknown) { return Promise.resolve(resolve({ data: [], error: null })); },
+     }; return query;
+   } };
+@@ -49,7 +49,7 @@ it("carries minimized same-revision canonical material through real generated fi
+   const standalone = buildProjectGeoPackage({ project, corridors: [], generatedAt: new Date() });
+   const legacy = buildProjectGeoPackage({ project: { ...project, jurisdiction_context: null }, corridors: [] });
+   const evidence = JSON.parse(buildJurisdictionReadinessEvidenceFile(project, registry).bytes.toString());
+-  expect(calls.find(call => call.table === "projects"), "Adapter reads full trusted jurisdiction projection").toEqual({ table: "projects", columns: "*" });
++  expect(calls.find(call => call.table === "projects"), "Adapter reads full trusted jurisdiction and exact estimate projection").toEqual({ table: "projects", columns: "*, estimated_cost_amount_exact:estimated_cost_amount::text" });
+   expect(JSON.stringify(bundle.projectRecord), "Generated project record minimizes actor").not.toContain(actor);
+   expect(bundle.projectRecord.metadata_json, "Nested metadata retains time and source without actor keys").toEqual({ citation: "Source record", recordedAt: declaration.recordedAt });
+   expect(bundle.projectRecord.jurisdiction_context, "Generated project record uses export context schema").toEqual(expected.context);
+diff --git a/openplan/src/test/project-portfolio-export-route.test.ts b/openplan/src/test/project-portfolio-export-route.test.ts
+index d5fa67f58..a02875bff 100644
+--- a/openplan/src/test/project-portfolio-export-route.test.ts
++++ b/openplan/src/test/project-portfolio-export-route.test.ts
+@@ -22,7 +22,7 @@ import { GET } from "@/app/api/projects/export/workbook/route";
+ 
+ const USER_ID = "11111111-1111-4111-8111-111111111111";
+ const WORKSPACE_ID = "22222222-2222-4222-8222-222222222222";
+-const COLUMNS = "id, name, summary, status, plan_type, delivery_phase, estimated_cost_amount, estimated_cost_currency, estimated_cost_basis_year, estimated_cost_source_document_id, estimated_cost_recorded_at, created_at, updated_at, place_source, place_kind, place_ref, place_label, place_country_code, place_subdivision_code, place_min_lon, place_min_lat, place_max_lon, place_max_lat, place_set_at";
++const COLUMNS = "id, name, summary, status, plan_type, delivery_phase, estimated_cost_amount::text, estimated_cost_currency, estimated_cost_basis_year, estimated_cost_source_document_id, estimated_cost_recorded_at, created_at, updated_at, place_source, place_kind, place_ref, place_label, place_country_code, place_subdivision_code, place_min_lon, place_min_lat, place_max_lon, place_max_lat, place_set_at";
+ type Row = Record<string, unknown>;
+ type ReadResult = { data: Row[] | null; error: { code?: string; message: string } | null };
+ type Query = {
+@@ -55,7 +55,11 @@ function fakeClient(result: ReadResult) {
+           const [from, to] = query.range;
+           const count = Math.min(to - from + 1, query.limit, 1_000);
+           return { data: rows.slice(from, from + count).map((row) => Object.fromEntries(
+-            query.columns.split(",").map((column) => column.trim()).map((column) => [column, row[column]])
++            query.columns.split(",").map((column) => column.trim()).map((selected) => {
++              const column = selected.split("::")[0];
++              return [column, column === "estimated_cost_amount" && row[column] != null
++                ? selected.endsWith("::text") ? String(row[column]) : Number(row[column]) : row[column]];
++            })
+           )), error: null };
+         };
+         const chain = {
+@@ -113,7 +117,7 @@ describe("GET /api/projects/export/workbook", () => {
+       workspaceName: "OpenPlan QA",
+       generatedAt: expect.any(Date),
+       projects: [first, second, older].map((row) => Object.fromEntries(
+-        COLUMNS.split(", ").map((column) => [column, (row as Row)[column]])
++        COLUMNS.split(", ").map((selected) => selected.split("::")[0]).map((column) => [column, (row as Row)[column]])
+       )),
+     }));
+   });
+@@ -154,7 +158,7 @@ describe("GET /api/projects/export/workbook", () => {
+     const real = await vi.importActual<typeof import("@/lib/projects/portfolio-export")>("@/lib/projects/portfolio-export");
+     buildPortfolioRoundTripWorkbookMock.mockImplementation(real.buildPortfolioRoundTripWorkbook);
+     const fake = fakeClient({
+-      data: [{ id: "project-1", workspace_id: WORKSPACE_ID, name: "Synthetic cost regression", estimated_cost_amount: "100",
++      data: [{ id: "project-1", workspace_id: WORKSPACE_ID, name: "Synthetic cost regression", estimated_cost_amount: "999999999999999.99",
+         estimated_cost_currency: "USD", estimated_cost_basis_year: null,
+         status: "draft", plan_type: "capital_program", delivery_phase: "programming" }],
+       error: null,
+@@ -171,7 +175,7 @@ describe("GET /api/projects/export/workbook", () => {
+         defaults: { planType: "capital_program", status: "draft", deliveryPhase: "programming",
+           cost: { currency: "USD", scale: "ones", priceYear: 2026 } } }],
+     });
+-    expect(review.rows[0], "legacy round trip must preserve an unknown price year").toMatchObject({ estimatedCost: { amount: "100", currency: "USD", priceYear: null },
++    expect(review.rows[0], "legacy round trip must preserve exact cents and an unknown price year").toMatchObject({ estimatedCost: { amount: "999999999999999.99", currency: "USD", priceYear: null },
+       canCreate: true, warnings: [{ code: "unknown_price_year" }], errors: [] });
+   });
+ 
+diff --git a/openplan/src/test/project-record-route.test.ts b/openplan/src/test/project-record-route.test.ts
+index c3980bc6a..9fac6b41b 100644
+--- a/openplan/src/test/project-record-route.test.ts
++++ b/openplan/src/test/project-record-route.test.ts
+@@ -5,6 +5,7 @@ const authGetUserMock = vi.fn();
+ const fromMock = vi.fn();
+ const retentionCountsMock = vi.fn();
+ const projectUpdateMock = vi.fn();
++const projectWriteSelectMock = vi.fn();
+ const loadProjectAccessMock = vi.fn();
+ 
+ const mockAudit = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+@@ -56,7 +57,9 @@ function withCounts(counts: Record<string, number>, options: { failing?: string[
+           projectUpdateMock(updates);
+           return ({
+           eq: () => ({
+-            select: () => ({
++            select: (columns: string) => {
++              projectWriteSelectMock(columns);
++              return ({
+               single: async () => ({
+                 data: {
+                   id: PROJECT_ID,
+@@ -66,10 +69,12 @@ function withCounts(counts: Record<string, number>, options: { failing?: string[
+                   plan_type: "corridor_plan",
+                   delivery_phase: "scoping",
+                   updated_at: "2026-07-28T00:00:00Z",
++                  ...updates,
+                 },
+                 error: null,
+               }),
+-            }),
++              });
++            },
+           }),
+           });
+         },
+@@ -102,6 +107,22 @@ describe("project record route", () => {
+   });
+ 
+   describe("PATCH", () => {
++    it.each([
++      ["999999999999999.99", 200, "999999999999999.99"],
++      ["1200000.25", 200, "1200000.25"], ["1000000000000000.01", 400, null],
++      ["1.0000000000000001", 400, null], ["1e3", 400, null], ["-0", 400, null],
++    ] as const)("validates raw numeric JSON amount %s before rounding", async (token, status, expected) => {
++      const request = new NextRequest(`http://localhost/api/projects/${PROJECT_ID}`, {
++        method: "PATCH", headers: { "content-type": "application/json" },
++        body: `{"estimatedCost":{"amount":${token},"currency":"USD","basisYear":2026}}`,
++      });
++      const response = await patchProject(request, params);
++      expect(response.status).toBe(status);
++      if (status === 200) {
++        expect(projectUpdateMock).toHaveBeenCalledWith(expect.objectContaining({ estimated_cost_amount: expected, estimated_cost_basis_year: 2026 }));
++      } else expect(projectUpdateMock).not.toHaveBeenCalled();
++    });
++
+     it("renames a project", async () => {
+       const response = await patchProject(patchRequest({ name: "Renamed" }), params);
+       expect(response.status).toBe(200);
+@@ -118,7 +139,7 @@ describe("project record route", () => {
+       expect(response.status).toBe(200);
+       expect(projectUpdateMock).toHaveBeenCalledWith(
+         expect.objectContaining({
+-          estimated_cost_amount: 1_200_000,
++          estimated_cost_amount: "1200000.00",
+           estimated_cost_currency: "CAD",
+           estimated_cost_basis_year: 2026,
+           estimated_cost_recorded_by: USER_ID,
+@@ -127,14 +148,52 @@ describe("project record route", () => {
+       expect(projectUpdateMock.mock.calls.at(-1)?.[0]).not.toHaveProperty("budget_amount");
+     });
+ 
++    it.each(["999999999999999.99", "0.01", 1234.56, 1_000_000_000_000_000])("retains exact decimal request and response cents for %s", async amount => {
++      const response = await patchProject(patchRequest({ estimatedCost: { amount, currency: "JPY" } }), params);
++      expect(response.status).toBe(200);
++      const expected = typeof amount === "string" ? amount : amount === 1234.56 ? "1234.56" : "1000000000000000.00";
++      expect(projectUpdateMock).toHaveBeenCalledWith(expect.objectContaining({
++        estimated_cost_amount: expected, estimated_cost_basis_year: null,
++      }));
++      expect(projectWriteSelectMock).toHaveBeenCalledWith(expect.stringContaining("estimated_cost_amount::text"));
++      expect((await response.json()).project.estimated_cost_amount).toBe(expected);
++    });
++
++    it.each(["", " ", "1e3", "12junk", "1,000", "$10", "1 0", "1.001", "-1", "0", 0, -0, 1.001, "1000000000000000.01", null])("refuses invalid estimate %s before any write", async amount => {
++      const response = await patchProject(patchRequest({ estimatedCost: { amount, currency: "USD" } }), params);
++      expect(response.status).toBe(400);
++      expect(projectUpdateMock).not.toHaveBeenCalled();
++    });
++
++    it("clears all estimate fields together", async () => {
++      const response = await patchProject(patchRequest({ estimatedCost: null }), params);
++      expect(response.status).toBe(200);
++      expect(projectUpdateMock).toHaveBeenCalledWith({
++        estimated_cost_amount: null, estimated_cost_currency: null, estimated_cost_basis_year: null,
++        estimated_cost_source_document_id: null, estimated_cost_recorded_by: null, estimated_cost_recorded_at: null,
++      });
++    });
++
++    it.each(["viewer", "foreign"])("refuses %s estimate changes through existing access", async role => {
++      loadProjectAccessMock.mockResolvedValue({
++        project: role === "foreign" ? null : { id: PROJECT_ID, workspace_id: WORKSPACE_ID },
++        membership: role === "foreign" ? null : { workspace_id: WORKSPACE_ID, role }, allowed: false, error: null,
++      });
++      const response = await patchProject(patchRequest({ estimatedCost: { amount: "999999999999999.99", currency: "USD" } }), params);
++      expect(response.status).toBe(role === "foreign" ? 404 : 403);
++      expect(projectUpdateMock).not.toHaveBeenCalled();
++    });
++
+     it("refuses a cost source that is not attached to this project", async () => {
++      const sourceFilters: Array<[string, unknown]> = [];
++      const sourceSelect = vi.fn();
+       fromMock.mockImplementation((table: string) => {
+         if (table === "kb_documents") {
+           const chain = {
+-            eq: () => chain,
++            eq: (column: string, value: unknown) => { sourceFilters.push([column, value]); return chain; },
+             single: async () => ({ data: null, error: { details: "The result contains 0 rows", code: "PGRST116", message: "no rows" } }),
+           };
+-          return { select: () => chain };
++          return { select: (columns: string) => { sourceSelect(columns); return chain; } };
+         }
+         if (table === "projects") throw new Error("the project must not be updated");
+         throw new Error(`unexpected table ${table}`);
+@@ -151,6 +210,11 @@ describe("project record route", () => {
+         params
+       );
+       expect(response.status).toBe(400);
++      expect(sourceSelect).toHaveBeenCalledWith("id");
++      expect(sourceFilters).toEqual([
++        ["id", "44444444-4444-4444-8444-444444444444"],
++        ["workspace_id", WORKSPACE_ID], ["project_id", PROJECT_ID],
++      ]);
+       await expect(response.json()).resolves.toMatchObject({
+         error: expect.stringContaining("attached to this project"),
+       });
+diff --git a/openplan/src/test/project-workbook-export-pagination.test.ts b/openplan/src/test/project-workbook-export-pagination.test.ts
+index fc9ce2be3..ee54d4fd8 100644
+--- a/openplan/src/test/project-workbook-export-pagination.test.ts
++++ b/openplan/src/test/project-workbook-export-pagination.test.ts
+@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
+ import * as XLSX from "xlsx";
+ import { PORTFOLIO_ROUND_TRIP_HEADERS } from "@/lib/projects/portfolio-round-trip-contract";
+ import type { PortfolioRoundTripProject } from "@/lib/projects/portfolio-export";
++import { moneyCents } from "@/lib/money/optional-amount";
+ 
+ const state = vi.hoisted(() => ({ createClient: vi.fn(), membership: vi.fn() }));
+ vi.mock("@/lib/supabase/server", () => ({ createClient: state.createClient }));
+@@ -14,7 +15,7 @@ import { GET } from "@/app/api/projects/export/workbook/route";
+ 
+ const WORKSPACE = "22222222-2222-4222-8222-222222222222";
+ const USER = "11111111-1111-4111-8111-111111111111";
+-const COLUMNS = "id, name, summary, status, plan_type, delivery_phase, estimated_cost_amount, estimated_cost_currency, estimated_cost_basis_year, estimated_cost_source_document_id, estimated_cost_recorded_at, created_at, updated_at, place_source, place_kind, place_ref, place_label, place_country_code, place_subdivision_code, place_min_lon, place_min_lat, place_max_lon, place_max_lat, place_set_at";
++const COLUMNS = "id, name, summary, status, plan_type, delivery_phase, estimated_cost_amount::text, estimated_cost_currency, estimated_cost_basis_year, estimated_cost_source_document_id, estimated_cost_recorded_at, created_at, updated_at, place_source, place_kind, place_ref, place_label, place_country_code, place_subdivision_code, place_min_lon, place_min_lat, place_max_lon, place_max_lat, place_set_at";
+ type Row = PortfolioRoundTripProject & { workspace_id: string };
+ type Query = { table: string; columns: string; filters: [string, unknown][]; cursors: [string, string][]; orders: [string, boolean][]; range: [number, number]; limit: number };
+ 
+@@ -66,7 +67,13 @@ function database(rows: Row[], options: { cap?: number; failFrom?: number; nullF
+           });
+           const size = Math.min(to - from + 1, query.limit, options.cap ?? 1000);
+           const data = selected.slice(from, from + size).map((row) => Object.fromEntries(
+-            query.columns.split(",").map((key) => key.trim()).map((key) => [key, row[key as keyof Row]])
++            query.columns.split(",").map((key) => key.trim()).map((selected) => {
++              const key = selected.split("::")[0];
++              const value = row[key as keyof Row];
++              // Model the SDK's precision loss if the server text cast is removed.
++              return [key, key === "estimated_cost_amount" && value != null
++                ? selected.endsWith("::text") ? String(value) : Number(value) : value];
++            })
+           ));
+           return Promise.resolve(resolve({ data, error: null }));
+         },
+@@ -95,6 +102,18 @@ beforeEach(() => {
+   state.membership.mockResolvedValue({ membership: { workspace_id: WORKSPACE, role: "viewer" }, workspace: { name: "Synthetic workspace" } });
+ });
+ 
++it("exports the exact unusual cent value as workbook text with an unknown year", async () => {
++  const row = { ...projects(1)[0], estimated_cost_amount: "999999999999999.99" };
++  const { queries } = database([row]);
++  const response = await request();
++  expect(response.status).toBe(200);
++  const result = await grid(response);
++  expect(queries[0].columns).toBe(COLUMNS);
++  expect(result.workbook.Sheets.Projects.D2).toMatchObject({ t: "s", v: row.estimated_cost_amount });
++  expect(moneyCents(result.rows[1][3])).toBe(BigInt("99999999999999999"));
++  expect(result.rows[1][5]).toBe("");
++});
++
+ it("exports all 2000 projects through the configured row cap with original workbook values", async () => {
+   const rows = projects(2000);
+   database([...rows].reverse());
+diff --git a/openplan/src/test/report-generate-route.test.ts b/openplan/src/test/report-generate-route.test.ts
+index a96c68854..ceb6a6295 100644
+--- a/openplan/src/test/report-generate-route.test.ts
++++ b/openplan/src/test/report-generate-route.test.ts
+@@ -4499,21 +4499,26 @@ describe("POST /api/reports/[reportId]/generate", () => {
+     );
+   });
+   // Answer from the actual projection. An omitted column never reappears in a fallback row.
+-  function pendingProjectSchema(missing: string[], style: "postgres" | "cache" = "postgres", malformed = false) {
++  function pendingProjectSchema(missing: string[], style: "postgres" | "cache" = "postgres", malformed = false, amount: number | string = 125000) {
+     const row: Record<string, unknown> = { ...exportProject,
+       jurisdiction_context: malformed ? { invalid: true } : exportProject.jurisdiction_context,
+-      estimated_cost_amount: 125000, estimated_cost_currency: "EUR",
++      estimated_cost_amount: amount, estimated_cost_currency: "EUR",
+       estimated_cost_basis_year: 2026, estimated_cost_source_document_id: null,
+     };
+     projectMaybeSingleMock.mockImplementation(async () => {
+       const columns = projectSelectMock.mock.calls.at(-1)![0].split(",").map(column => column.trim());
+-      const unavailable = missing.find(column => columns.includes(column));
++      const unavailable = missing.find(column => columns.some(selected => selected.split("::")[0] === column));
+       if (unavailable) return { data: null, error: {
+         message: style === "postgres" ? `column projects.${unavailable} does not exist`
+           : `Could not find the '${unavailable}' column of 'projects' in the schema cache`,
+         code: style === "postgres" ? "42703" : "PGRST204",
+       } };
+-      return { data: Object.fromEntries(columns.filter(column => column in row).map(column => [column, row[column]])), error: null };
++      return { data: Object.fromEntries(columns.map(selected => {
++        const column = selected.split("::")[0];
++        const value = row[column];
++        return [column, column === "estimated_cost_amount" && value != null
++          ? selected.endsWith("::text") ? String(value) : Number(value) : value];
++      })), error: null };
+     });
+   }
+ 
+@@ -4542,7 +4547,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
+     const expected = [
+       "id", "workspace_id", "name", "summary", "status", "plan_type", "delivery_phase", "created_at", "updated_at",
+       "jurisdiction_context", ...PROJECT_PLACE_COLUMN_NAMES,
+-      "estimated_cost_amount", "estimated_cost_currency", "estimated_cost_basis_year", "estimated_cost_source_document_id",
++      "estimated_cost_amount::text", "estimated_cost_currency", "estimated_cost_basis_year", "estimated_cost_source_document_id",
+       "latitude", "longitude",
+     ].join(", ");
+     expect((await generatePendingSchemaReport()).status).toBe(200);
+@@ -4564,10 +4569,17 @@ describe("POST /api/reports/[reportId]/generate", () => {
+     const projections = projectSelectMock.mock.calls.map(call => call[0]);
+     expect(projections, "Single missing group takes exactly one retry").toHaveLength(2);
+     expect(projections[1], "Fallback removes the complete named group and nothing else").toBe(
+-      projections[0].split(", ").filter(column => !columns.includes(column)).join(", ")
++      projections[0].split(", ").filter(column => !columns.includes(column.split("::")[0])).join(", ")
+     );
+   });
+ 
++  it("preserves exact estimate cents through the report query and uploaded HTML", async () => {
++    pendingProjectSchema([], "postgres", false, "999999999999999.99");
++    expect((await generatePendingSchemaReport()).status).toBe(200);
++    expect(projectSelectMock.mock.calls[0][0]).toContain("estimated_cost_amount::text");
++    expect(generatedPendingSchemaOutput().html).toContain("999,999,999,999,999.99");
++  });
++
+   it.each(["postgres", "cache"] as const)("generates schema-pending jurisdiction with readable place and cost (%s)", async style => {
+     pendingProjectSchema(["jurisdiction_context"], style);
+     const response = await generatePendingSchemaReport();

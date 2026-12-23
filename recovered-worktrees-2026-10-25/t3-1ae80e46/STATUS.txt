@@ -1,0 +1,12 @@
+worktree: t3-1ae80e46
+branch: t3/guided-comparison-report-source-correction
+HEAD: bae2748d1d32af4a2e118295f9fd6eabd62fbd4b
+HEAD on a remote: yes
+
+On branch t3/guided-comparison-report-source-correction
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+	modified:   docs/reviews/2026-10-19-guided-comparison-report/STATUS.md
+
+no changes added to commit (use "git add" and/or "git commit -a")

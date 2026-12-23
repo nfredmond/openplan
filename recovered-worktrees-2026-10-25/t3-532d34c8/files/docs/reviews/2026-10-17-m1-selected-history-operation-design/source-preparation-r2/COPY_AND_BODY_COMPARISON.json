@@ -1,0 +1,106 @@
+{
+  "callerBodyAfterPrimaryInitializationExact": true,
+  "callerNew": {
+    "bytes": 8108,
+    "gid": 1000,
+    "mode": 384,
+    "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/operation_caller.py",
+    "sha256": "26e630898ccf12a5bf95eed13cee2c41cf359740cfd3302e1b5f3242dae0b971",
+    "uid": 1000
+  },
+  "callerOnlyChanges": "One import plus replacement of old two-line None guard with one private consume_entry_state call. Declaration OPERATION_SOURCE_APPROVAL=None and all subsequent body bytes remain exact.",
+  "callerOriginal": {
+    "bytes": 8102,
+    "gid": 1000,
+    "mode": 384,
+    "path": "/home/nathaniel/.local/state/openplan/m1-history-capture-operation-preparation-20261016/operation_caller.py",
+    "sha256": "e32a8baa5c675d20547d52a8e5198d2bfdf91dd9acaadd357c13fc567e1fd6d1",
+    "uid": 1000
+  },
+  "callerTailSHA256": "376e74d22d38f8e68ad32e6a8c05b1910b45c5dc9f04fb7697380d3d285ddebc",
+  "entryCurrent": {
+    "bytes": 46513,
+    "gid": 1000,
+    "mode": 384,
+    "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/operation_entry.py",
+    "sha256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec",
+    "uid": 1000
+  },
+  "entryDraft": {
+    "bytes": 39210,
+    "gid": 1000,
+    "mode": 384,
+    "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/UNEXECUTED_ENTRY_DRAFT_01.txt",
+    "sha256": "0fb4437fafde7dee403c7f952c92d2f385a7d43ae33194e7387eabefa19850c8",
+    "uid": 1000
+  },
+  "entryDraft02": {
+    "bytes": 45229,
+    "gid": 1000,
+    "mode": 384,
+    "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/UNEXECUTED_ENTRY_DRAFT_02.txt",
+    "sha256": "7a54922302050fae5fc8d4fa982d5ebda30ce9dadd8d64dd9487892618a5e7be",
+    "uid": 1000
+  },
+  "frozenCopies": [
+    {
+      "exactBytes": true,
+      "new": {
+        "bytes": 6674,
+        "gid": 1000,
+        "mode": 384,
+        "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/history_stream_capture.py",
+        "sha256": "9d15d5edd87eb3cd578ed80fb8e21660262bbbef0e134572f4dfbd889992f53f",
+        "uid": 1000
+      },
+      "original": {
+        "bytes": 6674,
+        "gid": 1000,
+        "mode": 384,
+        "path": "/home/nathaniel/.local/state/openplan/m1-history-capture-operation-preparation-20261016/history_stream_capture.py",
+        "sha256": "9d15d5edd87eb3cd578ed80fb8e21660262bbbef0e134572f4dfbd889992f53f",
+        "uid": 1000
+      }
+    },
+    {
+      "exactBytes": true,
+      "new": {
+        "bytes": 7777,
+        "gid": 1000,
+        "mode": 384,
+        "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/history_core.py",
+        "sha256": "f030a173c7bddcb7ed2bb0ec1d57e2adb09cd7e9118137552f7b611c04fad26d",
+        "uid": 1000
+      },
+      "original": {
+        "bytes": 7777,
+        "gid": 1000,
+        "mode": 384,
+        "path": "/home/nathaniel/.local/state/openplan/m1-history-capture-operation-preparation-20261016/history_core.py",
+        "sha256": "f030a173c7bddcb7ed2bb0ec1d57e2adb09cd7e9118137552f7b611c04fad26d",
+        "uid": 1000
+      }
+    },
+    {
+      "exactBytes": true,
+      "new": {
+        "bytes": 2724,
+        "gid": 1000,
+        "mode": 384,
+        "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/archive_checks.py",
+        "sha256": "43e1d48440a8b59dd7735577c2be88a10d41e9956d70a8ce6a6f5f6fc5ff748b",
+        "uid": 1000
+      },
+      "original": {
+        "bytes": 2724,
+        "gid": 1000,
+        "mode": 384,
+        "path": "/home/nathaniel/.local/state/openplan/m1-history-capture-operation-preparation-20261016/archive_checks.py",
+        "sha256": "43e1d48440a8b59dd7735577c2be88a10d41e9956d70a8ce6a6f5f6fc5ff748b",
+        "uid": 1000
+      }
+    }
+  ],
+  "syntaxImportCompileOrEvaluation": false,
+  "tier": "TEXT_BYTE_COMPARISON_NOT_SUBJECT_EXECUTION"
+}

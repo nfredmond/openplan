@@ -1,0 +1,41 @@
+{
+  "commitCreated": false,
+  "git": {
+    "HEAD": "417931df11009dc080329887ac3419ad94003b05",
+    "appTree": "88ba8fdeec9326b2f2253ddbe9e49c67a8269ee8",
+    "branch": "t3/land-use-context-geography-correction",
+    "preexistingUntrackedPacketPreserved": true,
+    "stagedDiff": "",
+    "statusShort": "?? docs/reviews/2026-10-17-m1-selected-history-operation-design/",
+    "trackedDiff": "",
+    "worktree": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8"
+  },
+  "grantAuthored": false,
+  "metadataOnlyFacts": "PREPARATION_NOTES.json",
+  "nativeBodyReads": 0,
+  "newOutcomeStatus": "UNEXECUTED",
+  "newSelection": {
+    "cleanup": 8,
+    "comparison": 5,
+    "dynamicDefinitions": 16,
+    "expectedIntactRefusals": 10,
+    "expectedPositiveRows": 11,
+    "outcomeChecker": 4,
+    "r3Reader": 11,
+    "selectedOmissions": 7,
+    "total": 28
+  },
+  "newSourceFiles": 8,
+  "publicReviewByteComparisons": 18,
+  "requestAuthored": false,
+  "retainedDistinctDescriptors": 178,
+  "retainedMismatches": [],
+  "runnerAuthored": false,
+  "schema": "M1_HARNESS_AMENDMENT_SOURCE_METADATA_READBACK_V1",
+  "sourceCompiles": 0,
+  "sourceEvaluations": 0,
+  "sourceImports": 0,
+  "sourceOnly": true,
+  "sourceParses": 0,
+  "subjectExecutions": 0
+}

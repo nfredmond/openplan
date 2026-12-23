@@ -1,0 +1,1482 @@
+{
+  "additionalReaderConstructions": 0,
+  "caseCount": 30,
+  "cases": [
+    {
+      "actualObserved": false,
+      "cause": null,
+      "expectedCompleteMessage": null,
+      "expectedFullClass": null,
+      "frames": null,
+      "id": "G00-harmless-first",
+      "kind": "harmless",
+      "oldMapUnchanged": true,
+      "traceAuthority": "TRACE_INVENTORY_SEALED.json"
+    },
+    {
+      "actualObserved": false,
+      "cause": null,
+      "expectedCompleteMessage": null,
+      "expectedFullClass": null,
+      "frames": null,
+      "id": "M01-identity-baseline",
+      "kind": "baseline",
+      "oldMapUnchanged": true,
+      "traceAuthority": "TRACE_INVENTORY_SEALED.json"
+    },
+    {
+      "actualObserved": false,
+      "cause": null,
+      "expectedCompleteMessage": "selected-history:module-identity",
+      "expectedFullClass": "operation_entry.EntryRefusal",
+      "frames": [
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+          "function": "run_one",
+          "line": 111
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+          "function": "exercise",
+          "line": 45
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+          "function": "execute",
+          "line": 562
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+          "function": "identity_case",
+          "line": 482
+        },
+        {
+          "file": "/m1-gap/M02-module-file/operation_entry.py",
+          "function": "verify_modules",
+          "line": 561
+        },
+        {
+          "file": "/m1-gap/M02-module-file/operation_entry.py",
+          "function": "require",
+          "line": 87
+        }
+      ],
+      "id": "M02-module-file",
+      "kind": "refusal",
+      "oldMapUnchanged": true,
+      "traceAuthority": "TRACE_INVENTORY_SEALED.json"
+    },
+    {
+      "actualObserved": false,
+      "cause": null,
+      "expectedCompleteMessage": "selected-history:actual-function-globals",
+      "expectedFullClass": "operation_entry.EntryRefusal",
+      "frames": [
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+          "function": "run_one",
+          "line": 111
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+          "function": "exercise",
+          "line": 45
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+          "function": "execute",
+          "line": 562
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+          "function": "identity_case",
+          "line": 482
+        },
+        {
+          "file": "/m1-gap/M03-function-globals/operation_entry.py",
+          "function": "verify_modules",
+          "line": 566
+        },
+        {
+          "file": "/m1-gap/M03-function-globals/operation_entry.py",
+          "function": "require",
+          "line": 87
+        }
+      ],
+      "id": "M03-function-globals",
+      "kind": "refusal",
+      "oldMapUnchanged": true,
+      "traceAuthority": "TRACE_INVENTORY_SEALED.json"
+    },
+    {
+      "actualObserved": false,
+      "cause": null,
+      "expectedCompleteMessage": "selected-history:protected-module-values",
+      "expectedFullClass": "operation_entry.EntryRefusal",
+      "frames": [
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+          "function": "run_one",
+          "line": 111
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+          "function": "exercise",
+          "line": 45
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+          "function": "execute",
+          "line": 562
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+          "function": "identity_case",
+          "line": 482
+        },
+        {
+          "file": "/m1-gap/M04-consume-identity/operation_entry.py",
+          "function": "verify_modules",
+          "line": 568
+        },
+        {
+          "file": "/m1-gap/M04-consume-identity/operation_entry.py",
+          "function": "require",
+          "line": 87
+        }
+      ],
+      "id": "M04-consume-identity",
+      "kind": "refusal",
+      "oldMapUnchanged": true,
+      "traceAuthority": "TRACE_INVENTORY_SEALED.json"
+    },
+    {
+      "actualObserved": false,
+      "cause": null,
+      "expectedCompleteMessage": "gap:module-globals-missing-refusal",
+      "expectedFullClass": "builtins.AssertionError",
+      "frames": [
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+          "function": "run_one",
+          "line": 111
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+          "function": "exercise",
+          "line": 48
+        }
+      ],
+      "id": "M05-globals-omission",
+      "kind": "fault",
+      "oldMapUnchanged": true,
+      "traceAuthority": "TRACE_INVENTORY_SEALED.json"
+    },
+    {
+      "actualObserved": false,
+      "cause": null,
+      "expectedCompleteMessage": null,
+      "expectedFullClass": null,
+      "frames": null,
+      "id": "F01-issue-consume",
+      "kind": "baseline",
+      "oldMapUnchanged": true,
+      "traceAuthority": "TRACE_INVENTORY_SEALED.json"
+    },
+    {
+      "actualObserved": false,
+      "cause": null,
+      "expectedCompleteMessage": "selected-history:entry-state-once",
+      "expectedFullClass": "operation_entry.EntryRefusal",
+      "frames": [
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+          "function": "run_one",
+          "line": 111
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+          "function": "exercise",
+          "line": 45
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+          "function": "execute",
+          "line": 563
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+          "function": "factory_case",
+          "line": 488
+        },
+        {
+          "file": "/m1-gap/F02-second-consume/operation_entry.py",
+          "function": "run",
+          "line": 795
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+          "function": "finite_runner",
+          "line": 466
+        },
+        {
+          "file": "/m1-gap/F02-second-consume/operation_entry.py",
+          "function": "consume",
+          "line": 774
+        },
+        {
+          "file": "/m1-gap/F02-second-consume/operation_entry.py",
+          "function": "require",
+          "line": 87
+        }
+      ],
+      "id": "F02-second-consume",
+      "kind": "refusal",
+      "oldMapUnchanged": true,
+      "traceAuthority": "TRACE_INVENTORY_SEALED.json"
+    },
+    {
+      "actualObserved": false,
+      "cause": null,
+      "expectedCompleteMessage": "selected-history:entry-state-once",
+      "expectedFullClass": "operation_entry.EntryRefusal",
+      "frames": [
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+          "function": "run_one",
+          "line": 111
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+          "function": "exercise",
+          "line": 45
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+          "function": "execute",
+          "line": 563
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+          "function": "factory_case",
+          "line": 488
+        },
+        {
+          "file": "/m1-gap/F03-wrong-caller/operation_entry.py",
+          "function": "run",
+          "line": 795
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+          "function": "finite_runner",
+          "line": 462
+        },
+        {
+          "file": "/m1-gap/F03-wrong-caller/operation_entry.py",
+          "function": "consume",
+          "line": 774
+        },
+        {
+          "file": "/m1-gap/F03-wrong-caller/operation_entry.py",
+          "function": "require",
+          "line": 87
+        }
+      ],
+      "id": "F03-wrong-caller",
+      "kind": "refusal",
+      "oldMapUnchanged": true,
+      "traceAuthority": "TRACE_INVENTORY_SEALED.json"
+    },
+    {
+      "actualObserved": false,
+      "cause": null,
+      "expectedCompleteMessage": "gap:driver-after-issue",
+      "expectedFullClass": "m1_gap_support.SuppliedDriverError",
+      "frames": [
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+          "function": "run_one",
+          "line": 111
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+          "function": "exercise",
+          "line": 45
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+          "function": "execute",
+          "line": 563
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+          "function": "factory_case",
+          "line": 501
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+          "function": "factory_case",
+          "line": 488
+        },
+        {
+          "file": "/m1-gap/F04-driver-failure-revoke/operation_entry.py",
+          "function": "run",
+          "line": 795
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+          "function": "finite_runner",
+          "line": 457
+        }
+      ],
+      "id": "F04-driver-failure-revoke",
+      "kind": "refusal",
+      "oldMapUnchanged": true,
+      "traceAuthority": "TRACE_INVENTORY_SEALED.json"
+    },
+    {
+      "actualObserved": false,
+      "cause": null,
+      "expectedCompleteMessage": "selected-history:entry-state-once",
+      "expectedFullClass": "operation_entry.EntryRefusal",
+      "frames": [
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+          "function": "run_one",
+          "line": 111
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+          "function": "exercise",
+          "line": 45
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+          "function": "execute",
+          "line": 563
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+          "function": "factory_case",
+          "line": 488
+        },
+        {
+          "file": "/m1-gap/F05-pid-changed/operation_entry.py",
+          "function": "run",
+          "line": 795
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+          "function": "finite_runner",
+          "line": 464
+        },
+        {
+          "file": "/m1-gap/F05-pid-changed/operation_entry.py",
+          "function": "consume",
+          "line": 774
+        },
+        {
+          "file": "/m1-gap/F05-pid-changed/operation_entry.py",
+          "function": "require",
+          "line": 87
+        }
+      ],
+      "id": "F05-pid-changed",
+      "kind": "refusal",
+      "oldMapUnchanged": true,
+      "traceAuthority": "TRACE_INVENTORY_SEALED.json"
+    },
+    {
+      "actualObserved": false,
+      "cause": null,
+      "expectedCompleteMessage": "gap:state-missing-refusal",
+      "expectedFullClass": "builtins.AssertionError",
+      "frames": [
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+          "function": "run_one",
+          "line": 111
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+          "function": "exercise",
+          "line": 50
+        }
+      ],
+      "id": "F06-state-omission",
+      "kind": "fault",
+      "oldMapUnchanged": true,
+      "traceAuthority": "TRACE_INVENTORY_SEALED.json"
+    },
+    {
+      "actualObserved": false,
+      "cause": null,
+      "expectedCompleteMessage": "selected-history:entry-state-issue",
+      "expectedFullClass": "operation_entry.EntryRefusal",
+      "frames": [
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+          "function": "run_one",
+          "line": 111
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+          "function": "exercise",
+          "line": 45
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+          "function": "execute",
+          "line": 563
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+          "function": "factory_case",
+          "line": 488
+        },
+        {
+          "file": "/m1-gap/F07-double-issue/operation_entry.py",
+          "function": "run",
+          "line": 795
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+          "function": "finite_runner",
+          "line": 459
+        },
+        {
+          "file": "/m1-gap/F07-double-issue/operation_entry.py",
+          "function": "issue",
+          "line": 787
+        },
+        {
+          "file": "/m1-gap/F07-double-issue/operation_entry.py",
+          "function": "require",
+          "line": 87
+        }
+      ],
+      "id": "F07-double-issue",
+      "kind": "refusal",
+      "oldMapUnchanged": true,
+      "traceAuthority": "TRACE_INVENTORY_SEALED.json"
+    },
+    {
+      "actualObserved": false,
+      "cause": null,
+      "expectedCompleteMessage": null,
+      "expectedFullClass": null,
+      "frames": null,
+      "id": "S01-reduced-ack",
+      "kind": "baseline",
+      "oldMapUnchanged": true,
+      "traceAuthority": "TRACE_INVENTORY_SEALED.json"
+    },
+    {
+      "actualObserved": false,
+      "cause": null,
+      "expectedCompleteMessage": "selected-history:input-hash",
+      "expectedFullClass": "operation_entry.EntryRefusal",
+      "frames": [
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+          "function": "run_one",
+          "line": 111
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+          "function": "exercise",
+          "line": 45
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+          "function": "execute",
+          "line": 564
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+          "function": "snapshot_case",
+          "line": 528
+        },
+        {
+          "file": "/m1-gap/S02-runtime-hash/operation_entry.py",
+          "function": "snapshot",
+          "line": 588
+        },
+        {
+          "file": "/m1-gap/S02-runtime-hash/operation_entry.py",
+          "function": "read_file",
+          "line": 177
+        },
+        {
+          "file": "/m1-gap/S02-runtime-hash/operation_entry.py",
+          "function": "propagate",
+          "line": 115
+        },
+        {
+          "file": "/m1-gap/S02-runtime-hash/operation_entry.py",
+          "function": "read_file",
+          "line": 165
+        },
+        {
+          "file": "/m1-gap/S02-runtime-hash/operation_entry.py",
+          "function": "require",
+          "line": 87
+        }
+      ],
+      "id": "S02-runtime-hash",
+      "kind": "refusal",
+      "oldMapUnchanged": true,
+      "traceAuthority": "TRACE_INVENTORY_SEALED.json"
+    },
+    {
+      "actualObserved": false,
+      "cause": null,
+      "expectedCompleteMessage": "gap:quarantine-record-refused:source.initial.json",
+      "expectedFullClass": "m1_gap_support.QuarantineRecordError",
+      "frames": [
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+          "function": "run_one",
+          "line": 111
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+          "function": "exercise",
+          "line": 45
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+          "function": "execute",
+          "line": 564
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+          "function": "snapshot_case",
+          "line": 528
+        },
+        {
+          "file": "/m1-gap/S03-quarantine-refusal/operation_entry.py",
+          "function": "snapshot",
+          "line": 620
+        },
+        {
+          "file": "/m1-gap/S03-quarantine-refusal/operation_entry.py",
+          "function": "record",
+          "line": 547
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+          "function": "record",
+          "line": 235
+        }
+      ],
+      "id": "S03-quarantine-refusal",
+      "kind": "refusal",
+      "oldMapUnchanged": true,
+      "traceAuthority": "TRACE_INVENTORY_SEALED.json"
+    },
+    {
+      "actualObserved": false,
+      "cause": null,
+      "expectedCompleteMessage": "selected-history:source-identity-changed",
+      "expectedFullClass": "operation_entry.EntryRefusal",
+      "frames": [
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+          "function": "run_one",
+          "line": 111
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+          "function": "exercise",
+          "line": 45
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+          "function": "execute",
+          "line": 564
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+          "function": "snapshot_case",
+          "line": 533
+        },
+        {
+          "file": "/m1-gap/S04-identity-changed/operation_entry.py",
+          "function": "snapshot",
+          "line": 614
+        },
+        {
+          "file": "/m1-gap/S04-identity-changed/operation_entry.py",
+          "function": "require",
+          "line": 87
+        }
+      ],
+      "id": "S04-identity-changed",
+      "kind": "refusal",
+      "oldMapUnchanged": true,
+      "traceAuthority": "TRACE_INVENTORY_SEALED.json"
+    },
+    {
+      "actualObserved": false,
+      "cause": null,
+      "expectedCompleteMessage": "gap:snapshot-identity-missing-refusal",
+      "expectedFullClass": "builtins.AssertionError",
+      "frames": [
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+          "function": "run_one",
+          "line": 111
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+          "function": "exercise",
+          "line": 52
+        }
+      ],
+      "id": "S05-identity-omission",
+      "kind": "fault",
+      "oldMapUnchanged": true,
+      "traceAuthority": "TRACE_INVENTORY_SEALED.json"
+    },
+    {
+      "actualObserved": false,
+      "cause": null,
+      "expectedCompleteMessage": "gap:snapshot-ack-not-recorded",
+      "expectedFullClass": "builtins.AssertionError",
+      "frames": [
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+          "function": "run_one",
+          "line": 111
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+          "function": "exercise",
+          "line": 54
+        }
+      ],
+      "id": "S06-ack-omission",
+      "kind": "fault",
+      "oldMapUnchanged": true,
+      "traceAuthority": "TRACE_INVENTORY_SEALED.json"
+    },
+    {
+      "actualObserved": false,
+      "cause": {
+        "cause": null,
+        "context": null,
+        "diagnostics": {
+          "issues": [
+            {
+              "error": {
+                "frames": [
+                  {
+                    "file": "/m1-gap/E01-early-binding/operation_entry.py",
+                    "function": "attempt",
+                    "line": 102
+                  },
+                  {
+                    "file": "/m1-gap/E01-early-binding/operation_entry.py",
+                    "function": "<lambda>",
+                    "line": 730
+                  },
+                  {
+                    "file": "/m1-gap/E01-early-binding/operation_entry.py",
+                    "function": "require",
+                    "line": 87
+                  }
+                ],
+                "fullClass": "operation_entry.EntryRefusal",
+                "message": "selected-history:final-source-not-admitted",
+                "traceClass": "operation_entry.EntryRefusal",
+                "tracePrefix": "Traceback (most recent call last):\n"
+              },
+              "operation": "entry.final-source-not-admitted"
+            }
+          ],
+          "terminal": {
+            "ackNames": [
+              "entry.intent.json",
+              "entry.raw.final.json",
+              "entry.raw.initial.json"
+            ],
+            "ackTier": "ACTUAL_TEST_FD",
+            "issues": [
+              {
+                "error": {
+                  "frames": [
+                    {
+                      "file": "/m1-gap/E01-early-binding/operation_entry.py",
+                      "function": "attempt",
+                      "line": 102
+                    },
+                    {
+                      "file": "/m1-gap/E01-early-binding/operation_entry.py",
+                      "function": "<lambda>",
+                      "line": 730
+                    },
+                    {
+                      "file": "/m1-gap/E01-early-binding/operation_entry.py",
+                      "function": "require",
+                      "line": 87
+                    }
+                  ],
+                  "fullClass": "operation_entry.EntryRefusal",
+                  "message": "selected-history:final-source-not-admitted",
+                  "traceClass": "operation_entry.EntryRefusal",
+                  "tracePrefix": "Traceback (most recent call last):\n"
+                },
+                "operation": "entry.final-source-not-admitted"
+              }
+            ],
+            "literals": {
+              "accepted": false,
+              "assessmentExit": null,
+              "history": "UNASSESSED",
+              "managerExit": 1,
+              "operationStatus": "FAILED",
+              "operationTerminal": null,
+              "parentCustodyAndLockTerminal": "ROOT_OUTER_REQUIRED_NOT_SELF_ATTESTED",
+              "productionOracleApproval": null,
+              "rawCaptureTerminal": null,
+              "rawToolReturncode": null,
+              "recordCallbackFailures": {},
+              "retry": false,
+              "snapshotProgress": {},
+              "terminalRecordAttempted": true
+            },
+            "primary": {
+              "frames": [
+                {
+                  "file": "/m1-gap/E01-early-binding/operation_entry.py",
+                  "function": "_run_bound_entry",
+                  "line": 680
+                },
+                {
+                  "file": "/m1-gap/E01-early-binding/operation_entry.py",
+                  "function": "load_chain",
+                  "line": 286
+                },
+                {
+                  "file": "/m1-gap/E01-early-binding/operation_entry.py",
+                  "function": "require",
+                  "line": 87
+                }
+              ],
+              "fullClass": "operation_entry.EntryRefusal",
+              "message": "selected-history:external-binding-type",
+              "traceClass": "operation_entry.EntryRefusal",
+              "tracePrefix": "Traceback (most recent call last):\n"
+            },
+            "recordFailure": null
+          }
+        },
+        "frames": [],
+        "fullClass": "operation_entry.EntryFinalizationError",
+        "message": "selected-history:entry-finalization",
+        "originalPrimaryFields": true,
+        "suppressContext": false,
+        "traceClass": "operation_entry.EntryFinalizationError",
+        "tracePrefix": "operation_entry.EntryFinalizationError: selected-history:entry-finalization\n"
+      },
+      "expectedCompleteMessage": "selected-history:external-binding-type",
+      "expectedFullClass": "operation_entry.EntryRefusal",
+      "frames": [
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+          "function": "run_one",
+          "line": 111
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+          "function": "exercise",
+          "line": 45
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+          "function": "execute",
+          "line": 565
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+          "function": "early_case",
+          "line": 541
+        },
+        {
+          "file": "/m1-gap/E01-early-binding/operation_entry.py",
+          "function": "_run_bound_entry",
+          "line": 759
+        },
+        {
+          "file": "/m1-gap/E01-early-binding/operation_entry.py",
+          "function": "propagate",
+          "line": 114
+        },
+        {
+          "file": "/m1-gap/E01-early-binding/operation_entry.py",
+          "function": "_run_bound_entry",
+          "line": 680
+        },
+        {
+          "file": "/m1-gap/E01-early-binding/operation_entry.py",
+          "function": "load_chain",
+          "line": 286
+        },
+        {
+          "file": "/m1-gap/E01-early-binding/operation_entry.py",
+          "function": "require",
+          "line": 87
+        }
+      ],
+      "id": "E01-early-binding",
+      "kind": "refusal",
+      "oldMapUnchanged": true,
+      "traceAuthority": "TRACE_INVENTORY_SEALED.json"
+    },
+    {
+      "actualObserved": false,
+      "cause": {
+        "cause": null,
+        "context": null,
+        "diagnostics": {
+          "issues": [
+            {
+              "error": {
+                "frames": [
+                  {
+                    "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                    "function": "attempt",
+                    "line": 102
+                  },
+                  {
+                    "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                    "function": "<lambda>",
+                    "line": 730
+                  },
+                  {
+                    "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                    "function": "require",
+                    "line": 87
+                  }
+                ],
+                "fullClass": "operation_entry.EntryRefusal",
+                "message": "selected-history:final-source-not-admitted",
+                "traceClass": "operation_entry.EntryRefusal",
+                "tracePrefix": "Traceback (most recent call last):\n"
+              },
+              "operation": "entry.final-source-not-admitted"
+            },
+            {
+              "error": {
+                "entryDiagnostics": [
+                  {
+                    "error": {
+                      "frames": [
+                        {
+                          "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                          "function": "attempt",
+                          "line": 102
+                        },
+                        {
+                          "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                          "function": "<lambda>",
+                          "line": 217
+                        },
+                        {
+                          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+                          "function": "fsync",
+                          "line": 196
+                        }
+                      ],
+                      "fullClass": "builtins.OSError",
+                      "message": "gap:terminal-fsync-after-real-fsync",
+                      "traceClass": "OSError",
+                      "tracePrefix": "Traceback (most recent call last):\n"
+                    },
+                    "operation": "record.file.fsync:entry.terminal.json"
+                  }
+                ],
+                "frames": [
+                  {
+                    "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                    "function": "_run_bound_entry",
+                    "line": 754
+                  },
+                  {
+                    "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                    "function": "record",
+                    "line": 231
+                  },
+                  {
+                    "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                    "function": "propagate",
+                    "line": 117
+                  }
+                ],
+                "fullClass": "operation_entry.EntryFinalizationError",
+                "message": "selected-history:record-finalization",
+                "traceClass": "operation_entry.EntryFinalizationError",
+                "tracePrefix": "Traceback (most recent call last):\n"
+              },
+              "operation": "entry.terminal-record"
+            }
+          ],
+          "terminal": {
+            "ackNames": [
+              "entry.intent.json",
+              "entry.raw.final.json",
+              "entry.raw.initial.json"
+            ],
+            "ackTier": "ACTUAL_TEST_FD",
+            "issues": [
+              {
+                "error": {
+                  "frames": [
+                    {
+                      "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                      "function": "attempt",
+                      "line": 102
+                    },
+                    {
+                      "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                      "function": "<lambda>",
+                      "line": 730
+                    },
+                    {
+                      "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                      "function": "require",
+                      "line": 87
+                    }
+                  ],
+                  "fullClass": "operation_entry.EntryRefusal",
+                  "message": "selected-history:final-source-not-admitted",
+                  "traceClass": "operation_entry.EntryRefusal",
+                  "tracePrefix": "Traceback (most recent call last):\n"
+                },
+                "operation": "entry.final-source-not-admitted"
+              },
+              {
+                "error": {
+                  "entryDiagnostics": [
+                    {
+                      "error": {
+                        "frames": [
+                          {
+                            "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                            "function": "attempt",
+                            "line": 102
+                          },
+                          {
+                            "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                            "function": "<lambda>",
+                            "line": 217
+                          },
+                          {
+                            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+                            "function": "fsync",
+                            "line": 196
+                          }
+                        ],
+                        "fullClass": "builtins.OSError",
+                        "message": "gap:terminal-fsync-after-real-fsync",
+                        "traceClass": "OSError",
+                        "tracePrefix": "Traceback (most recent call last):\n"
+                      },
+                      "operation": "record.file.fsync:entry.terminal.json"
+                    }
+                  ],
+                  "frames": [
+                    {
+                      "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                      "function": "_run_bound_entry",
+                      "line": 754
+                    },
+                    {
+                      "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                      "function": "record",
+                      "line": 231
+                    },
+                    {
+                      "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                      "function": "propagate",
+                      "line": 117
+                    }
+                  ],
+                  "fullClass": "operation_entry.EntryFinalizationError",
+                  "message": "selected-history:record-finalization",
+                  "traceClass": "operation_entry.EntryFinalizationError",
+                  "tracePrefix": "Traceback (most recent call last):\n"
+                },
+                "operation": "entry.terminal-record"
+              }
+            ],
+            "literals": {
+              "accepted": false,
+              "assessmentExit": null,
+              "history": "UNASSESSED",
+              "managerExit": 1,
+              "operationStatus": "FAILED",
+              "operationTerminal": null,
+              "parentCustodyAndLockTerminal": "ROOT_OUTER_REQUIRED_NOT_SELF_ATTESTED",
+              "productionOracleApproval": null,
+              "rawCaptureTerminal": null,
+              "rawToolReturncode": null,
+              "recordCallbackFailures": {},
+              "retry": false,
+              "snapshotProgress": {},
+              "terminalRecordAttempted": true
+            },
+            "primary": {
+              "frames": [
+                {
+                  "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                  "function": "_run_bound_entry",
+                  "line": 680
+                },
+                {
+                  "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                  "function": "load_chain",
+                  "line": 286
+                },
+                {
+                  "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                  "function": "require",
+                  "line": 87
+                }
+              ],
+              "fullClass": "operation_entry.EntryRefusal",
+              "message": "selected-history:external-binding-type",
+              "traceClass": "operation_entry.EntryRefusal",
+              "tracePrefix": "Traceback (most recent call last):\n"
+            },
+            "recordFailure": {
+              "entryDiagnostics": [
+                {
+                  "error": {
+                    "frames": [
+                      {
+                        "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                        "function": "attempt",
+                        "line": 102
+                      },
+                      {
+                        "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                        "function": "<lambda>",
+                        "line": 217
+                      },
+                      {
+                        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+                        "function": "fsync",
+                        "line": 196
+                      }
+                    ],
+                    "fullClass": "builtins.OSError",
+                    "message": "gap:terminal-fsync-after-real-fsync",
+                    "traceClass": "OSError",
+                    "tracePrefix": "Traceback (most recent call last):\n"
+                  },
+                  "operation": "record.file.fsync:entry.terminal.json"
+                }
+              ],
+              "frames": [
+                {
+                  "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                  "function": "_run_bound_entry",
+                  "line": 754
+                },
+                {
+                  "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                  "function": "record",
+                  "line": 231
+                },
+                {
+                  "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+                  "function": "propagate",
+                  "line": 117
+                }
+              ],
+              "fullClass": "operation_entry.EntryFinalizationError",
+              "message": "selected-history:record-finalization",
+              "traceClass": "operation_entry.EntryFinalizationError",
+              "tracePrefix": "Traceback (most recent call last):\n"
+            }
+          }
+        },
+        "frames": [],
+        "fullClass": "operation_entry.EntryFinalizationError",
+        "message": "selected-history:entry-finalization",
+        "originalPrimaryFields": true,
+        "suppressContext": false,
+        "traceClass": "operation_entry.EntryFinalizationError",
+        "tracePrefix": "operation_entry.EntryFinalizationError: selected-history:entry-finalization\n"
+      },
+      "expectedCompleteMessage": "selected-history:external-binding-type",
+      "expectedFullClass": "operation_entry.EntryRefusal",
+      "frames": [
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+          "function": "run_one",
+          "line": 111
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+          "function": "exercise",
+          "line": 45
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+          "function": "execute",
+          "line": 565
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+          "function": "early_case",
+          "line": 541
+        },
+        {
+          "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+          "function": "_run_bound_entry",
+          "line": 759
+        },
+        {
+          "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+          "function": "propagate",
+          "line": 114
+        },
+        {
+          "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+          "function": "_run_bound_entry",
+          "line": 680
+        },
+        {
+          "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+          "function": "load_chain",
+          "line": 286
+        },
+        {
+          "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+          "function": "require",
+          "line": 87
+        }
+      ],
+      "id": "E02-terminal-fsync",
+      "kind": "refusal",
+      "oldMapUnchanged": true,
+      "traceAuthority": "TRACE_INVENTORY_SEALED.json"
+    },
+    {
+      "actualObserved": false,
+      "cause": null,
+      "expectedCompleteMessage": null,
+      "expectedFullClass": null,
+      "frames": null,
+      "id": "T01-fragment-complete",
+      "kind": "baseline",
+      "oldMapUnchanged": true,
+      "traceAuthority": "TRACE_INVENTORY_SEALED.json"
+    },
+    {
+      "actualObserved": false,
+      "cause": null,
+      "expectedCompleteMessage": "selected-history:entry-incomplete",
+      "expectedFullClass": "operation_entry.EntryRefusal",
+      "frames": [
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+          "function": "run_one",
+          "line": 111
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+          "function": "exercise",
+          "line": 45
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+          "function": "execute",
+          "line": 566
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+          "function": "fragment_case",
+          "line": 559
+        },
+        {
+          "file": "/m1-gap/T02-result-invalid/operation_entry.py",
+          "function": "terminal_fragment_model",
+          "line": 760
+        },
+        {
+          "file": "/m1-gap/T02-result-invalid/operation_entry.py",
+          "function": "require",
+          "line": 87
+        }
+      ],
+      "id": "T02-result-invalid",
+      "kind": "refusal",
+      "oldMapUnchanged": true,
+      "traceAuthority": "TRACE_INVENTORY_SEALED.json"
+    },
+    {
+      "actualObserved": false,
+      "cause": null,
+      "expectedCompleteMessage": "gap:terminal-result-missing-refusal",
+      "expectedFullClass": "builtins.AssertionError",
+      "frames": [
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+          "function": "run_one",
+          "line": 111
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+          "function": "exercise",
+          "line": 56
+        }
+      ],
+      "id": "T03-result-omission",
+      "kind": "fault",
+      "oldMapUnchanged": true,
+      "traceAuthority": "TRACE_INVENTORY_SEALED.json"
+    },
+    {
+      "actualObserved": false,
+      "cause": null,
+      "expectedCompleteMessage": "selected-history:entry-incomplete",
+      "expectedFullClass": "operation_entry.EntryRefusal",
+      "frames": [
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+          "function": "run_one",
+          "line": 111
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+          "function": "exercise",
+          "line": 45
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+          "function": "execute",
+          "line": 566
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+          "function": "fragment_case",
+          "line": 559
+        },
+        {
+          "file": "/m1-gap/T04-partial-output/operation_entry.py",
+          "function": "terminal_fragment_model",
+          "line": 760
+        },
+        {
+          "file": "/m1-gap/T04-partial-output/operation_entry.py",
+          "function": "require",
+          "line": 87
+        }
+      ],
+      "id": "T04-partial-output",
+      "kind": "refusal",
+      "oldMapUnchanged": true,
+      "traceAuthority": "TRACE_INVENTORY_SEALED.json"
+    },
+    {
+      "actualObserved": false,
+      "cause": null,
+      "expectedCompleteMessage": "gap:terminal-partial-missing-refusal",
+      "expectedFullClass": "builtins.AssertionError",
+      "frames": [
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+          "function": "run_one",
+          "line": 111
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+          "function": "exercise",
+          "line": 58
+        }
+      ],
+      "id": "T05-partial-omission",
+      "kind": "fault",
+      "oldMapUnchanged": true,
+      "traceAuthority": "TRACE_INVENTORY_SEALED.json"
+    },
+    {
+      "actualObserved": false,
+      "cause": null,
+      "expectedCompleteMessage": "selected-history:entry-incomplete",
+      "expectedFullClass": "operation_entry.EntryRefusal",
+      "frames": [
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+          "function": "run_one",
+          "line": 111
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+          "function": "exercise",
+          "line": 45
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+          "function": "execute",
+          "line": 566
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+          "function": "fragment_case",
+          "line": 559
+        },
+        {
+          "file": "/m1-gap/T06-final-source-missing/operation_entry.py",
+          "function": "terminal_fragment_model",
+          "line": 760
+        },
+        {
+          "file": "/m1-gap/T06-final-source-missing/operation_entry.py",
+          "function": "require",
+          "line": 87
+        }
+      ],
+      "id": "T06-final-source-missing",
+      "kind": "refusal",
+      "oldMapUnchanged": true,
+      "traceAuthority": "TRACE_INVENTORY_SEALED.json"
+    },
+    {
+      "actualObserved": false,
+      "cause": null,
+      "expectedCompleteMessage": "gap:terminal-readback-missing-refusal",
+      "expectedFullClass": "builtins.AssertionError",
+      "frames": [
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+          "function": "run_one",
+          "line": 111
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+          "function": "exercise",
+          "line": 60
+        }
+      ],
+      "id": "T07-final-source-omission",
+      "kind": "fault",
+      "oldMapUnchanged": true,
+      "traceAuthority": "TRACE_INVENTORY_SEALED.json"
+    },
+    {
+      "actualObserved": false,
+      "cause": null,
+      "expectedCompleteMessage": "selected-history:entry-finalization",
+      "expectedFullClass": "operation_entry.EntryFinalizationError",
+      "frames": [
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+          "function": "run_one",
+          "line": 111
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_controller.py",
+          "function": "exercise",
+          "line": 45
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+          "function": "execute",
+          "line": 566
+        },
+        {
+          "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_support.py",
+          "function": "fragment_case",
+          "line": 559
+        },
+        {
+          "file": "/m1-gap/T08-terminal-callback/operation_entry.py",
+          "function": "terminal_fragment_model",
+          "line": 759
+        },
+        {
+          "file": "/m1-gap/T08-terminal-callback/operation_entry.py",
+          "function": "propagate",
+          "line": 117
+        }
+      ],
+      "id": "T08-terminal-callback",
+      "kind": "refusal",
+      "oldMapUnchanged": true,
+      "traceAuthority": "TRACE_INVENTORY_SEALED.json"
+    },
+    {
+      "actualObserved": false,
+      "cause": null,
+      "expectedCompleteMessage": null,
+      "expectedFullClass": null,
+      "frames": null,
+      "id": "R00-restored",
+      "kind": "restored",
+      "oldMapUnchanged": true,
+      "traceAuthority": "TRACE_INVENTORY_SEALED.json"
+    }
+  ],
+  "fullSuccessfulActualEntry": "REQUIRED_UNPROVED",
+  "futureInterpreterClosure": "UNASSESSED",
+  "omissionCount": 7,
+  "readerCounterfactualSourcePredictions": [
+    {
+      "actualObserved": false,
+      "expectedCompleteMessage": "gap-report:M02-module-file:error:message:value",
+      "expectedFullClass": "m1_gap_reader.ReportRefusal",
+      "selectedAdditionalCall": false,
+      "suppliedChange": "M02 complete message with wrong suffix"
+    },
+    {
+      "actualObserved": false,
+      "expectedCompleteMessage": "gap-report:M02-module-file:error:message:type",
+      "expectedFullClass": "m1_gap_reader.ReportRefusal",
+      "selectedAdditionalCall": false,
+      "suppliedChange": "M02 message changed to integer"
+    },
+    {
+      "actualObserved": false,
+      "expectedCompleteMessage": "gap-report:M02-module-file:error:frames.0.line:value",
+      "expectedFullClass": "m1_gap_reader.ReportRefusal",
+      "selectedAdditionalCall": false,
+      "suppliedChange": "M02 first complete frame line changed"
+    },
+    {
+      "actualObserved": false,
+      "expectedCompleteMessage": "gap-report:M02-module-file:error:framing",
+      "expectedFullClass": "m1_gap_reader.ReportRefusal",
+      "selectedAdditionalCall": false,
+      "suppliedChange": "M02 raw traceback suffix changed"
+    },
+    {
+      "actualObserved": false,
+      "expectedCompleteMessage": "gap-report:M02-module-file:error:fullClass:value",
+      "expectedFullClass": "m1_gap_reader.ReportRefusal",
+      "selectedAdditionalCall": false,
+      "suppliedChange": "M02 full class changed to generic RuntimeError"
+    },
+    {
+      "actualObserved": false,
+      "expectedCompleteMessage": "gap-report:M02-module-file:error:context:type",
+      "expectedFullClass": "m1_gap_reader.ReportRefusal",
+      "selectedAdditionalCall": false,
+      "suppliedChange": "M02 None context changed to bool"
+    },
+    {
+      "actualObserved": false,
+      "expectedCompleteMessage": "gap-report:M02-module-file:restoration.actualOwnedFDsEmpty:value",
+      "expectedFullClass": "m1_gap_reader.ReportRefusal",
+      "selectedAdditionalCall": false,
+      "suppliedChange": "M02 FD restoration true changed to false"
+    }
+  ],
+  "schema": "M1_GAP30_IMPLEMENTATION_MAP_V1",
+  "sourceOnly": true,
+  "strictRowReads": 60
+}

@@ -1,0 +1,75 @@
+{
+  "actualNamespaceOrUIDOwnerProof": false,
+  "collisionPolicy": "REFUSE_NO_OVERWRITE",
+  "finalQuarantineCallbackFDs": 0,
+  "interpreterClosure": "ROOT_FUTURE_EXACT_PURE_SELECTION_UNASSIGNED",
+  "moduleNames": [
+    "operation_entry",
+    "history_core",
+    "archive_checks",
+    "history_stream_capture",
+    "operation_caller"
+  ],
+  "mutableFixture": {
+    "authorityBytes": "ACTUAL_FUTURE_FIXTURE_LENGTHS_NOT_ESTIMATED",
+    "authorityFiles": 7,
+    "dataBytes": 8,
+    "dataFiles": 1,
+    "earlyFailureOutputFilesMax": 4,
+    "outputDirectory": "NEW_TEST_SCRATCH_ONLY_NOT_ALLOCATED",
+    "ownedSymlinks": 1,
+    "runtimeBytes": 8,
+    "runtimeFiles": 1
+  },
+  "nativeToolArchiveTOCLibraryBodiesMounted": false,
+  "noPhysicalResourcesOrTargetAllocated": true,
+  "ownedRecordWriterFDPeak": 2,
+  "protectedFunctionsReplaced": [],
+  "restoration": {
+    "FDs": "INDEPENDENT_SAVED_REAL_CLOSE_WITH_PRIMARY_PRESERVATION",
+    "delegates": "RESTORE_MODULE_LOCAL_BINDINGS_IN_FINALLY",
+    "deliberatelyChangedFixtureInodeCtime": "NOT_CLAIMED_RESTORED",
+    "fixtureBytesModes": "EXACT_AT_FINALLY",
+    "globalProcessEnvironmentChdir": "NO_MUTATION",
+    "modelModuleRegistry": "RESTORE_ALL_FIVE_PRIOR_ENTRIES_OR_REFUSE_COLLISION",
+    "quarantineRecords": "RETAIN_PRIVATE_TEST_DATA_NEVER_AUTHORITY",
+    "sourceOldBytesModesMetadata": "EXACT_UNCHANGED"
+  },
+  "setupAndObserverFDs": "COUNT_SEPARATELY_IN_FUTURE_EXACT_CONTROLLER",
+  "sourceAliasBodyBytes": 71796,
+  "sourceAliases": "/m1/source/<exact-source-name> under later NEW TEST root only",
+  "sourceDefinitions": "entry lines1..801 plus actual four full support modules; new factory captures supplied driver only at construction; actual _run_bound_entry global restored before verification",
+  "sourceReadFDPeak": 1,
+  "sourceReferenceFiles": [
+    "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/operation_entry.py",
+    "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/history_core.py",
+    "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/archive_checks.py",
+    "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/history_stream_capture.py",
+    "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/operation_caller.py"
+  ],
+  "stdlibDefinitionDependencies": [
+    "dataclasses",
+    "hashlib",
+    "json",
+    "pathlib",
+    "selectors",
+    "signal",
+    "subprocess",
+    "time",
+    "traceback",
+    "types",
+    "os",
+    "errno",
+    "re",
+    "stat",
+    "sys"
+  ],
+  "subjectReadFileCallsPerSuccessfulSnapshot": 14,
+  "suppliedDependencies": [
+    "new factory runner capture",
+    "module-local Path/OS/PID/environment/clock/sys argv observations",
+    "early-failure observe/chdir",
+    "quarantine store.record"
+  ],
+  "tier": "PROSPECTIVE_TEST_FOOTPRINT_NOT_NAMESPACE_OR_OWNERSHIP_PROOF"
+}

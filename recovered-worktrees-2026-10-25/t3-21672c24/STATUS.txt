@@ -1,0 +1,12 @@
+worktree: t3-21672c24
+branch: t3/award-handoff-rls-isolation-probes
+HEAD: 1d4f5451e993b04220927b0ed60ad9ec1919ba43
+HEAD on a remote: yes
+
+On branch t3/award-handoff-rls-isolation-probes
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+	modified:   openplan/src/test/rls-isolation.test.ts
+
+no changes added to commit (use "git add" and/or "git commit -a")

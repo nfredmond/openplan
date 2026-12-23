@@ -1,0 +1,633 @@
+diff --git a/openplan/src/app/(app)/rtp/[rtpCycleId]/extraction/page.tsx b/openplan/src/app/(app)/rtp/[rtpCycleId]/extraction/page.tsx
+index 36f5b4e62..8dfce1c98 100644
+--- a/openplan/src/app/(app)/rtp/[rtpCycleId]/extraction/page.tsx
++++ b/openplan/src/app/(app)/rtp/[rtpCycleId]/extraction/page.tsx
+@@ -67,11 +67,13 @@ import {
+   ExtractionRunLauncher,
+   type ExtractionSourceDocument,
+ } from "./_components/extraction-run-launcher";
++import { ManualSourceIntake } from "./_components/manual-source-intake";
++import { MAX_READING_HISTORY_PAGE, PENDING_REVIEW_PAGE_SIZE, READING_HISTORY_PAGE_SIZE, pendingReviewAfterFilter, readReviewPagination, reviewPageHref, type ReviewSearch } from "@/lib/rtp/extraction/review-pagination";
+ 
+-type RouteContext = { params: Promise<{ rtpCycleId: string }> };
++type RouteContext = { params: Promise<{ rtpCycleId: string }>; searchParams?: Promise<ReviewSearch> };
+ 
+ const RUN_COLUMNS =
+-  "id, kb_document_id, model, extraction_source, status, candidate_count, discarded_count, failure_reason, created_at, kb_documents(id, title)";
++  "id, kb_document_id, model, source_method, document_extraction_id, original_checksum, extraction_content_sha256, extraction_source, status, candidate_count, discarded_count, failure_reason, created_at, kb_documents(id, title)";
+ 
+ const CANDIDATE_COLUMNS =
+   "id, run_id, target_kind, proposed_json, source_page, source_quote, status, created_at";
+@@ -82,6 +84,10 @@ type RunRow = {
+   id: string;
+   kb_document_id: string | null;
+   model: string | null;
++  source_method: string | null;
++  document_extraction_id: string | null;
++  original_checksum: string | null;
++  extraction_content_sha256: string | null;
+   extraction_source: string | null;
+   status: string;
+   candidate_count: number | null;
+@@ -162,8 +168,9 @@ function unreadableReason(document: DocumentRow, workerConfigured: boolean): str
+   return byStatus[document.status] ?? `it is not ready to be read (status: ${document.status})`;
+ }
+ 
+-export default async function RtpExtractionReviewPage({ params }: RouteContext) {
++export default async function RtpExtractionReviewPage({ params, searchParams }: RouteContext) {
+   const { rtpCycleId } = await params;
++  const pagination = readReviewPagination((await searchParams) ?? {});
+   const supabase = await createClient();
+   const {
+     data: { user },
+@@ -228,18 +235,35 @@ export default async function RtpExtractionReviewPage({ params }: RouteContext)
+   const canWrite = canAccessWorkspaceAction("plans.write", membership.role);
+   const reads = new ReadFailureLog();
+ 
+-  const [runsResult, candidatesResult, linksResult, projectsResult, documentsResult] = await Promise.all([
++  let pendingQuery = supabase.from("rtp_extraction_candidates")
++    .select(CANDIDATE_COLUMNS, { count: "exact" })
++    .eq("rtp_cycle_id", cycle.id)
++    .eq("workspace_id", membership.workspace_id)
++    .eq("status", "pending")
++    .neq("target_kind", "chapter_block")
++    .order("created_at", { ascending: true })
++    .order("id", { ascending: true });
++  if (pagination.cursor) pendingQuery = pendingQuery.or(pendingReviewAfterFilter(pagination.cursor));
++  const historyOffset = (pagination.historyPage - 1) * READING_HISTORY_PAGE_SIZE;
++  const [historyResult, candidatesResult, chapterCountResult, linksResult, projectsResult, documentsResult] = await Promise.all([
++    pagination.invalidHistory ? { data: null, count: null, error: { message: "Invalid reading-history page" } } :
+     supabase
+       .from("rtp_extraction_runs")
+-      .select(RUN_COLUMNS)
++      .select(RUN_COLUMNS, { count: "exact" })
+       .eq("rtp_cycle_id", cycle.id)
++      .eq("workspace_id", membership.workspace_id)
+       .order("created_at", { ascending: false })
+-      .limit(50),
++      .order("id", { ascending: false })
++      .range(historyOffset, historyOffset + READING_HISTORY_PAGE_SIZE),
++    pagination.invalidCursor ? { data: null, count: null, error: { message: "Invalid pending-review cursor" } } :
++      pendingQuery.limit(PENDING_REVIEW_PAGE_SIZE + 1),
+     supabase
+       .from("rtp_extraction_candidates")
+-      .select(CANDIDATE_COLUMNS)
++      .select("id", { count: "exact", head: true })
+       .eq("rtp_cycle_id", cycle.id)
+-      .order("created_at", { ascending: true }),
++      .eq("workspace_id", membership.workspace_id)
++      .eq("status", "pending")
++      .eq("target_kind", "chapter_block"),
+     supabase
+       .from("project_rtp_cycle_links")
+       .select(
+@@ -260,8 +284,25 @@ export default async function RtpExtractionReviewPage({ params }: RouteContext)
+       .limit(100),
+   ]);
+ 
+-  const runsFailed = reads.check("the readings of documents for this plan", runsResult);
++  const historyFailed = reads.check("the readings of documents for this plan", historyResult);
+   const candidatesFailed = reads.check("what was copied out of those documents", candidatesResult);
++  const chapterCountFailed = reads.check("the count of copied chapter blocks", chapterCountResult);
++  const candidateRows = candidatesFailed ? [] : (candidatesResult.data ?? []) as CandidateRow[];
++  const pendingCount = candidatesResult.count;
++  const candidatePageIncomplete = !candidatesFailed && (pendingCount === null || !Number.isSafeInteger(pendingCount)
++    || pendingCount < 0 || candidateRows.length !== Math.min(pendingCount, PENDING_REVIEW_PAGE_SIZE + 1));
++  const candidates = candidateRows.slice(0, PENDING_REVIEW_PAGE_SIZE);
++  const hasMorePending = !candidatesFailed && !candidatePageIncomplete && candidateRows.length > PENDING_REVIEW_PAGE_SIZE;
++  const runIds = [...new Set(candidates.flatMap((candidate) => candidate.run_id ? [candidate.run_id] : []))];
++  const runsResult = runIds.length ? await supabase.from("rtp_extraction_runs")
++    .select(RUN_COLUMNS)
++    .eq("rtp_cycle_id", cycle.id)
++    .eq("workspace_id", membership.workspace_id)
++    .in("id", runIds)
++    .order("created_at", { ascending: true })
++    .order("id", { ascending: true })
++    .limit(PENDING_REVIEW_PAGE_SIZE) : { data: [], error: null };
++  const runsFailed = reads.check("the source readings for this proposal page", runsResult);
+   reads.check("the projects in this plan", linksResult);
+   reads.check("this workspace's projects", projectsResult);
+   const documentsFailed = reads.check("this workspace's document library", documentsResult);
+@@ -319,7 +360,17 @@ export default async function RtpExtractionReviewPage({ params }: RouteContext)
+   };
+ 
+   const runs = (runsResult.data ?? []) as unknown as RunRow[];
+-  const candidates = (candidatesResult.data ?? []) as CandidateRow[];
++  const historyRows = (historyResult.data ?? []) as unknown as RunRow[];
++  const historyRuns = historyRows.slice(0, READING_HISTORY_PAGE_SIZE);
++  const historyCount = historyResult.count;
++  const historyIncomplete = !historyFailed && (historyCount === null || !Number.isSafeInteger(historyCount)
++    || historyCount < 0 || historyRows.length !== Math.min(Math.max(historyCount - historyOffset, 0), READING_HISTORY_PAGE_SIZE + 1));
++  const historyUnavailable = historyFailed || historyIncomplete;
++  const hasMoreHistory = !historyUnavailable && historyRows.length > READING_HISTORY_PAGE_SIZE;
++  const runIdSet = new Set(runs.map((run) => run.id));
++  const incompleteSources = candidates.some((candidate) => !candidate.run_id || !runIdSet.has(candidate.run_id)
++    || typeof candidate.source_page !== "number" || typeof candidate.source_quote !== "string");
++  const queueUnavailable = candidatesFailed || candidatePageIncomplete || runsFailed || incompleteSources;
+ 
+   /*
+     CHAPTER BLOCKS ARE REVIEWED SOMEWHERE ELSE (Lane 6 seam, 2026-08-11).
+@@ -330,11 +381,9 @@ export default async function RtpExtractionReviewPage({ params }: RouteContext)
+     Leaving those cards here would offer a "Save into the plan" button whose only
+     possible answer is a refusal. They are counted and linked instead.
+   */
+-  const chapterBlocksWaiting = candidates.filter(
+-    (candidate) => candidate.status === "pending" && candidate.target_kind === "chapter_block"
+-  ).length;
++  const chapterBlocksWaiting = chapterCountFailed ? null : chapterCountResult.count ?? null;
+ 
+-  const pending = candidates.filter(
++  const pending = queueUnavailable ? [] : candidates.filter(
+     (candidate) =>
+       candidate.status === "pending" &&
+       candidate.target_kind !== "chapter_block" &&
+@@ -422,6 +471,7 @@ export default async function RtpExtractionReviewPage({ params }: RouteContext)
+           ) : null}
+ 
+           <div className="mt-4">
++            <ManualSourceIntake rtpCycleId={cycle.id} actorId={user.id} documents={sourceDocuments} canWrite={canWrite} />
+             <ExtractionRunLauncher
+               rtpCycleId={cycle.id}
+               documents={sourceDocuments}
+@@ -436,8 +486,9 @@ export default async function RtpExtractionReviewPage({ params }: RouteContext)
+             repository's shipped-invisible defect wearing a helpful face.
+           */}
+           <p className="mt-4 text-sm text-muted-foreground">
+-            {chapterBlocksWaiting > 0
++            {chapterBlocksWaiting !== null && chapterBlocksWaiting > 0
+               ? `${chapterBlocksWaiting} block${chapterBlocksWaiting === 1 ? "" : "s"} of the plan's own policy and goal text ${chapterBlocksWaiting === 1 ? "is" : "are"} waiting too.`
++              : chapterBlocksWaiting === null ? "The count of waiting chapter text is unavailable. Chapter review remains separate."
+               : "Policy and goal text copied out of a document is handled separately."}{" "}
+             That text goes into a chapter you choose rather than into the plan&apos;s ledger.{" "}
+             <Link href={`/rtp/${cycle.id}/extraction/chapters`} className="underline underline-offset-2">
+@@ -447,13 +498,14 @@ export default async function RtpExtractionReviewPage({ params }: RouteContext)
+           </p>
+         </article>
+ 
+-        <article className="module-section-surface">
++        <article className="module-section-surface" aria-label="Pending numeric proposals">
+           <div className="module-section-header">
+             <div className="module-section-heading">
+-              <h2 className="module-section-title">{describeReconciliationRollup(rollup)}</h2>
++              <h2 className="module-section-title">{queueUnavailable ? "Pending review unavailable" : pending.length ? describeReconciliationRollup(rollup) : "Pending numeric proposals"}</h2>
+               <p className="module-section-description">
+-                Compared against what this plan already records — by name, by period, and by figure.
+-                The comparison is made here in OpenPlan, never by the model that read the document.
++                Reconciliation covers only the proposals displayed on this page, up to {PENDING_REVIEW_PAGE_SIZE} at a time.
++                Compare them against this plan by name, period and figure. Use the next page to continue reviewing.
++                The oldest pending proposals appear first. The list can change as proposals are reviewed.
+               </p>
+             </div>
+             <span className="flex h-11 w-11 items-center justify-center rounded-[0.6rem] border border-border/70 bg-muted/40 text-muted-foreground">
+@@ -461,19 +513,17 @@ export default async function RtpExtractionReviewPage({ params }: RouteContext)
+             </span>
+           </div>
+ 
+-          {runs.length === 0 ? (
+-            runsFailed ? (
++          {queueUnavailable ? (
+               <StateBlock
+                 tone="danger"
+-                title="The readings of this plan's documents could not be listed"
+-                description="This is not a finding that no document has been read for this plan."
++                title={pagination.invalidCursor ? "This pending-review link is invalid" : "This proposal page could not be read completely"}
++                description="The proposals or their source details could not be read, so nothing is listed here. This is not an empty-queue finding. Restart pending review or retry this page."
+               />
+-            ) : (
++          ) : pending.length === 0 ? (
+               <EmptyState
+-                title="No document has been read for this plan yet"
+-                description="Choose a document above and OpenPlan will read it, page by page, and stage what it finds here for you to check."
++                title="No pending numeric proposals on this page"
++                description={pagination.cursor ? "No pending proposals follow this point in the current list. Restart pending review to check earlier work." : "No numeric proposals are waiting in the current list. Chapter text has its own review link above; retained readings appear in history below."}
+               />
+-            )
+           ) : (
+             <div className="space-y-6">
+               {runs.map((run) => {
+@@ -482,8 +532,6 @@ export default async function RtpExtractionReviewPage({ params }: RouteContext)
+                   (candidate) =>
+                     candidate.status === "pending" && candidate.target_kind !== "chapter_block"
+                 );
+-                const saved = runCandidates.filter((candidate) => candidate.status === "accepted").length;
+-                const setAside = runCandidates.filter((candidate) => candidate.status === "rejected").length;
+                 const documentId = documentIdByRunId.get(run.id) ?? null;
+                 const documentHref = documentId
+                   ? `/api/knowledge-base/documents/${documentId}/download`
+@@ -501,6 +549,7 @@ export default async function RtpExtractionReviewPage({ params }: RouteContext)
+                         and conceals how much of it the model got wrong.
+                       */}
+                       <p className="text-xs text-muted-foreground">
++                        Source reading outcome: {" "}
+                         {describeRunOutcome({
+                           status: run.status,
+                           candidateCount: run.candidate_count,
+@@ -509,11 +558,14 @@ export default async function RtpExtractionReviewPage({ params }: RouteContext)
+                         })}
+                       </p>
+                       <p className="text-label text-muted-foreground">
++                        {run.source_method === "manual_retained_page" ? "Manually entered from a retained source page · " : ""}
+                         Read {new Date(run.created_at).toLocaleString("en-US")}
+                         {run.extraction_source === "ocr" ? " · text recognised from a scan" : ""}
+-                        {saved > 0 ? ` · ${saved} saved into the plan` : ""}
+-                        {setAside > 0 ? ` · ${setAside} set aside` : ""}
+                       </p>
++                      {run.source_method === "manual_retained_page" ? <details className="text-xs text-muted-foreground">
++                        <summary>Retained source identity</summary>
++                        <p className="break-all">Version {run.document_extraction_id}<br />Original checksum {run.original_checksum}<br />Content checksum {run.extraction_content_sha256}</p>
++                      </details> : null}
+                     </header>
+ 
+                     {waiting.length === 0 ? (
+@@ -578,6 +630,34 @@ export default async function RtpExtractionReviewPage({ params }: RouteContext)
+               })}
+             </div>
+           )}
++          <nav aria-label="Pending proposal pages" className="mt-4 flex flex-wrap gap-4 text-sm">
++            <Link href={reviewPageHref(cycle.id, null, pagination.historyPage)} className="underline">Restart pending review</Link>
++            {!queueUnavailable && hasMorePending && candidates.length ? <Link
++              href={reviewPageHref(cycle.id, { createdAt: candidates[candidates.length - 1].created_at, id: candidates[candidates.length - 1].id }, pagination.historyPage)}
++              className="underline">Next pending proposals</Link> : null}
++          </nav>
++          {!queueUnavailable ? <p className="mt-2 text-sm text-muted-foreground">
++            {pending.length} proposals displayed. {hasMorePending ? "More pending proposals follow; this is not the complete pending list." : "End of the current pending list. Restart review to check earlier pages."}
++          </p> : null}
++        </article>
++
++        <article className="module-section-surface" aria-label="Reading history">
++          <h2 className="module-section-title">Reading history</h2>
++          <p className="text-sm text-muted-foreground">History page {pagination.historyPage}, up to {READING_HISTORY_PAGE_SIZE} readings, newest first. Pending proposals are reviewed independently above.</p>
++          {historyUnavailable ? <StateBlock tone="danger" title="Reading history is unavailable" description="This history query did not complete or could not confirm its page bounds. It does not establish that no documents have been read." />
++            : historyRuns.length === 0 ? <p>No readings on this history page.</p> : <ul className="mt-3 space-y-3">
++              {historyRuns.map((run) => <li key={run.id} className="border-b pb-2">
++                <p className="font-medium">{firstOf(run.kb_documents)?.title?.trim() || "A document in this library"}</p>
++                <p className="text-sm">{describeRunOutcome({ status: run.status, candidateCount: run.candidate_count, discardedCount: run.discarded_count, failureReason: run.failure_reason })}</p>
++                <p className="text-xs text-muted-foreground">{new Date(run.created_at).toLocaleString("en-US")}{run.source_method === "manual_retained_page" ? " · manual retained-page proposal" : ""}</p>
++              </li>)}
++            </ul>}
++          <nav aria-label="Reading history pages" className="mt-4 flex flex-wrap gap-4 text-sm">
++            {pagination.invalidHistory ? <Link href={reviewPageHref(cycle.id, pagination.cursor)} className="underline">Restart reading history</Link> : null}
++            {!pagination.invalidHistory && pagination.historyPage > 1 ? <Link href={reviewPageHref(cycle.id, pagination.cursor, pagination.historyPage - 1)} className="underline">Newer readings</Link> : null}
++            {hasMoreHistory && pagination.historyPage < MAX_READING_HISTORY_PAGE ? <Link href={reviewPageHref(cycle.id, pagination.cursor, pagination.historyPage + 1)} className="underline">Older readings</Link> : null}
++          </nav>
++          {hasMoreHistory && pagination.historyPage === MAX_READING_HISTORY_PAGE ? <p className="mt-2 text-sm">More history exists beyond this navigation limit. Pending proposals remain reachable through their separate review pages.</p> : null}
+         </article>
+       </div>
+     </section>
+diff --git a/openplan/src/app/api/rtp-cycles/[rtpCycleId]/chapters/[chapterId]/transcribed-blocks/route.ts b/openplan/src/app/api/rtp-cycles/[rtpCycleId]/chapters/[chapterId]/transcribed-blocks/route.ts
+index 9a8a233e4..101755d22 100644
+--- a/openplan/src/app/api/rtp-cycles/[rtpCycleId]/chapters/[chapterId]/transcribed-blocks/route.ts
++++ b/openplan/src/app/api/rtp-cycles/[rtpCycleId]/chapters/[chapterId]/transcribed-blocks/route.ts
+@@ -50,6 +50,8 @@ import { classifyRouteReadFailure } from "@/lib/http/read-outcome";
+ import { isWriteFailure } from "@/lib/http/write-outcome";
+ import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
+ import { authorizeRtpCycleWrite } from "@/lib/rtp/cycle-write-authorization";
++import { readRetainedSourcePage } from "@/lib/rtp/extraction/source-pages";
++import { readAssistantExecutionSource } from "@/lib/assistant/action-approval-server";
+ import {
+   CHAPTER_BLOCK_REFUSAL_SENTENCES,
+   CHAPTER_BLOCK_TARGET_KIND,
+@@ -85,7 +87,7 @@ const stageSchema = z
+ const CANDIDATE_COLUMNS =
+   "id, run_id, target_kind, proposed_json, source_chunk_id, source_page, source_quote, quote_verified, status";
+ 
+-const RUN_COLUMNS = "id, model, kb_document_id, kb_documents(id, title)";
++const RUN_COLUMNS = "id, model, source_method, document_extraction_id, original_checksum, extraction_content_sha256, kb_document_id, kb_documents(id, title)";
+ 
+ const DRAFT_COLUMNS =
+   "id, workspace_id, target_kind, target_id, section_key, draft_markdown, model, grounding_json, grounded_sentence_count, total_sentence_count, facts_hash, status, accepted_markdown, accepted_by, accepted_at, created_by, created_at";
+@@ -235,7 +237,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
+     // The reading this passage came out of: it names the document the citation
+     // has to credit, and the model whose reading produced it.
+     const runResult = candidate.run_id
+-      ? await supabase.from("rtp_extraction_runs").select(RUN_COLUMNS).eq("id", candidate.run_id).maybeSingle()
++      ? await supabase.from("rtp_extraction_runs").select(RUN_COLUMNS).eq("id", candidate.run_id).eq("rtp_cycle_id", rtpCycleId).eq("workspace_id", workspaceId).maybeSingle()
+       : { data: null, error: null };
+ 
+     const runFailure = classifyRouteReadFailure("the reading this passage came from", runResult);
+@@ -253,12 +255,17 @@ export async function POST(request: NextRequest, context: RouteContext) {
+       | {
+           id: string;
+           model: string | null;
++          source_method: string | null;
++          document_extraction_id: string | null;
++          original_checksum: string | null;
++          extraction_content_sha256: string | null;
+           kb_document_id: string | null;
+           kb_documents: { id: string; title: string | null } | Array<{ id: string; title: string | null }> | null;
+         }
+       | null;
+ 
+     const document = firstOf(run?.kb_documents ?? null);
++    if (!run) return NextResponse.json({ error: "The source reading is unavailable. Nothing was staged.", reason: "source_missing" }, { status: 409 });
+     const source: ChapterBlockSource = {
+       kbDocumentId: document?.id ?? run?.kb_document_id ?? null,
+       documentTitle: document?.title ?? null,
+@@ -276,7 +283,16 @@ export async function POST(request: NextRequest, context: RouteContext) {
+                       against the page" on a block nothing checked.
+     */
+     let chunk: { content: string | null } | null = null;
+-    if (candidate.source_chunk_id) {
++    const retainedPage = run?.source_method === "manual_retained_page";
++    if (retainedPage) {
++      if (readAssistantExecutionSource(request) !== "manual") return NextResponse.json({ error: "RTP retained-page chapter placement is not a registered agent write.", reason: "agent_action_not_registered" }, { status: 403 });
++      if (!run?.kb_document_id || !run.document_extraction_id || !candidate.source_page) return NextResponse.json({ error: "The retained source identity is missing.", reason: "source_missing" }, { status: 409 });
++      const pageRead = await readRetainedSourcePage(supabase, { cycleId: rtpCycleId, documentId: run.kb_document_id, extractionId: run.document_extraction_id, page: candidate.source_page });
++      if (!pageRead.ok) return NextResponse.json({ error: pageRead.error, reason: pageRead.reason }, { status: pageRead.status });
++      if (pageRead.page.checksum !== run.original_checksum || pageRead.page.contentSha256 !== run.extraction_content_sha256) return NextResponse.json({ error: "The retained source identity changed. Nothing was staged.", reason: "source_drift" }, { status: 409 });
++      chunk = { content: pageRead.page.text };
++      source.retainedPage = { extractionId: pageRead.page.extractionId, checksum: pageRead.page.checksum, contentSha256: pageRead.page.contentSha256 };
++    } else if (candidate.source_chunk_id) {
+       const chunkResult = await supabase
+         .from("kb_document_chunks")
+         .select("id, content")
+@@ -305,7 +321,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
+         source_quote: candidate.source_quote,
+         quote_verified: candidate.quote_verified,
+       },
+-      chunk
++      chunk,
++      retainedPage ? "retained_page" : "chunk"
+     );
+ 
+     if (!verification.ok) {
+@@ -351,7 +368,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
+         target_id: chapter.id,
+         section_key: null,
+         draft_markdown: draftMarkdown,
+-        model: run?.model?.trim() || "unrecorded",
++        model: retainedPage ? null : run?.model?.trim() || "unrecorded",
+         grounding_json: grounding,
+         grounded_sentence_count: grounding.grounded_sentence_count,
+         total_sentence_count: grounding.total_sentence_count,
+diff --git a/openplan/src/lib/reports/narrative-drafts.ts b/openplan/src/lib/reports/narrative-drafts.ts
+index 0df51fac2..a60dcc7a1 100644
+--- a/openplan/src/lib/reports/narrative-drafts.ts
++++ b/openplan/src/lib/reports/narrative-drafts.ts
+@@ -54,7 +54,7 @@ export type DocumentNarrativeDraft = {
+   target_id: string;
+   section_key: string | null;
+   draft_markdown: string;
+-  model: string;
++  model: string | null;
+   /** Raw grounding_json; parse with `parseStoredNarrativeGrounding`. */
+   grounding_json: unknown;
+   grounded_sentence_count: number;
+@@ -90,7 +90,11 @@ export function parseStoredDraft(value: unknown): DocumentNarrativeDraft | null
+   }
+   if (typeof record.target_id !== "string") return null;
+   if (typeof record.draft_markdown !== "string") return null;
+-  if (typeof record.model !== "string") return null;
++  const grounding = record.grounding_json && typeof record.grounding_json === "object"
++    ? record.grounding_json as Record<string, unknown> : null;
++  const manualCopy = record.target_kind === "rtp_chapter" && grounding?.mode === "transcription"
++    && grounding.source_method === "manual_retained_page" && grounding.chunk_recheck === "retained_page_matched";
++  if (typeof record.model !== "string" && !(record.model === null && manualCopy)) return null;
+   if (typeof record.facts_hash !== "string") return null;
+   if (
+     typeof record.status !== "string" ||
+@@ -108,7 +112,7 @@ export function parseStoredDraft(value: unknown): DocumentNarrativeDraft | null
+     target_id: record.target_id,
+     section_key: asStringOrNull(record.section_key),
+     draft_markdown: record.draft_markdown,
+-    model: record.model,
++    model: record.model as string | null,
+     grounding_json: record.grounding_json ?? null,
+     grounded_sentence_count: record.grounded_sentence_count,
+     total_sentence_count: record.total_sentence_count,
+@@ -329,19 +333,20 @@ export function buildAcceptedSectionNarratives(
+   rows: unknown[],
+   computeCurrentFactsHash: (sectionKey: string) => string
+ ): AcceptedSectionNarrative[] {
+-  const latestBySection = new Map<string, DocumentNarrativeDraft>();
++  const latestBySection = new Map<string, DocumentNarrativeDraft & { model: string }>();
+ 
+   for (const row of rows) {
+     const draft = parseStoredDraft(row);
+     if (!draft) continue;
+     if (draft.target_kind !== "report_section" || !draft.section_key) continue;
++    if (draft.model === null) continue;
+     if (draft.status !== "accepted") continue;
+ 
+     const existing = latestBySection.get(draft.section_key);
+     const draftAcceptedAt = draft.accepted_at ? new Date(draft.accepted_at).getTime() : 0;
+     const existingAcceptedAt = existing?.accepted_at ? new Date(existing.accepted_at).getTime() : -1;
+     if (!existing || draftAcceptedAt >= existingAcceptedAt) {
+-      latestBySection.set(draft.section_key, draft);
++      latestBySection.set(draft.section_key, { ...draft, model: draft.model });
+     }
+   }
+ 
+diff --git a/openplan/src/lib/rtp/extraction/chapter-blocks.ts b/openplan/src/lib/rtp/extraction/chapter-blocks.ts
+index c00d413e4..7d81158e8 100644
+--- a/openplan/src/lib/rtp/extraction/chapter-blocks.ts
++++ b/openplan/src/lib/rtp/extraction/chapter-blocks.ts
+@@ -83,6 +83,7 @@ export const CHAPTER_BLOCK_REFUSAL_REASONS = [
+   "text_too_long",
+   "not_a_verbatim_copy",
+   "quote_not_in_page",
++  "retained_page_missing",
+ ] as const;
+ 
+ export type ChapterBlockRefusalReason = (typeof CHAPTER_BLOCK_REFUSAL_REASONS)[number];
+@@ -92,6 +93,7 @@ export type ChapterBlockRefusalReason = (typeof CHAPTER_BLOCK_REFUSAL_REASONS)[n
+  * needs. None of them apologises: a refused block is this feature working.
+  */
+ export const CHAPTER_BLOCK_REFUSAL_SENTENCES: Record<ChapterBlockRefusalReason, string> = {
++  retained_page_missing: "The selected retained source page is unavailable. Nothing was staged. Reopen that version before retrying.",
+   not_a_chapter_block:
+     "This passage was copied out of the document as something other than chapter text, so it cannot be staged as chapter text.",
+   quote_unverified:
+@@ -127,7 +129,7 @@ export type StoredChapterBlockCandidate = {
+  * changed. The distinction is recorded on the draft so the difference survives
+  * to whoever reads it later.
+  */
+-export type ChapterBlockChunkRecheck = "matched" | "chunk_no_longer_stored";
++export type ChapterBlockChunkRecheck = "matched" | "chunk_no_longer_stored" | "retained_page_matched";
+ 
+ export type VerifiedChapterBlock = {
+   candidateId: string;
+@@ -159,8 +161,10 @@ function readProposedText(proposedJson: unknown): string | null {
+  */
+ export function verifyStoredChapterBlock(
+   candidate: StoredChapterBlockCandidate,
+-  chunk: { content: string | null } | null
++  chunk: { content: string | null } | null,
++  sourceVariant: "chunk" | "retained_page" = "chunk"
+ ): ChapterBlockVerification {
++  if (sourceVariant === "retained_page" && !chunk) return { ok: false, reason: "retained_page_missing" };
+   if (candidate.target_kind !== CHAPTER_BLOCK_TARGET_KIND) {
+     return { ok: false, reason: "not_a_chapter_block" };
+   }
+@@ -194,7 +198,7 @@ export function verifyStoredChapterBlock(
+     if (!passage || !passage.includes(quote)) {
+       return { ok: false, reason: "quote_not_in_page" };
+     }
+-    chunkRecheck = "matched";
++    chunkRecheck = sourceVariant === "retained_page" ? "retained_page_matched" : "matched";
+   }
+ 
+   return {
+@@ -207,6 +211,7 @@ export function verifyStoredChapterBlock(
+ export type ChapterBlockSource = {
+   kbDocumentId: string | null;
+   documentTitle: string | null;
++  retainedPage?: { extractionId: string; checksum: string; contentSha256: string };
+ };
+ 
+ function citationRecord(block: VerifiedChapterBlock, source: ChapterBlockSource): TranscriptionRecord {
+@@ -272,6 +277,8 @@ export function renderTranscribedChapterBlock(
+  */
+ export type TranscribedChapterGrounding = {
+   mode: "transcription";
++  source_method?: "manual_retained_page";
++  retained_source?: { extractionId: string; checksum: string; contentSha256: string };
+   verbatim: true;
+   extraction_candidate_id: string;
+   kb_document_id: string | null;
+@@ -302,6 +309,7 @@ export function buildTranscribedChapterGrounding(
+   return {
+     mode: "transcription",
+     verbatim: true,
++    ...(source.retainedPage ? { source_method: "manual_retained_page" as const, retained_source: source.retainedPage } : {}),
+     extraction_candidate_id: block.candidateId,
+     kb_document_id: source.kbDocumentId,
+     document_title: source.documentTitle,
+@@ -310,7 +318,7 @@ export function buildTranscribedChapterGrounding(
+     chunk_recheck: block.chunkRecheck,
+     grounded_sentence_count: 0,
+     total_sentence_count: 0,
+-    note: TRANSCRIPTION_NOTE,
++    note: source.retainedPage ? "Copied manually from the selected retained document page. Words are checked against its retained text. Source authority, column meaning and OCR accuracy remain for review." : TRANSCRIPTION_NOTE,
+   };
+ }
+ 
+@@ -332,15 +340,22 @@ export function readTranscribedChapterGrounding(
+   if (typeof record.source_page !== "number") return null;
+   if (typeof record.source_quote !== "string") return null;
+   const recheck = record.chunk_recheck;
++  const retained = record.retained_source && typeof record.retained_source === "object"
++    ? record.retained_source as Record<string, unknown> : null;
++  const retainedSource = retained && typeof retained.extractionId === "string" && typeof retained.checksum === "string" && typeof retained.contentSha256 === "string"
++    ? { extractionId: retained.extractionId, checksum: retained.checksum, contentSha256: retained.contentSha256 } : undefined;
++  if (record.source_method === "manual_retained_page" && (!retainedSource || recheck !== "retained_page_matched")) return null;
++  if (recheck === "retained_page_matched" && record.source_method !== "manual_retained_page") return null;
+   return {
+     mode: "transcription",
++    ...(record.source_method === "manual_retained_page" ? { source_method: "manual_retained_page" as const, retained_source: retainedSource } : {}),
+     verbatim: true,
+     extraction_candidate_id: record.extraction_candidate_id,
+     kb_document_id: typeof record.kb_document_id === "string" ? record.kb_document_id : null,
+     document_title: typeof record.document_title === "string" ? record.document_title : null,
+     source_page: record.source_page,
+     source_quote: record.source_quote,
+-    chunk_recheck: recheck === "matched" ? "matched" : "chunk_no_longer_stored",
++    chunk_recheck: recheck === "retained_page_matched" ? "retained_page_matched" : recheck === "matched" ? "matched" : "chunk_no_longer_stored",
+     grounded_sentence_count: 0,
+     total_sentence_count: 0,
+     note: typeof record.note === "string" ? record.note : TRANSCRIPTION_NOTE,
+@@ -381,7 +396,8 @@ export function describeTranscribedChapterDraft(
+       ? " The page it came from is no longer stored the way it was when this was copied, so it could not be checked against the document again."
+       : "";
+ 
+-  return { badge: chip.headline, detail: `${grounding.note}${accepted}${stale}` };
++  const retainedVersion = grounding.retained_source ? ` Retained text version ${grounding.retained_source.extractionId}.` : "";
++  return { badge: chip.headline, detail: `${grounding.note}${retainedVersion}${accepted}${stale}` };
+ }
+ 
+ /**
+@@ -398,6 +414,11 @@ export function transcribedChapterFactsInput(
+   block: VerifiedChapterBlock,
+   source: ChapterBlockSource
+ ): string {
++  if (source.retainedPage) return JSON.stringify([
++    "rtp_chapter_retained_page_transcription_v1", source.kbDocumentId,
++    source.retainedPage.extractionId, source.retainedPage.checksum, source.retainedPage.contentSha256,
++    block.page, block.quote,
++  ]);
+   return JSON.stringify([
+     "rtp_chapter_transcription_v1",
+     source.kbDocumentId ?? "",
+diff --git a/openplan/src/test/rtp-extraction-review-page.test.tsx b/openplan/src/test/rtp-extraction-review-page.test.tsx
+index 6b02ab8fb..9a889c2b1 100644
+--- a/openplan/src/test/rtp-extraction-review-page.test.tsx
++++ b/openplan/src/test/rtp-extraction-review-page.test.tsx
+@@ -40,28 +40,42 @@ vi.mock("next/navigation", () => ({
+ type RecordedRead = {
+   table: string;
+   columns: string;
+-  filters: Array<{ column: string; value: unknown }>;
++  filters: Array<{ column: string; value: unknown; op?: "eq" | "neq" | "in" }>;
+ };
+ 
+ const readLog: RecordedRead[] = [];
+ let tableData: Record<string, unknown>;
+ let tableErrors: Record<string, { message: string }>;
+ 
+-type FakeResult = { data: unknown; error: { message: string } | null };
++type FakeResult = { data: unknown; count: number | null; error: { message: string } | null };
+ 
+-function fakeQuery(tableName: string, record: RecordedRead) {
++function fakeQuery(tableName: string, record: RecordedRead, options?: { count?: string; head?: boolean }) {
++  let start = 0;
++  let end: number | undefined;
+   const resolveResult = (): FakeResult => {
+     const error = tableErrors[tableName];
+-    if (error) return { data: null, error };
++    if (error) return { data: null, count: null, error };
+     const seeded = tableData[tableName];
+-    return { data: seeded === undefined ? [] : seeded, error: null };
++    const rows = Array.isArray(seeded) ? seeded.filter((row: Record<string, unknown>) => record.filters.every((filter) => {
++      // Historical fixtures omit some scoping columns. Dedicated pagination
++      // tests below live in a separate file with complete rows and strict filters.
++      if (!Object.hasOwn(row, filter.column)) return true;
++      if (filter.op === "neq") return row[filter.column] !== filter.value;
++      if (filter.op === "in") return (filter.value as unknown[]).includes(row[filter.column]);
++      return row[filter.column] === filter.value;
++    })) : null;
++    return { data: options?.head ? null : rows ? rows.slice(start, end) : seeded === undefined ? [] : seeded,
++      count: options?.count === "exact" && rows ? rows.length : null, error: null };
+   };
+ 
+   const q: {
+     eq: (column: string, value: unknown) => typeof q;
+     in: (column: string, values: unknown) => typeof q;
++    neq: (column: string, value: unknown) => typeof q;
+     order: () => typeof q;
+-    limit: () => typeof q;
++    limit: (size: number) => typeof q;
++    range: (from: number, to: number) => typeof q;
++    or: () => typeof q;
+     maybeSingle: () => Promise<FakeResult>;
+     then: (resolve: (value: FakeResult) => unknown) => Promise<unknown>;
+   } = {
+@@ -70,11 +84,14 @@ function fakeQuery(tableName: string, record: RecordedRead) {
+       return q;
+     },
+     in: (column, values) => {
+-      record.filters.push({ column, value: values });
++      record.filters.push({ column, value: values, op: "in" });
+       return q;
+     },
++    neq: (column, value) => { record.filters.push({ column, value, op: "neq" }); return q; },
+     order: () => q,
+-    limit: () => q,
++    limit: (size) => { end = size; return q; },
++    range: (from, to) => { start = from; end = to + 1; return q; },
++    or: () => q,
+     maybeSingle: async () => resolveResult(),
+     then: (resolve) => Promise.resolve(resolveResult()).then(resolve),
+   };
+@@ -82,10 +99,10 @@ function fakeQuery(tableName: string, record: RecordedRead) {
+ }
+ 
+ const fromMock = vi.fn((tableName: string) => ({
+-  select: vi.fn((columns: string) => {
++  select: vi.fn((columns: string, options?: { count?: string; head?: boolean }) => {
+     const record: RecordedRead = { table: tableName, columns, filters: [] };
+     readLog.push(record);
+-    return fakeQuery(tableName, record);
++    return fakeQuery(tableName, record, options);
+   }),
+ }));
+ 

@@ -1,0 +1,16 @@
+worktree: t3-c82c3553
+branch: t3/fix-model-run-elapsed-clock
+HEAD: ae3e2f70cf0d759c2a4e1f6b95be8fda7a3e44d2
+HEAD on a remote: yes
+
+On branch t3/fix-model-run-elapsed-clock
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+	modified:   openplan/src/components/models/model-run-manager.tsx
+
+Untracked files:
+  (use "git add <file>..." to include in what will be committed)
+	openplan/src/test/model-run-manager-elapsed-clock.test.tsx
+
+no changes added to commit (use "git add" and/or "git commit -a")

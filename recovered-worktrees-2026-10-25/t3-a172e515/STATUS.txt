@@ -1,0 +1,29 @@
+worktree: t3-a172e515
+branch: t3/guided-baseline-population-worker-image
+HEAD: 7d92c52ba644bd48733540bd2e36888bc93a654f
+HEAD on a remote: yes
+
+On branch t3/guided-baseline-population-worker-image
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+	modified:   .dockerignore
+	modified:   .github/workflows/compact-graph-native.yml
+	modified:   openplan/src/lib/models/common-population-launch.ts
+	modified:   openplan/src/test/common-population-launch.test.ts
+	modified:   openplan/src/test/model-run-common-population-route.test.ts
+	modified:   openplan/src/test/project-comparison-route.test.ts
+	modified:   workers/aequilibrae_worker/DEPLOY.md
+	modified:   workers/aequilibrae_worker/Dockerfile
+	modified:   workers/aequilibrae_worker/fly.push.toml
+	modified:   workers/aequilibrae_worker/fly.toml
+	modified:   workers/aequilibrae_worker/railway.json
+	modified:   workers/aequilibrae_worker/render.yaml
+	modified:   workers/aequilibrae_worker/test_dependency_pins.py
+	modified:   workers/hosted-models/Dockerfile
+
+Untracked files:
+  (use "git add <file>..." to include in what will be committed)
+	workers/aequilibrae_worker/test_population_image_packaging.py
+
+no changes added to commit (use "git add" and/or "git commit -a")

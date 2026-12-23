@@ -1,0 +1,1829 @@
+{
+  "state": "SOURCE_DESIGN_ONLY_NO_OBSERVATIONS_NO_FIXTURE_CODE",
+  "joinedCommit": "6961a8dd6e92ec7787445b54f2357230a3f930d3",
+  "joinedApp": "fa58f935d012d01da7738cc3a3351c51d2804bab",
+  "function": "public.workspace_gis_features_in_query_viewport(uuid,float8,float8,float8,float8,int4)",
+  "sourcePredicate": "2D envelope && over OR windows; not exact geometry intersection",
+  "sourceSnapshot": "One STABLE RETURN QUERY statement; no native concurrency observation",
+  "defaultQueryContext": {"role":"authenticated","actor":"M","roleCaseWire":[170,-10,-170,10],"roleCaseLimit":1000,"validationActor":"M"},
+  "identityRules": {
+    "actors": {
+      "K": "10000001-0000-4000-8000-000000000001",
+      "M": "10000002-0000-4000-8000-000000000001",
+      "N": "10000003-0000-4000-8000-000000000001",
+      "R": "10000004-0000-4000-8000-000000000001"
+    },
+    "actorMeaning": {
+      "K": "Keeper owner of WA/WB; never the measured query role",
+      "M": "WA member, then viewer read case, restored member",
+      "N": "WB member, nonmember of WA",
+      "R": "WA member then actual membership deletion"
+    },
+    "workspaces": {
+      "WA": "20000000-0000-4000-8000-000000000001",
+      "WB": "20000000-0000-4000-8000-000000000002"
+    },
+    "layers": {
+      "LA": "30000000-0000-4000-8000-000000000001",
+      "LB": "30000000-0000-4000-8000-000000000002"
+    },
+    "versionRule": "A/B/C/D/E/F map in that order to UUID 60000000-0000-4000-8000-000000000001 through 000000000006. MISSING is 60000000-0000-4000-8000-000000000099 and must be absent.",
+    "featureRule": "A rows have explicit IDs below. B01=b0000000-0000-4000-8000-000000000001. C01=c0000000-0000-4000-8000-000000000001. E/F IDs use e0000000/f0000000-0000-4000-8000- plus the 12-character zero-padded decimal row number starting at 1. These are predefined literal data rules, independent of RPC output.",
+    "personalWorkspaces": "Four actual generated IDs are unknown before setup; capture per-user owner membership and exact unique slug/synthetic email relation. Do not guess or substitute existing rows.",
+    "emails": "native-viewport-{K|M|N|R}@example.invalid; raw_user_meta_data org_name is Synthetic viewport {K|M|N|R}. No password/token or real Auth request."
+  },
+  "versions": [
+    {
+      "name": "A",
+      "layer": "LA",
+      "workspace": "WA",
+      "version_number": 1,
+      "count": 16
+    },
+    {
+      "name": "B",
+      "layer": "LA",
+      "workspace": "WA",
+      "version_number": 2,
+      "count": 1
+    },
+    {
+      "name": "C",
+      "layer": "LB",
+      "workspace": "WB",
+      "version_number": 1,
+      "count": 1
+    },
+    {
+      "name": "D",
+      "layer": "LA",
+      "workspace": "WA",
+      "version_number": 3,
+      "count": 0
+    },
+    {
+      "name": "E",
+      "layer": "LA",
+      "workspace": "WA",
+      "version_number": 4,
+      "count": 1000
+    },
+    {
+      "name": "F",
+      "layer": "LA",
+      "workspace": "WA",
+      "version_number": 5,
+      "count": 1001
+    }
+  ],
+  "mainFeatures": [
+    {
+      "name": "A01",
+      "id": "a0000000-0000-4000-8000-000000000001",
+      "feature_index": 40,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          175,
+          0
+        ]
+      },
+      "properties": {
+        "fixture": "A01",
+        "public_label": "Synthetic A01",
+        "private_note": "Synthetic non-public attribute; SQL returns raw properties, public projection remains a loader boundary."
+      }
+    },
+    {
+      "name": "A02",
+      "id": "a0000000-0000-4000-8000-000000000002",
+      "feature_index": 10,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -175,
+          0
+        ]
+      },
+      "properties": {
+        "fixture": "A02",
+        "public_label": "Synthetic A02",
+        "private_note": "Synthetic non-public attribute; SQL returns raw properties, public projection remains a loader boundary."
+      }
+    },
+    {
+      "name": "A03",
+      "id": "a0000000-0000-4000-8000-000000000003",
+      "feature_index": 70,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          180,
+          0
+        ]
+      },
+      "properties": {
+        "fixture": "A03",
+        "public_label": "Synthetic A03",
+        "private_note": "Synthetic non-public attribute; SQL returns raw properties, public projection remains a loader boundary."
+      }
+    },
+    {
+      "name": "A04",
+      "id": "a0000000-0000-4000-8000-000000000004",
+      "feature_index": 20,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -180,
+          0
+        ]
+      },
+      "properties": {
+        "fixture": "A04",
+        "public_label": "Synthetic A04",
+        "private_note": "Synthetic non-public attribute; SQL returns raw properties, public projection remains a loader boundary."
+      }
+    },
+    {
+      "name": "A05",
+      "id": "a0000000-0000-4000-8000-000000000005",
+      "feature_index": 90,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0,
+          0
+        ]
+      },
+      "properties": {
+        "fixture": "A05",
+        "public_label": "Synthetic A05",
+        "private_note": "Synthetic non-public attribute; SQL returns raw properties, public projection remains a loader boundary."
+      }
+    },
+    {
+      "name": "A06",
+      "id": "a0000000-0000-4000-8000-000000000006",
+      "feature_index": 30,
+      "geometry": {
+        "type": "MultiPoint",
+        "coordinates": [
+          [
+            -179,
+            0
+          ],
+          [
+            179,
+            0
+          ]
+        ]
+      },
+      "properties": {
+        "fixture": "A06",
+        "public_label": "Synthetic A06",
+        "private_note": "Synthetic non-public attribute; SQL returns raw properties, public projection remains a loader boundary."
+      }
+    },
+    {
+      "name": "A07",
+      "id": "a0000000-0000-4000-8000-000000000007",
+      "feature_index": 60,
+      "geometry": {
+        "type": "MultiPoint",
+        "coordinates": [
+          [
+            -20,
+            0
+          ],
+          [
+            20,
+            0
+          ]
+        ]
+      },
+      "properties": {
+        "fixture": "A07",
+        "public_label": "Synthetic A07",
+        "private_note": "Synthetic non-public attribute; SQL returns raw properties, public projection remains a loader boundary."
+      }
+    },
+    {
+      "name": "A08",
+      "id": "a0000000-0000-4000-8000-000000000008",
+      "feature_index": 50,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          175,
+          0
+        ]
+      },
+      "properties": {
+        "fixture": "A08",
+        "public_label": "Synthetic A08",
+        "private_note": "Synthetic non-public attribute; SQL returns raw properties, public projection remains a loader boundary."
+      }
+    },
+    {
+      "name": "A09",
+      "id": "a0000000-0000-4000-8000-000000000009",
+      "feature_index": 80,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          175,
+          20
+        ]
+      },
+      "properties": {
+        "fixture": "A09",
+        "public_label": "Synthetic A09",
+        "private_note": "Synthetic non-public attribute; SQL returns raw properties, public projection remains a loader boundary."
+      }
+    },
+    {
+      "name": "A10",
+      "id": "a0000000-0000-4000-8000-000000000010",
+      "feature_index": 100,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          175,
+          -10
+        ]
+      },
+      "properties": {
+        "fixture": "A10",
+        "public_label": "Synthetic A10",
+        "private_note": "Synthetic non-public attribute; SQL returns raw properties, public projection remains a loader boundary."
+      }
+    },
+    {
+      "name": "A11",
+      "id": "a0000000-0000-4000-8000-000000000011",
+      "feature_index": 110,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          175,
+          10
+        ]
+      },
+      "properties": {
+        "fixture": "A11",
+        "public_label": "Synthetic A11",
+        "private_note": "Synthetic non-public attribute; SQL returns raw properties, public projection remains a loader boundary."
+      }
+    },
+    {
+      "name": "A12",
+      "id": "a0000000-0000-4000-8000-000000000012",
+      "feature_index": 120,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -160,
+          0
+        ]
+      },
+      "properties": {
+        "fixture": "A12",
+        "public_label": "Synthetic A12",
+        "private_note": "Synthetic non-public attribute; SQL returns raw properties, public projection remains a loader boundary."
+      }
+    },
+    {
+      "name": "A13",
+      "id": "a0000000-0000-4000-8000-000000000013",
+      "feature_index": 130,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0,
+          90
+        ]
+      },
+      "properties": {
+        "fixture": "A13",
+        "public_label": "Synthetic A13",
+        "private_note": "Synthetic non-public attribute; SQL returns raw properties, public projection remains a loader boundary."
+      }
+    },
+    {
+      "name": "A14",
+      "id": "a0000000-0000-4000-8000-000000000014",
+      "feature_index": 140,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0,
+          -90
+        ]
+      },
+      "properties": {
+        "fixture": "A14",
+        "public_label": "Synthetic A14",
+        "private_note": "Synthetic non-public attribute; SQL returns raw properties, public projection remains a loader boundary."
+      }
+    },
+    {
+      "name": "A15",
+      "id": "a0000000-0000-4000-8000-000000000015",
+      "feature_index": 150,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          170,
+          0
+        ]
+      },
+      "properties": {
+        "fixture": "A15",
+        "public_label": "Synthetic A15",
+        "private_note": "Synthetic non-public attribute; SQL returns raw properties, public projection remains a loader boundary."
+      }
+    },
+    {
+      "name": "A16",
+      "id": "a0000000-0000-4000-8000-000000000016",
+      "feature_index": 160,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -170,
+          0
+        ]
+      },
+      "properties": {
+        "fixture": "A16",
+        "public_label": "Synthetic A16",
+        "private_note": "Synthetic non-public attribute; SQL returns raw properties, public projection remains a loader boundary."
+      }
+    }
+  ],
+  "otherFeatures": [
+    {
+      "name": "B01",
+      "version": "B",
+      "feature_index": 0,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          175,
+          0
+        ]
+      },
+      "properties": {
+        "fixture": "B01"
+      }
+    },
+    {
+      "name": "C01",
+      "version": "C",
+      "feature_index": 0,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          175,
+          0
+        ]
+      },
+      "properties": {
+        "fixture": "C01"
+      }
+    }
+  ],
+  "capCohorts": [
+    {
+      "name": "E",
+      "first": 1,
+      "last": 1000,
+      "feature_index": "row number minus 1",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          175,
+          0
+        ]
+      },
+      "properties": "object with fixture E plus exact row number"
+    },
+    {
+      "name": "F",
+      "first": 1,
+      "last": 1001,
+      "feature_index": "row number minus 1",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          175,
+          0
+        ]
+      },
+      "properties": "object with fixture F plus exact row number"
+    }
+  ],
+  "fixtureTotals": {
+    "authUsers": 4,
+    "generatedPersonalWorkspaces": 4,
+    "explicitWorkspaces": 2,
+    "initialMemberships": 9,
+    "membershipsAfterRevoke": 8,
+    "layers": 2,
+    "versions": 6,
+    "features": 2019,
+    "totalInitialRowsAcrossSixWrittenTables": 2046,
+    "contractSourceChanges": 0,
+    "contractBaselines": 0,
+    "projects": 0,
+    "layerReferences": 0,
+    "planRows": 0
+  },
+  "setupFields": {
+    "layer": "id/workspace_id/name/created_by=K; project_id=NULL; current_version_id=NULL initially; authentic defaults for color/opacity/width/visibility/sort/archive/timestamps. Current pointers set to ready A/C later.",
+    "version": "Explicit id/layer/workspace/version_number; geojson, synthetic-{name}.geojson, source_byte_size=0 (declared synthetic geometry data, no retained upload), srs_authority=EPSG/srs_code=4326/srs_name=WGS84/srs_basis=geojson_rfc7946_default; reprojection_engine=none; asserted/acknowledgement/storage fields NULL; geometry_kinds matches declared types; attribute_fields=[]; declared/source counts exact; dropped=0/truncated=false; receiving with feature_count=0. Insert exact features then update actual intended count and finalize once. Actual hash trigger computes hash, do not supply a fake hash. Finalized_at fixed synthetic 2099-01-01T00:00:00Z.",
+    "feature": "Explicit id/version/layer/workspace/index/geom/properties. Geometry declared above, SRID4326, no normalization/repair. No UPDATE of finalized features.",
+    "workspace": "Synthetic name and unique slug; no home geography, project or jurisdiction selection. Preserve current defaults and NULL time_zone.",
+    "membership": "K owner WA/WB; M member WA; N member WB; R member WA; four generated personal owner rows. R deletion is nonowner deletion; no last-owner demotion."
+  },
+  "nativeGeometryCases": [
+    {
+      "name": "ordinary-envelope-gap",
+      "version": "A",
+      "wire": [
+        -5,
+        -5,
+        5,
+        5
+      ],
+      "limit": 1000,
+      "expected": {
+        "matched_count": 3,
+        "orderedIDs": [
+          "A06",
+          "A07",
+          "A05"
+        ],
+        "sentinel": false,
+        "rows": 3,
+        "allDrawFieldsNull": false
+      }
+    },
+    {
+      "name": "wrapped-union-once",
+      "version": "A",
+      "wire": [
+        170,
+        -10,
+        -170,
+        10
+      ],
+      "limit": 1000,
+      "expected": {
+        "matched_count": 10,
+        "orderedIDs": [
+          "A02",
+          "A04",
+          "A06",
+          "A01",
+          "A08",
+          "A03",
+          "A10",
+          "A11",
+          "A15",
+          "A16"
+        ],
+        "sentinel": false,
+        "rows": 10,
+        "allDrawFieldsNull": false
+      }
+    },
+    {
+      "name": "worldcopy-170-190-wire",
+      "version": "A",
+      "wire": [
+        170,
+        -10,
+        -170,
+        10
+      ],
+      "limit": 1000,
+      "expected": {
+        "matched_count": 10,
+        "orderedIDs": [
+          "A02",
+          "A04",
+          "A06",
+          "A01",
+          "A08",
+          "A03",
+          "A10",
+          "A11",
+          "A15",
+          "A16"
+        ],
+        "sentinel": false,
+        "rows": 10,
+        "allDrawFieldsNull": false
+      },
+      "cameraDataOnly": [
+        170,
+        -10,
+        190,
+        10
+      ]
+    },
+    {
+      "name": "worldcopy-190-210-wire",
+      "version": "A",
+      "wire": [
+        -170,
+        -10,
+        -150,
+        10
+      ],
+      "limit": 1000,
+      "expected": {
+        "matched_count": 3,
+        "orderedIDs": [
+          "A06",
+          "A12",
+          "A16"
+        ],
+        "sentinel": false,
+        "rows": 3,
+        "allDrawFieldsNull": false
+      },
+      "cameraDataOnly": [
+        190,
+        -10,
+        210,
+        10
+      ]
+    },
+    {
+      "name": "positive-seam-view",
+      "version": "A",
+      "wire": [
+        170,
+        -1,
+        180,
+        1
+      ],
+      "limit": 1000,
+      "expected": {
+        "matched_count": 6,
+        "orderedIDs": [
+          "A04",
+          "A06",
+          "A01",
+          "A08",
+          "A03",
+          "A15"
+        ],
+        "sentinel": false,
+        "rows": 6,
+        "allDrawFieldsNull": false
+      }
+    },
+    {
+      "name": "positive-seam-east-alias",
+      "version": "A",
+      "wire": [
+        170,
+        -1,
+        -180,
+        1
+      ],
+      "limit": 1000,
+      "expected": {
+        "matched_count": 6,
+        "orderedIDs": [
+          "A04",
+          "A06",
+          "A01",
+          "A08",
+          "A03",
+          "A15"
+        ],
+        "sentinel": false,
+        "rows": 6,
+        "allDrawFieldsNull": false
+      }
+    },
+    {
+      "name": "negative-seam-view",
+      "version": "A",
+      "wire": [
+        -180,
+        -1,
+        -170,
+        1
+      ],
+      "limit": 1000,
+      "expected": {
+        "matched_count": 5,
+        "orderedIDs": [
+          "A02",
+          "A04",
+          "A06",
+          "A03",
+          "A16"
+        ],
+        "sentinel": false,
+        "rows": 5,
+        "allDrawFieldsNull": false
+      }
+    },
+    {
+      "name": "negative-seam-west-alias",
+      "version": "A",
+      "wire": [
+        180,
+        -1,
+        -170,
+        1
+      ],
+      "limit": 1000,
+      "expected": {
+        "matched_count": 5,
+        "orderedIDs": [
+          "A02",
+          "A04",
+          "A06",
+          "A03",
+          "A16"
+        ],
+        "sentinel": false,
+        "rows": 5,
+        "allDrawFieldsNull": false
+      }
+    },
+    {
+      "name": "latitude-excludes-equatorial-features",
+      "version": "A",
+      "wire": [
+        170,
+        15,
+        180,
+        25
+      ],
+      "limit": 1000,
+      "expected": {
+        "matched_count": 1,
+        "orderedIDs": [
+          "A09"
+        ],
+        "sentinel": false,
+        "rows": 1,
+        "allDrawFieldsNull": false
+      }
+    },
+    {
+      "name": "full-world-includes-both-poles",
+      "version": "A",
+      "wire": [
+        -180,
+        -90,
+        180,
+        90
+      ],
+      "limit": 1000,
+      "expected": {
+        "matched_count": 16,
+        "orderedIDs": [
+          "A02",
+          "A04",
+          "A06",
+          "A01",
+          "A08",
+          "A07",
+          "A03",
+          "A09",
+          "A05",
+          "A10",
+          "A11",
+          "A12",
+          "A13",
+          "A14",
+          "A15",
+          "A16"
+        ],
+        "sentinel": false,
+        "rows": 16,
+        "allDrawFieldsNull": false
+      }
+    },
+    {
+      "name": "full-world-keeps-latitude",
+      "version": "A",
+      "wire": [
+        -180,
+        -1,
+        180,
+        1
+      ],
+      "limit": 1000,
+      "expected": {
+        "matched_count": 11,
+        "orderedIDs": [
+          "A02",
+          "A04",
+          "A06",
+          "A01",
+          "A08",
+          "A07",
+          "A03",
+          "A05",
+          "A12",
+          "A15",
+          "A16"
+        ],
+        "sentinel": false,
+        "rows": 11,
+        "allDrawFieldsNull": false
+      },
+      "cameraDataOnly": [
+        -540,
+        -1,
+        540,
+        1
+      ]
+    },
+    {
+      "name": "north-pole-boundary",
+      "version": "A",
+      "wire": [
+        -5,
+        80,
+        5,
+        90
+      ],
+      "limit": 1000,
+      "expected": {
+        "matched_count": 1,
+        "orderedIDs": [
+          "A13"
+        ],
+        "sentinel": false,
+        "rows": 1,
+        "allDrawFieldsNull": false
+      }
+    },
+    {
+      "name": "south-pole-boundary",
+      "version": "A",
+      "wire": [
+        -5,
+        -90,
+        5,
+        -80
+      ],
+      "limit": 1000,
+      "expected": {
+        "matched_count": 1,
+        "orderedIDs": [
+          "A14"
+        ],
+        "sentinel": false,
+        "rows": 1,
+        "allDrawFieldsNull": false
+      }
+    },
+    {
+      "name": "empty-view",
+      "version": "A",
+      "wire": [
+        40,
+        40,
+        50,
+        50
+      ],
+      "limit": 1000,
+      "expected": {
+        "matched_count": 0,
+        "orderedIDs": [],
+        "sentinel": true,
+        "rows": 1,
+        "allDrawFieldsNull": true
+      }
+    },
+    {
+      "name": "empty-version",
+      "version": "D",
+      "wire": [
+        170,
+        -10,
+        -170,
+        10
+      ],
+      "limit": 1000,
+      "expected": {
+        "matched_count": 0,
+        "orderedIDs": [],
+        "sentinel": true,
+        "rows": 1,
+        "allDrawFieldsNull": true
+      }
+    },
+    {
+      "name": "missing-version",
+      "version": "MISSING",
+      "wire": [
+        170,
+        -10,
+        -170,
+        10
+      ],
+      "limit": 1000,
+      "expected": {
+        "matched_count": 0,
+        "orderedIDs": [],
+        "sentinel": true,
+        "rows": 1,
+        "allDrawFieldsNull": true
+      }
+    },
+    {
+      "name": "zero-limit-positive-count",
+      "version": "A",
+      "wire": [
+        170,
+        -10,
+        -170,
+        10
+      ],
+      "limit": 0,
+      "expected": {
+        "matched_count": 10,
+        "orderedIDs": [],
+        "sentinel": true,
+        "rows": 1,
+        "allDrawFieldsNull": true
+      }
+    },
+    {
+      "name": "zero-limit-zero-count",
+      "version": "D",
+      "wire": [
+        170,
+        -10,
+        -170,
+        10
+      ],
+      "limit": 0,
+      "expected": {
+        "matched_count": 0,
+        "orderedIDs": [],
+        "sentinel": true,
+        "rows": 1,
+        "allDrawFieldsNull": true
+      }
+    },
+    {
+      "name": "same-workspace-other-version",
+      "version": "B",
+      "wire": [
+        170,
+        -10,
+        -170,
+        10
+      ],
+      "limit": 1000,
+      "expected": {
+        "matched_count": 1,
+        "orderedIDs": [
+          "B01"
+        ],
+        "sentinel": false,
+        "rows": 1,
+        "allDrawFieldsNull": false
+      }
+    },
+    {
+      "name": "cap1000-draw-all",
+      "version": "E",
+      "wire": [
+        170,
+        -10,
+        -170,
+        10
+      ],
+      "limit": 1000,
+      "expected": {
+        "matched_count": 1000,
+        "orderedIDRange": {
+          "cohort": "E",
+          "first": 1,
+          "last": 1000,
+          "step": 1
+        },
+        "sentinel": false,
+        "rows": 1000,
+        "allDrawFieldsNull": false
+      }
+    },
+    {
+      "name": "cap1001-draw-none",
+      "version": "F",
+      "wire": [
+        170,
+        -10,
+        -170,
+        10
+      ],
+      "limit": 1000,
+      "expected": {
+        "matched_count": 1001,
+        "orderedIDs": [],
+        "sentinel": true,
+        "rows": 1,
+        "allDrawFieldsNull": true
+      }
+    },
+    {
+      "name": "cap1001-with-limit1001",
+      "version": "F",
+      "wire": [
+        170,
+        -10,
+        -170,
+        10
+      ],
+      "limit": 1001,
+      "expected": {
+        "matched_count": 1001,
+        "orderedIDRange": {
+          "cohort": "F",
+          "first": 1,
+          "last": 1001,
+          "step": 1
+        },
+        "sentinel": false,
+        "rows": 1001,
+        "allDrawFieldsNull": false
+      }
+    },
+    {
+      "name": "cap1000-limit999",
+      "version": "E",
+      "wire": [
+        170,
+        -10,
+        -170,
+        10
+      ],
+      "limit": 999,
+      "expected": {
+        "matched_count": 1000,
+        "orderedIDs": [],
+        "sentinel": true,
+        "rows": 1,
+        "allDrawFieldsNull": true
+      }
+    },
+    {
+      "name": "smaller-limit500-sql-only",
+      "version": "E",
+      "wire": [
+        170,
+        -10,
+        -170,
+        10
+      ],
+      "limit": 500,
+      "expected": {
+        "matched_count": 1000,
+        "orderedIDs": [],
+        "sentinel": true,
+        "rows": 1,
+        "allDrawFieldsNull": true
+      }
+    },
+    {
+      "name": "legacy-bbox-ordinary-compatibility",
+      "version": "A",
+      "wire": [
+        -5,
+        -5,
+        5,
+        5
+      ],
+      "limit": 1000,
+      "expected": {
+        "matched_count": 3,
+        "orderedIDs": [
+          "A06",
+          "A07",
+          "A05"
+        ],
+        "sentinel": false,
+        "rows": 3,
+        "allDrawFieldsNull": false
+      },
+      "function": "workspace_gis_features_in_bbox",
+      "scope": "One ordinary result and unchanged definition/ACL only, not new wrapped semantics."
+    }
+  ],
+  "geometryCaseCount": 25,
+  "validationCases": [
+    {
+      "name": "null-version",
+      "base": {
+        "version": "A",
+        "west": 170,
+        "south": -10,
+        "east": -170,
+        "north": 10,
+        "limit": 1000
+      },
+      "changes": {
+        "version": null
+      },
+      "expectedSQLSTATE": "22023",
+      "expectedMessage": "Invalid canonical WGS84 query viewport or draw limit",
+      "basis": "Source inference only; future native observation unknown."
+    },
+    {
+      "name": "null-west",
+      "base": {
+        "version": "A",
+        "west": 170,
+        "south": -10,
+        "east": -170,
+        "north": 10,
+        "limit": 1000
+      },
+      "changes": {
+        "west": null
+      },
+      "expectedSQLSTATE": "22023",
+      "expectedMessage": "Invalid canonical WGS84 query viewport or draw limit",
+      "basis": "Source inference only; future native observation unknown."
+    },
+    {
+      "name": "null-south",
+      "base": {
+        "version": "A",
+        "west": 170,
+        "south": -10,
+        "east": -170,
+        "north": 10,
+        "limit": 1000
+      },
+      "changes": {
+        "south": null
+      },
+      "expectedSQLSTATE": "22023",
+      "expectedMessage": "Invalid canonical WGS84 query viewport or draw limit",
+      "basis": "Source inference only; future native observation unknown."
+    },
+    {
+      "name": "null-east",
+      "base": {
+        "version": "A",
+        "west": 170,
+        "south": -10,
+        "east": -170,
+        "north": 10,
+        "limit": 1000
+      },
+      "changes": {
+        "east": null
+      },
+      "expectedSQLSTATE": "22023",
+      "expectedMessage": "Invalid canonical WGS84 query viewport or draw limit",
+      "basis": "Source inference only; future native observation unknown."
+    },
+    {
+      "name": "null-north",
+      "base": {
+        "version": "A",
+        "west": 170,
+        "south": -10,
+        "east": -170,
+        "north": 10,
+        "limit": 1000
+      },
+      "changes": {
+        "north": null
+      },
+      "expectedSQLSTATE": "22023",
+      "expectedMessage": "Invalid canonical WGS84 query viewport or draw limit",
+      "basis": "Source inference only; future native observation unknown."
+    },
+    {
+      "name": "null-limit",
+      "base": {
+        "version": "A",
+        "west": 170,
+        "south": -10,
+        "east": -170,
+        "north": 10,
+        "limit": 1000
+      },
+      "changes": {
+        "limit": null
+      },
+      "expectedSQLSTATE": "22023",
+      "expectedMessage": "Invalid canonical WGS84 query viewport or draw limit",
+      "basis": "Source inference only; future native observation unknown."
+    },
+    {
+      "name": "west-NaN",
+      "base": {
+        "version": "A",
+        "west": 170,
+        "south": -10,
+        "east": -170,
+        "north": 10,
+        "limit": 1000
+      },
+      "changes": {
+        "west": {
+          "typedFloat8": "NaN"
+        }
+      },
+      "expectedSQLSTATE": "22023",
+      "expectedMessage": "Invalid canonical WGS84 query viewport or draw limit",
+      "basis": "Source inference only; future native observation unknown."
+    },
+    {
+      "name": "west-Infinity",
+      "base": {
+        "version": "A",
+        "west": 170,
+        "south": -10,
+        "east": -170,
+        "north": 10,
+        "limit": 1000
+      },
+      "changes": {
+        "west": {
+          "typedFloat8": "Infinity"
+        }
+      },
+      "expectedSQLSTATE": "22023",
+      "expectedMessage": "Invalid canonical WGS84 query viewport or draw limit",
+      "basis": "Source inference only; future native observation unknown."
+    },
+    {
+      "name": "west--Infinity",
+      "base": {
+        "version": "A",
+        "west": 170,
+        "south": -10,
+        "east": -170,
+        "north": 10,
+        "limit": 1000
+      },
+      "changes": {
+        "west": {
+          "typedFloat8": "-Infinity"
+        }
+      },
+      "expectedSQLSTATE": "22023",
+      "expectedMessage": "Invalid canonical WGS84 query viewport or draw limit",
+      "basis": "Source inference only; future native observation unknown."
+    },
+    {
+      "name": "south-NaN",
+      "base": {
+        "version": "A",
+        "west": 170,
+        "south": -10,
+        "east": -170,
+        "north": 10,
+        "limit": 1000
+      },
+      "changes": {
+        "south": {
+          "typedFloat8": "NaN"
+        }
+      },
+      "expectedSQLSTATE": "22023",
+      "expectedMessage": "Invalid canonical WGS84 query viewport or draw limit",
+      "basis": "Source inference only; future native observation unknown."
+    },
+    {
+      "name": "south-Infinity",
+      "base": {
+        "version": "A",
+        "west": 170,
+        "south": -10,
+        "east": -170,
+        "north": 10,
+        "limit": 1000
+      },
+      "changes": {
+        "south": {
+          "typedFloat8": "Infinity"
+        }
+      },
+      "expectedSQLSTATE": "22023",
+      "expectedMessage": "Invalid canonical WGS84 query viewport or draw limit",
+      "basis": "Source inference only; future native observation unknown."
+    },
+    {
+      "name": "south--Infinity",
+      "base": {
+        "version": "A",
+        "west": 170,
+        "south": -10,
+        "east": -170,
+        "north": 10,
+        "limit": 1000
+      },
+      "changes": {
+        "south": {
+          "typedFloat8": "-Infinity"
+        }
+      },
+      "expectedSQLSTATE": "22023",
+      "expectedMessage": "Invalid canonical WGS84 query viewport or draw limit",
+      "basis": "Source inference only; future native observation unknown."
+    },
+    {
+      "name": "east-NaN",
+      "base": {
+        "version": "A",
+        "west": 170,
+        "south": -10,
+        "east": -170,
+        "north": 10,
+        "limit": 1000
+      },
+      "changes": {
+        "east": {
+          "typedFloat8": "NaN"
+        }
+      },
+      "expectedSQLSTATE": "22023",
+      "expectedMessage": "Invalid canonical WGS84 query viewport or draw limit",
+      "basis": "Source inference only; future native observation unknown."
+    },
+    {
+      "name": "east-Infinity",
+      "base": {
+        "version": "A",
+        "west": 170,
+        "south": -10,
+        "east": -170,
+        "north": 10,
+        "limit": 1000
+      },
+      "changes": {
+        "east": {
+          "typedFloat8": "Infinity"
+        }
+      },
+      "expectedSQLSTATE": "22023",
+      "expectedMessage": "Invalid canonical WGS84 query viewport or draw limit",
+      "basis": "Source inference only; future native observation unknown."
+    },
+    {
+      "name": "east--Infinity",
+      "base": {
+        "version": "A",
+        "west": 170,
+        "south": -10,
+        "east": -170,
+        "north": 10,
+        "limit": 1000
+      },
+      "changes": {
+        "east": {
+          "typedFloat8": "-Infinity"
+        }
+      },
+      "expectedSQLSTATE": "22023",
+      "expectedMessage": "Invalid canonical WGS84 query viewport or draw limit",
+      "basis": "Source inference only; future native observation unknown."
+    },
+    {
+      "name": "north-NaN",
+      "base": {
+        "version": "A",
+        "west": 170,
+        "south": -10,
+        "east": -170,
+        "north": 10,
+        "limit": 1000
+      },
+      "changes": {
+        "north": {
+          "typedFloat8": "NaN"
+        }
+      },
+      "expectedSQLSTATE": "22023",
+      "expectedMessage": "Invalid canonical WGS84 query viewport or draw limit",
+      "basis": "Source inference only; future native observation unknown."
+    },
+    {
+      "name": "north-Infinity",
+      "base": {
+        "version": "A",
+        "west": 170,
+        "south": -10,
+        "east": -170,
+        "north": 10,
+        "limit": 1000
+      },
+      "changes": {
+        "north": {
+          "typedFloat8": "Infinity"
+        }
+      },
+      "expectedSQLSTATE": "22023",
+      "expectedMessage": "Invalid canonical WGS84 query viewport or draw limit",
+      "basis": "Source inference only; future native observation unknown."
+    },
+    {
+      "name": "north--Infinity",
+      "base": {
+        "version": "A",
+        "west": 170,
+        "south": -10,
+        "east": -170,
+        "north": 10,
+        "limit": 1000
+      },
+      "changes": {
+        "north": {
+          "typedFloat8": "-Infinity"
+        }
+      },
+      "expectedSQLSTATE": "22023",
+      "expectedMessage": "Invalid canonical WGS84 query viewport or draw limit",
+      "basis": "Source inference only; future native observation unknown."
+    },
+    {
+      "name": "west-out-of-range--181",
+      "base": {
+        "version": "A",
+        "west": 170,
+        "south": -10,
+        "east": -170,
+        "north": 10,
+        "limit": 1000
+      },
+      "changes": {
+        "west": -181
+      },
+      "expectedSQLSTATE": "22023",
+      "expectedMessage": "Invalid canonical WGS84 query viewport or draw limit",
+      "basis": "Source inference only; future native observation unknown."
+    },
+    {
+      "name": "west-out-of-range-181",
+      "base": {
+        "version": "A",
+        "west": 170,
+        "south": -10,
+        "east": -170,
+        "north": 10,
+        "limit": 1000
+      },
+      "changes": {
+        "west": 181
+      },
+      "expectedSQLSTATE": "22023",
+      "expectedMessage": "Invalid canonical WGS84 query viewport or draw limit",
+      "basis": "Source inference only; future native observation unknown."
+    },
+    {
+      "name": "east-out-of-range--181",
+      "base": {
+        "version": "A",
+        "west": 170,
+        "south": -10,
+        "east": -170,
+        "north": 10,
+        "limit": 1000
+      },
+      "changes": {
+        "east": -181
+      },
+      "expectedSQLSTATE": "22023",
+      "expectedMessage": "Invalid canonical WGS84 query viewport or draw limit",
+      "basis": "Source inference only; future native observation unknown."
+    },
+    {
+      "name": "east-out-of-range-181",
+      "base": {
+        "version": "A",
+        "west": 170,
+        "south": -10,
+        "east": -170,
+        "north": 10,
+        "limit": 1000
+      },
+      "changes": {
+        "east": 181
+      },
+      "expectedSQLSTATE": "22023",
+      "expectedMessage": "Invalid canonical WGS84 query viewport or draw limit",
+      "basis": "Source inference only; future native observation unknown."
+    },
+    {
+      "name": "south-out-of-range--91",
+      "base": {
+        "version": "A",
+        "west": 170,
+        "south": -10,
+        "east": -170,
+        "north": 10,
+        "limit": 1000
+      },
+      "changes": {
+        "south": -91
+      },
+      "expectedSQLSTATE": "22023",
+      "expectedMessage": "Invalid canonical WGS84 query viewport or draw limit",
+      "basis": "Source inference only; future native observation unknown."
+    },
+    {
+      "name": "south-out-of-range-91",
+      "base": {
+        "version": "A",
+        "west": 170,
+        "south": -10,
+        "east": -170,
+        "north": 10,
+        "limit": 1000
+      },
+      "changes": {
+        "south": 91
+      },
+      "expectedSQLSTATE": "22023",
+      "expectedMessage": "Invalid canonical WGS84 query viewport or draw limit",
+      "basis": "Source inference only; future native observation unknown."
+    },
+    {
+      "name": "north-out-of-range--91",
+      "base": {
+        "version": "A",
+        "west": 170,
+        "south": -10,
+        "east": -170,
+        "north": 10,
+        "limit": 1000
+      },
+      "changes": {
+        "north": -91
+      },
+      "expectedSQLSTATE": "22023",
+      "expectedMessage": "Invalid canonical WGS84 query viewport or draw limit",
+      "basis": "Source inference only; future native observation unknown."
+    },
+    {
+      "name": "north-out-of-range-91",
+      "base": {
+        "version": "A",
+        "west": 170,
+        "south": -10,
+        "east": -170,
+        "north": 10,
+        "limit": 1000
+      },
+      "changes": {
+        "north": 91
+      },
+      "expectedSQLSTATE": "22023",
+      "expectedMessage": "Invalid canonical WGS84 query viewport or draw limit",
+      "basis": "Source inference only; future native observation unknown."
+    },
+    {
+      "name": "reversed-latitude",
+      "base": {
+        "version": "A",
+        "west": 170,
+        "south": -10,
+        "east": -170,
+        "north": 10,
+        "limit": 1000
+      },
+      "changes": {
+        "south": 10,
+        "north": -10
+      },
+      "expectedSQLSTATE": "22023",
+      "expectedMessage": "Invalid canonical WGS84 query viewport or draw limit",
+      "basis": "Source inference only; future native observation unknown."
+    },
+    {
+      "name": "zero-height",
+      "base": {
+        "version": "A",
+        "west": 170,
+        "south": -10,
+        "east": -170,
+        "north": 10,
+        "limit": 1000
+      },
+      "changes": {
+        "south": 0,
+        "north": 0
+      },
+      "expectedSQLSTATE": "22023",
+      "expectedMessage": "Invalid canonical WGS84 query viewport or draw limit",
+      "basis": "Source inference only; future native observation unknown."
+    },
+    {
+      "name": "zero-longitude",
+      "base": {
+        "version": "A",
+        "west": 170,
+        "south": -10,
+        "east": -170,
+        "north": 10,
+        "limit": 1000
+      },
+      "changes": {
+        "west": 0,
+        "east": 0
+      },
+      "expectedSQLSTATE": "22023",
+      "expectedMessage": "Invalid canonical WGS84 query viewport or draw limit",
+      "basis": "Source inference only; future native observation unknown."
+    },
+    {
+      "name": "zero-positive-seam",
+      "base": {
+        "version": "A",
+        "west": 170,
+        "south": -10,
+        "east": -170,
+        "north": 10,
+        "limit": 1000
+      },
+      "changes": {
+        "west": 180,
+        "east": 180
+      },
+      "expectedSQLSTATE": "22023",
+      "expectedMessage": "Invalid canonical WGS84 query viewport or draw limit",
+      "basis": "Source inference only; future native observation unknown."
+    },
+    {
+      "name": "zero-negative-seam",
+      "base": {
+        "version": "A",
+        "west": 170,
+        "south": -10,
+        "east": -170,
+        "north": 10,
+        "limit": 1000
+      },
+      "changes": {
+        "west": -180,
+        "east": -180
+      },
+      "expectedSQLSTATE": "22023",
+      "expectedMessage": "Invalid canonical WGS84 query viewport or draw limit",
+      "basis": "Source inference only; future native observation unknown."
+    },
+    {
+      "name": "equivalent-180-to-negative180",
+      "base": {
+        "version": "A",
+        "west": 170,
+        "south": -10,
+        "east": -170,
+        "north": 10,
+        "limit": 1000
+      },
+      "changes": {
+        "west": 180,
+        "east": -180
+      },
+      "expectedSQLSTATE": "22023",
+      "expectedMessage": "Invalid canonical WGS84 query viewport or draw limit",
+      "basis": "Source inference only; future native observation unknown."
+    },
+    {
+      "name": "negative-limit",
+      "base": {
+        "version": "A",
+        "west": 170,
+        "south": -10,
+        "east": -170,
+        "north": 10,
+        "limit": 1000
+      },
+      "changes": {
+        "limit": -1
+      },
+      "expectedSQLSTATE": "22023",
+      "expectedMessage": "Invalid canonical WGS84 query viewport or draw limit",
+      "basis": "Source inference only; future native observation unknown."
+    },
+    {
+      "name": "raw-worldcopy-170-190",
+      "base": {
+        "version": "A",
+        "west": 170,
+        "south": -10,
+        "east": -170,
+        "north": 10,
+        "limit": 1000
+      },
+      "changes": {
+        "west": 170,
+        "east": 190
+      },
+      "expectedSQLSTATE": "22023",
+      "expectedMessage": "Invalid canonical WGS84 query viewport or draw limit",
+      "basis": "Source inference only; future native observation unknown."
+    },
+    {
+      "name": "raw-worldcopy-190-210",
+      "base": {
+        "version": "A",
+        "west": 170,
+        "south": -10,
+        "east": -170,
+        "north": 10,
+        "limit": 1000
+      },
+      "changes": {
+        "west": 190,
+        "east": 210
+      },
+      "expectedSQLSTATE": "22023",
+      "expectedMessage": "Invalid canonical WGS84 query viewport or draw limit",
+      "basis": "Source inference only; future native observation unknown."
+    },
+    {
+      "name": "raw-wide-worldcopy",
+      "base": {
+        "version": "A",
+        "west": 170,
+        "south": -10,
+        "east": -170,
+        "north": 10,
+        "limit": 1000
+      },
+      "changes": {
+        "west": -540,
+        "east": 540
+      },
+      "expectedSQLSTATE": "22023",
+      "expectedMessage": "Invalid canonical WGS84 query viewport or draw limit",
+      "basis": "Source inference only; future native observation unknown."
+    }
+  ],
+  "validationCaseCount": 36,
+  "positiveValidationNotes": [
+    "Canonical west>east is valid wrapping, not a reversed-input error.",
+    "[-180,south,180,north] is full world and valid.",
+    "Limit0 is valid; empty and positive counts both return sentinel.",
+    "180 as west and -180 as east are individually seam aliases, except the explicitly rejected 180-to--180 pair.",
+    "Native float8 NaN/Infinity expected refusal is source inference; neither JSON nonfinite numbers nor HTTP string coercions are used."
+  ],
+  "roleCases": [
+    {
+      "name": "member-A",
+      "role": "authenticated",
+      "context": "M",
+      "version": "A",
+      "expectedOrderedIDs": [
+        "A02",
+        "A04",
+        "A06",
+        "A01",
+        "A08",
+        "A03",
+        "A10",
+        "A11",
+        "A15",
+        "A16"
+      ],
+      "count": 10
+    },
+    {
+      "name": "viewer-A",
+      "role": "authenticated",
+      "context": "M with actual role row viewer",
+      "version": "A",
+      "expectedOrderedIDs": [
+        "A02",
+        "A04",
+        "A06",
+        "A01",
+        "A08",
+        "A03",
+        "A10",
+        "A11",
+        "A15",
+        "A16"
+      ],
+      "count": 10
+    },
+    {
+      "name": "foreign-version-hidden",
+      "role": "authenticated",
+      "context": "M",
+      "version": "C",
+      "expectedOrderedIDs": [],
+      "count": 0,
+      "sentinel": true
+    },
+    {
+      "name": "nonmember-A",
+      "role": "authenticated",
+      "context": "N",
+      "version": "A",
+      "expectedOrderedIDs": [],
+      "count": 0,
+      "sentinel": true
+    },
+    {
+      "name": "member-C",
+      "role": "authenticated",
+      "context": "N",
+      "version": "C",
+      "expectedOrderedIDs": [
+        "C01"
+      ],
+      "count": 1
+    },
+    {
+      "name": "revoked-before",
+      "role": "authenticated",
+      "context": "R before WA membership deletion",
+      "version": "A",
+      "expectedOrderedIDs": [
+        "A02",
+        "A04",
+        "A06",
+        "A01",
+        "A08",
+        "A03",
+        "A10",
+        "A11",
+        "A15",
+        "A16"
+      ],
+      "count": 10
+    },
+    {
+      "name": "revoked-after",
+      "role": "authenticated",
+      "context": "same R sub, after actual nonowner WA membership deletion",
+      "version": "A",
+      "expectedOrderedIDs": [],
+      "count": 0,
+      "sentinel": true
+    },
+    {
+      "name": "anon-no-execute",
+      "role": "anon",
+      "context": "no actor claims",
+      "version": "A",
+      "expectedSQLSTATE": "42501",
+      "expectedMessage": "permission denied for function workspace_gis_features_in_query_viewport"
+    },
+    {
+      "name": "service-intended-A-and-C",
+      "role": "service_role",
+      "context": "empty actor claims",
+      "expectedPerVersion": {
+        "A": [
+          "A02",
+          "A04",
+          "A06",
+          "A01",
+          "A08",
+          "A03",
+          "A10",
+          "A11",
+          "A15",
+          "A16"
+        ],
+        "C": [
+          "C01"
+        ]
+      },
+      "requiresActualBypassRLS": true,
+      "scope": "Intended bypass service path; not evidence of non-bypass RLS"
+    }
+  ],
+  "roleCaseCount": 9,
+  "nativeOutcomeTypes": {
+    "success": "Exact typed result and complete finite row vector.",
+    "explicitRefusal": "Exact SQLSTATE plus full message from declared call; not generic process nonzero.",
+    "namedFault": "Only named synthetic assertion P0001 with exact message after correct setup and expected mutated definition. Still hypothetical.",
+    "stop": "Any parse/setup/missing definition, wrong refusal, other assertion, extra/missing row, truncation, timeout, lost response/backend death, cleanup/custody failure.",
+    "futureObservedResults": null
+  },
+  "transportExcluded": [
+    "PostgREST max_rows=1000 is source setting only.",
+    "1001 SQL rows do not prove SDK/HTTP completeness.",
+    "No real Auth/JWT, route invocation, camera/SDK, service worker or publication workflow."
+  ],
+  "futureAuthority": null,
+  "selectedBootstrapOption": null,
+  "executed": false
+}

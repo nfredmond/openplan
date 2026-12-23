@@ -1,0 +1,62 @@
+{
+  "state": "SOURCE_DESIGN_ONLY_NO_PRODUCER_IMPLEMENTATION",
+  "schema": 1,
+  "encoding": "UTF-8 without BOM",
+  "lineTerminator": "LF byte0a",
+  "caseBegin": {
+    "kind": "begin",
+    "case": "exact frozen case name"
+  },
+  "successfulRowFieldOrder": [
+    "id",
+    "feature_index",
+    "geometry_geojson",
+    "properties",
+    "matched_count"
+  ],
+  "topLevelWhitespace": "No spaces",
+  "values": {
+    "id": "Native UUID JSON string or null",
+    "feature_index": "Native int4 decimal JSON token or null; bool/string coercion forbidden",
+    "geometry_geojson": "Actual returned jsonb nonindented text or null, no geometry rewrite",
+    "properties": "Actual returned jsonb nonindented text or null, all properties retained",
+    "matched_count": "Native int8 output encoded as JSON STRING, exact canonical nonnegative decimal: 0 or [1-9][0-9]*; no float/Number path"
+  },
+  "expectedRefusal": {
+    "kind": "refusal",
+    "sqlstate": "actual native five-character SQLSTATE",
+    "message": "actual full native message; no generic exception acceptance"
+  },
+  "caseEnd": {
+    "kind": "end",
+    "case": "same exact case name",
+    "rows": "actual observed/materialized integer row count, zero for refusal"
+  },
+  "sourceLiteralCompleteness": {
+    "fixtureRows": 2019,
+    "capProperties": "Exactly object fixture E or F plus numeric row n, from declared row interval",
+    "mainProperties": "Unchanged original A/B/C properties, including synthetic private_note",
+    "geometry": "Unchanged original types/coordinate arrays/SRID4326 intent; no predicate calculation"
+  },
+  "frozenExpectedResultsSHA256": "7c49a577b5d52dd779c3e3a7e9c9d960372ce88690db83bafcf11c06f6b1337c",
+  "literalRowsSHA256": "cca3b14b2580b050708a7695583a27b4f223fbece3e3518533fc93f7c1f32e23",
+  "capBytes": 262144,
+  "capChanged": false,
+  "complete1000Bytes": 192879,
+  "complete1001Bytes": 193086,
+  "baseline71Bytes": 439191,
+  "baselineOnePhysicalStreamFits": false,
+  "all156DeclaredResponseBytesBeforeControlDiagnostics": 1095657,
+  "allIndividualDeclaredLiteralCasesFit": true,
+  "physicalProcessGrouping": null,
+  "selectedProducerToolOrArgv": null,
+  "actualNativeProducerCompatibility": null,
+  "literalDataNotNativeObservation": true,
+  "holds": [
+    "No consumer or SQL producer source authorized",
+    "No truncation, row/case pruning, cap widening or count-only substitution",
+    "All156 calls and seven faults retained",
+    "Additional diagnostics and unexpected output can exceed cap and must STOP",
+    "No logical frame reset may reset the physical client stream byte counter"
+  ]
+}

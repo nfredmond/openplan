@@ -1,0 +1,87 @@
+worktree: t3-b766c617
+branch: t3/award-condition-handoff-slice
+HEAD: 2ce740ea1615d6523de5679370b33d9f0fe22ea1
+HEAD on a remote: yes
+
+On branch t3/award-condition-handoff-slice
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+	modified:   openplan/src/app/(app)/grants/page.tsx
+	modified:   openplan/src/app/(app)/invoicing/_components/invoicing-page-helpers.ts
+	modified:   openplan/src/app/(app)/invoicing/_components/reimbursement-lane.tsx
+	modified:   openplan/src/app/(app)/programs/[programId]/page.tsx
+	modified:   openplan/src/app/(app)/projects/[projectId]/_components/_types.ts
+	modified:   openplan/src/app/(app)/projects/[projectId]/_components/project-funding-panel.tsx
+	modified:   openplan/src/app/(app)/projects/[projectId]/_components/project-posture-unified.tsx
+	modified:   openplan/src/app/(app)/projects/[projectId]/page.tsx
+	modified:   openplan/src/app/(app)/reports/[reportId]/_components/_helpers.ts
+	modified:   openplan/src/app/(app)/reports/[reportId]/_components/report-standard-detail.tsx
+	modified:   openplan/src/app/(app)/reports/[reportId]/page.tsx
+	modified:   openplan/src/app/(app)/rtp/[rtpCycleId]/_components/rtp-programme-lists.tsx
+	modified:   openplan/src/app/(app)/rtp/[rtpCycleId]/page.tsx
+	modified:   openplan/src/app/(app)/rtp/_components/_helpers.ts
+	modified:   openplan/src/app/(app)/rtp/_components/_packet-state.ts
+	modified:   openplan/src/app/(app)/rtp/page.tsx
+	modified:   openplan/src/app/api/funding-awards/[awardId]/award-closure.ts
+	modified:   openplan/src/app/api/funding-awards/[awardId]/closeout/route.ts
+	modified:   openplan/src/app/api/funding-awards/[awardId]/drawdown-worksheet/route.ts
+	modified:   openplan/src/app/api/funding-awards/[awardId]/route.ts
+	modified:   openplan/src/app/api/invoicing/invoices/[invoiceId]/route.ts
+	modified:   openplan/src/app/api/invoicing/invoices/route.ts
+	modified:   openplan/src/app/api/knowledge-base/documents/[documentId]/route.ts
+	modified:   openplan/src/app/api/projects/[projectId]/records/[recordId]/route.ts
+	modified:   openplan/src/app/api/reports/[reportId]/generate/route.ts
+	modified:   openplan/src/app/api/reports/[reportId]/narrative-draft/route.ts
+	modified:   openplan/src/app/api/rtp-cycles/[rtpCycleId]/chapters/[chapterId]/draft/route.ts
+	modified:   openplan/src/components/grants/funding-award-closeout-control.tsx
+	modified:   openplan/src/components/grants/grants-awards-reimbursement-section.tsx
+	modified:   openplan/src/components/grants/grants-opportunity-registry-card.tsx
+	modified:   openplan/src/components/invoicing/invoice-funding-award-linker.tsx
+	modified:   openplan/src/components/invoicing/invoice-record-composer.tsx
+	modified:   openplan/src/components/reports/rtp-report-detail.tsx
+	modified:   openplan/src/lib/assistant/context.ts
+	modified:   openplan/src/lib/grants/narrative-evidence.ts
+	modified:   openplan/src/lib/grants/page-helpers.ts
+	modified:   openplan/src/lib/invoicing/drawdown-ledger.ts
+	modified:   openplan/src/lib/invoicing/invoice-records.ts
+	modified:   openplan/src/lib/invoicing/reimbursement-worksheet.ts
+	modified:   openplan/src/lib/my-work/sources.ts
+	modified:   openplan/src/lib/notifications/work.ts
+	modified:   openplan/src/lib/operations/grants-links.ts
+	modified:   openplan/src/lib/operations/workspace-summary.ts
+	modified:   openplan/src/lib/projects/funding.ts
+	modified:   openplan/src/lib/projects/rtp-posture-writeback.ts
+	modified:   openplan/src/lib/reports/catalog.ts
+	modified:   openplan/src/lib/reports/html.ts
+	modified:   openplan/src/lib/reports/narrative-drafts.ts
+	modified:   openplan/src/lib/rtp/export-input.ts
+	modified:   openplan/src/lib/rtp/export.ts
+	modified:   openplan/src/lib/rtp/narrative-facts.ts
+	modified:   openplan/src/test/billing-invoice-records.test.ts
+	modified:   openplan/src/test/drawdown-worksheet-route.test.ts
+	modified:   openplan/src/test/invoicing-drawdown-ledger.test.ts
+	modified:   openplan/src/test/project-record-status-route.test.ts
+	modified:   openplan/src/test/reimbursement-worksheet.test.ts
+	modified:   openplan/src/test/rtp-export.test.ts
+	modified:   openplan/src/test/rtp-posture-writeback.test.ts
+	modified:   openplan/src/test/work-notification-sweep.test.ts
+
+Untracked files:
+  (use "git add <file>..." to include in what will be committed)
+	docs/reviews/2026-10-18-award-condition-handoff/
+	openplan/src/app/(app)/grants/award-conditions/
+	openplan/src/app/api/funding-awards/[awardId]/handoff/
+	openplan/src/components/grants/award-condition-handoff.tsx
+	openplan/src/components/grants/award-funding-facts.tsx
+	openplan/src/components/grants/managed-award-ledger-facts.tsx
+	openplan/src/components/grants/managed-invoice-facts.tsx
+	openplan/src/lib/grants/award-handoff-server.ts
+	openplan/src/lib/grants/award-handoff.ts
+	openplan/src/test/award-condition-handoff-rls.test.ts
+	openplan/src/test/award-condition-handoff-route.test.ts
+	openplan/src/test/award-condition-handoff.test.ts
+	openplan/src/test/fixtures/grants/award-handoff.ts
+	openplan/supabase/migrations/20261018000003_award_condition_handoff.sql
+
+no changes added to commit (use "git add" and/or "git commit -a")

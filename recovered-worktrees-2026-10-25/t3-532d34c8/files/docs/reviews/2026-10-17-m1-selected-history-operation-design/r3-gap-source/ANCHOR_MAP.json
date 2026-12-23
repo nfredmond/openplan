@@ -1,0 +1,82 @@
+{
+  "actualFullEntry": "REQUIRED_UNPROVED",
+  "anchors": [
+    {
+      "case": "M05-globals-omission",
+      "endLine": 567,
+      "executed": false,
+      "lineCountPreserved": true,
+      "new": "            pass\n\n",
+      "occurrences": 1,
+      "old": "            require(type(function) is types.FunctionType and function.__globals__ is vars(module),\n                    'selected-history:actual-function-globals')\n",
+      "startLine": 566
+    },
+    {
+      "case": "F06-state-omission",
+      "endLine": 779,
+      "executed": false,
+      "lineCountPreserved": true,
+      "new": "        pass\n\n\n\n\n\n",
+      "occurrences": 1,
+      "old": "        require(state is not None and state[0] is boundary and type(boundary) is boundary_type\n            and state[1] == os.getpid() and state[2] == os.environ.get('INVOCATION_ID')\n            and state[3] is caller and caller is boundary.caller.capture_after_separate_root_admission\n            and caller.__globals__ is vars(boundary.caller)\n            and caller.__globals__['consume_entry_state'] is consume,\n            'selected-history:entry-state-once')\n",
+      "startLine": 774
+    },
+    {
+      "case": "S05-identity-omission",
+      "endLine": 614,
+      "executed": false,
+      "lineCountPreserved": true,
+      "new": "        pass\n",
+      "occurrences": 1,
+      "old": "        require(self.identities is None or identities == self.identities, 'selected-history:source-identity-changed')\n",
+      "startLine": 614
+    },
+    {
+      "case": "S06-ack-omission",
+      "endLine": 624,
+      "executed": false,
+      "lineCountPreserved": true,
+      "new": "        pass\n",
+      "occurrences": 1,
+      "old": "        progress['recordAcknowledged'] = True\n",
+      "startLine": 624
+    },
+    {
+      "case": "T03-result-omission",
+      "executed": false,
+      "lineCountPreserved": true,
+      "new": "",
+      "occurrences": 1,
+      "old": " and result_valid",
+      "startLine": 735
+    },
+    {
+      "case": "T05-partial-omission",
+      "executed": false,
+      "lineCountPreserved": true,
+      "new": "",
+      "occurrences": 1,
+      "old": " and not any(name.endswith('.partial') for name in output['entries'])",
+      "startLine": 738
+    },
+    {
+      "case": "T07-final-source-omission",
+      "executed": false,
+      "lineCountPreserved": true,
+      "new": "",
+      "occurrences": 1,
+      "old": " and boundary.source_final_attempted",
+      "startLine": 736
+    }
+  ],
+  "fullHarnessTraces": "UNASSIGNED_BEFORE_IMPLEMENTATION",
+  "intactOnlyMasking": [
+    "Early binding primary plus unadmitted-source error remains failed if another finalization predicate disappears; no independent omission claim",
+    "Duplicate issue and second consume remain intact-only",
+    "Module file/global/consume predicates overlap; selected globals omission uses a real detached function with all later protected values valid"
+  ],
+  "selectedFaults": 7,
+  "sourceParsedImportedCompiledEvaluatedTested": false,
+  "sourceSHA256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec",
+  "tier": "FIRST_MAP_UNEXECUTED_SOURCE_TEXT_ONLY"
+}

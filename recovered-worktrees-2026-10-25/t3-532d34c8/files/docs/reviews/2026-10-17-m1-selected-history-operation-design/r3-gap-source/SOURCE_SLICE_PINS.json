@@ -1,0 +1,55 @@
+{
+  "publishedBottomBindingExcludedFromDefinitionPrefix": {
+    "lines": [
+      802,
+      803
+    ],
+    "notEdited": true
+  },
+  "slices": [
+    {
+      "byteOffset": 0,
+      "bytes": 46432,
+      "endLine": 801,
+      "exactOriginalBytes": true,
+      "executed": false,
+      "inertCopy": null,
+      "name": "entry-definition-prefix",
+      "sliceSHA256": "4cb9b26c3dcfd2defe4efcc36f264639909c1aaeaca0b953d167d42576ccebfe",
+      "sourceSHA256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec",
+      "startLine": 1
+    },
+    {
+      "byteOffset": 44766,
+      "bytes": 1664,
+      "endLine": 799,
+      "exactOriginalBytes": true,
+      "executed": false,
+      "inertCopy": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/factory-definition.source.txt",
+      "name": "factory-definition",
+      "sliceSHA256": "13d592ce8c6c9f10ee9b6a83ebd648cf82a3c656276410c903143a982477dbfd",
+      "sourceSHA256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec",
+      "startLine": 765
+    },
+    {
+      "byteOffset": 42469,
+      "bytes": 2295,
+      "endLine": 762,
+      "exactOriginalBytes": true,
+      "executed": false,
+      "inertCopy": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/terminal-conjunction-assembly.source.txt",
+      "name": "terminal-conjunction-assembly",
+      "sliceSHA256": "f5e1eb9fbe7b168e7a03747afe53ef0775314aeae0a36393a568a11487e7e917",
+      "sourceSHA256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec",
+      "startLine": 735
+    }
+  ],
+  "sourcePath": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/operation_entry.py",
+  "terminalWrapper": {
+    "authored": false,
+    "function": "terminal_fragment_model",
+    "proposedDefLine": 733,
+    "proposedIfTrueLine": 734
+  },
+  "tier": "EXACT_SOURCE_DATA_SLICES_NOT_EXECUTED"
+}

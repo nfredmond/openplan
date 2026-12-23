@@ -1,0 +1,12 @@
+worktree: t3-c35aed6e
+branch: (detached)
+HEAD: 5299685c7c0821bc4b13f0db8cbeb33ee9d60a51
+HEAD on a remote: yes
+
+HEAD detached at 5299685c7
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+	modified:   openplan/supabase/migrations/20261019070000_guided_comparison_report_evidence.sql
+
+no changes added to commit (use "git add" and/or "git commit -a")

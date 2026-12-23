@@ -1,0 +1,168 @@
+{
+  "copies": [
+    {
+      "bytes": 12417,
+      "executionPathTransform": false,
+      "originalSourcePath": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/controls.py",
+      "publicReviewPath": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/harness-amendment-source-r1/controls.py",
+      "reviewMode": 420,
+      "sha256": "a2fe9ed794b4ad3380e7ec6a75c192c1229739a71ad3c5bcd0a5086353ad34c6",
+      "sourceMode": 384
+    },
+    {
+      "bytes": 11488,
+      "executionPathTransform": false,
+      "originalSourcePath": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_cleanup_controls.py",
+      "publicReviewPath": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/harness-amendment-source-r1/m1_harness_cleanup_controls.py",
+      "reviewMode": 420,
+      "sha256": "7d00c99445752950c21e8dbb7dc52773e85f0936dd060f782bed440b86fed428",
+      "sourceMode": 384
+    },
+    {
+      "bytes": 8209,
+      "executionPathTransform": false,
+      "originalSourcePath": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_control_support.py",
+      "publicReviewPath": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/harness-amendment-source-r1/m1_harness_control_support.py",
+      "reviewMode": 420,
+      "sha256": "078cf9fac989a37ba5bdb143cf311cd487a551137f92f29708119ddf0f2002e4",
+      "sourceMode": 384
+    },
+    {
+      "bytes": 4479,
+      "executionPathTransform": false,
+      "originalSourcePath": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_finalization.py",
+      "publicReviewPath": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/harness-amendment-source-r1/m1_harness_finalization.py",
+      "reviewMode": 420,
+      "sha256": "3221563c1ec2ad01562090ee2f069a1c24629fe9198192d7fb60d6dfc78f27a4",
+      "sourceMode": 384
+    },
+    {
+      "bytes": 14523,
+      "executionPathTransform": false,
+      "originalSourcePath": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_reader_sensitivity.py",
+      "publicReviewPath": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/harness-amendment-source-r1/m1_harness_reader_sensitivity.py",
+      "reviewMode": 420,
+      "sha256": "c6623a3f7ba18c526ea25feb1a8618ad059a320ce2fee0a20e581c14080ce3cf",
+      "sourceMode": 384
+    },
+    {
+      "bytes": 7086,
+      "executionPathTransform": false,
+      "originalSourcePath": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/reader_controls.py",
+      "publicReviewPath": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/harness-amendment-source-r1/reader_controls.py",
+      "reviewMode": 420,
+      "sha256": "fd16cdd2881e28da999e4b34b7638204a8789714fcf9ec07b87947845519fc31",
+      "sourceMode": 384
+    },
+    {
+      "bytes": 5675,
+      "executionPathTransform": false,
+      "originalSourcePath": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/strict_reader.py",
+      "publicReviewPath": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/harness-amendment-source-r1/strict_reader.py",
+      "reviewMode": 420,
+      "sha256": "92b51e5b11b5c7168bb6ddece700291f5a88d3f4618709002fd2b9e799c5c199",
+      "sourceMode": 384
+    },
+    {
+      "bytes": 21185,
+      "executionPathTransform": false,
+      "originalSourcePath": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/supplied_adapter.py",
+      "publicReviewPath": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/harness-amendment-source-r1/supplied_adapter.py",
+      "reviewMode": 420,
+      "sha256": "bd52d1cb3c87f5cc464aa3fa188aaac76735b8fc59cb0e06da093a9a0aeae303",
+      "sourceMode": 384
+    },
+    {
+      "bytes": 17325,
+      "executionPathTransform": false,
+      "originalSourcePath": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/SOURCE_FINAL.delta",
+      "publicReviewPath": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/harness-amendment-source-r1/SOURCE_FINAL.delta",
+      "reviewMode": 420,
+      "sha256": "12ec966c0331763a3b15a4aef9aa9e5b53c48f697c548efe87d10ff17331fb0a",
+      "sourceMode": 384
+    },
+    {
+      "bytes": 36178,
+      "executionPathTransform": false,
+      "originalSourcePath": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/CONTROL_TRACE_MAP_FINAL.json",
+      "publicReviewPath": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/harness-amendment-source-r1/CONTROL_TRACE_MAP_FINAL.json",
+      "reviewMode": 420,
+      "sha256": "0c3fe4527f4e2792bdeddf6514288289d37531cc6db6c1c5218eaed17c130e68",
+      "sourceMode": 384
+    },
+    {
+      "bytes": 3819,
+      "executionPathTransform": false,
+      "originalSourcePath": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/MUTATION_ANCHORS.json",
+      "publicReviewPath": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/harness-amendment-source-r1/MUTATION_ANCHORS.json",
+      "reviewMode": 420,
+      "sha256": "2cfcec88184c43d26ab24ef22783a0af459ace2bcaef08f70489758716fb3b65",
+      "sourceMode": 384
+    },
+    {
+      "bytes": 5438,
+      "executionPathTransform": false,
+      "originalSourcePath": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/STATIC_ANCHOR_AUDIT_FINAL.json",
+      "publicReviewPath": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/harness-amendment-source-r1/STATIC_ANCHOR_AUDIT_FINAL.json",
+      "reviewMode": 420,
+      "sha256": "7ed509d89d4c78eb4de96eceb8fc6087bb068eb5af98abe89fb20128ca5f8c04",
+      "sourceMode": 384
+    },
+    {
+      "bytes": 74735,
+      "executionPathTransform": false,
+      "originalSourcePath": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/CASE_MAP_REBOUND.json",
+      "publicReviewPath": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/harness-amendment-source-r1/CASE_MAP_REBOUND.json",
+      "reviewMode": 420,
+      "sha256": "b8d8070d0a137e66744e392b9e47538384399d259d44e5d6cc8f2b157f0c0fb5",
+      "sourceMode": 384
+    },
+    {
+      "bytes": 6445,
+      "executionPathTransform": false,
+      "originalSourcePath": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/READ_MAP_REBOUND.json",
+      "publicReviewPath": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/harness-amendment-source-r1/READ_MAP_REBOUND.json",
+      "reviewMode": 420,
+      "sha256": "96ab962777aa5b922fe112fe50c9de7d609e71493cf0d42425a870897ff9a5eb",
+      "sourceMode": 384
+    },
+    {
+      "bytes": 38266,
+      "executionPathTransform": false,
+      "originalSourcePath": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/TEXT_INVERSE_AND_REBIND_AUDIT.json",
+      "publicReviewPath": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/harness-amendment-source-r1/TEXT_INVERSE_AND_REBIND_AUDIT.json",
+      "reviewMode": 420,
+      "sha256": "05c2b7c19786643a85f8ba80fafc879b8ae0b93b6e2165ac73243e96fe292f82",
+      "sourceMode": 384
+    },
+    {
+      "bytes": 46881,
+      "executionPathTransform": false,
+      "originalSourcePath": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/SOURCE_TRACE_BINDINGS.json",
+      "publicReviewPath": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/harness-amendment-source-r1/SOURCE_TRACE_BINDINGS.json",
+      "reviewMode": 420,
+      "sha256": "eeff306245f417928b951e1450007f4d6ca5506e3bbe3f74170470451fe715a5",
+      "sourceMode": 384
+    },
+    {
+      "bytes": 3303,
+      "executionPathTransform": false,
+      "originalSourcePath": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/CONTROL_INPUT_PINS.json",
+      "publicReviewPath": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/harness-amendment-source-r1/CONTROL_INPUT_PINS.json",
+      "reviewMode": 420,
+      "sha256": "cce4c10ff66ab856d32c4e0e2d5ca479c3617464f98fe093ddbda24765caa66b",
+      "sourceMode": 384
+    },
+    {
+      "bytes": 846,
+      "executionPathTransform": false,
+      "originalSourcePath": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/PREPARATION_NOTES.json",
+      "publicReviewPath": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/harness-amendment-source-r1/PREPARATION_NOTES.json",
+      "reviewMode": 420,
+      "sha256": "6ce5db56c8cf988a6e10ecb088ec02c496798bcc6fb69b75f0b962ce99fe87c9",
+      "sourceMode": 384
+    }
+  ],
+  "noOldCorpusCopied": true,
+  "sourceOnly": true
+}

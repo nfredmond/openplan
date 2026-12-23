@@ -1,0 +1,32 @@
+worktree: t3-359e18a3
+branch: t3/rtp-manual-source-page-proposals
+HEAD: 55bd65d0e9143ffc73b242e61129b9d731070d66
+HEAD on a remote: yes
+
+On branch t3/rtp-manual-source-page-proposals
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+	modified:   openplan/src/app/(app)/rtp/[rtpCycleId]/extraction/page.tsx
+	modified:   openplan/src/app/api/rtp-cycles/[rtpCycleId]/chapters/[chapterId]/transcribed-blocks/route.ts
+	modified:   openplan/src/lib/reports/narrative-drafts.ts
+	modified:   openplan/src/lib/rtp/extraction/chapter-blocks.ts
+	modified:   openplan/src/test/rtp-extraction-review-page.test.tsx
+
+Untracked files:
+  (use "git add <file>..." to include in what will be committed)
+	openplan/src/app/(app)/rtp/[rtpCycleId]/extraction/_components/manual-source-intake.tsx
+	openplan/src/app/api/rtp-cycles/[rtpCycleId]/extraction-candidates/route.ts
+	openplan/src/app/api/rtp-cycles/[rtpCycleId]/extraction-source-pages/
+	openplan/src/lib/rtp/extraction/manual.ts
+	openplan/src/lib/rtp/extraction/review-pagination.ts
+	openplan/src/lib/rtp/extraction/source-pages.ts
+	openplan/src/test/fixtures/rtp/
+	openplan/src/test/rtp-manual-chapter-route.test.ts
+	openplan/src/test/rtp-manual-chapter-source.test.ts
+	openplan/src/test/rtp-manual-source-intake.test.tsx
+	openplan/src/test/rtp-manual-source-route.test.ts
+	openplan/src/test/rtp-pending-review-pagination.test.tsx
+	openplan/supabase/migrations/20261019000002_rtp_manual_source_page_proposals.sql
+
+no changes added to commit (use "git add" and/or "git commit -a")

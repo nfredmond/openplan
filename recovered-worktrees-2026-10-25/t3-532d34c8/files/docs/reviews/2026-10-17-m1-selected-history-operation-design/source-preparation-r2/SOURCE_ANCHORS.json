@@ -1,0 +1,353 @@
+{
+  "dynamicReasonSuffix": "authority-file-hash:<one of seven AUTH_NAMES>; read.close:<fixed trusted path>; record.<stage>:<one fixed record name> are structured operations, not generic prefix acceptance.",
+  "fences": [
+    {
+      "line": 188,
+      "literal": "# FENCE:record-completion. Pre-write objects never acknowledge durability.",
+      "sourceLineOccurrences": 1
+    },
+    {
+      "line": 285,
+      "literal": "# FENCE:external-bindings. No digest is learned from its own purported authority.",
+      "sourceLineOccurrences": 1
+    },
+    {
+      "line": 398,
+      "literal": "# FENCE:namespace-map. Host-root owners outside this map are never translated.",
+      "sourceLineOccurrences": 1
+    },
+    {
+      "line": 450,
+      "literal": "# FENCE:erofs30. Open-only probes never write or truncate a source file.",
+      "sourceLineOccurrences": 1
+    },
+    {
+      "line": 471,
+      "literal": "# FENCE:output-audit. The parent must separately audit output + ROOT artifacts <=96MiB.",
+      "sourceLineOccurrences": 1
+    },
+    {
+      "line": 503,
+      "literal": "# FENCE:result-classifier. Validate in the primary try, never index unknown data in finally.",
+      "sourceLineOccurrences": 1
+    },
+    {
+      "line": 537,
+      "literal": "# FENCE:grant-expiry. Monotonic inner budget is independent of wall-clock validity.",
+      "sourceLineOccurrences": 1
+    },
+    {
+      "line": 576,
+      "literal": "# FENCE:full-snapshots. No runtime pruning or metadata-only hash substitution.",
+      "sourceLineOccurrences": 1
+    },
+    {
+      "line": 643,
+      "literal": "# FENCE:before-tool-freshness. Source/resource/owner/expiry checks repeat after prehash.",
+      "sourceLineOccurrences": 1
+    },
+    {
+      "line": 734,
+      "literal": "# FENCE:terminal-state. Raw0/assessment2 never hides cleanup or record failure.",
+      "sourceLineOccurrences": 1
+    },
+    {
+      "line": 772,
+      "literal": "# FENCE:one-use-state. Exact object/function/process identity, consumed before archive open.",
+      "sourceLineOccurrences": 1
+    }
+  ],
+  "literalReasonLocations": {
+    "selected-history:actual-function-globals": [
+      567
+    ],
+    "selected-history:admission-expired": [
+      539
+    ],
+    "selected-history:alias-cycle": [
+      499
+    ],
+    "selected-history:alias-resolved-path": [
+      608
+    ],
+    "selected-history:alias-target-mode": [
+      606
+    ],
+    "selected-history:artifact-audit": [
+      482
+    ],
+    "selected-history:authority-binding": [
+      318
+    ],
+    "selected-history:authority-changed": [
+      584
+    ],
+    "selected-history:authority-file-hash:": [
+      295
+    ],
+    "selected-history:authority-mode": [
+      151
+    ],
+    "selected-history:before-tool-once": [
+      644
+    ],
+    "selected-history:candidate-count-bytes": [
+      686
+    ],
+    "selected-history:candidate-manifest-hash": [
+      682
+    ],
+    "selected-history:config-contract": [
+      340
+    ],
+    "selected-history:config-shape": [
+      330
+    ],
+    "selected-history:duplicate-json-key": [
+      271
+    ],
+    "selected-history:empty-service-directories": [
+      428
+    ],
+    "selected-history:entry-finalization": [
+      759
+    ],
+    "selected-history:entry-incomplete": [
+      760
+    ],
+    "selected-history:entry-module-identity": [
+      559
+    ],
+    "selected-history:entry-pid-inv-scope": [
+      378
+    ],
+    "selected-history:entry-receipt-shape": [
+      361
+    ],
+    "selected-history:entry-source-alias": [
+      698
+    ],
+    "selected-history:entry-state-issue": [
+      788
+    ],
+    "selected-history:entry-state-once": [
+      779
+    ],
+    "selected-history:erofs30": [
+      458,
+      460
+    ],
+    "selected-history:external-binding-digests": [
+      289
+    ],
+    "selected-history:external-binding-type": [
+      286
+    ],
+    "selected-history:external-lock-custody": [
+      382
+    ],
+    "selected-history:file-length-mode": [
+      149
+    ],
+    "selected-history:file-not-regular": [
+      144
+    ],
+    "selected-history:file-open-identity": [
+      143
+    ],
+    "selected-history:file-path-type": [
+      139
+    ],
+    "selected-history:final-mount-once": [
+      656
+    ],
+    "selected-history:final-source-not-admitted": [
+      730
+    ],
+    "selected-history:final-source-once": [
+      651
+    ],
+    "selected-history:fresh-namespaces": [
+      414
+    ],
+    "selected-history:frozen-source": [
+      312
+    ],
+    "selected-history:grant-contract": [
+      356
+    ],
+    "selected-history:grant-shape": [
+      347
+    ],
+    "selected-history:host-namespace-shape": [
+      383
+    ],
+    "selected-history:host-namespace-value": [
+      386
+    ],
+    "selected-history:initial-entry-once": [
+      636
+    ],
+    "selected-history:inner-deadline": [
+      535,
+      679
+    ],
+    "selected-history:input-cap": [
+      159
+    ],
+    "selected-history:input-changed": [
+      167
+    ],
+    "selected-history:input-hash": [
+      165
+    ],
+    "selected-history:input-path-changed": [
+      169
+    ],
+    "selected-history:module-already-loaded": [
+      703
+    ],
+    "selected-history:module-identity": [
+      562
+    ],
+    "selected-history:mount-escape": [
+      393
+    ],
+    "selected-history:mount-flags": [
+      434
+    ],
+    "selected-history:mount-table-changed": [
+      446
+    ],
+    "selected-history:named-ro-mount": [
+      443
+    ],
+    "selected-history:nonfinite-json": [
+      275
+    ],
+    "selected-history:null-device": [
+      425
+    ],
+    "selected-history:observation-incomplete": [
+      399
+    ],
+    "selected-history:op-review": [
+      344
+    ],
+    "selected-history:output-directory": [
+      202
+    ],
+    "selected-history:output-directory-identity": [
+      205
+    ],
+    "selected-history:output-file-type-mode-owner": [
+      479
+    ],
+    "selected-history:private-alias-owner": [
+      610
+    ],
+    "selected-history:private-environment-cwd": [
+      421
+    ],
+    "selected-history:private-owner": [
+      146
+    ],
+    "selected-history:probe-finalization": [
+      466
+    ],
+    "selected-history:protected-module-values": [
+      573
+    ],
+    "selected-history:read-finalization": [
+      177
+    ],
+    "selected-history:record-cap": [
+      192
+    ],
+    "selected-history:record-finalization": [
+      231
+    ],
+    "selected-history:record-incomplete": [
+      232
+    ],
+    "selected-history:record-name-once": [
+      189
+    ],
+    "selected-history:record-short-write": [
+      211
+    ],
+    "selected-history:request-contract": [
+      327
+    ],
+    "selected-history:request-shape": [
+      321
+    ],
+    "selected-history:required-rw-mount": [
+      441
+    ],
+    "selected-history:resource-caps": [
+      419
+    ],
+    "selected-history:root-proc-cgroup-ro": [
+      445
+    ],
+    "selected-history:security": [
+      409
+    ],
+    "selected-history:source-identity-changed": [
+      614
+    ],
+    "selected-history:source-pin": [
+      310
+    ],
+    "selected-history:source-pin-shape": [
+      305
+    ],
+    "selected-history:source-review-shape": [
+      314
+    ],
+    "selected-history:source-set": [
+      303
+    ],
+    "selected-history:source-set-shape": [
+      298
+    ],
+    "selected-history:subject-argv": [
+      291
+    ],
+    "selected-history:terminal-state": [
+      515
+    ],
+    "selected-history:uid-gid-map": [
+      405
+    ],
+    "selected-history:unexpected-mount": [
+      436
+    ],
+    "selected-history:unexpected-output-entry": [
+      476
+    ],
+    "selected-history:unexpected-rw-mount": [
+      439
+    ],
+    "selected-history:unit-cgroup": [
+      416
+    ]
+  },
+  "noASTTokenizeCompileImportEval": true,
+  "noControlsOrObservedOutcomes": true,
+  "normativeClasses": [
+    "operation_entry.EntryRefusal",
+    "operation_entry.EntryFinalizationError"
+  ],
+  "source": {
+    "bytes": 46513,
+    "gid": 1000,
+    "mode": 384,
+    "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/operation_entry.py",
+    "sha256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec",
+    "uid": 1000
+  },
+  "sourceLines": 803,
+  "tier": "PLAIN_TEXT_LINE_AND_LITERAL_INVENTORY_NOT_SYNTAX_PARSE"
+}

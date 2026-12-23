@@ -1,0 +1,765 @@
+{
+  "actualSourceFrameSuffixesFixed": true,
+  "caseOutcomes": "UNEXECUTED",
+  "cases": [
+    {
+      "construction": "Append a harmless comment to the selected entry definition prefix; construct all five real modules and run actual verifier.",
+      "expectedCompleteMessage": null,
+      "expectedFullClass": null,
+      "expectedState": {
+        "verifierReturns": null
+      },
+      "fullEntryPositive": "REQUIRED_UNPROVED",
+      "group": "identity",
+      "harnessPrefixAndOracleOrigin": "NOT_AUTHORED_MUST_FREEZE_BEFORE_RUNTIME",
+      "id": "G00-harmless-first",
+      "kind": "harmless",
+      "observed": false,
+      "operatingAuthority": false,
+      "sourceFrameSuffix": [],
+      "sourceOriginsAreExact": true
+    },
+    {
+      "construction": "Actual five-module verifier and deadline, no predicate replacement.",
+      "expectedCompleteMessage": null,
+      "expectedFullClass": null,
+      "fullEntryPositive": "REQUIRED_UNPROVED",
+      "group": "identity",
+      "harnessPrefixAndOracleOrigin": "NOT_AUTHORED_MUST_FREEZE_BEFORE_RUNTIME",
+      "id": "M01-identity-baseline",
+      "kind": "baseline",
+      "observed": false,
+      "operatingAuthority": false,
+      "sourceFrameSuffix": [],
+      "sourceOriginsAreExact": true
+    },
+    {
+      "construction": "Change only one fresh model module.__file__ to the wrong supplied alias; restore it in finally.",
+      "expectedCompleteMessage": "selected-history:module-identity",
+      "expectedFullClass": "operation_entry.EntryRefusal",
+      "fullEntryPositive": "REQUIRED_UNPROVED",
+      "group": "identity",
+      "harnessPrefixAndOracleOrigin": "NOT_AUTHORED_MUST_FREEZE_BEFORE_RUNTIME",
+      "id": "M02-module-file",
+      "kind": "refusal",
+      "observed": false,
+      "operatingAuthority": false,
+      "sourceFrameSuffix": [
+        {
+          "file": "/m1-gap/M02-module-file/operation_entry.py",
+          "function": "verify_modules",
+          "line": 561
+        },
+        {
+          "file": "/m1-gap/M02-module-file/operation_entry.py",
+          "function": "require",
+          "line": 87
+        }
+      ],
+      "sourceOriginsAreExact": true
+    },
+    {
+      "construction": "Construct one real FunctionType using the same code but a detached globals dict; install only on model core; restore exact original function.",
+      "expectedCompleteMessage": "selected-history:actual-function-globals",
+      "expectedFullClass": "operation_entry.EntryRefusal",
+      "fullEntryPositive": "REQUIRED_UNPROVED",
+      "group": "identity",
+      "harnessPrefixAndOracleOrigin": "NOT_AUTHORED_MUST_FREEZE_BEFORE_RUNTIME",
+      "id": "M03-function-globals",
+      "kind": "refusal",
+      "observed": false,
+      "operatingAuthority": false,
+      "sourceFrameSuffix": [
+        {
+          "file": "/m1-gap/M03-function-globals/operation_entry.py",
+          "function": "verify_modules",
+          "line": 566
+        },
+        {
+          "file": "/m1-gap/M03-function-globals/operation_entry.py",
+          "function": "require",
+          "line": 87
+        }
+      ],
+      "sourceOriginsAreExact": true
+    },
+    {
+      "construction": "Change only model caller.consume_entry_state; actual verifier sees mismatch; restore original.",
+      "expectedCompleteMessage": "selected-history:protected-module-values",
+      "expectedFullClass": "operation_entry.EntryRefusal",
+      "fullEntryPositive": "REQUIRED_UNPROVED",
+      "group": "identity",
+      "harnessPrefixAndOracleOrigin": "NOT_AUTHORED_MUST_FREEZE_BEFORE_RUNTIME",
+      "id": "M04-consume-identity",
+      "kind": "refusal",
+      "observed": false,
+      "operatingAuthority": false,
+      "sourceFrameSuffix": [
+        {
+          "file": "/m1-gap/M04-consume-identity/operation_entry.py",
+          "function": "verify_modules",
+          "line": 568
+        },
+        {
+          "file": "/m1-gap/M04-consume-identity/operation_entry.py",
+          "function": "require",
+          "line": 87
+        }
+      ],
+      "sourceOriginsAreExact": true
+    },
+    {
+      "construction": "Memory-only omission of exact actual-function-globals predicate, with M03 invalid input; all later protected values stay valid.",
+      "expectedCompleteMessage": "gap:module-globals-missing-refusal",
+      "expectedFullClass": "builtins.AssertionError",
+      "fullEntryPositive": "REQUIRED_UNPROVED",
+      "group": "identity",
+      "harnessPrefixAndOracleOrigin": "NOT_AUTHORED_MUST_FREEZE_BEFORE_RUNTIME",
+      "id": "M05-globals-omission",
+      "independentOracleLiteral": "gap:module-globals-missing-refusal",
+      "kind": "fault",
+      "observed": false,
+      "operatingAuthority": false,
+      "sourceFrameSuffix": [],
+      "sourceOriginsAreExact": true
+    },
+    {
+      "construction": "New factory captures finite driver; actual issue, verifier, deadline, consume and verifier/deadline execute.",
+      "expectedCompleteMessage": null,
+      "expectedFullClass": null,
+      "expectedState": {
+        "consumed": true,
+        "runnerIsSuppliedModelOnly": true
+      },
+      "fullEntryPositive": "REQUIRED_UNPROVED",
+      "group": "factory",
+      "harnessPrefixAndOracleOrigin": "NOT_AUTHORED_MUST_FREEZE_BEFORE_RUNTIME",
+      "id": "F01-issue-consume",
+      "kind": "baseline",
+      "observed": false,
+      "operatingAuthority": false,
+      "sourceFrameSuffix": [],
+      "sourceOriginsAreExact": true
+    },
+    {
+      "construction": "Consume same issued object a second time through exported new model consume; no registry inspection.",
+      "expectedCompleteMessage": "selected-history:entry-state-once",
+      "expectedFullClass": "operation_entry.EntryRefusal",
+      "fullEntryPositive": "REQUIRED_UNPROVED",
+      "group": "factory",
+      "harnessPrefixAndOracleOrigin": "NOT_AUTHORED_MUST_FREEZE_BEFORE_RUNTIME",
+      "id": "F02-second-consume",
+      "kind": "refusal",
+      "observed": false,
+      "operatingAuthority": false,
+      "sourceFrameSuffix": [
+        {
+          "file": "/m1-gap/F02-second-consume/operation_entry.py",
+          "function": "consume",
+          "line": 774
+        },
+        {
+          "file": "/m1-gap/F02-second-consume/operation_entry.py",
+          "function": "require",
+          "line": 87
+        }
+      ],
+      "sourceOriginsAreExact": true
+    },
+    {
+      "construction": "Issue with actual model caller, then pass None as caller argument to consume.",
+      "expectedCompleteMessage": "selected-history:entry-state-once",
+      "expectedFullClass": "operation_entry.EntryRefusal",
+      "fullEntryPositive": "REQUIRED_UNPROVED",
+      "group": "factory",
+      "harnessPrefixAndOracleOrigin": "NOT_AUTHORED_MUST_FREEZE_BEFORE_RUNTIME",
+      "id": "F03-wrong-caller",
+      "kind": "refusal",
+      "observed": false,
+      "operatingAuthority": false,
+      "sourceFrameSuffix": [
+        {
+          "file": "/m1-gap/F03-wrong-caller/operation_entry.py",
+          "function": "consume",
+          "line": 774
+        },
+        {
+          "file": "/m1-gap/F03-wrong-caller/operation_entry.py",
+          "function": "require",
+          "line": 87
+        }
+      ],
+      "sourceOriginsAreExact": true
+    },
+    {
+      "construction": "Driver raises exact supplied primary after issue; actual run finally revokes. A subsequent consume must refuse.",
+      "expectedCompleteMessage": "gap:driver-after-issue",
+      "expectedFullClass": "m1_gap_support.SuppliedDriverError",
+      "expectedState": {
+        "afterRunRefusalClass": "operation_entry.EntryRefusal",
+        "afterRunRefusalMessage": "selected-history:entry-state-once",
+        "afterRunSourceFrames": [
+          774,
+          87
+        ],
+        "primaryPreserved": true
+      },
+      "fullEntryPositive": "REQUIRED_UNPROVED",
+      "group": "factory",
+      "harnessPrefixAndOracleOrigin": "NOT_AUTHORED_MUST_FREEZE_BEFORE_RUNTIME",
+      "id": "F04-driver-failure-revoke",
+      "kind": "refusal",
+      "observed": false,
+      "operatingAuthority": false,
+      "sourceFrameSuffix": [
+        {
+          "file": "/m1-gap/F04-driver-failure-revoke/operation_entry.py",
+          "function": "run",
+          "line": 795
+        }
+      ],
+      "sourceOriginsAreExact": true
+    },
+    {
+      "construction": "Change only module-local supplied PID after issue and before consume; restore PID.",
+      "expectedCompleteMessage": "selected-history:entry-state-once",
+      "expectedFullClass": "operation_entry.EntryRefusal",
+      "fullEntryPositive": "REQUIRED_UNPROVED",
+      "group": "factory",
+      "harnessPrefixAndOracleOrigin": "NOT_AUTHORED_MUST_FREEZE_BEFORE_RUNTIME",
+      "id": "F05-pid-changed",
+      "kind": "refusal",
+      "observed": false,
+      "operatingAuthority": false,
+      "sourceFrameSuffix": [
+        {
+          "file": "/m1-gap/F05-pid-changed/operation_entry.py",
+          "function": "consume",
+          "line": 774
+        },
+        {
+          "file": "/m1-gap/F05-pid-changed/operation_entry.py",
+          "function": "require",
+          "line": 87
+        }
+      ],
+      "sourceOriginsAreExact": true
+    },
+    {
+      "construction": "Memory-only omission of exact consume predicate with F03 wrong caller; actual verifier/deadline still run.",
+      "expectedCompleteMessage": "gap:state-missing-refusal",
+      "expectedFullClass": "builtins.AssertionError",
+      "fullEntryPositive": "REQUIRED_UNPROVED",
+      "group": "factory",
+      "harnessPrefixAndOracleOrigin": "NOT_AUTHORED_MUST_FREEZE_BEFORE_RUNTIME",
+      "id": "F06-state-omission",
+      "independentOracleLiteral": "gap:state-missing-refusal",
+      "kind": "fault",
+      "observed": false,
+      "operatingAuthority": false,
+      "sourceFrameSuffix": [],
+      "sourceOriginsAreExact": true
+    },
+    {
+      "construction": "Driver calls actual issue twice before consumption; no closure access.",
+      "expectedCompleteMessage": "selected-history:entry-state-issue",
+      "expectedFullClass": "operation_entry.EntryRefusal",
+      "fullEntryPositive": "REQUIRED_UNPROVED",
+      "group": "factory",
+      "harnessPrefixAndOracleOrigin": "NOT_AUTHORED_MUST_FREEZE_BEFORE_RUNTIME",
+      "id": "F07-double-issue",
+      "kind": "refusal",
+      "observed": false,
+      "operatingAuthority": false,
+      "sourceFrameSuffix": [
+        {
+          "file": "/m1-gap/F07-double-issue/operation_entry.py",
+          "function": "issue",
+          "line": 787
+        },
+        {
+          "file": "/m1-gap/F07-double-issue/operation_entry.py",
+          "function": "require",
+          "line": 87
+        }
+      ],
+      "sourceOriginsAreExact": true
+    },
+    {
+      "construction": "Actual snapshot over declared reduced fixture and actual five-module identity; real hashes/FDs; quarantine callback returns.",
+      "expectedCompleteMessage": null,
+      "expectedFullClass": null,
+      "expectedState": {
+        "actualFixtureCounts": {
+          "aliases": 1,
+          "authorityReads": 7,
+          "dataBytes": 8,
+          "dataFiles": 1,
+          "readFileCalls": 14,
+          "runtimeBytes": 8,
+          "runtimeFiles": 1,
+          "sourceBytes": 71796,
+          "sourceFiles": 5,
+          "sourceReadFDPeak": 1
+        },
+        "emittedProductionLiterals": {
+          "runtimeBytesHashed": 96262681,
+          "runtimeFilesHashed": 1261
+        },
+        "fullSnapshotEligible": false,
+        "readbacksComplete": true,
+        "recordAcknowledged": true
+      },
+      "fullEntryPositive": "REQUIRED_UNPROVED",
+      "group": "snapshot",
+      "harnessPrefixAndOracleOrigin": "NOT_AUTHORED_MUST_FREEZE_BEFORE_RUNTIME",
+      "id": "S01-reduced-ack",
+      "kind": "baseline",
+      "observed": false,
+      "operatingAuthority": false,
+      "sourceFrameSuffix": [],
+      "sourceOriginsAreExact": true
+    },
+    {
+      "construction": "Actual read_file sees wrong supplied runtime SHA; real hash stays actual; no retry.",
+      "expectedCompleteMessage": "selected-history:input-hash",
+      "expectedFullClass": "operation_entry.EntryRefusal",
+      "expectedState": {
+        "completedAuthorityReads": 7,
+        "readbacksComplete": false,
+        "recordAcknowledged": false,
+        "runtimeBytesCompleted": 0,
+        "runtimeFilesCompleted": 0,
+        "unfinishedInputBytes": "UNKNOWN_NOT_INFERRED"
+      },
+      "fullEntryPositive": "REQUIRED_UNPROVED",
+      "group": "snapshot",
+      "harnessPrefixAndOracleOrigin": "NOT_AUTHORED_MUST_FREEZE_BEFORE_RUNTIME",
+      "id": "S02-runtime-hash",
+      "kind": "refusal",
+      "observed": false,
+      "operatingAuthority": false,
+      "sourceFrameSuffix": [
+        {
+          "file": "/m1-gap/S02-runtime-hash/operation_entry.py",
+          "function": "snapshot",
+          "line": 588
+        },
+        {
+          "file": "/m1-gap/S02-runtime-hash/operation_entry.py",
+          "function": "read_file",
+          "line": 177
+        },
+        {
+          "file": "/m1-gap/S02-runtime-hash/operation_entry.py",
+          "function": "propagate",
+          "line": 115
+        },
+        {
+          "file": "/m1-gap/S02-runtime-hash/operation_entry.py",
+          "function": "read_file",
+          "line": 165
+        },
+        {
+          "file": "/m1-gap/S02-runtime-hash/operation_entry.py",
+          "function": "require",
+          "line": 87
+        }
+      ],
+      "sourceOriginsAreExact": true
+    },
+    {
+      "construction": "Callback deep-copies raw model record then raises exact supplied error; actual Boundary.record retains it.",
+      "expectedCompleteMessage": "gap:quarantine-record-refused:source.initial.json",
+      "expectedFullClass": "m1_gap_support.QuarantineRecordError",
+      "expectedState": {
+        "nativeOrSourceCustodyEligible": false,
+        "quarantineCopyIsPreAcknowledgment": true,
+        "readbacksComplete": true,
+        "recordAcknowledged": false
+      },
+      "fullEntryPositive": "REQUIRED_UNPROVED",
+      "group": "snapshot",
+      "harnessPrefixAndOracleOrigin": "NOT_AUTHORED_MUST_FREEZE_BEFORE_RUNTIME",
+      "id": "S03-quarantine-refusal",
+      "kind": "refusal",
+      "observed": false,
+      "operatingAuthority": false,
+      "sourceFrameSuffix": [
+        {
+          "file": "/m1-gap/S03-quarantine-refusal/operation_entry.py",
+          "function": "snapshot",
+          "line": 620
+        },
+        {
+          "file": "/m1-gap/S03-quarantine-refusal/operation_entry.py",
+          "function": "record",
+          "line": 547
+        }
+      ],
+      "sourceOriginsAreExact": true
+    },
+    {
+      "construction": "Second actual snapshot after replacing only owned runtime fixture with identical bytes/mode at different inode.",
+      "expectedCompleteMessage": "selected-history:source-identity-changed",
+      "expectedFullClass": "operation_entry.EntryRefusal",
+      "fullEntryPositive": "REQUIRED_UNPROVED",
+      "group": "snapshot",
+      "harnessPrefixAndOracleOrigin": "NOT_AUTHORED_MUST_FREEZE_BEFORE_RUNTIME",
+      "id": "S04-identity-changed",
+      "kind": "refusal",
+      "observed": false,
+      "operatingAuthority": false,
+      "sourceFrameSuffix": [
+        {
+          "file": "/m1-gap/S04-identity-changed/operation_entry.py",
+          "function": "snapshot",
+          "line": 614
+        },
+        {
+          "file": "/m1-gap/S04-identity-changed/operation_entry.py",
+          "function": "require",
+          "line": 87
+        }
+      ],
+      "sourceOriginsAreExact": true
+    },
+    {
+      "construction": "Omit actual source-identity predicate in memory; repeat S04; raw emitted counts stay quarantined.",
+      "expectedCompleteMessage": "gap:snapshot-identity-missing-refusal",
+      "expectedFullClass": "builtins.AssertionError",
+      "fullEntryPositive": "REQUIRED_UNPROVED",
+      "group": "snapshot",
+      "harnessPrefixAndOracleOrigin": "NOT_AUTHORED_MUST_FREEZE_BEFORE_RUNTIME",
+      "id": "S05-identity-omission",
+      "independentOracleLiteral": "gap:snapshot-identity-missing-refusal",
+      "kind": "fault",
+      "observed": false,
+      "operatingAuthority": false,
+      "sourceFrameSuffix": [],
+      "sourceOriginsAreExact": true
+    },
+    {
+      "construction": "Omit actual recordAcknowledged=True statement; actual callback returns; independent expected flag assertion fails.",
+      "expectedCompleteMessage": "gap:snapshot-ack-not-recorded",
+      "expectedFullClass": "builtins.AssertionError",
+      "fullEntryPositive": "REQUIRED_UNPROVED",
+      "group": "snapshot",
+      "harnessPrefixAndOracleOrigin": "NOT_AUTHORED_MUST_FREEZE_BEFORE_RUNTIME",
+      "id": "S06-ack-omission",
+      "independentOracleLiteral": "gap:snapshot-ack-not-recorded",
+      "kind": "fault",
+      "observed": false,
+      "operatingAuthority": false,
+      "sourceFrameSuffix": [],
+      "sourceOriginsAreExact": true
+    },
+    {
+      "construction": "Actual _run_bound_entry wrong binding type, actual RecordStore/output audit, supplied observe/chdir only.",
+      "expectedCompleteMessage": "selected-history:external-binding-type",
+      "expectedFullClass": "operation_entry.EntryRefusal",
+      "expectedState": {
+        "finalizationOperations": [
+          "entry.final-source-not-admitted"
+        ],
+        "history": "UNASSESSED",
+        "managerExit": 1,
+        "protectedTOCOrArchiveOpen": false,
+        "rawToolReturncode": null,
+        "recordNames": [
+          "entry.intent.json",
+          "entry.raw.initial.json",
+          "entry.raw.final.json",
+          "entry.terminal.json"
+        ]
+      },
+      "fullEntryPositive": "REQUIRED_UNPROVED",
+      "group": "entry-failure",
+      "harnessPrefixAndOracleOrigin": "NOT_AUTHORED_MUST_FREEZE_BEFORE_RUNTIME",
+      "id": "E01-early-binding",
+      "kind": "refusal",
+      "observed": false,
+      "operatingAuthority": false,
+      "sourceFrameSuffix": [
+        {
+          "file": "/m1-gap/E01-early-binding/operation_entry.py",
+          "function": "_run_bound_entry",
+          "line": 759
+        },
+        {
+          "file": "/m1-gap/E01-early-binding/operation_entry.py",
+          "function": "propagate",
+          "line": 114
+        },
+        {
+          "file": "/m1-gap/E01-early-binding/operation_entry.py",
+          "function": "_run_bound_entry",
+          "line": 680
+        },
+        {
+          "file": "/m1-gap/E01-early-binding/operation_entry.py",
+          "function": "load_chain",
+          "line": 286
+        },
+        {
+          "file": "/m1-gap/E01-early-binding/operation_entry.py",
+          "function": "require",
+          "line": 87
+        }
+      ],
+      "sourceOriginsAreExact": true
+    },
+    {
+      "construction": "Same actual early failure plus real terminal-file fsync then injected error; actual writer still closes FDs; terminal partial preserved.",
+      "expectedCompleteMessage": "selected-history:external-binding-type",
+      "expectedFullClass": "operation_entry.EntryRefusal",
+      "expectedState": {
+        "finalizationOperations": [
+          "entry.final-source-not-admitted",
+          "entry.terminal-record"
+        ],
+        "managerExit": 1,
+        "ownedWriterFDPeak": 2,
+        "prewriteVsMemoryFailureDistinct": true,
+        "terminalPartial": true,
+        "terminalRecordCommitted": false
+      },
+      "fullEntryPositive": "REQUIRED_UNPROVED",
+      "group": "entry-failure",
+      "harnessPrefixAndOracleOrigin": "NOT_AUTHORED_MUST_FREEZE_BEFORE_RUNTIME",
+      "id": "E02-terminal-fsync",
+      "kind": "refusal",
+      "observed": false,
+      "operatingAuthority": false,
+      "sourceFrameSuffix": [
+        {
+          "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+          "function": "_run_bound_entry",
+          "line": 759
+        },
+        {
+          "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+          "function": "propagate",
+          "line": 114
+        },
+        {
+          "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+          "function": "_run_bound_entry",
+          "line": 680
+        },
+        {
+          "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+          "function": "load_chain",
+          "line": 286
+        },
+        {
+          "file": "/m1-gap/E02-terminal-fsync/operation_entry.py",
+          "function": "require",
+          "line": 87
+        }
+      ],
+      "sourceOriginsAreExact": true
+    },
+    {
+      "construction": "Exact named fragment with supplied complete fields and nondurable quarantine ACK.",
+      "expectedCompleteMessage": null,
+      "expectedFullClass": null,
+      "expectedState": {
+        "accepted": false,
+        "actualPrecedingCustodyProven": false,
+        "assessmentExit": 2,
+        "history": "UNASSESSED",
+        "managerExit": 0
+      },
+      "fullEntryPositive": "REQUIRED_UNPROVED",
+      "group": "terminal-fragment",
+      "harnessPrefixAndOracleOrigin": "NOT_AUTHORED_MUST_FREEZE_BEFORE_RUNTIME",
+      "id": "T01-fragment-complete",
+      "kind": "baseline",
+      "observed": false,
+      "operatingAuthority": false,
+      "sourceFrameSuffix": [],
+      "sourceOriginsAreExact": true
+    },
+    {
+      "construction": "Only supplied result_valid=False.",
+      "expectedCompleteMessage": "selected-history:entry-incomplete",
+      "expectedFullClass": "operation_entry.EntryRefusal",
+      "fullEntryPositive": "REQUIRED_UNPROVED",
+      "group": "terminal-fragment",
+      "harnessPrefixAndOracleOrigin": "NOT_AUTHORED_MUST_FREEZE_BEFORE_RUNTIME",
+      "id": "T02-result-invalid",
+      "kind": "refusal",
+      "observed": false,
+      "operatingAuthority": false,
+      "sourceFrameSuffix": [
+        {
+          "file": "/m1-gap/T02-result-invalid/operation_entry.py",
+          "function": "terminal_fragment_model",
+          "line": 760
+        },
+        {
+          "file": "/m1-gap/T02-result-invalid/operation_entry.py",
+          "function": "require",
+          "line": 87
+        }
+      ],
+      "sourceOriginsAreExact": true
+    },
+    {
+      "construction": "Omit only result_valid conjunct; T02 invalid supplied input.",
+      "expectedCompleteMessage": "gap:terminal-result-missing-refusal",
+      "expectedFullClass": "builtins.AssertionError",
+      "fullEntryPositive": "REQUIRED_UNPROVED",
+      "group": "terminal-fragment",
+      "harnessPrefixAndOracleOrigin": "NOT_AUTHORED_MUST_FREEZE_BEFORE_RUNTIME",
+      "id": "T03-result-omission",
+      "independentOracleLiteral": "gap:terminal-result-missing-refusal",
+      "kind": "fault",
+      "observed": false,
+      "operatingAuthority": false,
+      "sourceFrameSuffix": [],
+      "sourceOriginsAreExact": true
+    },
+    {
+      "construction": "Supply one allowed-name .partial entry in output; no real output body.",
+      "expectedCompleteMessage": "selected-history:entry-incomplete",
+      "expectedFullClass": "operation_entry.EntryRefusal",
+      "fullEntryPositive": "REQUIRED_UNPROVED",
+      "group": "terminal-fragment",
+      "harnessPrefixAndOracleOrigin": "NOT_AUTHORED_MUST_FREEZE_BEFORE_RUNTIME",
+      "id": "T04-partial-output",
+      "kind": "refusal",
+      "observed": false,
+      "operatingAuthority": false,
+      "sourceFrameSuffix": [
+        {
+          "file": "/m1-gap/T04-partial-output/operation_entry.py",
+          "function": "terminal_fragment_model",
+          "line": 760
+        },
+        {
+          "file": "/m1-gap/T04-partial-output/operation_entry.py",
+          "function": "require",
+          "line": 87
+        }
+      ],
+      "sourceOriginsAreExact": true
+    },
+    {
+      "construction": "Omit only partial-entry conjunct; T04 supplied input.",
+      "expectedCompleteMessage": "gap:terminal-partial-missing-refusal",
+      "expectedFullClass": "builtins.AssertionError",
+      "fullEntryPositive": "REQUIRED_UNPROVED",
+      "group": "terminal-fragment",
+      "harnessPrefixAndOracleOrigin": "NOT_AUTHORED_MUST_FREEZE_BEFORE_RUNTIME",
+      "id": "T05-partial-omission",
+      "independentOracleLiteral": "gap:terminal-partial-missing-refusal",
+      "kind": "fault",
+      "observed": false,
+      "operatingAuthority": false,
+      "sourceFrameSuffix": [],
+      "sourceOriginsAreExact": true
+    },
+    {
+      "construction": "Only supplied boundary.source_final_attempted=False.",
+      "expectedCompleteMessage": "selected-history:entry-incomplete",
+      "expectedFullClass": "operation_entry.EntryRefusal",
+      "fullEntryPositive": "REQUIRED_UNPROVED",
+      "group": "terminal-fragment",
+      "harnessPrefixAndOracleOrigin": "NOT_AUTHORED_MUST_FREEZE_BEFORE_RUNTIME",
+      "id": "T06-final-source-missing",
+      "kind": "refusal",
+      "observed": false,
+      "operatingAuthority": false,
+      "sourceFrameSuffix": [
+        {
+          "file": "/m1-gap/T06-final-source-missing/operation_entry.py",
+          "function": "terminal_fragment_model",
+          "line": 760
+        },
+        {
+          "file": "/m1-gap/T06-final-source-missing/operation_entry.py",
+          "function": "require",
+          "line": 87
+        }
+      ],
+      "sourceOriginsAreExact": true
+    },
+    {
+      "construction": "Omit only source_final_attempted conjunct; T06 supplied input.",
+      "expectedCompleteMessage": "gap:terminal-readback-missing-refusal",
+      "expectedFullClass": "builtins.AssertionError",
+      "fullEntryPositive": "REQUIRED_UNPROVED",
+      "group": "terminal-fragment",
+      "harnessPrefixAndOracleOrigin": "NOT_AUTHORED_MUST_FREEZE_BEFORE_RUNTIME",
+      "id": "T07-final-source-omission",
+      "independentOracleLiteral": "gap:terminal-readback-missing-refusal",
+      "kind": "fault",
+      "observed": false,
+      "operatingAuthority": false,
+      "sourceFrameSuffix": [],
+      "sourceOriginsAreExact": true
+    },
+    {
+      "construction": "Quarantine callback deep-copies candidate terminal, then raises; actual fragment changes memory status and propagates actual finalization error.",
+      "expectedCompleteMessage": "selected-history:entry-finalization",
+      "expectedFullClass": "operation_entry.EntryFinalizationError",
+      "expectedState": {
+        "inMemoryManagerExit": 1,
+        "prewriteCandidateIsNotDurable": true,
+        "terminalAck": null,
+        "terminalRecordFailureExplicit": true
+      },
+      "fullEntryPositive": "REQUIRED_UNPROVED",
+      "group": "terminal-fragment",
+      "harnessPrefixAndOracleOrigin": "NOT_AUTHORED_MUST_FREEZE_BEFORE_RUNTIME",
+      "id": "T08-terminal-callback",
+      "kind": "refusal",
+      "observed": false,
+      "operatingAuthority": false,
+      "sourceFrameSuffix": [
+        {
+          "file": "/m1-gap/T08-terminal-callback/operation_entry.py",
+          "function": "terminal_fragment_model",
+          "line": 759
+        },
+        {
+          "file": "/m1-gap/T08-terminal-callback/operation_entry.py",
+          "function": "propagate",
+          "line": 117
+        }
+      ],
+      "sourceOriginsAreExact": true
+    },
+    {
+      "construction": "Original source prefix/slices and actual five-module verifier; all delegates/modules/FDs/fixture bytes/modes restored.",
+      "expectedCompleteMessage": null,
+      "expectedFullClass": null,
+      "fullEntryPositive": "REQUIRED_UNPROVED",
+      "group": "restored",
+      "harnessPrefixAndOracleOrigin": "NOT_AUTHORED_MUST_FREEZE_BEFORE_RUNTIME",
+      "id": "R00-restored",
+      "kind": "restored",
+      "observed": false,
+      "operatingAuthority": false,
+      "sourceFrameSuffix": [],
+      "sourceOriginsAreExact": true
+    }
+  ],
+  "controllerOrReaderAuthored": false,
+  "count": 30,
+  "fullEntryPositive": "REQUIRED_UNPROVED",
+  "fullHarnessTraceInventory": "NOT_AUTHORED_NO_FULL_STACK_CLAIM",
+  "moduleLoadCountIsNotFunctionCallCount": true,
+  "old39plus8Unchanged": true,
+  "plannedFragmentDefinitions": 8,
+  "plannedModuleConstructions": 150,
+  "plannedSharedSupportDefinitions": "UNASSIGNED_BEFORE_IMPLEMENTATION",
+  "sourceSHA256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec",
+  "sourceSyntax": "UNASSESSED",
+  "subjectModuleFile": "/m1/source/operation_entry.py",
+  "subjectModuleName": "operation_entry",
+  "tier": "FIRST_GAP_CONSTRUCTION_DESIGN_ONLY",
+  "traceVirtualFilename": "/m1-gap/<case>/operation_entry.py"
+}

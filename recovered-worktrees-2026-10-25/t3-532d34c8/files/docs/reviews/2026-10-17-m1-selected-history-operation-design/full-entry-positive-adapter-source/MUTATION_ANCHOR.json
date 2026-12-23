@@ -1,0 +1,15 @@
+{
+  "line": 314,
+  "lineCountPreserved": true,
+  "new": "        pass  # Omit only the literal argv fence.\n",
+  "observations": 5,
+  "occurrences": 1,
+  "old": "        require(type(argv) in (list,tuple) and tuple(argv)==ARGV,'full-positive:popen-argv')  # FENCE:literal-popen-argv\n",
+  "selectedOmissions": 1,
+  "sensitivity": "Wrong last argv passes only when this guard is omitted; standalone actual ProcessProtocol does not execute Model context verification or any native call.",
+  "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/full-entry-positive-adapter-source/full_positive_adapter.py",
+  "sourceOnly": true,
+  "sourceSHA256": "eac963a0368b04cbbfa9febfedea0557b6101f068fa23e9fd2fb9d96aa6b90a3",
+  "variantSHA256": "e4f029f4da3a7dda52f812914c9f09e974a803443009a67a2ce2e16eccc87040",
+  "virtualFile": "/m1-full-positive-control/m1_full_protocol_omission.py"
+}

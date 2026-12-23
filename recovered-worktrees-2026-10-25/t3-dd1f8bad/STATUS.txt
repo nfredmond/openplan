@@ -1,0 +1,14 @@
+worktree: t3-dd1f8bad
+branch: t3/public-designation-wrapped-viewport-design
+HEAD: 98833fbffc78a693bd5ce6bd8b3ab6e227835a28
+HEAD on a remote: no
+
+On branch t3/public-designation-wrapped-viewport-design
+Untracked files:
+  (use "git add <file>..." to include in what will be committed)
+	docs/reviews/2026-10-17-public-designation-viewport-native-preparation/
+	openplan/src/test/fixtures/land-use-plans/viewport-native-expected.json
+	openplan/src/test/fixtures/land-use-plans/viewport-native.sql
+	openplan/src/test/helpers/viewport-native-custody.ts
+
+nothing added to commit but untracked files present (use "git add" to track)

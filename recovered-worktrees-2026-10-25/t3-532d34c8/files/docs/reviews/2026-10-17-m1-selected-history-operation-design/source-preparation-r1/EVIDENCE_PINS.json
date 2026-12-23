@@ -1,0 +1,56 @@
+{
+  "ROOTDisposition": {
+    "bytes": 4348,
+    "gid": 1000,
+    "mode": 384,
+    "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-root-decision-20261017/SOURCE_DISPOSITION_01.json",
+    "sha256": "8407bf6f0b26b46a3b7980094aaf1dcef509dc09c2397857f66adea902d427e2",
+    "uid": 1000
+  },
+  "briefBytes": 96662681,
+  "consumerControlWindowRequestGrantAttemptOrOutputAuthored": false,
+  "differenceBytes": 400000,
+  "nativeBodiesOrFreshNativeMetadataAccess": false,
+  "noCommit": true,
+  "oldEightDescriptorsUnchanged": true,
+  "originalDesignSeal": {
+    "bytes": 4475,
+    "gid": 1000,
+    "mode": 384,
+    "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/SEAL.json",
+    "sha256": "80202d4b2ebef4631620b49fa3fa99183f1f8e7ae9814c317cf6efa6ea168a9b",
+    "uid": 1000
+  },
+  "pinnedAndSummedBytes": 96262681,
+  "privateMetadata": [
+    {
+      "bytes": 1899,
+      "gid": 1000,
+      "mode": 384,
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r1/SOURCE_PROTOCOL_CONFLICT.json",
+      "sha256": "67268da6a1c3bb891cb14239e83c3854c22eb045dac6e571e6751a5cec7f5770",
+      "uid": 1000
+    },
+    {
+      "bytes": 3882,
+      "gid": 1000,
+      "mode": 384,
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r1/INPUT_PINS.json",
+      "sha256": "59111aa72adef7f8b7832e42468bdc75b46b928971dd34675ad3caf76c727e57",
+      "uid": 1000
+    }
+  ],
+  "privateSeal": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r1/SEAL.json",
+  "publicResponse": {
+    "bytes": 3684,
+    "gid": 1000,
+    "mode": 436,
+    "path": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/source-preparation-r1/SOURCE_PROTOCOL_CONFLICT.md",
+    "sha256": "ca761a661a3066ffc81cda979a756b952649d0cec818c754d366d60fbae3b6a7",
+    "uid": 1000
+  },
+  "selfHashPolicy": "Private SEAL pins these public bytes; final handoff pins SEAL.",
+  "sourceImplementation": "HELD_BEFORE_DEPENDENT_CODE",
+  "sourceOrControlExecution": false,
+  "tier": "PREIMPLEMENTATION_SOURCE_PROTOCOL_DISCREPANCY_ONLY"
+}

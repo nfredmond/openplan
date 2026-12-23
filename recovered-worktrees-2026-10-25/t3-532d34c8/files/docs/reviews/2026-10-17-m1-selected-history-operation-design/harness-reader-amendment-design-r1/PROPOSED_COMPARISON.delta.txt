@@ -1,0 +1,74 @@
+--- frozen-r2/strict_reader.py
++++ PROPOSED-NEW-COPY/strict_reader.py
+@@ -12,7 +12,7 @@
+ 
+ 
+ def same(left, right):
+-    return json.dumps(left, sort_keys=True, allow_nan=False) == json.dumps(right, sort_keys=True, allow_nan=False)
++    return _typed_same(left, right)
+ 
+ 
+ def check_diagnostics(actual, expected, name):
+@@ -63,7 +63,7 @@
+         require(actual['fullClass'] == expected['fullClass'], 'definition-report:class:' + name)
+         require(actual['message'] == expected['message'], 'definition-report:message:' + name)  # FENCE:message
+         require(same(actual['frames'], expected['frames']), 'definition-report:frames:' + name)
+-        require(actual['cause'] == expected['cause'] and actual['context'] == expected['context'],
++        require(same(actual['cause'], expected['cause']) and same(actual['context'], expected['context']),
+                 'definition-report:chain:' + name)
+         check_diagnostics(actual['diagnostics'], expected['diagnostics'], name)
+         check_diagnostics(actual['secondaryDiagnostics'], expected['secondaryDiagnostics'], name)
+@@ -78,3 +78,26 @@
+              'definition-report:restoration:' + wanted['id'])
+     return dict(tier='EXACT_SUPPLIED_DEFINITION_REPORT_ONLY', accepted=True, history='UNASSESSED',
+                 productionOracleApproval=None, nativeOrOperatingAcceptance=False)
++
++
++def _typed_same(left, right):
++    # Retain the existing JSON-domain refusal before the recursive type comparison.
++    json.dumps(left, sort_keys=True, allow_nan=False)
++    json.dumps(right, sort_keys=True, allow_nan=False)
++    return _exact_tree(left, right)
++
++
++def _exact_tree(left, right):
++    if type(left) is not type(right):
++        return False
++    if type(left) is dict:
++        if len(left) != len(right):
++            return False
++        for key in left:
++            matching = [other for other in right if type(other) is type(key) and other == key]
++            if len(matching) != 1 or not _exact_tree(left[key], right[matching[0]]):
++                return False
++        return True
++    if type(left) in (list, tuple):
++        return len(left) == len(right) and all(_exact_tree(a, b) for a, b in zip(left, right))
++    return left == right
+--- frozen-r2/reader_controls.py
++++ PROPOSED-NEW-COPY/reader_controls.py
+@@ -17,7 +17,7 @@
+     sys.modules[name] = module
+     try:
+         exec(compile(raw, module.__file__, 'exec'), vars(module))
+-        if module.read.__globals__ is not vars(module) or module.require.__globals__ is not vars(module):
++        if any(type(getattr(module, n)) is not types.FunctionType or getattr(module, n).__globals__ is not vars(module) for n in ('read', 'require', 'same', '_typed_same', '_exact_tree')):
+             raise AssertionError('reader:detached-function-globals')
+         return module
+     except BaseException:
+@@ -87,13 +87,13 @@
+         if len(rows) != len(read_map['cases']):
+             raise AssertionError('reader-outcome:count')
+         for row, expected in zip(rows, read_map['cases']):
+-            if row['id'] != expected['id'] or row['status'] != expected['status'] or row['value'] != expected['value']:
++            if row['id'] != expected['id'] or row['status'] != expected['status'] or not reader.same(row['value'], expected['value']):
+                 raise AssertionError('reader-outcome:identity')
+             found, wanted = row['error'], expected['error']
+             if wanted is None:
+                 if found is not None: raise AssertionError('reader-outcome:unexpected-error')
+                 continue
+-            if any(found[k] != wanted[k] for k in ('fullClass', 'message', 'frames')):
++            if any(not reader.same(found[k], wanted[k]) for k in ('fullClass', 'message', 'frames')):
+                 raise AssertionError('reader-outcome:class-message-frames')
+             if not found['traceback'].startswith(wanted['tracePrefix']) or not found['traceback'].endswith(wanted['traceSuffix']):
+                 raise AssertionError('reader-outcome:trace-framing')

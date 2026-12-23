@@ -1,0 +1,19 @@
+worktree: t3-7039baff
+branch: t3/safety-hin-crash-year-fault-checks
+HEAD: 99dfde596d0cf4f12c46965379cc832204a99254
+HEAD on a remote: yes
+
+On branch t3/safety-hin-crash-year-fault-checks
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+	modified:   openplan/src/components/safety/high-injury-network-panel.tsx
+	modified:   openplan/src/lib/reports/safety-action-plan.ts
+	modified:   openplan/src/lib/safety/high-injury-network-loader.ts
+	modified:   openplan/src/lib/safety/high-injury-network.ts
+	modified:   openplan/src/test/report-generate-route.test.ts
+	modified:   openplan/src/test/safety-action-plan-section.test.ts
+	modified:   openplan/src/test/safety-high-injury-network-loader.test.ts
+	modified:   openplan/src/test/safety-high-injury-network-panel.test.tsx
+
+no changes added to commit (use "git add" and/or "git commit -a")

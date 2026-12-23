@@ -1,0 +1,129 @@
+{
+  "activeSourceBytes": 50142,
+  "canonicalModules": {
+    "full_positive_adapter": {
+      "bytes": 22361,
+      "ctimeNs": 1792234750140999964,
+      "device": 66308,
+      "gid": 1000,
+      "inode": 165456577,
+      "mode": 384,
+      "mtimeNs": 1792233892627364971,
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/full-entry-positive-adapter-source/full_positive_adapter.py",
+      "sha256": "eac963a0368b04cbbfa9febfedea0557b6101f068fa23e9fd2fb9d96aa6b90a3",
+      "uid": 1000
+    },
+    "full_positive_controls": {
+      "bytes": 7053,
+      "ctimeNs": 1792234750140999964,
+      "device": 66308,
+      "gid": 1000,
+      "inode": 165456588,
+      "mode": 384,
+      "mtimeNs": 1792234032261917241,
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/full-entry-positive-adapter-source/full_positive_controls.py",
+      "sha256": "16d19d09fbfd95e993c77dd43d6777868db01fa210f9a4a312e12826a0a573d3",
+      "uid": 1000
+    },
+    "full_positive_reader": {
+      "bytes": 20728,
+      "ctimeNs": 1792234750140999964,
+      "device": 66308,
+      "gid": 1000,
+      "inode": 165456587,
+      "mode": 384,
+      "mtimeNs": 1792234684614984836,
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/full-entry-positive-adapter-source/full_positive_reader.py",
+      "sha256": "04a5a1e082687e1b6fff5ad6507a8c8b09c4a8676adfb14dcab67a8d120e6473",
+      "uid": 1000
+    }
+  },
+  "execSourceRecords": [
+    {
+      "bytes": 103849,
+      "finalURL": "https://raw.githubusercontent.com/python/cpython/v3.14.4/Python/bltinmodule.c",
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-root-decision-20261017/full-entry-exec-source-08/cpython-bltinmodule.source",
+      "sha256": "afc4318a76da88a3f96b0be02bd4bf371763cd1302bd085286bff872aa3529ac",
+      "status": 200,
+      "url": "https://raw.githubusercontent.com/python/cpython/v3.14.4/Python/bltinmodule.c"
+    },
+    {
+      "bytes": 116643,
+      "finalURL": "https://raw.githubusercontent.com/python/cpython/v3.14.4/Python/ceval.c",
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-root-decision-20261017/full-entry-exec-source-08/cpython-ceval.source",
+      "sha256": "6911b61bf05098cfe09e65d9aa7356952a511509b0d03388f62e248aa0207cb0",
+      "status": 200,
+      "url": "https://raw.githubusercontent.com/python/cpython/v3.14.4/Python/ceval.c"
+    },
+    {
+      "bytes": 103849,
+      "finalURL": "https://git.launchpad.net/ubuntu/+source/python3.14/plain/Python/bltinmodule.c?id=eff79ec60abd2754089eba5bacb4beda5f898226",
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-root-decision-20261017/full-entry-exec-source-08/ubuntu-bltinmodule.source",
+      "sha256": "afc4318a76da88a3f96b0be02bd4bf371763cd1302bd085286bff872aa3529ac",
+      "status": 200,
+      "url": "https://git.launchpad.net/ubuntu/+source/python3.14/plain/Python/bltinmodule.c?id=eff79ec60abd2754089eba5bacb4beda5f898226"
+    },
+    {
+      "bytes": 116643,
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-root-decision-20261017/full-entry-exec-source-08/ubuntu-ceval.source",
+      "sha256": "6911b61bf05098cfe09e65d9aa7356952a511509b0d03388f62e248aa0207cb0",
+      "url": "https://git.launchpad.net/ubuntu/+source/python3.14/plain/Python/ceval.c?id=eff79ec60abd2754089eba5bacb4beda5f898226"
+    },
+    {
+      "bytes": 236107,
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-root-decision-20261017/full-entry-exec-source-08/cpython-dictobject.source",
+      "sha256": "bb5f1180d9a0bf9a24506ef3affab1cddfd91e44cbe4d26954669742444f1c83",
+      "url": "https://raw.githubusercontent.com/python/cpython/v3.14.4/Objects/dictobject.c"
+    },
+    {
+      "bytes": 236107,
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-root-decision-20261017/full-entry-exec-source-08/ubuntu-dictobject.source",
+      "sha256": "bb5f1180d9a0bf9a24506ef3affab1cddfd91e44cbe4d26954669742444f1c83",
+      "url": "https://git.launchpad.net/ubuntu/+source/python3.14/plain/Objects/dictobject.c?id=eff79ec60abd2754089eba5bacb4beda5f898226"
+    }
+  ],
+  "nativeBodies": "Opaque retained pins only; not statted/opened/hashed in this preparation",
+  "originalSourceBodies": "Referenced in IMMUTABLE_SOURCE_COMPARISON.json; no rewrite",
+  "publicCopies": [
+    {
+      "bytes": 22361,
+      "executionPathTransformed": false,
+      "original": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/full-entry-positive-adapter-source/full_positive_adapter.py",
+      "review": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/full-entry-positive-adapter-source/full_positive_adapter.py",
+      "sha256": "eac963a0368b04cbbfa9febfedea0557b6101f068fa23e9fd2fb9d96aa6b90a3"
+    },
+    {
+      "bytes": 7053,
+      "executionPathTransformed": false,
+      "original": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/full-entry-positive-adapter-source/full_positive_controls.py",
+      "review": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/full-entry-positive-adapter-source/full_positive_controls.py",
+      "sha256": "16d19d09fbfd95e993c77dd43d6777868db01fa210f9a4a312e12826a0a573d3"
+    },
+    {
+      "bytes": 20728,
+      "executionPathTransformed": false,
+      "original": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/full-entry-positive-adapter-source/full_positive_reader.py",
+      "review": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/full-entry-positive-adapter-source/full_positive_reader.py",
+      "sha256": "04a5a1e082687e1b6fff5ad6507a8c8b09c4a8676adfb14dcab67a8d120e6473"
+    }
+  ],
+  "sharedDependency": {
+    "cohortReplayed": false,
+    "descriptor": {
+      "bytes": 4479,
+      "ctimeNs": 1792230724320247349,
+      "device": 66308,
+      "gid": 1000,
+      "inode": 165456513,
+      "mode": 384,
+      "mtimeNs": 1792230555140239151,
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_finalization.py",
+      "sha256": "3221563c1ec2ad01562090ee2f069a1c24629fe9198192d7fb60d6dfc78f27a4",
+      "uid": 1000
+    },
+    "module": "m1_harness_finalization"
+  },
+  "sharedSourceBytes": 4479,
+  "sourceOnly": true,
+  "subjectExecuted": false
+}

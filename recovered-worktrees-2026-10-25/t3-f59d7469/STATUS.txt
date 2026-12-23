@@ -1,0 +1,21 @@
+worktree: t3-f59d7469
+branch: t3/review-model-validation-track-ui
+HEAD: 5806266ceaf5d9fdbfccb0685bab2c3b02c30a55
+HEAD on a remote: yes
+
+On branch t3/review-model-validation-track-ui
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+	modified:   openplan/src/components/models/model-run-manager.tsx
+	modified:   openplan/src/test/model-recovery-page.test.tsx
+	modified:   openplan/src/test/model-recovery-status-controls.test.tsx
+	modified:   openplan/src/test/model-validation-assessment-surface.test.tsx
+
+Untracked files:
+  (use "git add <file>..." to include in what will be committed)
+	openplan/src/lib/models/validation-assessment-display.ts
+	openplan/src/test/fixtures/modeling/validation-display.ts
+	openplan/src/test/model-validation-assessment-display.test.ts
+
+no changes added to commit (use "git add" and/or "git commit -a")

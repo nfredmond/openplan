@@ -1,0 +1,184 @@
+{
+  "caseMap": {
+    "bytes": 74550,
+    "gid": 1000,
+    "mode": 384,
+    "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/CASE_MAP.json",
+    "sha256": "b0b62be97ad0367ecf4ae5a5cc20ecc9fc01a5cfee15ac0c2064dedaf4746a25",
+    "uid": 1000
+  },
+  "noCommit": true,
+  "operatingAuthority": false,
+  "preservationBefore": {
+    "bytes": 35288,
+    "gid": 1000,
+    "mode": 384,
+    "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/PRESERVATION_BEFORE.json",
+    "sha256": "5b5bef8de59bbd74aa0c603323eb2cf9d1220d8252d777236a9559c456a433c3",
+    "uid": 1000
+  },
+  "preservationFinal": {
+    "bytes": 35393,
+    "gid": 1000,
+    "mode": 384,
+    "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/PRESERVATION_FINAL.json",
+    "sha256": "609889e49c1eb0c9248ccb7344644ecdf9f00ee272160a6f8c36a5872a3805c6",
+    "uid": 1000
+  },
+  "preservationMismatches": [],
+  "preservedCount": 72,
+  "publicFilesBeforeEvidence": [
+    {
+      "bytes": 74550,
+      "gid": 1000,
+      "mode": 420,
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/control-source-preparation-r2/CASE_MAP.json",
+      "sha256": "b0b62be97ad0367ecf4ae5a5cc20ecc9fc01a5cfee15ac0c2064dedaf4746a25",
+      "uid": 1000
+    },
+    {
+      "bytes": 8994,
+      "gid": 1000,
+      "mode": 420,
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/control-source-preparation-r2/GAP_CONSTRUCTION_DESIGN.md",
+      "sha256": "cc9293d9042c7c228dd5410330b902bd3f4eb29368b0339ca871c2e8f1a03dc7",
+      "uid": 1000
+    },
+    {
+      "bytes": 6116,
+      "gid": 1000,
+      "mode": 420,
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/control-source-preparation-r2/READ_MAP.json",
+      "sha256": "10da53e31953b8b58b6c1c9db8de447df4fb7cdc00b364e92f29035f45b88dd2",
+      "uid": 1000
+    },
+    {
+      "bytes": 10592,
+      "gid": 1000,
+      "mode": 420,
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/control-source-preparation-r2/SOURCE_HANDOFF.md",
+      "sha256": "3ca5569c06ffb55987ca23f8e6210135806038d8cb032b3e06f18e1f76602473",
+      "uid": 1000
+    },
+    {
+      "bytes": 7331,
+      "gid": 1000,
+      "mode": 420,
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/control-source-preparation-r2/SOURCE_MAPPING.json",
+      "sha256": "ded3977cc6fb45b29e65f3dfeea2b1304bf3bc97752085c8e0d8c2f60f30543f",
+      "uid": 1000
+    },
+    {
+      "bytes": 5815,
+      "gid": 1000,
+      "mode": 420,
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/control-source-preparation-r2/STATIC_ANCHORS.json",
+      "sha256": "4493193c319ec4d0515f2e2d2aa38ed98e313c8d1be89e1bf02ca8e487d8c473",
+      "uid": 1000
+    },
+    {
+      "bytes": 12488,
+      "gid": 1000,
+      "mode": 420,
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/control-source-preparation-r2/review-source/controls.py",
+      "sha256": "03842ac78178493398d132eccba1c73aaf22ed798a02ce1a671854ee29c1b5de",
+      "uid": 1000
+    },
+    {
+      "bytes": 6223,
+      "gid": 1000,
+      "mode": 420,
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/control-source-preparation-r2/review-source/reader_controls.py",
+      "sha256": "8ed97a23a3f3b3794ce44f2cd204b04168b1850f144b013af8e404ab57dc947d",
+      "uid": 1000
+    },
+    {
+      "bytes": 4980,
+      "gid": 1000,
+      "mode": 420,
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/control-source-preparation-r2/review-source/strict_reader.py",
+      "sha256": "aedded0c3c7dcdee37d9eebb819813c3707d027ec371d9f0991e48bc1e1f313e",
+      "uid": 1000
+    },
+    {
+      "bytes": 19502,
+      "gid": 1000,
+      "mode": 420,
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-532d34c8/docs/reviews/2026-10-17-m1-selected-history-operation-design/control-source-preparation-r2/review-source/supplied_adapter.py",
+      "sha256": "3a9051166e0dd000ae591f9161f9588d8de7e38c1a2c0e16b8143648409049c9",
+      "uid": 1000
+    }
+  ],
+  "readerMap": {
+    "bytes": 6116,
+    "gid": 1000,
+    "mode": 384,
+    "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/READ_MAP.json",
+    "sha256": "10da53e31953b8b58b6c1c9db8de447df4fb7cdc00b364e92f29035f45b88dd2",
+    "uid": 1000
+  },
+  "rootDisposition03": {
+    "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-root-decision-20261017/source-review-r2/adapter-disposition-r1/SOURCE_DISPOSITION_03.json",
+    "sha256": "f45a8176563e82ff13dc3d99831328071be10d17a5f60a86990408d8e432c099"
+  },
+  "sourceFiles": [
+    {
+      "bytes": 19502,
+      "gid": 1000,
+      "mode": 384,
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/supplied_adapter.py",
+      "sha256": "3a9051166e0dd000ae591f9161f9588d8de7e38c1a2c0e16b8143648409049c9",
+      "uid": 1000
+    },
+    {
+      "bytes": 12488,
+      "gid": 1000,
+      "mode": 384,
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/controls.py",
+      "sha256": "03842ac78178493398d132eccba1c73aaf22ed798a02ce1a671854ee29c1b5de",
+      "uid": 1000
+    },
+    {
+      "bytes": 4980,
+      "gid": 1000,
+      "mode": 384,
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/strict_reader.py",
+      "sha256": "aedded0c3c7dcdee37d9eebb819813c3707d027ec371d9f0991e48bc1e1f313e",
+      "uid": 1000
+    },
+    {
+      "bytes": 6223,
+      "gid": 1000,
+      "mode": 384,
+      "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/reader_controls.py",
+      "sha256": "8ed97a23a3f3b3794ce44f2cd204b04168b1850f144b013af8e404ab57dc947d",
+      "uid": 1000
+    }
+  ],
+  "sourceMap": {
+    "bytes": 7331,
+    "gid": 1000,
+    "mode": 384,
+    "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/SOURCE_MAPPING.json",
+    "sha256": "ded3977cc6fb45b29e65f3dfeea2b1304bf3bc97752085c8e0d8c2f60f30543f",
+    "uid": 1000
+  },
+  "sourcePins": {
+    "bytes": 13601,
+    "gid": 1000,
+    "mode": 384,
+    "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/SOURCE_PINS.json",
+    "sha256": "0a50ce3bf786d4e939199fb3a21719cf3fcc6f0257318e2e5766e1eba2eb742f",
+    "uid": 1000
+  },
+  "staticAudit": {
+    "bytes": 4450,
+    "gid": 1000,
+    "mode": 384,
+    "path": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/control-source-preparation-r2/CONTROL_STATIC_AUDIT.json",
+    "sha256": "ab2375a3a4d1324bc2b83a26e832cfaa15c85ad81e8c780b1516813e4e49e8ae",
+    "uid": 1000
+  },
+  "subjectRuntime": false,
+  "tier": "SOURCE_ONLY_PREPARED_NOT_EXECUTED"
+}

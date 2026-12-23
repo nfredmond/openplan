@@ -1,0 +1,133 @@
+{
+  "actualConfigCreated": false,
+  "actualEpochOrAdmission": null,
+  "actualRequestOrGrantCreated": false,
+  "archiveTwoReadbackBytes": 32464610,
+  "authorityDependencyDAG": [
+    "source-set -> exact five source hashes + candidate-runtime hash",
+    "source-review -> source-set hash + exact five hashes",
+    "request -> source-set/source-review + protected argv/limits/data pins",
+    "config -> request/source-set/source-review + exact unit/cgroup/UID policy/C env/ROOT source hashes/lock policy",
+    "op-review -> request/config/source-set/source-review",
+    "grant -> request/config/source-set/source-review/op-review + one-use/time/PID/scope",
+    "entry-receipt -> preceding hashes + actual entry/PID/INV/namespace/cgroup/external-lock custody; its digest externally bound after actual receipt exists"
+  ],
+  "bwrapUserFlagsRequired": [
+    "--unshare-user",
+    "--uid",
+    "1000",
+    "--gid",
+    "1000"
+  ],
+  "candidateAliases": 51,
+  "candidateRegularFiles": 1261,
+  "candidateRuntimeBytes": 96262681,
+  "candidateRuntimeSHA256": "5b91089c6cf99876e45592ab127a701fc6af624e09d1108e5326be43d4d1bcc2",
+  "cgroupRelative": null,
+  "conservativeDeclaredWorkload": 321252653,
+  "conservativeRuntimeHashBytes": 288788043,
+  "controlsAuthored": false,
+  "devpts": false,
+  "entryAllUIDGIDSlots": 1000,
+  "entryOnlyExtraEnvironment": "Actual inherited INVOCATION_ID must match externally bound receipt; raw credential values are not recorded.",
+  "entryTerminalReserveBytes": 2097152,
+  "executableOrLaunchable": false,
+  "extraCostsExcluded": [
+    "authority/source/selection/TOC readbacks",
+    "new namespace and metadata setup",
+    "tool archive reads/output writes",
+    "parent readbacks/artifacts"
+  ],
+  "fixedEnvironment": {
+    "HOME": "/tmp/home",
+    "LANG": "C",
+    "LC_ALL": "C",
+    "PATH": "/usr/bin",
+    "PWD": "/m1/source/extraction-output-01",
+    "PYTHONDONTWRITEBYTECODE": "1",
+    "TMPDIR": "/tmp"
+  },
+  "fixedNamespaceSource": "/m1/source/operation_entry.py",
+  "forbiddenMappingFlags": [
+    "--dev",
+    "--disable-userns"
+  ],
+  "forbiddenWholeDeviceBind": [
+    "--dev-bind /dev /dev",
+    "--bind /dev /dev"
+  ],
+  "futureSubjectSysArgv": [
+    "/m1/source/operation_entry.py",
+    "<sourceSetSHA256>",
+    "<sourceReviewSHA256>",
+    "<requestSHA256>",
+    "<configSHA256>",
+    "<opReviewSHA256>",
+    "<grantSHA256>",
+    "<entryReceiptSHA256>"
+  ],
+  "gidMap": [
+    [
+      1000,
+      1000,
+      1
+    ]
+  ],
+  "hashOrder": [
+    "source-set",
+    "source-review",
+    "request",
+    "config",
+    "op-review",
+    "grant",
+    "entry-receipt"
+  ],
+  "history": "UNASSESSED",
+  "limits": {
+    "acceptedStderrBytes": 0,
+    "artifactAuditBytes": 100663296,
+    "cleanupSeconds": 2,
+    "cpuPercent": 50,
+    "innerSeconds": 25,
+    "kernelArtifactQuota": false,
+    "memoryBytes": 536870912,
+    "parentSeconds": 40,
+    "stderrBytes": 131072,
+    "stdoutBytes": 67108864,
+    "swapBytes": 0,
+    "tasksMax": 64,
+    "toolCalls": 1,
+    "toolSeconds": 10,
+    "unitSeconds": 30
+  },
+  "metadataCorrection": "Earlier unexecuted design overbroadly forbade --dev-bind. Only whole-/dev binds are forbidden; the exact null-only bind remains required. Source code unchanged.",
+  "metadataRecordCapBytes": 2097152,
+  "moduleLoading": "ROOT must load entry as operation_entry, not __main__, under the namespace filename; then call run_operation with the externally bound exact dataclass. No bootstrap/runner authored.",
+  "operatingDisposition": "HOLD_SOURCE_REVIEW_BEFORE_CONTROLS_OR_RUNNER",
+  "outerAndSupervisorSources": null,
+  "parentActualFdAndResourceProof": "ROOT_SOURCE_AND_OP_REVIEW_REQUIRED; bound receipt is not inner self-attestation of future release/storage durability.",
+  "parentAggregate96MiBAudit": "MUST_BE_IMPLEMENTED_AND_REVIEWED_BY_ROOT; entry checks only owned output with reserve, not whole parent artifacts.",
+  "parentLockOwnership": "ONE_EXTERNAL_ROOT_NBEX_BEFORE_MANAGER_THROUGH_PROTECTED_CHILD_AND_SUPERVISOR_TERMINALS; no inner lock or proc/manager query. Later release observation outside protected interval.",
+  "parentRealUIDGID": [
+    1000,
+    1000
+  ],
+  "productionOracleApproval": null,
+  "requiredNullBindings": [
+    "Create exact /dev/null destination with initial null-only RO bind before root remount RO",
+    "Final --dev-bind /dev/null /dev/null only, before clearenv"
+  ],
+  "systemOwnerParity": "UNPROVED_UNMAPPED_HOST_ROOT_RECORDED_RAW_NOT_TRANSLATED",
+  "tier": "NONOPERATING_CONFIG_SCHEMA_DESIGN_NOT_VALID_CONFIG_OR_AUTHORITY",
+  "timingProved": false,
+  "toolEnvironment": "Exact fixed7-key environment, no INV/PG/LD/ambient adoption.",
+  "trustAnchors": "ExternalBindings has7 SHA256 fields, supplied by ROOT exact reviewed dispatch, never read as trust values from the candidate grant itself.",
+  "uidMap": [
+    [
+      1000,
+      1000,
+      1
+    ]
+  ],
+  "unitName": null
+}

@@ -1,0 +1,436 @@
+diff --git a/openplan/docs/SELF_HOSTING.md b/openplan/docs/SELF_HOSTING.md
+index 127c823a8..c6649b7e9 100644
+--- a/openplan/docs/SELF_HOSTING.md
++++ b/openplan/docs/SELF_HOSTING.md
+@@ -488,6 +488,51 @@ check them again before choosing a service.
+ 
+ ## What a successful setup proves
+ 
++### Direct aerial photo intake remains an unassessed source candidate
++
++Migration `20261019174746_aerial_photo_intakes.sql` adds private source-photo
++intake and retained object-key custody. It does not establish Storage readiness.
++`OPENPLAN_AERIAL_DIRECT_UPLOAD_ENABLED` defaults off. Setting it to `1` alone
++cannot enable transfers: the private readiness record remains absent/unassessed,
++and no application RPC grants it. Existing body uploads remain available; their
++hosted function gateway limit is unchanged while direct transfer is unavailable.
++
++Before separately authorizing enablement, establish the actual installation's
++hard staging bound B for every accepted signed PUT shape, including raw bodies
++without Content-Length, chunked bodies, multipart bodies and misleading headers.
++A bucket setting or operator declaration is insufficient. Preserve exact native
++observations, Storage version, target/configuration identity and independent
++review provenance. Unknown bounds refuse issuance. Final allowance C comes from
++`OPENPLAN_AERIAL_IMAGE_MAX_BYTES`; admission reserves B+C, not twice their minimum.
++Other uploads still have their existing check/write concurrency limit.
++
++Both buckets remain private without authenticated object policies. Verify final
++non-upsert writes, exact readback and occupied-key fencing, including a delayed
++final write spanning attachment, human deletion and cascade retirement. The only
++tombstone is one ASCII `0` byte (`0x30`), never configurable. Its retained size and
++SHA-256 bind cleanup acknowledgment. Original-format recognition and EXIF do not
++establish decoder/photogrammetric quality; DNG processing remains unsupported by
++the current worker. No worker contract changes accompany this intake.
++
++Apply the additive migration and deploy/drain the corrected photo DELETE route
++before enabling intake. Never roll back to physical deletion while direct-owned
++keys exist. Disable admission and irreversibly close/seal all issued or possibly
++issued staging keys and unpublished final keys before raising ceilings. Retain
++existing allowances until verified sealing; expiry does not prove stopped I/O.
++Do not configure lifecycle deletion or ordinary removal for tombstones. Retained
++key metadata grows over time; backend historical-version reclamation and physical
++temporary storage need separate installation checks.
++
++An independent operator scheduler calls `GET /api/cron/sweep-aerial-photo-intakes`
++every 15 minutes with `Authorization: Bearer <CRON_SECRET>` through its private
++secret configuration. The `vercel.json` entry schedules the same bounded route
++for compatible hosting. No paid scheduler is required. Missing/mismatched secrets
++refuse access; failed reads, writes and acknowledgments retain exact cleanup
++authority and allowances. Cleanup survives parent/account deletion. Each pass
++selects at most 10 keys and uses a 50-second transport budget; later passes retry
++unconfirmed work. Scheduler setup and these source files prove no installed,
++hosted, browser or scientific acceptance.
++
+ `npm run doctor` diagnoses selected configuration, local services and shallow
+ worker liveness. It does not prove authenticated dispatch, correct output,
+ complete schema state, tenant isolation or usability; some unavailable checks
+diff --git a/openplan/src/app/api/aerial/missions/[missionId]/imagery/[imageryId]/route.ts b/openplan/src/app/api/aerial/missions/[missionId]/imagery/[imageryId]/route.ts
+index 6c983f04c..17db57b84 100644
+--- a/openplan/src/app/api/aerial/missions/[missionId]/imagery/[imageryId]/route.ts
++++ b/openplan/src/app/api/aerial/missions/[missionId]/imagery/[imageryId]/route.ts
+@@ -155,16 +155,20 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
+       );
+     }
+ 
+-    // Row first, bytes second: a failed object removal leaves orphaned bytes
+-    // (harmless, logged), where the other order could leave a row claiming
+-    // bytes that are gone.
+-    const { error: deleteError } = await service.from("aerial_imagery").delete().eq("id", imagery.id);
+-    if (deleteError) {
+-      audit.error("aerial_imagery_delete_failed", { imageryId, message: deleteError.message });
++    // The transaction retains direct-owned keys before row deletion. Unknown
++    // disposition cannot fall through to physical Storage removal.
++    const { data: deletion, error: deleteError } = await service.rpc("delete_aerial_photo_with_custody", {
++      p_actor: user.id, p_mission: mission.id, p_imagery: imagery.id,
++    });
++    const disposition = z.object({ disposition: z.enum(["direct_retired", "legacy_removed"]),
++      imageryId: z.string().uuid(), bucket: z.string(), path: z.string() }).strict().safeParse(deletion);
++    if (deleteError || !disposition.success || disposition.data.imageryId !== imagery.id
++      || disposition.data.bucket !== imagery.storage_bucket || disposition.data.path !== imagery.storage_path) {
++      audit.error("aerial_imagery_delete_failed", { imageryId, message: deleteError?.message ?? "Custody disposition unconfirmed" });
+       return NextResponse.json({ error: "Failed to delete the photo record" }, { status: 500 });
+     }
+ 
+-    if (imagery.storage_bucket === AERIAL_IMAGERY_BUCKET && imagery.storage_path) {
++    if (disposition.data.disposition === "legacy_removed" && imagery.storage_bucket === AERIAL_IMAGERY_BUCKET && imagery.storage_path) {
+       const { error: removeError } = await service.storage
+         .from(AERIAL_IMAGERY_BUCKET)
+         .remove([imagery.storage_path]);
+diff --git a/openplan/src/app/api/aerial/missions/[missionId]/imagery/route.ts b/openplan/src/app/api/aerial/missions/[missionId]/imagery/route.ts
+index a9987e92e..d94c66d15 100644
+--- a/openplan/src/app/api/aerial/missions/[missionId]/imagery/route.ts
++++ b/openplan/src/app/api/aerial/missions/[missionId]/imagery/route.ts
+@@ -29,6 +29,7 @@ import {
+   sniffImageFormat,
+ } from "@/lib/aerial/imagery";
+ import { checkWorkspaceStorageRoom, workspaceStorageRefusal } from "@/lib/workspaces/storage-quota";
++import { aerialDirectUploadCapability } from "@/lib/aerial/imagery-intake";
+ 
+ // Photos are streamed and hashed inline; allow more than the default budget.
+ export const runtime = "nodejs";
+@@ -155,7 +156,8 @@ export async function GET(request: NextRequest, context: RouteContext) {
+       durationMs: Date.now() - startedAt,
+     });
+ 
+-    return NextResponse.json({ imagery: rows ?? [] });
++    return NextResponse.json({ imagery: rows ?? [], directUpload: await aerialDirectUploadCapability(),
++      uploadActorId: access.userId }, { headers: { "Cache-Control": "no-store" } });
+   } catch (error) {
+     audit.error("aerial_imagery_list_unhandled_error", { error, durationMs: Date.now() - startedAt });
+     return NextResponse.json({ error: "Unexpected error while loading mission imagery" }, { status: 500 });
+diff --git a/openplan/src/components/aerial/aerial-imagery-panel.tsx b/openplan/src/components/aerial/aerial-imagery-panel.tsx
+index 0bddc01aa..2fe9aaf4b 100644
+--- a/openplan/src/components/aerial/aerial-imagery-panel.tsx
++++ b/openplan/src/components/aerial/aerial-imagery-panel.tsx
+@@ -7,6 +7,8 @@ import { EmptyState, StateBlock } from "@/components/ui/state-block";
+ import { useConfirmDialog } from "@/components/ui/confirm-dialog";
+ import { formatFileSize } from "@/lib/models/evidence-packet";
+ import type { AerialImageryRow } from "@/lib/aerial/imagery";
++import { cancelPendingAerialUpload, finishPendingAerialUpload, pendingAerialUploads,
++  savePendingAerialUpload, uploadAerialPhoto, type PendingAerialUpload } from "@/lib/aerial/imagery-upload-client";
+ 
+ /**
+  * The mission's source photos: upload, list, download, delete.
+@@ -51,6 +53,12 @@ export function AerialImageryPanel({
+   const [uploadProgress, setUploadProgress] = useState<string | null>(null);
+   const [outcomes, setOutcomes] = useState<UploadOutcome[]>([]);
+   const [deleteError, setDeleteError] = useState<string | null>(null);
++  const [directUpload, setDirectUpload] = useState(false);
++  const [uploadActorId, setUploadActorId] = useState<string | null>(null);
++  const [pendingUploads, setPendingUploads] = useState<PendingAerialUpload[]>([]);
++  const [retentionWarning, setRetentionWarning] = useState<string | null>(null);
++  const retentionUnavailable = useRef(false);
++  const retainedScope = useRef<string | null>(null);
+   const fileInputRef = useRef<HTMLInputElement | null>(null);
+ 
+   const load = useCallback(async () => {
+@@ -58,7 +66,7 @@ export function AerialImageryPanel({
+     try {
+       const response = await fetch(`/api/aerial/missions/${missionId}/imagery`);
+       const body = (await response.json().catch(() => null)) as
+-        | { imagery?: AerialImageryRow[]; error?: string }
++        | { imagery?: AerialImageryRow[]; error?: string; uploadActorId?: string; directUpload?: { status?: string } }
+         | null;
+       if (!response.ok || !body || !Array.isArray(body.imagery)) {
+         // A failed read is reported as itself, never rendered as "no photos".
+@@ -67,6 +75,13 @@ export function AerialImageryPanel({
+         return;
+       }
+       setRows(body.imagery);
++      setDirectUpload(body.directUpload?.status === "ready");
++      setUploadActorId(body.uploadActorId ?? null);
++      const scope = body.uploadActorId ? `${body.uploadActorId}:${missionId}` : null;
++      const sameScope = retainedScope.current === scope;
++      retainedScope.current = scope;
++      setPendingUploads(current => sameScope && retentionUnavailable.current ? current
++        : body.uploadActorId ? pendingAerialUploads(body.uploadActorId, missionId) : []);
+     } catch {
+       setRows(null);
+       setLoadError("Could not reach OpenPlan; the photo list was not loaded.");
+@@ -79,6 +94,27 @@ export function AerialImageryPanel({
+     void load();
+   }, [load]);
+ 
++  function retainUpload(value: PendingAerialUpload, remove = false) {
++    if (!savePendingAerialUpload(value, remove)) {
++      retentionUnavailable.current = true;
++      setRetentionWarning("Browser storage is unavailable. Keep this page open to retain unfinished upload identities.");
++    }
++    setPendingUploads(current => [...current.filter(row => row.requestId !== value.requestId), ...(remove ? [] : [value])]);
++  }
++
++  async function retryUpload(value: PendingAerialUpload, cancel = false) {
++    setUploading(true);
++    try {
++      const settled = cancel ? (await cancelPendingAerialUpload(value, retainUpload)).outcome
++        : await finishPendingAerialUpload(value, retainUpload);
++      if (!settled.pending) retainUpload(value, true);
++      setOutcomes([{ filename: value.filename, ok: settled.ok, deduped: settled.deduped, message: settled.message }]);
++      await load();
++    } catch {
++      setOutcomes([{ filename: value.filename, ok: false, message: "The upload is still unconfirmed. Its retained identity remains available for retry." }]);
++    } finally { setUploading(false); }
++  }
++
+   async function uploadFiles(files: FileList) {
+     setUploading(true);
+     setOutcomes([]);
+@@ -88,6 +124,12 @@ export function AerialImageryPanel({
+       const file = list[index];
+       setUploadProgress(`Uploading ${index + 1} of ${list.length}: ${file.name}`);
+       try {
++        if (directUpload && uploadActorId) {
++          const uploaded = await uploadAerialPhoto(file, uploadActorId, missionId, retainUpload);
++          if (!uploaded.outcome.pending) retainUpload(uploaded.value, true);
++          results.push({ filename: file.name, ok: uploaded.outcome.ok, deduped: uploaded.outcome.deduped, message: uploaded.outcome.message });
++          continue;
++        }
+         const response = await fetch(
+           `/api/aerial/missions/${missionId}/imagery?filename=${encodeURIComponent(file.name)}`,
+           { method: "POST", body: file }
+@@ -106,7 +148,7 @@ export function AerialImageryPanel({
+         results.push({
+           filename: file.name,
+           ok: false,
+-          message: "Could not reach OpenPlan. Nothing was stored for this file.",
++          message: "The upload outcome is unconfirmed. Check the photo list and any retained request before sending another copy.",
+         });
+       }
+     }
+@@ -198,6 +240,16 @@ export function AerialImageryPanel({
+       </div>
+ 
+       {uploadProgress ? <p className="mt-2 text-xs text-muted-foreground">{uploadProgress}</p> : null}
++      {retentionWarning ? <p className="mt-2 text-xs text-destructive">{retentionWarning}</p> : null}
++      {canWrite && pendingUploads.length > 0 ? (
++        <ul aria-label="Unfinished photo uploads" className="mt-2 space-y-2 text-xs">
++          {pendingUploads.map(value => <li key={value.requestId}>
++            <span>{value.filename}: outcome pending. </span>
++            <button type="button" className="underline" disabled={uploading} onClick={() => void retryUpload(value)}>Check and retry</button>
++            {" · "}<button type="button" className="underline" disabled={uploading} onClick={() => void retryUpload(value, true)}>Cancel upload</button>
++          </li>)}
++        </ul>
++      ) : null}
+ 
+       {outcomes.length > 0 ? (
+         <ul className="mt-2 space-y-1 text-xs">
+diff --git a/openplan/src/lib/aerial/imagery.ts b/openplan/src/lib/aerial/imagery.ts
+index d95c72720..4b1a10a99 100644
+--- a/openplan/src/lib/aerial/imagery.ts
++++ b/openplan/src/lib/aerial/imagery.ts
+@@ -48,7 +48,7 @@ export function resolveAerialImageMaxBytes(
+   const raw = env[AERIAL_IMAGE_MAX_BYTES_ENV];
+   if (typeof raw === "string" && raw.trim() !== "") {
+     const parsed = Number(raw.trim());
+-    if (Number.isFinite(parsed) && Number.isInteger(parsed) && parsed > 0) {
++    if (Number.isSafeInteger(parsed) && parsed > 0) {
+       return parsed;
+     }
+   }
+diff --git a/openplan/src/lib/workspaces/storage-quota.ts b/openplan/src/lib/workspaces/storage-quota.ts
+index f5829c194..5f3c84eed 100644
+--- a/openplan/src/lib/workspaces/storage-quota.ts
++++ b/openplan/src/lib/workspaces/storage-quota.ts
+@@ -15,6 +15,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
+  * with the workspace id. Engagement photos, run artifacts and network packages
+  * are not under that prefix and are not counted; the migration says why.
+  *
++ * The direct aerial intake migration adds exact-key reservation shortfalls.
++ * Its B+C admission serializes other direct intakes; legacy writers still
++ * have a check/write race. Reserved capacity is not another stored copy.
+  * Every caller checks BEFORE it issues an upload URL or stores a body. When
+  * current use cannot be read, the upload is refused: an unknown total is not
+  * room to spare.
+diff --git a/openplan/src/test/aerial-imagery-exif.test.ts b/openplan/src/test/aerial-imagery-exif.test.ts
+index 93e3fdd20..af712659d 100644
+--- a/openplan/src/test/aerial-imagery-exif.test.ts
++++ b/openplan/src/test/aerial-imagery-exif.test.ts
+@@ -214,7 +214,7 @@ describe("resolveAerialImageMaxBytes", () => {
+   });
+ 
+   it("falls back to the default on nonsense rather than disabling the ceiling", () => {
+-    for (const bad of ["", "  ", "abc", "-5", "0", "1.5", "Infinity"]) {
++    for (const bad of ["", "  ", "abc", "-5", "0", "1.5", "Infinity", "9007199254740992"]) {
+       expect(resolveAerialImageMaxBytes({ [AERIAL_IMAGE_MAX_BYTES_ENV]: bad })).toBe(
+         DEFAULT_AERIAL_IMAGE_MAX_BYTES
+       );
+diff --git a/openplan/src/test/aerial-imagery-item-routes.test.ts b/openplan/src/test/aerial-imagery-item-routes.test.ts
+index b354cd800..6f52e50cf 100644
+--- a/openplan/src/test/aerial-imagery-item-routes.test.ts
++++ b/openplan/src/test/aerial-imagery-item-routes.test.ts
+@@ -25,6 +25,7 @@ const serviceMissionMaybeSingleMock = vi.fn();
+ const imageryMaybeSingleMock = vi.fn();
+ const jobCountResultMock = vi.fn();
+ const deleteEqMock = vi.fn();
++const custodyDeleteMock = vi.fn();
+ const storageRemoveMock = vi.fn();
+ const createSignedUrlMock = vi.fn();
+ 
+@@ -153,6 +154,11 @@ beforeEach(() => {
+   createServiceRoleClientMock.mockReturnValue({
+     from: serviceFromMock,
+     storage: { from: serviceStorageFromMock },
++    rpc: (name: string, args: Record<string, unknown>) => {
++      if (name !== "delete_aerial_photo_with_custody") throw new Error(`Unexpected RPC: ${name}`);
++      capturedDeleteIds.push(args.p_imagery);
++      return custodyDeleteMock(args);
++    },
+   });
+   authGetUserMock.mockResolvedValue({ data: { user: { id: USER_ID } } });
+   userMissionMaybeSingleMock.mockResolvedValue({
+@@ -163,10 +169,12 @@ beforeEach(() => {
+     data: { id: MISSION_ID, workspace_id: WORKSPACE_ID },
+     error: null,
+   });
+-  membershipMaybeSingleMock.mockResolvedValue({ data: { role: "editor" }, error: null });
++  membershipMaybeSingleMock.mockResolvedValue({ data: { role: "member" }, error: null });
+   imageryMaybeSingleMock.mockResolvedValue({ data: imageryRow(), error: null });
+   jobCountResultMock.mockResolvedValue({ count: 0, error: null });
+   deleteEqMock.mockResolvedValue({ error: null });
++  custodyDeleteMock.mockResolvedValue({ data: { disposition: "legacy_removed", imageryId: IMAGERY_ID,
++    bucket: "aerial-imagery", path: `${WORKSPACE_ID}/${MISSION_ID}/${IMAGERY_ID}/photo.jpg` }, error: null });
+   storageRemoveMock.mockResolvedValue({ error: null });
+   createSignedUrlMock.mockResolvedValue({
+     data: { signedUrl: "https://storage.example.test/signed/photo.jpg?token=abc" },
+@@ -253,6 +261,23 @@ describe("DELETE /api/aerial/missions/[missionId]/imagery/[imageryId]", () => {
+       expect.objectContaining({ imageryId: IMAGERY_ID })
+     );
+   });
++
++  it("retires a direct-owned photo without any physical Storage.remove continuation", async () => {
++    custodyDeleteMock.mockResolvedValue({ data: { disposition: "direct_retired", imageryId: IMAGERY_ID,
++      bucket: "aerial-imagery", path: `${WORKSPACE_ID}/${MISSION_ID}/${IMAGERY_ID}/photo.jpg` }, error: null });
++    const response = await deleteImagery(deleteRequest(), context());
++    expect(response.status).toBe(200);
++    expect(custodyDeleteMock).toHaveBeenCalledWith({ p_actor: USER_ID, p_mission: MISSION_ID, p_imagery: IMAGERY_ID });
++    expect(capturedRemovePaths).toEqual([]);
++    expect(deleteEqMock).not.toHaveBeenCalled();
++  });
++
++  it.each([null, { disposition: "unknown" }, { disposition: "legacy_removed", imageryId: IMAGERY_ID,
++    bucket: "aerial-imagery", path: "foreign/photo.jpg" }])("refuses an unconfirmed custody disposition", async data => {
++    custodyDeleteMock.mockResolvedValue({ data, error: null });
++    expect((await deleteImagery(deleteRequest(), context())).status).toBe(500);
++    expect(capturedRemovePaths).toEqual([]);
++  });
+ });
+ 
+ describe("GET /api/aerial/missions/[missionId]/imagery/[imageryId]/download", () => {
+diff --git a/openplan/src/test/aerial-imagery-route.test.ts b/openplan/src/test/aerial-imagery-route.test.ts
+index 15f8231bc..0468d1f3e 100644
+--- a/openplan/src/test/aerial-imagery-route.test.ts
++++ b/openplan/src/test/aerial-imagery-route.test.ts
+@@ -196,6 +196,7 @@ function storedRow(overrides: Record<string, unknown> = {}) {
+ 
+ beforeEach(() => {
+   vi.clearAllMocks();
++  vi.stubEnv("OPENPLAN_AERIAL_DIRECT_UPLOAD_ENABLED", "0");
+   capturedListSelects = [];
+   capturedServiceSelects = [];
+   capturedInsertSelects = [];
+@@ -227,6 +228,7 @@ beforeEach(() => {
+ 
+ afterEach(() => {
+   delete process.env[AERIAL_IMAGE_MAX_BYTES_ENV];
++  vi.unstubAllEnvs();
+ });
+ 
+ describe("GET /api/aerial/missions/[missionId]/imagery", () => {
+@@ -236,6 +238,9 @@ describe("GET /api/aerial/missions/[missionId]/imagery", () => {
+     const body = await response.json();
+     expect(body.imagery).toHaveLength(1);
+     expect(body.imagery[0].gps_lat).toBe(12.5);
++    expect(body.directUpload).toEqual({ status: "disabled" });
++    expect(body.uploadActorId).toBe(USER_ID);
++    expect(response.headers.get("cache-control")).toBe("no-store");
+     expect(capturedListSelects).toEqual([AERIAL_IMAGERY_COLUMNS]);
+   });
+ 
+diff --git a/openplan/src/test/every-api-route-has-a-caller.test.ts b/openplan/src/test/every-api-route-has-a-caller.test.ts
+index de6c808c6..b57f5200c 100644
+--- a/openplan/src/test/every-api-route-has-a-caller.test.ts
++++ b/openplan/src/test/every-api-route-has-a-caller.test.ts
+@@ -67,6 +67,7 @@ import { stripSourceComments } from "./helpers/source-text";
+  * `src/`. Every entry is a claim that can be checked by reading the route.
+  */
+ const EXTERNAL_CALLERS: Record<string, string> = {
++  "api/cron/sweep-aerial-photo-intakes": "Operator scheduler in vercel.json or independently installed scheduler calls this CRON_SECRET-authenticated bounded exact-key retirement sweep. It never authorizes new uploads or processing.",
+   "api/engagement/campaigns/[campaignId]/synthesis": "410 retirement response for earlier generator tabs and scripts. Retained sources and reviews replace its unsafe writes; engagement-synthesis-retired-route.test.ts proves refusal without body consumption or effects.",
+   "api/engagement/campaigns/[campaignId]/translations": "410 retirement response for old editor tabs and external scripts that still send unversioned writes. Current UI uses generation and commands endpoints; engagement-translation-retired-route.test.ts proves refusal without body consumption or effects.",
+   "api/assistant/providers/native": "workers/planner_agent_connector/connector-client.mjs calls this scoped-bearer endpoint for claims, status and retained result delivery; connector-worker.test.mjs exercises its actual HTTP redirect boundary and delivery recovery.",
+diff --git a/openplan/src/test/refused-aerial-actions-stay-refused.test.ts b/openplan/src/test/refused-aerial-actions-stay-refused.test.ts
+index 227176f68..b0cb9171d 100644
+--- a/openplan/src/test/refused-aerial-actions-stay-refused.test.ts
++++ b/openplan/src/test/refused-aerial-actions-stay-refused.test.ts
+@@ -92,8 +92,12 @@ const REFUSED: RefusedAerialAction[] = [
+       ["upload", "imagery"],
+       ["upload", "photo"],
+       ["add", "imagery"],
++      ["start", "photo", "intake"],
++      ["complete", "photo", "intake"],
++      ["cancel", "photo", "intake"],
+     ],
+-    provokes: ["upload_aerial_imagery", "upload_mission_photo", "add_aerial_imagery"],
++    provokes: ["upload_aerial_imagery", "upload_mission_photo", "add_aerial_imagery",
++      "start_aerial_photo_intake", "complete_aerial_photo_intake", "cancel_aerial_photo_intake"],
+     reason:
+       "The consequential payload is megabytes of binary photo evidence the model would author from OUTSIDE " +
+       "the system — the offline comment-import refusal wearing wings, at 64 MiB per file instead of 4 MB of " +
+diff --git a/openplan/src/test/workspace-account-limits-rls.test.ts b/openplan/src/test/workspace-account-limits-rls.test.ts
+index 3fff1216a..7765cb124 100644
+--- a/openplan/src/test/workspace-account-limits-rls.test.ts
++++ b/openplan/src/test/workspace-account-limits-rls.test.ts
+@@ -14,7 +14,7 @@ import { resolveLocalDbContainer } from "./helpers/live-catalog";
+  *   membership together while under the limit, writes nothing at the limit,
+  *   and is callable by the service role only.
+  * - workspace_storage_bytes sums Storage's recorded size for this workspace's
+- *   prefix only, counts an object with no recorded size as nothing, and is
++ *   prefix only, refuses unknown size after direct-intake reservation support, and is
+  *   callable by the service role only.
+  */
+ const live = LIVE_RLS ? describe : describe.skip;
+@@ -90,12 +90,18 @@ live("workspace account limits (20261017000010)", () => {
+       INSERT INTO storage.objects(bucket_id,name,metadata) VALUES
+         ('project-map-packages', ws||'/project/package/maps.zip', '{"size": 1000}'),
+         ('aerial-imagery', ws||'/mission/image/photo.jpg', '{"size": 234}'),
+-        -- Issued but not yet written: no recorded size, so nothing counted.
++        -- Unknown stored-object sizes must not release reserved headroom.
+         ('aerial-imagery', ws||'/mission/image/pending.jpg', NULL),
+         ('project-map-packages', ws||'/project/package/odd.zip', '{"size": "unknown"}'),
+         ('project-map-packages', other||'/project/package/maps.zip', '{"size": 50000}'),
+         -- Campaign-prefixed public photos are outside the workspace prefix.
+         ('engagement-photos', '@campaign/photo.jpg', '{"size": 999}');
++      BEGIN PERFORM public.workspace_storage_bytes(ws); RAISE EXCEPTION 'Unknown size became spare room';
++        EXCEPTION WHEN SQLSTATE '55000' THEN NULL; END;
++      DELETE FROM storage.objects WHERE bucket_id='aerial-imagery' AND name=ws||'/mission/image/pending.jpg';
++      BEGIN PERFORM public.workspace_storage_bytes(ws); RAISE EXCEPTION 'Malformed size became spare room';
++        EXCEPTION WHEN SQLSTATE '55000' THEN NULL; END;
++      DELETE FROM storage.objects WHERE bucket_id='project-map-packages' AND name=ws||'/project/package/odd.zip';
+       IF public.workspace_storage_bytes(ws) <> 1234 THEN RAISE EXCEPTION 'Wrong total for the workspace: %', public.workspace_storage_bytes(ws); END IF;
+       IF public.workspace_storage_bytes(other) <> 50000 THEN RAISE EXCEPTION 'Wrong total for the other workspace: %', public.workspace_storage_bytes(other); END IF;
+       BEGIN PERFORM public.workspace_storage_bytes(NULL); RAISE EXCEPTION 'A missing workspace was accepted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+diff --git a/openplan/vercel.json b/openplan/vercel.json
+index c82dd0cdf..fa27223d0 100644
+--- a/openplan/vercel.json
++++ b/openplan/vercel.json
+@@ -16,6 +16,10 @@
+     }
+   },
+   "crons": [
++    {
++      "path": "/api/cron/sweep-aerial-photo-intakes",
++      "schedule": "*/15 * * * *"
++    },
+     {
+       "path": "/api/cron/reap-model-runs",
+       "schedule": "*/5 * * * *"

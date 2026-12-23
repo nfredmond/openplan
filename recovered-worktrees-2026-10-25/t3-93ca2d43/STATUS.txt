@@ -1,0 +1,13 @@
+worktree: t3-93ca2d43
+branch: work/s2-observed-choice-sources
+HEAD: 298f10afcf6433fc019c69b815e6cae19c2d959e
+HEAD on a remote: yes
+
+On branch work/s2-observed-choice-sources
+Your branch is up to date with 'origin/work/s2-observed-choice-sources'.
+
+Untracked files:
+  (use "git add <file>..." to include in what will be committed)
+	docs/modeling/OBSERVED_MODE_CHOICE_SOURCE_ASSESSMENT_2026-10-23.md
+
+nothing added to commit but untracked files present (use "git add" to track)

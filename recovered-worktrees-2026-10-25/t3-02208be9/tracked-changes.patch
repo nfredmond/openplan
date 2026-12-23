@@ -1,0 +1,407 @@
+diff --git a/openplan/src/components/models/model-run-manager.tsx b/openplan/src/components/models/model-run-manager.tsx
+index acc0fe964..c182858d0 100644
+--- a/openplan/src/components/models/model-run-manager.tsx
++++ b/openplan/src/components/models/model-run-manager.tsx
+@@ -16,6 +16,7 @@ import { HistoricalRunDecision } from "@/components/models/historical-run-decisi
+ import { OperatorDetail } from "@/components/ui/read-failure-notice";
+ import { ModelRunEvidencePanel } from "@/components/models/model-run-evidence-panel";
+ import { StructuralDiagnosisExplanation } from "@/components/models/structural-diagnosis-explanation";
++import { validationArtifactContext, validationAssessmentDisplays, type ValidationAssessmentDisplay, type ValidationDisplayArtifact } from "@/lib/models/validation-assessment-display";
+ import { ModelRunHeadlineAnswer } from "@/components/models/model-run-headline-answer";
+ import { ModelRunCeqaVmtScreen } from "@/components/models/model-run-ceqa-vmt-screen";
+ import { ModelRunTripGenScreen } from "@/components/models/model-run-trip-gen-screen";
+@@ -140,14 +141,7 @@ export type ModelRunStage = {
+   log_tail?: string | null;
+ };
+ 
+-export type ModelRunArtifact = {
+-  id: string;
+-  artifact_type: string;
+-  file_url: string;
+-  file_size_bytes: number | null;
+-  content_hash?: string | null;
+-  metadata_json?: Record<string, unknown> | null;
+-};
++export type ModelRunArtifact = ValidationDisplayArtifact;
+ 
+ type ManagedModelRun = {
+   recovery?: ModelRecoveryStatus;
+@@ -1773,44 +1767,45 @@ function ModelRunStagingAndArtifacts({
+     return null;
+   }
+ 
+-  const assessmentArtifact = artifacts.find((artifact) => artifact.artifact_type === "model_validation_assessment");
+-  const diagnosisArtifact = artifacts.find(
+-    (artifact) => artifact.artifact_type === "model_validation_structural_diagnosis",
+-  );
++  const assessmentDisplays = validationAssessmentDisplays(artifacts);
+   const structuralInputAuditArtifact = artifacts.find(
+     (artifact) => artifact.artifact_type === "model_structural_input_audit_v1",
+   );
+   const structuralDemandDiagnosisArtifact = artifacts.find(
+     (artifact) => artifact.artifact_type === "model_validation_structural_diagnosis_v3",
+   );
+-  const assessment = assessmentArtifact?.metadata_json ?? null;
+-  const diagnosis = diagnosisArtifact?.metadata_json ?? null;
+-  const scientificOutcome =
+-    typeof assessment?.scientific_outcome === "string" ? assessment.scientific_outcome : null;
+-  const assessmentReasons = Array.isArray(assessment?.reasons)
+-    ? assessment.reasons.filter((reason): reason is string => typeof reason === "string")
+-    : [];
+-  const coverage =
+-    assessment?.coverage && typeof assessment.coverage === "object" && !Array.isArray(assessment.coverage)
+-      ? (assessment.coverage as Record<string, unknown>)
+-      : null;
+-  const exactInputs =
+-    assessment?.exact_inputs && typeof assessment.exact_inputs === "object" && !Array.isArray(assessment.exact_inputs)
+-      ? (assessment.exact_inputs as Record<string, unknown>)
+-      : null;
+-  const networkStateHashes =
+-    exactInputs?.network_state_hashes &&
+-    typeof exactInputs.network_state_hashes === "object" &&
+-    !Array.isArray(exactInputs.network_state_hashes)
+-      ? (exactInputs.network_state_hashes as Record<string, unknown>)
+-      : null;
+   const evidenceWriteFailed = run.claimDecision?.reason?.toLowerCase().includes("validation evidence write failed") ?? false;
+ 
+-  return (
+-    <div className="mt-4 min-w-0 max-w-full border-t pt-4">
+-      {assessment ? (
++  function renderAssessment(display: ValidationAssessmentDisplay) {
++    const assessment = display.assessment ?? {};
++    const diagnoses = artifacts.filter((artifact) => artifact.artifact_type === "model_validation_structural_diagnosis" &&
++      artifact.metadata_json?.assessment_sha256 === display.artifact.content_hash &&
++      artifact.metadata_json?.schema === "openplan.model-validation-structural-diagnosis.v1");
++    const diagnosisArtifact = display.status === "bound" && diagnoses.length === 1 ? diagnoses[0] : null;
++    const diagnosis = diagnosisArtifact?.metadata_json ?? null;
++    const scientificOutcome =
++      ["pass", "fail", "inconclusive"].includes(String(assessment.scientific_outcome)) ? String(assessment.scientific_outcome) : "unknown";
++    const assessmentReasons = Array.isArray(assessment?.reasons)
++      ? assessment.reasons.filter((reason): reason is string => typeof reason === "string")
++      : [];
++    const coverage =
++      assessment?.coverage && typeof assessment.coverage === "object" && !Array.isArray(assessment.coverage)
++        ? (assessment.coverage as Record<string, unknown>)
++        : null;
++    const exactInputs =
++      assessment?.exact_inputs && typeof assessment.exact_inputs === "object" && !Array.isArray(assessment.exact_inputs)
++        ? (assessment.exact_inputs as Record<string, unknown>)
++        : null;
++    const networkStateHashes =
++      exactInputs?.network_state_hashes &&
++      typeof exactInputs.network_state_hashes === "object" &&
++      !Array.isArray(exactInputs.network_state_hashes)
++        ? (exactInputs.network_state_hashes as Record<string, unknown>)
++        : null;
++    return (
+         <section
+-          aria-label="Scientific model validation assessment"
++          key={display.artifact.id}
++          aria-label={`Scientific model validation assessment: ${display.method} · assessment ${display.artifact.id}`}
+           className="mb-4 min-w-0 max-w-full rounded-[0.75rem] border border-border/70 bg-background/80 p-4"
+         >
+           <div className="flex flex-wrap items-start justify-between gap-3">
+@@ -1818,20 +1813,28 @@ function ModelRunStagingAndArtifacts({
+               <p className="text-xs font-semibold text-muted-foreground">
+                 Rules v{String(assessment.rules_version ?? "unknown")} · scientific validation
+               </p>
+-              <h4 className="mt-1 font-semibold text-foreground">Observed-count comparability assessment</h4>
++              <h4 className="mt-1 font-semibold text-foreground">{display.method}</h4>
++              <p className="mt-1 text-sm text-muted-foreground">Observed-count comparability assessment</p>
+             </div>
+             <StatusBadge
+-              tone={scientificOutcome === "pass" ? "success" : scientificOutcome === "fail" ? "danger" : "warning"}
++              tone={display.status !== "bound" ? "warning" : scientificOutcome === "pass" ? "success" : scientificOutcome === "fail" ? "danger" : "warning"}
+             >
+-              {scientificOutcome ?? "inconclusive"}
++              {display.status === "bound" ? scientificOutcome : "scientifically unchecked"}
+             </StatusBadge>
+           </div>
++          <p className="mt-3 text-xs text-muted-foreground">
++            Binding: {display.status}. {display.reason}
++          </p>
+           <p className="mt-3 text-sm text-muted-foreground">
+-            {scientificOutcome === "pass"
++            {display.status !== "bound"
++              ? `Recorded outcome: ${scientificOutcome}. This panel cannot establish its method-specific validation binding.`
++              : scientificOutcome === "pass"
+               ? "The decisive observations were comparable to this exact model output under the frozen rule."
+               : scientificOutcome === "fail"
+                 ? "Comparable decisive observations did not meet the exact frozen rule. The negative result is retained."
+-                : "OpenPlan could not establish that the observations and model output represent the same quantity. No validation claim is allowed."}
++                : scientificOutcome === "inconclusive"
++                  ? "OpenPlan could not establish that the observations and model output represent the same quantity. No validation claim is allowed."
++                  : "The recorded outcome is unknown. No validation claim is allowed."}
+           </p>
+           {assessmentReasons.length > 0 ? (
+             <ul className="mt-3 list-disc space-y-1 pl-5 text-xs text-muted-foreground">
+@@ -1839,6 +1842,14 @@ function ModelRunStagingAndArtifacts({
+             </ul>
+           ) : null}
+           <dl className="mt-4 grid min-w-0 grid-cols-1 gap-3 text-xs">
++            <div>
++              <dt className="font-semibold text-foreground">Output artifact</dt>
++              <dd className="mt-1 break-all text-muted-foreground">{String(exactInputs?.model_output_artifact_id ?? "unknown")}</dd>
++            </div>
++            <div>
++              <dt className="font-semibold text-foreground">Assessment artifact</dt>
++              <dd className="mt-1 break-all text-muted-foreground">{display.artifact.id} · SHA-256 {display.artifact.content_hash ?? "unknown"}</dd>
++            </div>
+             <div>
+               <dt className="font-semibold text-foreground">Planning use</dt>
+               <dd className="mt-1 break-words text-muted-foreground">{String(assessment.planning_use ?? "unknown")}</dd>
+@@ -1871,9 +1882,19 @@ function ModelRunStagingAndArtifacts({
+               </dd>
+             </div>
+           </dl>
++          <ul className="mt-3 space-y-2 text-xs text-muted-foreground">
++            {[display.artifact, display.input, display.basis, display.output].map((artifact) => artifact ? (
++              <li key={artifact.id} className="min-w-0 break-all">
++                <a href={`/api/models/${modelId}/runs/${run.id}/artifacts/${artifact.id}/download`} target="_blank" rel="noopener noreferrer" className="font-semibold underline">
++                  Download {labelForArtifactType(artifact.artifact_type)} · {display.method} · artifact {artifact.id}
++                </a>
++                <p className="mt-1">SHA-256 {artifact.content_hash ?? "unknown"}</p>
++              </li>
++            ) : null)}
++          </ul>
+           {run.engine_key === "behavioral_demand" ? (
+             <p className="mt-3 text-xs text-muted-foreground">
+-              AequilibraE assignment and ActivitySim behavioral-demand evidence remain separate; neither method is averaged into the other.
++              AequilibraE assignment and ActivitySim behavioral-demand evidence remain separate; neither method is averaged into the other. Model agreement is sensitivity evidence, not accuracy.
+             </p>
+           ) : null}
+           {scientificOutcome === "inconclusive" && diagnosisArtifact && diagnosis ? (
+@@ -1884,7 +1905,13 @@ function ModelRunStagingAndArtifacts({
+             />
+           ) : null}
+         </section>
+-      ) : evidenceWriteFailed ? (
++    );
++  }
++
++  return (
++    <div className="mt-4 min-w-0 max-w-full border-t pt-4">
++      {assessmentDisplays.map(renderAssessment)}
++      {assessmentDisplays.length === 0 && evidenceWriteFailed ? (
+         <section aria-label="Scientific model validation assessment" className="mb-4 rounded-[0.75rem] border border-destructive/40 bg-destructive/5 p-4">
+           <div className="flex flex-wrap items-center justify-between gap-3">
+             <h4 className="font-semibold text-foreground">Validation evidence write failed</h4>
+@@ -1972,9 +1999,11 @@ function ModelRunStagingAndArtifacts({
+               <h4 className="mb-2 font-semibold">Run artifacts</h4>
+               <ul className="space-y-2">
+                 {artifacts.map((art) => (
+-                  <li key={art.id} className="flex items-center justify-between gap-3 rounded-[0.5rem] border border-border/60 bg-background/80 px-3 py-2.5 text-muted-foreground">
+-                    <div>
++                  <li key={art.id} className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-[0.5rem] border border-border/60 bg-background/80 px-3 py-2.5 text-muted-foreground">
++                    <div className="min-w-0">
+                       <p className="font-medium text-foreground">{labelForArtifactType(art.artifact_type)}</p>
++                      {validationArtifactContext(art, assessmentDisplays) ? <p className="mt-1 break-all text-xs">{validationArtifactContext(art, assessmentDisplays)}</p> : null}
++                      <p className="mt-1 break-all text-xs">Artifact {art.id} · SHA-256 {art.content_hash ?? "unknown"}</p>
+                       {formatFileSize(art.file_size_bytes) ? <p className="text-xs">{formatFileSize(art.file_size_bytes)}</p> : null}
+                     </div>
+                     <a
+@@ -1982,6 +2011,7 @@ function ModelRunStagingAndArtifacts({
+                       target="_blank"
+                       rel="noopener noreferrer"
+                       className="underline hover:text-foreground"
++                      aria-label={`View / Download ${labelForArtifactType(art.artifact_type)} · ${validationArtifactContext(art, assessmentDisplays) ?? "Run artifact"} · artifact ${art.id}`}
+                     >
+                       View / Download
+                     </a>
+diff --git a/openplan/src/test/model-recovery-page.test.tsx b/openplan/src/test/model-recovery-page.test.tsx
+index 3cd17edb4..f5c2c3d3f 100644
+--- a/openplan/src/test/model-recovery-page.test.tsx
++++ b/openplan/src/test/model-recovery-page.test.tsx
+@@ -89,6 +89,7 @@ describe("authorized model recovery page join", () => {
+     const projection = queries.find((query) => query.table === "model_runs" && query.method === "select")?.args[0];
+     expect(projection).toEqual(expect.stringContaining("id, model_id"));
+     expect(projection).toEqual(expect.stringContaining("engine_key, status"));
++    expect(projection).toEqual(expect.stringContaining("artifacts:model_run_artifacts(id, artifact_type, file_url, file_size_bytes, content_hash, metadata_json)"));
+   });
+   it.each(["kept_as_record", "closed_for_fresh_run"])("keeps a historical run with a %s decision out of reaping", async (outcome) => {
+     const decision = { request_id: "50000000-0000-4000-8000-000000000001", outcome, actor_id: "40000000-0000-4000-8000-000000000001", reason: "Synthetic review", recorded_at: stamp };
+diff --git a/openplan/src/test/model-recovery-status-controls.test.tsx b/openplan/src/test/model-recovery-status-controls.test.tsx
+index 0beef7660..e493c702c 100644
+--- a/openplan/src/test/model-recovery-status-controls.test.tsx
++++ b/openplan/src/test/model-recovery-status-controls.test.tsx
+@@ -164,7 +164,7 @@ describe("historical run keep or close", () => {
+     expect(screen.getByTestId("run-recovery-operator-detail")).toHaveTextContent("kept_as_record");
+     expect(screen.getByTestId("run-recovery-operator-detail")).toHaveTextContent("Synthetic review");
+     expect(screen.queryByRole("button", { name: /Keep it|Close to run again|Relaunch worker run|Reset queue|Start a new run/ })).toBeNull();
+-    expect(screen.getByRole("link", { name: "View / Download" })).toHaveAttribute("href", `/api/models/${model}/runs/${run}/artifacts/${artifact}/download`);
++    expect(screen.getByRole("link", { name: new RegExp(`^View / Download .*artifact ${artifact}$`) })).toHaveAttribute("href", `/api/models/${model}/runs/${run}/artifacts/${artifact}/download`);
+     expect(screen.queryByRole("progressbar")).toBeNull();
+   });
+   it("lets a closed run seed a fresh launch without relaunching it", () => {
+diff --git a/openplan/src/test/model-validation-assessment-surface.test.tsx b/openplan/src/test/model-validation-assessment-surface.test.tsx
+index a47bc06b9..3dcb008a4 100644
+--- a/openplan/src/test/model-validation-assessment-surface.test.tsx
++++ b/openplan/src/test/model-validation-assessment-surface.test.tsx
+@@ -1,7 +1,8 @@
+-import { render, screen } from "@testing-library/react";
++import { render, screen, within } from "@testing-library/react";
+ import { describe, expect, it, vi } from "vitest";
+ 
+ import { ModelRunManager, type ModelRunArtifact, type ModelRunStage } from "@/components/models/model-run-manager";
++import { validationDisplayFixture } from "@/test/fixtures/modeling/validation-display";
+ 
+ vi.mock("next/navigation", () => ({
+   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+@@ -57,6 +58,7 @@ describe("rules-v4 assessment surface", () => {
+         content_hash: "c".repeat(64),
+         metadata_json: {
+           schema: "openplan.model-validation-assessment.v1",
++          comparison_basis_sha256: "a".repeat(64),
+           rules_version: 4,
+           scientific_outcome: "inconclusive",
+           planning_use: "unknown",
+@@ -65,6 +67,7 @@ describe("rules-v4 assessment surface", () => {
+           reasons: ["Same-basis day and vehicle units were not established."],
+           exact_inputs: {
+             comparison_basis_sha256: "a".repeat(64),
++            model_output_artifact_id: "output-artifact",
+             model_output_sha256: "b".repeat(64),
+             network_state_hashes: {
+               network: "d".repeat(64),
+@@ -101,9 +104,22 @@ describe("rules-v4 assessment surface", () => {
+           ],
+         },
+       },
++      {
++        id: "output-artifact", artifact_type: "link_volumes", file_url: "storage://run-artifacts/output.csv",
++        file_size_bytes: 100, content_hash: "b".repeat(64),
++      },
++      {
++        id: "basis-artifact", artifact_type: "model_comparison_basis", file_url: "storage://run-artifacts/basis.json",
++        file_size_bytes: 100, content_hash: "a".repeat(64), metadata_json: { schema: "openplan.model-comparison-basis.v1" },
++      },
++      {
++        id: "input-artifact", artifact_type: "validation_input_bundle", file_url: "storage://run-artifacts/input.json",
++        file_size_bytes: 100, content_hash: "7".repeat(64),
++        metadata_json: { schema: "openplan.validation-input-bundle.v1", comparison_basis_sha256: "a".repeat(64) },
++      },
+     ]));
+ 
+-    const panel = screen.getByRole("region", { name: "Scientific model validation assessment" });
++    const panel = screen.getByRole("region", { name: /^Scientific model validation assessment: AequilibraE assignment/ });
+     expect(panel).toHaveTextContent("inconclusive");
+     expect(panel).toHaveTextContent("No validation claim is allowed");
+     expect(panel).toHaveTextContent("matched: 3");
+@@ -126,7 +142,7 @@ describe("rules-v4 assessment surface", () => {
+       "href",
+       `/api/models/${MODEL_ID}/runs/33333333-3333-4333-8333-333333333333/artifacts/diagnosis-artifact/download`,
+     );
+-    expect(screen.getAllByRole("link", { name: "View / Download" })).toHaveLength(2);
++    expect(screen.getAllByRole("link", { name: /^View \/ Download / })).toHaveLength(5);
+   });
+ 
+   it("shows custody failure as scientifically unchecked", () => {
+@@ -137,6 +153,108 @@ describe("rules-v4 assessment surface", () => {
+   });
+ });
+ 
++describe("separate method assessment panels", () => {
++  it.each([false, true])("shows conflicting outcomes and exact downloads in either order, reversed=%s", (reverse) => {
++    const aeq = validationDisplayFixture("aequilibrae", "pass");
++    const asim = validationDisplayFixture("activitysim", "fail");
++    const artifacts = [...aeq.artifacts, ...asim.artifacts];
++    renderRun(runWithArtifacts(reverse ? artifacts.reverse() : artifacts));
++    expect(screen.getAllByRole("region", { name: /^Scientific model validation assessment:/ })).toHaveLength(2);
++    for (const fixture of [aeq, asim]) {
++      const panel = screen.getByRole("region", { name: new RegExp(`assessment ${fixture.assessment.id}$`) });
++      const view = within(panel);
++      expect(panel).toHaveTextContent("Binding: bound");
++      expect(view.getByText(fixture.assessment.metadata_json!.scientific_outcome as string, { exact: true })).toBeInTheDocument();
++      const other = fixture === aeq ? asim : aeq;
++      expect(view.queryByText(other.assessment.metadata_json!.scientific_outcome as string, { exact: true })).toBeNull();
++      expect(panel).not.toHaveTextContent(other.output.id);
++      for (const reason of fixture.assessment.metadata_json!.reasons as string[]) expect(panel).toHaveTextContent(reason);
++      expect(panel).toHaveTextContent(fixture.output.id);
++      expect(panel).toHaveTextContent(fixture.output.content_hash!);
++      expect(panel).toHaveTextContent("Model agreement is sensitivity evidence, not accuracy");
++      expect(view.getAllByRole("link", { name: /^Download / })).toHaveLength(4);
++      for (const artifact of fixture.artifacts) {
++        expect(view.getByRole("link", { name: new RegExp(`artifact ${artifact.id}$`) })).toHaveAttribute(
++          "href", `/api/models/${MODEL_ID}/runs/33333333-3333-4333-8333-333333333333/artifacts/${artifact.id}/download`,
++        );
++        expect(panel).toHaveTextContent(artifact.content_hash!);
++        const generic = screen.getByRole("link", { name: new RegExp(`^View / Download .*artifact ${artifact.id}$`) });
++        expect(generic).toHaveAccessibleName(new RegExp(fixture.output.id));
++      }
++    }
++    expect(screen.getByRole("heading", { name: "AequilibraE assignment", exact: true })).toBeInTheDocument();
++    expect(screen.getByRole("heading", { name: "ActivitySim behavioral demand with AequilibraE assignment", exact: true })).toBeInTheDocument();
++  });
++
++  it.each(["storage", "local"] as const)("retains single AequilibraE compatibility with %s artifact references", (storage) => {
++    const fixture = validationDisplayFixture("aequilibrae", "inconclusive", storage);
++    renderRun({ ...runWithArtifacts(fixture.artifacts), engine_key: "aequilibrae" });
++    const panel = screen.getByRole("region", { name: /^Scientific model validation assessment: AequilibraE assignment/ });
++    expect(panel).toHaveTextContent("Binding: bound");
++    expect(panel).toHaveTextContent("inconclusive");
++    expect(within(panel).getByText("Coverage").parentElement).toHaveTextContent("unknown");
++    expect(panel).not.toHaveTextContent("matched: 0");
++  });
++
++  it("keeps an absent outcome unknown", () => {
++    const fixture = validationDisplayFixture("aequilibrae");
++    delete fixture.assessment.metadata_json!.scientific_outcome;
++    renderRun(runWithArtifacts(fixture.artifacts));
++    const panel = screen.getByRole("region", { name: /^Scientific model validation assessment:/ });
++    expect(panel).toHaveTextContent("The recorded outcome is unknown");
++    expect(within(panel).queryByText("inconclusive", { exact: true })).toBeNull();
++  });
++
++  it.each(["missing", "ambiguous", "mismatched", "unsupported"])("shows %s bindings as unchecked with retained artifact controls", (condition) => {
++    const fixture = validationDisplayFixture("activitysim", "pass");
++    let artifacts = fixture.artifacts;
++    if (condition === "missing") fixture.assessment.metadata_json = null;
++    if (condition === "mismatched") fixture.output.content_hash = "9".repeat(64);
++    if (condition === "unsupported") fixture.assessment.metadata_json!.rules_version = 3;
++    if (condition === "ambiguous") artifacts = [...artifacts, { ...fixture.input, id: "second-input" }];
++    renderRun(runWithArtifacts(artifacts));
++    const panel = screen.getByRole("region", { name: /^Scientific model validation assessment:/ });
++    expect(panel).toHaveTextContent("scientifically unchecked");
++    expect(panel).toHaveTextContent("No validation claim is allowed");
++    expect(panel).toHaveTextContent(condition === "ambiguous" ? "Binding: ambiguous" : "Binding: unbound");
++    expect(within(panel).queryByText("pass", { exact: true })).toBeNull();
++    expect(screen.getByRole("link", { name: new RegExp(`^View / Download .*artifact ${fixture.assessment.id}$`) })).toHaveAccessibleName(/Unbound/);
++  });
++
++  it("keeps diagnosis metadata with its exact assessment rather than the first method", () => {
++    const aeq = validationDisplayFixture("aequilibrae");
++    const asim = validationDisplayFixture("activitysim");
++    const diagnosis: ModelRunArtifact = {
++      id: "diagnosis-for-asim", artifact_type: "model_validation_structural_diagnosis",
++      file_url: "storage://run-artifacts/diagnosis.json", file_size_bytes: 1024, content_hash: "9".repeat(64),
++      metadata_json: { schema: "openplan.model-validation-structural-diagnosis.v1", assessment_sha256: asim.assessment.content_hash,
++        scientific_outcome: "inconclusive", findings: [], unknown_facts: ["model_year"] },
++    };
++    renderRun(runWithArtifacts([...aeq.artifacts, ...asim.artifacts, diagnosis]));
++    const aeqPanel = screen.getByRole("region", { name: new RegExp(`assessment ${aeq.assessment.id}$`) });
++    const asimPanel = screen.getByRole("region", { name: new RegExp(`assessment ${asim.assessment.id}$`) });
++    expect(within(aeqPanel).queryByRole("region", { name: "Why this model validation is inconclusive" })).toBeNull();
++    expect(within(asimPanel).getByRole("region", { name: "Why this model validation is inconclusive" })).toHaveTextContent("model_year");
++  });
++
++  it("retains managed instrument downloads without borrowing a legacy assessment outcome", () => {
++    const legacy = validationDisplayFixture("aequilibrae", "pass");
++    const managed: ModelRunArtifact = {
++      id: "managed-assessment", artifact_type: "model_validation_assessment_v2",
++      file_url: "local:///owned-attempt/assessment-v2.json", file_size_bytes: 200,
++      content_hash: "5".repeat(64), metadata_json: { schema: "openplan.model-validation-assessment.v2", demand_method: "activitysim" },
++    };
++    renderRun(runWithArtifacts([...legacy.artifacts, managed]));
++    const panel = screen.getByRole("region", { name: /assessment managed-assessment$/ });
++    expect(panel).toHaveTextContent("Binding: unbound");
++    expect(panel).toHaveTextContent("scientifically unchecked");
++    expect(panel).toHaveTextContent("Recorded outcome: unknown");
++    expect(within(panel).getByRole("link", { name: /artifact managed-assessment$/ })).toHaveAttribute(
++      "href", `/api/models/${MODEL_ID}/runs/33333333-3333-4333-8333-333333333333/artifacts/managed-assessment/download`,
++    );
++  });
++});
++
+ describe("structural demand custody surface", () => {
+   const audit = {
+     id: "input-audit-v1",

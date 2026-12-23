@@ -1,0 +1,352 @@
+diff --git a/workers/aequilibrae_worker/main.py b/workers/aequilibrae_worker/main.py
+index 2b2c73711..35e9cd7c0 100644
+--- a/workers/aequilibrae_worker/main.py
++++ b/workers/aequilibrae_worker/main.py
+@@ -2908,19 +2908,31 @@ def ensure_dynamic_package(run_id: str, work_dir: str, run_row: dict | None = No
+     population_input = None
+     snapshot = run_row.get("input_snapshot_json") or {}
+     if isinstance(snapshot, dict) and snapshot.get("commonPopulation") is not None:
+-        import model_attempt_writer
+         from model_common_population_package import population_library
+         population_library()
+         from model_common_population_handoff import prepare_population_input
+-        writer = population_setup_reader(run_id, run_row, work_dir, stage_id=stage_id)
+-        if os.path.exists(manifest_path):
+-            raise RuntimeError("A retained guided package already exists; reconcile it instead of refitting")
+-        population_input = prepare_population_input(writer,
+-            destination=os.path.join(work_dir, "population-source"), zone_attributes=zone_attributes)
+-        if population_input["mode"] == "generate":
+-            population_input["source_record"]["study_area"] = {
+-                "bbox": list(bbox), "corridor_geojson": corridor_geojson,
+-            }
++        import model_common_population_setup_recovery as recovery
++        try:
++            reader = population_setup_reader(run_id, run_row, work_dir, stage_id=stage_id)
++            directory = recovery.checkpoint_directory(reader, work_dir)
++            destination = dict(base_url=SUPABASE_URL, deployment_id=os.environ.get('OPENPLAN_DEPLOYMENT_ID', ''))
++            saved = recovery.read_checkpoint(reader, directory, **destination, optional=True)
++            if saved is None and os.path.lexists(pkg_dir):
++                raise RuntimeError('Uncheckpointed population package cannot be adopted')
++            population_input = prepare_population_input(reader,
++                destination=os.path.join(work_dir, "population-source"), zone_attributes=zone_attributes)
++            if population_input["mode"] == "generate":
++                population_input["source_record"]["study_area"] = {
++                    "bbox": list(bbox), "corridor_geojson": corridor_geojson,
++                }
++            inputs = recovery.setup_inputs(reader, population_input, bbox=bbox,
++                corridor_geojson=corridor_geojson, zone_geography=zone_geography, zone_attributes=zone_attributes)
++            return recovery.retain_package(reader, directory, inputs, lambda: generate_package(
++                output_dir=pkg_dir, bbox=bbox, corridor_geojson=corridor_geojson,
++                zone_geography=zone_geography, zone_attributes=zone_attributes, population_input=population_input),
++                **destination)
++        except Exception as error:
++            raise WorkerStateWriteUnconfirmed('Guided package requires reconciliation; no refit or stage restart') from error
+ 
+     if os.path.exists(manifest_path):
+         with open(manifest_path) as f:
+@@ -2988,40 +3000,27 @@ def population_setup_reader(run_id: str, run_row: dict, work_dir: str, *, stage_
+ 
+ 
+ def publish_common_population(run_id: str, stage_id: str, pkg_dir: str, package_meta: dict) -> None:
+-    """Register actual files through the explicitly selected retained command."""
+-    import csv
+-    from model_common_population_package import population_library, read_package_population
+-    common = population_library()
+-    metadata = read_package_population(pkg_dir)
+-    if not metadata:
+-        raise RuntimeError("Common population publication requires its verified package")
+-    record = package_meta["common_population"]
+-    run_row = sb_get_run(run_id)
+-    reader = population_setup_reader(run_id, run_row, os.path.dirname(pkg_dir), stage_id=stage_id)
+-    with open(os.path.join(pkg_dir, 'common_population', common.ROLES['source_zone_attributes']), newline='') as handle:
+-        source_rows = list(csv.DictReader(handle))
+-    loaded = common.read_common_population(os.path.join(pkg_dir, 'common_population'),
+-        expected_manifest=record['manifest'], zone_rows=source_rows)
+-    from model_common_population_handoff import confirm_population_publication
+-    custody = confirm_population_publication(reader, loaded)
+-    if custody != record.get('custody') or metadata['population_custody'] != custody:
+-        raise RuntimeError('Population consumed custody differs before publication')
+-    directory = os.path.join(pkg_dir, "common_population")
+-    files = [("common_population", common.MANIFEST_NAME, record["manifest"])]
+-    with open(os.path.join(directory, common.MANIFEST_NAME)) as handle:
+-        basis = json.load(handle)
+-    files += [("common_population_" + role, common.ROLES[role], descriptor)
+-              for role, descriptor in basis["files"].items()]
+-    for kind, filename, descriptor in files:
+-        sb_record_retained_artifact({
+-            "run_id": run_id, "stage_id": stage_id, "artifact_type": kind,
+-            "file_url": "local://" + os.path.join(directory, filename),
+-            "file_size_bytes": descriptor["bytes"], "content_hash": descriptor["sha256"],
+-            "metadata_json": {"schema": common.SCHEMA, "custody": custody,
+-                              **{key: value for key, value in metadata.items() if key != 'population_custody'},
+-                              "origin": record.get("origin"), "scientific_acceptance": "unassessed"},
+-        }, workspace_id=run_row['workspace_id'],
+-           journal_dir=os.path.join(os.path.dirname(pkg_dir), 'common-population-commands'), logical_name=kind)
++    """Deliver the completed package's frozen plan, stopping on any uncertainty."""
++    import model_common_population_setup_recovery as recovery
++    try:
++        work_dir = os.path.dirname(pkg_dir)
++        reader = population_setup_reader(run_id, sb_get_run(run_id), work_dir, stage_id=stage_id)
++        directory = recovery.checkpoint_directory(reader, work_dir)
++        destination = dict(base_url=SUPABASE_URL, deployment_id=os.environ.get('OPENPLAN_DEPLOYMENT_ID', ''))
++        inputs, result = recovery.read_checkpoint(reader, directory, **destination)
++        if recovery.check_package(reader, inputs, result) != package_meta:
++            raise ValueError('Population publication package differs from its checkpoint')
++        expected, saved = recovery.publication_state(reader, directory, result, **destination)
++        if any(not row['resolved'] for row in saved.values() if row['command']['request_id'] in {
++                command['request_id'] for command in expected.values()}):
++            raise ValueError('Pending population publication requires explicit receipt reconciliation')
++        recovery.verify_acknowledged(reader, expected, saved)
++        for kind, payload in result['publication'].items():
++            recovery.check_package(reader, inputs, result)
++            sb_record_retained_artifact(payload, workspace_id=reader.context.workspace_id,
++                journal_dir=str(directory), logical_name=kind)
++    except Exception as error:
++        raise WorkerStateWriteUnconfirmed('Population publication requires reconciliation; no stage restart') from error
+ 
+ 
+ # ─── Stage 1: AequilibraE Setup ────────────────────────────────────────
+diff --git a/workers/aequilibrae_worker/model_common_population_handoff.py b/workers/aequilibrae_worker/model_common_population_handoff.py
+index 2a8cc332a..05d141ac4 100644
+--- a/workers/aequilibrae_worker/model_common_population_handoff.py
++++ b/workers/aequilibrae_worker/model_common_population_handoff.py
+@@ -14,6 +14,7 @@ import math
+ import os
+ from pathlib import Path
+ import re
++import stat
+ from types import SimpleNamespace
+ import uuid
+ 
+@@ -392,13 +393,71 @@ def _owned_destination(writer, destination):
+     files.verify()
+     destination = Path(destination).absolute()
+     owned = files.path.resolve(strict=True)
+-    if destination.exists() or destination.is_symlink() or not destination.parent.resolve(strict=True).is_relative_to(owned):
+-        raise PopulationHandoffError('Population copy requires a fresh destination in the owned attempt')
++    if destination.is_symlink() or not destination.parent.resolve(strict=True).is_relative_to(owned):
++        raise PopulationHandoffError('Population copy requires a destination in the owned attempt')
+     if destination.parent.resolve(strict=True) != destination.parent or destination.name in ('', '.', '..'):
+         raise PopulationHandoffError('Population destination cannot use path aliases')
+     return files.root.parent, destination
+ 
+ 
++def _copy_selected_population(writer, root, destination, source, manifest, before, common):
++    """Keep matching final files and publish only missing registered companions."""
++    basis = common._json(common._checked_bytes(source.parent, manifest, common.MANIFEST_NAME))
++    descriptors = basis.get('files') if isinstance(basis, dict) else None
++    if not isinstance(descriptors, dict) or set(descriptors) != set(common.ROLES):
++        raise PopulationHandoffError('Population manifest has unknown or missing companion roles')
++    expected = {common.MANIFEST_NAME: manifest}
++    for role, name in common.ROLES.items():
++        descriptor = descriptors[role]
++        if not isinstance(descriptor, dict) or set(descriptor) != {'path', 'sha256', 'bytes'} or descriptor['path'] != name:
++            raise PopulationHandoffError('Population companion descriptor cannot select arbitrary paths')
++        registered = before['companions'][role]['artifact']
++        if (registered['file_url'] != 'local://' + str(source.parent / name)
++                or _hash(registered['content_hash']) != _hash(descriptor['sha256'])
++                or _size(registered['file_size_bytes'], database=True, empty=True) != _size(descriptor['bytes'], empty=True)):
++            raise PopulationHandoffError('Population companion differs from the retained manifest descriptor')
++        expected[name] = descriptor
++    for name, receipt in expected.items():
++        info = (source.parent / name).lstat()
++        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
++            raise PopulationHandoffError('Population source must contain private regular files')
++    destination.mkdir(mode=0o700, exist_ok=True)
++    descriptor = os.open(destination, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
++    try:
++        pinned = os.fstat(descriptor)
++        def verify():
++            writer.files.verify()
++            current = destination.lstat()
++            if (not stat.S_ISDIR(current.st_mode) or destination.resolve(strict=True) != destination
++                    or (current.st_dev, current.st_ino) != (pinned.st_dev, pinned.st_ino)):
++                raise PopulationHandoffError('Population copy directory changed during reconciliation')
++        verify()
++        if set(os.listdir(descriptor)) - set(expected):
++            raise PopulationHandoffError('Population copy contains unexplained files')
++        # Recovery fault anchor: verify every survivor before filling any gap.
++        present = set(os.listdir(descriptor))
++        for name in present:
++            info = (destination / name).lstat()
++            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
++                raise PopulationHandoffError('Population copy must contain private regular files')
++            common._checked_bytes(destination, expected[name], name)
++            common._checked_bytes(source.parent, expected[name], name)
++        for name, receipt in expected.items():
++            verify()
++            if name not in present:
++                copy_registered(root, before['request']['source']['modelRunId'], source.parent / name,
++                    destination / name, sha256=receipt['sha256'], size_bytes=receipt['bytes'])
++        verify()
++        for name, receipt in expected.items():
++            info = (destination / name).lstat()
++            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
++                raise PopulationHandoffError('Population copy must contain private regular files')
++            common._checked_bytes(destination, receipt, name)
++        return descriptors, (pinned.st_dev, pinned.st_ino)
++    finally:
++        os.close(descriptor)
++
++
+ def prepare_population_input(writer, *, destination=None, zone_rows=None, zone_attributes=None):
+     """Return checked generation inputs or retain one exact baseline realization.
+ 
+@@ -433,27 +492,12 @@ def prepare_population_input(writer, *, destination=None, zone_rows=None, zone_a
+         if (not source.is_absolute() or source.name != common.MANIFEST_NAME
+                 or os.path.normpath(str(source)) != str(source) or '\\' in str(source)
+                 or source.resolve(strict=True) != source
++                or not source.is_relative_to(root / 'runs' / reference['modelRunId'])
+                 or reference['sizeBytes'] > MAX_MANIFEST_BYTES):
+             raise PopulationHandoffError('Population source manifest path or size is unsupported')
+-        destination.mkdir(mode=0o700, exist_ok=False)
+         manifest = {'path': common.MANIFEST_NAME, 'sha256': reference['sha256'], 'bytes': reference['sizeBytes']}
+-        copy_registered(root, reference['modelRunId'], source, destination / common.MANIFEST_NAME,
+-                        sha256=manifest['sha256'], size_bytes=manifest['bytes'])
+-        basis = common._json(common._checked_bytes(destination, manifest, common.MANIFEST_NAME))
+-        descriptors = basis.get('files') if isinstance(basis, dict) else None
+-        if not isinstance(descriptors, dict) or set(descriptors) != set(common.ROLES):
+-            raise PopulationHandoffError('Population manifest has unknown or missing companion roles')
+-        for role, name in common.ROLES.items():
+-            descriptor = descriptors[role]
+-            if not isinstance(descriptor, dict) or set(descriptor) != {'path', 'sha256', 'bytes'} or descriptor['path'] != name:
+-                raise PopulationHandoffError('Population companion descriptor cannot select arbitrary paths')
+-            registered = before['companions'][role]['artifact']
+-            if (registered['file_url'] != 'local://' + str(source.parent / name)
+-                    or _hash(registered['content_hash']) != _hash(descriptor['sha256'])
+-                    or _size(registered['file_size_bytes'], database=True, empty=True) != _size(descriptor['bytes'], empty=True)):
+-                raise PopulationHandoffError('Population companion differs from the retained manifest descriptor')
+-            copy_registered(root, reference['modelRunId'], source.parent / name, destination / name,
+-                            sha256=_hash(descriptor['sha256']), size_bytes=_size(descriptor['bytes'], empty=True))
++        descriptors, directory_identity = _copy_selected_population(
++            writer, root, destination, source, manifest, before, common)
+         retained_zones = list(csv.DictReader(io.StringIO(common._checked_bytes(
+             destination, descriptors['source_zone_attributes'], common.ROLES['source_zone_attributes']).decode('utf-8'), newline='')))
+         selected_zones = retained_zones if zone_rows is None else zone_rows
+@@ -489,6 +533,8 @@ def prepare_population_input(writer, *, destination=None, zone_rows=None, zone_a
+         if not _same(before, after):
+             raise PopulationHandoffError('Population source or consumer changed during copy')
+         writer.files.verify()
++        if destination.is_symlink() or (destination.stat().st_dev, destination.stat().st_ino) != directory_identity:
++            raise PopulationHandoffError('Population copy directory changed during reconciliation')
+         population = common.read_common_population(destination, expected_manifest=manifest, zone_rows=selected_zones)
+         writer.require_open()
+         return {'mode': 'reuse', 'custody': before['request']['custody'], 'request': before['request'], 'source': reference,
+diff --git a/workers/aequilibrae_worker/model_common_population_package.py b/workers/aequilibrae_worker/model_common_population_package.py
+index c4b19d721..b1ad29f0c 100644
+--- a/workers/aequilibrae_worker/model_common_population_package.py
++++ b/workers/aequilibrae_worker/model_common_population_package.py
+@@ -10,6 +10,7 @@ import hashlib
+ import json
+ import math
+ import os
++import stat
+ import sys
+ from pathlib import Path
+ 
+@@ -177,3 +178,83 @@ def read_package_population(package_directory):
+             if field not in row or float(row[field]) != expected:
+                 raise ValueError('Assignment demographics differ from realized population: ' + field)
+     return {**metadata, 'population_custody': custody}
++
++
++def package_inventory(package_directory, *, durable=False):
++    """Pin completed package bytes without treating their existence as authority."""
++    common = population_library()
++    directory = Path(package_directory).absolute()
++    if directory.resolve(strict=True) != directory:
++        raise ValueError('Population package cannot use path aliases')
++    names = ['manifest.json', 'zone_attributes.csv', 'od_trip_matrix.csv',
++             'common_population/' + common.MANIFEST_NAME,
++             *['common_population/' + name for name in common.ROLES.values()]]
++    receipts = {}
++    root = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
++    try:
++        for name in names:
++            parent = os.dup(root)
++            try:
++                parts = Path(name).parts
++                for part in parts[:-1]:
++                    child = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
++                    os.close(parent)
++                    parent = child
++                descriptor = os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
++                with os.fdopen(descriptor, 'rb') as stream:
++                    before = os.fstat(stream.fileno())
++                    if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1:
++                        raise ValueError('Population package requires private regular files')
++                    digest = hashlib.sha256()
++                    length = 0
++                    while data := stream.read(1024 * 1024):
++                        digest.update(data)
++                        length += len(data)
++                    after = os.fstat(stream.fileno())
++                    named = os.stat(parts[-1], dir_fd=parent, follow_symlinks=False)
++                    fields = ('st_dev', 'st_ino', 'st_size', 'st_mtime_ns', 'st_ctime_ns', 'st_nlink')
++                    if any(getattr(before, field) != getattr(after, field)
++                           or getattr(after, field) != getattr(named, field) for field in fields):
++                        raise ValueError('Population package file changed during read')
++                    if durable:
++                        os.fsync(stream.fileno())
++                receipts[name] = {'path': name, 'sha256': digest.hexdigest(), 'bytes': length}
++                if durable:
++                    os.fsync(parent)
++            finally:
++                os.close(parent)
++        current = directory.stat()
++        pinned = os.fstat(root)
++        if directory.resolve(strict=True) != directory or (current.st_dev, current.st_ino) != (pinned.st_dev, pinned.st_ino):
++            raise ValueError('Population package directory changed during read')
++        if durable:
++            os.fsync(root)
++            parent = os.open(directory.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
++            try:
++                os.fsync(parent)
++            finally:
++                os.close(parent)
++    finally:
++        os.close(root)
++    return receipts
++
++
++def publication_payloads(package_directory, *, run_id, stage_id):
++    """Build the seven fixed output slots from the checked package itself."""
++    common = population_library()
++    directory = Path(package_directory)
++    metadata = read_package_population(directory)
++    if not metadata:
++        raise ValueError('Common population publication requires its verified package')
++    manifest = common._json((directory / 'manifest.json').read_bytes())
++    record = manifest['common_population']
++    basis = common._json((directory / 'common_population' / common.MANIFEST_NAME).read_bytes())
++    roles = [('common_population', common.MANIFEST_NAME, record['manifest']),
++             *[('common_population_' + role, name, basis['files'][role]) for role, name in common.ROLES.items()]]
++    return {kind: {'run_id': run_id, 'stage_id': stage_id, 'artifact_type': kind,
++        'file_url': 'local://' + str(directory / 'common_population' / name),
++        'file_size_bytes': receipt['bytes'], 'content_hash': receipt['sha256'],
++        'metadata_json': {'schema': common.SCHEMA, 'custody': record['custody'],
++                         **{key: value for key, value in metadata.items() if key != 'population_custody'},
++                         'origin': record.get('origin'), 'scientific_acceptance': 'unassessed'}}
++        for kind, name, receipt in roles}
+diff --git a/workers/aequilibrae_worker/test_model_common_population_handoff.py b/workers/aequilibrae_worker/test_model_common_population_handoff.py
+index 9373f87b5..e021cab06 100644
+--- a/workers/aequilibrae_worker/test_model_common_population_handoff.py
++++ b/workers/aequilibrae_worker/test_model_common_population_handoff.py
+@@ -464,14 +464,14 @@ class PopulationHandoffTests(unittest.TestCase):
+             handoff._resolve(self.writer, common)
+         self.assertFalse(self.destination.exists())
+ 
+-    def test_corrupt_roster_and_preexisting_destination_refuse(self):
++    def test_corrupt_source_refuses_again_after_partial_copy(self):
+         people = self.source_dir / common.ROLES['persons']
+         people.write_bytes(people.read_bytes() + b'changed\n')
+-        with self.assertRaisesRegex(ValueError, 'byte size differs'):
++        with self.assertRaisesRegex(ValueError, '^Handoff source byte size differs$'):
+             self.prepare()
+         self.assertTrue(self.destination.exists())
+         self.writer.stopped = False
+-        with self.assertRaisesRegex(ValueError, 'fresh destination'):
++        with self.assertRaisesRegex(ValueError, '^Handoff source byte size differs$'):
+             self.prepare()
+ 
+     def test_missing_transport_result_and_arbitrary_request_fields_never_fallback(self):

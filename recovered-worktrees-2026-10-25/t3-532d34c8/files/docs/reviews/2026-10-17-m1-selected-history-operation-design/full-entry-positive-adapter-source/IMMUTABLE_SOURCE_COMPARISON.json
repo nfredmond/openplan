@@ -1,0 +1,69 @@
+{
+  "allExact": true,
+  "reuse": "Original five are referenced in place; no copies or source transformations. Original published factory and actual internal module loop execute only under a future separately granted pure scope.",
+  "sourceOnly": true,
+  "sources": [
+    {
+      "adapterLiteralOccurrences": 1,
+      "bytes": 46513,
+      "gid": 1000,
+      "logicalSource": "/m1/source/operation_entry.py",
+      "mode": 384,
+      "module": "operation_entry",
+      "originalSource": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/operation_entry.py",
+      "sha256": "138ce201777be6ea253dfb588b6b3047a298d053c94a8ce9b9c9632c203952ec",
+      "sourceByteRewritten": false,
+      "uid": 1000
+    },
+    {
+      "adapterLiteralOccurrences": 1,
+      "bytes": 7777,
+      "gid": 1000,
+      "logicalSource": "/m1/source/history_core.py",
+      "mode": 384,
+      "module": "history_core",
+      "originalSource": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/history_core.py",
+      "sha256": "f030a173c7bddcb7ed2bb0ec1d57e2adb09cd7e9118137552f7b611c04fad26d",
+      "sourceByteRewritten": false,
+      "uid": 1000
+    },
+    {
+      "adapterLiteralOccurrences": 1,
+      "bytes": 2724,
+      "gid": 1000,
+      "logicalSource": "/m1/source/archive_checks.py",
+      "mode": 384,
+      "module": "archive_checks",
+      "originalSource": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/archive_checks.py",
+      "sha256": "43e1d48440a8b59dd7735577c2be88a10d41e9956d70a8ce6a6f5f6fc5ff748b",
+      "sourceByteRewritten": false,
+      "uid": 1000
+    },
+    {
+      "adapterLiteralOccurrences": 1,
+      "bytes": 6674,
+      "gid": 1000,
+      "logicalSource": "/m1/source/history_stream_capture.py",
+      "mode": 384,
+      "module": "history_stream_capture",
+      "originalSource": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/history_stream_capture.py",
+      "sha256": "9d15d5edd87eb3cd578ed80fb8e21660262bbbef0e134572f4dfbd889992f53f",
+      "sourceByteRewritten": false,
+      "uid": 1000
+    },
+    {
+      "adapterLiteralOccurrences": 1,
+      "bytes": 8108,
+      "gid": 1000,
+      "logicalSource": "/m1/source/operation_caller.py",
+      "mode": 384,
+      "module": "operation_caller",
+      "originalSource": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/source-preparation-r2/operation_caller.py",
+      "sha256": "26e630898ccf12a5bf95eed13cee2c41cf359740cfd3302e1b5f3242dae0b971",
+      "sourceByteRewritten": false,
+      "uid": 1000
+    }
+  ],
+  "subjectParsed": false,
+  "totalOriginalBytes": 71796
+}

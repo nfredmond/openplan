@@ -1,0 +1,936 @@
+{
+  "dynamicDefinitions": [
+    {
+      "group": "C",
+      "names": [
+        "m1_r2_reader_typed_intact",
+        "m1_r2_reader_typed_omission",
+        "m1_r2_reader_typed_restored"
+      ]
+    },
+    {
+      "group": "H",
+      "names": [
+        "m1_harness_fin_H00",
+        "m1_harness_fin_H04",
+        "m1_harness_fin_H05",
+        "m1_harness_fin_H06",
+        "m1_harness_fin_H07"
+      ]
+    },
+    {
+      "group": "R",
+      "names": [
+        "m1_r3_reader_sensitivity_intact",
+        "m1_r3_reader_message_omission",
+        "m1_r3_reader_type_omission",
+        "m1_r3_reader_sensitivity_restored"
+      ]
+    },
+    {
+      "group": "O",
+      "names": [
+        "m1_r2_outcome_intact_reader",
+        "m1_r2_outcome_intact_checker",
+        "m1_r2_outcome_checker_omission",
+        "m1_r2_outcome_checker_restored"
+      ]
+    }
+  ],
+  "frameReferenceCount": 98,
+  "frameReferences": [
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_control_support.py",
+        "function": "expect_refusal",
+        "line": 83
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_control_support.py",
+      "sourceLine": "        call()  # FRAME:refusal-call"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_reader_sensitivity.py",
+        "function": "<lambda>",
+        "line": 54
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_reader_sensitivity.py",
+      "sourceLine": "        error = S.expect_refusal(lambda: intact.read(wrong,case_map), intact.ReportRefusal,"
+    },
+    {
+      "frame": {
+        "file": "/m1-harness-sensitivity/m1_r2_reader_typed_intact.py",
+        "function": "read",
+        "line": 66
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/strict_reader.py",
+      "sourceLine": "        require(same(actual['cause'], expected['cause']) and same(actual['context'], expected['context']),"
+    },
+    {
+      "frame": {
+        "file": "/m1-harness-sensitivity/m1_r2_reader_typed_intact.py",
+        "function": "require",
+        "line": 11
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/strict_reader.py",
+      "sourceLine": "        raise ReportRefusal(reason)"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_control_support.py",
+        "function": "kill",
+        "line": 93
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_control_support.py",
+      "sourceLine": "        call()  # FRAME:kill-call"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_reader_sensitivity.py",
+        "function": "<lambda>",
+        "line": 61
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_reader_sensitivity.py",
+      "sourceLine": "        error = S.kill(lambda: S.expect_refusal(lambda: bypass.read(wrong,case_map),bypass.ReportRefusal,"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_control_support.py",
+        "function": "expect_refusal",
+        "line": 88
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_control_support.py",
+      "sourceLine": "    raise AssertionError(missing)  # ORIGIN:missing-refusal"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_cleanup_controls.py",
+        "function": "exercise_cleanup",
+        "line": 107
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_cleanup_controls.py",
+      "sourceLine": "            subject.finish_owned(original,saved,actions)  # FRAME:target-finalization"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_finalization.py",
+        "function": "finish_owned",
+        "line": 63
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_finalization.py",
+      "sourceLine": "        raise BaseException.with_traceback(primary, saved_tb) from secondary  # ORIGIN:preserve-primary"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_cleanup_controls.py",
+        "function": "_primary_error",
+        "line": 26
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_cleanup_controls.py",
+      "sourceLine": "        raise primary  # ORIGIN:original-primary"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_finalization.py",
+        "function": "finish_owned",
+        "line": 43
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_finalization.py",
+      "sourceLine": "            action()  # FRAME:owned-action"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_cleanup_controls.py",
+        "function": "remove_alpha",
+        "line": 99
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_cleanup_controls.py",
+      "sourceLine": "            subject.remove_owned_module(names[0],alpha,AssertionError('reader:module-replaced-before-restoration'))  # FRAME:alpha-call"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_finalization.py",
+        "function": "remove_owned_module",
+        "line": 70
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_finalization.py",
+      "sourceLine": "        raise refusal  # ORIGIN:foreign-registry-refusal"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_finalization.py",
+        "function": "finish_owned",
+        "line": 43
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_finalization.py",
+      "sourceLine": "            action()  # FRAME:owned-action"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_cleanup_controls.py",
+        "function": "close_first",
+        "line": 92
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_cleanup_controls.py",
+      "sourceLine": "                raise error  # ORIGIN:deliberate-post-close"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_cleanup_controls.py",
+        "function": "exercise_cleanup",
+        "line": 107
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_cleanup_controls.py",
+      "sourceLine": "            subject.finish_owned(original,saved,actions)  # FRAME:target-finalization"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_finalization.py",
+        "function": "finish_owned",
+        "line": 64
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_finalization.py",
+      "sourceLine": "    raise secondary  # ORIGIN:cleanup-only"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_finalization.py",
+        "function": "finish_owned",
+        "line": 43
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_finalization.py",
+      "sourceLine": "            action()  # FRAME:owned-action"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_cleanup_controls.py",
+        "function": "remove_alpha",
+        "line": 99
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_cleanup_controls.py",
+      "sourceLine": "            subject.remove_owned_module(names[0],alpha,AssertionError('reader:module-replaced-before-restoration'))  # FRAME:alpha-call"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_finalization.py",
+        "function": "remove_owned_module",
+        "line": 70
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_finalization.py",
+      "sourceLine": "        raise refusal  # ORIGIN:foreign-registry-refusal"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_finalization.py",
+        "function": "finish_owned",
+        "line": 43
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_finalization.py",
+      "sourceLine": "            action()  # FRAME:owned-action"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_cleanup_controls.py",
+        "function": "close_first",
+        "line": 92
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_cleanup_controls.py",
+      "sourceLine": "                raise error  # ORIGIN:deliberate-post-close"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_control_support.py",
+        "function": "kill",
+        "line": 93
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_control_support.py",
+      "sourceLine": "        call()  # FRAME:kill-call"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_cleanup_controls.py",
+        "function": "<lambda>",
+        "line": 196
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_cleanup_controls.py",
+      "sourceLine": "                error=S.kill(lambda:exercise_cleanup(subject,label,scratch,specs[label],states,refs),"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_cleanup_controls.py",
+        "function": "exercise_cleanup",
+        "line": 127
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_cleanup_controls.py",
+      "sourceLine": "            raise AssertionError('harness:later-owned-close-not-attempted')  # ORACLE:H04"
+    },
+    {
+      "frame": {
+        "file": "/m1-harness-sensitivity/m1_harness_fin_H04.py",
+        "function": "finish_owned",
+        "line": 43
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_finalization.py",
+      "sourceLine": "            action()  # FRAME:owned-action"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_cleanup_controls.py",
+        "function": "remove_alpha",
+        "line": 99
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_cleanup_controls.py",
+      "sourceLine": "            subject.remove_owned_module(names[0],alpha,AssertionError('reader:module-replaced-before-restoration'))  # FRAME:alpha-call"
+    },
+    {
+      "frame": {
+        "file": "/m1-harness-sensitivity/m1_harness_fin_H04.py",
+        "function": "remove_owned_module",
+        "line": 70
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_finalization.py",
+      "sourceLine": "        raise refusal  # ORIGIN:foreign-registry-refusal"
+    },
+    {
+      "frame": {
+        "file": "/m1-harness-sensitivity/m1_harness_fin_H04.py",
+        "function": "finish_owned",
+        "line": 43
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_finalization.py",
+      "sourceLine": "            action()  # FRAME:owned-action"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_cleanup_controls.py",
+        "function": "close_first",
+        "line": 92
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_cleanup_controls.py",
+      "sourceLine": "                raise error  # ORIGIN:deliberate-post-close"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_control_support.py",
+        "function": "kill",
+        "line": 93
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_control_support.py",
+      "sourceLine": "        call()  # FRAME:kill-call"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_cleanup_controls.py",
+        "function": "<lambda>",
+        "line": 196
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_cleanup_controls.py",
+      "sourceLine": "                error=S.kill(lambda:exercise_cleanup(subject,label,scratch,specs[label],states,refs),"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_cleanup_controls.py",
+        "function": "exercise_cleanup",
+        "line": 125
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_cleanup_controls.py",
+      "sourceLine": "            raise AssertionError('harness:original-primary-replaced')  # ORACLE:H05"
+    },
+    {
+      "frame": {
+        "file": "/m1-harness-sensitivity/m1_harness_fin_H05.py",
+        "function": "finish_owned",
+        "line": 43
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_finalization.py",
+      "sourceLine": "            action()  # FRAME:owned-action"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_cleanup_controls.py",
+        "function": "remove_alpha",
+        "line": 99
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_cleanup_controls.py",
+      "sourceLine": "            subject.remove_owned_module(names[0],alpha,AssertionError('reader:module-replaced-before-restoration'))  # FRAME:alpha-call"
+    },
+    {
+      "frame": {
+        "file": "/m1-harness-sensitivity/m1_harness_fin_H05.py",
+        "function": "remove_owned_module",
+        "line": 70
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_finalization.py",
+      "sourceLine": "        raise refusal  # ORIGIN:foreign-registry-refusal"
+    },
+    {
+      "frame": {
+        "file": "/m1-harness-sensitivity/m1_harness_fin_H05.py",
+        "function": "finish_owned",
+        "line": 43
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_finalization.py",
+      "sourceLine": "            action()  # FRAME:owned-action"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_cleanup_controls.py",
+        "function": "close_first",
+        "line": 92
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_cleanup_controls.py",
+      "sourceLine": "                raise error  # ORIGIN:deliberate-post-close"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_control_support.py",
+        "function": "kill",
+        "line": 93
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_control_support.py",
+      "sourceLine": "        call()  # FRAME:kill-call"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_cleanup_controls.py",
+        "function": "<lambda>",
+        "line": 196
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_cleanup_controls.py",
+      "sourceLine": "                error=S.kill(lambda:exercise_cleanup(subject,label,scratch,specs[label],states,refs),"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_cleanup_controls.py",
+        "function": "exercise_cleanup",
+        "line": 123
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_cleanup_controls.py",
+      "sourceLine": "            raise AssertionError('harness:foreign-registry-object-removed')  # ORACLE:H06"
+    },
+    {
+      "frame": {
+        "file": "/m1-harness-sensitivity/m1_harness_fin_H06.py",
+        "function": "finish_owned",
+        "line": 43
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_finalization.py",
+      "sourceLine": "            action()  # FRAME:owned-action"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_cleanup_controls.py",
+        "function": "close_first",
+        "line": 92
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_cleanup_controls.py",
+      "sourceLine": "                raise error  # ORIGIN:deliberate-post-close"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_control_support.py",
+        "function": "expect_refusal",
+        "line": 83
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_control_support.py",
+      "sourceLine": "        call()  # FRAME:refusal-call"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_reader_sensitivity.py",
+        "function": "<lambda>",
+        "line": 197
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_reader_sensitivity.py",
+      "sourceLine": "        error=S.expect_refusal(lambda:checker.check_reader_outcomes(reader,wrong,expected),AssertionError,"
+    },
+    {
+      "frame": {
+        "file": "/m1-harness-sensitivity/m1_r2_outcome_intact_checker.py",
+        "function": "check_reader_outcomes",
+        "line": 120
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/reader_controls.py",
+      "sourceLine": "            raise AssertionError('reader-outcome:identity')"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_control_support.py",
+        "function": "kill",
+        "line": 93
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_control_support.py",
+      "sourceLine": "        call()  # FRAME:kill-call"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_reader_sensitivity.py",
+        "function": "<lambda>",
+        "line": 205
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_reader_sensitivity.py",
+      "sourceLine": "        error=S.kill(lambda:S.expect_refusal(lambda:bypass.check_reader_outcomes(reader,wrong,expected),AssertionError,"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_control_support.py",
+        "function": "expect_refusal",
+        "line": 88
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_control_support.py",
+      "sourceLine": "    raise AssertionError(missing)  # ORIGIN:missing-refusal"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_control_support.py",
+        "function": "expect_refusal",
+        "line": 83
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_control_support.py",
+      "sourceLine": "        call()  # FRAME:refusal-call"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_reader_sensitivity.py",
+        "function": "<lambda>",
+        "line": 133
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_reader_sensitivity.py",
+      "sourceLine": "            error=S.expect_refusal(lambda:reader.check_one(wrong,wanted[row_id],traces['cases'][row_id]),"
+    },
+    {
+      "frame": {
+        "file": "/m1-harness-sensitivity/m1_r3_reader_sensitivity_intact.py",
+        "function": "check_one",
+        "line": 193
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_reader.py",
+      "sourceLine": "    error_view(row['error'], trace['error'], reason + ':error')"
+    },
+    {
+      "frame": {
+        "file": "/m1-harness-sensitivity/m1_r3_reader_sensitivity_intact.py",
+        "function": "error_view",
+        "line": 64
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_reader.py",
+      "sourceLine": "        exact(value[key], wanted[key], reason + ':' + key)"
+    },
+    {
+      "frame": {
+        "file": "/m1-harness-sensitivity/m1_r3_reader_sensitivity_intact.py",
+        "function": "exact",
+        "line": 38
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_reader.py",
+      "sourceLine": "        require(value == wanted, reason + ':value')"
+    },
+    {
+      "frame": {
+        "file": "/m1-harness-sensitivity/m1_r3_reader_sensitivity_intact.py",
+        "function": "require",
+        "line": 23
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_reader.py",
+      "sourceLine": "        raise ReportRefusal(reason)"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_control_support.py",
+        "function": "expect_refusal",
+        "line": 83
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_control_support.py",
+      "sourceLine": "        call()  # FRAME:refusal-call"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_reader_sensitivity.py",
+        "function": "<lambda>",
+        "line": 133
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_reader_sensitivity.py",
+      "sourceLine": "            error=S.expect_refusal(lambda:reader.check_one(wrong,wanted[row_id],traces['cases'][row_id]),"
+    },
+    {
+      "frame": {
+        "file": "/m1-harness-sensitivity/m1_r3_reader_sensitivity_intact.py",
+        "function": "check_one",
+        "line": 193
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_reader.py",
+      "sourceLine": "    error_view(row['error'], trace['error'], reason + ':error')"
+    },
+    {
+      "frame": {
+        "file": "/m1-harness-sensitivity/m1_r3_reader_sensitivity_intact.py",
+        "function": "error_view",
+        "line": 65
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_reader.py",
+      "sourceLine": "    raw_trace(value['rawTraceback'], wanted, reason)"
+    },
+    {
+      "frame": {
+        "file": "/m1-harness-sensitivity/m1_r3_reader_sensitivity_intact.py",
+        "function": "raw_trace",
+        "line": 42
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_reader.py",
+      "sourceLine": "    require(type(value) is str and value.startswith(wanted['tracePrefix'])"
+    },
+    {
+      "frame": {
+        "file": "/m1-harness-sensitivity/m1_r3_reader_sensitivity_intact.py",
+        "function": "require",
+        "line": 23
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_reader.py",
+      "sourceLine": "        raise ReportRefusal(reason)"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_control_support.py",
+        "function": "expect_refusal",
+        "line": 83
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_control_support.py",
+      "sourceLine": "        call()  # FRAME:refusal-call"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_reader_sensitivity.py",
+        "function": "<lambda>",
+        "line": 133
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_reader_sensitivity.py",
+      "sourceLine": "            error=S.expect_refusal(lambda:reader.check_one(wrong,wanted[row_id],traces['cases'][row_id]),"
+    },
+    {
+      "frame": {
+        "file": "/m1-harness-sensitivity/m1_r3_reader_sensitivity_intact.py",
+        "function": "check_one",
+        "line": 193
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_reader.py",
+      "sourceLine": "    error_view(row['error'], trace['error'], reason + ':error')"
+    },
+    {
+      "frame": {
+        "file": "/m1-harness-sensitivity/m1_r3_reader_sensitivity_intact.py",
+        "function": "error_view",
+        "line": 64
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_reader.py",
+      "sourceLine": "        exact(value[key], wanted[key], reason + ':' + key)"
+    },
+    {
+      "frame": {
+        "file": "/m1-harness-sensitivity/m1_r3_reader_sensitivity_intact.py",
+        "function": "exact",
+        "line": 38
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_reader.py",
+      "sourceLine": "        require(value == wanted, reason + ':value')"
+    },
+    {
+      "frame": {
+        "file": "/m1-harness-sensitivity/m1_r3_reader_sensitivity_intact.py",
+        "function": "require",
+        "line": 23
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_reader.py",
+      "sourceLine": "        raise ReportRefusal(reason)"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_control_support.py",
+        "function": "expect_refusal",
+        "line": 83
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_control_support.py",
+      "sourceLine": "        call()  # FRAME:refusal-call"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_reader_sensitivity.py",
+        "function": "<lambda>",
+        "line": 133
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_reader_sensitivity.py",
+      "sourceLine": "            error=S.expect_refusal(lambda:reader.check_one(wrong,wanted[row_id],traces['cases'][row_id]),"
+    },
+    {
+      "frame": {
+        "file": "/m1-harness-sensitivity/m1_r3_reader_sensitivity_intact.py",
+        "function": "check_one",
+        "line": 193
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_reader.py",
+      "sourceLine": "    error_view(row['error'], trace['error'], reason + ':error')"
+    },
+    {
+      "frame": {
+        "file": "/m1-harness-sensitivity/m1_r3_reader_sensitivity_intact.py",
+        "function": "error_view",
+        "line": 66
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_reader.py",
+      "sourceLine": "    error_view(value['cause'], wanted['cause'], reason + ':cause')"
+    },
+    {
+      "frame": {
+        "file": "/m1-harness-sensitivity/m1_r3_reader_sensitivity_intact.py",
+        "function": "error_view",
+        "line": 69
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_reader.py",
+      "sourceLine": "        finalization(value['diagnostics'], wanted['diagnostics'], reason + ':diagnostics')"
+    },
+    {
+      "frame": {
+        "file": "/m1-harness-sensitivity/m1_r3_reader_sensitivity_intact.py",
+        "function": "finalization",
+        "line": 132
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_reader.py",
+      "sourceLine": "    terminal(value['terminal'], expected['terminal'], reason + ':terminal')"
+    },
+    {
+      "frame": {
+        "file": "/m1-harness-sensitivity/m1_r3_reader_sensitivity_intact.py",
+        "function": "terminal",
+        "line": 104
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_reader.py",
+      "sourceLine": "        exact(value[key], wanted, reason + ':' + key)"
+    },
+    {
+      "frame": {
+        "file": "/m1-harness-sensitivity/m1_r3_reader_sensitivity_intact.py",
+        "function": "exact",
+        "line": 28
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_reader.py",
+      "sourceLine": "    require(type(value) is type(wanted), reason + ':type')"
+    },
+    {
+      "frame": {
+        "file": "/m1-harness-sensitivity/m1_r3_reader_sensitivity_intact.py",
+        "function": "require",
+        "line": 23
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_reader.py",
+      "sourceLine": "        raise ReportRefusal(reason)"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_control_support.py",
+        "function": "expect_refusal",
+        "line": 83
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_control_support.py",
+      "sourceLine": "        call()  # FRAME:refusal-call"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_reader_sensitivity.py",
+        "function": "<lambda>",
+        "line": 133
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_reader_sensitivity.py",
+      "sourceLine": "            error=S.expect_refusal(lambda:reader.check_one(wrong,wanted[row_id],traces['cases'][row_id]),"
+    },
+    {
+      "frame": {
+        "file": "/m1-harness-sensitivity/m1_r3_reader_sensitivity_intact.py",
+        "function": "check_one",
+        "line": 193
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_reader.py",
+      "sourceLine": "    error_view(row['error'], trace['error'], reason + ':error')"
+    },
+    {
+      "frame": {
+        "file": "/m1-harness-sensitivity/m1_r3_reader_sensitivity_intact.py",
+        "function": "error_view",
+        "line": 64
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_reader.py",
+      "sourceLine": "        exact(value[key], wanted[key], reason + ':' + key)"
+    },
+    {
+      "frame": {
+        "file": "/m1-harness-sensitivity/m1_r3_reader_sensitivity_intact.py",
+        "function": "exact",
+        "line": 36
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_reader.py",
+      "sourceLine": "            exact(value[index], wanted[index], reason + '.' + str(index))"
+    },
+    {
+      "frame": {
+        "file": "/m1-harness-sensitivity/m1_r3_reader_sensitivity_intact.py",
+        "function": "exact",
+        "line": 32
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_reader.py",
+      "sourceLine": "            exact(value[key], wanted[key], reason + '.' + key)"
+    },
+    {
+      "frame": {
+        "file": "/m1-harness-sensitivity/m1_r3_reader_sensitivity_intact.py",
+        "function": "exact",
+        "line": 38
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_reader.py",
+      "sourceLine": "        require(value == wanted, reason + ':value')"
+    },
+    {
+      "frame": {
+        "file": "/m1-harness-sensitivity/m1_r3_reader_sensitivity_intact.py",
+        "function": "require",
+        "line": 23
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_reader.py",
+      "sourceLine": "        raise ReportRefusal(reason)"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_control_support.py",
+        "function": "expect_refusal",
+        "line": 83
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_control_support.py",
+      "sourceLine": "        call()  # FRAME:refusal-call"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_reader_sensitivity.py",
+        "function": "<lambda>",
+        "line": 133
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_reader_sensitivity.py",
+      "sourceLine": "            error=S.expect_refusal(lambda:reader.check_one(wrong,wanted[row_id],traces['cases'][row_id]),"
+    },
+    {
+      "frame": {
+        "file": "/m1-harness-sensitivity/m1_r3_reader_sensitivity_intact.py",
+        "function": "check_one",
+        "line": 193
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_reader.py",
+      "sourceLine": "    error_view(row['error'], trace['error'], reason + ':error')"
+    },
+    {
+      "frame": {
+        "file": "/m1-harness-sensitivity/m1_r3_reader_sensitivity_intact.py",
+        "function": "error_view",
+        "line": 66
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_reader.py",
+      "sourceLine": "    error_view(value['cause'], wanted['cause'], reason + ':cause')"
+    },
+    {
+      "frame": {
+        "file": "/m1-harness-sensitivity/m1_r3_reader_sensitivity_intact.py",
+        "function": "error_view",
+        "line": 67
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_reader.py",
+      "sourceLine": "    error_view(value['context'], wanted['context'], reason + ':context')"
+    },
+    {
+      "frame": {
+        "file": "/m1-harness-sensitivity/m1_r3_reader_sensitivity_intact.py",
+        "function": "error_view",
+        "line": 55
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_reader.py",
+      "sourceLine": "        exact(value, None, reason)"
+    },
+    {
+      "frame": {
+        "file": "/m1-harness-sensitivity/m1_r3_reader_sensitivity_intact.py",
+        "function": "exact",
+        "line": 28
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_reader.py",
+      "sourceLine": "    require(type(value) is type(wanted), reason + ':type')"
+    },
+    {
+      "frame": {
+        "file": "/m1-harness-sensitivity/m1_r3_reader_sensitivity_intact.py",
+        "function": "require",
+        "line": 23
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_reader.py",
+      "sourceLine": "        raise ReportRefusal(reason)"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_control_support.py",
+        "function": "kill",
+        "line": 93
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_control_support.py",
+      "sourceLine": "        call()  # FRAME:kill-call"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_reader_sensitivity.py",
+        "function": "<lambda>",
+        "line": 141
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_reader_sensitivity.py",
+      "sourceLine": "        error=S.kill(lambda:S.expect_refusal(lambda:bypass.check_one(wrong,wanted['M02-module-file'],traces['cases']['M02-module-file']),"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_control_support.py",
+        "function": "expect_refusal",
+        "line": 88
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_control_support.py",
+      "sourceLine": "    raise AssertionError(missing)  # ORIGIN:missing-refusal"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_control_support.py",
+        "function": "kill",
+        "line": 93
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_control_support.py",
+      "sourceLine": "        call()  # FRAME:kill-call"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_reader_sensitivity.py",
+        "function": "<lambda>",
+        "line": 150
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_reader_sensitivity.py",
+      "sourceLine": "        error=S.kill(lambda:S.expect_refusal(lambda:bypass.check_one(wrong,wanted['E01-early-binding'],traces['cases']['E01-early-binding']),"
+    },
+    {
+      "frame": {
+        "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_control_support.py",
+        "function": "expect_refusal",
+        "line": 88
+      },
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_control_support.py",
+      "sourceLine": "    raise AssertionError(missing)  # ORIGIN:missing-refusal"
+    }
+  ],
+  "ordinaryCanonicalDependencyModules": [
+    "m1_harness_finalization",
+    "m1_harness_control_support",
+    "m1_harness_reader_sensitivity",
+    "m1_harness_cleanup_controls"
+  ],
+  "outcomes": "UNEXECUTED",
+  "rootMustKeepPrivateFilenames": true,
+  "schema": "M1_HARNESS28_SOURCE_FRAME_BINDINGS_V1",
+  "sourceOnly": true,
+  "totalDynamicDefinitions": 16
+}

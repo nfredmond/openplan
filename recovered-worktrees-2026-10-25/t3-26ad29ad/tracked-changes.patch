@@ -1,0 +1,206 @@
+diff --git a/docs/reviews/2026-10-18-award-condition-handoff/STATUS.md b/docs/reviews/2026-10-18-award-condition-handoff/STATUS.md
+index ecb26c3cf..26325c506 100644
+--- a/docs/reviews/2026-10-18-award-condition-handoff/STATUS.md
++++ b/docs/reviews/2026-10-18-award-condition-handoff/STATUS.md
+@@ -125,3 +125,16 @@ award revision is saved. Page console/error capture is empty; full network
+ cleanliness is unassessed. Both owned services stop normally. The new checks,
+ build, browser and full independent report remain private. Hosted rollout and
+ new-head CI still remain.
++
++October 19 selected-state correction, SOURCE ONLY: the managed award PATCH now
++passes the explicit reopen destination through the server helper. Additive
++migration `20261019101500_managed_award_reopen_status` adds a guarded destination
++argument, persists that state and records it in the new receipt and response.
++The five-argument entry delegates with the existing active default. The original
++three award migrations, historical receipts, money/access checks and parent
++DELETE entries remain unchanged. The new migration is unapplied here; hosted
++award rollout remains pending. Route/helper tests and isolated native fixture
++successors are prepared and UNEXECUTED. No test, compiler, lock, install, DB,
++service or browser operation runs for this correction. Prior receipts retain
++their exact candidates and limits. Fresh independent review and root-owned
++ordinary/native validation remain pending; B4/M13e and full v1 remain open.
+diff --git a/openplan/src/app/api/funding-awards/[awardId]/route.ts b/openplan/src/app/api/funding-awards/[awardId]/route.ts
+index 9f80041e4..c2b06520a 100644
+--- a/openplan/src/app/api/funding-awards/[awardId]/route.ts
++++ b/openplan/src/app/api/funding-awards/[awardId]/route.ts
+@@ -322,7 +322,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
+       if (payload.spendingStatus === FUNDING_AWARD_CLOSED_SPENDING_STATUS || payload.reopen) {
+         if(readAssistantExecutionSource(request)!=="manual") return NextResponse.json({error:"Managed award closeout/reopen has no approved agent action."},{status:403});
+         if(FIELD_EDIT_KEYS.some((key)=>payload[key]!==undefined)) return NextResponse.json({error:"Closeout/reopen is a separate operation from field edits."},{status:422});
+-        return managedCloseout({actorId:user.id,awardId:award.id,expectedRevisionId:payload.expectedCurrentRevisionId,event:payload.reopen?"reopen":"earned_coverage",note:payload.reopen?.reason ?? payload.closeoutNote ?? null});
++        return managedCloseout({actorId:user.id,awardId:award.id,expectedRevisionId:payload.expectedCurrentRevisionId,event:payload.reopen?"reopen":"earned_coverage",note:payload.reopen?.reason ?? payload.closeoutNote ?? null,reopenSpendingStatus:payload.reopen?.spendingStatus});
+       }
+       if ([payload.awardedAmount,payload.matchAmount,payload.obligationDueAt,payload.expenditureDeadlineAt].some((v)=>v!==undefined)) return NextResponse.json({error:"Revise the award handoff to change source-controlled money or deadlines.",href:`/grants/award-conditions?awardId=${award.id}`},{status:422});
+     }
+diff --git a/openplan/src/lib/grants/award-handoff-server.ts b/openplan/src/lib/grants/award-handoff-server.ts
+index 07f3a361d..d82fd6a2d 100644
+--- a/openplan/src/lib/grants/award-handoff-server.ts
++++ b/openplan/src/lib/grants/award-handoff-server.ts
+@@ -4,11 +4,14 @@ import { NextResponse } from "next/server";
+ import { createServiceRoleClient } from "@/lib/supabase/server";
+ import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
+ import { AWARD_HANDOFF_MIGRATION } from "./award-handoff";
++import { FUNDING_AWARD_OPEN_SPENDING_STATUS_OPTIONS } from "@/lib/programs/catalog";
+ 
+-export function handoffFailure(error: { code?: string; message: string }) {
++export const MANAGED_AWARD_CLOSEOUT_MIGRATION = "20261019101500_managed_award_reopen_status";
++
++export function handoffFailure(error: { code?: string; message: string }, migration = AWARD_HANDOFF_MIGRATION) {
+   const missing = looksLikePendingSchema(error.message);
+   const status = missing ? 503 : ["PT409", "40001"].includes(error.code ?? "") ? 409 : error.code === "42501" ? 403 : ["22023", "23514", "23503", "22P02", "22007", "22008"].includes(error.code ?? "") ? 422 : 500;
+-  return NextResponse.json({ error: missing ? `Award handoff requires migration ${AWARD_HANDOFF_MIGRATION}.` : status === 500 ? "Award handoff failed. Retain and retry the exact reviewed request after a lost response." : error.message }, { status });
++  return NextResponse.json({ error: missing ? `Award handoff requires migration ${migration}.` : status === 500 ? "Award handoff failed. Retain and retry the exact reviewed request after a lost response." : error.message }, { status });
+ }
+ 
+ type VerifiedSource = { id: string; checksum: string; byteSize: number; objectIdentity: unknown };
+@@ -31,9 +34,10 @@ export async function verifyHandoffBytes(reviewed: Record<string, unknown>): Pro
+   return verified;
+ }
+ 
+-export async function managedCloseout(input: { actorId: string; awardId: string; expectedRevisionId: string | null | undefined; event: "earned_coverage" | "reopen"; note: string | null }) {
++export async function managedCloseout(input: { actorId: string; awardId: string; expectedRevisionId: string | null | undefined; event: "earned_coverage" | "reopen"; note: string | null; reopenSpendingStatus?: string }) {
+   if (!input.expectedRevisionId && input.event!=="reopen") return NextResponse.json({ error: "Review current award conditions and supply expectedCurrentRevisionId." }, { status: 409 });
+-  const result = await createServiceRoleClient().rpc("managed_award_closeout", { p_actor: input.actorId, p_award: input.awardId, p_expected: input.expectedRevisionId ?? null, p_event: input.event, p_note: input.note });
+-  if (result.error) return handoffFailure(result.error);
++  if (input.reopenSpendingStatus !== undefined && (input.event !== "reopen" || !FUNDING_AWARD_OPEN_SPENDING_STATUS_OPTIONS.some((option) => option.value === input.reopenSpendingStatus))) return NextResponse.json({ error: "Reopen destination must be not_started, active or delayed and belongs only to reopen." }, { status: 422 });
++  const result = await createServiceRoleClient().rpc("managed_award_closeout", { p_actor: input.actorId, p_award: input.awardId, p_expected: input.expectedRevisionId ?? null, p_event: input.event, p_note: input.note, p_reopen_spending_status: input.reopenSpendingStatus ?? null });
++  if (result.error) return handoffFailure(result.error, MANAGED_AWARD_CLOSEOUT_MIGRATION);
+   return NextResponse.json(result.data);
+ }
+diff --git a/openplan/src/test/award-condition-handoff-rls.test.ts b/openplan/src/test/award-condition-handoff-rls.test.ts
+index cf4006960..1e11b0d79 100644
+--- a/openplan/src/test/award-condition-handoff-rls.test.ts
++++ b/openplan/src/test/award-condition-handoff-rls.test.ts
+@@ -121,6 +121,52 @@ import {awardTermsFixture} from './fixtures/grants/award-handoff';
+    PERFORM pg_temp.assert_handoff(NOT has_function_privilege(current_user,'public.award_handoff_command(uuid,uuid,text,jsonb,text,jsonb)','EXECUTE'),'Authenticated service RPC executable');
+    PERFORM pg_temp.assert_handoff(NOT has_table_privilege(current_user,'public.funding_award_handoff_revisions','INSERT'),'Authenticated direct revision INSERT allowed');
+   END $$;`));
++ // Prepared, UNEXECUTED successor cases. Run only later on an explicitly isolated stack.
++ it.each(['delayed','not_started','active',null])('persists managed reopen destination %s and keeps the prior closure receipt exact',(target)=>exercise(`
++  DO $$ DECLARE p jsonb:=pg_temp.handoff_preview(); r jsonb; closed jsonb; reopened jsonb; old_receipt jsonb; target text:=${target === null ? 'NULL' : `'${target}'`}; BEGIN
++   r:=pg_temp.handoff_apply(p);
++   INSERT INTO public.billing_invoice_records(workspace_id,project_id,funding_award_id,invoice_number,status,amount,retention_amount,net_amount,award_handoff_revision_id,currency_code)
++   SELECT w,'__PROJECT__','__AWARD__','Synthetic exact paid coverage','paid',100.01,0,100.01,(r->>'revisionId')::uuid,'USD' FROM handoff_fixture;
++   closed:=public.managed_award_closeout('__ACTOR__','__AWARD__',(r->>'revisionId')::uuid,'earned_coverage','Synthetic reviewed paid coverage');
++   PERFORM pg_temp.assert_handoff(closed->>'status'='closed' AND closed->>'paid'='100.01','Exact earned coverage changed');
++   SELECT to_jsonb(c) INTO STRICT old_receipt FROM public.funding_award_closure_receipts c WHERE id=(closed->>'closureReceiptId')::uuid;
++   reopened:=${target === null ? "public.managed_award_closeout('__ACTOR__','__AWARD__',(r->>'revisionId')::uuid,'reopen','Synthetic source requires reopening')" : "public.managed_award_closeout('__ACTOR__','__AWARD__',(r->>'revisionId')::uuid,'reopen','Synthetic source requires reopening',target)"};
++   PERFORM pg_temp.assert_handoff((SELECT spending_status=coalesce(target,'active') AND closure_basis IS NULL AND closed_at IS NULL AND closed_by IS NULL AND closure_note IS NULL AND reopened_at IS NOT NULL AND reopened_by='__ACTOR__' AND reopen_reason='Synthetic source requires reopening' AND current_handoff_revision_id=(r->>'revisionId')::uuid AND latest_handoff_revision_id=(r->>'revisionId')::uuid AND awarded_amount=100.01 AND match_amount=0 AND currency_code='USD' FROM public.funding_awards WHERE id='__AWARD__'),'Selected reopen destination or award identity changed');
++   PERFORM pg_temp.assert_handoff(reopened->>'status'='reopened' AND reopened->>'spendingStatus'=coalesce(target,'active'),'Response lost selected reopen destination');
++   PERFORM pg_temp.assert_handoff((SELECT event='reopen' AND revision_id=(r->>'revisionId')::uuid AND actor_id='__ACTOR__' AND basis->>'reopenSpendingStatus'=coalesce(target,'active') AND basis->>'note'='Synthetic source requires reopening' AND basis->'previousClosure'->>'basis'='earned_coverage' FROM public.funding_award_closure_receipts WHERE id=(reopened->>'closureReceiptId')::uuid),'Receipt lost selected destination, actor, reason or original closure');
++   PERFORM pg_temp.assert_handoff((SELECT to_jsonb(c)=old_receipt FROM public.funding_award_closure_receipts c WHERE id=(closed->>'closureReceiptId')::uuid),'Reopen rewrote historical closure receipt');
++   BEGIN PERFORM public.managed_award_closeout('__ACTOR__','__AWARD__',(r->>'revisionId')::uuid,'reopen','Synthetic second reopen','delayed');RAISE EXCEPTION 'Open award reopened again';EXCEPTION WHEN invalid_parameter_value THEN NULL;END;
++   PERFORM pg_temp.assert_handoff((SELECT count(*)=2 FROM public.funding_award_closure_receipts WHERE award_id='__AWARD__'),'Reopen duplicated or erased receipt history');
++   PERFORM pg_temp.assert_handoff((SELECT count(*)=1 FROM public.project_milestones WHERE funding_award_id='__AWARD__' AND milestone_type='closeout' AND status='complete'),'Reopen erased or recreated earned closeout milestone');
++   PERFORM pg_temp.assert_handoff(pg_temp.handoff_apply(p)=r,'Reopen changed exact committed handoff replay');
++  END $$;`));
++ it('refuses invalid reopen destinations, stale revisions and denied actors without writing state or receipts',()=>exercise(`
++  DO $$ DECLARE r jsonb:=pg_temp.handoff_apply(pg_temp.handoff_preview()); target text; before_award jsonb; before_receipts jsonb; BEGIN
++   INSERT INTO public.billing_invoice_records(workspace_id,project_id,funding_award_id,invoice_number,status,amount,retention_amount,net_amount,award_handoff_revision_id,currency_code)
++   SELECT w,'__PROJECT__','__AWARD__','Synthetic exact paid coverage','paid',100.01,0,100.01,(r->>'revisionId')::uuid,'USD' FROM handoff_fixture;
++   PERFORM public.managed_award_closeout('__ACTOR__','__AWARD__',(r->>'revisionId')::uuid,'earned_coverage',NULL,NULL);
++   SELECT to_jsonb(a) INTO STRICT before_award FROM public.funding_awards a WHERE id='__AWARD__';
++   SELECT jsonb_agg(to_jsonb(c) ORDER BY id) INTO before_receipts FROM public.funding_award_closure_receipts c WHERE award_id='__AWARD__';
++   FOREACH target IN ARRAY ARRAY['fully_spent','unknown','',' active'] LOOP
++    BEGIN PERFORM public.managed_award_closeout('__ACTOR__','__AWARD__',(r->>'revisionId')::uuid,'reopen','Synthetic reason',target);RAISE EXCEPTION 'Invalid destination accepted: %',target;EXCEPTION WHEN invalid_parameter_value THEN NULL;END;
++   END LOOP;
++   BEGIN PERFORM public.managed_award_closeout('__ACTOR__','__AWARD__',(r->>'revisionId')::uuid,'earned_coverage',NULL,'delayed');RAISE EXCEPTION 'Reopen target accepted for earned closure';EXCEPTION WHEN invalid_parameter_value THEN NULL;END;
++   BEGIN PERFORM public.managed_award_closeout('__ACTOR__','__AWARD__',gen_random_uuid(),'reopen','Synthetic reason','delayed');RAISE EXCEPTION 'Stale reopen accepted';EXCEPTION WHEN SQLSTATE 'PT409' THEN NULL;END;
++   BEGIN PERFORM public.managed_award_closeout('__VIEWER__','__AWARD__',(r->>'revisionId')::uuid,'reopen','Synthetic reason','delayed');RAISE EXCEPTION 'Viewer reopen accepted';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
++   BEGIN PERFORM public.managed_award_closeout(NULL,'__AWARD__',(r->>'revisionId')::uuid,'reopen','Synthetic reason','delayed');RAISE EXCEPTION 'Unbound actor reopen accepted';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
++   BEGIN PERFORM public.managed_award_closeout('__ACTOR__','__AWARD__',(r->>'revisionId')::uuid,'reopen','  ','delayed');RAISE EXCEPTION 'Unreasoned reopen accepted';EXCEPTION WHEN invalid_parameter_value THEN NULL;END;
++   PERFORM pg_temp.assert_handoff((SELECT to_jsonb(a)=before_award FROM public.funding_awards a WHERE id='__AWARD__'),'Refused request changed award');
++   PERFORM pg_temp.assert_handoff((SELECT jsonb_agg(to_jsonb(c) ORDER BY id)=before_receipts FROM public.funding_award_closure_receipts c WHERE award_id='__AWARD__'),'Refused request changed receipt history');
++  END $$;
++  RESET ROLE;SET LOCAL ROLE authenticated;
++  DO $$ DECLARE signature text; BEGIN
++   FOREACH signature IN ARRAY ARRAY['public.managed_award_closeout(uuid,uuid,uuid,text,text)','public.managed_award_closeout(uuid,uuid,uuid,text,text,text)'] LOOP
++    PERFORM pg_temp.assert_handoff(NOT has_function_privilege(current_user,signature,'EXECUTE'),'Authenticated managed closeout executable');
++    PERFORM pg_temp.assert_handoff(NOT has_function_privilege('anon',signature,'EXECUTE'),'Anonymous managed closeout executable');
++    PERFORM pg_temp.assert_handoff(has_function_privilege('service_role',signature,'EXECUTE'),'Service managed closeout missing');
++   END LOOP;
++   BEGIN PERFORM public.managed_award_closeout('__ACTOR__','__AWARD__',NULL,'reopen','Synthetic reason','delayed');RAISE EXCEPTION 'Authenticated RPC executed';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
++  END $$;`));
+  it('keeps bound invoice identity through null, currency-clear and reparent attempts',()=>exercise(`
+   DO $$ DECLARE r jsonb:=pg_temp.handoff_apply(pg_temp.handoff_preview()); invoice uuid:=gen_random_uuid(); other uuid:=gen_random_uuid(); BEGIN
+    INSERT INTO public.funding_awards(id,workspace_id,project_id,title) SELECT other,w,'__PROJECT__','Synthetic unmanaged destination' FROM handoff_fixture;
+diff --git a/openplan/src/test/award-handoff-server.test.ts b/openplan/src/test/award-handoff-server.test.ts
+index c063bcf03..ffbbbfe07 100644
+--- a/openplan/src/test/award-handoff-server.test.ts
++++ b/openplan/src/test/award-handoff-server.test.ts
+@@ -1,10 +1,11 @@
+ // Response classification only. No database, RPC, Storage or byte verification runs here.
+-import { describe, expect, it, vi } from "vitest";
++import { beforeEach, describe, expect, it, vi } from "vitest";
+ import { AWARD_HANDOFF_MIGRATION } from "@/lib/grants/award-handoff";
+ 
+ vi.mock("server-only", () => ({}));
+ vi.mock("@/lib/supabase/server", () => ({ createServiceRoleClient: vi.fn() }));
+-import { handoffFailure } from "@/lib/grants/award-handoff-server";
++import { createServiceRoleClient } from "@/lib/supabase/server";
++import { handoffFailure, managedCloseout, MANAGED_AWARD_CLOSEOUT_MIGRATION } from "@/lib/grants/award-handoff-server";
+ 
+ describe("award handoff canonical pending-schema responses", () => {
+   it.each([
+@@ -41,3 +42,61 @@ describe("award handoff canonical pending-schema responses", () => {
+     });
+   });
+ });
++
++// Prepared, UNEXECUTED. RPC mocks establish transport and refusal only, not persistence.
++describe("managed closeout target transport", () => {
++  const rpc = vi.fn();
++  const input = { actorId: "actor", awardId: "award", expectedRevisionId: "revision", event: "reopen" as const, note: "Source amendment requires reopening" };
++  beforeEach(() => {
++    vi.clearAllMocks();
++    vi.mocked(createServiceRoleClient).mockReturnValue({ rpc } as unknown as ReturnType<typeof createServiceRoleClient>);
++    rpc.mockResolvedValue({ data: { status: "reopened" }, error: null });
++  });
++
++  it.each(["delayed", "not_started", "active"])("forwards the exact %s destination", async (reopenSpendingStatus) => {
++    const response = await managedCloseout({ ...input, reopenSpendingStatus });
++    expect(response.status).toBe(200);
++    expect(rpc).toHaveBeenCalledExactlyOnceWith("managed_award_closeout", {
++      p_actor: "actor", p_award: "award", p_expected: "revision", p_event: "reopen", p_note: input.note, p_reopen_spending_status: reopenSpendingStatus,
++    });
++  });
++
++  it("sends an absent destination as null for SQL's legacy active default", async () => {
++    await managedCloseout({ ...input, expectedRevisionId: undefined });
++    expect(rpc).toHaveBeenCalledExactlyOnceWith("managed_award_closeout", {
++      p_actor: "actor", p_award: "award", p_expected: null, p_event: "reopen", p_note: input.note, p_reopen_spending_status: null,
++    });
++  });
++
++  it.each(["fully_spent", "unknown", "", " active"])("refuses %j before service dispatch", async (reopenSpendingStatus) => {
++    expect((await managedCloseout({ ...input, reopenSpendingStatus })).status).toBe(422);
++    expect(createServiceRoleClient).not.toHaveBeenCalled();
++    expect(rpc).not.toHaveBeenCalled();
++  });
++
++  it("keeps earned coverage separate from reopen destinations and preserves revision refusal", async () => {
++    expect((await managedCloseout({ ...input, event: "earned_coverage", expectedRevisionId: null })).status).toBe(409);
++    expect((await managedCloseout({ ...input, event: "earned_coverage", reopenSpendingStatus: "active" })).status).toBe(422);
++    expect(rpc).not.toHaveBeenCalled();
++    await managedCloseout({ ...input, event: "earned_coverage" });
++    expect(rpc).toHaveBeenCalledExactlyOnceWith("managed_award_closeout", {
++      p_actor: "actor", p_award: "award", p_expected: "revision", p_event: "earned_coverage", p_note: input.note, p_reopen_spending_status: null,
++    });
++  });
++
++  it("names the new migration when the destination overload is unavailable", async () => {
++    rpc.mockResolvedValue({ data: null, error: { code: "PGRST202", message: "Could not find the function public.managed_award_closeout(p_actor, p_award, p_expected, p_event, p_note, p_reopen_spending_status) in the schema cache" } });
++    const response = await managedCloseout({ ...input, reopenSpendingStatus: "delayed" });
++    expect(response.status).toBe(503);
++    expect(await response.json()).toEqual({ error: `Award handoff requires migration ${MANAGED_AWARD_CLOSEOUT_MIGRATION}.` });
++    expect(rpc).toHaveBeenCalledTimes(1);
++  });
++
++  it.each([{ code: "42501", status: 403 }, { code: "PT409", status: 409 }, { code: "22023", status: 422 }])("retains SQL $code refusal without fallback", async ({ code, status }) => {
++    rpc.mockResolvedValue({ data: null, error: { code, message: "Retained SQL refusal" } });
++    const response = await managedCloseout({ ...input, reopenSpendingStatus: "delayed" });
++    expect(response.status).toBe(status);
++    expect(await response.json()).toEqual({ error: "Retained SQL refusal" });
++    expect(rpc).toHaveBeenCalledTimes(1);
++  });
++});

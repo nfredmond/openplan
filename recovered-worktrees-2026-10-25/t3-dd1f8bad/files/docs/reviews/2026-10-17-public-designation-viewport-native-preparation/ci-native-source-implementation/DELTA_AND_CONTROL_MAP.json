@@ -1,0 +1,110 @@
+{
+  "state": "INCOMPLETE_SOURCE_DRAFT_CLEANUP_CONTRACT_HOLD",
+  "operatingAuthority": null,
+  "executedControls": [],
+  "authoredDrafts": [
+    "openplan/src/test/helpers/viewport-native-custody.ts",
+    "openplan/src/test/fixtures/land-use-plans/viewport-native.sql",
+    "openplan/src/test/fixtures/land-use-plans/viewport-native-expected.json"
+  ],
+  "notAuthored": [
+    "openplan/src/test/viewport-native-custody.test.ts",
+    "openplan/src/test/public-designation-viewport-native-rls.test.ts",
+    "native target/catalogue/clone/producer/cleanup composition"
+  ],
+  "unchangedNarrowExistingFiles": [
+    "openplan/package.json",
+    ".github/workflows/rls-isolation.yml"
+  ],
+  "partialFixtureWriteFootprint": {
+    "explicitAuthUsers": 4,
+    "generatedPersonalWorkspacesSourceIntent": 4,
+    "explicitWorkspaces": 2,
+    "generatedPersonalOwnerMembershipsSourceIntent": 4,
+    "explicitMemberships": 5,
+    "layers": 2,
+    "versions": 6,
+    "features": 2019,
+    "initialRowsAcrossSixTablesSourceIntent": 2046,
+    "versionFinalizeUpdates": 6,
+    "authenticHashTriggerInvocationsSourceIntent": 6,
+    "layerPointerUpdates": 2,
+    "membershipRecorderSeedInvocationsSourceIntent": 9,
+    "contractBaselinesRequired": 0,
+    "contractSourceChangesExpected": 0,
+    "futureTwo71CasePassesAdditionalMembershipMutations": 6,
+    "futureMembershipRecorderInvocationsIncludingSeed": 15,
+    "membershipAccountingNote": "The old12-invocation footprint describes one71-case pass plus seed. Harmless71 plus original71 adds two viewer updates and one R deletion per pass. Per-client rollback restores the initial nine memberships; eight exists inside each revoked-after stage. No new contract-source row is expected with zero baselines. The native driver is not authored and no trigger has run.",
+    "installedTriggerClosureProved": false,
+    "noGlobalRoleOrOldObjectGrantMutation": true
+  },
+  "sourceFinding": {
+    "id": "CLEANUP_IDENTITY_INTERVAL_01",
+    "type": "SOURCE_INFERENCE_NOT_OBSERVED_NATIVE_FAILURE",
+    "approvedSchedule": "fresh original OID/owner/marker/session read, then separate name-based ordinary drop",
+    "missingProof": "exclusion of privileged replacement between that read and the name-based drop",
+    "notSolvedBy": [
+      "another finite read",
+      "same psql session by itself",
+      "cooperative advisory lock without an enforced participant boundary",
+      "post-drop absence observation"
+    ],
+    "pendingDisposition": "conditional exclusive cooperating CI writer boundary, or a separately reviewed mechanism that establishes the stronger prohibition",
+    "currentAction": "do not author or dispatch dependent drop/native composition"
+  },
+  "futureInertSelectionNotImplementedOrGranted": [
+    {
+      "boundary": "admission",
+      "actualDraftAnchor": "VIEWPORT_AMBIENT_GUARD",
+      "harmlessFirst": "comment-only actual definition with valid inert CI facts",
+      "intactWrong": "present empty PGHOST refuses VIEWPORT_AMBIENT_SELECTOR_PRESENT before a fake child",
+      "targetedOmission": "remove only the ambient-presence require; independent missing-refusal assertion",
+      "restored": "original valid facts accepted; original bad facts refused",
+      "blind": "CI claim strings do not establish cryptographic provenance or a real target"
+    },
+    {
+      "boundary": "publication history",
+      "actualDraftAnchor": "VIEWPORT_MARKER_ACK_REQUIRED",
+      "harmlessFirst": "normal create/publication/identity observations permit confirmation",
+      "intactWrong": "failed or unknown publication cannot be confirmed from a matching later lookup",
+      "targetedOmission": "confirmation precondition omission must expose the wrong confirmation state; later cleanup redundancy is separately disclosed",
+      "restored": "original publication state restored",
+      "blind": "neither confirmation nor a fresh cleanup lookup excludes subsequent catalogue replacement; no DROP control exists yet"
+    },
+    {
+      "boundary": "complete physical stream and strict native outcome",
+      "actualDraftAnchor": "VIEWPORT_NATIVE_DIAGNOSTIC_GUARD",
+      "harmlessFirst": "complete literal raw vector and exact native success metadata",
+      "intactWrong": "truncation, physical cap overflow, wrong code, suffixed message, wrong exit, signal and UNKNOWN refuse for their exact reasons",
+      "targetedOmission": "remove only the diagnostic conjunction with every other field valid; independent missing-refusal assertion",
+      "restored": "original native diagnostic equality restored",
+      "blind": "inert receipts do not establish psql exit3, native diagnostic production, ordinality or flush compatibility"
+    },
+    {
+      "boundary": "primary and independent cleanup/record attempts",
+      "harmlessFirst": "successful body, every cleanup and terminal record",
+      "intactWrong": "original primary plus independent cleanup/write failures retain the primary and operation-specific secondaries; cleanup-only is nonzero",
+      "targetedOmission": "selected primary-preservation/independent-attempt sensitivity still needs exact source-test authoring",
+      "restored": "original callback and source namespaces restored",
+      "blind": "unexecuted draft; no hard filesystem latency, self-certified terminal durability, backend death or complete fault matrix"
+    }
+  ],
+  "remainingRequiredSource": [
+    "ROOT cleanup concurrency disposition",
+    "actual restricted IO facade tests, exact readers and source variants",
+    "closed target/source/clone/role/ACL/policy/extension bindings before fixture writes",
+    "actual bounded psql producer and raw-before-separate-assertion protocol",
+    "at-most34-child concrete source plan with complete lifecycle/finally accounting",
+    "allowlisted synthetic publication and minimal package/workflow delta",
+    "fresh complete source review and separately granted inert validation before any native CI approval"
+  ],
+  "constraintsNotChanged": {
+    "cases": 71,
+    "RPCs": 156,
+    "physicalRPCClients": 18,
+    "faults": 7,
+    "directChildrenMaximum": 34,
+    "scopedMilliseconds": 280000,
+    "publishedBytesMaximum": 33554432
+  }
+}

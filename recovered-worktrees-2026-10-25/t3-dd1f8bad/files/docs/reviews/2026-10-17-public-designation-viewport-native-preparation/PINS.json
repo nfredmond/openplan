@@ -1,0 +1,96 @@
+{
+  "state": "HOLD_JOINED_HEAD_CHANGED_DRAFT_ONLY_NO_NATIVE",
+  "requestedJoinedHEAD": "6961a8dd6e92ec7787445b54f2357230a3f930d3",
+  "actualJoinedHEAD": "3d6255870f9f17131f38e661fd5c11a29ee846e2",
+  "joinedParent": "6961a8dd6e92ec7787445b54f2357230a3f930d3",
+  "joinedAppUnchanged": "fa58f935d012d01da7738cc3a3351c51d2804bab",
+  "ownHEADUnchanged": "98833fbffc78a693bd5ce6bd8b3ab6e227835a28",
+  "ownAppUnchanged": "a238785cf72fce241237bb7691e4e4ea4907c3b4",
+  "failure": {
+    "type": "builtins.RuntimeError",
+    "message": "HEAD mismatch",
+    "operation": "data-only final source identity guard",
+    "subjectRun": false,
+    "descriptorArraysWritten": false
+  },
+  "addedRootPaths": [
+    "docs/reviews/2026-10-17-viewport-reviewed-root-integration/TYPECHECK.md",
+    "docs/reviews/2026-10-17-viewport-reviewed-root-integration/TYPECHECK_EVIDENCE.json"
+  ],
+  "addedRootContentsRead": false,
+  "newPublicDrafts": [
+    {
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-dd1f8bad/docs/reviews/2026-10-17-public-designation-viewport-native-preparation/DESIGN.md",
+      "bytes": 13979,
+      "sha256": "f6835ad46310aa8fbe137a99b5c4a3f1bba90863e42b475aea02f218e280b7bf",
+      "mode": "0o664",
+      "uid": 1000,
+      "gid": 1000,
+      "dev": 66308,
+      "inode": 188259629,
+      "mtime_ns": 1792229039951253300
+    },
+    {
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-dd1f8bad/docs/reviews/2026-10-17-public-designation-viewport-native-preparation/EXPECTED_RESULTS.json",
+      "bytes": 44768,
+      "sha256": "7c49a577b5d52dd779c3e3a7e9c9d960372ce88690db83bafcf11c06f6b1337c",
+      "mode": "0o664",
+      "uid": 1000,
+      "gid": 1000,
+      "dev": 66308,
+      "inode": 188259630,
+      "mtime_ns": 1792229061312506873
+    },
+    {
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-dd1f8bad/docs/reviews/2026-10-17-public-designation-viewport-native-preparation/FOOTPRINT.md",
+      "bytes": 12951,
+      "sha256": "3c7de20f4e42765aec221af2a6ede3c7d39e1e3671c339c8496bb6015c2ac980",
+      "mode": "0o664",
+      "uid": 1000,
+      "gid": 1000,
+      "dev": 66308,
+      "inode": 188259631,
+      "mtime_ns": 1792228944278117612
+    },
+    {
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-dd1f8bad/docs/reviews/2026-10-17-public-designation-viewport-native-preparation/HOLD.md",
+      "bytes": 2164,
+      "sha256": "51b50922c66772fbecc22469d7b0c23a04fee07ec35b5408b9c339e72c24989a",
+      "mode": "0o664",
+      "uid": 1000,
+      "gid": 1000,
+      "dev": 66308,
+      "inode": 188259635,
+      "mtime_ns": 1792229138828427042
+    },
+    {
+      "path": "/home/nathaniel/.t3/worktrees/openplan/t3-dd1f8bad/docs/reviews/2026-10-17-public-designation-viewport-native-preparation/PREREQUISITES.md",
+      "bytes": 8593,
+      "sha256": "37ca104fdc6fd535a2cb72cf1f6a68d50e176608f7d847cf621d9598bd9664f2",
+      "mode": "0o664",
+      "uid": 1000,
+      "gid": 1000,
+      "dev": 66308,
+      "inode": 188259632,
+      "mtime_ns": 1792229039955253347
+    }
+  ],
+  "newPrivateSources": [
+    {
+      "path": "/home/nathaniel/.local/state/openplan/public-designation-viewport-native-preparation-20261017/OFFICIAL_SOURCES.json",
+      "bytes": 1684,
+      "sha256": "373ed3e8c26b3aba26c0e0e19b76e84884080191cf72dfd5d77e31d2f1d1009e",
+      "mode": "0o600",
+      "uid": 1000,
+      "gid": 1000,
+      "dev": 66308,
+      "inode": 134130373,
+      "mtime_ns": 1792229061315506908
+    }
+  ],
+  "completedSeal": false,
+  "newBaseAdopted": false,
+  "operatingAuthority": false,
+  "sqlFixtureAuthored": false,
+  "commit": false
+}

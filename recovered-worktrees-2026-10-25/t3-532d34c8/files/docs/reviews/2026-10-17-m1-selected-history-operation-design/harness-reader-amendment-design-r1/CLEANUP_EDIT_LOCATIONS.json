@@ -1,0 +1,78 @@
+{
+  "additionalBoundaryDispositionRequired": [
+    "New copy controls.py finalization caller.",
+    "Optional separable reader-outcome validator if isolated dynamic coverage is required without old8 construction.",
+    "Per-open identity/unknown-close token handling before any new cleanup implementation."
+  ],
+  "edits": [
+    {
+      "applied": false,
+      "endLine": 25,
+      "file": "reader_controls.py",
+      "oldSpanBytes": 70,
+      "oldSpanSHA256": "d619c33e15389df783aeac8f1a2293ad4decb91f7eaa27eb94e82d91eee26af4",
+      "sourceOnlyProposedChange": "Loader owns exact reference before exec; failure must preserve primary and not delete foreign slot.",
+      "startAnchor": "    except BaseException:\n        del sys.modules[name]\n        raise\n",
+      "startLine": 23
+    },
+    {
+      "applied": false,
+      "endLine": 108,
+      "file": "reader_controls.py",
+      "oldSpanBytes": 359,
+      "oldSpanSHA256": "59dd5a2b9bd65dd2c565364a6693902ff3df3414bae663e16c4cba1b76210cc2",
+      "sourceOnlyProposedChange": "Replace fail-fast per-module loop with independent ownership actions plus source readback.",
+      "startAnchor": "    finally:\n        for module in reversed(owned):",
+      "startLine": 102
+    },
+    {
+      "applied": false,
+      "endLine": 283,
+      "file": "supplied_adapter.py",
+      "oldSpanBytes": 1062,
+      "oldSpanSHA256": "3576d9dd5db749561e7e7493458d7a153343b16d13831d03f2e8cc6f24c34672",
+      "sourceOnlyProposedChange": "Independent checks and still-owned close attempts; no green after leak or UNKNOWN close state.",
+      "startAnchor": "    def restore_check(self):",
+      "startLine": 267
+    },
+    {
+      "applied": false,
+      "endLine": 164,
+      "file": "supplied_adapter.py",
+      "oldSpanBytes": 650,
+      "oldSpanSHA256": "ab08bd788b7ce721320b3c8f8fe0b2757b0a4e09b898f419be99636b1ad8ae01",
+      "sourceOnlyProposedChange": "Per-open token tracks one actual close attempt; no ambiguous retry; supplied after-real-close injections retain their original reasons.",
+      "startAnchor": "    def close(self, fd):",
+      "startLine": 153
+    },
+    {
+      "applied": false,
+      "endLine": 400,
+      "file": "supplied_adapter.py",
+      "oldSpanBytes": 253,
+      "oldSpanSHA256": "58469f17b07e4cfadae1e0e4faf814559c1ddaff8ea69acd32fa955c81034dfe",
+      "sourceOnlyProposedChange": "Move ownership check inside independent action plan; fixture checks and own reference release still attempted.",
+      "startAnchor": "def release(fixture, module):",
+      "startLine": 394
+    },
+    {
+      "applied": false,
+      "endLine": 227,
+      "file": "controls.py",
+      "oldSpanBytes": 1041,
+      "oldSpanSHA256": "591bd473933bfcc9dd244beee54af38e2f693abd3dfa512f76965b999471cf43",
+      "sourceOnlyProposedChange": "ADDITIONAL CALLER BOUNDARY: capture saved primary and independently attempt release/source hash/source identity before returning or propagating.",
+      "startAnchor": "        finally:\n            if module is not None:",
+      "startLine": 213
+    }
+  ],
+  "extraActualOperations": 0,
+  "noChangesTo": [
+    "Original r2/r3 files",
+    "Original maps/reasons/cohorts",
+    "Five production sources",
+    "Actual full-entry path"
+  ],
+  "schema": "M1_HARNESS_CLEANUP_EDIT_DESIGN_V1",
+  "sourceOnly": true
+}

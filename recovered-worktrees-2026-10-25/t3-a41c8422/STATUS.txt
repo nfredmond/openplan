@@ -1,0 +1,12 @@
+worktree: t3-a41c8422
+branch: t3/fix-common-population-dispatch-test-destination
+HEAD: 51cbccc5b629a5d23d5cc07544527ab6eac1e4d4
+HEAD on a remote: yes
+
+On branch t3/fix-common-population-dispatch-test-destination
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+	modified:   workers/aequilibrae_worker/test_main_common_population_dispatch.py
+
+no changes added to commit (use "git add" and/or "git commit -a")

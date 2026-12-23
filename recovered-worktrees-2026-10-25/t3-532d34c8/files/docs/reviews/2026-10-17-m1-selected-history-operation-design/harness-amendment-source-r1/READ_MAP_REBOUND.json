@@ -1,0 +1,189 @@
+{
+  "calls": 8,
+  "cases": [
+    {
+      "error": null,
+      "id": "reader-harmless-first",
+      "status": "SURVIVED",
+      "value": {
+        "accepted": true,
+        "history": "UNASSESSED",
+        "nativeOrOperatingAcceptance": false,
+        "productionOracleApproval": null,
+        "tier": "EXACT_SUPPLIED_DEFINITION_REPORT_ONLY"
+      }
+    },
+    {
+      "error": null,
+      "id": "reader-baseline",
+      "status": "PASS",
+      "value": {
+        "accepted": true,
+        "history": "UNASSESSED",
+        "nativeOrOperatingAcceptance": false,
+        "productionOracleApproval": null,
+        "tier": "EXACT_SUPPLIED_DEFINITION_REPORT_ONLY"
+      }
+    },
+    {
+      "error": {
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/reader_controls.py",
+            "function": "checked_refusal",
+            "line": 31
+          },
+          {
+            "file": "/m1-supplied-reader/m1_definition_reader_intact.py",
+            "function": "read",
+            "line": 64
+          },
+          {
+            "file": "/m1-supplied-reader/m1_definition_reader_intact.py",
+            "function": "require",
+            "line": 11
+          }
+        ],
+        "fullClass": "m1_definition_reader_intact.ReportRefusal",
+        "message": "definition-report:message:j01-utf8",
+        "tracePrefix": "Traceback ",
+        "traceSuffix": "m1_definition_reader_intact.ReportRefusal: definition-report:message:j01-utf8\n"
+      },
+      "id": "wrong-message",
+      "status": "REFUSED",
+      "value": null
+    },
+    {
+      "error": {
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/reader_controls.py",
+            "function": "checked_refusal",
+            "line": 31
+          },
+          {
+            "file": "/m1-supplied-reader/m1_definition_reader_intact.py",
+            "function": "read",
+            "line": 65
+          },
+          {
+            "file": "/m1-supplied-reader/m1_definition_reader_intact.py",
+            "function": "require",
+            "line": 11
+          }
+        ],
+        "fullClass": "m1_definition_reader_intact.ReportRefusal",
+        "message": "definition-report:frames:j01-utf8",
+        "tracePrefix": "Traceback ",
+        "traceSuffix": "m1_definition_reader_intact.ReportRefusal: definition-report:frames:j01-utf8\n"
+      },
+      "id": "wrong-origin",
+      "status": "REFUSED",
+      "value": null
+    },
+    {
+      "error": {
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/reader_controls.py",
+            "function": "checked_refusal",
+            "line": 31
+          },
+          {
+            "file": "/m1-supplied-reader/m1_definition_reader_intact.py",
+            "function": "read",
+            "line": 72
+          },
+          {
+            "file": "/m1-supplied-reader/m1_definition_reader_intact.py",
+            "function": "require",
+            "line": 11
+          }
+        ],
+        "fullClass": "m1_definition_reader_intact.ReportRefusal",
+        "message": "definition-report:trace-suffix:j01-utf8",
+        "tracePrefix": "Traceback ",
+        "traceSuffix": "m1_definition_reader_intact.ReportRefusal: definition-report:trace-suffix:j01-utf8\n"
+      },
+      "id": "wrong-suffix",
+      "status": "REFUSED",
+      "value": null
+    },
+    {
+      "error": {
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/reader_controls.py",
+            "function": "checked_refusal",
+            "line": 31
+          },
+          {
+            "file": "/m1-supplied-reader/m1_definition_reader_intact.py",
+            "function": "read",
+            "line": 63
+          },
+          {
+            "file": "/m1-supplied-reader/m1_definition_reader_intact.py",
+            "function": "require",
+            "line": 11
+          }
+        ],
+        "fullClass": "m1_definition_reader_intact.ReportRefusal",
+        "message": "definition-report:class:j01-utf8",
+        "tracePrefix": "Traceback ",
+        "traceSuffix": "m1_definition_reader_intact.ReportRefusal: definition-report:class:j01-utf8\n"
+      },
+      "id": "wrong-class",
+      "status": "REFUSED",
+      "value": null
+    },
+    {
+      "error": {
+        "frames": [
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/reader_controls.py",
+            "function": "run_reader_controls",
+            "line": 76
+          },
+          {
+            "file": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/reader_controls.py",
+            "function": "checked_refusal",
+            "line": 39
+          }
+        ],
+        "fullClass": "builtins.AssertionError",
+        "message": "reader-missing-message-refusal",
+        "tracePrefix": "Traceback ",
+        "traceSuffix": "AssertionError: reader-missing-message-refusal\n"
+      },
+      "id": "reader-message-omission",
+      "status": "KILLED",
+      "value": null
+    },
+    {
+      "error": null,
+      "id": "reader-restored",
+      "status": "RESTORED",
+      "value": {
+        "accepted": true,
+        "history": "UNASSESSED",
+        "nativeOrOperatingAcceptance": false,
+        "productionOracleApproval": null,
+        "tier": "EXACT_SUPPLIED_DEFINITION_REPORT_ONLY"
+      }
+    }
+  ],
+  "harnessRebinding": {
+    "newHarnessRoot": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1",
+    "normalCohortReplayed": false,
+    "oldMapSHA256": "10da53e31953b8b58b6c1c9db8de447df4fb7cdc00b364e92f29035f45b88dd2",
+    "oldMapUnchanged": true,
+    "sourceOnly": true
+  },
+  "messageMutation": "Only structured message changes; original full class, frames and trace suffix remain valid",
+  "observed": false,
+  "omissionAnchor": "        require(actual['message'] == expected['message'], 'definition-report:message:' + name)  # FENCE:message",
+  "sourceDerivedOnly": true,
+  "strictReaderDefinitions": 3,
+  "tier": "EIGHT_SAME_REPORT_READER_CALLS_ONLY"
+}

@@ -1,0 +1,235 @@
+{
+  "authorizedForExecution": false,
+  "cleanup": [
+    {
+      "change": "Neutral diagnostic metadata annotation; actual named actions unchanged.",
+      "expectedStatus": "SURVIVED",
+      "id": "H00-harmless-first",
+      "observed": false
+    },
+    {
+      "change": "Two owned real FDs close once; own module slot removed; all checks attempted.",
+      "expectedStatus": "PASS",
+      "id": "H01-baseline",
+      "observed": false
+    },
+    {
+      "change": "Exact supplied primary + foreign registry object + first close performs real close then raises. Later close/checks still attempted.",
+      "expectedCompleteMessage": "harness:supplied-primary",
+      "expectedFullClass": "m1_harness_cleanup_controls.SuppliedHarnessError",
+      "expectedStatus": "REFUSED",
+      "id": "H02-primary-and-issues",
+      "observed": false,
+      "primaryObjectExact": true
+    },
+    {
+      "change": "Same two diagnostic failures without a primary; foreign object retained; second close attempted.",
+      "expectedCompleteMessage": "harness:finalization-failed",
+      "expectedFullClass": "m1_harness_finalization.HarnessFinalizationError",
+      "expectedStatus": "REFUSED",
+      "id": "H03-cleanup-only",
+      "observed": false
+    },
+    {
+      "change": "Omit only the later owned close action after first issue; independent real close-attempt ledger must detect it.",
+      "expectedCompleteMessage": "harness:later-owned-close-not-attempted",
+      "expectedFullClass": "builtins.AssertionError",
+      "expectedStatus": "KILLED",
+      "id": "H04-later-close-omission",
+      "observed": false
+    },
+    {
+      "change": "Replace original primary with exact secondary aggregate; reject every other wrong error before the oracle.",
+      "expectedCompleteMessage": "harness:original-primary-replaced",
+      "expectedFullClass": "builtins.AssertionError",
+      "expectedStatus": "KILLED",
+      "id": "H05-primary-replacement",
+      "observed": false
+    },
+    {
+      "change": "Delete the foreign slot instead of preserving it; independent object-identity oracle detects removal.",
+      "expectedCompleteMessage": "harness:foreign-registry-object-removed",
+      "expectedFullClass": "builtins.AssertionError",
+      "expectedStatus": "KILLED",
+      "id": "H06-foreign-deletion",
+      "observed": false
+    },
+    {
+      "change": "Original new finalizer/cleanup wrappers, two normal owned FDs and own module slot.",
+      "expectedStatus": "RESTORED",
+      "id": "H07-restored",
+      "observed": false
+    }
+  ],
+  "cleanupObservations": 8,
+  "cleanupSubject": "Proposed actual shared finalizer + owned registry/FD wrappers, not full Fixture setup or arbitrary storage recovery.",
+  "comparison": [
+    {
+      "expectedStatus": "SURVIVED",
+      "id": "C00-harmless-first",
+      "input": "Explicit SUPPLIED_READER_ROW_ONLY one-row report/map; reverse object key order.",
+      "observed": false,
+      "result": "Reader returns its original positive reader-only classification."
+    },
+    {
+      "expectedStatus": "PASS",
+      "id": "C01-baseline",
+      "input": "Same supplied row; nested cause.frames[0].line is integer1 on both sides.",
+      "observed": false,
+      "result": "Reader returns normally."
+    },
+    {
+      "expectedCompleteMessage": "definition-report:chain:supplied-nested-type",
+      "expectedFullClass": "m1_r2_reader_typed_intact.ReportRefusal",
+      "expectedStatus": "REFUSED",
+      "id": "C02-bool-int",
+      "input": "Only actual cause.frames[0].line becomes boolTrue; expected remains integer1.",
+      "observed": false
+    },
+    {
+      "expectedCompleteMessage": "reader2:missing-nested-type-refusal",
+      "expectedFullClass": "builtins.AssertionError",
+      "expectedStatus": "KILLED",
+      "id": "C03-type-omission",
+      "input": "Same C02 data. Memory-only _exact_tree exact-type branch omitted.",
+      "observed": false
+    },
+    {
+      "expectedStatus": "RESTORED",
+      "id": "C04-restored",
+      "input": "Fresh exact amended reader and original supplied row.",
+      "observed": false,
+      "result": "Reader returns normally."
+    }
+  ],
+  "comparisonCalls": 5,
+  "futureControlPrefixes": "UNASSIGNED_BEFORE_IMPLEMENTATION; freeze full class/message/frame/cause/context before a grant.",
+  "mutationAnchors": [
+    {
+      "function": "error_view",
+      "id": "R08",
+      "line": 63,
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_reader.py",
+      "sourceLine": "    for key in ('fullClass', 'message', 'frames', 'suppressContext'):"
+    },
+    {
+      "function": "exact",
+      "id": "R09",
+      "line": 28,
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_reader.py",
+      "sourceLine": "    require(type(value) is type(wanted), reason + ':type')"
+    }
+  ],
+  "newSubjectConstructions": 0,
+  "old39plus8Replayed": false,
+  "r2ReaderOutcomeSensitivity": "Source integration only unless ROOT accepts separable outcome-check function extraction. No old8 reconstruction.",
+  "r3BaselineProvenance": "No actual report exists. Use two rows of a future first actual r3 report once supplied by ROOT; no expected-trace-to-actual learning.",
+  "r3Reader": [
+    {
+      "change": "Reverse dictionary insertion order only; no added fields.",
+      "expectedCompleteMessage": null,
+      "expectedFullClass": null,
+      "expectedStatus": "SURVIVED",
+      "id": "R00-harmless-first",
+      "observed": false,
+      "row": "M02-module-file"
+    },
+    {
+      "change": "Actual unchanged row from the future first r3 report.",
+      "expectedCompleteMessage": null,
+      "expectedFullClass": null,
+      "expectedStatus": "PASS",
+      "id": "R01-baseline",
+      "observed": false,
+      "row": "E01-early-binding"
+    },
+    {
+      "change": "Append :wrong-refusal-suffix to structured message only; raw trace remains exact.",
+      "expectedCompleteMessage": "gap-report:M02-module-file:error:message:value",
+      "expectedFullClass": "m1_r3_reader_sensitivity_intact.ReportRefusal",
+      "expectedStatus": "REFUSED",
+      "id": "R02-wrong-message",
+      "observed": false,
+      "row": "M02-module-file"
+    },
+    {
+      "change": "Append wrong-refusal-suffix newline to rawTraceback only.",
+      "expectedCompleteMessage": "gap-report:M02-module-file:error:framing",
+      "expectedFullClass": "m1_r3_reader_sensitivity_intact.ReportRefusal",
+      "expectedStatus": "REFUSED",
+      "id": "R03-wrong-suffix",
+      "observed": false,
+      "row": "M02-module-file"
+    },
+    {
+      "change": "Change structured fullClass to builtins.RuntimeError only.",
+      "expectedCompleteMessage": "gap-report:M02-module-file:error:fullClass:value",
+      "expectedFullClass": "m1_r3_reader_sensitivity_intact.ReportRefusal",
+      "expectedStatus": "REFUSED",
+      "id": "R04-generic-class",
+      "observed": false,
+      "row": "M02-module-file"
+    },
+    {
+      "change": "Change error.cause.diagnostics.terminal.accepted from false to integer0 only.",
+      "expectedCompleteMessage": "gap-report:E01-early-binding:error:cause:diagnostics:terminal:accepted:type",
+      "expectedFullClass": "m1_r3_reader_sensitivity_intact.ReportRefusal",
+      "expectedStatus": "REFUSED",
+      "id": "R05-nested-bool-int",
+      "observed": false,
+      "row": "E01-early-binding"
+    },
+    {
+      "change": "Increase first structured error frame line by1; raw trace is unchanged.",
+      "expectedCompleteMessage": "gap-report:M02-module-file:error:frames.0.line:value",
+      "expectedFullClass": "m1_r3_reader_sensitivity_intact.ReportRefusal",
+      "expectedStatus": "REFUSED",
+      "id": "R06-wrong-frame",
+      "observed": false,
+      "row": "M02-module-file"
+    },
+    {
+      "change": "Change error.cause.context from None to supplied string unexpected-context.",
+      "expectedCompleteMessage": "gap-report:E01-early-binding:error:cause:context:type",
+      "expectedFullClass": "m1_r3_reader_sensitivity_intact.ReportRefusal",
+      "expectedStatus": "REFUSED",
+      "id": "R07-wrong-chain",
+      "observed": false,
+      "row": "E01-early-binding"
+    },
+    {
+      "change": "Remove only message from the error_view scalar-field loop; use exactly R02 wrong data.",
+      "expectedCompleteMessage": "reader3:missing-message-refusal",
+      "expectedFullClass": "builtins.AssertionError",
+      "expectedStatus": "KILLED",
+      "id": "R08-message-omission",
+      "observed": false,
+      "row": "M02-module-file"
+    },
+    {
+      "change": "Remove only recursive exact type guard; use exactly R05 wrong data.",
+      "expectedCompleteMessage": "reader3:missing-nested-type-refusal",
+      "expectedFullClass": "builtins.AssertionError",
+      "expectedStatus": "KILLED",
+      "id": "R09-type-omission",
+      "observed": false,
+      "row": "E01-early-binding"
+    },
+    {
+      "change": "Fresh exact original reader definition and original E01 row.",
+      "expectedCompleteMessage": null,
+      "expectedFullClass": null,
+      "expectedStatus": "RESTORED",
+      "id": "R10-restored",
+      "observed": false,
+      "row": "E01-early-binding"
+    }
+  ],
+  "r3ReaderCalls": 11,
+  "r3ReaderDefinitions": 4,
+  "r3ThirtyReconstructed": false,
+  "schema": "M1_HARNESS_READER_FIRST_SELECTION_DESIGN_V1",
+  "sourceOnly": true,
+  "totalProposedObservations": 24,
+  "wrongReasonPolicy": "Only exact actual class + complete reason + frozen origin may count. Unknown/import/generic/subclass/cleanup errors STOP."
+}

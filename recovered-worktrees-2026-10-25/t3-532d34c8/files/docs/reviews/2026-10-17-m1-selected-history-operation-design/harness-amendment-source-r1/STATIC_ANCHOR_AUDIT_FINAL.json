@@ -1,0 +1,134 @@
+{
+  "anchors": [
+    {
+      "anchorLine": 90,
+      "id": "C03-type-omission",
+      "lineCountPreserved": true,
+      "occurrences": 1,
+      "sha256": "92b51e5b11b5c7168bb6ddece700291f5a88d3f4618709002fd2b9e799c5c199",
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/strict_reader.py",
+      "variantSHA256": "5c2722875e13f57b895d7a56a9fb14b47cd5d2eff17c8b1811fadff9ad20ef92"
+    },
+    {
+      "anchorLine": 41,
+      "id": "H04-later-close-omission",
+      "lineCountPreserved": true,
+      "occurrences": 1,
+      "sha256": "3221563c1ec2ad01562090ee2f069a1c24629fe9198192d7fb60d6dfc78f27a4",
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_finalization.py",
+      "variantSHA256": "08cd1a276025599fd23a1ef92e4f82fcf8ecd148131d6a21d741d9837a1cf7e9"
+    },
+    {
+      "anchorLine": 63,
+      "id": "H05-primary-replacement",
+      "lineCountPreserved": true,
+      "occurrences": 1,
+      "sha256": "3221563c1ec2ad01562090ee2f069a1c24629fe9198192d7fb60d6dfc78f27a4",
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_finalization.py",
+      "variantSHA256": "2fee235e07e34f3f3bf23375b6bac9597d4d97d913fbf34c864905c243748b4a"
+    },
+    {
+      "anchorLine": 69,
+      "id": "H06-foreign-deletion",
+      "lineCountPreserved": true,
+      "occurrences": 1,
+      "sha256": "3221563c1ec2ad01562090ee2f069a1c24629fe9198192d7fb60d6dfc78f27a4",
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/m1_harness_finalization.py",
+      "variantSHA256": "ffb67afc8ceaacc1cc4b522ea09820c69f379bac5b18a2605daa764a33325597"
+    },
+    {
+      "anchorLine": 63,
+      "id": "R08-message-omission",
+      "lineCountPreserved": true,
+      "occurrences": 1,
+      "sha256": "79fe13a03cd2c6013b33469cc47d4598c278b5536a4046b667228e808c07a2fd",
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_reader.py",
+      "variantSHA256": "cd93d2f5e76e8fad771246541a589f2e20463af7ad3ed1dd1b099fb9a0c1c372"
+    },
+    {
+      "anchorLine": 28,
+      "id": "R09-type-omission",
+      "lineCountPreserved": true,
+      "occurrences": 1,
+      "sha256": "79fe13a03cd2c6013b33469cc47d4598c278b5536a4046b667228e808c07a2fd",
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/r3-gap-source/source-preparation-r1/m1_gap_reader.py",
+      "variantSHA256": "f84b333a5aea6ceed43e5de515a155b18ee2fb6b3c99fd8e767d889746b7d9b1"
+    },
+    {
+      "anchorLine": 119,
+      "id": "O02-comparison-omission",
+      "lineCountPreserved": true,
+      "occurrences": 1,
+      "sha256": "fd16cdd2881e28da999e4b34b7638204a8789714fcf9ec07b87947845519fc31",
+      "source": "/home/nathaniel/.local/state/openplan/m1-selected-history-operation-design-20261017/harness-amendment-source-r1/reader_controls.py",
+      "variantSHA256": "dfa19cc5c6d6559934ac3b84d23d70b2303a3e1936a20c2c26de5b76db15d048"
+    }
+  ],
+  "compiled": false,
+  "evaluated": false,
+  "outcomes": "UNEXECUTED",
+  "parsed": false,
+  "sourceOnly": true,
+  "traceCoordinateChanges": [
+    {
+      "id": "R08-message-omission",
+      "newLine": 141,
+      "oldLine": 140,
+      "sourceLine": "error=S.kill(lambda:S.expect_refusal(lambda:bypass.check_one(wrong,wanted['M02-module-file']"
+    },
+    {
+      "id": "R09-type-omission",
+      "newLine": 150,
+      "oldLine": 149,
+      "sourceLine": "error=S.kill(lambda:S.expect_refusal(lambda:bypass.check_one(wrong,wanted['E01-early-binding']"
+    },
+    {
+      "id": "O01-bool-int",
+      "newLine": 197,
+      "oldLine": 193,
+      "sourceLine": "error=S.expect_refusal(lambda:checker.check_reader_outcomes(reader,wrong,expected)"
+    },
+    {
+      "id": "O02-comparison-omission",
+      "newLine": 205,
+      "oldLine": 201,
+      "sourceLine": "error=S.kill(lambda:S.expect_refusal(lambda:bypass.check_reader_outcomes(reader,wrong,expected)"
+    },
+    {
+      "id": "R02-wrong-message",
+      "newLine": 133,
+      "oldLine": 132,
+      "sourceLine": "error=S.expect_refusal(lambda:reader.check_one(wrong,wanted[row_id],traces['cases'][row_id])"
+    },
+    {
+      "id": "R03-wrong-suffix",
+      "newLine": 133,
+      "oldLine": 132,
+      "sourceLine": "error=S.expect_refusal(lambda:reader.check_one(wrong,wanted[row_id],traces['cases'][row_id])"
+    },
+    {
+      "id": "R04-generic-class",
+      "newLine": 133,
+      "oldLine": 132,
+      "sourceLine": "error=S.expect_refusal(lambda:reader.check_one(wrong,wanted[row_id],traces['cases'][row_id])"
+    },
+    {
+      "id": "R05-nested-bool-int",
+      "newLine": 133,
+      "oldLine": 132,
+      "sourceLine": "error=S.expect_refusal(lambda:reader.check_one(wrong,wanted[row_id],traces['cases'][row_id])"
+    },
+    {
+      "id": "R06-wrong-frame",
+      "newLine": 133,
+      "oldLine": 132,
+      "sourceLine": "error=S.expect_refusal(lambda:reader.check_one(wrong,wanted[row_id],traces['cases'][row_id])"
+    },
+    {
+      "id": "R07-wrong-chain",
+      "newLine": 133,
+      "oldLine": 132,
+      "sourceLine": "error=S.expect_refusal(lambda:reader.check_one(wrong,wanted[row_id],traces['cases'][row_id])"
+    }
+  ]
+}

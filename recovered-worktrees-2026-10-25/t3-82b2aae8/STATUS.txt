@@ -1,0 +1,37 @@
+worktree: t3-82b2aae8
+branch: t3/project-estimate-exact-money-checks
+HEAD: 99dfde596d0cf4f12c46965379cc832204a99254
+HEAD on a remote: yes
+
+On branch t3/project-estimate-exact-money-checks
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+	modified:   openplan/src/app/(app)/projects/[projectId]/page.tsx
+	modified:   openplan/src/app/api/projects/[projectId]/route.ts
+	modified:   openplan/src/app/api/projects/export/workbook/route.ts
+	modified:   openplan/src/app/api/reports/[reportId]/generate/route.ts
+	modified:   openplan/src/components/projects/project-estimated-cost-editor.tsx
+	modified:   openplan/src/lib/money/format.ts
+	modified:   openplan/src/lib/project-evidence-bundles/generated-records.ts
+	modified:   openplan/src/lib/projects/portfolio-import.ts
+	modified:   openplan/src/lib/reports/html.ts
+	modified:   openplan/src/test/a-safety-project-packet-carries-its-crashes.test.ts
+	modified:   openplan/src/test/portfolio-import-review.test.ts
+	modified:   openplan/src/test/project-detail-page.test.tsx
+	modified:   openplan/src/test/project-estimated-cost-editor.test.tsx
+	modified:   openplan/src/test/project-evidence-generated-pagination.test.ts
+	modified:   openplan/src/test/project-jurisdiction-export-corrections.test.ts
+	modified:   openplan/src/test/project-portfolio-export-route.test.ts
+	modified:   openplan/src/test/project-record-route.test.ts
+	modified:   openplan/src/test/project-workbook-export-pagination.test.ts
+	modified:   openplan/src/test/reference-count-projection-guard.test.ts
+	modified:   openplan/src/test/report-generate-route.test.ts
+
+Untracked files:
+  (use "git add <file>..." to include in what will be committed)
+	openplan/src/lib/projects/estimated-cost.ts
+	openplan/src/test/project-estimate-money.test.ts
+	openplan/supabase/migrations/20261019080000_project_estimate_exact_cents.sql
+
+no changes added to commit (use "git add" and/or "git commit -a")

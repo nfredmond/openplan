@@ -1,0 +1,20 @@
+worktree: t3-a7eb4acb
+branch: t3/common-population-setup-recovery-design
+HEAD: 7d92c52ba644bd48733540bd2e36888bc93a654f
+HEAD on a remote: yes
+
+On branch t3/common-population-setup-recovery-design
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+	modified:   workers/aequilibrae_worker/main.py
+	modified:   workers/aequilibrae_worker/model_common_population_handoff.py
+	modified:   workers/aequilibrae_worker/model_common_population_package.py
+	modified:   workers/aequilibrae_worker/test_model_common_population_handoff.py
+
+Untracked files:
+  (use "git add <file>..." to include in what will be committed)
+	workers/aequilibrae_worker/model_common_population_setup_recovery.py
+	workers/aequilibrae_worker/test_model_common_population_setup_recovery.py
+
+no changes added to commit (use "git add" and/or "git commit -a")
