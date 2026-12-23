@@ -582,7 +582,7 @@ export function GeometryPickerMap({
     <div className="space-y-2" lang={lang}>
       <div className="flex flex-wrap items-center gap-2">
         <div
-          className="inline-flex overflow-hidden rounded-lg border border-border"
+          className="inline-flex max-w-full flex-wrap overflow-hidden rounded-lg border border-border"
           role="group"
           aria-label={words.modeGroupLabel}
           hidden={visibleModes.length <= 1}
@@ -594,7 +594,7 @@ export function GeometryPickerMap({
               onClick={() => setMode(option.id)}
               aria-pressed={draw.mode === option.id}
               className={cn(
-                "px-3 py-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "min-h-11 flex-auto px-2 py-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:inset-ring-2 focus-visible:inset-ring-ring sm:px-3",
                 draw.mode === option.id
                   ? "bg-primary/15 text-foreground"
                   : "bg-background text-muted-foreground hover:text-foreground"

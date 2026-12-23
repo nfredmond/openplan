@@ -363,7 +363,10 @@ describe("PublicEngagementPortal", () => {
     expect(screen.getByText(EN.messages.messages["portal.reviewNotice"])).toBeInTheDocument();
 
     openStep("you");
-    expect(screen.getByText("Hearing back (only if you want to)")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 3, name: "Public display name" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: /Your name, or any name/ })).toHaveAccessibleDescription(
+      EN.messages.messages["portal.nameHint"]
+    );
   });
 
   it("shows the confirmation state after a successful submission", async () => {
@@ -571,17 +574,20 @@ describe("PublicEngagementPortal", () => {
  * shipped six times this week.
  */
 describe("the portal in the participant's language", () => {
-  it("asks its own question in Spanish when the participant's language is Spanish", () => {
+  it("uses Spanish step headings and keeps the public name visible during review", () => {
     const { unmount } = renderPortal({ ...localeFor("es") });
 
     expect(screen.getByRole("button", { name: "Agregar un comentario" })).toBeInTheDocument();
     // The five steps a resident is walked through, in Spanish.
-    expect(screen.getAllByText("Muéstrenos dónde").length).toBeGreaterThan(0);
+    expect(screen.getByRole("heading", { level: 2, name: "Ubicación" })).toBeInTheDocument();
 
     writeComment("Hace falta un paso de peatones en la calle Main.");
     openStep("you");
-    expect(screen.getByText("Recibir respuesta (solo si usted quiere)")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 3, name: "Nombre visible al público" })).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("textbox", { name: /Su nombre, o el nombre/ }), { target: { value: "Ana" } });
     openStep("send");
+    expect(screen.getByRole("heading", { level: 2, name: "Revisión final" })).toBeInTheDocument();
+    expect(screen.getByText("Ana")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /enviar lo que escribí/i })).toBeInTheDocument();
 
     // The English wording of the same strings is GONE, not merely accompanied.
@@ -593,7 +599,7 @@ describe("the portal in the participant's language", () => {
     // and not about a string that happens to appear either way.
     renderPortal();
     expect(screen.getByRole("button", { name: "Add a comment" })).toBeInTheDocument();
-    expect(screen.queryAllByText("Muéstrenos dónde")).toHaveLength(0);
+    expect(screen.queryByRole("heading", { name: "Ubicación" })).toBeNull();
   });
 
   it("turns the page around for a right-to-left language instead of only listing it", () => {

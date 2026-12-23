@@ -478,12 +478,11 @@ export function RtpReportDetail({
                 <RouteIcon className="h-5 w-5 text-emerald-200" />
               </span>
               <div>
-                <p className="module-operator-eyebrow">Cycle packet bridge</p>
-                <h2 className="module-operator-title">Reports can now hold RTP packet records</h2>
+                <h2 className="module-operator-title">RTP packet record</h2>
               </div>
             </div>
             <p className="module-operator-copy">
-              This is the bridge between RTP document assembly and the broader packet registry. It gives the cycle a report record, packet history, and generation status without pretending the RTP is just another project packet.
+              This record tracks the sections, files and generation history for one RTP cycle.
             </p>
             <div className="module-operator-list">
               <div className="module-operator-item">Workspace: {workspace?.name ?? "Unknown workspace"}</div>
@@ -510,8 +509,8 @@ export function RtpReportDetail({
             ) : null}
             <div className="module-section-header">
               <div className="module-section-heading">
-                <h2 className="module-section-title">Freshness against RTP source</h2>
-                <p className="module-section-description">This compares the latest packet artifact against the current RTP cycle state.</p>
+                <h2 className="module-section-title">RTP packet status</h2>
+                <p className="module-section-description">Compare the latest packet with the current RTP cycle.</p>
               </div>
             </div>
             <div className="rounded-[0.5rem] border border-border/70 bg-muted/25 px-4 py-4">
@@ -528,7 +527,7 @@ export function RtpReportDetail({
               {comparisonDigest ? (
                 <div className="mt-4 rounded-xl border border-border/70 bg-background px-3 py-3">
                   <p className="text-label font-semibold text-muted-foreground">
-                    Comparison posture
+                    Comparison status
                   </p>
                   <p className="mt-2 text-sm font-semibold text-foreground">{comparisonDigest.headline}</p>
                   <p className="mt-1 text-xs text-muted-foreground">{comparisonDigest.detail}</p>
@@ -537,12 +536,12 @@ export function RtpReportDetail({
               {generationContext.readinessLabel || generationContext.workflowLabel ? (
                 <div className="mt-4 grid gap-3 md:grid-cols-2">
                   <div className="rounded-xl border border-border/70 bg-background px-3 py-3">
-                    <p className="text-label font-semibold text-muted-foreground">Generation-time readiness</p>
+                    <p className="text-label font-semibold text-muted-foreground">Readiness at generation</p>
                     <p className="mt-2 text-sm font-semibold text-foreground">{generationContext.readinessLabel ?? "Unknown"}</p>
                     <p className="mt-1 text-xs text-muted-foreground">{generationContext.readinessReason ?? "No readiness reason captured."}</p>
                   </div>
                   <div className="rounded-xl border border-border/70 bg-background px-3 py-3">
-                    <p className="text-label font-semibold text-muted-foreground">Generation-time workflow</p>
+                    <p className="text-label font-semibold text-muted-foreground">Workflow at generation</p>
                     <p className="mt-2 text-sm font-semibold text-foreground">{generationContext.workflowLabel ?? "Unknown"}</p>
                     <p className="mt-1 text-xs text-muted-foreground">{generationContext.workflowDetail ?? "No workflow detail captured."}</p>
                   </div>
@@ -551,12 +550,12 @@ export function RtpReportDetail({
               {generationContext.publicReviewLabel || currentContext.publicReviewLabel ? (
                 <div className="mt-4 grid gap-3 md:grid-cols-2">
                   <div className="rounded-xl border border-border/70 bg-background px-3 py-3">
-                    <p className="text-label font-semibold text-muted-foreground">Generation-time review loop</p>
+                    <p className="text-label font-semibold text-muted-foreground">Review at generation</p>
                     <p className="mt-2 text-sm font-semibold text-foreground">{generationContext.publicReviewLabel ?? "Unknown"}</p>
                     <p className="mt-1 text-xs text-muted-foreground">{generationContext.publicReviewDetail ?? "No public-review summary was captured on this packet artifact."}</p>
                   </div>
                   <div className="rounded-xl border border-border/70 bg-background px-3 py-3">
-                    <p className="text-label font-semibold text-muted-foreground">Current review loop</p>
+                    <p className="text-label font-semibold text-muted-foreground">Current review</p>
                     <p className="mt-2 text-sm font-semibold text-foreground">{currentContext.publicReviewLabel ?? "Unknown"}</p>
                     <p className="mt-1 text-xs text-muted-foreground">{currentContext.publicReviewDetail ?? "No live public-review summary is available for this RTP packet yet."}</p>
                   </div>
@@ -579,13 +578,13 @@ export function RtpReportDetail({
               {generationContext.fundingSnapshot || currentContext.fundingSnapshot ? (
                 <div className="mt-4 grid gap-3 md:grid-cols-2">
                   <div className="rounded-xl border border-border/70 bg-background px-3 py-3">
-                    <p className="text-label font-semibold text-muted-foreground">Generation-time funding posture</p>
+                    <p className="text-label font-semibold text-muted-foreground">Funding at generation</p>
                     <p className="mt-2 text-sm font-semibold text-foreground">{generationContext.fundingSnapshot?.label ?? "Unknown"}</p>
                     <p className="mt-1 text-xs text-muted-foreground">{generationContext.fundingSnapshot?.comparableFunding ? comparableFundingDisclosure(generationContext.fundingSnapshot.comparableFunding) : generationContext.fundingSnapshot?.reason ?? "No RTP funding posture was captured on this artifact."}</p>
                     <p className="mt-2 text-xs text-muted-foreground">{generationContext.fundingSnapshot?.reimbursementLabel ?? "Unknown reimbursement posture"}</p>
                   </div>
                   <div className="rounded-xl border border-border/70 bg-background px-3 py-3">
-                    <p className="text-label font-semibold text-muted-foreground">Current funding posture</p>
+                    <p className="text-label font-semibold text-muted-foreground">Current funding</p>
                     <p className="mt-2 text-sm font-semibold text-foreground">{currentContext.fundingSnapshot?.label ?? "Unknown"}</p>
                     <p className="mt-1 text-xs text-muted-foreground">{currentContext.fundingSnapshot?.comparableFunding ? comparableFundingDisclosure(currentContext.fundingSnapshot.comparableFunding) : currentContext.fundingSnapshot?.reason ?? "No current RTP funding posture is available."}</p>
                     <p className="mt-2 text-xs text-muted-foreground">{currentContext.fundingSnapshot?.reimbursementLabel ?? "Unknown reimbursement posture"}</p>
@@ -595,7 +594,7 @@ export function RtpReportDetail({
               {grantsFollowThrough ? (
                 <div className="mt-4 rounded-2xl border border-amber-400/30 bg-amber-500/[0.08] px-4 py-4">
                   <p className="text-label font-semibold text-amber-900/80 dark:text-amber-200/80">
-                    Grants follow-through
+                    Grant actions
                   </p>
                   <p className="mt-2 text-sm font-semibold text-foreground">{grantsFollowThrough.title}</p>
                   <p className="mt-1 text-sm text-muted-foreground">
@@ -616,7 +615,7 @@ export function RtpReportDetail({
           <article className="module-section-surface">
             <div className="module-section-header">
               <div className="module-section-heading">
-                <h2 className="module-section-title">Live comment-response posture</h2>
+                <h2 className="module-section-title">Public comments and responses</h2>
                 <p className="module-section-description">Current cycle review readiness, engagement targeting, and moderated public-input basis for this RTP packet.</p>
               </div>
             </div>
@@ -655,8 +654,8 @@ export function RtpReportDetail({
           <article className="module-section-surface">
             <div className="module-section-header">
               <div className="module-section-heading">
-                <h2 className="module-section-title">What changed since this packet was generated</h2>
-                <p className="module-section-description">Explicit comparison between the saved packet snapshot and the current RTP source state.</p>
+                <h2 className="module-section-title">Changes since packet generation</h2>
+                <p className="module-section-description">The comparison shows changes to the RTP since the last packet was generated.</p>
               </div>
             </div>
             <div className="rounded-[0.5rem] border border-border/70 bg-muted/25 px-4 py-4">
@@ -687,8 +686,8 @@ export function RtpReportDetail({
           <article className="module-section-surface">
             <div className="module-section-header">
               <div className="module-section-heading">
-                <h2 className="module-section-title">What this packet was built from</h2>
-                <p className="module-section-description">Snapshot of the RTP cycle posture captured at generation time.</p>
+                <h2 className="module-section-title">Packet sources</h2>
+                <p className="module-section-description">These values reflect the RTP cycle when the packet was generated.</p>
               </div>
             </div>
             <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
@@ -736,7 +735,7 @@ export function RtpReportDetail({
             */}
             <p className="mt-2 text-xs text-muted-foreground">{ROUNDED_MONEY_NOTE_RECONCILES_TO_LEDGER}</p>
             <div className="mt-4 rounded-[0.5rem] border border-border/70 bg-muted/25 px-4 py-4">
-              <p className="text-label font-semibold text-muted-foreground">Section composition at generation time</p>
+              <p className="text-label font-semibold text-muted-foreground">Sections at generation</p>
               <p className="mt-2 text-sm text-muted-foreground">
                 {generationContext.enabledSectionKeys.length > 0
                   ? generationContext.enabledSectionKeys.join(", ")
@@ -744,7 +743,7 @@ export function RtpReportDetail({
               </p>
             </div>
             <div className="mt-4 rounded-[0.5rem] border border-border/70 bg-background px-4 py-4">
-              <p className="text-label font-semibold text-muted-foreground">Current source composition</p>
+              <p className="text-label font-semibold text-muted-foreground">Current sections</p>
               <p className="mt-2 text-sm text-muted-foreground">
                 {currentContext.enabledSectionKeys === null
                   ? "This packet's sections could not be read, so its current composition is unknown. That is a failed read, not a finding that no sections are enabled."
@@ -755,12 +754,12 @@ export function RtpReportDetail({
             </div>
             <div className="mt-4 grid gap-3 md:grid-cols-2">
               <div className="rounded-[0.5rem] border border-border/70 bg-muted/25 px-4 py-4">
-                <p className="text-label font-semibold text-muted-foreground">Generation-time preset</p>
+                <p className="text-label font-semibold text-muted-foreground">Saved preset</p>
                 <p className="mt-2 text-sm font-semibold text-foreground">{generationContext.presetLabel ?? "Unknown preset"}</p>
                 <p className="mt-1 text-xs text-muted-foreground">{generationContext.presetStatusLabel ?? "Unknown status"}</p>
               </div>
               <div className="rounded-[0.5rem] border border-border/70 bg-background px-4 py-4">
-                <p className="text-label font-semibold text-muted-foreground">Current preset posture</p>
+                <p className="text-label font-semibold text-muted-foreground">Current preset</p>
                 <p className="mt-2 text-sm font-semibold text-foreground">{currentContext.presetLabel ?? "Unknown preset"}</p>
                 <p className="mt-1 text-xs text-muted-foreground">{currentContext.presetStatusLabel ?? "Unknown status"}</p>
               </div>
@@ -819,7 +818,7 @@ export function RtpReportDetail({
             {artifactsUnreadable ? (
               <p>Saved report files could not be read. Reload this page to try again.</p>
             ) : artifacts.length === 0 ? (
-              <EmptyState title="No packet artifacts yet" description={canWrite
+              <EmptyState title="No generated packets" description={canWrite
                 ? "Use the generation control to save the first packet file."
                 : "A workspace editor can generate the first packet file."} compact />
             ) : (
@@ -850,7 +849,7 @@ export function RtpReportDetail({
             <div className="module-section-header">
               <div className="module-section-heading">
                 <h2 className="module-section-title">RTP cycle source</h2>
-                <p className="module-section-description">The underlying RTP cycle this packet record is representing.</p>
+                <p className="module-section-description">This packet uses the following RTP cycle.</p>
               </div>
               <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-emerald-500/12 text-emerald-700 dark:text-emerald-300">
                 <BookOpenText className="h-5 w-5" />
@@ -901,7 +900,7 @@ export function RtpReportDetail({
             ) : artifacts.length > 0 ? (
               <EmptyState title="HTML preview unavailable" description="Saved packet files remain available in Generation history." compact />
             ) : (
-              <EmptyState title="No generated HTML yet" description={canWrite
+              <EmptyState title="No HTML preview" description={canWrite
                 ? "Use the generation control to save an HTML packet preview."
                 : "A workspace editor can generate an HTML packet preview."} compact />
             )}

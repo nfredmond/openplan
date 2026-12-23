@@ -14,7 +14,7 @@ export function RtpRegistryPacketBulkRefreshActions({
       reportIds={reportIds}
       reportCount={reportCount}
       queueLabel="Packet refresh queue"
-      title="Refresh stale RTP packet artifacts in bulk"
+      title="Outdated packet refresh"
       description="Sequentially regenerate RTP packet artifacts whose source cycle changed after the last packet generation."
       queuedDetail="Use this after packet layouts are already aligned and only the rendered artifact needs a fresh pass from current source state."
       buttonLabel="Refresh all stale packet artifacts"

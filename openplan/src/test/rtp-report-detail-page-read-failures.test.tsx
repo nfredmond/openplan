@@ -409,7 +409,7 @@ describe("the RTP branch of the report detail page does not publish a failed rea
   it("names an unavailable workspace review template in the regional report notice", async () => {
     workspaceMaybeSingleMock.mockResolvedValueOnce({ data: null, error: { message: "private workspace diagnostic" } });
     await renderPage();
-    const notice = screen.getByText("Part of this report could not be read").closest('[role="alert"]');
+    const notice = screen.getByText("Partial report data unavailable").closest('[role="alert"]');
     expect(notice).toHaveTextContent("The workspace review template could not be read.");
     expect(document.body).not.toHaveTextContent("private workspace diagnostic");
   });
@@ -432,7 +432,7 @@ describe("the RTP branch of the report detail page does not publish a failed rea
     expect(
       screen.getAllByText(/Enabled section set still matches the packet artifact/i).length
     ).toBeGreaterThan(0);
-    expect(screen.queryByText(/Part of this report could not be read/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Partial report data unavailable/i)).not.toBeInTheDocument();
   });
 
   it("withholds the funding-posture drift row when the live funding reads FAILED", async () => {
@@ -461,7 +461,7 @@ describe("the RTP branch of the report detail page does not publish a failed rea
     ).not.toBeInTheDocument();
 
     // Identify the unavailable source without disclosing a database message.
-    expect(screen.getAllByText(/Part of this report could not be read/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Partial report data unavailable/i).length).toBeGreaterThan(0);
     expect(
       screen.getAllByText(/the funding awards on the projects in this RTP cycle/i).length
     ).toBeGreaterThan(0);
@@ -567,8 +567,8 @@ describe("the RTP branch of the report detail page does not publish a failed rea
     expect(screen.getByText("Artifacts: 0")).toBeInTheDocument();
     expect(screen.getByText("No sections configured")).toBeInTheDocument();
     expect(screen.getByText("This packet record has no sections yet.")).toBeInTheDocument();
-    expect(screen.getByText("No packet artifacts yet")).toBeInTheDocument();
-    expect(screen.getByText("No generated HTML yet")).toBeInTheDocument();
+    expect(screen.getByText("No generated packets")).toBeInTheDocument();
+    expect(screen.getByText("No HTML preview")).toBeInTheDocument();
     expect(screen.queryByText(/Saved report (files|sections) could not be read/)).not.toBeInTheDocument();
     if (role === "owner") {
       expect(screen.getByText("Use the generation control to save the first packet file.")).toBeInTheDocument();
@@ -605,9 +605,9 @@ describe("the RTP branch of the report detail page does not publish a failed rea
     expect(screen.getByRole("link", { name: "Download HTML" })).toHaveAttribute("href",
       "/api/reports/72000000-0000-4000-8000-000000000001/artifacts/artifact-1/download");
     expect(screen.getAllByText(/Still 42\./).length).toBeGreaterThan(0);
-    expect(screen.getByText("Section composition at generation time").nextElementSibling).toHaveTextContent("fiscal_constraint, project_list");
+    expect(screen.getByText("Sections at generation").nextElementSibling).toHaveTextContent("fiscal_constraint, project_list");
     expect(artifactsSelectMock).toHaveBeenCalledWith("id, artifact_kind, generated_at, storage_path, metadata_json");
-    expect(screen.getByTitle("Latest report artifact preview")).toHaveAttribute("srcdoc", ARTIFACT_ROW.metadata_json.htmlContent);
+    expect(screen.getByTitle("Latest report preview")).toHaveAttribute("srcdoc", ARTIFACT_ROW.metadata_json.htmlContent);
     expect(document.body).not.toHaveTextContent("private section diagnostic");
   });
 
@@ -627,8 +627,8 @@ describe("the RTP branch of the report detail page does not publish a failed rea
     const preview = screen.getByRole("heading", { name: "Latest HTML packet" }).closest("article")!;
     expect(history).toHaveTextContent("Saved report files could not be read. Reload this page to try again.");
     expect(preview).toHaveTextContent("The HTML preview is unavailable because saved report files could not be read. Reload this page to try again.");
-    expect(within(history).queryByText("No packet artifacts yet")).not.toBeInTheDocument();
-    expect(within(preview).queryByText("No generated HTML yet")).not.toBeInTheDocument();
+    expect(within(history).queryByText("No generated packets")).not.toBeInTheDocument();
+    expect(within(preview).queryByText("No HTML preview")).not.toBeInTheDocument();
     expect(history).not.toHaveTextContent(/generation control|editor can generate/);
     expect(preview).not.toHaveTextContent(/generation control|editor can generate/);
     expect(screen.getByText("Enabled sections: 2")).toBeInTheDocument();
@@ -649,13 +649,13 @@ describe("the RTP branch of the report detail page does not publish a failed rea
     expect(screen.getByRole("link", { name: `Download ${kind.toUpperCase()}` })).toHaveAttribute("href",
       "/api/reports/72000000-0000-4000-8000-000000000001/artifacts/artifact-1/download");
     expect(screen.getByText("HTML preview unavailable")).toBeInTheDocument();
-    expect(screen.queryByTitle("Latest report artifact preview")).not.toBeInTheDocument();
+    expect(screen.queryByTitle("Latest report preview")).not.toBeInTheDocument();
     expect(screen.getByText("Saved packet files remain available in Generation history.")).toBeInTheDocument();
-    expect(screen.queryByText("No generated HTML yet")).not.toBeInTheDocument();
-    expect(screen.queryByText("No packet artifacts yet")).not.toBeInTheDocument();
+    expect(screen.queryByText("No HTML preview")).not.toBeInTheDocument();
+    expect(screen.queryByText("No generated packets")).not.toBeInTheDocument();
     expect(screen.queryByText(/Use the generation control|editor can generate/)).not.toBeInTheDocument();
     expect(screen.getAllByText(/Still 42\./).length).toBeGreaterThan(0);
-    expect(screen.getByText("Section composition at generation time").nextElementSibling).toHaveTextContent("fiscal_constraint, project_list");
+    expect(screen.getByText("Sections at generation").nextElementSibling).toHaveTextContent("fiscal_constraint, project_list");
   });
 
   it("does not present an unread section list as no sections configured", async () => {

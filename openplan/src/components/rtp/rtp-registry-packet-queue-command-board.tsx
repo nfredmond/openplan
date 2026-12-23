@@ -127,7 +127,7 @@ export function RtpRegistryPacketQueueCommandBoard({
     <article className="module-section-surface">
       <div className="module-section-header">
         <div className="module-section-heading">
-          <h2 className="module-section-title">Clear the RTP packet queue</h2>
+          <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Packet queue operations</h2>
           <p className="module-section-description">
             Run the recommended packet-queue sequence from the registry: create missing records, reset stale customized layouts, then generate every queued packet artifact.
           </p>

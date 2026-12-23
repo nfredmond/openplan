@@ -37,7 +37,7 @@ describe("the project review tells an unread log apart from an empty one", () =>
     expect(screen.getAllByText("No decision recorded").length).toBeGreaterThan(0);
     // Nine template gates, none decided — a real finding, so a real number.
     expect(screen.getAllByText("9").length).toBeGreaterThan(0);
-    expect(screen.queryByText(/could not be read/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Gate decisions unavailable/i)).not.toBeInTheDocument();
     expect(screen.queryByText("—")).not.toBeInTheDocument();
   });
 
@@ -47,7 +47,7 @@ describe("the project review tells an unread log apart from an empty one", () =>
     // "0 pass gates" is a claim about a planner's compliance posture that a
     // failed query has not earned. The em dash is the refusal.
     expect(screen.getAllByText("—").length).toBeGreaterThanOrEqual(2);
-    expect(screen.getAllByText(/could not be read/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Gate decisions unavailable/i).length).toBeGreaterThan(0);
     expect(screen.queryByText(/does not exist/)).not.toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("Current decisions and holds are unknown.");
     // Every gate row says "Not readable", never "No decision recorded".

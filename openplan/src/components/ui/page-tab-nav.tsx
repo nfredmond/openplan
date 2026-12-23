@@ -74,7 +74,7 @@ export function PageTabNav<Key extends string>({
         <StateBlock
           tone="danger"
           compact
-          title="Part of this record could not be read"
+          title="Incomplete record data"
           description={unreadableSentence}
           testId="page-tabs-unreadable-notice"
         />

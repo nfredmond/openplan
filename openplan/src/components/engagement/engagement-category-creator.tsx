@@ -60,7 +60,7 @@ export function EngagementCategoryCreator({ campaignId }: { campaignId: string }
       <div className="module-section-header">
         <div className="module-section-heading">
           <p className="module-section-label">Categories</p>
-          <h2 className="module-section-title">Add intake categories</h2>
+          <h4 className="module-section-title">New comment categories</h4>
           <p className="module-section-description">
             Topics residents can choose and staff use to sort comments.
           </p>

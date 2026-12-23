@@ -113,7 +113,7 @@ describe("adopted report retained decision and relationships", () => {
     frozen.relationships = [{ id: "relationship", related_plan_label: "SYNTHETIC predecessor", relationship_kind: "supersedes", notes: "SYNTHETIC related plan note" }];
     anchorArtifact(); manifest.versionContentHash = metadata.contentHash; native().version_content_hash = metadata.contentHash; anchorDecision();
     await show();
-    const section = within(screen.getByRole("region", { name: "Related plans retained with this version" }));
+    const section = within(screen.getByRole("region", { name: "Saved plan relationships" }));
     expect(section.getByRole("heading", { name: "SYNTHETIC predecessor" })).toBeVisible();
     expect(section.getByText("Relationship saved as: supersedes")).toBeVisible();
     expect(section.getByText("SYNTHETIC related plan note")).toBeVisible();

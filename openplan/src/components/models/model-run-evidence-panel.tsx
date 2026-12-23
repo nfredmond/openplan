@@ -247,16 +247,16 @@ export const TRANSIT_NO_FEED_REASON_LABELS: Record<string, string> = {
     "The transit feed chosen for this run is no longer one of this workspace's feeds, so nothing was skimmed.",
   selected_feed_not_ready:
     "The transit feed chosen for this run has no completed ingest in use, so there was nothing to read. " +
-    "Bring the feed in again from the Data Hub, then relaunch.",
+    "Bring the feed in again from the Data hub, then relaunch.",
   selected_feed_bytes_unavailable:
     "The archive behind the chosen feed's ingest could not be read, so the modeling worker was not given " +
-    "the bytes OpenPlan parsed. Bring the feed in again from the Data Hub, then relaunch.",
+    "the bytes OpenPlan parsed. Bring the feed in again from the Data hub, then relaunch.",
   // The one refusal that is about INTEGRITY rather than availability, and it is
   // deliberately not a fallback: bytes that do not match the recorded checksum
   // are not this feed, whatever else they may be.
   selected_feed_checksum_mismatch:
     "The archive stored for the chosen feed did not match the checksum OpenPlan recorded when it parsed " +
-    "the feed, so it was not skimmed. Bring the feed in again from the Data Hub, then relaunch.",
+    "the feed, so it was not skimmed. Bring the feed in again from the Data hub, then relaunch.",
   selected_feed_has_no_stops_in_study_area:
     "The transit feed chosen for this run has no stops inside this study area, so it was not skimmed. " +
     "That is a fact about this feed, not about the area. Another agency may serve it.",
@@ -750,7 +750,7 @@ export function ModelRunEvidencePanel({
     <div className="mt-4 min-w-0 max-w-full rounded-[0.5rem] border border-border/70 bg-background/70 p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold text-muted-foreground">Evidence record</p>
+          <h4 className="text-xs font-semibold text-muted-foreground">Evidence record</h4>
           <p className="mt-1 text-sm text-muted-foreground">
             {canInspect
               ? "What went into this run and what came out: inputs, sources, results, and caveats. Refresh it after the worker runs again."
@@ -873,7 +873,7 @@ export function ModelRunEvidencePanel({
                 data-testid="evidence-run-honesty"
               >
                 <p className="text-xs font-semibold text-amber-900/80 dark:text-amber-200/80">
-                  Run honesty &amp; reproducibility
+                  Run evidence and reproducibility
                 </p>
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   <StatusBadge tone={claimStatusTone(claimStatus)}>
@@ -1359,7 +1359,7 @@ export function ModelRunEvidencePanel({
               <div className="grid gap-4 lg:grid-cols-[0.9fr_1.1fr]">
                 <div className="rounded-[0.5rem] border border-border/65 bg-background/80 p-4">
                   <div className="flex items-center justify-between gap-3">
-                    <p className="text-sm font-semibold text-foreground">Where this record came from</p>
+                    <p className="text-sm font-semibold text-foreground">Record sources</p>
                     <StatusBadge tone="neutral">{labelForEngineKey(evidence.engine || engineKey)}</StatusBadge>
                   </div>
                   <dl className="mt-3 space-y-2 text-sm text-muted-foreground">

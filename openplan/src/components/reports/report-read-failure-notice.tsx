@@ -35,7 +35,7 @@ export function ReportReadFailureDisclosure({
       reads={reads}
       showTechnicalDetails={false}
       description={workspaceUnavailable ? `${reads.describe()} The workspace review template could not be read.` : undefined}
-      title="Part of this report could not be read"
+      title="Partial report data unavailable"
     />
   );
 }
@@ -52,11 +52,11 @@ export function ReportUnreadableShell() {
     <section className="space-y-6">
       <header className="space-y-2">
         <p className="text-xs font-semibold text-muted-foreground">Report</p>
-        <h1 className="text-3xl font-semibold tracking-tight">This report could not be opened</h1>
+        <h1 className="text-3xl font-semibold tracking-tight">Report unavailable</h1>
       </header>
       <StateBlock
         tone="danger"
-        title="The report record could not be read"
+        title="Report loading error"
         description="We could not confirm whether the report is still available. Reload the page to try again. If the problem continues, contact your workspace administrator."
       />
     </section>

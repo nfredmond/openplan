@@ -134,8 +134,8 @@ describe("rules-v4 assessment surface", () => {
     expect(panel).toHaveClass("min-w-0", "max-w-full");
     expect(panel.parentElement).toHaveClass("min-w-0", "max-w-full");
     expect(panel.querySelector("dl")).toHaveClass("min-w-0", "grid-cols-1");
-    const diagnosis = screen.getByRole("region", { name: "Why this model validation is inconclusive" });
-    expect(diagnosis).toHaveTextContent("Why this is inconclusive");
+    const diagnosis = screen.getByRole("region", { name: "Inconclusive model validation" });
+    expect(diagnosis).toHaveTextContent("Inconclusive assessment findings");
     expect(diagnosis).toHaveTextContent("12 · A nearby network link lacked the name or facility evidence");
     expect(diagnosis).toHaveTextContent("2 · Recorded zero-volume matched links remain unloaded");
     expect(diagnosis).toHaveTextContent("model_year, day_basis, population_vintage, coefficients");
@@ -272,8 +272,8 @@ describe("separate method assessment panels", () => {
     renderRun(runWithArtifacts([...aeq.artifacts, ...asim.artifacts, diagnosis]));
     const aeqPanel = screen.getByRole("region", { name: new RegExp(`assessment ${aeq.assessment.id}$`) });
     const asimPanel = screen.getByRole("region", { name: new RegExp(`assessment ${asim.assessment.id}$`) });
-    expect(within(aeqPanel).queryByRole("region", { name: "Why this model validation is inconclusive" })).toBeNull();
-    expect(within(asimPanel).getByRole("region", { name: "Why this model validation is inconclusive" })).toHaveTextContent("model_year");
+    expect(within(aeqPanel).queryByRole("region", { name: "Inconclusive model validation" })).toBeNull();
+    expect(within(asimPanel).getByRole("region", { name: "Inconclusive model validation" })).toHaveTextContent("model_year");
   });
 
   it("retains managed instrument downloads without borrowing a legacy assessment outcome", () => {

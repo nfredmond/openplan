@@ -13,7 +13,7 @@ const page = { documentId: document, extractionId: extraction, checksum: "origin
 const props = { rtpCycleId: "cycle", actorId: "actor", documents: [{ id: document, title: "SYNTHETIC prior plan" }], canWrite: true };
 function show(canWrite = true) {
   const view = render(<ManualSourceIntake {...props} canWrite={canWrite} />);
-  fireEvent.click(screen.getByText("Enter from source page"));
+  fireEvent.click(screen.getByText("Manual source entry"));
   return view;
 }
 async function openPage() {

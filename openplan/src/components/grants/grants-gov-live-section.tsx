@@ -155,11 +155,10 @@ export function GrantsGovLiveSection({ trackedTitles }: { trackedTitles: string[
             <RadioTower className="h-5 w-5" />
           </span>
           <div className="module-section-heading">
-            <h2 className="module-section-title">Live federal opportunities (grants.gov)</h2>
+            <h2 className="module-section-title">Federal opportunities from Grants.gov</h2>
             <p className="module-section-description">
-              Posted and forecasted transportation-category notices straight from the grants.gov
-              Search API, loaded on demand and cached for 30 minutes. Track one to create a shared
-              opportunity record with its real open and close dates attached.
+              Posted and forecasted transportation notices from Grants.gov. Track a notice to create an
+              opportunity record with its published opening and closing dates.
             </p>
           </div>
         </div>

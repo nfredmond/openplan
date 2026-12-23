@@ -58,8 +58,8 @@ describe("SignInPage", () => {
   it("uses the confident, welcoming product voice in the sign-in header", async () => {
     render(<SignInPage />);
 
-    expect(await screen.findByRole("heading", { name: /Sign in to your workspace/i })).toBeInTheDocument();
-    expect(screen.getByText(/maps, engagement, and reporting stay connected/i)).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: /Sign in to your workspace/i })).toBeInTheDocument();
+    expect(screen.getByText(/email address associated with your OpenPlan account/i)).toBeInTheDocument();
     expect(screen.queryByText(/supervised/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/operations checkpoint/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Resume work inside the correct workspace/i)).not.toBeInTheDocument();
@@ -123,7 +123,7 @@ describe("SignInPage", () => {
   it("shows no link notice when the URL carries no auth error", async () => {
     render(<SignInPage />);
 
-    await screen.findByRole("heading", { name: /Sign in to your workspace/i });
+    await screen.findByRole("heading", { level: 1, name: /Sign in to your workspace/i });
     expect(screen.queryByText(/The link from your email did not work/i)).not.toBeInTheDocument();
   });
 

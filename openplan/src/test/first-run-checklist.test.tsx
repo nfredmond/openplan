@@ -71,7 +71,7 @@ describe("FirstRunChecklist", () => {
     expect(
       screen.getByText("Not set. Choose it in Workspace setup & health.")
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open where-you-work setting" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Open workspace geography" })).toHaveAttribute(
       "href",
       "/workspace",
     );
@@ -91,7 +91,7 @@ describe("FirstRunChecklist", () => {
       </FirstRunChecklist>
     );
 
-    const step = screen.getByText("Tell OpenPlan where you work").closest("li");
+    const step = screen.getByText("Workspace geography").closest("li");
     expect(step).not.toBeNull();
     expect(step).toContainElement(screen.getByTestId("geography-setter"));
   });
@@ -109,11 +109,11 @@ describe("FirstRunChecklist", () => {
     );
 
     expect(screen.getByText("This workspace has saved analysis runs.")).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /Open Corridor Analysis/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Open corridor analysis/ })).not.toBeInTheDocument();
     // Four done steps (project, geography, screening, AI key), and no invite
     // step for a non-manager.
     expect(screen.getAllByText("Done")).toHaveLength(4);
-    expect(screen.queryByText("Invite your team")).not.toBeInTheDocument();
+    expect(screen.queryByText("Team invitations")).not.toBeInTheDocument();
   });
 
   it("keeps the screening claim screening-grade", () => {
@@ -146,7 +146,7 @@ describe("FirstRunChecklist", () => {
         />
       );
 
-      const step = screen.getByText("Turn on your AI assistant").closest("li");
+      const step = screen.getByText("AI assistant").closest("li");
       expect(step).not.toBeNull();
       expect(step!.textContent).toContain("Optional");
       expect(step!.textContent).not.toContain("Start here");
@@ -157,7 +157,7 @@ describe("FirstRunChecklist", () => {
       expect(screen.getAllByText("Start here")).toHaveLength(1);
       const emphasized = document.querySelectorAll('li[data-emphasis="true"]');
       expect(emphasized).toHaveLength(1);
-      expect(emphasized[0].textContent).toContain("Create your first project");
+      expect(emphasized[0].textContent).toContain("First project");
       expect(step!.getAttribute("data-emphasis")).toBeNull();
       // What stays off, from the same list Help uses, and that the rest works.
       for (const feature of AI_KEY_FEATURES) {
@@ -183,11 +183,11 @@ describe("FirstRunChecklist", () => {
 
       const titles = screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent);
       expect(titles.slice(0, 3)).toEqual([
-        "Create your first project",
-        "Tell OpenPlan where you work",
-        "Run your first screening",
+        "First project",
+        "Workspace geography",
+        "Corridor screening",
       ]);
-      expect(titles.indexOf("Turn on your AI assistant")).toBeGreaterThan(titles.indexOf("Run your first screening"));
+      expect(titles.indexOf("AI assistant")).toBeGreaterThan(titles.indexOf("Corridor screening"));
     });
 
     it("marks the step done when a key resolves, without asking for anything", () => {
@@ -202,13 +202,13 @@ describe("FirstRunChecklist", () => {
         />
       );
 
-      const step = screen.getByText("Turn on your AI assistant").closest("li");
+      const step = screen.getByText("AI assistant").closest("li");
       expect(step!.textContent).toContain("Done");
       expect(
         screen.getByText("On. An AI key is available to this workspace.")
       ).toBeInTheDocument();
       // With the project done, the emphasis falls through to the geography.
-      const geographyStep = screen.getByText("Tell OpenPlan where you work").closest("li");
+      const geographyStep = screen.getByText("Workspace geography").closest("li");
       expect(geographyStep!.textContent).toContain("Start here");
     });
 
@@ -225,7 +225,7 @@ describe("FirstRunChecklist", () => {
         />
       );
 
-      const step = screen.getByText("Turn on your AI assistant").closest("li");
+      const step = screen.getByText("AI assistant").closest("li");
       expect(step).toContainElement(screen.getByTestId("ai-key-control"));
       expect(
         screen.getByText("Not on yet. Paste your workspace's Anthropic API key below.")
@@ -277,9 +277,9 @@ describe("FirstRunChecklist", () => {
       );
 
       // Every other step still renders, with its own working affordance.
-      expect(screen.getByText("Tell OpenPlan where you work")).toBeInTheDocument();
+      expect(screen.getByText("Workspace geography")).toBeInTheDocument();
       expect(screen.getByTestId("geography-setter")).toBeInTheDocument();
-      expect(screen.getByRole("link", { name: /Open Corridor Analysis/ })).toHaveAttribute(
+      expect(screen.getByRole("link", { name: /Open corridor analysis/ })).toHaveAttribute(
         "href",
         "/explore"
       );
@@ -302,7 +302,7 @@ describe("FirstRunChecklist", () => {
         />
       );
 
-      expect(screen.getByText("Start a public comment campaign")).toBeInTheDocument();
+      expect(screen.getByText("Public comment campaign")).toBeInTheDocument();
       expect(screen.getByText("No campaigns yet.")).toBeInTheDocument();
       expect(screen.getByRole("link", { name: /Open Engagement/ })).toHaveAttribute(
         "href",
@@ -311,7 +311,7 @@ describe("FirstRunChecklist", () => {
       // Exactly one step carries emphasis, and with the geography done it is
       // the thing the person said they came for.
       expect(screen.getAllByText("Start here")).toHaveLength(1);
-      const step = screen.getByText("Start a public comment campaign").closest("li");
+      const step = screen.getByText("Public comment campaign").closest("li");
       expect(step).not.toBeNull();
       expect(step!.textContent).toContain("Start here");
     });
@@ -333,7 +333,7 @@ describe("FirstRunChecklist", () => {
       expect(
         screen.getByText(/Campaigns could not be counted just now, so this step makes no claim either way\./)
       ).toBeInTheDocument();
-      const step = screen.getByText("Start a public comment campaign").closest("li");
+      const step = screen.getByText("Public comment campaign").closest("li");
       expect(step!.textContent).not.toContain("Done");
     });
 
@@ -370,7 +370,7 @@ describe("FirstRunChecklist", () => {
       );
 
       expect(screen.getAllByText("Start here")).toHaveLength(1);
-      const geographyStep = screen.getByText("Tell OpenPlan where you work").closest("li");
+      const geographyStep = screen.getByText("Workspace geography").closest("li");
       expect(geographyStep!.textContent).toContain("Start here");
     });
 
@@ -386,7 +386,7 @@ describe("FirstRunChecklist", () => {
         />
       );
 
-      expect(screen.queryByText("Start a public comment campaign")).not.toBeInTheDocument();
+      expect(screen.queryByText("Public comment campaign")).not.toBeInTheDocument();
     });
   });
 
@@ -404,7 +404,7 @@ describe("FirstRunChecklist", () => {
       );
 
       const steps = screen.getAllByRole("listitem");
-      expect(steps[0].textContent).toContain("Create your first project");
+      expect(steps[0].textContent).toContain("First project");
       expect(steps[0].textContent).toContain("Start here");
       expect(screen.getByText("No projects yet.")).toBeInTheDocument();
       expect(screen.getByRole("link", { name: /Create a project/ })).toHaveAttribute("href", "/projects#create-project");
@@ -422,11 +422,11 @@ describe("FirstRunChecklist", () => {
         />
       );
 
-      const step = screen.getByText("Create your first project").closest("li");
+      const step = screen.getByText("First project").closest("li");
       expect(step!.textContent).toContain("Done");
       expect(screen.queryByRole("link", { name: /Create a project/ })).not.toBeInTheDocument();
       // A missing AI key does not take the emphasis: it is optional.
-      const geographyStep = screen.getByText("Tell OpenPlan where you work").closest("li");
+      const geographyStep = screen.getByText("Workspace geography").closest("li");
       expect(geographyStep!.textContent).toContain("Start here");
     });
 
@@ -442,7 +442,7 @@ describe("FirstRunChecklist", () => {
         />
       );
 
-      const step = screen.getByText("Create your first project").closest("li");
+      const step = screen.getByText("First project").closest("li");
       expect(step!.textContent).not.toContain("Done");
       expect(step!.textContent).not.toContain("Start here");
       expect(screen.queryByText("No projects yet.")).not.toBeInTheDocument();

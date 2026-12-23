@@ -156,7 +156,7 @@ export default async function ModelsPage({
     return (
       <WorkspaceMembershipRequired
         moduleLabel="Models"
-        title="Models need a workspace"
+        title="Workspace access required"
         description="Models belong to a workspace, and this account is not in one yet. Join or create a workspace to see them."
       />
     );
@@ -449,7 +449,7 @@ export default async function ModelsPage({
           multi-step engineering workflow they could not finish in a week.
           The workflow is not the defect, because estimating traffic honestly
           is expert work, but discovering its shape only after committing to it
-          was. Shares one constant with the sentence on Corridor Analysis
+          was. Shares one constant with the sentence on Corridor analysis
           that sends people here, so the two ends of that link agree.
         */}
         <p className="max-w-3xl text-sm leading-6 text-muted-foreground">{TRAVEL_MODEL_WHAT_IT_TAKES}</p>
@@ -479,7 +479,7 @@ export default async function ModelsPage({
         {/* Internal page, so the database's own message stays on it, in the
             notice's operator disclosure, where it is not the first thing a
             planner reads. */}
-        <ReadFailureNotice reads={reads} testId="models-read-failures" title="Part of this page could not be read" />
+        <ReadFailureNotice reads={reads} testId="models-read-failures" title="Some records unavailable" />
 
         <FigureRow
           label="Travel model figures"
@@ -535,7 +535,7 @@ export default async function ModelsPage({
           className="mb-6 border-l-4 border-sky-500 bg-sky-50/70 px-5 py-4 dark:bg-sky-950/20"
           data-testid="project-comparison-project-picker"
         >
-          <h2 className="text-lg font-semibold text-foreground">Start with the project you are comparing</h2>
+          <h2 className="text-lg font-semibold text-foreground">Project comparison setup</h2>
           <p className="mt-2 max-w-[44rem] text-sm leading-6 text-muted-foreground">
             Choose one project. OpenPlan will keep it selected while it sets up the no-build baseline,
             build scenario, shared worker-built road network, and separate AequilibraE and ActivitySim runs.
@@ -759,7 +759,7 @@ export default async function ModelsPage({
           },
           {
             key: "structural-diagnosis",
-            title: "Why all fourteen assessments are inconclusive",
+            title: "Fourteen inconclusive assessments",
             outcome: publishedStructuralDiagnosis?.scientificOutcome ?? null,
             card: <PublishedStructuralDiagnosisCard study={publishedStructuralDiagnosis} />,
           },

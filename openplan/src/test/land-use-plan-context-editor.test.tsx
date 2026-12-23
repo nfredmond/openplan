@@ -167,7 +167,7 @@ describe("plan context editor",()=>{
     let finish!:(response:Response)=>void;transport.mockImplementation(()=>new Promise(resolve=>{finish=resolve;}));
     current={...current,contextHash:"c".repeat(64),contextState:{status:"retained",context:{...context,assessment:{...context.assessment,authorities:[{...context.assessment.authorities[0],label:"New saved body"}]}}}};
     view.rerender(<LandUsePlanContextEditor {...props} draftRevision={8}/>);expect(blocked()).toBe(true);expect(bodyField()).toBeDisabled();
-    await act(async()=>finish(Response.json(current)));expect(bodyField()).toHaveValue("Locally edited body");expect(saveButton()).toBeDisabled();expect(screen.getByText("Review this older draft against the saved context")).toBeVisible();
+    await act(async()=>finish(Response.json(current)));expect(bodyField()).toHaveValue("Locally edited body");expect(saveButton()).toBeDisabled();expect(screen.getByText("Earlier draft comparison")).toBeVisible();
     expect(props.onBlockChange.mock.calls.at(-1)?.[0]).toBe(`${scope.actorId}:${scope.workspaceId}:${scope.planId}:${base.versionId}:8`);
   });
   it("blocks freezing until a changed revision has a fresh context read even without edits",async()=>{

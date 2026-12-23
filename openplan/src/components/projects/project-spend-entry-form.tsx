@@ -83,7 +83,7 @@ export function ProjectSpendEntryForm({
         </span>
         <div>
           <p className="text-label font-semibold text-muted-foreground">Spend ledger</p>
-          <h3 className="text-sm font-semibold text-foreground">Record project spend</h3>
+          <h3 className="text-sm font-semibold text-foreground">New expenditure</h3>
           <p className="mt-1 text-sm text-muted-foreground">
             Direct costs such as subconsultant charges or expenses. Attributing a deliverable is optional.
           </p>

@@ -267,7 +267,8 @@ export function HighInjuryNetworkPanel({
   const save = async () => {
     if (!ingestId || !reportId) return;
     if (replacesWithEmpty && !(await confirm({
-      headline: "Replace the saved plan with an empty one?",
+      headline: "Saved plan replacement",
+      prompt: "Replace the saved plan with an empty one?",
       consequence: `The saved plan treats ${unlistedCount} ${placeWord} this list does not show. No listed row has countermeasures, so the report keeps none.`,
       confirmLabel: "Replace saved plan",
     }))) return;

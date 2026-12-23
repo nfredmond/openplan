@@ -7,7 +7,7 @@ import type { DisclosureItem } from "@/app/(app)/explore/_components/explore-res
 
 const disclosureItems: DisclosureItem[] = [
   {
-    title: "AI acceleration",
+    title: "AI assistance",
     detail: "AI is used to accelerate drafting and interpretation; final analysis and conclusions still require human review and approval.",
     tone: "info",
   },
@@ -28,7 +28,7 @@ describe("Explore empty and disclosure surfaces", () => {
     render(<ExploreEmptyResultBoard />);
 
     expect(screen.getByText("Result board")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 3, name: "No analysis selected" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "No analysis selected" })).toBeInTheDocument();
     expect(screen.getByText("Run a corridor analysis or load a prior run to review metrics, narrative output, and comparisons.")).toBeInTheDocument();
     expect(screen.getByText("Next step")).toBeInTheDocument();
     // Uploading a file is no longer the only way to define a study area, so the
@@ -42,7 +42,7 @@ describe("Explore empty and disclosure surfaces", () => {
     expect(screen.getByText("Release guardrail")).toBeInTheDocument();
     expect(screen.getByText("Client-safe disclosure")).toBeInTheDocument();
     expect(screen.getByText("Human approval required")).toBeInTheDocument();
-    expect(screen.getByText("Methods, Assumptions & AI Disclosure")).toBeInTheDocument();
+    expect(screen.getByText("Methods, assumptions, and AI disclosure")).toBeInTheDocument();
     expect(
       screen.getByText("Audit notes that should travel with this result before it becomes a client memo, grant attachment, or public-facing narrative.")
     ).toBeInTheDocument();
@@ -51,7 +51,7 @@ describe("Explore empty and disclosure surfaces", () => {
       screen.getByText("Treat the cards above as working analysis surfaces, not self-certifying deliverables. Before external use, verify citations, source posture, and equity implications.")
     ).toBeInTheDocument();
 
-    expect(screen.getByText("AI acceleration")).toBeInTheDocument();
+    expect(screen.getByText("AI assistance")).toBeInTheDocument();
     expect(screen.getByText("Verification gate")).toBeInTheDocument();
     expect(screen.getByText("Source limitations")).toBeInTheDocument();
     expect(screen.getByText(disclosureItems[0].detail)).toBeInTheDocument();

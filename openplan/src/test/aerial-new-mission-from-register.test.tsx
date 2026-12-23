@@ -204,7 +204,7 @@ describe("The aerial register can start a mission", () => {
 
     await renderAerial({ projectId: PROJECT_BETA_ID });
 
-    expect(screen.getByText(/Log a mission for Beta bridge inspection/i)).toBeInTheDocument();
+    expect(screen.getByText(/Mission record for Beta bridge inspection/i)).toBeInTheDocument();
     expect(screen.getAllByText(/linked to Beta bridge inspection/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText(/the project chosen above/i)).toBeNull();
   });
@@ -231,7 +231,7 @@ describe("The aerial register can start a mission", () => {
     // The failed read must not borrow the empty workspace's sentence.
     expect(screen.queryByText(/This workspace has no projects yet/i)).not.toBeInTheDocument();
     // And the page-level banner names the read by what it was for.
-    expect(screen.getByText(/Part of this page could not be read/i)).toBeInTheDocument();
+    expect(screen.getByText(/Some records unavailable/i)).toBeInTheDocument();
     expect(screen.getByText(/needed to start a new mission/i)).toBeInTheDocument();
   });
 });

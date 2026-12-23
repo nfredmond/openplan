@@ -256,7 +256,7 @@ export function PlanDetailControls({ plan, projects }: PlanDetailControlsProps) 
     <article className="module-section-surface">
       <div className="module-section-header">
         <div className="module-section-heading">
-          <h2 className="module-section-title">Plan record workflow</h2>
+          <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Plan details</h2>
           <p className="module-section-description">
             Update the formal record and what it is linked to, in place.
           </p>

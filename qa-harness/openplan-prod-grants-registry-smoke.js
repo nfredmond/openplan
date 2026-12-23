@@ -270,7 +270,7 @@ async function main() {
       fundingNeedFocusLink.click(),
     ]);
     const focusedFundingNeedEditor = page.locator('#grants-funding-need-editor');
-    await focusedFundingNeedEditor.getByText(/Focused from workspace queue/i).waitFor({ timeout: 30000 });
+    await focusedFundingNeedEditor.getByText(/Selected workspace priority/i).waitFor({ timeout: 30000 });
     await focusedFundingNeedEditor.locator('#project-funding-need-amount').fill('1250000');
     await focusedFundingNeedEditor.locator('#project-local-match-need-amount').fill('200000');
     await focusedFundingNeedEditor.locator('#project-funding-profile-notes').fill('Smoke proof anchored this funding need directly from the shared grants queue.');
@@ -297,7 +297,7 @@ async function main() {
       gapFocusLink.click(),
     ]);
     const focusedGapResolutionLane = page.locator('#grants-gap-resolution-lane');
-    await focusedGapResolutionLane.getByText(/Focused from workspace queue/i).waitFor({ timeout: 30000 });
+    await focusedGapResolutionLane.getByText(/Selected workspace priority/i).waitFor({ timeout: 30000 });
     await focusedGapResolutionLane.getByText(/Remaining gap/i).waitFor({ timeout: 30000 });
     const gapProjectValue = await focusedGapResolutionLane.locator('#funding-opportunity-project').inputValue();
     if (gapProjectValue !== ids.anchorProjectId) {
@@ -335,7 +335,7 @@ async function main() {
       sourcingFocusLink.click(),
     ]);
     const focusedOpportunityCreator = page.locator('#grants-opportunity-creator');
-    await focusedOpportunityCreator.getByText(/Focused from workspace queue/i).waitFor({ timeout: 30000 });
+    await focusedOpportunityCreator.getByText(/Selected workspace priority/i).waitFor({ timeout: 30000 });
     const focusedProjectValue = await focusedOpportunityCreator.locator('#funding-opportunity-project').inputValue();
     if (focusedProjectValue !== ids.projectId) {
       throw new Error(`Focused grants opportunity creator did not preselect the expected project. Expected ${ids.projectId}, received ${focusedProjectValue || 'empty'}.`);
@@ -376,7 +376,7 @@ async function main() {
       opportunityFocusLink.click(),
     ]);
     const focusedOpportunityRow = page.locator(`#funding-opportunity-${ids.primaryOpportunityId}`);
-    await focusedOpportunityRow.getByText(/Focused from workspace queue/i).waitFor({ timeout: 30000 });
+    await focusedOpportunityRow.getByText(/Selected workspace priority/i).waitFor({ timeout: 30000 });
     notes.push('The grants workspace command queue now retargets closing-window and funding-decision commands to the exact opportunity row it flagged.');
 
     await focusedOpportunityRow.locator('select[id^="funding-decision-"]').first().selectOption('pursue');
@@ -408,8 +408,8 @@ async function main() {
 
     await page.goto(`${productionBaseUrl}/grants`, { waitUntil: 'networkidle' });
     await page.getByRole('heading', { name: /^grants$/i }).waitFor({ timeout: 30000 });
-    await page.getByText(/Awarded opportunities still missing committed award records/i).waitFor({ timeout: 30000 });
-    await page.getByRole('heading', { name: /Create the lead award record now/i }).waitFor({ timeout: 30000 });
+    await page.getByText(/Awarded opportunities without award records/i).waitFor({ timeout: 30000 });
+    await page.getByRole('heading', { name: /New committed award record/i }).waitFor({ timeout: 30000 });
 
     const grantsCommandQueueSectionBeforeAward = page.locator('article').filter({ has: page.getByRole('heading', { name: /What should move next on the grants lane/i }) }).first();
     const recordAwardLink = grantsCommandQueueSectionBeforeAward.locator(`a[href*="focusOpportunityId=${ids.opportunityId}"]`).first();
@@ -418,7 +418,7 @@ async function main() {
       page.waitForURL(new RegExp(`/grants\?.*focusOpportunityId=${ids.opportunityId}`, 'i'), { timeout: 30000 }),
       recordAwardLink.click(),
     ]);
-    const focusedAwardNotice = page.getByText(/Focused from workspace queue/i).first();
+    const focusedAwardNotice = page.getByText(/Selected workspace priority/i).first();
     await focusedAwardNotice.waitFor({ timeout: 30000 });
     notes.push('The grants workspace command queue now retargets the inline award conversion creator to the exact opportunity it flagged for committed-award recording.');
 
@@ -455,7 +455,7 @@ async function main() {
       page.waitForURL(new RegExp(`/grants\?.*focusProjectId=${ids.projectId}`, 'i'), { timeout: 30000 }),
       startReimbursementLink.click(),
     ]);
-    const focusedComposerNotice = page.getByText(/Focused from workspace queue/i).first();
+    const focusedComposerNotice = page.getByText(/Selected workspace priority/i).first();
     await focusedComposerNotice.waitFor({ timeout: 30000 });
     notes.push('The grants workspace command queue now retargets the inline reimbursement composer to the exact project it flagged for packet start.');
 
@@ -464,7 +464,7 @@ async function main() {
     await reimbursementComposer.getByRole('button', { name: /save invoice record/i }).click();
     await reimbursementComposer.getByText(/Invoice record saved\./i).waitFor({ timeout: 30000 });
     await awardStackSection.getByText(/Invoice drafting started/i).waitFor({ timeout: 30000 });
-    const reimbursementQueueSection = page.locator('article').filter({ has: page.getByRole('heading', { name: /Workspace reimbursement follow-through queue/i }) }).first();
+    const reimbursementQueueSection = page.locator('article').filter({ has: page.getByRole('heading', { name: /Reimbursement follow-up/i }) }).first();
     await reimbursementQueueSection.waitFor({ timeout: 30000 });
     await reimbursementQueueSection.getByRole('link', { name: /Open billing triage/i }).first().waitFor({ timeout: 30000 });
     notes.push('Created the first award-linked reimbursement invoice directly from `/grants`, advanced the stack into drafting posture, and surfaced it in the workspace reimbursement queue with a direct billing triage handoff.');
@@ -524,7 +524,7 @@ async function main() {
 
     await page.goto(`${productionBaseUrl}/grants`, { waitUntil: 'networkidle' });
     await page.getByRole('heading', { name: /^grants$/i }).waitFor({ timeout: 30000 });
-    const refreshedQueueSection = page.locator('article').filter({ has: page.getByRole('heading', { name: /Workspace reimbursement follow-through queue/i }) }).first();
+    const refreshedQueueSection = page.locator('article').filter({ has: page.getByRole('heading', { name: /Reimbursement follow-up/i }) }).first();
     await refreshedQueueSection.getByText(unlinkedInvoiceNumber, { exact: false }).waitFor({ timeout: 30000 });
 
     const refreshedGrantsCommandQueueSection = page.locator('article').filter({ has: page.getByRole('heading', { name: /What should move next on the grants lane/i }) }).first();
@@ -540,7 +540,7 @@ async function main() {
 
     await page.goto(`${productionBaseUrl}/grants`, { waitUntil: 'networkidle' });
     await page.getByRole('heading', { name: /^grants$/i }).waitFor({ timeout: 30000 });
-    const refreshedQueueSectionAfterQueueHandoff = page.locator('article').filter({ has: page.getByRole('heading', { name: /Workspace reimbursement follow-through queue/i }) }).first();
+    const refreshedQueueSectionAfterQueueHandoff = page.locator('article').filter({ has: page.getByRole('heading', { name: /Reimbursement follow-up/i }) }).first();
     await refreshedQueueSectionAfterQueueHandoff.getByText(unlinkedInvoiceNumber, { exact: false }).waitFor({ timeout: 30000 });
     const exactRelinkRow = refreshedQueueSectionAfterQueueHandoff.locator('.module-record-row').filter({ has: page.getByRole('heading', { name: unlinkedInvoiceNumber, exact: false }) }).first();
     await exactRelinkRow.getByText(/Exact relink ready/i).waitFor({ timeout: 30000 });
@@ -555,7 +555,7 @@ async function main() {
     }
     const relinkedRow = page.locator('.module-record-row').filter({ has: page.getByRole('heading', { name: unlinkedInvoiceNumber, exact: false }) }).first();
     await relinkedRow.getByText(/Relink just saved/i).waitFor({ timeout: 30000 });
-    await relinkedRow.getByText(/Relink saved in this grants queue/i).waitFor({ timeout: 30000 });
+    await relinkedRow.getByText(/Award link saved/i).waitFor({ timeout: 30000 });
     notes.push('Repaired an exact award relink directly from the shared grants queue without leaving `/grants`, and the queue now confirms the saved relink state inline.');
 
     await screenshot('prod-grants-registry-03-reimbursement-creation');

@@ -71,10 +71,10 @@ export type MyWorkBoardProps = {
 };
 
 const BLOCK_HEADINGS: Record<MyWorkBlockId, string> = {
-  deadlines: "Dated work",
+  deadlines: "Work with due dates",
   undated: "Work without a due date",
   blocked_projects: "Blocked projects",
-  needs_review: "Waiting on a person",
+  needs_review: "Pending reviews and decisions",
   workspace_deadlines: "Shared deadlines",
 };
 
@@ -211,7 +211,7 @@ export function MyWorkBoard({
           <div className="module-alert" role="status">
             <p className="font-medium">Decision-package work is waiting in another workspace.</p>
             <p className="mt-1">
-              My Work stays scoped to the active workspace. Open the workspace below to review or replace its exact package.
+              My work stays scoped to the active workspace. Open the workspace below to review or replace its exact package.
             </p>
             <div className="mt-2 flex flex-wrap gap-2">
               {otherWorkspaceDecisionPackageWork.map((workspace) => (
@@ -282,7 +282,7 @@ export function MyWorkBoard({
               Try another view. Unassigned work and other people&apos;s deadlines are one click
               away, and work is assigned from its own project page.
             </p>
-            <MyWorkScopeToggles scope={scope} />
+            <MyWorkScopeToggles scope={scope} label="Deadline filters" />
           </div>
         )}
       </article>

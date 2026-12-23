@@ -60,7 +60,7 @@ export function ReportPacketReview({
       {report.rtp_basis_stale ? (
         <div className="mb-4 rounded-[18px] border border-amber-400/60 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/40 dark:text-amber-100">
           <p className="text-label font-semibold">
-            What this report was built from has changed
+            Changes to report sources
           </p>
           <p className="mt-1 font-semibold">
             {report.rtp_basis_stale_reason ??
@@ -108,9 +108,7 @@ export function ReportPacketReview({
 
       <div className="mt-5 grid gap-3 lg:grid-cols-3">
         <div className="rounded-[18px] border border-border/80 bg-background/80 px-4 py-3">
-          <p className="text-label font-semibold text-muted-foreground">
-            How current the generated file is
-          </p>
+          <h3 className="text-sm font-semibold text-foreground">Generated file status</h3>
           <p className="mt-1 text-sm font-semibold text-foreground">
             {packetFreshness.label}
           </p>
@@ -119,9 +117,7 @@ export function ReportPacketReview({
           </p>
         </div>
         <div className="rounded-[18px] border border-border/80 bg-background/80 px-4 py-3">
-          <p className="text-label font-semibold text-muted-foreground">
-            Analysis behind a grant case
-          </p>
+          <h3 className="text-sm font-semibold text-foreground">Grant analysis</h3>
           <p className="mt-1 text-sm font-semibold text-foreground">
             {grantModelingReadiness?.label ?? "No visible support"}
           </p>
@@ -130,9 +126,7 @@ export function ReportPacketReview({
           </p>
         </div>
         <div className="rounded-[18px] border border-border/80 bg-background/80 px-4 py-3">
-          <p className="text-label font-semibold text-muted-foreground">
-            What the modeling says
-          </p>
+          <h3 className="text-sm font-semibold text-foreground">Modeling results</h3>
           <p className="mt-1 text-sm font-semibold text-foreground">
             {comparisonDigest?.headline ?? "No saved comparisons in this packet"}
           </p>
@@ -146,9 +140,7 @@ export function ReportPacketReview({
       <div className="mt-4 rounded-[20px] border border-border/80 bg-background/80 px-4 py-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <p className="text-label font-semibold text-muted-foreground">
-              Pre-generation readiness
-            </p>
+            <h3 className="text-sm font-semibold text-foreground">Generation requirements</h3>
             <p className="mt-1 text-sm font-semibold text-foreground">
               {generationReadiness.label}
             </p>
@@ -191,9 +183,7 @@ export function ReportPacketReview({
       </div>
 
       <div className="mt-4 rounded-[20px] border border-border/80 bg-background/80 px-4 py-4">
-        <p className="text-label font-semibold text-muted-foreground">
-          Recommended next action
-        </p>
+        <h3 className="text-sm font-semibold text-foreground">Next action</h3>
         <p className="mt-1 text-sm font-semibold text-foreground">
           {grantModelingSupport.recommendedNextActionTitle}
         </p>

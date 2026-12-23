@@ -78,7 +78,7 @@ function MeasureTable({
 }) {
   return (
     <div className="overflow-x-auto">
-      <h4 className="mb-2 text-sm font-semibold">{title}</h4>
+      <h3 className="mb-2 text-sm font-semibold">{title}</h3>
       <table className="w-full text-sm">
         <thead>
           <tr className="text-left text-xs text-muted-foreground">
@@ -173,7 +173,7 @@ function Comparison({ comparison }: { comparison: ServiceEquityComparison }) {
 
       <div className="rounded-[0.5rem] border border-border/60 bg-muted/30 p-3">
         <p className="mb-1 text-xs font-semibold text-muted-foreground">
-          What these figures do and do not establish
+          Service equity interpretation limits
         </p>
         <ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground">
           {comparison.disclosures.map((line) => (
@@ -336,7 +336,7 @@ export function TitleViServiceEquityPanel({
             <Scale className="h-5 w-5" />
           </span>
           <div>
-            <h3 className="module-section-title">Title VI service equity</h3>
+            <h2 className="module-section-title">Title VI service equity</h2>
             <p className="module-section-subtitle">
               Compares transit service in your minority and low-income tracts with the rest of your
               service area, against the thresholds your agency adopted.
@@ -354,7 +354,7 @@ export function TitleViServiceEquityPanel({
       {/* ---- The adopted policy ------------------------------------------- */}
       <section className="mb-5 rounded-[0.5rem] border border-border/60 p-3">
         <div className="flex items-center justify-between gap-3">
-          <h4 className="text-sm font-semibold">Adopted Title VI policy</h4>
+          <h3 className="text-sm font-semibold">Adopted Title VI policy</h3>
           {policy?.canEdit && !readOnly ? (
             <button
               type="button"

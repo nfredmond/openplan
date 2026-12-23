@@ -211,7 +211,7 @@ describe("ReportProvenanceAudit aerial evidence display", () => {
       />
     );
 
-    expect(screen.getByText("Scenario comparison source context")).toBeInTheDocument();
+    expect(screen.getByText("Scenario comparison sources")).toBeInTheDocument();
     expect(screen.getByText("2 source-context-backed comparisons")).toBeInTheDocument();
     expect(screen.getByText(/confirm assumptions, source context, export readiness, and caveats/i)).toBeInTheDocument();
   });

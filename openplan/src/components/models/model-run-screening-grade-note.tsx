@@ -169,14 +169,14 @@ export function ModelRunScreeningGradeNote({
     >
       <summary className="flex cursor-pointer items-center gap-2 px-3 py-2 text-sm font-medium text-foreground">
         <HelpCircle className="h-4 w-4" aria-hidden="true" />
-        What screening-grade means for this run
+        Screening grade and use limits
       </summary>
 
       <div className="space-y-3 border-t border-border/60 px-3 py-3 text-sm">
         <p className="text-muted-foreground">
           {SCREENING_GRADE_SUMMARY}{" "}
           <ScreeningGradeLink className="font-medium underline underline-offset-2">
-            {SCREENING_GRADE_TITLE}, in full
+            {SCREENING_GRADE_TITLE}
           </ScreeningGradeLink>
           .
         </p>
@@ -191,7 +191,7 @@ export function ModelRunScreeningGradeNote({
         {state.status === "loaded" ? (
           <div className="space-y-2 text-xs leading-relaxed text-muted-foreground">
             <p className="text-label font-semibold text-foreground/70">
-              This run&apos;s own figures
+              Run-specific measures
             </p>
 
             {state.unreadable.zones ? (

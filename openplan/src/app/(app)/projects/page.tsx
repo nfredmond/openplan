@@ -232,7 +232,7 @@ export default async function ProjectsPage({
     return (
       <WorkspaceMembershipRequired
         moduleLabel="Projects"
-        title="Projects need a workspace"
+        title="Workspace access required"
         description="Projects belong to a workspace. You are signed in, but this account is not in a workspace yet. A workspace is normally created for you when you sign up. Reload your workspace, or ask an owner/admin to add you to the correct one."
       />
     );
@@ -562,14 +562,14 @@ export default async function ProjectsPage({
       {reads.any ? (
         <StateBlock
           tone="danger"
-          title="Part of this page could not be read"
+          title="Partial project list unavailable"
           description={`${reads.describe()} ${reads.messages().join(" · ")}`}
         />
       ) : null}
 
       <PageHeader
         title={navLabel("/projects")}
-        description="Every project, where it stands, and what needs attention."
+        description="Review project status, deadlines and outstanding decisions."
         actions={
           <>
             <a
@@ -638,7 +638,7 @@ export default async function ProjectsPage({
       <article className="module-section-surface">
         <div className="module-section-header">
           <div className="module-section-heading">
-            <h2 className="module-section-title">Your projects</h2>
+            <h2 className="module-section-title">Project list</h2>
           </div>
           <span className="module-record-chip">
             <FolderKanban className="h-3.5 w-3.5" />
@@ -679,9 +679,8 @@ export default async function ProjectsPage({
              tells an agency it has no portfolio, and invites a planner to
              create a duplicate of a project that already exists. */
           <div className="module-empty-state mt-5 text-sm">
-            Your projects could not be read, so this list is unavailable rather than empty.
-            This is not a finding that you have no projects. Reload the page; the banner above
-            carries the database&apos;s own message for whoever installed OpenPlan for your agency.
+            OpenPlan could not load the project list. Existing projects may still be on file.
+            Reload the page. If the problem persists, send the error above to your administrator.
           </div>
         ) : projects.length === 0 ? (
           <div className="module-empty-state mt-5 text-sm">
@@ -698,8 +697,8 @@ export default async function ProjectsPage({
           <>
             <div className="mt-5">
               <ReportPacketCommandQueue
-                title="Reports that need something first"
-                description="The report work to do before anything else, ahead of the full project list below."
+                title="Pending report reviews"
+                description="Review these reports before generating or sharing updated packets."
                 items={packetQueueProjects.slice(0, 5).map((project) => {
                   const report = project.reportSummary.recommendedReport;
                   const badges: Array<{ label: string; value?: string | number | null }> = [];
@@ -829,7 +828,7 @@ export default async function ProjectsPage({
 
                   <div className="mt-3 border-t border-border/70 pt-3">
                     <p className="text-label font-semibold text-muted-foreground">
-                      What this project needs next
+                      Next action
                     </p>
                     <p className="mt-1 text-sm font-semibold text-foreground">
                       {project.packetCommand.label}
@@ -909,11 +908,11 @@ export default async function ProjectsPage({
           #import-project-list anchor the header button points at. */}
       <section aria-labelledby="project-tools" className="grid gap-4">
         <h2 id="project-tools" className="module-section-title">
-          Tools
+          Project setup tools
         </h2>
         {projectsReadFailed ? null : (
           <details className="rtp-cycle-more">
-            <summary>Apply a work plan template</summary>
+            <summary>Work plan templates</summary>
             <div className="mt-3">
               <WorkPlanTemplateApplier
                 projects={filteredProjects.map((project) => ({ id: project.id, name: project.name }))}

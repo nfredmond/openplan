@@ -172,7 +172,7 @@ type ReportArtifactRow = {
 /**
  * What a section says INSTEAD of its empty state when the read behind it failed.
  *
- * "No plan basis linked" is a claim about this programming cycle, and a planner
+ * "No linked plans" is a claim about this programming cycle, and a planner
  * who believes it will go and re-link work that is already there — or, worse,
  * report the package as lacking a basis it actually has. A failed query is not
  * evidence for that sentence, so the section says what is true instead.
@@ -792,7 +792,7 @@ export default async function ProgramDetailPage({
       <CartographicSurfaceWide />
       <RecordHubHeader
         parentHref="/programs"
-        parentLabel="Programming Cycles"
+        parentLabel="Programming cycles"
         title={program.title}
         status={
           <>
@@ -809,7 +809,7 @@ export default async function ProgramDetailPage({
       {reads.any ? (
         <StateBlock
           tone="danger"
-          title="Part of this page could not be read"
+          title="Some program records unavailable"
           description={`${reads.describe()} ${reads.messages().join(" · ")}`}
         />
       ) : null}
@@ -934,15 +934,15 @@ export default async function ProgramDetailPage({
                 projects={(projectsResult.data ?? []).map((project) => ({ id: project.id, name: project.name }))}
                 defaultProgramId={program.id}
                 defaultProjectId={program.project_id}
-                title="Add opportunity to this cycle"
+                title="New cycle opportunity"
                 description="Log a specific grant or formula opportunity tied to this program record."
               />
 
               {fundingOpportunitiesUnreadable ? (
-                <SectionReadFailure title="Funding opportunities could not be read" noun="funding opportunities" compact={false} />
+                <SectionReadFailure title="Funding opportunities unavailable" noun="funding opportunities" compact={false} />
               ) : fundingOpportunities.length === 0 ? (
                 <EmptyState
-                  title="No funding opportunities linked yet"
+                  title="No linked funding opportunities"
                   description="Add the first open or upcoming opportunity so the cycle record can carry real pursuit timing and ownership."
                 />
               ) : (
@@ -997,7 +997,7 @@ export default async function ProgramDetailPage({
           <article className="module-section-surface">
             <div className="module-section-header">
               <div className="module-section-heading">
-                <h2 className="module-section-title">Projects, plans, models, reports, and engagement evidence</h2>
+                <h2 className="module-section-title">Supporting records and evidence</h2>
                 <p className="module-section-description">
                   Programs inherit context from the primary project and linked plans, so model support stays visible alongside the rest of the package evidence.
                 </p>
@@ -1011,9 +1011,9 @@ export default async function ProgramDetailPage({
                   <h3 className="text-sm font-semibold text-muted-foreground">Projects</h3>
                 </div>
                 {linkedProjectsUnreadable ? (
-                  <SectionReadFailure title="Project links could not be read" noun="linked project records" />
+                  <SectionReadFailure title="Project links unavailable" noun="linked project records" />
                 ) : linkedProjects.length === 0 ? (
-                  <EmptyState title="No project links yet" description="Attach a primary or related project to anchor the package." />
+                  <EmptyState title="No linked projects" description="Attach a primary or related project to anchor the package." />
                 ) : (
                   <div className="space-y-3">
                     {linkedProjects.map((project) => (
@@ -1025,9 +1025,9 @@ export default async function ProgramDetailPage({
                               <span className="module-record-chip"><span>Phase</span><strong>{titleizeProgramValue(project.delivery_phase)}</strong></span>
                             </div>
                             <div className="space-y-1.5">
-                              <h3 className="module-record-title text-[1.02rem] transition group-hover:text-primary">
+                              <h4 className="module-record-title text-[1.02rem] transition group-hover:text-primary">
                                 {project.name ?? "Unknown project"}
-                              </h3>
+                              </h4>
                               <p className="module-record-summary line-clamp-2">
                                 {project.summary || "No summary on file for this project record."}
                               </p>
@@ -1046,9 +1046,9 @@ export default async function ProgramDetailPage({
                   <h3 className="text-sm font-semibold text-muted-foreground">Plans</h3>
                 </div>
                 {linkedPlansUnreadable ? (
-                  <SectionReadFailure title="Plan links could not be read" noun="linked plan records" />
+                  <SectionReadFailure title="Plan links unavailable" noun="linked plan records" />
                 ) : linkedPlans.length === 0 ? (
-                  <EmptyState title="No plan basis linked" description="Attach plan records that justify why this package belongs in the cycle." />
+                  <EmptyState title="No linked plans" description="Attach plan records that justify why this package belongs in the cycle." />
                 ) : (
                   <div className="space-y-3">
                     {linkedPlans.map((plan) => (
@@ -1060,9 +1060,9 @@ export default async function ProgramDetailPage({
                               <span className="module-record-chip"><span>Type</span><strong>{formatPlanTypeLabel(plan.plan_type)}</strong></span>
                             </div>
                             <div className="space-y-1.5">
-                              <h3 className="module-record-title text-[1.02rem] transition group-hover:text-primary">
+                              <h4 className="module-record-title text-[1.02rem] transition group-hover:text-primary">
                                 {plan.title ?? "Untitled plan"}
-                              </h3>
+                              </h4>
                               <p className="module-record-summary line-clamp-2">
                                 {plan.summary || "No summary on file for this linked plan record."}
                               </p>
@@ -1081,7 +1081,7 @@ export default async function ProgramDetailPage({
                   <h3 className="text-sm font-semibold text-muted-foreground">Models</h3>
                 </div>
                 {supportingModelsUnreadable ? (
-                  <SectionReadFailure title="Supporting models could not be read" noun="supporting model records" />
+                  <SectionReadFailure title="Supporting models unavailable" noun="supporting model records" />
                 ) : supportingModels.length === 0 ? (
                   <EmptyState
                     title="No supporting models visible"
@@ -1117,9 +1117,9 @@ export default async function ProgramDetailPage({
                                 <span className="module-record-chip"><span>Family</span><strong>{formatModelFamilyLabel(model.model_family)}</strong></span>
                               </div>
                               <div className="space-y-1.5">
-                                <h3 className="module-record-title text-[1.02rem] transition group-hover:text-primary">
+                                <h4 className="module-record-title text-[1.02rem] transition group-hover:text-primary">
                                   {model.title ?? "Untitled model"}
-                                </h3>
+                                </h4>
                                 <p className="module-record-summary line-clamp-2">
                                   {model.summary || "No summary on file for this supporting model record."}
                                 </p>
@@ -1165,9 +1165,9 @@ export default async function ProgramDetailPage({
                   <h3 className="text-sm font-semibold text-muted-foreground">Reports</h3>
                 </div>
                 {linkedReportsUnreadable ? (
-                  <SectionReadFailure title="Report links could not be read" noun="linked report packets" />
+                  <SectionReadFailure title="Report links unavailable" noun="linked report packets" />
                 ) : linkedReports.length === 0 ? (
-                  <EmptyState title="No packet outputs linked" description="Attach reports or packet records that support the programming narrative." />
+                  <EmptyState title="No linked reports or packets" description="Attach reports or packet records that support the programming narrative." />
                 ) : (
                   <div className="space-y-3">
                     <ReportPacketCommandQueue
@@ -1198,9 +1198,9 @@ export default async function ProgramDetailPage({
                               <StatusBadge tone={report.packetFreshness.tone}>{report.packetFreshness.label}</StatusBadge>
                             </div>
                             <div className="space-y-1.5">
-                              <h3 className="module-record-title text-[1.02rem] transition group-hover:text-primary">
+                              <h4 className="module-record-title text-[1.02rem] transition group-hover:text-primary">
                                 {report.title ?? "Untitled report"}
-                              </h3>
+                              </h4>
                               <p className="module-record-summary line-clamp-2">
                                 {report.summary || "No summary on file for this linked packet record."}
                               </p>
@@ -1230,7 +1230,7 @@ export default async function ProgramDetailPage({
                   <h3 className="text-sm font-semibold text-muted-foreground">Engagement</h3>
                 </div>
                 {linkedCampaignsUnreadable ? (
-                  <SectionReadFailure title="Engagement links could not be read" noun="linked engagement campaigns" />
+                  <SectionReadFailure title="Engagement links unavailable" noun="linked engagement campaigns" />
                 ) : linkedCampaigns.length === 0 ? (
                   <EmptyState title="No engagement evidence linked" description="Attach outreach campaigns so the package carries a visible public record basis." />
                 ) : (
@@ -1246,9 +1246,9 @@ export default async function ProgramDetailPage({
                               <span className="module-record-chip"><span>Type</span><strong>{titleizeEngagementValue(campaign.engagement_type)}</strong></span>
                             </div>
                             <div className="space-y-1.5">
-                              <h3 className="module-record-title text-[1.02rem] transition group-hover:text-primary">
+                              <h4 className="module-record-title text-[1.02rem] transition group-hover:text-primary">
                                 {campaign.title ?? "Untitled campaign"}
-                              </h3>
+                              </h4>
                               <p className="module-record-summary line-clamp-2">
                                 {campaign.summary || "No summary on file for this linked engagement campaign."}
                               </p>

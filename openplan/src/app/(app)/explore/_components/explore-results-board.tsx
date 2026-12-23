@@ -607,7 +607,7 @@ export function ExploreResultsBoard({
   const baselineHistoryHref = comparisonRun?.id ? "#analysis-run-history-baseline" : "#analysis-run-history";
   const disclosureItems: DisclosureItem[] = [
     {
-      title: "AI acceleration",
+      title: "AI assistance",
       detail: "AI is used to accelerate drafting and interpretation; final analysis and conclusions still require human review and approval.",
       tone: "info",
     },

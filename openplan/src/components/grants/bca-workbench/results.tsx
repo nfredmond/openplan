@@ -22,7 +22,7 @@ export function BcaResults({ doc }: { doc: BcaDocument }) {
   return (
     <div className="space-y-6">
       <section className="space-y-4" aria-label="Analysis results">
-        <h2 className="text-xl font-semibold">What the evidence supports</h2>
+        <h2 className="text-xl font-semibold">Analysis results and evidence limits</h2>
         <p>
           {result.complete
             ? "The entered numerical streams can be calculated. Review source quality and program requirements before application use."
@@ -95,7 +95,7 @@ export function BcaResults({ doc }: { doc: BcaDocument }) {
         </div>
       </section>
       <section className="space-y-3">
-        <h3 className="font-semibold">Review worklist</h3>
+        <h3 className="font-semibold">Review items</h3>
         {result.issues.length ? (
           <ul className="space-y-2">
             {result.issues.map((issue, i) => (
@@ -240,7 +240,7 @@ export function BcaResults({ doc }: { doc: BcaDocument }) {
         </div>
       </section>
       <section className="space-y-3">
-        <h3 className="font-semibold">Largest calculation drivers</h3>
+        <h3 className="font-semibold">Main calculation inputs</h3>
         {sensitivity.drivers.map((row) => (
           <div
             className="flex flex-wrap justify-between gap-2 border-b py-2 text-sm"

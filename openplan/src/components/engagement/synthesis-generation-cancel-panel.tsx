@@ -64,7 +64,7 @@ function Cancellation({ userId, workspaceId, campaignId, sourceId, sourceSha256,
   }
   const pendingHere = pending?.command.requestId === requestId;
   return <section aria-label="Cancel analysis request" className="min-w-0 space-y-3 border-t border-border pt-3 [&_button]:h-auto [&_button]:min-h-10 [&_button]:max-w-full [&_button]:whitespace-normal">
-    <h4 className="font-semibold">Stop this analysis request</h4>
+    <h4 className="font-semibold">Analysis request cancellation</h4>
     <p className="max-w-prose text-sm">Cancellation prevents new work under this request. You can cancel while the original save is unconfirmed. Earlier contributions, approvals and results remain retained; a provider call already sent may still incur charges.</p>
     {error ? <p role="alert">{error}</p> : null}{notice ? <p role="status">{notice}</p> : null}
     {cancelled ? <p>Cancellation is saved for this request.</p> : actorId !== userId ? <p>Only the original staff requester can cancel this request.</p> : <>

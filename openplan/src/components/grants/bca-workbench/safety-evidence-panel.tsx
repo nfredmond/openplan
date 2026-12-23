@@ -122,7 +122,7 @@ export function BcaSafetyEvidencePanel({ safety, projectId, doc, onChange, onNot
         )}
         {safety.plans.map((plan) => (
           <div key={`${plan.reportId}-${plan.ingestId}`} className="space-y-2 border-t pt-3">
-            <h4 className="font-medium">{plan.reportTitle}</h4>
+            <h4 className="font-medium [overflow-wrap:anywhere]">{plan.reportTitle}</h4>
             {plan.status === "unavailable" ? (
               <p role="alert" className="text-sm">{plan.reason}</p>
             ) : (

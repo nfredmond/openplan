@@ -148,7 +148,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
     return (
       <WorkspaceMembershipRequired
         moduleLabel="RTP"
-        title="RTP cycle detail needs a workspace"
+        title="Workspace membership required"
         description="An RTP cycle belongs to the workspace preparing it. You are signed in, but no workspace membership was found for this account."
       />
     );
@@ -165,7 +165,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
         <div className="mx-auto w-full max-w-2xl px-2 py-10">
           <StateBlock
             tone="danger"
-            title="This RTP cycle could not be read"
+            title="RTP cycle unavailable"
             description={`The query for this cycle did not complete: ${
               cycleResult.error.message ?? "no reason was returned"
             }. That is not the same as the cycle not existing. OpenPlan cannot tell you either way right now, so do not treat this page as evidence the cycle is gone.`}
@@ -632,7 +632,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
 
       <RecordHubHeader
         parentHref="/rtp"
-        parentLabel="Regional Plan (RTP)"
+        parentLabel="Regional plan (RTP)"
         title={cycle.title}
         status={
           <>
@@ -655,7 +655,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
       {reads.any ? (
         <StateBlock
           tone="danger"
-          title="Part of this cycle could not be read"
+          title="Partial cycle data unavailable"
           description={`${reads.describe()} ${reads.messages().join(" · ")}`}
         />
       ) : null}
@@ -663,7 +663,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
       {fundingSchemaPending ? (
         <StateBlock
           tone="warning"
-          title="Funding records are not available yet"
+          title="Funding records unavailable"
           description="Part of the linked-project funding record is pending a database update. Funding posture is unavailable. Empty lists and zero totals below are not findings about this cycle."
         />
       ) : null}
@@ -711,7 +711,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
         <article className="module-section-surface">
           <div className="module-section-header">
             <div className="module-section-heading">
-              <h2 className="module-section-title">RTP cycle output snapshot</h2>
+              <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Cycle reports and artifacts</h2>
               <p className="module-section-description">
                 Export the current cycle, chapter, portfolio, and engagement posture without waiting for deeper report-model integration.
               </p>
@@ -822,7 +822,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
         <article className="module-section-surface">
           <div className="module-section-header">
             <div className="module-section-heading">
-              <h2 className="module-section-title">Cycle-linked projects</h2>
+              <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Cycle-linked projects</h2>
               <p className="module-section-description">
                 The RTP chapter workflow and project portfolio now sit under the same cycle record, with real funding posture pulled from project funding profiles and awards.
               </p>
@@ -836,7 +836,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           {projectLinksState === "failed" ? (
             <StateBlock
               tone="danger"
-              title="Linked projects could not be read"
+              title="Linked projects unavailable"
               description="The projects attached to this cycle could not be loaded, so none are listed and the funding posture above is unavailable. This is not a finding that the cycle has no portfolio. Do not re-attach projects on the strength of this page."
             />
           ) : projectLinks.length === 0 ? (
@@ -857,7 +857,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
               {fundingReadFailed ? (
                 <StateBlock
                   tone="warning"
-                  title="Project funding summary is unavailable"
+                  title="Project funding summary unavailable"
                   description="Funding counts and reimbursement totals are unavailable because part of the linked-project funding record could not be read."
                 />
               ) : (
@@ -996,7 +996,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
         <article className="module-section-surface">
           <div className="module-section-header">
             <div className="module-section-heading">
-              <h2 className="module-section-title">Chapters</h2>
+              <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Chapters</h2>
               <p className="module-section-description">Each chapter has a status, a working summary and guidance.</p>
             </div>
             <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-sky-500/12 text-sky-700 dark:text-sky-300">
@@ -1007,7 +1007,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           {chaptersState === "failed" ? (
             <StateBlock
               tone="danger"
-              title="Chapter sections could not be read"
+              title="Chapters unavailable"
               description="The chapters of this cycle could not be loaded, so none are shown. This is not the same as the cycle having no chapters. Nothing here should be read as evidence that the shell is missing or that work was lost."
             />
           ) : chapters.length === 0 ? (
@@ -1024,7 +1024,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="space-y-2">
                         <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="text-base font-semibold tracking-tight">{chapter.title}</h3>
+                          <h3 className="min-w-0 break-words [overflow-wrap:anywhere] text-base font-semibold tracking-tight">{chapter.title}</h3>
                           <StatusBadge tone={rtpChapterStatusTone(chapter.status)}>
                             {formatRtpChapterStatusLabel(chapter.status)}
                           </StatusBadge>
@@ -1040,19 +1040,19 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
                     </div>
 
                     <div className="rounded-[0.5rem] border border-border/70 bg-muted/25 px-4 py-3">
-                      <p className="text-label font-semibold text-muted-foreground">Current shell posture</p>
+                      <h4 className="min-w-0 break-words [overflow-wrap:anywhere] text-label font-semibold text-muted-foreground">Chapter status</h4>
                       <p className="mt-2 text-sm text-muted-foreground">
                         {chapter.summary?.trim() || "No chapter summary yet. This shell is ready for chapter-level narrative, evidence, and comment threading."}
                       </p>
                     </div>
 
                     <div className="rounded-[0.5rem] border border-border/70 bg-background px-4 py-3">
-                      <p className="text-label font-semibold text-muted-foreground">Draft content</p>
+                      <h4 className="min-w-0 break-words [overflow-wrap:anywhere] text-label font-semibold text-muted-foreground">Draft content</h4>
                       {chapter.content_markdown?.trim() ? (
                         <div
                           className="chapter-markdown mt-2 text-sm text-muted-foreground"
                           dangerouslySetInnerHTML={{
-                            __html: renderChapterMarkdownToHtml(chapter.content_markdown),
+                            __html: renderChapterMarkdownToHtml(chapter.content_markdown, 4),
                           }}
                         />
                       ) : (
@@ -1064,7 +1064,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
 
                     {chapterCampaigns.length > 0 ? (
                       <div className="space-y-2 rounded-[0.5rem] border border-border/70 bg-background px-4 py-3">
-                        <p className="text-label font-semibold text-muted-foreground">Chapter engagement targets</p>
+                        <h4 className="min-w-0 break-words [overflow-wrap:anywhere] text-label font-semibold text-muted-foreground">Public engagement for this chapter</h4>
                         {chapterCampaigns.map((campaign) => (
                           <div key={campaign.id} className="rounded-xl border border-border/70 bg-muted/20 px-3 py-3">
                             <div className="flex flex-wrap items-center gap-2">
@@ -1116,7 +1116,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
         <article className="module-section-surface">
           <div className="module-section-header">
             <div className="module-section-heading">
-              <h2 className="module-section-title">Comment-response foundation</h2>
+              <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Comment-response records</h2>
               <p className="module-section-description">
                 Keep the RTP packet, planwide review target, and moderated public input tied to the same cycle before board closeout.
               </p>
@@ -1261,9 +1261,9 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
         <article className="module-section-surface">
           <div className="module-section-header">
             <div className="module-section-heading">
-              <h2 className="module-section-title">Whole-plan campaign targets</h2>
+              <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Planwide public engagement</h2>
               <p className="module-section-description">
-                Use whole-cycle campaigns for planwide public review, then point deeper campaigns at specific chapters as needed.
+                Use this section for public review of the entire plan. You can also link a separate review to a specific chapter.
               </p>
             </div>
             <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-violet-500/12 text-violet-700 dark:text-violet-300">
@@ -1274,7 +1274,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           {campaignsState === "failed" ? (
             <StateBlock
               tone="danger"
-              title="Engagement campaigns could not be read"
+              title="Engagement campaigns unavailable"
               description="The campaigns attached to this cycle could not be loaded, so none are listed here or against the chapters above. This is not a finding that no public review target exists. Creating a second one from this page would duplicate it."
             />
           ) : cycleLevelCampaigns.length === 0 ? (

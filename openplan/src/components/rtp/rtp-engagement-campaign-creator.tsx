@@ -123,13 +123,13 @@ export function RtpEngagementCampaignCreator({ rtpCycleId, chapterOptions }: Pro
 
   const flow = useGuidedFlow<RtpCampaignFlowValues>({
     id: "rtp-engagement-campaign-creator",
-    title: "New campaign for this plan",
+    title: "New engagement campaign",
     submitLabel: "Create campaign",
     initialValues: INITIAL_VALUES,
     steps: [
       {
         id: "about",
-        title: "What are you asking the public about?",
+        title: "Campaign purpose",
         hint: "Residents see the title. Say it in their words, not the plan's.",
         fields: [
           {
@@ -164,7 +164,7 @@ export function RtpEngagementCampaignCreator({ rtpCycleId, chapterOptions }: Pro
       },
       {
         id: "target",
-        title: "Which part of the plan should the comments land on?",
+        title: "Comment destination",
         hint: "Comments file against the whole plan unless you point them at one chapter.",
         fields: [
           { name: "rtpCycleChapterId", label: "Target chapter" },
@@ -228,7 +228,7 @@ export function RtpEngagementCampaignCreator({ rtpCycleId, chapterOptions }: Pro
       },
       {
         id: "publish",
-        title: "Ready for the public, or still a draft?",
+        title: "Campaign status",
         hint: "Draft keeps it to your team. You can change this any time from the campaign's page.",
         fields: [
           { name: "status", label: "Status", required: true },
@@ -298,7 +298,7 @@ export function RtpEngagementCampaignCreator({ rtpCycleId, chapterOptions }: Pro
     <article id="rtp-engagement-campaigns" className="module-section-surface">
       <div className="module-section-header">
         <div className="module-section-heading">
-          <h2 className="module-section-title">Ask the public about this plan</h2>
+          <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Plan engagement</h2>
           <p className="module-section-description">
             A campaign started here files its comments against this plan (the whole thing, or one
             chapter of it) so you can answer them chapter by chapter later.

@@ -32,7 +32,7 @@ export function RtpCommentResponseSection({
     <article className="module-section-surface">
       <div className="module-section-header">
         <div className="module-section-heading">
-          <h2 className="module-section-title">What the public said, and what we said back</h2>
+          <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Public comments and responses</h2>
           <p className="module-section-description">
             Approved public comments on this plan, paired with the agency&apos;s published responses.
           </p>
@@ -45,7 +45,7 @@ export function RtpCommentResponseSection({
       {!summary.campaignsReadable ? (
         <StateBlock
           tone="danger"
-          title="The public engagement on this plan could not be read"
+          title="Public engagement unavailable"
           description="No comment-response record is shown, because the consultations attached to this plan could not be loaded. This is a failed read. It is not a finding that nobody commented."
         />
       ) : (

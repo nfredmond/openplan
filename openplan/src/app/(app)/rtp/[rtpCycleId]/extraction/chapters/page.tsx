@@ -110,7 +110,7 @@ export default async function RtpTranscribedChaptersPage({ params }: RouteContex
     return (
       <WorkspaceMembershipRequired
         moduleLabel="RTP"
-        title="Reviewing a plan document needs a workspace"
+        title="Workspace membership required"
         description="An RTP cycle belongs to the workspace preparing it. You are signed in, but no workspace membership was found for this account."
       />
     );
@@ -130,7 +130,7 @@ export default async function RtpTranscribedChaptersPage({ params }: RouteContex
         <div className="mx-auto w-full max-w-2xl px-2 py-10">
           <StateBlock
             tone="danger"
-            title="This plan could not be read"
+            title="Plan record unavailable"
             description={`The query for this plan did not complete: ${
               cycleResult.error.message ?? "no reason was returned"
             }. That is not the same as the plan not existing.`}
@@ -275,7 +275,7 @@ export default async function RtpTranscribedChaptersPage({ params }: RouteContex
         <article className="module-section-surface">
           <div className="module-section-header">
             <div className="module-section-heading">
-              <h1 className="module-section-title">The plan&apos;s own words</h1>
+              <h1 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Copied chapter text</h1>
               <p className="module-section-description">
                 When OpenPlan reads an adopted plan it copies policy, goal and action statements out
                 word for word, never a summary, never a rewrite. Nothing here is in your plan. You
@@ -291,7 +291,7 @@ export default async function RtpTranscribedChaptersPage({ params }: RouteContex
           {reads.any ? (
             <StateBlock
               tone="danger"
-              title="Part of this page could not be read"
+              title="Partial review data unavailable"
               description={`${reads.describe()} What is missing below is not a finding. Do not treat this page as a complete picture.`}
             />
           ) : null}
@@ -300,10 +300,11 @@ export default async function RtpTranscribedChaptersPage({ params }: RouteContex
         <article className="module-section-surface">
           <div className="module-section-header">
             <div className="module-section-heading">
-              <h2 className="module-section-title">
-                {waitingViews.length} block{waitingViews.length === 1 ? "" : "s"} of copied text
+              <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">
+                Source text awaiting placement
               </h2>
               <p className="module-section-description">
+                {waitingViews.length} block{waitingViews.length === 1 ? "" : "s"} of copied text.
                 One decision each. OpenPlan does not guess which chapter a statement belongs in. That
                 is a judgement about your plan, not about the document.
               </p>
@@ -313,13 +314,13 @@ export default async function RtpTranscribedChaptersPage({ params }: RouteContex
           {chaptersFailed ? (
             <StateBlock
               tone="danger"
-              title="This plan's chapters could not be read"
+              title="Chapters unavailable"
               description="Without them there is nowhere to put a block, so nothing can be placed right now. This is not a finding that the plan has no chapters."
             />
           ) : chapters.length === 0 ? (
             <StateBlock
               tone="warning"
-              title="This plan has no chapters yet"
+              title="No plan chapters"
               description="Copied text is placed into a chapter of your plan. Open the plan and add its chapters first."
             />
           ) : null}
@@ -328,12 +329,12 @@ export default async function RtpTranscribedChaptersPage({ params }: RouteContex
             candidatesFailed ? (
               <StateBlock
                 tone="danger"
-                title="The text copied out of this plan's documents could not be read"
+                title="Copied source text unavailable"
                 description="This is not a finding that no text was copied."
               />
             ) : (
               <EmptyState
-                title="No copied text is waiting"
+                title="No source text awaiting placement"
                 description="Read a document for this plan and ask for its policy and goal text. The blocks it copies out will wait here."
               />
             )
@@ -357,7 +358,7 @@ export default async function RtpTranscribedChaptersPage({ params }: RouteContex
         <article className="module-section-surface">
           <div className="module-section-header">
             <div className="module-section-heading">
-              <h2 className="module-section-title">Copied text waiting in your chapters</h2>
+              <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Chapter text awaiting acceptance</h2>
               <p className="module-section-description">
                 Each block keeps saying which document and page it came from until somebody accepts
                 or changes it. None of it is in the plan: a chapter says what you write in its editor.
@@ -368,12 +369,12 @@ export default async function RtpTranscribedChaptersPage({ params }: RouteContex
           {draftsFailed ? (
             <StateBlock
               tone="danger"
-              title="The text already waiting in this plan's chapters could not be read"
+              title="Placed chapter text unavailable"
               description="This is not a finding that no text is waiting."
             />
           ) : drafts.length === 0 ? (
             <EmptyState
-              title="No copied text has been placed in a chapter yet"
+              title="No source text placed"
               description="Place a block above and it will appear here, under the chapter you chose."
             />
           ) : (
@@ -383,7 +384,7 @@ export default async function RtpTranscribedChaptersPage({ params }: RouteContex
                 .map((chapter) => (
                   <section key={chapter.id} className="space-y-3">
                     <header className="border-b border-border/60 pb-2">
-                      <h3 className="text-sm font-semibold text-foreground">
+                      <h3 className="min-w-0 break-words [overflow-wrap:anywhere] text-sm font-semibold text-foreground">
                         {chapter.title?.trim() || "Untitled chapter"}
                       </h3>
                     </header>

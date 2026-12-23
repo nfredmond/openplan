@@ -35,7 +35,7 @@ export function ProgramReadinessCard({
     <article className="module-section-surface">
       <div className="module-section-header">
         <div className="module-section-heading">
-          <h2 className="module-section-title">Package basis and timing</h2>
+          <h2 className="module-section-title">Supporting records and timing</h2>
           <p className="module-section-description">
             {basisUnreadable
               ? "Package posture is withheld on this page load. See the disclosure at the top of the page."
@@ -52,7 +52,7 @@ export function ProgramReadinessCard({
         <div className="mt-5">
           <StateBlock
             tone="danger"
-            title="Readiness cannot be assessed right now"
+            title="Readiness assessment unavailable"
             description="Part of this program's linked basis could not be read, and every check below is derived from those links. They are withheld rather than shown as gaps you would then go and try to fill. A missing check here would be a fact about the failed read, not about the package."
             compact
           />
@@ -120,8 +120,8 @@ export function ProgramCycleMetadataCard({
     <article className="module-section-surface">
       <div className="module-section-header">
         <div className="module-section-heading">
-          <h2 className="module-section-title">Cycle metadata</h2>
-          <p className="module-section-description">Timing and package posture that should travel with the funding record.</p>
+          <h2 className="module-section-title">Cycle details</h2>
+          <p className="module-section-description">Timing, sponsorship and funding details for this cycle.</p>
         </div>
         <span className="module-inline-item">
           <FolderKanban className="h-3.5 w-3.5" />

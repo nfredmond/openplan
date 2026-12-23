@@ -172,14 +172,14 @@ describe("read failures and empties are distinguished", () => {
   it("says the lists could not be read, not that the plan has no projects", () => {
     render(<RtpProgrammeLists bands={BANDS} readFailed entries={[]} />);
 
-    expect(screen.getByText("The project lists could not be read")).toBeInTheDocument();
-    expect(screen.queryByText("No projects are in this plan yet")).toBeNull();
+    expect(screen.getByText("Project lists unavailable")).toBeInTheDocument();
+    expect(screen.queryByText("No projects linked")).toBeNull();
   });
 
   it("shows the ordinary empty state when the read SUCCEEDED and there is nothing", () => {
     render(<RtpProgrammeLists bands={BANDS} readFailed={false} entries={[]} />);
 
-    expect(screen.getByText("No projects are in this plan yet")).toBeInTheDocument();
+    expect(screen.getByText("No projects linked")).toBeInTheDocument();
   });
 });
 

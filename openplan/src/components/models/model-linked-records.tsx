@@ -91,7 +91,7 @@ export function ModelLinkedRecordsBoard({
     <article className="module-section-surface">
       <div className="module-section-header">
         <div className="module-section-heading">
-          <h2 className="module-section-title">Explicit provenance and outputs</h2>
+          <h2 className="module-section-title">Linked sources and outputs</h2>
           <p className="module-section-description">
             Review the linked evidence chain without wading through repetitive empty-state blocks.
           </p>
@@ -105,7 +105,7 @@ export function ModelLinkedRecordsBoard({
       {linkSetUnavailable ? (
         <div className="mt-5">
           <EmptyState
-            title="This model's links could not be read"
+            title="Model links unavailable"
             description="The link set behind this board failed to load, so nothing below is a count of what is attached. Reload the page; if it keeps failing, the records may be readable from the linked plan, report, dataset, or run instead."
           />
         </div>

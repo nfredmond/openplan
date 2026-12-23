@@ -184,10 +184,10 @@ async function main() {
 
     await page.goto(`${productionBaseUrl}/projects/${ids.projectId}#project-reporting`, { waitUntil: 'networkidle' });
     const reporting = page.locator('#project-reporting');
-    await reporting.getByRole('heading', { name: /^Is this project’s report up to date\?$/i }).waitFor({ timeout: 30000 });
-    await reporting.getByText('Next step for this report', { exact: true }).waitFor({ timeout: 30000 });
-    await reporting.getByText('Linked report', { exact: true }).waitFor({ timeout: 30000 });
-    await reporting.getByRole('heading', { name: /^Showing the most recent report$/i }).waitFor({ timeout: 30000 });
+    await reporting.getByRole('heading', { name: /^Report status$/i }).waitFor({ timeout: 30000 });
+    await reporting.getByText('Report review tasks', { exact: true }).waitFor({ timeout: 30000 });
+    await reporting.getByRole('heading', { name: /^Linked report$/i }).waitFor({ timeout: 30000 });
+    await reporting.getByText('Showing the most recent report', { exact: true }).waitFor({ timeout: 30000 });
 
     const supportedReportHrefPattern = new RegExp(`^/reports/${ids.reportId}#(packet-release-review|drift-since-generation|report-controls)$`);
 

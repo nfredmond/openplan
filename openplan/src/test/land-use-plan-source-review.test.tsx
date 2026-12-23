@@ -38,7 +38,7 @@ describe("published plan source-review disclosure", () => {
       context.place.label = "SYNTHETIC retained public boundary";
       context.assessment.authorities[0].label = "SYNTHETIC retained responsible body";
       await show({ planContext: context, confidential_notes: "SYNTHETIC private sentinel" });
-      expect(screen.getByRole("region", { name: "Context retained with this version" })).toBeVisible();
+      expect(screen.getByRole("region", { name: "Retained version context" })).toBeVisible();
       expect(screen.getByText(context.place.label)).toBeVisible();
       expect(screen.getByText(context.assessment.authorities[0].label)).toBeVisible();
       expect(screen.getByText(context.assessment.applicability.explanation)).toBeVisible();
@@ -50,7 +50,7 @@ describe("published plan source-review disclosure", () => {
     it.each([{}, { planContext: null }])("discloses unretained context without substituting display labels", async content => {
       await show(content);
       expect(screen.getByText(/This version did not retain its plan context/)).toBeVisible();
-      expect(screen.getByRole("region", { name: "Context not retained with this version" })).toBeVisible();
+      expect(screen.getByRole("region", { name: "Version context not retained" })).toBeVisible();
       expect(screen.queryByText(/These are the saved area and staff assessment/)).toBeNull();
       expect(screen.queryByRole("heading", { name: "Responsible bodies" })).toBeNull();
     });

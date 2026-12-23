@@ -32,7 +32,7 @@ export function EngagementSynthesisPanel({ initialSynthesis: synthesis, initialS
 
   return (
     <div className="space-y-4">
-      <p className="text-sm font-semibold text-foreground">Earlier synthesis summary</p>
+      <h2 className="text-sm font-semibold text-foreground">Earlier synthesis summary</h2>
       <p className="text-xs text-muted-foreground">
         Read-only historical output from the retired generator. It could include at most 300 approved comments,
         omit survey answers and shorten comment text. Complete source coverage, current relevance and staff

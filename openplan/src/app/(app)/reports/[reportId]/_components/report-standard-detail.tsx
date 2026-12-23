@@ -406,7 +406,7 @@ export function ReportStandardDetail({
         reportId={report.id}
         engagementCampaignId={engagementCampaign?.id ?? null}
         publicEngagementHref={engagementPublicHref}
-        title={canWrite ? "Carry this packet through readiness" : "Check the sources behind this report"}
+        title={canWrite ? "Report preparation" : "Report sources"}
         description="Review the project, analysis and public comments before sharing the report."
       />
 

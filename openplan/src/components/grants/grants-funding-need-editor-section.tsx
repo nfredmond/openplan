@@ -34,9 +34,9 @@ export function GrantsFundingNeedEditorSection({
       <article className="module-section-surface">
         <div className="module-section-header">
           <div className="module-section-heading">
-            <h2 className="module-section-title">{`Anchor funding need for ${fundingNeedEditorProject.project.name}`}</h2>
+            <h2 className="module-section-title">{`Funding need for ${fundingNeedEditorProject.project.name}`}</h2>
             <p className="module-section-description">
-              Record the target funding need and local match so grant sourcing, gap review, and award coverage can run against honest project math.
+              Record the target funding need and local match so grant sourcing, gap review, and award coverage can run against recorded project amounts.
             </p>
           </div>
           <StatusBadge tone="warning">{anchorLabel}</StatusBadge>
@@ -49,7 +49,7 @@ export function GrantsFundingNeedEditorSection({
         />
         {isFocused ? (
           <div className="mt-3 rounded-2xl border border-sky-400/35 bg-sky-400/10 px-4 py-3 text-sm text-sky-950 dark:text-sky-100">
-            <p className="font-semibold">Focused from workspace queue</p>
+            <p className="font-semibold">Selected workspace priority</p>
             <p className="mt-1">
               {fundingNeedEditorProject.project.name} already has linked opportunities but still needs a recorded
               funding-need anchor before funding gaps and award coverage can be calculated.

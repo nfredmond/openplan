@@ -365,7 +365,7 @@ export function ProjectPortfolioImporter({
   return (
     <section id="import-project-list" className="module-section-surface w-full min-w-0 max-w-full space-y-5">
       <div className="module-section-header">
-        <div className="module-section-heading"><p className="module-section-label">Reviewed upload</p><h2 className="module-section-title">Import project list</h2></div>
+        <div className="module-section-heading"><h3 className="module-section-title">Project list import</h3></div>
         <span className="module-record-chip"><FileSpreadsheet className="h-3.5 w-3.5" />CSV or workbook, create only</span>
       </div>
       <p className="max-w-5xl text-sm leading-relaxed text-muted-foreground">
@@ -453,7 +453,7 @@ export function ProjectPortfolioImporter({
       </div> : null}
 
       <div className="border-t pt-4">
-        <h3 className="text-sm font-semibold">Recent imports</h3>
+        <h4 className="text-sm font-semibold">Recent imports</h4>
         {historyReadFailed ? (
           <p className="mt-2 text-sm text-destructive">
             Import history could not be read. This is unavailable, not a finding that no imports exist.

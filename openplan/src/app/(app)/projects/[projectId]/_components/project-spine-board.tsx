@@ -56,9 +56,9 @@ export function ProjectSpineBoard({
             <GitBranch className="h-5 w-5" />
           </span>
           <div className="module-section-heading">
-            <h2 className="module-section-title">Linked project work</h2>
+            <h2 className="module-section-title">Linked project records</h2>
             <p className="module-section-description">
-              Check the sources and limits before using this work in a report.
+              Check which records are current, missing or due for review. Staff decide whether a change affects the project.
             </p>
           </div>
         </div>
@@ -68,7 +68,8 @@ export function ProjectSpineBoard({
       <div className="mt-5 rounded-[0.5rem] border border-border/70 bg-background/70 p-4">
         <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(13rem,18rem)] md:items-start">
           <div>
-            <p className="text-label font-semibold text-muted-foreground">
+            <h3 className="text-sm font-semibold text-foreground">Link status</h3>
+            <p className="mt-2 text-label font-semibold text-muted-foreground">
               {summary.boardState === "unreadable"
                 ? "Could not load"
                 : summary.boardState === "schema_pending"
@@ -77,9 +78,7 @@ export function ProjectSpineBoard({
                     ? "Nothing linked yet"
                     : "Next steps"}
             </p>
-            <h3 className="mt-2 text-sm font-semibold text-foreground">
-              {summary.stateHeadline}
-            </h3>
+            <p className="mt-2 text-sm text-foreground">{summary.stateHeadline}</p>
             <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
               {summary.stateDetail}
             </p>
@@ -101,13 +100,13 @@ export function ProjectSpineBoard({
                   className="block rounded-sm underline-offset-4 hover:underline"
                 >
                   <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                    <p className="module-record-stamp">{row.lane}</p>
+                    <h3 className="module-record-title">{row.lane}</h3>
                     <span className="inline-flex items-center gap-1 text-sm font-medium underline">
                       {row.actionLabel}<ArrowRight aria-hidden="true" className="h-3.5 w-3.5" />
                     </span>
                   </div>
                   <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                    <h3 className="module-record-title">{row.statusLabel}</h3>
+                    <p className="module-record-stamp">{row.statusLabel}</p>
                     <span className="text-xs font-medium">
                       {row.sourceState === "unreadable" ? "Unavailable"
                         : row.sourceState === "schema_pending" ? "Setup needed"
@@ -136,7 +135,7 @@ export function ProjectSpineBoard({
         </div>
 
         <aside className="rounded-[0.5rem] border border-border/70 bg-background/75 p-4">
-          <h3 className="text-sm font-semibold text-foreground">Links by status</h3>
+          <h3 className="text-sm font-semibold text-foreground">Record status</h3>
           <dl className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm">
             <div><dt>Ready</dt><dd>{summary.readyCount}</dd></div>
             <div><dt>Review</dt><dd>{summary.attentionCount}</dd></div>
@@ -162,8 +161,8 @@ export function ProjectSpineBoard({
                 <ActivitySquare className="h-4 w-4" />
               </span>
               <div>
-                <p className="text-xs font-semibold text-muted-foreground">Changes to check</p>
-                <h3 className="mt-1 text-base font-semibold text-foreground">{rollup.headline}</h3>
+                <h3 className="text-sm font-semibold text-foreground">Record currency</h3>
+                <p className="mt-1 text-sm text-muted-foreground">{rollup.headline}</p>
                 <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{rollup.detail}</p>
               </div>
             </div>
@@ -190,7 +189,7 @@ export function ProjectSpineBoard({
             {firstCheck ? (
               <div className="mt-4 rounded-[0.55rem] border border-border/70 bg-card/70 p-3 text-sm leading-relaxed">
                 <p className="text-label font-semibold text-muted-foreground">
-                  Check first
+                  First review
                 </p>
                 <p className="mt-1 font-semibold text-foreground">{firstCheck.label}</p>
                 <p className="mt-1 text-muted-foreground">{firstCheck.detail}</p>

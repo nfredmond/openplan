@@ -21,7 +21,7 @@ export default async function MapPackagePage({ params }: { params: Promise<{ pac
     .select("id, request_id, workspace_id, project_id, requested_by, title, source, deliverable, funding_opportunity_id, connection_id, provider, auth_mode, model_id, effort, brief_hash, skill_tree_hash, state, attempt_id, lease_expires_at, last_heartbeat_at, progress, receipt, failure_code, upload_file_name, created_at, started_at, finished_at, brief_client:brief->>client, brief_request:brief->>request, project:projects(id, name), funding_opportunity:funding_opportunities(id, title)")
     .eq("id", packageId).maybeSingle();
   if (packageRead.error) {
-    return <ErrorState title="This map package could not be read" description="The record did not load. Nothing was changed. Try again." />;
+    return <ErrorState title="Map package unavailable" description="The record did not load. Nothing was changed. Try again." />;
   }
   if (!packageRead.data) notFound();
   const filesRead = await supabase.from("project_map_package_files").select("name, role, bytes, verified_at").eq("package_id", packageId).order("name");
@@ -46,11 +46,11 @@ export default async function MapPackagePage({ params }: { params: Promise<{ pac
           </>
         }
       />
-      {filesRead.error ? <ErrorState compact title="The file list could not be read" description="Downloads are unavailable until it loads." /> : null}
+      {filesRead.error ? <ErrorState compact title="File list unavailable" description="Downloads are unavailable until it loads." /> : null}
       <MapPackageView initial={row} initialFiles={(filesRead.data ?? []) as MapPackageViewFile[]} />
       {row.brief_request ? (
         <details className="text-sm">
-          <summary className="cursor-pointer font-medium">What was asked</summary>
+          <summary className="cursor-pointer font-medium">Map request</summary>
           <p className="mt-2 whitespace-pre-wrap text-muted-foreground">{row.brief_request}</p>
         </details>
       ) : null}

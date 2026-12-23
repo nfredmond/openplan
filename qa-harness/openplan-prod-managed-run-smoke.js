@@ -206,7 +206,7 @@ async function main() {
     summary.attachedRunTitle = null;
 
     await page.goto(`${productionBaseUrl}/models/${summary.modelId}`, { waitUntil: 'networkidle' });
-    await page.getByText("Launch and track this model's runs", { exact: true }).waitFor({ timeout: 20000 });
+    await page.getByText("Model runs", { exact: true }).waitFor({ timeout: 20000 });
     await page.locator('#managed-run-scenario').selectOption(summary.alternativeEntryId);
     await screenshot('prod-managed-run-01-model-launch-ready');
 

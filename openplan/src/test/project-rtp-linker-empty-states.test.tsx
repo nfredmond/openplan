@@ -55,7 +55,7 @@ describe("ProjectRtpLinker — an empty cycle list says which emptiness it is", 
     // The false completion claim, which is what this workspace used to render.
     expect(screen.queryByText(/already linked to this project/)).not.toBeInTheDocument();
     // And the only action that unblocks the form is reachable from here.
-    expect(screen.getByRole("link", { name: "RTP Cycles" })).toHaveAttribute("href", "/rtp");
+    expect(screen.getByRole("link", { name: "RTP cycles" })).toHaveAttribute("href", "/rtp");
   });
 
   it("still says they are all linked when cycles exist and every one is attached", () => {
@@ -84,7 +84,7 @@ describe("ProjectRtpLinker — an empty cycle list says which emptiness it is", 
       ],
     });
 
-    expect(screen.getByText(/Every available RTP cycle is already linked/)).toBeInTheDocument();
+    expect(screen.getByText(/Every RTP cycle is already linked/)).toBeInTheDocument();
     expect(screen.queryByText(/This workspace has no RTP cycles yet/)).not.toBeInTheDocument();
   });
 });

@@ -63,17 +63,19 @@ export function ModelRunEmissionsPanel({ modelId, modelRunId }: Props) {
 
   return (
     <div className="rounded-[0.5rem] border border-border/60 bg-muted/25">
-      <button
-        type="button"
-        onClick={() => void handleToggle()}
-        className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
-        aria-expanded={isOpen}
-      >
-        <span className="flex items-center gap-2 text-sm font-semibold text-foreground">
-          <Wind className="h-4 w-4" /> GHG emissions (screening)
-        </span>
-        {isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-      </button>
+      <h4>
+        <button
+          type="button"
+          onClick={() => void handleToggle()}
+          className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
+          aria-expanded={isOpen}
+        >
+          <span className="flex items-center gap-2 text-sm font-semibold text-foreground">
+            <Wind className="h-4 w-4" /> GHG emissions (screening)
+          </span>
+          {isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+        </button>
+      </h4>
 
       {isOpen ? (
         <div className="space-y-3 border-t border-border/60 px-4 py-3">

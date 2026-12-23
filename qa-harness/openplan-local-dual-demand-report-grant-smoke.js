@@ -284,7 +284,7 @@ async function main() {
     const evidencePanel = page.locator(
       '[data-page-tab-panel="evidence"][data-page-tab-panel-state="open"]',
     );
-    const generatedArtifacts = evidencePanel.getByText('Generated artifacts', { exact: true });
+    const generatedArtifacts = evidencePanel.getByText('Generated files', { exact: true });
     await generatedArtifacts.waitFor({ timeout: 30000 });
     evidence.observations.push('Generated the report packet through the visible report controls.');
     await screenshotLocator(

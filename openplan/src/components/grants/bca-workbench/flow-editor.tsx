@@ -26,7 +26,7 @@ export function BcaFlowEditor({
       aria-label={`${flow.label || "Untitled"} input`}
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h3 className="font-semibold">{flow.label || "Untitled stream"}</h3>
+        <h3 className="font-semibold [overflow-wrap:anywhere]">{flow.label || "Untitled stream"}</h3>
         <button className={buttonClass} onClick={onRemove}>
           Remove stream
         </button>

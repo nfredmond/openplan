@@ -97,7 +97,7 @@ describe("Land Use Plans route boundaries", () => {
     const workbench = readFileSync(path.resolve(__dirname, "../components/land-use-plans/land-use-plan-workbench.tsx"), "utf8");
     const freezeRoute = readFileSync(path.join(API_ROOT, "freeze/route.ts"), "utf8");
     expect(workbench).toContain("buildPublicDraftBlockers");
-    expect(workbench).toContain("Before freezing, complete:");
+    expect(workbench).toContain("Freeze prerequisites");
     expect(workbench).toContain("publicDraftBlockers.length > 0");
     expect(freezeRoute).toContain("buildPublicDraftBlockers");
   });

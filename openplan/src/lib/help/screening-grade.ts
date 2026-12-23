@@ -6,7 +6,7 @@
 export const SCREENING_GRADE_HELP_HREF = "/help#screening-grade";
 
 /** The heading the anchor lands on, reused by the link's accessible name. */
-export const SCREENING_GRADE_TITLE = "What “screening-grade” means";
+export const SCREENING_GRADE_TITLE = "Screening-grade results";
 
 export const SCREENING_GRADE_SUMMARY =
   "Use screening to identify questions for further study. Compare options only when the data, method and stated limits support that comparison. Screening cannot certify a design or support a permit on its own.";

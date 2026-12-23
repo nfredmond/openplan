@@ -170,7 +170,7 @@ export function ProjectRtpLinker({
             <RouteIcon className="h-5 w-5" />
           </span>
           <div className="module-section-heading">
-            <h2 className="module-section-title">RTP cycles for this project</h2>
+            <h2 className="module-section-title">RTP cycle assignments</h2>
             <p className="module-section-description">
               Each regional plan lists this project as constrained, illustrative or a candidate.
             </p>
@@ -181,7 +181,7 @@ export function ProjectRtpLinker({
       <div className="space-y-4">
         {existingLinks.length === 0 ? (
           <div className="module-empty-state text-sm">
-            No RTP cycles linked to this project yet.
+            No RTP cycles linked yet.
           </div>
         ) : (
           <div className="module-record-list">
@@ -342,13 +342,13 @@ export function ProjectRtpLinker({
               <p className="text-xs text-muted-foreground">
                 This workspace has no RTP cycles yet, so there is nothing to attach this project to. Create one in{" "}
                 <Link href="/rtp" className="font-semibold underline underline-offset-4">
-                  RTP Cycles
+                  RTP cycles
                 </Link>{" "}
                 first.
               </p>
             ) : attachableCycles.length === 0 ? (
               <p className="text-xs text-muted-foreground">
-                Every available RTP cycle is already linked to this project.
+                Every RTP cycle is already linked to this project.
               </p>
             ) : null}
           </form>
@@ -356,7 +356,7 @@ export function ProjectRtpLinker({
           <p className="text-xs text-muted-foreground">
             {availableCycles.length === 0 ? "This workspace has no RTP cycles yet. " : null}
             You can view RTP links. Changing them requires plan editing access. Browse{" "}
-            <Link href="/rtp" className="font-semibold underline underline-offset-4">RTP Cycles</Link>.
+            <Link href="/rtp" className="font-semibold underline underline-offset-4">RTP cycles</Link>.
           </p>
         )}
       </div>

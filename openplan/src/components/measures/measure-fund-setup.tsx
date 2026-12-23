@@ -254,7 +254,7 @@ export function MeasureFundSetup({
   if (!measureId) {
     return (
       <section className="rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
-        <h2 className="text-base font-semibold">Set up this measure fund</h2>
+        <h2 className="text-base font-semibold">Measure fund setup</h2>
         <p className="mt-1 text-sm text-muted-foreground">
           Record the ordinance behind this program so the fund can track what it receives, how the ordinance
           splits it, and what cities and districts claim against it.
@@ -386,7 +386,7 @@ export function MeasureFundSetup({
 
   return (
     <section className="rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
-      <h2 className="text-base font-semibold">Record what the ordinance says</h2>
+      <h2 className="text-base font-semibold">Ordinance and allocation rule</h2>
       <p className="mt-1 text-sm text-muted-foreground">
         Each reading of the ordinance is dated and kept. Amending the ordinance records a new version. The old
         one stays, because the money already split under it points at it.
@@ -495,7 +495,7 @@ export function MeasureFundSetup({
           className="mt-3 rounded-[0.5rem] border border-destructive/60 bg-destructive/5 p-3"
         >
           <h3 className="text-sm font-semibold">
-            Check the categories missing from this version
+            Omitted category review
           </h3>
           <ul className="mt-1 space-y-0.5 text-xs [overflow-wrap:anywhere]">
             {omittedReferences.map((row) => (

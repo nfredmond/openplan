@@ -71,7 +71,7 @@ export function ProjectStageGateBoard({
           tone="danger"
           compact
           className="mt-4"
-          title="This project's gate decisions could not be read"
+          title="Gate decisions unavailable"
           description="Current decisions and holds are unknown. Reload to check the decision log. Authorized reviewers can still record a decision."
         />
       ) : null}

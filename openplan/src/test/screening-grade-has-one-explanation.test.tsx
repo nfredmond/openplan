@@ -60,7 +60,7 @@ describe("the one explanation of screening-grade", () => {
     expect(section).not.toBeNull();
     const body = within(section as HTMLElement);
 
-    expect(body.getByText(/What .screening-grade. means/)).toBeInTheDocument();
+    expect(body.getByRole("heading", { level: 2, name: "Screening-grade results" })).toBeInTheDocument();
     // Both halves. Sampling one item from each list is enough to tell the lists
     // apart from an empty render.
     expect(body.getByText(SCREENING_GRADE_SAFE_TO_CONCLUDE[0])).toBeInTheDocument();

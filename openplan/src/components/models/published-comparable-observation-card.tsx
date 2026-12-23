@@ -50,14 +50,14 @@ export function PublishedComparableObservationCard({
         <a download className="underline underline-offset-2" href="/api/models/comparable-observation-study/study-report.md">Download study report</a>
       </div>
       <details className="mt-4">
-        <summary className="cursor-pointer text-sm font-semibold">Observation, match, basis, assessment, and diagnosis downloads</summary>
+        <summary className="cursor-pointer text-sm font-semibold">Study files by geography</summary>
         <div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-2">
           {geographyIds.map((geographyId) => {
             const records = study.diagnoses.filter((record) => record.geographyId === geographyId);
             const instrument = records[0];
             return (
             <div key={geographyId} className="min-w-0 rounded border border-border/70 p-3 text-xs">
-              <p className="font-semibold">{geographyId}</p>
+              <h3 className="font-semibold">{geographyId}</h3>
               <div className="mt-2 grid min-w-0 grid-cols-1 gap-4">
                 <ArtifactDownload label="observations" filename="observation-package-v2.json" href={`/api/models/comparable-observation-study/${geographyId}/instrument/observation-package-v2.json`} sha256={instrument?.bindings.observation_package_sha256} />
                 <ArtifactDownload label="match audit" filename="pre-volume-match-audit-v2.json" href={`/api/models/comparable-observation-study/${geographyId}/instrument/pre-volume-match-audit-v2.json`} sha256={instrument?.bindings.match_audit_sha256} />

@@ -146,10 +146,9 @@ export function ProgramDetailControls({
     <article className="module-section-surface">
       <div className="module-section-header">
         <div className="module-section-heading">
-          <h2 className="module-section-title">Programming record workflow</h2>
+          <h2 className="module-section-title">Program details and links</h2>
           <p className="module-section-description">
-            Keep the cycle metadata and record linkages current. This is explicitly about package readiness, not packet
-            prose editing.
+            Update cycle details and linked records for program readiness.
           </p>
         </div>
         <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-sky-500/12 text-sky-700 dark:text-sky-300">

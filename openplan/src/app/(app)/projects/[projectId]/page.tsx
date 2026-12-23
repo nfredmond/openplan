@@ -137,7 +137,7 @@ export default async function ProjectDetailPage({
     return (
       <WorkspaceMembershipRequired
         moduleLabel="Project workbench"
-        title="Project access needs a workspace"
+        title="Workspace access required"
         description="You’re signed in. Ask an owner or admin to add you to this project’s workspace. If you just joined, reload this page."
         primaryHref="/projects"
         primaryLabel="Back to projects"
@@ -1188,20 +1188,20 @@ export default async function ProjectDetailPage({
   return (
     <section className="module-page min-w-0 grid-cols-[minmax(0,1fr)]">
       <CartographicSurfaceWide />
-      <div className="module-breadcrumb">
+      <nav aria-label="Breadcrumb" className="module-breadcrumb">
         <Link href="/projects" className="transition hover:text-foreground">
           Projects
         </Link>
-        <ArrowRight className="h-4 w-4" />
-        <span className="text-foreground">{project.name}</span>
-      </div>
+        <ArrowRight className="hidden h-4 w-4 shrink-0 sm:block" aria-hidden="true" />
+        <span aria-current="page" className="hidden min-w-0 truncate text-foreground sm:block">{project.name}</span>
+      </nav>
 
       <h1 className="module-intro-title">{project.name}</h1>
 
       {reads.any ? (
         <StateBlock
           tone="danger"
-          title="Part of this page could not be read"
+          title="Partial project data unavailable"
           description={`${reads.describe()} ${reads.messages().join(" · ")}`}
         />
       ) : null}

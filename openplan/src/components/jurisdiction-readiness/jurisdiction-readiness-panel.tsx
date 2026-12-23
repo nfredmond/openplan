@@ -53,8 +53,8 @@ export function JurisdictionReadinessPanel({
               <MapPinned className="h-4 w-4" />
               Local support
             </div>
-            <h2 className="mt-2 text-base font-semibold text-foreground">
-              Support could not be checked
+            <h2 className="min-w-0 break-words [overflow-wrap:anywhere] mt-2 text-base font-semibold text-foreground">
+              Support assessment unavailable
             </h2>
             <p className="mt-2 text-sm text-muted-foreground">{unreadableReason}</p>
           </div>
@@ -66,6 +66,8 @@ export function JurisdictionReadinessPanel({
 
   if (!report) return null;
 
+  // Compact assessments sit below the project and its named jurisdiction.
+  const DetailHeading = compact ? "h4" : "h3";
   const detail = (
     <>
       {reports.length > 1 ? (
@@ -90,7 +92,7 @@ export function JurisdictionReadinessPanel({
 
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <div>
-          <h3 className="text-xs font-semibold text-muted-foreground">Limits</h3>
+          <DetailHeading className="min-w-0 break-words [overflow-wrap:anywhere] text-xs font-semibold text-muted-foreground">Limits</DetailHeading>
           <ul className="mt-2 space-y-1.5 text-sm text-muted-foreground">
             {report.limitations.map((limitation) => (
               <li key={limitation}>{limitation}</li>
@@ -98,7 +100,7 @@ export function JurisdictionReadinessPanel({
           </ul>
         </div>
         <div>
-          <h3 className="text-xs font-semibold text-muted-foreground">Exact evidence</h3>
+          <DetailHeading className="min-w-0 break-words [overflow-wrap:anywhere] text-xs font-semibold text-muted-foreground">Supporting evidence</DetailHeading>
           {report.sources.length > 0 ? (
             <ul className="mt-2 space-y-2 text-xs text-muted-foreground">
               {report.sources.map((source) => (
@@ -118,9 +120,9 @@ export function JurisdictionReadinessPanel({
 
       {report.authorities.length > 0 ? (
         <div className="mt-4 border-t border-border/70 pt-4">
-          <h3 className="text-xs font-semibold text-muted-foreground">
-            Applicable authorities and source pages
-          </h3>
+          <DetailHeading className="min-w-0 break-words [overflow-wrap:anywhere] text-xs font-semibold text-muted-foreground">
+            Authorities and sources
+          </DetailHeading>
           <ul className="mt-2 space-y-1.5 text-sm">
             {report.authorities.map((authority) => (
               <li key={`${authority.kind}:${authority.url}`}>
@@ -162,12 +164,11 @@ export function JurisdictionReadinessPanel({
   */
   if (compact) {
     return (
-      <section className="rounded-xl border border-border/70" aria-label="Jurisdiction support">
+      <div className="rounded-xl border border-border/70">
         <details className="group">
           <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 [&::-webkit-details-marker]:hidden">
             <MapPinned className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-            <h2 className="text-sm font-semibold text-foreground">Can OpenPlan do this here?</h2>
-            <span className="text-sm text-muted-foreground">{report.jurisdiction.label}</span>
+            <span className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">{report.jurisdiction.label}</span>
             <span className="ml-auto flex items-center gap-2">
               <StatusBadge tone={STATUS_TONES[report.status]}>{report.statusLabel}</StatusBadge>
               <ChevronDown
@@ -178,7 +179,7 @@ export function JurisdictionReadinessPanel({
           </summary>
           <div className="border-t border-border/70 px-4 pb-4">{detail}</div>
         </details>
-      </section>
+      </div>
     );
   }
 
@@ -190,7 +191,7 @@ export function JurisdictionReadinessPanel({
             <MapPinned className="h-4 w-4" />
             Local support
           </div>
-          <h2 className="mt-2 text-base font-semibold text-foreground">Can OpenPlan do this here?</h2>
+          <h2 className="min-w-0 break-words [overflow-wrap:anywhere] mt-2 text-base font-semibold text-foreground">Jurisdiction support</h2>
           <p className="mt-1 text-sm text-muted-foreground">{report.jurisdiction.label}</p>
         </div>
         <StatusBadge tone={STATUS_TONES[report.status]}>{report.statusLabel}</StatusBadge>

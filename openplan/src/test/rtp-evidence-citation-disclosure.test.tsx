@@ -399,7 +399,7 @@ describe("public plan page — a failed read is disclosed, never rendered as abs
 
     render(await PublicRtpWhyPage({ params: Promise.resolve({ shareToken: SHARE_TOKEN }) }));
 
-    expect(screen.getByText(/Part of this plan could not be loaded/)).toBeTruthy();
+    expect(screen.getByText(/Partial plan data unavailable/)).toBeTruthy();
     expect(screen.getByText(/could not read the projects in this plan/)).toBeTruthy();
     // An empty list elsewhere is explicitly disowned as a finding.
     expect(screen.getByText(/would not mean the records are absent/)).toBeTruthy();
@@ -432,7 +432,7 @@ describe("public plan page — a failed read is disclosed, never rendered as abs
   it("stays silent when every read succeeded", async () => {
     render(await PublicRtpWhyPage({ params: Promise.resolve({ shareToken: SHARE_TOKEN }) }));
 
-    expect(screen.queryByText(/Part of this plan could not be loaded/)).toBeNull();
+    expect(screen.queryByText(/Partial plan data unavailable/)).toBeNull();
     expect(screen.queryByText(/could not be loaded, so it is not shown/)).toBeNull();
   });
 });
@@ -482,7 +482,7 @@ describe("public plan page — a failed gate read may not 404 as 'this plan does
 
     render(await PublicRtpWhyPage({ params: Promise.resolve({ shareToken: SHARE_TOKEN }) }));
 
-    expect(screen.getByText(/This plan could not be loaded/)).toBeTruthy();
+    expect(screen.getByText(/Plan unavailable/)).toBeTruthy();
     expect(
       screen.getByText(/does not mean the plan is missing, unpublished, or withdrawn/)
     ).toBeTruthy();
@@ -503,7 +503,7 @@ describe("public plan page — a failed gate read may not 404 as 'this plan does
   it("shows no failure shell at all when the plan loads", async () => {
     render(await PublicRtpWhyPage({ params: Promise.resolve({ shareToken: SHARE_TOKEN }) }));
 
-    expect(screen.queryByText(/This plan could not be loaded/)).toBeNull();
+    expect(screen.queryByText(/Plan unavailable/)).toBeNull();
     expect(screen.getByText("Example Region RTP 2050")).toBeTruthy();
     expect(notFoundMock).not.toHaveBeenCalled();
   });
@@ -554,7 +554,7 @@ describe("public plan page — the per-cycle project map (decision #1's public h
   it("renders the agency's own project map for the resident", async () => {
     render(await PublicRtpWhyPage({ params: Promise.resolve({ shareToken: SHARE_TOKEN }) }));
 
-    expect(screen.getByText("Where this plan is spending")).toBeTruthy();
+    expect(screen.getByText("Programmed project locations")).toBeTruthy();
   });
 
   it("asks with the shared projection and scopes by BOTH cycle and workspace", async () => {
@@ -672,7 +672,7 @@ describe("public plan page — the per-cycle project map (decision #1's public h
 
     render(await PublicRtpWhyPage({ params: Promise.resolve({ shareToken: SHARE_TOKEN }) }));
 
-    expect(screen.getByText(/No project in this plan has a location recorded yet/)).toBeTruthy();
+    expect(screen.getByText(/No project locations recorded/)).toBeTruthy();
     expect(screen.queryByText(/Open a project from the lists above/)).toBeNull();
     expect(screen.queryByText(/Attach projects to this cycle/)).toBeNull();
   });
@@ -684,7 +684,7 @@ describe("public plan page — the per-cycle project map (decision #1's public h
 
     // Mounting the map over a failed read would draw an empty plan — the
     // exact claim a failed read may not make.
-    expect(screen.queryByText("Where this plan is spending")).toBeNull();
-    expect(screen.getByText(/Part of this plan could not be loaded/)).toBeTruthy();
+    expect(screen.queryByText("Programmed project locations")).toBeNull();
+    expect(screen.getByText(/Partial plan data unavailable/)).toBeTruthy();
   });
 });

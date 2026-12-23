@@ -123,9 +123,9 @@ function expectNoWriteControls(container: HTMLElement) {
 describe("ProjectRtpLinker plan editing access", () => {
   it.each([false, true])("shows an empty project without write controls for a reader with available cycles: %s", (hasCycles) => {
     const { container } = render(<ProjectRtpLinker {...PROPS} availableCycles={hasCycles ? [CYCLE] : []} existingLinks={[]} />);
-    expect(screen.getByText("No RTP cycles linked to this project yet.")).toBeInTheDocument();
+    expect(screen.getByText("No RTP cycles linked yet.")).toBeInTheDocument();
     expect(screen.getByText(/Changing them requires plan editing access/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "RTP Cycles" })).toHaveAttribute("href", "/rtp");
+    expect(screen.getByRole("link", { name: "RTP cycles" })).toHaveAttribute("href", "/rtp");
     expect(screen.queryByText(/already linked to this project/)).not.toBeInTheDocument();
     if (!hasCycles) expect(screen.getByText(/This workspace has no RTP cycles yet/)).toBeInTheDocument();
     expectNoWriteControls(container);
@@ -134,7 +134,7 @@ describe("ProjectRtpLinker plan editing access", () => {
 
   it("keeps saved roles, scores, policy bases, evidence, caveats and costs visible to readers", () => {
     const { container } = render(<ProjectRtpLinker {...PROPS} />);
-    expect(screen.getByRole("heading", { name: "RTP cycles for this project" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "RTP cycle assignments" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: CYCLE.title })).toBeInTheDocument();
     expect(screen.getByText("Constrained")).toBeInTheDocument();
     expect(screen.getByText("11/100 · Partial score")).toHaveAttribute("data-tone", "neutral");

@@ -119,7 +119,7 @@ export function AerialMissionLauncher({
           // open, so "above" would refer to something the planner cannot see —
           // and the whole reason this launcher exists is that the mission's
           // project link is chosen rather than skipped.
-          titleLabel={`Log a mission for ${projectName ?? "the chosen project"}`}
+          titleLabel={`Mission record for ${projectName ?? "the chosen project"}`}
           description={
             projectName
               ? `This mission will be linked to ${projectName}, and its evidence packages will feed that project's evidence chain.`

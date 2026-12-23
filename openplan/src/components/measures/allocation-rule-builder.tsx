@@ -147,7 +147,7 @@ export function AllocationRuleBuilder({
        * The figures the ordinance divides by
        * ---------------------------------------------------------------- */}
       <div className="rounded-[0.5rem] border border-border/70 p-4">
-        <h3 className="text-sm font-semibold">Figures this ordinance divides by</h3>
+        <h3 className="text-sm font-semibold">Apportionment factors</h3>
         <p className="mt-1 text-xs text-muted-foreground">
           Only needed where the money goes back to the cities and districts: population, maintained road miles,
           assessed value, whatever the ordinance names. OpenPlan never looks one of these up: the ordinance names
@@ -265,7 +265,7 @@ export function AllocationRuleBuilder({
        * Off the top
        * ---------------------------------------------------------------- */}
       <div className="rounded-[0.5rem] border border-border/70 p-4">
-        <h3 className="text-sm font-semibold">Taken off the top, before anything is split</h3>
+        <h3 className="text-sm font-semibold">Initial deductions</h3>
         <p className="mt-1 text-xs text-muted-foreground">
           Administration, the collecting authority&rsquo;s fee, debt service: whatever the ordinance takes out of
           the receipt first, in the order it takes them.
@@ -408,7 +408,7 @@ export function AllocationRuleBuilder({
        * Reserves
        * ---------------------------------------------------------------- */}
       <div className="rounded-[0.5rem] border border-border/70 p-4">
-        <h3 className="text-sm font-semibold">Held back in reserve</h3>
+        <h3 className="text-sm font-semibold">Reserves</h3>
         <p className="mt-1 text-xs text-muted-foreground">
           A reserve taken from the whole receipt, or from what is left after the deductions, is held before the
           split. A reserve on one category comes out of that category alone.
@@ -499,7 +499,7 @@ export function AllocationRuleBuilder({
        * The split itself
        * ---------------------------------------------------------------- */}
       <div className="rounded-[0.5rem] border border-border/70 p-4">
-        <h3 className="text-sm font-semibold">What the rest is split into</h3>
+        <h3 className="text-sm font-semibold">Allocation categories</h3>
         <p className="mt-1 text-xs text-muted-foreground">
           The shares are of what is left after the deductions and the reserves above, and they have to add up to
           exactly 100.
@@ -589,7 +589,7 @@ export function AllocationRuleBuilder({
                 {category.distributionKind === "return_to_source" ? (
                   <div className="mt-3 rounded-[0.5rem] border border-border/50 bg-muted/20 p-3">
                     <h4 className="text-xs font-semibold text-muted-foreground">
-                      How it is divided between them
+                      Recipient allocation formula
                     </h4>
                     <p className="mt-1 text-xs text-muted-foreground">
                       One figure divides the whole share. Two or more divide it in the proportions the ordinance

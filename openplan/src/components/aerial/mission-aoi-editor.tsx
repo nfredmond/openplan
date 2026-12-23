@@ -417,7 +417,7 @@ export function MissionAoiEditor({
   if (MAP_ENGINE.kind === "none" || cannotStart) {
     return (
       <MapUnavailableNotice
-        title="The mission area can't be drawn here"
+        title="Mission area editor unavailable"
         cause={cannotStart ? "cannot_start" : "not_set_up"}
         unusableToken={MAP_ENGINE.kind === "none" && MAP_ENGINE.unusableToken}
       />

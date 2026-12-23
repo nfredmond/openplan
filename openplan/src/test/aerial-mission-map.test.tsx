@@ -300,7 +300,7 @@ describe("AerialMissionMap", () => {
       await screen.findByText(/its georeferencing was not reported by the processing worker/i)
     ).toBeTruthy();
     // Nothing to draw: no map instance, and an honest empty state instead.
-    expect(await screen.findByText(/Nothing to place on a map yet/i)).toBeTruthy();
+    expect(await screen.findByText(/No mapped mission evidence/i)).toBeTruthy();
     expect(mapboxMocks.Map).not.toHaveBeenCalled();
   });
 
@@ -399,8 +399,8 @@ describe("AerialMissionMap and the area to fly", () => {
       expect.arrayContaining(["aerial-mission-area-fill", "aerial-mission-area-outline"]),
     );
     expect(map.fitBounds).toHaveBeenCalled();
-    expect(screen.queryByText("Nothing to place on a map yet")).toBeNull();
-    expect(screen.getByRole("checkbox", { name: /Area to fly/ })).toBeChecked();
+    expect(screen.queryByText("No mapped mission evidence")).toBeNull();
+    expect(screen.getByRole("checkbox", { name: /Mission area/ })).toBeChecked();
   });
 
   it("puts the fill under the imagery and the outline over it", async () => {
@@ -427,7 +427,7 @@ describe("AerialMissionMap and the area to fly", () => {
     const map = mapboxMocks.instances[0];
     map.fire("load");
 
-    fireEvent.click(screen.getByRole("checkbox", { name: /Area to fly/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Mission area/ }));
 
     const setLayout = (map as unknown as { setLayoutProperty: ReturnType<typeof vi.fn> }).setLayoutProperty;
     expect(setLayout).toHaveBeenCalledWith("aerial-mission-area-fill", "visibility", "none");

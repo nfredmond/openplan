@@ -875,9 +875,9 @@ export function PublicEngagementPortal({
             {activeTab === "submit" && !acceptingSubmissions ? (
               <div className="public-success-state">
                 <MessageSquare className="mx-auto h-8 w-8 text-muted-foreground" aria-hidden="true" />
-                <h3 className="mt-4 text-lg font-semibold text-foreground">
-                  {t("portal.submissionsClosedNotice")}
-                </h3>
+                <h2 className="mt-4 text-lg font-semibold text-foreground">
+                  {t("page.submissionsClosed")}
+                </h2>
                 <p className="mt-2 text-sm text-muted-foreground">{t("page.publishedFeedbackDetail")}</p>
               </div>
             ) : null}
@@ -894,39 +894,43 @@ export function PublicEngagementPortal({
               ) : (
                 <div className="public-success-state">
                   <ClipboardList className="mx-auto h-8 w-8 text-muted-foreground" aria-hidden="true" />
-                  <h3 className="mt-4 text-lg font-semibold text-foreground">{t("survey.closed")}</h3>
+                  <h2 className="mt-4 text-lg font-semibold text-foreground">{t("survey.closed")}</h2>
                 </div>
               )
             ) : null}
 
             {activeTab === "closeloop" && hasCloseLoop ? (
-              readFailures.closeLoop && closeLoopEntries.length === 0 ? (
-                <p className="text-sm text-muted-foreground">{t("portal.partOfPageUnavailable")}</p>
-              ) : (
-                <PublicCloseLoop
-                  entries={closeLoopEntries}
-                  translator={translator}
-                  sourceLink={
-                    previewMode
-                      ? null
-                      : {
-                          // Opens the comment on the map, in the same language.
-                          href: (itemId) =>
-                            `/engage/${shareToken}?item=${encodeURIComponent(itemId)}${
-                              locale.locale === PORTAL_DEFAULT_LOCALE ? "" : `&lang=${locale.locale}`
-                            }`,
-                          headline: (itemId) => {
-                            const item = topLevel.find((entry) => entry.id === itemId);
-                            return item ? item.title?.trim() || item.body.trim().split("\n")[0] : null;
-                          },
-                        }
-                  }
-                />
-              )
+              <>
+                <h2 className="public-section-title">{t("portal.feedTeamResponse")}</h2>
+                {readFailures.closeLoop && closeLoopEntries.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">{t("portal.partOfPageUnavailable")}</p>
+                ) : (
+                  <PublicCloseLoop
+                    entries={closeLoopEntries}
+                    translator={translator}
+                    sourceLink={
+                      previewMode
+                        ? null
+                        : {
+                            // Opens the comment on the map, in the same language.
+                            href: (itemId) =>
+                              `/engage/${shareToken}?item=${encodeURIComponent(itemId)}${
+                                locale.locale === PORTAL_DEFAULT_LOCALE ? "" : `&lang=${locale.locale}`
+                              }`,
+                            headline: (itemId) => {
+                              const item = topLevel.find((entry) => entry.id === itemId);
+                              return item ? item.title?.trim() || item.body.trim().split("\n")[0] : null;
+                            },
+                          }
+                    }
+                  />
+                )}
+              </>
             ) : null}
 
             {activeTab === "feedback" ? (
               <>
+                <h2 className="public-section-title">{t("portal.feedOpen")}</h2>
                 <div className="public-map-frame public-map-frame--display empty:hidden">
                   <LocationDisplayMap
                     items={topLevel.map((item) => ({

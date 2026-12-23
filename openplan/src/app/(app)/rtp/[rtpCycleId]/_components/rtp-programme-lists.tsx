@@ -157,7 +157,7 @@ export function RtpProgrammeLists({
     <article className="module-section-surface">
       <div className="module-section-header">
         <div className="module-section-heading">
-          <h2 className="module-section-title">What this plan commits to, and when</h2>
+          <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Projects by planning period</h2>
           <p className="module-section-description">
             Grouped by the period that pays for them, then by whether they are in the fiscally
             constrained programme or on the illustrative list. Within each group, complete assessments
@@ -172,12 +172,12 @@ export function RtpProgrammeLists({
       {readFailed ? (
         <StateBlock
           tone="danger"
-          title="The project lists could not be read"
+          title="Project lists unavailable"
           description="The projects attached to this cycle could not be loaded, so no lists are shown. This is not a finding that the plan has no projects."
         />
       ) : groups.length === 0 ? (
         <EmptyState
-          title="No projects are in this plan yet"
+          title="No projects linked"
           description="Attach projects to this cycle from a project's own page. Once attached, record what each one costs in this plan and which period pays for it, and the lists below fill in."
         />
       ) : (
@@ -186,7 +186,7 @@ export function RtpProgrammeLists({
             <section key={group.key} className="rounded-[0.5rem] border border-border/60">
               <header className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border/50 px-4 py-2.5">
                 <div>
-                  <h3 className="text-sm font-semibold tracking-tight">
+                  <h3 className="min-w-0 break-words [overflow-wrap:anywhere] text-sm font-semibold tracking-tight">
                     {group.bandLabel}
                     {group.bandYears ? (
                       <span className="ml-1.5 font-normal text-muted-foreground">{group.bandYears}</span>
@@ -205,7 +205,7 @@ export function RtpProgrammeLists({
                   return (
                     <li key={entry.id} className="px-4 py-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <h4 className="text-sm font-medium">
+                        <h4 className="min-w-0 break-words [overflow-wrap:anywhere] text-sm font-medium">
                           {entry.project?.id ? (
                             <Link href={`/projects/${entry.project.id}`} className="module-inline-action">
                               {entry.project.name}

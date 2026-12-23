@@ -14,33 +14,33 @@ function setup(){vi.stubGlobal("Worker",FakeWorker);const f=deliveryFixture();f.
 function submit(){fireEvent.submit(screen.getByRole("button",{name:"Calculate or retain reviewed forecast"}).closest("form")!);}
 it("calculates preview outside the page and terminates it on completion",async()=>{
  const f=setup();submit();expect(screen.getByRole("status")).toHaveTextContent("Calculating preview");expect(f.send).not.toHaveBeenCalled();const worker=FakeWorker.instances[0];expect(worker.url.pathname).toContain("forecast-preview.worker.ts");expect(worker.postMessage).toHaveBeenCalledWith({state:f.state,delivery:f.delivery,options:{...f.options,coverageComplete:false}});
- await act(async()=>worker.onmessage?.({data:{result:forecastDelivery(f.state,f.delivery,f.options)}} as MessageEvent<ForecastPreviewReply>));expect(worker.terminate).toHaveBeenCalledOnce();expect(screen.getByText("Working preview; not a retained review")).toBeVisible();
+ await act(async()=>worker.onmessage?.({data:{result:forecastDelivery(f.state,f.delivery,f.options)}} as MessageEvent<ForecastPreviewReply>));expect(worker.terminate).toHaveBeenCalledOnce();expect(screen.getByText("This preview is not a retained review.")).toBeVisible();
 });
 it("queues reviewed calculation without starting a local preview",async()=>{
  const f=setup();fireEvent.change(screen.getByLabelText("Forecast review evidence; leave blank for preview"),{target:{value:"Synthetic PM accepted inputs"}});submit();await waitFor(()=>expect(f.send).toHaveBeenCalledWith(expect.objectContaining({kind:"forecast",expectedInputHash:f.delivery.inputHash,reviewEvidence:"Synthetic PM accepted inputs"})));expect(FakeWorker.instances).toHaveLength(0);
 });
 it("cancels and discards late replies, and disposes workers when leaving",async()=>{
- const f=setup();submit();const worker=FakeWorker.instances[0];fireEvent.click(screen.getByRole("button",{name:"Cancel preview"}));await act(async()=>worker.onmessage?.({data:{result:forecastDelivery(f.state,f.delivery,f.options)}} as MessageEvent<ForecastPreviewReply>));expect(worker.terminate).toHaveBeenCalled();expect(screen.queryByText("Working preview; not a retained review")).toBeNull();expect(screen.getByRole("alert")).toHaveTextContent("cancelled");submit();f.unmount();expect(FakeWorker.instances[1].terminate).toHaveBeenCalled();
+ const f=setup();submit();const worker=FakeWorker.instances[0];fireEvent.click(screen.getByRole("button",{name:"Cancel preview"}));await act(async()=>worker.onmessage?.({data:{result:forecastDelivery(f.state,f.delivery,f.options)}} as MessageEvent<ForecastPreviewReply>));expect(worker.terminate).toHaveBeenCalled();expect(screen.queryByText("This preview is not a retained review.")).toBeNull();expect(screen.getByRole("alert")).toHaveTextContent("cancelled");submit();f.unmount();expect(FakeWorker.instances[1].terminate).toHaveBeenCalled();
 });
 it("discards calculations and previous previews after input changes",async()=>{
- const f=setup();submit();const worker=FakeWorker.instances[0],changed={...f.state};f.rerender(<Forecasts state={changed} send={f.send} busy={false}/>);expect(worker.terminate).toHaveBeenCalled();await act(async()=>worker.onmessage?.({data:{result:forecastDelivery(f.state,f.delivery,f.options)}} as MessageEvent<ForecastPreviewReply>));expect(worker.terminate).toHaveBeenCalled();expect(screen.queryByText("Working preview; not a retained review")).toBeNull();expect(screen.getByRole("button",{name:"Calculate or retain reviewed forecast"})).toBeEnabled();
- submit();await act(async()=>FakeWorker.instances[1].onmessage?.({data:{result:forecastDelivery(f.state,f.delivery,f.options)}} as MessageEvent<ForecastPreviewReply>));expect(screen.getByText("Working preview; not a retained review")).toBeVisible();f.rerender(<Forecasts state={{...changed}} send={f.send} busy={false}/>);expect(screen.queryByText("Working preview; not a retained review")).toBeNull();
+ const f=setup();submit();const worker=FakeWorker.instances[0],changed={...f.state};f.rerender(<Forecasts state={changed} send={f.send} busy={false}/>);expect(worker.terminate).toHaveBeenCalled();await act(async()=>worker.onmessage?.({data:{result:forecastDelivery(f.state,f.delivery,f.options)}} as MessageEvent<ForecastPreviewReply>));expect(worker.terminate).toHaveBeenCalled();expect(screen.queryByText("This preview is not a retained review.")).toBeNull();expect(screen.getByRole("button",{name:"Calculate or retain reviewed forecast"})).toBeEnabled();
+ submit();await act(async()=>FakeWorker.instances[1].onmessage?.({data:{result:forecastDelivery(f.state,f.delivery,f.options)}} as MessageEvent<ForecastPreviewReply>));expect(screen.getByText("This preview is not a retained review.")).toBeVisible();f.rerender(<Forecasts state={{...changed}} send={f.send} busy={false}/>);expect(screen.queryByText("This preview is not a retained review.")).toBeNull();
 });
 it("reports calculation and transport errors without claiming a preview",async()=>{
- setup();submit();await act(async()=>FakeWorker.instances[0].onmessage?.({data:{error:"Synthetic dependency cycle"}} as MessageEvent<ForecastPreviewReply>));expect(screen.getByRole("alert")).toHaveTextContent("Synthetic dependency cycle");submit();await act(async()=>FakeWorker.instances[1].onerror?.());expect(screen.getByRole("alert")).toHaveTextContent("could not be calculated");expect(screen.queryByText("Working preview; not a retained review")).toBeNull();
+ setup();submit();await act(async()=>FakeWorker.instances[0].onmessage?.({data:{error:"Synthetic dependency cycle"}} as MessageEvent<ForecastPreviewReply>));expect(screen.getByRole("alert")).toHaveTextContent("Synthetic dependency cycle");submit();await act(async()=>FakeWorker.instances[1].onerror?.());expect(screen.getByRole("alert")).toHaveTextContent("could not be calculated");expect(screen.queryByText("This preview is not a retained review.")).toBeNull();
 });
 it("cancels pending work and clears completed previews when forecast form fields change",async()=>{
  const f=setup();submit();const worker=FakeWorker.instances[0];
  fireEvent.change(screen.getByLabelText("Forecast horizon end"),{target:{value:"2026-10-31"}});
  expect(worker.terminate).toHaveBeenCalledOnce();expect(screen.queryByRole("status")).toBeNull();
  await act(async()=>worker.onmessage?.({data:{result:forecastDelivery(f.state,f.delivery,f.options)}} as MessageEvent<ForecastPreviewReply>));
- expect(screen.queryByText("Working preview; not a retained review")).toBeNull();
+ expect(screen.queryByText("This preview is not a retained review.")).toBeNull();
  for(const field of ["Reviewed incurred-cost source coverage is complete","Forecast as-of date","Source coverage evidence","Forecast review evidence; leave blank for preview"]){
   submit();await act(async()=>FakeWorker.instances.at(-1)?.onmessage?.({data:{result:forecastDelivery(f.state,f.delivery,f.options)}} as MessageEvent<ForecastPreviewReply>));
-  expect(screen.getByText("Working preview; not a retained review")).toBeVisible();
+  expect(screen.getByText("This preview is not a retained review.")).toBeVisible();
   if(field.startsWith("Reviewed"))fireEvent.click(screen.getByLabelText(field));
   else fireEvent.change(screen.getByLabelText(field),{target:{value:field==="Forecast as-of date"?"2026-09-09":"Synthetic revised evidence"}});
-  expect(screen.queryByText("Working preview; not a retained review")).toBeNull();
+  expect(screen.queryByText("This preview is not a retained review.")).toBeNull();
  }
  expect(f.send).not.toHaveBeenCalled();
 });

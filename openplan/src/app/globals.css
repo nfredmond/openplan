@@ -625,6 +625,7 @@
 
   h1, h2, h3, h4, h5, h6 {
     font-family: var(--font-display);
+    overflow-wrap: anywhere;
     text-wrap: balance;
   }
 }
@@ -970,6 +971,28 @@
     color: var(--foreground);
   }
 
+  @media (max-width: 639px) {
+    .module-intro-title {
+      font-size: clamp(1.55rem, 6.65vw, 2rem);
+      line-height: 1.13;
+    }
+
+    nav.module-tabs-list {
+      flex-wrap: wrap;
+    }
+
+    nav.module-tabs-list .module-tab-trigger {
+      min-height: 2.75rem;
+      padding-inline: 0.625rem;
+      justify-content: center;
+      flex: 1 0 auto;
+    }
+
+    nav.module-tabs-list:has(> :nth-child(5)) .module-tab-trigger {
+      flex-basis: 28%;
+    }
+  }
+
   .module-intro-description {
     max-width: 52rem;
     font-size: 0.98rem;
@@ -1223,9 +1246,9 @@
   .module-operator-title,
   .module-section-title {
     margin-top: 0.4rem;
-    font-size: 1.35rem;
+    font-size: clamp(1.2rem, 1.1rem + 0.3vw, 1.35rem);
     font-weight: 600;
-    line-height: 1.08;
+    line-height: 1.2;
     letter-spacing: -0.03em;
   }
 
@@ -3430,16 +3453,20 @@
   border-top-color: rgba(64, 82, 96, 0.72);
 }
 
+/* The inline map canvas retains its old pixel width until the grid can
+   shrink. Allow the form and the surrounding page to resize independently. */
 .public-page {
   position: relative;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
   gap: 1.5rem;
 }
 
 .public-page-backdrop {
   pointer-events: none;
   position: absolute;
-  inset: -0.75rem -0.75rem auto;
+  inset: -0.75rem 0 auto;
   z-index: -1;
   height: 12rem;
   border-radius: calc(0.75rem * var(--corner-scale));
@@ -3785,6 +3812,7 @@
 
 .public-surface {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
 }
 
@@ -3950,6 +3978,27 @@
   border-bottom: 1px solid rgba(199, 210, 220, 0.62);
 }
 
+@media (max-width: 639px) {
+  .public-page {
+    gap: 0.75rem;
+    padding-block: 1rem;
+  }
+
+  .public-page .public-surface {
+    padding: 0.75rem;
+    gap: 0.5rem;
+  }
+
+  .public-page .public-tab-strip {
+    padding-top: 0;
+    gap: 0.25rem 0.8rem;
+  }
+
+  .public-page .public-surface form {
+    padding-inline: 0;
+  }
+}
+
 .public-form-shell {
   overflow: hidden;
 }
@@ -4106,7 +4155,9 @@
 .chapter-markdown h1,
 .chapter-markdown h2,
 .chapter-markdown h3,
-.chapter-markdown h4 {
+.chapter-markdown h4,
+.chapter-markdown h5,
+.chapter-markdown h6 {
   font-weight: 600;
   color: var(--foreground);
   margin-top: 1.4em;
@@ -4114,15 +4165,17 @@
   letter-spacing: -0.01em;
 }
 
-.chapter-markdown h1 {
+.chapter-markdown h1,
+.chapter-markdown [data-chapter-depth="1"] {
   font-size: 1.3em;
 }
 
-.chapter-markdown h2 {
+.chapter-markdown h2,
+.chapter-markdown [data-chapter-depth="2"] {
   font-size: 1.15em;
 }
 
-.chapter-markdown h3 {
+.chapter-markdown h3:not([data-chapter-depth]) {
   font-size: 1.0em;
   color: color-mix(in srgb, var(--foreground) 75%, transparent 25%);
 }
@@ -4820,7 +4873,8 @@
     display: none;
   }
 
-  .dashboard-setup > summary strong {
+  .dashboard-setup > summary h2 {
+    font-weight: 600;
     color: var(--foreground);
   }
 

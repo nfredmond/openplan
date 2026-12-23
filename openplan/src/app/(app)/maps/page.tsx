@@ -59,7 +59,7 @@ export default async function MapsPage({ searchParams }: { searchParams?: Search
     return (
       <WorkspaceMembershipRequired
         moduleLabel="Maps"
-        title="Maps needs a workspace"
+        title="Workspace access required"
         description="Map packages belong to a project in a workspace. Join a workspace or create one first."
       />
     );
@@ -109,7 +109,7 @@ export default async function MapsPage({ searchParams }: { searchParams?: Search
         }
       />
 
-      {reads.any ? <StateBlock tone="danger" title="Part of this page could not be read" description={`${reads.describe()} ${reads.messages().join(" · ")}`} /> : null}
+      {reads.any ? <StateBlock tone="danger" title="Some records unavailable" description={`${reads.describe()} ${reads.messages().join(" · ")}`} /> : null}
 
       {focusProject ? (
         <p className="text-sm text-muted-foreground">
@@ -119,7 +119,7 @@ export default async function MapsPage({ searchParams }: { searchParams?: Search
 
       {packages.length === 0 ? (
         packagesUnreadable ? (
-          <EmptyState title="Map packages could not be read" description="This list did not load, so it is unavailable rather than empty." />
+          <EmptyState title="Map packages unavailable" description="This list did not load, so it is unavailable rather than empty." />
         ) : projects.length === 0 ? (
           <EmptyState title="No map packages yet" description="Create a project first. Every map package belongs to one." />
         ) : (
@@ -133,7 +133,7 @@ export default async function MapsPage({ searchParams }: { searchParams?: Search
             return (
               <li key={row.id} className="space-y-1 py-3" data-testid="map-package-row">
                 <div className="flex items-start justify-between gap-3">
-                  <Link href={`/maps/${row.id}`} className="min-w-0 font-medium text-foreground hover:underline">{row.title}</Link>
+                  <h2 className="min-w-0 font-medium [overflow-wrap:anywhere]"><Link href={`/maps/${row.id}`} className="text-foreground hover:underline">{row.title}</Link></h2>
                   <StatusBadge tone={mapPackageStateTone(row.state)}>{mapPackageStateLabel(row.state)}</StatusBadge>
                 </div>
                 <p className="text-xs leading-5 text-muted-foreground">

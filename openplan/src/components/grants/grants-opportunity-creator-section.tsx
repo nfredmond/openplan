@@ -40,16 +40,16 @@ export function GrantsOpportunityCreatorSection({
 
   const title =
     fundingOpportunityCreatorMode === "gap" && fundingOpportunityCreatorProject
-      ? `Close funding gap for ${fundingOpportunityCreatorProject.name}`
+      ? `Additional funding for ${fundingOpportunityCreatorProject.name}`
       : fundingOpportunityCreatorProject
-        ? `Source a funding opportunity for ${fundingOpportunityCreatorProject.name}`
-        : "Log a funding opportunity";
+        ? `Funding opportunity for ${fundingOpportunityCreatorProject.name}`
+        : "New funding opportunity";
 
   const description =
     fundingOpportunityCreatorMode === "gap" && fundingOpportunityCreatorProject
-      ? `Focused from the workspace queue so you can source additional grant coverage for ${fundingOpportunityCreatorProject.name} without leaving the grants workspace.`
+      ? `Record additional grant opportunities for the remaining funding gap on ${fundingOpportunityCreatorProject.name}.`
       : fundingOpportunityCreatorProject
-        ? `Focused from the workspace queue so you can source candidate grants for ${fundingOpportunityCreatorProject.name} without leaving the grants workspace.`
+        ? `Record candidate grant opportunities for ${fundingOpportunityCreatorProject.name}.`
         : "Create a shared grant record tied to a project or program so pursue, monitor, skip, award, and reimbursement work all point back to the same shared record.";
 
   return (
@@ -70,11 +70,11 @@ export function GrantsOpportunityCreatorSection({
       />
       {isFocused && fundingOpportunityCreatorProject ? (
         <div className="mt-3 rounded-2xl border border-sky-400/35 bg-sky-400/10 px-4 py-3 text-sm text-sky-950 dark:text-sky-100">
-          <p className="font-semibold">Focused from workspace queue</p>
+          <p className="font-semibold">Selected workspace priority</p>
           <p className="mt-1">
             {fundingOpportunityCreatorMode === "gap" && focusedFundingGapProject
-              ? `${fundingOpportunityCreatorProject.name} still carries an uncovered funding gap after current pursued dollars. Source another realistic grant here so the gap can shrink on the shared grants spine.`
-              : `${fundingOpportunityCreatorProject.name} still needs sourced opportunities. Start with the highest-fit grant record here so pursue, award, and reimbursement work can stay on the shared grants spine.`}
+              ? `${fundingOpportunityCreatorProject.name} still carries an uncovered funding gap after current pursued dollars. Source another realistic grant here so the gap can shrink on the shared grant record.`
+              : `${fundingOpportunityCreatorProject.name} still needs sourced opportunities. Start with the highest-fit grant record here so pursue, award, and reimbursement work can stay on the shared grant record.`}
           </p>
           {fundingOpportunityCreatorMode === "gap" && focusedFundingGapProject ? (
             <p className="mt-1 text-xs font-medium">

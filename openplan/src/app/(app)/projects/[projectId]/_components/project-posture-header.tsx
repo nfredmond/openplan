@@ -309,7 +309,7 @@ export function ProjectPostureHeader({
               <Target className="h-5 w-5" />
             </span>
             <div className="module-section-heading">
-              <h2 className="module-section-title">This project in the regional plan</h2>
+              <h2 className="module-section-title">Regional plan links</h2>
               <p className="module-section-description">
                 Each count covers regional transportation plan cycles for this project.
               </p>
@@ -378,7 +378,7 @@ export function ProjectPostureHeader({
               <FileStack className="h-5 w-5" />
             </span>
             <div className="module-section-heading">
-              <h2 className="module-section-title">{singleReport ? "Is this project’s report up to date?" : "Are this project’s reports up to date?"}</h2>
+              <h2 className="module-section-title">Report status</h2>
               <p className="module-section-description">
                 {singleReport
                   ? "This check covers the only report linked to this project."
@@ -430,8 +430,8 @@ export function ProjectPostureHeader({
         ) : (
           <div className="mt-5 space-y-4">
             <ReportPacketCommandQueue
-              title={singleReport ? "Next step for this report" : "What to do next on this project’s reports"}
-              description={singleReport ? "Check the recommendation before sharing this report." : "Review the next steps for the reports listed below."}
+              title="Report review tasks"
+              description={singleReport ? "Check the recommendation before sharing this report." : "Review actions for the reports listed below."}
               items={projectReportQueueItems}
               emptyLabel={singleReport ? "No action is pending for this report." : "Nothing is waiting on this project’s reports right now."}
             />
@@ -444,16 +444,14 @@ export function ProjectPostureHeader({
                   : "border-emerald-400/35 bg-emerald-50/70 dark:border-emerald-900 dark:bg-emerald-950/20"
               }`}
             >
-              <p className="text-xs font-semibold text-muted-foreground">
-                Reporting
-              </p>
-              <h3 className="mt-2 text-sm font-semibold text-foreground">
+              <h3 className="text-sm font-semibold text-foreground">Report review status</h3>
+              <p className="mt-2 text-sm text-muted-foreground">
                 {reportAttentionCount > 0 && recommendedReport
                   ? `${recommendedReport.title} needs attention`
                   : projectReports.length === 1
                     ? "The most recent packet is current"
                     : "The recent packets are current"}
-              </h3>
+              </p>
               <p className="mt-2 text-sm text-muted-foreground">
                 {recommendedReportActionLabel}
               </p>
@@ -532,16 +530,14 @@ export function ProjectPostureHeader({
             <div className="rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <p className="text-xs font-semibold text-muted-foreground">
-                    {singleReport ? "Linked report" : "Recent reports"}
-                  </p>
-                  <h3 className="mt-1 text-sm font-semibold text-foreground">
+                  <h3 className="text-sm font-semibold text-foreground">{singleReport ? "Linked report" : "Recent reports"}</h3>
+                  <p className="mt-1 text-sm text-muted-foreground">
                     {reportRecordCount > projectReports.length
                       ? `Showing ${projectReports.length} most recent of ${reportRecordCount}`
                       : projectReports.length === 1
                         ? "Showing the most recent report"
                         : `Showing ${projectReports.length} most recent reports`}
-                  </h3>
+                  </p>
                 </div>
                 {reportAttentionCount > 0 ? (
                   <StatusBadge tone="warning">{reportAttentionCount} {reportAttentionCount === 1 ? "needs" : "need"} attention</StatusBadge>

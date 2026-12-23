@@ -126,7 +126,7 @@ describe("engagement × safety panel — what a planner is allowed to conclude",
     // The unmeasured one gets its own disclosure and is never a zero.
     const unmeasured = screen.getByTestId("crash-corroboration-unmeasured");
     expect(unmeasured.textContent).toContain("where no crash data has been acquired");
-    expect(unmeasured.textContent).toContain("not places where no collision happened");
+    expect(unmeasured.textContent).toContain("Missing data do not rule out a collision or contradict a resident’s report");
     // The covered-but-quiet one is stated as the real reading it is.
     expect(screen.getByTestId("crash-corroboration-quiet").textContent).toContain(
       "no reported collision within 100 m"
@@ -137,10 +137,10 @@ describe("engagement × safety panel — what a planner is allowed to conclude",
     renderPanel([], { unreadable: true });
 
     expect(
-      screen.getByText("The reported collisions could not be read for this campaign")
+      screen.getByText("Reported collision data unavailable")
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/No comparison is shown rather than a comparison of zero/)
+      screen.getByText(/The number of collisions is unknown/)
     ).toBeInTheDocument();
     // A failed read must not present as an absence of collisions.
     expect(screen.queryByTestId("crash-corroboration-list")).toBeNull();
@@ -195,7 +195,7 @@ describe("engagement × safety panel — what a planner is allowed to conclude",
     renderPanel([]);
 
     expect(
-      screen.getByText("No approved comment on this campaign has a location yet")
+      screen.getByText("No mapped approved comments")
     ).toBeInTheDocument();
   });
 });

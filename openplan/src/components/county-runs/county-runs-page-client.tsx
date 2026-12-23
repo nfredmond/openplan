@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { type FormEvent, useId, useMemo, useState } from "react";
+import { type FormEvent, type ReactNode, useId, useMemo, useState } from "react";
 import { RefreshCcw } from "lucide-react";
 import { useCountyRunMutations, useCountyRuns } from "@/lib/hooks/use-county-onramp";
 import {
@@ -29,10 +29,12 @@ export type CountyRunsInitialStudyArea = {
 };
 
 export function CountyRunsPageClient({
+  children,
   workspaceId,
   initialStudyArea,
   countyOnrampWorkerConfigured = null,
 }: {
+  children?: ReactNode;
   workspaceId: string;
   initialStudyArea?: CountyRunsInitialStudyArea;
   /**
@@ -212,9 +214,11 @@ export function CountyRunsPageClient({
         </div>
       </PageHeader>
 
+      {children}
+
       <StateBlock
         className="mt-4"
-        title="What this page can confirm"
+        title="Recorded status and validation limits"
         description="The stages, status labels, and setup state shown here reflect what OpenPlan has recorded. Validation quality still depends on the underlying evidence on each run's detail page."
         tone="info"
         compact
@@ -222,7 +226,7 @@ export function CountyRunsPageClient({
 
       <Card className="mb-4 mt-4">
         <CardHeader>
-          <CardTitle>Launch county onboarding</CardTitle>
+          <CardTitle><h2 className="min-w-0 [overflow-wrap:anywhere]">County onboarding</h2></CardTitle>
           <CardDescription>
             Create a county run record to begin the geography-first onboarding workflow.
           </CardDescription>
@@ -390,7 +394,7 @@ export function CountyRunsPageClient({
               <CardHeader>
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="space-y-1">
-                    <CardTitle>{item.geographyLabel}</CardTitle>
+                    <CardTitle><h3 className="min-w-0 [overflow-wrap:anywhere]">{item.geographyLabel}</h3></CardTitle>
                     <CardDescription>{item.runName}</CardDescription>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -408,7 +412,7 @@ export function CountyRunsPageClient({
                   </div>
                 ) : null}
                 <div>
-                  <div className="font-medium text-foreground">What this run supports</div>
+                  <div className="font-medium text-foreground">Supported uses</div>
                   <p className="mt-1 text-muted-foreground">{card.allowedClaim}</p>
                 </div>
                 <div>

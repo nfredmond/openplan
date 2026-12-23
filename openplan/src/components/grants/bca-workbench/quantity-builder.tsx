@@ -150,7 +150,7 @@ export function BcaQuantityBuilder({
   return (
     <details className="rounded-lg border bg-card p-4">
       <summary className="cursor-pointer font-semibold">
-        Calculate quantities from project evidence
+        Quantity calculations from evidence
       </summary>
       <div className="mt-4 space-y-4">
         <Field label="Quantity calculation">

@@ -110,7 +110,7 @@ export function CrashCorroborationPanel({
         <div className="module-section-heading">
           <p className="module-section-label">Engagement × safety</p>
           <h2 className="module-section-title">
-            What residents mapped, and where collisions have been reported
+            Mapped comments and reported collisions
           </h2>
           <p className="module-section-description">
             For every mapped comment, the reported collisions near that same place. This is
@@ -124,8 +124,8 @@ export function CrashCorroborationPanel({
         <div className="mt-5">
           <StateBlock
             tone="danger"
-            title="The reported collisions could not be read for this campaign"
-            description="No comparison is shown rather than a comparison of zero. Nothing here says these locations are without collisions."
+            title="Reported collision data unavailable"
+            description="OpenPlan could not retrieve the collision records. The number of collisions is unknown."
             compact
           />
         </div>
@@ -133,7 +133,7 @@ export function CrashCorroborationPanel({
         <div className="mt-5">
           <StateBlock
             tone="neutral"
-            title="No approved comment on this campaign has a location yet"
+            title="No mapped approved comments"
             description="This comparison needs comments placed on the map. Approved comments without a pin cannot be matched to a place, and are not counted here."
             compact
           />
@@ -158,7 +158,7 @@ export function CrashCorroborationPanel({
           {baseline ? (
             <StateBlock
               tone="info"
-              title="Read any one number against this campaign's own spread"
+              title="Campaign collision counts for comparison"
               description={baseline}
               compact
             />
@@ -205,10 +205,10 @@ export function CrashCorroborationPanel({
             <div data-testid="crash-corroboration-unmeasured">
               <StateBlock
                 tone="warning"
-                title={`${unmeasured.length} mapped comment${
+                title="Comments outside crash data coverage"
+                description={`${unmeasured.length} mapped comment${
                   unmeasured.length === 1 ? " sits" : "s sit"
-                } where no crash data has been acquired`}
-                description="Nobody has retrieved collisions for these locations, so nothing can be said about them either way. They are not places where no collision happened, and nothing here contradicts what those residents reported. Retrieve crash data covering them in Safety to include them."
+                } where no crash data has been acquired. Missing data do not rule out a collision or contradict a resident’s report. Retrieve crash data for these locations in Safety to include them.`}
                 compact
               />
             </div>

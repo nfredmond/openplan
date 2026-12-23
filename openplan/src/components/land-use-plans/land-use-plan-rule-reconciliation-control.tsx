@@ -124,7 +124,7 @@ export function LandUsePlanRuleReconciliationControl(props: Props) {
   }
 
   return <section className="space-y-3 border-l-2 border-border pl-4" aria-label="Checklist review and recovery">
-    <h3 className="font-semibold">Review the current checklist</h3>
+    <h2 className="min-w-0 break-words [overflow-wrap:anywhere] font-semibold">Current checklist review</h2>
     {props.working && needsChanges ? <>
       <p className="max-w-prose text-sm text-muted-foreground">Add missing blank sections and mark the listed sections as applicable. Earlier text, evidence and maps stay intact. These additions do not establish legal sufficiency or complete the plan.</p>
       {props.missingSections.length ? <div className="text-sm"><p className="font-medium">Blank sections to add</p><ul className="mt-1 list-disc space-y-1 pl-5">{props.missingSections.map(item => <li key={item.key}>{item.label}</li>)}</ul></div> : null}
@@ -138,7 +138,7 @@ export function LandUsePlanRuleReconciliationControl(props: Props) {
     {refreshRequired ? <Button className={recoveryButtonClassName} variant="outline" disabled={busy || props.disabled} onClick={() => void refresh()}>Refresh current checklist</Button> : null}
     {!ready ? <Button className={recoveryButtonClassName} variant="outline" onClick={() => { setError(null); read(); }} disabled={busy}>Read saved checklist requests again</Button> : null}
     {pending.length ? <div className="space-y-3 border-l-2 border-amber-500 pl-4">
-      <h4 className="font-semibold">Unconfirmed checklist requests</h4>
+      <h3 className="min-w-0 break-words [overflow-wrap:anywhere] font-semibold">Unconfirmed checklist requests</h3>
       <p className="max-w-prose text-sm text-muted-foreground">An explicit retry sends the original request. It may apply that reviewed change if the first request did not arrive. Newer saved edits cause a conflict.</p>
       {pending.map(record => <div key={record.key} className="space-y-2">
         <p className="text-sm">{record.pending ? `Saved request for draft ${record.pending.versionNumber}` : "Unreadable saved request. Preserve a copy before reviewing the current draft."}</p>

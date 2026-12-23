@@ -100,7 +100,7 @@ function typeInto(label: RegExp | string, value: string) {
 describe("FlightPlanEditor", () => {
   it("requires an AOI: says so plainly and loads nothing", () => {
     render(<FlightPlanEditor missionId={MISSION_ID} aoiGeojson={null} canEdit={true} />);
-    expect(screen.getByText(/needs an area of interest first/i)).toBeInTheDocument();
+    expect(screen.getByText(/Mission area required/i)).toBeInTheDocument();
     expect(screen.queryByText(/Generate flight lines/)).not.toBeInTheDocument();
     expect(fetchCalls).toHaveLength(0);
   });
@@ -232,13 +232,13 @@ describe("FlightPlanEditor", () => {
 
     // Drift ONE parameter: the stale warning fires and exports lock again.
     typeInto(/Side overlap/, "72");
-    expect(screen.getByText(/The saved plan predates these settings: regenerate/)).toBeInTheDocument();
+    expect(screen.getByText(/Flight plan settings changed/)).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /DJI Pilot 2/ })).not.toBeInTheDocument();
     expect(screen.getByText(/Exports are locked while the saved plan predates/)).toBeInTheDocument();
 
     // Drift back: fresh again, exports return.
     typeInto(/Side overlap/, "70");
-    expect(screen.queryByText(/The saved plan predates these settings: regenerate/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Flight plan settings changed/)).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: /DJI Pilot 2/ })).toBeInTheDocument();
   });
 

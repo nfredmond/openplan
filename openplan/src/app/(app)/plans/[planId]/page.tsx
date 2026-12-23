@@ -745,7 +745,7 @@ export default async function PlanDetailPage({
       {reads.any ? (
         <StateBlock
           tone="danger"
-          title="Part of this page could not be read"
+          title="Partial plan data unavailable"
           description={`${reads.describe()} ${reads.messages().join(" · ")}`}
         />
       ) : null}
@@ -810,11 +810,12 @@ export default async function PlanDetailPage({
               </span>
               <div>
                 <p className="module-operator-eyebrow">Readiness basis</p>
-                <h2 className="module-operator-title">
-                  {readinessBasisUnreadable ? "Readiness cannot be assessed right now" : readiness.reason}
+                <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-operator-title">
+                  {readinessBasisUnreadable ? "Readiness assessment unavailable" : "Plan readiness"}
                 </h2>
               </div>
             </div>
+            {!readinessBasisUnreadable ? <p className="module-operator-copy">{readiness.reason}</p> : null}
             {readinessBasisUnreadable ? (
               <p className="module-operator-copy">
                 Part of this plan&apos;s linked basis could not be read on this page load. The checklist below is derived
@@ -832,7 +833,7 @@ export default async function PlanDetailPage({
                 </div>
                 <div className="mt-5 rounded-[0.5rem] border border-border/70 bg-background/30 p-4">
                   <p className="text-label font-semibold text-muted-foreground">
-                    Planning output cue
+                    Planning output status
                   </p>
                   <div className="mt-3 flex flex-wrap gap-2">
                     <StatusBadge tone={workflow.planningOutputTone}>{workflow.planningOutputLabel}</StatusBadge>
@@ -857,7 +858,7 @@ export default async function PlanDetailPage({
           <article className="module-section-surface">
             <div className="module-section-header">
               <div className="module-section-heading">
-                <h2 className="module-section-title">Operator review posture</h2>
+                <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Plan review status</h2>
                 <p className="module-section-description">
                   Keep this page focused on the formal planning record: what is linked, what is ready, and what still needs operator action.
                 </p>
@@ -931,7 +932,7 @@ export default async function PlanDetailPage({
           <article className="module-section-surface">
             <div className="module-section-header">
               <div className="module-section-heading">
-                <h2 className="module-section-title">Plan scope and operating context</h2>
+                <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Plan scope and context</h2>
                 <p className="module-section-description">What this plan is, where it applies, and how it is currently classified.</p>
               </div>
             </div>
@@ -969,13 +970,13 @@ export default async function PlanDetailPage({
           <article className="module-section-surface">
             <div className="module-section-header">
               <div className="module-section-heading">
-                <h2 className="module-section-title">Primary and related project records</h2>
+                <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Primary and related projects</h2>
                 <p className="module-section-description">Plans can inherit planning context from a primary project and carry extra project cross-links.</p>
               </div>
             </div>
 
             {linkedProjectsUnreadable ? (
-              <SectionReadFailure title="Project links could not be read" noun="linked project records" />
+              <SectionReadFailure title="Project links unavailable" noun="linked project records" />
             ) : linkedProjects.length === 0 ? (
               <div className="mt-5">
                 <EmptyState title="No linked projects" description="Attach a primary project or related project record to anchor this plan." compact />
@@ -990,7 +991,7 @@ export default async function PlanDetailPage({
                   >
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="space-y-2">
-                        <h3 className="text-lg font-semibold tracking-tight">{project.title}</h3>
+                        <h3 className="min-w-0 break-words [overflow-wrap:anywhere] text-lg font-semibold tracking-tight">{project.title}</h3>
                         <p className="text-sm text-muted-foreground">
                           {project.summary || "No project summary captured yet."}
                         </p>
@@ -1011,13 +1012,13 @@ export default async function PlanDetailPage({
           <article className="module-section-surface">
             <div className="module-section-header">
               <div className="module-section-heading">
-                <h2 className="module-section-title">Scenario evidence</h2>
+                <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Scenario evidence</h2>
               </div>
               <Radar className="h-5 w-5 text-muted-foreground" />
             </div>
 
             {linkedScenariosUnreadable ? (
-              <SectionReadFailure title="Scenario links could not be read" noun="linked scenario sets" />
+              <SectionReadFailure title="Scenario links unavailable" noun="linked scenario sets" />
             ) : linkedScenarios.length === 0 ? (
               <div className="mt-5">
                 <EmptyState title="No scenario sets linked" description="Link scenarios directly or through the primary project." compact />
@@ -1032,7 +1033,7 @@ export default async function PlanDetailPage({
                       ) : null}
                       <span className="module-record-chip"><span>Via</span><strong>{linkBasisLabel(scenario.linkBasis)}</strong></span>
                     </div>
-                    <h3 className="mt-3 font-semibold tracking-tight">{scenario.title}</h3>
+                    <h3 className="min-w-0 break-words [overflow-wrap:anywhere] mt-3 font-semibold tracking-tight">{scenario.title}</h3>
                     <p className="mt-2 text-sm text-muted-foreground">
                       {scenario.summary || scenario.planning_question || "No scenario summary captured yet."}
                     </p>
@@ -1060,13 +1061,13 @@ export default async function PlanDetailPage({
           <article className="module-section-surface">
             <div className="module-section-header">
               <div className="module-section-heading">
-                <h2 className="module-section-title">Input campaigns</h2>
+                <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Engagement campaigns</h2>
               </div>
               <MessagesSquare className="h-5 w-5 text-muted-foreground" />
             </div>
 
             {linkedCampaignsUnreadable ? (
-              <SectionReadFailure title="Campaign links could not be read" noun="linked engagement campaigns" />
+              <SectionReadFailure title="Campaign links unavailable" noun="linked engagement campaigns" />
             ) : linkedCampaigns.length === 0 ? (
               <div className="mt-5">
                 <EmptyState title="No campaigns linked" description="Link engagement campaigns to expose intake basis for this plan." compact />
@@ -1081,7 +1082,7 @@ export default async function PlanDetailPage({
                       ) : null}
                       {campaign.engagement_type ? <span className="module-record-chip"><span>Type</span><strong>{titleizeEngagementValue(campaign.engagement_type)}</strong></span> : null}
                     </div>
-                    <h3 className="mt-3 font-semibold tracking-tight">{campaign.title}</h3>
+                    <h3 className="min-w-0 break-words [overflow-wrap:anywhere] mt-3 font-semibold tracking-tight">{campaign.title}</h3>
                     <p className="mt-2 text-sm text-muted-foreground">{campaign.summary || "No campaign summary captured yet."}</p>
                     <p className="mt-2 text-label text-muted-foreground">
                       {campaignStatsUnreadable
@@ -1107,13 +1108,13 @@ export default async function PlanDetailPage({
           <article className="module-section-surface">
             <div className="module-section-header">
               <div className="module-section-heading">
-                <h2 className="module-section-title">Output packets</h2>
+                <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Linked reports</h2>
               </div>
               <ScrollText className="h-5 w-5 text-muted-foreground" />
             </div>
 
             {linkedReportsUnreadable ? (
-              <SectionReadFailure title="Report links could not be read" noun="linked reports" />
+              <SectionReadFailure title="Report links unavailable" noun="linked reports" />
             ) : linkedReports.length === 0 ? (
               <div className="mt-5">
                 <EmptyState title="No reports linked" description="Link reports directly or via the primary project to show what outputs already exist." compact />
@@ -1126,7 +1127,7 @@ export default async function PlanDetailPage({
                       {report.status ? <StatusBadge tone={reportStatusTone(report.status)}>{formatReportStatusLabel(report.status)}</StatusBadge> : null}
                       {report.report_type ? <span className="module-record-chip"><span>Type</span><strong>{formatReportTypeLabel(report.report_type)}</strong></span> : null}
                     </div>
-                    <h3 className="mt-3 font-semibold tracking-tight">{report.title}</h3>
+                    <h3 className="min-w-0 break-words [overflow-wrap:anywhere] mt-3 font-semibold tracking-tight">{report.title}</h3>
                     <p className="mt-2 text-sm text-muted-foreground">{report.summary || "No report summary captured yet."}</p>
                     <p className="mt-2 text-label text-muted-foreground">
                       {reportStatsUnreadable
@@ -1155,7 +1156,7 @@ export default async function PlanDetailPage({
         <article className="module-section-surface">
           <div className="module-section-header">
             <div className="module-section-heading">
-              <h2 className="module-section-title">Supporting model basis</h2>
+              <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Supporting models</h2>
             </div>
             <span className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-background/80 px-3 py-1 text-xs font-semibold text-muted-foreground">
               <Database className="h-3.5 w-3.5" />
@@ -1166,11 +1167,11 @@ export default async function PlanDetailPage({
           </div>
 
           {supportingModelsUnreadable ? (
-            <SectionReadFailure title="Supporting models could not be read" noun="supporting model records" />
+            <SectionReadFailure title="Supporting models unavailable" noun="supporting model records" />
           ) : supportingModels.length === 0 ? (
             <div className="mt-5">
               <EmptyState
-                title="No model support linked yet"
+                title="No supporting models linked"
                 description="Attach models to this plan or anchor them to the primary project so the planning record carries an explicit modeling basis."
                 compact
               />
@@ -1211,7 +1212,7 @@ export default async function PlanDetailPage({
 
                         <div className="space-y-1.5">
                           <div className="flex flex-wrap items-start justify-between gap-3">
-                            <h3 className="module-record-title text-[1.02rem] transition group-hover:text-primary">{model.title ?? "Untitled model"}</h3>
+                            <h3 className="min-w-0 break-words [overflow-wrap:anywhere] module-record-title text-[1.02rem] transition group-hover:text-primary">{model.title ?? "Untitled model"}</h3>
                             <p className="module-record-stamp">Updated {formatPlanDateTime(model.updated_at)}</p>
                           </div>
                           <p className="module-record-summary line-clamp-2">
@@ -1247,14 +1248,14 @@ export default async function PlanDetailPage({
         <article className="module-section-surface">
           <div className="module-section-header">
             <div className="module-section-heading">
-              <h2 className="module-section-title">Explicit plan-to-record references</h2>
+              <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Direct record links</h2>
               <p className="module-section-description">These are the direct links stored on the plan record itself, separate from anything inherited through the primary project.</p>
             </div>
             <FolderKanban className="h-5 w-5 text-muted-foreground" />
           </div>
 
           {planLinksUnreadable ? (
-            <SectionReadFailure title="The plan's link set could not be read" noun="explicit plan links" />
+            <SectionReadFailure title="Direct record links unavailable" noun="explicit plan links" />
           ) : planLinks.length === 0 ? (
             <div className="mt-5">
               <EmptyState title="No explicit links yet" description="Work shown above comes through the primary project. To link a project, program, report or scenario set to this plan directly, use the Edit plan tab." compact />

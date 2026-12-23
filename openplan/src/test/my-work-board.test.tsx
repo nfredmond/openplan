@@ -93,7 +93,7 @@ describe("my work — the board", () => {
   it("discloses unreadable plan actions in both dated and undated blocks", async () => {
     await renderBoard({ empty: true, failures: { land_use_plan_implementation_actions: "permission denied" } });
     expect(blockNamed("Work without a due date").getByText(/We could not check all work without a due date/)).toBeVisible();
-    expect(blockNamed("Dated work").queryByText("Nothing dated is assigned to you right now.")).toBeNull();
+    expect(blockNamed("Work with due dates").queryByText("Nothing dated is assigned to you right now.")).toBeNull();
   });
   it("names and links directly to decision-package work in another workspace", async () => {
     await renderBoard({
@@ -109,7 +109,7 @@ describe("my work — the board", () => {
 
   it("leads with what is overdue, and says so in words rather than in colour", async () => {
     await renderBoard();
-    const dated = blockNamed("Dated work");
+    const dated = blockNamed("Work with due dates");
 
     expect(dated.getByText("Deliverable overdue")).toBeInTheDocument();
     expect(dated.getByText("Existing conditions memo")).toBeInTheDocument();
@@ -122,7 +122,7 @@ describe("my work — the board", () => {
 
   it("names a departed member's work instead of leaving it blank", async () => {
     await renderBoard({ scope: "unassigned" });
-    const dated = blockNamed("Dated work");
+    const dated = blockNamed("Work with due dates");
 
     // The row is present AND it says what happened to its owner. A blank chip
     // here would read as ordinary unassigned work and a stale name would be a
@@ -177,7 +177,7 @@ describe("my work — the board", () => {
 
   it("offers the other views from the empty state instead of stopping there", async () => {
     await renderBoard({ empty: true });
-    const dated = blockNamed("Dated work");
+    const dated = blockNamed("Work with due dates");
 
     expect(dated.getByText("Nothing dated is assigned to you right now.")).toBeInTheDocument();
     // Nathaniel's decision: the empty state carries the toggles.
@@ -210,7 +210,7 @@ describe("my work — the board", () => {
         active_project_submittals: "permission denied",
       },
     });
-    const dated = blockNamed("Dated work");
+    const dated = blockNamed("Work with due dates");
 
     expect(
       dated.getByText(/We could not check all due dates. You may still have work due/)
@@ -232,13 +232,13 @@ describe("my work — the board", () => {
 
   it("checks both lists when work program reviews cannot be read", async () => {
     await renderBoard({ empty: true, failures: { program_work_program_reviews: "permission denied" } });
-    expect(blockNamed("Dated work").getByText(/We could not check all due dates/)).toBeVisible();
+    expect(blockNamed("Work with due dates").getByText(/We could not check all due dates/)).toBeVisible();
     expect(blockNamed("Work without a due date").getByText(/We could not check all work/)).toBeVisible();
   });
 
   it("keeps a missing work program period separate from dated reviews", async () => {
     await renderBoard({ empty: true, failures: { work_program_reporting_periods: "permission denied" } });
-    expect(blockNamed("Dated work").getByText("Nothing dated is assigned to you right now.")).toBeInTheDocument();
+    expect(blockNamed("Work with due dates").getByText("Nothing dated is assigned to you right now.")).toBeInTheDocument();
     expect(blockNamed("Work without a due date").getByText(/We could not check all work/)).toBeVisible();
   });
 
@@ -249,7 +249,7 @@ describe("my work — the board", () => {
         land_use_plan_review_releases: "permission denied",
       },
     });
-    expect(blockNamed("Dated work").getByText("Some due dates are unavailable.")).toBeVisible();
+    expect(blockNamed("Work with due dates").getByText("Some due dates are unavailable.")).toBeVisible();
     expect(blockNamed("Work without a due date").getByText("Some work without a due date is unavailable.")).toBeVisible();
     const shared = blockNamed("Shared deadlines");
     expect(shared.getByText("Some shared deadlines are unavailable.")).toBeVisible();
@@ -278,7 +278,7 @@ describe("my work — the board", () => {
 describe("my work — the review queue on screen", () => {
   it("shows what is waiting on a person, from three different modules", async () => {
     await renderBoard();
-    const waiting = blockNamed("Waiting on a person");
+    const waiting = blockNamed("Pending reviews and decisions");
 
     // One comment, one failed run, one draft — the three lanes, side by side,
     // which is the whole point of the block.
@@ -299,7 +299,7 @@ describe("my work — the review queue on screen", () => {
       empty: true,
       failures: { engagement_items: "permission denied for table engagement_items" },
     });
-    const waiting = blockNamed("Waiting on a person");
+    const waiting = blockNamed("Pending reviews and decisions");
 
     // The lane is NAMED: three modules feed this block, and "could not be read"
     // without saying which one is a sentence nobody can act on.
@@ -313,14 +313,14 @@ describe("my work — the review queue on screen", () => {
     ["funding_opportunity_safety_seeds", "SS4A applications with linked safety evidence"],
   ])("keeps the review list open when %s cannot be checked", async (table, label) => {
     await renderBoard({ empty: true, failures: { [table]: "permission denied" } });
-    const reviews = blockNamed("Waiting on a person");
+    const reviews = blockNamed("Pending reviews and decisions");
     expect(reviews.getByTestId("my-work-needs-review-unreadable")).toHaveTextContent(label);
     expect(reviews.queryByText(/No items are listed for review/)).toBeNull();
   });
 
   it("keeps other reviews visible when comments are unavailable", async () => {
     await renderBoard({ failures: { engagement_items: "permission denied" } });
-    const waiting = blockNamed("Waiting on a person");
+    const waiting = blockNamed("Pending reviews and decisions");
     expect(waiting.getByText(/comments to moderate could not be read, so this list is incomplete/)).toBeInTheDocument();
     expect(waiting.getByText("Draft narrative: Existing conditions")).toBeInTheDocument();
     expect(waiting.queryByText(/No items are listed for review/)).toBeNull();
@@ -328,7 +328,7 @@ describe("my work — the review queue on screen", () => {
 
   it("says the queue is clear only when all sources read clear", async () => {
     await renderBoard({ empty: true });
-    const waiting = blockNamed("Waiting on a person");
+    const waiting = blockNamed("Pending reviews and decisions");
 
     expect(waiting.getByText(/No items are listed for review/)).toHaveTextContent("Failed model runs appear here for 30 days.");
     expect(blockNamed("Blocked projects").getByText("No review step has a recorded hold in effect.")).toBeInTheDocument();

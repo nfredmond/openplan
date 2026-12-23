@@ -142,7 +142,7 @@ export function CartographicLayersPanel({ workspaceId = null }: { workspaceId?: 
 
   return (
     <aside className="op-cart-layers" aria-label="Map layers">
-      <div className="op-cart-layers__hd">Layers</div>
+      <h2 className="op-cart-layers__hd">Map layers</h2>
       <ul className="op-cart-layers__list" role="list">
         {LAYER_KEYS.map((key) => {
           const chipValue = chipForLayer(key, counts);
@@ -179,7 +179,7 @@ export function CartographicLayersPanel({ workspaceId = null }: { workspaceId?: 
           on it — which is the whole reason a colour control exists.
         */
         <>
-          <div className="op-cart-layers__hd op-cart-layers__hd--sub">Your map layers</div>
+          <h3 className="op-cart-layers__hd op-cart-layers__hd--sub">Agency map layers</h3>
           {/*
             A FAILED READ SAYS SO, rather than rendering as an empty list.
 

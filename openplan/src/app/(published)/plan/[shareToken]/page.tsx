@@ -35,7 +35,7 @@ import { formatMoney } from "@/lib/money/format";
 import { keepLinksInsideWorkspace } from "@/lib/rtp/link-workspace-scope";
 
 export const metadata = {
-  title: "What we're funding and why · Regional Transportation Plan",
+  title: "Project funding priorities · Regional Transportation Plan",
   description: "A public, read-only view of an RTP project portfolio: priorities, the reasons behind them, and the policy basis.",
   // The URL carries a credential — the share token IS the authorization. An
   // indexed token-bearing URL hands anyone who searches a link the agency
@@ -114,8 +114,8 @@ export default async function PublicRtpWhyPage({ params }: { params: Promise<{ s
           <p className="text-xs font-semibold text-muted-foreground">
             Regional Transportation Plan · Public view
           </p>
-          <h1 className="mt-2 text-[2rem] font-semibold leading-tight tracking-tight text-foreground">
-            This plan could not be loaded
+          <h1 className="min-w-0 break-words [overflow-wrap:anywhere] mt-2 text-[2rem] font-semibold leading-tight tracking-tight text-foreground">
+            Plan unavailable
           </h1>
         </header>
         {/*
@@ -292,11 +292,11 @@ export default async function PublicRtpWhyPage({ params }: { params: Promise<{ s
         <p className="text-xs font-semibold text-muted-foreground">
           Regional Transportation Plan · Public view
         </p>
-        <h1 className="mt-2 text-[2rem] font-semibold leading-tight tracking-tight text-foreground sm:text-[2.35rem]">
+        <h1 className="min-w-0 break-words [overflow-wrap:anywhere] mt-2 text-[2rem] font-semibold leading-tight tracking-tight text-foreground sm:text-[2.35rem]">
           {cycle.title}
         </h1>
         <p className="mt-2 text-[0.95rem] text-muted-foreground">
-          What we&apos;re funding and why
+          Project funding priorities
           {cycle.geography_label ? ` · ${cycle.geography_label}` : ""}
           {horizon ? ` · Horizon ${horizon}` : ""}
         </p>
@@ -315,7 +315,7 @@ export default async function PublicRtpWhyPage({ params }: { params: Promise<{ s
           className="mt-6 rounded-lg border border-amber-300/60 bg-amber-50/60 p-4 dark:border-amber-900/50 dark:bg-amber-950/30"
         >
           <h2 className={`${NOTICE_HEADING} text-amber-900 dark:text-amber-200`}>
-            Part of this plan could not be loaded
+            Partial plan data unavailable
           </h2>
           <p className={`mt-2 ${PROSE} text-amber-900/90 dark:text-amber-200/90`}>{reads.describe()}</p>
           <p className={`mt-2 ${PROSE} text-amber-900/90 dark:text-amber-200/90`}>

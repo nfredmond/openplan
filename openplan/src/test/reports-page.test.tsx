@@ -1012,7 +1012,7 @@ describe("ReportsPage", () => {
     await renderPage();
 
     expect(screen.queryByText("No reports yet")).toBeNull();
-    expect(screen.getByText("Reports could not be loaded")).toBeInTheDocument();
+    expect(screen.getByText("Report list unavailable")).toBeInTheDocument();
     expect(screen.queryByText("No queued report packet work right now.")).toBeNull();
     expect(screen.queryByText(/Showing 0 of 0/)).toBeNull();
     expect(document.querySelectorAll('[aria-label="Report figures"] .figure-row-note')).toHaveLength(4);

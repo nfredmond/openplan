@@ -82,7 +82,7 @@ export function ProgramCreator({ projects }: { projects: ProjectOption[] }) {
     () => [
       {
         id: "identity",
-        title: "What is this program?",
+        title: "Program name and cycle",
         hint: "The program name and its agency work cycle or funding cycle.",
         fields: [
           {
@@ -111,13 +111,13 @@ export function ProgramCreator({ projects }: { projects: ProjectOption[] }) {
             <GuidedFlowRow
               flow={flow}
               name="cycleName"
-              label="Which funding cycle?"
+              label="Funding cycle"
               hint="The annual work program or funding cycle this record covers."
             >
               <Input {...flow.text("cycleName")} placeholder="2027 RTIP" />
             </GuidedFlowRow>
 
-            <GuidedFlowRow flow={flow} name="fundingClassification" label="How is it funded?">
+            <GuidedFlowRow flow={flow} name="fundingClassification" label="Funding type">
               <select className={selectClassName} {...flow.text("fundingClassification")}>
                 {PROGRAM_FUNDING_CLASSIFICATION_OPTIONS.map((option) => (
                   <option key={option.value} value={option.value}>
@@ -131,7 +131,7 @@ export function ProgramCreator({ projects }: { projects: ProjectOption[] }) {
       },
       {
         id: "kind",
-        title: "What kind of program, and where is it up to?",
+        title: "Program type and status",
         // The OWP sentence sat under the old "New program" card. It is about
         // the program type, so it is said beside the program type.
         hint: "Both can change later. For an OWP or UPWP, choose Other / OWP / UPWP, then open work-program preparation on its page.",
@@ -152,7 +152,7 @@ export function ProgramCreator({ projects }: { projects: ProjectOption[] }) {
               </select>
             </GuidedFlowRow>
 
-            <GuidedFlowRow flow={flow} name="status" label="Where is it up to?">
+            <GuidedFlowRow flow={flow} name="status" label="Program status">
               <select className={selectClassName} {...flow.text("status")}>
                 {PROGRAM_STATUS_OPTIONS.map((option) => (
                   <option key={option.value} value={option.value}>
@@ -182,7 +182,7 @@ export function ProgramCreator({ projects }: { projects: ProjectOption[] }) {
       },
       {
         id: "who",
-        title: "Who runs it?",
+        title: "Program responsibility",
         hint: "All optional.",
         fields: [
           { name: "sponsorAgency", label: "a sponsor" },
@@ -191,15 +191,15 @@ export function ProgramCreator({ projects }: { projects: ProjectOption[] }) {
         ],
         render: (flow) => (
           <>
-            <GuidedFlowRow flow={flow} name="sponsorAgency" label="Which agency sponsors it?">
+            <GuidedFlowRow flow={flow} name="sponsorAgency" label="Sponsoring agency">
               <Input {...flow.text("sponsorAgency")} placeholder="Agency sponsoring this program" />
             </GuidedFlowRow>
 
-            <GuidedFlowRow flow={flow} name="ownerLabel" label="Who owns it here?">
+            <GuidedFlowRow flow={flow} name="ownerLabel" label="Program lead">
               <Input {...flow.text("ownerLabel")} placeholder="Regional funding lead" />
             </GuidedFlowRow>
 
-            <GuidedFlowRow flow={flow} name="cadenceLabel" label="How often does it run?">
+            <GuidedFlowRow flow={flow} name="cadenceLabel" label="Program frequency">
               <Input {...flow.text("cadenceLabel")} placeholder="Biennial statewide cycle" />
             </GuidedFlowRow>
           </>
@@ -207,7 +207,7 @@ export function ProgramCreator({ projects }: { projects: ProjectOption[] }) {
       },
       {
         id: "dates",
-        title: "What are the dates?",
+        title: "Program dates",
         hint: "All optional, and easy to add later.",
         fields: [
           { name: "fiscalYearStart", label: "a first year" },
@@ -258,7 +258,7 @@ export function ProgramCreator({ projects }: { projects: ProjectOption[] }) {
               <Input {...flow.text("adoptionTargetAt")} type="datetime-local" />
             </GuidedFlowRow>
 
-            <GuidedFlowRow flow={flow} name="summary" label="Anything to note?">
+            <GuidedFlowRow flow={flow} name="summary" label="Program summary">
               <Textarea
                 {...flow.text("summary")}
                 placeholder="What this package is for, how ready it is, and what should back it up."

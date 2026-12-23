@@ -97,7 +97,7 @@ export function ProjectRiskAndDecisionLog({
                 <AlertTriangle className="h-5 w-5" />
               </span>
               <div className="module-section-heading">
-                <h2 className="module-section-title">Threats and mitigations</h2>
+                <h2 className="module-section-title">Risks and mitigation measures</h2>
               </div>
             </div>
           </div>
@@ -143,7 +143,7 @@ export function ProjectRiskAndDecisionLog({
                 <Siren className="h-5 w-5" />
               </span>
               <div className="module-section-heading">
-                <h2 className="module-section-title">Active blockers</h2>
+                <h2 className="module-section-title">Open issues</h2>
               </div>
             </div>
           </div>
@@ -202,7 +202,7 @@ export function ProjectRiskAndDecisionLog({
                 <Scale className="h-5 w-5" />
               </span>
               <div className="module-section-heading">
-                <h2 className="module-section-title">Why the project moved this way</h2>
+                <h2 className="module-section-title">Project decisions</h2>
               </div>
             </div>
           </div>
@@ -242,7 +242,7 @@ export function ProjectRiskAndDecisionLog({
                 <MessagesSquare className="h-5 w-5" />
               </span>
               <div className="module-section-heading">
-                <h2 className="module-section-title">Notes and coordination history</h2>
+                <h2 className="module-section-title">Meeting notes</h2>
               </div>
             </div>
           </div>
